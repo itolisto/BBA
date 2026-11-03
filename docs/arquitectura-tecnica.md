@@ -1,0 +1,395 @@
+# BBA CORE — Documento de Arquitectura Técnica
+
+**Destinatario:** Dirección de Tecnología (CTO) y equipos de Arquitectura, Seguridad e Infraestructura
+**Objeto:** Descripción de la tecnología, arquitectura, hospedaje, seguridad, escalabilidad y tolerancia a fallos de la plataforma BBA CORE
+**Versión:** 1.0 · **Fecha:** 8 de septiembre de 2026 · **Clasificación:** Confidencial — uso interno y de cliente
+
+---
+
+## 1. Resumen ejecutivo
+
+BBA CORE es una plataforma ERP empresarial construida sobre una arquitectura de **tres capas desacopladas**: un frontend en **Next.js**, un backend de servicios en **Spring Boot** y una capa de datos gestionada sobre **AWS RDS PostgreSQL**, complementada con **ElastiCache** para caché distribuida y **Amazon S3** para almacenamiento de archivos y documentos.
+
+La totalidad de la plataforma se hospeda en **Amazon Web Services (AWS)** bajo un modelo **multi–Zona de Disponibilidad (Multi-AZ)**, con balanceo de carga, autoescalado horizontal, direcciones IP estáticas, listas de control de acceso por IP, cifrado extremo a extremo y respaldos automáticos con recuperación a un punto en el tiempo.
+
+| Dimensión | Compromiso de diseño |
+|---|---|
+| Disponibilidad objetivo | **99.9 %** mensual (≈ 43 min de indisponibilidad máxima) |
+| RTO (tiempo objetivo de recuperación) | **≤ 30 minutos** ante fallo de infraestructura |
+| RPO (punto objetivo de recuperación) | **≤ 5 minutos** (recuperación a punto en el tiempo) |
+| Cifrado | **En tránsito** (TLS 1.2+) y **en reposo** (AES-256 con AWS KMS) |
+| Escalado | **Horizontal y automático** por métricas de carga |
+| Aislamiento de red | Base de datos y backend en **subredes privadas**, sin exposición a Internet |
+
+---
+
+## 2. Stack tecnológico
+
+### 2.1 Componentes principales
+
+| Capa | Tecnología | Función |
+|---|---|---|
+| Presentación | **Next.js** (React, TypeScript) | Interfaz de usuario, renderizado híbrido (SSR/SSG/ISR), enrutamiento y capa BFF |
+| Servicios | **Spring Boot** (Java, JVM) | Lógica de negocio, API REST, validaciones, motor contable, integraciones |
+| Persistencia | **AWS RDS PostgreSQL** | Base de datos relacional transaccional (ACID) |
+| Réplicas de lectura | **RDS Read Replicas** | Descarga de consultas analíticas y de reportería |
+| Caché | **AWS ElastiCache (Redis)** | Caché distribuida, sesiones, reducción de carga sobre la base de datos |
+| Almacenamiento | **Amazon S3** | Documentos, adjuntos, respaldos lógicos, exportaciones, evidencia de auditoría |
+| Balanceo | **Application Load Balancer (ALB)** | Distribución de tráfico, terminación TLS, verificaciones de salud |
+| Cómputo | **Auto Scaling Group** sobre EC2 / ECS Fargate | Creación y retiro automático de instancias según demanda |
+| CDN y perímetro | **Amazon CloudFront + AWS WAF** | Distribución global de estáticos, mitigación de ataques en el borde |
+| DNS | **Amazon Route 53** | Resolución de nombres, verificaciones de salud, conmutación por fallo |
+
+### 2.2 Justificación tecnológica
+
+- **Next.js** aporta renderizado en servidor para tiempos de primera carga bajos e indexación consistente, división automática de código y una capa intermedia (BFF) que evita exponer directamente los servicios internos al navegador.
+- **Spring Boot** es un estándar maduro en entornos empresariales y regulados: gestión transaccional declarativa, integración nativa con Spring Security, ecosistema de conectores, y un modelo de despliegue en contenedores predecible.
+- **PostgreSQL** ofrece garantías ACID estrictas, integridad referencial, tipos avanzados (JSONB, numéricos exactos) y aislamiento serializable —requisitos no negociables en un sistema contable y financiero.
+
+> **Nota sobre precisión monetaria:** los importes se almacenan como **enteros en centavos** y las cantidades como **enteros en milésimas**, eliminando por diseño los errores de redondeo propios de la aritmética de punto flotante.
+
+---
+
+## 3. Arquitectura de la solución
+
+### 3.1 Vista general
+
+```mermaid
+flowchart TB
+    U["Usuarios<br/>(navegador corporativo)"] --> R53["Route 53<br/>DNS + health checks"]
+    R53 --> CF["CloudFront + AWS WAF<br/>CDN y filtrado en el borde"]
+    CF --> ALB["Application Load Balancer<br/>TLS 1.2+ · subredes públicas"]
+
+    subgraph VPC["VPC dedicada — Multi-AZ"]
+        subgraph PRIV1["Subred privada · AZ-a"]
+            FE1["Next.js<br/>contenedor"]
+            BE1["Spring Boot<br/>contenedor"]
+        end
+        subgraph PRIV2["Subred privada · AZ-b"]
+            FE2["Next.js<br/>contenedor"]
+            BE2["Spring Boot<br/>contenedor"]
+        end
+        subgraph DATA["Subredes de datos · sin salida a Internet"]
+            RDS[("RDS PostgreSQL<br/>primaria · Multi-AZ")]
+            RR[("Réplicas de lectura")]
+            EC[("ElastiCache Redis<br/>grupo con réplica")]
+        end
+    end
+
+    ALB --> FE1
+    ALB --> FE2
+    FE1 --> BE1
+    FE2 --> BE2
+    BE1 --> EC
+    BE2 --> EC
+    BE1 --> RDS
+    BE2 --> RDS
+    BE1 -.consultas de lectura.-> RR
+    BE2 -.consultas de lectura.-> RR
+    RDS -->|replicación asíncrona| RR
+    BE1 --> S3[("Amazon S3<br/>archivos y respaldos")]
+    RDS -->|snapshots automáticos| BK[("AWS Backup<br/>bóveda cifrada · cross-region")]
+```
+
+### 3.2 Capas y responsabilidades
+
+| Capa | Responsabilidad | Aislamiento |
+|---|---|---|
+| **Borde** | TLS, WAF, protección DDoS, caché de estáticos | Público (CloudFront) |
+| **Balanceo** | Distribución, verificación de salud, terminación TLS | Subredes públicas |
+| **Presentación (Next.js)** | Renderizado, sesión de usuario, agregación de llamadas (BFF) | Subredes privadas |
+| **Servicios (Spring Boot)** | Reglas de negocio, transacciones, autorización, integraciones | Subredes privadas |
+| **Datos** | Persistencia, caché, archivos | Subredes de datos, sin ruta a Internet |
+
+**Principio rector:** ninguna capa accede a la que está dos niveles por debajo. El navegador nunca alcanza a Spring Boot directamente; Spring Boot es el único componente con credenciales de base de datos.
+
+### 3.3 Flujo de una petición
+
+1. El usuario resuelve el dominio vía **Route 53** y llega a **CloudFront**, donde **AWS WAF** evalúa las reglas de filtrado.
+2. **CloudFront** sirve los estáticos desde caché; el resto se enruta al **ALB**, que termina TLS y balancea entre las instancias sanas de Next.js.
+3. **Next.js** valida la sesión y llama a la API interna de **Spring Boot** a través de la red privada de la VPC.
+4. **Spring Boot** consulta primero **ElastiCache**; ante ausencia en caché, lee de **RDS** (réplica de lectura para consultas, primaria para escrituras) y repuebla la caché.
+5. La respuesta retorna por la misma cadena. Todo el trayecto queda registrado con un **identificador de correlación** único para trazabilidad extremo a extremo.
+
+### 3.4 Diseño de la API
+
+- **REST sobre HTTPS** con contratos versionados (`/api/v1/…`), documentados en **OpenAPI 3**.
+- **Autenticación por token JWT** de vida corta con renovación mediante *refresh token* rotatorio.
+- **Idempotencia** en operaciones de escritura críticas mediante clave de idempotencia, evitando duplicados ante reintentos de red.
+- **Paginación obligatoria** en todas las colecciones y límites de tamaño de respuesta.
+- **Limitación de tasa** (*rate limiting*) por identidad y por dirección IP.
+
+---
+
+## 4. Hospedaje e infraestructura
+
+### 4.1 Topología de red
+
+La plataforma opera en una **VPC dedicada**, segmentada en tres niveles de subredes distribuidas en **al menos dos Zonas de Disponibilidad**:
+
+| Nivel | Contenido | Ruta a Internet |
+|---|---|---|
+| **Subredes públicas** | ALB, NAT Gateways | Entrada y salida vía Internet Gateway |
+| **Subredes privadas de aplicación** | Next.js, Spring Boot | Solo salida, vía NAT Gateway |
+| **Subredes de datos** | RDS, réplicas, ElastiCache | **Ninguna** — completamente aisladas |
+
+### 4.2 Direcciones IP estáticas
+
+Se emplean IPs fijas en ambos sentidos del tráfico, requisito habitual para integrarse con sistemas bancarios, tributarios y de terceros:
+
+- **Salida (egress):** los **NAT Gateways** tienen **Elastic IPs** permanentes. Todo el tráfico saliente de la plataforma se presenta ante terceros con ese conjunto reducido y estable de direcciones, que el proveedor externo puede incorporar a su propia lista de permitidos.
+- **Entrada (ingress):** cuando un cliente exige una IP de destino fija, se expone el servicio mediante **Network Load Balancer con Elastic IP** o **AWS Global Accelerator**, que proporciona direcciones ancla estáticas independientes de la infraestructura subyacente.
+
+### 4.3 Listas de permitidos por IP
+
+El control de acceso por origen se aplica en capas sucesivas:
+
+1. **AWS WAF** — reglas de IP a nivel de borde, con conjuntos de direcciones gestionados y bloqueo geográfico.
+2. **Security Groups** — cortafuegos con estado a nivel de instancia; cada capa solo acepta tráfico del *security group* de la capa inmediatamente superior.
+3. **Network ACLs** — filtrado sin estado a nivel de subred como segunda barrera.
+4. **Consolas administrativas y APIs internas** — restringidas a los rangos corporativos y a la VPN de la organización.
+
+### 4.4 Cómputo y despliegue
+
+- Aplicaciones empaquetadas como **contenedores inmutables**, versionados y firmados en **Amazon ECR**.
+- Ejecución sobre **Auto Scaling Group** (EC2) o **ECS Fargate**, con distribución obligatoria entre AZs.
+- Toda la infraestructura definida como código (**Terraform**), revisada por *pull request* y aplicada por canalización automatizada. No existe modificación manual en producción.
+- Entornos separados y con cuentas AWS independientes: **desarrollo → pruebas → preproducción → producción**.
+
+---
+
+## 5. Seguridad
+
+### 5.1 Modelo por capas (defensa en profundidad)
+
+| Capa | Controles |
+|---|---|
+| **Perímetro** | AWS WAF (OWASP Top 10, SQLi, XSS), AWS Shield contra DDoS, limitación de tasa, bloqueo geográfico |
+| **Transporte** | TLS 1.2+ obligatorio, certificados gestionados por ACM con renovación automática, HSTS, cabeceras de seguridad y política CSP |
+| **Red** | VPC privada, segmentación en tres niveles, security groups restrictivos, sin IPs públicas en aplicación ni datos, acceso administrativo únicamente vía AWS Systems Manager Session Manager (sin bastión SSH ni puertos abiertos) |
+| **Identidad** | Autenticación centralizada, MFA obligatorio para perfiles administrativos, contraseñas con algoritmo de derivación fuerte, bloqueo por intentos fallidos, expiración de sesión |
+| **Autorización** | Control de acceso basado en roles (**RBAC**) evaluado en el servidor, por perfil y por operación; el frontend nunca es la frontera de seguridad |
+| **Datos** | Cifrado en reposo con **AWS KMS** (RDS, ElastiCache, S3, EBS, snapshots), cifrado en tránsito en todos los saltos, credenciales en **AWS Secrets Manager** con rotación automática |
+| **Aplicación** | Consultas parametrizadas, validación de entrada, protección CSRF, codificación de salida, gestión de dependencias con análisis de vulnerabilidades |
+| **Auditoría** | Registro inmutable de operaciones de negocio, **CloudTrail**, **GuardDuty**, **AWS Config** y **Security Hub** |
+
+### 5.2 Gestión de identidades y accesos
+
+- **Principio de mínimo privilegio** en roles IAM; sin credenciales estáticas en código ni en imágenes de contenedor.
+- **Roles IAM asignados a la carga de trabajo**, con credenciales temporales de rotación automática.
+- Acceso humano a producción mediante **elevación temporal aprobada**, con registro y expiración.
+- Segregación de funciones: quien desarrolla no despliega en producción sin aprobación independiente.
+
+### 5.3 Protección del dato
+
+| Estado del dato | Mecanismo |
+|---|---|
+| En reposo | AES-256 mediante AWS KMS, con claves gestionadas por la organización y rotación anual |
+| En tránsito | TLS 1.2+ extremo a extremo, incluido el tráfico interno entre capas |
+| En uso | Enmascaramiento de campos sensibles en registros y trazas; prohibición de datos productivos en entornos inferiores |
+| En respaldo | Snapshots cifrados, bóveda de respaldos con bloqueo de escritura |
+
+### 5.4 Ciclo de vida seguro y verificación
+
+- **SAST** (análisis estático), **SCA** (dependencias) y **DAST** (análisis dinámico) integrados en la canalización de CI/CD; los hallazgos críticos bloquean el despliegue.
+- **Escaneo de imágenes** de contenedor previo a publicación en el registro.
+- **Pruebas de penetración** por tercero independiente con periodicidad anual y tras cambios arquitectónicos relevantes.
+- **Gestión de vulnerabilidades** con acuerdos de remediación: críticas ≤ 7 días, altas ≤ 30 días.
+
+---
+
+## 6. Escalabilidad
+
+### 6.1 Escalado horizontal automático
+
+El **Auto Scaling Group** crea y retira instancias automáticamente en función de métricas observadas, sin intervención manual:
+
+| Métrica de disparo | Umbral de referencia | Acción |
+|---|---|---|
+| Uso de CPU | > 65 % sostenido 3 min | Añadir instancias |
+| Peticiones por instancia (ALB) | > 800 req/min | Añadir instancias |
+| Latencia p95 del *target group* | > 800 ms | Añadir instancias |
+| Uso de CPU | < 30 % sostenido 15 min | Retirar instancias (con periodo de gracia) |
+
+- **Capacidad mínima:** 2 instancias por capa, en AZs distintas (nunca se opera con un solo nodo).
+- **Calentamiento previo:** ante eventos previsibles de alta demanda —cierre contable, facturación masiva, planilla— se aplica **escalado programado** que anticipa la capacidad antes del pico.
+- Las instancias son **sin estado** (*stateless*): la sesión reside en ElastiCache y los archivos en S3, de modo que cualquier instancia puede atender cualquier petición y ser reemplazada sin impacto.
+
+### 6.2 Escalado de la capa de datos
+
+- **Réplicas de lectura de RDS:** las cargas de solo lectura —reportería, libros contables, tableros, exportaciones— se enrutan a réplicas dedicadas, preservando la capacidad de la instancia primaria para las transacciones. Se añaden réplicas adicionales según demanda.
+- **Agrupación de conexiones** (*connection pooling*) dimensionada y con límites, evitando el agotamiento de conexiones al escalar la capa de aplicación.
+- **Escalado vertical** de la instancia primaria como palanca complementaria, ejecutable en ventana de mantenimiento sin pérdida de datos.
+- **Particionado** de las tablas de mayor crecimiento (asientos contables, movimientos de inventario, bitácora) por periodo, manteniendo el rendimiento constante conforme crece el histórico.
+
+### 6.3 Caché con ElastiCache
+
+ElastiCache (Redis) reduce de forma directa la carga sobre la base de datos:
+
+| Uso | Patrón | Beneficio |
+|---|---|---|
+| Catálogos y parámetros | *Cache-aside* con TTL largo | Elimina lecturas repetitivas de datos casi estáticos |
+| Consultas de reportería | *Cache-aside* con TTL corto e invalidación por evento | Absorbe picos de tableros concurrentes |
+| Sesiones de usuario | Almacén de sesión centralizado | Permite instancias sin estado y escalado libre |
+| Control de concurrencia | Bloqueos distribuidos y contadores | Evita procesamiento duplicado y sustenta la limitación de tasa |
+
+La invalidación es **explícita por evento de negocio**, no únicamente por expiración, garantizando coherencia tras cada operación que modifica el dato de origen.
+
+### 6.4 Archivos y contenido estático
+
+- **Amazon S3** almacena documentos, adjuntos y exportaciones, con clases de almacenamiento por antigüedad (**S3 Lifecycle**) para optimizar costo.
+- La carga y descarga se realiza mediante **URLs prefirmadas de vigencia limitada**, sin que el archivo transite por los servidores de aplicación.
+- **CloudFront** distribuye el contenido estático desde el borde, reduciendo latencia y descargando a la infraestructura de origen.
+
+### 6.5 Procesamiento asíncrono
+
+Las operaciones de larga duración —facturación masiva, cierres contables, generación de reportes extensos, conciliaciones— se ejecutan de forma **asíncrona mediante colas (SQS)** con trabajadores dedicados y escalado independiente. La interfaz responde de inmediato y notifica al concluir; un pico de trabajo pesado nunca degrada la operación interactiva.
+
+---
+
+## 7. Alta disponibilidad y tolerancia a fallos
+
+### 7.1 Redundancia por componente
+
+| Componente | Estrategia de redundancia | Comportamiento ante fallo |
+|---|---|---|
+| Capa de aplicación | ≥ 2 instancias en AZs distintas tras el ALB | El ALB retira la instancia no sana y el ASG la reemplaza automáticamente |
+| Zona de Disponibilidad | Despliegue Multi-AZ | El tráfico se concentra en las AZ sanas; el ASG restablece la capacidad |
+| Base de datos | **RDS Multi-AZ** con réplica en espera síncrona | Conmutación automática, típicamente en 1–2 minutos, sin cambio de *endpoint* |
+| Réplicas de lectura | Múltiples réplicas tras un *endpoint* de lectura | Si una réplica falla, se excluye; la aplicación puede degradar a la primaria |
+| Caché | Grupo de replicación con conmutación automática | Ante fallo total, la aplicación opera contra la base de datos (rendimiento menor, servicio continuo) |
+| Almacenamiento | S3 con durabilidad de **11 nueves**, replicación entre regiones | Sin punto único de fallo |
+| DNS | Route 53 con verificaciones de salud | Enrutamiento a destinos sanos |
+
+### 7.2 Patrones de resiliencia en la aplicación
+
+- **Verificaciones de salud diferenciadas:** *liveness* (¿el proceso vive?) y *readiness* (¿puede atender tráfico?), de modo que una instancia iniciando o saturada no reciba peticiones.
+- **Tiempos de espera explícitos** en toda llamada saliente; ninguna operación queda bloqueada indefinidamente.
+- **Reintentos con retroceso exponencial y *jitter*** exclusivamente en operaciones idempotentes.
+- **Cortacircuitos** (*circuit breakers*) ante integraciones externas: si un tercero se degrada, se aísla la falla y se responde con degradación controlada en lugar de propagar el error.
+- **Mamparos** (*bulkheads*): grupos de hilos y conexiones separados por dependencia, para que la saturación de una integración no consuma los recursos de toda la aplicación.
+- **Degradación elegante:** ante indisponibilidad de un componente no crítico —por ejemplo, la caché o un servicio de terceros— la plataforma continúa operando con funcionalidad reducida y lo comunica explícitamente al usuario.
+
+### 7.3 Despliegue sin interrupción
+
+Los despliegues se realizan mediante estrategia **azul/verde** o **canario**: la nueva versión se levanta en paralelo, supera verificaciones de salud y recibe tráfico progresivamente. Ante desviación en las métricas, la **reversión es automática**. No existe ventana de indisponibilidad planificada por despliegue.
+
+### 7.4 Objetivos de recuperación
+
+| Escenario | RTO | RPO |
+|---|---|---|
+| Fallo de una instancia de aplicación | < 2 min (automático) | 0 |
+| Fallo de una Zona de Disponibilidad | < 5 min (automático) | 0 |
+| Fallo de la instancia primaria de base de datos | 1–2 min (conmutación automática) | ≈ 0 (réplica síncrona) |
+| Corrupción lógica o borrado accidental | ≤ 30 min | ≤ 5 min (recuperación a punto en el tiempo) |
+| Pérdida completa de región | ≤ 4 h | ≤ 1 h (respaldos replicados entre regiones) |
+
+---
+
+## 8. Respaldos, retención y recuperación ante desastres
+
+### 8.1 Esquema de respaldo
+
+| Elemento | Mecanismo | Frecuencia | Retención |
+|---|---|---|---|
+| Base de datos | Snapshots automáticos de RDS | Diaria | 35 días |
+| Base de datos | **Recuperación a punto en el tiempo (PITR)** mediante registros de transacción | Continua | 35 días |
+| Base de datos | Snapshots manuales de cierre | Mensual y anual | 12 meses / 7 años |
+| Archivos | Versionado de objetos en S3 | Continua | Según política de retención |
+| Copia externa | **AWS Backup** hacia bóveda cifrada en **otra región** | Diaria | 90 días |
+| Configuración | Estado de infraestructura en repositorio Terraform | Por cambio | Histórico completo |
+
+### 8.2 Protección frente a incidentes de seguridad
+
+El diseño asume explícitamente el escenario de **compromiso de credenciales o ransomware**:
+
+- **Bóveda de respaldos aislada** en cuenta AWS separada, con permisos independientes de los de producción: un atacante con control de la cuenta productiva **no puede eliminar los respaldos**.
+- **S3 Object Lock** en modo de cumplimiento sobre las copias críticas: inmutables durante el periodo de retención, incluso para el usuario raíz.
+- **Versionado y eliminación con MFA** en los buckets sensibles.
+- **Detección** mediante GuardDuty y alertas sobre patrones anómalos —volumen inusual de lecturas, borrados masivos, accesos desde geografías no habituales.
+- **Aislamiento y contención:** procedimiento documentado de revocación de credenciales, rotación de secretos, aislamiento de red y restauración desde punto anterior al compromiso.
+
+### 8.3 Verificación de la recuperación
+
+Un respaldo no verificado no se considera un respaldo. Se ejecutan **pruebas de restauración trimestrales** sobre un entorno aislado, midiendo y documentando el RTO y el RPO efectivamente alcanzados, con revisión formal de las desviaciones.
+
+---
+
+## 9. Observabilidad y operación
+
+| Ámbito | Herramienta | Uso |
+|---|---|---|
+| Métricas | **Amazon CloudWatch** | Utilización, latencia, tasa de error, saturación |
+| Registros | **CloudWatch Logs** centralizado | Registro estructurado con identificador de correlación |
+| Trazas | **AWS X-Ray** | Trazabilidad distribuida extremo a extremo |
+| Auditoría | **CloudTrail** | Toda acción sobre la infraestructura, inalterable |
+| Seguridad | **GuardDuty · Security Hub · AWS Config** | Detección de amenazas y desviación de configuración |
+| Alertas | CloudWatch Alarms → guardia 24/7 | Escalamiento por severidad |
+
+**Indicadores de servicio (SLO) monitorizados:** disponibilidad, latencia p95 y p99, tasa de error por endpoint, retraso de replicación, tasa de aciertos de caché y profundidad de las colas asíncronas. Todo incidente relevante concluye con un **análisis de causa raíz sin señalamiento de culpables** y acciones correctivas con responsable y fecha.
+
+---
+
+## 10. Preguntas frecuentes de dirección tecnológica
+
+**¿Qué ocurre si se cae una Zona de Disponibilidad completa?**
+El servicio continúa. La capa de aplicación opera en al menos dos AZs y el balanceador deja de enviar tráfico a la zona afectada; la base de datos conmuta automáticamente a su réplica en espera en otra AZ. La recuperación es automática y no requiere intervención manual.
+
+**¿Puede la base de datos ser alcanzada desde Internet?**
+No. RDS y ElastiCache residen en subredes sin ruta a Internet y sin dirección pública. Solo aceptan conexiones originadas en el *security group* de la capa de servicios. El acceso administrativo se realiza a través de Systems Manager, sin puertos SSH ni bastiones expuestos.
+
+**¿Cómo se comporta el sistema ante un pico de carga inesperado?**
+El autoescalado añade instancias al superarse los umbrales de CPU, latencia o peticiones por instancia. ElastiCache absorbe la lectura repetitiva y las réplicas de lectura sostienen la reportería. El trabajo pesado se desvía a procesamiento asíncrono, de modo que la operación interactiva no se degrada.
+
+**¿Existe algún punto único de fallo?**
+No en el camino crítico. Cada componente cuenta con redundancia en al menos dos Zonas de Disponibilidad, y las dependencias no críticas —como la caché— cuentan con degradación controlada.
+
+**¿Con qué rapidez se recupera un borrado accidental de datos?**
+Mediante recuperación a un punto en el tiempo, con granularidad de segundos dentro de la ventana de 35 días. El procedimiento estándar restaura sobre una instancia paralela para validar antes de promover, con RTO objetivo de 30 minutos.
+
+**¿Cómo se garantiza que un atacante no destruya también los respaldos?**
+Los respaldos residen en una cuenta AWS distinta, con permisos separados y bloqueo de objeto en modo cumplimiento. Ni siquiera con control total de la cuenta de producción es posible alterarlos o eliminarlos durante su periodo de retención.
+
+**¿Cómo se integra la plataforma con sistemas de terceros que exigen IP fija?**
+El tráfico saliente se presenta con las Elastic IPs permanentes de los NAT Gateways, que el tercero incorpora a su lista de permitidos. Para tráfico entrante con IP de destino fija se emplea Network Load Balancer con Elastic IP o AWS Global Accelerator.
+
+**¿Los despliegues implican indisponibilidad?**
+No. Se emplea despliegue azul/verde o canario con reversión automática ante desviación de métricas.
+
+**¿Dónde residen los datos?**
+En la región AWS acordada contractualmente, con respaldos replicados a una región secundaria del mismo ámbito jurisdiccional, conforme a los requisitos de residencia de datos aplicables.
+
+**¿Cómo se controla quién accede a qué dentro de la aplicación?**
+Mediante control de acceso basado en roles evaluado **siempre en el servidor**, por perfil y por operación. La interfaz oculta lo no autorizado por usabilidad, pero la decisión de autorización nunca reside en el cliente.
+
+---
+
+## 11. Hoja de ruta de evolución
+
+| Horizonte | Iniciativa | Beneficio esperado |
+|---|---|---|
+| Corto plazo | Ampliación de cobertura de caché y afinamiento de índices | Reducción de latencia y de carga sobre la primaria |
+| Corto plazo | Automatización de pruebas de restauración | Verificación continua de RTO y RPO |
+| Mediano plazo | Particionado de tablas históricas de mayor volumen | Rendimiento estable ante crecimiento del histórico |
+| Mediano plazo | Réplica de lectura entre regiones | Reducción del RTO regional |
+| Largo plazo | Extracción de dominios de alta carga a servicios independientes | Escalado y despliegue granular por dominio |
+
+---
+
+## Anexo A — Glosario
+
+| Término | Definición |
+|---|---|
+| **AZ (Zona de Disponibilidad)** | Centro de datos físicamente independiente dentro de una región AWS |
+| **RTO** | Tiempo máximo aceptable para restablecer el servicio tras una interrupción |
+| **RPO** | Volumen máximo aceptable de pérdida de datos, medido en tiempo |
+| **PITR** | Recuperación de la base de datos a un instante específico del pasado |
+| **Cache-aside** | Patrón en que la aplicación consulta la caché y, ante ausencia, lee del origen y repuebla |
+| **Azul/verde** | Despliegue con dos entornos paralelos y conmutación de tráfico entre ellos |
+| **Cortacircuitos** | Mecanismo que interrumpe llamadas a una dependencia degradada para evitar propagar la falla |
+| **Idempotencia** | Propiedad por la cual repetir una operación produce el mismo resultado que ejecutarla una vez |
+| **WAF** | Cortafuegos de aplicación web que filtra tráfico malicioso antes de alcanzar la aplicación |
+
+---
+
+*Documento sujeto a revisión periódica. Los umbrales, retenciones y objetivos de nivel de servicio aquí expresados constituyen la configuración de referencia y se ajustan a los compromisos contractuales vigentes con cada cliente.*
