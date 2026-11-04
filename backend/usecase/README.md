@@ -42,6 +42,7 @@ Format adapted from residentialview-backend, plus business-rule links (`backend/
 - Heading names are fixed: `Error Flows` (not "Error Cases"), `Main Success Scenario (Basic Flow)`, `Error Codes Used`, `Permissions Summary`.
 - Flows are written `**E1: name** (at Step N)` / `**A1: name**` on their own line; the scope marker ` [api]` goes at the end of that line, then the rule the flow protects in parentheses.
 - Every error flow that exists because of a business rule cites it. A rule that no use case enforces is a gap; a use case citing a missing rule is an error.
+- A use case that returns a list documents its **default sort and the sortable-field whitelist** in `API Endpoint`, and has test cases for the default order and an invalid sort field (`backend/CLAUDE.md`, "Lists always have a sort").
 - Before writing or changing a use case, search `backend/rules/`. New or conflicting rules go through the `add-business-rule` skill.
 
 ## Scope markers

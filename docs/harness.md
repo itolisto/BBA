@@ -17,6 +17,7 @@ Principle: a skill is a **procedure** (ordered steps and a checklist); **rules**
 
 - `rules-review` skill: sweep for unreferenced rules, Draft rules older than 30 days, open conflicts.
 - `scripts/contract-check.py`: every UC has an endpoint and vice versa, every BR reference resolves, every Confirmed BR is enforced (modelled on residentialview-backend `scripts/uc-api-coverage.py`).
+- Mechanical check for the sort rule once code exists: an architecture test that fails when a repository method returns a collection without an explicit sort (and an `OrderBy`-less native query check).
 - `design-schema` skill (use cases → DDL proposal with tenant scoping), after ADR-0004.
 - Web design-system skill, adapted from residentialview-web.
 

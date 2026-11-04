@@ -115,7 +115,7 @@ flowchart TB
 - **Autenticación por token JWT** firmado, entregado al navegador en una cookie de sesión `httpOnly`, `Secure` y `SameSite=Lax`, inaccesible para JavaScript. Vigencia de 8 horas, con renovación silenciosa del lado del servidor mediante *refresh token* rotatorio (la reutilización de uno ya usado revoca toda su familia). Una verificación ligera en cada petición (usuario activo, versión de permisos, sesión no revocada) hace que las bajas y cambios de permisos surtan efecto en segundos.
 - **Protección CSRF** en toda operación de escritura: `SameSite`, verificación del encabezado `Origin` y doble envío de token (XSRF).
 - **Idempotencia** en operaciones de escritura críticas mediante clave de idempotencia, evitando duplicados ante reintentos de red.
-- **Paginación obligatoria** en todas las colecciones y límites de tamaño de respuesta.
+- **Paginación obligatoria** en todas las colecciones y límites de tamaño de respuesta, con **orden explícito y determinista** (criterio por defecto documentado, campos ordenables acotados y desempate por identificador único).
 - **Limitación de tasa** (*rate limiting*) por identidad y por dirección IP.
 - **Aislamiento por inquilino:** el inquilino se determina exclusivamente a partir del token autenticado. El identificador de un recurso que pertenece a otro inquilino responde igual que uno inexistente (404).
 
