@@ -1,0 +1,29 @@
+---
+name: write-usecase
+description: Use when writing or changing a use case in backend/usecase/. Produces the use case and its endpoint together, with main, error and alternative flows, linked business rules and test cases. Rules live in backend/rules/, format in backend/usecase/README.md.
+---
+
+# Write a use case (with its endpoint)
+
+The format is in `backend/usecase/README.md`; the rules are in `backend/rules/`. This skill is only the order of the steps. A use case and its endpoint are one unit: never write one without the other.
+
+## Steps
+
+1. **Scope.** Name the module (prefix from the README index), the actor, and the functionality. Check `UseCase-<module>.md` for an existing use case that already covers it (never duplicate; ids are never reused).
+2. **Find the prototype behavior.** Delegate to the `prototype-scout` agent for the view, constants, statuses and messages. The prototype is a reference, not a requirement: note where the new design deliberately differs.
+3. **Search the rules registry.** `grep -ri` the key nouns in `backend/rules/`. List the rules that apply. For anything the use case needs that no rule states, run the `add-business-rule` skill first. Stop and ask the user on any conflict.
+4. **Plan and get approval.** Present the use case list for the module: UC id, title, actor, endpoint (method, path), permission, rules. Wait for approval.
+5. **Write each use case:** goal, description, actor, trigger, preconditions, postconditions, `**Rules:**`, `**Prototype:**`, main success scenario, **error flows** (each cites the rule it protects), **alternative flows**, API endpoint section (headers, parameters, sample request and response, error codes), test cases with `Layer`. Always include the tenant-isolation `api` test case.
+6. **Update the module file's** actors, "Use Cases by Actor" table, Implementation Status (`Designed`), Error Codes Used, Permissions Summary; and the module index row in `backend/usecase/README.md`.
+7. **Update the rules.** In each cited rule's `Enforced by`, add this UC and flow id. A rule that is Confirmed must end with at least one enforcer.
+8. **Check.** Every endpoint has a UC and the reverse; every `BR-` reference resolves to a rule that exists.
+
+## Checklist
+
+- [ ] No duplicate of an existing UC; new id, never reused
+- [ ] Prototype behavior checked, differences noted
+- [ ] Rules searched; new rules added; conflicts raised with the user
+- [ ] Main, error and alternative flows present; error flows cite rules
+- [ ] Endpoint section complete, permission named
+- [ ] Tenant-isolation test case present
+- [ ] Rule `Enforced by` fields updated

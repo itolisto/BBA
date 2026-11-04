@@ -2,13 +2,13 @@
 
 **Destinatario:** Dirección de Tecnología (CTO) y equipos de Arquitectura, Seguridad e Infraestructura
 **Objeto:** Descripción de la tecnología, arquitectura, hospedaje, seguridad, escalabilidad y tolerancia a fallos de la plataforma BBA CORE
-**Versión:** 1.0 · **Fecha:** 8 de septiembre de 2026 · **Clasificación:** Confidencial — uso interno y de cliente
+**Versión:** 1.1 · **Fecha:** 3 de noviembre de 2026 · **Clasificación:** Confidencial — uso interno y de cliente
 
 ---
 
 ## 1. Resumen ejecutivo
 
-BBA CORE es una plataforma ERP empresarial construida sobre una arquitectura de **tres capas desacopladas**: un frontend en **Next.js**, un backend de servicios en **Spring Boot** y una capa de datos gestionada sobre **AWS RDS PostgreSQL**, complementada con **ElastiCache** para caché distribuida y **Amazon S3** para almacenamiento de archivos y documentos.
+BBA CORE es una plataforma ERP empresarial **multi-inquilino (SaaS)** construida sobre una arquitectura de **tres capas desacopladas**: un frontend en **Angular** (aplicación de página única servida desde la red de distribución de contenido), un backend de servicios en **Spring Boot** (Kotlin) y una capa de datos gestionada sobre **AWS RDS PostgreSQL**, complementada con **ElastiCache** para caché distribuida y **Amazon S3** para almacenamiento de archivos y documentos.
 
 La totalidad de la plataforma se hospeda en **Amazon Web Services (AWS)** bajo un modelo **multi–Zona de Disponibilidad (Multi-AZ)**, con balanceo de carga, autoescalado horizontal, direcciones IP estáticas, listas de control de acceso por IP, cifrado extremo a extremo y respaldos automáticos con recuperación a un punto en el tiempo.
 
@@ -20,6 +20,7 @@ La totalidad de la plataforma se hospeda en **Amazon Web Services (AWS)** bajo u
 | Cifrado | **En tránsito** (TLS 1.2+) y **en reposo** (AES-256 con AWS KMS) |
 | Escalado | **Horizontal y automático** por métricas de carga |
 | Aislamiento de red | Base de datos y backend en **subredes privadas**, sin exposición a Internet |
+| Aislamiento entre inquilinos | Esquema compartido con **seguridad a nivel de fila (RLS)** en PostgreSQL; el inquilino se toma siempre del token autenticado |
 
 ---
 
@@ -29,8 +30,8 @@ La totalidad de la plataforma se hospeda en **Amazon Web Services (AWS)** bajo u
 
 | Capa | Tecnología | Función |
 |---|---|---|
-| Presentación | **Next.js** (React, TypeScript) | Interfaz de usuario, renderizado híbrido (SSR/SSG/ISR), enrutamiento y capa BFF |
-| Servicios | **Spring Boot** (Java, JVM) | Lógica de negocio, API REST, validaciones, motor contable, integraciones |
+| Presentación | **Angular** (TypeScript) | Interfaz de usuario como aplicación de página única; archivos estáticos en S3 distribuidos por CloudFront |
+| Servicios | **Spring Boot** (Kotlin, JVM) | Lógica de negocio, API REST, validaciones, motor contable, integraciones |
 | Persistencia | **AWS RDS PostgreSQL** | Base de datos relacional transaccional (ACID) |
 | Réplicas de lectura | **RDS Read Replicas** | Descarga de consultas analíticas y de reportería |
 | Caché | **AWS ElastiCache (Redis)** | Caché distribuida, sesiones, reducción de carga sobre la base de datos |
@@ -42,9 +43,9 @@ La totalidad de la plataforma se hospeda en **Amazon Web Services (AWS)** bajo u
 
 ### 2.2 Justificación tecnológica
 
-- **Next.js** aporta renderizado en servidor para tiempos de primera carga bajos e indexación consistente, división automática de código y una capa intermedia (BFF) que evita exponer directamente los servicios internos al navegador.
-- **Spring Boot** es un estándar maduro en entornos empresariales y regulados: gestión transaccional declarativa, integración nativa con Spring Security, ecosistema de conectores, y un modelo de despliegue en contenedores predecible.
-- **PostgreSQL** ofrece garantías ACID estrictas, integridad referencial, tipos avanzados (JSONB, numéricos exactos) y aislamiento serializable —requisitos no negociables en un sistema contable y financiero.
+- **Angular** es un marco con estructura prescriptiva (módulos, inyección de dependencias, formularios tipados), adecuado para una aplicación empresarial extensa y de larga vida. Al tratarse de una aplicación autenticada sin necesidad de indexación, se publica como archivos estáticos: sin servidor de aplicación de frontend que operar y con carga desde el borde mediante CloudFront.
+- **Spring Boot con Kotlin** es un estándar maduro en entornos empresariales y regulados: gestión transaccional declarativa, integración nativa con Spring Security, ecosistema de conectores, y un modelo de despliegue en contenedores predecible.
+- **PostgreSQL** ofrece garantías ACID estrictas, integridad referencial, tipos avanzados (JSONB, numéricos exactos), aislamiento serializable y seguridad a nivel de fila (RLS) —requisitos no negociables en un sistema contable y financiero multi-inquilino.
 
 > **Nota sobre precisión monetaria:** los importes se almacenan como **enteros en centavos** y las cantidades como **enteros en milésimas**, eliminando por diseño los errores de redondeo propios de la aritmética de punto flotante.
 
@@ -58,16 +59,15 @@ La totalidad de la plataforma se hospeda en **Amazon Web Services (AWS)** bajo u
 flowchart TB
     U["Usuarios<br/>(navegador corporativo)"] --> R53["Route 53<br/>DNS + health checks"]
     R53 --> CF["CloudFront + AWS WAF<br/>CDN y filtrado en el borde"]
-    CF --> ALB["Application Load Balancer<br/>TLS 1.2+ · subredes públicas"]
+    CF -->|"estáticos Angular"| SPA[("S3<br/>aplicación Angular")]
+    CF -->|"/api/v1/*"| ALB["Application Load Balancer<br/>TLS 1.2+ · subredes públicas"]
 
     subgraph VPC["VPC dedicada — Multi-AZ"]
         subgraph PRIV1["Subred privada · AZ-a"]
-            FE1["Next.js<br/>contenedor"]
-            BE1["Spring Boot<br/>contenedor"]
+            BE1["Spring Boot (Kotlin)<br/>contenedor"]
         end
         subgraph PRIV2["Subred privada · AZ-b"]
-            FE2["Next.js<br/>contenedor"]
-            BE2["Spring Boot<br/>contenedor"]
+            BE2["Spring Boot (Kotlin)<br/>contenedor"]
         end
         subgraph DATA["Subredes de datos · sin salida a Internet"]
             RDS[("RDS PostgreSQL<br/>primaria · Multi-AZ")]
@@ -76,10 +76,8 @@ flowchart TB
         end
     end
 
-    ALB --> FE1
-    ALB --> FE2
-    FE1 --> BE1
-    FE2 --> BE2
+    ALB --> BE1
+    ALB --> BE2
     BE1 --> EC
     BE2 --> EC
     BE1 --> RDS
@@ -97,27 +95,40 @@ flowchart TB
 |---|---|---|
 | **Borde** | TLS, WAF, protección DDoS, caché de estáticos | Público (CloudFront) |
 | **Balanceo** | Distribución, verificación de salud, terminación TLS | Subredes públicas |
-| **Presentación (Next.js)** | Renderizado, sesión de usuario, agregación de llamadas (BFF) | Subredes privadas |
-| **Servicios (Spring Boot)** | Reglas de negocio, transacciones, autorización, integraciones | Subredes privadas |
+| **Presentación (Angular)** | Interfaz de usuario en el navegador; archivos estáticos servidos desde S3 por CloudFront | Público (solo contenido estático, sin datos de negocio) |
+| **Servicios (Spring Boot)** | Reglas de negocio, transacciones, autorización, aislamiento entre inquilinos, integraciones | Subredes privadas |
 | **Datos** | Persistencia, caché, archivos | Subredes de datos, sin ruta a Internet |
 
-**Principio rector:** ninguna capa accede a la que está dos niveles por debajo. El navegador nunca alcanza a Spring Boot directamente; Spring Boot es el único componente con credenciales de base de datos.
+**Principio rector:** el navegador solo habla con CloudFront; la única vía hacia datos de negocio es la API de Spring Boot, que autentica, autoriza y fija el inquilino en cada petición. Spring Boot es el único componente con credenciales de base de datos, y ninguna capa accede a la que está dos niveles por debajo.
 
 ### 3.3 Flujo de una petición
 
 1. El usuario resuelve el dominio vía **Route 53** y llega a **CloudFront**, donde **AWS WAF** evalúa las reglas de filtrado.
-2. **CloudFront** sirve los estáticos desde caché; el resto se enruta al **ALB**, que termina TLS y balancea entre las instancias sanas de Next.js.
-3. **Next.js** valida la sesión y llama a la API interna de **Spring Boot** a través de la red privada de la VPC.
+2. **CloudFront** sirve la aplicación Angular desde caché; las llamadas a `/api/v1/*` se enrutan al **ALB**, que termina TLS y balancea entre las instancias sanas de Spring Boot.
+3. **Spring Boot** valida el token, obtiene el inquilino del token (nunca de datos enviados por el cliente) y evalúa la autorización por perfil y operación.
 4. **Spring Boot** consulta primero **ElastiCache**; ante ausencia en caché, lee de **RDS** (réplica de lectura para consultas, primaria para escrituras) y repuebla la caché.
 5. La respuesta retorna por la misma cadena. Todo el trayecto queda registrado con un **identificador de correlación** único para trazabilidad extremo a extremo.
 
 ### 3.4 Diseño de la API
 
 - **REST sobre HTTPS** con contratos versionados (`/api/v1/…`), documentados en **OpenAPI 3**.
-- **Autenticación por token JWT** de vida corta con renovación mediante *refresh token* rotatorio.
+- **Autenticación por token JWT** firmado, entregado al navegador en una cookie de sesión `httpOnly`, `Secure` y `SameSite=Lax`, inaccesible para JavaScript. Vigencia de 8 horas, con renovación silenciosa del lado del servidor mediante *refresh token* rotatorio (la reutilización de uno ya usado revoca toda su familia). Una verificación ligera en cada petición (usuario activo, versión de permisos, sesión no revocada) hace que las bajas y cambios de permisos surtan efecto en segundos.
+- **Protección CSRF** en toda operación de escritura: `SameSite`, verificación del encabezado `Origin` y doble envío de token (XSRF).
 - **Idempotencia** en operaciones de escritura críticas mediante clave de idempotencia, evitando duplicados ante reintentos de red.
 - **Paginación obligatoria** en todas las colecciones y límites de tamaño de respuesta.
 - **Limitación de tasa** (*rate limiting*) por identidad y por dirección IP.
+- **Aislamiento por inquilino:** el inquilino se determina exclusivamente a partir del token autenticado. El identificador de un recurso que pertenece a otro inquilino responde igual que uno inexistente (404).
+
+### 3.5 Modelo multi-inquilino
+
+Cada cliente de la plataforma es un **inquilino**, con una única entidad legal y su propia contabilidad. Todos comparten la misma base de datos y esquema, y el aislamiento se garantiza por capas:
+
+- **Identificador de inquilino en cada fila:** toda tabla con datos de un cliente incluye `tenant_id` obligatorio; las restricciones de unicidad y las claves foráneas entre filas lo incluyen.
+- **Seguridad a nivel de fila (RLS) en PostgreSQL:** activada y forzada en cada tabla. La política compara el inquilino de la fila con el de la transacción en curso, que Spring Boot fija al iniciarla. La aplicación se conecta con un rol que no es propietario de las tablas ni puede omitir RLS; las migraciones usan un rol distinto.
+- **Inquilino derivado del token:** nunca de cuerpo, ruta o cabecera controlados por el cliente.
+- **Claves con inquilino:** las claves de caché (Redis), de objetos (S3), los mensajes de cola y la bitácora de auditoría incluyen el inquilino.
+- **Numeración:** los correlativos de documentos son independientes por inquilino y por año.
+- **Evolución:** si un contrato exigiera aislamiento físico, un inquilino puede trasladarse a una base de datos dedicada mediante un enrutador de fuente de datos, sin cambiar la lógica de negocio.
 
 ---
 
@@ -130,7 +141,7 @@ La plataforma opera en una **VPC dedicada**, segmentada en tres niveles de subre
 | Nivel | Contenido | Ruta a Internet |
 |---|---|---|
 | **Subredes públicas** | ALB, NAT Gateways | Entrada y salida vía Internet Gateway |
-| **Subredes privadas de aplicación** | Next.js, Spring Boot | Solo salida, vía NAT Gateway |
+| **Subredes privadas de aplicación** | Spring Boot | Solo salida, vía NAT Gateway |
 | **Subredes de datos** | RDS, réplicas, ElastiCache | **Ninguna** — completamente aisladas |
 
 ### 4.2 Direcciones IP estáticas
@@ -171,6 +182,7 @@ El control de acceso por origen se aplica en capas sucesivas:
 | **Autorización** | Control de acceso basado en roles (**RBAC**) evaluado en el servidor, por perfil y por operación; el frontend nunca es la frontera de seguridad |
 | **Datos** | Cifrado en reposo con **AWS KMS** (RDS, ElastiCache, S3, EBS, snapshots), cifrado en tránsito en todos los saltos, credenciales en **AWS Secrets Manager** con rotación automática |
 | **Aplicación** | Consultas parametrizadas, validación de entrada, protección CSRF, codificación de salida, gestión de dependencias con análisis de vulnerabilidades |
+| **Inquilinos** | `tenant_id` en cada fila, RLS forzada en PostgreSQL, inquilino tomado solo del token, claves de caché y objetos con inquilino, recursos de otro inquilino responden 404 |
 | **Auditoría** | Registro inmutable de operaciones de negocio, **CloudTrail**, **GuardDuty**, **AWS Config** y **Security Hub** |
 
 ### 5.2 Gestión de identidades y accesos
@@ -359,6 +371,12 @@ No. Se emplea despliegue azul/verde o canario con reversión automática ante de
 **¿Dónde residen los datos?**
 En la región AWS acordada contractualmente, con respaldos replicados a una región secundaria del mismo ámbito jurisdiccional, conforme a los requisitos de residencia de datos aplicables.
 
+**¿Cómo se evita que un cliente vea datos de otro?**
+Todos los datos de un cliente llevan su identificador de inquilino y PostgreSQL aplica seguridad a nivel de fila: incluso un error de programación en una consulta no puede devolver filas de otro inquilino. El inquilino se obtiene solo del token autenticado, y las claves de caché y archivos lo incluyen.
+
+**¿Se puede restaurar los datos de un solo cliente?**
+Los respaldos son de la base de datos completa. Para un solo cliente se restaura una copia paralela y se extraen sus filas; si un contrato exige restauración independiente, el inquilino puede trasladarse a una base de datos dedicada.
+
 **¿Cómo se controla quién accede a qué dentro de la aplicación?**
 Mediante control de acceso basado en roles evaluado **siempre en el servidor**, por perfil y por operación. La interfaz oculta lo no autorizado por usabilidad, pero la decisión de autorización nunca reside en el cliente.
 
@@ -372,6 +390,7 @@ Mediante control de acceso basado en roles evaluado **siempre en el servidor**, 
 | Corto plazo | Automatización de pruebas de restauración | Verificación continua de RTO y RPO |
 | Mediano plazo | Particionado de tablas históricas de mayor volumen | Rendimiento estable ante crecimiento del histórico |
 | Mediano plazo | Réplica de lectura entre regiones | Reducción del RTO regional |
+| Mediano plazo | Enrutador de fuente de datos para base dedicada por inquilino (bajo contrato) | Aislamiento físico opcional sin cambiar la lógica |
 | Largo plazo | Extracción de dominios de alta carga a servicios independientes | Escalado y despliegue granular por dominio |
 
 ---
@@ -388,6 +407,8 @@ Mediante control de acceso basado en roles evaluado **siempre en el servidor**, 
 | **Azul/verde** | Despliegue con dos entornos paralelos y conmutación de tráfico entre ellos |
 | **Cortacircuitos** | Mecanismo que interrumpe llamadas a una dependencia degradada para evitar propagar la falla |
 | **Idempotencia** | Propiedad por la cual repetir una operación produce el mismo resultado que ejecutarla una vez |
+| **Inquilino** | Cliente de la plataforma, con una entidad legal y su propia contabilidad |
+| **RLS** | Seguridad a nivel de fila: la base de datos filtra las filas visibles según el inquilino de la transacción |
 | **WAF** | Cortafuegos de aplicación web que filtra tráfico malicioso antes de alcanzar la aplicación |
 
 ---

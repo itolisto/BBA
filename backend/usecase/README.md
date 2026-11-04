@@ -1,0 +1,85 @@
+# Use cases
+
+One file per module (`UseCase-<module>.md`). Ids (`UC-XXX-NNN`) are stable and never reused: a removed use case keeps its number. **A use case and its endpoint are one unit: no endpoint without a use case, no use case without an endpoint.** In the design phase the `API Endpoint` section is the proposed contract.
+
+Format adapted from residentialview-backend, plus business-rule links (`backend/rules/`).
+
+## File template
+
+```markdown
+# UseCase-<module>
+
+## Module Overview
+## Entities            (table of the tables the module owns, optional relationships)
+## Actors
+---
+## Use Cases by Actor  (one `### <Actor> Use Cases` table per actor: | UC ID | Use Case | Endpoint | Permission | Rules |)
+---
+## Use Cases
+
+### UC-XXX-NNN: Title
+**Goal:** …   **Description:** …
+| Field | Value |  (Primary Actor, Trigger)
+**Preconditions:** …   **Postconditions (Success):** …
+**Rules:** BR-XXX-NNN, BR-YYY-NNN      (every rule this use case enforces)
+**Prototype:** VISTAS.x (L1234)        (where the prototype does it, if it does)
+#### Main Success Scenario (Basic Flow)    (| Step | Actor/System | Action |)
+#### Error Flows          (**E1: name** (at Step N) [api] (BR-XXX-NNN), each with a step table)
+#### Alternative Flows     (**A1: name** …; only when there are some)
+#### API Endpoint          (+ Headers Required, Path/Query Parameters, Sample Request / Response)
+#### Test Cases           (| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |)
+
+---
+## Implementation Status
+## Error Codes Used
+## Permissions Summary
+```
+
+## Rules
+
+- A use case section starts at its `### UC-XXX-NNN: Title` heading. One heading may document several ids (`### UC-SUP-003..004: …`).
+- Put a use case under the section of the actor that calls it, matching the "Use Cases by Actor" tables at the top of the file.
+- Heading names are fixed: `Error Flows` (not "Error Cases"), `Main Success Scenario (Basic Flow)`, `Error Codes Used`, `Permissions Summary`.
+- Flows are written `**E1: name** (at Step N)` / `**A1: name**` on their own line; the scope marker ` [api]` goes at the end of that line, then the rule the flow protects in parentheses.
+- Every error flow that exists because of a business rule cites it. A rule that no use case enforces is a gap; a use case citing a missing rule is an error.
+- Before writing or changing a use case, search `backend/rules/`. New or conflicting rules go through the `add-business-rule` skill.
+
+## Scope markers
+
+| Marker | Meaning |
+|---|---|
+| `Layer` last column of Test Cases: `e2e` / none | the web e2e suite covers it through the UI |
+| `Layer = api` | an API contract only a backend test can send (no token, foreign tenant id, out-of-range value, request shape the screens never send) |
+| ` [api]` at the end of an `**E#:**` / `**A#:**` line | same as `api`, for a flow |
+| `**Clients:** api` line in a use case | the whole use case is API-owned (system or cross-cutting rule no screen reaches) |
+
+Tenant isolation (ADR-0004): every module needs an `api` test case "id of another tenant gives 404".
+
+## Module index
+
+All `Not started`. Prototype pointers come from the V52 inventory (line numbers approximate; verify with `prototype-scout`).
+
+| Prefix | Module | Prototype | Status |
+|---|---|---|---|
+| UC-AUTH | Auth, users, RBAC | login L518/L5444, `PROFILES27` L6768 | Not started |
+| UC-ORG | Tenants, company profile, regions, branches, cost/profit centers | `ENT` L2558 | Not started |
+| UC-COA | Chart of accounts (V41 9-digit, drawers) | `astraNomenclaturaOficialV41` L11235, `renderSide41` L11520 | Not started |
+| UC-PER | Accounting periods | Períodos Contables | Not started |
+| UC-JRN | Journal entries and books | `crearPartida` L718, `partidaManual` L7383/L8395 | Not started |
+| UC-FIN | Financial statements | Balance, Resultados, Comprobación, Patrimonio | Not started |
+| UC-SUP | Suppliers | L5734/L5890, L6163/L6681 | Not started |
+| UC-CLI | Clients | L6943, L8520 | Not started |
+| UC-APR | Approval plans | `PLANS27` L6788, L6239 | Not started |
+| UC-PUR | Purchasing (POs, supplier invoices) | L7267, L7709 | Not started |
+| UC-PAY | Payables, ISR withholding | Cuentas por Pagar, Retenciones ISR | Not started |
+| UC-SAL | Sales, FEL invoicing, notes | Facturación y Ventas | Not started |
+| UC-BIL | Batch billing | L8510/L8748 | Not started |
+| UC-POS | POS | `pos38` L10757/L11049 | Not started |
+| UC-TRE | Treasury, bank reconciliation, cash flow | Caja y Bancos | Not started |
+| UC-INV | Inventory | Productos, Existencias, Traslados | Not started |
+| UC-AST | Fixed assets | Activos Fijos | Not started |
+| UC-PRL | Payroll | L4579 | Not started |
+| UC-INT | Integrations (SAT/FEL, Banguat FX) | L6622, L7192 | Not started |
+| UC-REP | Reporting | Centro de Reportería, L12065 | Not started |
+| UC-AUD | Audit log | Bitácora | Not started |
+| UC-DIM | Dimensions | L10000/L10174 | Not started |
