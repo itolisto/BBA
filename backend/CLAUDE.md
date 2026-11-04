@@ -34,17 +34,9 @@ The API never sends text meant for a person, so the UI can be translated without
 Code and schema convention, not a business rule.
 
 - **Default:** a count that is read often (badges, drawer counts, dashboard tiles, totals on a fixed dimension) is read from a counter column, not computed with `COUNT(*)` on each request.
-- **Decide case by case** and write the decision in the use case (`**Counts:**` line):
-
-  | Factor | Counter wins | `COUNT(*)` wins |
-  |---|---|---|
-  | Reads vs writes | Read far more than written | Written often, read rarely |
-  | Table size | Grows without bound (entries, kardex, audit log) | Small and bounded (catalogues) |
-  | Filter shape | Fixed dimension (tenant, status, account family, period) | Arbitrary user-built filters (no counter can exist) |
-  | Write contention | Writes spread over many counter rows | One hot row under concurrent writes (use sharded or async counters, or `COUNT`) |
-
+- **Decide case by case** and write the decision in the use case (`**Counts:**` line), using the measured procedure and provisional thresholds in `db/CLAUDE.md`, "Counters". A counter is not a fit for arbitrary user-built filters or for a row under heavy concurrent writes.
 - **Correctness:** the counter changes in the same transaction as the row it counts, with an atomic `UPDATE ... SET n = n + :delta`, never read-modify-write. Counters are tenant-scoped and under RLS (ADR-0004).
 - **Paginated lists with arbitrary filters:** return `hasNext` (fetch `limit + 1`) instead of a total. Return a total only when a counter exists or a measured `COUNT` is acceptable.
-- **Drift:** every counter has a reconciliation check that recomputes it and alerts on any difference (planned, `docs/harness.md`). Storage and triggers: `db/CLAUDE.md`.
+- **Drift:** every counter has a reconciliation check that recomputes it and alerts on any difference (planned, `docs/harness.md`). Storage, triggers and the register: `db/CLAUDE.md`, `db/COUNTERS.md`.
 
 Split-ready: keep this directory free of `../` references except root contract docs.
