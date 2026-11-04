@@ -233,6 +233,7 @@ El **Auto Scaling Group** crea y retira instancias automáticamente en función 
 - **Réplicas de lectura de RDS:** las cargas de solo lectura —reportería, libros contables, tableros, exportaciones— se enrutan a réplicas dedicadas, preservando la capacidad de la instancia primaria para las transacciones. Se añaden réplicas adicionales según demanda.
 - **Agrupación de conexiones** (*connection pooling*) dimensionada y con límites, evitando el agotamiento de conexiones al escalar la capa de aplicación.
 - **Escalado vertical** de la instancia primaria como palanca complementaria, ejecutable en ventana de mantenimiento sin pérdida de datos.
+- **Contadores almacenados:** los totales de lectura frecuente (insignias, tableros, cantidad de cuentas por familia) se mantienen como columnas contador actualizadas en la misma transacción que la fila contada, con conciliación periódica, en lugar de recalcularse con `COUNT(*)` en cada consulta. Se aplican según la frecuencia de lectura y escritura y la carga que añaden.
 - **Particionado** de las tablas de mayor crecimiento (asientos contables, movimientos de inventario, bitácora) por periodo, manteniendo el rendimiento constante conforme crece el histórico.
 
 ### 6.3 Caché con ElastiCache

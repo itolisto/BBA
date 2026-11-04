@@ -44,6 +44,7 @@ Format adapted from residentialview-backend, plus business-rule links (`backend/
 - Every error flow that exists because of a business rule cites it. A rule that no use case enforces is a gap; a use case citing a missing rule is an error.
 - Error flows name the **error code** the API returns (registry: `backend/ERROR_CODES.md`), never message text; sample responses use `code`, `params`, `fieldErrors` as in `backend/CLAUDE.md`, "Errors are codes, not text". `Error Codes Used` lists the codes with their HTTP status.
 - A use case that returns a list documents its **default sort and the sortable-field whitelist** in `API Endpoint`, and has test cases for the default order and an invalid sort field (`backend/CLAUDE.md`, "Lists always have a sort").
+- A use case that returns a list or a count adds a `**Counts:**` line to `API Endpoint`: `counter <table.column>`, `COUNT (justified: reads/writes/size)`, or `none (hasNext)` (`backend/CLAUDE.md`, "Counts: stored counters over COUNT(*)"). A use case that writes counted rows has a test case "counter matches after create, void and bulk operations".
 - Before writing or changing a use case, search `backend/rules/`. New or conflicting rules go through the `add-business-rule` skill.
 
 ## Scope markers

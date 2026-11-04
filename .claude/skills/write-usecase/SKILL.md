@@ -27,5 +27,6 @@ The format is in `backend/usecase/README.md`; the rules are in `backend/rules/`.
 - [ ] Endpoint section complete, permission named
 - [ ] Tenant-isolation test case present
 - [ ] Every error flow names a code from `backend/ERROR_CODES.md` (new ones added there), with its `params`; no message text anywhere
+- [ ] Counts: `**Counts:**` line with the chosen strategy and why; counter-consistency test case when rows are written (`backend/CLAUDE.md`)
 - [ ] List endpoints: default sort, sortable-field whitelist and their test cases (`backend/CLAUDE.md`)
 - [ ] Rule `Enforced by` fields updated
