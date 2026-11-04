@@ -56,6 +56,16 @@ Harness, code identifiers, commits and ADRs in English. UI strings, domain terms
 
 `docs/architecture/arquitectura-tecnica.md` (v1.1, 2026-11-03) reflects Angular, Kotlin and tenancy (ADR-0002..0004). Session tokens are httpOnly cookies per ADR-0006 (§3.4); the refresh token's idle/absolute lifetime is still undecided. A decision that contradicts the document gets an ADR and a revision of the document in the same change.
 
+## Directory access
+
+Enforced by the `dir-guard` hook (`.claude/hooks/dir_guard.py`, wired in `.claude/settings.json`; tests: `python3 -I .claude/hooks/test_dir_guard.py`). Same policy as the global rule in `~/.claude/CLAUDE.md`.
+
+- **Reads:** the current worktree, every other worktree of this repo, `~/.claude` and this session's scratchpad.
+- **Writes:** the current worktree, `~/.claude`, the session scratchpad and `~/.Trash`. Other worktrees are read-only.
+- Everything else is denied, including sibling projects (ResidentialView, BIA One). Secrets (`.env*`, `*.pem`, `credenciales*`, `~/.claude/rv-*`, prod query dirs) are never readable.
+- **Escape hatch:** only the user can grant access, by adding an absolute path to `.claude/dir-guard.allow` (one per line, optional `# until YYYY-MM-DD`; untracked). The agent cannot edit that file or the guard, and must stop and ask rather than work around a denial.
+- Shell commands are only partly checked (absolute, `~` and `../` paths); reads inside scripts and interpreters are not visible. Treat the shell as an honour system.
+
 ## Git
 
 Work on `main`; commit only when the user asks. Directories `web/`, `backend/`, `db/` must stay split-ready (ADR-0001): nothing inside one may reference `../` except root contract docs.

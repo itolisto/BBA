@@ -20,5 +20,18 @@
       "Bash(git *--ex*)",
       "Bash(git *--te*)"
     ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Read|Write|Edit|NotebookEdit|Glob|Grep|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/dir_guard.py\""
+          }
+        ]
+      }
+    ]
   }
 }

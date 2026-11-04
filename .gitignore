@@ -8,6 +8,7 @@
 
 # Claude Code (personal)
 .claude/settings.local.json
+.claude/dir-guard.allow
 .claude/worktrees/
 
 # web (Angular)

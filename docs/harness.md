@@ -12,6 +12,7 @@ Principle: a skill is a **procedure** (ordered steps and a checklist); **rules**
 | skill `write-usecase` | Prototype + rules → `UseCase-<module>.md`, UC and endpoint together |
 | skill `add-business-rule` | Check the registry for overlap or conflict, then add the rule or open a conflict |
 | skill `write-adr` | Record a decision |
+| hook `dir-guard` | Fail-closed read/write containment to the worktree family (`.claude/hooks/dir_guard.py`, policy in the root `CLAUDE.md`) |
 | agent `db-reviewer` | Read-only review of migrations, SQL, views, indexes, counters and scripts against `db/CLAUDE.md` |
 
 ## Foundation (next)
