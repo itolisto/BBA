@@ -3,8 +3,7 @@
   "effortLevel": "high",
   "permissions": {
     "deny": [
-      "Edit(docs/prototype/**)",
-      "Write(docs/prototype/**)"
+      "Edit(docs/prototype/**)"
     ]
   }
 }
