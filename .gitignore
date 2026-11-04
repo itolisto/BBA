@@ -32,3 +32,6 @@ backend/.kotlin/
 .idea/
 .vscode/
 *.iml
+
+# python
+__pycache__/

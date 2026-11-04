@@ -58,7 +58,7 @@ Harness, code identifiers, commits and ADRs in English. UI strings, domain terms
 
 ## Directory access
 
-Enforced by the `dir-guard` hook (`.claude/hooks/dir_guard.py`, wired in `.claude/settings.json`; tests: `python3 -I .claude/hooks/test_dir_guard.py`). Same policy as the global rule in `~/.claude/CLAUDE.md`.
+Enforced by the `dir-guard` hook (`.claude/hooks/dir_guard.py`; tests: `python3 -I .claude/hooks/test_dir_guard.py`). The wiring and the read-only git permissions are **local**: they live in `.claude/settings.local.json` (gitignored, per machine). A fresh clone copies `.claude/settings.local.example.json` to that name. The shared `.claude/settings.json` holds only the model and the prototype freeze. Same policy as the global rule in `~/.claude/CLAUDE.md`; nothing is configured in `~/.claude/settings.json`.
 
 - **Reads:** the current worktree, every other worktree of this repo, `~/.claude` and this session's scratchpad.
 - **Writes:** the current worktree, `~/.claude`, the session scratchpad and `~/.Trash`. Other worktrees are read-only.
