@@ -8,13 +8,17 @@
       "Bash(git log*)",
       "Bash(git show*)",
       "Bash(git ls-files*)",
-      "Bash(git grep*)",
       "Bash(git add*)",
       "Bash(git commit*)"
     ],
     "deny": [
       "Edit(docs/prototype/**)",
-      "Write(docs/prototype/**)"
+      "Write(docs/prototype/**)",
+      "Bash(git diff*--ou*)",
+      "Bash(git log*--ou*)",
+      "Bash(git show*--ou*)",
+      "Bash(git *--ex*)",
+      "Bash(git *--te*)"
     ]
   }
 }
