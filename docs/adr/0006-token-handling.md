@@ -5,7 +5,7 @@
 - **Deciders:** Mauricio Flores
 
 ## Context
-With Angular and no BFF (ADR-0002), the browser calls the Spring Boot API directly, through the same CloudFront domain as the app (so cookies are first-party). Something has to hold the session. BIA One (`~/Documents/BIAmx`, `docs/overview/seguridad.md` §12) keeps the session in an `httpOnly`, `SameSite=Lax`, `Secure` (production) cookie that JavaScript never reads, revalidates the token on every route, and uses a token expiry of 8 h (`jwt_expiry`). The user asked to follow BIA One. Difference: BIA One's cookie is handled by a Next.js server; here Spring Boot sets and reads it.
+With Angular and no BFF (ADR-0002), the browser calls the Spring Boot API directly, through the same CloudFront domain as the app (so cookies are first-party). Something has to hold the session. BIA One (`~/Documents/BIAmx-hr`, `docs/overview/seguridad.md` §12) keeps the session in an `httpOnly`, `SameSite=Lax`, `Secure` (production) cookie that JavaScript never reads, revalidates the token on every route, and uses a token expiry of 8 h (`jwt_expiry`). The user asked to follow BIA One. Difference: BIA One's cookie is handled by a Next.js server; here Spring Boot sets and reads it.
 
 ## Options considered
 1. Tokens in `localStorage`: any XSS steals them. Rejected for a financial system.
