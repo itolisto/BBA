@@ -17,4 +17,16 @@ This is a code and API convention, not a business rule (it lives here, not in `r
 - Sortable fields are backed by an index that starts with `tenant_id` (ADR-0004); see `db/CLAUDE.md`.
 - Every list endpoint has an `api` test case for the default order (including a tie) and one for an invalid sort field.
 
+## Errors are codes, not text
+
+The API never sends text meant for a person, so the UI can be translated without touching the backend.
+
+- Every error response is `{ "code": "JRN_ENTRY_UNBALANCED", "params": { ... }, "fieldErrors": [ { "field": "...", "code": "...", "params": { ... } } ], "traceId": "..." }`. No `message` field. `params` carries machine values only (numbers, ids, enum codes, ISO dates), never formatted text or currency strings.
+- Codes are stable, `UPPER_SNAKE_CASE`, prefixed by module (same prefixes as `usecase/`), never reused or renamed once released. The registry is `ERROR_CODES.md`; a new code goes there in the same change as the use case that raises it.
+- HTTP status carries the class (400, 401, 403, 404, 409, ...); the code carries the reason. Business-rule violations name the rule in the registry (`BR-JRN-001`).
+- Framework defaults must not leak text: Spring's `message`/`error` bodies, bean-validation messages and exception messages are mapped to codes in one exception handler (`server.error.include-message=never`).
+- Success payloads also carry codes for states and types (enum values such as `PENDIENTE_REVISION`), never display labels.
+- Log text for developers stays in English and is not part of the API.
+- Open: documents and messages the server itself produces for people (emails, FEL/PDF printouts, exports) need a locale. Decide per use case; until then they are Spanish and flagged in the use case.
+
 Split-ready: keep this directory free of `../` references except root contract docs.

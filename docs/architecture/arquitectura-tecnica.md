@@ -116,6 +116,7 @@ flowchart TB
 - **Protección CSRF** en toda operación de escritura: `SameSite`, verificación del encabezado `Origin` y doble envío de token (XSRF).
 - **Idempotencia** en operaciones de escritura críticas mediante clave de idempotencia, evitando duplicados ante reintentos de red.
 - **Paginación obligatoria** en todas las colecciones y límites de tamaño de respuesta, con **orden explícito y determinista** (criterio por defecto documentado, campos ordenables acotados y desempate por identificador único).
+- **Errores como códigos estables**, sin texto dirigido a personas: la API responde con un código, parámetros y el identificador de trazabilidad, y la interfaz los traduce al idioma del usuario. Esto permite añadir idiomas sin modificar el backend.
 - **Limitación de tasa** (*rate limiting*) por identidad y por dirección IP.
 - **Aislamiento por inquilino:** el inquilino se determina exclusivamente a partir del token autenticado. El identificador de un recurso que pertenece a otro inquilino responde igual que uno inexistente (404).
 

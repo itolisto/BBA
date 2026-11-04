@@ -12,6 +12,7 @@ One fact, one home: every other mention is a link. Do not copy a rule into anoth
 |----------|-------|
 | What the system does (functionality + its endpoint) | `backend/usecase/` (format: `backend/usecase/README.md`) |
 | Business rules and open conflicts | `backend/rules/` (format and protocol: `backend/rules/README.md`) |
+| Error codes the API returns | `backend/ERROR_CODES.md` |
 | Rules for writing code | this file, then `web/`, `backend/`, `db/` `CLAUDE.md` |
 | A step-by-step procedure | `.claude/skills/` (`write-usecase`, `add-business-rule`, `write-adr`) |
 | Sub-agent definitions | `.claude/agents/` (`prototype-scout`) |
@@ -40,7 +41,7 @@ One fact, one home: every other mention is a link. Do not copy a rule into anoth
 
 ## Language
 
-Harness, code identifiers, commits and ADRs in English. UI strings, domain terms (póliza, partida, NIT, ...) and client-facing docs in Spanish. Map them in `docs/domain/glossary.md`; add a term there before using a new one.
+Harness, code identifiers, commits and ADRs in English. UI strings, domain terms (póliza, partida, NIT, ...) and client-facing docs in Spanish. Map them in `docs/domain/glossary.md`; add a term there before using a new one. The backend sends codes, never user-facing text (`backend/CLAUDE.md`); the web translates.
 
 ## The prototype
 
