@@ -26,6 +26,6 @@
 
 Right-hand panel of the chart of accounts (`#a41Side`, `renderSide41` L11520): one drawer per family (Catálogo, Activo, Pasivo, Patrimonio, Ingresos, Costos, Gastos) with account counts and posting-account counts. V52 is a CSS-only fix of those drawers (L12513). The same three-zone layout (record card, tree, drawers) is reused in Dimensiones (L10366).
 
-## Design tokens (reference)
+## Design tokens
 
-Navy `--tinta:#0E2647`, paper `--papel:#F6F5F2`, gold `--oro:#A8823C`, debe/haber and cuadra/descuadra colour pairs; fonts Aptos / Segoe UI Variable, monospace for amounts; later blocks override with monochrome/executive themes.
+The prototype has no design system (72 style blocks, 1,910 hex colours). What it contains, what we keep and what was dropped: `.claude/skills/design-system/references/prototype-audit.md`. The new system: `.claude/skills/design-system/` (ADR-0008).

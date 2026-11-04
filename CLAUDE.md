@@ -13,6 +13,7 @@ One fact, one home: every other mention is a link. Do not copy a rule into anoth
 | What the system does (functionality + its endpoint) | `backend/usecase/` (format: `backend/usecase/README.md`) |
 | Business rules and open conflicts | `backend/rules/` (format and protocol: `backend/rules/README.md`) |
 | Error codes the API returns | `backend/ERROR_CODES.md` |
+| Design system (tokens, components, patterns) | `.claude/skills/design-system/` (tokens, components, patterns in `references/`) |
 | Rules for writing code | this file, then `web/`, `backend/`, `db/` `CLAUDE.md` |
 | A step-by-step procedure | `.claude/skills/` (`write-usecase`, `add-business-rule`, `write-adr`) |
 | Sub-agent definitions | `.claude/agents/` (`prototype-scout`) |
