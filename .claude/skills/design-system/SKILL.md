@@ -41,4 +41,4 @@ Direction: the prototype's original paper, navy and gold (ADR-0008), Angular Mat
 
 ## Not yet decided
 
-Typeface (*Proposed*: Inter, self-hosted), icon set (*Proposed*: Material Symbols Outlined), charts library. Ask the user before fixing them in code.
+Charts library. Ask the user before fixing it in code. Typeface (Inter, self-hosted) and icon set (Material Symbols Outlined) are decided (ADR-0008).

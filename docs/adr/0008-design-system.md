@@ -20,7 +20,7 @@ Option 2.
 - **Light and dark from day one.** Every colour is a semantic token with a light and a dark value; print stays light.
 - **Tokens are the single source of truth:** `.claude/skills/design-system/references/tokens.json`. Contrast is checked by `.claude/skills/design-system/scripts/contrast-check.py` (WCAG AA) and must pass before a token change is accepted.
 - **Rules for application code:** no hex or rgb values, no `!important`, no ad hoc sizes, spacing or z-index; every state (loading, empty, error, disabled) designed.
-- **Proposed, not yet confirmed:** typeface (Inter, self-hosted) and the icon set (Material Symbols Outlined, as in residentialview-web).
+- **Confirmed by the user (2026-11-04):** typeface Inter, self-hosted, and the icon set Material Symbols Outlined (as in residentialview-web). The charts library is still undecided.
 
 ## Consequences
 - `web/CLAUDE.md` and the `design-system` skill carry the rules; the skill's `references/` carries tokens, components and patterns.

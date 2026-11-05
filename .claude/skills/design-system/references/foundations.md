@@ -34,9 +34,9 @@ Meaning: success = completed, paid, active, approved, balanced (*cuadra*); warni
 
 Rules: no hex, `rgb()` or named colours in feature styles (only `transparent`); no `var(--token, #fallback)`; for a tint of an arbitrary token use `color-mix(in srgb, var(--token) 12%, transparent)`.
 
-## Typography (*Proposed*)
+## Typography
 
-- One family, self-hosted (the prototype loads no web font and uses 19 stacks): `font-family.body` in the tokens. Monospace is only for account codes and similar identifiers.
+- One family, Inter, self-hosted (decided, ADR-0008; the prototype loads no web font and uses 19 stacks): `font-family.body` in the tokens. Monospace is only for account codes and similar identifiers.
 - Seven sizes, no others: caption, small, body (the default, dense ERP size), subheading, heading, title, display. Weights 400/500/600/700; 600 for emphasis. Line heights 1.5 body, 1.3 headings.
 - Use the `bba-text` component (`variant`) or the matching class; features never set font sizes.
 - Overline (field group labels): caption size, 600, uppercase, positive letter spacing.
@@ -58,5 +58,5 @@ Rules: no hex, `rgb()` or named colours in feature styles (only `transparent`); 
 - Z-index only from the `z-index` scale; Material/CDK overlays manage their own stacking. No raw numbers.
 - Breakpoints: xs ≤599, sm ≤959, md ≥960, lg ≥1280, xl ≥1600 (wide accounting grids). Same ranges in SCSS and CDK `BreakpointObserver`.
 - Density: forms comfortable, tables compact by default (`density` in the tokens); a user-level switch is optional later.
-- Icons: Material Symbols Outlined via `mat-icon`, self-hosted subset (*Proposed*, same as residentialview-web); sizes from `icon-size`; decorative icons `aria-hidden="true"`. The prototype's letter-abbreviation and Unicode glyph icons are not ported.
+- Icons: Material Symbols Outlined via `mat-icon`, self-hosted subset (decided, ADR-0008; same as residentialview-web); sizes from `icon-size`; decorative icons `aria-hidden="true"`. The prototype's letter-abbreviation and Unicode glyph icons are not ported.
 - Layout: side navigation width from `layout`; content padding from `layout`.

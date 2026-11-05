@@ -1,6 +1,6 @@
 # ADR-0007: Migration tool
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-04
 - **Deciders:** Mauricio Flores
 
@@ -13,7 +13,7 @@
 3. Hand-rolled scripts (as in ResidentialView's `scripts/migrate.py`): no dependency, but locking, checksums and ordering become our code.
 
 ## Decision
-Pending. Recommendation: Flyway, with SQL migrations and repeatable `R__` files for functions and views. Open: whether the migration runner is a separate deploy step (owner credentials) or runs on application start (needs a different role); the first is safer and fits the owner-role rule.
+Option 1, decided by the user on 2026-11-04: Flyway, with SQL migrations and repeatable `R__` files for functions and views. The migration runner is a **separate deploy step** that uses the owner role; the application never runs migrations and never holds owner credentials.
 
 ## Consequences
-Blocks the first migration file. Once accepted, `db/CLAUDE.md` "Migrations" names the tool and its location settings.
+`db/CLAUDE.md` "Migrations" names the tool and the deploy-step rule. The first migration file is no longer blocked by this ADR. The deploy pipeline (once AWS infrastructure exists) needs a migration job with its own credentials, run before the new application version receives traffic.
