@@ -36,7 +36,6 @@ The single home of every business rule. One file per module, `BR-<module>.md`, u
 | # | Rule A | Rule B | Why they clash | Decision needed from | Raised |
 |---|---|---|---|---|---|
 | 1 | BR-COA-001 | BR-COA-002 | Prototype carries 4-digit legacy accounts and the official 9-digit V41 catalogue; the legacy map still drives some postings. | Mauricio / ASTRA accountant | 2026-11-03 |
-| 2 | BR-APR-004 | BR-APR-005 | Prototype has two permission models: 4 legacy coarse roles (CAJERO, CONTADOR, GERENTE, AUDITOR) and the 8 fine-grained profiles of `PROFILES27`; both are still live in the file. | Mauricio | 2026-11-03 |
 
 ## Modules
 
