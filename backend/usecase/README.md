@@ -45,6 +45,9 @@ Format adapted from residentialview-backend, plus business-rule links (`backend/
 - Error flows name the **error code** the API returns (registry: `backend/ERROR_CODES.md`), never message text; sample responses use `code`, `params`, `fieldErrors` as in `backend/CLAUDE.md`, "Errors are codes, not text". `Error Codes Used` lists the codes with their HTTP status.
 - A use case that returns a list documents its **default sort and the sortable-field whitelist** in `API Endpoint`, and has test cases for the default order and an invalid sort field (`backend/CLAUDE.md`, "Lists always have a sort").
 - A use case that returns a list or a count adds a `**Counts:**` line to `API Endpoint`: `counter <table.column>`, `COUNT (justified: reads/writes/size)`, or `none (hasNext)` (`backend/CLAUDE.md`, "Counts: stored counters over COUNT(*)"). A use case that writes counted rows has a test case "counter matches after create, void and bulk operations".
+- `API Endpoint` states only what differs from `backend/API_CONVENTIONS.md`, and always says: the list **pagination mode** (offset or cursor) and **filter whitelist**; whether it needs **`If-Match`** (every PATCH, DELETE and action does); whether **`Idempotency-Key`** is required; and whether it is **synchronous or an async job**. A use case that writes adds test cases "stale `If-Match` gives 412 `VERSION_CONFLICT`" and, where the key is required, "replayed `Idempotency-Key` returns the same response".
+- The `Permission` column cites a code from `backend/PERMISSIONS.md`; a new permission is added there in the same change.
+- A write that changes business data says that it writes an `audit_event` (ADR-0010) and has a test case that the event exists with the actor and the changed fields.
 - Before writing or changing a use case, search `backend/rules/`. New or conflicting rules go through the `add-business-rule` skill.
 
 ## Scope markers

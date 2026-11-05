@@ -30,4 +30,6 @@ The format is in `backend/usecase/README.md`; the rules are in `backend/rules/`.
 - [ ] New queries: the index that serves each one, and counter evidence when `**Counts:**` says counter (`db/CLAUDE.md`, "Indexes" and "Counters")
 - [ ] Counts: `**Counts:**` line with the chosen strategy and why; counter-consistency test case when rows are written (`backend/CLAUDE.md`)
 - [ ] List endpoints: default sort, sortable-field whitelist and their test cases (`backend/CLAUDE.md`)
+- [ ] Wire contract: only differences from `backend/API_CONVENTIONS.md` are written; pagination mode, filter whitelist, `If-Match`, `Idempotency-Key` and sync/async are stated; stale-version and replayed-key test cases present
+- [ ] Permission is a code in `backend/PERMISSIONS.md` (added there if new); writes name their `audit_event` and have a test case for it (ADR-0010)
 - [ ] Rule `Enforced by` fields updated

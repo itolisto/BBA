@@ -29,7 +29,10 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Activo fijo | `fixedAsset` | |
 | Nómina | `payroll` | |
 | Tipo de cambio | `exchangeRate` | Banguat |
-| Bitácora | `auditLog` | |
+| Bitácora | `auditLog` | Table `audit_event` (ADR-0010) |
+| Clave de idempotencia | `idempotencyKey` | Header `Idempotency-Key` (ADR-0009) |
+| Permiso / perfil | `permission` / `profile` | Code `<resource>.<action>`; registry `backend/PERMISSIONS.md` |
+| Tarea (proceso largo) | `job` | Async operation polled at `/api/v1/jobs/{id}` |
 | Aprobación / plan de autorización | `approval` / `approvalPlan` | 3 steps |
 | Inquilino (cliente SaaS) | `tenant` | Not the prototype's "company" |
 | Empresa / sociedad | `company` | The tenant's single legal entity (ADR-0004); no separate company scope |

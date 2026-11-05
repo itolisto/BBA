@@ -2,7 +2,7 @@
 
 **Destinatario:** Dirección de Tecnología (CTO) y equipos de Arquitectura, Seguridad e Infraestructura
 **Objeto:** Descripción de la tecnología, arquitectura, hospedaje, seguridad, escalabilidad y tolerancia a fallos de la plataforma BBA CORE
-**Versión:** 1.1 · **Fecha:** 3 de noviembre de 2026 · **Clasificación:** Confidencial — uso interno y de cliente
+**Versión:** 1.2 · **Fecha:** 4 de noviembre de 2026 · **Clasificación:** Confidencial — uso interno y de cliente
 
 ---
 
@@ -111,10 +111,13 @@ flowchart TB
 
 ### 3.4 Diseño de la API
 
-- **REST sobre HTTPS** con contratos versionados (`/api/v1/…`), documentados en **OpenAPI 3**.
-- **Autenticación por token JWT** firmado, entregado al navegador en una cookie de sesión `httpOnly`, `Secure` y `SameSite=Lax`, inaccesible para JavaScript. Vigencia de 8 horas, con renovación silenciosa del lado del servidor mediante *refresh token* rotatorio (la reutilización de uno ya usado revoca toda su familia). Una verificación ligera en cada petición (usuario activo, versión de permisos, sesión no revocada) hace que las bajas y cambios de permisos surtan efecto en segundos.
+- **REST sobre HTTPS** con contratos versionados (`/api/v1/…`), documentados en **OpenAPI 3** generado desde el código y verificado en integración continua; el cliente tipado de la interfaz se genera a partir de esa especificación. Los identificadores de recurso son **UUID v7** (no enumerables).
+- **Autenticación por token JWT** firmado, entregado al navegador en una cookie de sesión `httpOnly`, `Secure` y `SameSite=Lax`, inaccesible para JavaScript. El token de acceso dura 15 minutos y se renueva de forma silenciosa del lado del servidor mediante *refresh token* rotatorio (la reutilización de uno ya usado revoca toda su familia). La sesión termina tras **4 horas de inactividad** o **8 horas desde el inicio de sesión**, lo que ocurra primero; ambos límites los aplica el *refresh token*. Una verificación ligera en cada petición (usuario activo, versión de permisos, sesión no revocada ni vencida) hace que las bajas y cambios de permisos surtan efecto en segundos.
 - **Protección CSRF** en toda operación de escritura: `SameSite`, verificación del encabezado `Origin` y doble envío de token (XSRF).
 - **Idempotencia** en operaciones de escritura críticas mediante clave de idempotencia, evitando duplicados ante reintentos de red.
+- **Control de concurrencia optimista:** cada recurso lleva un número de versión; toda modificación debe indicar la versión que el usuario vio y se rechaza si otra persona la cambió antes.
+- **Operaciones largas asíncronas** (facturación masiva, importaciones, exportaciones): la API responde de inmediato con un identificador de tarea cuyo avance se consulta; los archivos se transfieren con URL prefirmadas de corta vigencia.
+- **Bitácora de auditoría** inmutable, escrita en la misma transacción que cada cambio.
 - **Paginación obligatoria** en todas las colecciones y límites de tamaño de respuesta, con **orden explícito y determinista** (criterio por defecto documentado, campos ordenables acotados y desempate por identificador único).
 - **Errores como códigos estables**, sin texto dirigido a personas: la API responde con un código, parámetros y el identificador de trazabilidad, y la interfaz los traduce al idioma del usuario. Esto permite añadir idiomas sin modificar el backend.
 - **Limitación de tasa** (*rate limiting*) por identidad y por dirección IP.

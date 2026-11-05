@@ -12,7 +12,9 @@ One fact, one home: every other mention is a link. Do not copy a rule into anoth
 |----------|-------|
 | What the system does (functionality + its endpoint) | `backend/usecase/` (format: `backend/usecase/README.md`) |
 | Business rules and open conflicts | `backend/rules/` (format and protocol: `backend/rules/README.md`) |
+| API wire contract (ids, JSON, lists, `If-Match`, idempotency, jobs, files) | `backend/API_CONVENTIONS.md` |
 | Error codes the API returns | `backend/ERROR_CODES.md` |
+| Permission codes and profiles | `backend/PERMISSIONS.md` |
 | Design system (tokens, components, patterns) | `.claude/skills/design-system/` (tokens, components, patterns in `references/`) |
 | Rules for writing code | this file, then `web/`, `backend/`, `db/` `CLAUDE.md` |
 | A step-by-step procedure | `.claude/skills/` (`write-usecase`, `add-business-rule`, `write-adr`) |
@@ -54,7 +56,7 @@ Harness, code identifiers, commits and ADRs in English. UI strings, domain terms
 
 ## Docs that drift
 
-`docs/architecture/arquitectura-tecnica.md` (v1.1, 2026-11-03) reflects Angular, Kotlin and tenancy (ADR-0002..0004). Session tokens are httpOnly cookies per ADR-0006 (§3.4); the refresh token's idle/absolute lifetime is still undecided. A decision that contradicts the document gets an ADR and a revision of the document in the same change.
+`docs/architecture/arquitectura-tecnica.md` (v1.2, 2026-11-04) reflects Angular, Kotlin, tenancy and the API conventions (ADR-0002..0004, ADR-0009). Session tokens are httpOnly cookies per ADR-0006 (§3.4): 15 min access token, 4 h idle and 8 h absolute session limits enforced by the refresh token. A decision that contradicts the document gets an ADR and a revision of the document in the same change.
 
 ## Directory access
 

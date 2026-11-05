@@ -2,7 +2,16 @@
 
 Angular frontend. **Not scaffolded yet** (design phase; see root `CLAUDE.md`).
 
-Decided: Angular (ADR-0002), no BFF, Spanish UI. Session tokens are httpOnly cookies the app never reads; use Angular's XSRF support (ADR-0006). Design system (ADR-0008): paper/navy/gold, Angular Material + CDK with a custom theme, light and dark from day one. To decide before scaffolding: e2e coverage driven by `backend/usecase/`, typeface and icon set (both *Proposed*).
+Decided: Angular (ADR-0002), no BFF, Spanish UI. Session tokens are httpOnly cookies the app never reads; use Angular's XSRF support (ADR-0006). Design system (ADR-0008): paper/navy/gold, Angular Material + CDK with a custom theme, light and dark from day one. Typeface Inter (self-hosted) and icon set Material Symbols Outlined are decided (ADR-0008). To decide before scaffolding: the test stack (ADR-0011, Proposed).
+
+## API client
+
+The typed client is **generated** from `backend/openapi.json` (ADR-0009); nobody hand-writes a client for an endpoint. Wire contract: `backend/API_CONVENTIONS.md`.
+
+- One HTTP interceptor sends `If-Match` from the resource's `version`/`ETag` on every PATCH, DELETE and action, and `Idempotency-Key` (one UUID per user intention, reused on a retry) where the endpoint requires it.
+- A `412 VERSION_CONFLICT` reloads the resource and asks the user to review; it never overwrites silently.
+- A `401` on any call tries one refresh shared by all concurrent requests; a `401 AUTH_SESSION_EXPIRED` on refresh (4 h idle or 8 h absolute, ADR-0006) goes to sign-in and keeps the user's unsaved work where it can.
+- Lists use the page shape of the API (`hasNext`, `nextCursor`); an unknown enum value is shown as its raw code.
 
 ## Design system
 
