@@ -1,0 +1,22 @@
+<!-- @dsCard group="Pages" page height=540 width=960 subtitle="Aprobación de proveedores: three stages with roles · four KPIs · Creado por / Revisado por / Aprobado por · Validar, Autorizar alta, Rechazar with a motive" -->
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>SupplierApproval</title></head>
+<body>
+<div class="page">
+  <header class="bba-page-header"><div><nav class="crumbs" aria-label="Ruta"><a href="#">Socios de negocio</a><span class="msym sm" aria-hidden="true">chevron_right</span><a href="#">Proveedores</a><span class="msym sm" aria-hidden="true">chevron_right</span><span aria-current="page">Aprobaciones</span></nav><h1>Aprobación de proveedores</h1><p class="muted" style="margin:2px 0 0;font-size:13px">Flujo gobernado por el perfil del usuario · sin contraseñas adicionales dentro del proceso.</p></div><div class="actions"><button class="bba-button text">Usuarios y perfiles</button><button class="bba-button outlined">Ver plan</button><button class="bba-button filled"><span class="msym md" aria-hidden="true">add</span>Nueva solicitud</button></div></header>
+  <div class="steps5"><div class="s"><b>01 Captura</b>Auxiliar de Compras · crear / corregir expediente</div><div class="s cur"><b>02 Revisión</b>Supervisor / Revisor · validar calificación y reglas</div><div class="s"><b>03 Aprobación</b>Gerente de Logística · autorizar alta definitiva</div></div>
+  <div class="grid-4">
+    <div class="bba-card bba-kpi kpi-sm"><span class="label">Pendiente revisión</span><span class="value">2</span><span class="muted" style="font-size:12px">Supervisor de Compras</span></div>
+    <div class="bba-card bba-kpi kpi-sm"><span class="label">Pendiente aprobación</span><span class="value">1</span><span class="muted" style="font-size:12px">Gerente de Logística</span></div>
+    <div class="bba-card bba-kpi kpi-sm"><span class="label">Rechazados</span><span class="value">1</span><span class="muted" style="font-size:12px">Requieren corrección</span></div>
+    <div class="bba-card bba-kpi kpi-sm"><span class="label">Activos</span><span class="value">38</span><span class="muted" style="font-size:12px">Habilitados para transaccionar</span></div>
+  </div>
+  <table class="bba-table"><thead><tr><th>Proveedor</th><th>NIT</th><th>Creado por</th><th>Revisado por</th><th>Aprobado por</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
+    <tr><td>Uniformes Industriales, S.A.</td><td class="mono">5566778-9</td><td>Andrea Compras · 08/11</td><td class="muted">—</td><td class="muted">—</td><td><span class="bba-tag warning">Pendiente de revisión</span></td><td style="display:flex;gap:6px"><button class="bba-button filled sm">Validar</button><button class="bba-button outlined warn sm">Rechazar</button><button class="bba-button text sm">Editar</button></td></tr>
+    <tr><td>Cementos Regionales, S.A.</td><td class="mono">7000386-2</td><td>Andrea Compras · 05/11</td><td>Jorge Revisor · 06/11</td><td class="muted">—</td><td><span class="bba-tag warning">Pendiente de aprobación</span></td><td style="display:flex;gap:6px"><button class="bba-button filled sm">Autorizar alta</button><button class="bba-button outlined warn sm">Rechazar</button></td></tr>
+    <tr><td>Transportes Rápidos, S.A.</td><td class="mono">6611223-4</td><td>Andrea Compras · 03/11</td><td>Jorge Revisor · 04/11</td><td class="muted">—</td><td><span class="bba-tag danger">Rechazado</span></td><td><button class="bba-button outlined sm">Corregir / reenviar</button></td></tr>
+    <tr><td>Seguridad Total, S.A.</td><td class="mono">1234567-8</td><td>Luis Gómez · 12/03</td><td>María López · 13/03</td><td>Ana Ruiz · 14/03</td><td><span class="bba-tag success">Activo</span></td><td><button class="bba-button text sm">Ver ficha</button></td></tr>
+  </tbody></table>
+  <div class="bba-banner info" role="status"><span class="msym md" aria-hidden="true">info</span><span class="body">Quien creó el proveedor no puede revisarlo; la aprobación final la realiza una tercera persona. Validar exige NIT, perfil fiscal verificado, documentación legal, due diligence, conflicto de interés, cuentas contables y, para transferencias, datos bancarios verificados.</span></div>
+</div>
+</body></html>

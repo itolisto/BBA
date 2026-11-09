@@ -1,0 +1,18 @@
+<!-- @dsCard group="Forms" height=280 subtitle="type-ahead with server search · code and name · match highlighted · keyboard complete" -->
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Combobox</title></head>
+<body>
+<div class="stage" style="align-items:flex-start">
+  <div class="bba-field anchor" style="max-width:420px">
+    <label class="req" for="c1">Cuenta</label>
+    <div class="control" style="outline:var(--focus-ring-width) solid var(--focus-ring);outline-offset:var(--focus-ring-offset)"><span class="msym md" aria-hidden="true">search</span><input id="c1" value="caja" role="combobox" aria-expanded="true" aria-autocomplete="list"></div>
+    <div class="bba-menu suggest" role="listbox" style="width:100%;top:calc(100% - 4px)">
+      <div class="item" role="option" aria-selected="true"><span class="code">110101001</span><span><mark>Caja</mark> general</span><span class="msym sm check" aria-hidden="true">keyboard_return</span></div>
+      <div class="item" role="option"><span class="code">110101002</span><span><mark>Caja</mark> chica oficinas centrales</span></div>
+      <div class="item" role="option"><span class="code">110101003</span><span><mark>Caja</mark> chica agencia Xela</span></div>
+      <div class="item" role="option" style="color:var(--text-secondary)"><span class="code"></span>3 de 3 resultados · solo cuentas de movimiento</div>
+    </div>
+  </div>
+  <div class="bba-field" style="max-width:360px"><label class="req" for="c2">Proveedor</label><div class="control"><input id="c2" value="Seguridad Total, S.A. · NIT 1234567-8"><span class="msym md" aria-hidden="true">close</span></div><span class="hint">Seleccionado: muestra nombre y NIT; la X limpia.</span></div>
+</div>
+</body></html>

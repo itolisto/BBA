@@ -1,0 +1,27 @@
+<!-- @dsCard group="Pages" page height=640 width=960 subtitle="Usuarios y perfiles: tabs Usuarios / Perfiles y permisos / Planes / Segregación · users table with Perfil, Nivel, Estado · the central permission matrix (function × profile)" -->
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>UsersProfiles</title></head>
+<body>
+<div class="page">
+  <header class="bba-page-header"><div><nav class="crumbs" aria-label="Ruta"><a href="#">Configuración</a><span class="msym sm" aria-hidden="true">chevron_right</span><span aria-current="page">Usuarios y perfiles</span></nav><h1>Usuarios, perfiles y autorizaciones</h1><p class="muted" style="margin:2px 0 0;font-size:13px">Modelo RBAC · 8 perfiles · 8 planes activos · permisos `<recurso>.<acción>` (backend/PERMISSIONS.md)</p></div><div class="actions"><button class="bba-button filled"><span class="msym md" aria-hidden="true">person_add</span>Nuevo usuario</button></div></header>
+  <div class="bba-tabs" role="tablist"><button role="tab" aria-selected="true">Usuarios<span class="count">(8)</span></button><button role="tab" aria-selected="false">Perfiles y permisos</button><button role="tab" aria-selected="false">Planes de autorización</button><button role="tab" aria-selected="false">Segregación de funciones</button></div>
+  <table class="bba-table"><thead><tr><th>Usuario</th><th>Código</th><th>Área</th><th>Perfil</th><th class="num">Nivel</th><th>Estado</th><th aria-label="Acciones"></th></tr></thead><tbody>
+    <tr><td><span class="avatar-sm">AC</span>Andrea Compras <span class="muted" style="font-size:12px">· acompras@astra.com.gt</span></td><td class="mono">acompras</td><td>Compras</td><td>Auxiliar de Compras</td><td class="num">1</td><td><span class="bba-tag success">Activo</span></td><td><button class="bba-button icon sm" aria-label="Más acciones"><span class="msym md" aria-hidden="true">more_vert</span></button></td></tr>
+    <tr><td><span class="avatar-sm">JR</span>Jorge Revisor <span class="muted" style="font-size:12px">· jrevisor@astra.com.gt</span></td><td class="mono">jrevisor</td><td>Compras</td><td>Supervisor / Revisor de Compras</td><td class="num">2</td><td><span class="bba-tag success">Activo</span></td><td><button class="bba-button icon sm" aria-label="Más acciones"><span class="msym md" aria-hidden="true">more_vert</span></button></td></tr>
+    <tr><td><span class="avatar-sm">CC</span>Carlos Contador <span class="muted" style="font-size:12px">· ccontador@astra.com.gt</span></td><td class="mono">ccontador</td><td>Contabilidad</td><td>Contador General</td><td class="num">2</td><td><span class="bba-tag success">Activo</span></td><td><button class="bba-button icon sm" aria-label="Más acciones"><span class="msym md" aria-hidden="true">more_vert</span></button></td></tr>
+    <tr><td><span class="avatar-sm">FF</span>Fernando Finanzas <span class="muted" style="font-size:12px">· gfinanzas@astra.com.gt</span></td><td class="mono">gfinanzas</td><td>Finanzas</td><td>Gerente Financiero</td><td class="num">3</td><td><span class="bba-tag neutral">Inactivo</span></td><td><button class="bba-button icon sm" aria-label="Más acciones"><span class="msym md" aria-hidden="true">more_vert</span></button></td></tr>
+  </tbody></table>
+  <div><span class="label">Matriz central de permisos</span>
+  <table class="matrix" style="margin-top:6px"><thead><tr><th>Función</th><th>Aux. Compras</th><th>Revisor Compras</th><th>Ger. Logística</th><th>Contador</th><th>Tesorería</th><th>Ger. Financiero</th></tr></thead><tbody>
+    <tr class="grp"><td colspan="7">Proveedor</td></tr>
+    <tr><td>Crear <span class="muted mono" style="font-size:11px">supplier.create</span></td><td class="yes">✓</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td></tr>
+    <tr><td>Revisar <span class="muted mono" style="font-size:11px">supplier.validate</span></td><td class="no">—</td><td class="yes">✓</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td></tr>
+    <tr><td>Autorizar <span class="muted mono" style="font-size:11px">supplier.approve</span></td><td class="no">—</td><td class="no">—</td><td class="yes">✓</td><td class="no">—</td><td class="no">—</td><td class="no">—</td></tr>
+    <tr class="grp"><td colspan="7">Partida manual</td></tr>
+    <tr><td>Crear <span class="muted mono" style="font-size:11px">journal.create</span></td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="yes">✓</td><td class="no">—</td><td class="no">—</td></tr>
+    <tr><td>Contabilizar <span class="muted mono" style="font-size:11px">journal.post</span></td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="yes">✓</td></tr>
+    <tr class="grp"><td colspan="7">Período</td></tr>
+    <tr><td>Cerrar <span class="muted mono" style="font-size:11px">period.close</span></td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="yes">✓</td></tr>
+  </tbody></table></div>
+</div>
+</body></html>

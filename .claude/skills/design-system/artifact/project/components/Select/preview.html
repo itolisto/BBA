@@ -1,0 +1,17 @@
+<!-- @dsCard group="Forms" height=280 subtitle="closed · open panel with the selected option checked · compact in a filters bar" -->
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Select</title></head>
+<body>
+<div class="stage" style="align-items:flex-start">
+  <div class="bba-field" style="max-width:260px"><label class="req" for="s1">Tipo de proveedor</label><div class="control"><input id="s1" value="Servicios" readonly><span class="msym md" aria-hidden="true">expand_more</span></div></div>
+  <div class="bba-field anchor" style="max-width:260px"><label class="req" for="s2">Régimen</label><div class="control" style="outline:var(--focus-ring-width) solid var(--focus-ring);outline-offset:var(--focus-ring-offset)"><input id="s2" value="Pequeño contribuyente" readonly aria-expanded="true"><span class="msym md" aria-hidden="true">expand_less</span></div>
+    <div class="bba-menu" role="listbox" style="width:100%;top:calc(100% - 4px)">
+      <div class="item" role="option">General (IVA 12 %)</div>
+      <div class="item" role="option" aria-selected="true">Pequeño contribuyente<span class="msym sm check" aria-hidden="true">check</span></div>
+      <div class="item" role="option">Exento</div>
+      <div class="item" role="option">No contribuyente</div>
+    </div>
+  </div>
+  <div class="bba-field" style="max-width:220px"><label for="s3">Estado</label><div class="control" style="height:var(--control-height-compact)"><input id="s3" value="Todos" readonly><span class="msym md" aria-hidden="true">expand_more</span></div><span class="hint">Variante compacta en la barra de filtros.</span></div>
+</div>
+</body></html>

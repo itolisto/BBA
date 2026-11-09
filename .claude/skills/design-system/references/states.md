@@ -1,0 +1,68 @@
+# States
+
+Every data-driven view handles **loading → (error | empty | filtered-empty | content)**, and every action handles **idle → in-flight → (success | failure)**. The page header and the filters bar stay outside the state block, so they remain visible while loading, on error and when empty.
+
+```html
+@if (loading()) {
+  <bba-spinner label="…" />
+} @else if (error()) {
+  <bba-error-state [error]="error()" (retry)="load()" />
+} @else if (items().length === 0) {
+  @if (hasActiveFilters()) {
+    <bba-empty-state variant="filtered" (clearFilters)="resetFilters()" />
+  } @else {
+    <bba-empty-state icon="receipt_long" title="…" body="…">
+      @if (canCreate()) { <bba-button icon="add" label="…" (clicked)="create()" /> }
+    </bba-empty-state>
+  }
+} @else {
+  …content…
+}
+```
+
+## View states
+
+| State | Component | Rules |
+|---|---|---|
+| Loading (first load) | `bba-skeleton` (table rows, cards, KPI tiles) or `bba-spinner` (`compact` inside cards, tabs and dialogs) | Reserve the layout's height so nothing jumps. One indicator per region; never a second spinner inside the table. |
+| Reloading (paging, sorting, filtering) | Keep the rows visible and show `bba-progress` indeterminate at the top of the table surface | Never blank the table on a filter change. |
+| Error (load failed) | `bba-error-state` | Message from the error **code** (translated by the web, `web/CLAUDE.md`), the `traceId` shown, a Retry button unless the code is a permission error (`AUTH_FORBIDDEN`-class codes: no retry, explain). |
+| Empty (nothing exists) | `bba-empty-state` with icon, title, body and one projected action | Explain what the list holds and how the first record appears. Show the action only if the user has the permission. |
+| Filtered-empty | `bba-empty-state variant="filtered"` with Clear filters | When search or filters are active and return nothing. |
+| Content | — | |
+| Forbidden | Prevented by guards and the permission-filtered menu. If one section answers 403, `bba-error-state` without retry | Authorization is the server's (root `CLAUDE.md`); the UI explains, it does not hide the reason. |
+
+Dashboard widgets and workspace zones each own their state (`compact` variants), so one failing region never blanks the page. A long-running job (batch billing, SAT import) shows `bba-progress` determinate with the job's progress while it is polled (`backend/API_CONVENTIONS.md`, jobs).
+
+## Interactive element states
+
+Global styles handle these; features never override them.
+
+| State | Treatment |
+|---|---|
+| Hover | `bg-sunken` on rows, options, menu items and clickable cards. Buttons change colour only (`motion.fast`). Nothing lifts or casts a shadow on hover. |
+| Focus-visible | `focus-ring` (`focus-ring-on-dark` on the navigation), `focus.ring-width` solid with `focus.ring-offset`; negative offset inside rows and cards so the ring stays inside the surface. Never `outline: none` without a replacement. |
+| Active navigation item | `nav-active-bg`, `nav-active-text`, weight 600, icon `FILL=1`, the gold rule, `aria-current="page"`. |
+| Selected (row, tree node, card, filter-rail button) | `bg-selected` plus a cue that is not colour (its checked control, a check icon, or `aria-pressed`/`aria-checked` with the visible pressed style). No outline, no left edge. |
+| Checked (checkbox, radio, switch) | `brand` fill with `on-brand` mark; a switch shows its state word beside it. |
+| Disabled | `text-muted` on `bg-sunken`, the outline kept, `cursor: not-allowed`. Never opacity. The reason is explained in a `bba-tooltip` or a hint when it is not obvious ("Período cerrado", "Requiere `journal.post`"). |
+| Loading (action) | `bba-button [loading]`: spinner and disabled; conflicting siblings disabled too (Cancel while saving). |
+| Error (field) | The error line of `bba-field` with the translated validation or API `fieldErrors[].code`. |
+| Error (request) | `.form-error` above the dialog actions, or `ToastService.error` when no form is open. |
+| Success | `ToastService.success`, and the UI reflects the change: the row updates, the tag changes, the entry shows as posted. |
+
+## Posting, approving, voiding
+
+An action that changes an accounting state (post, approve, reject, void, close period) is never optimistic: the button shows `[loading]`, the record is reloaded from the response (its `version` changes, `backend/API_CONVENTIONS.md`), and the new state appears in the `bba-status-tag` and the approval `bba-stepper`. A `412 VERSION_CONFLICT` reloads the record and tells the user what changed; it never retries silently (`dialogs.md`).
+
+## Optimistic updates
+
+Only for low-risk, per-user toggles (collapse a group, pin a filter, mark a notice read). Update the signal, call the API, revert and `toast.error` on failure. Never for money, posting, approvals, permissions or deletions.
+
+## Never
+
+- A blank area while loading or on error.
+- `console.error` as the only handling: errors reach the user as a translated code.
+- `alert()`, `confirm()`, `prompt()` (the prototype used all three).
+- A spinner for under 200 ms of blocking work; keep the content and show the progress bar.
+- Swallowing an error into an empty list unless the empty result is the expected case.

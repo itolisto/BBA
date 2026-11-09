@@ -1,0 +1,53 @@
+<!-- @dsCard group="Pages" page height=640 width=960 subtitle="Plan de cuentas: ficha · tree · «cajones laterales» in one screen, no fullscreen takeover" -->
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Workspace</title></head>
+<body>
+<div class="page">
+  <header class="bba-page-header">
+    <div><nav class="crumbs" aria-label="Ruta"><a href="#">Contabilidad</a><span class="msym sm" aria-hidden="true">chevron_right</span><span aria-current="page">Plan de cuentas</span></nav><h1>Plan de cuentas</h1></div>
+    <div class="actions"><button class="bba-button outlined"><span class="msym md" aria-hidden="true">balance</span>Balance de comprobación</button><button class="bba-button filled"><span class="msym md" aria-hidden="true">add</span>Nueva subcuenta</button></div>
+  </header>
+  <div class="strip"><span><b>364</b> cuentas (nomenclatura oficial V41)</span><span><b>113</b> sumarias</span><span><b>251</b> de movimiento</span><span><b>6</b> niveles</span></div>
+  <div class="ws">
+    <aside class="bba-card ficha" aria-label="Ficha de la cuenta">
+      <div><span class="eyebrow">Mantenimiento de cuenta</span><h2>Caja Tienda</h2><div style="display:flex;gap:var(--space-2);align-items:center;margin-top:4px"><span class="mono">111010101</span><span class="bba-tag success">Activa</span></div></div>
+      <div class="kv"><div><span class="k">Saldo</span><span class="v bba-amount debit" style="text-align:left">Q 84,120.35</span></div><div><span class="k">Partidas registradas</span><span class="v">42</span></div></div>
+      <div class="sect">Identificación contable</div>
+      <div class="kv"><div><span class="k">Naturaleza</span><span class="v">Deudora</span></div><div><span class="k">Tipo</span><span class="v">Activo · recibe movimientos · GTQ</span></div></div>
+      <div class="sect">Presupuesto y control</div>
+      <label class="choice" style="height:auto"><span class="box on"><span class="msym" aria-hidden="true">check</span></span>Cuenta presupuestable</label>
+      <div class="bba-field"><label for="pb">Presupuesto anual 2026 (Q)</label><div class="control"><span class="prefix">Q</span><input id="pb" class="num" value="250,000.00"></div></div>
+      <div class="sect">Dimensiones y automatización</div>
+      <div class="bba-field"><label for="cc">Centro de costo predeterminado</label><div class="control"><input id="cc" value="CC-01 · Oficinas centrales" readonly><span class="msym md" aria-hidden="true">expand_more</span></div></div>
+      <div class="bba-field"><label for="ln">Dimensión / línea de negocio</label><div class="control"><input id="ln" value="LN-05 · Vigilancia" readonly><span class="msym md" aria-hidden="true">expand_more</span></div></div>
+      <div style="display:flex;justify-content:flex-end;gap:var(--space-2);margin-top:var(--space-2)"><button class="bba-button text sm">Ver mayor</button><button class="bba-button text sm">Libro diario</button><button class="bba-button filled sm">Guardar cambios</button></div>
+    </aside>
+    <section aria-label="Árbol de cuentas">
+      <div class="tree-tools"><div class="bba-search" role="search"><span class="msym md" aria-hidden="true">search</span><input placeholder="Buscar código o descripción de cuenta" aria-label="Buscar cuenta"></div><button class="bba-button text sm">Desplegar todo</button><button class="bba-button text sm">Contraer todo</button></div>
+      <table class="bba-tree" role="treegrid" aria-label="Plan de cuentas · Activo">
+        <thead><tr><th>Cuenta</th><th>Rol</th><th class="num">Saldo</th></tr></thead>
+        <tbody>
+          <tr class="group l1"><td><span class="node l1"><span class="msym md" aria-hidden="true">expand_more</span><span class="mono">1</span><span>ACTIVO</span></span></td><td><span class="role">S</span></td><td class="num"></td></tr>
+          <tr class="group"><td><span class="node l2"><span class="msym md" aria-hidden="true">expand_more</span><span class="mono">11</span><span>ACTIVO CORRIENTE</span></span></td><td><span class="role">S</span></td><td class="num"></td></tr>
+          <tr class="group"><td><span class="node l3"><span class="msym md" aria-hidden="true">expand_more</span><span class="mono">111</span><span>CAJA Y BANCOS</span></span></td><td><span class="role">S</span></td><td class="num"></td></tr>
+          <tr class="group"><td><span class="node l4"><span class="msym md" aria-hidden="true">expand_more</span><span class="mono">11101</span><span>CAJA GENERAL</span></span></td><td><span class="role">S</span></td><td class="num"></td></tr>
+          <tr aria-selected="true"><td><span class="node" style="padding-left:80px"><span class="msym md leaf" aria-hidden="true">fiber_manual_record</span><span class="mono">111010101</span><span>Caja Tienda</span><span class="bba-tag auto">Auto</span></span></td><td><span class="role m">M</span></td><td class="num"><span class="bba-amount debit">Q 84,120.35</span></td></tr>
+          <tr class="group"><td><span class="node l3"><span class="msym md" aria-hidden="true">chevron_right</span><span class="mono">112</span><span>CUENTAS POR COBRAR</span></span></td><td><span class="role">S</span></td><td class="num"></td></tr>
+          <tr class="group"><td><span class="node l3"><span class="msym md" aria-hidden="true">chevron_right</span><span class="mono">113</span><span>INVENTARIOS</span></span></td><td><span class="role">S</span></td><td class="num"></td></tr>
+          <tr class="group"><td><span class="node l2"><span class="msym md" aria-hidden="true">chevron_right</span><span class="mono">12</span><span>ACTIVO NO CORRIENTE</span></span></td><td><span class="role">S</span></td><td class="num"></td></tr>
+        </tbody>
+      </table>
+      <p class="muted" style="font-size:12px;margin:var(--space-2) 0 0">124 cuentas en esta familia · 86 de movimiento</p>
+    </section>
+    <nav class="bba-rail" aria-label="Familias del plan de cuentas" style="width:200px">
+      <button aria-pressed="false"><span class="fam"><span class="ovl">Consulta general</span><b>Catálogo</b><small>364 · 251 mov.</small></span></button>
+      <button aria-pressed="true"><span class="fam"><span class="ovl">Familia</span><b>Activo</b><small>124 · 86 mov.</small></span></button>
+      <button aria-pressed="false"><span class="fam"><span class="ovl">Familia</span><b>Pasivo</b><small>56 · 35 mov.</small></span></button>
+      <button aria-pressed="false"><span class="fam"><span class="ovl">Familia</span><b>Patrimonio</b><small>20 · 7 mov.</small></span></button>
+      <button aria-pressed="false"><span class="fam"><span class="ovl">Familia</span><b>Ingresos</b><small>57 · 41 mov.</small></span></button>
+      <button aria-pressed="false"><span class="fam"><span class="ovl">Familia</span><b>Costos</b><small>27 · 11 mov.</small></span></button>
+      <button aria-pressed="false"><span class="fam"><span class="ovl">Familia</span><b>Gastos</b><small>80 · 71 mov.</small></span></button>
+    </nav>
+  </div>
+</div>
+</body></html>

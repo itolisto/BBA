@@ -1,47 +1,74 @@
 # Patterns
 
-How components combine. Components: `components.md`; values: `tokens.json`; rules: `foundations.md`.
+How components combine into screens. Components: `components.md`; values: `tokens.json`; rules: `foundations.md`. States: `states.md`. Dialogs: `dialogs.md`. Destructive actions: `destructive-actions.md`. Phones and tablets: `responsive.md`.
+
+## Page anatomy
+
+```html
+<bba-page-header title="…" subtitle="…" [showBack]="…" [breadcrumbs]="…">
+  <bba-status-tag meta … />          <!-- key facts under the title -->
+  <bba-button actions variant="filled" … />   <!-- the one primary action -->
+</bba-page-header>
+…filters / content…
+```
+
+- The shell's `<main>` carries the content padding (`layout.content-padding`, `space.4` at xs); a page adds no second gutter.
+- One `title` per page (the `h1`), with the gold rule under the header: the same gesture as the active navigation item. Sections inside the page use `bba-text variant="section"`.
+- Header actions: at most one `filled`, plus `outlined` secondaries; three or more go into a `more_vert` menu. On phones they stack full width.
+
+## Breadcrumbs and back navigation
+
+- **Top-level pages** (a sidenav entry) have no breadcrumbs and no back arrow. **Nested pages** (a record, a sub-page of a record) have both.
+- The trail is the information hierarchy from the sidenav root, not click history; crossing into another section starts a new trail. The root crumb reads exactly like the menu entry; middle crumbs are links; the last crumb is the current page with `aria-current="page"`.
+- The back arrow goes to the parent crumb through the router, never `history.back()`. Entity names fall back to the page's title key while loading. Phones show only the parent crumb.
 
 ## Forms and validation
 
 - Fields use `bba-field` with a label, never a placeholder as label. Required is the `required` validator, shown by the field.
-- Client validation shows a translated message by validator key. A request failure shows the API error `code` (and `fieldErrors[]` per field, each with its own code and `params`), translated from the catalogue. Unknown code: generic message plus the `traceId`, treated as a bug. No `alert()`.
+- Client validation shows a translated message by validator key. A request failure shows the API error `code` (and `fieldErrors[]` per field, each with its own code and `params`), translated from the catalogue. Unknown code: generic message plus the `traceId`, treated as a bug (`web/CLAUDE.md`).
 - Money and quantity fields hold integers (cents, thousandths) in the model; the user sees formatted es-GT text. Dates are ISO in the model, `DD/MM/YYYY` on screen.
-- Save buttons show `[loading]` and disable while the request runs; the form is not cleared on error.
-- A form in a dialog follows the dialog anatomy: title, content, right-aligned actions (text Cancel, one filled primary).
-
-## Destructive and irreversible actions
-
-Voiding an entry, closing a period, deactivating a supplier, deleting a draft, rejecting an approval. Always `ConfirmDialogService` with `tone: warn`, an explicit verb, the consequence in one sentence, and the count for bulk actions. Posted accounting records are never "deleted": the action is "Void", and the dialog says it creates a reversal (BR-JRN-005). Trivially reversible actions (clear a filter) need no confirmation.
-
-## Loading, empty, error, disabled
-
-Every screen designs all four. Content area: skeleton, not a blank screen. Empty: `bba-empty-state` with the next action; with filters active use the filtered variant. Error: `bba-error-state` with retry. A disabled action explains why in a tooltip or hint (for example "Period is closed").
+- `.form-stack` for a vertical form (gap `space.3`), `.form-row` for related short fields side by side (collapses at xs). Group long forms under `bba-text variant="section"`.
+- Save buttons show `[loading]` and disable while the request runs; the form is not cleared on error. Every submit handler starts with the in-flight guard (`dialogs.md`).
+- A value the user can never edit in this context is shown as text in a `bba-key-value`, not as a disabled input.
 
 ## List screens
 
-- Layout: `bba-page-header`, then `bba-filters-bar`, then `bba-table` with its paginator inside the surface.
-- Sorting is server-side on the endpoint's whitelisted columns; the default order comes from the API and the UI shows it (`backend/CLAUDE.md`, "Lists always have a sort"). The sort and filters live in the URL.
-- Counts come from the stored counter or `hasNext` per the use case (`backend/CLAUDE.md`, "Counts"); do not show a total that the API does not return.
-- Row actions in a `bba-menu`; bulk actions appear when rows are selected.
-- Amount columns right-aligned, tabular; totals in the table footer.
+- Layout: `bba-page-header`, then `bba-filters-bar` (`bba-search` first, then `bba-select` filters, then Clear filters when any is active, then Export/Refresh on the right), then `bba-table` with its paginator inside the surface.
+- Sorting is server-side on the endpoint's whitelisted columns; the default order comes from the API and the UI shows it (`backend/CLAUDE.md`, "Lists always have a sort"). Sort and filters live in the URL so a view can be shared and reloaded.
+- Counts come from the stored counter or `hasNext` per the use case's `**Counts:**` line (`backend/CLAUDE.md`, "Counts"); never show a total the API does not return.
+- Any filter change resets the page; after a reload that lands past the end, step back to the last real page.
+- Row actions in a `bba-menu` (destructive last, after a divider); bulk actions appear when rows are selected and state the count.
+- Amount columns right-aligned and tabular with `bba-amount`; totals in the `tfoot`; identifiers (account code, NIT, document number) in mono and `.cell-nowrap`; the first column is the primary cell that becomes the card title on phones.
+- Tabs (`bba-tabs`) instead of a select for two to four segments users switch between constantly (Pendientes / Mías / Todas).
+
+## Record pages
+
+- `bba-page-header` with `showBack` and breadcrumbs, the status tag as `meta`, Edit as `outlined` in the actions.
+- Facts in `bba-card variant="record"` with a `bba-key-value` grid; an empty value reads "—".
+- Related collections in further cards, or in `bba-tabs` when there are more than three; each tab owns its loading, empty and error state.
+- Destructive actions last in the header (`outlined warn`) or in a "Zona de riesgo" card (`destructive-actions.md`).
+- Audit trail (who created, validated, approved, posted, voided; `docs/adr/0010-audit-log.md`) in its own card or tab, read-only.
 
 ## Approvals
 
-`bba-stepper` shows capture → review → approval with the actor and time of each step. The current user's available action is one filled button; segregation of duties (BR-APR-002) is enforced by the API, and the UI explains a refusal from the error code, never by hiding the reason.
+`bba-stepper` shows the plan's steps (capture → review → approval, `backend/rules/BR-APR.md`) with the actor and time of each step. The current user's available action is one filled button ("Aprobar") with "Rechazar" as `outlined warn`; a rejection asks for a reason in an `sm` dialog. Segregation of duties (BR-APR-002) is enforced by the API; the UI explains a refusal from the error code and never hides the reason. The record stays read-only while it is in a pending state.
 
 ## Workspace (chart of accounts, dimensions)
 
-Three zones: record card (selected node), main `bba-tree-table`, `bba-filter-rail` with counts per family. Selecting a family filters the tree and keeps the selection in the URL. Below `md` the rail becomes a row of toggle buttons above the tree and the record card becomes a drawer.
+Three zones in `bba-workspace`: record card (selected node), main `bba-tree-table`, `bba-filter-rail` with counts per family (what the prototype calls "cajones laterales"). Selecting a family filters the tree and keeps the selection in the URL. Below md the rail becomes a row of toggle buttons above the tree and the record card becomes a `bba-drawer`. An optional focus mode hides the side navigation; there is no fullscreen takeover (`prototype-audit.md`).
 
-## Responsive
+## Dashboards
 
-xs/sm: side navigation becomes an overlay; tables become cards using `data-label`; filters collapse into a drawer; dialogs go full width with reduced padding. Test at 375, 768 and 1280 px, in light and dark.
+A grid of `bba-kpi-tile`s (value through `bba-amount` when monetary, label, optional delta with an icon and a status colour, click-through to the list that explains the number), then cards. Each tile owns its loading skeleton and error state. Charts follow the `dataviz` skill with theme tokens; the library is undecided (`SKILL.md`).
+
+## Settings pages
+
+A single column of at most 720 px, one `bba-card` per group with a heading and description, the form in `.form-stack`, each card with its own Save enabled when that group is dirty and valid, a toast on success. Display preferences (theme) apply immediately without Save. A "Zona de riesgo" card closes the page.
+
+## Sign-in
+
+Tenant-neutral: the product name in plain type (no logo exists yet), the form in `bba-field`s, the error code translated, lockout and MFA states from ADR-0006. No demo user buttons (the prototype's are dropped). Fields and the button are `--control-height`; the submit is `fullWidth`.
 
 ## Print
 
-Books and statements use the print layout: light theme, folio, page numbers, repeating header, `@page` per document. Print is generated from the same data as the screen, not a separate formatting path.
-
-## Accessibility baseline
-
-WCAG 2.2 AA: contrast (checked by `scripts/contrast-check.py`), one visible focus ring, everything clickable is a button or link, dialogs trap focus and return it, `h1` once per page with ordered headings, tables use real table semantics, status never by colour alone, `prefers-reduced-motion` honoured.
+Books, statements and invoices use the print layout: light theme, `@page` size per document, folio and "Página x / y", repeating table header, no UI chrome. Print is generated from the same data as the screen, not a separate formatting path and never a pop-up window.

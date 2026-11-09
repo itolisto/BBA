@@ -1,0 +1,57 @@
+<!-- @dsCard height=288 -->
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>BBA CORE</title>
+<style>
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg-page); color: var(--text-primary); font-family: var(--font-body); overflow: hidden; }
+  .cover { position: relative; height: 288px; overflow: hidden; }
+  .art { position: absolute; top: 0; left: 480px; width: 480px; height: 288px; overflow: hidden; }
+  .art svg { display: block; width: 560px; height: 288px; }
+  .ink { fill: var(--brand); }
+  .gold { fill: var(--accent); }
+  .tint { fill: var(--bg-sunken); }
+  .debit { fill: var(--debit); }
+  .credit { fill: var(--credit); }
+  .blk { rx: var(--radius-md); }
+  .rule { stroke: var(--border-strong); stroke-width: 1; }
+  .rule-on-ink { stroke: var(--accent-light); stroke-width: 1; opacity: .55; }
+  .words { position: absolute; left: var(--space-6); bottom: var(--space-6); max-width: 440px; }
+  .name { margin: 0; font-size: 88px; line-height: .9; font-weight: 700; letter-spacing: -0.01em; color: var(--text-primary); white-space: nowrap; }
+  .tag { margin: var(--space-2) 0 0 2px; font-size: 14px; line-height: 20px; color: var(--text-secondary); }
+</style>
+</head>
+<body>
+<div class="cover">
+<div class="art" aria-hidden="true">
+<svg viewBox="0 0 560 288" width="560" height="288">
+<!--
+  blocks      brand (navy ink) 208×240 slab bleeding off the top · accent (gold) 112×128 · bg-sunken (paper tint) 160×176 · debit 48×16 and credit 48×16 once each (they only ever mean the side of an amount) — about 35% of 960×288
+  arrangement one tall navy slab with satellites, bottoms on one line space-6 above the edge, space-4 gutters, the gold block tucked under the slab's shoulder
+  pattern     ledger rules: "borders not shadows", a dense accounting grid of hairlines — five horizontal rules at a space-8 pitch crossing the tint and the gold block in border-strong, three in accent-light cut into the navy slab; the lines of a journal page, never a field of them
+  scales      sides in space-4 multiples (16, 48, 112, 128, 160, 176, 208, 240); gutters space-4; rule pitch space-8; corners radius-md (4) — the sharp prototype character
+-->
+<rect class="ink blk"   x="16"  y="-16" width="208" height="240" rx="4"/>
+<rect class="tint blk"  x="240" y="48"  width="160" height="176" rx="4"/>
+<rect class="gold blk"  x="128" y="96"  width="112" height="128" rx="4"/>
+<rect class="debit blk" x="416" y="176" width="48"  height="16"  rx="4"/>
+<rect class="credit blk" x="416" y="208" width="48" height="16"  rx="4"/>
+<line class="rule" x1="240" y1="80"  x2="400" y2="80"/>
+<line class="rule" x1="240" y1="112" x2="400" y2="112"/>
+<line class="rule" x1="240" y1="144" x2="400" y2="144"/>
+<line class="rule" x1="240" y1="176" x2="400" y2="176"/>
+<line class="rule" x1="240" y1="208" x2="400" y2="208"/>
+<line class="rule-on-ink" x1="32" y1="48"  x2="208" y2="48"/>
+<line class="rule-on-ink" x1="32" y1="80"  x2="208" y2="80"/>
+<line class="rule-on-ink" x1="32" y1="112" x2="208" y2="112"/>
+</svg>
+</div>
+<div class="words">
+  <h1 class="name">BBA CORE</h1>
+  <p class="tag">Contabilidad clara para empresas guatemaltecas.</p>
+</div>
+</div>
+</body>
+</html>

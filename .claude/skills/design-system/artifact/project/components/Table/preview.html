@@ -1,0 +1,18 @@
+<!-- @dsCard group="Tables" height=270 subtitle="compact rows · sticky header · server-side sort · amounts right · selected row · totals" -->
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Table</title></head>
+<body>
+<div class="stage col">
+<table class="bba-table">
+  <thead><tr>
+    <th>Número</th><th class="sorted" aria-sort="descending">Fecha <span class="msym sm" aria-hidden="true">arrow_downward</span></th><th>Descripción</th><th>Estado</th><th class="num">Debe</th><th class="num">Haber</th><th aria-label="Acciones"></th>
+  </tr></thead>
+  <tbody>
+    <tr><td class="mono">DI-2026-000418</td><td>09/11/2026</td><td>Pago a proveedor · Seguridad Total, S.A.</td><td><span class="bba-tag success">Contabilizada</span></td><td class="num"><span class="bba-amount debit">Q 12,450.00</span></td><td class="num"><span class="bba-amount credit">Q 12,450.00</span></td><td><button class="bba-button icon sm" aria-label="Más acciones"><span class="msym md" aria-hidden="true">more_vert</span></button></td></tr>
+    <tr class="selected" aria-selected="true"><td class="mono">DI-2026-000417</td><td>08/11/2026</td><td>Depreciación mensual de activos</td><td><span class="bba-tag warning">Pendiente de revisión</span></td><td class="num"><span class="bba-amount debit">Q 3,180.00</span></td><td class="num"><span class="bba-amount credit">Q 3,180.00</span></td><td><button class="bba-button icon sm" aria-label="Más acciones"><span class="msym md" aria-hidden="true">more_vert</span></button></td></tr>
+    <tr><td class="mono">DI-2026-000416</td><td>07/11/2026</td><td>Reversión de DI-2026-000402</td><td><span class="bba-tag info">Reversión</span></td><td class="num"><span class="bba-amount debit">Q 850.00</span></td><td class="num"><span class="bba-amount credit">Q 850.00</span></td><td><button class="bba-button icon sm" aria-label="Más acciones"><span class="msym md" aria-hidden="true">more_vert</span></button></td></tr>
+  </tbody>
+  <tfoot><tr><td colspan="4">3 partidas</td><td class="num"><span class="bba-amount debit total">Q 16,480.00</span></td><td class="num"><span class="bba-amount credit total">Q 16,480.00</span></td><td></td></tr></tfoot>
+</table>
+</div>
+</body></html>

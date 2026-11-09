@@ -1,0 +1,22 @@
+<!-- @dsCard group="Pages" page height=560 width=960 subtitle="Conciliación bancaria: cuenta · período · Cargar estado de cuenta · bank movement ↔ ERP document pairs with a match score and the suggested action" -->
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Reconciliation</title></head>
+<body>
+<div class="page">
+  <header class="bba-page-header"><div><nav class="crumbs" aria-label="Ruta"><a href="#">Tesorería y bancos</a><span class="msym sm" aria-hidden="true">chevron_right</span><span aria-current="page">Conciliación bancaria</span></nav><h1>Conciliación bancaria</h1><p class="muted" style="margin:2px 0 0;font-size:13px">Movimiento bancario ↔ documento / registro contable, sin duplicar contabilización.</p></div><div class="actions"><button class="bba-button outlined"><span class="msym md" aria-hidden="true">tune</span>Reglas de match</button><button class="bba-button filled"><span class="msym md" aria-hidden="true">upload</span>Cargar estado de cuenta</button></div></header>
+  <div class="bba-filters"><span class="sel"><span class="k">Cuenta bancaria</span>Banco Industrial · Monetaria GTQ · 030-001234-5<span class="msym md" aria-hidden="true">expand_more</span></span><span class="sel"><span class="k">Período</span>Octubre 2026<span class="msym md" aria-hidden="true">expand_more</span></span><div class="right"><span class="bba-tag success">38 conciliados</span><span class="bba-tag warning">2 sugeridos</span><span class="bba-tag danger">1 sin match</span></div></div>
+  <div class="grid-4">
+    <div class="bba-card bba-kpi"><span class="label">Saldo según banco</span><span class="value" style="font-size:20px">Q 418,250.10</span></div>
+    <div class="bba-card bba-kpi"><span class="label">Saldo según libros</span><span class="value" style="font-size:20px">Q 406,550.10</span></div>
+    <div class="bba-card bba-kpi"><span class="label">Partidas en tránsito</span><span class="value" style="font-size:20px">Q 11,700.00</span><span class="muted" style="font-size:12px">2 depósitos no registrados</span></div>
+    <div class="bba-card bba-kpi"><span class="label">Diferencia</span><span class="value" style="font-size:20px;color:var(--success)">Q 0.00</span><span class="muted" style="font-size:12px">tras aplicar las sugerencias</span></div>
+  </div>
+  <div class="bba-card" style="display:flex;flex-direction:column;gap:var(--space-3)">
+    <div class="pair"><div class="side"><span class="src">Banco · 03/10/2026</span><b>DEPÓSITO / TRANSFERENCIA</b><span class="muted">Ref. 88213 · <span class="bba-amount">Q 24,500.00</span></span></div><div class="score"><b>98 %</b><small>coincidencia</small></div><div class="side"><span class="src">ERP · cuenta por cobrar</span><b>FAC-2026-000125 · Condominio Las Luces</b><span class="muted">Vence 05/10/2026 · saldo Q 24,500.00</span></div></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;padding-left:var(--space-2)"><span class="muted" style="font-size:12px"><span class="msym sm" aria-hidden="true" style="vertical-align:-3px">lightbulb</span> Acción sugerida: aplicar cobro y conciliar.</span><div style="display:flex;gap:var(--space-2)"><button class="bba-button text sm">Omitir</button><button class="bba-button filled sm">Aplicar cobro y conciliar</button></div></div>
+    <hr style="border:0;border-top:1px solid var(--border);margin:0">
+    <div class="pair"><div class="side"><span class="src">Banco · 05/10/2026</span><b>PAGO PROVEEDOR</b><span class="muted">Cheque 004498 · <span class="bba-amount">Q 11,200.00</span></span></div><div class="score low"><b>94 %</b><small>coincidencia</small></div><div class="side"><span class="src">ERP · cuenta por pagar</span><b>FAC-PR-004100 · Textiles del Norte</b><span class="muted">Pago registrado PG-2026-000071 · Q 11,200.00</span></div></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;padding-left:var(--space-2)"><span class="muted" style="font-size:12px"><span class="msym sm" aria-hidden="true" style="vertical-align:-3px">lightbulb</span> Acción sugerida: relacionar pago existente; no duplicar partida.</span><div style="display:flex;gap:var(--space-2)"><button class="bba-button text sm">Omitir</button><button class="bba-button outlined sm">Relacionar pago</button></div></div>
+  </div>
+</div>
+</body></html>

@@ -1,0 +1,18 @@
+<!-- @dsCard group="Forms" height=150 subtitle="checkbox = pick several · radio = 2–5 exclusive · switch = a setting with its state word" -->
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>SelectionControls</title></head>
+<body>
+<div class="stage">
+  <label class="choice"><span class="box on"><span class="msym" aria-hidden="true">check</span></span>Gravable</label>
+  <label class="choice"><span class="box"></span>Retención ISR</label>
+  <label class="choice disabled"><span class="box"></span>Exento (requiere resolución)</label>
+</div>
+<div class="stage">
+  <span class="muted" style="font-size:13px">Naturaleza:</span>
+  <label class="choice"><span class="radio on"></span>Deudora</label>
+  <label class="choice"><span class="radio"></span>Acreedora</label>
+  <span style="width:var(--space-6)"></span>
+  <label class="choice"><span class="switch on" role="switch" aria-checked="true"></span>Activo · <span class="muted">Activado</span></label>
+  <label class="choice"><span class="switch" role="switch" aria-checked="false"></span>Requiere aprobación · <span class="muted">Desactivado</span></label>
+</div>
+</body></html>

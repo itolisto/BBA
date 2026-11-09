@@ -1,0 +1,27 @@
+<!-- @dsCard group="Pages" page height=620 width=960 subtitle="Proveedor: header with status · record cards with key/value · tabs for related collections · danger zone" -->
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>RecordPage</title></head>
+<body>
+<div class="page">
+  <header class="bba-page-header">
+    <div><nav class="crumbs" aria-label="Ruta"><a href="#">Socios de negocio</a><span class="msym sm" aria-hidden="true">chevron_right</span><a href="#">Proveedores</a><span class="msym sm" aria-hidden="true">chevron_right</span><span aria-current="page">Seguridad Total, S.A.</span></nav><h1><span class="msym" style="vertical-align:-4px;margin-right:4px" aria-hidden="true">arrow_back</span>Seguridad Total, S.A. <span class="bba-tag success" style="vertical-align:middle;margin-left:8px">Activo</span></h1></div>
+    <div class="actions"><button class="bba-button outlined warn">Desactivar</button><button class="bba-button outlined"><span class="msym md" aria-hidden="true">edit</span>Editar</button><button class="bba-button filled"><span class="msym md" aria-hidden="true">add</span>Nueva orden de compra</button></div>
+  </header>
+  <div class="grid-2">
+    <div style="display:flex;flex-direction:column;gap:var(--space-4)">
+      <div class="bba-card"><div class="head"><h3>Datos generales</h3></div><div class="kv"><div><span class="k">NIT</span><span class="v mono">1234567-8</span></div><div><span class="k">Razón social</span><span class="v">Seguridad Total, Sociedad Anónima</span></div><div><span class="k">Régimen</span><span class="v">Pequeño contribuyente</span></div><div><span class="k">Tipo</span><span class="v">Servicios</span></div><div><span class="k">Correo</span><span class="v">facturas@seguridadtotal.com.gt</span></div><div><span class="k">Teléfono</span><span class="v empty">—</span></div></div></div>
+      <div class="bba-card" style="padding:0"><div class="bba-tabs" role="tablist" style="padding:0 var(--space-4)"><button role="tab" aria-selected="true">Facturas<span class="count">(6)</span></button><button role="tab" aria-selected="false">Órdenes de compra</button><button role="tab" aria-selected="false">Pagos</button><button role="tab" aria-selected="false">Retenciones ISR</button><button role="tab" aria-selected="false">Bitácora</button></div>
+        <table class="bba-table" style="border:0;border-radius:0;box-shadow:none"><thead><tr><th>Serie · número</th><th>Fecha</th><th>Estado</th><th class="num">Total</th><th class="num">Saldo</th></tr></thead><tbody>
+          <tr><td class="mono">A-2026-004471</td><td>31/10/2026</td><td><span class="bba-tag warning">Pendiente de aprobación</span></td><td class="num"><span class="bba-amount">Q 12,450.00</span></td><td class="num"><span class="bba-amount">Q 12,450.00</span></td></tr>
+          <tr><td class="mono">A-2026-004398</td><td>30/09/2026</td><td><span class="bba-tag success">Pagada</span></td><td class="num"><span class="bba-amount">Q 12,450.00</span></td><td class="num"><span class="bba-amount">Q 0.00</span></td></tr>
+          <tr><td class="mono">A-2026-004302</td><td>31/08/2026</td><td><span class="bba-tag success">Pagada</span></td><td class="num"><span class="bba-amount">Q 12,450.00</span></td><td class="num"><span class="bba-amount">Q 0.00</span></td></tr>
+        </tbody></table></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:var(--space-4)">
+      <div class="bba-card bba-kpi"><span class="label">Saldo por pagar</span><span class="value" style="font-size:24px">Q 12,450.00</span><span class="muted" style="font-size:12px">1 factura pendiente · vence 30/11/2026</span></div>
+      <div class="bba-card"><div class="head"><h3>Aprobación de proveedor</h3></div><div class="bba-stepper" style="flex-direction:column;gap:var(--space-2)"><div class="step done"><span class="dot"><span class="msym sm" aria-hidden="true">check</span></span><div><div class="name">Registro</div><div class="who">Luis Gómez · 12/03/2026</div></div></div><div class="step done"><span class="dot"><span class="msym sm" aria-hidden="true">check</span></span><div><div class="name">Validación fiscal</div><div class="who">María López · 13/03/2026</div></div></div><div class="step done"><span class="dot"><span class="msym sm" aria-hidden="true">check</span></span><div><div class="name">Aprobación</div><div class="who">Ana Ruiz · 14/03/2026</div></div></div></div></div>
+      <div class="bba-card"><div class="head"><h3>Cuentas contables</h3></div><div class="kv" style="grid-template-columns:1fr"><div><span class="k">Cuenta por pagar</span><span class="v mono">210101002 · Proveedores locales</span></div><div><span class="k">Retención ISR</span><span class="v">5 % · 210301001</span></div></div></div>
+    </div>
+  </div>
+</div>
+</body></html>

@@ -1,0 +1,130 @@
+/* BBA CORE — generated from tokens.json */
+:root, [data-theme="light"] {
+  --bg-page: #f6f5f2;
+  --bg-surface: #ffffff;
+  --bg-sunken: #eceae5;
+  --bg-selected: #f1e9d3;
+  --text-primary: #0e2647;
+  --text-secondary: #3a5476;
+  --text-muted: #7a8ca3;
+  --border: #dad6ce;
+  --border-strong: #b9b2a6;
+  --border-control: #8c8577;
+  --brand: #0e2647;
+  --on-brand: #ffffff;
+  --accent: #a8823c;
+  --accent-light: #d9c48e;
+  --on-accent: #07162b;
+  --accent-text: #7a5c1e;
+  --debit: #1b5e8c;
+  --credit: #8c3a2e;
+  --success: #2d6a4f;
+  --success-bg: #e8f2ec;
+  --danger: #a32d2d;
+  --danger-bg: #faeded;
+  --warning: #8a6410;
+  --warning-bg: #fbf3e0;
+  --info: #2c5f7c;
+  --info-bg: #e6f0f5;
+  --on-solid: #ffffff;
+  --focus-ring: #1b5e8c;
+  --focus-ring-on-dark: #d9c48e;
+  --nav-bg: #0e2647;
+  --nav-text: #c6d2e1;
+  --nav-text-muted: #8fa4c0;
+  --nav-active-bg: #2a3a4f;
+  --nav-active-text: #ffffff;
+  --tooltip-bg: #0e2647;
+  --tooltip-text: #ffffff;
+  --shadow-sm: 0 1px 2px rgb(14 38 71 / 0.08);
+  --shadow-md: 0 4px 12px rgb(14 38 71 / 0.10);
+  --shadow-lg: 0 12px 32px rgb(14 38 71 / 0.16);
+  --shadow-xl: 0 24px 60px rgb(0 0 0 / 0.35);
+}
+[data-theme="dark"] {
+  --bg-page: #0a1628;
+  --bg-surface: #111f36;
+  --bg-sunken: #070f1d;
+  --bg-selected: #2a2a28;
+  --text-primary: #ece8de;
+  --text-secondary: #b4c0d2;
+  --text-muted: #7f8fa8;
+  --border: #22324d;
+  --border-strong: #3a4d6d;
+  --border-control: #5a6e91;
+  --brand: #d9c48e;
+  --on-brand: #0a1628;
+  --accent: #c9a24e;
+  --accent-light: #3a3220;
+  --on-accent: #0a1628;
+  --accent-text: #ddbe76;
+  --debit: #7db9e3;
+  --credit: #e39c8f;
+  --success: #6fcf9f;
+  --success-bg: #12301f;
+  --danger: #f08a8a;
+  --danger-bg: #3a1717;
+  --warning: #e2b65a;
+  --warning-bg: #352a0f;
+  --info: #7db9d6;
+  --info-bg: #102a38;
+  --on-solid: #0a1628;
+  --focus-ring: #ddbe76;
+  --focus-ring-on-dark: #ddbe76;
+  --nav-bg: #070f1d;
+  --nav-text: #c6d2e1;
+  --nav-text-muted: #8fa4c0;
+  --nav-active-bg: #221f17;
+  --nav-active-text: #ffffff;
+  --tooltip-bg: #ece8de;
+  --tooltip-text: #0a1628;
+  color-scheme: dark;
+}
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-lg: 8px;
+  --radius-full: 999px;
+  --icon-sm: 16px;
+  --icon-md: 20px;
+  --icon-lg: 24px;
+  --icon-xl: 48px;
+  --icon-2xl: 64px;
+  --control-height: 40px;
+  --control-height-compact: 32px;
+  --row-height: 32px;
+  --row-height-comfortable: 44px;
+  --sidenav-width: 240px;
+  --sidenav-collapsed: 56px;
+  --content-padding: 24px;
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+  --z-base: 1;
+  --z-sticky: 100;
+  --z-header: 200;
+  --z-drawer: 900;
+  --z-dropdown: 1000;
+  --z-overlay: 1100;
+  --z-toast: 1200;
+  --font-body: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+}
+.caption { font-family: var(--font-body); font-size: 12px; line-height: 1.5; font-weight: 400; }
+.small { font-family: var(--font-body); font-size: 13px; line-height: 1.5; font-weight: 400; }
+.body { font-family: var(--font-body); font-size: 14px; line-height: 1.5; font-weight: 400; }
+.subheading { font-family: var(--font-body); font-size: 16px; line-height: 1.3; font-weight: 600; }
+.heading { font-family: var(--font-body); font-size: 20px; line-height: 1.3; font-weight: 600; }
+.title { font-family: var(--font-body); font-size: 24px; line-height: 1.3; font-weight: 700; letter-spacing: -0.01em; }
+.display { font-family: var(--font-body); font-size: 32px; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em; }
+.overline { font-family: var(--font-body); font-size: 12px; line-height: 1.5; font-weight: 600; letter-spacing: 0.08em; }
+.code { font-family: var(--font-mono); font-size: 14px; line-height: 1.5; font-weight: 400; }

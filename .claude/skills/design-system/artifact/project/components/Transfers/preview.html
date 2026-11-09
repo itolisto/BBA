@@ -1,0 +1,21 @@
+<!-- @dsCard group="Pages" page height=460 width=960 subtitle="Traspasos entre sucursales: solicitud → autorización → ejecución · Folio, Fecha, Trayecto, Producto, Cantidad, Flujo · Autorizar · Nuevo traspaso dialog" -->
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Transfers</title></head>
+<body>
+<div class="page">
+  <header class="bba-page-header"><div><nav class="crumbs" aria-label="Ruta"><a href="#">Inventarios y activos</a><span class="msym sm" aria-hidden="true">chevron_right</span><span aria-current="page">Traslados</span></nav><h1>Traspasos entre sucursales</h1><p class="muted" style="margin:2px 0 0;font-size:13px">Flujo solicitud → autorización → ejecución.</p></div><div class="actions"><button class="bba-button filled"><span class="msym md" aria-hidden="true">add</span>Nuevo traspaso</button></div></header>
+  <div class="grid-2" style="grid-template-columns:1fr 340px">
+  <table class="bba-table"><thead><tr><th>Folio</th><th>Fecha</th><th>Trayecto</th><th>Producto</th><th class="num">Cantidad</th><th>Flujo</th><th aria-label="Acciones"></th></tr></thead><tbody>
+    <tr><td class="mono">TRA-000021</td><td>06/11/2026</td><td>PRI → SUR</td><td>P004 · Lámina galvanizada</td><td class="num">4.000</td><td><span class="flow"><span class="st done">Solicitud</span>›<span class="st done">Autorización</span>›<span class="st done">Ejecución</span></span></td><td><span class="bba-tag success">Completado</span></td></tr>
+    <tr><td class="mono">TRA-000022</td><td>08/11/2026</td><td>SUR → PRI</td><td>U002 · Uniforme completo</td><td class="num">12.000</td><td><span class="flow"><span class="st done">Solicitud</span>›<span class="st cur">Autorización</span>›<span class="st">Ejecución</span></span></td><td><button class="bba-button outlined sm">Autorizar</button></td></tr>
+    <tr><td class="mono">TRA-000023</td><td>09/11/2026</td><td>PRI → SUR</td><td>L010 · Llanta 265/70 R16</td><td class="num">6.000</td><td><span class="flow"><span class="st done">Solicitud</span>›<span class="st cur">Autorización</span>›<span class="st">Ejecución</span></span></td><td><button class="bba-button outlined sm">Autorizar</button></td></tr>
+  </tbody></table>
+  <div class="bba-dialog" role="dialog" aria-labelledby="nt" style="width:auto;box-shadow:var(--shadow-md)"><h2 id="nt">Nuevo traspaso</h2>
+    <div class="bba-field"><label class="req" for="o">Origen</label><div class="control"><input id="o" value="PRI · Zona 12" readonly><span class="msym md" aria-hidden="true">expand_more</span></div></div>
+    <div class="bba-field error"><label class="req" for="d">Destino</label><div class="control"><input id="d" value="PRI · Zona 12" readonly><span class="msym md" aria-hidden="true">expand_more</span></div><span class="err" role="alert"><span class="msym sm" aria-hidden="true">error</span>Origen y destino deben ser distintos.</span></div>
+    <div class="bba-field"><label class="req" for="pr">Producto</label><div class="control"><span class="msym md" aria-hidden="true">search</span><input id="pr" value="P004 · Lámina galvanizada 10 pies"></div></div>
+    <div class="bba-field"><label class="req" for="ca">Cantidad</label><div class="control"><input id="ca" class="num" value="1.000"><span class="prefix">uds</span></div></div>
+    <div class="actions"><button class="bba-button text">Cancelar</button><button class="bba-button filled" disabled>Solicitar</button></div></div>
+  </div>
+</div>
+</body></html>

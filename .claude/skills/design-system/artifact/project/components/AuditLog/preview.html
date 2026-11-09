@@ -1,0 +1,18 @@
+<!-- @dsCard group="Pages" page height=520 width=960 subtitle="Bitácora: registro inmutable · severidad Información / Alerta / Crítico · Fecha y hora, Usuario, Evento, Descripción, Severidad · plus the entity and traceId the API audit log adds (ADR-0010)" -->
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>AuditLog</title></head>
+<body>
+<div class="page">
+  <header class="bba-page-header"><div><nav class="crumbs" aria-label="Ruta"><a href="#">Auditoría y control</a><span class="msym sm" aria-hidden="true">chevron_right</span><span aria-current="page">Bitácora de auditoría</span></nav><h1>Bitácora</h1><p class="muted" style="margin:2px 0 0;font-size:13px">Registro inmutable de eventos.</p></div><div class="actions"><button class="bba-button outlined"><span class="msym md" aria-hidden="true">download</span>Exportar</button></div></header>
+  <div class="bba-filters"><div class="bba-search" role="search"><span class="msym md" aria-hidden="true">search</span><input placeholder="Usuario, evento, entidad o descripción" aria-label="Buscar en la bitácora"></div><span class="sel"><span class="k">Severidad</span>Todas las severidades<span class="msym md" aria-hidden="true">expand_more</span></span><span class="sel"><span class="k">Fechas</span>01/11/2026 – 09/11/2026<span class="msym md" aria-hidden="true">expand_more</span></span><span class="sel"><span class="k">Entidad</span>Todas<span class="msym md" aria-hidden="true">expand_more</span></span></div>
+  <table class="bba-table"><thead><tr><th class="sorted" aria-sort="descending">Fecha y hora <span class="msym sm" aria-hidden="true">arrow_downward</span></th><th>Usuario</th><th>Evento</th><th>Entidad</th><th>Descripción</th><th>Severidad</th></tr></thead><tbody>
+    <tr><td>09/11/2026 16:05:12</td><td>Carlos Pérez</td><td class="mono">PARTIDA_CONTABILIZADA</td><td class="mono">DI-2026-000418</td><td>Partida contabilizada · Debe Q 12,450.00 · Haber Q 12,450.00</td><td><span class="bba-tag info">Información</span></td></tr>
+    <tr><td>09/11/2026 11:42:03</td><td>Teresa Tesorería</td><td class="mono">CAJA_CERRADA</td><td class="mono">Sesión 2026-0310</td><td>Esperado Q 8,720.00 · Contado Q 8,700.00 · FALTANTE Q 20.00</td><td><span class="bba-tag danger">Crítico</span></td></tr>
+    <tr><td>08/11/2026 09:30:48</td><td>Gabriela Logística</td><td class="mono">TRASPASO_AUTORIZADO</td><td class="mono">TRA-000021</td><td>PRI → SUR · P004 × 4.000</td><td><span class="bba-tag warning">Alerta</span></td></tr>
+    <tr><td>03/10/2026 18:12:30</td><td>Ana Ruiz</td><td class="mono">PERIODO_CERRADO</td><td class="mono">Septiembre 2026</td><td>Período 'Septiembre 2026' cerrado</td><td><span class="bba-tag danger">Crítico</span></td></tr>
+    <tr><td>02/10/2026 08:15:00</td><td>Fernando Finanzas</td><td class="mono">AUTORIZACION_GERENCIAL</td><td class="mono">OC-2026-0218</td><td>Orden de compra autorizada · Q 48,160.00</td><td><span class="bba-tag warning">Alerta</span></td></tr>
+    <tr><td>01/10/2026 07:00:00</td><td>Sistema</td><td class="mono">DEMO</td><td class="mono">—</td><td>Base operativa inicial cargada</td><td><span class="bba-tag info">Información</span></td></tr>
+  </tbody></table>
+  <div class="paginator"><span>Orden: fecha descendente</span><span>1 – 25 · hay más</span><button class="bba-button icon sm" aria-label="Página anterior" disabled><span class="msym md" aria-hidden="true">chevron_left</span></button><button class="bba-button icon sm" aria-label="Página siguiente"><span class="msym md" aria-hidden="true">chevron_right</span></button></div>
+</div>
+</body></html>

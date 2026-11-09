@@ -1,0 +1,33 @@
+<!-- @dsCard group="Pages" page height=640 width=960 subtitle="Partida de diario (a page, not a dialog): header fields · line grid · TOTALES · cuadra/descuadra · Limpiar, Agregar línea, Guardar y contabilizar" -->
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>JournalEntry</title></head>
+<body>
+<div class="page">
+  <header class="bba-page-header">
+    <div><nav class="crumbs" aria-label="Ruta"><a href="#">Finanzas y contabilidad</a><span class="msym sm" aria-hidden="true">chevron_right</span><span aria-current="page">Partida de diario</span></nav><h1>Partida de diario</h1></div>
+    <div class="actions"><button class="bba-button text">Libro diario</button><button class="bba-button text">Limpiar</button><button class="bba-button filled"><span class="msym md" aria-hidden="true">task_alt</span>Guardar y contabilizar</button></div>
+  </header>
+  <div class="bba-card"><div style="display:flex;gap:var(--space-3);flex-wrap:wrap">
+    <div class="bba-field" style="max-width:200px"><label class="req" for="tp">Tipo de partida</label><div class="control"><input id="tp" value="DI · Diario" readonly><span class="msym md" aria-hidden="true">expand_more</span></div></div>
+    <div class="bba-field" style="max-width:170px"><label class="req" for="fe">Fecha</label><div class="control"><input id="fe" value="09/11/2026"><span class="msym md" aria-hidden="true">calendar_today</span></div><span class="hint">Período 2026-11 · abierto</span></div>
+    <div class="bba-field" style="max-width:220px"><label for="su">Sucursal / agencia</label><div class="control"><input id="su" value="Oficinas centrales" readonly><span class="msym md" aria-hidden="true">expand_more</span></div></div>
+    <div class="bba-field" style="max-width:140px"><label for="so">Socio</label><div class="control"><input id="so" value="Proveedor" readonly><span class="msym md" aria-hidden="true">expand_more</span></div></div>
+    <div class="bba-field" style="max-width:260px"><label for="cp">Cliente / proveedor</label><div class="control"><input id="cp" value="Seguridad Total, S.A. · 1234567-8"><span class="msym md" aria-hidden="true">close</span></div></div>
+    <div class="bba-field" style="max-width:180px"><label for="rf">Referencia</label><div class="control"><input id="rf" placeholder="Factura / cheque / DTE" value="A-2026-004471"></div></div>
+    <div class="bba-field" style="flex-basis:100%"><label class="req" for="cg">Concepto general</label><div class="control"><input id="cg" value="Pago de servicio de vigilancia correspondiente a octubre 2026"></div></div>
+  </div></div>
+  <div>
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:var(--space-2)"><div><b>Detalle de la partida contable</b><div class="muted" style="font-size:12px">Digite o busque cuenta, centro de costo y dimensión de negocio. Debe y Haber deben cuadrar al centavo.</div></div><button class="bba-button outlined sm"><span class="msym sm" aria-hidden="true">add</span>Agregar línea</button></div>
+    <table class="lines" aria-label="Líneas de la partida">
+      <thead><tr><th style="width:36px">#</th><th>Cuenta contable · código + nombre</th><th>Descripción</th><th>Centro de costo</th><th>Dimensión de negocio</th><th class="num" style="width:130px">Debe</th><th class="num" style="width:130px">Haber</th><th style="width:40px"></th></tr></thead>
+      <tbody>
+        <tr><td class="muted">1</td><td><div class="cell"><span class="mono" style="color:var(--text-secondary)">210101002</span><input value="Proveedores locales"><span class="msym sm" aria-hidden="true">search</span></div></td><td><div class="cell"><input value="Factura A-2026-004471"></div></td><td><div class="cell"><input value="CC-01 · Oficinas"></div></td><td><div class="cell"><input value="LN-05 · Vigilancia"></div></td><td><div class="cell num"><input value="12,450.00"></div></td><td><div class="cell num"><input placeholder="0.00"></div></td><td><button class="bba-button icon sm" aria-label="Eliminar línea 1"><span class="msym md" aria-hidden="true">close</span></button></td></tr>
+        <tr><td class="muted">2</td><td><div class="cell"><span class="mono" style="color:var(--text-secondary)">110201001</span><input value="Banco Industrial GTQ"><span class="msym sm" aria-hidden="true">search</span></div></td><td><div class="cell"><input value="Cheque 004512"></div></td><td><div class="cell"><input placeholder="Automático por cuenta"></div></td><td><div class="cell"><input placeholder="Automática por cuenta"></div></td><td><div class="cell num"><input placeholder="0.00"></div></td><td><div class="cell num"><input value="11,894.20"></div></td><td><button class="bba-button icon sm" aria-label="Eliminar línea 2"><span class="msym md" aria-hidden="true">close</span></button></td></tr>
+        <tr><td class="muted">3</td><td><div class="cell focus"><span class="mono" style="color:var(--text-secondary)">210301001</span><input value="Retenciones ISR por pagar"><span class="msym sm" aria-hidden="true">search</span></div></td><td><div class="cell"><input value="ISR 5 % retenido"></div></td><td><div class="cell"><input placeholder="Automático por cuenta"></div></td><td><div class="cell"><input placeholder="Automática por cuenta"></div></td><td><div class="cell num"><input placeholder="0.00"></div></td><td><div class="cell num"><input value="555.80"></div></td><td><button class="bba-button icon sm" aria-label="Eliminar línea 3"><span class="msym md" aria-hidden="true">close</span></button></td></tr>
+      </tbody>
+      <tfoot><tr><td colspan="5">TOTALES DE LA PARTIDA</td><td class="num"><span class="bba-amount debit total">Q 12,450.00</span></td><td class="num"><span class="bba-amount credit total">Q 12,450.00</span></td><td></td></tr></tfoot>
+    </table>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:var(--space-3)"><span class="cuadra ok"><span class="msym sm" aria-hidden="true">check_circle</span>Partida cuadrada · Q 12,450.00 = Q 12,450.00</span><span class="muted" style="font-size:12px">Número asignado al contabilizar: DI-2026-000419 · Se descuadra: «Partida descuadrada · no se puede guardar · diferencia Q 0.05»</span></div>
+  </div>
+</div>
+</body></html>

@@ -1,0 +1,15 @@
+<!-- @dsCard group="Forms" height=230 subtitle="text · money (es-GT) · date DD/MM/YYYY · combobox · error code · disabled with reason" -->
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Field</title></head>
+<body>
+<div class="stage">
+  <div class="bba-field"><label class="req" for="f1">Razón social</label><div class="control"><input id="f1" value="Seguridad Total, S.A."></div><span class="hint">Como aparece en el RTU.</span></div>
+  <div class="bba-field"><label class="req" for="f2">Monto</label><div class="control"><span class="prefix">Q</span><input id="f2" class="num" inputmode="decimal" value="12,450.00"></div></div>
+  <div class="bba-field"><label for="f3">Fecha</label><div class="control"><input id="f3" value="09/11/2026" placeholder="DD/MM/AAAA"><span class="msym md" aria-hidden="true">calendar_today</span></div><span class="hint">Dentro del período 2026-11.</span></div>
+</div>
+<div class="stage">
+  <div class="bba-field error"><label class="req" for="f4">NIT</label><div class="control"><input id="f4" inputmode="numeric" value="1234567-9"></div><span class="err" role="alert"><span class="msym sm" aria-hidden="true">error</span>El NIT no es válido (dígito verificador).</span></div>
+  <div class="bba-field"><label for="f5">Cuenta</label><div class="control"><input id="f5" placeholder="Código o nombre"><span class="msym md" aria-hidden="true">search</span></div><span class="hint">Escriba 3 caracteres para buscar.</span></div>
+  <div class="bba-field"><label for="f6">Período</label><div class="control disabled"><input id="f6" value="2026-10" disabled></div><span class="hint">Período cerrado: no se puede cambiar.</span></div>
+</div>
+</body></html>

@@ -1,0 +1,19 @@
+<!-- @dsCard group="Pages" page height=600 width=960 subtitle="Alta de proveedor · solicitud controlada: lg dialog with tabs General / Fiscal / Contabilidad / Crédito y pagos · saving sends to validation, it never activates" -->
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>SupplierForm</title></head>
+<body>
+<div class="backdrop" style="min-height:600px;align-items:flex-start">
+<div class="bba-dialog" role="dialog" aria-modal="true" aria-labelledby="sf" style="width:720px">
+  <h2 id="sf">Alta de proveedor · Solicitud controlada</h2>
+  <div class="bba-banner info" role="status"><span class="msym md" aria-hidden="true">info</span><span class="body">Guardar no activa al proveedor: la solicitud pasa a revisión del Supervisor de Compras y luego a la autorización del Gerente de Logística.</span></div>
+  <div class="bba-tabs" role="tablist"><button role="tab" aria-selected="false">General</button><button role="tab" aria-selected="true">Fiscal</button><button role="tab" aria-selected="false">Contabilidad</button><button role="tab" aria-selected="false">Crédito y pagos</button></div>
+  <div style="display:flex;flex-wrap:wrap;gap:var(--space-3)">
+    <div class="bba-field" style="flex-basis:48%"><label class="req" for="ri">Régimen ISR</label><div class="control"><input id="ri" value="Opcional Simplificado" readonly><span class="msym md" aria-hidden="true">expand_more</span></div><span class="hint">Sobre Utilidades · Opcional Simplificado · Pequeño Contribuyente · Exento · No Residente</span></div>
+    <div class="bba-field" style="flex-basis:48%"><label class="req" for="rv">Régimen IVA</label><div class="control"><input id="rv" value="General 12 %" readonly><span class="msym md" aria-hidden="true">expand_more</span></div></div>
+    <div class="bba-field" style="flex-basis:48%"><label for="re">Retención ISR</label><div class="control"><input id="re" value="Automática según perfil" readonly><span class="msym md" aria-hidden="true">expand_more</span></div><span class="hint">5 % hasta Q 30,000.00 + 7 % excedente (Opcional Simplificado)</span></div>
+    <div style="flex-basis:48%;display:flex;flex-direction:column;gap:var(--space-1);justify-content:center"><label class="choice" style="height:auto"><span class="box"></span>Pago directo de ISR</label><label class="choice" style="height:auto"><span class="box on"><span class="msym" aria-hidden="true">check</span></span>RTU / perfil fiscal verificado</label></div>
+  </div>
+  <div class="actions"><button class="bba-button text">Cancelar</button><button class="bba-button outlined">Guardar borrador</button><button class="bba-button filled"><span class="msym md" aria-hidden="true">send</span>Enviar a validación</button></div>
+</div>
+</div>
+</body></html>

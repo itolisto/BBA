@@ -1,0 +1,34 @@
+<!-- @dsCard group="Pages" page height=560 width=960 subtitle="Partidas contables: header · filters bar · table with server-side sort, tags, amounts right, row menu · paginator inside the surface" -->
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>ListScreen</title></head>
+<body>
+<div class="page">
+  <header class="bba-page-header">
+    <div><nav class="crumbs" aria-label="Ruta"><a href="#">Finanzas y contabilidad</a><span class="msym sm" aria-hidden="true">chevron_right</span><span aria-current="page">Libro diario</span></nav><h1>Libro diario</h1></div>
+    <div class="actions"><button class="bba-button outlined"><span class="msym md" aria-hidden="true">print</span>Imprimir vista preliminar</button><button class="bba-button filled"><span class="msym md" aria-hidden="true">add</span>Nueva partida</button></div>
+  </header>
+  <div class="bba-filters">
+    <div class="bba-search" role="search"><span class="msym md" aria-hidden="true">search</span><input placeholder="Número, concepto, cuenta o referencia" aria-label="Buscar partida"></div>
+    <span class="sel"><span class="k">Período</span>2026-11<span class="msym md" aria-hidden="true">expand_more</span></span>
+    <span class="sel"><span class="k">Tipo</span>Todos<span class="msym md" aria-hidden="true">expand_more</span></span>
+    <span class="sel"><span class="k">Origen</span>Todos los orígenes<span class="msym md" aria-hidden="true">expand_more</span></span>
+    <span class="sel"><span class="k">Estado</span>Contabilizadas<span class="msym md" aria-hidden="true">expand_more</span></span>
+    <button class="bba-button text sm"><span class="msym sm" aria-hidden="true">filter_alt_off</span>Limpiar filtros</button>
+    <div class="right"><button class="bba-button outlined sm"><span class="msym sm" aria-hidden="true">download</span>Exportar</button></div>
+  </div>
+  <div>
+  <table class="bba-table" style="border-radius:var(--radius-md) var(--radius-md) 0 0">
+    <thead><tr><th>Número</th><th class="sorted" aria-sort="descending">Fecha <span class="msym sm" aria-hidden="true">arrow_downward</span></th><th>Tipo</th><th>Concepto</th><th>Origen</th><th class="num">Importe</th><th>Estado</th><th aria-label="Acciones"></th></tr></thead>
+    <tbody>
+      <tr><td class="mono">DI-2026-000418</td><td>09/11/2026</td><td>DI · Diario</td><td>Pago de servicio de vigilancia · octubre 2026</td><td>Manual</td><td class="num"><span class="bba-amount">Q 12,450.00</span></td><td><span class="bba-tag success">Contabilizada</span></td><td><button class="bba-button icon sm" aria-label="Más acciones"><span class="msym md" aria-hidden="true">more_vert</span></button></td></tr>
+      <tr><td class="mono">VE-2026-001102</td><td>09/11/2026</td><td>VE · Ventas</td><td>Factura FEL serie A 2026-7731 · Condominio Las Luces</td><td>Ventas</td><td class="num"><span class="bba-amount">Q 48,160.00</span></td><td><span class="bba-tag success">Contabilizada</span></td><td><button class="bba-button icon sm" aria-label="Más acciones"><span class="msym md" aria-hidden="true">more_vert</span></button></td></tr>
+      <tr><td class="mono">NO-2026-000011</td><td>08/11/2026</td><td>NO · Nómina</td><td>Nómina de guardias · primera quincena de noviembre</td><td>Nómina</td><td class="num"><span class="bba-amount">Q 318,900.00</span></td><td><span class="bba-tag success">Contabilizada</span></td><td><button class="bba-button icon sm" aria-label="Más acciones"><span class="msym md" aria-hidden="true">more_vert</span></button></td></tr>
+      <tr><td class="mono">AJ-2026-000007</td><td>07/11/2026</td><td>AJ · Ajuste</td><td>Anulación de VE-2026-001087: factura emitida por error</td><td>Anulaciones</td><td class="num"><span class="bba-amount">Q 3,180.00</span></td><td><span class="bba-tag info">Reversión</span></td><td><button class="bba-button icon sm" aria-label="Más acciones"><span class="msym md" aria-hidden="true">more_vert</span></button></td></tr>
+      <tr><td class="mono">VE-2026-001087</td><td>06/11/2026</td><td>VE · Ventas</td><td>Factura FEL serie A 2026-7702 · Residencial El Encinal</td><td>Ventas</td><td class="num"><span class="bba-amount">Q 3,180.00</span></td><td><span class="bba-tag neutral">Anulada</span></td><td><button class="bba-button icon sm" aria-label="Más acciones"><span class="msym md" aria-hidden="true">more_vert</span></button></td></tr>
+      <tr><td class="mono">CO-2026-000342</td><td>05/11/2026</td><td>CO · Compras</td><td>Compra de uniformes · Textiles del Norte</td><td>Compras</td><td class="num"><span class="bba-amount">Q 22,400.00</span></td><td><span class="bba-tag success">Contabilizada</span></td><td><button class="bba-button icon sm" aria-label="Más acciones"><span class="msym md" aria-hidden="true">more_vert</span></button></td></tr>
+    </tbody>
+  </table>
+  <div class="paginator"><span>Orden: fecha descendente (del servidor)</span><span>·</span><span>Filas por página <b>25</b> <span class="msym sm" aria-hidden="true" style="vertical-align:-3px">expand_more</span></span><span>1 – 25 · hay más</span><button class="bba-button icon sm" aria-label="Página anterior" disabled><span class="msym md" aria-hidden="true">chevron_left</span></button><button class="bba-button icon sm" aria-label="Página siguiente"><span class="msym md" aria-hidden="true">chevron_right</span></button></div>
+  </div>
+</div>
+</body></html>

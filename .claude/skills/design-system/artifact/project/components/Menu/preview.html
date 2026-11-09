@@ -1,0 +1,26 @@
+<!-- @dsCard group="Actions" height=260 subtitle="row actions · icon + verb · destructive last after a divider" -->
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Menu</title></head>
+<body>
+<div class="stage" style="align-items:flex-start">
+  <div class="anchor">
+    <button class="bba-button icon" aria-label="Más acciones" aria-expanded="true" aria-haspopup="menu"><span class="msym" aria-hidden="true">more_vert</span></button>
+    <div class="bba-menu" role="menu">
+      <button role="menuitem"><span class="msym md" aria-hidden="true">visibility</span>Ver partida</button>
+      <button role="menuitem"><span class="msym md" aria-hidden="true">edit</span>Editar borrador</button>
+      <button role="menuitem"><span class="msym md" aria-hidden="true">content_copy</span>Duplicar</button>
+      <button role="menuitem"><span class="msym md" aria-hidden="true">print</span>Imprimir</button>
+      <hr>
+      <button role="menuitem" class="danger"><span class="msym md" aria-hidden="true">block</span>Anular</button>
+    </div>
+  </div>
+  <div class="anchor" style="margin-left:240px">
+    <button class="bba-button outlined" aria-expanded="true" aria-haspopup="menu">Exportar<span class="msym md" aria-hidden="true">expand_more</span></button>
+    <div class="bba-menu" role="menu">
+      <button role="menuitem"><span class="msym md" aria-hidden="true">table_view</span>Excel (.xlsx)</button>
+      <button role="menuitem"><span class="msym md" aria-hidden="true">picture_as_pdf</span>PDF</button>
+      <button role="menuitem" aria-disabled="true" style="color:var(--text-muted)"><span class="msym md" aria-hidden="true">cloud_upload</span>Enviar a la SAT<span class="shortcut">Período cerrado</span></button>
+    </div>
+  </div>
+</div>
+</body></html>

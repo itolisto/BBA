@@ -1,0 +1,14 @@
+<!-- @dsCard group="Display" height=150 subtitle="debit · credit · neutral · total · negative" -->
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Amount</title>
+<style>.grid{display:grid;grid-template-columns:auto 160px 160px;gap:var(--space-1) var(--space-6);align-items:baseline}.grid .h{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--text-secondary);text-align:right}</style>
+</head>
+<body>
+<div class="stage"><div class="grid">
+  <span></span><span class="h">Debe</span><span class="h">Haber</span>
+  <span class="mono">110101001 Caja general</span><span class="bba-amount debit">Q 12,450.00</span><span class="bba-amount"></span>
+  <span class="mono">210101002 Proveedores locales</span><span class="bba-amount"></span><span class="bba-amount credit">Q 12,450.00</span>
+  <span class="mono">610102005 Ajuste por redondeo</span><span class="bba-amount debit">−Q 0.05</span><span class="bba-amount"></span>
+  <span class="muted">Totales</span><span class="bba-amount debit total">Q 12,449.95</span><span class="bba-amount credit total">Q 12,450.00</span>
+</div></div>
+</body></html>

@@ -1,0 +1,18 @@
+<!-- @dsCard group="Pages" page height=560 width=960 subtitle="Períodos contables: one card per ejercicio · Período, Desde, Hasta, Partidas, Estado · Cerrar (confirms, destructive) · Reabrir asks the motive and logs a critical event" -->
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Periods</title></head>
+<body>
+<div class="page">
+  <header class="bba-page-header"><div><nav class="crumbs" aria-label="Ruta"><a href="#">Finanzas y contabilidad</a><span class="msym sm" aria-hidden="true">chevron_right</span><span aria-current="page">Períodos contables</span></nav><h1>Períodos contables</h1><p class="muted" style="margin:2px 0 0;font-size:13px">Apertura, cierre y control por mes y año. Un período cerrado no admite movimientos.</p></div><div class="actions"><button class="bba-button filled"><span class="msym md" aria-hidden="true">add</span>Crear ejercicio 2027</button></div></header>
+  <div class="bba-banner warning" role="status"><span class="msym md" aria-hidden="true">warning</span><span class="body"><b>Octubre 2026 sigue abierto</b> con 3 partidas en borrador y una conciliación bancaria sin terminar. Ciérrelo antes del 05/12/2026 para presentar el balance de comprobación definitivo.</span><button class="bba-button outlined sm">Ver pendientes</button></div>
+  <div class="bba-card year-card"><div class="head"><h3>Ejercicio 2026</h3><span class="muted" style="font-size:12px">9 períodos cerrados · 3 abiertos · 1,248 partidas</span></div>
+  <table class="bba-table"><thead><tr><th>Período</th><th>Desde</th><th>Hasta</th><th class="num">Partidas</th><th>Estado</th><th>Cierre</th><th aria-label="Acciones"></th></tr></thead><tbody>
+    <tr><td>Diciembre 2026</td><td>01/12/2026</td><td>31/12/2026</td><td class="num">0</td><td><span class="bba-tag success">Abierto</span></td><td class="muted">—</td><td><button class="bba-button outlined warn sm" disabled><span class="msym sm" aria-hidden="true">lock</span>Cerrar</button></td></tr>
+    <tr class="selected" aria-selected="true"><td>Noviembre 2026 <span class="bba-tag accent" style="margin-left:6px">Actual</span></td><td>01/11/2026</td><td>30/11/2026</td><td class="num">42</td><td><span class="bba-tag success">Abierto</span></td><td class="muted">—</td><td><button class="bba-button outlined warn sm"><span class="msym sm" aria-hidden="true">lock</span>Cerrar</button></td></tr>
+    <tr><td>Octubre 2026</td><td>01/10/2026</td><td>31/10/2026</td><td class="num">131</td><td><span class="bba-tag warning">Abierto · pendientes</span></td><td class="muted">—</td><td><button class="bba-button outlined warn sm"><span class="msym sm" aria-hidden="true">lock</span>Cerrar</button></td></tr>
+    <tr><td>Septiembre 2026</td><td>01/09/2026</td><td>30/09/2026</td><td class="num">128</td><td><span class="bba-tag neutral">Cerrado</span></td><td>03/10/2026 · Ana Ruiz</td><td><button class="bba-button text sm"><span class="msym sm" aria-hidden="true">lock_open</span>Reabrir</button></td></tr>
+    <tr><td>Agosto 2026</td><td>01/08/2026</td><td>31/08/2026</td><td class="num">134</td><td><span class="bba-tag neutral">Cerrado</span></td><td>04/09/2026 · Ana Ruiz</td><td><button class="bba-button text sm"><span class="msym sm" aria-hidden="true">lock_open</span>Reabrir</button></td></tr>
+  </tbody></table></div>
+  <div class="bba-card year-card"><div class="head"><h3>Ejercicio 2025</h3><span class="muted" style="font-size:12px">12 períodos cerrados · 1,502 partidas</span></div><div style="padding:var(--space-3) var(--space-4)" class="muted">Reabrir un período cerrado pide el motivo («La reapertura de Septiembre 2026 queda en la bitácora como evento crítico. Indique el motivo.») y queda en la bitácora como PERIODO_REABIERTO.</div></div>
+</div>
+</body></html>

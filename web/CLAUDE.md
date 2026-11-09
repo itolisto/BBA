@@ -15,12 +15,13 @@ The typed client is **generated** from `backend/openapi.json` (ADR-0009); nobody
 
 ## Design system
 
-The design system **is the `design-system` skill** (`.claude/skills/design-system/`): `SKILL.md` has the rules and procedure, `references/` has `tokens.json`, `foundations.md`, `components.md`, `patterns.md` and `prototype-audit.md` (why the prototype's styles were dropped), `scripts/` has the contrast check. Load it before any UI work. If `web/` becomes its own repo, the skill moves with it.
+The design system **is the `design-system` skill** (`.claude/skills/design-system/`): `SKILL.md` has the principles, the non-negotiable rules, the decision tree and the Claude Design round-trip; `references/` has `tokens.json` (values), `foundations.md` (use, token inventory), `components.md` (catalogue, sizes, status tones, icons), `patterns.md`, `states.md`, `dialogs.md`, `destructive-actions.md`, `responsive.md`, `accessibility.md`, `review-checklist.md` and `prototype-audit.md` (why the prototype's styles were dropped); `scripts/` has `contrast-check.py` (pairs, inventory), `design-audit.sh` (grep audit of UI code) and `export-design-system.py` (the Design System artifact). Load it before any UI work. If `web/` becomes its own repo, the skill moves with it.
 
 - Tokens only: no hex or rgb values, no ad hoc sizes, spacing or z-index, no `!important`.
 - Components come from the catalogue (`bba-` prefix); add to the skill's `references/components.md` first.
-- Both themes, every state, WCAG 2.2 AA. A colour change passes `python3 -I .claude/skills/design-system/scripts/contrast-check.py`.
+- Both themes, every state, WCAG 2.2 AA. A colour change passes `python3 -I .claude/skills/design-system/scripts/contrast-check.py` and regenerates the inventory.
 - Accessible dialogs (focus trap, Escape, focus return), real labels, no `alert()`/`confirm()`/`prompt()`.
+- Before finishing UI work: `bash .claude/skills/design-system/scripts/design-audit.sh -v <changed paths>` adds zero hits.
 
 i18n: the API sends codes only (`backend/CLAUDE.md`, "Errors are codes, not text"; registry `backend/ERROR_CODES.md`). The web owns every user-facing string: one translation catalogue per language (Spanish first), keyed by error code and enum value, with `params` as interpolation values formatted by the web (`es-GT`, GTQ). Unknown code: show a generic localized message plus the `traceId`, and treat it as a bug.
 

@@ -1,0 +1,34 @@
+<!-- @dsCard group="Pages" page height=620 width=960 subtitle="Dimensiones y centros de costo: the same three zones as the chart of accounts · four catálogo maestro drawers with visible counts · record card with Datos maestros" -->
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Dimensions</title></head>
+<body>
+<div class="page">
+  <header class="bba-page-header"><div><nav class="crumbs" aria-label="Ruta"><a href="#">Finanzas y contabilidad</a><span class="msym sm" aria-hidden="true">chevron_right</span><span aria-current="page">Dimensiones y centros de costo</span></nav><h1>Dimensiones y centros de costo</h1><p class="muted" style="margin:2px 0 0;font-size:13px">Jerarquía administrable de regiones, sucursales, centros de costo, dimensiones de negocio y proyectos.</p></div><div class="actions"><button class="bba-button text">Plan de cuentas</button><button class="bba-button filled"><span class="msym md" aria-hidden="true">add</span>Nuevo centro de costo</button></div></header>
+  <div class="ws" style="grid-template-columns:300px 1fr 220px">
+    <aside class="bba-card ficha" aria-label="Ficha">
+      <div><span class="eyebrow">Centro de costo</span><h2>Operaciones</h2><div style="display:flex;gap:var(--space-2);align-items:center;margin-top:4px"><span class="mono">03</span><span class="bba-tag success">Activo</span></div></div>
+      <div class="kv"><div><span class="k">Movimientos</span><span class="v">1,912</span></div><div><span class="k">Tipo</span><span class="v">Centro costo</span></div></div>
+      <div class="sect">Datos maestros</div>
+      <div class="bba-field"><label for="dc">Código centro de costo</label><div class="control disabled"><input id="dc" value="03" disabled></div></div>
+      <div class="bba-field"><label class="req" for="dd">Descripción</label><div class="control"><input id="dd" value="Operaciones"></div></div>
+      <div class="bba-field"><label for="dr">Responsable</label><div class="control"><input id="dr" value="Carlos Pérez · Jefe de operaciones"></div></div>
+      <div style="display:flex;justify-content:space-between;gap:var(--space-2);margin-top:var(--space-2)"><button class="bba-button text warn sm" disabled title="Tiene movimientos: inactívelo para conservar trazabilidad">Eliminar</button><div style="display:flex;gap:var(--space-2)"><button class="bba-button outlined sm">Inactivar</button><button class="bba-button filled sm">Guardar cambios</button></div></div>
+    </aside>
+    <section class="bba-card dim-list" style="padding:0" aria-label="Centros de costo">
+      <div class="head" style="padding:var(--space-3) var(--space-4);margin:0;border-bottom:1px solid var(--border)"><h3>Centros de costo</h3><div class="bba-search" role="search" style="min-width:220px;flex:none"><span class="msym md" aria-hidden="true">search</span><input placeholder="Buscar código o descripción" aria-label="Buscar centro de costo"></div></div>
+      <div class="row"><span class="mono">01</span><span>Administración<span class="sub2">Resp. Mauricio Flores</span></span><span class="bba-tag neutral">Centro costo</span><span class="mov">842 mov.</span></div>
+      <div class="row"><span class="mono">02</span><span>Ventas<span class="sub2">Resp. Lucía Herrera</span></span><span class="bba-tag neutral">Centro costo</span><span class="mov">1,105 mov.</span></div>
+      <div class="row" aria-selected="true"><span class="mono">03</span><span>Operaciones<span class="sub2">Resp. Carlos Pérez</span></span><span class="bba-tag neutral">Centro costo</span><span class="mov">1,912 mov.</span></div>
+      <div class="row"><span class="mono">04</span><span>Recursos Humanos<span class="sub2">Resp. Ana Ruiz</span></span><span class="bba-tag neutral">Centro costo</span><span class="mov">318 mov.</span></div>
+      <div class="row"><span class="mono">05</span><span>Logística<span class="sub2">Sin responsable asignado</span></span><span class="bba-tag neutral">Centro costo</span><span class="mov">96 mov.</span></div>
+      <div class="row"><span class="mono">06</span><span>Tecnología<span class="sub2">Resp. Diego Castillo</span></span><span class="bba-tag neutral">Centro costo</span><span class="mov">0 mov.</span></div>
+    </section>
+    <nav class="bba-rail" aria-label="Catálogos maestros" style="width:220px">
+      <button aria-pressed="false"><span class="fam"><span class="ovl">Catálogo maestro</span><b>Regiones y sucursales</b><small>4 regiones · 8 sucursales</small></span></button>
+      <button aria-pressed="true"><span class="fam"><span class="ovl">Catálogo maestro</span><b>Centros de costo</b><small>6 centros activos</small></span></button>
+      <button aria-pressed="false"><span class="fam"><span class="ovl">Catálogo maestro</span><b>Dimensiones de negocio</b><small>7 líneas activas</small></span></button>
+      <button aria-pressed="false"><span class="fam"><span class="ovl">Catálogo maestro</span><b>Proyectos</b><small>0 proyectos</small></span></button>
+    </nav>
+  </div>
+</div>
+</body></html>

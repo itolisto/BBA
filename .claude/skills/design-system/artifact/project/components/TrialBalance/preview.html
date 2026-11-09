@@ -1,0 +1,30 @@
+<!-- @dsCard group="Pages" page height=620 width=960 subtitle="Balance de comprobación de sumas y saldos: Nivel de presentación 1–6 · Código / Cuenta · inicial D/A · Debe · Haber · final D/A · TOTALES GENERALES · the three checks" -->
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>TrialBalance</title></head>
+<body>
+<div class="page">
+  <header class="bba-page-header"><div><nav class="crumbs" aria-label="Ruta"><a href="#">Finanzas y contabilidad</a><span class="msym sm" aria-hidden="true">chevron_right</span><span aria-current="page">Balance de comprobación</span></nav><h1>Balance de comprobación de sumas y saldos</h1><p class="muted" style="margin:2px 0 0;font-size:13px">01/01/2026 al 09/11/2026 · Nivel de agrupación 3</p></div><div class="actions"><button class="bba-button outlined"><span class="msym md" aria-hidden="true">download</span>Exportar</button><button class="bba-button outlined"><span class="msym md" aria-hidden="true">print</span>Imprimir vista preliminar</button></div></header>
+  <div class="bba-filters">
+    <span class="sel"><span class="k">Informe contable</span>Balance de comprobación<span class="msym md" aria-hidden="true">expand_more</span></span>
+    <span class="sel"><span class="k">Fecha inicial</span>01/01/2026</span><span class="sel"><span class="k">Fecha final</span>09/11/2026</span>
+    <span class="sel"><span class="k">Nivel de presentación</span>Nivel 3<span class="msym md" aria-hidden="true">expand_more</span></span>
+    <span class="muted" style="font-size:12px">Nivel 1 · Resumen … Nivel 6 · Movimientos</span>
+  </div>
+  <div class="table-scroll"><table class="report">
+    <thead><tr><th>Código / Cuenta</th><th class="num">Inicial deudor</th><th class="num">Inicial acreedor</th><th class="num">Debe</th><th class="num">Haber</th><th class="num">Final deudor</th><th class="num">Final acreedor</th></tr></thead>
+    <tbody>
+      <tr><td><span class="code">111</span>CAJA Y BANCOS</td><td class="num">Q 466,420.00</td><td class="num"></td><td class="num">Q 1,912,300.00</td><td class="num">Q 1,876,349.55</td><td class="num">Q 502,370.45</td><td class="num"></td></tr>
+      <tr><td><span class="code">112</span>CUENTAS POR COBRAR</td><td class="num">Q 1,102,900.00</td><td class="num"></td><td class="num">Q 8,412,650.00</td><td class="num">Q 8,231,200.00</td><td class="num">Q 1,284,350.00</td><td class="num"></td></tr>
+      <tr><td><span class="code">113</span>INVENTARIOS</td><td class="num">Q 296,500.00</td><td class="num"></td><td class="num">Q 410,800.00</td><td class="num">Q 388,400.00</td><td class="num">Q 318,900.00</td><td class="num"></td></tr>
+      <tr><td><span class="code">211</span>CUENTAS POR PAGAR</td><td class="num"></td><td class="num">Q 712,450.00</td><td class="num">Q 2,380,100.00</td><td class="num">Q 2,513,770.00</td><td class="num"></td><td class="num">Q 846,120.00</td></tr>
+      <tr><td><span class="code">311</span>CAPITAL</td><td class="num"></td><td class="num">Q 1,153,370.00</td><td class="num"></td><td class="num"></td><td class="num"></td><td class="num">Q 1,153,370.00</td></tr>
+      <tr><td><span class="code">411</span>VENTAS</td><td class="num"></td><td class="num"></td><td class="num"></td><td class="num">Q 8,412,650.00</td><td class="num"></td><td class="num">Q 8,412,650.00</td></tr>
+      <tr><td><span class="code">511</span>COSTOS</td><td class="num"></td><td class="num"></td><td class="num">Q 5,090,160.00</td><td class="num"></td><td class="num">Q 5,090,160.00</td><td class="num"></td></tr>
+      <tr><td><span class="code">612</span>GASTOS DE OPERACIÓN</td><td class="num"></td><td class="num"></td><td class="num">Q 2,038,140.00</td><td class="num"></td><td class="num">Q 2,038,140.00</td><td class="num"></td></tr>
+      <tr class="grand"><td>TOTALES GENERALES</td><td class="num">Q 1,865,820.00</td><td class="num">Q 1,865,820.00</td><td class="num">Q 20,244,150.00</td><td class="num">Q 20,244,150.00</td><td class="num">Q 9,233,920.45</td><td class="num">Q 10,412,140.00</td></tr>
+    </tbody>
+  </table></div>
+  <div class="notes"><span>Comprobaciones: saldo inicial <b>Q 1,865,820.00 = Q 1,865,820.00</b> · Debe <b>Q 20,244,150.00</b> = Haber <b>Q 20,244,150.00</b> · saldo final <b>Q 9,233,920.45 ≠ Q 10,412,140.00</b></span><span class="bba-tag warning">Diferencia Q 1,178,219.55 = resultado del ejercicio no trasladado</span></div>
+  <div class="bba-banner danger" role="alert"><span class="msym md" aria-hidden="true">error</span><span class="body"><b>Advertencia de conciliación.</b> Algunos saldos iniciales o finales no están cuadrados. Verifique períodos y asientos. (Así se muestra el estado de descuadre; con datos cuadrados aparece «Los tres controles cuadran.»)</span></div>
+</div>
+</body></html>

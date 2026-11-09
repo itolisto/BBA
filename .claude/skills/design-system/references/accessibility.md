@@ -1,0 +1,43 @@
+# Accessibility (WCAG 2.2 AA)
+
+The bar is AA everywhere: contrast, keyboard, focus, names, semantics. Ratios are never estimated: every colour pair the system relies on is listed in `tokens.json` `pairs` and checked in both themes by `scripts/contrast-check.py` on every change (`--report` prints the table).
+
+## Contrast
+
+- Text ≥ 4.5:1; large text (≥ 24 px, or ≥ 18.66 px bold) ≥ 3:1; UI component boundaries, focus indicators and meaningful icons ≥ 3:1.
+- Verified pairs (both themes): `text-primary` and `text-secondary` on every `bg-*`; `accent-text` on every `bg-*` and on `bg-selected`; `debit`, `credit`, `success`, `danger`, `warning`, `info` on `bg-surface` and `bg-page`, and each status on its own `-bg` tint; `on-brand` on `brand`; `on-accent` on `accent`; `on-solid` on every filled status; `nav-text`, `nav-text-muted`, `nav-active-text` on their navigation grounds; `tooltip-text` on `tooltip-bg`; `focus-ring` (3:1) on `bg-page`, `bg-surface`, `bg-sunken`; `focus-ring-on-dark` on `nav-bg`; `border-control` (3:1) on `bg-surface` and `bg-page`.
+- **Fails as text, by design:** `text-muted` (icons, placeholders, disabled only), `accent` (gold fills and rules; text uses `accent-text`), `border` and `border-strong` (decorative hairlines, never the only edge of a control).
+- Disabled is never opacity: `text-muted` on `bg-sunken` with the outline kept.
+- A new pair is added to `tokens.json` before the colours are combined on a screen; the script, not a reviewer's eye, says whether it passes.
+
+## Keyboard and focus
+
+- Everything clickable is a `<button>`, an `<a>` or a Material control. A clickable row has `tabindex="0"`, handles Enter and Space in a handler that returns early when `event.target !== event.currentTarget` and calls `preventDefault()`, and stops propagation from its inner menu trigger.
+- One focus indicator: `focus-ring` (`focus-ring-on-dark` on the navigation) at `focus.ring-width` and `focus.ring-offset`, negative offset inside rows and cards; never removed without a replacement. It is never also the selection mark.
+- Dialogs trap focus, open on the first field and return focus to the trigger (`dialogs.md`). Drawers do the same.
+- `bba-tree-table` (chart of accounts): `role="tree"`, arrow keys move and expand/collapse, Home/End, type-ahead on the account code; the selected node is `aria-selected`.
+- `bba-table`: sortable headers carry `aria-sort`; the row menu is a native `<button mat-icon-button [matMenuTriggerFor]>` so `aria-expanded`/`aria-haspopup` land on the focusable element.
+- Tab order follows visual order; no positive `tabindex`. A skip link ("Ir al contenido") is the first focusable element of the shell.
+
+## Names and semantics
+
+- Icon-only controls carry a translated name (`bba-button ariaLabel`, `[attr.aria-label]="'key' | translate"` on menu triggers). Decorative icons get `aria-hidden="true"`, including the one inside `.form-error`.
+- Every field has a real label (`bba-field`); hints and errors are linked by `aria-describedby`; request errors use `role="alert"`; loading regions use `role="status"` (built into `bba-spinner`, `bba-empty-state`, `bba-error-state`).
+- One `h1` per page (`bba-page-header`), then h2 sections and h3 card headings in order; use `bba-text as="…"` instead of skipping levels for looks.
+- The active navigation item carries `aria-current="page"`; a filter-rail button `aria-pressed`; a selected row or card `aria-selected` or `aria-checked`; a switch is `role="switch"` with its state word visible.
+- Tables are real tables (`mat-table` on a `<table>`) with header cells; the totals row is a `tfoot`.
+- Status is never colour alone: tags carry their text, amounts carry a sign and a word where it matters ("saldo a favor"), the balanced/unbalanced indicator says "Cuadra" / "Descuadra Q 0.05".
+- Images and the brand mark have `alt` (empty when decorative).
+
+## Motion and time
+
+- `prefers-reduced-motion: reduce` disables animation globally; nothing moves in data screens except colour on hover.
+- Toasts stay at least 5 s (errors 8 s) with a Close action; important information is never only in a toast.
+- Session expiry (ADR-0006: 15 min access, 4 h idle, 8 h absolute) is handled by the interceptor with one refresh; a sign-in prompt keeps unsaved work where it can (`web/CLAUDE.md`). No countdowns without a way to extend.
+
+## Language
+
+- `<html lang="es-GT">`. Spanish is the only UI language for now; domain terms follow `docs/domain/glossary.md`, Guatemalan terms (NIT, DTE, IGSS, ISR, Banguat) stay as they are (`docs/domain/guatemala.md`).
+- Dates `DD/MM/YYYY`, money "Q 1,234.56" (GTQ, `es-GT`, from integer cents), quantities from integer thousandths (ADR-0005); one `formatMoney`/`formatQuantity`/`formatDate` set, never Angular's `date`/`currency` pipes with the browser locale.
+- Copy is plain, sentence case, concrete verbs; an error says what to do next, never a bare code. Layouts tolerate the longer Spanish strings.
+- *Open question (decided on the artifact):* the register, «usted» or impersonal, for instructions and errors.

@@ -1,0 +1,27 @@
+<!-- @dsCard group="Pages" page height=580 width=960 subtitle="Notas de crédito, débito y regularizaciones: 60-day control · Elegibilidad de documentos (Disponible / Vence en N días / Bloqueada) · Notas registradas · Nueva nota fiscal" -->
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>CreditNotes</title></head>
+<body>
+<div class="page">
+  <header class="bba-page-header"><div><nav class="crumbs" aria-label="Ruta"><a href="#">Ventas y facturación</a><span class="msym sm" aria-hidden="true">chevron_right</span><span aria-current="page">Notas de crédito / débito</span></nav><h1>Notas de crédito, débito y regularizaciones</h1><p class="muted" style="margin:2px 0 0;font-size:13px">Vinculadas al socio de negocio y a la factura original; no existe anulación directa desde Ventas.</p></div><div class="actions"><span class="bba-tag accent">Control configurado: 60 días</span><button class="bba-button filled"><span class="msym md" aria-hidden="true">add</span>Nueva nota fiscal</button></div></header>
+  <div class="grid-2" style="grid-template-columns:1fr 360px">
+  <div style="display:flex;flex-direction:column;gap:var(--space-4)">
+    <div class="bba-card" style="padding:0"><div class="head" style="padding:var(--space-3) var(--space-4);margin:0;border-bottom:1px solid var(--border)"><h3>Elegibilidad de documentos</h3></div><table class="bba-table" style="border:0;box-shadow:none;border-radius:0"><thead><tr><th>Factura</th><th>Fecha</th><th>Socio / receptor</th><th>Condición</th><th class="num">Total</th><th class="num">Días</th><th>Estado para nota</th></tr></thead><tbody>
+      <tr><td class="mono">VTA-001102</td><td>09/11/2026</td><td>Condominio Las Luces</td><td>Crédito</td><td class="num">Q 48,160.00</td><td class="num">0</td><td><span class="bba-tag success">Disponible</span></td></tr>
+      <tr><td class="mono">VTA-001051</td><td>18/09/2026</td><td>Grupo Horizonte, S.A.</td><td>Contado</td><td class="num">Q 96,000.00</td><td class="num">52</td><td><span class="bba-tag warning">Vence en 8 días</span></td></tr>
+      <tr><td class="mono">VTA-000988</td><td>12/08/2026</td><td>Comercial Nueva Era, S.A.</td><td>Crédito</td><td class="num">Q 212,400.00</td><td class="num">89</td><td><span class="bba-tag neutral">Bloqueada &gt; 60 días</span></td></tr>
+    </tbody></table></div>
+    <div class="bba-card" style="padding:0"><div class="head" style="padding:var(--space-3) var(--space-4);margin:0;border-bottom:1px solid var(--border)"><h3>Notas registradas</h3></div><table class="bba-table" style="border:0;box-shadow:none;border-radius:0"><thead><tr><th>Documento</th><th>Factura base</th><th>Socio</th><th>Motivo</th><th>Estado</th><th class="num">Total</th><th>Acción / partida</th></tr></thead><tbody>
+      <tr><td class="mono">NCV-000014</td><td class="mono">VTA-001087</td><td>Residencial El Encinal</td><td>Anulación total</td><td><span class="bba-tag success">Autorizada</span></td><td class="num">Q 3,180.00</td><td class="mono">AJ-2026-000007</td></tr>
+      <tr><td class="mono">NCV-000015</td><td class="mono">VTA-001051</td><td>Grupo Horizonte, S.A.</td><td>Descuento / bonificación</td><td><span class="bba-tag neutral">Borrador</span></td><td class="num">Q 4,800.00</td><td><button class="bba-button filled sm">Autorizar</button></td></tr>
+    </tbody></table></div>
+  </div>
+  <div class="bba-dialog" role="dialog" aria-labelledby="nn" style="width:auto;box-shadow:var(--shadow-md)"><h2 id="nn">Nueva nota fiscal</h2>
+    <div class="bba-field"><label class="req" for="tp">Tipo</label><div class="control"><input id="tp" value="Nota de crédito venta" readonly><span class="msym md" aria-hidden="true">expand_more</span></div></div>
+    <div class="bba-field"><label class="req" for="so">Socio de negocio</label><div class="control"><input id="so" value="Grupo Horizonte, S.A."><span class="msym md" aria-hidden="true">search</span></div></div>
+    <div class="bba-field"><label class="req" for="fr">Factura relacionada</label><div class="control"><input id="fr" value="VTA-001051 · Disponible (8 días)" readonly><span class="msym md" aria-hidden="true">expand_more</span></div></div>
+    <div style="display:flex;gap:var(--space-2)"><div class="bba-field"><label class="req" for="mt">Monto total</label><div class="control"><span class="prefix">Q</span><input id="mt" class="num" value="4,800.00"></div></div><div class="bba-field"><label class="req" for="mv">Motivo</label><div class="control"><input id="mv" value="Descuento / bonificación" readonly><span class="msym md" aria-hidden="true">expand_more</span></div></div></div>
+    <div class="actions"><button class="bba-button text">Cancelar</button><button class="bba-button filled">Solicitar autorización</button></div></div>
+  </div>
+</div>
+</body></html>

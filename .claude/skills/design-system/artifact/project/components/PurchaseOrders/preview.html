@@ -1,0 +1,24 @@
+<!-- @dsCard group="Pages" page height=560 width=960 subtitle="Órdenes de compra: KPIs · OC, Fecha, Proveedor, Líneas, Total, Plan (tier by amount), Estado, Responsables C/R/A · Revisar, Autorizar, Convertir a factura" -->
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>PurchaseOrders</title></head>
+<body>
+<div class="page">
+  <header class="bba-page-header"><div><nav class="crumbs" aria-label="Ruta"><a href="#">Compras</a><span class="msym sm" aria-hidden="true">chevron_right</span><span aria-current="page">Órdenes de compra</span></nav><h1>Órdenes de compra</h1><p class="muted" style="margin:2px 0 0;font-size:13px">Captura ágil, cotización, segregación de funciones y autorización automática por monto.</p></div><div class="actions"><button class="bba-button filled"><span class="msym md" aria-hidden="true">add</span>Nueva orden</button></div></header>
+  <div class="grid-6">
+    <div class="bba-card bba-kpi kpi-sm"><span class="label">Órdenes</span><span class="value">126</span></div>
+    <div class="bba-card bba-kpi kpi-sm"><span class="label">En autorización</span><span class="value">3</span></div>
+    <div class="bba-card bba-kpi kpi-sm"><span class="label">Requieren acción</span><span class="value" style="color:var(--warning)">5</span></div>
+    <div class="bba-card bba-kpi kpi-sm"><span class="label">Aprobadas</span><span class="value">9</span></div>
+    <div class="bba-card bba-kpi kpi-sm"><span class="label">Listas para factura</span><span class="value">6</span></div>
+    <div class="bba-card bba-kpi kpi-sm"><span class="label">Monto acumulado</span><span class="value">Q 1,842,300.00</span></div>
+  </div>
+  <div class="bba-filters"><div class="bba-search" role="search"><span class="msym md" aria-hidden="true">search</span><input placeholder="OC, proveedor o referencia" aria-label="Buscar orden"></div><span class="sel"><span class="k">Estado</span>Todas<span class="msym md" aria-hidden="true">expand_more</span></span><span class="sel"><span class="k">Plan</span>Todos<span class="msym md" aria-hidden="true">expand_more</span></span><div class="right"><span class="muted" style="font-size:12px">Plan: hasta Q 5,000 Supervisor · Q 5,000.01–25,000 Gerente de Logística · más de Q 25,000 Dirección</span></div></div>
+  <table class="bba-table"><thead><tr><th>OC</th><th>Fecha</th><th>Proveedor</th><th class="num">Líneas</th><th class="num">Total</th><th>Plan</th><th>Estado</th><th>Responsables</th><th>Acciones</th></tr></thead><tbody>
+    <tr><td class="mono">OC-000221</td><td>09/11/2026</td><td>Uniformes Industriales, S.A.</td><td class="num">3</td><td class="num"><span class="bba-amount">Q 4,800.00</span></td><td>Hasta Q 5,000<span class="tier">Supervisor / Revisor</span></td><td><span class="bba-tag warning">Pendiente revisión</span></td><td style="font-size:12px">C: Andrea · R: — · A: —</td><td><button class="bba-button filled sm">Revisar</button></td></tr>
+    <tr><td class="mono">OC-000220</td><td>08/11/2026</td><td>Aceros de Guatemala, S.A.</td><td class="num">5</td><td class="num"><span class="bba-amount">Q 12,000.00</span></td><td>Q 5,000.01 a Q 25,000<span class="tier">Gerente de Logística</span></td><td><span class="bba-tag warning">Pendiente autorización</span></td><td style="font-size:12px">C: Andrea · R: Jorge · A: —</td><td style="display:flex;gap:6px"><button class="bba-button filled sm">Autorizar</button><button class="bba-button outlined warn sm">Rechazar</button></td></tr>
+    <tr><td class="mono">OC-000218</td><td>02/10/2026</td><td>Seguridad Total, S.A.</td><td class="num">1</td><td class="num"><span class="bba-amount">Q 48,160.00</span></td><td>Más de Q 25,000<span class="tier">Dirección / Administrador</span></td><td><span class="bba-tag success">Aprobada</span></td><td style="font-size:12px">C: Andrea · R: Jorge · A: Fernando</td><td><button class="bba-button outlined sm">Convertir a factura</button></td></tr>
+    <tr><td class="mono">OC-000214</td><td>22/09/2026</td><td>Distribuidora Central, S.A.</td><td class="num">8</td><td class="num"><span class="bba-amount">Q 97,240.00</span></td><td>Más de Q 25,000<span class="tier">Dirección / Administrador</span></td><td><span class="bba-tag info">Facturada parcial</span></td><td style="font-size:12px">C: Andrea · R: Jorge · A: BBA</td><td><button class="bba-button outlined sm">Facturar saldo pendiente</button></td></tr>
+    <tr><td class="mono">OC-000209</td><td>15/09/2026</td><td>Materiales del Norte, S.A.</td><td class="num">2</td><td class="num"><span class="bba-amount">Q 6,300.00</span></td><td>Q 5,000.01 a Q 25,000<span class="tier">Gerente de Logística</span></td><td><span class="bba-tag danger">Rechazada</span></td><td style="font-size:12px">C: Andrea · R: Jorge · A: —</td><td class="muted" style="font-size:12px">"Sin cotización de soporte"</td></tr>
+  </tbody></table>
+</div>
+</body></html>

@@ -2,94 +2,159 @@
 
 Every reusable piece the app uses, with its variants, states, the Material/CDK building block it wraps, and the prototype families it replaces (traceability: `prototype-audit.md`). Angular components are prefixed `bba-`. A new component is added here first; a pattern that appears in two features is promoted to a shared component. Never restyle Material locally for a one-off look.
 
+**Nothing in this catalogue is built yet** (`web/` is not scaffolded). Each entry is the contract the first implementation must meet; when a component ships, its row gains the version that built it.
+
 All components: every state in the right column is designed (default, hover, focus-visible, active, disabled; plus loading/error where it applies), tokens only, light and dark, keyboard reachable, translated labels (the API sends codes, the web owns text).
+
+## Sizes
+
+Every size comes from a token (`foundations.md`, "Density"); a feature never writes one.
+
+| Component | Height | Text | Radius |
+|---|---|---|---|
+| `bba-button` filled / accent / outlined / text | `--control-height` (40); `size="sm"` `--control-height-compact` (32) in filters bars, table cells and toolbars | body / 600 | `--radius-md` |
+| `bba-button` icon, menu trigger | hit area `--control-height`; icon `--icon-lg` | — | `--radius-md` |
+| `bba-field` controls, `bba-search`, `bba-select` | `--control-height`; compact variant in filters bars | body | `--radius-md` |
+| `bba-status-tag` | 24 px line in a `--row-height` row (padding `--space-1` `--space-2`) | caption / 600 | `--radius-sm` |
+| Table row, menu item | `--row-height` (32); `--row-height-comfortable` (44) for two-line list items | body | — |
+| Table cell padding | `--space-2` × `--space-3` | — | — |
+| Checkbox, radio, switch | drawn `--icon-md`; hit area `--control-height` | — | checkbox `--radius-sm`, switch `--radius-full` |
+| Sidenav item | `--control-height` | small / 500 (600 active) | — |
+| Topbar | 56 px (`layout`, to add) | body / 600 | — |
+| Card, table surface | content; padding `--space-4` | — | `--radius-md` |
+| Dialog | `dialogSize()` width; padding `--space-6` | heading | `--radius-lg` |
+| KPI tile | content; padding `--space-4`; value `display` / 700 tabular | — | `--radius-md` |
+| Toast | `--control-height` | body | `--radius-md` |
+| Tooltip | content; padding `--space-1` `--space-2` | caption | `--radius-sm` |
 
 ## Actions
 
 | Component | Variants and sizes | Notes | Wraps | Replaces |
 |---|---|---|---|---|
-| `bba-button` | `filled` (primary, navy), `accent` (gold), `outlined`, `text`, `icon`; `tone: warn` for destructive; sizes md and sm (compact); `[loading]` | One `filled` primary per view or dialog. Loading shows a spinner and disables. Icon buttons require `ariaLabel`. Raw `mat-*-button` only inside `shared` and for menu triggers | `MatButton` | ~14 button families (`.sec .oro .rojo .mini`, `.coa22-btn`, `.p38-btn`, ...) |
+| `bba-button` | `filled` (primary, navy), `accent` (gold), `outlined`, `text`, `icon`; `tone: warn` for destructive; sizes md and sm; `[loading]`; `fullWidth`; `[dialogClose]`; `routerLink` for navigation | One `filled` primary per view or dialog; `accent` only where gold means "the one thing to do here" (sign-in, approve). Loading shows a spinner and disables. Icon buttons require `ariaLabel`. Labels are verbs in sentence case ("Guardar cambios", never "OK"). Navigation is a link (`routerLink`), not a click handler. Raw `mat-*-button` only inside `shared` and for menu triggers | `MatButton` | ~14 button families (`.sec .oro .rojo .mini`, `.coa22-btn`, `.p38-btn`, ...) |
 | `bba-button-toggle-group` | single and multi select | Segmented choices (payment method, condition) | `MatButtonToggle` | `.p38-switch`, `.p38-methods`, `.p40-condition` |
-| `bba-menu` | action menu, split by dividers | Trigger is a native `<button mat-icon-button [matMenuTriggerFor]>` with `aria-label` | `MatMenu` | ad hoc suggestion lists and row action buttons |
+| `bba-menu` | action menu, split by dividers | Trigger is a native `<button mat-icon-button [matMenuTriggerFor]>` with a translated `aria-label`; destructive items last after a divider in `danger`; items hidden without permission, disabled with a tooltip when the state blocks them | `MatMenu` | ad hoc suggestion lists and row action buttons |
 
 ## Form controls
 
-All fields sit in one `bba-field` wrapper: label linked to the control, a required marker driven by the `required` validator (not a typed `*`), one hint line, and an error line that shows the translated API/validation **code** (`role="alert"` for request errors). Never use `alert()`, `confirm()` or `prompt()`.
+All fields sit in one `bba-field` wrapper: label linked to the control, a required marker driven by the `required` validator (not a typed `*`), one hint line, and an error line that shows the translated API/validation **code** (`role="alert"` for request errors). The hint and error area is in flow: a long message grows the field, never clips or overlaps the next one. Never use `alert()`, `confirm()` or `prompt()`.
 
 | Component | Notes | Wraps | Replaces |
 |---|---|---|---|
-| `bba-field` | outline appearance; label is `mat-label`, never a placeholder | `MatFormField` | 14 field wrappers |
+| `bba-field` | outline appearance; label is `mat-label`, never a placeholder; placeholder only for a format example ("1234567-8") | `MatFormField` | 14 field wrappers |
 | text input, textarea | max length counter when limited | `MatInput` | `input`, `textarea`, `.campo` |
-| `bba-money-input` | integer cents in the model, formatted es-GT on blur, right-aligned tabular, no spinners | `MatInput` + directive | `moneyBlur18` and per-screen amount inputs |
+| `bba-money-input` | integer cents in the model, formatted es-GT on blur, right-aligned tabular, `inputmode="decimal"`, "Q" prefix, no spinners | `MatInput` + directive | `moneyBlur18` and per-screen amount inputs |
 | `bba-quantity-input` | integer thousandths model | same | |
 | `bba-date-input`, range | `DD/MM/YYYY` display, ISO model, es-GT, min/max (accounting period) | `MatDatepicker` | native `type=date` (53) |
-| `bba-select`, `bba-combobox` | combobox = type-ahead with server search for accounts, suppliers, products, NIT | `MatSelect`, `MatAutocomplete` | 292 selects, `.j18-suggest`, `.p38-suggest`, `<datalist>` |
-| checkbox, radio group, `bba-switch` | | `MatCheckbox`, `MatRadio`, `MatSlideToggle` | six checkbox classes, `.p38-switch` |
-| `bba-search` | debounced, clearable, `role="search"` | `MatInput` | 17 search-box classes |
+| `bba-select`, `bba-combobox` | combobox = type-ahead with server search for accounts, suppliers, products, NIT; shows code and name; keyboard complete | `MatSelect`, `MatAutocomplete` | 292 selects, `.j18-suggest`, `.p38-suggest`, `<datalist>` |
+| checkbox, radio group, `bba-switch` | checkbox = pick several; switch = a yes/no setting with its state word beside it; radio = 2–5 visible exclusive options | `MatCheckbox`, `MatRadio`, `MatSlideToggle` | six checkbox classes, `.p38-switch` |
+| `bba-search` | debounced (300 ms), clearable, `role="search"` | `MatInput` | 17 search-box classes |
 | `bba-file-upload` | drop zone and button, type/size limits, progress, error code | CDK + `MatProgressBar` | bare `type=file` |
 
 ## Display
 
 | Component | Variants | Notes | Wraps | Replaces |
 |---|---|---|---|---|
-| `bba-text` | title, subtitle, section, cardHeading, body, caption, note, overline | Page title is one `h1` | | `.cabecera`, `*-title` classes |
-| `bba-status-tag` | tone: success, warning, danger, info, neutral, accent | One set for every state in the system (supplier, PO, invoice, period, entry). Text always present, never colour alone. Mapping state → tone lives in one table, not per screen | | 12 status pills, 12 chip families, `.marca` |
-| `bba-card` | default, `record` (header + key/value grid), `selectable` | Header slot, body, footer actions | `MatCard` | ~40 card/panel classes |
+| `bba-text` | title, subtitle, section, cardHeading, body, caption, note, overline, figure | Page title is one `h1`; `figure` is the KPI value (display size, tabular) | | `.cabecera`, `*-title` classes |
+| `bba-status-tag` | tone: success, warning, danger, info, neutral, accent | One set for every state in the system. Text always present, never colour alone. Mapping state → tone lives in the table below, not per screen. Read-only; filters use `bba-select` or `bba-filter-rail` | | 12 status pills, 12 chip families, `.marca` |
+| `bba-card` | default, `record` (header + key/value grid), `selectable` | Header slot, body, footer actions; hairline, no shadow at rest; one background | `MatCard` | ~40 card/panel classes |
 | `bba-kpi-tile` | value, label, delta, tone, loading skeleton | Value uses `bba-amount` when monetary; click-through optional | | ~20 KPI tile classes |
-| `bba-amount` | debit, credit, neutral, total | Tabular, right-aligned, es-GT, sign shown with text (minus), not colour alone | | `.cifra`, `.monto`, `.neg`, 20 formatters |
-| `bba-page-header` | title, subtitle, actions, `showBack`, breadcrumbs | Nested pages show the trail from the nav root; top-level pages have neither | | `cab()`, ~15 `*-hero` banners, breadcrumbs |
-| `bba-key-value` | label/value grid | Read-only record details | | per-screen detail grids |
-| `bba-tooltip` | | Never the only place for essential information | CDK Overlay | native `title=` (73) |
+| `bba-amount` | debit, credit, neutral, total | Tabular, right-aligned, es-GT from integer cents, sign shown with text (minus), not colour alone; `debit`/`credit` colour only in accounting views | | `.cifra`, `.monto`, `.neg`, 20 formatters |
+| `bba-page-header` | title, subtitle, actions, `showBack`, breadcrumbs, `meta` slot | Nested pages show the trail from the nav root; top-level pages have neither (`patterns.md`) | | `cab()`, ~15 `*-hero` banners, breadcrumbs |
+| `bba-key-value` | label/value grid | Read-only record details; empty value "—" | | per-screen detail grids |
+| `bba-tooltip` | | 300 ms delay; never the only place for essential information; replaces every `title=` | CDK Overlay | native `title=` (73) |
+
+### Status tone table
+
+One table for the whole system. A state not listed here renders `neutral` and is a bug; add the row with the use case that introduces the state.
+
+| Entity | State | Tone | Spanish label |
+|---|---|---|---|
+| Journal entry | `BORRADOR` (design addition: the prototype posts on save and has no drafts, only `CONTABILIZADA` and `ANULADA`; confirm with UC-JRN) | neutral | Borrador |
+| Journal entry | posted | success | Contabilizada |
+| Journal entry | voided (reversed, BR-JRN-005) | neutral | Anulada |
+| Journal entry | reversal | info | Reversión |
+| Accounting period | `ABIERTO` | success | Abierto |
+| Accounting period | `CERRADO` | neutral | Cerrado |
+| Approval step | `PENDIENTE_VALIDACION`, `PENDIENTE_REVISION`, `PENDIENTE_AUTORIZACION`, `PENDIENTE_APROBACION` | warning | Pendiente de … |
+| Approval | `APROBADA` | success | Aprobada |
+| Approval | `RECHAZADA` / `RECHAZADO` | danger | Rechazada |
+| Purchase order | `FACTURADA_PARCIAL` | info | Facturada parcialmente |
+| Supplier, account, user | `ACTIVO` | success | Activo |
+| Supplier, account, user | inactive | neutral | Inactivo |
+| Balance check | balanced | success | Cuadra |
+| Balance check | unbalanced | danger | Descuadra |
+| Job | running | info | En proceso |
+| Job | failed | danger | Falló |
+| Selection | selected | accent | — (the row's own text) |
 
 ## Feedback and overlays
 
 | Component | Notes | Wraps | Replaces |
 |---|---|---|---|
-| `bba-dialog` (via `dialogSize`) | sizes sm / md / lg / xl; a task needing more than xl is a page. Focus trap, Escape, focus returns to the trigger, `aria-modal`. Actions right-aligned: text Cancel, filled confirm | `MatDialog` | `#velo .modal` (620 to 1500px), `confirm()` |
-| `ConfirmDialogService` | destructive confirm names the verb and the count ("Void 12 entries?"), `tone: warn`, explains consequence | `MatDialog` | `confirm()`, `prompt()` |
+| `bba-dialog` (via `dialogSize`) | sizes sm / md / lg / xl; a task needing more than xl is a page. Focus trap, Escape, focus returns to the trigger, `aria-modal`. Actions right-aligned: text Cancel, filled confirm (`dialogs.md`) | `MatDialog` | `#velo .modal` (620 to 1500px), `confirm()` |
+| `ConfirmDialogService` | destructive confirm names the verb and the count, `tone: warn`, explains the consequence, runs the action (`destructive-actions.md`) | `MatDialog` | `confirm()`, `prompt()` |
 | `bba-drawer` | slide-over for detail or edit, from the right, same a11y as the dialog | `MatSidenav` / CDK Overlay | detail panels |
 | `bba-filter-rail` | toggle buttons (`aria-pressed`) with stored counts, filters the tree or list by family. This is what the prototype calls "cajones laterales" | | `#a41Side`, `.coa22-drawer` |
-| `ToastService` / `bba-toast` | success 5 s, errors 8 s, with Close; important information is never only in a toast | `MatSnackBar` | `alert()` for success |
-| `bba-banner` | inline, tone, optional action, `role="status"` or `alert` | | `.aviso`, `.rbac27-banner`, `.bt-warnbox` |
+| `ToastService` / `bba-toast` | success 5 s, errors 8 s, with Close; important information is never only in a toast; one sentence, past tense | `MatSnackBar` | `alert()` for success |
+| `bba-banner` | inline, tone, optional action, `role="status"` or `alert`; the `412` conflict notice, period warnings | | `.aviso`, `.rbac27-banner`, `.bt-warnbox` |
 | `bba-popover` | non-modal anchored panel | CDK Overlay | ad hoc dropdowns |
 
 ## Loading, empty, error
 
 | Component | Notes | Replaces |
 |---|---|---|
-| `bba-spinner` | content area, `role="status"` | none existed |
-| `bba-skeleton` | table rows, cards, KPI tiles | none |
-| `bba-progress` | determinate for uploads and batch jobs (batch billing, SAT import) | none |
+| `bba-spinner` | content area, `role="status"`, `compact` | none existed |
+| `bba-skeleton` | table rows, cards, KPI tiles; the first-load state of lists | none |
+| `bba-progress` | indeterminate at the top of a reloading table; determinate for uploads and polled jobs (batch billing, SAT import) | none |
 | button `[loading]` | see actions | none |
-| `bba-empty-state` | `variant="filtered"` when filters are active; one primary action | `.vacio` and ~10 copies |
-| `bba-error-state` | message from the error code, retry, `traceId` shown | `alert()` |
+| `bba-empty-state` | `variant="filtered"` when filters are active; one primary action; `role="status"` | `.vacio` and ~10 copies |
+| `bba-error-state` | message from the error code, `traceId` shown, retry unless forbidden | `alert()` |
 
 ## Tables and lists
 
 | Component | Notes | Wraps | Replaces |
 |---|---|---|---|
-| `bba-table` | sticky header, **server-side sort** on whitelisted columns (default sort from the API), pagination (`hasNext` or total), row selection with bulk actions, totals row (`tfoot`), column alignment (amounts right), compact density, `data-label` for the small-screen card form | `MatTable`, `MatSort`, `MatPaginator` | ~35 table classes, ~12 sticky-header rules |
-| `bba-tree-table` | chart of accounts: expand/collapse, level indent, arrow-key navigation (`role="tree"`), selected node, posting vs grouping icon | CDK Tree | `.a43-node`, `.coa22-row` |
-| `bba-filters-bar` | above the table surface; applied filters shown as removable tags | | per-screen filter rows |
+| `bba-table` | sticky header, **server-side sort** on whitelisted columns (default sort from the API, `aria-sort`), pagination (`hasNext` or total), row selection with bulk actions, totals row (`tfoot`), column alignment (amounts right), compact density, `data-label` for the small-screen card form, `.table-scroll` variant for reports | `MatTable`, `MatSort`, `MatPaginator` | ~35 table classes, ~12 sticky-header rules |
+| `bba-tree-table` | chart of accounts: expand/collapse, level indent, arrow-key navigation (`role="tree"`), selected node, posting vs grouping icon, code in mono | CDK Tree | `.a43-node`, `.coa22-row` |
+| `bba-filters-bar` | above the table surface; search first, then selects, Clear filters when active, actions right; applied filters shown as removable tags | | per-screen filter rows |
 
 ## Navigation
 
 | Component | Notes | Wraps | Replaces |
 |---|---|---|---|
-| `bba-sidenav` | grouped, collapsible menu with search, permission-filtered, one active item, collapses to icons, overlay below `md` | `MatSidenav` | three generations (`construirMenu`, `.v6-module`, `.v17-group`) |
-| `bba-topbar` | user menu, theme switch, tenant name, sign out | `MatToolbar` | `.rail-pie`, hidden `.bba16-topbar` |
-| `bba-tabs` | one style; the active state is the same everywhere | `MatTabs` | 9 tab implementations |
+| `bba-sidenav` | grouped, collapsible menu with search, permission-filtered, one active item (gold rule, `aria-current`), collapses to icons (`layout.sidenav-collapsed`), overlay below md; the tenant's company name in the header | `MatSidenav` | three generations (`construirMenu`, `.v6-module`, `.v17-group`) |
+| `bba-topbar` | menu button below md, user menu, theme switch, open period, sign out (destructive, confirms) | `MatToolbar` | `.rail-pie`, hidden `.bba16-topbar` |
+| `bba-tabs` | one style; the active state is the same everywhere; lazy content | `MatTabs` | 9 tab implementations |
 | `bba-stepper` | read-only progress for approval plans (capture, review, approve) with who/when | | ~14 stepper classes |
-| `bba-wizard` | linear multi-step form, save-and-continue | `MatStepper` | decorative steppers |
+| `bba-wizard` | linear multi-step form, save-and-continue, review step before the primary action | `MatStepper` | decorative steppers |
 
 ## Icons
 
-One set (*Proposed*: Material Symbols Outlined, self-hosted subset), used through `mat-icon`; names added to the subset list; sizes from tokens; accessible name on icon-only controls.
+One set: Material Symbols Outlined, weight 400, `FILL=1` only on the active navigation item, self-hosted subset listed in `web/src/index.html` (a name not in the subset renders as text; the audit checks it). Sizes `--icon-sm|md|lg|xl|2xl` (16/20/24/48/64); set `font-size`, `width` and `height` together. Colour: inherit from the text; `text-muted` for decorative glyphs; a status colour for status icons; never `accent` on an icon.
+
+| Meaning | Icon | | Meaning | Icon |
+|---|---|---|---|---|
+| Add | `add` | | Post (contabilizar) | `task_alt` |
+| Edit | `edit` | | Approve | `check_circle` |
+| Void (anular) | `block` | | Reject | `cancel` |
+| Delete a draft | `delete` | | Close period | `lock` |
+| More | `more_vert` | | Reopen period | `lock_open` |
+| Back | `arrow_back` | | Print | `print` |
+| Close | `close` | | Export | `download` |
+| Search | `search` | | Import / upload | `upload` |
+| Clear filters | `filter_alt_off` | | Attachment | `attach_file` |
+| Refresh | `refresh` | | Journal / entries | `receipt_long` |
+| Success | `check_circle` | | Chart of accounts | `account_tree` |
+| Warning | `warning` | | Supplier / partner | `storefront` |
+| Error | `error` | | Bank / treasury | `account_balance` |
+| Info | `info` | | Empty | `inbox` |
+| No results | `search_off` | | Theme | `dark_mode` / `light_mode` |
 
 ## Specialised
 
 | Component | Notes |
 |---|---|
 | Print layout (books, statements, invoices) | Light theme, `@page` size per document, folio and "Página x / y" header, repeating table header, no UI chrome. One print stylesheet, not a pop-up window per screen |
-| Login | tenant-neutral, form with the field wrapper, error code translated, lockout and MFA states from ADR-0006 follow-ups |
+| Sign-in | tenant-neutral, form with the field wrapper, error code translated, lockout and MFA states from ADR-0006 follow-ups (`patterns.md`) |
 | Workspace layout (`bba-workspace`) | the three-zone layout reused by chart of accounts and dimensions: record card, main tree/list, filter rail; optional "focus mode" that hides the side navigation instead of a fullscreen takeover |

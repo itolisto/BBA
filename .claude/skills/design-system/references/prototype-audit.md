@@ -76,3 +76,25 @@ The original base block: palette (navy ink, warm paper, gold, debit/credit blues
 | Sidebar letter-abbreviation icons | **Dropped** | icon set |
 
 Missing in the prototype and added to the catalogue: toasts, accessible confirm and modal dialogs, slide-over drawer, combobox, date range, file upload, table sorting and pagination, selection with bulk actions, inline validation, tooltip, popover, loading indicators, error state, wizard, topbar, dark theme.
+
+## What the Design System mock-ups change against V52 (2026-11-09)
+
+The showcase pages on the artifact follow the winning V52 screens (`docs/prototype-map.md`, "Key screens") except where the system decides otherwise:
+
+| V52 | Mock-up | Why |
+|---|---|---|
+| Sign-in shows demo-user buttons, a pre-filled form and a blue gradient button | Tenant-neutral card, empty fields, navy `filled` button, translated error with attempts left | ADR-0006 lockout; no demo credentials |
+| No topbar; user and sign-out in the rail footer | `bba-topbar` with company, open period, search, theme switch, user menu | Dark theme and the period need a home; the rail keeps navigation only |
+| Entries post on save; no drafts, no void button | "Guardar y contabilizar" kept as the primary; a `BORRADOR` state and "Anular" (reversal) exist in the catalogue, pending UC-JRN | BR-JRN-005 voids by reversal; drafts are a design addition to confirm |
+| Journal capture is a fullscreen overlay | A routed page with the page header | Fullscreen takeovers are dropped |
+| Drawer counts hidden by V52 CSS | Counts shown ("124 cuentas · 86 de movimiento") | They exist in the DOM and orient the user |
+| Role S/M only in the ficha; blue selection with a left bar | Role badge in the tree row; selection is `bg-selected`, no left edge | One selection treatment system-wide |
+| Libro diario prints without NIT | NIT added to the organisation line | Legal books carry it (`docs/domain/guatemala.md`) |
+| Source account names with encoding errors | Shown corrected ("OPERACIÓN") | The official V41 data is cleaned on import, not displayed raw |
+| POS is a fullscreen takeover; FEL queue knows only "Pendiente integración" | "Nueva venta" is a routed page; the DTE column and the FEL queue carry Pendiente / Certificado / Rechazado / Anulado | Fullscreen takeovers are dropped; the FEL use cases define certification states |
+| Cartera ages from the sale date minus 30 days | Aging from each invoice's due date | Accounting correctness; the CxP screen already did it this way |
+| Legacy 4-digit accounts on screen (ISR `2106`, CTA defaults) | Official 9-digit codes | Only the V41 chart is ported (root `CLAUDE.md`) |
+| Supplier pending state labelled two ways ("PENDIENTE REVISIÓN" / "PENDIENTE VALIDACIÓN") | One label per state in the tone table | One table for every state |
+| Bitácora has no entity column | Entity and traceId columns | ADR-0010 audit log |
+| "Cerrar" period runs without confirmation; "Reabrir" asks a motive | Both confirm; closing is destructive (`tone: warn`), reopening asks the motive and logs a critical event | `destructive-actions.md` |
+| Traspasos quantities are integers; folio TRI-/TRA- mismatch | Thousandths and one folio prefix | ADR-0005 |

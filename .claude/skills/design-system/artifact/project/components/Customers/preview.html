@@ -1,0 +1,21 @@
+<!-- @dsCard group="Pages" page height=560 width=960 subtitle="Clientes: four KPIs · Cliente, NIT, Contacto, Crédito, Saldo, IVA, Estado · Facturar only when Activo · the client form has GENERAL / CRÉDITO / FISCAL / CONTA / DIM tabs" -->
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Customers</title></head>
+<body>
+<div class="page">
+  <header class="bba-page-header"><div><nav class="crumbs" aria-label="Ruta"><a href="#">Ventas y facturación</a><span class="msym sm" aria-hidden="true">chevron_right</span><span aria-current="page">Clientes</span></nav><h1>Clientes</h1><p class="muted" style="margin:2px 0 0;font-size:13px">Directorio comercial conectado a crédito, facturación, IVA, cuentas por cobrar y dimensiones gerenciales.</p></div><div class="actions"><button class="bba-button text">Configuración</button><button class="bba-button text">Aprobaciones<span class="bba-tag warning" style="margin-left:6px">1</span></button><button class="bba-button filled"><span class="msym md" aria-hidden="true">add</span>Nuevo cliente</button></div></header>
+  <div class="grid-4">
+    <div class="bba-card bba-kpi kpi-sm"><span class="label">Clientes activos</span><span class="value">38</span><span class="muted" style="font-size:12px">Habilitados para facturar</span></div>
+    <div class="bba-card bba-kpi kpi-sm"><span class="label">Con crédito</span><span class="value">21</span><span class="muted" style="font-size:12px">Límite y días parametrizados</span></div>
+    <div class="bba-card bba-kpi kpi-sm"><span class="label">Exentos IVA</span><span class="value">3</span><span class="muted" style="font-size:12px">Con constancia vigente</span></div>
+    <div class="bba-card bba-kpi kpi-sm"><span class="label">Cartera abierta</span><span class="value">Q 1,284,350.00</span><span class="muted" style="font-size:12px">Cuentas por cobrar</span></div>
+  </div>
+  <div class="bba-filters"><div class="bba-search" role="search"><span class="msym md" aria-hidden="true">search</span><input placeholder="Cliente, NIT o contacto" aria-label="Buscar cliente"></div><span class="sel"><span class="k">Estado</span>Todos<span class="msym md" aria-hidden="true">expand_more</span></span><span class="sel"><span class="k">Modalidad</span>Todas<span class="msym md" aria-hidden="true">expand_more</span></span></div>
+  <table class="bba-table"><thead><tr><th>Cliente</th><th>NIT</th><th>Contacto</th><th>Crédito</th><th class="num">Saldo</th><th>IVA</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
+    <tr><td>Condominio Las Luces</td><td class="mono">4000137-1</td><td>Lic. Rosa Méndez</td><td>Q 120,000.00 · 30 días<span class="tier">Disponible Q 71,840.00</span></td><td class="num"><span class="bba-amount">Q 48,160.00</span></td><td>12 % débito fiscal</td><td><span class="bba-tag success">Activo</span></td><td style="display:flex;gap:6px"><button class="bba-button text sm">Ver ficha</button><button class="bba-button outlined sm">Facturar</button></td></tr>
+    <tr><td>Fundación Ayuda, ONG</td><td class="mono">4000274-2</td><td>Ing. Pablo Soto</td><td>Q 60,000.00 · 45 días<span class="tier">Disponible Q 60,000.00</span></td><td class="num"><span class="bba-amount">Q 0.00</span></td><td><span class="bba-tag info">Exento</span><span class="tier">Constancia vence 31/12/2026</span></td><td><span class="bba-tag success">Activo</span></td><td style="display:flex;gap:6px"><button class="bba-button text sm">Ver ficha</button><button class="bba-button outlined sm">Facturar</button></td></tr>
+    <tr><td>Consumidor final</td><td class="mono">CF</td><td class="muted">—</td><td>Contado</td><td class="num"><span class="bba-amount">Q 0.00</span></td><td>12 % débito fiscal</td><td><span class="bba-tag success">Activo</span></td><td style="display:flex;gap:6px"><button class="bba-button text sm">Ver ficha</button><button class="bba-button outlined sm">Facturar</button></td></tr>
+    <tr><td>Desarrollos Altamira, S.A.</td><td class="mono">4000411-3</td><td>Arq. Elena Paz</td><td>Q 180,000.00 · 30 días</td><td class="num"><span class="bba-amount">Q 0.00</span></td><td>12 % débito fiscal</td><td><span class="bba-tag warning">Pendiente de aprobación</span></td><td><button class="bba-button text sm">Ver ficha</button></td></tr>
+  </tbody></table>
+</div>
+</body></html>

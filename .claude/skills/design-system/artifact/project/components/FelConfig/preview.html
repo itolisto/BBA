@@ -1,0 +1,23 @@
+<!-- @dsCard group="Pages" page height=520 width=960 subtitle="SAT / FEL / DTE: certificador, NIT emisor, establecimiento, correo DTE · cola de documentos with the DTE states the system adds (Pendiente, Certificado, Rechazado, Anulado)" -->
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>FelConfig</title></head>
+<body>
+<div class="page">
+  <header class="bba-page-header"><div><nav class="crumbs" aria-label="Ruta"><a href="#">Integraciones</a><span class="msym sm" aria-hidden="true">chevron_right</span><span aria-current="page">SAT / FEL / DTE</span></nav><h1>Facturación electrónica FEL</h1><p class="muted" style="margin:2px 0 0;font-size:13px">Configuración para integración con certificador autorizado.</p></div><div class="actions"><button class="bba-button outlined"><span class="msym md" aria-hidden="true">sync</span>Probar conexión</button><button class="bba-button filled">Guardar configuración</button></div></header>
+  <div class="bba-banner warning" role="status"><span class="msym md" aria-hidden="true">warning</span><span class="body"><b>Modo local sin certificación.</b> La certificación real se habilita únicamente al conectar BBA CORE con las credenciales / API de un certificador FEL autorizado.</span></div>
+  <div class="grid-2" style="grid-template-columns:380px 1fr">
+    <div class="bba-card" style="display:flex;flex-direction:column;gap:var(--space-3)"><div class="head" style="margin:0"><h3>Certificador</h3><span class="bba-tag neutral">Demo</span></div>
+      <div class="bba-field"><label class="req" for="pc">Proveedor / certificador</label><div class="control"><input id="pc" value="Infile" readonly><span class="msym md" aria-hidden="true">expand_more</span></div></div>
+      <div class="bba-field"><label class="req" for="ne">NIT emisor</label><div class="control"><input id="ne" class="mono" value="7654321-0"></div></div>
+      <div class="bba-field"><label class="req" for="es">Establecimiento</label><div class="control"><input id="es" value="1 · Oficinas centrales, zona 12"></div></div>
+      <div class="bba-field"><label for="cd">Correo para DTE</label><div class="control"><input id="cd" type="email" value="dte@astra.com.gt"></div></div>
+      <div class="bba-field"><label for="cr">Credenciales API</label><div class="control disabled"><input id="cr" value="•••••••••••• (gestionadas en el servidor)" disabled></div><span class="hint">Nunca se muestran ni se guardan en el navegador.</span></div></div>
+    <div class="bba-card" style="padding:0"><div class="head" style="padding:var(--space-3) var(--space-4);margin:0;border-bottom:1px solid var(--border)"><h3>Cola de documentos</h3><div style="display:flex;gap:6px"><span class="bba-tag success">318 certificados</span><span class="bba-tag warning">4 pendientes</span><span class="bba-tag danger">2 rechazados</span></div></div><table class="bba-table" style="border:0;box-shadow:none;border-radius:0"><thead><tr><th>Venta</th><th>Fecha</th><th>Cliente</th><th class="num">Total</th><th>FEL</th><th></th></tr></thead><tbody>
+      <tr><td class="mono">VTA-001102</td><td>09/11/2026</td><td>Condominio Las Luces</td><td class="num">Q 48,160.00</td><td><span class="bba-tag success">Certificado</span> <span class="mono muted" style="font-size:11px">A 2026-7731</span></td><td><button class="bba-button text sm">PDF</button></td></tr>
+      <tr><td class="mono">VTA-001101</td><td>09/11/2026</td><td>Consumidor final</td><td class="num">Q 1,120.00</td><td><span class="bba-tag warning">Pendiente integración</span></td><td><button class="bba-button outlined sm">Certificar</button></td></tr>
+      <tr><td class="mono">VTA-001080</td><td>03/11/2026</td><td>Grupo Horizonte, S.A.</td><td class="num">Q 22,400.00</td><td><span class="bba-tag danger">Rechazado</span><span class="tier">NIT receptor inválido (SAT 4010)</span></td><td><button class="bba-button outlined sm">Corregir y reenviar</button></td></tr>
+      <tr><td class="mono">VTA-001087</td><td>06/11/2026</td><td>Residencial El Encinal</td><td class="num">Q 3,180.00</td><td><span class="bba-tag neutral">Anulado</span><span class="tier">NCV-000014</span></td><td><button class="bba-button text sm">PDF</button></td></tr>
+    </tbody></table></div>
+  </div>
+</div>
+</body></html>

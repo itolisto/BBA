@@ -1,0 +1,19 @@
+<!-- @dsCard group="Navigation" height=320 subtitle="linear multi-step form · save and continue · review step before the primary action" -->
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Wizard</title></head>
+<body>
+<div class="stage col">
+<div class="bba-wizard">
+  <div class="steps"><span class="done"><span class="n"><span class="msym sm" aria-hidden="true">check</span></span>Archivo</span><span class="current"><span class="n">2</span>Mapeo de columnas</span><span><span class="n">3</span>Validación</span><span><span class="n">4</span>Resumen</span></div>
+  <div class="body">
+    <p style="margin:0" class="muted">Indique a qué campo corresponde cada columna del libro de compras de la SAT.</p>
+    <div style="display:flex;gap:var(--space-3);flex-wrap:wrap">
+      <div class="bba-field" style="max-width:240px"><label for="w1">Columna B · "NIT Emisor"</label><div class="control"><input id="w1" value="Proveedor (NIT)" readonly><span class="msym md" aria-hidden="true">expand_more</span></div></div>
+      <div class="bba-field" style="max-width:240px"><label for="w2">Columna F · "Total"</label><div class="control"><input id="w2" value="Monto total" readonly><span class="msym md" aria-hidden="true">expand_more</span></div></div>
+      <div class="bba-field" style="max-width:240px"><label for="w3">Columna G · "IVA"</label><div class="control"><input id="w3" value="— Omitir —" readonly><span class="msym md" aria-hidden="true">expand_more</span></div></div>
+    </div>
+  </div>
+  <div class="nav"><button class="bba-button text"><span class="msym md" aria-hidden="true">arrow_back</span>Atrás</button><div style="display:flex;gap:var(--space-2)"><button class="bba-button outlined">Guardar y continuar después</button><button class="bba-button filled">Siguiente<span class="msym md" aria-hidden="true">arrow_forward</span></button></div></div>
+</div>
+</div>
+</body></html>

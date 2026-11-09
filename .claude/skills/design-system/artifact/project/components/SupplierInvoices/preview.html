@@ -1,0 +1,25 @@
+<!-- @dsCard group="Pages" page height=580 width=960 subtitle="Facturas de proveedor: OC aprobada → factura sin recaptura · match por NIT · 'Órdenes disponibles para convertir' and 'Documentos contabilizados'" -->
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>SupplierInvoices</title></head>
+<body>
+<div class="page">
+  <header class="bba-page-header"><div><nav class="crumbs" aria-label="Ruta"><a href="#">Compras</a><span class="msym sm" aria-hidden="true">chevron_right</span><span aria-current="page">Facturas de proveedor</span></nav><h1>Facturas de proveedor</h1><p class="muted" style="margin:2px 0 0;font-size:13px">OC aprobada → factura sin recaptura · match por NIT · permite entregas y facturación parcial.</p></div><div class="actions"><button class="bba-button text">Cuentas por pagar</button><button class="bba-button filled"><span class="msym md" aria-hidden="true">add</span>Factura directa</button></div></header>
+  <div class="grid-6">
+    <div class="bba-card bba-kpi kpi-sm"><span class="label">Facturas registradas</span><span class="value">312</span></div>
+    <div class="bba-card bba-kpi kpi-sm"><span class="label">Saldo CxP</span><span class="value">Q 846,120.00</span></div>
+    <div class="bba-card bba-kpi kpi-sm"><span class="label">OC por facturar</span><span class="value">6</span></div>
+    <div class="bba-card bba-kpi kpi-sm"><span class="label">Aprobadas con saldo</span><span class="value">4</span></div>
+    <div class="bba-card bba-kpi kpi-sm"><span class="label">OC parciales</span><span class="value">2</span></div>
+    <div class="bba-card bba-kpi kpi-sm"><span class="label">Entregas parciales</span><span class="value">7</span></div>
+  </div>
+  <div class="bba-card" style="padding:0"><div class="head" style="padding:var(--space-3) var(--space-4);margin:0;border-bottom:1px solid var(--border)"><h3>Órdenes de compra disponibles para convertir</h3></div><table class="bba-table" style="border:0;box-shadow:none;border-radius:0"><thead><tr><th>OC</th><th>Fecha</th><th>NIT</th><th>Proveedor</th><th class="num">Ordenado</th><th class="num">Ya facturado</th><th class="num">Pendiente</th><th>Estado</th><th></th></tr></thead><tbody>
+    <tr><td class="mono">OC-000218</td><td>02/10/2026</td><td class="mono">1234567-8</td><td>Seguridad Total, S.A.</td><td class="num">Q 48,160.00</td><td class="num">Q 0.00</td><td class="num"><b>Q 48,160.00</b></td><td><span class="bba-tag success">Aprobada</span></td><td><button class="bba-button filled sm">Convertir a factura</button></td></tr>
+    <tr><td class="mono">OC-000214</td><td>22/09/2026</td><td class="mono">7000000-0</td><td>Distribuidora Central, S.A.</td><td class="num">Q 97,240.00</td><td class="num">Q 60,000.00</td><td class="num"><b>Q 37,240.00</b></td><td><span class="bba-tag info">Facturada parcial</span></td><td><button class="bba-button outlined sm">Facturar saldo</button></td></tr>
+  </tbody></table></div>
+  <div class="bba-card" style="padding:0"><div class="head" style="padding:var(--space-3) var(--space-4);margin:0;border-bottom:1px solid var(--border)"><h3>Documentos contabilizados</h3></div><table class="bba-table" style="border:0;box-shadow:none;border-radius:0"><thead><tr><th>Fecha</th><th>Proveedor</th><th>Factura</th><th>OC origen</th><th class="num">Líneas</th><th class="num">Total</th><th class="num">Saldo</th><th>Partida</th></tr></thead><tbody>
+    <tr><td>31/10/2026</td><td>Seguridad Total, S.A.</td><td class="mono">A-2026-004471</td><td class="mono">OC-000218</td><td class="num">1</td><td class="num">Q 12,450.00</td><td class="num">Q 12,450.00</td><td class="mono">CO-2026-000340</td></tr>
+    <tr><td>05/11/2026</td><td>Textiles del Norte</td><td class="mono">B-2026-00881</td><td class="muted">Directa</td><td class="num">2</td><td class="num">Q 22,400.00</td><td class="num">Q 0.00</td><td class="mono">CO-2026-000342</td></tr>
+    <tr><td>25/09/2026</td><td>Distribuidora Central, S.A.</td><td class="mono">FAC-9104</td><td class="mono">OC-000214</td><td class="num">6</td><td class="num">Q 60,000.00</td><td class="num">Q 60,000.00</td><td class="mono">CO-2026-000318</td></tr>
+  </tbody></table></div>
+</div>
+</body></html>

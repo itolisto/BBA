@@ -1,0 +1,25 @@
+{
+  "v": 3,
+  "layout": "files",
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-11-09T18:02:26Z"
+  },
+  "title": "BBA CORE",
+  "namespace": "BBA",
+  "libraries": [],
+  "sections": {},
+  "groups": [],
+  "assetGroups": {},
+  "blobs": {},
+  "docs": {
+    "readme": "project/README.md",
+    "sections": []
+  },
+  "lastChange": {
+    "by": "Mauricio Flores",
+    "at": "2026-11-09T19:06:55Z",
+    "via": "Claude Code · export-design-system.py",
+    "note": "regenerated from .claude/skills/design-system/references"
+  }
+}
