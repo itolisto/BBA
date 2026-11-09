@@ -19,6 +19,7 @@ One fact, one home: every other mention is a link. Do not copy a rule into anoth
 | Rules for writing code | this file, then `web/`, `backend/`, `db/` `CLAUDE.md` |
 | A step-by-step procedure | `.claude/skills/` (`write-usecase`, `add-business-rule`, `write-adr`) |
 | Sub-agent definitions | `.claude/agents/` (`prototype-scout`) |
+| Which model runs a session, the advisor, agent models | `.claude/settings.json`; rules below under "Models and the advisor"; how it grows in `docs/harness.md` |
 | Why we decided X | `docs/adr/` |
 | How the prototype file works | `docs/prototype-map.md` |
 | ES domain term ↔ EN identifier | `docs/domain/glossary.md` |
@@ -46,6 +47,20 @@ One fact, one home: every other mention is a link. Do not copy a rule into anoth
 
 Harness, code identifiers, commits and ADRs in English. UI strings, domain terms (póliza, partida, NIT, ...) and client-facing docs in Spanish. Map them in `docs/domain/glossary.md`; add a term there before using a new one. The backend sends codes, never user-facing text (`backend/CLAUDE.md`); the web translates.
 
+## Models and the advisor
+
+Sessions run on `opusplan` (Opus plans, Sonnet executes) with Fable as the built-in advisor (`advisorModel` in `.claude/settings.json`). The advisor is consulted, with the evidence gathered so far, **before**:
+
+- opening a conflict in `backend/rules/` or proposing an ADR;
+- asking the user to commit code that touches money, posting or void, RLS/tenancy, approvals (segregation of duties) or migrations;
+- starting a change whose scope is large or could disrupt: many files, the dir-guard hook, settings, anything irreversible.
+
+The advisor's answer is advice: the main model still verifies it against the repo and the rules before acting. Sub-agents inherit the advisor and keep their pinned model and effort (`prototype-scout` on Haiku, `db-reviewer` on Sonnet).
+
+For a big task, start the session as the orchestrator: `claude --model fable`. The orchestrator delegates legwork (locating in the prototype, broad searches, mechanical edits, database review) to the cheaper agents and keeps design, conflict resolution and the final review for itself.
+
+Off switch: `/advisor off` for one session, `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1` on a machine. The advisor needs the Anthropic API; it is not available through Bedrock, Vertex or Foundry gateways.
+
 ## The prototype
 
 `docs/prototype/ASTRA_V52_CAJONES_LATERALES_CORREGIDOS.html` is a frozen functional reference (editing it is denied in `.claude/settings.json`).
@@ -60,7 +75,7 @@ Harness, code identifiers, commits and ADRs in English. UI strings, domain terms
 
 ## Directory access
 
-Enforced by the `dir-guard` hook (`.claude/hooks/dir_guard.py`; tests: `python3 -I .claude/hooks/test_dir_guard.py`). The wiring and the read-only git permissions are **local**: they live in `.claude/settings.local.json` (gitignored, per machine). A fresh clone copies `.claude/settings.local.example.json` to that name. The shared `.claude/settings.json` holds only the model and the prototype freeze. Same policy as the global rule in `~/.claude/CLAUDE.md`; nothing is configured in `~/.claude/settings.json`.
+Enforced by the `dir-guard` hook (`.claude/hooks/dir_guard.py`; tests: `python3 -I .claude/hooks/test_dir_guard.py`). The wiring and the read-only git permissions are **local**: they live in `.claude/settings.local.json` (gitignored, per machine). A fresh clone copies `.claude/settings.local.example.json` to that name. The shared `.claude/settings.json` holds only the model, the advisor and the prototype freeze. Same policy as the global rule in `~/.claude/CLAUDE.md`; nothing is configured in `~/.claude/settings.json`.
 
 - **Reads:** the current worktree, every other worktree of this repo, `~/.claude` and this session's scratchpad.
 - **Writes:** the current worktree, `~/.claude`, the session scratchpad and `~/.Trash`. Other worktrees are read-only.

@@ -2,6 +2,7 @@
 name: db-reviewer
 description: Read-only reviewer for migrations, SQL, views, indexes, counters and database scripts. Use after writing or changing anything under db/ or any query in backend/. Checks the guidelines in db/CLAUDE.md and backend/CLAUDE.md.
 model: sonnet
+effort: high
 tools: Read, Grep, Bash
 ---
 

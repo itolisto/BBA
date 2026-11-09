@@ -7,7 +7,7 @@ Principle: a skill is a **procedure** (ordered steps and a checklist); **rules**
 | Item | Purpose |
 |---|---|
 | `CLAUDE.md` + area `CLAUDE.md` | Routing table, contract rules, invariants |
-| `.claude/settings.json` | Model and prototype freeze (hook wiring and read-only git are local, `.claude/settings.local.json`) |
+| `.claude/settings.json` | Model (`opusplan`), advisor (`advisorModel: fable`, consulted on the triggers in the root `CLAUDE.md` "Models and the advisor"), effort and prototype freeze (hook wiring and read-only git are local, `.claude/settings.local.json`). Big tasks: `claude --model fable` makes Fable the orchestrator and the pinned Haiku/Sonnet agents its legwork |
 | agent `prototype-scout` | Locate a view or rule in the 1.9 MB prototype; report last-wins definition and lines |
 | skill `write-usecase` | Prototype + rules → `UseCase-<module>.md`, UC and endpoint together |
 | skill `add-business-rule` | Check the registry for overlap or conflict, then add the rule or open a conflict |
@@ -17,6 +17,7 @@ Principle: a skill is a **procedure** (ordered steps and a checklist); **rules**
 
 ## Foundation (next)
 
+- Models: the `fable` alias resolves to Fable 5.2 today (2026-11-09); pin the full id `claude-fable-5-2` in `advisorModel` if a fixed version is ever needed. `ANTHROPIC_DEFAULT_OPUS_MODEL=claude-fable-5-2` would make `opusplan` plan with Fable; documented as an option, not applied. Agents on a model other than the session's do not inherit the session effort, so every agent sets `effort` explicitly.
 - `rules-review` skill: sweep for unreferenced rules, Draft rules older than 30 days, open conflicts.
 - `scripts/contract-check.py`: every UC has an endpoint and vice versa, every BR reference resolves, every Confirmed BR is enforced (modelled on residentialview-backend `scripts/uc-api-coverage.py`).
 - Counter reconciliation job: recompute each stored counter, alert on any difference (`backend/CLAUDE.md`, "Counts: stored counters over COUNT(*)").

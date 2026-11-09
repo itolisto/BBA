@@ -2,6 +2,7 @@
 name: prototype-scout
 description: Read-only locator for the frozen ASTRA V52 prototype. Use to find where a view, rule, state field or constant is defined, which definition wins, and what it does. Never reads the whole file.
 model: haiku
+effort: medium
 tools: Read, Grep, Bash
 ---
 

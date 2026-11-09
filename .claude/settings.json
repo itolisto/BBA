@@ -1,5 +1,6 @@
 {
   "model": "opusplan",
+  "advisorModel": "fable",
   "effortLevel": "high",
   "permissions": {
     "deny": [
