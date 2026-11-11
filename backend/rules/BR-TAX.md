@@ -1,53 +1,247 @@
 # BR-TAX: Guatemalan taxes and contributions
 
-Prototype values; each must be verified against current SAT / IGSS rules before moving to Confirmed.
+The home of statutory rates, amounts and deadlines. Module rules (`BR-SAL`, `BR-PAY`, `BR-PRL`, ...) point here instead of repeating a number. Every rule stays **Draft** until the reviewer named in `docs/domain/guatemala.md` signs it off: the accountant for tax and books, a labour lawyer for IGSS, wages and benefits.
+
+A law citation reads `instrument art. N (host, copy date, status)`; what the status tags mean, the source URLs and the facts still unverified are in `docs/domain/guatemala.md`.
+
+Amounts and percentages here change by decreto or acuerdo, so they should be read as dated parameters, not constants (proposed in ADR-0012, not yet decided).
 
 ### BR-TAX-001: IVA rate
 | Field | Value |
 |---|---|
-| Statement | IVA is 12 %. |
-| Source | Prototype `IVA = 0.12` L566 |
+| Statement | IVA is 12 % of the taxable base. |
+| Source | Prototype `IVA = 0.12` L566; `tax:12` setting L3660. Law: SAT page "Principales impuestos" states 12 % (SAT, VERIFIED); Decreto 27-92 art. 10 wording only in the 2017 TSE copy (off-list, PARTIAL) |
 | Status | Draft |
 | Enforced by | none yet |
-| Related / Conflicts | none |
-| Last reviewed | 2026-11-03 |
+| Related / Conflicts | BR-SAL-005 and BR-BIL-002 compute it differently (conflict #4) |
+| Last reviewed | 2026-11-09 |
 
 ### BR-TAX-002: IGSS employee contribution
 | Field | Value |
 |---|---|
-| Statement | Employee IGSS contribution is 4.83 % of payable salary. |
-| Source | Prototype payroll L4579 |
+| Statement | The worker's IGSS share is 4.83 % of the contribution base (EMA 2.00 %, accidents 1.00 %, IVS 1.83 %), whose definition is BR-PRL-001 or BR-PRL-002, to be decided in conflict #9. |
+| Source | Prototype `btPayroll` L4653 (winning; `.0483`), second formula L4225. Law: IGSS news 2022-10-03 states 4.83 % (igssgt.org, VERIFIED); split from Acuerdo 1520 art. 2 table, approved by AG 239-2022 (igssgt.org, OCR; percentages derived by arithmetic); IVS slice Acuerdo 1124 art. 40 (igssgt.org, VERIFIED) |
 | Status | Draft |
 | Enforced by | none yet |
-| Related / Conflicts | none |
-| Last reviewed | 2026-11-03 |
+| Related / Conflicts | BR-TAX-017 (employer share), BR-PRL-001, BR-PRL-002 (conflict #9). The earlier cite "payroll L4579" was a `<script>` tag; the formulas are L4653 and L4225 |
+| Last reviewed | 2026-11-09 |
 
-### BR-TAX-003: Credit/debit note window
+### BR-TAX-003: Credit/debit note window (prototype)
 | Field | Value |
 |---|---|
-| Statement | Credit and debit notes may be issued within 60 days of the original document. |
-| Source | Prototype L3660 |
+| Statement | A credit or debit note may be issued only within a configurable number of days after the original document, default 60. |
+| Source | Prototype default `creditDebitNoteDays` L2807, L3660; enforced L3082 (fiscal flow) and L3764 `noteEligible` (partner-notes flow). No law sets 60 days (see BR-TAX-007) |
 | Status | Draft |
 | Enforced by | none yet |
-| Related / Conflicts | none |
-| Last reviewed | 2026-11-03 |
+| Related / Conflicts | BR-TAX-007 (conflict #3), BR-SAL-002, BR-SAL-003 |
+| Last reviewed | 2026-11-09 |
 
 ### BR-TAX-004: Final-consumer invoice limit
 | Field | Value |
 |---|---|
-| Statement | An invoice to a final consumer without NIT is capped at Q2,500. |
-| Source | Prototype L3660 region |
+| Statement | A DTE that names "CF" instead of a NIT, CUI or foreign id may be issued only for a total below Q2,500.00; from Q2,500.00 up the receiver must be identified. |
+| Source | Prototype `validateConsumerFinal` L3865 blocks at `>=` the setting `consumerFinalLimit` 250000 cents (L3660), but the live sale path drops it (L7007 assigns `registrarVenta29`, no check). Law: Reglamento IVA (AG 5-2013) art. 30 num. 9, "inferiores a dos mil quinientos quetzales" (SAT copy 2024-05-27, re-read 2026-11-09, VERIFIED); FEL Reglas y Validaciones v2.1 validation 11 rejects CF at or above Q2,500.00 (SAT document, VERIFIED) |
+| Status | Draft |
+| Enforced by | none yet |
+| Related / Conflicts | Law and prototype agree at the boundary (the old wording "capped at" was imprecise). The new system must enforce it on every sale path. A reported Q500 limit for basic services is not in the text (pending) |
+| Last reviewed | 2026-11-09 |
+
+### BR-TAX-005: ISR, Utilidades regime
+| Field | Value |
+|---|---|
+| Statement | A taxpayer in the Utilidades regime pays ISR at 25 % of taxable profit, with quarterly payments during the year. |
+| Source | Prototype `isrUtilitiesRate:25` L3660, estimates L3337 and L4481. Law: LAT (Decreto 10-2012) art. 36, 25 % (SAT consolidated, VERIFIED); quarterly payments art. 38 (SAT consolidated, VERIFIED, not re-read) |
+| Status | Draft |
+| Enforced by | none yet |
+| Related / Conflicts | Narrowed on 2026-11-09: the simplified regime moved to BR-TAX-008 and supplier withholding to BR-TAX-009. The prototype's income statement computes no ISR (L12184) while two other views estimate it |
+| Last reviewed | 2026-11-09 |
+
+### BR-TAX-006: IVA small taxpayer
+| Field | Value |
+|---|---|
+| Statement | A small taxpayer (pequeño contribuyente) pays 5 % on gross monthly income, and invoices it issues give the buyer no IVA credit. |
+| Source | Prototype supplier IVA regime option `PEQUENO` L5917, L7636. Law: LIVA art. 47 as reformed by Decreto 4-2012 art. 15 (SAT, VERIFIED); Reglamento IVA art. 22 num. 5 (SAT copy 2024-05-27, PARTIAL: predates Decreto 31-2024) |
+| Status | Draft |
+| Enforced by | none yet |
+| Related / Conflicts | Qualification limit is 125 monthly non-agricultural minimum wages without the incentive bonus per calendar year (Decreto 31-2024 art. 15, SAT, VERIFIED; its effective date is not verified); the old Q150,000 figure is superseded. The electronic small-taxpayer regimes were repealed (Decreto 31-2024 art. 25). BR-TAX-016 |
+| Last reviewed | 2026-11-09 |
+
+### BR-TAX-007: Credit/debit note registration term
+| Field | Value |
+|---|---|
+| Statement | A credit or debit note must be recorded in the accounting within two months of the original invoice date to keep its IVA effect; after that SAT allows issuing it but it restores no IVA credit. |
+| Source | Law: Decreto 20-2006 art. 40, reforming LIVA art. 17, debit-note text "si no se registran dentro de los dos meses" (SAT copy 2022-08-23, re-read 2026-11-09, VERIFIED); Reglamento IVA art. 20 (SAT copy 2024-05-27, VERIFIED); SAT FEL Reglas y Validaciones v2.1, aclaración 2 reads it for both note types (SAT document). The statute names only debit notes; the credit-note reading is SAT's |
+| Status | Draft |
+| Enforced by | none yet |
+| Related / Conflicts | BR-TAX-003 (conflict #3). Prototype has no such rule. A later reform (Decreto 17-2025) is unread |
+| Last reviewed | 2026-11-09 |
+
+### BR-TAX-008: ISR, Opcional Simplificado regime
+| Field | Value |
+|---|---|
+| Statement | A taxpayer in the Opcional Simplificado regime settles ISR monthly: 5 % of monthly taxable income up to Q30,000.00, and Q1,500.00 plus 7 % of the excess. |
+| Source | Prototype `suiteTaxEstimate` L3337 applies it to monthly gross revenue (accounts 4*), thresholds from settings L3660. Law: LAT arts. 44-45, "Rango de renta imponible mensual" and "el período de liquidación es mensual" (SAT consolidated, re-read 2026-11-09, VERIFIED) |
+| Status | Draft |
+| Enforced by | none yet |
+| Related / Conflicts | BR-TAX-005, BR-TAX-009. The law taxes the "renta imponible" (art. 43, not read), the prototype taxes gross revenue: question for the accountant |
+| Last reviewed | 2026-11-09 |
+
+### BR-TAX-009: ISR withholding on Opcional Simplificado suppliers
+| Field | Value |
+|---|---|
+| Statement | A withholding agent withholds ISR from a supplier in the Opcional Simplificado regime at 5 % of the invoiced amount excluding IVA up to Q30,000.00 and 7 % of the part above Q30,000.00. |
+| Source | Prototype `calcISR` L5912 and `calcISR20` L6006 apply it to each invoice base; the Q30,000 limit is hard-coded (the setting is never read). Law: LAT art. 48 (SAT consolidated, re-read 2026-11-09, VERIFIED) |
+| Status | Draft |
+| Enforced by | none yet |
+| Related / Conflicts | The text does not say whether the Q30,000 applies per invoice or per month: open question for the accountant (not decided here). Also per researcher (SAT, not re-read): no withholding below Q2,500.00 before IVA, certificate by day 5 and filing within the first ten business days of the next month (SAT-1331). BR-PAY-004, BR-PAY-005, BR-TAX-008 |
+| Last reviewed | 2026-11-09 |
+
+### BR-TAX-010: Special invoice withholding
+| Field | Value |
+|---|---|
+| Statement | The issuer of a special invoice (FESP) withholds ISR of 5 % on the invoice value excluding IVA as a definitive payment. |
+| Source | Prototype: not implemented. Law: LAT art. 16 (SAT consolidated, VERIFIED, not re-read); IVA retention on special invoices LIVA art. 52 (2017 TSE copy, off-list, PARTIAL) |
+| Status | Draft |
+| Enforced by | none yet |
+| Related / Conflicts | BR-TAX-016. Return filed within ten business days of the next month (per researcher) |
+| Last reviewed | 2026-11-09 |
+
+### BR-TAX-011: IVA withholding agents
+| Field | Value |
+|---|---|
+| Statement | A taxpayer designated as IVA withholding agent withholds the percentage the law sets for its category from each purchase, gives the supplier a pre-numbered certificate, and files within the first fifteen business days of the following month. |
+| Source | Prototype: not implemented (text note L5932). Law: Decreto 20-2006 arts. 5-10 (SAT copy 2022-08-23, PARTIAL: Decreto 17-2025 may amend it); Reglamento IVA arts. 44, 49 (SAT copy 2024-05-27) |
+| Status | Draft |
+| Enforced by | none yet |
+| Related / Conflicts | Whether the launch tenant is a contribuyente especial (agent at 15 %) is unknown: question for the accountant. Purchases below Q2,500.00 are not retained except for the agents of arts. 2-4 |
+| Last reviewed | 2026-11-09 |
+
+### BR-TAX-012: ISR withholding on employment income
+| Field | Value |
+|---|---|
+| Statement | The employer projects the worker's annual taxable salary, subtracts the single deduction in force and the estimated IGSS contributions, applies 5 % up to Q300,000 and Q15,000 plus 7 % above, and withholds one twelfth each month. |
+| Source | Prototype: not implemented (the only ISR in the prototype is on supplier invoices). Law: LAT arts. 72-81 (SAT consolidated, VERIFIED); Decreto 13-2026 (Diario de Centro América 2026-05-15, SAT scan, OCR, VERIFIED) |
+| Status | Draft |
+| Enforced by | none yet |
+| Related / Conflicts | The single deduction is a dated parameter: before 2026 Q48,000 plus up to Q12,000 as IVA credit on a planilla of invoices; 2026 adds a transitional Q3,024 (Q51,024 in total per the SAT FAQ); from 2027-01-01 it equals 12 monthly non-agricultural minimum wages including the incentive bonus, updated every 1 January (Decreto 13-2026 arts. 1-4). Constancia within ten days of each payment, annual settlement in the first two months. BR-PRL-016 is the payroll side |
+| Last reviewed | 2026-11-09 |
+
+### BR-TAX-013: Depreciation maximum rates
+| Field | Value |
+|---|---|
+| Statement | Fixed assets are depreciated straight-line with these maximum annual rates: buildings 5 %; trees and productive plants 15 %; furniture, office equipment and installations 20 %; machinery, vehicles and similar 20 %; computer equipment 33.33 %; tools and similar 25 %; breeding stock 25 %; any other movable asset 10 %; land is not depreciated. |
+| Source | Prototype classes in BR-AST-001 (`controlInit` L2988). Law: LAT art. 28 (SAT consolidated, 33.33 % line re-read 2026-11-09, VERIFIED); chosen rate cannot be varied afterwards and a missed quota is lost, Reglamento LAT arts. 24-25 (SAT, per researcher) |
+| Status | Draft |
+| Enforced by | none yet |
+| Related / Conflicts | BR-AST-001, BR-AST-002. Every prototype class matches a law class and rate (PLANT is the law's trees and productive plantations at 15 %); the law's breeding-stock class (25 %) has no prototype class |
+| Last reviewed | 2026-11-09 |
+
+### BR-TAX-014: Tax and fiscal year
+| Field | Value |
+|---|---|
+| Statement | The tax period and the accounting fiscal year of every tenant run from 1 January to 31 December. |
+| Source | Prototype `ANIO = 2026` hard-coded L567. Law: LAT art. 37, "debe coincidir con el ejercicio contable" (SAT consolidated, re-read 2026-11-09, VERIFIED) |
+| Status | Draft |
+| Enforced by | none yet |
+| Related / Conflicts | Replaces the earlier note "fiscal year to confirm per tenant". SAT may authorise a special period only for the start or end of activity. BR-PER-001 |
+| Last reviewed | 2026-11-09 |
+
+### BR-TAX-015: Dividend withholding
+| Field | Value |
+|---|---|
+| Statement | ISR of 5 % is withheld from dividends and paid to SAT within the first ten business days of the following month. |
+| Source | Prototype: not implemented. Law: LAT arts. 93-94 (SAT consolidated, VERIFIED, not re-read) |
 | Status | Draft |
 | Enforced by | none yet |
 | Related / Conflicts | none |
-| Last reviewed | 2026-11-03 |
+| Last reviewed | 2026-11-09 |
 
-### BR-TAX-005: ISR regimes
+### BR-TAX-016: IVA credit conditions
 | Field | Value |
 |---|---|
-| Statement | ISR on profits 25 %; simplified regime 5 % / 7 % with a Q30,000 threshold. |
-| Source | Prototype L3660 region |
+| Statement | IVA credit is taken only on acquisitions linked to the economic activity that are backed by an invoice in the taxpayer's name and NIT with a detailed concept and recorded in the purchases book; there is none for personal use, assets outside the business, or purchases from simplified regimes. |
+| Source | Prototype supplier-invoice option "IVA crédito" SI/NO L5812, `splitTax20` L6005. Law: LIVA art. 16 as reformed by Decreto 10-2012 art. 152 and art. 18 as reformed by Decreto 4-2012 art. 8 (SAT, VERIFIED); Reglamento IVA art. 22 (SAT copy 2024-05-27, VERIFIED) |
 | Status | Draft |
 | Enforced by | none yet |
-| Related / Conflicts | none; the 5 % / 7 % split and threshold need legal verification |
-| Last reviewed | 2026-11-03 |
+| Related / Conflicts | BR-TAX-006, BR-AST-003. Mixed taxpayers must apportion credit between taxable and exempt sales |
+| Last reviewed | 2026-11-09 |
+
+### BR-TAX-017: IGSS employer contribution
+| Field | Value |
+|---|---|
+| Statement | The employer pays 10.67 % of the contribution base to IGSS (EMA 4.00 %, accidents 3.00 %, IVS 3.67 %) and files the electronic payroll and pays, together with the worker's share, no later than the 20th of the month after the salaries. |
+| Source | Prototype: not computed (text "puede parametrizarse" L4702; V41 has account 211020104). Law: IGSS news 2022-10-03 states 10.67 % (igssgt.org, VERIFIED); split from Acuerdo 1520 art. 2 (igssgt.org, OCR, derived); filing and payment Acuerdo 1421 arts. 9-13 (igssgt.org, OCR) |
+| Status | Draft |
+| Enforced by | none yet |
+| Related / Conflicts | BR-TAX-002, BR-PRL-001. Who is "no obligado" to the IVS programme (7 % / 3 % totals) is pending. A minimum contribution base applies (Acuerdo 1421 art. 5 as reformed); which circumscription applies in 2026 is pending |
+| Last reviewed | 2026-11-09 |
+
+### BR-TAX-018: IRTRA contribution
+| Field | Value |
+|---|---|
+| Statement | Private employers registered with IGSS pay IRTRA 1 % of each worker's ordinary and extraordinary monthly salary, as a cost that is never deducted from the worker. |
+| Source | Prototype: not implemented (V41 account 612010108). Law: Decreto 1528 art. 12 as reformed by Decreto 43-92 art. 2 (IRTRA PDF through web.archive.org, 2024 copy, VERIFIED; the IRTRA site blocks direct access) |
+| Status | Draft |
+| Enforced by | none yet |
+| Related / Conflicts | The IRTRA board decides which activities are subject: pending. BR-TAX-017, BR-TAX-019 |
+| Last reviewed | 2026-11-09 |
+
+### BR-TAX-019: INTECAP contribution
+| Field | Value |
+|---|---|
+| Statement | Employers pay INTECAP 1 % of the salaries on the IGSS payroll together with the IGSS payment, and never deduct it from the worker. |
+| Source | Prototype: not implemented. Law: Decreto 17-72 art. 28, 1 % as ceiling (intecap.edu.gt, VERIFIED); collection regulation arts. 5, 7-9 (intecap.edu.gt, undated copy, PARTIAL) |
+| Status | Draft |
+| Enforced by | none yet |
+| Related / Conflicts | Whether 1 % was revised after the regulation is not verified. BR-TAX-017, BR-TAX-018 |
+| Last reviewed | 2026-11-09 |
+
+### BR-TAX-020: Aguinaldo
+| Field | Value |
+|---|---|
+| Statement | Aguinaldo equals 100 % of the ordinary monthly salary for a year of continuous service (proportional for less), paid 50 % in the first half of December and 50 % in the second half of January, or 100 % in December. |
+| Source | Prototype: not computed (V41 account 231010201 only). Law: Decreto 76-78 arts. 1-2, 15 (Mintrab, VERIFIED); ISR exempt up to 100 % of the monthly ordinary salary, LAT art. 70 (SAT, VERIFIED); art. 15: no IGSS, IRTRA or INTECAP |
+| Status | Draft |
+| Enforced by | none yet |
+| Related / Conflicts | BR-PRL-016, BR-PRL-013 |
+| Last reviewed | 2026-11-09 |
+
+### BR-TAX-021: Bono 14
+| Field | Value |
+|---|---|
+| Statement | Bono 14 equals 100 % of one month's pay computed on the average ordinary salary of the year ending in June, paid in the first half of July, and proportional for less than a year. |
+| Source | Prototype: not computed (V41 account 231010202 only). Law: Decreto 42-92 arts. 2-3 (Mintrab, VERIFIED); ISR exempt up to 100 % of monthly salary, LAT art. 70 (SAT, VERIFIED) |
+| Status | Draft |
+| Enforced by | none yet |
+| Related / Conflicts | Whether Bono 14 is subject to IGSS is pending (no explicit text found). BR-PRL-016, BR-PRL-013 |
+| Last reviewed | 2026-11-09 |
+
+### BR-TAX-022: Incentive bonus
+| Field | Value |
+|---|---|
+| Statement | Every private-sector worker receives an incentive bonus of Q250.00 per month on top of the salary, paid together with it and not split. |
+| Source | Prototype: flat 25000 cents per month, halved per quincena (`btPayroll` L4653), so the amount agrees. Law: Decreto 37-2001 art. 1 (archived Congress PDF through web.archive.org, OCR, VERIFIED); AG 256-2025 art. 8(e) (Mintrab, OCR) |
+| Status | Draft |
+| Enforced by | none yet |
+| Related / Conflicts | The cited decree differs between sources (Decreto 78-89 in AG 256-2025, Decreto 37-2001 in Decreto 13-2026); the text of Decreto 78-89 was not found, so its requirements and whether it counts for IGSS and severance are pending. BR-PRL-003 |
+| Last reviewed | 2026-11-09 |
+
+### BR-TAX-023: Minimum wage 2026
+| Field | Value |
+|---|---|
+| Statement | The monthly minimum wage from 2026-01-01 is, in the Guatemala department (CE1): agricultural Q3,791.20, non-agricultural Q4,002.28, export and maquila Q3,409.73; in the rest of the country (CE2): Q3,625.89, Q3,816.90 and Q3,221.10, each plus the Q250.00 incentive bonus, and the rate that applies follows the work centre. |
+| Source | Prototype: no check against a minimum. Law: Acuerdo Gubernativo 256-2025 of 2025-12-19, art. 8 and annex (Mintrab, OCR; figures match the Mintrab minimum-wage page, VERIFIED) |
+| Status | Draft |
+| Enforced by | none yet |
+| Related / Conflicts | Dated parameter: the 2027 acuerdo is not yet issued and also moves the ISR deduction (BR-TAX-012). For guards posted at client sites the work centre may be the client's site: pending. BR-PRL-017 |
+| Last reviewed | 2026-11-09 |
+
+### BR-TAX-024: IDP outside the IVA base
+| Field | Value |
+|---|---|
+| Statement | IDP is not part of the IVA taxable base and is itemised separately on fuel purchases and in the purchases book. |
+| Source | Prototype: SAT import posts IDP to account 6115 but displays 6109 (L8149 vs L7862). Law: Decreto 38-92 art. 15 (SAT, VERIFIED, not re-read); Reglamento IVA art. 42 (SAT copy 2024-05-27) |
+| Status | Draft |
+| Enforced by | none yet |
+| Related / Conflicts | A temporary IDP and IVA exemption on fuel from 2026-10-01 to 2026-12-31 (Decreto 22-2026) is reported but the text was not read: pending. IDP rates are not recorded until verified for the posting date |
+| Last reviewed | 2026-11-09 |

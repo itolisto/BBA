@@ -39,3 +39,52 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Agencia / sucursal / región | `agency` / `branch` / `region` | |
 | DTE / FEL | `dte` / `fel` | Electronic tax document |
 | NIT | `nit` | Guatemalan tax id |
+| CUI / DPI | `cui` | Personal id number; accepted by SAT instead of the NIT of an individual buyer |
+| Consumidor final (CF) | `finalConsumer` | Buyer without NIT; DTE allowed only below the legal amount (BR-TAX-004) |
+| Certificador (FEL) | `felCertifier` | Entity authorised by SAT that signs and sends each DTE |
+| Contingencia (FEL) | `felContingency` | Issuing a DTE while the certifier is unreachable |
+| Anulación de DTE | `dteCancellation` | Cancelling an issued DTE through the certifier; not the same as a credit note |
+| Pequeño contribuyente | `smallTaxpayer` | IVA regime with a flat rate on gross income; its invoices give no IVA credit |
+| Factura especial | `specialInvoice` | DTE type FESP, issued by the buyer when the seller does not invoice |
+| Agente de retención | `withholdingAgent` | Entity that withholds ISR or IVA from a payment and files it with SAT |
+| Retención de IVA | `ivaWithholding` | IVA withheld by a designated agent (Decreto 20-2006) |
+| Constancia de retención | `withholdingCertificate` | Certificate the agent gives the person from whom it withheld |
+| Contribuyente especial | `specialTaxpayer` | SAT designation; such taxpayers act as IVA withholding agents |
+| Impuesto de Solidaridad (ISO) | `iso` | Quarterly tax creditable against ISR (rate pending verification) |
+| IDP | `idp` | Fuel distribution tax; kept outside the IVA base |
+| Habilitación de libros | `bookAuthorization` | Authorisation of accounting books (Registro Mercantil) and tax books (SAT) |
+| Libro de compras y ventas | `purchaseSalesBook` | Tax books of purchases and sales kept per month |
+| Libro de inventarios | `inventoryBook` | One of the four mandatory commercial books |
+| Cuota patronal / cuota laboral | `employerContribution` / `employeeContribution` | IGSS shares paid by the employer / withheld from the worker |
+| IRTRA / INTECAP | `irtra` / `intecap` | Employer-only payroll contributions |
+| Planilla IGSS | `igssPayroll` | Monthly electronic filing of salaries and contributions |
+| Aguinaldo | `aguinaldo` | Annual bonus, 100 % of a month's ordinary salary (Decreto 76-78) |
+| Bono 14 | `bono14` | Annual bonus paid in July (Decreto 42-92) |
+| Bonificación incentivo | `incentiveBonus` | Fixed monthly bonus paid on top of salary (Decreto 37-2001) |
+| Salario mínimo | `minimumWage` | Set yearly by Acuerdo Gubernativo; varies by activity and circumscription |
+| Jornada diurna / nocturna / mixta | `dayShift` / `nightShift` / `mixedShift` | Legal working-day types (Código de Trabajo arts. 116-117) |
+| Horas extraordinarias | `overtime` | Work beyond the ordinary day; paid at least 50 % more |
+| Asueto | `holiday` | Paid public holiday (Código de Trabajo art. 127) |
+| Día de descanso | `restDay` | Weekly paid rest day |
+| Indemnización | `severance` | One month of salary per year of service on dismissal without just cause |
+| Libro de salarios | `salaryBook` | Mintrab-authorised payroll record |
+| Prestaciones laborales | `laborBenefits` | Aguinaldo, Bono 14, vacations, severance provisions |
+| Puesto de vigilancia | `guardPost` | Post staffed by a guard; may be covered by a legal exemption from shift limits (open) |
+| Relevo | `reliefGuard` | Guard who covers another guard's shift |
+| Arqueo de caja | `cashCount` | Counting cash at session close and comparing with the expected amount |
+| Fondo de caja | `cashFloat` | Cash a session opens with |
+| Kardex | `stockLedger` | Per product and branch movement history |
+| Costo promedio | `averageCost` | Moving weighted-average inventory cost |
+| Traspaso | `stockTransfer` | Moving stock between branches |
+| Depreciación | `depreciation` | Straight-line, capped by the ISR maximum rate per class (BR-TAX-013) |
+| Cartera | `receivablesPortfolio` | Receivables aging view |
+| Pre-factura / lote | `preInvoice` / `billingBatch` | Batch billing stages |
+| Quincena | `halfMonth` | Pay period, days 1-15 or 16 to month end |
+| Prepartida | `draftEntry` | Entry prepared from an imported DTE, reviewed before posting |
+| Sesión de caja | `cashSession` | Open-to-close cash period of a cash register |
+| Depósito declarado | `declaredDeposit` | Cash declared as deposited, pending bank reconciliation |
+| Centro de trabajo | `workCentre` | Place where the worker is based; sets the minimum wage that applies |
+| Circunscripción económica | `economicCircumscription` | CE1 (Guatemala department) or CE2 (rest of the country) in the minimum-wage acuerdo |
+| Régimen de Utilidades / Opcional Simplificado | `profitsRegime` / `simplifiedRegime` | ISR regimes (LAT) |
+| Renta imponible | `taxableIncome` | Base on which ISR is computed |
+| Remedición de saldos en moneda extranjera | `fxRemeasurement` | Restating foreign-currency balances at the reference rate |

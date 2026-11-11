@@ -7,18 +7,18 @@
 | Source | Prototype `PLANS27` L6788 |
 | Status | Draft |
 | Enforced by | none yet |
-| Related / Conflicts | BR-APR-002, BR-PUR-001 |
-| Last reviewed | 2026-11-03 |
+| Related / Conflicts | BR-APR-002, BR-PUR-001, BR-PER-002 (conflict #8). In the prototype only SUPPLIER and PO are enforced; customers (L6997-6998) and stock transfers (L2701) also run approval steps but are not in this list: add them if confirmed |
+| Last reviewed | 2026-11-09 |
 
 ### BR-APR-002: Segregation of duties
 | Field | Value |
 |---|---|
 | Statement | The user who creates an object cannot validate it, and the validator cannot give the final approval. |
-| Source | Prototype L6239 |
+| Source | Prototype winners: suppliers L6828-6829, purchase orders L7317-7318, customers L6997-6998 (the earlier cite L6239 is overridden). The prototype compares display names (`actor27` L6824), not user ids |
 | Status | Draft |
 | Enforced by | none yet |
-| Related / Conflicts | BR-APR-001 |
-| Last reviewed | 2026-11-03 |
+| Related / Conflicts | BR-APR-001. Not ported from the prototype because it never applied it: stock-transfer authorisation (L2701), batch-billing review (L8558) and credit-note authorisation (L3085) have no creator check |
+| Last reviewed | 2026-11-09 |
 
 ### BR-APR-004: Legacy coarse roles
 | Field | Value |
@@ -39,3 +39,13 @@
 | Enforced by | `backend/PERMISSIONS.md` (registry); no use case yet, to be enforced by UC-AUTH (gap until it is written) |
 | Related / Conflicts | Supersedes BR-APR-004 (conflict #2, decided by Mauricio 2026-11-04) |
 | Last reviewed | 2026-11-04 |
+
+### BR-APR-006: Unknown profile has no permissions
+| Field | Value |
+|---|---|
+| Statement | A user whose profile is missing or unknown has no permissions. |
+| Source | Proposal. Prototype defect: `profile27` L6800 falls back to ADMIN when the profile is missing or unknown and the login sets ADMIN when absent (L6840); the demo profile FACTURADOR_DEMO (L11001) is not in `PROFILES27`, so it resolves to ADMIN |
+| Status | Draft |
+| Enforced by | none yet |
+| Related / Conflicts | BR-APR-005 (Confirmed, unchanged). The prototype's legacy `puede()` (L703) still gates period close (L2913) alongside the fine-grained check; that dual system is the already-decided BR-APR-004 and is not ported |
+| Last reviewed | 2026-11-09 |
