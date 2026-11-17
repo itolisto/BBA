@@ -1,0 +1,18 @@
+# Settings of the `test` profile, used by every module's tests (AbstractIntegrationTest).
+springdoc:
+  api-docs:
+    enabled: true
+
+bba:
+  http:
+    allowed-origins: http://app.test
+    secure-cookies: false
+    open-paths: /v3/api-docs
+  auth:
+    jwt:
+      ephemeral-key: true
+    # The cheapest Argon2id that still runs the real code path: tests hash and verify hundreds of passwords.
+    argon2:
+      memory-kib: 256
+      iterations: 1
+      parallelism: 1

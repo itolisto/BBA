@@ -1,0 +1,51 @@
+# Settings every deployment and every module's tests share. It lives in `platform` so that a module's tests
+# (which do not have `app` on their classpath) start with the same configuration as the real application.
+# Local development adds app/src/main/resources/application-dev.yml; tests add test-support's application-test.yml.
+spring:
+  application:
+    name: bba-core
+  datasource:
+    # The application connects as the non-owner role, so RLS always applies (ADR-0004). It never holds the
+    # owner's credentials and never runs migrations (ADR-0007).
+    url: ${BBA_DB_URL}
+    username: ${BBA_DB_USER:bba_app}
+    password: ${BBA_DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  autoconfigure:
+    exclude:
+      # There are no in-memory users: sessions are ours (ADR-0006). Without this Spring Boot creates a user
+      # and logs a generated password.
+      - org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
+
+server:
+  error:
+    # The API sends codes, never text (CLAUDE.md, "Errors are codes, not text").
+    include-message: never
+    include-binding-errors: never
+    include-stacktrace: never
+
+springdoc:
+  api-docs:
+    # The OpenAPI document is served in development and tests only; the contract is the committed snapshot.
+    enabled: false
+  default-produces-media-type: application/json
+  default-consumes-media-type: application/json
+
+bba:
+  http:
+    # The web application's origin. Empty means every non-GET is refused (ADR-0006, CSRF).
+    allowed-origins: ${BBA_ALLOWED_ORIGINS:}
+    secure-cookies: true
+    # Proxies whose X-Forwarded-For is believed (BR-AUTH-003). Empty means the header is ignored.
+    trusted-proxies: ${BBA_TRUSTED_PROXIES:}
+  auth:
+    jwt:
+      # RSA private key (PKCS#8 PEM) that signs the session tokens (ADR-0006). Required outside development.
+      private-key: ${BBA_AUTH_JWT_PRIVATE_KEY:}

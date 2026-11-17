@@ -1,12 +1,71 @@
 # backend
 
-Kotlin on Spring Boot, Gradle multi-module (ADR-0003). **Not scaffolded yet** (design phase; see root `CLAUDE.md`).
+Kotlin on Spring Boot, Gradle multi-module (ADR-0003, ADR-0013). Every module is registered; since 2026-11-13 the first slice (sign-in and the chart of accounts) is built in `kernel`, `platform`, `audit`, `auth` and `ledger`, and the other feature modules are still empty. Commands: `README.md`. Base package `com.bbacore`, confirmed 2026-11-16 (a module is `com.bbacore.<module>`, `test-support` is `com.bbacore.testsupport`).
 
 Lives here today: `usecase/` (functionality + endpoints, format in its README) and `rules/` (business rules, protocol in its README). Both are the contract for everything built later and travel with this directory if it becomes its own repo.
 
 Decided: integer cents and thousandths (ADR-0005); shared-schema multi-tenancy with RLS, tenant from the token, one company per tenant (ADR-0004). Session in httpOnly cookies set by this API: 15 min access token, refresh token with 4 h idle and 8 h absolute limits, CSRF checks on non-GET (ADR-0006). Audit log (ADR-0010). Wire contract: `API_CONVENTIONS.md` (ADR-0009).
 
 **The wire contract has one home: `API_CONVENTIONS.md`** (ids, JSON types, list shape, filters, `If-Match`, `Idempotency-Key`, async jobs, files, error envelope). This file keeps only the rules for writing the code behind it.
+
+## Modules
+
+One deployable, about 20 Gradle modules (decision and reasons: ADR-0013). Modules live in `modules/<name>`, the boot jar in `app`, convention plugins in `buildSrc`, versions in `gradle/libs.versions.toml`. A use-case prefix is a sub-package of its module (`ledger.coa`, `ledger.jrn`).
+
+| Module | Prefixes | May depend on |
+|---|---|---|
+| `kernel` | pure Kotlin: `Money`, `Quantity`, ids, `ErrorCode` interface, page and sort types | nothing |
+| `platform` | RLS tenant binding, security filter chain, permission check, error envelope, lists, `If-Match`, idempotency, jobs, files | kernel |
+| `audit` | AUD | kernel, platform |
+| `auth` | AUTH | kernel, platform, audit |
+| `test-support` | tests only | kernel, platform, auth |
+| `org` | ORG, DIM | base |
+| `tax` | TAX and the legal parameters (ADR-0012) | base |
+| `numbering` | NUM | base |
+| `approval` | APR | base |
+| `ledger` | COA, PER, JRN, exchange-rate lookup | base, org, numbering, approval |
+| `partners` | SUP, CLI | base, org, tax, numbering, approval, ledger |
+| `inventory` | INV | base, org, numbering, approval, ledger |
+| `treasury` | TRE | base, org, ledger |
+| `payroll` | PRL | base, org, tax, ledger, partners |
+| `purchasing` | PUR, PAY | base, org, tax, numbering, approval, ledger, partners, inventory, treasury |
+| `sales` | SAL, BIL, POS | base, org, tax, numbering, approval, ledger, partners, inventory, treasury, payroll |
+| `assets` | AST | base, org, tax, approval, ledger, purchasing |
+| `integrations` | INT | base, tax, ledger, purchasing, sales |
+| `reporting` | FIN, REP | base, org, tax, numbering, approval, ledger, partners, inventory, treasury, payroll, purchasing, sales, assets, integrations |
+| `app` | `main`, wiring, cross-module tests | all |
+
+base = kernel, platform, audit, auth.
+
+The architecture test reads this table (`app`, `ModuleDependencyTest`), so the third column holds only module names and three words: `nothing`, `base` (the line above) and `all` (every module except `test-support`). Notes on the table: `sales` depends on `payroll` for billed hours, which is still open (UC-BIL); `reporting` only reads the modules below it.
+
+- **Dependencies point down only**, declared `implementation`, never `api`, and only the edges in the table. A new edge is a change to this table first.
+- **Public surface is the `api` package** of a module (interfaces, commands, read models, events). Every other declaration is `internal`: entities, repositories, services, controllers. Never import another module's repository or entity.
+- **Same transaction goes down.** Posting, numbering, approval and `AuditWriter` are direct calls to a lower module. The open-period check lives only in `ledger` posting; a feature never repeats it.
+- **Needing something from above:** declare an interface in your own `api` package and let the upper module implement it (`sales.api.FelCertifier`, implemented in `integrations`), or publish an event after commit.
+- **No feature code in `kernel`, `platform` or `app`.** `test-support` never depends on a feature module.
+- **One owner per table** (the "Entities" table of the use case); only the owner writes it. Others call the owner's `api`.
+- **Error codes and permissions:** each module has its own enum implementing `kernel`'s `ErrorCode` and its own permission constants; generic codes live in `platform`. The registry test in `app` compares them with `ERROR_CODES.md` and `PERMISSIONS.md`.
+- **Tests:** `api` tests live in the module they test, on the shared Testcontainers instance and the base class from `test-support` (do not declare your own container or `@DynamicPropertySource`). `app` holds only smoke, OpenAPI snapshot, architecture and registry tests.
+- **Persistence:** JPA with `ddl-auto: validate` for a module's resources; `JdbcClient` for report and keyset queries, for the database functions and for rows that are not resources (sessions, tokens, the audit log).
+- The architecture tests in `app` (`ModuleDependencyTest`, `ModuleEncapsulationTest`) fail on: an edge the table does not allow, an `api` dependency, a test that reaches a module above its own, a module missing from the table or from `settings.gradle.kts`, a file outside its module's package, a public declaration outside `api`, a Spring or JPA import in `kernel`, and a controller, service, repository or entity in `app`. `kernel` and `test-support` are public as a whole. Modules hold Kotlin only (a `src/main/java` directory fails the test), and a module dependency is always written `implementation(project(":modules:<name>"))`, the one form the test reads. "No feature code in `platform`" is only partly mechanical: Gradle keeps it from importing a feature module, the rest is review.
+- Declare a dependency in a module's `build.gradle.kts` when the code first needs it, not in advance: an unused edge only makes more tests rerun.
+
+## Writing an endpoint
+
+The first slice is the pattern: `auth` (`AuthController`) and `ledger.coa` (`AccountController`). The pieces are in `platform`'s `api` package.
+
+- **Access:** every controller method carries exactly one of `@RequiresPermission("<code>")`, `@AuthenticatedOnly` or `@PublicEndpoint`. The application does not start without it, or when the code is not declared by a `PermissionCode` enum that the module publishes through a `PermissionCatalog` bean. The checks run in the order of `usecase/UseCase-AUTH.md`, "Every authenticated request". The session is a `CurrentSession` parameter of the method.
+- **Tenant:** a request with a session is already bound to its tenant, so a plain `@Transactional` method is enough (read-only for a read). Never set the tenant yourself. Code with no session (sign-in, a job) uses `TenantTransaction`. A query outside a transaction sees no rows. A query still names the tenant in its own condition: the indexes start with it, and it is a second line behind RLS.
+- **Body:** take the body as a `JsonNode` and read it with `JsonBody`, never by binding it to a class: a field the endpoint does not accept is refused, a merge patch tells absent from `null`, and every field error comes back in one answer. A request class named in the OpenAPI `@RequestBody` documents the body.
+- **Lists:** one `ListSpec` per endpoint (sortable whitelist, default sort, filters, paged or not), parsed from the query string. Fetch `size + 1` rows and answer a `ListResponse`.
+- **Concurrency:** `IfMatch.parse`, a conditional `UPDATE ... WHERE version = :version`, and `ETag` on the answer.
+- **Errors:** throw `ApiException` with a code of the module's `ErrorCode` enum. It rolls the transaction back; a flow that must keep what it wrote (an audited failure) commits first and throws afterwards.
+- **Audit:** `AuditWriter.write` inside the transaction of the change. It refuses to run outside one.
+- **Time:** inject `java.time.Clock`. Never `Instant.now()`, and never SQL `now()` for a time the application decides on (a limit, an expiry): tests move the clock.
+- **OpenAPI:** `@Tag(name = "<PREFIX>")`, an `operationId`, and the `UC` id in the summary. After changing an endpoint, regenerate the snapshot (`README.md`) and commit `openapi.json`.
+- **Tests:** extend `AbstractApiTest` and use `TestClient`, which behaves like one browser (cookies with their paths, the XSRF header, its own network address). Name the test `TC-XXX-NNN ...`. Tests commit for real, create their own tenants, and write fixtures as the owner role.
+- Settings shared by every deployment live in `modules/platform/src/main/resources/application.yml`, so a module's tests start with the application's configuration.
 
 ## Lists always have a sort
 
@@ -34,7 +93,7 @@ The API never sends text meant for a person, so the UI can be translated without
 ## Audit and tests
 
 - Every write and state transition inserts an `audit_event` in the same transaction (ADR-0010); a failed insert fails the change. Never put passwords, tokens or whole sensitive documents in it.
-- Test layers, local stack and CI checks: ADR-0011 (Proposed). `api` tests connect as the non-owner application role so RLS is exercised; test names carry the `TC` id of the use case.
+- Test layers, local stack and the checks `scripts/verify.sh` runs: ADR-0011. `api` tests connect as the non-owner application role so RLS is exercised; test names carry the `TC` id of the use case.
 
 ## Counts: stored counters over COUNT(*)
 

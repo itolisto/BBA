@@ -1,0 +1,10 @@
+plugins {
+    id("kotlin-conventions")
+    id("spring-conventions")
+    id("test-conventions")
+}
+
+// Allowed dependencies: backend/CLAUDE.md, "Modules". Add an edge here when the code first needs it,
+// always as `implementation`, never `api`. The architecture test in `app` checks every edge against that table.
+dependencies {
+}

@@ -1,0 +1,563 @@
+{
+  "components" : {
+    "schemas" : {
+      "AccountFamilyResponse" : {
+        "properties" : {
+          "accountCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "digit" : {
+            "type" : "string"
+          },
+          "family" : {
+            "enum" : [ "ASSET", "LIABILITY", "EQUITY", "INCOME", "COST", "EXPENSE" ],
+            "type" : "string"
+          },
+          "postingAccountCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "accountCount", "digit", "family", "postingAccountCount" ],
+        "type" : "object"
+      },
+      "AccountPatchRequest" : {
+        "properties" : {
+          "budgetable" : {
+            "type" : [ "boolean", "null" ]
+          },
+          "requireBusinessLine" : {
+            "type" : [ "boolean", "null" ]
+          },
+          "requireCostCenter" : {
+            "type" : [ "boolean", "null" ]
+          },
+          "requireProject" : {
+            "type" : [ "boolean", "null" ]
+          }
+        },
+        "type" : "object"
+      },
+      "AccountResponse" : {
+        "properties" : {
+          "budgetable" : {
+            "type" : "boolean"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "family" : {
+            "enum" : [ "ASSET", "LIABILITY", "EQUITY", "INCOME", "COST", "EXPENSE" ],
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "level" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "parentId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "requireBusinessLine" : {
+            "type" : "boolean"
+          },
+          "requireCostCenter" : {
+            "type" : "boolean"
+          },
+          "requireProject" : {
+            "type" : "boolean"
+          },
+          "role" : {
+            "enum" : [ "GROUP", "POSTING" ],
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "ACTIVE", "INACTIVE" ],
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "budgetable", "code", "createdAt", "currency", "family", "id", "level", "name", "requireBusinessLine", "requireCostCenter", "requireProject", "role", "status", "updatedAt", "version" ],
+        "type" : "object"
+      },
+      "ApiErrorBody" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "fieldErrors" : {
+            "items" : {
+              "$ref" : "#/components/schemas/FieldError"
+            },
+            "type" : "array"
+          },
+          "params" : {
+            "additionalProperties" : { },
+            "type" : "object"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "fieldErrors", "params", "traceId" ],
+        "type" : "object"
+      },
+      "FieldError" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "field" : {
+            "type" : "string"
+          },
+          "params" : {
+            "additionalProperties" : { },
+            "type" : "object"
+          }
+        },
+        "required" : [ "code", "field", "params" ],
+        "type" : "object"
+      },
+      "ListResponseAccountFamilyResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AccountFamilyResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "ListResponseAccountResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AccountResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "MeResponse" : {
+        "properties" : {
+          "permissions" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "profile" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/ProfileView"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "session" : {
+            "$ref" : "#/components/schemas/SessionView"
+          },
+          "tenant" : {
+            "$ref" : "#/components/schemas/TenantView"
+          },
+          "user" : {
+            "$ref" : "#/components/schemas/UserView"
+          }
+        },
+        "required" : [ "permissions", "session", "tenant", "user" ],
+        "type" : "object"
+      },
+      "PageInfo" : {
+        "properties" : {
+          "hasNext" : {
+            "type" : "boolean"
+          },
+          "nextCursor" : {
+            "type" : [ "string", "null" ]
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "hasNext", "size" ],
+        "type" : "object"
+      },
+      "ProfileView" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name" ],
+        "type" : "object"
+      },
+      "SessionView" : {
+        "properties" : {
+          "absoluteExpiresAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "idleExpiresAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "required" : [ "absoluteExpiresAt", "idleExpiresAt" ],
+        "type" : "object"
+      },
+      "SignInRequest" : {
+        "properties" : {
+          "email" : {
+            "type" : "string"
+          },
+          "password" : {
+            "type" : "string"
+          },
+          "tenantId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "email", "password" ],
+        "type" : "object"
+      },
+      "SignInResponse" : {
+        "properties" : {
+          "me" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/MeResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "status" : {
+            "enum" : [ "SIGNED_IN", "TENANT_SELECTION_REQUIRED" ],
+            "type" : "string"
+          },
+          "tenants" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TenantView"
+            },
+            "type" : [ "array", "null" ]
+          }
+        },
+        "required" : [ "status" ],
+        "type" : "object"
+      },
+      "TenantView" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "name" ],
+        "type" : "object"
+      },
+      "UserView" : {
+        "properties" : {
+          "email" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "email", "id", "name" ],
+        "type" : "object"
+      }
+    }
+  },
+  "info" : {
+    "title" : "BBA CORE API",
+    "version" : "v1"
+  },
+  "openapi" : "3.1.0",
+  "paths" : {
+    "/api/v1/account-families" : {
+      "get" : {
+        "operationId" : "listAccountFamilies",
+        "parameters" : [ {
+          "description" : "`digit` or `-digit`",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseAccountFamilyResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-COA-001: List account families with their counts",
+        "tags" : [ "COA" ]
+      }
+    },
+    "/api/v1/accounts" : {
+      "get" : {
+        "operationId" : "listAccounts",
+        "parameters" : [ {
+          "description" : "Repeatable. Omitted means the whole chart.",
+          "in" : "query",
+          "name" : "family",
+          "schema" : {
+            "items" : {
+              "enum" : [ "ASSET", "LIABILITY", "EQUITY", "INCOME", "COST", "EXPENSE" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "description" : "1-based",
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`code` or `-code`",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseAccountResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-COA-002: List the accounts of a family",
+        "tags" : [ "COA" ]
+      }
+    },
+    "/api/v1/accounts/{id}" : {
+      "get" : {
+        "operationId" : "getAccount",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AccountResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-COA-003: Get one account",
+        "tags" : [ "COA" ]
+      },
+      "patch" : {
+        "operationId" : "updateAccount",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AccountPatchRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AccountResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-COA-004: Update an account's control settings",
+        "tags" : [ "COA" ]
+      }
+    },
+    "/api/v1/auth/refresh" : {
+      "post" : {
+        "operationId" : "refreshSession",
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "summary" : "UC-AUTH-002: Renew the session",
+        "tags" : [ "AUTH" ]
+      }
+    },
+    "/api/v1/auth/sign-in" : {
+      "post" : {
+        "operationId" : "signIn",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SignInRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SignInResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-AUTH-001: Sign in",
+        "tags" : [ "AUTH" ]
+      }
+    },
+    "/api/v1/auth/sign-out" : {
+      "post" : {
+        "operationId" : "signOut",
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "summary" : "UC-AUTH-003: Sign out",
+        "tags" : [ "AUTH" ]
+      }
+    },
+    "/api/v1/me" : {
+      "get" : {
+        "operationId" : "getMe",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MeResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-AUTH-004: Get the current user and permissions",
+        "tags" : [ "AUTH" ]
+      }
+    }
+  }
+}

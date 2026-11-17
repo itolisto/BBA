@@ -1,0 +1,14 @@
+# Files that several people append rows to (ADR-0013, "Shared files"). `union` keeps both sides' new rows, so two
+# people adding a code never conflict. It can also keep both versions of an edited row: the registry tests in
+# backend/app (ErrorCodeRegistryTest, PermissionRegistryTest) fail on a duplicated or unsorted row.
+backend/ERROR_CODES.md   merge=union
+backend/PERMISSIONS.md   merge=union
+db/COUNTERS.md           merge=union
+docs/domain/glossary.md  merge=union
+
+# backend/openapi.json (from Stage D) is generated: never merge it by hand, regenerate it.
+
+*.sh     text eol=lf
+gradlew  text eol=lf
+*.bat    text eol=crlf
+*.jar    binary

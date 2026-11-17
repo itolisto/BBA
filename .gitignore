@@ -23,6 +23,8 @@ yarn-error.log*
 
 # backend (Kotlin / Gradle)
 backend/.gradle/
+backend/**/.gradle/
+backend/.gradle-user-home/
 backend/build/
 backend/**/build/
 backend/.kotlin/

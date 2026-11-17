@@ -1,0 +1,30 @@
+# One place for every version (ADR-0013). buildSrc reads this file too (buildSrc/settings.gradle.kts).
+# Kotlin, Spring Boot and springdoc are the pair residentialview-backend runs on; upgrade them together.
+
+[versions]
+kotlin = "2.3.0"
+springBoot = "4.0.1"
+springDependencyManagement = "1.1.7"
+springdoc = "3.0.3"
+ktlintGradle = "14.2.0"
+konsist = "0.17.3"
+nimbusJoseJwt = "10.10"
+bouncycastle = "1.82"
+
+[libraries]
+# Gradle plugins, used as buildSrc dependencies
+kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
+kotlin-allopen = { module = "org.jetbrains.kotlin:kotlin-allopen", version.ref = "kotlin" }
+kotlin-noarg = { module = "org.jetbrains.kotlin:kotlin-noarg", version.ref = "kotlin" }
+spring-boot-gradle-plugin = { module = "org.springframework.boot:spring-boot-gradle-plugin", version.ref = "springBoot" }
+spring-dependency-management-plugin = { module = "io.spring.gradle:dependency-management-plugin", version.ref = "springDependencyManagement" }
+ktlint-gradle-plugin = { module = "org.jlleitschuh.gradle:ktlint-gradle", version.ref = "ktlintGradle" }
+
+# Libraries whose version the Spring Boot BOM does not manage
+# The spec only, no Swagger UI: the contract is the committed snapshot (API_CONVENTIONS.md, section 13)
+springdoc-webmvc-api = { module = "org.springdoc:springdoc-openapi-starter-webmvc-api", version.ref = "springdoc" }
+# Session tokens (ADR-0006): signing and verifying only
+nimbus-jose-jwt = { module = "com.nimbusds:nimbus-jose-jwt", version.ref = "nimbusJoseJwt" }
+# Argon2id for Spring Security's Argon2PasswordEncoder (UseCase-AUTH.md, "Entities")
+bouncycastle-provider = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
+konsist = { module = "com.lemonappdev:konsist", version.ref = "konsist" }

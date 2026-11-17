@@ -1,0 +1,24 @@
+# Local development only: the values match docker-compose.yml at the repository root.
+spring:
+  datasource:
+    url: ${BBA_DB_URL:jdbc:postgresql://127.0.0.1:54320/bba}
+    password: ${BBA_DB_PASSWORD:bba_app_local_only}
+
+springdoc:
+  api-docs:
+    enabled: true
+
+bba:
+  http:
+    # The Angular dev server, which proxies /api to this application (ADR-0006: one origin).
+    allowed-origins: http://localhost:4200
+    # Plain HTTP on localhost.
+    secure-cookies: false
+    # The Angular dev server's proxy connects from loopback. Trusting it lets a browser test name its own address in
+    # X-Forwarded-For, so its failed sign-ins do not count against every other test (BR-AUTH-003 counts per address).
+    trusted-proxies: 127.0.0.1,::1
+    open-paths: /v3/api-docs
+  auth:
+    jwt:
+      # A key made at start-up: restarting the application signs everyone out. Never outside development.
+      ephemeral-key: true
