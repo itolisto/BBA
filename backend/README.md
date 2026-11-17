@@ -21,6 +21,11 @@ Defaults: `modules/platform/src/main/resources/application.yml`. Outside develop
 |---|---|---|
 | `spring.datasource.url`, `.password` | `BBA_DB_URL`, `BBA_DB_PASSWORD` | The database, as the application role `bba_app`. Never the owner role |
 | `bba.http.allowed-origins` | `BBA_ALLOWED_ORIGINS` | Origin of the web application. Empty refuses every non-GET (CSRF, ADR-0006) |
-| `bba.http.trusted-proxies` | `BBA_TRUSTED_PROXIES` | Addresses or CIDR blocks of the load balancer. Without it every request seems to come from the load balancer, and the sign-in lock is shared by everyone (BR-AUTH-003) |
+| `bba.http.trusted-proxies` | `BBA_TRUSTED_PROXIES` | **Required**: the application does not start without it. Addresses or CIDR blocks of the load balancer, or `none` when clients connect directly. A wrong value matters because the sign-in lock counts failures per network address (BR-AUTH-003): behind an unlisted balancer every user has the balancer's address and five wrong passwords by anyone lock everybody for 15 minutes |
 | `bba.auth.jwt.private-key` | `BBA_AUTH_JWT_PRIVATE_KEY` | RSA private key, PKCS#8 PEM, that signs the session tokens. The application does not start without it |
 | `bba.http.secure-cookies` | | `true` except on plain-HTTP localhost |
+
+## Before go-live
+
+- Set `BBA_TRUSTED_PROXIES` to the load balancer's address range, never `none` when a balancer is in front. Look for the warning "X-Forwarded-For arrived from ... which is not in bba.http.trusted-proxies" in the log of the first requests: it means the range is wrong.
+- Check it from two different computers: five wrong passwords from the first must lock it (`429 AUTH_ACCOUNT_LOCKED`) and leave the second able to sign in. TC-AUTH-001-30 does the same against the test setup.

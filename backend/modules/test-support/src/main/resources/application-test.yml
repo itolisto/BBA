@@ -7,6 +7,8 @@ bba:
   http:
     allowed-origins: http://app.test
     secure-cookies: false
+    # Tests connect directly. An API test that needs a proxy says so with @TestPropertySource.
+    trusted-proxies: none
     open-paths: /v3/api-docs
   auth:
     jwt:

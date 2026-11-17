@@ -1,6 +1,8 @@
 package com.bbacore.platform.web
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.mock.web.MockHttpServletRequest
 
@@ -53,5 +55,68 @@ class ClientAddressResolverTest {
 
         assertEquals("2001:db8:0:0:0:0:0:5", resolver.resolve(request("fd00::1", "2001:db8::5")))
         assertEquals("2001:db8:0:0:0:0:0:1", resolver.resolve(request("2001:db8::1", "198.51.100.1")))
+    }
+
+    // --- the setting every deployment must state, and the first sight of the misconfiguration it prevents ---
+
+    @Test
+    fun `the setting must be stated, and an empty one is refused with the reason`() {
+        listOf(emptyList(), listOf(""), listOf(" ", "")).forEach { setting ->
+            val failure = assertThrows(IllegalStateException::class.java) { ClientAddressResolver.fromSetting(setting) }
+            assertTrue(failure.message!!.contains("BBA_TRUSTED_PROXIES") && failure.message!!.contains("none"), failure.message)
+        }
+    }
+
+    @Test
+    fun `none means clients connect directly, and cannot be mixed with addresses`() {
+        val direct = ClientAddressResolver.fromSetting(listOf("none"))
+        assertEquals("203.0.113.50", direct.resolve(request("203.0.113.50", "198.51.100.1")))
+
+        assertThrows(IllegalStateException::class.java) { ClientAddressResolver.fromSetting(listOf("none", "10.0.0.0/8")) }
+    }
+
+    @Test
+    fun `addresses and blocks are accepted, a bad one is refused`() {
+        val behindBalancer = ClientAddressResolver.fromSetting(listOf("10.0.0.0/8"))
+        assertEquals("203.0.113.9", behindBalancer.resolve(request("10.1.2.3", "203.0.113.9")))
+
+        assertThrows(IllegalArgumentException::class.java) { ClientAddressResolver.fromSetting(listOf("not-an-address")) }
+    }
+
+    @Test
+    fun `a forwarded header from an untrusted private address is reported once`() {
+        val reports = mutableListOf<String>()
+        val resolver = ClientAddressResolver(emptyList(), reports::add)
+
+        repeat(3) { resolver.resolve(request("10.1.2.3", "203.0.113.9")) }
+        resolver.resolve(request("10.1.2.4", "203.0.113.9"))
+        resolver.resolve(request("fd00::7", "203.0.113.9"))
+        resolver.resolve(request("100.64.1.1", "203.0.113.9"))
+        resolver.resolve(request("127.0.0.1", "203.0.113.9"))
+
+        assertEquals(listOf("10.1.2.3", "10.1.2.4", "fd00:0:0:0:0:0:0:7", "100.64.1.1", "127.0.0.1"), reports)
+    }
+
+    @Test
+    fun `nothing is reported for a trusted proxy, a request without the header, or a public address`() {
+        val reports = mutableListOf<String>()
+        val resolver = ClientAddressResolver(listOf("10.0.0.0/8"), reports::add)
+
+        resolver.resolve(request("10.1.2.3", "203.0.113.9"))
+        resolver.resolve(request("172.16.0.5"))
+        // An internet client sending a header of its own can neither trigger nor use up the report.
+        repeat(100) { resolver.resolve(request("203.0.113.${it + 1}", "198.51.100.1")) }
+
+        assertEquals(emptyList<String>(), reports)
+    }
+
+    @Test
+    fun `at most 32 addresses are ever reported`() {
+        val reports = mutableListOf<String>()
+        val resolver = ClientAddressResolver(emptyList(), reports::add)
+
+        repeat(100) { resolver.resolve(request("10.0.0.${it + 1}", "203.0.113.9")) }
+
+        assertEquals(32, reports.size)
     }
 }

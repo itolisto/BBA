@@ -33,7 +33,7 @@ internal class PlatformBeans {
     fun cookiePolicy(properties: HttpProperties) = CookiePolicy(secure = properties.secureCookies)
 
     @Bean
-    fun clientAddressResolver(properties: HttpProperties) = ClientAddressResolver(properties.trustedProxies)
+    fun clientAddressResolver(properties: HttpProperties) = ClientAddressResolver.fromSetting(properties.trustedProxies)
 
     /** The one clock: every session, lock and audit time the application decides comes from it. */
     @Bean
