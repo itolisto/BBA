@@ -2,7 +2,7 @@
 
 Multi-tenant cloud ERP for Guatemalan companies (accounting, partners, purchasing, sales/FEL, treasury, inventory, assets, payroll, SAT/Banguat integrations, reporting, audit). ASTRA (security-guard services) is the launch tenant. Stack: Angular · Kotlin/Spring Boot · PostgreSQL · Redis · S3 on AWS.
 
-**Phase: design and architecture.** Allowed: docs, use cases, business rules, ADRs, harness. ADR-0001..0006 are accepted and the architecture doc is revised; scaffolding of `web/`, `backend/` or `db/` code still waits for the user's go.
+**Phase: implementation, first slice** (sign-in and chart of accounts). ADR-0001..0011 and ADR-0013 are accepted; ADR-0012 is Proposed. Code is scaffolded in the stages of the approved plan (docs, use cases, backend and db skeleton, backend slice, web skeleton and slice, harness); each stage stops for the user's review. All stages are built (2026-11-14); new work follows the skills, and `scripts/verify.sh` passes before each commit request. A module outside the slice gets code only after its use case is written.
 
 ## Where things live
 
@@ -17,7 +17,9 @@ One fact, one home: every other mention is a link. Do not copy a rule into anoth
 | Permission codes and profiles | `backend/PERMISSIONS.md` |
 | Design system (tokens, components, patterns) | `.claude/skills/design-system/` (tokens, components, patterns in `references/`) |
 | Rules for writing code | this file, then `web/`, `backend/`, `db/` `CLAUDE.md` |
-| A step-by-step procedure | `.claude/skills/` (`write-usecase`, `add-business-rule`, `write-adr`) |
+| Which module or area owns what, and what may depend on what | `backend/CLAUDE.md` "Modules", `web/CLAUDE.md` "Workspace layout" (decision: ADR-0013) |
+| A step-by-step procedure | `.claude/skills/` (`write-usecase`, `add-business-rule`, `write-adr`, `add-entity`, `add-endpoint`, `add-screen`) |
+| The gate before a commit request | `scripts/verify.sh` (what it runs: its header; `scripts/contract-check.py` is one of its steps) |
 | Sub-agent definitions | `.claude/agents/` (`prototype-scout`) |
 | Which model runs a session, the advisor, agent models | `.claude/settings.json`; rules below under "Models and the advisor"; how it grows in `docs/harness.md` |
 | Why we decided X | `docs/adr/` |
@@ -53,7 +55,7 @@ Sessions run on `opusplan` (Opus plans, Sonnet executes) with Fable as the built
 
 - opening a conflict in `backend/rules/` or proposing an ADR;
 - asking the user to commit code that touches money, posting or void, RLS/tenancy, approvals (segregation of duties) or migrations;
-- starting a change whose scope is large or could disrupt: many files, the dir-guard hook, settings, anything irreversible.
+- starting a change whose scope is large or could disrupt: many files, settings, anything irreversible.
 
 The advisor's answer is advice: the main model still verifies it against the repo and the rules before acting. Sub-agents inherit the advisor and keep their pinned model and effort (`prototype-scout` on Haiku, `db-reviewer` on Sonnet).
 
@@ -71,18 +73,21 @@ Off switch: `/advisor off` for one session, `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1`
 
 ## Docs that drift
 
-`docs/architecture/arquitectura-tecnica.md` (v1.2, 2026-11-04) reflects Angular, Kotlin, tenancy and the API conventions (ADR-0002..0004, ADR-0009). Session tokens are httpOnly cookies per ADR-0006 (§3.4): 15 min access token, 4 h idle and 8 h absolute session limits enforced by the refresh token. A decision that contradicts the document gets an ADR and a revision of the document in the same change.
+`docs/architecture/arquitectura-tecnica.md` (v1.4, 2026-11-16) reflects Angular, Kotlin, tenancy and the API conventions (ADR-0002..0004, ADR-0009), and since v1.3 the sign-in decisions: one person in several companies, the platform-level identity data outside RLS, the lock per network address (v1.4: no longer per email), and password change only by the person (ADR-0004 and ADR-0006 as amended, BR-AUTH). Session tokens are httpOnly cookies per ADR-0006 (§3.4): 15 min access token, 4 h idle and 8 h absolute session limits enforced by the refresh token. A decision that contradicts the document gets an ADR and a revision of the document in the same change.
 
 ## Directory access
 
-Enforced by the `dir-guard` hook (`.claude/hooks/dir_guard.py`; tests: `python3 -I .claude/hooks/test_dir_guard.py`). The wiring and the read-only git permissions are **local**: they live in `.claude/settings.local.json` (gitignored, per machine). A fresh clone copies `.claude/settings.local.example.json` to that name. The shared `.claude/settings.json` holds only the model, the advisor and the prototype freeze. Same policy as the global rule in `~/.claude/CLAUDE.md`; nothing is configured in `~/.claude/settings.json`.
+No hook enforces this: the `dir-guard` hook and its tests were removed for good (user decision, 2026-11-16). The policy stands as the global rule in `~/.claude/CLAUDE.md`, which every session follows; the shell and interpreters were never fully checked even when the hook existed, so treat it as an honour system. Nothing is configured in `~/.claude/settings.json`; the shared `.claude/settings.json` holds only the model, the advisor and the prototype freeze, and `.claude/settings.local.example.json` the read-only git permissions to copy to the gitignored `.claude/settings.local.json`.
 
 - **Reads:** the current worktree, every other worktree of this repo, `~/.claude` and this session's scratchpad.
 - **Writes:** the current worktree, `~/.claude`, the session scratchpad and `~/.Trash`. Other worktrees are read-only.
-- Everything else is denied, including sibling projects (ResidentialView, BIA One). Secrets (`.env*`, `*.pem`, `credenciales*`, `~/.claude/rv-*`, prod query dirs) are never readable.
-- **Escape hatch:** only the user can grant access, by adding an absolute path to `.claude/dir-guard.allow` (one per line, optional `# until YYYY-MM-DD`; untracked). The agent cannot edit that file or the guard, and must stop and ask rather than work around a denial.
-- Shell commands are only partly checked (absolute, `~` and `../` paths); reads inside scripts and interpreters are not visible. Treat the shell as an honour system.
+- Everything else is denied, including sibling projects (ResidentialView, BIA One) unless the user has opened them for the session. Secrets (`.env*`, `*.pem`, `credenciales*`, `~/.claude/rv-*`, prod query dirs) are never readable.
+- A denial or a missing permission is a stop: ask the user rather than work around it.
 
 ## Git
 
-Work on `main`; commit only when the user asks. Directories `web/`, `backend/`, `db/` must stay split-ready (ADR-0001): nothing inside one may reference `../` except root contract docs.
+Work on `main`; commit only when the user asks, after `scripts/verify.sh` passes (with `--e2e` when the change touches a screen). There is no remote yet; the pull and rebase flow and CI start when a host is chosen (ADR-0013).
+
+Directories `web/`, `backend/`, `db/` must stay split-ready (ADR-0001): nothing inside one may reference `../` except root contract docs and the three inputs listed in ADR-0013, "Cross-directory references" (the backend tests read `../db/migrations`, `../db/bootstrap` and `../db/seeds/data`; the web reads `../backend/openapi.json` and `../backend/ERROR_CODES.md`).
+
+Files several people edit (`backend/openapi.json`, `backend/ERROR_CODES.md`, `backend/PERMISSIONS.md`) follow ADR-0013, "Shared files": the snapshot is regenerated, never merged by hand; the registries keep one code per row under their module heading.

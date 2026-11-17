@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+#
+# The one gate run before each commit request (ADR-0011 as amended: its CI checks run here until a git host exists).
+#
+#   scripts/verify.sh               contract, design system, web, backend
+#   scripts/verify.sh --no-backend  skip ./gradlew check (no Docker at hand)
+#   scripts/verify.sh --no-web      skip the web checks
+#   scripts/verify.sh --full        web: every unit test (npm test) instead of the affected ones
+#   scripts/verify.sh --e2e         also the web e2e specs (needs the local stack and BBA_DEMO_PASSWORD; web/README.md)
+#
+# Every step runs even after a failure, so one run lists every problem; the exit code is 1 if any step failed.
+# Environment passed through: GRADLE_USER_HOME, and BBA_GRADLE_ARGS for extra Gradle arguments (for example the
+# -Dorg.gradle.java.installations.paths=... a machine needs to find JDK 21).
+
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+[[ -f CLAUDE.md && -d backend && -d web && -d db ]] || { echo "verify: run from the BBA repository" >&2; exit 2; }
+
+backend=1 web=1 full=0 e2e=0
+for arg in "$@"; do
+  case "$arg" in
+    --no-backend) backend=0 ;;
+    --no-web) web=0 ;;
+    --full) full=1 ;;
+    --e2e) e2e=1 ;;
+    *) echo "verify: unknown option $arg" >&2; exit 2 ;;
+  esac
+done
+
+failed=()
+passed=()
+
+step() { # <name> <command...>
+  local name="$1"; shift
+  local start=$SECONDS
+  printf '\n==> %s\n' "$name"
+  if "$@"; then
+    passed+=("$name ($((SECONDS - start)) s)")
+  else
+    failed+=("$name")
+    printf '!!! %s failed\n' "$name" >&2
+  fi
+}
+
+in_web() { (cd "$ROOT/web" && "$@"); }
+in_backend() { (cd "$ROOT/backend" && "$@"); }
+
+# --- contract and design system: no build needed ----------------------------------------------------------------
+step "contract-check" python3 -I scripts/contract-check.py
+step "contrast pairs" python3 -I .claude/skills/design-system/scripts/contrast-check.py
+step "token inventory" python3 -I .claude/skills/design-system/scripts/contrast-check.py --check-inventory
+step "token stylesheet" python3 -I .claude/skills/design-system/scripts/export-css.py --check
+step "design audit" bash .claude/skills/design-system/scripts/design-audit.sh
+
+# --- web ---------------------------------------------------------------------------------------------------------
+if [[ $web -eq 1 ]]; then
+  node_major=$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)
+  if [[ $node_major -lt 26 ]]; then
+    failed+=("web: Node 26 or later is required (web/.nvmrc), found $(node --version 2>/dev/null || echo none)")
+  elif [[ ! -d web/node_modules ]]; then
+    failed+=("web: run npm ci in web/ first")
+  else
+    step "web: generated client" in_web npm run -s api:generate
+    step "web: formatter" in_web npx prettier --check .
+    step "web: import boundaries" in_web bash scripts/check-boundaries.sh
+    step "web: translations" in_web node scripts/i18n-check.mjs
+    if [[ $full -eq 1 ]]; then
+      step "web: unit tests (all)" in_web npx ng test --no-watch
+    else
+      step "web: unit tests (affected)" in_web node scripts/test-affected.mjs
+    fi
+    step "web: production build" in_web npx ng build
+    if [[ $e2e -eq 1 ]]; then
+      step "web: e2e" in_web npm run -s e2e
+    fi
+  fi
+fi
+
+# --- backend -----------------------------------------------------------------------------------------------------
+if [[ $backend -eq 1 ]]; then
+  if ! docker info >/dev/null 2>&1; then
+    failed+=("backend: Docker is not running (the api tests use Testcontainers); start it or pass --no-backend")
+  else
+    # shellcheck disable=SC2086  # BBA_GRADLE_ARGS holds several arguments on purpose
+    step "backend: ./gradlew check (tests, ktlint, architecture, registries, OpenAPI snapshot)" in_backend ./gradlew check ${BBA_GRADLE_ARGS:-}
+  fi
+fi
+
+printf '\n==> summary\n'
+for item in "${passed[@]}"; do printf '  ok      %s\n' "$item"; done
+if [[ ${#failed[@]} -gt 0 ]]; then
+  for item in "${failed[@]}"; do printf '  FAILED  %s\n' "$item"; done
+  exit 1
+fi
+[[ $backend -eq 1 && $web -eq 1 ]] && printf 'verify: all checks passed\n' || printf 'verify: the checks that ran passed (some were skipped by option)\n'

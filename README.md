@@ -6,7 +6,7 @@ ASTRA (Administradora de Servicios ASTRA, security-guard services) is the launch
 
 **Stack:** Angular · Kotlin/Spring Boot · PostgreSQL (RDS) · Redis · S3, on AWS.
 
-**Phase:** design and architecture. No application code until the foundation ADRs (`docs/adr/`) are accepted.
+**Phase:** implementation of the first slice (sign-in and chart of accounts). The module layout is `docs/adr/0013-modularization.md`.
 
 ## Layout
 
@@ -19,6 +19,10 @@ ASTRA (Administradora de Servicios ASTRA, security-guard services) is the launch
 | `docs/prototype/` | Frozen ASTRA V52 prototype (`docs/prototype-map.md` explains it) |
 | `docs/domain/` | Glossary and Guatemala tax rules |
 | `docs/harness.md` | How the Claude Code harness grows |
-| `web/`, `backend/`, `db/` | Future code, each split-ready as its own repo |
+| `backend/` | Kotlin / Spring Boot API: Gradle modules, `README.md` has the commands |
+| `db/` | Migrations, role bootstrap and seeds: `README.md` has the commands |
+| `web/` | Angular app (`web/README.md`) |
+| `docker-compose.yml` | Local PostgreSQL and Redis |
+| `scripts/` | `verify.sh` (the gate before each commit) and `contract-check.py` (use cases, rules, endpoints and tests agree) |
 
 See `CLAUDE.md` for working rules.

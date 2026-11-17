@@ -1,5 +1,5 @@
 {
-  "_comment": "Copy to .claude/settings.local.json (gitignored, per machine). Holds the dir-guard hook wiring and the read-only git permissions. The guard script itself is committed in .claude/hooks/.",
+  "_comment": "Copy to .claude/settings.local.json (gitignored, per machine). Holds the read-only git permissions. (The dir-guard hook wiring that used to be here was removed on 2026-11-16: the hook is gone for good.)",
   "permissions": {
     "allow": [
       "Bash(git status*)",
@@ -16,19 +16,6 @@
       "Bash(git show*--ou*)",
       "Bash(git *--ex*)",
       "Bash(git *--te*)"
-    ]
-  },
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Read|Write|Edit|NotebookEdit|Glob|Grep|Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/dir_guard.py\""
-          }
-        ]
-      }
     ]
   }
 }
