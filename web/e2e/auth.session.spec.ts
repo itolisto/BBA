@@ -20,6 +20,29 @@ test.describe('UC-AUTH-002 Renew the session', () => {
     expect(renewals).toHaveLength(1);
   });
 
+  test('TC-AUTH-002-12 two tabs that need a renewal at the same moment make one call', async ({ page, context }) => {
+    await signIn(page, USERS.admin);
+    const second = await context.newPage();
+    await second.goto('/');
+    await expect(second.getByTestId('user-name')).toBeVisible();
+    await expireAccessToken(context);
+    // A slow renewal keeps the first tab holding the browser-wide lock while the second tab's requests get their 401 (A1).
+    await context.route('**/api/v1/auth/refresh', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      await route.continue();
+    });
+    let renewals = 0;
+    context.on('request', (request) => {
+      if (request.url().endsWith('/api/v1/auth/refresh')) renewals += 1;
+    });
+
+    await Promise.all([page.locator('[data-menu="chart-of-accounts"]').click(), second.locator('[data-menu="chart-of-accounts"]').click()]);
+
+    await expect(page.getByTestId('account-card')).toBeVisible();
+    await expect(second.getByTestId('account-card')).toBeVisible();
+    expect(renewals).toBe(1);
+  });
+
   test('TC-AUTH-002-10 expired session returns to sign-in and then to the route', async ({ page, context }) => {
     await signIn(page, USERS.admin);
     await expireAccessToken(context);

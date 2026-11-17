@@ -415,6 +415,7 @@ Every error flow also clears the access and refresh cookies. The web then drops 
 | TC-AUTH-002-09 | Concurrent requests share one renewal | Access token expired | Three requests at once | One call to the endpoint, three requests repeated | | e2e |
 | TC-AUTH-002-10 | Expired session returns to sign-in | Refresh answers `401` (mocked) | Any navigation | Sign-in screen; after signing in, the original route opens | | e2e |
 | TC-AUTH-002-11 | Token of one tenant under another | Sessions in tenants A and B | Token whose tenant claim is altered | `401 AUTH_UNAUTHENTICATED` (bad signature) | Rows of tenant A's session are invisible when tenant B is bound | api |
+| TC-AUTH-002-12 | Two tabs that need a renewal at the same moment make one call | Signed in in two tabs of one browser, access token expired, the renewal slow | Both tabs open the chart at the same time | One call to the endpoint in total; both tabs show the chart | The second tab waits for the browser-wide lock and repeats its requests without calling the endpoint (A1) | e2e |
 
 ### UC-AUTH-003: Sign out
 
@@ -591,7 +592,7 @@ Backend built on 2026-11-13 in `backend/modules/auth`, with the request checks i
 Web built on 2026-11-14 (`web/projects/web` for the sign-in screen, the company chooser and the menu; `web/projects/core` for the session, the shared renewal and the guards). Every `e2e` test case above is a Playwright spec named by its `TC` id (`web/e2e/auth.*.spec.ts`), run against the real local stack. Two notes on them:
 
 - TC-AUTH-002-09: opening the chart sends two requests at once, so the e2e spec proves that two concurrent 401s share one renewal; the unit spec `web/projects/core/src/lib/session/session-renewal.spec.ts` proves it with three.
-- The renewal across tabs (UC-AUTH-002 A1) uses the Web Locks API; no e2e spec opens two tabs on it yet.
+- The renewal across tabs (UC-AUTH-002 A1) uses the Web Locks API and is covered by TC-AUTH-002-12, which opens two tabs of one browser.
 
 ## Error Codes Used
 
