@@ -12,7 +12,6 @@ import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
-import java.util.HexFormat
 import java.util.UUID
 
 internal sealed interface SignInResult {
@@ -73,16 +72,16 @@ internal class SignInService(
                 when {
                     identity == null || !passwordMatches -> {
                         releasable = false
-                        refuse(reservation, normalisedEmail, memberships, "WRONG_PASSWORD", now)
+                        refuse(reservation, memberships, "WRONG_PASSWORD", now)
                     }
                     memberships.isEmpty() -> {
                         releasable = false
-                        refuse(reservation, normalisedEmail, memberships, null, now)
+                        refuse(reservation, memberships, null, now)
                     }
                     tenantId != null ->
                         memberships.firstOrNull { it.tenantId == tenantId } ?: run {
                             releasable = false
-                            refuse(reservation, normalisedEmail, memberships, "COMPANY_NOT_ALLOWED", now)
+                            refuse(reservation, memberships, "COMPANY_NOT_ALLOWED", now)
                         }
                     memberships.size == 1 -> memberships.single()
                     else -> {
@@ -125,7 +124,6 @@ internal class SignInService(
      */
     private fun refuse(
         reservation: Reservation,
-        normalisedEmail: String,
         memberships: List<Membership>,
         reason: String?,
         now: Instant,
@@ -134,13 +132,9 @@ internal class SignInService(
         val action = if (lockedUntil != null) "auth.sign_in_locked" else "auth.sign_in_failed"
 
         if (memberships.isEmpty()) {
-            // No company to record it in (UseCase-AUTH.md, "Open points"): the security log, with a hash of the email.
-            securityLog.warn(
-                "{} emailHash={} address={}",
-                action,
-                HexFormat.of().formatHex(sha256(normalisedEmail)).take(EMAIL_HASH_LENGTH),
-                RequestMetadata.currentOrNull()?.clientAddress,
-            )
+            // No company to record it in (UseCase-AUTH.md, "Open points"): the security log, with the action and the address.
+            // The email is not logged, not even hashed: an unsalted hash of a guessable email can be confirmed by a reader.
+            securityLog.warn("{} address={}", action, RequestMetadata.currentOrNull()?.clientAddress)
         }
         // One transaction per company: each event is written with its own tenant bound.
         memberships.forEach { membership ->
@@ -169,7 +163,6 @@ internal class SignInService(
     }
 
     private companion object {
-        const val EMAIL_HASH_LENGTH = 16
         const val MILLIS_TO_ROUND_UP = 999L
     }
 }
