@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="es-GT">
+  <head>
+    <meta charset="utf-8" />
+    <title>BBA CORE</title>
+    <base href="/" />
+    <!-- No logo exists yet (design-system skill, patterns.md "Sign-in"): an empty icon, so the browser asks for none. -->
+    <link rel="icon" href="data:," />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- The icon subset (ADR-0008): the only Material Symbols names the app may use, sorted. After a change run
+         `npm run icons:fetch` and commit projects/ui/fonts/material-symbols-outlined.woff2. -->
+    <meta
+      name="bba-icon-subset"
+      content="icon_names=account_tree,arrow_back,check_circle,chevron_right,close,dark_mode,description,domain,error,expand_more,filter_alt_off,folder,home,inbox,info,light_mode,logout,menu,refresh,search,search_off,unfold_less,unfold_more,warning"
+    />
+  </head>
+  <body>
+    <bba-root>
+      <!-- Shown until the app has started: who is signed in and the texts are loaded first. -->
+      <p class="boot">Cargando BBA CORE…</p>
+    </bba-root>
+  </body>
+</html>

@@ -1,0 +1,47 @@
+<main class="page">
+  <section class="panel">
+    <p class="product">BBA CORE</p>
+    @if (step() === 'credentials') {
+      <bba-page-header [title]="'web.signIn.title' | translate" />
+      <form class="form-stack" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+        @if (failure(); as failure) {
+          <bba-banner tone="danger" data-testid="sign-in-error">{{ failure.key | translate: failure.params }}</bba-banner>
+        }
+        <bba-field
+          [label]="'web.signIn.email' | translate"
+          [control]="form.controls.email"
+          type="email"
+          name="email"
+          autocomplete="username"
+          [autofocus]="true"
+        />
+        <bba-field
+          #passwordField
+          [label]="'web.signIn.password' | translate"
+          [control]="form.controls.password"
+          type="password"
+          name="password"
+          autocomplete="current-password"
+        />
+        <bba-button type="submit" variant="accent" [fullWidth]="true" [label]="'web.signIn.submit' | translate" [loading]="sending()" />
+      </form>
+    } @else {
+      <bba-page-header [title]="'web.signIn.chooseTitle' | translate" [subtitle]="'web.signIn.chooseBody' | translate" />
+      <ul class="companies" data-testid="company-chooser">
+        @for (tenant of tenants(); track tenant.id) {
+          <li>
+            <bba-button
+              variant="outlined"
+              icon="domain"
+              [fullWidth]="true"
+              [label]="tenant.name"
+              [disabled]="sending()"
+              (clicked)="choose(tenant)"
+            />
+          </li>
+        }
+      </ul>
+      <bba-button variant="text" icon="arrow_back" [label]="'web.signIn.back' | translate" [disabled]="sending()" (clicked)="back()" />
+    }
+  </section>
+</main>

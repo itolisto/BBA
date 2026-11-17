@@ -1,0 +1,165 @@
+{
+  "$schema": "./node_modules/@angular/cli/lib/config/schema.json",
+  "version": 1,
+  "cli": {
+    "packageManager": "npm",
+    "analytics": false
+  },
+  "newProjectRoot": "projects",
+  "projects": {
+    "web": {
+      "projectType": "application",
+      "schematics": {
+        "@schematics/angular:component": {
+          "style": "scss",
+          "changeDetection": "OnPush"
+        }
+      },
+      "root": "projects/web",
+      "sourceRoot": "projects/web/src",
+      "prefix": "bba",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "projects/web/src/main.ts",
+            "polyfills": ["zone.js"],
+            "tsConfig": "projects/web/tsconfig.app.json",
+            "inlineStyleLanguage": "scss",
+            "assets": [
+              {
+                "glob": "*.json",
+                "input": "projects/web/i18n",
+                "output": "/i18n/web"
+              },
+              {
+                "glob": "*.json",
+                "input": "projects/core/i18n",
+                "output": "/i18n/core"
+              },
+              {
+                "glob": "*.json",
+                "input": "projects/ui/i18n",
+                "output": "/i18n/ui"
+              },
+              {
+                "glob": "*/i18n/*.json",
+                "input": "projects/areas",
+                "output": "/i18n/areas"
+              },
+              {
+                "glob": "*.woff2",
+                "input": "projects/ui/fonts",
+                "output": "/fonts"
+              },
+              {
+                "glob": "inter-latin*-wght-normal.woff2",
+                "input": "node_modules/@fontsource-variable/inter/files",
+                "output": "/fonts"
+              }
+            ],
+            "styles": ["projects/web/src/styles.scss"],
+            "stylePreprocessorOptions": {
+              "includePaths": ["projects/ui/src/styles"]
+            }
+          },
+          "configurations": {
+            "production": {
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "800kB",
+                  "maximumError": "1.2MB"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "4kB",
+                  "maximumError": "8kB"
+                }
+              ],
+              "outputHashing": "all"
+            },
+            "development": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true
+            }
+          },
+          "defaultConfiguration": "production"
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "options": {
+            "port": 4200,
+            "proxyConfig": "proxy.conf.json"
+          },
+          "configurations": {
+            "production": {
+              "buildTarget": "web:build:production"
+            },
+            "development": {
+              "buildTarget": "web:build:development"
+            }
+          },
+          "defaultConfiguration": "development"
+        },
+        "test": {
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "tsConfig": "projects/web/tsconfig.spec.json",
+            "buildTarget": "web:build:development",
+            "runnerConfig": "vitest-base.config.mts"
+          }
+        }
+      }
+    },
+    "core": {
+      "projectType": "library",
+      "root": "projects/core",
+      "sourceRoot": "projects/core/src",
+      "prefix": "bba",
+      "architect": {
+        "test": {
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "tsConfig": "projects/core/tsconfig.spec.json",
+            "buildTarget": "web:build:development",
+            "runnerConfig": "vitest-base.config.mts"
+          }
+        }
+      }
+    },
+    "ui": {
+      "projectType": "library",
+      "root": "projects/ui",
+      "sourceRoot": "projects/ui/src",
+      "prefix": "bba",
+      "architect": {
+        "test": {
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "tsConfig": "projects/ui/tsconfig.spec.json",
+            "buildTarget": "web:build:development",
+            "runnerConfig": "vitest-base.config.mts"
+          }
+        }
+      }
+    },
+    "ledger": {
+      "projectType": "library",
+      "root": "projects/areas/ledger",
+      "sourceRoot": "projects/areas/ledger/src",
+      "prefix": "bba",
+      "architect": {
+        "test": {
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "tsConfig": "projects/areas/ledger/tsconfig.spec.json",
+            "buildTarget": "web:build:development",
+            "runnerConfig": "vitest-base.config.mts"
+          }
+        }
+      }
+    }
+  }
+}

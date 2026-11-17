@@ -1,0 +1,123 @@
+import type { AccountResponse } from '@bba/api';
+import type { TreeRow } from '@bba/ui';
+
+export type Account = AccountResponse;
+export type Family = AccountResponse['family'];
+
+/** The six families in digit order (BR-COA-005). */
+export const FAMILIES: readonly Family[] = ['ASSET', 'LIABILITY', 'EQUITY', 'INCOME', 'COST', 'EXPENSE'];
+
+/** One row of the chart tree as the screen shows it (UC-COA-002 step 6). */
+export interface AccountRow extends TreeRow {
+  readonly account: Account;
+  /** Direct sub-accounts, shown as "N sub." on a grouping account. */
+  readonly childCount: number;
+}
+
+/** The accounts of one drawer, indexed for the tree. Built once per load; the screen never asks the API again to browse it. */
+export interface ChartTree {
+  readonly roots: readonly Account[];
+  readonly children: ReadonlyMap<string, readonly Account[]>;
+  readonly byId: ReadonlyMap<string, Account>;
+}
+
+/**
+ * Builds the tree from `parentId` (UC-COA-002 step 5). The API answers in code order, and in that order a parent comes before its
+ * sub-accounts, so children keep the order they arrive in. An account whose parent is not in the list is a root of this drawer.
+ */
+export function buildTree(accounts: readonly Account[]): ChartTree {
+  const byId = new Map(accounts.map((account) => [account.id, account]));
+  const children = new Map<string, Account[]>();
+  const roots: Account[] = [];
+  for (const account of accounts) {
+    const parent = account.parentId ? byId.get(account.parentId) : undefined;
+    if (!parent) {
+      roots.push(account);
+      continue;
+    }
+    const siblings = children.get(parent.id) ?? [];
+    siblings.push(account);
+    children.set(parent.id, siblings);
+  }
+  return { roots, children, byId };
+}
+
+/** Lower case without accents, so "CAJA", "caja" and "cája" are the same search (UC-COA-002 A3). */
+export function normalise(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .trim();
+}
+
+/** The ids from the root down to the account's parent. */
+export function ancestorsOf(tree: ChartTree, id: string): string[] {
+  const path: string[] = [];
+  let current = tree.byId.get(id);
+  while (current?.parentId && tree.byId.has(current.parentId)) {
+    path.unshift(current.parentId);
+    current = tree.byId.get(current.parentId);
+  }
+  return path;
+}
+
+/** The first posting account in code order: the one selected when a drawer opens (UC-COA-002 step 5). */
+export function firstPosting(tree: ChartTree): Account | null {
+  const walk = (accounts: readonly Account[]): Account | null => {
+    for (const account of accounts) {
+      if (account.role === 'POSTING') return account;
+      const found = walk(tree.children.get(account.id) ?? []);
+      if (found) return found;
+    }
+    return null;
+  };
+  return walk(tree.roots);
+}
+
+/** Every grouping account: "Desplegar todo" (UC-COA-002 A4). */
+export function allExpandable(tree: ChartTree): Set<string> {
+  return new Set([...tree.children.keys()]);
+}
+
+/**
+ * The rows to show, in order. Without a search: the roots and the sub-accounts of every expanded account. With a search: the
+ * accounts whose code or name contains the text (ignoring case and accents), with their ancestors, all expanded (UC-COA-002 A3).
+ */
+export function visibleRows(tree: ChartTree, expanded: ReadonlySet<string>, search: string): AccountRow[] {
+  const query = normalise(search);
+  let keep: Set<string> | null = null;
+  if (query) {
+    keep = new Set<string>();
+    for (const account of tree.byId.values()) {
+      if (account.code.includes(query) || normalise(account.name).includes(query)) {
+        keep.add(account.id);
+        for (const ancestor of ancestorsOf(tree, account.id)) keep.add(ancestor);
+      }
+    }
+  }
+  const rows: AccountRow[] = [];
+  const walk = (accounts: readonly Account[], level: number): void => {
+    for (const account of accounts) {
+      if (keep && !keep.has(account.id)) continue;
+      const children = tree.children.get(account.id) ?? [];
+      const shownChildren = keep ? children.filter((child) => keep.has(child.id)) : children;
+      const isExpanded = keep ? shownChildren.length > 0 : expanded.has(account.id);
+      rows.push({
+        id: account.id,
+        level,
+        expandable: shownChildren.length > 0,
+        expanded: isExpanded,
+        account,
+        childCount: children.length
+      });
+      if (isExpanded) walk(shownChildren, level + 1);
+    }
+  };
+  walk(tree.roots, 1);
+  return rows;
+}
+
+/** "Auto" on a posting account with any "exigir" setting on (UC-COA-002 step 6). */
+export const isAutomatic = (account: Account): boolean =>
+  account.role === 'POSTING' && (account.requireCostCenter || account.requireBusinessLine || account.requireProject);

@@ -1,0 +1,55 @@
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+
+export type StatusTone = 'success' | 'warning' | 'danger' | 'info' | 'neutral' | 'accent';
+
+/**
+ * A state as words and a tone (components.md, "Status tone table"): the text is always there, the colour only supports it. The
+ * state-to-tone mapping lives in the tone table, not per screen.
+ */
+@Component({
+  selector: 'bba-status-tag',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class]': "'tone-' + tone()" },
+  template: `{{ label() }}`,
+  styles: `
+    :host {
+      display: inline-flex;
+      align-items: center;
+      padding: var(--space-1) var(--space-2);
+      border-radius: var(--radius-sm);
+      font-size: var(--font-size-caption);
+      font-weight: var(--font-weight-semibold);
+      line-height: var(--line-height-tight);
+      white-space: nowrap;
+      border: 1px solid transparent;
+    }
+    :host(.tone-success) {
+      color: var(--success);
+      background: var(--success-bg);
+    }
+    :host(.tone-warning) {
+      color: var(--warning);
+      background: var(--warning-bg);
+    }
+    :host(.tone-danger) {
+      color: var(--danger);
+      background: var(--danger-bg);
+    }
+    :host(.tone-info) {
+      color: var(--info);
+      background: var(--info-bg);
+    }
+    :host(.tone-neutral) {
+      color: var(--text-secondary);
+      background: var(--bg-sunken);
+    }
+    :host(.tone-accent) {
+      color: var(--accent-text);
+      border-color: var(--accent);
+    }
+  `
+})
+export class StatusTagComponent {
+  readonly tone = input<StatusTone>('neutral');
+  readonly label = input.required<string>();
+}

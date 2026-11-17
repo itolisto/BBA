@@ -1,0 +1,34 @@
+import { type BrowserContext, type Page, expect } from '@playwright/test';
+
+/** Demo users of db/seeds/README.md ("Demo users"); they share one generated password, read from BBA_DEMO_PASSWORD. */
+export const USERS = {
+  admin: 'admin@example.test',
+  contador: 'contador@example.test',
+  /** Holds account.read without account.update: the read-only user. */
+  auditor: 'auditor@example.test',
+  noProfile: 'sinperfil@example.test',
+  /** A user of both demo companies (BR-AUTH-005). */
+  external: 'externo@example.test'
+} as const;
+
+export const password = (): string => process.env['BBA_DEMO_PASSWORD'] ?? '';
+
+export async function fillSignIn(page: Page, email: string, secret = password()): Promise<void> {
+  await page.getByLabel('Correo electrónico').fill(email);
+  await page.getByLabel('Contraseña').fill(secret);
+  await page.getByRole('button', { name: 'Ingresar' }).click();
+}
+
+/** Signs in from the sign-in screen and waits for the shell. */
+export async function signIn(page: Page, email: string): Promise<void> {
+  await page.goto('/ingresar');
+  await fillSignIn(page, email);
+  await expect(page.getByTestId('user-name')).toBeVisible();
+}
+
+/** Drops the access cookie, as if its 15 minutes were over; the refresh cookie stays (UC-AUTH-002). */
+export async function expireAccessToken(context: BrowserContext): Promise<void> {
+  const cookies = await context.cookies();
+  await context.clearCookies();
+  await context.addCookies(cookies.filter((cookie) => cookie.name !== 'bba_access'));
+}

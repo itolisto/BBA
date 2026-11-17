@@ -8,9 +8,9 @@ Status: light values come from the prototype's original base block (`docs/protot
 
 - `body.light-theme` / `body.dark-theme`, set at startup by a `ThemeService` (first visit follows `prefers-color-scheme`, then the user's choice is remembered), so every page including login has tokens. Without the body class every colour token is undefined: the service is provided in `app.config.ts`, never per feature.
 - Light and dark define exactly the same token names (the script fails if they differ).
-- Angular Material reads its own `--mat-sys-*` colours from a Material 3 theme generated from the brand colours (`ng generate @angular/material:theme-color --primary-color=<brand> --neutral-color=<text-muted> --error-color=<danger> --is-scss`), scoped under the two body classes. Regenerate it when `brand`, `text-muted` or `danger` change. Features never use `--mat-sys-*`; Material components are re-skinned once through `mat.*-overrides` token APIs that read our tokens.
+- Angular Material reads its own `--mat-sys-*` colours from a Material 3 theme generated from the brand colours (`ng generate @angular/material:theme-color --primary-color=<brand> --neutral-color=<text-muted> --error-color=<danger> --is-scss --directory=projects/ui/src/styles/`, run in `web/`), scoped under the two body classes in `web/projects/ui/src/styles/_material.scss`. Regenerate it when `brand`, `text-muted` or `danger` change. Features never use `--mat-sys-*`; Material components are re-skinned once through `mat.*-overrides` token APIs that read our tokens.
 - Print uses the light theme (`patterns.md`, "Print").
-- CSS variables are generated from `tokens.json` and named as the inventory below lists them; they are never edited by hand and no other variable names exist.
+- CSS variables are generated from `tokens.json` and named as the inventory below lists them; they are never edited by hand and no other variable names exist. The generated file is `web/projects/ui/src/styles/_tokens.scss` (`python3 -I .claude/skills/design-system/scripts/export-css.py`; `--check` fails when it is stale).
 
 ## Colour roles
 
@@ -82,7 +82,7 @@ A feature never writes `height`, `min-height`, `font-size` or `line-height` in p
 
 - Z-index only from the `z-index` scale; Material/CDK overlays manage their own stacking. No raw numbers.
 - Breakpoints: xs ≤599, sm ≤959, md ≥960, lg ≥1280, xl ≥1600 (wide accounting grids). Same ranges in the SCSS mixins (`bp.down(xs|sm)`, `bp.up(md|lg|xl)`) and CDK `BreakpointObserver`; no literal widths in features (`responsive.md`).
-- Icons: Material Symbols Outlined via `mat-icon`, self-hosted subset listed in `web/src/index.html` (decided, ADR-0008); weight 400, `FILL=1` only on the active navigation item; sizes from `icon-size`; decorative icons `aria-hidden="true"`; icon-only controls carry an accessible name. The canonical names are in `components.md`, "Icons". The prototype's letter-abbreviation and Unicode glyph icons are not ported.
+- Icons: Material Symbols Outlined via `mat-icon`, self-hosted subset listed in `web/projects/web/src/index.html` and fetched by `npm run icons:fetch` (decided, ADR-0008); weight 400, `FILL=1` only on the active navigation item; sizes from `icon-size`; decorative icons `aria-hidden="true"`; icon-only controls carry an accessible name. The canonical names are in `components.md`, "Icons". The prototype's letter-abbreviation and Unicode glyph icons are not ported.
 
 ## Where a new token goes
 

@@ -1,0 +1,46 @@
+<bba-card [heading]="account().name" data-testid="account-card">
+  <div meta class="meta">
+    <span class="mono">{{ account().code }}</span>
+    <bba-status-tag
+      [tone]="account().status === 'ACTIVE' ? 'success' : 'neutral'"
+      [label]="(account().status === 'ACTIVE' ? 'ledger.card.active' : 'ledger.card.inactive') | translate"
+    />
+  </div>
+
+  <bba-key-value [items]="facts()" />
+
+  @if (conflict()) {
+    <bba-banner tone="warning" data-testid="conflict-notice">
+      <p>{{ 'ledger.card.conflict' | translate }}</p>
+      <p class="text-secondary">{{ 'ledger.card.yourChoices' | translate: { choices: conflictList() } }}</p>
+      <bba-button action variant="text" size="sm" [label]="'ledger.card.applyAgain' | translate" (clicked)="applyAgain()" />
+    </bba-banner>
+  }
+
+  <section class="form-stack" [attr.aria-labelledby]="'settings-' + account().id">
+    <h3 class="text-overline" [id]="'settings-' + account().id">{{ 'ledger.card.controlHeading' | translate }}</h3>
+    <bba-switch [label]="'ledger.card.settings.budgetable' | translate" [control]="form.controls.budgetable" />
+    <h3 class="text-overline">{{ 'ledger.card.dimensionsHeading' | translate }}</h3>
+    <bba-switch [label]="'ledger.card.settings.requireCostCenter' | translate" [control]="form.controls.requireCostCenter" />
+    <bba-switch [label]="'ledger.card.settings.requireBusinessLine' | translate" [control]="form.controls.requireBusinessLine" />
+    <bba-switch [label]="'ledger.card.settings.requireProject' | translate" [control]="form.controls.requireProject" />
+    @if (!posting()) {
+      <p class="text-caption" data-testid="grouping-hint">{{ 'ledger.card.groupingHint' | translate }}</p>
+    }
+  </section>
+
+  @if (failure(); as failure) {
+    <p class="form-error" role="alert">{{ failure | translate }}</p>
+  }
+
+  @if (canUpdate()) {
+    <bba-button
+      footer
+      variant="filled"
+      [label]="'ledger.card.save' | translate"
+      [disabled]="!canSave()"
+      [loading]="saving()"
+      (clicked)="save()"
+    />
+  }
+</bba-card>

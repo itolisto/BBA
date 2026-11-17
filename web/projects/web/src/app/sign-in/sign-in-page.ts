@@ -1,0 +1,102 @@
+import { ChangeDetectionStrategy, Component, inject, input, signal, viewChild } from '@angular/core';
+import { FormControl, FormGroup, FormGroupDirective, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Router } from '@angular/router';
+import type { SignInResponse, TenantView } from '@bba/api';
+import { type ApiError, SessionService, errorKey, fieldErrorKey, safeReturnUrl, toApiError } from '@bba/core';
+import { BannerComponent, ButtonComponent, FieldComponent, PageHeaderComponent } from '@bba/ui';
+import { TranslatePipe } from '@ngx-translate/core';
+
+type Step = 'credentials' | 'company';
+
+/**
+ * Sign-in (UC-AUTH-001): email and password, starting empty; a person with several companies chooses one in "Elija la empresa"
+ * (A1), and the password stays in this component's memory for that step only, never in browser storage. A refusal shows the
+ * translated code, keeps the email and clears the password (E1); a lock shows the waiting time in minutes (E2, E3).
+ */
+@Component({
+  selector: 'bba-sign-in-page',
+  imports: [ReactiveFormsModule, FieldComponent, ButtonComponent, BannerComponent, PageHeaderComponent, TranslatePipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './sign-in-page.html',
+  styleUrl: './sign-in-page.scss'
+})
+export class SignInPage {
+  /** Where to go afterwards (`?volver=`), only ever a path inside the app. */
+  readonly volver = input<string | undefined>();
+
+  private readonly session = inject(SessionService);
+  private readonly router = inject(Router);
+
+  protected readonly form = new FormGroup({
+    email: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(254)] }),
+    password: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(128)] })
+  });
+  protected readonly step = signal<Step>('credentials');
+  protected readonly tenants = signal<readonly TenantView[]>([]);
+  protected readonly sending = signal(false);
+  protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
+  private readonly password = viewChild<FieldComponent>('passwordField');
+  private readonly formDirective = viewChild(FormGroupDirective);
+
+  protected submit(): void {
+    if (this.sending()) return;
+    this.form.markAllAsTouched();
+    if (this.form.invalid) return;
+    this.send(null);
+  }
+
+  protected choose(tenant: TenantView): void {
+    if (this.sending()) return;
+    this.send(tenant.id);
+  }
+
+  protected back(): void {
+    this.form.controls.password.reset('');
+    this.tenants.set([]);
+    this.failure.set(null);
+    this.step.set('credentials');
+  }
+
+  private send(tenantId: string | null): void {
+    this.sending.set(true);
+    this.failure.set(null);
+    const { email, password } = this.form.getRawValue();
+    this.session.signIn({ email, password, tenantId }).subscribe({
+      next: (response) => this.answered(response),
+      error: (error: unknown) => this.refused(toApiError(error))
+    });
+  }
+
+  private answered(response: SignInResponse): void {
+    this.sending.set(false);
+    if (response.status === 'TENANT_SELECTION_REQUIRED') {
+      this.tenants.set(response.tenants ?? []);
+      this.step.set('company');
+      return;
+    }
+    this.form.reset();
+    void this.router.navigateByUrl(safeReturnUrl(this.volver()));
+  }
+
+  private refused(error: ApiError): void {
+    this.sending.set(false);
+    if (error.code === 'VALIDATION_FAILED' && error.fieldErrors.length > 0) {
+      for (const fieldError of error.fieldErrors) {
+        const control = this.form.get(fieldError.field);
+        control?.setErrors({ server: { key: fieldErrorKey(fieldError.code), params: fieldError.params } });
+        control?.markAsTouched();
+      }
+      return;
+    }
+    const params: Record<string, unknown> = { ...error.params };
+    if (typeof error.params['retryAfterSeconds'] === 'number')
+      params['minutes'] = Math.max(1, Math.ceil(error.params['retryAfterSeconds'] / 60));
+    this.failure.set({ key: errorKey(error.code), params });
+    // The form counts as not submitted again, so the emptied password does not show "required" under the refusal.
+    const directive = this.formDirective();
+    if (directive) directive.resetForm({ email: this.form.controls.email.value, password: '' });
+    else this.form.controls.password.reset('');
+    this.step.set('credentials');
+    this.password()?.focus();
+  }
+}

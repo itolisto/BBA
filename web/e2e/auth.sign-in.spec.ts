@@ -1,0 +1,67 @@
+import { expect, test } from '@playwright/test';
+import { USERS, fillSignIn, password, signIn } from './support/session';
+
+test.describe('UC-AUTH-001 Sign in', () => {
+  test('TC-AUTH-001-01 sign in and land on home', async ({ page }) => {
+    await page.goto('/');
+    await expect(page).toHaveURL(/\/ingresar/);
+    await expect(page.getByLabel('Correo electrónico')).toHaveValue('');
+    await expect(page.getByLabel('Contraseña')).toHaveValue('');
+    await fillSignIn(page, USERS.admin);
+    await expect(page.getByRole('heading', { level: 1, name: 'Inicio' })).toBeVisible();
+    await expect(page.getByTestId('company-chooser')).toHaveCount(0);
+    await expect(page.getByTestId('user-name')).toHaveText('Administradora Demo');
+    await expect(page.getByTestId('user-profile')).toHaveText('Administrador');
+    // ADMIN holds the only built screen's permission, so the menu shows it and nothing that is not built.
+    await expect(page.locator('[data-menu]')).toHaveCount(1);
+    await expect(page.locator('[data-menu="chart-of-accounts"]')).toBeVisible();
+  });
+
+  test('TC-AUTH-001-04 wrong password', async ({ page, context }) => {
+    // The lock counts failures per network address, and every browser test connects from the same one. This test names
+    // its own (the dev profile trusts the dev server's proxy, application-dev.yml), or five runs within 15 minutes
+    // would lock sign-in for all the others.
+    await context.setExtraHTTPHeaders({
+      'X-Forwarded-For': `10.${Math.floor(Math.random() * 256)}.${Math.floor(Math.random() * 256)}.${1 + Math.floor(Math.random() * 254)}`
+    });
+    await page.goto('/ingresar');
+    const answer = page.waitForResponse('**/api/v1/auth/sign-in');
+    await fillSignIn(page, USERS.auditor, `${password()}-wrong`);
+    expect((await answer).status()).toBe(401);
+    await expect(page.getByTestId('sign-in-error')).toContainText('El correo o la contraseña no son correctos.');
+    await expect(page.getByLabel('Correo electrónico')).toHaveValue(USERS.auditor);
+    await expect(page.getByLabel('Contraseña')).toHaveValue('');
+    expect((await context.cookies()).map((cookie) => cookie.name)).not.toContain('bba_access');
+    // One failure does not lock: the right password still gets in (BR-AUTH-003 locks at the fifth).
+    await fillSignIn(page, USERS.auditor);
+    await expect(page.getByTestId('user-name')).toBeVisible();
+  });
+
+  test('TC-AUTH-001-18 choose a company on screen', async ({ page }) => {
+    await page.goto('/ingresar');
+    await fillSignIn(page, USERS.external);
+    const chooser = page.getByTestId('company-chooser');
+    await expect(page.getByRole('heading', { level: 1, name: 'Elija la empresa' })).toBeVisible();
+    // Ordered by name (UC-AUTH-001 A1 step 2).
+    await expect(chooser.getByRole('button').nth(0)).toHaveAccessibleName('Empresa Demo, S.A.');
+    await expect(chooser.getByRole('button').nth(1)).toHaveAccessibleName('Otra Empresa Demo, S.A.');
+    await expect(chooser.getByRole('button')).toHaveCount(2);
+    expect(await storedText(page)).not.toContain(password());
+    await chooser.getByRole('button', { name: 'Otra Empresa Demo, S.A.' }).click();
+    await expect(page.getByTestId('company-name')).toHaveText('Otra Empresa Demo, S.A.');
+    // externo@example.test is AUDITOR in Empresa Demo and ADMIN in Otra Empresa Demo (db/seeds/030_demo_users.sql).
+    await expect(page.getByTestId('user-profile')).toHaveText('Administrador');
+    expect(await storedText(page)).not.toContain(password());
+  });
+});
+
+/** Everything the page keeps in browser storage and readable cookies. */
+async function storedText(page: import('@playwright/test').Page): Promise<string> {
+  return page.evaluate(() => JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage }, cookies: document.cookie }));
+}
+
+test('UC-AUTH-001 a signed-in user opening the sign-in screen goes home', async ({ page }) => {
+  await signIn(page, USERS.admin);
+  await page.goto('/ingresar');
+  await expect(page.getByRole('heading', { level: 1, name: 'Inicio' })).toBeVisible();
+});

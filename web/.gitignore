@@ -1,0 +1,11 @@
+# Generated before start, build and test from ../backend/openapi.json (npm run api:generate); never committed.
+/projects/api/
+/node_modules/
+/dist/
+/.angular/
+/out-tsc/
+/test-results/
+/playwright-report/
+/e2e/.auth/
+# Unit-test ledger of npm run test:affected (scripts/test-affected.mjs).
+/.state/

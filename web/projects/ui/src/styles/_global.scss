@@ -1,0 +1,6 @@
+// The app's global styles: generated tokens, Material re-skinned through them, base element styles.
+@use 'tokens';
+@use 'material';
+@use 'base';
+
+@include material.styles;

@@ -1,0 +1,10 @@
+projects/api/
+dist/
+.angular/
+node_modules/
+test-results/
+playwright-report/
+package-lock.json
+# Generated: the design tokens (.claude/skills/design-system/scripts/export-css.py) and the Material palette (ng generate @angular/material:theme-color).
+projects/ui/src/styles/_tokens.scss
+projects/ui/src/styles/_theme-colors.scss

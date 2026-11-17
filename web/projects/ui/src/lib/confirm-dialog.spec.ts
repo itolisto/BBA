@@ -1,0 +1,91 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { TestBed } from '@angular/core/testing';
+import { MAT_DIALOG_DEFAULT_OPTIONS, MatDialog } from '@angular/material/dialog';
+import { provideTranslateService } from '@ngx-translate/core';
+import { ConfirmDialogService, type ConfirmOptions } from './confirm-dialog';
+
+const options: ConfirmOptions = { title: 'x.title', message: 'x.message', confirmLabel: 'x.confirm', tone: 'warn' };
+
+describe('ConfirmDialogService (destructive-actions.md)', () => {
+  let service: ConfirmDialogService;
+  let answer: boolean | undefined;
+
+  beforeEach(() => {
+    // No animation, so a dialog opens and closes at once in jsdom (which never fires animationend).
+    TestBed.configureTestingModule({
+      providers: [
+        provideTranslateService(),
+        { provide: MAT_DIALOG_DEFAULT_OPTIONS, useValue: { enterAnimationDuration: 0, exitAnimationDuration: 0 } }
+      ]
+    });
+    service = TestBed.inject(ConfirmDialogService);
+    answer = undefined;
+  });
+
+  afterEach(() => TestBed.inject(MatDialog).closeAll());
+
+  const open = (config: ConfirmOptions = options) => service.confirm(config).subscribe((value) => (answer = value));
+  const button = (text: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>('mat-dialog-container button')].find((candidate) =>
+      candidate.textContent?.includes(text)
+    )!;
+  const settle = async () => {
+    for (let round = 0; round < 3; round++) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      TestBed.tick();
+    }
+  };
+
+  it('asks with the question and the consequence', async () => {
+    open();
+    await settle();
+
+    expect(document.querySelector('[mat-dialog-title], .mat-mdc-dialog-title')?.textContent).toContain('x.title');
+    expect(document.querySelector('mat-dialog-content')?.textContent).toContain('x.message');
+    // Focus on the safe button (Cancelar) is checked in the browser, TC-AUTH-003-08: jsdom has no layout, so nothing counts as tabbable.
+  });
+
+  it('answers true when the user confirms, and false when they cancel', async () => {
+    open();
+    await settle();
+    button('x.confirm').click();
+    await settle();
+    expect(answer).toBe(true);
+
+    open();
+    await settle();
+    button('ui.confirm.cancel').click();
+    await settle();
+    expect(answer).toBe(false);
+  });
+
+  it('runs the action, then answers true', async () => {
+    let ran = 0;
+    open({ ...options, action: () => Promise.resolve(++ran) });
+    await settle();
+    button('x.confirm').click();
+    await settle();
+
+    expect(ran).toBe(1);
+    expect(answer).toBe(true);
+  });
+
+  it('keeps the dialog open and shows the error code when the action fails', async () => {
+    open({
+      ...options,
+      action: () =>
+        Promise.reject(
+          new HttpErrorResponse({ status: 409, error: { code: 'VERSION_CONFLICT', params: {}, fieldErrors: [], traceId: 't' } })
+        )
+    });
+    await settle();
+    button('x.confirm').click();
+    await settle();
+
+    expect(answer).toBeUndefined();
+    expect(document.querySelector('mat-dialog-content [role="alert"]')?.textContent).toContain('core.errors.VERSION_CONFLICT');
+    button('ui.confirm.cancel').click();
+    await settle();
+    expect(answer).toBe(false);
+  });
+});

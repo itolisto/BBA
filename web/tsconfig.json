@@ -1,0 +1,40 @@
+/* Paths point at source public-api.ts files: nothing is built into dist/ (ADR-0013). */
+{
+  "compileOnSave": false,
+  "compilerOptions": {
+    "strict": true,
+    "noImplicitOverride": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+    "experimentalDecorators": true,
+    "importHelpers": true,
+    "target": "ES2022",
+    "module": "preserve",
+    "paths": {
+      "@bba/api": ["./projects/api/public-api.ts"],
+      "@bba/core": ["./projects/core/src/public-api.ts"],
+      "@bba/ui": ["./projects/ui/src/public-api.ts"],
+      "@bba/widgets": ["./projects/widgets/src/public-api.ts"],
+      "@bba/ledger": ["./projects/areas/ledger/src/public-api.ts"],
+      "@bba/ledger/menu": ["./projects/areas/ledger/src/ledger.menu.ts"]
+    }
+  },
+  "angularCompilerOptions": {
+    "enableI18nLegacyMessageIdFormat": false,
+    "strictInjectionParameters": true,
+    "strictInputAccessModifiers": true,
+    "typeCheckHostBindings": true,
+    "strictTemplates": true,
+    "extendedDiagnostics": {
+      "checks": {
+        "controlFlowPreventingContentProjection": "error"
+      }
+    }
+  },
+  "files": [],
+  "references": [{ "path": "./projects/web/tsconfig.app.json" }, { "path": "./projects/web/tsconfig.spec.json" }]
+}

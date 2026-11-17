@@ -1,0 +1,59 @@
+{
+  "ledger": {
+    "card": {
+      "active": "Activa",
+      "applyAgain": "Volver a aplicar mis cambios",
+      "code": "Código",
+      "conflict": "Otra persona cambió esta cuenta mientras usted la editaba. La tarjeta muestra los valores actuales.",
+      "controlHeading": "Presupuesto y control",
+      "currency": "Moneda",
+      "dimensionsHeading": "Dimensiones obligatorias en partidas",
+      "family": "Familia",
+      "groupingHint": "Esta configuración solo aplica a cuentas de movimiento. Elija una cuenta de movimiento para cambiarla.",
+      "inactive": "Inactiva",
+      "role": "Tipo",
+      "save": "Guardar cambios",
+      "saved": "Se guardaron los cambios de la cuenta.",
+      "settings": {
+        "budgetable": "Cuenta presupuestable",
+        "requireBusinessLine": "Exigir línea de negocio",
+        "requireCostCenter": "Exigir centro de costo",
+        "requireProject": "Exigir proyecto"
+      },
+      "yourChoices": "Sus cambios: {{choices}}."
+    },
+    "chart": {
+      "autoTag": "Auto",
+      "collapseAll": "Contraer todo",
+      "counts": "{{total}} cuentas · {{posting}} de movimiento",
+      "drawers": "Familias de cuentas",
+      "emptyBody": "Esta familia todavía no tiene cuentas.",
+      "emptyTitle": "Sin cuentas",
+      "expandAll": "Desplegar todo",
+      "inactiveTag": "Baja",
+      "loading": "Cargando cuentas…",
+      "search": "Buscar por código o nombre",
+      "subAccounts": "{{count}} sub.",
+      "subtitle": "Nomenclatura contable oficial V41",
+      "title": "Plan de cuentas",
+      "treeLabel": "Cuentas"
+    },
+    "family": {
+      "ALL": "Catálogo",
+      "ASSET": "Activo",
+      "COST": "Costos",
+      "EQUITY": "Patrimonio",
+      "EXPENSE": "Gastos",
+      "INCOME": "Ingresos",
+      "LIABILITY": "Pasivo"
+    },
+    "menu": {
+      "chart": "Plan de cuentas",
+      "group": "Contabilidad"
+    },
+    "role": {
+      "GROUP": "Cuenta de agrupación",
+      "POSTING": "Recibe movimientos"
+    }
+  }
+}

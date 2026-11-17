@@ -1,0 +1,164 @@
+import { type Page, expect, test } from '@playwright/test';
+import { ORIGINAL, accountByCode, restoreSettings } from './support/api';
+import { USERS, signIn } from './support/session';
+
+const rail = (page: Page) => page.getByRole('group', { name: 'Familias de cuentas' });
+const tree = (page: Page) => page.getByRole('tree', { name: 'Cuentas' });
+const row = (page: Page, code: string) =>
+  tree(page)
+    .getByRole('treeitem')
+    .filter({ has: page.locator('.code', { hasText: new RegExp(`^${code}$`) }) });
+const card = (page: Page) => page.getByTestId('account-card');
+
+async function openChart(page: Page): Promise<void> {
+  await signIn(page, USERS.admin);
+  await page.locator('[data-menu="chart-of-accounts"]').click();
+  await expect(card(page)).toBeVisible();
+}
+
+test.describe('UC-COA-001 List account families', () => {
+  test('TC-COA-001-01 drawers with counts', async ({ page }) => {
+    await openChart(page);
+    await expect(rail(page).getByRole('button')).toHaveCount(7);
+    const catalogue = rail(page).getByRole('button').first();
+    await expect(catalogue).toContainText('Catálogo');
+    await expect(catalogue).toContainText('364 cuentas · 251 de movimiento');
+    await expect(rail(page).getByRole('button', { name: /Activo/ })).toContainText('124 cuentas · 86 de movimiento');
+  });
+});
+
+test.describe('UC-COA-002 List the accounts of a family', () => {
+  test('TC-COA-002-01 tree of the default drawer', async ({ page }) => {
+    await openChart(page);
+    await expect(rail(page).getByRole('button', { name: /Activo/ })).toHaveAttribute('aria-pressed', 'true');
+    const selected = tree(page).locator('[role="treeitem"][aria-selected="true"]');
+    await expect(selected).toContainText('111010101');
+    await expect(selected).toContainText('Caja Tienda');
+    await expect(selected).toHaveAttribute('aria-level', '6');
+    await expect(card(page).getByRole('heading', { name: 'Caja Tienda' })).toBeVisible();
+    const levels = await tree(page)
+      .getByRole('treeitem')
+      .evaluateAll((items) => [...new Set(items.map((item) => item.getAttribute('aria-level')))].sort());
+    expect(levels).toEqual(['1', '2', '3', '4', '5', '6']);
+  });
+
+  test('TC-COA-002-09 search keeps ancestors', async ({ page }) => {
+    await openChart(page);
+    const requests: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().includes('/api/')) requests.push(request.url());
+    });
+    const search = page.getByLabel('Buscar por código o nombre');
+    const codes = async (text: string): Promise<string[]> => {
+      await search.fill(text);
+      await expect(tree(page).getByRole('treeitem').first()).toBeVisible();
+      await page.waitForTimeout(400); // the search box waits 300 ms after typing
+      return tree(page).locator('.code').allTextContents();
+    };
+    const plain = await codes('caja');
+    expect(plain).toContain('111010101');
+    expect(plain.slice(0, 3)).toEqual(['1', '11', '111']);
+    const expandable = tree(page).locator('[role="treeitem"][aria-expanded]');
+    expect(await expandable.evaluateAll((items) => items.every((item) => item.getAttribute('aria-expanded') === 'true'))).toBe(true);
+    expect(await codes('CAJA')).toEqual(plain);
+    expect(await codes('cájá')).toEqual(plain);
+    expect(requests).toEqual([]);
+  });
+
+  test('TC-COA-002-10 inactive account is marked', async ({ page }) => {
+    await openChart(page);
+    await rail(page)
+      .getByRole('button', { name: /Ingresos/ })
+      .click();
+    await page.getByLabel('Buscar por código o nombre').fill('4110103');
+    await expect(row(page, '4110103')).toContainText('Baja');
+    await expect(row(page, '411010301')).not.toContainText('Baja');
+  });
+});
+
+test.describe('UC-COA-003 Get one account', () => {
+  test('TC-COA-003-01 card from a direct link', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    const cash = await accountByCode(page, '111010101', 'ASSET');
+    await page.goto(`/contabilidad/plan-de-cuentas?cuenta=${cash.id}`);
+    await expect(card(page).getByRole('heading', { name: 'Caja Tienda' })).toBeVisible();
+    await expect(rail(page).getByRole('button', { name: /Activo/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(row(page, '111010101')).toHaveAttribute('aria-selected', 'true');
+    // An account that is not the drawer's default opens its own drawer and path too.
+    const supplier = await accountByCode(page, '211010101', 'LIABILITY');
+    await page.goto(`/contabilidad/plan-de-cuentas?cuenta=${supplier.id}`);
+    await expect(card(page).getByRole('heading', { name: supplier.name })).toBeVisible();
+    await expect(rail(page).getByRole('button', { name: /Pasivo/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(row(page, '211010101')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('UC-COA-003 E1 an unknown account shows the not-found state', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    await page.goto('/contabilidad/plan-de-cuentas?cuenta=0193a5c2-0000-7000-8000-000000000000');
+    await expect(page.getByTestId('account-not-found')).toContainText('No se encontró el registro.');
+  });
+});
+
+test.describe('UC-COA-004 Update an account', () => {
+  test('TC-COA-004-01 save settings from the card', async ({ page }) => {
+    await openChart(page);
+    try {
+      await row(page, '111010102').click();
+      await expect(card(page).getByRole('heading', { name: 'Caja general' })).toBeVisible();
+      await card(page).getByRole('switch', { name: 'Exigir centro de costo' }).click();
+      await card(page).getByRole('button', { name: 'Guardar cambios' }).click();
+      await expect(page.getByText('Se guardaron los cambios de la cuenta.')).toBeVisible();
+      await expect(row(page, '111010102')).toContainText('Auto');
+      await page.reload();
+      await row(page, '111010102').click();
+      await expect(card(page).getByRole('switch', { name: 'Exigir centro de costo' })).toBeChecked();
+    } finally {
+      await restoreSettings(page, '111010102', 'ASSET', ORIGINAL);
+    }
+  });
+
+  test('TC-COA-004-05 stale card on screen', async ({ page, browser }) => {
+    const other = await browser.newPage();
+    try {
+      await openChart(page);
+      await openChart(other);
+      for (const tab of [page, other]) await row(tab, '111010102').click();
+      await card(page).getByRole('switch', { name: 'Cuenta presupuestable' }).click();
+      await card(page).getByRole('button', { name: 'Guardar cambios' }).click();
+      await expect(page.getByText('Se guardaron los cambios de la cuenta.')).toBeVisible();
+      // The second tab still shows the old version and saves after the first.
+      await card(other).getByRole('switch', { name: 'Exigir proyecto' }).click();
+      await card(other).getByRole('button', { name: 'Guardar cambios' }).click();
+      await expect(other.getByTestId('conflict-notice')).toContainText('Otra persona cambió esta cuenta');
+      await expect(other.getByTestId('conflict-notice')).toContainText('Exigir proyecto: Sí');
+      await expect(card(other).getByRole('switch', { name: 'Cuenta presupuestable' })).toBeChecked();
+      await expect(card(other).getByRole('switch', { name: 'Exigir proyecto' })).not.toBeChecked();
+      // The state word beside the switch follows the reloaded value too.
+      await expect(card(other).locator('bba-switch').filter({ hasText: 'Exigir proyecto' }).locator('.state')).toHaveText('No');
+    } finally {
+      await restoreSettings(page, '111010102', 'ASSET', ORIGINAL);
+      await other.close();
+    }
+  });
+
+  test('TC-COA-004-08 grouping account on screen', async ({ page }) => {
+    await openChart(page);
+    await row(page, '1').click();
+    await expect(card(page).getByRole('heading', { name: 'ACTIVO' })).toBeVisible();
+    for (const name of ['Cuenta presupuestable', 'Exigir centro de costo', 'Exigir línea de negocio', 'Exigir proyecto']) {
+      await expect(card(page).getByRole('switch', { name })).toBeDisabled();
+    }
+    await expect(card(page).getByRole('button', { name: 'Guardar cambios' })).toBeDisabled();
+    await expect(card(page).getByTestId('grouping-hint')).toBeVisible();
+  });
+
+  test('TC-COA-004-14 read-only card', async ({ page }) => {
+    // The seeded AUDITOR holds account.read without account.update (PERMISSIONS.md): a real read-only user. The server refuses
+    // the write on its own (TC-COA-004-13).
+    await signIn(page, USERS.auditor);
+    await page.locator('[data-menu="chart-of-accounts"]').click();
+    await expect(card(page).getByRole('heading', { name: 'Caja Tienda' })).toBeVisible();
+    await expect(card(page).getByRole('switch', { name: 'Exigir centro de costo' })).toBeDisabled();
+    await expect(card(page).getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0);
+  });
+});

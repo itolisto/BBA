@@ -1,0 +1,55 @@
+@use 'breakpoints' as bp;
+
+.container {
+  height: 100%;
+}
+
+.user {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  --mat-button-text-label-text-color: var(--nav-text);
+  --mat-button-text-state-layer-color: var(--nav-text);
+
+  bba-button {
+    align-self: flex-start;
+  }
+}
+
+.name {
+  color: var(--nav-active-text);
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.profile {
+  color: var(--nav-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-header);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--content-padding);
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border);
+  @include bp.down(xs) {
+    padding-inline: var(--space-4);
+  }
+}
+
+.product {
+  flex: 1;
+  font-weight: var(--font-weight-semibold);
+}
+
+main {
+  padding: var(--content-padding);
+  @include bp.down(xs) {
+    padding: var(--space-4);
+  }
+}

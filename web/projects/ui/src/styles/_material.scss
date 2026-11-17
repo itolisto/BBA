@@ -1,0 +1,197 @@
+// Angular Material, re-skinned once (design-system skill, foundations.md "Theming"): a Material 3 theme generated from the brand
+// colours (_theme-colors.scss, `ng generate @angular/material:theme-color`), scoped under the two body classes, then every component
+// the app uses reads our tokens through its `mat.*-overrides()` API. Features never touch Material internals or --mat-sys-*.
+// The overrides are emitted on <body>, where the colour tokens live, so overlays inside .cdk-overlay-container inherit them.
+@use '@angular/material' as mat;
+@use 'theme-colors' as colors;
+
+@mixin _theme($type) {
+  @include mat.theme(
+    (
+      color: (
+        theme-type: $type,
+        primary: colors.$primary-palette,
+        tertiary: colors.$tertiary-palette
+      ),
+      typography: var(--font-body),
+      density: 0
+    )
+  );
+}
+
+@mixin _overrides {
+  @include mat.button-overrides(
+    (
+      filled-container-height: var(--control-height),
+      outlined-container-height: var(--control-height),
+      text-container-height: var(--control-height),
+      filled-container-shape: var(--radius-md),
+      outlined-container-shape: var(--radius-md),
+      text-container-shape: var(--radius-md),
+      filled-label-text-size: var(--font-size-body),
+      outlined-label-text-size: var(--font-size-body),
+      text-label-text-size: var(--font-size-body),
+      filled-label-text-weight: var(--font-weight-semibold),
+      outlined-label-text-weight: var(--font-weight-semibold),
+      text-label-text-weight: var(--font-weight-semibold),
+      filled-label-text-tracking: 0,
+      outlined-label-text-tracking: 0,
+      text-label-text-tracking: 0,
+      filled-container-color: var(--brand),
+      filled-label-text-color: var(--on-brand),
+      filled-state-layer-color: var(--on-brand),
+      outlined-outline-color: var(--border-control),
+      outlined-label-text-color: var(--text-primary),
+      outlined-state-layer-color: var(--text-primary),
+      text-label-text-color: var(--accent-text),
+      text-state-layer-color: var(--accent-text),
+      filled-disabled-container-color: var(--bg-sunken),
+      filled-disabled-label-text-color: var(--text-muted),
+      outlined-disabled-label-text-color: var(--text-muted),
+      outlined-disabled-outline-color: var(--border-control),
+      text-disabled-label-text-color: var(--text-muted)
+    )
+  );
+  @include mat.icon-button-overrides(
+    (
+      state-layer-size: var(--control-height),
+      container-shape: var(--radius-md),
+      icon-size: var(--icon-lg),
+      icon-color: var(--text-secondary),
+      state-layer-color: var(--text-primary),
+      disabled-icon-color: var(--text-muted)
+    )
+  );
+  @include mat.form-field-overrides(
+    (
+      container-height: var(--control-height),
+      container-vertical-padding: var(--space-2),
+      container-text-size: var(--font-size-body),
+      container-text-font: var(--font-body),
+      container-text-line-height: var(--line-height-body),
+      outlined-container-shape: var(--radius-md),
+      outlined-outline-color: var(--border-control),
+      outlined-hover-outline-color: var(--text-secondary),
+      outlined-focus-outline-color: var(--focus-ring),
+      outlined-label-text-size: var(--font-size-body),
+      outlined-label-text-color: var(--text-secondary),
+      outlined-hover-label-text-color: var(--text-primary),
+      outlined-focus-label-text-color: var(--text-primary),
+      outlined-input-text-color: var(--text-primary),
+      outlined-input-text-placeholder-color: var(--text-muted),
+      outlined-disabled-input-text-color: var(--text-muted),
+      outlined-disabled-label-text-color: var(--text-muted),
+      outlined-disabled-outline-color: var(--border-control),
+      outlined-caret-color: var(--text-primary),
+      error-text-color: var(--danger),
+      outlined-error-outline-color: var(--danger),
+      outlined-error-focus-outline-color: var(--danger),
+      outlined-error-label-text-color: var(--danger),
+      outlined-error-focus-label-text-color: var(--danger),
+      outlined-error-hover-outline-color: var(--danger),
+      outlined-error-hover-label-text-color: var(--danger),
+      subscript-text-size: var(--font-size-caption),
+      subscript-text-font: var(--font-body),
+      subscript-text-line-height: var(--line-height-body),
+      leading-icon-color: var(--text-muted),
+      trailing-icon-color: var(--text-muted)
+    )
+  );
+  @include mat.slide-toggle-overrides(
+    (
+      track-shape: var(--radius-full),
+      handle-shape: var(--radius-full),
+      track-outline-color: var(--border-control),
+      unselected-track-color: var(--bg-surface),
+      unselected-hover-track-color: var(--bg-sunken),
+      unselected-focus-track-color: var(--bg-sunken),
+      unselected-pressed-track-color: var(--bg-sunken),
+      unselected-handle-color: var(--border-control),
+      unselected-hover-handle-color: var(--text-secondary),
+      unselected-focus-handle-color: var(--text-secondary),
+      unselected-pressed-handle-color: var(--text-secondary),
+      selected-track-color: var(--brand),
+      selected-hover-track-color: var(--brand),
+      selected-focus-track-color: var(--brand),
+      selected-pressed-track-color: var(--brand),
+      selected-handle-color: var(--on-brand),
+      selected-hover-handle-color: var(--on-brand),
+      selected-focus-handle-color: var(--on-brand),
+      selected-pressed-handle-color: var(--on-brand),
+      selected-icon-color: var(--brand),
+      handle-elevation-shadow: none,
+      disabled-handle-elevation-shadow: none,
+      label-text-color: var(--text-primary),
+      label-text-size: var(--font-size-body),
+      label-text-font: var(--font-body),
+      disabled-label-text-color: var(--text-muted),
+      disabled-selected-track-color: var(--bg-sunken),
+      disabled-selected-handle-color: var(--text-muted),
+      disabled-unselected-track-color: var(--bg-sunken),
+      disabled-unselected-handle-color: var(--text-muted),
+      disabled-selected-icon-color: var(--bg-sunken),
+      disabled-track-opacity: 1,
+      disabled-selected-handle-opacity: 1,
+      disabled-unselected-handle-opacity: 1,
+      disabled-selected-icon-opacity: 1
+    )
+  );
+  @include mat.progress-spinner-overrides(
+    (
+      active-indicator-color: var(--brand)
+    )
+  );
+  @include mat.snack-bar-overrides(
+    (
+      container-shape: var(--radius-md),
+      container-color: var(--tooltip-bg),
+      supporting-text-color: var(--tooltip-text),
+      supporting-text-font: var(--font-body),
+      supporting-text-size: var(--font-size-body),
+      button-color: var(--tooltip-text)
+    )
+  );
+  @include mat.dialog-overrides(
+    (
+      container-color: var(--bg-surface),
+      container-shape: var(--radius-lg),
+      container-elevation-shadow: var(--shadow-xl),
+      container-max-width: none,
+      container-min-width: 0,
+      headline-padding: var(--space-6) var(--space-6) 0,
+      content-padding: var(--space-6),
+      with-actions-content-padding: var(--space-4) var(--space-6) 0,
+      actions-padding: var(--space-4) var(--space-6) var(--space-6),
+      subhead-color: var(--text-primary),
+      subhead-font: var(--font-body),
+      subhead-size: var(--font-size-heading),
+      subhead-weight: var(--font-weight-semibold),
+      subhead-line-height: var(--line-height-heading),
+      supporting-text-color: var(--text-primary),
+      supporting-text-font: var(--font-body),
+      supporting-text-size: var(--font-size-body),
+      supporting-text-line-height: var(--line-height-body)
+    )
+  );
+  @include mat.sidenav-overrides(
+    (
+      container-shape: 0,
+      container-background-color: var(--nav-bg),
+      container-text-color: var(--nav-text),
+      content-background-color: var(--bg-page),
+      content-text-color: var(--text-primary),
+      container-width: var(--sidenav-width)
+    )
+  );
+}
+
+@mixin styles {
+  body.light-theme {
+    @include _theme(light);
+    @include _overrides;
+  }
+  body.dark-theme {
+    @include _theme(dark);
+    @include _overrides;
+  }
+}

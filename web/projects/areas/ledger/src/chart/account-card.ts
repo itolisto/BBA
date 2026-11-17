@@ -1,0 +1,163 @@
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { FormControl, FormGroup } from '@angular/forms';
+import { type AccountPatchRequest, CoaApi } from '@bba/api';
+import { SessionStore, errorKey, toApiError } from '@bba/core';
+import {
+  BannerComponent,
+  ButtonComponent,
+  CardComponent,
+  KeyValueComponent,
+  type KeyValueItem,
+  StatusTagComponent,
+  SwitchComponent,
+  ToastService
+} from '@bba/ui';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { firstValueFrom } from 'rxjs';
+import type { Account } from './chart-tree';
+
+/** The four control settings, the only fields this card changes (UC-COA-004, BR-COA-004). */
+const SETTINGS = ['budgetable', 'requireCostCenter', 'requireBusinessLine', 'requireProject'] as const;
+type Setting = (typeof SETTINGS)[number];
+type Choices = Partial<Record<Setting, boolean>>;
+
+/**
+ * The card of the selected account (UC-COA-003 step 4): the official facts, read-only, and the control settings. The settings are
+ * editable only on a posting account and only with `account.update`; a grouping account shows them disabled with the reason
+ * (UC-COA-004 E1), and a user with `account.read` alone sees them without a save button (E6). A stale card is refused by the API
+ * (`412`); the card reloads, says so, and keeps the user's choices to apply again (E2).
+ */
+@Component({
+  selector: 'bba-account-card',
+  imports: [CardComponent, KeyValueComponent, StatusTagComponent, SwitchComponent, ButtonComponent, BannerComponent, TranslatePipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './account-card.html',
+  styleUrl: './account-card.scss'
+})
+export class AccountCardComponent {
+  readonly account = input.required<Account>();
+  /** The account as saved or reloaded: the screen puts it in the tree too. */
+  readonly changed = output<Account>();
+
+  private readonly api = inject(CoaApi);
+  private readonly toast = inject(ToastService);
+  private readonly translate = inject(TranslateService);
+  private readonly session = inject(SessionStore);
+
+  protected readonly form = new FormGroup({
+    budgetable: new FormControl(false, { nonNullable: true }),
+    requireCostCenter: new FormControl(false, { nonNullable: true }),
+    requireBusinessLine: new FormControl(false, { nonNullable: true }),
+    requireProject: new FormControl(false, { nonNullable: true })
+  });
+  protected readonly canUpdate = computed(() => this.session.can('account.update'));
+  protected readonly posting = computed(() => this.account().role === 'POSTING');
+  protected readonly saving = signal(false);
+  protected readonly failure = signal<string | null>(null);
+  /** The user's choices that a newer version refused (UC-COA-004 E2). */
+  protected readonly conflict = signal<Choices | null>(null);
+  private readonly dirty = signal(false);
+  protected readonly canSave = computed(() => this.canUpdate() && this.posting() && this.dirty() && !this.saving());
+
+  protected readonly facts = computed<KeyValueItem[]>(() => {
+    const account = this.account();
+    const t = (key: string): string => this.translate.instant(key) as string;
+    return [
+      { label: t('ledger.card.code'), value: account.code, mono: true },
+      { label: t('ledger.card.family'), value: this.label(`ledger.family.${account.family}`, account.family) },
+      { label: t('ledger.card.role'), value: this.label(`ledger.role.${account.role}`, account.role) },
+      { label: t('ledger.card.currency'), value: account.currency }
+    ];
+  });
+
+  protected readonly conflictList = computed(() => {
+    const choices = this.conflict();
+    if (!choices) return '';
+    return SETTINGS.filter((setting) => choices[setting] !== undefined)
+      .map(
+        (setting) =>
+          `${this.translate.instant(`ledger.card.settings.${setting}`)}: ${this.translate.instant(choices[setting] ? 'ui.switch.on' : 'ui.switch.off')}`
+      )
+      .join(', ');
+  });
+
+  constructor() {
+    this.form.valueChanges.subscribe(() => this.dirty.set(this.changes().length > 0));
+    // A new account (another row, a save, a reload) resets the settings to what the API says.
+    effect(() => this.reset(this.account()));
+  }
+
+  protected async save(): Promise<void> {
+    if (this.saving() || !this.canSave()) return;
+    const account = this.account();
+    const changes = this.changes();
+    const choices: Choices = Object.fromEntries(changes.map((setting) => [setting, this.form.controls[setting].value]));
+    const body: AccountPatchRequest = choices;
+    this.saving.set(true);
+    this.failure.set(null);
+    this.conflict.set(null);
+    try {
+      // The version comes from the interceptor of @bba/core: the one this app last saw for the account.
+      const saved = await firstValueFrom(this.api.updateAccount({ path: { id: account.id } }, body));
+      this.changed.emit(saved);
+      this.toast.success('ledger.card.saved');
+    } catch (error) {
+      const apiError = toApiError(error);
+      if (apiError.code === 'VERSION_CONFLICT') {
+        await this.reload(choices);
+      } else {
+        this.failure.set(errorKey(apiError.code));
+      }
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  protected applyAgain(): void {
+    const choices = this.conflict();
+    if (!choices) return;
+    for (const setting of SETTINGS) {
+      if (choices[setting] !== undefined) this.form.controls[setting].setValue(choices[setting]);
+    }
+    this.conflict.set(null);
+  }
+
+  private async reload(choices: Choices): Promise<void> {
+    try {
+      const fresh = await firstValueFrom(this.api.getAccount({ path: { id: this.account().id } }));
+      this.changed.emit(fresh);
+      this.conflict.set(choices);
+    } catch (error) {
+      this.failure.set(errorKey(toApiError(error).code));
+    }
+  }
+
+  private changes(): Setting[] {
+    const account = this.account();
+    return SETTINGS.filter((setting) => this.form.controls[setting].value !== account[setting]);
+  }
+
+  private shownId: string | null = null;
+
+  // Emits its changes on purpose: the switches show their state word from the control's value changes.
+  private reset(account: Account): void {
+    if (account.id !== this.shownId) this.conflict.set(null);
+    this.shownId = account.id;
+    this.form.reset({
+      budgetable: account.budgetable,
+      requireCostCenter: account.requireCostCenter,
+      requireBusinessLine: account.requireBusinessLine,
+      requireProject: account.requireProject
+    });
+    if (account.role === 'POSTING' && this.session.can('account.update')) this.form.enable();
+    else this.form.disable();
+    this.dirty.set(false);
+    this.failure.set(null);
+  }
+
+  /** An enum value's label, or the raw code when the web has none yet (web/CLAUDE.md, "API client"). */
+  private label(key: string, raw: string): string {
+    const text = this.translate.instant(key) as string;
+    return text === key ? raw : text;
+  }
+}

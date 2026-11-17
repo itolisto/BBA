@@ -1,0 +1,99 @@
+import { expect, test } from '@playwright/test';
+import { USERS, expireAccessToken, fillSignIn, signIn } from './support/session';
+
+test.describe('UC-AUTH-002 Renew the session', () => {
+  test('TC-AUTH-002-09 concurrent requests share one renewal', async ({ page, context }) => {
+    await signIn(page, USERS.admin);
+    await expireAccessToken(context);
+    const renewals: string[] = [];
+    const first: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().endsWith('/api/v1/auth/refresh')) renewals.push(request.url());
+    });
+    page.on('response', (response) => {
+      if (response.status() === 401 && response.url().includes('/api/v1/account')) first.push(response.url());
+    });
+    // Opening the chart sends the drawer counts and the first page of accounts at the same time; both get a 401.
+    await page.locator('[data-menu="chart-of-accounts"]').click();
+    await expect(page.getByTestId('account-card')).toBeVisible();
+    expect(first.length).toBeGreaterThanOrEqual(2);
+    expect(renewals).toHaveLength(1);
+  });
+
+  test('TC-AUTH-002-10 expired session returns to sign-in and then to the route', async ({ page, context }) => {
+    await signIn(page, USERS.admin);
+    await expireAccessToken(context);
+    await page.route('**/api/v1/auth/refresh', (route) =>
+      route.fulfill({
+        status: 401,
+        contentType: 'application/json',
+        body: JSON.stringify({ code: 'AUTH_SESSION_EXPIRED', params: {}, fieldErrors: [], traceId: 't' })
+      })
+    );
+    await page.locator('[data-menu="chart-of-accounts"]').click();
+    await expect(page).toHaveURL(/\/ingresar\?volver=/);
+    await page.unroute('**/api/v1/auth/refresh');
+    await fillSignIn(page, USERS.admin);
+    await expect(page).toHaveURL(/\/contabilidad\/plan-de-cuentas/);
+    await expect(page.getByTestId('account-card')).toBeVisible();
+  });
+});
+
+test.describe('UC-AUTH-003 Sign out', () => {
+  test('TC-AUTH-003-01 sign out from the rail', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    await page.getByRole('button', { name: 'Salir' }).click();
+    const dialog = page.getByRole('dialog', { name: '¿Salir de BBA CORE?' });
+    await expect(dialog).toContainText('Su sesión en Empresa Demo, S.A. se cerrará');
+    await dialog.getByRole('button', { name: 'Salir' }).click();
+    await expect(page).toHaveURL(/\/ingresar$/);
+    await expect(page.getByLabel('Correo electrónico')).toBeFocused();
+    await page.goto('/contabilidad/plan-de-cuentas');
+    await expect(page).toHaveURL(/\/ingresar\?volver=/);
+  });
+
+  test('TC-AUTH-003-08 cancelling keeps the session', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    await page.getByRole('button', { name: 'Salir' }).click();
+    const dialog = page.getByRole('dialog', { name: '¿Salir de BBA CORE?' });
+    // The safe button has the focus, so Enter alone does not sign the user out.
+    await expect(dialog.getByRole('button', { name: 'Cancelar' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByTestId('user-name')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Salir' })).toBeFocused();
+
+    // Escape cancels too.
+    await page.getByRole('button', { name: 'Salir' }).click();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId('user-name')).toBeVisible();
+  });
+});
+
+test.describe('UC-AUTH-004 Get the current user and permissions', () => {
+  test('TC-AUTH-004-01 reload keeps the session', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    await page.locator('[data-menu="chart-of-accounts"]').click();
+    await expect(page.getByTestId('account-card')).toBeVisible();
+    await page.reload();
+    await expect(page).toHaveURL(/\/contabilidad\/plan-de-cuentas/);
+    await expect(page.getByTestId('user-name')).toHaveText('Administradora Demo');
+    await expect(page.getByTestId('user-profile')).toHaveText('Administrador');
+  });
+
+  test('TC-AUTH-004-08 menu follows permissions', async ({ page }) => {
+    // CONTADOR has no account.* code yet (PERMISSIONS.md, "to confirm"), so it does not hold account.read.
+    await signIn(page, USERS.contador);
+    await expect(page.locator('[data-menu="chart-of-accounts"]')).toHaveCount(0);
+    await page.goto('/contabilidad/plan-de-cuentas');
+    await expect(page.getByTestId('no-access')).toBeVisible();
+  });
+
+  test('UC-AUTH-001 A4 user without a profile sees the no-access notice', async ({ page }) => {
+    await signIn(page, USERS.noProfile);
+    await expect(page.getByTestId('no-access-notice')).toBeVisible();
+    await expect(page.locator('[data-menu]')).toHaveCount(0);
+  });
+});

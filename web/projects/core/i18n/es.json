@@ -1,0 +1,48 @@
+{
+  "core": {
+    "errors": {
+      "AUTH_ACCOUNT_LOCKED": "Demasiados intentos fallidos desde esta red. Intente de nuevo en {{minutes}} minutos.",
+      "AUTH_FORBIDDEN": "No tiene permiso para esta acción.",
+      "AUTH_INVALID_CREDENTIALS": "El correo o la contraseña no son correctos.",
+      "AUTH_SESSION_EXPIRED": "Su sesión terminó. Ingrese de nuevo.",
+      "AUTH_UNAUTHENTICATED": "Necesita ingresar para continuar.",
+      "COA_ACCOUNT_NOT_POSTING": "Esta configuración solo aplica a cuentas de movimiento.",
+      "CSRF_TOKEN_INVALID": "La página está desactualizada. Recárguela e intente de nuevo.",
+      "CURSOR_INVALID": "La lista cambió. Vuelva a la primera página.",
+      "FILE_TOO_LARGE": "El archivo es más grande de lo permitido.",
+      "FILE_TYPE_NOT_ALLOWED": "Este tipo de archivo no está permitido.",
+      "IDEMPOTENCY_IN_PROGRESS": "La solicitud anterior todavía se está procesando.",
+      "IDEMPOTENCY_KEY_REUSED": "La solicitud no coincide con la anterior. Recargue la página.",
+      "INTERNAL_ERROR": "Ocurrió un error inesperado.",
+      "JRN_ACCOUNT_NOT_POSTING": "La partida usa una cuenta de agrupación.",
+      "JRN_ENTRY_UNBALANCED": "La partida no cuadra: el debe y el haber son distintos.",
+      "JRN_PERIOD_CLOSED": "El período contable está cerrado.",
+      "MALFORMED_REQUEST": "La solicitud no es válida.",
+      "METHOD_NOT_ALLOWED": "La acción no está disponible.",
+      "NETWORK_UNAVAILABLE": "No se pudo conectar con el servidor. Revise su conexión.",
+      "PAGE_SIZE_INVALID": "El tamaño de página no es válido.",
+      "PAYLOAD_TOO_LARGE": "Los datos enviados son demasiado grandes.",
+      "QUERY_PARAM_INVALID": "Un filtro de la lista no es válido.",
+      "RATE_LIMITED": "Demasiadas solicitudes. Espere un momento.",
+      "RESOURCE_NOT_FOUND": "No se encontró el registro.",
+      "SERVICE_UNAVAILABLE": "El servicio no está disponible en este momento.",
+      "SORT_FIELD_INVALID": "El orden pedido no es válido.",
+      "UNKNOWN": "Ocurrió un error inesperado.",
+      "UNSUPPORTED_MEDIA_TYPE": "El formato enviado no es válido.",
+      "VALIDATION_FAILED": "Revise los datos marcados.",
+      "VERSION_CONFLICT": "Otra persona cambió este registro. Revise los valores actuales.",
+      "VERSION_REQUIRED": "Recargue el registro e intente de nuevo."
+    },
+    "fieldErrors": {
+      "INVALID_FORMAT": "El formato no es válido.",
+      "NOT_ALLOWED_VALUE": "El valor no está permitido.",
+      "NOT_UNIQUE": "Ya existe un registro con este valor.",
+      "OUT_OF_RANGE": "El valor está fuera del rango permitido.",
+      "REFERENCE_NOT_FOUND": "El registro relacionado no existe.",
+      "REQUIRED": "Este campo es obligatorio.",
+      "TOO_LONG": "Admite como máximo {{max}} caracteres.",
+      "TOO_SHORT": "Debe tener al menos {{min}} caracteres.",
+      "UNKNOWN_FIELD": "Este campo no se puede cambiar aquí."
+    }
+  }
+}

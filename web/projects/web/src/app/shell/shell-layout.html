@@ -1,0 +1,37 @@
+<mat-sidenav-container class="container">
+  <mat-sidenav [mode]="narrow() ? 'over' : 'side'" [opened]="!narrow()" [fixedInViewport]="narrow()">
+    @if (me(); as me) {
+      <bba-sidenav [company]="me.tenant.name" [groups]="menu()">
+        <div footer class="user">
+          <span class="name" data-testid="user-name">{{ me.user.name }}</span>
+          <span class="profile" data-testid="user-profile">{{ me.profile?.name ?? ('web.shell.noProfile' | translate) }}</span>
+          <bba-button
+            variant="text"
+            icon="logout"
+            data-testid="sign-out"
+            [label]="'web.shell.signOut' | translate"
+            [loading]="signingOut()"
+            (clicked)="signOut()"
+          />
+        </div>
+      </bba-sidenav>
+    }
+  </mat-sidenav>
+  <mat-sidenav-content>
+    <header class="topbar">
+      @if (narrow()) {
+        <bba-button variant="icon" icon="menu" [ariaLabel]="'web.shell.openMenu' | translate" (clicked)="toggleMenu()" />
+      }
+      <span class="product">BBA CORE</span>
+      <bba-button
+        variant="icon"
+        [icon]="theme.theme() === 'dark' ? 'light_mode' : 'dark_mode'"
+        [ariaLabel]="(theme.theme() === 'dark' ? 'web.shell.lightTheme' : 'web.shell.darkTheme') | translate"
+        (clicked)="theme.toggle()"
+      />
+    </header>
+    <main>
+      <router-outlet />
+    </main>
+  </mat-sidenav-content>
+</mat-sidenav-container>

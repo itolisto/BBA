@@ -1,0 +1,79 @@
+<bba-page-header [title]="'ledger.chart.title' | translate" [subtitle]="'ledger.chart.subtitle' | translate" />
+
+<bba-workspace>
+  <div rail>
+    @switch (families().state) {
+      @case ('error') {
+        <bba-error-state [error]="$any(families()).error" [compact]="true" (retry)="retryFamilies()" />
+      }
+      @default {
+        <bba-filter-rail
+          [label]="'ledger.chart.drawers' | translate"
+          [items]="railItems()"
+          [selected]="drawer()"
+          (selectedChange)="chooseDrawer($event)"
+        />
+      }
+    }
+  </div>
+
+  <section main [attr.aria-label]="'ledger.chart.treeLabel' | translate">
+    <div class="toolbar">
+      <bba-search class="search" [label]="'ledger.chart.search' | translate" [value]="search()" (valueChange)="search.set($event)" />
+      <bba-button variant="text" size="sm" icon="unfold_more" [label]="'ledger.chart.expandAll' | translate" (clicked)="expandAll()" />
+      <bba-button variant="text" size="sm" icon="unfold_less" [label]="'ledger.chart.collapseAll' | translate" (clicked)="collapseAll()" />
+    </div>
+    @switch (accounts().state) {
+      @case ('loading') {
+        <bba-spinner [label]="'ledger.chart.loading' | translate" />
+      }
+      @case ('error') {
+        <bba-error-state [error]="$any(accounts()).error" (retry)="retryAccounts()" />
+      }
+      @default {
+        @if (isEmpty()) {
+          <bba-empty-state
+            icon="account_tree"
+            [title]="'ledger.chart.emptyTitle' | translate"
+            [body]="'ledger.chart.emptyBody' | translate"
+          />
+        } @else if (rows().length === 0) {
+          <bba-empty-state variant="filtered" (clearFilters)="search.set('')" />
+        } @else {
+          <bba-tree-table
+            [label]="'ledger.chart.treeLabel' | translate"
+            [rows]="rows()"
+            [selected]="selectedId()"
+            (selectedChange)="select($event)"
+            (toggled)="toggle($event)"
+          >
+            <ng-template bbaTreeCell let-row>
+              <mat-icon class="kind" aria-hidden="true">{{ row.account.role === 'POSTING' ? 'description' : 'folder' }}</mat-icon>
+              <span class="code mono">{{ row.account.code }}</span>
+              <span class="name">{{ row.account.name }}</span>
+              <span class="tags">
+                @if (row.account.status === 'INACTIVE') {
+                  <bba-status-tag tone="neutral" [label]="'ledger.chart.inactiveTag' | translate" />
+                }
+                @if (row.account.role === 'GROUP') {
+                  <span class="text-caption">{{ 'ledger.chart.subAccounts' | translate: { count: row.childCount } }}</span>
+                }
+                @if (isAutomatic(row.account)) {
+                  <bba-status-tag tone="info" [label]="'ledger.chart.autoTag' | translate" />
+                }
+              </span>
+            </ng-template>
+          </bba-tree-table>
+        }
+      }
+    }
+  </section>
+
+  <div record>
+    @if (cardError(); as error) {
+      <bba-error-state [error]="error" [compact]="true" data-testid="account-not-found" />
+    } @else if (selected(); as account) {
+      <bba-account-card [account]="account" (changed)="replace($event)" />
+    }
+  </div>
+</bba-workspace>

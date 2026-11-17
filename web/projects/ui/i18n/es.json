@@ -1,0 +1,35 @@
+{
+  "ui": {
+    "emptyState": {
+      "clearFilters": "Limpiar filtros",
+      "filteredTitle": "Ningún resultado coincide con la búsqueda"
+    },
+    "errorState": {
+      "retry": "Reintentar",
+      "trace": "Referencia: {{traceId}}"
+    },
+    "search": {
+      "clear": "Borrar búsqueda"
+    },
+    "sidenav": {
+      "company": "Empresa",
+      "home": "Inicio",
+      "label": "Menú principal"
+    },
+    "switch": {
+      "off": "No",
+      "on": "Sí"
+    },
+    "toast": {
+      "close": "Cerrar"
+    },
+    "validation": {
+      "email": "Escriba un correo válido.",
+      "maxlength": "El texto es demasiado largo.",
+      "required": "Este campo es obligatorio."
+    },
+    "confirm": {
+      "cancel": "Cancelar"
+    }
+  }
+}

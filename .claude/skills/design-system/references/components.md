@@ -2,7 +2,34 @@
 
 Every reusable piece the app uses, with its variants, states, the Material/CDK building block it wraps, and the prototype families it replaces (traceability: `prototype-audit.md`). Angular components are prefixed `bba-`. A new component is added here first; a pattern that appears in two features is promoted to a shared component. Never restyle Material locally for a one-off look.
 
-**Nothing in this catalogue is built yet** (`web/` is not scaffolded). Each entry is the contract the first implementation must meet; when a component ships, its row gains the version that built it.
+Each entry is the contract its first implementation must meet. What exists is listed under "Built" below; everything else is not built yet.
+
+## Built
+
+Built on 2026-11-14 for the first slice (sign-in and the chart of accounts), in `web/projects/ui/src/lib/`:
+
+| Component | Built as | Not built yet |
+|---|---|---|
+| `bba-button` | `filled`, `accent`, `outlined`, `text`, `icon`; `tone: warn`; sizes md and sm; `loading`, `fullWidth` | `routerLink` navigation, `[dialogClose]` |
+| `bba-field` | a text, email, password or search input with its label, required marker from the validator, hint, and error line (`ui.validation.<key>`, or `setErrors({ server: { key, params } })` for an API field error) | money, quantity, date, select and combobox variants |
+| `bba-switch` | the switch with its state word ("Sí" / "No") and an optional hint | |
+| `bba-search` | debounced 300 ms, clearable, compact height | |
+| `bba-page-header` | title (the one `h1` with the gold rule), subtitle, `[meta]`, `[actions]` | `showBack`, breadcrumbs |
+| `bba-card` | heading, `[meta]`, body, `[footer]` | `record` and `selectable` variants as named options |
+| `bba-key-value` | label/value grid, "—" when empty, mono values | |
+| `bba-status-tag` | the six tones | |
+| `bba-banner` | four tones, `role` from the tone, `[action]` slot | |
+| `bba-spinner`, `bba-error-state`, `bba-empty-state` | as in "Loading, empty, error"; the error state hides Retry for `AUTH_FORBIDDEN` and `RESOURCE_NOT_FOUND` | `bba-skeleton`, `bba-progress` |
+| `bba-filter-rail` | toggle buttons with counts and a check mark when pressed; a column from xl, a row below | |
+| `bba-tree-table` | flat ARIA tree: levels, expand and collapse, one tab stop, Up, Down, Left, Right, Home, End, Enter, Space; row content from a `bbaTreeCell` template | |
+| `bba-workspace` | rail, main and record zones; three columns from xl, the rail above below xl, one column below md | the record card as a `bba-drawer` below md (it follows the tree), focus mode |
+| `bba-sidenav` | company name, permission-filtered groups from each area's menu file, active item with the gold rule and filled icon, `[footer]` | collapsing to icons, menu search |
+| `ConfirmDialogService`, `dialogSize()` | the contract of `destructive-actions.md`: title, message, optional warning, `tone`, confirm label, icon, optional `action` (progress, blocked Escape, inline error code, answers `true` only after success); size `sm` is 400 px and the sizes are capped to the viewport; the safe button (Cancelar) takes the focus first; Material's dialog theme reads our tokens (`_material.scss`) and tightens at xs | a dedicated dialog with input (`bba-dialog`), `[dialogClose]` on `bba-button` |
+| `ToastService` | success 5 s, error 8 s, with Close | |
+| `ThemeService` | body class from `prefers-color-scheme`, then the remembered choice | |
+| `formatCount` (`format.ts`) | whole numbers, es-GT | `formatMoney`, `formatQuantity`, `bba-amount` |
+
+The shell's top bar (menu button below md, theme switch) is part of the shell layout in `web/projects/web/`, not a `bba-topbar` component yet. Sign-out asks first through `ConfirmDialogService` (user decision, 2026-11-16; UC-AUTH-003 step 1), and the "Salir" button sits at the foot of the side navigation, not in a top bar.
 
 All components: every state in the right column is designed (default, hover, focus-visible, active, disabled; plus loading/error where it applies), tokens only, light and dark, keyboard reachable, translated labels (the API sends codes, the web owns text).
 
@@ -80,8 +107,12 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Approval | `APROBADA` | success | Aprobada |
 | Approval | `RECHAZADA` / `RECHAZADO` | danger | Rechazada |
 | Purchase order | `FACTURADA_PARCIAL` | info | Facturada parcialmente |
-| Supplier, account, user | `ACTIVO` | success | Activo |
-| Supplier, account, user | inactive | neutral | Inactivo |
+| Supplier, user | `ACTIVO` | success | Activo |
+| Supplier, user | inactive | neutral | Inactivo |
+| Account (card) | `ACTIVE` | success | Activa (UC-COA-003) |
+| Account (card) | `INACTIVE` | neutral | Inactiva (UC-COA-003) |
+| Account (tree row) | `INACTIVE` | neutral | Baja (UC-COA-002) |
+| Account (tree row) | posting account with an "exigir" setting on | info | Auto (UC-COA-002) |
 | Balance check | balanced | success | Cuadra |
 | Balance check | unbalanced | danger | Descuadra |
 | Job | running | info | En proceso |
@@ -131,7 +162,7 @@ One table for the whole system. A state not listed here renders `neutral` and is
 
 ## Icons
 
-One set: Material Symbols Outlined, weight 400, `FILL=1` only on the active navigation item, self-hosted subset listed in `web/src/index.html` (a name not in the subset renders as text; the audit checks it). Sizes `--icon-sm|md|lg|xl|2xl` (16/20/24/48/64); set `font-size`, `width` and `height` together. Colour: inherit from the text; `text-muted` for decorative glyphs; a status colour for status icons; never `accent` on an icon.
+One set: Material Symbols Outlined, weight 400, `FILL=1` only on the active navigation item, self-hosted subset listed in `web/projects/web/src/index.html` and fetched into `web/projects/ui/fonts/` by `npm run icons:fetch` (a name not in the subset renders as text; the audit checks it). Sizes `--icon-sm|md|lg|xl|2xl` (16/20/24/48/64); set `font-size`, `width` and `height` together. Colour: inherit from the text; `text-muted` for decorative glyphs; a status colour for status icons; never `accent` on an icon.
 
 | Meaning | Icon | | Meaning | Icon |
 |---|---|---|---|---|
@@ -150,6 +181,10 @@ One set: Material Symbols Outlined, weight 400, `FILL=1` only on the active navi
 | Error | `error` | | Bank / treasury | `account_balance` |
 | Info | `info` | | Empty | `inbox` |
 | No results | `search_off` | | Theme | `dark_mode` / `light_mode` |
+| Home | `home` | | Menu (below md) | `menu` |
+| Sign out | `logout` | | Company | `domain` |
+| Collapsed / expanded tree row | `chevron_right` / `expand_more` | | Expand all / collapse all | `unfold_more` / `unfold_less` |
+| Grouping account | `folder` | | Posting account | `description` |
 
 ## Specialised
 

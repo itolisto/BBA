@@ -16,7 +16,7 @@ Run `bash .claude/skills/design-system/scripts/design-audit.sh -v <changed paths
 - [ ] Forms: `bba-field` with a label, `required` validator, translated validation and API `fieldErrors[]` codes, in-flight guard on submit (`patterns.md`, `dialogs.md`).
 - [ ] Money and quantities through `bba-money-input`/`bba-quantity-input` and `bba-amount`/`formatMoney`; dates through `bba-date-input` (`components.md`).
 - [ ] Tooltips through `bba-tooltip`; toasts through `ToastService`; no `alert()`/`confirm()`/`prompt()`, no `title=`.
-- [ ] New icon names added to the subset in `web/src/index.html` (`foundations.md`).
+- [ ] New icon names added to the subset in `web/projects/web/src/index.html` (then `npm run icons:fetch` in `web/`) (`foundations.md`).
 
 ## States
 - [ ] Loading (skeleton), reloading (progress bar), error (code + `traceId` + retry), empty (with the next action), filtered-empty and success are all present (`states.md`).

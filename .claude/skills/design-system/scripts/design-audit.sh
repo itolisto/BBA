@@ -3,14 +3,15 @@
 # design-system skill forbids and prints a count per rule.
 #
 # Usage:
-#   bash .claude/skills/design-system/scripts/design-audit.sh            # summary for web/src (when it exists)
+#   bash .claude/skills/design-system/scripts/design-audit.sh            # summary for web/projects
 #   bash .claude/skills/design-system/scripts/design-audit.sh -v         # summary + every hit
 #   bash .claude/skills/design-system/scripts/design-audit.sh -v path/…  # only these files/dirs
 #
 # Exit code: 0 when there are no hits, 1 otherwise, 2 when nothing could be scanned.
 # Lines containing "design-audit-ignore" are skipped (justify it in a comment).
-# Shared components live under web/src/app/shared/ (the one place raw Material and an <h1> are allowed);
-# adjust SHARED below if the scaffold puts them elsewhere.
+# Layout (web/CLAUDE.md, "Workspace layout"): shared components live in web/projects/ui/ (the one place raw Material and an
+# <h1> are allowed), the global styles that define the tokens in web/projects/ui/src/styles/, the icon subset in
+# web/projects/web/src/index.html.
 
 set -u
 
@@ -20,16 +21,17 @@ if [[ "${1:-}" == "-v" ]]; then verbose=1; shift; fi
 root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 cd "$root" || exit 2
 
-SHARED='^web/src/app/shared/'
+SHARED='^web/projects/ui/'
+STYLES='^web/projects/ui/src/styles/'
 SKILL='.claude/skills/design-system'
 
 if [[ $# -gt 0 ]]; then
   targets=("$@")
 else
-  if [[ -d web/src ]]; then
-    targets=(web/src)
+  if [[ -d web/projects ]]; then
+    targets=(web/projects)
   else
-    echo "Design-system audit: no targets yet (web/src does not exist; the frontend is not scaffolded)."
+    echo "Design-system audit: no targets yet (web/projects does not exist; the frontend is not scaffolded)."
     echo "Total: 0"
     exit 0
   fi
@@ -83,7 +85,8 @@ check "raw Material button (use bba-button; menu triggers exempt)" \
 check "raw dialog width (use dialogSize())" \
   "width:[[:space:]]*['\"][0-9]+(px|vw|%)['\"]"
 check "alert()/confirm()/prompt() (use ToastService, ConfirmDialogService, a dialog)" \
-  '(^|[^a-zA-Z_.])(window\.)?(alert|confirm|prompt)\('
+  '(^|[^a-zA-Z_.])(window\.)?(alert|confirm|prompt)\(' \
+  ':[0-9]+:[[:space:]]+(async )?((protected|private|public) )?(alert|confirm|prompt)\(.*\)(: .*)? \{$'
 check "native title= tooltip (use bba-tooltip)" \
   '[[:space:]]title="' \
   "$SHARED"
@@ -114,45 +117,45 @@ check "native date input (use bba-date-input)" \
   'type="date"'
 check "ad hoc number/money formatting (use formatMoney / formatQuantity / bba-amount)" \
   'toFixed\(|new Intl\.NumberFormat|toLocaleString\(' \
-  "^web/src/app/shared/format"
+  "^web/projects/ui/src/lib/format"
 
 # --- colours and tokens ------------------------------------------------------
 check "hex colour literal (use tokens)" \
   '(:|,|\()[[:space:]]*#[0-9a-fA-F]{3,8}([^0-9a-zA-Z_-]|$)' \
-  ':[0-9]+:[[:space:]]*(//|\*|/\*)|^web/src/styles/'
+  ":[0-9]+:[[:space:]]*(//|\\*|/\\*)|$STYLES"
 check "rgb()/rgba() literal (use tokens or color-mix)" \
   'rgba?\([[:space:]]*[0-9]' \
-  '^web/src/styles/'
+  "$STYLES"
 check "var() with fallback (tokens are always defined)" \
   'var\(--[a-z0-9-]+,'
 check "Material --mat-sys-* token in feature code" \
   'var\(--mat-sys-'
 check "font-family in a feature (use the font tokens through bba-text)" \
   'font-family:' \
-  '^web/src/styles/'
+  "$STYLES"
 check "raw z-index (use --z-*)" \
   'z-index:[[:space:]]*[0-9]' \
-  '^web/src/styles/'
+  "$STYLES"
 
 # --- sizes: no px in a component except 1px/2px hairlines --------------------
 check "px font-size (use bba-text)" \
   'font-size:[[:space:]]*[0-9.]+px' \
-  '^web/src/styles/'
+  "$STYLES"
 check "px line-height (use the line-height tokens)" \
   'line-height:[[:space:]]*[0-9.]+px' \
-  '^web/src/styles/'
+  "$STYLES"
 check "px height/min-height on a control or row (use --control-height, --row-height)" \
   '(^|[^a-z-])(min-)?height:[[:space:]]*([3-9]|[1-9][0-9]+)px' \
-  '^web/src/styles/'
+  "$STYLES"
 check "px padding/gap/margin of 3px or more (use --space-*)" \
   '(padding|gap|margin)(-(top|right|bottom|left|inline|block)(-(start|end))?)?:[[:space:]]*[^;]*\b([3-9]|[1-9][0-9]+)px' \
-  '^web/src/styles/'
+  "$STYLES"
 check "px border-radius (use --radius-*)" \
   'border-radius:[[:space:]]*[1-9][0-9]*px' \
-  '^web/src/styles/'
+  "$STYLES"
 check "width media query (use bp.down/up mixins)" \
   '@media[^{]*(max|min)-width' \
-  '^web/src/styles/'
+  "$STYLES"
 
 # --- multi-line checks -------------------------------------------------------
 check_perl ".form-error icon without aria-hidden" \
@@ -192,7 +195,7 @@ if not allow:
     print('TOKEN (inventory): no token inventory found in references/foundations.md')
 for p in sorted(set(files(('.ts', '.html', '.scss')))):
     rel = os.path.relpath(p, root)
-    if rel.startswith('web/src/styles/'): continue   # the global styles define the tokens
+    if rel.startswith('web/projects/ui/src/styles/'): continue   # the global styles define the tokens
     s = open(p, encoding='utf-8').read()
     local = set(re.findall(r'(--[a-z0-9-]+)\s*:', s)) | set(re.findall(r'\[style\.(--[a-z0-9-]+)\]', s))
     for m in re.finditer(r'var\((--[a-z0-9-]+)', s):
@@ -204,7 +207,7 @@ for p in sorted(set(files(('.ts', '.html', '.scss')))):
 
 subset = None
 try:
-    html = open(os.path.join(root, 'web/src/index.html'), encoding='utf-8').read()
+    html = open(os.path.join(root, 'web/projects/web/src/index.html'), encoding='utf-8').read()
     m = re.search(r'icon_names=([^&"]*)', html)
     subset = set(m.group(1).split(',')) if m else None
 except OSError:
@@ -217,7 +220,7 @@ if subset is not None:
             for m in re.finditer(pat, s):
                 line = s[:m.start()].count('\n') + 1
                 if m.group(1) not in subset and 'design-audit-ignore' not in s.split('\n')[line-1]:
-                    print(f'ICON {rel}:{line}: "{m.group(1)}" is not in icon_names= of web/src/index.html')
+                    print(f'ICON {rel}:{line}: "{m.group(1)}" is not in icon_names= of web/projects/web/src/index.html')
 
 for p in sorted(set(files(('.ts', '.html')))):
     s = open(p, encoding='utf-8').read(); rel = os.path.relpath(p, root)
@@ -232,7 +235,7 @@ PY
 for kind in TOKEN ICON FORM; do
   case $kind in
     TOKEN) label="token not in the inventory of foundations.md (undefined, retired or a typo)";;
-    ICON)  label="icon missing from web/src/index.html icon_names= subset (renders as text)";;
+    ICON)  label="icon missing from web/projects/web/src/index.html icon_names= subset (renders as text)";;
     FORM)  label="form without a submit button (Enter can't submit)";;
   esac
   hits="$(printf '%s\n' "$py_hits" | grep "^$kind " | sed "s/^$kind //")"

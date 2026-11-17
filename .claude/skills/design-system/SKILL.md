@@ -5,7 +5,7 @@ description: BBA CORE design system rules for any Angular UI work (page, dialog,
 
 # BBA CORE design system
 
-**Version 0.2.0**, published to the Design System artifact `https://claude.ai/artifact/1MN71kvvswYemNbDDnFNfa` (artifact version 8, 2026-11-09: 41 component cards and 44 showcase pages covering every module of the prototype's menu; under review, not yet approved). The repository is the source of truth: `references/tokens.json` and the files in `references/` are the system written down; the artifact is generated from them (`scripts/export-design-system.py`) and is where the user reviews, comments and decides ("Polishing in Claude Design", below). Nothing in the catalogue is built: `web/` is not scaffolded (ADR-0001, root `CLAUDE.md`). A component, variant or script named here that does not exist yet is the contract its first implementation must meet.
+**Version 0.2.0**, published to the Design System artifact `https://claude.ai/artifact/1MN71kvvswYemNbDDnFNfa` (artifact version 8, 2026-11-09: 41 component cards and 44 showcase pages covering every module of the prototype's menu; under review, not yet approved). The repository is the source of truth: `references/tokens.json` and the files in `references/` are the system written down; the artifact is generated from them (`scripts/export-design-system.py`) and is where the user reviews, comments and decides ("Polishing in Claude Design", below). Since 2026-11-14 the components the first slice needs are built in `web/projects/ui/` (the list is in `references/components.md`, "Built"); the rest of the catalogue is not. A component, variant or script named here that does not exist yet is the contract its first implementation must meet.
 
 Direction (ADR-0008): the prototype's original paper, navy and gold; Angular Material + CDK with a custom Material 3 theme; `bba-` wrapper components; light and dark from day one. One visual language for one audience: accountants, buyers, treasurers and approvers of a Guatemalan company, dense by default, on desktops first. The chrome is tenant-neutral (ASTRA is the launch tenant, not the brand).
 
@@ -36,7 +36,7 @@ Direction (ADR-0008): the prototype's original paper, navy and gold; Angular Mat
 - [ ] Text colours are `text-primary` / `text-secondary`; gold text is `accent-text`, never `accent`; `text-muted` only for icons, placeholders and disabled. Control boundaries use `border-control`.
 - [ ] Only the CSS variables in the token inventory of `references/foundations.md` exist; no `var(--x, #fallback)`, no `--mat-sys-*`, no `!important`, no `::ng-deep`.
 - [ ] Media queries use the `bp.*` mixins and CDK `BreakpointObserver`, never literal widths.
-- [ ] Icons are Material Symbols Outlined through `mat-icon`, sized from `--icon-*`; a new name is added to the subset in `web/src/index.html`; icon-only controls carry a translated name.
+- [ ] Icons are Material Symbols Outlined through `mat-icon`, sized from `--icon-*`; a new name is added to the subset in `web/projects/web/src/index.html` (then `npm run icons:fetch`); icon-only controls carry a translated name.
 - [ ] A new or changed colour passes `python3 -I .claude/skills/design-system/scripts/contrast-check.py` (its pairs added to `tokens.json`) before it is used, and the inventory is regenerated.
 
 ## Where to look
@@ -54,7 +54,7 @@ Direction (ADR-0008): the prototype's original paper, navy and gold; Angular Mat
 | Why a prototype style was dropped or replaced | `references/prototype-audit.md` |
 | Reviewing a UI change | `references/review-checklist.md` and `scripts/design-audit.sh` |
 
-Deferred until `web/` is scaffolded (harness principle: a skill records a task done by hand once): code templates and the code-organisation reference (where a component, token or style lives in the Angular project).
+Where things live in the Angular project: components in `web/projects/ui/src/lib/` (one file each, exported from `web/projects/ui/src/public-api.ts`), the generated tokens, the Material theme and overrides, the bp mixins and the global classes in `web/projects/ui/src/styles/`, the `ui.*` texts in `web/projects/ui/i18n/`. Code templates are deferred to the `add-screen` skill (harness principle: a skill records a task done by hand once).
 
 ## Quick decision tree
 
@@ -75,7 +75,7 @@ Deferred until `web/` is scaffolded (harness principle: a skill records a task d
 
 ## Audit
 
-`bash .claude/skills/design-system/scripts/design-audit.sh [-v] [path…]` lists violations of the rules above (raw Material buttons, `alert()`, `title=`, hex and px literals, unknown tokens against the inventory, icons outside the subset, forms without a submit button, …). Without paths it scans `web/src` and exits 0 with "no targets yet" while the frontend is not scaffolded. Run it on the files you touched before finishing UI work; new code adds zero hits. `python3 -I .claude/skills/design-system/scripts/contrast-check.py --check-inventory` fails when `foundations.md`'s inventory is stale.
+`bash .claude/skills/design-system/scripts/design-audit.sh [-v] [path…]` lists violations of the rules above (raw Material buttons, `alert()`, `title=`, hex and px literals, unknown tokens against the inventory, icons outside the subset, forms without a submit button, …). Without paths it scans `web/projects`; the shared components (`web/projects/ui/`) and the global styles (`web/projects/ui/src/styles/`) are the only places raw Material and token values are allowed. Run it on the files you touched before finishing UI work; new code adds zero hits. `python3 -I .claude/skills/design-system/scripts/contrast-check.py --check-inventory` fails when `foundations.md`'s inventory is stale.
 
 ## Polishing in Claude Design
 
