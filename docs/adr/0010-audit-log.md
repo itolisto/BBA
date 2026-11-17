@@ -1,6 +1,6 @@
 # ADR-0010: Audit log
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-11-11)
 - **Date:** 2026-11-04
 - **Deciders:** Mauricio Flores
 
@@ -22,7 +22,9 @@ Option 2.
 - Never recorded: passwords, tokens, or whole sensitive documents. The diff keeps field names and ids, not secrets.
 - The audit log is listed by the cursor mode of `API_CONVENTIONS.md` section 5.
 
-**Open:** retention. It should follow the legal conservation period for accounting records in Guatemala. The candidates found on 2026-11-09 (4-year prescription, records kept until prescription, 5 years for documents) are listed in `docs/domain/guatemala.md`, "Record retention", but they rest on a 2022 copy of the Código Tributario and an unofficial copy of the Código de Comercio, so the accountant has to decide the period before the table is created.
+**Open:** retention. It should follow the legal conservation period for accounting records in Guatemala. The candidates found on 2026-11-09 (4-year prescription, records kept until prescription, 5 years for documents) are listed in `docs/domain/guatemala.md`, "Record retention", but they rest on a 2022 copy of the Código Tributario and an unofficial copy of the Código de Comercio, so the accountant has to decide the period.
+
+**Amended 2026-11-11.** The table is created with the first slice, because the retention period does not change its shape. The period is decided before the first production release; until then nothing purges `audit_event`.
 
 ## Consequences
 - `backend/CLAUDE.md` and `db/CLAUDE.md` get the coding rule and link here.

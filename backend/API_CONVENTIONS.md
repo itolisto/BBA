@@ -2,7 +2,7 @@
 
 The wire contract shared by every endpoint, read by the backend and by the web. Decision record: ADR-0009. Error codes: `ERROR_CODES.md`. Coding rules behind it (exception handler, SQL mapping, sort rule): `CLAUDE.md`. A use case's `API Endpoint` section states only what differs from this file.
 
-Status: ids and the OpenAPI approach are decided (user, 2026-11-04). Everything else is proposed with ADR-0009 until the user accepts it.
+Status: accepted with ADR-0009 (ids and the OpenAPI approach on 2026-11-04, everything else on 2026-11-11).
 
 ## 1. Basics
 
@@ -10,7 +10,7 @@ Status: ids and the OpenAPI approach are decided (user, 2026-11-04). Everything 
 - A single resource is returned bare, with no envelope. A collection uses the list shape in section 5.
 - Every field is always present: `null` when empty, never omitted.
 - Clients ignore unknown fields. An unknown enum value is shown as its raw code and never crashes the screen.
-- The tenant comes from the session cookie only (ADR-0004, ADR-0006). No endpoint takes a tenant id.
+- The tenant comes from the session cookie only (ADR-0004, ADR-0006). No endpoint takes a tenant id, with one exception: sign-in, where a person with several companies names the one to enter (UC-AUTH-001, BR-AUTH-005).
 
 ## 2. Types
 
@@ -40,6 +40,7 @@ Every persisted resource carries `id`, `version`, `createdAt`, `createdBy`, `upd
 | Delete | `DELETE /{resources}/{id}`, drafts only | `204` |
 
 - A state change is an action, never a `PATCH` of `status`. Each action maps to one permission (`PERMISSIONS.md`).
+- A write body that carries a field the endpoint does not accept (unknown, or not editable there) is refused with `VALIDATION_FAILED` and the field code `UNKNOWN_FIELD`; it is never ignored silently.
 - Posted or approved documents are voided, never deleted.
 
 ## 5. Lists
@@ -106,7 +107,7 @@ A use case that can exceed a request (batch billing, SAT import, large exports, 
 
 - No `message` field. `params` carries machine values only (numbers, ids, enum codes, ISO dates), never formatted text or currency strings. Business-rule codes name their rule in `ERROR_CODES.md`.
 - HTTP status carries the class, the code carries the reason.
-- `fieldErrors[].field` is a path (`lines[2].accountId`). Generic field codes (registry: `ERROR_CODES.md`, "Field error codes"): `REQUIRED`, `INVALID_FORMAT`, `TOO_SHORT`, `TOO_LONG`, `OUT_OF_RANGE`, `NOT_ALLOWED_VALUE`, `NOT_UNIQUE`, `REFERENCE_NOT_FOUND`. Their `params` are `min`, `max`, `allowed`.
+- `fieldErrors[].field` is a path (`lines[2].accountId`). Generic field codes (registry: `ERROR_CODES.md`, "Field error codes"): `REQUIRED`, `INVALID_FORMAT`, `TOO_SHORT`, `TOO_LONG`, `OUT_OF_RANGE`, `NOT_ALLOWED_VALUE`, `NOT_UNIQUE`, `REFERENCE_NOT_FOUND`, `UNKNOWN_FIELD`. Their `params` are `min`, `max`, `allowed`.
 - A `500` is `INTERNAL_ERROR` with a `traceId` and nothing else.
 
 ## 12. Cross-cutting

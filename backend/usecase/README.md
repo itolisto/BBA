@@ -63,13 +63,13 @@ Tenant isolation (ADR-0004): every module needs an `api` test case "id of anothe
 
 ## Module index
 
-All `Not started`. Prototype pointers come from the V52 inventory (line numbers approximate; verify with `prototype-scout`).
+`Not started` unless the row says otherwise; `first slice` means only the use cases of the first slice are written. Prototype pointers come from the V52 inventory (line numbers approximate; verify with `prototype-scout`).
 
 | Prefix | Module | Prototype | Status |
 |---|---|---|---|
-| UC-AUTH | Auth, users, RBAC | login L518/L5444, `PROFILES27` L6768 | Not started |
+| UC-AUTH | Auth, users, RBAC | login L518, `installLogin28` L6900, `PROFILES27` L6768 | Implemented (first slice, backend and web): UC-AUTH-001..004, sign-in and session |
 | UC-ORG | Tenants, company profile, regions, branches, cost/profit centers | `ENT` L2558 | Not started |
-| UC-COA | Chart of accounts (V41 9-digit, drawers) | `astraNomenclaturaOficialV41` L11235, `renderSide41` L11520 | Not started |
+| UC-COA | Chart of accounts (V41 9-digit, drawers) | `astraNomenclaturaOficialV41` L11235, `renderSide41` L11520 | Implemented (first slice, backend and web): UC-COA-001..004, read and control settings |
 | UC-PER | Accounting periods | Períodos Contables | Not started |
 | UC-JRN | Journal entries and books | `crearPartida` L718, `partidaManual` L7383/L8395 | Not started |
 | UC-FIN | Financial statements | Balance, Resultados, Comprobación, Patrimonio | Not started |

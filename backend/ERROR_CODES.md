@@ -4,36 +4,60 @@ The registry of every error code the API can return (see `CLAUDE.md`, "Errors ar
 
 ## Error codes
 
+Layout (ADR-0013, "Shared files"): one heading per module prefix, one code per row, rows sorted by code. Add a row under its module's heading, in order; never reorder or reflow other rows. In code, each backend module declares its own enum, and a registry test compares the enums with this file.
+
+Columns: Code, HTTP, Meaning, Params, Rule, Raised by.
+
+### Generic (`platform`)
+
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
-| `AUTH_UNAUTHENTICATED` | 401 | No valid session | none | | every endpoint |
-| `AUTH_SESSION_EXPIRED` | 401 | Refresh refused: 4 h idle or 8 h absolute limit reached, or the token family was revoked | none | ADR-0006 | refresh endpoint, session probe |
-| `AUTH_FORBIDDEN` | 403 | Authenticated but lacks the permission | `permission` | BR-APR-005 | every endpoint |
 | `CSRF_TOKEN_INVALID` | 403 | Missing or wrong XSRF header, or bad `Origin` on a non-GET | none | | every non-GET (ADR-0006) |
-| `RESOURCE_NOT_FOUND` | 404 | Id does not exist, or belongs to another tenant | none | ADR-0004 | every by-id endpoint |
-| `VALIDATION_FAILED` | 400 | Request failed validation; details in `fieldErrors` | none | | every write |
-| `MALFORMED_REQUEST` | 400 | Body is not parseable JSON or has the wrong type at the top level | none | | every write |
-| `QUERY_PARAM_INVALID` | 400 | Unknown query parameter, or a value that does not parse | `param` | | every list endpoint |
-| `SORT_FIELD_INVALID` | 400 | `sort` names a field outside the endpoint's whitelist | `field`, `allowed` | | every list endpoint |
-| `PAGE_SIZE_INVALID` | 400 | `size` is below 1 or above 200 | `max` | | every list endpoint |
 | `CURSOR_INVALID` | 400 | Cursor is malformed, expired, or was issued for a different sort or filters | none | | cursor-mode lists |
-| `METHOD_NOT_ALLOWED` | 405 | HTTP method not supported on this path | `allowed` | | every endpoint |
-| `IDEMPOTENCY_IN_PROGRESS` | 409 | The first request with this `Idempotency-Key` is still running | none | | endpoints that take the header |
-| `VERSION_CONFLICT` | 412 | `If-Match` version is stale: the resource changed since the client read it | `current` | | every PATCH, DELETE and action |
-| `PAYLOAD_TOO_LARGE` | 413 | Request body over the size limit | `max` (bytes) | | every write |
-| `UNSUPPORTED_MEDIA_TYPE` | 415 | `Content-Type` is not accepted | `allowed` | | every write |
-| `IDEMPOTENCY_KEY_REUSED` | 422 | Same `Idempotency-Key` with a different request | none | | endpoints that take the header |
-| `VERSION_REQUIRED` | 428 | `If-Match` header missing | none | | every PATCH, DELETE and action |
-| `RATE_LIMITED` | 429 | Too many requests; see `Retry-After` | `retryAfterSeconds` | | every endpoint |
-| `INTERNAL_ERROR` | 500 | Unexpected failure; only the `traceId` identifies it | none | | every endpoint |
-| `SERVICE_UNAVAILABLE` | 503 | A dependency is down or the service is shedding load | none | | every endpoint |
 | `FILE_TOO_LARGE` | 422 | Uploaded file over the size declared or allowed | `max` (bytes) | | file confirm calls |
 | `FILE_TYPE_NOT_ALLOWED` | 422 | Uploaded file type not allowed for this use | `allowed` | | file confirm calls |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | The first request with this `Idempotency-Key` is still running | none | | endpoints that take the header |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | Same `Idempotency-Key` with a different request | none | | endpoints that take the header |
+| `INTERNAL_ERROR` | 500 | Unexpected failure; only the `traceId` identifies it | none | | every endpoint |
+| `MALFORMED_REQUEST` | 400 | Body is not parseable JSON or has the wrong type at the top level | none | | every write |
+| `METHOD_NOT_ALLOWED` | 405 | HTTP method not supported on this path | `allowed` | | every endpoint |
+| `PAGE_SIZE_INVALID` | 400 | `size` is below 1 or above 200 | `max` | | every list endpoint |
+| `PAYLOAD_TOO_LARGE` | 413 | Request body over the size limit | `max` (bytes) | | every write |
+| `QUERY_PARAM_INVALID` | 400 | Unknown query parameter, or a value that does not parse | `param` | | every list endpoint |
+| `RATE_LIMITED` | 429 | Too many requests; see `Retry-After` | `retryAfterSeconds` | | every endpoint |
+| `RESOURCE_NOT_FOUND` | 404 | Id does not exist, or belongs to another tenant | none | ADR-0004 | every by-id endpoint |
+| `SERVICE_UNAVAILABLE` | 503 | A dependency is down or the service is shedding load | none | | every endpoint |
+| `SORT_FIELD_INVALID` | 400 | `sort` names a field outside the endpoint's whitelist | `field`, `allowed` | | every list endpoint |
+| `UNSUPPORTED_MEDIA_TYPE` | 415 | `Content-Type` is not accepted | `allowed` | | every write |
+| `VALIDATION_FAILED` | 400 | Request failed validation; details in `fieldErrors` | none | | every write |
+| `VERSION_CONFLICT` | 412 | `If-Match` version is stale: the resource changed since the client read it | `current` | | every PATCH, DELETE and action |
+| `VERSION_REQUIRED` | 428 | `If-Match` header missing | none | | every PATCH, DELETE and action |
+
+### AUTH
+
+| Code | HTTP | Meaning | Params | Rule | Raised by |
+|---|---|---|---|---|---|
+| `AUTH_ACCOUNT_LOCKED` | 429 | Sign-in from this network address is locked after repeated failures there, for any email; see `Retry-After` | `retryAfterSeconds` | BR-AUTH-003 | UC-AUTH-001 |
+| `AUTH_FORBIDDEN` | 403 | Authenticated but lacks the permission | `permission` | BR-APR-005 | every endpoint |
+| `AUTH_INVALID_CREDENTIALS` | 401 | Sign-in refused: unknown email, wrong password, or no active user in the company (or in any company); never says which | none | BR-AUTH-004 | UC-AUTH-001 |
+| `AUTH_SESSION_EXPIRED` | 401 | Refresh refused: 4 h idle or 8 h absolute limit reached, or the token family was revoked | none | ADR-0006 | UC-AUTH-002 |
+| `AUTH_UNAUTHENTICATED` | 401 | No valid session | none | | every endpoint |
+
+### COA
+
+| Code | HTTP | Meaning | Params | Rule | Raised by |
+|---|---|---|---|---|---|
+| `COA_ACCOUNT_NOT_POSTING` | 422 | Control settings sent for a grouping account | none | BR-COA-004 | UC-COA-004 |
+
+### JRN (planned)
+
+Examples seeded from the Draft rules; they become real when their use case is written.
+
+| Code | HTTP | Meaning | Params | Rule | Raised by |
+|---|---|---|---|---|---|
+| `JRN_ACCOUNT_NOT_POSTING` | 422 | Line uses a grouping account | `account` | BR-JRN-003 | UC-JRN (planned) |
 | `JRN_ENTRY_UNBALANCED` | 422 | Debits and credits differ | `debit`, `credit` (cents) | BR-JRN-001 | UC-JRN (planned) |
 | `JRN_PERIOD_CLOSED` | 409 | Period is not open | `period` | BR-JRN-004 | UC-JRN (planned) |
-| `JRN_ACCOUNT_NOT_POSTING` | 422 | Line uses a grouping account | `account` | BR-JRN-003 | UC-JRN (planned) |
-
-Planned rows are examples seeded from the Draft rules; they become real when their use case is written.
 
 ## Field error codes
 
@@ -49,3 +73,4 @@ Used in `fieldErrors[].code` on `VALIDATION_FAILED` (and any other error that li
 | `NOT_ALLOWED_VALUE` | Value not in the allowed set | `allowed` |
 | `NOT_UNIQUE` | Another row in the tenant already has this value | none |
 | `REFERENCE_NOT_FOUND` | A referenced id does not exist in the tenant | none |
+| `UNKNOWN_FIELD` | The endpoint does not accept this field: it is unknown or not editable here | none |

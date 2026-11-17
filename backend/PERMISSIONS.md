@@ -2,7 +2,7 @@
 
 The registry of every permission code and of the seeded profiles. Rule: BR-APR-005 (fine-grained RBAC, Confirmed 2026-11-04; BR-APR-004's coarse roles are superseded). Authorization is always decided on the server; `GET /api/v1/me` returns the effective codes only so the UI can hide what the user cannot do. The `Permission` column of every use case cites a code from this file, and a new code is added here in the same change as the use case that needs it.
 
-Status: the code names below are **proposed** (renamed from the prototype's `PROFILES27`, V52 L6768-6776) and need the user's confirmation. The profile contents are the prototype's, unchanged apart from the renames.
+Status: the code names below are **confirmed** by the user (2026-11-16; renamed from the prototype's `PROFILES27`, V52 L6768-6776; the `customer.*` rename was confirmed on 2026-11-11 and the `account.*` codes with UC-COA on 2026-11-12). That confirms the names, not the profile contents: those are the prototype's, unchanged apart from the renames, and the profiles marked "to confirm" below are not seeded.
 
 ## Naming
 
@@ -22,29 +22,130 @@ Status: the code names below are **proposed** (renamed from the prototype's `PRO
 | `reports.view` | `report.read` | Singular resource |
 | `audit.view` | `audit.read` | Read side of the audit log (ADR-0010) |
 | `sales.*` | `sale.*` | Singular resource |
+| `client.*` | `customer.*` | Glossary identifier for Cliente (user, 2026-11-11) |
 
 ## Codes
 
+Layout (ADR-0013, "Shared files"): one heading per module prefix, one code per row, rows sorted by code. Add a row under its module's heading, in order; never reorder or reflow other rows. In code, each backend module declares its own permission constants, and a registry test compares them with this file. A code takes effect only once a module declares it: until then it can be stored in a profile but grants nothing and is not returned by `GET /api/v1/me` (UC-AUTH-004, A2).
+
+### AUD
+
 | Code | Meaning |
 |---|---|
-| `supplier.read` / `create` / `update` / `review` / `approve` / `block` | Suppliers (UC-SUP) |
-| `purchase_order.read` / `create` / `review` / `approve` | Purchase orders (UC-PUR) |
-| `supplier_invoice.read` / `review` / `approve` / `post` | Supplier invoices (UC-PUR, UC-PAY) |
-| `sat.read` / `import` / `review` / `approve` / `post` | SAT/FEL document import workflow (UC-INT) |
-| `journal.read` / `create` / `review` / `approve` / `post` | Journal entries (UC-JRN) |
-| `payment.read` / `prepare` / `approve` | Payments (UC-PAY) |
-| `bank.read` / `reconcile` / `approve` | Treasury (UC-TRE) |
-| `period.close` | Accounting periods (UC-PER) |
-| `report.read` | Reports and financial statements (UC-REP, UC-FIN) |
-| `audit.read` | Audit log (UC-AUD, ADR-0010) |
-| `client.read` / `create` / `update` / `review` / `approve` / `block` | Clients (UC-CLI); from the patch profiles below |
-| `sale.read` / `create` / `review` / `approve` | Sales (UC-SAL); from the patch profiles below |
+| `audit.read` | Read the audit log (ADR-0010) |
+
+### CLI
+
+From the patch profiles below.
+
+| Code | Meaning |
+|---|---|
+| `customer.approve` | Approve a customer |
+| `customer.block` | Block a customer |
+| `customer.create` | Create a customer |
+| `customer.read` | Read customers |
+| `customer.review` | Review a customer |
+| `customer.update` | Edit a customer |
+
+### COA
+
+New with UC-COA; the prototype checks no permission on the chart of accounts.
+
+| Code | Meaning |
+|---|---|
+| `account.read` | Read the chart of accounts |
+| `account.update` | Edit an account's control settings |
+
+### INT
+
+| Code | Meaning |
+|---|---|
+| `sat.approve` | Approve imported SAT/FEL documents |
+| `sat.import` | Import SAT/FEL documents |
+| `sat.post` | Post entries from imported SAT/FEL documents |
+| `sat.read` | Read imported SAT/FEL documents |
+| `sat.review` | Review imported SAT/FEL documents |
+
+### JRN
+
+| Code | Meaning |
+|---|---|
+| `journal.approve` | Approve a journal entry |
+| `journal.create` | Create a journal entry |
+| `journal.post` | Post a journal entry |
+| `journal.read` | Read journal entries |
+| `journal.review` | Review a journal entry |
+
+### PAY
+
+| Code | Meaning |
+|---|---|
+| `payment.approve` | Approve a payment |
+| `payment.prepare` | Prepare a payment |
+| `payment.read` | Read payments |
+
+### PER
+
+| Code | Meaning |
+|---|---|
+| `period.close` | Close an accounting period |
+
+### PUR
+
+Supplier invoices are shared with UC-PAY.
+
+| Code | Meaning |
+|---|---|
+| `purchase_order.approve` | Approve a purchase order |
+| `purchase_order.create` | Create a purchase order |
+| `purchase_order.read` | Read purchase orders |
+| `purchase_order.review` | Review a purchase order |
+| `supplier_invoice.approve` | Approve a supplier invoice |
+| `supplier_invoice.post` | Post a supplier invoice |
+| `supplier_invoice.read` | Read supplier invoices |
+| `supplier_invoice.review` | Review a supplier invoice |
+
+### REP
+
+| Code | Meaning |
+|---|---|
+| `report.read` | Read reports and financial statements (UC-REP, UC-FIN) |
+
+### SAL
+
+From the patch profiles below.
+
+| Code | Meaning |
+|---|---|
+| `sale.approve` | Approve a sale |
+| `sale.create` | Create a sale |
+| `sale.read` | Read sales |
+| `sale.review` | Review a sale |
+
+### SUP
+
+| Code | Meaning |
+|---|---|
+| `supplier.approve` | Approve a supplier |
+| `supplier.block` | Block a supplier |
+| `supplier.create` | Create a supplier |
+| `supplier.read` | Read suppliers |
+| `supplier.review` | Review a supplier |
+| `supplier.update` | Edit a supplier |
+
+### TRE
+
+| Code | Meaning |
+|---|---|
+| `bank.approve` | Approve a bank reconciliation |
+| `bank.read` | Read bank accounts and reconciliations |
+| `bank.reconcile` | Reconcile a bank account |
 
 Codes the prototype never had but the contract needs (users, profiles, tenant settings, exports) are added with their use cases in UC-AUTH, UC-ORG and UC-REP.
 
 ## Seeded profiles
 
-Defaults created for every new tenant. Editable per tenant is **not** decided (UC-AUTH). Source: `PROFILES27`, eight profiles, no later patch changes them.
+Defaults created for every new tenant. Editable per tenant is **not** decided (UC-AUTH). The demo tenants get the eight profiles of the first table from `db/seeds/020_demo_profiles.sql`, which is kept in step with this file by hand; the two "to confirm" tables below are not seeded. Source: `PROFILES27`, eight profiles, no later patch changes them.
 
 | Profile | Permissions |
 |---|---|
@@ -61,9 +162,17 @@ Added by a later prototype patch (V52 L6957-6960) and not in BR-APR-005's list o
 
 | Profile | Permissions |
 |---|---|
-| `VENTAS_AUX` | `client.read`, `client.create`, `client.update`, `sale.create`, `sale.read` |
-| `VENTAS_REV` | `client.read`, `client.review`, `sale.read`, `sale.review` |
-| `COM_GER` | `client.read`, `client.approve`, `client.block`, `sale.read`, `sale.approve` |
+| `VENTAS_AUX` | `customer.read`, `customer.create`, `customer.update`, `sale.create`, `sale.read` |
+| `VENTAS_REV` | `customer.read`, `customer.review`, `sale.read`, `sale.review` |
+| `COM_GER` | `customer.read`, `customer.approve`, `customer.block`, `sale.read`, `sale.approve` |
+
+The `account.*` codes (UC-COA) reach `ADMIN` through "every code". The prototype gives no guidance for the other profiles. `AUDITOR` reads the chart (confirmed 2026-11-16, seeded: it is the demo's read-only user); the other two are a proposal, **to confirm** before they are seeded:
+
+| Profile | Adds | Status |
+|---|---|---|
+| `AUDITOR` | `account.read` | Confirmed 2026-11-16 |
+| `CONTADOR` | `account.read`, `account.update` | To confirm |
+| `FIN_GER` | `account.read` | To confirm |
 
 ## Not ported
 

@@ -11,7 +11,7 @@
 
 ## State
 
-- `S` (L653): users, products, clients, suppliers, stock (key `prod:suc`), kardex, entries (`partidas`), sales, purchases, expenses, collections, quotes, transfers, audit log, cash, periods, counters; later `pagosProveedores`, `ordenesCompra`.
+- `S` (L653): users, products, clients, suppliers, stock (`S.existencias`, key `prod:suc`; single writer `moverInventario` L846), kardex, entries (`partidas`), sales, purchases, expenses, collections, quotes, transfers, audit log, cash, periods, counters; later `pagosProveedores`, `ordenesCompra`.
 - `ENT` (L2558): companies, regions, agencies, branches, cost/profit centers, budgets, report templates, assets, employees, payroll, members/loans, approvals, FEL, settings.
 - localStorage: `BBA_CORE_ENTERPRISE`, `BBA_CORE_CORESTATE`, `BBA_CORE_ASTRA_V41_OFICIAL_ESTADO`, `bba28_users`, `bba_core_fx_rates_v32`, and demo-seed markers.
 - Chart of accounts: JSON block `astraNomenclaturaOficialV41` (L11235). Port only this; the 4-digit legacy codes (L575) are dead.

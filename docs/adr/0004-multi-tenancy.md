@@ -24,6 +24,14 @@ Option 1, shared schema with RLS.
 - Numbering sequences (`BR-NUM-*`) are scoped per tenant and year.
 - No `company_id` level: tenant and company are the same scope.
 
+**Amended 2026-11-12.** Sign-in has to identify a person before any tenant is known. The user decided that the sign-in email is unique across the platform (BR-AUTH-001) and that one person can be a user of several tenants (BR-AUTH-005). Three exceptions follow, all inside the `auth` module (tables: `backend/usecase/UseCase-AUTH.md`, "Entities"):
+
+- **Platform-level tables outside RLS:** the identity (normalised email and **password hash**, one row per person) and the failed-attempt throttle (BR-AUTH-003).
+- **A platform-level list of who is a user where:** sign-in lists the tenants where the person is an active user, before any tenant is bound. That list cannot be read from the tenant tables: no role has `BYPASSRLS`, and under forced RLS a `SECURITY DEFINER` function owned by the table owner sees no rows without a tenant bound (verified on PostgreSQL 18, 2026-11-13). So it is its own table outside RLS, kept in step with the per-tenant user table by the database. The application reaches the identity and that list only through functions that return the rows of one email or one person, never through a grant on the tables.
+- **A tenant id in a request body, at sign-in only:** a person with several tenants names the one to enter. The value is accepted only if the person is an active user there, and an invalid value answers like wrong credentials. Every later request takes the tenant from the token, as decided above.
+
+Everything else stays under RLS. These exceptions are wider than a plain email lookup, so their migration is reviewed by `db-reviewer` before it is committed.
+
 Escape hatch: if a contract ever demands isolation, a tenant can be moved to a dedicated database behind a tenant-to-datasource router. Not built now; revisit this ADR if it happens.
 
 ## Consequences

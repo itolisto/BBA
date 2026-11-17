@@ -36,9 +36,9 @@
 | Statement | Access is granted through profiles of fine-grained permissions (`supplier.approve`, `po.create`, `journal.post`, `sat.import`, `payment.approve`, `period.close`, ...); profiles in V52: ADMIN (`*`), COMPRAS_AUX, COMPRAS_REV, LOG_GER, CONTADOR, TESORERIA, FIN_GER, AUDITOR. |
 | Source | Prototype `PROFILES27` L6768 |
 | Status | Confirmed |
-| Enforced by | `backend/PERMISSIONS.md` (registry); no use case yet, to be enforced by UC-AUTH (gap until it is written) |
+| Enforced by | `backend/PERMISSIONS.md` (registry); UC-AUTH "Every authenticated request" (check 5); UC-AUTH-004 (main flow, A2); UC-COA-001 (E1), UC-COA-002 (E1), UC-COA-003 (E2), UC-COA-004 (E6). Assigning profiles to users has no use case yet |
 | Related / Conflicts | Supersedes BR-APR-004 (conflict #2, decided by Mauricio 2026-11-04) |
-| Last reviewed | 2026-11-04 |
+| Last reviewed | 2026-11-12 |
 
 ### BR-APR-006: Unknown profile has no permissions
 | Field | Value |
@@ -46,6 +46,6 @@
 | Statement | A user whose profile is missing or unknown has no permissions. |
 | Source | Proposal. Prototype defect: `profile27` L6800 falls back to ADMIN when the profile is missing or unknown and the login sets ADMIN when absent (L6840); the demo profile FACTURADOR_DEMO (L11001) is not in `PROFILES27`, so it resolves to ADMIN |
 | Status | Draft |
-| Enforced by | none yet |
+| Enforced by | UC-AUTH "Every authenticated request" (check 5), UC-AUTH-001 (A4), UC-AUTH-004 (A1) |
 | Related / Conflicts | BR-APR-005 (Confirmed, unchanged). The prototype's legacy `puede()` (L703) still gates period close (L2913) alongside the fine-grained check; that dual system is the already-decided BR-APR-004 and is not ported |
-| Last reviewed | 2026-11-09 |
+| Last reviewed | 2026-11-12 |

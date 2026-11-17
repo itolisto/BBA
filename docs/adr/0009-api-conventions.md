@@ -1,6 +1,6 @@
 # ADR-0009: API conventions
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-11-11)
 - **Date:** 2026-11-04
 - **Deciders:** Mauricio Flores
 
@@ -19,7 +19,7 @@ Decided by the user (2026-11-04):
 - Resource ids are **UUIDv7**, also the primary key. They cannot be enumerated, the client may generate one, and they stay index-friendly.
 - OpenAPI is **code-first**: springdoc generates the spec, a committed snapshot (`backend/openapi.json`) is the contract, and the web generates its typed client from it. The use case's `API Endpoint` section is the design contract until code exists.
 
-Proposed in the same file, awaiting the user's decision: list shapes (offset and cursor), filter syntax, optimistic concurrency with `ETag` and `If-Match`, `Idempotency-Key`, async jobs, presigned file transfer, the validation vocabulary, tracing, rate limiting and versioning.
+Accepted by the user on 2026-11-11, as written in the same file: list shapes (offset and cursor), filter syntax, optimistic concurrency with `ETag` and `If-Match`, `Idempotency-Key`, async jobs, presigned file transfer, the validation vocabulary, tracing, rate limiting and versioning.
 
 ## Consequences
 - `backend/CLAUDE.md` keeps only the coding rules and links to `API_CONVENTIONS.md`; the envelope and the sort wire details live there once.
@@ -27,4 +27,5 @@ Proposed in the same file, awaiting the user's decision: list shapes (offset and
 - `backend/usecase/README.md` and the `write-usecase` skill require each `API Endpoint` section to state the pagination mode, filters, `If-Match`, idempotency and sync or async, plus the matching test cases.
 - `db/CLAUDE.md` gains UUIDv7 keys, the standard audit columns, `version` and an idempotency table. `web/CLAUDE.md` gains the generated client and the interceptors.
 - `docs/architecture/arquitectura-tecnica.md` §3.4 (Spanish) is revised in the same change.
+- The snapshot stays one file, `backend/openapi.json` (user, 2026-11-11). How it is regenerated and kept free of hand merges: ADR-0013, "Shared files".
 - Contradiction to check once code exists: PostgreSQL has a native `uuidv7()` only from version 18; earlier versions generate the id in the application.

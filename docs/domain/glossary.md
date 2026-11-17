@@ -88,3 +88,15 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Régimen de Utilidades / Opcional Simplificado | `profitsRegime` / `simplifiedRegime` | ISR regimes (LAT) |
 | Renta imponible | `taxableIncome` | Base on which ISR is computed |
 | Remedición de saldos en moneda extranjera | `fxRemeasurement` | Restating foreign-currency balances at the reference rate |
+| Persona (identidad de acceso) | `identity` | Whoever holds an email and a password; one per email across the platform (BR-AUTH-001); table `auth_identity` |
+| Usuario | `user` | A person inside one company: profile and active flag; a person can be a user of several companies (BR-AUTH-005); table `app_user` |
+| Sesión | `session` | One sign-in into one company: a refresh-token family with idle and absolute limits (ADR-0006) |
+| Inicio / cierre de sesión | `signIn` / `signOut` | |
+| Bloqueo de acceso | `signInLockout` | Sign-in refused from one network address, for any email, after repeated failures there (BR-AUTH-003) |
+| Familia de cuentas | `accountFamily` | First digit of the account code (BR-COA-005); one side drawer per family |
+| Activo / Pasivo / Patrimonio / Ingreso / Costo / Gasto | `ASSET` / `LIABILITY` / `EQUITY` / `INCOME` / `COST` / `EXPENSE` | Account family codes, digits 1 to 6 |
+| Cuenta activa / de baja | `ACTIVE` / `INACTIVE` | Account `status`; prototype `estatus` A / B |
+| Cuenta presupuestable | `budgetable` | Account control setting (BR-COA-004) |
+| Línea de negocio | `businessLine` | Dimension |
+| Proyecto | `project` | Dimension |
+| Exigir centro de costo / línea de negocio / proyecto | `requireCostCenter` / `requireBusinessLine` / `requireProject` | Account control settings (BR-COA-004) |

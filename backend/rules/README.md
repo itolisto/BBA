@@ -75,6 +75,7 @@ Conflict #2 was decided on 2026-11-04 (BR-APR-005 wins). Conflict #12 was raised
 | `BR-ORG.md` | Organisation |
 | `BR-TAX.md` | Guatemalan taxes and contributions (statutory rates and amounts) |
 | `BR-NUM.md` | Document numbering |
+| `BR-AUTH.md` | Authentication and sessions |
 
 ## Law-sourced rules
 

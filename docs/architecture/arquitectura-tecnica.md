@@ -2,7 +2,7 @@
 
 **Destinatario:** Dirección de Tecnología (CTO) y equipos de Arquitectura, Seguridad e Infraestructura
 **Objeto:** Descripción de la tecnología, arquitectura, hospedaje, seguridad, escalabilidad y tolerancia a fallos de la plataforma BBA CORE
-**Versión:** 1.2 · **Fecha:** 4 de noviembre de 2026 · **Clasificación:** Confidencial — uso interno y de cliente
+**Versión:** 1.4 · **Fecha:** 16 de noviembre de 2026 · **Clasificación:** Confidencial — uso interno y de cliente
 
 ---
 
@@ -112,7 +112,7 @@ flowchart TB
 ### 3.4 Diseño de la API
 
 - **REST sobre HTTPS** con contratos versionados (`/api/v1/…`), documentados en **OpenAPI 3** generado desde el código y verificado en integración continua; el cliente tipado de la interfaz se genera a partir de esa especificación. Los identificadores de recurso son **UUID v7** (no enumerables).
-- **Autenticación por token JWT** firmado, entregado al navegador en una cookie de sesión `httpOnly`, `Secure` y `SameSite=Lax`, inaccesible para JavaScript. El token de acceso dura 15 minutos y se renueva de forma silenciosa del lado del servidor mediante *refresh token* rotatorio (la reutilización de uno ya usado revoca toda su familia). La sesión termina tras **4 horas de inactividad** o **8 horas desde el inicio de sesión**, lo que ocurra primero; ambos límites los aplica el *refresh token*. Una verificación ligera en cada petición (usuario activo, versión de permisos, sesión no revocada ni vencida) hace que las bajas y cambios de permisos surtan efecto en segundos.
+- **Autenticación por token JWT** firmado, entregado al navegador en una cookie de sesión `httpOnly`, `Secure` y `SameSite=Lax`, inaccesible para JavaScript. El token de acceso dura 15 minutos y se renueva de forma silenciosa del lado del servidor mediante *refresh token* rotatorio (la reutilización de uno ya usado revoca toda su familia). La sesión termina tras **4 horas de inactividad** o **8 horas desde el inicio de sesión**, lo que ocurra primero; ambos límites los aplica el *refresh token*. Una verificación ligera en cada petición (usuario activo, versión de permisos, sesión no revocada ni vencida) hace que las bajas y cambios de permisos surtan efecto en segundos. Cada persona se identifica con un correo único en toda la plataforma y puede ser usuario de más de una empresa, con un perfil distinto en cada una; en ese caso elige la empresa al iniciar sesión, y cada sesión pertenece a una sola empresa. Tras cinco intentos fallidos desde una misma dirección de red, el acceso desde esa dirección se bloquea durante 15 minutos, sea cual sea el correo; un inicio de sesión exitoso no reinicia la cuenta, para que quien tenga una cuenta válida no pueda reiniciarla entre intentos sobre otra cuenta. La contraseña solo puede cambiarla la propia persona (mediante un enlace que ella solicita o desde la aplicación), nunca un administrador.
 - **Protección CSRF** en toda operación de escritura: `SameSite`, verificación del encabezado `Origin` y doble envío de token (XSRF).
 - **Idempotencia** en operaciones de escritura críticas mediante clave de idempotencia, evitando duplicados ante reintentos de red.
 - **Control de concurrencia optimista:** cada recurso lleva un número de versión; toda modificación debe indicar la versión que el usuario vio y se rechaza si otra persona la cambió antes.
@@ -128,8 +128,9 @@ flowchart TB
 Cada cliente de la plataforma es un **inquilino**, con una única entidad legal y su propia contabilidad. Todos comparten la misma base de datos y esquema, y el aislamiento se garantiza por capas:
 
 - **Identificador de inquilino en cada fila:** toda tabla con datos de un cliente incluye `tenant_id` obligatorio; las restricciones de unicidad y las claves foráneas entre filas lo incluyen.
-- **Seguridad a nivel de fila (RLS) en PostgreSQL:** activada y forzada en cada tabla. La política compara el inquilino de la fila con el de la transacción en curso, que Spring Boot fija al iniciarla. La aplicación se conecta con un rol que no es propietario de las tablas ni puede omitir RLS; las migraciones usan un rol distinto.
-- **Inquilino derivado del token:** nunca de cuerpo, ruta o cabecera controlados por el cliente.
+- **Seguridad a nivel de fila (RLS) en PostgreSQL:** activada y forzada en cada tabla con datos de un cliente. La política compara el inquilino de la fila con el de la transacción en curso, que Spring Boot fija al iniciarla. La aplicación se conecta con un rol que no es propietario de las tablas ni puede omitir RLS; las migraciones usan un rol distinto.
+- **Inquilino derivado del token:** nunca de cuerpo, ruta o cabecera controlados por el cliente. Única excepción: al iniciar sesión, una persona con usuarios en varias empresas indica a cuál entra, y el valor solo se acepta si es usuario activo de esa empresa.
+- **Datos de identificación a nivel de plataforma:** lo que se necesita antes de conocer el inquilino (el correo y el *hash* de la contraseña de cada persona, la lista de empresas a las que pertenece y el contador de intentos fallidos de cada dirección) queda, por diseño, fuera de RLS. La aplicación no tiene permisos sobre esas tablas: las consulta únicamente mediante funciones de base de datos acotadas a un correo o a una persona.
 - **Claves con inquilino:** las claves de caché (Redis), de objetos (S3), los mensajes de cola y la bitácora de auditoría incluyen el inquilino.
 - **Numeración:** los correlativos de documentos son independientes por inquilino y por año.
 - **Evolución:** si un contrato exigiera aislamiento físico, un inquilino puede trasladarse a una base de datos dedicada mediante un enrutador de fuente de datos, sin cambiar la lógica de negocio.

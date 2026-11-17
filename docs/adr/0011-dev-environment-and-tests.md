@@ -1,6 +1,6 @@
 # ADR-0011: Development environment and test strategy
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-11-11)
 - **Date:** 2026-11-04
 - **Deciders:** Mauricio Flores
 
@@ -23,7 +23,20 @@ Option 2.
   - web unit tests: the Angular default runner;
   - `e2e` tests: Playwright, driven by the use cases.
 - Test names carry the `TC` id of the use case so `scripts/contract-check.py` can report coverage.
-- **CI skeleton:** lint, unit, `api`, e2e smoke, OpenAPI snapshot diff, `contract-check`, and the dir-guard tests (`python3 -I .claude/hooks/test_dir_guard.py`).
+- **CI skeleton:** lint, unit, `api`, e2e smoke, OpenAPI snapshot diff, and `contract-check`.
+
+**Amended 2026-11-11.**
+- There is no git host yet, so the CI skeleton runs locally: `scripts/verify.sh` runs the same list before each commit request. It moves to CI when a host is chosen. Built 2026-11-14; the e2e specs run with `--e2e` because they need the local stack.
+- "Lint" means a formatter check: ktlint for Kotlin, Prettier for the web, one `.editorconfig`. Uniform formatting removes noise diffs between developers.
+- The web unit runner is Vitest through the Angular `unit-test` builder, as in residentialview-web.
+- Module boundaries add two checks to the list: the backend architecture test and the web boundary script (ADR-0013).
+
+**Amended 2026-11-13** (skeleton).
+- PostgreSQL **18** is the working choice for the compose image and the test container: `uuidv7()` needs it (ADR-0009). To confirm against the RDS version when the AWS account exists.
+- The local stack has PostgreSQL and Redis. The S3 stand-in is not in it yet: the MinIO images could not be pulled on 2026-11-13 and nothing in the first slice stores files. It is chosen with the first use case that needs it.
+- Seeds hold **two** demo tenants, so a person with users in two companies can be seeded (BR-AUTH-005).
+- Testcontainers runs at the version of the Spring Boot BOM, not ResidentialView's pinned 1.20.4.
+- The dir-guard hook and its tests were removed for good on 2026-11-16, so they are not in the check list; the directory policy is the global rule's (root `CLAUDE.md`, "Directory access").
 
 ## Consequences
 - One line of each rule goes into `backend/CLAUDE.md`, `web/CLAUDE.md` and `db/CLAUDE.md`, linking here; `docs/harness.md` "Foundation" lists the CI checks.

@@ -6,9 +6,9 @@
 | Statement | The chart of accounts is the official 9-digit nomenclature (about 364 accounts); level is derived from code length 1/2/3/5/7/9, with fields codigo, nombre, tipoFuente, rol S/M, centro, moneda, estatus A/B, padre. |
 | Source | Prototype `astraNomenclaturaOficialV41` L11235, level logic L11375; system roles via `MAP41` |
 | Status | Draft |
-| Enforced by | none yet |
-| Related / Conflicts | BR-COA-002 (open conflict #1), BR-JRN-003 |
-| Last reviewed | 2026-11-09 |
+| Enforced by | UC-COA-002 (steps 3 and 4: codes, levels, parents), UC-COA-003. The fields tipoFuente, centro and pagina are stored but not exposed until their meaning is confirmed (UC-COA "Entities") |
+| Related / Conflicts | BR-COA-002 (open conflict #1), BR-JRN-003, BR-COA-005 |
+| Last reviewed | 2026-11-12 |
 
 ### BR-COA-002: Legacy 4-digit accounts
 | Field | Value |
@@ -29,3 +29,23 @@
 | Enforced by | none yet |
 | Related / Conflicts | BR-COA-001 |
 | Last reviewed | 2026-11-09 |
+
+### BR-COA-004: Control settings only on posting accounts
+| Field | Value |
+|---|---|
+| Statement | The control settings of an account (the budgetable flag and the flags that require a cost centre, a business line or a project) can be set only on a posting account, never on a grouping account. |
+| Source | Prototype `a44SaveAccount` L11622 (alert "Configure presupuesto y dimensiones en una cuenta de movimiento."), `renderDetail41` L11656 (save disabled for groups) |
+| Status | Draft |
+| Enforced by | UC-COA-004 (E1) |
+| Related / Conflicts | BR-DIM-002 (the cost centre of a line "comes from the account rule": these flags are that rule's input), BR-JRN-003. The flags change nothing until the journal-entry use cases read them |
+| Last reviewed | 2026-11-12 |
+
+### BR-COA-005: Account family is the first digit
+| Field | Value |
+|---|---|
+| Statement | An account belongs to the family given by the first digit of its code (1 ASSET, 2 LIABILITY, 3 EQUITY, 4 INCOME, 5 COST, 6 EXPENSE), so a sub-account is always in its parent's family. |
+| Source | Prototype drawers and tree: `ROOT_PREFIX42` L11476, `inDrawer42` L11478, `TYPES41` L11374 |
+| Status | Draft |
+| Enforced by | UC-COA-001 (step 3), UC-COA-002 (step 3) |
+| Related / Conflicts | BR-COA-001. The family is the drawer, not the statement classification: the prototype's `normalType41` L11386 treats seven accounts under `6130102` as income while they sit in family 6, and the catalogue's own `tipoFuente` gives a third split. Which one the statements use is undecided (UC-FIN) |
+| Last reviewed | 2026-11-12 |
