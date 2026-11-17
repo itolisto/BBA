@@ -53,6 +53,31 @@ class AuthDatabaseTest : AuthApiTest() {
     }
 
     @Test
+    fun `an address gets five attempts, a release gives back exactly one, and none can go below zero (BR-AUTH-003)`() {
+        val key = ThrottleKey.of("10.99.${(1..254).random()}.${(1..254).random()}")
+        val now = clock.instant()
+
+        val claims = (1..6).map { directory.reserveAttempt(key, now) }
+
+        assertEquals(List(5) { true } + false, claims.map { it.granted })
+        assertEquals(5, claims[4].attempts)
+        assertEquals(now.plus(AuthPolicy.LOCK_DURATION), claims[4].lockedUntil, "the fifth claim sets the lock at once")
+        assertEquals(claims[4].lockedUntil, claims[5].lockedUntil, "the sixth is refused, and the lock is not extended")
+
+        // One attempt given back leaves four counted, so the lock it helped set is lifted, and the next claim is the fifth again.
+        directory.releaseAttempt(key)
+        val again = directory.reserveAttempt(key, now)
+        assertEquals(true, again.granted)
+        assertEquals(5, again.attempts)
+
+        // Releasing more than was claimed stops at zero (the function never takes the count below it).
+        repeat(10) { directory.releaseAttempt(key) }
+        val fresh = directory.reserveAttempt(key, now)
+        assertEquals(1, fresh.attempts)
+        assertEquals(null, fresh.lockedUntil)
+    }
+
+    @Test
     fun `the application role cannot change users or profiles, or delete a session`() {
         val tenant = TestTenants.create()
         val person = TestUsers.createPerson()

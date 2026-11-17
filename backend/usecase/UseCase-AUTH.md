@@ -121,11 +121,11 @@ The usual case: the person has a user in one company.
 | 2 | Web | Sends `POST /api/v1/auth/sign-in` with the `X-XSRF-TOKEN` header and no `tenantId` |
 | 3 | System | Checks `Origin` and the XSRF header, then validates the body: email and password present, email at most 254 characters, password at most 128, `tenantId` a UUID when sent |
 | 4 | System | Normalises the email: trim, lower-case (BR-AUTH-001) |
-| 5 | System | Reads the lockout state of the caller's network address (BR-AUTH-003); it is not locked. The address is the connection's; a forwarded header counts only from a configured proxy, and an IPv6 address counts by its /64 network |
+| 5 | System | Claims one attempt of the caller's network address (BR-AUTH-003) with one atomic operation, before anything is checked; the address is not locked. Attempts sent at the same moment cannot all be told "not locked": only the claims the limit allows go on. The address is the connection's; a forwarded header counts only from a configured proxy, and an IPv6 address counts by its /64 network |
 | 6 | System | Looks the email up in `auth_identity` and gets the person and the password hash (BR-AUTH-001) |
 | 7 | System | Checks that the password matches the hash |
 | 8 | System | Reads the companies where the person is an active user (BR-AUTH-005). There is exactly one, so that user is the one to sign in |
-| 9 | System | Binds that tenant (ADR-0004) and, in one transaction: clears the failure counter, creates the session and its first refresh token, inserts the `audit_event` `auth.sign_in` (actor: the user; entity: the session; with `ip` and `user_agent`) |
+| 9 | System | Binds that tenant (ADR-0004) and, in one transaction: creates the session and its first refresh token, inserts the `audit_event` `auth.sign_in` (actor: the user; entity: the session; with `ip` and `user_agent`) |
 | 10 | System | Sets the access cookie (15 min) and the refresh cookie, both httpOnly (ADR-0006), and answers `200` with `status` `SIGNED_IN` and the current user in `me` (same object as UC-AUTH-004) |
 | 11 | Web | Keeps the user and permissions in memory, builds the menu from the permissions, and opens the route the visitor asked for, or home |
 
@@ -136,7 +136,7 @@ The usual case: the person has a user in one company.
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | Finds one of: the email is unknown; the password does not match; the person is an active user of no company; a `tenantId` was sent and the person is not an active user there (the company does not exist, is another person's, or the user is inactive). For an unknown email it still runs one password-hash verification against a fixed dummy hash, so every case takes the same time |
-| 2 | System | Adds one to the failure counter of the caller's address, whatever the email, with an atomic update (BR-AUTH-003). A counter whose last failure is older than 15 minutes restarts at 1 |
+| 2 | System | Keeps the attempt claimed in Step 5 counted against the caller's address, whatever the email (BR-AUTH-003). A count whose last claim is older than 15 minutes restarts at 1 |
 | 3 | System | When the person is an active user somewhere: inserts the `audit_event` `auth.sign_in_failed` in each of those companies, one transaction per company (actor: system; entity: that company's user; `after.reason` is `WRONG_PASSWORD` or `COMPANY_NOT_ALLOWED`). Otherwise: writes the security log with a hash of the email, never the typed value |
 | 4 | System | Answers `401 AUTH_INVALID_CREDENTIALS`, the same body in every case, and sets no cookie |
 | 5 | Web | Shows the translated message for the code, keeps the email, clears the password |
@@ -145,7 +145,7 @@ The usual case: the person has a user in one company.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The counter reaches 5. Sets "locked until" to now plus 15 minutes |
+| 1 | System | The attempt claimed in Step 5 was the fifth, so that claim has already set "locked until" to now plus 15 minutes (the sixth attempt, even a millisecond later, is refused in Step 5) |
 | 2 | System | Where E1 would write `auth.sign_in_failed`, writes `auth.sign_in_locked` instead |
 | 3 | System | Answers `429 AUTH_ACCOUNT_LOCKED` with `params.retryAfterSeconds` and the `Retry-After` header |
 | 4 | Web | Shows the translated message with the waiting time in minutes |
@@ -154,8 +154,8 @@ The usual case: the person has a user in one company.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | Finds "locked until" in the future. Does not look the person up and does not check the password, so a correct password is refused too, for any email |
-| 2 | System | Does not count the attempt and does not extend the lock. Writes no `audit_event` (the lock was audited once, in E2) |
+| 1 | System | The claim of Step 5 finds "locked until" in the future and is refused. Does not look the person up and does not check the password, so a correct password is refused too, for any email |
+| 2 | System | Claims nothing and does not extend the lock. Writes no `audit_event` (the lock was audited once, in E2) |
 | 3 | System | Answers `429 AUTH_ACCOUNT_LOCKED` with the remaining seconds. When the lock ends, the counter starts again at zero |
 
 **E4: Invalid body** (at Step 3) [api] `VALIDATION_FAILED`
@@ -183,7 +183,7 @@ The usual case: the person has a user in one company.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | Finds more than one company where the person is an active user, and no `tenantId` in the request. Creates no session, sets no cookie, writes no `audit_event`, and leaves the failure count of the address as it is |
+| 1 | System | Finds more than one company where the person is an active user, and no `tenantId` in the request. Creates no session, sets no cookie, writes no `audit_event`, and gives back the attempt claimed in Step 5 (the password was right) |
 | 2 | System | Answers `200` with `status` `TENANT_SELECTION_REQUIRED` and those companies in `tenants` (id and name, ordered by name, then id) |
 | 3 | Web | Shows "Elija la empresa" with the list. It keeps the password in memory for this step only, never in browser storage |
 | 4 | Visitor | Picks a company |
@@ -297,6 +297,7 @@ Fixtures: tenants A and B; a person with one active user in A; a person with act
 | TC-AUTH-001-28 | A locked address refuses every email | Address X locked by failures for person P | Correct password of another person Q from X, then from Y | `429 AUTH_ACCOUNT_LOCKED` from X, `200` from Y | No session for Q from X | api |
 | TC-AUTH-001-29 | Failures for different emails add up | One address | 4 wrong passwords for 4 different unknown emails, then a wrong password for a registered email | Four `401`, then `429 AUTH_ACCOUNT_LOCKED` | | api |
 | TC-AUTH-001-30 | Behind a trusted proxy the lock is per forwarded client address | `bba.http.trusted-proxies` names the balancer; two computers behind it | 5 wrong passwords from the first computer (balancer connection, its own `X-Forwarded-For`), then the correct password from the second, from a request with no forwarded header, and again from the first | `429 AUTH_ACCOUNT_LOCKED` for the first; `200` for the second and for the unforwarded request; `429` for the first again | One computer's failures do not lock the others behind the same balancer | api |
+| TC-AUTH-001-31 | A burst of parallel attempts cannot check more passwords than the limit allows | An address with no failures | 60 wrong passwords sent at the same instant from that address | Four `401` and fifty-six `429 AUTH_ACCOUNT_LOCKED` | At most 5 passwords were checked (counted at the hasher); 4 `auth.sign_in_failed` and 1 `auth.sign_in_locked`; a correct password afterwards is refused | api |
 
 TC-AUTH-001-10 ("Success clears the counter") was retired on 2026-11-16 when the lock became per address (BR-AUTH-003); its id is not reused, and TC-AUTH-001-27 says the opposite.
 

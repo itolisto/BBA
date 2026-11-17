@@ -12,7 +12,6 @@ import java.time.Instant
 import java.util.Base64
 import java.util.HexFormat
 import java.util.Locale
-import java.util.Optional
 import java.util.UUID
 
 internal fun sha256(text: String): ByteArray = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
@@ -90,11 +89,17 @@ internal data class Membership(
     val userId: UUID,
 )
 
-internal data class ThrottleState(
-    val failures: Int,
+/**
+ * What claiming an attempt for an address answered (BR-AUTH-003).
+ *
+ * [granted] is false when the address was already locked: nothing was claimed and the password is not to be checked
+ * (UC-AUTH-001, E3). Otherwise [attempts] counts this one, and an attempt that makes it [AuthPolicy.LOCK_AFTER_FAILURES]
+ * has just locked the address until [lockedUntil].
+ */
+internal data class Reservation(
+    val attempts: Int,
     val lockedUntil: Instant?,
-    /** False when the failure arrived while the address was already locked: it changed nothing (UC-AUTH-001, E3). */
-    val counted: Boolean,
+    val granted: Boolean,
 )
 
 /**
@@ -128,34 +133,39 @@ internal class IdentityDirectory(
                 )
             }.list()
 
-    fun lockedUntil(
+    /**
+     * Claims one attempt for the address, atomically, before the password is looked at: attempts that are all in flight
+     * at the same moment cannot each be told "not locked" (BR-AUTH-003).
+     */
+    fun reserveAttempt(
         key: ByteArray,
         now: Instant,
-    ): Instant? =
-        jdbc
-            .sql("SELECT auth_throttle_locked_until(:key, :now) AS locked_until")
-            .param("key", key)
-            .param("now", now.toSqlTimestamp())
-            .query { row, _ -> Optional.ofNullable(row.instantOrNull("locked_until")) }
-            .single()
-            .orElse(null)
-
-    fun registerFailure(
-        key: ByteArray,
-        now: Instant,
-    ): ThrottleState =
+    ): Reservation =
         jdbc
             .sql(
                 """
-                SELECT failure_count, lock_end, counted
-                FROM auth_throttle_register_failure(
-                  :key, :now, :maxFailures, make_interval(secs => :windowSeconds), make_interval(secs => :lockSeconds))
+                SELECT attempt_count, lock_end, granted
+                FROM auth_throttle_reserve(
+                  :key, :now, :maxAttempts, make_interval(secs => :windowSeconds), make_interval(secs => :lockSeconds))
                 """.trimIndent(),
             ).param("key", key)
             .param("now", now.toSqlTimestamp())
-            .param("maxFailures", AuthPolicy.LOCK_AFTER_FAILURES)
+            .param("maxAttempts", AuthPolicy.LOCK_AFTER_FAILURES)
             .param("windowSeconds", AuthPolicy.FAILURE_WINDOW.seconds)
             .param("lockSeconds", AuthPolicy.LOCK_DURATION.seconds)
-            .query { row, _ -> ThrottleState(row.getInt("failure_count"), row.instantOrNull("lock_end"), row.getBoolean("counted")) }
+            .query { row, _ -> Reservation(row.getInt("attempt_count"), row.instantOrNull("lock_end"), row.getBoolean("granted")) }
             .single()
+
+    /**
+     * Gives back the attempt claimed by [reserveAttempt], when the password was right or the request failed through no
+     * fault of the caller. It frees one slot only: nothing can forget the failures that stay counted.
+     */
+    fun releaseAttempt(key: ByteArray) {
+        jdbc
+            .sql("SELECT auth_throttle_release(:key, :maxAttempts)")
+            .param("key", key)
+            .param("maxAttempts", AuthPolicy.LOCK_AFTER_FAILURES)
+            .query { _, _ -> Unit }
+            .list()
+    }
 }

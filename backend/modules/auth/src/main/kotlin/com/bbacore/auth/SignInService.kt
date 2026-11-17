@@ -52,55 +52,85 @@ internal class SignInService(
         val address = checkNotNull(RequestMetadata.currentOrNull()?.clientAddress) { "sign-in needs the address of the request" }
         val throttleKey = ThrottleKey.of(address)
 
-        // Step 5 and E3: a locked address is refused before the person is looked up or the password checked.
-        directory.lockedUntil(throttleKey, now)?.let { throw locked(it, now) }
+        // Step 5, E3: claim one attempt of the address before anything is checked. Attempts sent at the same moment cannot all
+        // be told "not locked" and get their password checked: only the claims the limit allows go on, the rest are refused
+        // here (BR-AUTH-003). A locked address is refused before the person is looked up.
+        val reservation = directory.reserveAttempt(throttleKey, now)
+        if (!reservation.granted) throw locked(reservation.lockedUntil ?: now, now)
 
-        // Steps 6 and 7. An unknown email still costs one hash verification (E1, step 1).
-        val identity = directory.findIdentity(normalisedEmail)
-        val passwordMatches = passwords.matches(password, identity?.passwordHash ?: passwords.dummyHash)
-        // Step 8.
-        val memberships = identity?.let { directory.listMemberships(it.id) } ?: emptyList()
+        // The claim is given back when the password is right, or when the request breaks before the password was judged. Once
+        // the verdict is a failure the claim stays, whatever goes wrong afterwards (writing the audit event, say): that is the
+        // failure count, and a broken write must not hand out free guesses.
+        var releasable = true
+        try {
+            // Steps 6 and 7. An unknown email still costs one hash verification (E1, step 1).
+            val identity = directory.findIdentity(normalisedEmail)
+            val passwordMatches = passwords.matches(password, identity?.passwordHash ?: passwords.dummyHash)
+            // Step 8.
+            val memberships = identity?.let { directory.listMemberships(it.id) } ?: emptyList()
 
-        val membership =
-            when {
-                identity == null || !passwordMatches -> refuse(throttleKey, normalisedEmail, memberships, "WRONG_PASSWORD", now)
-                memberships.isEmpty() -> refuse(throttleKey, normalisedEmail, memberships, null, now)
-                tenantId != null ->
-                    memberships.firstOrNull { it.tenantId == tenantId }
-                        ?: refuse(throttleKey, normalisedEmail, memberships, "COMPANY_NOT_ALLOWED", now)
-                memberships.size == 1 -> memberships.single()
-                // A1: the password was right; nothing else happens yet, and the failures of the address stay as they are.
-                else -> return SignInResult.TenantSelectionRequired(memberships.map { TenantView(it.tenantId, it.tenantName) })
-            }
+            val membership =
+                when {
+                    identity == null || !passwordMatches -> {
+                        releasable = false
+                        refuse(reservation, normalisedEmail, memberships, "WRONG_PASSWORD", now)
+                    }
+                    memberships.isEmpty() -> {
+                        releasable = false
+                        refuse(reservation, normalisedEmail, memberships, null, now)
+                    }
+                    tenantId != null ->
+                        memberships.firstOrNull { it.tenantId == tenantId } ?: run {
+                            releasable = false
+                            refuse(reservation, normalisedEmail, memberships, "COMPANY_NOT_ALLOWED", now)
+                        }
+                    memberships.size == 1 -> memberships.single()
+                    else -> {
+                        // A1: the password was right; nothing else happens yet.
+                        directory.releaseAttempt(throttleKey)
+                        releasable = false
+                        return SignInResult.TenantSelectionRequired(memberships.map { TenantView(it.tenantId, it.tenantName) })
+                    }
+                }
 
-        // Step 9: one transaction, bound to the chosen company.
-        val (sessionId, signedIn) =
-            tenantTransaction.execute(membership.tenantId) {
-                val (sessionId, tokens) = sessions.start(membership.tenantId, membership.userId, now)
-                audit.write(AuditEvent(AuditActor.User(membership.userId), "auth.sign_in", SessionService.SESSION_ENTITY, sessionId))
-                // The user was active a moment ago; if that changed in between, nothing is kept.
-                val me = sessions.describe(membership.userId, sessionId, now) ?: throw ApiException(AuthErrorCode.AUTH_INVALID_CREDENTIALS)
-                sessionId to SignInResult.SignedIn(tokens, me)
-            }
-        sessions.replace(previousAccessToken, sessionId) // A3
-        return signedIn
+            // The password was right and the person may enter this company: not a failure, so the attempt goes back. It frees
+            // its own slot and nothing else: a success cannot forget the failures that others left (BR-AUTH-003).
+            directory.releaseAttempt(throttleKey)
+            releasable = false
+
+            // Step 9: one transaction, bound to the chosen company.
+            val (sessionId, signedIn) =
+                tenantTransaction.execute(membership.tenantId) {
+                    val (sessionId, tokens) = sessions.start(membership.tenantId, membership.userId, now)
+                    audit.write(AuditEvent(AuditActor.User(membership.userId), "auth.sign_in", SessionService.SESSION_ENTITY, sessionId))
+                    // The user was active a moment ago; if that changed in between, nothing is kept.
+                    val me =
+                        sessions.describe(membership.userId, sessionId, now) ?: throw ApiException(AuthErrorCode.AUTH_INVALID_CREDENTIALS)
+                    sessionId to SignInResult.SignedIn(tokens, me)
+                }
+            sessions.replace(previousAccessToken, sessionId) // A3
+            return signedIn
+        } catch (refusal: ApiException) {
+            throw refusal
+        } catch (failure: RuntimeException) {
+            // Something broke before the password was judged (the database, say): it must not count against the address.
+            if (releasable) directory.releaseAttempt(throttleKey)
+            throw failure
+        }
     }
 
     /**
-     * E1 and E2: counts the failure against the address, records it, and refuses. Every refusal has the same
+     * E1 and E2: records the failure and refuses. The attempt claimed in step 5 stays counted. Every refusal has the same
      * answer (BR-AUTH-004), except that the one which reaches the limit says the address is now locked.
      */
     private fun refuse(
-        throttleKey: ByteArray,
+        reservation: Reservation,
         normalisedEmail: String,
         memberships: List<Membership>,
         reason: String?,
         now: Instant,
     ): Nothing {
-        val state = directory.registerFailure(throttleKey, now)
-        val lockedUntil = state.lockedUntil?.takeIf { it.isAfter(now) }
-        // Another request locked the address between our check and this failure: E3, nothing to record.
-        if (!state.counted && lockedUntil != null) throw locked(lockedUntil, now)
+        val lockedUntil = reservation.lockedUntil?.takeIf { reservation.attempts >= AuthPolicy.LOCK_AFTER_FAILURES && it.isAfter(now) }
         val action = if (lockedUntil != null) "auth.sign_in_locked" else "auth.sign_in_failed"
 
         if (memberships.isEmpty()) {

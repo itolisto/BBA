@@ -29,7 +29,7 @@ Not adopted yet, from ADR-0006's list of candidates: TOTP MFA for sensitive prof
 ### BR-AUTH-003: Lockout after failed sign-ins
 | Field | Value |
 |---|---|
-| Statement | After 5 failed sign-in attempts from the same network address, each less than 15 minutes after the one before, sign-in from that address is refused for 15 minutes, whoever tries and whether or not the email belongs to a person. A successful sign-in does not reset the count. |
+| Statement | After 5 failed sign-in attempts from the same network address, each less than 15 minutes after the one before, sign-in from that address is refused for 15 minutes, whoever tries and whether or not the email belongs to a person. A successful sign-in does not reset the count. The attempt is claimed atomically before the password is checked, so attempts that are all in flight at the same moment cannot exceed the limit; a correct password gives its own attempt back and nothing else. |
 | Source | User decision (Mauricio, 2026-11-11), from ADR-0006's candidates. Revised by the user on 2026-11-13 ("Do it by IP") and again on 2026-11-16 ("Limit by IP addresses, not by email attemps"): the count was per email alone, which let anyone who knew an email keep its owner locked out, then per email and address; it is now per address alone. The prototype has no lockout |
 | Status | Confirmed |
 | Enforced by | UC-AUTH-001 (E1, E2, E3) |
