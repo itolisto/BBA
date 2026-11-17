@@ -5,4 +5,6 @@ Every stored counter has a row here (rules and thresholds: `CLAUDE.md`, "Counter
 | Id | Table.column | Counts | Why stored (read/write numbers, measured p95) | Maintained by | Reconciled by | Test | Use case |
 |---|---|---|---|---|---|---|---|
 
-Empty: no schema exists yet. First candidates from the prototype: accounts per family and posting accounts per family (chart of accounts drawers), pending approvals per profile (dashboards).
+Empty: no schema exists yet. Candidate from the prototype: pending approvals per profile (dashboards).
+
+Decided as a plain `COUNT`, not a counter: accounts and posting accounts per family (UC-COA-001, 2026-11-12: about 364 rows per tenant and no use case that writes accounts yet). Decide again when a use case creates accounts.

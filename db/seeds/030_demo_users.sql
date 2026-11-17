@@ -1,0 +1,64 @@
+\ir 000_guard.sql
+
+-- Demo people and their users (ADR-0011): synthetic names, addresses under example.test, and one generated
+-- password for all of them. Nothing here comes from the prototype's demo users or passwords.
+-- The password is in README.md of this directory. It opens only a database that carries bba.allow_seeds = on,
+-- which is a local one. The hash is Argon2id, made with the backend's own encoder.
+-- Idempotent.
+
+\set demo_password_hash '$argon2id$v=19$m=19456,t=2,p=1$ygSt5XNDtOXLSUNh8r+BZA$WMLgBJJZ7o7894phdkrRhez7AXnmmy7qa8i8JhyxHqU'
+
+BEGIN;
+
+-- A person is one row for the whole platform (BR-AUTH-001); the table is outside tenant RLS.
+INSERT INTO auth_identity (email, password_hash)
+SELECT email, :'demo_password_hash'
+FROM (VALUES
+  ('admin@example.test'),
+  ('contador@example.test'),
+  ('auditor@example.test'),
+  ('sinperfil@example.test'),
+  ('inactivo@example.test'),
+  ('admin2@example.test'),
+  ('externo@example.test')) AS person (email)
+ON CONFLICT (email) DO NOTHING;
+
+-- The users: a person inside one company, with a profile there (BR-AUTH-005).
+--   externo@example.test is a user of both companies, with a different profile in each: sign-in asks which.
+--   sinperfil@example.test has no profile, so no permissions (BR-APR-006).
+--   inactivo@example.test is inactive: sign-in refuses it like a wrong password (BR-AUTH-004).
+CREATE TEMP TABLE seed_user (
+  tenant_id uuid NOT NULL, email text NOT NULL, name text NOT NULL, profile_code text, active boolean NOT NULL
+) ON COMMIT DROP;
+INSERT INTO seed_user (tenant_id, email, name, profile_code, active) VALUES
+  ('0193a5c2-7d10-7001-8a00-000000000001', 'admin@example.test',     'Administradora Demo', 'ADMIN',    true),
+  ('0193a5c2-7d10-7001-8a00-000000000001', 'contador@example.test',  'Usuario Contador',    'CONTADOR', true),
+  ('0193a5c2-7d10-7001-8a00-000000000001', 'auditor@example.test',   'Usuario Auditor',     'AUDITOR',  true),
+  ('0193a5c2-7d10-7001-8a00-000000000001', 'sinperfil@example.test', 'Usuario Sin Perfil',  NULL,       true),
+  ('0193a5c2-7d10-7001-8a00-000000000001', 'inactivo@example.test',  'Usuario Inactivo',    'CONTADOR', false),
+  ('0193a5c2-7d10-7001-8a00-000000000001', 'externo@example.test',   'Contadora Externa',   'AUDITOR',  true),
+  ('0193a5c2-7d10-7001-8a00-000000000002', 'admin2@example.test',    'Administrador Otra',  'ADMIN',    true),
+  ('0193a5c2-7d10-7001-8a00-000000000002', 'externo@example.test',   'Contadora Externa',   'ADMIN',    true);
+
+-- RLS is forced, so each tenant's users are written with that tenant bound. The trigger on app_user fills
+-- the platform-level list of who is a user where.
+DO $$
+DECLARE
+  t uuid;
+BEGIN
+  FOR t IN SELECT DISTINCT tenant_id FROM seed_user ORDER BY tenant_id
+  LOOP
+    PERFORM set_config('app.tenant_id', t::text, true);
+
+    INSERT INTO app_user (tenant_id, identity_id, name, email, profile_id, active)
+    SELECT t, i.id, s.name, s.email, p.id, s.active
+    FROM seed_user s
+    JOIN auth_identity i ON i.email = s.email
+    LEFT JOIN profile p ON p.tenant_id = t AND p.code = s.profile_code
+    WHERE s.tenant_id = t
+    ON CONFLICT (tenant_id, identity_id) DO NOTHING;
+  END LOOP;
+END
+$$;
+
+COMMIT;

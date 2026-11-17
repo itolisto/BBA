@@ -1,0 +1,55 @@
+# Seeds
+
+Demo data for local and test databases (ADR-0011). **Never run in production**: `000_guard.sql` stops the run unless the database itself carries `bba.allow_seeds = on`, which `db/bootstrap` sets only when the database is created with `BBA_ALLOW_SEEDS=on` (the local stack). Every seed file includes the guard first, so running one file by hand is guarded too.
+
+Files run in name order and are idempotent. They only add: a row removed from a seed file (for example a permission a profile no longer has) stays in a database that was already seeded, so recreate the local database after such a change. RLS is forced on every tenant table, so each block binds its tenant with `SET LOCAL app.tenant_id` before it inserts, even as the owner.
+
+| File | Loads |
+|---|---|
+| `000_guard.sql` | Nothing; refuses to continue outside a local or test database |
+| `010_demo_tenants.sql` | Two demo tenants (the second one for a person with users in two companies, BR-AUTH-005) |
+| `020_demo_profiles.sql` | The eight confirmed profiles of `backend/PERMISSIONS.md` with their permissions, in both tenants. Kept in step with that file by hand |
+| `030_demo_users.sql` | Seven demo people and their users (below) |
+| `040_demo_chart.sql` | The V41 chart of accounts in both tenants, from `data/chart_of_accounts_v41.csv`. Run from this directory: it reads the file by a relative path |
+| `data/chart_of_accounts_v41.csv` | The official V41 chart of accounts, as data. Also read by the backend's `ledger` tests |
+
+## Demo users
+
+Synthetic people with addresses under `example.test` (ADR-0011). Nothing here comes from the prototype's demo users or passwords.
+
+One password for all of them, generated at random on 2026-11-13: `lente-ribera-hebra-enlace-58`
+
+It is written here on purpose, like the local-only database passwords in `docker-compose.yml`: it opens only a database the seeds were loaded into, and the guard keeps the seeds out of any database that is not marked as local. The seed stores its Argon2id hash, made with the backend's encoder.
+
+| Email | Company | Profile | Shows |
+|---|---|---|---|
+| `admin@example.test` | Empresa Demo, S.A. | `ADMIN` | Everything built so far, including the chart of accounts |
+| `contador@example.test` | Empresa Demo, S.A. | `CONTADOR` | A profile with no access to the chart yet: the `account.*` codes for it are still "to confirm" in `PERMISSIONS.md` |
+| `auditor@example.test` | Empresa Demo, S.A. | `AUDITOR` | Reads the chart of accounts and cannot edit it: the demo's read-only user (`account.read` only, 2026-11-16) |
+| `sinperfil@example.test` | Empresa Demo, S.A. | none | No profile, so no permissions (BR-APR-006) |
+| `inactivo@example.test` | Empresa Demo, S.A. | `CONTADOR`, inactive | Sign-in refuses it like a wrong password (BR-AUTH-004) |
+| `admin2@example.test` | Otra Empresa Demo, S.A. | `ADMIN` | The second company, for tenant isolation by hand |
+| `externo@example.test` | both | `AUDITOR` in the first, `ADMIN` in the second | One person in two companies: sign-in asks which one (BR-AUTH-005) |
+
+Five wrong passwords from one address, for any emails, lock sign-in from that address for 15 minutes (BR-AUTH-003); a success does not reset the count, so a few mistyped passwords while trying the users above are remembered for 15 minutes.
+
+## `data/chart_of_accounts_v41.csv`
+
+Source: the prototype's element `astraNomenclaturaOficialV41` (V52), extracted by script on 2026-11-13. Only that element was read. Checked against the prototype's own figures before writing: 364 accounts, 113 grouping and 251 posting; 124, 56, 20, 57, 27 and 80 accounts for first digits 1 to 6; code lengths 1, 2, 3, 5, 7 and 9 only; codes unique and numeric.
+
+Columns: `code`, `name`, `role` (`GROUP` / `POSTING`, from `rol` S / M), `status` (`ACTIVE` / `INACTIVE`, from `estatus` A / B), `parent_code`, and the source's own `tipoFuente`, `centro`, `pagina` and `observacion` as `source_type`, `source_cost_center`, `source_page`, `source_note`. Level and family are derived from the code when the file is loaded (BR-COA-001, BR-COA-005). The currency is GTQ for every account.
+
+Changes made to the source, each one listed:
+
+| Code | Field | Source | Here | Why |
+|---|---|---|---|---|
+| `61`, `612`, `61201`, `6120101` | name | `GASTOS DE OPERACIËN` | `GASTOS DE OPERACIÓN` | Encoding error in the source |
+| `411020501` | parent | `41102` | `4110205` | `4110205` exists and the source's own note calls `411020501` its child ("hija"); the parent is the longest existing prefix of the code |
+
+Left as in the source, for the accountant to confirm:
+
+- `113020201` hangs from `11302`: the intermediate account `1130202` is not in the nomenclature (the source says so).
+- `612010108` is named `Cuota IGSS* IRTRA e INTECAP`; the `*` may stand for a comma.
+- `4110103` is the only inactive account, and it is a grouping account.
+- `4110205` has page 4 and a type the source marks as inferred.
+- What `tipoFuente`, `centro` and `pagina` mean, and which classification the statements use (BR-COA-005).

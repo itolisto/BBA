@@ -1,0 +1,168 @@
+\ir 000_guard.sql
+
+-- The profiles every tenant starts with and the permissions each one grants: backend/PERMISSIONS.md,
+-- "Seeded profiles", the eight confirmed profiles. Idempotent.
+--
+-- ADMIN lists every code of the registry one by one; there is no wildcard (PERMISSIONS.md, "Not ported").
+-- Not seeded, because PERMISSIONS.md still marks them "to confirm": the profiles VENTAS_AUX, VENTAS_REV and
+-- COM_GER, and the account.* codes for CONTADOR and FIN_GER. The chart of accounts opens for ADMIN (read and edit)
+-- and AUDITOR (read only, user decision 2026-11-16), which gives the demo a real read-only user.
+-- The profile names are working names for the demo; the prototype shows only the codes.
+--
+-- When PERMISSIONS.md changes, change this file with it. A code no backend module declares yet is stored
+-- and simply has no effect (UC-AUTH-004, A2).
+
+BEGIN;
+
+CREATE TEMP TABLE seed_profile (code text PRIMARY KEY, name text NOT NULL) ON COMMIT DROP;
+INSERT INTO seed_profile (code, name) VALUES
+  ('ADMIN', 'Administrador'),
+  ('COMPRAS_AUX', 'Auxiliar de compras'),
+  ('COMPRAS_REV', 'Revisor de compras'),
+  ('LOG_GER', 'Gerente de logística'),
+  ('CONTADOR', 'Contador'),
+  ('TESORERIA', 'Tesorería'),
+  ('FIN_GER', 'Gerente financiero'),
+  ('AUDITOR', 'Auditor');
+
+CREATE TEMP TABLE seed_profile_permission (profile_code text NOT NULL, permission text NOT NULL) ON COMMIT DROP;
+INSERT INTO seed_profile_permission (profile_code, permission) VALUES
+  -- ADMIN
+  ('ADMIN', 'account.read'),
+  ('ADMIN', 'account.update'),
+  ('ADMIN', 'audit.read'),
+  ('ADMIN', 'bank.approve'),
+  ('ADMIN', 'bank.read'),
+  ('ADMIN', 'bank.reconcile'),
+  ('ADMIN', 'customer.approve'),
+  ('ADMIN', 'customer.block'),
+  ('ADMIN', 'customer.create'),
+  ('ADMIN', 'customer.read'),
+  ('ADMIN', 'customer.review'),
+  ('ADMIN', 'customer.update'),
+  ('ADMIN', 'journal.approve'),
+  ('ADMIN', 'journal.create'),
+  ('ADMIN', 'journal.post'),
+  ('ADMIN', 'journal.read'),
+  ('ADMIN', 'journal.review'),
+  ('ADMIN', 'payment.approve'),
+  ('ADMIN', 'payment.prepare'),
+  ('ADMIN', 'payment.read'),
+  ('ADMIN', 'period.close'),
+  ('ADMIN', 'purchase_order.approve'),
+  ('ADMIN', 'purchase_order.create'),
+  ('ADMIN', 'purchase_order.read'),
+  ('ADMIN', 'purchase_order.review'),
+  ('ADMIN', 'report.read'),
+  ('ADMIN', 'sale.approve'),
+  ('ADMIN', 'sale.create'),
+  ('ADMIN', 'sale.read'),
+  ('ADMIN', 'sale.review'),
+  ('ADMIN', 'sat.approve'),
+  ('ADMIN', 'sat.import'),
+  ('ADMIN', 'sat.post'),
+  ('ADMIN', 'sat.read'),
+  ('ADMIN', 'sat.review'),
+  ('ADMIN', 'supplier.approve'),
+  ('ADMIN', 'supplier.block'),
+  ('ADMIN', 'supplier.create'),
+  ('ADMIN', 'supplier.read'),
+  ('ADMIN', 'supplier.review'),
+  ('ADMIN', 'supplier.update'),
+  ('ADMIN', 'supplier_invoice.approve'),
+  ('ADMIN', 'supplier_invoice.post'),
+  ('ADMIN', 'supplier_invoice.read'),
+  ('ADMIN', 'supplier_invoice.review'),
+  -- COMPRAS_AUX
+  ('COMPRAS_AUX', 'purchase_order.create'),
+  ('COMPRAS_AUX', 'purchase_order.read'),
+  ('COMPRAS_AUX', 'sat.import'),
+  ('COMPRAS_AUX', 'sat.read'),
+  ('COMPRAS_AUX', 'supplier.create'),
+  ('COMPRAS_AUX', 'supplier.read'),
+  ('COMPRAS_AUX', 'supplier.update'),
+  ('COMPRAS_AUX', 'supplier_invoice.read'),
+  -- COMPRAS_REV
+  ('COMPRAS_REV', 'purchase_order.read'),
+  ('COMPRAS_REV', 'purchase_order.review'),
+  ('COMPRAS_REV', 'sat.import'),
+  ('COMPRAS_REV', 'sat.read'),
+  ('COMPRAS_REV', 'sat.review'),
+  ('COMPRAS_REV', 'supplier.read'),
+  ('COMPRAS_REV', 'supplier.review'),
+  ('COMPRAS_REV', 'supplier_invoice.read'),
+  ('COMPRAS_REV', 'supplier_invoice.review'),
+  -- LOG_GER
+  ('LOG_GER', 'purchase_order.approve'),
+  ('LOG_GER', 'purchase_order.read'),
+  ('LOG_GER', 'supplier.approve'),
+  ('LOG_GER', 'supplier.block'),
+  ('LOG_GER', 'supplier.read'),
+  ('LOG_GER', 'supplier_invoice.approve'),
+  ('LOG_GER', 'supplier_invoice.read'),
+  -- CONTADOR
+  ('CONTADOR', 'journal.create'),
+  ('CONTADOR', 'journal.post'),
+  ('CONTADOR', 'journal.read'),
+  ('CONTADOR', 'report.read'),
+  ('CONTADOR', 'sat.import'),
+  ('CONTADOR', 'sat.post'),
+  ('CONTADOR', 'sat.read'),
+  ('CONTADOR', 'sat.review'),
+  ('CONTADOR', 'supplier.read'),
+  ('CONTADOR', 'supplier_invoice.post'),
+  ('CONTADOR', 'supplier_invoice.read'),
+  -- TESORERIA
+  ('TESORERIA', 'bank.read'),
+  ('TESORERIA', 'bank.reconcile'),
+  ('TESORERIA', 'payment.prepare'),
+  ('TESORERIA', 'payment.read'),
+  ('TESORERIA', 'report.read'),
+  ('TESORERIA', 'supplier.read'),
+  -- FIN_GER
+  ('FIN_GER', 'bank.approve'),
+  ('FIN_GER', 'bank.read'),
+  ('FIN_GER', 'journal.approve'),
+  ('FIN_GER', 'journal.read'),
+  ('FIN_GER', 'journal.review'),
+  ('FIN_GER', 'payment.approve'),
+  ('FIN_GER', 'payment.read'),
+  ('FIN_GER', 'period.close'),
+  ('FIN_GER', 'report.read'),
+  ('FIN_GER', 'sat.approve'),
+  ('FIN_GER', 'sat.read'),
+  -- AUDITOR
+  ('AUDITOR', 'account.read'),
+  ('AUDITOR', 'audit.read'),
+  ('AUDITOR', 'bank.read'),
+  ('AUDITOR', 'journal.read'),
+  ('AUDITOR', 'payment.read'),
+  ('AUDITOR', 'report.read'),
+  ('AUDITOR', 'sat.read'),
+  ('AUDITOR', 'supplier.read');
+
+-- RLS is forced, so each tenant's rows are written with that tenant bound.
+DO $$
+DECLARE
+  t uuid;
+BEGIN
+  FOR t IN SELECT id FROM (VALUES
+    ('0193a5c2-7d10-7001-8a00-000000000001'::uuid),
+    ('0193a5c2-7d10-7001-8a00-000000000002'::uuid)) AS demo (id) ORDER BY id
+  LOOP
+    PERFORM set_config('app.tenant_id', t::text, true);
+
+    INSERT INTO profile (tenant_id, code, name)
+    SELECT t, s.code, s.name FROM seed_profile s
+    ON CONFLICT (tenant_id, code) DO NOTHING;
+
+    INSERT INTO profile_permission (tenant_id, profile_id, permission)
+    SELECT t, p.id, s.permission
+    FROM seed_profile_permission s
+    JOIN profile p ON p.tenant_id = t AND p.code = s.profile_code
+    ON CONFLICT (tenant_id, profile_id, permission) DO NOTHING;
+  END LOOP;
+END
+$$;
+
+COMMIT;
