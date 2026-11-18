@@ -18,6 +18,11 @@ class MutableClock : Clock() {
         offset = offset.plus(duration)
     }
 
+    /** Moves the clock to [instant], whatever the real time is. */
+    fun setTo(instant: Instant) {
+        offset = Duration.between(Instant.now(), instant)
+    }
+
     fun reset() {
         offset = Duration.ZERO
     }

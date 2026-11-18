@@ -11,6 +11,8 @@ import jakarta.servlet.RequestDispatcher
 import jakarta.servlet.http.HttpServletRequest
 import org.slf4j.LoggerFactory
 import org.springframework.boot.webmvc.error.ErrorController
+import org.springframework.dao.PessimisticLockingFailureException
+import org.springframework.dao.QueryTimeoutException
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
@@ -26,6 +28,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
 import org.springframework.web.servlet.NoHandlerFoundException
 import org.springframework.web.servlet.resource.NoResourceFoundException
+import java.sql.SQLException
 
 /** The error envelope (API_CONVENTIONS.md, section 11). There is no `message` field, on purpose. */
 internal data class ApiErrorBody(
@@ -100,8 +103,31 @@ internal class ApiExceptionHandler {
 
     @ExceptionHandler(Throwable::class)
     fun unexpected(failure: Throwable): ResponseEntity<ApiErrorBody> {
+        if (givesUpWaiting(failure)) return busy(failure)
         log.error("Unexpected failure", failure)
         return errorResponse(GenericErrorCode.INTERNAL_ERROR)
+    }
+
+    /**
+     * A lock the request waited for too long (the role's `lock_timeout`), a deadlock, a serialization failure or a statement
+     * that ran out of time: the work was rolled back whole, so the caller may simply try again. Spring translates some of
+     * these and leaves others as an uncategorized SQL exception, so the SQLSTATE of the root cause decides.
+     */
+    private fun busy(failure: Throwable): ResponseEntity<ApiErrorBody> {
+        log.warn("Request gave up waiting: {}", failure.javaClass.simpleName)
+        return errorResponse(GenericErrorCode.SERVICE_UNAVAILABLE, headers = mapOf(HttpHeaders.RETRY_AFTER to "1"))
+    }
+
+    private fun givesUpWaiting(failure: Throwable): Boolean =
+        generateSequence(failure) { it.cause }.any {
+            it is PessimisticLockingFailureException ||
+                it is QueryTimeoutException ||
+                (it is SQLException && it.sqlState in WAITING_SQLSTATES)
+        }
+
+    private companion object {
+        /** lock_not_available, deadlock_detected, serialization_failure, query_canceled. */
+        val WAITING_SQLSTATES = setOf("55P03", "40P01", "40001", "57014")
     }
 }
 

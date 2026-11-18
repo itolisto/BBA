@@ -5,6 +5,7 @@ import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
 import com.bbacore.platform.api.error.GenericErrorCode
 import tools.jackson.databind.JsonNode
+import java.time.LocalDate
 import java.util.UUID
 
 /**
@@ -19,9 +20,10 @@ import java.util.UUID
 class JsonBody private constructor(
     private val node: JsonNode,
     accepted: Set<String>,
+    private val errors: MutableList<FieldError> = mutableListOf(),
+    /** The path of this object inside the body, such as `lines[2].`, so an error names where it is. */
+    private val prefix: String = "",
 ) {
-    private val errors = mutableListOf<FieldError>()
-
     init {
         node
             .propertyNames()
@@ -33,20 +35,90 @@ class JsonBody private constructor(
     /** True when the field is in the body, even as `null`. */
     fun has(field: String): Boolean = node.has(field)
 
-    /** A text field. Absent, `null` or empty is `REQUIRED` when [required]; otherwise null. */
+    /** A text field. Absent, `null` or empty (after trimming, when [trim]) is `REQUIRED` when [required]; otherwise null. */
     fun string(
         field: String,
         required: Boolean,
         maxLength: Int,
+        trim: Boolean = false,
     ): String? {
         val value = node.get(field)
+        if (value == null || value.isNull) return null.also { if (required) reject(field, FieldErrorCode.REQUIRED) }
+        if (!value.isString) return null.also { reject(field, FieldErrorCode.INVALID_FORMAT) }
+        val text = if (trim) value.stringValue().trim() else value.stringValue()
         return when {
-            value == null || value.isNull -> null.also { if (required) reject(field, FieldErrorCode.REQUIRED) }
-            !value.isString -> null.also { reject(field, FieldErrorCode.INVALID_FORMAT) }
-            value.stringValue().isEmpty() -> null.also { if (required) reject(field, FieldErrorCode.REQUIRED) }
-            value.stringValue().length > maxLength ->
-                null.also { reject(field, FieldErrorCode.TOO_LONG, mapOf("max" to maxLength)) }
-            else -> value.stringValue()
+            text.isEmpty() -> null.also { if (required) reject(field, FieldErrorCode.REQUIRED) }
+            text.length > maxLength -> null.also { reject(field, FieldErrorCode.TOO_LONG, mapOf("max" to maxLength)) }
+            else -> text
+        }
+    }
+
+    /**
+     * A required whole number within [min]..[max]. Absent or `null` is `REQUIRED`; a string, a decimal (`2027.5`) or anything
+     * else that is not an integer is `INVALID_FORMAT`; outside the range is `OUT_OF_RANGE` with `min` and `max`.
+     */
+    fun integer(
+        field: String,
+        min: Long,
+        max: Long,
+    ): Long? {
+        val value = node.get(field)
+        return when {
+            value == null || value.isNull -> null.also { reject(field, FieldErrorCode.REQUIRED) }
+            !value.isIntegralNumber || !value.canConvertToLong() ->
+                null.also { reject(field, FieldErrorCode.INVALID_FORMAT, mapOf("format" to "integer")) }
+            value.longValue() !in min..max ->
+                null.also { reject(field, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to min, "max" to max)) }
+            else -> value.longValue()
+        }
+    }
+
+    /** A required id: absent or `null` is `REQUIRED`, anything that is not a UUID is `INVALID_FORMAT`. */
+    fun uuid(field: String): UUID? {
+        val value = node.get(field)
+        if (value == null || value.isNull) return null.also { reject(field, FieldErrorCode.REQUIRED) }
+        val parsed = if (value.isString) parseUuid(value.stringValue()) else null
+        if (parsed == null) reject(field, FieldErrorCode.INVALID_FORMAT, mapOf("format" to "uuid"))
+        return parsed
+    }
+
+    /** A required calendar date written `YYYY-MM-DD`: absent or `null` is `REQUIRED`, anything else that does not parse is `INVALID_FORMAT`. */
+    fun date(field: String): LocalDate? {
+        val value = node.get(field)
+        if (value == null || value.isNull) return null.also { reject(field, FieldErrorCode.REQUIRED) }
+        val parsed =
+            if (value.isString &&
+                dateFormat.matches(value.stringValue())
+            ) {
+                runCatching { LocalDate.parse(value.stringValue()) }.getOrNull()
+            } else {
+                null
+            }
+        if (parsed == null) reject(field, FieldErrorCode.INVALID_FORMAT, mapOf("format" to "date"))
+        return parsed
+    }
+
+    /**
+     * A required array of objects with between [min] and [max] items: absent or `null` is `REQUIRED`, a value that is not an
+     * array, or an item that is not an object, is `INVALID_FORMAT`, more than [max] is `TOO_LONG`. Fewer than [min] items is
+     * returned as is for the caller to answer in its own way. Each item comes back as a [JsonBody] that names its errors
+     * `field[i].name` and refuses fields outside [accepted]. A list over [max] returns null.
+     */
+    fun objects(
+        field: String,
+        max: Int,
+        vararg accepted: String,
+    ): List<JsonBody>? {
+        val value = node.get(field)
+        if (value == null || value.isNull) return null.also { reject(field, FieldErrorCode.REQUIRED) }
+        if (!value.isArray) return null.also { reject(field, FieldErrorCode.INVALID_FORMAT, mapOf("format" to "array")) }
+        if (value.size() > max) return null.also { reject(field, FieldErrorCode.TOO_LONG, mapOf("max" to max)) }
+        return value.mapIndexedNotNull { index, item ->
+            if (item.isObject) {
+                JsonBody(item, accepted.toSet(), errors, "$prefix$field[$index].")
+            } else {
+                null.also { reject("$field[$index]", FieldErrorCode.INVALID_FORMAT, mapOf("format" to "object")) }
+            }
         }
     }
 
@@ -82,7 +154,7 @@ class JsonBody private constructor(
         code: FieldErrorCode,
         params: Map<String, Any?> = emptyMap(),
     ) {
-        errors += FieldError(field, code, params)
+        errors += FieldError(prefix + field, code, params)
     }
 
     companion object {
@@ -97,6 +169,8 @@ class JsonBody private constructor(
             if (body == null || !body.isObject) throw ApiException(GenericErrorCode.MALFORMED_REQUEST)
             return JsonBody(body, accepted.toSet())
         }
+
+        private val dateFormat = Regex("^\\d{4}-\\d{2}-\\d{2}$")
 
         private val uuidFormat = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 

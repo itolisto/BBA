@@ -59,7 +59,8 @@ class TestClient(
     fun post(
         path: String,
         body: String? = null,
-    ): ResultActions = send(HttpMethod.POST, path, body, emptyMap(), emptyList())
+        headers: Map<String, String> = emptyMap(),
+    ): ResultActions = send(HttpMethod.POST, path, body, headers, emptyList())
 
     fun patch(
         path: String,

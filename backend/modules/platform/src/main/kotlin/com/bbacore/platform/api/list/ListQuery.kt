@@ -31,7 +31,7 @@ class ListSpec(
             .firstOrNull { it !in accepted }
             ?.let { throw invalidParam(it) }
 
-        val page = single(parameters, PAGE)?.let { it.toIntOrNull()?.takeIf { n -> n >= 1 } ?: throw invalidParam(PAGE) } ?: 1
+        val page = single(parameters, PAGE)?.let { it.toIntOrNull()?.takeIf { n -> n in 1..MAX_PAGE } ?: throw invalidParam(PAGE) } ?: 1
         val size =
             single(parameters, SIZE)?.let {
                 val n = it.toIntOrNull() ?: throw invalidParam(SIZE)
@@ -74,6 +74,9 @@ class ListSpec(
     companion object {
         const val DEFAULT_SIZE = 50
         const val MAX_SIZE = 200
+
+        /** A page this far in is a scan, not browsing (keyset paging is the way past it); it also keeps `offset` inside an Int. */
+        const val MAX_PAGE = 100_000
         private const val PAGE = "page"
         private const val SIZE = "size"
         private const val SORT = "sort"
