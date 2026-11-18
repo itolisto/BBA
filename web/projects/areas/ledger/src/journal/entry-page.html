@@ -1,0 +1,137 @@
+<bba-page-header [title]="'ledger.entry.title' | translate" [subtitle]="'ledger.entry.subtitle' | translate">
+  <div actions>
+    <bba-button variant="text" icon="list_alt" [label]="'ledger.entry.toRegister' | translate" (clicked)="list()" />
+  </div>
+</bba-page-header>
+
+@if (posted(); as done) {
+  <bba-banner tone="success" data-testid="posted">
+    <p>{{ 'ledger.entry.postedBanner' | translate: { number: done.number } }}</p>
+    <div action class="done-actions">
+      <bba-button variant="outlined" [label]="'ledger.entry.openPosted' | translate" (clicked)="open(done.id)" />
+      <bba-button variant="filled" icon="add" [label]="'ledger.entry.another' | translate" (clicked)="another()" />
+    </div>
+  </bba-banner>
+} @else {
+  @switch (accounts().state) {
+    @case ('loading') {
+      <bba-spinner [label]="'ledger.entry.loadingAccounts' | translate" />
+    }
+    @case ('error') {
+      <bba-error-state [error]="$any(accounts()).error" (retry)="loadAccounts()" />
+    }
+    @default {
+      <form class="form-stack" [formGroup]="form" (ngSubmit)="post()" novalidate>
+        <div class="form-row head">
+          <bba-date-input class="date" [label]="'ledger.entry.date' | translate" [control]="date" name="date" />
+          <bba-field
+            class="concept"
+            [label]="'ledger.entry.concept' | translate"
+            [control]="concept"
+            [maxLength]="textLength"
+            [hint]="'ledger.entry.conceptHint' | translate"
+            name="concept"
+          />
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table lines">
+            <caption class="sr-only">
+              {{
+                'ledger.entry.lines' | translate
+              }}
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col" class="col-account">{{ 'ledger.entry.account' | translate }}</th>
+                <th scope="col" class="col-description">{{ 'ledger.entry.description' | translate }}</th>
+                <th scope="col" class="num col-amount">{{ 'ledger.entry.debit' | translate }}</th>
+                <th scope="col" class="num col-amount">{{ 'ledger.entry.credit' | translate }}</th>
+                <th scope="col" class="actions col-actions">
+                  <span class="sr-only">{{ 'ledger.entry.actions' | translate }}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of rows.controls; track row; let index = $index) {
+                <tr [attr.data-line]="index + 1">
+                  <td class="account">
+                    <bba-combobox
+                      [label]="'ledger.entry.account' | translate"
+                      [control]="row.controls.accountId"
+                      [options]="options()"
+                      [hint]="problem(index) ? (problem(index)! | translate) : null"
+                    />
+                  </td>
+                  <td>
+                    <bba-field
+                      [label]="'ledger.entry.description' | translate"
+                      [control]="row.controls.description"
+                      [maxLength]="textLength"
+                    />
+                  </td>
+                  <td class="num amount"><bba-money-input [label]="'ledger.entry.debit' | translate" [control]="row.controls.debit" /></td>
+                  <td class="num amount">
+                    <bba-money-input [label]="'ledger.entry.credit' | translate" [control]="row.controls.credit" />
+                  </td>
+                  <td class="actions">
+                    <bba-button
+                      variant="icon"
+                      icon="close"
+                      [ariaLabel]="'ledger.entry.removeLine' | translate: { line: index + 1 }"
+                      [disabled]="rows.length <= 2"
+                      (clicked)="removeRow(index)"
+                    />
+                  </td>
+                </tr>
+              }
+            </tbody>
+            <tfoot>
+              <tr class="totals">
+                <th scope="row" colspan="2">{{ 'ledger.entry.totals' | translate }}</th>
+                <td class="num" data-testid="total-debit">{{ formatMoney(summary().debit) }}</td>
+                <td class="num" data-testid="total-credit">{{ formatMoney(summary().credit) }}</td>
+                <td></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <div class="below">
+          <bba-button variant="text" icon="add" [label]="'ledger.entry.addLine' | translate" (clicked)="addRow()" />
+          <p class="difference" role="status" data-testid="difference" [class.balanced]="summary().difference === 0 && summary().debit > 0">
+            @if (summary().debit === 0 && summary().credit === 0) {
+              {{ 'ledger.entry.enterAmounts' | translate }}
+            } @else if (summary().difference === 0) {
+              {{ 'ledger.entry.balanced' | translate }}
+            } @else {
+              {{
+                'ledger.entry.difference'
+                  | translate
+                    : {
+                        amount: formatMoney(summary().difference < 0 ? -summary().difference : summary().difference),
+                        side: summary().difference > 0 ? ('ledger.entry.debit' | translate) : ('ledger.entry.credit' | translate)
+                      }
+              }}
+            }
+          </p>
+        </div>
+
+        @if (failure(); as failed) {
+          <div class="form-error" role="alert">{{ failed.key | translate: failed.params }}</div>
+        }
+
+        <div class="submit">
+          <bba-button
+            variant="filled"
+            type="submit"
+            icon="check"
+            [label]="'ledger.entry.post' | translate"
+            [loading]="posting()"
+            [disabled]="!summary().canPost"
+          />
+        </div>
+      </form>
+    }
+  }
+}

@@ -12,6 +12,27 @@ export const LEDGER_MENU: MenuGroup = {
       icon: 'account_tree',
       route: '/contabilidad/plan-de-cuentas',
       permission: 'account.read'
+    },
+    {
+      id: 'journal-register',
+      label: 'ledger.menu.register',
+      icon: 'receipt_long',
+      route: '/contabilidad/partidas',
+      permission: 'journal.read'
+    },
+    {
+      id: 'new-entry',
+      label: 'ledger.menu.newEntry',
+      icon: 'add',
+      route: '/contabilidad/nueva-partida',
+      permission: 'journal.post'
+    },
+    {
+      id: 'periods',
+      label: 'ledger.menu.periods',
+      icon: 'event',
+      route: '/contabilidad/periodos',
+      permission: 'period.read'
     }
   ]
 };

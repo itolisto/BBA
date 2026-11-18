@@ -1,0 +1,54 @@
+.head .date {
+  flex: 0 0 12rem;
+}
+.head .concept {
+  flex: 1 1 auto;
+}
+.lines td {
+  vertical-align: top;
+}
+.lines {
+  // Fixed columns: the inputs share the width instead of pushing the table wider than the page; narrow screens scroll the table itself.
+  table-layout: fixed;
+  min-width: 44rem;
+}
+.lines .col-account {
+  width: 34%;
+}
+.lines .col-description {
+  width: 24%;
+}
+.lines .col-amount {
+  width: 17%;
+}
+.lines .col-actions {
+  width: 4rem;
+}
+.totals th,
+.totals td {
+  font-weight: var(--font-weight-semibold);
+  background: var(--bg-sunken);
+}
+.below {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+.difference {
+  color: var(--danger);
+  font-weight: var(--font-weight-semibold);
+  &.balanced {
+    color: var(--success);
+  }
+}
+.submit {
+  display: flex;
+  justify-content: flex-end;
+}
+.done-actions {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}

@@ -1,0 +1,116 @@
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Router } from '@angular/router';
+import { type EntryResponse, JrnApi } from '@bba/api';
+import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import {
+  ButtonComponent,
+  ConfirmDialogService,
+  ErrorStateComponent,
+  KeyValueComponent,
+  type KeyValueItem,
+  PageHeaderComponent,
+  SpinnerComponent,
+  StatusTagComponent,
+  ToastService,
+  formatDate,
+  formatInstant,
+  formatMoney
+} from '@bba/ui';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { firstValueFrom } from 'rxjs';
+
+type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; entry: EntryResponse };
+
+const REASON_LENGTH = 500;
+
+/** One journal entry with its lines (UC-JRN-003), and the action to void it by a reversal (UC-JRN-004). */
+@Component({
+  selector: 'bba-entry-detail-page',
+  imports: [
+    PageHeaderComponent,
+    ButtonComponent,
+    SpinnerComponent,
+    ErrorStateComponent,
+    StatusTagComponent,
+    KeyValueComponent,
+    TranslatePipe
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './detail-page.html',
+  styleUrl: './detail-page.scss'
+})
+export class EntryDetailPage implements OnInit {
+  /** The id in the route. */
+  readonly id = input.required<string>();
+
+  private readonly api = inject(JrnApi);
+  private readonly router = inject(Router);
+  private readonly confirm = inject(ConfirmDialogService);
+  private readonly toast = inject(ToastService);
+  private readonly translate = inject(TranslateService);
+  protected readonly session = inject(SessionStore);
+
+  protected readonly load = signal<Load>({ state: 'loading' });
+  protected formatMoney = formatMoney;
+
+  protected readonly facts = computed<KeyValueItem[]>(() => {
+    const state = this.load();
+    if (state.state !== 'ready') return [];
+    const entry = state.entry;
+    const t = (key: string): string => this.translate.instant(key) as string;
+    return [
+      { label: t('ledger.detail.date'), value: formatDate(entry.date) },
+      { label: t('ledger.detail.concept'), value: entry.concept ?? null },
+      { label: t('ledger.detail.type'), value: t(`ledger.entryType.${entry.type}`) },
+      { label: t('ledger.detail.total'), value: formatMoney(entry.total) },
+      { label: t('ledger.detail.lineCount'), value: String(entry.lineCount) },
+      { label: t('ledger.detail.postedAt'), value: formatInstant(entry.createdAt) },
+      ...(entry.voidReason ? [{ label: t('ledger.detail.voidReason'), value: entry.voidReason ?? null }] : [])
+    ];
+  });
+
+  ngOnInit(): void {
+    void this.reload();
+  }
+
+  protected async reload(): Promise<void> {
+    this.load.set({ state: 'loading' });
+    try {
+      this.load.set({ state: 'ready', entry: await firstValueFrom(this.api.getJournalEntry({ path: { id: this.id() } })) });
+    } catch (error) {
+      this.load.set({ state: 'error', error: toApiError(error) });
+    }
+  }
+
+  protected canVoid(entry: EntryResponse): boolean {
+    return entry.status === 'POSTED' && entry.origin === 'MANUAL' && this.session.can('journal.void');
+  }
+
+  protected voidEntry(entry: EntryResponse): void {
+    this.confirm
+      .confirm({
+        title: 'ledger.detail.voidTitle',
+        message: 'ledger.detail.voidMessage',
+        warning: 'ledger.detail.voidWarning',
+        params: { number: entry.number },
+        tone: 'warn',
+        confirmLabel: 'ledger.detail.void',
+        icon: 'block',
+        reason: { label: 'ledger.detail.reason', maxLength: REASON_LENGTH },
+        action: (reason) => firstValueFrom(this.api.voidJournalEntry({ path: { id: entry.id } }, { reason }))
+      })
+      .subscribe((done) => {
+        if (done) this.toast.success('ledger.detail.voided', { number: entry.number });
+        // On a refusal the dialog showed the code; either way the page shows the truth.
+        void this.reload();
+      });
+  }
+
+  protected goTo(id: string): void {
+    void this.router.navigate(['/contabilidad/partidas', id]).then(() => this.reload());
+  }
+
+  protected back(): void {
+    void this.router.navigate(['/contabilidad/partidas']);
+  }
+}

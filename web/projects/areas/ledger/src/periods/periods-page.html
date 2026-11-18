@@ -1,0 +1,107 @@
+<bba-page-header [title]="'ledger.periods.title' | translate" [subtitle]="'ledger.periods.subtitle' | translate">
+  <div actions class="year">
+    <bba-button
+      variant="icon"
+      icon="chevron_left"
+      [ariaLabel]="'ledger.periods.previousYear' | translate"
+      [disabled]="year() <= 2000"
+      (clicked)="goTo(year() - 1)"
+    />
+    <span class="year-label" aria-live="polite">{{ year() }}</span>
+    <bba-button variant="icon" icon="chevron_right" [ariaLabel]="'ledger.periods.nextYear' | translate" (clicked)="goTo(year() + 1)" />
+  </div>
+</bba-page-header>
+
+@switch (load().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'ledger.periods.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
+  }
+  @default {
+    @if ($any(load()).periods.length === 0) {
+      <bba-empty-state
+        icon="event"
+        [title]="'ledger.periods.emptyTitle' | translate: { year: year() }"
+        [body]="'ledger.periods.emptyBody' | translate"
+      >
+        @if (session.can('period.open')) {
+          <bba-button
+            variant="filled"
+            icon="calendar_add_on"
+            [label]="'ledger.periods.openYear' | translate: { year: year() }"
+            [loading]="opening()"
+            (clicked)="openYear()"
+          />
+          @if (openingError(); as key) {
+            <div class="form-error" role="alert">{{ key | translate }}</div>
+          }
+        }
+      </bba-empty-state>
+    } @else {
+      <div class="table-wrap">
+        <table class="data-table">
+          <caption class="sr-only">
+            {{
+              'ledger.periods.title' | translate
+            }}
+            {{
+              year()
+            }}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">{{ 'ledger.periods.month' | translate }}</th>
+              <th scope="col" class="hide-xs">{{ 'ledger.periods.from' | translate }}</th>
+              <th scope="col" class="hide-xs">{{ 'ledger.periods.to' | translate }}</th>
+              <th scope="col">{{ 'ledger.periods.status' | translate }}</th>
+              <th scope="col" class="hide-xs">{{ 'ledger.periods.closedAt' | translate }}</th>
+              <th scope="col" class="actions">
+                <span class="sr-only">{{ 'ledger.periods.actions' | translate }}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (period of $any(load()).periods; track period.id) {
+              <tr [attr.data-period]="period.month">
+                <th scope="row">{{ monthKey(period.month) | translate }}</th>
+                <td class="cell-nowrap hide-xs">{{ formatDate(period.startsOn) }}</td>
+                <td class="cell-nowrap hide-xs">{{ formatDate(period.endsOn) }}</td>
+                <td>
+                  <bba-status-tag
+                    [tone]="period.status === 'OPEN' ? 'success' : 'neutral'"
+                    [label]="'ledger.periods.state.' + period.status | translate"
+                  />
+                </td>
+                <td class="cell-nowrap text-secondary hide-xs">{{ period.closedAt ? formatInstant(period.closedAt) : '—' }}</td>
+                <td class="actions">
+                  @if (period.status === 'OPEN' && session.can('period.close')) {
+                    <bba-button
+                      variant="text"
+                      size="sm"
+                      icon="lock"
+                      [label]="'ledger.periods.closeShort' | translate"
+                      [ariaLabel]="'ledger.periods.close' | translate"
+                      (clicked)="close(period)"
+                    />
+                  }
+                  @if (period.status === 'CLOSED' && session.can('period.reopen')) {
+                    <bba-button
+                      variant="text"
+                      size="sm"
+                      icon="lock_open"
+                      [label]="'ledger.periods.reopenShort' | translate"
+                      [ariaLabel]="'ledger.periods.reopen' | translate"
+                      (clicked)="reopen(period)"
+                    />
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+}

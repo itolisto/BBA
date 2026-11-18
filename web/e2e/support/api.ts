@@ -36,3 +36,89 @@ export async function restoreSettings(page: Page, code: string, family: string, 
 }
 
 export const ORIGINAL = { budgetable: false, requireCostCenter: false, requireBusinessLine: false, requireProject: false };
+
+/** One accounting period as the specs read it. */
+export interface PeriodJson {
+  id: string;
+  year: number;
+  month: number;
+  status: 'OPEN' | 'CLOSED';
+  version: number;
+}
+
+const headers = async (page: Page, extra: Record<string, string> = {}): Promise<Record<string, string>> => ({
+  'X-XSRF-TOKEN': (await page.context().cookies()).find((cookie) => cookie.name === 'XSRF-TOKEN')?.value ?? '',
+  Origin: 'http://localhost:4200',
+  ...extra
+});
+
+/** The periods of a year through the API (empty when the year is not opened). */
+export async function periodsOf(page: Page, year: number): Promise<PeriodJson[]> {
+  const answer = await page.request.get(`/api/v1/periods?year=${year}`);
+  return ((await answer.json()) as { items: PeriodJson[] }).items;
+}
+
+/**
+ * Puts a month in the wanted state through the API, so a spec starts from a known state and leaves the seeded one behind. Entries and
+ * opened years cannot be deleted, so specs find what they made by a unique concept and use months nobody else posts into.
+ */
+export async function setPeriod(page: Page, year: number, month: number, status: 'OPEN' | 'CLOSED'): Promise<void> {
+  const period = (await periodsOf(page, year)).find((item) => item.month === month);
+  if (!period) throw new Error(`period ${year}-${month} does not exist`);
+  if (period.status === status) return;
+  const answer =
+    status === 'CLOSED'
+      ? await page.request.post(`/api/v1/periods/${period.id}/close`, {
+          headers: await headers(page, { 'If-Match': `"${period.version}"` })
+        })
+      : await page.request.post(`/api/v1/periods/${period.id}/reopen`, {
+          data: { motive: 'e2e: restore' },
+          headers: await headers(page, { 'If-Match': `"${period.version}"` })
+        });
+  if (!answer.ok()) throw new Error(`setting ${year}-${month} to ${status} answered ${answer.status()}`);
+}
+
+/** A journal entry as the specs read it. */
+export interface EntryJson {
+  id: string;
+  number: string;
+  version: number;
+  status: 'POSTED' | 'VOIDED';
+  reversedBy: string | null;
+}
+
+/** Today's date in Guatemala, as the API and the screens count it. */
+export const today = (): string =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Guatemala', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+
+/**
+ * Posts a balanced two-line entry of 125.00 through the API and returns it. Entries cannot be deleted, so a spec marks its own with a unique
+ * concept and looks for that, never for a number or a count.
+ */
+export async function postEntry(page: Page, concept: string, date = today()): Promise<EntryJson> {
+  const cash = await accountByCode(page, '111010101', 'ASSET');
+  const suppliers = await accountByCode(page, '211010101', 'LIABILITY');
+  const answer = await page.request.post('/api/v1/journal-entries', {
+    data: {
+      date,
+      concept,
+      lines: [
+        { accountId: suppliers.id, description: null, debit: 12500, credit: 0 },
+        { accountId: cash.id, description: null, debit: 0, credit: 12500 }
+      ]
+    },
+    headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
+  });
+  if (!answer.ok()) throw new Error(`posting an entry answered ${answer.status()}`);
+  return (await answer.json()) as EntryJson;
+}
+
+/** Voids an entry through the API; the reversal is found from `reversedBy` of the answer. */
+export async function voidEntry(page: Page, entry: EntryJson, reason = 'e2e'): Promise<EntryJson> {
+  const answer = await page.request.post(`/api/v1/journal-entries/${entry.id}/void`, {
+    data: { reason },
+    headers: await headers(page, { 'If-Match': `"${entry.version}"` })
+  });
+  if (!answer.ok()) throw new Error(`voiding ${entry.number} answered ${answer.status()}`);
+  return (await answer.json()) as EntryJson;
+}

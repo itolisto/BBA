@@ -1,0 +1,113 @@
+<bba-page-header [title]="'ledger.register.title' | translate" [subtitle]="'ledger.register.subtitle' | translate: { year: year }">
+  <div actions>
+    @if (session.can('journal.post')) {
+      <bba-button variant="filled" icon="add" [label]="'ledger.register.newEntry' | translate" (clicked)="newEntry()" />
+    }
+  </div>
+</bba-page-header>
+
+<div class="filters" role="search">
+  <bba-date-input class="date" [label]="'ledger.register.from' | translate" [control]="from" name="desde" />
+  <bba-date-input class="date" [label]="'ledger.register.to' | translate" [control]="to" name="hasta" />
+  <bba-search class="search" [label]="'ledger.register.search' | translate" [value]="q() ?? ''" (valueChange)="search($event)" />
+  <bba-switch class="voided" [label]="'ledger.register.showVoided' | translate" [control]="showVoided" />
+</div>
+
+@switch (load().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'ledger.register.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
+  }
+  @default {
+    @if ($any(load()).items.length === 0) {
+      @if (filtered()) {
+        <bba-empty-state variant="filtered" (clearFilters)="clearFilters()" />
+      } @else {
+        <bba-empty-state
+          icon="receipt_long"
+          [title]="'ledger.register.emptyTitle' | translate"
+          [body]="'ledger.register.emptyBody' | translate"
+        />
+      }
+    } @else {
+      <div class="table-wrap">
+        <table class="data-table" data-testid="register">
+          <caption class="sr-only">
+            {{
+              'ledger.register.title' | translate
+            }}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col" [attr.aria-sort]="ariaSort('number')">
+                <bba-button
+                  variant="text"
+                  size="sm"
+                  [icon]="sort() === 'number' ? 'arrow_upward' : sort() === '-number' ? 'arrow_downward' : null"
+                  [label]="'ledger.register.number' | translate"
+                  (clicked)="sortBy('number')"
+                />
+              </th>
+              <th scope="col" [attr.aria-sort]="ariaSort('date')">
+                <bba-button
+                  variant="text"
+                  size="sm"
+                  [icon]="sort() === 'date' ? 'arrow_upward' : sort() === '-date' ? 'arrow_downward' : null"
+                  [label]="'ledger.register.date' | translate"
+                  (clicked)="sortBy('date')"
+                />
+              </th>
+              <th scope="col" class="hide-xs">{{ 'ledger.register.concept' | translate }}</th>
+              <th scope="col">{{ 'ledger.register.status' | translate }}</th>
+              <th scope="col" class="num">{{ 'ledger.register.total' | translate }}</th>
+              <th scope="col" class="num hide-xs">{{ 'ledger.register.lines' | translate }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (entry of $any(load()).items; track entry.id) {
+              <tr [attr.data-number]="entry.number">
+                <th scope="row" class="cell-nowrap">
+                  <button type="button" class="row-link mono" (click)="open(entry.id)">{{ entry.number }}</button>
+                </th>
+                <td class="cell-nowrap">{{ formatDate(entry.date) }}</td>
+                <td class="hide-xs concept">{{ entry.concept || '—' }}</td>
+                <td>
+                  <div class="status">
+                    <bba-status-tag
+                      [tone]="entry.status === 'POSTED' ? 'success' : 'neutral'"
+                      [label]="'ledger.entryStatus.' + entry.status | translate"
+                    />
+                    @if (entry.origin === 'REVERSAL') {
+                      <bba-status-tag tone="info" [label]="'ledger.detail.reversalOf' | translate: { number: entry.reference }" />
+                    }
+                  </div>
+                </td>
+                <td class="num">{{ formatMoney(entry.total) }}</td>
+                <td class="num hide-xs">{{ entry.lineCount }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <nav class="pager" [attr.aria-label]="'ledger.register.pages' | translate">
+        <bba-button
+          variant="text"
+          icon="chevron_left"
+          [label]="'ledger.register.previous' | translate"
+          [disabled]="page() === 1"
+          (clicked)="goToPage(page() - 1)"
+        />
+        <span class="text-secondary">{{ 'ledger.register.page' | translate: { page: page() } }}</span>
+        <bba-button
+          variant="text"
+          icon="chevron_right"
+          [label]="'ledger.register.next' | translate"
+          [disabled]="!$any(load()).hasNext"
+          (clicked)="goToPage(page() + 1)"
+        />
+      </nav>
+    }
+  }
+}

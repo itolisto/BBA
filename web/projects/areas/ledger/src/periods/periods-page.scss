@@ -1,0 +1,10 @@
+.year {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.year-label {
+  min-width: var(--space-12);
+  text-align: center;
+  font-weight: var(--font-weight-semibold);
+}

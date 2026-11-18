@@ -1,0 +1,84 @@
+@switch (load().state) {
+  @case ('loading') {
+    <bba-page-header [title]="'ledger.detail.title' | translate" />
+    <bba-spinner [label]="'ledger.detail.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-page-header [title]="'ledger.detail.title' | translate" />
+    <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
+    <bba-button variant="text" icon="arrow_back" [label]="'ledger.detail.back' | translate" (clicked)="back()" />
+  }
+  @default {
+    @let entry = $any(load()).entry;
+    <bba-page-header [title]="entry.number" [subtitle]="'ledger.detail.subtitle' | translate">
+      <div meta class="tags">
+        <bba-status-tag
+          [tone]="entry.status === 'POSTED' ? 'success' : 'neutral'"
+          [label]="'ledger.entryStatus.' + entry.status | translate"
+          data-testid="status"
+        />
+        @if (entry.origin === 'REVERSAL') {
+          <bba-status-tag tone="info" [label]="'ledger.detail.reversalOf' | translate: { number: entry.reference }" />
+        }
+      </div>
+      <div actions class="actions-row">
+        <bba-button variant="text" icon="arrow_back" [label]="'ledger.detail.back' | translate" (clicked)="back()" />
+        @if (canVoid(entry)) {
+          <bba-button variant="outlined" tone="warn" icon="block" [label]="'ledger.detail.void' | translate" (clicked)="voidEntry(entry)" />
+        }
+      </div>
+    </bba-page-header>
+
+    <bba-key-value [items]="facts()" />
+
+    @if (entry.reversedBy) {
+      <p class="link">
+        <bba-button variant="text" icon="undo" [label]="'ledger.detail.openReversal' | translate" (clicked)="goTo(entry.reversedBy)" />
+      </p>
+    }
+    @if (entry.reversalOf) {
+      <p class="link">
+        <bba-button variant="text" icon="undo" [label]="'ledger.detail.openOriginal' | translate" (clicked)="goTo(entry.reversalOf)" />
+      </p>
+    }
+
+    <div class="table-wrap">
+      <table class="data-table">
+        <caption class="sr-only">
+          {{
+            'ledger.detail.lines' | translate
+          }}
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">#</th>
+            <th scope="col">{{ 'ledger.detail.account' | translate }}</th>
+            <th scope="col" class="hide-xs">{{ 'ledger.detail.description' | translate }}</th>
+            <th scope="col" class="num">{{ 'ledger.detail.debit' | translate }}</th>
+            <th scope="col" class="num">{{ 'ledger.detail.credit' | translate }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (line of entry.lines; track line.lineNo) {
+            <tr>
+              <td class="cell-nowrap">{{ line.lineNo }}</td>
+              <td>
+                <span class="mono">{{ line.account.code }}</span> {{ line.account.name }}
+              </td>
+              <td class="hide-xs text-secondary">{{ line.description || '—' }}</td>
+              <td class="num">{{ line.debit ? formatMoney(line.debit) : '' }}</td>
+              <td class="num">{{ line.credit ? formatMoney(line.credit) : '' }}</td>
+            </tr>
+          }
+        </tbody>
+        <tfoot>
+          <tr class="totals">
+            <th scope="row" colspan="3">{{ 'ledger.detail.totals' | translate }}</th>
+            <td class="num">{{ formatMoney(entry.total) }}</td>
+            <td class="num">{{ formatMoney(entry.total) }}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  }
+}

@@ -611,10 +611,12 @@ The checks run in the order of the steps: when an entry has several faults, the 
 
 | UC | Status |
 |---|---|
-| UC-JRN-001 | Backend implemented |
-| UC-JRN-002 | Backend implemented |
-| UC-JRN-003 | Backend implemented |
-| UC-JRN-004 | Backend implemented |
+| UC-JRN-001 | Implemented (backend and web) |
+| UC-JRN-002 | Implemented (backend and web) |
+| UC-JRN-003 | Implemented (backend and web) |
+| UC-JRN-004 | Implemented (backend and web) |
+
+The web (2026-11-18): the register (`/contabilidad/partidas`), the entry screen (`/contabilidad/nueva-partida`) and the entry detail with the void action. Left out for now: the register's `type` and `accountId` filters (the API has them), and the calendar popup of the date field (the date is typed as `DD/MM/YYYY`). The account picker needs `account.read`; a user without it sees the error state of the 403.
 
 ## Error Codes Used
 

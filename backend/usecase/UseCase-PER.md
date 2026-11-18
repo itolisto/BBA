@@ -483,10 +483,12 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 | UC | Status |
 |---|---|
-| UC-PER-001 | Backend implemented |
-| UC-PER-002 | Backend implemented |
-| UC-PER-003 | Backend implemented |
-| UC-PER-004 | Backend implemented |
+| UC-PER-001 | Implemented (backend and web) |
+| UC-PER-002 | Implemented (backend and web) |
+| UC-PER-003 | Implemented (backend and web) |
+| UC-PER-004 | Implemented (backend and web) |
+
+The web (2026-11-18): the periods screen at `/contabilidad/periodos` with the year in the URL. A year that is not opened offers "Abrir ejercicio" to a user with `period.open`. The e2e case TC-PER-002-01 opens the first unopened year in range and is skipped when there is none, because an opened year cannot be undone on a persistent stack.
 
 ## Error Codes Used
 
