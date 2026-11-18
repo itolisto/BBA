@@ -11,6 +11,7 @@ Files run in name order and are idempotent. They only add: a row removed from a 
 | `020_demo_profiles.sql` | The eight confirmed profiles of `backend/PERMISSIONS.md` with their permissions, in both tenants. Kept in step with that file by hand |
 | `030_demo_users.sql` | Seven demo people and their users (below) |
 | `040_demo_chart.sql` | The V41 chart of accounts in both tenants, from `data/chart_of_accounts_v41.csv`. Run from this directory: it reads the file by a relative path |
+| `050_demo_periods.sql` | The fiscal year 2026 opened (twelve open periods) in both tenants |
 | `data/chart_of_accounts_v41.csv` | The official V41 chart of accounts, as data. Also read by the backend's `ledger` tests |
 
 ## Demo users

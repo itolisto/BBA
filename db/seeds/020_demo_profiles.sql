@@ -5,7 +5,8 @@
 --
 -- ADMIN lists every code of the registry one by one; there is no wildcard (PERMISSIONS.md, "Not ported").
 -- Not seeded, because PERMISSIONS.md still marks them "to confirm": the profiles VENTAS_AUX, VENTAS_REV and
--- COM_GER, and the account.* codes for CONTADOR and FIN_GER. The chart of accounts opens for ADMIN (read and edit)
+-- COM_GER, the account.* codes for CONTADOR and FIN_GER, and the period.* and journal.void codes for every profile but ADMIN
+-- (the first ledger slice, 2026-11-17). The chart of accounts opens for ADMIN (read and edit)
 -- and AUDITOR (read only, user decision 2026-11-16), which gives the demo a real read-only user.
 -- The profile names are working names for the demo; the prototype shows only the codes.
 --
@@ -45,10 +46,14 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'journal.post'),
   ('ADMIN', 'journal.read'),
   ('ADMIN', 'journal.review'),
+  ('ADMIN', 'journal.void'),
   ('ADMIN', 'payment.approve'),
   ('ADMIN', 'payment.prepare'),
   ('ADMIN', 'payment.read'),
   ('ADMIN', 'period.close'),
+  ('ADMIN', 'period.open'),
+  ('ADMIN', 'period.read'),
+  ('ADMIN', 'period.reopen'),
   ('ADMIN', 'purchase_order.approve'),
   ('ADMIN', 'purchase_order.create'),
   ('ADMIN', 'purchase_order.read'),
