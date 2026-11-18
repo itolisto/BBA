@@ -1,10 +1,13 @@
 import { ChangeDetectionStrategy, Component, Injectable, inject, signal } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
+import { FormControl, Validators } from '@angular/forms';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { MatIcon } from '@angular/material/icon';
 import { errorKey, toApiError } from '@bba/core';
 import { TranslatePipe } from '@ngx-translate/core';
 import { Observable, firstValueFrom, from, isObservable, map } from 'rxjs';
 import { ButtonComponent } from './button';
+import { FieldComponent } from './field';
 import { dialogSize } from './dialog';
 
 /** What a confirmation says and does (destructive-actions.md). Every text is a translation key. */
@@ -29,12 +32,17 @@ export interface ConfirmOptions {
    * runs, shows the API's error code inline on failure and stays open, and answers `true` only after it succeeded. Without it the
    * dialog answers `true` as soon as the user confirms.
    */
-  readonly action?: () => Promise<unknown> | Observable<unknown>;
+  readonly action?: (reason: string) => Promise<unknown> | Observable<unknown>;
+  /**
+   * Asks for a written reason first (a void, a reopen). The confirm button stays disabled until the text, trimmed, is not empty;
+   * the reason is handed to `action`.
+   */
+  readonly reason?: { readonly label: string; readonly maxLength: number };
 }
 
 @Component({
   selector: 'bba-confirm-dialog',
-  imports: [MatDialogTitle, MatDialogContent, MatDialogActions, MatIcon, TranslatePipe, ButtonComponent],
+  imports: [MatDialogTitle, MatDialogContent, MatDialogActions, MatIcon, TranslatePipe, ButtonComponent, FieldComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h2 mat-dialog-title>{{ data.title | translate: data.params }}</h2>
@@ -42,6 +50,16 @@ export interface ConfirmOptions {
       <p>{{ data.message | translate: data.params }}</p>
       @if (data.warning) {
         <p class="text-secondary">{{ data.warning | translate: data.params }}</p>
+      }
+      @if (data.reason; as reason) {
+        <bba-field
+          class="reason"
+          [label]="reason.label | translate"
+          [control]="reasonControl"
+          [multiline]="true"
+          [maxLength]="reason.maxLength"
+          [autofocus]="true"
+        />
       }
       @if (failure(); as key) {
         <div class="form-error" role="alert">
@@ -63,6 +81,7 @@ export interface ConfirmOptions {
         [icon]="data.icon ?? null"
         [label]="data.confirmLabel | translate"
         [loading]="running()"
+        [disabled]="!!data.reason && !reasonText()"
         (clicked)="accept()"
       />
     </mat-dialog-actions>
@@ -71,7 +90,8 @@ export interface ConfirmOptions {
     p + p {
       margin-top: var(--space-2);
     }
-    .form-error {
+    .form-error,
+    .reason {
       margin-top: var(--space-3);
     }
   `
@@ -81,6 +101,11 @@ export class ConfirmDialogComponent {
   private readonly ref = inject<MatDialogRef<ConfirmDialogComponent, boolean>>(MatDialogRef);
   protected readonly running = signal(false);
   protected readonly failure = signal<string | null>(null);
+  protected readonly reasonControl = new FormControl('', {
+    nonNullable: true,
+    validators: [Validators.maxLength(this.data.reason?.maxLength ?? 0)]
+  });
+  protected readonly reasonText = toSignal(this.reasonControl.valueChanges.pipe(map((value) => value.trim())), { initialValue: '' });
 
   protected cancel(): void {
     if (!this.running()) this.ref.close(false);
@@ -97,7 +122,7 @@ export class ConfirmDialogComponent {
     this.failure.set(null);
     this.ref.disableClose = true;
     try {
-      const result = action();
+      const result = action(this.reasonText());
       await firstValueFrom(isObservable(result) ? result : from(result), { defaultValue: undefined });
       this.ref.close(true);
     } catch (error) {

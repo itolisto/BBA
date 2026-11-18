@@ -1,6 +1,7 @@
 export * from './lib/access/access';
 export * from './lib/access/menu';
 export * from './lib/errors/api-error';
+export * from './lib/http/idempotency-key';
 export * from './lib/http/provide-http';
 export * from './lib/http/resource-versions';
 export * from './lib/i18n/i18n';

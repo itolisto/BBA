@@ -11,7 +11,7 @@ Built on 2026-11-14 for the first slice (sign-in and the chart of accounts), in 
 | Component | Built as | Not built yet |
 |---|---|---|
 | `bba-button` | `filled`, `accent`, `outlined`, `text`, `icon`; `tone: warn`; sizes md and sm; `loading`, `fullWidth` | `routerLink` navigation, `[dialogClose]` |
-| `bba-field` | a text, email, password or search input with its label, required marker from the validator, hint, and error line (`ui.validation.<key>`, or `setErrors({ server: { key, params } })` for an API field error) | money, quantity, date, select and combobox variants |
+| `bba-field` | `multiline` text areas with a limit; a text, email, password or search input with its label, required marker from the validator, hint, and error line (`ui.validation.<key>`, or `setErrors({ server: { key, params } })` for an API field error) | money, quantity, date, select and combobox variants |
 | `bba-switch` | the switch with its state word ("Sí" / "No") and an optional hint | |
 | `bba-search` | debounced 300 ms, clearable, compact height | |
 | `bba-page-header` | title (the one `h1` with the gold rule), subtitle, `[meta]`, `[actions]` | `showBack`, breadcrumbs |
@@ -24,10 +24,14 @@ Built on 2026-11-14 for the first slice (sign-in and the chart of accounts), in 
 | `bba-tree-table` | flat ARIA tree: levels, expand and collapse, one tab stop, Up, Down, Left, Right, Home, End, Enter, Space; row content from a `bbaTreeCell` template | |
 | `bba-workspace` | rail, main and record zones; three columns from xl, the rail above below xl, one column below md | the record card as a `bba-drawer` below md (it follows the tree), focus mode |
 | `bba-sidenav` | company name, permission-filtered groups from each area's menu file, active item with the gold rule and filled icon, `[footer]` | collapsing to icons, menu search |
-| `ConfirmDialogService`, `dialogSize()` | the contract of `destructive-actions.md`: title, message, optional warning, `tone`, confirm label, icon, optional `action` (progress, blocked Escape, inline error code, answers `true` only after success); size `sm` is 400 px and the sizes are capped to the viewport; the safe button (Cancelar) takes the focus first; Material's dialog theme reads our tokens (`_material.scss`) and tightens at xs | a dedicated dialog with input (`bba-dialog`), `[dialogClose]` on `bba-button` |
+| `ConfirmDialogService`, `dialogSize()` (also `reason`: a required written reason, a void or a reopen) | the contract of `destructive-actions.md`: title, message, optional warning, `tone`, confirm label, icon, optional `action` (progress, blocked Escape, inline error code, answers `true` only after success); size `sm` is 400 px and the sizes are capped to the viewport; the safe button (Cancelar) takes the focus first; Material's dialog theme reads our tokens (`_material.scss`) and tightens at xs | a dedicated dialog with input (`bba-dialog`), `[dialogClose]` on `bba-button` |
 | `ToastService` | success 5 s, error 8 s, with Close | |
 | `ThemeService` | body class from `prefers-color-scheme`, then the remembered choice | |
-| `formatCount` (`format.ts`) | whole numbers, es-GT | `formatMoney`, `formatQuantity`, `bba-amount` |
+| `formatCount`, `formatMoney`, `formatDate`, `formatInstant`, `todayInGuatemala` (`format.ts`) | whole numbers, integer cents as `1,234.56` (integer arithmetic, no `toFixed`), ISO date as `DD/MM/YYYY` by splitting the text, an instant in Guatemala time, today's date in the Guatemala calendar | `formatQuantity`, `bba-amount` |
+| `bba-money-input` | integer cents in the model, text parsed by `parseMoney` (no float step), formatted on blur, right-aligned tabular, "Q" prefix; text that is not an amount puts the `format` error on the control | |
+| `bba-date-input` | a date typed as `DD/MM/YYYY`, ISO model, parsed by hand (`parseDisplayDate`), the `date` error on the control | the calendar popup, `min`/`max`, range |
+| `bba-combobox` | type-ahead over `options` (`value`, `label`, optional mono `code`), filters by code and name ignoring case and accents, 50 shown, keyboard complete, model is the chosen `value` or null; `serverFilter` hands the filtering to the parent through `searchChange` (a list too big to load) | |
+| `.table-wrap` + `.data-table` (global classes, `_base.scss`) | a plain table: sunken header, row header cells, `.num` right-aligned tabular, `.actions`, `.hide-xs` columns that give way on a phone; the wrapper scrolls the table, never the page | `bba-table` with server sort and paging as a component (screens sort with header buttons and `aria-sort`, page with previous/next) |
 
 The shell's top bar (menu button below md, theme switch) is part of the shell layout in `web/projects/web/`, not a `bba-topbar` component yet. Sign-out asks first through `ConfirmDialogService` (user decision, 2026-11-16; UC-AUTH-003 step 1), and the "Salir" button sits at the foot of the side navigation, not in a top bar.
 

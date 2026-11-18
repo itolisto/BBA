@@ -26,15 +26,26 @@ export interface FieldErrorText {
   template: `
     <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>{{ label() }}</mat-label>
-      <input
-        matInput
-        [id]="inputId"
-        [type]="type()"
-        [formControl]="control()"
-        [attr.autocomplete]="autocomplete()"
-        [attr.inputmode]="inputMode()"
-        [attr.name]="name()"
-      />
+      @if (multiline()) {
+        <textarea
+          matInput
+          [id]="inputId"
+          [formControl]="control()"
+          [rows]="rows()"
+          [attr.maxlength]="maxLength()"
+          [attr.name]="name()"
+        ></textarea>
+      } @else {
+        <input
+          matInput
+          [id]="inputId"
+          [type]="type()"
+          [formControl]="control()"
+          [attr.autocomplete]="autocomplete()"
+          [attr.inputmode]="inputMode()"
+          [attr.name]="name()"
+        />
+      }
       @if (hint()) {
         <mat-hint>{{ hint() }}</mat-hint>
       }
@@ -59,6 +70,10 @@ export class FieldComponent {
   readonly autocomplete = input<string | null>(null);
   readonly inputMode = input<string | null>(null);
   readonly name = input<string | null>(null);
+  /** A text area of [rows] lines (a reason, a motive); `maxLength` limits it in the browser as the API does. */
+  readonly multiline = input(false);
+  readonly rows = input(3);
+  readonly maxLength = input<number | null>(null);
   readonly hint = input<string | null>(null);
   /** Focus the input when the field first renders (the first field of a screen whose only task is this form). */
   readonly autofocus = input(false);
@@ -90,6 +105,6 @@ export class FieldComponent {
   }
 
   focus(): void {
-    this.host.nativeElement.querySelector('input')?.focus();
+    this.host.nativeElement.querySelector<HTMLElement>('input, textarea')?.focus();
   }
 }
