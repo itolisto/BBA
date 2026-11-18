@@ -1,0 +1,610 @@
+package com.bbacore.ledger.jrn
+
+import com.bbacore.ledger.LedgerFixtures
+import com.bbacore.platform.api.persistence.toSqlTimestamp
+import com.bbacore.platform.api.tenant.TenantTransaction
+import com.bbacore.testsupport.AbstractApiTest
+import com.bbacore.testsupport.TestTenants
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.jdbc.core.simple.JdbcClient
+import java.time.LocalDate
+import java.util.UUID
+
+/**
+ * What the database refuses to the application role whatever the application's code does, so that a bug can never
+ * leave the books wrong (migrations `jrn_journal_entry`, `per_accounting_period`, `num_number_sequence` and
+ * `platform_idempotency_key`). Every statement runs as `bba_app` in a transaction bound to the tenant, as the
+ * application's own do; the few owner-role checks say so.
+ */
+class JournalDatabaseTest : AbstractApiTest() {
+    @Autowired private lateinit var jdbc: JdbcClient
+
+    @Autowired private lateinit var tenantTransaction: TenantTransaction
+
+    private class StopHere : RuntimeException()
+
+    private inner class World {
+        val tenant: UUID = TestTenants.create()
+        val accounts: Map<String, UUID> = LedgerFixtures.chart(tenant)
+        val periods: Map<Int, UUID> = LedgerFixtures.openYear(tenant, 2026)
+        val cash: UUID get() = accounts.getValue("111010101")
+        val suppliers: UUID get() = accounts.getValue("211010101")
+        private var sequence = 0
+
+        fun <T> asApp(block: () -> T): T = tenantTransaction.execute(tenant, block)
+
+        /** One statement as the application role, parameters by name. */
+        fun run(
+            sql: String,
+            vararg named: Pair<String, Any?>,
+        ): Int = asApp { exec(sql, *named) }
+
+        fun exec(
+            sql: String,
+            vararg named: Pair<String, Any?>,
+        ): Int {
+            var statement = jdbc.sql(sql)
+            named.forEach { (name, value) -> statement = statement.param(name, value) }
+            return statement.update()
+        }
+
+        fun rows(
+            sql: String,
+            vararg parameters: Any?,
+        ) = TestTenants.query(tenant, sql, *parameters)
+
+        fun ownerSql(sql: String) = TestTenants.asOwner(tenant) { it.createStatement().executeUpdate(sql) }
+
+        fun nextNumber(type: String) = "$type-2026-" + (++sequence).toString().padStart(NUMBER_WIDTH, '0')
+
+        fun insertEntry(
+            id: UUID = UUID.randomUUID(),
+            date: LocalDate = LocalDate.of(2026, 3, 10),
+            period: UUID = periods.getValue(date.monthValue),
+            total: Long = 12500,
+            lineCount: Int = 2,
+            origin: String = "MANUAL",
+            reversalOf: UUID? = null,
+            reference: String? = null,
+        ): UUID {
+            val type = if (origin == "REVERSAL") "AJ" else "DI"
+            val now = clock.instant().toSqlTimestamp()
+            exec(
+                """
+                INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, status, currency, total,
+                  line_count, reference, reversal_of, created_at, created_by, updated_at, updated_by)
+                VALUES (:id, :tenant, :number, :type, :origin, :date, :period, 'POSTED', 'GTQ', :total,
+                  :lines, :reference, :reversalOf, :now, :user, :now, :user)
+                """.trimIndent(),
+                "id" to id,
+                "tenant" to tenant,
+                "number" to nextNumber(type),
+                "type" to type,
+                "origin" to origin,
+                "date" to date,
+                "period" to period,
+                "total" to total,
+                "lines" to lineCount,
+                "reference" to reference,
+                "reversalOf" to reversalOf,
+                "now" to now,
+                "user" to UUID.randomUUID(),
+            )
+            return id
+        }
+
+        fun insertLine(
+            entry: UUID,
+            lineNo: Int,
+            account: UUID,
+            debit: Long,
+            credit: Long,
+        ) {
+            exec(
+                "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit) " +
+                    "VALUES (:tenant, :entry, :lineNo, :account, :debit, :credit)",
+                "tenant" to tenant,
+                "entry" to entry,
+                "lineNo" to lineNo,
+                "account" to account,
+                "debit" to debit,
+                "credit" to credit,
+            )
+        }
+
+        /** The reversal of [original] (a two-line entry from [post]) and the void of the original, as the application does it. */
+        fun reverse(
+            original: UUID,
+            date: LocalDate = LocalDate.of(2026, 3, 10),
+            total: Long = 12500,
+        ): UUID {
+            val number = rows("SELECT number FROM journal_entry WHERE id = ?", original).single()["number"].toString()
+            val reversal = insertEntry(date = date, total = total, origin = "REVERSAL", reversalOf = original, reference = number)
+            insertLine(reversal, 1, suppliers, 0, total)
+            insertLine(reversal, 2, cash, total, 0)
+            exec(
+                "UPDATE journal_entry SET status = 'VOIDED', void_reason = 'error', reversed_by = :reversal, version = version + 1, " +
+                    "updated_by = :user WHERE id = :id AND version = 1 AND status = 'POSTED'",
+                "reversal" to reversal,
+                "user" to UUID.randomUUID(),
+                "id" to original,
+            )
+            return reversal
+        }
+
+        /** A balanced two-line entry: [total] cents from suppliers to cash. */
+        fun post(
+            date: LocalDate = LocalDate.of(2026, 3, 10),
+            total: Long = 12500,
+            origin: String = "MANUAL",
+            reversalOf: UUID? = null,
+            reference: String? = null,
+        ): UUID {
+            val id = insertEntry(date = date, total = total, origin = origin, reversalOf = reversalOf, reference = reference)
+            insertLine(id, 1, suppliers, total, 0)
+            insertLine(id, 2, cash, 0, total)
+            return id
+        }
+    }
+
+    /** The message of the root cause: a trigger that fires at commit surfaces as a transaction exception. */
+    private fun failure(statement: () -> Unit): String {
+        val thrown = assertThrows(Exception::class.java) { statement() }
+        return generateSequence<Throwable>(thrown) { it.cause }.last().message ?: ""
+    }
+
+    private val untrue = "do not match its total and line count, or do not balance"
+
+    // ---- balance and completeness (BR-JRN-001, BR-JRN-002) -----------------------------------------------------------
+
+    @Test
+    fun `a balanced entry with its lines commits`() {
+        val w = World()
+
+        val id = w.asApp { w.post() }
+
+        assertEquals(2, w.rows("SELECT 1 FROM journal_entry_line WHERE entry_id = ?", id).size)
+    }
+
+    @Test
+    fun `an entry whose debits and credits differ cannot commit (BR-JRN-001)`() {
+        val w = World()
+
+        val message =
+            failure {
+                w.asApp {
+                    val id = w.insertEntry(total = 12500)
+                    w.insertLine(id, 1, w.suppliers, 12500, 0)
+                    w.insertLine(id, 2, w.cash, 0, 12000)
+                }
+            }
+
+        assertTrue(message.contains(untrue), message)
+        assertEquals(0, w.rows("SELECT 1 FROM journal_entry").size)
+    }
+
+    @Test
+    fun `an entry needs two lines, and its stored total and line count must be true (BR-JRN-002)`() {
+        val w = World()
+
+        // One line behind a stored count of two.
+        assertTrue(failure { w.asApp { w.insertEntry(total = 100).also { w.insertLine(it, 1, w.cash, 100, 0) } } }.contains(untrue))
+        // Lines that balance with each other but not with the stored total.
+        val wrongTotal =
+            failure {
+                w.asApp {
+                    val id = w.insertEntry(total = 999)
+                    w.insertLine(id, 1, w.suppliers, 100, 0)
+                    w.insertLine(id, 2, w.cash, 0, 100)
+                }
+            }
+        assertTrue(wrongTotal.contains(untrue))
+        // An entry with no lines at all.
+        assertTrue(failure { w.asApp { w.insertEntry() } }.contains(untrue))
+        // A stored line count below two is refused when the row is inserted.
+        assertTrue(failure { w.asApp { w.insertEntry(lineCount = 1) } }.contains("journal_entry_line_count_check"))
+        assertEquals(0, w.rows("SELECT 1 FROM journal_entry").size)
+    }
+
+    @Test
+    fun `a line appended to a posted entry later cannot commit`() {
+        val w = World()
+        val id = w.asApp { w.post() }
+
+        val unbalanced = failure { w.asApp { w.insertLine(id, 3, w.cash, 500, 0) } }
+        val balancingPair =
+            failure {
+                w.asApp {
+                    w.insertLine(id, 3, w.cash, 500, 0)
+                    w.insertLine(id, 4, w.suppliers, 0, 500)
+                }
+            }
+
+        assertTrue(unbalanced.contains(untrue), unbalanced)
+        // Balanced among themselves, but the entry's stored line count and total do not move.
+        assertTrue(balancingPair.contains(untrue), balancingPair)
+        assertEquals(2, w.rows("SELECT 1 FROM journal_entry_line WHERE entry_id = ?", id).size)
+    }
+
+    @Test
+    fun `a line has one side and an amount within the cap (BR-JRN-002, BR-JRN-007)`() {
+        val w = World()
+        val cap = 1_000_000_000_000
+
+        listOf(
+            Triple(100L, 100L, "journal_entry_line_side_ck"),
+            Triple(0L, 0L, "journal_entry_line_side_ck"),
+            Triple(-1L, 0L, "journal_entry_line_debit_check"),
+            Triple(cap + 1, 0L, "journal_entry_line_debit_check"),
+            Triple(0L, cap + 1, "journal_entry_line_credit_check"),
+        ).forEach { (debit, credit, constraint) ->
+            val message = failure { w.asApp { w.insertLine(w.insertEntry(), 1, w.cash, debit, credit) } }
+            assertTrue(message.contains(constraint), "debit $debit credit $credit: $message")
+        }
+        // The cap itself is allowed.
+        w.asApp { w.post(total = cap) }
+    }
+
+    // ---- posted records never change (BR-JRN-005) -----------------------------------------------------------------
+
+    @Test
+    fun `TC-JRN-001-26 posted lines cannot change, not even by the owner`() {
+        val w = World()
+        val id = w.asApp { w.post() }
+
+        assertTrue(
+            failure { w.run("UPDATE journal_entry_line SET debit = 1 WHERE entry_id = :id", "id" to id) }.contains("permission denied"),
+        )
+        assertTrue(failure { w.run("DELETE FROM journal_entry_line WHERE entry_id = :id", "id" to id) }.contains("permission denied"))
+        // The owner has the privilege, so the trigger is what refuses.
+        assertTrue(failure { w.ownerSql("UPDATE journal_entry_line SET debit = debit + 1") }.contains("never update"))
+        assertTrue(failure { w.ownerSql("DELETE FROM journal_entry_line") }.contains("never delete"))
+        assertTrue(failure { w.ownerSql("TRUNCATE journal_entry_line") }.contains("never truncate"))
+        assertTrue(failure { w.ownerSql("TRUNCATE journal_entry CASCADE") }.contains("never truncate"))
+        assertEquals(2, w.rows("SELECT 1 FROM journal_entry_line WHERE entry_id = ?", id).size)
+    }
+
+    @Test
+    fun `TC-JRN-001-26 a posted entry changes in one way only, from posted to voided`() {
+        val w = World()
+        val original = w.asApp { w.post() }
+        val second = w.asApp { w.post() }
+
+        // Not through a column the role cannot update, and not by delete.
+        assertTrue(
+            failure { w.run("UPDATE journal_entry SET concept = 'otro' WHERE id = :id", "id" to original) }.contains("permission denied"),
+        )
+        assertTrue(failure { w.run("UPDATE journal_entry SET total = 1 WHERE id = :id", "id" to original) }.contains("permission denied"))
+        assertTrue(failure { w.run("DELETE FROM journal_entry WHERE id = :id", "id" to original) }.contains("permission denied"))
+        // Not by a void that does not say why, or by which reversal (the trigger answers before the CHECK would).
+        val noReason = "UPDATE journal_entry SET status = 'VOIDED', version = version + 1 WHERE id = :id"
+        assertTrue(failure { w.run(noReason, "id" to original) }.contains("must be this entry's reversal"))
+
+        // A proper void: the reversal first, then the original.
+        w.asApp { w.reverse(original) }
+
+        // A voided entry never goes back, and a void moves the version by one only.
+        val back =
+            "UPDATE journal_entry SET status = 'POSTED', void_reason = NULL, reversed_by = NULL, version = version + 1 WHERE id = :id"
+        assertTrue(failure { w.run(back, "id" to original) }.contains("the only change is POSTED to VOIDED"))
+        val twoUp =
+            "UPDATE journal_entry SET status = 'VOIDED', void_reason = 'x', reversed_by = :r, version = version + 2 WHERE id = :id"
+        assertTrue(failure { w.run(twoUp, "r" to original, "id" to second) }.contains("version goes up by one"))
+        // Even the owner cannot alter what identifies an entry while voiding it.
+        val tamper =
+            "UPDATE journal_entry SET status = 'VOIDED', void_reason = 'x', reversed_by = '$original', total = total + 1, " +
+                "version = version + 1 WHERE id = '$second'"
+        assertTrue(failure { w.ownerSql(tamper) }.contains("a void changes only"))
+    }
+
+    @Test
+    fun `a void must name the reversal of that very entry`() {
+        val w = World()
+        val a = w.asApp { w.post() }
+        val b = w.asApp { w.post() }
+
+        // B is voided properly, then A is voided naming B's reversal: same date, period, total, lines, but not A's reversal.
+        val message =
+            failure {
+                w.asApp {
+                    val reversalOfB = w.reverse(b)
+                    w.exec(
+                        "UPDATE journal_entry SET status = 'VOIDED', void_reason = 'x', reversed_by = :r, version = version + 1 WHERE id = :id",
+                        "r" to reversalOfB,
+                        "id" to a,
+                    )
+                }
+            }
+
+        assertTrue(message.contains("must be this entry's reversal"), message)
+        assertEquals(listOf("POSTED", "POSTED"), w.rows("SELECT status FROM journal_entry").map { it["status"] })
+    }
+
+    @Test
+    fun `an entry can be reversed once`() {
+        val w = World()
+        val original = w.asApp { w.post() }
+        w.asApp { w.reverse(original) }
+
+        // The second reversal is refused at the door: its original is no longer a posted entry.
+        val message = failure { w.asApp { w.reverse(original) } }
+
+        assertTrue(message.contains("reverses one posted entry that is not a reversal"), message)
+        assertEquals(1, w.rows("SELECT 1 FROM journal_entry WHERE reversal_of = ?", original).size)
+    }
+
+    @Test
+    fun `two reversals of one posted entry in the same transaction hit the unique index`() {
+        val w = World()
+        val original = w.asApp { w.post() }
+        val number = w.rows("SELECT number FROM journal_entry WHERE id = ?", original).single()["number"].toString()
+
+        val message =
+            failure {
+                w.asApp {
+                    w.insertEntry(origin = "REVERSAL", reversalOf = original, reference = number)
+                    w.insertEntry(origin = "REVERSAL", reversalOf = original, reference = number)
+                }
+            }
+
+        assertTrue(message.contains("journal_entry_one_reversal_uq"), message)
+    }
+
+    @Test
+    fun `a reversal says what it reverses, is of type AJ, and exists only with the void of its original`() {
+        val w = World()
+        val original = w.asApp { w.post() }
+        val number = w.rows("SELECT number FROM journal_entry WHERE id = ?", original).single()["number"].toString()
+
+        // A reversal that names no original, and an original that claims to reverse one.
+        assertTrue(failure { w.asApp { w.insertEntry(origin = "REVERSAL") } }.contains("reverses one posted entry"))
+        assertTrue(failure { w.asApp { w.insertEntry(reversalOf = original, reference = number) } }.contains("journal_entry_reversal_ck"))
+        // A manual entry cannot carry a reference without a reversal, nor a reversal a reference of another number.
+        assertTrue(failure { w.asApp { w.insertEntry(reference = number) } }.contains("journal_entry_reversal_ck"))
+        assertTrue(
+            failure { w.asApp { w.insertEntry(origin = "REVERSAL", reversalOf = original, reference = "DI-2026-999999") } }
+                .contains("reverses one posted entry"),
+        )
+        // A reversal of another total or another date.
+        assertTrue(failure { w.asApp { w.reverse(original, total = 100) } }.contains("reverses one posted entry"))
+        assertTrue(
+            failure { w.asApp { w.reverse(original, date = LocalDate.of(2026, 3, 11)) } }.contains("reverses one posted entry"),
+        )
+        // A reversal whose original is not voided with it.
+        val alone =
+            failure {
+                w.asApp {
+                    val reversal = w.insertEntry(origin = "REVERSAL", reversalOf = original, reference = number)
+                    w.insertLine(reversal, 1, w.suppliers, 0, 12500)
+                    w.insertLine(reversal, 2, w.cash, 12500, 0)
+                }
+            }
+        assertTrue(alone.contains("a reversal exists only together with the void of its original"), alone)
+        // A reversal that is not the mirror: the same side twice.
+        val notMirror =
+            failure {
+                w.asApp {
+                    val reversal = w.insertEntry(origin = "REVERSAL", reversalOf = original, reference = number)
+                    w.insertLine(reversal, 1, w.suppliers, 12500, 0)
+                    w.insertLine(reversal, 2, w.cash, 0, 12500)
+                    w.exec(
+                        "UPDATE journal_entry SET status = 'VOIDED', void_reason = 'x', reversed_by = :r, version = version + 1 WHERE id = :id",
+                        "r" to reversal,
+                        "id" to original,
+                    )
+                }
+            }
+        assertTrue(notMirror.contains("must mirror"), notMirror)
+        assertEquals(1, w.rows("SELECT 1 FROM journal_entry").size)
+    }
+
+    @Test
+    fun `an entry is born posted at version one with no void in it, and a reversal cannot be voided`() {
+        val w = World()
+        val original = w.asApp { w.post() }
+        val reversal = w.asApp { w.reverse(original) }
+
+        val bornVoided =
+            failure {
+                w.asApp {
+                    w.exec(
+                        "INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, status, currency, total, " +
+                            "line_count, void_reason, reversed_by, created_at, created_by, updated_at, updated_by) " +
+                            "VALUES (gen_random_uuid(), :t, 'DI-2026-000900', 'DI', 'MANUAL', '2026-03-10', :p, 'VOIDED', 'GTQ', 100, 2, " +
+                            "'x', :r, now(), :u, now(), :u)",
+                        "t" to w.tenant,
+                        "p" to w.periods.getValue(3),
+                        "r" to reversal,
+                        "u" to UUID.randomUUID(),
+                    )
+                }
+            }
+        assertTrue(bornVoided.contains("inserted POSTED at version 1"), bornVoided)
+        val voidReversal =
+            failure {
+                w.run(
+                    "UPDATE journal_entry SET status = 'VOIDED', void_reason = 'x', reversed_by = :r, version = version + 1 WHERE id = :id",
+                    "r" to original,
+                    "id" to reversal,
+                )
+            }
+        assertTrue(voidReversal.contains("a reversal cannot be voided"), voidReversal)
+    }
+
+    @Test
+    fun `a number carries the type and the year of the date, and line numbers have no gaps`() {
+        val w = World()
+
+        val wrongNumber =
+            failure {
+                w.asApp {
+                    w.exec(
+                        "INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, status, currency, total, " +
+                            "line_count, created_at, created_by, updated_at, updated_by) " +
+                            "VALUES (gen_random_uuid(), :t, 'AJ-2026-000001', 'DI', 'MANUAL', " +
+                            "'2026-03-10', :p, 'POSTED', 'GTQ', 100, 2, now(), :u, now(), :u)",
+                        "t" to w.tenant,
+                        "p" to w.periods.getValue(3),
+                        "u" to UUID.randomUUID(),
+                    )
+                }
+            }
+        assertTrue(wrongNumber.contains("journal_entry_number_ck"), wrongNumber)
+        val gap =
+            failure {
+                w.asApp {
+                    val id = w.insertEntry(total = 100)
+                    w.insertLine(id, 1, w.suppliers, 100, 0)
+                    w.insertLine(id, 3, w.cash, 0, 100)
+                }
+            }
+        assertTrue(gap.contains(untrue), gap)
+    }
+
+    // ---- the period (BR-JRN-004, BR-PER-004) ---------------------------------------------------------------------
+
+    @Test
+    fun `an entry goes only into an existing, open period that contains its date`() {
+        val w = World()
+        LedgerFixtures.closePeriod(w.tenant, w.periods.getValue(4))
+
+        assertTrue(failure { w.asApp { w.post(date = LocalDate.of(2026, 4, 10)) } }.contains("its period is closed"))
+        val wrongMonth = failure { w.asApp { w.insertEntry(date = LocalDate.of(2026, 5, 1), period = w.periods.getValue(3)) } }
+        assertTrue(wrongMonth.contains("its date is outside its period"), wrongMonth)
+        assertTrue(failure { w.asApp { w.insertEntry(period = UUID.randomUUID()) } }.contains("its period does not exist"))
+        assertEquals(0, w.rows("SELECT 1 FROM journal_entry").size)
+    }
+
+    @Test
+    fun `an entry in flight holds its period, so a close has to wait for it`() {
+        val w = World()
+        val march = w.periods.getValue(3)
+
+        assertThrows(StopHere::class.java) {
+            w.asApp {
+                w.insertEntry(date = LocalDate.of(2026, 3, 10))
+                // Another connection asks for the row the way a close does (an UPDATE of non-key columns takes FOR NO KEY UPDATE, which
+                // the foreign key's own weak lock does not block), without waiting: only the guard's FOR SHARE holds it.
+                val refused =
+                    runCatching {
+                        TestTenants.asOwner(w.tenant) {
+                            it.createStatement().executeQuery(
+                                "SELECT 1 FROM accounting_period WHERE id = '$march' FOR NO KEY UPDATE NOWAIT",
+                            )
+                        }
+                    }.exceptionOrNull()
+                assertTrue(refused?.message?.contains("could not obtain lock") == true, refused?.message)
+                throw StopHere()
+            }
+        }
+    }
+
+    // ---- a tenant sees and reaches only its own ----------------------------------------------------------------
+
+    @Test
+    fun `another tenant's account or entry cannot be referenced, and its rows are not visible`() {
+        val a = World()
+        val b = World()
+        val entryOfA = a.asApp { a.post() }
+
+        // A line of B cannot point at A's account, nor at A's entry, even with B's own tenant id written on it.
+        assertTrue(failure { b.asApp { b.insertLine(b.insertEntry(), 1, a.cash, 100, 0) } }.contains("journal_entry_line_account_fk"))
+        assertTrue(failure { b.asApp { b.insertLine(entryOfA, 3, b.cash, 100, 0) } }.contains("journal_entry_line_entry_fk"))
+        val visible = b.asApp { b.exec("UPDATE journal_entry SET updated_by = updated_by WHERE id = :id", "id" to entryOfA) }
+        assertEquals(0, visible, "tenant B does not see A's entry")
+    }
+
+    // ---- counters, periods, idempotency keys ---------------------------------------------------------------------
+
+    @Test
+    fun `a counter moves up by exactly one and is never removed (BR-NUM-001)`() {
+        val w = World()
+        w.run("INSERT INTO number_sequence (tenant_id, type, year, last_value) VALUES (:t, 'DI', 2026, 1)", "t" to w.tenant)
+
+        assertTrue(
+            failure { w.run("INSERT INTO number_sequence (tenant_id, type, year, last_value) VALUES (:t, 'AJ', 2026, 5)", "t" to w.tenant) }
+                .contains("starts at 1"),
+        )
+        w.run("UPDATE number_sequence SET last_value = last_value + 1 WHERE type = 'DI'")
+        assertTrue(failure { w.run("UPDATE number_sequence SET last_value = last_value + 2 WHERE type = 'DI'") }.contains("exactly one"))
+        assertTrue(failure { w.run("UPDATE number_sequence SET last_value = last_value - 1 WHERE type = 'DI'") }.contains("exactly one"))
+        assertTrue(failure { w.run("UPDATE number_sequence SET year = 2027 WHERE type = 'DI'") }.contains("permission denied"))
+        assertTrue(failure { w.run("DELETE FROM number_sequence WHERE type = 'DI'") }.contains("permission denied"))
+        assertEquals(1, w.rows("SELECT 1 FROM number_sequence WHERE last_value = 2").size)
+    }
+
+    @Test
+    fun `a period closes and reopens, never changes its month, and a closed one says when and by whom`() {
+        val w = World()
+        val march = w.periods.getValue(3)
+
+        w.run(
+            "UPDATE accounting_period SET status = 'CLOSED', closed_at = :now, closed_by = :user, version = version + 1 WHERE id = :id",
+            "now" to clock.instant().toSqlTimestamp(),
+            "user" to UUID.randomUUID(),
+            "id" to march,
+        )
+        w.run(
+            "UPDATE accounting_period SET status = 'OPEN', closed_at = NULL, closed_by = NULL, version = version + 1 WHERE id = :id",
+            "id" to march,
+        )
+
+        assertTrue(failure { w.run("UPDATE accounting_period SET month = 4 WHERE id = :id", "id" to march) }.contains("permission denied"))
+        assertTrue(failure { w.run("DELETE FROM accounting_period WHERE id = :id", "id" to march) }.contains("permission denied"))
+        val noTrace = "UPDATE accounting_period SET status = 'CLOSED' WHERE id = :id"
+        val openWithTrace = "UPDATE accounting_period SET closed_at = now() WHERE id = :id"
+        assertTrue(failure { w.run(openWithTrace, "id" to march) }.contains("accounting_period_closed_ck"))
+        assertTrue(failure { w.run(noTrace, "id" to march) }.contains("accounting_period_closed_ck"))
+        assertTrue(failure { w.ownerSql("UPDATE accounting_period SET month = 12 WHERE id = '$march'") }.contains("never change"))
+        val february = w.rows("SELECT ends_on FROM accounting_period WHERE id = ?", w.periods.getValue(2)).single()
+        assertEquals(LocalDate.of(2026, 2, 28), LocalDate.parse(february["ends_on"].toString()))
+    }
+
+    @Test
+    fun `a year can be opened once`() {
+        val w = World()
+
+        val message = failure { w.run("INSERT INTO accounting_period (tenant_id, year, month) VALUES (:t, 2026, 5)", "t" to w.tenant) }
+
+        assertTrue(message.contains("accounting_period_tenant_month_uq"), message)
+    }
+
+    @Test
+    fun `a stored idempotency response is never edited, and a key is unique per user`() {
+        val w = World()
+        val user = UUID.randomUUID()
+        val key = UUID.randomUUID()
+        val insert =
+            "INSERT INTO idempotency_key (tenant_id, user_id, key, request_hash, response_status, response_body, created_at) " +
+                "VALUES (:t, :u, :k, :h, :s, '{}', :now)"
+
+        fun store(
+            k: UUID,
+            status: Int,
+        ) = w.run(
+            insert,
+            "t" to w.tenant,
+            "u" to user,
+            "k" to k,
+            "h" to ByteArray(32),
+            "s" to status,
+            "now" to clock.instant().toSqlTimestamp(),
+        )
+
+        store(key, 201)
+
+        assertTrue(failure { store(key, 201) }.contains("idempotency_key_pkey"))
+        assertTrue(failure { w.run("UPDATE idempotency_key SET response_body = 'x'") }.contains("permission denied"))
+        assertTrue(failure { store(UUID.randomUUID(), 500) }.contains("idempotency_key_response_status_check"))
+        w.run("DELETE FROM idempotency_key WHERE key = :k", "k" to key)
+        assertEquals(0, w.rows("SELECT 1 FROM idempotency_key").size)
+    }
+
+    private companion object {
+        const val NUMBER_WIDTH = 6
+    }
+}

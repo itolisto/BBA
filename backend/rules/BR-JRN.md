@@ -111,3 +111,13 @@ Seeded from prototype V52. The winning `crearPartida` is the override at L2848-2
 | Enforced by | UC-JRN-001 (E11) |
 | Related / Conflicts | BR-JRN-003, BR-COA-001 |
 | Last reviewed | 2026-11-17 |
+
+### BR-JRN-012: Largest amount of a line
+| Field | Value |
+|---|---|
+| Statement | A line's debit or credit is at most 1 000 000 000 000 cents (GTQ 10 000 000 000.00), so an entry of 500 lines stays below 2^53 and the total is exact in the browser's numbers. |
+| Source | Proposal (Claude, 2026-11-17): JSON numbers are doubles in JavaScript and integers are exact only to 2^53 (about 9.007e15); the prototype has no limit. The limit is a technical one; a smaller business limit is for the user to decide |
+| Status | Draft |
+| Enforced by | UC-JRN-001 (E2, TC-JRN-001-30); database check on `journal_entry_line` |
+| Related / Conflicts | BR-JRN-007, ADR-0005 |
+| Last reviewed | 2026-11-17 |

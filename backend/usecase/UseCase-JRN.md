@@ -79,7 +79,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 **Postconditions (Success):** One `journal_entry` with status `POSTED`, type `DI`, origin `MANUAL` and its number exists with its lines; the counter of `DI` and the entry's year has moved by one; an `audit_event` `journal_entry.post` exists; the request's idempotency record is stored. Nothing else changes: no balance is stored (balances are computed by reports).
 
-**Rules:** BR-JRN-001, BR-JRN-002, BR-JRN-003, BR-JRN-004, BR-JRN-006, BR-JRN-007, BR-JRN-009, BR-JRN-010, BR-JRN-011, BR-PER-004, BR-NUM-001, BR-APR-005
+**Rules:** BR-JRN-001, BR-JRN-002, BR-JRN-003, BR-JRN-004, BR-JRN-006, BR-JRN-007, BR-JRN-012, BR-JRN-009, BR-JRN-010, BR-JRN-011, BR-PER-004, BR-NUM-001, BR-APR-005
 
 **Prototype:** `crearPartida` L2848-2854 (the override; the base at L718-756 is dead), the manual screen `partidaManual` L8448 with its save `ledgerSaveJournal` L7430-7468. Deliberate differences: the number comes from a counter row, not a count of existing entries (BR-NUM-001); a month with no period is refused instead of created (BR-PER-004); a line with no amount is refused instead of dropped silently; amounts are validated as integers; accounts that are inactive or that require a dimension are refused (BR-JRN-011, BR-JRN-009); the action needs a permission and is audited (the prototype checks neither); dimensions, partner and origin of the lines are not in this slice.
 
@@ -89,7 +89,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 |---|---|---|
 | 1 | User | Fills the date, optionally the concept, and the lines on the entry screen. The screen shows the running totals and the difference, and enables "Contabilizar" only when debits equal credits and are above zero |
 | 2 | Web | Sends `POST /api/v1/journal-entries` with `Idempotency-Key` (one key per entry on screen, kept on a retry) and `X-XSRF-TOKEN` |
-| 3 | System | Runs the checks of "Every authenticated request", then validates the body: `date` a valid date; `concept` at most 200 characters; `lines` between 2 and 500 items; each line with `accountId` a UUID, `description` at most 200 characters, `debit` and `credit` JSON integers, not negative, and both present |
+| 3 | System | Runs the checks of "Every authenticated request", then validates the body: `date` a valid date; `concept` at most 200 characters; `lines` between 2 and 500 items; each line with `accountId` a UUID, `description` at most 200 characters, `debit` and `credit` JSON integers, not negative and at most 1 000 000 000 000 cents (BR-JRN-012), and both present |
 | 4 | System | Checks each line's amounts: not both above zero, not both zero (BR-JRN-002) |
 | 5 | System | Checks that at least two lines remain (BR-JRN-002) |
 | 6 | System | Reads the accounts of the lines in one query under RLS. Each must exist, be a posting account, be active and require no dimension (BR-JRN-003, BR-JRN-011, BR-JRN-009) |
@@ -111,7 +111,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | A missing field gives `REQUIRED`; an invalid date or an amount that is not an integer gives `INVALID_FORMAT`; a negative amount gives `OUT_OF_RANGE` with `min`; more than 500 lines, or a text over its limit, gives `TOO_LONG` with `max`; fewer than two items in `lines` is E8; any other field gives `UNKNOWN_FIELD`. The `field` names the path, such as `lines[2].debit`. Answers `400` with every error found and writes nothing |
+| 1 | System | A missing field gives `REQUIRED`; an invalid date or an amount that is not an integer gives `INVALID_FORMAT`; a negative amount or one over the cap gives `OUT_OF_RANGE` with `min` and `max`; more than 500 lines, or a text over its limit, gives `TOO_LONG` with `max`; fewer than two items in `lines` is E8; any other field gives `UNKNOWN_FIELD`. The `field` names the path, such as `lines[2].debit`. Answers `400` with every error found and writes nothing |
 
 **E3: Missing `Idempotency-Key`** (at Step 3) [api] `VALIDATION_FAILED`
 
@@ -191,6 +191,13 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | Answers `403` and writes nothing |
+
+**E16: Waited too long for a lock** (at Step 8) [api] `SERVICE_UNAVAILABLE`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The counter row or the period row stayed locked by other work longer than the database's lock timeout (5 seconds). Everything is rolled back, so no entry and no number exist. Answers `503` with `Retry-After: 1` |
+| 2 | Web | Keeps the entry on screen and offers "Reintentar" with the same `Idempotency-Key` |
 
 The checks run in the order of the steps: when an entry has several faults, the answer is the first of that order (a bad body before a bad line, a bad line before an unknown account, an unbalanced entry before a closed period).
 
@@ -296,6 +303,8 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | TC-JRN-001-27 | No permission | User without `journal.post` | `POST` | `403 AUTH_FORBIDDEN` | `params.permission` is `journal.post`; nothing written | api |
 | TC-JRN-001-28 | Missing XSRF header | User with `journal.post` | No header | `403 CSRF_TOKEN_INVALID` | Nothing written | api |
 | TC-JRN-001-29 | Tenant isolation | Open periods in tenants A and B | Post as a user of B | `201` with B's own number sequence | A's counter and entries unchanged; B's first number is 1 | api |
+| TC-JRN-001-30 | Amounts at the cap | Open period | Debit and credit of 1 000 000 000 000; then 1 000 000 000 001 | `201`; then `400 VALIDATION_FAILED` | `OUT_OF_RANGE` on `lines[0].debit` with `min` and `max` | api |
+| TC-JRN-001-31 | A lock held too long | Open period; another posting holds the counter row | `POST` | `503 SERVICE_UNAVAILABLE` with `Retry-After` | Nothing is written; the same request goes through when the lock is gone and gets the next number | api |
 
 ### UC-JRN-002: List journal entries
 
@@ -479,7 +488,7 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | 2 | Web | Sends `POST /api/v1/journal-entries/{id}/void` with `{ "reason": "..." }`, `If-Match: "<version>"` and `X-XSRF-TOKEN` |
 | 3 | System | Runs the checks of "Every authenticated request", validates the body (`reason` 1 to 500 characters after trimming) and reads the entry under RLS |
 | 4 | System | Checks that the entry is `POSTED` and not a reversal (BR-JRN-008) |
-| 5 | System | In one transaction: takes a shared lock on the original's period and checks that it is open (BR-JRN-004); takes the next `AJ` number of the entry's year (BR-NUM-001); updates the original where the id and the version match and the status is `POSTED`, setting `VOIDED`, the reason and `reversed_by`, and raising the version; inserts the reversal and its lines (the same accounts in the same order, each debit and credit swapped, descriptions copied) |
+| 5 | System | In one transaction: takes a shared lock on the original's period and checks that it is open (BR-JRN-004); takes the next `AJ` number of the entry's year (BR-NUM-001); locks the original; inserts the reversal and its lines (the same accounts in the same order, each debit and credit swapped, descriptions copied); then updates the original where the id and the version match and the status is `POSTED`, setting `VOIDED`, the reason and `reversed_by` (the reversal comes first because `reversed_by` points at it, and the database checks that the pair mirrors each other), and raising the version |
 | 6 | System | Inserts the `audit_event` `journal_entry.void` on the original (`after` holds the reason and the reversal's number) and `journal_entry.post` on the reversal (`after` holds its number and `origin` `REVERSAL`) |
 | 7 | System | Answers `200` with the original (now `VOIDED`, `reversedBy` set, with its lines) and the new `ETag` |
 | 8 | Web | Shows the original as annulled with a link to the reversal, and a saved notice |
@@ -602,10 +611,10 @@ The checks run in the order of the steps: when an entry has several faults, the 
 
 | UC | Status |
 |---|---|
-| UC-JRN-001 | Designed |
-| UC-JRN-002 | Designed |
-| UC-JRN-003 | Designed |
-| UC-JRN-004 | Designed |
+| UC-JRN-001 | Backend implemented |
+| UC-JRN-002 | Backend implemented |
+| UC-JRN-003 | Backend implemented |
+| UC-JRN-004 | Backend implemented |
 
 ## Error Codes Used
 
@@ -630,6 +639,7 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | `PAGE_SIZE_INVALID` | 400 | UC-JRN-002 |
 | `QUERY_PARAM_INVALID` | 400 | UC-JRN-002 |
 | `RESOURCE_NOT_FOUND` | 404 | UC-JRN-003, UC-JRN-004 |
+| `SERVICE_UNAVAILABLE` | 503 | UC-JRN-001 (E16) |
 | `SORT_FIELD_INVALID` | 400 | UC-JRN-002 |
 | `VALIDATION_FAILED` | 400 | UC-JRN-001 (field codes `REQUIRED`, `INVALID_FORMAT`, `OUT_OF_RANGE`, `TOO_LONG`, `REFERENCE_NOT_FOUND`, `UNKNOWN_FIELD`), UC-JRN-004 (`REQUIRED`, `TOO_LONG`, `UNKNOWN_FIELD`) |
 | `VERSION_CONFLICT` | 412 | UC-JRN-004 |

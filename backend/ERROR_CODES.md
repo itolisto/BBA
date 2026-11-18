@@ -49,9 +49,7 @@ Columns: Code, HTTP, Meaning, Params, Rule, Raised by.
 |---|---|---|---|---|---|
 | `COA_ACCOUNT_NOT_POSTING` | 422 | Control settings sent for a grouping account | none | BR-COA-004 | UC-COA-004 |
 
-### JRN (planned)
-
-The codes of the designed use cases UC-JRN-001..004. The "(planned)" marker comes off when the module's enum exists.
+### JRN
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
@@ -67,7 +65,7 @@ The codes of the designed use cases UC-JRN-001..004. The "(planned)" marker come
 | `JRN_PERIOD_MISSING` | 409 | No period has been opened for the date | `year`, `month` | BR-PER-004 | UC-JRN-001 |
 | `JRN_TOO_FEW_LINES` | 422 | Fewer than two lines | `minimum` | BR-JRN-002 | UC-JRN-001 |
 
-### PER (planned)
+### PER
 
 The codes of the designed use cases UC-PER-001..004.
 

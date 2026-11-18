@@ -132,6 +132,214 @@
         "required" : [ "code", "fieldErrors", "params", "traceId" ],
         "type" : "object"
       },
+      "EntryAccountResponse" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name" ],
+        "type" : "object"
+      },
+      "EntryLineResponse" : {
+        "properties" : {
+          "account" : {
+            "$ref" : "#/components/schemas/EntryAccountResponse"
+          },
+          "credit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "debit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "description" : {
+            "type" : [ "string", "null" ]
+          },
+          "lineNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "account", "credit", "debit", "lineNo" ],
+        "type" : "object"
+      },
+      "EntryResponse" : {
+        "properties" : {
+          "concept" : {
+            "type" : [ "string", "null" ]
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lineCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/EntryLineResponse"
+            },
+            "type" : "array"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "origin" : {
+            "enum" : [ "MANUAL", "REVERSAL" ],
+            "type" : "string"
+          },
+          "periodId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "reference" : {
+            "type" : [ "string", "null" ]
+          },
+          "reversalOf" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "reversedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "enum" : [ "POSTED", "VOIDED" ],
+            "type" : "string"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "type" : {
+            "enum" : [ "DI", "AJ" ],
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "voidReason" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "createdAt", "currency", "date", "id", "lineCount", "lines", "number", "origin", "periodId", "status", "total", "type", "updatedAt", "version" ],
+        "type" : "object"
+      },
+      "EntrySummaryResponse" : {
+        "properties" : {
+          "concept" : {
+            "type" : [ "string", "null" ]
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lineCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "origin" : {
+            "enum" : [ "MANUAL", "REVERSAL" ],
+            "type" : "string"
+          },
+          "periodId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "reference" : {
+            "type" : [ "string", "null" ]
+          },
+          "reversalOf" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "reversedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "enum" : [ "POSTED", "VOIDED" ],
+            "type" : "string"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "type" : {
+            "enum" : [ "DI", "AJ" ],
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "voidReason" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "createdAt", "currency", "date", "id", "lineCount", "number", "origin", "periodId", "status", "total", "type", "updatedAt", "version" ],
+        "type" : "object"
+      },
       "FieldError" : {
         "properties" : {
           "code" : {
@@ -178,6 +386,36 @@
         "required" : [ "items", "page" ],
         "type" : "object"
       },
+      "ListResponseEntrySummaryResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/EntrySummaryResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "ListResponsePeriodResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PeriodResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
       "MeResponse" : {
         "properties" : {
           "permissions" : {
@@ -206,6 +444,16 @@
         "required" : [ "permissions", "session", "tenant", "user" ],
         "type" : "object"
       },
+      "OpenFiscalYearRequest" : {
+        "properties" : {
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "year" ],
+        "type" : "object"
+      },
       "PageInfo" : {
         "properties" : {
           "hasNext" : {
@@ -226,6 +474,104 @@
         "required" : [ "hasNext", "size" ],
         "type" : "object"
       },
+      "PeriodResponse" : {
+        "properties" : {
+          "closedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "closedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "endsOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "month" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "startsOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "OPEN", "CLOSED" ],
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "createdAt", "endsOn", "id", "month", "startsOn", "status", "updatedAt", "version", "year" ],
+        "type" : "object"
+      },
+      "PostEntryLineRequest" : {
+        "properties" : {
+          "accountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "credit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "debit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "description" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "accountId", "credit", "debit" ],
+        "type" : "object"
+      },
+      "PostEntryRequest" : {
+        "properties" : {
+          "concept" : {
+            "type" : [ "string", "null" ]
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PostEntryLineRequest"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "date", "lines" ],
+        "type" : "object"
+      },
       "ProfileView" : {
         "properties" : {
           "code" : {
@@ -240,6 +586,15 @@
           }
         },
         "required" : [ "code", "id", "name" ],
+        "type" : "object"
+      },
+      "ReopenPeriodRequest" : {
+        "properties" : {
+          "motive" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "motive" ],
         "type" : "object"
       },
       "SessionView" : {
@@ -322,6 +677,15 @@
           }
         },
         "required" : [ "email", "id", "name" ],
+        "type" : "object"
+      },
+      "VoidEntryRequest" : {
+        "properties" : {
+          "reason" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
         "type" : "object"
       }
     }
@@ -540,6 +904,274 @@
         "tags" : [ "AUTH" ]
       }
     },
+    "/api/v1/fiscal-years" : {
+      "post" : {
+        "operationId" : "openFiscalYear",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/OpenFiscalYearRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponsePeriodResponse"
+                }
+              }
+            },
+            "description" : "The twelve periods of the year, in the list shape of UC-PER-001",
+            "headers" : {
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PER-002: Open a fiscal year",
+        "tags" : [ "PER" ]
+      }
+    },
+    "/api/v1/journal-entries" : {
+      "get" : {
+        "operationId" : "listJournalEntries",
+        "parameters" : [ {
+          "description" : "ISO date; default 1 January of the year",
+          "in" : "query",
+          "name" : "from",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "ISO date; default 31 December of the year",
+          "in" : "query",
+          "name" : "to",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Repeatable",
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "POSTED", "VOIDED" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "description" : "Repeatable",
+          "in" : "query",
+          "name" : "type",
+          "schema" : {
+            "items" : {
+              "enum" : [ "DI", "AJ" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "description" : "Entries with a line on this account",
+          "in" : "query",
+          "name" : "accountId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Number or concept, at most 100 characters",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "1-based",
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`date` or `number`, `-` for descending; default `-date`",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseEntrySummaryResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-JRN-002: List journal entries",
+        "tags" : [ "JRN" ]
+      },
+      "post" : {
+        "operationId" : "postJournalEntry",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this entry, kept on a retry",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PostEntryRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EntryResponse"
+                }
+              }
+            },
+            "description" : "The posted entry, with its lines",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-JRN-001: Post a manual journal entry",
+        "tags" : [ "JRN" ]
+      }
+    },
+    "/api/v1/journal-entries/{id}" : {
+      "get" : {
+        "operationId" : "getJournalEntry",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EntryResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-JRN-003: Get one journal entry with its lines",
+        "tags" : [ "JRN" ]
+      }
+    },
+    "/api/v1/journal-entries/{id}/void" : {
+      "post" : {
+        "operationId" : "voidJournalEntry",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/VoidEntryRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EntryResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-JRN-004: Void a journal entry by a reversal",
+        "tags" : [ "JRN" ]
+      }
+    },
     "/api/v1/me" : {
       "get" : {
         "operationId" : "getMe",
@@ -557,6 +1189,115 @@
         },
         "summary" : "UC-AUTH-004: Get the current user and permissions",
         "tags" : [ "AUTH" ]
+      }
+    },
+    "/api/v1/periods" : {
+      "get" : {
+        "operationId" : "listPeriods",
+        "parameters" : [ {
+          "description" : "Defaults to the current year in America/Guatemala",
+          "in" : "query",
+          "name" : "year",
+          "schema" : {
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponsePeriodResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PER-001: List the periods of a fiscal year",
+        "tags" : [ "PER" ]
+      }
+    },
+    "/api/v1/periods/{id}/close" : {
+      "post" : {
+        "operationId" : "closePeriod",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PeriodResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PER-003: Close a period",
+        "tags" : [ "PER" ]
+      }
+    },
+    "/api/v1/periods/{id}/reopen" : {
+      "post" : {
+        "operationId" : "reopenPeriod",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReopenPeriodRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PeriodResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PER-004: Reopen a period, with a motive",
+        "tags" : [ "PER" ]
       }
     }
   }

@@ -483,10 +483,10 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 | UC | Status |
 |---|---|
-| UC-PER-001 | Designed |
-| UC-PER-002 | Designed |
-| UC-PER-003 | Designed |
-| UC-PER-004 | Designed |
+| UC-PER-001 | Backend implemented |
+| UC-PER-002 | Backend implemented |
+| UC-PER-003 | Backend implemented |
+| UC-PER-004 | Backend implemented |
 
 ## Error Codes Used
 
