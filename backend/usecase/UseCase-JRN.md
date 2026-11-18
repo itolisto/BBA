@@ -1,0 +1,646 @@
+# UseCase-JRN
+
+## Module Overview
+
+The journal of a tenant: entries (partidas) posted by hand, listed and read, and voided by a reversal. An entry balances to the cent, uses posting accounts only and lives in an open accounting period (BR-JRN-001..004). Backend module `ledger`, package `ledger.jrn`, with the entry counter in module `numbering`; web area `ledger`.
+
+Written so far (first ledger slice, designed 2026-11-17): UC-JRN-001..004. The decisions below are defaults taken when the user answered "continue" to the plan, and are listed in "Open points" to confirm.
+
+**Posting for other modules.** Purchasing, sales, payroll and the others will post their entries through the same code as UC-JRN-001 (an in-process call to `ledger.api`, in the caller's transaction: ADR-0013, rule 3), with their own origin and type. Those use cases are written with their modules, since a use case needs an endpoint. UC-JRN-001 is the only posting path that has one.
+
+Not written yet, with where each belongs:
+
+- Drafts, review and approval before posting: UC-APR (BR-JRN-006, BR-APR-001). `journal.create`, `journal.review` and `journal.approve` wait for it.
+- The journal book (libro diario) and the general ledger (mayor), with folios and printing: `reporting` (UC-REP, UC-FIN). Here only a register and the detail of an entry.
+- Dimensions on lines (cost centre, business line, project, branch): UC-DIM. Until then an account that requires one cannot be posted to (BR-JRN-009).
+- Foreign currency lines, attachments, a partner on a line: not in the winning prototype code for entries.
+- Importing entries, recurring entries, templates.
+
+## Open points
+
+- **Post on save.** The prototype posts when the entry is created (BR-JRN-006); the registry already separates `journal.create` from `journal.post`. The default is one action guarded by `journal.post`; when UC-APR exists, a profile that needs approval gets a draft state instead. Default taken; to confirm.
+- **Voiding.** The prototype has no manual void (BR-JRN-008). The default: a reason is required, the permission is `journal.void`, a reversal cannot be voided, and a closed period refuses the reversal (the user reopens the period with a motive, UC-PER-004). Default taken; to confirm.
+- **Inactive accounts.** The prototype does not check the status of an account when posting. The design refuses an inactive account (BR-JRN-011). The V41 chart has inactive grouping accounts only, so this changes nothing today. Needs the user's decision.
+- **Entry types.** Two types in this slice: `DI` for a manual entry and `AJ` for a reversal (BR-NUM-001). `LEDGER_DOCS` L2773 lists more, and the codes the prototype uses differ from it; they are settled with the modules that post them.
+- **The account picker** loads the chart through UC-COA-002 (all accounts, two pages today) and filters posting, active accounts in the browser, as the chart screen already searches. A server-side lookup arrives if charts grow to thousands of accounts.
+- **New components for the entry screen** (design system, `components.md`): a money input, a date input and an account combobox are catalogued but not built; the web stage builds them first.
+- **Concept text of a reversal.** The reversal's concept is empty and its `reference` is the voided entry's number; the web writes "Reversión de DI-2026-000001". The API never stores generated display text (`backend/CLAUDE.md`, "Errors are codes, not text").
+- **Severity.** `journal_entry.void` is not one of the critical events of BR-AUD-002 (voiding a journal entry is listed there only as a gap to audit).
+
+## Entities
+
+| Table | Scope | Holds |
+|---|---|---|
+| `journal_entry` | tenant, RLS | `number` (`TIPO-YYYY-NNNNNN`, unique per tenant), `type` (`DI`, `AJ`), `origin` (`MANUAL`, `REVERSAL`), `entry_date`, `period_id` (the period of the date, a foreign key to `accounting_period`), `concept` (nullable), `status` (`POSTED` / `VOIDED`), `reference` (the number of the voided entry, on a reversal), `reversal_of` (on a reversal) and `reversed_by` (on a voided entry), `void_reason`, `total` (cents, the sum of the debits), `line_count`, `currency` (`GTQ`), standard columns |
+| `journal_entry_line` | tenant, RLS | `entry_id`, `line_no` (1-based), `account_id`, `description` (nullable), `debit` and `credit` (cents, one of them zero), no `version`: a line is never updated |
+| `number_sequence` | tenant, RLS (module `numbering`) | `type`, `year`, `last_value`: the counter row of BR-NUM-001 |
+
+Immutability is a property of the database, not only of the code (ADR-0010 for the same reason on `audit_event`): the application role may `INSERT` and `SELECT` lines and never `UPDATE` or `DELETE` them; on `journal_entry` it may update only the columns a void changes, and a trigger lets `status` move from `POSTED` to `VOIDED` and nothing else.
+
+Indexes, each for a named query: unique `(tenant_id, number)` serves the lookup by number and the register sorted by number; `(tenant_id, entry_date DESC, number DESC)` serves the register's default sort and its date range; `journal_entry_line (tenant_id, account_id, entry_id)` serves the filter by account. EXPLAIN evidence at the projected 12-month volume goes at the end of the migration (`db/CLAUDE.md`, "Indexes").
+
+## Actors
+
+| Actor | Description |
+|---|---|
+| Accounting user | A user whose profile grants the permission of the use case |
+
+---
+
+## Use Cases by Actor
+
+### Accounting user Use Cases
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-JRN-001 | Post a manual journal entry | `POST /api/v1/journal-entries` | `journal.post` | BR-JRN-001, BR-JRN-002, BR-JRN-003, BR-JRN-004, BR-JRN-006, BR-JRN-007, BR-JRN-009, BR-JRN-010, BR-JRN-011, BR-PER-004, BR-NUM-001, BR-APR-005 |
+| UC-JRN-002 | List journal entries | `GET /api/v1/journal-entries` | `journal.read` | BR-FIN-001, BR-APR-005 |
+| UC-JRN-003 | Get one journal entry | `GET /api/v1/journal-entries/{id}` | `journal.read` | BR-APR-005 |
+| UC-JRN-004 | Void a journal entry | `POST /api/v1/journal-entries/{id}/void` | `journal.void` | BR-JRN-004, BR-JRN-005, BR-JRN-006, BR-JRN-008, BR-NUM-001, BR-APR-005 |
+
+---
+
+## Use Cases
+
+All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated request". Their failures (`AUTH_UNAUTHENTICATED`, `CSRF_TOKEN_INVALID`, `AUTH_FORBIDDEN`) are listed once per use case below and not described again.
+
+### UC-JRN-001: Post a manual journal entry
+
+**Goal:** The user records an accounting entry that is in the books at once.
+
+**Description:** The user gives a date, an optional concept and the lines (account, debit or credit, optional description). The system checks the entry, gives it a number and posts it in the same transaction. An entry is never edited afterwards: a mistake is voided by a reversal (UC-JRN-004).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accounting user |
+| Trigger | Clicks "Contabilizar" on the entry screen |
+
+**Preconditions:** Permission `journal.post`. The period of the date has been opened (UC-PER-002) and is open.
+
+**Postconditions (Success):** One `journal_entry` with status `POSTED`, type `DI`, origin `MANUAL` and its number exists with its lines; the counter of `DI` and the entry's year has moved by one; an `audit_event` `journal_entry.post` exists; the request's idempotency record is stored. Nothing else changes: no balance is stored (balances are computed by reports).
+
+**Rules:** BR-JRN-001, BR-JRN-002, BR-JRN-003, BR-JRN-004, BR-JRN-006, BR-JRN-007, BR-JRN-009, BR-JRN-010, BR-JRN-011, BR-PER-004, BR-NUM-001, BR-APR-005
+
+**Prototype:** `crearPartida` L2848-2854 (the override; the base at L718-756 is dead), the manual screen `partidaManual` L8448 with its save `ledgerSaveJournal` L7430-7468. Deliberate differences: the number comes from a counter row, not a count of existing entries (BR-NUM-001); a month with no period is refused instead of created (BR-PER-004); a line with no amount is refused instead of dropped silently; amounts are validated as integers; accounts that are inactive or that require a dimension are refused (BR-JRN-011, BR-JRN-009); the action needs a permission and is audited (the prototype checks neither); dimensions, partner and origin of the lines are not in this slice.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Fills the date, optionally the concept, and the lines on the entry screen. The screen shows the running totals and the difference, and enables "Contabilizar" only when debits equal credits and are above zero |
+| 2 | Web | Sends `POST /api/v1/journal-entries` with `Idempotency-Key` (one key per entry on screen, kept on a retry) and `X-XSRF-TOKEN` |
+| 3 | System | Runs the checks of "Every authenticated request", then validates the body: `date` a valid date; `concept` at most 200 characters; `lines` between 2 and 500 items; each line with `accountId` a UUID, `description` at most 200 characters, `debit` and `credit` JSON integers, not negative, and both present |
+| 4 | System | Checks each line's amounts: not both above zero, not both zero (BR-JRN-002) |
+| 5 | System | Checks that at least two lines remain (BR-JRN-002) |
+| 6 | System | Reads the accounts of the lines in one query under RLS. Each must exist, be a posting account, be active and require no dimension (BR-JRN-003, BR-JRN-011, BR-JRN-009) |
+| 7 | System | Adds the debits and the credits and checks that they are equal (BR-JRN-001) |
+| 8 | System | In one transaction: takes a shared lock on the row of the date's period and checks that it exists and is open (BR-PER-004, BR-JRN-004); takes the next number of type `DI` and the entry's year from `number_sequence` (BR-NUM-001); inserts the entry and its lines; inserts the `audit_event` `journal_entry.post` (entity: the entry; `after` holds the number, the date, the total and the line count); stores the idempotency record |
+| 9 | System | Answers `201` with `Location: /api/v1/journal-entries/{id}`, `ETag` and the entry with its lines |
+| 10 | Web | Shows "DI-2026-000001 contabilizada", and offers to start a new entry or open the one just posted |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `journal.post` |
+| 2 | Web | The menu does not offer the screen to this user; on a direct link it shows the no-access page |
+
+**E2: Invalid body** (at Step 3) [api] `VALIDATION_FAILED` (BR-JRN-007, BR-JRN-010)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A missing field gives `REQUIRED`; an invalid date or an amount that is not an integer gives `INVALID_FORMAT`; a negative amount gives `OUT_OF_RANGE` with `min`; more than 500 lines, or a text over its limit, gives `TOO_LONG` with `max`; fewer than two items in `lines` is E8; any other field gives `UNKNOWN_FIELD`. The `field` names the path, such as `lines[2].debit`. Answers `400` with every error found and writes nothing |
+
+**E3: Missing `Idempotency-Key`** (at Step 3) [api] `VALIDATION_FAILED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `400` with `fieldErrors` naming the header |
+
+**E4: No period for the date** (at Step 8) `JRN_PERIOD_MISSING` (BR-PER-004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The year of the date has not been opened. Answers `409` with `params.year` and `params.month`; nothing is written and no number is taken |
+| 2 | Web | Says the year is not open and, for a user with `period.open`, offers "Abrir ejercicio" (UC-PER-002) |
+
+**E5: Period closed** (at Step 8) `JRN_PERIOD_CLOSED` (BR-JRN-004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The period exists but is closed, including when it was closed after the entry was validated: the check is made under the lock. Answers `409` with `params.year` and `params.month`; nothing is written and no number is taken |
+
+**E6: A line with both sides** (at Step 4) `JRN_LINE_BOTH_SIDES` (BR-JRN-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A line has a debit and a credit above zero. Answers `422` with `params.line` (1-based), the first such line |
+
+**E7: A line with no amount** (at Step 4) `JRN_LINE_NO_AMOUNT` (BR-JRN-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A line has debit and credit both zero. Answers `422` with `params.line`. The web drops empty rows before sending, so a user does not reach this flow |
+
+**E8: Fewer than two lines** (at Step 5) `JRN_TOO_FEW_LINES` (BR-JRN-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `lines` holds fewer than two items. Answers `422` with `params.minimum` 2 |
+
+**E9: Unknown account** (at Step 6) [api] `VALIDATION_FAILED` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An `accountId` does not exist or belongs to another tenant. Answers `400`, with `REFERENCE_NOT_FOUND` on `lines[i].accountId`, the same in both cases |
+
+**E10: Grouping account** (at Step 6) `JRN_ACCOUNT_NOT_POSTING` (BR-JRN-003)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A line uses an account whose role is `GROUP`. Answers `422` with `params.account` (the code of the first such account) |
+
+**E11: Inactive account** (at Step 6) `JRN_ACCOUNT_INACTIVE` (BR-JRN-011)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A line uses an account whose status is `INACTIVE`. Answers `422` with `params.account` |
+
+**E12: Account that requires a dimension** (at Step 6) `JRN_ACCOUNT_REQUIRES_DIMENSION` (BR-JRN-009)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A line uses an account with `requireCostCenter`, `requireBusinessLine` or `requireProject` on, and a line cannot carry a dimension yet. Answers `422` with `params.account` |
+
+**E13: Unbalanced** (at Step 7) `JRN_ENTRY_UNBALANCED` (BR-JRN-001)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The sum of the debits differs from the sum of the credits. Answers `422` with `params.debit` and `params.credit` in cents; nothing is written |
+
+**E14: Same key, different request, or the first still running** (at Step 3) [api] `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `422` for the reused key, `409` while the first request runs (`API_CONVENTIONS.md`, section 8) |
+
+**E15: Missing or wrong XSRF header** (at Step 3) [api] `CSRF_TOKEN_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` and writes nothing |
+
+The checks run in the order of the steps: when an entry has several faults, the answer is the first of that order (a bad body before a bad line, a bad line before an unknown account, an unbalanced entry before a closed period).
+
+#### Alternative Flows
+
+**A1: Replayed request** (at Step 2) [api]
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The same key with the same body returns the original `201`, with the same number, and writes nothing more |
+
+**A2: Empty concept** (at Step 8) (BR-JRN-010)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Stores the first non-empty line description as the concept; with none, the concept stays `null` and the register shows "—" |
+
+**A3: Entries posted at the same moment** (at Step 8) [api]
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Postings of the same type and year queue on the counter row, one after another. Each gets the next number; there is no duplicate and no gap, because a posting that fails rolls the counter back with the rest |
+
+#### API Endpoint
+
+`POST /api/v1/journal-entries`: synchronous. **`Idempotency-Key` required** (a create that writes accounting data, so a retry must not post twice). No `If-Match` (nothing exists to guard).
+
+**Headers Required:** `Content-Type: application/json`, `Idempotency-Key`, `X-XSRF-TOKEN`.
+
+**Sample Request**
+
+```json
+{
+  "date": "2026-11-12",
+  "concept": "Pago en efectivo a proveedor local",
+  "lines": [
+    { "accountId": "0193a5c2-8a00-7b10-9c01-0000000000d3", "description": "Factura 4471", "debit": 12500, "credit": 0 },
+    { "accountId": "0193a5c2-8a00-7b10-9c01-0000000000a7", "description": null, "debit": 0, "credit": 12500 }
+  ]
+}
+```
+
+**Sample Response** `201`, `Location: /api/v1/journal-entries/0193b2a4-5c00-7d20-8e02-000000000101`, `ETag: "1"`
+
+```json
+{
+  "id": "0193b2a4-5c00-7d20-8e02-000000000101",
+  "number": "DI-2026-000001", "type": "DI", "origin": "MANUAL",
+  "date": "2026-11-12", "periodId": "0193b1d0-3a00-7a10-8c01-00000000000b",
+  "concept": "Pago en efectivo a proveedor local",
+  "status": "POSTED", "currency": "GTQ", "total": 12500, "lineCount": 2,
+  "reference": null, "reversalOf": null, "reversedBy": null, "voidReason": null,
+  "lines": [
+    { "lineNo": 1, "account": { "id": "0193a5c2-8a00-7b10-9c01-0000000000d3", "code": "211010101", "name": "Proveedores Locales de articulos para la vent" },
+      "description": "Factura 4471", "debit": 12500, "credit": 0 },
+    { "lineNo": 2, "account": { "id": "0193a5c2-8a00-7b10-9c01-0000000000a7", "code": "111010101", "name": "Caja Tienda" },
+      "description": null, "debit": 0, "credit": 12500 }
+  ],
+  "version": 1, "createdAt": "2026-11-12T16:20:00Z", "createdBy": "0193a5c2-7d10-7c3a-9f41-2b6e8d0c1a11",
+  "updatedAt": "2026-11-12T16:20:00Z", "updatedBy": "0193a5c2-7d10-7c3a-9f41-2b6e8d0c1a11"
+}
+```
+
+**Sample Error** `422`
+
+```json
+{ "code": "JRN_ENTRY_UNBALANCED", "params": { "debit": 12500, "credit": 12000 }, "fieldErrors": [],
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736" }
+```
+
+**Error codes:** `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_LINE_BOTH_SIDES` (422), `JRN_LINE_NO_AMOUNT` (422), `JRN_TOO_FEW_LINES` (422), `JRN_ACCOUNT_NOT_POSTING` (422), `JRN_ACCOUNT_INACTIVE` (422), `JRN_ACCOUNT_REQUIRES_DIMENSION` (422), `JRN_ENTRY_UNBALANCED` (422), `VALIDATION_FAILED` (400), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-JRN-001-01 | Post from the screen | User with `journal.post`, an open period | Pick the date, two accounts, type 125.00 on each side, click "Contabilizar" | A notice with the number; the screen is ready for a new entry | "Contabilizar" was disabled until debits equalled credits; the entry opens from the notice | e2e |
+| TC-JRN-001-02 | Running totals | Entry screen | Type amounts that differ | The difference is shown and the button is disabled | A line with both sides filled shows an inline error and keeps the button disabled | e2e |
+| TC-JRN-001-03 | Post | Open period, two posting accounts | The sample request | `201`, `Location`, `ETag: "1"` | Number `DI-<year>-000001`, `status` `POSTED`, `total` 12500, `lineCount` 2, lines in order with their accounts; `periodId` is the date's period | api |
+| TC-JRN-001-04 | Audit event | Same | `POST` | `201` | One `audit_event` `journal_entry.post` with the actor, the entry id and `after` holding number, date, total, line count | api |
+| TC-JRN-001-05 | Numbers follow the year | Open 2026 and 2027, one entry posted in 2026 | Post dated 2027, then dated 2026 | `DI-2027-000001`, then `DI-2026-000002` | The sequence is per year and type | api |
+| TC-JRN-001-06 | Numbers at the same moment | Open period | 20 postings sent together | Twenty `201` | Numbers 1 to 20 each used once, no gap | api |
+| TC-JRN-001-07 | A failed posting leaves no gap | Open period | A posting that fails after taking its number (the audit insert is made to fail), then a normal one | The failure is `500 INTERNAL_ERROR`, the next posting is `201` | The next number is the one the failed posting would have taken; no entry or line of the failure exists | api |
+| TC-JRN-001-08 | Empty concept | Open period | No `concept`; first line described "Factura 4471" | `201` | `concept` is "Factura 4471"; with no description either, `concept` is null | api |
+| TC-JRN-001-09 | Invalid body | none | No `date`; `"2026-02-30"`; `"debit": 12.5`; `"debit": -1`; 501 lines; a 201-character concept; an extra field | `400 VALIDATION_FAILED` | `REQUIRED`, `INVALID_FORMAT`, `INVALID_FORMAT`, `OUT_OF_RANGE`, `TOO_LONG`, `TOO_LONG`, `UNKNOWN_FIELD`, each on its path; nothing written | api |
+| TC-JRN-001-10 | Every fault in one answer | none | A bad date and a bad amount together | `400` | `fieldErrors` lists both | api |
+| TC-JRN-001-11 | Both sides on a line | Open period | Line 2 with debit and credit above zero | `422 JRN_LINE_BOTH_SIDES` | `params.line` is 2; nothing written | api |
+| TC-JRN-001-12 | A line with no amount | Open period | Line 2 with debit 0 and credit 0 | `422 JRN_LINE_NO_AMOUNT` | `params.line` is 2 | api |
+| TC-JRN-001-13 | One line, or two lines of which one is empty | Open period | One line; two lines with one at zero | `422 JRN_TOO_FEW_LINES` for the first, `422 JRN_LINE_NO_AMOUNT` for the second | `params.minimum` is 2 | api |
+| TC-JRN-001-14 | Unbalanced | Open period | Debit 12500, credit 12000 | `422 JRN_ENTRY_UNBALANCED` | `params.debit` 12500, `params.credit` 12000; nothing written; no number taken | api |
+| TC-JRN-001-15 | One cent of difference | Open period | Debit 10000, credit 10001 | `422 JRN_ENTRY_UNBALANCED` | Compared as integers, no tolerance | api |
+| TC-JRN-001-16 | Grouping account | Open period | A line on account `1` (`GROUP`) | `422 JRN_ACCOUNT_NOT_POSTING` | `params.account` is `1` | api |
+| TC-JRN-001-17 | Inactive account | A posting account set inactive by a fixture | A line on it | `422 JRN_ACCOUNT_INACTIVE` | `params.account` is its code | api |
+| TC-JRN-001-18 | Account that requires a dimension | A posting account with `requireCostCenter` on | A line on it | `422 JRN_ACCOUNT_REQUIRES_DIMENSION` | `params.account` is its code; the same account with the flag off posts | api |
+| TC-JRN-001-19 | Unknown account and another tenant's | Account of tenant A | A random id; the id of A's account as a user of B | `400 VALIDATION_FAILED` for both | `REFERENCE_NOT_FOUND` on `lines[0].accountId`, the same body | api |
+| TC-JRN-001-20 | No period for the date | 2030 not opened | Date in 2030 | `409 JRN_PERIOD_MISSING` | `params.year` 2030, `params.month`; no number taken | api |
+| TC-JRN-001-21 | Closed period | Period of the date closed | `POST` | `409 JRN_PERIOD_CLOSED` | `params.year` and `params.month`; nothing written | api |
+| TC-JRN-001-22 | Period closed between validation and posting | Open period; the posting held after validation | Close the period, then let the posting continue | `409 JRN_PERIOD_CLOSED` | The check is made under the lock; no entry, no number | api |
+| TC-JRN-001-23 | Checks run in order | Closed period, unbalanced entry | `POST` | `422 JRN_ENTRY_UNBALANCED` | The balance is checked before the period | api |
+| TC-JRN-001-24 | Replayed key | Open period | The same request twice with one key | The same `201` twice | One entry, one audit event, one number | api |
+| TC-JRN-001-25 | Missing key, reused key | Open period | No header; one key with two different bodies | `400 VALIDATION_FAILED`; `422 IDEMPOTENCY_KEY_REUSED` | Nothing posted in either case | api |
+| TC-JRN-001-26 | Posted lines cannot change | A posted entry | `UPDATE` and `DELETE` of its lines as the application role; `UPDATE` of its date, total or number | The database refuses each | `permission denied` for the lines; the entry accepts only the columns of a void, and `status` moves only from `POSTED` to `VOIDED` | api |
+| TC-JRN-001-27 | No permission | User without `journal.post` | `POST` | `403 AUTH_FORBIDDEN` | `params.permission` is `journal.post`; nothing written | api |
+| TC-JRN-001-28 | Missing XSRF header | User with `journal.post` | No header | `403 CSRF_TOKEN_INVALID` | Nothing written | api |
+| TC-JRN-001-29 | Tenant isolation | Open periods in tenants A and B | Post as a user of B | `201` with B's own number sequence | A's counter and entries unchanged; B's first number is 1 | api |
+
+### UC-JRN-002: List journal entries
+
+**Goal:** The user finds entries by date, number, state or account.
+
+**Description:** Returns the entries of the tenant, newest first, in pages. Each item is a summary without its lines (UC-JRN-003 gives them). Voided entries and their reversals are both listed (BR-FIN-001).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accounting user |
+| Trigger | Opens Contabilidad, Partidas, or changes a filter |
+
+**Preconditions:** Permission `journal.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-FIN-001, BR-APR-005
+
+**Prototype:** `VISTAS.partidas` L2157-2175 and `tablaPartidas` L2177-2194 (filter by origin only; columns Número, Fecha, Concepto, Origen, Importe, Estado; newest first; no search, no pages). Deliberate differences: date range, state, type and account filters, a text search, pages, and the sort the use case documents; the number of lines instead of a "Manual or Automática" origin.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens the register; the range is the current year |
+| 2 | Web | Sends `GET /api/v1/journal-entries?from=2026-01-01&to=2026-12-31` |
+| 3 | System | Selects the tenant's entries with `entry_date` in the range and the other filters, ordered by the sort, and takes `size + 1` rows |
+| 4 | System | Answers `200` with the page |
+| 5 | Web | Shows number, date, concept ("—" when empty), type, state as a tag ("Contabilizada" or "Anulada"; a reversal also reads "Reversión de ..."), the total and the number of lines. A row opens the detail (UC-JRN-003) |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `journal.read` |
+
+**E2: Invalid list parameters** (at Step 3) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`, `PAGE_SIZE_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An unknown parameter, a date that does not parse, `from` after `to`, a `status` or `type` outside its set, a malformed `accountId` or a `q` over 100 characters gives `QUERY_PARAM_INVALID`; a sort field outside the whitelist gives `SORT_FIELD_INVALID`; `size` above 200 or below 1 gives `PAGE_SIZE_INVALID`. All `400` |
+
+#### Alternative Flows
+
+**A1: Search by text** (at Step 2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Types in the search box |
+| 2 | Web | Sends `q`, which matches the number or the concept, ignoring case (not accents: the database has no accent-folding collation), after the box has been idle for 300 ms |
+
+#### API Endpoint
+
+`GET /api/v1/journal-entries`: synchronous. Pagination mode **offset** (`page`, `size`; default 50, at most 200): a register is bounded by the date range and browsed by a person. Filter whitelist: `from` and `to` (dates, default 1 January and 31 December of the current year in `America/Guatemala`), `status` (repeatable, `POSTED` or `VOIDED`), `type` (repeatable, `DI` or `AJ` today), `accountId` (entries with a line on that account), `q` (number or concept, at most 100 characters). Default sort `-date` (date descending, then number descending, then `id`); sortable fields: `date`, `number`.
+
+**Counts:** none (`hasNext`). The screen never shows a total it does not have.
+
+**Sample Response** `200`, shortened
+
+```json
+{
+  "items": [
+    { "id": "0193b2a4-5c00-7d20-8e02-000000000101", "number": "DI-2026-000001", "type": "DI", "origin": "MANUAL",
+      "date": "2026-11-12", "periodId": "0193b1d0-3a00-7a10-8c01-00000000000b", "concept": "Pago en efectivo a proveedor local",
+      "status": "POSTED", "currency": "GTQ", "total": 12500, "lineCount": 2,
+      "reference": null, "reversalOf": null, "reversedBy": null, "voidReason": null,
+      "version": 1, "createdAt": "2026-11-12T16:20:00Z", "createdBy": "0193a5c2-7d10-7c3a-9f41-2b6e8d0c1a11",
+      "updatedAt": "2026-11-12T16:20:00Z", "updatedBy": "0193a5c2-7d10-7c3a-9f41-2b6e8d0c1a11" }
+  ],
+  "page": { "size": 50, "hasNext": false }
+}
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `PAGE_SIZE_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-JRN-002-01 | Register on screen | Entries of this year, one voided with its reversal | Open the register | Rows newest first; the voided entry reads "Anulada" and its reversal "Reversión de ..." | A row opens its detail | e2e |
+| TC-JRN-002-02 | Default range and order | Entries in this year and last year | `GET` | Only this year's entries | Ordered by date descending, then number descending | api |
+| TC-JRN-002-03 | Order with a tie | Three entries on one date | `GET` | Ordered by number descending inside the date | No entry repeated or skipped between pages of size 2 | api |
+| TC-JRN-002-04 | Sort by number | Entries | `sort=number`, `sort=-number` | Ascending, then descending | The last key is `id` | api |
+| TC-JRN-002-05 | Date range | Entries on several dates | `from` and `to` inside the data | Only the entries in range, both ends included | `from` alone keeps the default `to` of its own year | api |
+| TC-JRN-002-06 | Filters | Posted and voided entries, two accounts | `status=VOIDED`; `type=AJ`; `accountId` of an account used by one entry | Only matching entries | Two filters together narrow the result | api |
+| TC-JRN-002-07 | Text search | Entries with different concepts | `q=papeler`; `q=DI-2026-000003` | Entries whose concept or number contains it | Case-insensitive | api |
+| TC-JRN-002-08 | A voided entry and its reversal both appear | A voided entry | `GET` | Both rows | The original has `status` `VOIDED` and `reversedBy`; the reversal has `reversalOf`, `reference` and type `AJ` | api |
+| TC-JRN-002-09 | Items have no lines | Entries | `GET` | `lineCount` is present | No `lines` field | api |
+| TC-JRN-002-10 | Pages | 120 entries | `size=50`, then `page=2`, `page=3` | 50 with `hasNext` true, 50 true, 20 false | `size=201` gives `400 PAGE_SIZE_INVALID` | api |
+| TC-JRN-002-11 | Invalid parameters | none | `from=2026-13-01`; `from` after `to`; `status=OTHER`; `sort=concept`; an unknown parameter; `q` of 101 characters | `400` for each | `QUERY_PARAM_INVALID` with `params.param`, `SORT_FIELD_INVALID` with `params.allowed` `["date","number"]` | api |
+| TC-JRN-002-12 | No permission | User without `journal.read` | `GET` | `403 AUTH_FORBIDDEN` | `params.permission` is `journal.read` | api |
+| TC-JRN-002-13 | Tenant isolation | Entries in tenants A and B | `GET` as a user of B, also with `accountId` of A's account | Only B's entries, none for A's account | No id of A appears | api |
+
+### UC-JRN-003: Get one journal entry
+
+**Goal:** The user reads an entry with its lines.
+
+**Description:** Returns one entry with all its lines, in line order, each with its account's code and name.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accounting user |
+| Trigger | Opens a row of the register, or follows a link to an entry |
+
+**Preconditions:** Permission `journal.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-APR-005
+
+**Prototype:** `verPartida` L2196-2220 (number, date, concept, origin, status, reversal notes, lines, totals; only "Cerrar"). Deliberate differences: a link for the voided or reversal counterpart; the void action is offered here (UC-JRN-004).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `GET /api/v1/journal-entries/{id}` |
+| 2 | System | Reads the entry and its lines under RLS, lines ordered by `line_no` |
+| 3 | System | Answers `200` with the entry and `ETag: "<version>"` |
+| 4 | Web | Shows number, date, concept, type, state, the lines with account code and name, the total, and for a voided entry its reason and a link to the reversal; for a reversal a link to the original. "Anular partida" is offered to a user with `journal.void` on a posted entry that is not a reversal |
+
+#### Error Flows
+
+**E1: Entry not found** (at Step 2) `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The id does not exist, belongs to another tenant or is not a UUID. Answers `404`, the same in the three cases |
+
+**E2: No permission** (at Step 2) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403`, whether or not the id exists |
+
+#### API Endpoint
+
+`GET /api/v1/journal-entries/{id}`: synchronous, nothing beyond `API_CONVENTIONS.md`.
+
+**Sample Response** `200`, `ETag: "1"`: the entry of UC-JRN-001 with its `lines`.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (404).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-JRN-003-01 | Detail on screen | A posted entry | Open it from the register | Number, lines with account code and name, totals | A voided entry shows its reason and a link to its reversal | e2e |
+| TC-JRN-003-02 | Body and ETag | A posted entry | `GET` | `200` | `ETag` equals `version`; lines ordered by `lineNo`; every field present, `null` when empty | api |
+| TC-JRN-003-03 | Unknown id | none | Random UUID | `404 RESOURCE_NOT_FOUND` | | api |
+| TC-JRN-003-04 | Tenant isolation | Entry of tenant A | `GET` as a user of B | `404 RESOURCE_NOT_FOUND` | Same body as TC-JRN-003-03 | api |
+| TC-JRN-003-05 | Id is not a UUID | none | `/journal-entries/abc` | `404 RESOURCE_NOT_FOUND` | | api |
+| TC-JRN-003-06 | No permission | User without `journal.read` | Existing id | `403 AUTH_FORBIDDEN` | Same answer for a random id | api |
+
+### UC-JRN-004: Void a journal entry
+
+**Goal:** The user cancels a posted entry without erasing it.
+
+**Description:** Creates a reversal (same date, debits and credits swapped, type `AJ`) and marks the original voided with the reason. Both stay in the books and net to zero (BR-JRN-005, BR-FIN-001). The reversal is posted into the original's period, so a closed period refuses the void.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accounting user |
+| Trigger | Clicks "Anular partida" on the detail of a posted entry, writes the reason and confirms |
+
+**Preconditions:** Permission `journal.void`. The entry is posted and is not a reversal. The period of its date is open.
+
+**Postconditions (Success):** The original is `VOIDED` with `void_reason` and `reversed_by`, its `version` one higher; a reversal exists with status `POSTED`, type `AJ`, origin `REVERSAL`, `reversal_of` and `reference` pointing at the original, the lines swapped, and the next `AJ` number; two audit events exist (`journal_entry.void`, `journal_entry.post`).
+
+**Rules:** BR-JRN-004, BR-JRN-005, BR-JRN-006, BR-JRN-008, BR-NUM-001, BR-APR-005
+
+**Prototype:** `anularPartida` L758-774 (the reversal through `crearPartida` with the lines swapped, type taken from the origin map so `AJ`, original marked `ANULADA` with `motivo` and `reversaId`), reached only from the sale void `anularVenta` L1036. Deliberate differences: a manual action with a required reason and its own permission; a reversal cannot be voided; the void is atomic (the prototype can stop after the first of two reversals when the period is closed); both events are audited; the reversal has no generated concept text.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Clicks "Anular partida"; a dialog shows the number, says that a reversal will be created and the original stays visible as annulled, and asks for the reason. The user writes it and confirms |
+| 2 | Web | Sends `POST /api/v1/journal-entries/{id}/void` with `{ "reason": "..." }`, `If-Match: "<version>"` and `X-XSRF-TOKEN` |
+| 3 | System | Runs the checks of "Every authenticated request", validates the body (`reason` 1 to 500 characters after trimming) and reads the entry under RLS |
+| 4 | System | Checks that the entry is `POSTED` and not a reversal (BR-JRN-008) |
+| 5 | System | In one transaction: takes a shared lock on the original's period and checks that it is open (BR-JRN-004); takes the next `AJ` number of the entry's year (BR-NUM-001); updates the original where the id and the version match and the status is `POSTED`, setting `VOIDED`, the reason and `reversed_by`, and raising the version; inserts the reversal and its lines (the same accounts in the same order, each debit and credit swapped, descriptions copied) |
+| 6 | System | Inserts the `audit_event` `journal_entry.void` on the original (`after` holds the reason and the reversal's number) and `journal_entry.post` on the reversal (`after` holds its number and `origin` `REVERSAL`) |
+| 7 | System | Answers `200` with the original (now `VOIDED`, `reversedBy` set, with its lines) and the new `ETag` |
+| 8 | Web | Shows the original as annulled with a link to the reversal, and a saved notice |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `journal.void`, whether or not the id exists |
+
+**E2: Entry not found** (at Step 3) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The id does not exist, belongs to another tenant or is not a UUID. Answers `404`, the same in the three cases |
+
+**E3: Period closed** (at Step 5) `JRN_PERIOD_CLOSED` (BR-JRN-004, BR-JRN-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The period of the original's date is closed. Answers `409` with `params.year` and `params.month`; nothing changes and no number is taken |
+| 2 | Web | Says the period is closed and, for a user with `period.reopen`, points to the periods screen |
+
+**E4: Already voided** (at Step 5) `JRN_ENTRY_NOT_POSTED` (BR-JRN-008)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The entry is `VOIDED`, including when two requests void it at the same moment: the second finds the status changed. Answers `409`; nothing changes |
+
+**E5: A reversal** (at Step 4) `JRN_ENTRY_IS_REVERSAL` (BR-JRN-008)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The entry is a reversal. Answers `422`; nothing changes. The web does not offer the action on a reversal |
+
+**E6: No reason** (at Step 3) [api] `VALIDATION_FAILED` (BR-JRN-008)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A missing, `null` or blank `reason` gives `REQUIRED`; one over 500 characters gives `TOO_LONG` with `max`; any other field gives `UNKNOWN_FIELD`. Answers `400`; nothing changes |
+| 2 | Web | The dialog keeps the confirm button disabled until there is a reason |
+
+**E7: Stale version** (at Step 5) `VERSION_CONFLICT`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The version does not match and the entry is still `POSTED`. Answers `412` with `params.current` |
+| 2 | Web | Reloads the entry |
+
+**E8: Missing `If-Match`** (at Step 3) [api] `VERSION_REQUIRED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `428` |
+
+**E9: Missing or wrong XSRF header** (at Step 3) [api] `CSRF_TOKEN_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` and changes nothing |
+
+#### Alternative Flows
+
+**A1: The user cancels** (at Step 1)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Chooses "Cancelar" in the dialog. Nothing is sent |
+
+**A2: The period is closed while the void runs** (at Step 5) [api]
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A close of the period (UC-PER-003) waits for the void to finish, as for a posting; a void that starts after the close is E3 |
+
+#### API Endpoint
+
+`POST /api/v1/journal-entries/{id}/void`: synchronous. **`If-Match` required.** `Idempotency-Key` not used: the version makes a repeat harmless (the second attempt gets `409` or `412`).
+
+**Headers Required:** `Content-Type: application/json`, `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Request** `If-Match: "1"`
+
+```json
+{ "reason": "Registrada contra la cuenta equivocada" }
+```
+
+**Sample Response** `200`, `ETag: "2"`: the entry of UC-JRN-001 with `"status": "VOIDED"`, `"voidReason": "Registrada contra la cuenta equivocada"`, `"reversedBy": "<id of the reversal>"` and `"version": 2`. The reversal is read with UC-JRN-003: `"number": "AJ-2026-000001"`, `"type": "AJ"`, `"origin": "REVERSAL"`, `"reversalOf"` the original's id, `"reference": "DI-2026-000001"`, `"concept": null`, the same lines with debit and credit swapped.
+
+**Error codes:** `JRN_PERIOD_CLOSED` (409), `JRN_ENTRY_NOT_POSTED` (409), `JRN_ENTRY_IS_REVERSAL` (422), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-JRN-004-01 | Void from the screen | User with `journal.void`, a posted entry | Click "Anular partida", write a reason, confirm | The entry reads "Anulada" with a link to its reversal | The confirm button is disabled with an empty reason; the action is not offered on a reversal or on a voided entry | e2e |
+| TC-JRN-004-02 | Void | Posted entry at version 1 | `POST` with a reason, `If-Match: "1"` | `200`, `ETag: "2"` | `status` `VOIDED`, `voidReason`, `reversedBy` set | api |
+| TC-JRN-004-03 | The reversal | Same | Read the reversal with `GET` | `200` | Type `AJ`, origin `REVERSAL`, `AJ-<year>-000001`, `reversalOf`, `reference` the original's number, `concept` null; same date and period; the same accounts in the same order with debit and credit swapped | api |
+| TC-JRN-004-04 | The pair nets to zero | A posted entry | Void it | `200` | For each account, the debits and credits of the pair are equal; `total` of both equal | api |
+| TC-JRN-004-05 | Audit events | A posted entry | Void it | `200` | One `journal_entry.void` on the original with the reason and the reversal's number; one `journal_entry.post` on the reversal; the actor is the caller | api |
+| TC-JRN-004-06 | Closed period refuses | Period of the date closed | `POST` | `409 JRN_PERIOD_CLOSED` | Nothing changes: the entry stays `POSTED`, no reversal, no `AJ` number taken | api |
+| TC-JRN-004-07 | Reopen, then void | Closed period reopened (UC-PER-004) | `POST` | `200` | The reversal is dated like the original | api |
+| TC-JRN-004-08 | Already voided | A voided entry | `POST` with the current version | `409 JRN_ENTRY_NOT_POSTED` | No second reversal | api |
+| TC-JRN-004-09 | Two voids at the same moment | A posted entry | Two `POST`s with the same version at the same instant | One `200`, the other `409 JRN_ENTRY_NOT_POSTED` or `412 VERSION_CONFLICT` | Exactly one reversal exists | api |
+| TC-JRN-004-10 | A reversal cannot be voided | A reversal | `POST` | `422 JRN_ENTRY_IS_REVERSAL` | Nothing changes | api |
+| TC-JRN-004-11 | Reason required | A posted entry | No reason; `null`; `"   "`; 501 characters; an extra field | `400 VALIDATION_FAILED` | `REQUIRED`, `REQUIRED`, `REQUIRED`, `TOO_LONG`, `UNKNOWN_FIELD`; the entry unchanged | api |
+| TC-JRN-004-12 | Stale version | Entry at version 2 | `If-Match: "1"` on a posted entry | `412 VERSION_CONFLICT` | `params.current` is 2 | api |
+| TC-JRN-004-13 | Missing `If-Match` | A posted entry | No header | `428 VERSION_REQUIRED` | Entry unchanged | api |
+| TC-JRN-004-14 | A void and a close at the same moment | Open period, a posted entry | A void and a close of the period sent together | Either the void succeeded and the period closed after it, or the void was `409 JRN_PERIOD_CLOSED` | Never a reversal in a period closed before it was posted | api |
+| TC-JRN-004-15 | Unknown id | none | Random UUID; `abc` | `404 RESOURCE_NOT_FOUND` for both | Same body | api |
+| TC-JRN-004-16 | No permission | User with `journal.post` but not `journal.void` | `POST` | `403 AUTH_FORBIDDEN` | `params.permission` is `journal.void`; entry unchanged | api |
+| TC-JRN-004-17 | Missing XSRF header | User with `journal.void` | No header | `403 CSRF_TOKEN_INVALID` | Entry unchanged | api |
+| TC-JRN-004-18 | Tenant isolation | Entry of tenant A | `POST` as a user of B with `journal.void` | `404 RESOURCE_NOT_FOUND` | A's entry unchanged | api |
+
+---
+
+## Implementation Status
+
+| UC | Status |
+|---|---|
+| UC-JRN-001 | Designed |
+| UC-JRN-002 | Designed |
+| UC-JRN-003 | Designed |
+| UC-JRN-004 | Designed |
+
+## Error Codes Used
+
+| Code | HTTP | Used by |
+|---|---|---|
+| `AUTH_FORBIDDEN` | 403 | UC-JRN-001..004 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-JRN-001..004 |
+| `CSRF_TOKEN_INVALID` | 403 | UC-JRN-001, UC-JRN-004 |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-JRN-001 |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-JRN-001 |
+| `JRN_ACCOUNT_INACTIVE` | 422 | UC-JRN-001 |
+| `JRN_ACCOUNT_NOT_POSTING` | 422 | UC-JRN-001 |
+| `JRN_ACCOUNT_REQUIRES_DIMENSION` | 422 | UC-JRN-001 |
+| `JRN_ENTRY_IS_REVERSAL` | 422 | UC-JRN-004 |
+| `JRN_ENTRY_NOT_POSTED` | 409 | UC-JRN-004 |
+| `JRN_ENTRY_UNBALANCED` | 422 | UC-JRN-001 |
+| `JRN_LINE_BOTH_SIDES` | 422 | UC-JRN-001 |
+| `JRN_LINE_NO_AMOUNT` | 422 | UC-JRN-001 |
+| `JRN_PERIOD_CLOSED` | 409 | UC-JRN-001, UC-JRN-004 |
+| `JRN_PERIOD_MISSING` | 409 | UC-JRN-001 |
+| `JRN_TOO_FEW_LINES` | 422 | UC-JRN-001 |
+| `PAGE_SIZE_INVALID` | 400 | UC-JRN-002 |
+| `QUERY_PARAM_INVALID` | 400 | UC-JRN-002 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-JRN-003, UC-JRN-004 |
+| `SORT_FIELD_INVALID` | 400 | UC-JRN-002 |
+| `VALIDATION_FAILED` | 400 | UC-JRN-001 (field codes `REQUIRED`, `INVALID_FORMAT`, `OUT_OF_RANGE`, `TOO_LONG`, `REFERENCE_NOT_FOUND`, `UNKNOWN_FIELD`), UC-JRN-004 (`REQUIRED`, `TOO_LONG`, `UNKNOWN_FIELD`) |
+| `VERSION_CONFLICT` | 412 | UC-JRN-004 |
+| `VERSION_REQUIRED` | 428 | UC-JRN-004 |
+
+## Permissions Summary
+
+| Permission | Use cases | Profiles |
+|---|---|---|
+| `journal.post` | UC-JRN-001 | `ADMIN`, `CONTADOR` |
+| `journal.read` | UC-JRN-002, UC-JRN-003 | `ADMIN`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
+| `journal.void` | UC-JRN-004 | `ADMIN`; proposed for `FIN_GER` (to confirm, `PERMISSIONS.md`) |
+
+Audit actions written by this module (ADR-0010): `journal_entry.post`, `journal_entry.void`.

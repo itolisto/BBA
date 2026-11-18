@@ -331,7 +331,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 **Preconditions:** Permissions `account.read` and `account.update`. The account is a posting account.
 
-**Postconditions (Success):** The settings are saved, `version` is one higher, `updatedAt` and `updatedBy` are set, and an `audit_event` `account.update` exists with the fields that changed. The settings are stored and shown only: the "exigir" settings take effect when the journal-entry use cases read them (UC-JRN, BR-DIM-002), and `budgetable` when budgets exist.
+**Postconditions (Success):** The settings are saved, `version` is one higher, `updatedAt` and `updatedBy` are set, and an `audit_event` `account.update` exists with the fields that changed. The settings are stored and shown only: the "exigir" settings take effect when the journal-entry use cases read them (UC-JRN-001 refuses an account that requires a dimension while none can be given, BR-JRN-009; BR-DIM-002 later), and `budgetable` when budgets exist.
 
 **Rules:** BR-COA-004, BR-APR-005
 

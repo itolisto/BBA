@@ -51,13 +51,31 @@ Columns: Code, HTTP, Meaning, Params, Rule, Raised by.
 
 ### JRN (planned)
 
-Examples seeded from the Draft rules; they become real when their use case is written.
+The codes of the designed use cases UC-JRN-001..004. The "(planned)" marker comes off when the module's enum exists.
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
-| `JRN_ACCOUNT_NOT_POSTING` | 422 | Line uses a grouping account | `account` | BR-JRN-003 | UC-JRN (planned) |
-| `JRN_ENTRY_UNBALANCED` | 422 | Debits and credits differ | `debit`, `credit` (cents) | BR-JRN-001 | UC-JRN (planned) |
-| `JRN_PERIOD_CLOSED` | 409 | Period is not open | `period` | BR-JRN-004 | UC-JRN (planned) |
+| `JRN_ACCOUNT_INACTIVE` | 422 | Line uses an inactive account | `account` (code) | BR-JRN-011 | UC-JRN-001 |
+| `JRN_ACCOUNT_NOT_POSTING` | 422 | Line uses a grouping account | `account` (code) | BR-JRN-003 | UC-JRN-001 |
+| `JRN_ACCOUNT_REQUIRES_DIMENSION` | 422 | Line uses an account that requires a cost centre, business line or project, which a line cannot carry yet | `account` (code) | BR-JRN-009 | UC-JRN-001 |
+| `JRN_ENTRY_IS_REVERSAL` | 422 | A reversal entry cannot be voided | none | BR-JRN-008 | UC-JRN-004 |
+| `JRN_ENTRY_NOT_POSTED` | 409 | The entry is not in state POSTED (already voided) | none | BR-JRN-008 | UC-JRN-004 |
+| `JRN_ENTRY_UNBALANCED` | 422 | Debits and credits differ | `debit`, `credit` (cents) | BR-JRN-001 | UC-JRN-001 |
+| `JRN_LINE_BOTH_SIDES` | 422 | A line has both a debit and a credit | `line` (1-based) | BR-JRN-002 | UC-JRN-001 |
+| `JRN_LINE_NO_AMOUNT` | 422 | A line has neither a debit nor a credit | `line` (1-based) | BR-JRN-002 | UC-JRN-001 |
+| `JRN_PERIOD_CLOSED` | 409 | The period of the date is closed | `year`, `month` | BR-JRN-004 | UC-JRN-001, UC-JRN-004 |
+| `JRN_PERIOD_MISSING` | 409 | No period has been opened for the date | `year`, `month` | BR-PER-004 | UC-JRN-001 |
+| `JRN_TOO_FEW_LINES` | 422 | Fewer than two lines | `minimum` | BR-JRN-002 | UC-JRN-001 |
+
+### PER (planned)
+
+The codes of the designed use cases UC-PER-001..004.
+
+| Code | HTTP | Meaning | Params | Rule | Raised by |
+|---|---|---|---|---|---|
+| `PER_ALREADY_CLOSED` | 409 | The period is already closed | none | BR-PER-002 | UC-PER-003 |
+| `PER_ALREADY_OPEN` | 409 | The period is already open | none | BR-PER-003 | UC-PER-004 |
+| `PER_YEAR_EXISTS` | 409 | The fiscal year has already been opened | `year` | BR-PER-004 | UC-PER-002 |
 
 ## Field error codes
 

@@ -8,7 +8,7 @@ The statements are the formal ones installed by `install()` at L12351, which ove
 | Statement | Statements and books include both CONTABILIZADA and ANULADA entries, so an original and its reversal both appear and net to zero. |
 | Source | Prototype `postings` L12093-12096 (same rule in `enLibros` L777 and `ledgerLines` L2858); journal book `journalRecords` L12238 |
 | Status | Draft |
-| Enforced by | none yet |
+| Enforced by | UC-JRN-002 (a voided entry and its reversal are both listed); the statements and books themselves have no use case yet |
 | Related / Conflicts | BR-JRN-005. Gross debits and credits therefore show the voided amounts in the trial balance and the journal book: confirm this is wanted |
 | Last reviewed | 2026-11-09 |
 

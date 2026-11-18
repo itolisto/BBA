@@ -8,9 +8,9 @@ Seeded from prototype V52. The winning `crearPartida` is the override at L2848-2
 | Statement | The sum of debits equals the sum of credits, to the cent, or the entry is rejected. |
 | Source | Prototype `crearPartida` L2852 (overrides L718 L741-743) |
 | Status | Draft |
-| Enforced by | none yet |
+| Enforced by | UC-JRN-001 (E13) |
 | Related / Conflicts | BR-JRN-002 |
-| Last reviewed | 2026-11-09 |
+| Last reviewed | 2026-11-17 |
 
 ### BR-JRN-002: Minimum two lines, one side per line
 | Field | Value |
@@ -18,9 +18,9 @@ Seeded from prototype V52. The winning `crearPartida` is the override at L2848-2
 | Statement | An entry has at least 2 lines with an amount, and no line carries both a debit and a credit. |
 | Source | Prototype `crearPartida` L2851-2852 (overrides L718 L725-737); lines with zero debit and credit are dropped silently before counting |
 | Status | Draft |
-| Enforced by | none yet |
+| Enforced by | UC-JRN-001 (E6, E7, E8) |
 | Related / Conflicts | BR-JRN-001, BR-JRN-007 |
-| Last reviewed | 2026-11-09 |
+| Last reviewed | 2026-11-17 |
 
 ### BR-JRN-003: Posting accounts only
 | Field | Value |
@@ -28,9 +28,9 @@ Seeded from prototype V52. The winning `crearPartida` is the override at L2848-2
 | Statement | Lines may only reference posting accounts (role `M`, not grouping accounts `S`). |
 | Source | Prototype `crearPartida` L2851 (overrides L718 L726-729); account fields in `astraNomenclaturaOficialV41` L11235 |
 | Status | Draft |
-| Enforced by | none yet |
+| Enforced by | UC-JRN-001 (E10) |
 | Related / Conflicts | BR-COA-001 |
-| Last reviewed | 2026-11-09 |
+| Last reviewed | 2026-11-17 |
 
 ### BR-JRN-004: Open period required
 | Field | Value |
@@ -38,9 +38,9 @@ Seeded from prototype V52. The winning `crearPartida` is the override at L2848-2
 | Statement | An entry can only be created or posted in an accounting period whose status is open. |
 | Source | Prototype `crearPartida` L2849 (overrides L718); a second posting guard with different texts exists at L5820 |
 | Status | Draft |
-| Enforced by | none yet |
-| Related / Conflicts | BR-PER-001. The prototype creates a missing monthly period already open for any year (`ledgerEnsurePeriod` L2838-2842), which defeats the control: decision for the user whether periods must be created in advance |
-| Last reviewed | 2026-11-09 |
+| Enforced by | UC-JRN-001 (E5), UC-JRN-004 (E3) |
+| Related / Conflicts | BR-PER-001. The prototype creates a missing monthly period already open for any year (`ledgerEnsurePeriod` L2838-2842), which defeats the control: decision for the user whether periods must be created in advance Decided by default on 2026-11-17: periods are opened in advance (BR-PER-004), so a month with no period refuses the posting. The check and the posting happen under a lock on the period row, so a close that races a posting cannot be overtaken by it. |
+| Last reviewed | 2026-11-17 |
 
 ### BR-JRN-005: Voiding is a reversal
 | Field | Value |
@@ -48,9 +48,9 @@ Seeded from prototype V52. The winning `crearPartida` is the override at L2848-2
 | Statement | A posted entry's lines and amounts are never edited or deleted; voiding creates a reversal entry (same date, debits and credits swapped, referencing the original) and marks the original ANULADA with its motive. |
 | Source | Prototype `anularPartida` L758-774: only CONTABILIZADA entries can be voided; the reversal has type AJ and concept "ANULACIÓN de N: motivo"; L772 sets estado, motivo and reversaId on the original; the reversal goes through the same guards, so a closed period refuses it (L2848-2849). Law: Código de Comercio art. 373, entries without blanks or erasures (ICNL copy, off-list, PARTIAL) |
 | Status | Draft |
-| Enforced by | none yet |
-| Related / Conflicts | BR-JRN-004, BR-FIN-001. The prototype writes no audit event when voiding (L758-774); ADR-0010 requires one. The open question about reversing into a closed period is answered by the prototype (refused); to confirm |
-| Last reviewed | 2026-11-09 |
+| Enforced by | UC-JRN-004 (main flow, E1 to E6) |
+| Related / Conflicts | BR-JRN-004, BR-FIN-001. The prototype writes no audit event when voiding (L758-774); ADR-0010 requires one. The open question about reversing into a closed period is answered by the prototype (refused); to confirm Reversal type is `AJ`: the prototype's `crearPartida` takes `documentClass`, then the origin map (ANULACION gives AJ, L2850), and `anularPartida` passes no document class. BR-JRN-008 adds the reason, the permission and the closed-period refusal. |
+| Last reviewed | 2026-11-17 |
 
 ### BR-JRN-006: Entry states
 | Field | Value |
@@ -58,9 +58,9 @@ Seeded from prototype V52. The winning `crearPartida` is the override at L2848-2
 | Statement | A journal entry is CONTABILIZADA on creation and can later become ANULADA; there is no draft state. |
 | Source | Prototype `crearPartida` L2853 (overrides L750) |
 | Status | Draft |
-| Enforced by | none yet |
-| Related / Conflicts | BR-APR-001 lists JOURNAL as approvable (capture, review, approval) but the prototype never enforces it (L2848 has no permission or approval check): decision for the user whether drafts and approval precede posting |
-| Last reviewed | 2026-11-09 |
+| Enforced by | UC-JRN-001 (main flow: posted on creation), UC-JRN-004 |
+| Related / Conflicts | BR-APR-001 lists JOURNAL as approvable (capture, review, approval) but the prototype never enforces it (L2848 has no permission or approval check): decision for the user whether drafts and approval precede posting Default on 2026-11-17 (user answered "continue" to the plan): an entry is posted when it is created, with `journal.post`; drafts and the capture-review-approval plan wait for UC-APR. `journal.create`, `journal.review` and `journal.approve` stay unused until then; adding approval later adds a draft state without changing what a posted entry is. |
+| Last reviewed | 2026-11-17 |
 
 ### BR-JRN-007: Amounts are non-negative integer cents
 | Field | Value |
@@ -68,6 +68,46 @@ Seeded from prototype V52. The winning `crearPartida` is the override at L2848-2
 | Statement | Debit and credit amounts are non-negative integers in cents. |
 | Source | ADR-0005. Prototype gap: `crearPartida` L2851 rejects only both-sides lines; negative or non-integer amounts are flagged later by the ledger audit (L12124) |
 | Status | Draft |
-| Enforced by | none yet |
+| Enforced by | UC-JRN-001 (E2) |
 | Related / Conflicts | BR-JRN-002 |
-| Last reviewed | 2026-11-09 |
+| Last reviewed | 2026-11-17 |
+
+### BR-JRN-008: Voiding needs a reason, and a reversal cannot be voided
+| Field | Value |
+|---|---|
+| Statement | Voiding a posted entry needs a non-empty reason and the permission `journal.void`, and the entry must be in state POSTED; an entry that is itself a reversal cannot be voided; and the reversal is dated like the original, so it is refused when that date's period is closed. |
+| Source | Proposal (Claude, 2026-11-17), accepted by default when the user answered "continue" to the plan. The prototype has no manual void of an entry: `anularPartida` L758-774 is reached only from the sale void `anularVenta` L1036 and checks neither a reason nor a permission (the sale void asks for a reason, L1019); it would void a reversal again, chaining reversals. The closed-period refusal follows from the reversal going through the posting guards (BR-JRN-005, BR-JRN-004) |
+| Status | Draft |
+| Enforced by | UC-JRN-004 (E1 to E6) |
+| Related / Conflicts | BR-JRN-005, BR-JRN-004, BR-AUD-002 |
+| Last reviewed | 2026-11-17 |
+
+### BR-JRN-009: An account that requires a dimension cannot be posted to yet
+| Field | Value |
+|---|---|
+| Statement | A line may not use a posting account that requires a cost centre, a business line or a project (BR-COA-004) while a line cannot carry that dimension; the refusal lifts when the dimension use cases exist. |
+| Source | Proposal (Claude, 2026-11-17), accepted by default when the user answered "continue" to the plan: the settings were built in UC-COA-004 and "take effect when the journal-entry use cases read them", but no dimension master exists (UC-DIM is not written). Refusing keeps the settings meaningful and leaves no free-text codes to migrate |
+| Status | Draft |
+| Enforced by | UC-JRN-001 (E12) |
+| Related / Conflicts | BR-COA-004, BR-DIM-002 (defaults for the dimensions of a line, not built) |
+| Last reviewed | 2026-11-17 |
+
+### BR-JRN-010: Size limits and the optional concept
+| Field | Value |
+|---|---|
+| Statement | An entry has at most 500 lines; its concept and each line description are at most 200 characters; the concept is optional and, when empty, is taken from the first non-empty line description. |
+| Source | The limits are a proposal (Claude, 2026-11-17; the prototype has none, its line counter only grows). The optional concept is the winning manual save `ledgerSaveJournal` L7438-7439 (falls back to the first line description, then "Partida manual"; the earlier save L2883 required it) |
+| Status | Draft |
+| Enforced by | UC-JRN-001 (E2, A2) |
+| Related / Conflicts | none |
+| Last reviewed | 2026-11-17 |
+
+### BR-JRN-011: Active accounts only
+| Field | Value |
+|---|---|
+| Statement | Lines may only reference active posting accounts. |
+| Source | Proposal (Claude, 2026-11-17). The prototype's checks (`crearPartida` L2851) do not read the account's status, so an inactive account can be posted to; the V41 chart has inactive grouping accounts only (the card of an inactive account says "Baja"). Raised as an open question for the user |
+| Status | Draft |
+| Enforced by | UC-JRN-001 (E11) |
+| Related / Conflicts | BR-JRN-003, BR-COA-001 |
+| Last reviewed | 2026-11-17 |

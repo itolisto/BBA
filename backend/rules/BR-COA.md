@@ -37,7 +37,7 @@
 | Source | Prototype `a44SaveAccount` L11622 (alert "Configure presupuesto y dimensiones en una cuenta de movimiento."), `renderDetail41` L11656 (save disabled for groups) |
 | Status | Draft |
 | Enforced by | UC-COA-004 (E1) |
-| Related / Conflicts | BR-DIM-002 (the cost centre of a line "comes from the account rule": these flags are that rule's input), BR-JRN-003. The flags change nothing until the journal-entry use cases read them |
+| Related / Conflicts | BR-DIM-002 (the cost centre of a line "comes from the account rule": these flags are that rule's input), BR-JRN-003. The flags change nothing until the journal-entry use cases read them UC-JRN-001 (E12) reads the flags since 2026-11-17: an account that requires a dimension is refused until dimensions exist (BR-JRN-009). |
 | Last reviewed | 2026-11-12 |
 
 ### BR-COA-005: Account family is the first digit

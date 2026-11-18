@@ -142,7 +142,7 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Statement | The tax period and the accounting fiscal year of every tenant run from 1 January to 31 December. |
 | Source | Prototype `ANIO = 2026` hard-coded L567. Law: LAT art. 37, "debe coincidir con el ejercicio contable" (SAT consolidated, re-read 2026-11-09, VERIFIED) |
 | Status | Draft |
-| Enforced by | none yet |
+| Enforced by | UC-PER-002 (the periods of a year are its twelve calendar months) |
 | Related / Conflicts | Replaces the earlier note "fiscal year to confirm per tenant". SAT may authorise a special period only for the start or end of activity. BR-PER-001 |
 | Last reviewed | 2026-11-09 |
 

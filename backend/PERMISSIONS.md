@@ -75,6 +75,7 @@ New with UC-COA; the prototype checks no permission on the chart of accounts.
 | `journal.post` | Post a journal entry |
 | `journal.read` | Read journal entries |
 | `journal.review` | Review a journal entry |
+| `journal.void` | Void a posted journal entry by a reversal (UC-JRN-004) |
 
 ### PAY
 
@@ -89,6 +90,9 @@ New with UC-COA; the prototype checks no permission on the chart of accounts.
 | Code | Meaning |
 |---|---|
 | `period.close` | Close an accounting period |
+| `period.open` | Open a fiscal year, creating its twelve periods (UC-PER-002) |
+| `period.read` | Read accounting periods |
+| `period.reopen` | Reopen a closed accounting period, with a motive (UC-PER-004) |
 
 ### PUR
 
@@ -173,6 +177,16 @@ The `account.*` codes (UC-COA) reach `ADMIN` through "every code". The prototype
 | `AUDITOR` | `account.read` | Confirmed 2026-11-16 |
 | `CONTADOR` | `account.read`, `account.update` | To confirm |
 | `FIN_GER` | `account.read` | To confirm |
+
+The journal and period codes (UC-JRN, UC-PER) of the first ledger slice: `journal.void`, `period.open`, `period.read` and `period.reopen` are new (the prototype had no manual void, and its single `cerrar` permission closed and reopened). The assignment below is a proposal, **to confirm** before it is seeded:
+
+| Profile | Adds | Status |
+|---|---|---|
+| `CONTADOR` | `period.read` (it already holds `journal.read`, `journal.create` and `journal.post`) | To confirm |
+| `FIN_GER` | `period.read`, `period.open`, `period.reopen`, `journal.void` (it already holds `period.close`) | To confirm |
+| `AUDITOR` | `period.read` | To confirm |
+
+`journal.create`, `journal.review` and `journal.approve` are not used by any use case until drafts and approvals exist (BR-JRN-006, UC-APR).
 
 ## Not ported
 
