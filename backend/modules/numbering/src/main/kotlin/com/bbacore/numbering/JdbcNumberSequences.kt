@@ -17,6 +17,7 @@ internal class JdbcNumberSequences(
         type: String,
         year: Int,
     ): String {
+        require(type in SERIES_TYPES) { "not a series type: $type" }
         // One atomic statement: the first number of a type and year creates the row at 1, every other adds one. The
         // database refuses any other change to a counter (trigger `number_sequence_step`).
         val value =
@@ -33,6 +34,6 @@ internal class JdbcNumberSequences(
                 .param("year", year)
                 .query(Long::class.java)
                 .single()
-        return "%s-%04d-%06d".format(java.util.Locale.ROOT, type, year, value)
+        return formatNumber(type, year, value)
     }
 }

@@ -1,0 +1,35 @@
+package com.bbacore.numbering
+
+import com.bbacore.kernel.PermissionCode
+import com.bbacore.platform.api.security.PermissionCatalog
+import org.springframework.stereotype.Component
+
+/** Registry: PERMISSIONS.md, "NUM". [NumPermissions] holds the same codes as constants, which is what `@RequiresPermission` takes. */
+internal enum class NumPermission(
+    override val code: String,
+) : PermissionCode {
+    NUMBERING_READ(NumPermissions.NUMBERING_READ),
+}
+
+internal object NumPermissions {
+    const val NUMBERING_READ = "numbering.read"
+}
+
+@Component
+internal class NumPermissionCatalog : PermissionCatalog {
+    override val permissions = NumPermission.entries
+}
+
+/**
+ * Every type that takes a number (BR-NUM-001 for the journal, BR-NUM-002 for the rest), in the order the series list shows them.
+ * A module that numbers a new kind of document adds its type here first.
+ */
+internal val SERIES_TYPES: List<String> =
+    listOf("AF", "AJ", "CAJ", "CMP", "DI", "GAS", "NCV", "NDV", "OC", "PAG", "PRV", "REC", "SAT", "TRA", "VTA")
+
+/** `TIPO-YYYY-NNNNNN` (BR-NUM-001, BR-NUM-002): six digits, seven past 999 999. A fixed locale, so the digits are ASCII. */
+internal fun formatNumber(
+    type: String,
+    year: Int,
+    value: Long,
+): String = "%s-%04d-%06d".format(java.util.Locale.ROOT, type, year, value)

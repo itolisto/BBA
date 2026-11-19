@@ -401,6 +401,21 @@
         "required" : [ "items", "page" ],
         "type" : "object"
       },
+      "ListResponseNumberSeriesResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/NumberSeriesResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
       "ListResponsePeriodResponse" : {
         "properties" : {
           "items" : {
@@ -442,6 +457,26 @@
           }
         },
         "required" : [ "permissions", "session", "tenant", "user" ],
+        "type" : "object"
+      },
+      "NumberSeriesResponse" : {
+        "properties" : {
+          "lastNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "lastValue" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "type" : {
+            "type" : "string"
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "lastValue", "type", "year" ],
         "type" : "object"
       },
       "OpenFiscalYearRequest" : {
@@ -1189,6 +1224,33 @@
         },
         "summary" : "UC-AUTH-004: Get the current user and permissions",
         "tags" : [ "AUTH" ]
+      }
+    },
+    "/api/v1/number-series" : {
+      "get" : {
+        "operationId" : "listNumberSeries",
+        "parameters" : [ {
+          "description" : "2000 to 2999; defaults to the current year in America/Guatemala",
+          "in" : "query",
+          "name" : "year",
+          "schema" : {
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseNumberSeriesResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-NUM-001: List the number series of a year",
+        "tags" : [ "NUM" ]
       }
     },
     "/api/v1/periods" : {
