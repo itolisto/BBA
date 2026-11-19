@@ -139,6 +139,12 @@ class HousekeepingTest : AbstractApiTest() {
                 it.execute()
             }
             assertFalse(housekeeping.run().ran)
+            // Released by name: closing the connection frees the lock only once the server has seen the disconnect, which a
+            // loaded machine does a moment after `close()` returns.
+            other.prepareStatement("SELECT pg_advisory_unlock(?)").use {
+                it.setLong(1, Housekeeping.LOCK_KEY)
+                it.execute()
+            }
         }
         assertTrue(housekeeping.run().ran)
     }
