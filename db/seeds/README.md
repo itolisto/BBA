@@ -24,9 +24,9 @@ It is written here on purpose, like the local-only database passwords in `docker
 
 | Email | Company | Profile | Shows |
 |---|---|---|---|
-| `admin@example.test` | Empresa Demo, S.A. | `ADMIN` | Everything built so far, including the chart of accounts |
-| `contador@example.test` | Empresa Demo, S.A. | `CONTADOR` | A profile with no access to the chart yet: the `account.*` codes for it are still "to confirm" in `PERMISSIONS.md` |
-| `auditor@example.test` | Empresa Demo, S.A. | `AUDITOR` | Reads the chart of accounts and cannot edit it: the demo's read-only user (`account.read` only, 2026-11-16) |
+| `admin@example.test` | Empresa Demo, S.A. | `ADMIN` | Everything built so far: the chart, the journal and the periods |
+| `contador@example.test` | Empresa Demo, S.A. | `CONTADOR` | Posts journal entries, reads the chart and the periods; cannot void, open, close or reopen (2026-11-18) |
+| `auditor@example.test` | Empresa Demo, S.A. | `AUDITOR` | Reads the chart, the journal and the periods and changes nothing: the demo's read-only user |
 | `sinperfil@example.test` | Empresa Demo, S.A. | none | No profile, so no permissions (BR-APR-006) |
 | `inactivo@example.test` | Empresa Demo, S.A. | `CONTADOR`, inactive | Sign-in refuses it like a wrong password (BR-AUTH-004) |
 | `admin2@example.test` | Otra Empresa Demo, S.A. | `ADMIN` | The second company, for tenant isolation by hand |

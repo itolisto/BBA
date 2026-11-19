@@ -5,9 +5,9 @@
 --
 -- ADMIN lists every code of the registry one by one; there is no wildcard (PERMISSIONS.md, "Not ported").
 -- Not seeded, because PERMISSIONS.md still marks them "to confirm": the profiles VENTAS_AUX, VENTAS_REV and
--- COM_GER, the account.* codes for CONTADOR and FIN_GER, and the period.* and journal.void codes for every profile but ADMIN
--- (the first ledger slice, 2026-11-17). The chart of accounts opens for ADMIN (read and edit)
--- and AUDITOR (read only, user decision 2026-11-16), which gives the demo a real read-only user.
+-- COM_GER, and account.update for CONTADOR. The chart of accounts opens for ADMIN (read and edit) and for AUDITOR,
+-- CONTADOR and FIN_GER (read only, user decisions 2026-11-16 and 2026-11-18). The period and journal codes of the
+-- first ledger slice follow PERMISSIONS.md as confirmed on 2026-11-18.
 -- The profile names are working names for the demo; the prototype shows only the codes.
 --
 -- When PERMISSIONS.md changes, change this file with it. A code no backend module declares yet is stored
@@ -106,9 +106,11 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('LOG_GER', 'supplier_invoice.approve'),
   ('LOG_GER', 'supplier_invoice.read'),
   -- CONTADOR
+  ('CONTADOR', 'account.read'),
   ('CONTADOR', 'journal.create'),
   ('CONTADOR', 'journal.post'),
   ('CONTADOR', 'journal.read'),
+  ('CONTADOR', 'period.read'),
   ('CONTADOR', 'report.read'),
   ('CONTADOR', 'sat.import'),
   ('CONTADOR', 'sat.post'),
@@ -125,14 +127,19 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('TESORERIA', 'report.read'),
   ('TESORERIA', 'supplier.read'),
   -- FIN_GER
+  ('FIN_GER', 'account.read'),
   ('FIN_GER', 'bank.approve'),
   ('FIN_GER', 'bank.read'),
   ('FIN_GER', 'journal.approve'),
   ('FIN_GER', 'journal.read'),
   ('FIN_GER', 'journal.review'),
+  ('FIN_GER', 'journal.void'),
   ('FIN_GER', 'payment.approve'),
   ('FIN_GER', 'payment.read'),
   ('FIN_GER', 'period.close'),
+  ('FIN_GER', 'period.open'),
+  ('FIN_GER', 'period.read'),
+  ('FIN_GER', 'period.reopen'),
   ('FIN_GER', 'report.read'),
   ('FIN_GER', 'sat.approve'),
   ('FIN_GER', 'sat.read'),
@@ -142,6 +149,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('AUDITOR', 'bank.read'),
   ('AUDITOR', 'journal.read'),
   ('AUDITOR', 'payment.read'),
+  ('AUDITOR', 'period.read'),
   ('AUDITOR', 'report.read'),
   ('AUDITOR', 'sat.read'),
   ('AUDITOR', 'supplier.read');
