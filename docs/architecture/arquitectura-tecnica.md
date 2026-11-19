@@ -2,7 +2,7 @@
 
 **Destinatario:** Dirección de Tecnología (CTO) y equipos de Arquitectura, Seguridad e Infraestructura
 **Objeto:** Descripción de la tecnología, arquitectura, hospedaje, seguridad, escalabilidad y tolerancia a fallos de la plataforma BBA CORE
-**Versión:** 1.4 · **Fecha:** 16 de noviembre de 2026 · **Clasificación:** Confidencial — uso interno y de cliente
+**Versión:** 1.5 · **Fecha:** 19 de noviembre de 2026 · **Clasificación:** Confidencial — uso interno y de cliente
 
 ---
 
@@ -114,13 +114,14 @@ flowchart TB
 - **REST sobre HTTPS** con contratos versionados (`/api/v1/…`), documentados en **OpenAPI 3** generado desde el código y verificado en integración continua; el cliente tipado de la interfaz se genera a partir de esa especificación. Los identificadores de recurso son **UUID v7** (no enumerables).
 - **Autenticación por token JWT** firmado, entregado al navegador en una cookie de sesión `httpOnly`, `Secure` y `SameSite=Lax`, inaccesible para JavaScript. El token de acceso dura 15 minutos y se renueva de forma silenciosa del lado del servidor mediante *refresh token* rotatorio (la reutilización de uno ya usado revoca toda su familia). La sesión termina tras **4 horas de inactividad** o **8 horas desde el inicio de sesión**, lo que ocurra primero; ambos límites los aplica el *refresh token*. Una verificación ligera en cada petición (usuario activo, versión de permisos, sesión no revocada ni vencida) hace que las bajas y cambios de permisos surtan efecto en segundos. Cada persona se identifica con un correo único en toda la plataforma y puede ser usuario de más de una empresa, con un perfil distinto en cada una; en ese caso elige la empresa al iniciar sesión, y cada sesión pertenece a una sola empresa. Tras cinco intentos fallidos desde una misma dirección de red, el acceso desde esa dirección se bloquea durante 15 minutos, sea cual sea el correo; un inicio de sesión exitoso no reinicia la cuenta, para que quien tenga una cuenta válida no pueda reiniciarla entre intentos sobre otra cuenta. La contraseña solo puede cambiarla la propia persona (mediante un enlace que ella solicita o desde la aplicación), nunca un administrador.
 - **Protección CSRF** en toda operación de escritura: `SameSite`, verificación del encabezado `Origin` y doble envío de token (XSRF).
-- **Idempotencia** en operaciones de escritura críticas mediante clave de idempotencia, evitando duplicados ante reintentos de red.
+- **Idempotencia** en operaciones de escritura críticas (contabilizar una partida, abrir un ejercicio): cada intención del usuario lleva una clave única; la respuesta se conserva 24 horas y un reintento con la misma clave recibe esa misma respuesta sin repetir la operación. Dos envíos simultáneos de la misma clave se resuelven en la base de datos, de modo que solo uno se ejecuta.
 - **Control de concurrencia optimista:** cada recurso lleva un número de versión; toda modificación debe indicar la versión que el usuario vio y se rechaza si otra persona la cambió antes.
-- **Operaciones largas asíncronas** (facturación masiva, importaciones, exportaciones): la API responde de inmediato con un identificador de tarea cuyo avance se consulta; los archivos se transfieren con URL prefirmadas de corta vigencia.
-- **Bitácora de auditoría** inmutable, escrita en la misma transacción que cada cambio.
-- **Paginación obligatoria** en todas las colecciones y límites de tamaño de respuesta, con **orden explícito y determinista** (criterio por defecto documentado, campos ordenables acotados y desempate por identificador único).
+- **Operaciones largas asíncronas** (facturación masiva, importaciones, exportaciones voluminosas): la API responde de inmediato con un identificador de tarea cuyo avance se consulta; los archivos se transfieren con URL prefirmadas de corta vigencia. Una exportación acotada —un libro o un estado financiero en CSV— se entrega en la misma petición, con un límite de tamaño; por encima de él se rechaza con un código que invita a acortar el rango.
+- **Bitácora de auditoría** inmutable, escrita en la misma transacción que cada cambio; cada evento lleva una severidad (informativa, advertencia o crítica). También se registra cada descarga de un reporte.
+- **Paginación obligatoria** en todas las colecciones y límites de tamaño de respuesta, con **orden explícito y determinista** (criterio por defecto documentado, campos ordenables acotados y desempate por identificador único). Las tablas que crecen sin límite —los libros contables— se recorren con un cursor que continúa desde la última fila leída, de modo que una página cuesta lo mismo al inicio que al final del rango.
 - **Errores como códigos estables**, sin texto dirigido a personas: la API responde con un código, parámetros y el identificador de trazabilidad, y la interfaz los traduce al idioma del usuario. Esto permite añadir idiomas sin modificar el backend.
 - **Limitación de tasa** (*rate limiting*) por identidad y por dirección IP.
+- **Límites por petición:** el cuerpo de una petición no supera 1 MB; una búsqueda de texto o un libro abarcan como máximo 366 días; cada consulta tiene un tiempo máximo de ejecución. Una operación que debe esperar a otra más de unos segundos responde «servicio no disponible, reintente» (503 con `Retry-After`) en lugar de quedar colgada.
 - **Aislamiento por inquilino:** el inquilino se determina exclusivamente a partir del token autenticado. El identificador de un recurso que pertenece a otro inquilino responde igual que uno inexistente (404).
 
 ### 3.5 Modelo multi-inquilino
@@ -132,8 +133,22 @@ Cada cliente de la plataforma es un **inquilino**, con una única entidad legal 
 - **Inquilino derivado del token:** nunca de cuerpo, ruta o cabecera controlados por el cliente. Única excepción: al iniciar sesión, una persona con usuarios en varias empresas indica a cuál entra, y el valor solo se acepta si es usuario activo de esa empresa.
 - **Datos de identificación a nivel de plataforma:** lo que se necesita antes de conocer el inquilino (el correo y el *hash* de la contraseña de cada persona, la lista de empresas a las que pertenece y el contador de intentos fallidos de cada dirección) queda, por diseño, fuera de RLS. La aplicación no tiene permisos sobre esas tablas: las consulta únicamente mediante funciones de base de datos acotadas a un correo o a una persona.
 - **Claves con inquilino:** las claves de caché (Redis), de objetos (S3), los mensajes de cola y la bitácora de auditoría incluyen el inquilino.
-- **Numeración:** los correlativos de documentos son independientes por inquilino y por año.
+- **Numeración:** los correlativos de documentos son independientes por inquilino, por tipo de documento y por año (`TIPO-AAAA-NNNNNN`), y no dejan huecos: el número se toma en la misma transacción que crea el documento, de modo que una operación fallida no consume número.
 - **Evolución:** si un contrato exigiera aislamiento físico, un inquilino puede trasladarse a una base de datos dedicada mediante un enrutador de fuente de datos, sin cambiar la lógica de negocio.
+
+### 3.6 Integridad contable garantizada por la base de datos
+
+Las reglas de las que depende la validez de los libros no se confían solo al código de la aplicación: la base de datos las verifica en cada transacción, cualquiera que sea el programa que escriba.
+
+- **Partida cuadrada y completa:** al confirmar la transacción, la base de datos comprueba que el debe y el haber de cada partida coinciden con su total y que tiene todas sus líneas. Una partida descuadrada no puede existir.
+- **Asientos inmutables:** una partida contabilizada no se modifica ni se elimina. Solo puede **anularse**, y la anulación es otra partida que la revierte línea por línea; ambas permanecen en los libros. Las líneas no admiten actualización ni borrado, ni siquiera por el rol de la aplicación.
+- **Período abierto:** no se contabiliza ni se anula en un período cerrado. El cierre y la contabilización se excluyen mutuamente mediante bloqueos, por lo que una partida no puede «colarse» mientras se cierra el mes.
+- **Cuentas válidas:** una partida nueva solo puede usar cuentas de movimiento activas. La anulación de una partida anterior sí puede usar las cuentas de esta aunque se hayan desactivado después, para que anular siga siendo posible.
+- **Numeración verificada:** el número de una partida debe ser exactamente el que su correlativo acaba de entregar; los correlativos y los períodos no pueden borrarse.
+- **Saldos almacenados y conciliados:** el debe y el haber de cada cuenta por período se mantienen en la misma transacción que escribe las líneas. Una verificación semanal los recalcula desde el diario y **alerta ante cualquier diferencia; nunca corrige en silencio**.
+- **Reportes coherentes:** la balanza, los libros y los estados financieros se leen sobre una única instantánea de los datos, de modo que saldo inicial, movimientos y totales concuerdan entre sí aunque se esté contabilizando al mismo tiempo.
+
+El ejercicio se abre por cálculo y no mediante un asiento de cierre: las cuentas de resultados inician cada año en cero y el resultado de los años anteriores se presenta en el patrimonio.
 
 ---
 
@@ -261,7 +276,7 @@ La invalidación es **explícita por evento de negocio**, no únicamente por exp
 
 ### 6.5 Procesamiento asíncrono
 
-Las operaciones de larga duración —facturación masiva, cierres contables, generación de reportes extensos, conciliaciones— se ejecutan de forma **asíncrona mediante colas (SQS)** con trabajadores dedicados y escalado independiente. La interfaz responde de inmediato y notifica al concluir; un pico de trabajo pesado nunca degrada la operación interactiva.
+Las operaciones de larga duración —facturación masiva, cierres contables, generación de reportes extensos, conciliaciones— se ejecutan de forma **asíncrona mediante colas (SQS)** con trabajadores dedicados y escalado independiente. La interfaz responde de inmediato y notifica al concluir; un pico de trabajo pesado nunca degrada la operación interactiva. Los libros y los estados financieros contables no lo necesitan: se responden en línea, en milisegundos, a partir de los saldos almacenados por cuenta y período, con descarga en CSV y un diseño de impresión propio.
 
 ---
 
@@ -283,6 +298,7 @@ Las operaciones de larga duración —facturación masiva, cierres contables, ge
 
 - **Verificaciones de salud diferenciadas:** *liveness* (¿el proceso vive?) y *readiness* (¿puede atender tráfico?), de modo que una instancia iniciando o saturada no reciba peticiones.
 - **Tiempos de espera explícitos** en toda llamada saliente; ninguna operación queda bloqueada indefinidamente.
+- **Esperas de bloqueo acotadas en la base de datos:** una transacción que no obtiene un bloqueo en pocos segundos se abandona y el usuario recibe la indicación de reintentar; ninguna petición retiene conexiones esperando indefinidamente.
 - **Reintentos con retroceso exponencial y *jitter*** exclusivamente en operaciones idempotentes.
 - **Cortacircuitos** (*circuit breakers*) ante integraciones externas: si un tercero se degrada, se aísla la falla y se responde con degradación controlada en lugar de propagar el error.
 - **Mamparos** (*bulkheads*): grupos de hilos y conexiones separados por dependencia, para que la saturación de una integración no consuma los recursos de toda la aplicación.
@@ -345,6 +361,8 @@ Un respaldo no verificado no se considera un respaldo. Se ejecutan **pruebas de 
 | Alertas | CloudWatch Alarms → guardia 24/7 | Escalamiento por severidad |
 
 **Indicadores de servicio (SLO) monitorizados:** disponibilidad, latencia p95 y p99, tasa de error por endpoint, retraso de replicación, tasa de aciertos de caché y profundidad de las colas asíncronas. Todo incidente relevante concluye con un **análisis de causa raíz sin señalamiento de culpables** y acciones correctivas con responsable y fecha.
+
+**Depuración programada:** una tarea nocturna elimina, por lotes y con una sola instancia activa a la vez, lo que ya cumplió su propósito: sesiones y sus *refresh tokens* 90 días después de terminadas, registros de bloqueo de acceso un día después del último intento fallido y claves de idempotencia a las 24 horas. Las funciones de depuración rechazan cualquier fecha de corte que pudiera alcanzar datos vigentes.
 
 ---
 

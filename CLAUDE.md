@@ -2,7 +2,7 @@
 
 Multi-tenant cloud ERP for Guatemalan companies (accounting, partners, purchasing, sales/FEL, treasury, inventory, assets, payroll, SAT/Banguat integrations, reporting, audit). ASTRA (security-guard services) is the launch tenant. Stack: Angular · Kotlin/Spring Boot · PostgreSQL · Redis · S3 on AWS.
 
-**Phase: implementation, first slice** (sign-in and chart of accounts). ADR-0001..0011 and ADR-0013 are accepted; ADR-0012 is Proposed. Code is scaffolded in the stages of the approved plan (docs, use cases, backend and db skeleton, backend slice, web skeleton and slice, harness); each stage stops for the user's review. All stages are built (2026-11-14); new work follows the skills, and `scripts/verify.sh` passes before each commit request. A module outside the slice gets code only after its use case is written.
+**Phase: implementation.** Built: sign-in, chart of accounts, accounting periods, the journal, number series, and the books and financial statements (UC-AUTH, UC-COA, UC-PER, UC-JRN, UC-NUM, UC-FIN). ADR-0001..0011 and ADR-0013 are accepted; ADR-0012 is Proposed. Code is scaffolded in the stages of the approved plan (docs, use cases, backend and db skeleton, backend slice, web skeleton and slice, harness); each stage stops for the user's review. All stages are built (2026-11-14); new work follows the skills, and `scripts/verify.sh` passes before each commit request. A module outside the slice gets code only after its use case is written.
 
 ## Where things live
 
@@ -73,7 +73,7 @@ Off switch: `/advisor off` for one session, `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1`
 
 ## Docs that drift
 
-`docs/architecture/arquitectura-tecnica.md` (v1.4, 2026-11-16) reflects Angular, Kotlin, tenancy and the API conventions (ADR-0002..0004, ADR-0009), and since v1.3 the sign-in decisions: one person in several companies, the platform-level identity data outside RLS, the lock per network address (v1.4: no longer per email), and password change only by the person (ADR-0004 and ADR-0006 as amended, BR-AUTH). Session tokens are httpOnly cookies per ADR-0006 (§3.4): 15 min access token, 4 h idle and 8 h absolute session limits enforced by the refresh token. A decision that contradicts the document gets an ADR and a revision of the document in the same change.
+`docs/architecture/arquitectura-tecnica.md` (v1.5, 2026-11-19) reflects Angular, Kotlin, tenancy and the API conventions (ADR-0002..0004, ADR-0009), since v1.5 what the ledger and the reports added (stored idempotent answers, numbering without gaps, request limits and the 503 on a lock wait, the accounting invariants the database enforces in section 3.6, stored balances and their weekly check, the nightly purge, CSV and print for the books and statements), and since v1.3 the sign-in decisions: one person in several companies, the platform-level identity data outside RLS, the lock per network address (v1.4: no longer per email), and password change only by the person (ADR-0004 and ADR-0006 as amended, BR-AUTH). Session tokens are httpOnly cookies per ADR-0006 (§3.4): 15 min access token, 4 h idle and 8 h absolute session limits enforced by the refresh token. A decision that contradicts the document gets an ADR and a revision of the document in the same change.
 
 ## Directory access
 
