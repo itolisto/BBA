@@ -1,5 +1,6 @@
 package com.bbacore.auth
 
+import com.bbacore.auth.api.TenantDirectory
 import com.bbacore.platform.api.idempotency.Idempotency
 import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.tenant.TenantTransaction
@@ -9,7 +10,6 @@ import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.Instant
-import java.util.UUID
 import javax.sql.DataSource
 
 /** What one run removed, or that it did not run because another instance was running it. */
@@ -33,6 +33,7 @@ internal class Housekeeping(
     private val dataSource: DataSource,
     private val tenantTransaction: TenantTransaction,
     private val idempotency: Idempotency,
+    private val tenants: TenantDirectory,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(Housekeeping::class.java)
@@ -66,16 +67,7 @@ internal class Housekeeping(
     private fun purge(now: Instant): HousekeepingReport {
         var sessions = 0
         var keys = 0
-        val tenants: List<UUID> =
-            jdbc
-                .sql("SELECT auth_housekeeping_tenants()")
-                .query {
-                    row,
-                    _,
-                    ->
-                    row.getObject(1, UUID::class.java)
-                }.list()
-        for (tenant in tenants) {
+        for (tenant in tenants.tenantsWithUsers()) {
             sessions += batches { tenantTransaction.execute(tenant) { purgeSessions(now.minus(AuthPolicy.SESSION_RETENTION)) } }
             keys += batches { tenantTransaction.execute(tenant) { idempotency.purge(now.minus(Idempotency.RETENTION), BATCH) } }
         }
