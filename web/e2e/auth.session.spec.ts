@@ -107,10 +107,13 @@ test.describe('UC-AUTH-004 Get the current user and permissions', () => {
   });
 
   test('TC-AUTH-004-08 menu follows permissions', async ({ page }) => {
-    // CONTADOR has no account.* code yet (PERMISSIONS.md, "to confirm"), so it does not hold account.read.
-    await signIn(page, USERS.contador);
-    await expect(page.locator('[data-menu="chart-of-accounts"]')).toHaveCount(0);
-    await page.goto('/contabilidad/plan-de-cuentas');
+    // AUDITOR reads the chart, the journal and the periods but does not post (PERMISSIONS.md, confirmed 2026-11-18).
+    await signIn(page, USERS.auditor);
+    for (const id of ['chart-of-accounts', 'journal-register', 'periods']) {
+      await expect(page.locator(`[data-menu="${id}"]`)).toBeVisible();
+    }
+    await expect(page.locator('[data-menu="new-entry"]')).toHaveCount(0);
+    await page.goto('/contabilidad/nueva-partida');
     await expect(page.getByTestId('no-access')).toBeVisible();
   });
 

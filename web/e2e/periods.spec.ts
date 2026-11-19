@@ -25,20 +25,24 @@ test.describe('UC-PER-001 List the periods of a fiscal year', () => {
     await expect(page.locator('tr[data-period="4"]')).toContainText('30/04/2026');
   });
 
-  test('TC-PER-001-08 a year not opened offers to open it, only to who may', async ({ page }) => {
+  test('TC-PER-001-08 a year not opened offers to open it, only to who may', async ({ page, browser }) => {
     await openPeriods(page, 2001);
     await expect(page.getByRole('status').filter({ hasText: 'El ejercicio 2001 no está abierto' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Abrir ejercicio 2001' })).toBeVisible();
 
-    // The seeds have no user who reads periods without opening years, so the same screen is shown with that permission removed.
-    await page.route('**/api/v1/me', async (route) => {
-      const answer = await route.fetch();
-      const me = (await answer.json()) as { permissions: string[] };
-      await route.fulfill({ response: answer, json: { ...me, permissions: me.permissions.filter((code) => code !== 'period.open') } });
-    });
-    await page.reload();
-    await expect(page.getByRole('status').filter({ hasText: 'El ejercicio 2001 no está abierto' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Abrir ejercicio 2001' })).toHaveCount(0);
+    // CONTADOR reads the periods but cannot open a year (PERMISSIONS.md, confirmed 2026-11-18). A second browser, so the
+    // admin's session is left alone.
+    const context = await browser.newContext({ baseURL: 'http://localhost:4200', locale: 'es-GT' });
+    const other = await context.newPage();
+    await signIn(other, USERS.contador);
+    // Its menu holds exactly what its profile reads: the chart, the journal, the new entry and the periods.
+    for (const id of ['chart-of-accounts', 'journal-register', 'new-entry', 'periods']) {
+      await expect(other.locator(`[data-menu="${id}"]`)).toBeVisible();
+    }
+    await other.goto('/contabilidad/periodos?anio=2001');
+    await expect(other.getByRole('status').filter({ hasText: 'El ejercicio 2001 no está abierto' })).toBeVisible();
+    await expect(other.getByRole('button', { name: 'Abrir ejercicio 2001' })).toHaveCount(0);
+    await context.close();
   });
 });
 
