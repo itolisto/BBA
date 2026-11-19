@@ -26,11 +26,11 @@ Built on 2026-11-14 for the first slice (sign-in and the chart of accounts), in 
 | `bba-sidenav` | company name, permission-filtered groups from each area's menu file, active item with the gold rule and filled icon, `[footer]` | collapsing to icons, menu search |
 | `ConfirmDialogService`, `dialogSize()` (also `reason`: a required written reason, a void or a reopen) | the contract of `destructive-actions.md`: title, message, optional warning, `tone`, confirm label, icon, optional `action` (progress, blocked Escape, inline error code, answers `true` only after success); size `sm` is 400 px and the sizes are capped to the viewport; the safe button (Cancelar) takes the focus first; Material's dialog theme reads our tokens (`_material.scss`) and tightens at xs | a dedicated dialog with input (`bba-dialog`), `[dialogClose]` on `bba-button` |
 | `ToastService` | success 5 s, error 8 s, with Close | |
-| `ThemeService` | body class from `prefers-color-scheme`, then the remembered choice | |
+| `ThemeService` | body class from `prefers-color-scheme`, then the remembered choice; light while a page prints | |
 | `formatCount`, `formatMoney`, `formatDate`, `formatInstant`, `todayInGuatemala` (`format.ts`) | whole numbers, integer cents as `1,234.56` (integer arithmetic, no `toFixed`), ISO date as `DD/MM/YYYY` by splitting the text, an instant in Guatemala time, today's date in the Guatemala calendar | `formatQuantity`, `bba-amount` |
 | `bba-money-input` | integer cents in the model, text parsed by `parseMoney` (no float step), formatted on blur, right-aligned tabular, "Q" prefix; text that is not an amount puts the `format` error on the control | |
 | `bba-date-input` | a date typed as `DD/MM/YYYY` or picked in a calendar popup (`MatDatepicker`, es-GT), ISO model; typed text parsed by hand (`parseDisplayDate`), a picked day read through its local year, month and day, so no time zone moves it (e2e in UTC+14 and UTC-11); `min`/`max`; the `date` error on the control | range |
-| `bba-combobox` | type-ahead over `options` (`value`, `label`, optional mono `code`), filters by code and name ignoring case and accents, 50 shown, keyboard complete, model is the chosen `value` or null; `serverFilter` hands the filtering to the parent through `searchChange` (a list too big to load) | |
+| `bba-combobox` | type-ahead over `options` (`value`, `label`, optional mono `code`), filters by code and name ignoring case and accents, 50 shown, keyboard complete, model is the chosen `value` or null; `serverFilter` hands the filtering to the parent through `searchChange` (a list too big to load); a value whose option arrives later (the account of a URL while the chart loads) gets its text when the options do | |
 | `bba-select` | a choice among a few known values (`MatSelect`), `emptyLabel` for a filter's "Todos"; a dozen options at most, more is a combobox | multiple selection |
 | `bba-table`, `th[bba-sort-header]` | the data table: caption for screen readers, `.data-table` styles in a wrapper that scrolls the table and never the page, sortable headers (a button with `aria-sort` and an arrow; the sort is the API's wire form and `sortChange` asks the screen to reload), a previous/next pager (`paged`, `page`, `hasNext`); rows are the screen's own `<thead>` and `<tbody>`; helper classes `.num`, `.actions`, `.cell-nowrap`, `.hide-xs` | column chooser, row selection, sticky header, totals row as an input (a `tfoot` is projected) |
 | `.table-wrap` + `.data-table` (global classes, `_base.scss`) | the same look for a table that is a form (the entry screen's lines), where the inputs need their own column widths | |
@@ -191,11 +191,14 @@ One set: Material Symbols Outlined, weight 400, `FILL=1` only on the active navi
 | Sign out | `logout` | | Company | `domain` |
 | Collapsed / expanded tree row | `chevron_right` / `expand_more` | | Expand all / collapse all | `unfold_more` / `unfold_less` |
 | Grouping account | `folder` | | Posting account | `description` |
+| Trial balance | `balance` | | Journal book | `menu_book` |
+| General ledger, a list | `list_alt` | | Income statement | `trending_up` |
+| Balance sheet | `data_table` | | Equity | `savings` |
 
 ## Specialised
 
 | Component | Notes |
 |---|---|
-| Print layout (books, statements, invoices) | Light theme, `@page` size per document, folio and "Página x / y" header, repeating table header, no UI chrome. One print stylesheet, not a pop-up window per screen |
+| Print layout (books, statements, invoices) | Light theme, `@page` size per document, folio and "Página x / y" header, repeating table header, no UI chrome. One print stylesheet, not a pop-up window per screen. **Built** (`web/projects/ui/src/styles/_print.scss`): letter portrait, "Página x / y" in the bottom margin, the shell's menu and top bar hidden, tables without their scroll box and with the header on every sheet; `.no-print` on anything that is only a control (filters, buttons), `.print-only` on the document's heading (company, report, range); `ThemeService` paints the light tokens between `beforeprint` and `afterprint`, so paper is light whatever the theme. The reports' heading and the two actions are `bba-report-header` in the `reporting` area; a per-document `@page` size waits for the first document that is not letter portrait |
 | Sign-in | tenant-neutral, form with the field wrapper, error code translated, lockout and MFA states from ADR-0006 follow-ups (`patterns.md`) |
 | Workspace layout (`bba-workspace`) | the three-zone layout reused by chart of accounts and dimensions: record card, main tree/list, filter rail; optional "focus mode" that hides the side navigation instead of a fullscreen takeover |

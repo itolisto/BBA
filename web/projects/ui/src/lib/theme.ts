@@ -16,7 +16,11 @@ export class ThemeService {
   readonly theme = signal<Theme>('light');
 
   start(): void {
-    this.apply(this.stored() ?? (this.document.defaultView?.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+    const view = this.document.defaultView;
+    this.apply(this.stored() ?? (view?.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+    // Paper is light: a page printed from the dark theme uses the light tokens while it prints (responsive.md, "Print").
+    view?.addEventListener('beforeprint', () => this.paint('light'));
+    view?.addEventListener('afterprint', () => this.paint(this.theme()));
   }
 
   toggle(): void {
@@ -39,10 +43,15 @@ export class ThemeService {
   }
 
   private apply(theme: Theme): void {
+    this.paint(theme);
+    this.theme.set(theme);
+  }
+
+  /** Sets the class without changing the user's choice. */
+  private paint(theme: Theme): void {
     const body = this.document.body;
     body.classList.remove('light-theme', 'dark-theme');
     body.classList.add(`${theme}-theme`);
-    this.theme.set(theme);
   }
 }
 

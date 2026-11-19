@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatAutocomplete, MatAutocompleteTrigger, type MatAutocompleteSelectedEvent } from '@angular/material/autocomplete';
@@ -153,6 +153,20 @@ export class ComboboxComponent {
   }
 
   private chosen: string | null = null;
+
+  /**
+   * Options that arrive after the value (a chart still loading when the URL already names the account) give the value its text.
+   * Also covers a value set without an event.
+   */
+  private readonly lateOptions = effect(() => {
+    const options = this.options();
+    const value = this.control().value;
+    if (value === null || (this.chosen === value && this.text.value !== '')) return;
+    const option = options.find((candidate) => candidate.value === value);
+    if (!option) return;
+    this.chosen = value;
+    this.text.setValue(textOf(option), { emitEvent: false });
+  });
 
   /** Typing again after a choice drops the choice: the model is null until another one is picked. */
   protected typed(): void {

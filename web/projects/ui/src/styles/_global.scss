@@ -2,5 +2,6 @@
 @use 'tokens';
 @use 'material';
 @use 'base';
+@use 'print';
 
 @include material.styles;

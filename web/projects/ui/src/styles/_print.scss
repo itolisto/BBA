@@ -1,0 +1,82 @@
+// The print layout (patterns.md and responsive.md, "Print"): books and statements print from the screen's own data. Paper gets
+// the content only: no navigation, filters or actions, the light theme (ThemeService switches the tokens while printing), a
+// header that repeats on every sheet of a table, and the sheet number in the margin.
+//
+// Two classes for features: `.no-print` (filters, buttons, anything that is only a control) and `.print-only` (the heading of the
+// printed document: company, report, range).
+
+.print-only {
+  display: none;
+}
+
+@page {
+  size: letter portrait;
+  margin: 15mm 12mm 18mm;
+
+  @bottom-right {
+    content: 'Página ' counter(page) ' / ' counter(pages);
+    font-family: Inter, sans-serif;
+    font-size: 9pt;
+  }
+}
+
+@media print {
+  html,
+  body {
+    height: auto;
+    overflow: visible;
+    background: #fff;
+    font-size: 10pt;
+  }
+
+  // The shell: the menu and the top bar are not part of a document, and the scrolling containers must let the content flow over
+  // as many sheets as it needs. Material sets the content's margin inline, hence the override.
+  mat-sidenav,
+  .mat-drawer-backdrop,
+  .topbar,
+  .no-print {
+    display: none !important;
+  }
+  .mat-drawer-container,
+  .mat-drawer-content {
+    display: block !important;
+    height: auto !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+  main {
+    padding: 0 !important;
+    background: #fff;
+  }
+
+  .print-only {
+    display: block;
+  }
+
+  // Tables: no scroll box, the header again on every sheet, a row never split between two.
+  .table-wrap {
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+  }
+  .data-table {
+    thead {
+      display: table-header-group;
+    }
+    tfoot {
+      display: table-row-group;
+    }
+    tr {
+      break-inside: avoid;
+    }
+    th,
+    td {
+      padding: 1.5mm 2mm;
+    }
+    // Columns hidden on a phone are part of the document on paper.
+    .hide-xs {
+      display: table-cell;
+    }
+  }
+}
