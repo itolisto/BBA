@@ -6,8 +6,8 @@
   [prepare]="prepare"
 />
 
-@if (session.can('account.read')) {
-  <div class="filters no-print" role="search">
+<div class="filters no-print" role="search">
+  @if (session.can('account.read')) {
     <bba-combobox
       class="account"
       [label]="'reporting.common.account' | translate"
@@ -15,10 +15,10 @@
       [options]="accounts()"
       name="cuenta"
     />
-    <bba-date-input class="date" [label]="'reporting.common.from' | translate" [control]="fromControl" name="desde" />
-    <bba-date-input class="date" [label]="'reporting.common.to' | translate" [control]="toControl" name="hasta" />
-  </div>
-}
+  }
+  <bba-date-input class="date" [label]="'reporting.common.from' | translate" [control]="fromControl" name="desde" />
+  <bba-date-input class="date" [label]="'reporting.common.to' | translate" [control]="toControl" name="hasta" />
+</div>
 
 @if (problem(); as problem) {
   <bba-banner tone="warning" data-testid="range-problem">{{ 'reporting.common.rangeProblem.' + problem | translate }}</bba-banner>

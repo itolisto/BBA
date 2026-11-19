@@ -1,8 +1,9 @@
 import { HttpContextToken, HttpErrorResponse, HttpInterceptorFn, HttpRequest } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { AuthApi } from '@bba/api';
-import { Observable, catchError, defer, finalize, firstValueFrom, from, shareReplay, switchMap, throwError } from 'rxjs';
+import { Observable, catchError, defer, finalize, firstValueFrom, from, of, shareReplay, switchMap, throwError } from 'rxjs';
 import { toApiError } from '../errors/api-error';
+import { withTextBody } from '../http/file-download';
 import { SessionService } from './session.service';
 
 /** Marks a request repeated after a renewal, so a second 401 is final. */
@@ -72,16 +73,24 @@ function renewable(request: HttpRequest<unknown>, error: unknown): boolean {
   return toApiError(error).code === 'AUTH_UNAUTHENTICATED';
 }
 
+const isBlobError = (error: unknown): boolean =>
+  error instanceof HttpErrorResponse && error.status === 401 && typeof Blob !== 'undefined' && error.error instanceof Blob;
+
 export const sessionRenewalInterceptor: HttpInterceptorFn = (request, next) => {
   const renewal = inject(SessionRenewal);
   const sentAt = Date.now();
   return next(request).pipe(
-    catchError((error: unknown) => {
-      if (!renewable(request, error)) return throwError(() => error);
-      return renewal.renew(sentAt).pipe(
-        catchError(() => throwError(() => error)),
-        switchMap(() => next(request.clone({ context: request.context.set(REPEATED, true) })))
-      );
-    })
+    catchError((error: unknown) =>
+      // A download asks for a Blob, so its 401 carries the error envelope as one: it is read before the code can be looked at.
+      (isBlobError(error) ? from(withTextBody(error)) : of(error)).pipe(
+        switchMap((readable) => {
+          if (!renewable(request, readable)) return throwError(() => error);
+          return renewal.renew(sentAt).pipe(
+            catchError(() => throwError(() => error)),
+            switchMap(() => next(request.clone({ context: request.context.set(REPEATED, true) })))
+          );
+        })
+      )
+    )
   );
 };

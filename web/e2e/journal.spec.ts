@@ -97,8 +97,12 @@ test.describe('UC-JRN-002 List journal entries', () => {
       .filter({ has: page.locator(`[data-number="${original.number}"]`) })
       .or(page.locator(`tr[data-number="${original.number}"]`));
     await expect(originalRow).toContainText('Anulada');
+    // The reversal is an AJ entry of the same day. By number it lists after every DI of that day, and a persistent stack can hold
+    // more than a page of entries on one day, so it is looked for by its type.
+    await page.goto(`/contabilidad/partidas?desde=${today()}&hasta=${today()}&tipo=AJ`);
     await expect(page.locator('tr', { hasText: `Reversión de ${original.number}` })).toHaveCount(1);
-    // Newest first: the reversal (the later number of that day) is above its original.
+    await page.goto(`/contabilidad/partidas?desde=${today()}&hasta=${today()}`);
+    await expect(originalRow).toContainText('Anulada');
     const numbers = await page.locator('tbody tr').evaluateAll((trs) => trs.map((tr) => tr.getAttribute('data-number')));
     expect(numbers.indexOf(original.number)).toBeGreaterThan(-1);
     expect(voided.status).toBe('VOIDED');

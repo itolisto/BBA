@@ -1,23 +1,33 @@
 import { type Locator, type Page, expect, test } from '@playwright/test';
 import { postEntry, today, voidEntry } from './support/api';
-import { USERS, signIn } from './support/session';
+import { USERS, expireAccessToken, signIn } from './support/session';
 
-/** Picks an option of a `bba-select` (a Material select) by its visible text. */
+/**
+ * Picks an option of a `bba-select` (a Material select) by its visible text, and waits until its panel is gone: opening the next
+ * select while this one is still closing loses the new panel, which no person is fast enough to do.
+ */
 async function choose(page: Page, select: Locator, option: string): Promise<void> {
   await select.locator('mat-select').click();
   await page.getByRole('option', { name: option, exact: true }).click();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
 }
 
 /** The text of the last cell of a row: its amount. */
 const lastCell = (row: Locator): Promise<string> => row.locator('td').last().innerText();
 
-/** Loads every further page of a book. */
+/** Loads every further page of a book: one click and one answer at a time, until the button is gone. */
 async function loadAll(page: Page): Promise<void> {
   const more = page.getByTestId('load-more');
   // A page is 50 entries or 100 lines; the local stack holds what the specs posted.
-  for (let pages = 0; pages < 40 && (await more.isVisible()); pages++) {
+  for (let pages = 0; pages < 60; pages++) {
+    if (!(await more.isVisible())) return;
+    const answered = page.waitForResponse((response) => response.url().includes('/api/v1/reports/') && response.url().includes('cursor='));
     await more.getByRole('button').click();
-    await expect(more.getByRole('button')).toBeEnabled();
+    await answered;
+    // The rows of that answer are on screen once the button is either gone (the last page) or ready for the next click.
+    await expect(async () => {
+      expect(!(await more.isVisible()) || (await more.getByRole('button').isEnabled())).toBe(true);
+    }).toPass();
   }
 }
 
@@ -44,12 +54,25 @@ test.describe('UC-FIN Books and financial statements', () => {
     await expect(table.locator('tr[data-code="11101"]')).toHaveCount(0);
     await expect(page).toHaveURL(/nivel=6/);
     await choose(page, page.getByTestId('level'), 'Nivel 1');
-    await expect(table.locator('tr[data-code="1"]')).toBeVisible();
-    await expect(table.locator('tbody tr')).toHaveCount(2);
+    await expect(table.locator('tr[data-code="1"]')).toContainText('ACTIVO');
+    await expect(table.locator('tr[data-code="2"]')).toContainText('PASIVO');
+    await expect(table.locator('tr[data-code="111010101"]')).toHaveCount(0);
 
     // A year with nothing posted reads as empty, not as an error.
     await choose(page, page.getByTestId('year'), String(Number(today().slice(0, 4)) - 8));
     await expect(page.getByText('Sin movimientos')).toBeVisible();
+
+    // The warning of books that do not balance. The database never lets them get there (the stored balances come from balanced
+    // entries), so the answer is changed on its way to the browser: the only way to see the screen's one alarm.
+    await page.route('**/api/v1/reports/trial-balance*', async (route) => {
+      const answer = await route.fetch();
+      const body = (await answer.json()) as { balanced: { closing: boolean } };
+      body.balanced.closing = false;
+      await route.fulfill({ response: answer, json: body });
+    });
+    await choose(page, page.getByTestId('year'), today().slice(0, 4));
+    await expect(page.getByTestId('unbalanced')).toContainText('no cuadra');
+    await expect(page.getByTestId('trial-balance')).toBeVisible();
   });
 
   test('TC-FIN-002-01 journal book on screen', async ({ page }) => {
@@ -84,6 +107,11 @@ test.describe('UC-FIN Books and financial statements', () => {
     const download = page.waitForEvent('download');
     await page.getByTestId('csv').getByRole('button').click();
     expect((await download).suggestedFilename()).toMatch(/^libro-diario-\d{4}-\d{2}-\d{2}-\d{4}-\d{2}-\d{2}\.csv$/);
+    // After the 15 minutes of the access token the download renews the session by itself, like any other request.
+    await expireAccessToken(page.context());
+    const renewed = page.waitForEvent('download');
+    await page.getByTestId('csv').getByRole('button').click();
+    expect((await renewed).suggestedFilename()).toMatch(/^libro-diario-/);
 
     // On paper: the heading with the company and the range, and none of the application around it.
     await page.emulateMedia({ media: 'print' });
@@ -173,6 +201,16 @@ test.describe('UC-FIN Books and financial statements', () => {
       await lastCell(others.locator('tr[data-key="totalLiabilitiesAndEquity"]'))
     );
     await expect(page.getByTestId('unbalanced')).toHaveCount(0);
+
+    // The warning of a balance sheet whose sides differ: unreachable with real data, so the answer is changed on its way to the
+    // browser to see it.
+    await page.route('**/api/v1/reports/balance-sheet*', async (route) => {
+      const answer = await route.fetch();
+      const body = (await answer.json()) as { balanced: boolean; difference: number };
+      await route.fulfill({ response: answer, json: { ...body, balanced: false, difference: 12345 } });
+    });
+    await page.reload();
+    await expect(page.getByTestId('unbalanced')).toContainText('123.45');
   });
 
   test('TC-FIN-006-01 changes in equity on screen', async ({ page }) => {

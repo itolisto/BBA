@@ -35,6 +35,25 @@ describe('session renewal (UC-AUTH-002)', () => {
     expect(await Promise.all(answers)).toEqual(['ok /api/v1/a', 'ok /api/v1/b', 'ok /api/v1/c']);
   });
 
+  it('renews for a download too, whose 401 carries the envelope as a Blob', async () => {
+    const file = firstValueFrom(http.get('/api/v1/reports/journal-book', { responseType: 'blob' }));
+    const envelope = new Blob([JSON.stringify(unauthenticated)], { type: 'application/json' });
+    backend.expectOne('/api/v1/reports/journal-book').flush(envelope, { status: 401, statusText: 'Unauthorized' });
+    // The Blob is read, then the renewal starts.
+    for (let turn = 0; turn < 5; turn++) await new Promise((resolve) => setTimeout(resolve));
+    backend.expectOne('/api/v1/auth/refresh').flush('', { status: 204, statusText: 'No Content' });
+    await new Promise((resolve) => setTimeout(resolve));
+    backend.expectOne('/api/v1/reports/journal-book').flush(new Blob(['a,b'], { type: 'text/csv' }));
+    expect((await file).size).toBe(3);
+  });
+
+  it('does not renew for a download refused for another reason', async () => {
+    const file = firstValueFrom(http.get('/api/v1/reports/journal-book', { responseType: 'blob' }));
+    const envelope = new Blob([JSON.stringify({ ...unauthenticated, code: 'AUTH_SESSION_EXPIRED' })], { type: 'application/json' });
+    backend.expectOne('/api/v1/reports/journal-book').flush(envelope, { status: 401, statusText: 'Unauthorized' });
+    await expect(file).rejects.toMatchObject({ status: 401 });
+  });
+
   it('does not renew for a sign-in call or another 401 code', async () => {
     const signIn = firstValueFrom(http.post('/api/v1/auth/sign-in', {}));
     backend
