@@ -56,6 +56,13 @@ class TestClient(
         vararg query: Pair<String, String>,
     ): ResultActions = send(HttpMethod.GET, path, null, emptyMap(), query.toList())
 
+    /** A GET with request headers, for example `Accept: text/csv`. */
+    fun getWith(
+        path: String,
+        headers: Map<String, String>,
+        vararg query: Pair<String, String>,
+    ): ResultActions = send(HttpMethod.GET, path, null, headers, query.toList())
+
     fun post(
         path: String,
         body: String? = null,

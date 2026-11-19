@@ -1,0 +1,71 @@
+package com.bbacore.platform.api.export
+
+import org.springframework.http.ContentDisposition
+import org.springframework.http.HttpHeaders
+import org.springframework.http.MediaType
+import org.springframework.http.ResponseEntity
+import java.nio.charset.StandardCharsets
+
+/**
+ * A CSV file for a person's spreadsheet (UseCase-FIN.md, "Common to every report"): UTF-8 with a byte order mark so Excel reads the
+ * accents, comma-separated, CRLF line ends, every text cell quoted. A text cell that starts with `=`, `+`, `-` or `@` gets an
+ * apostrophe in front, so a spreadsheet never runs it as a formula. Amounts go through [money]: exact decimal text made from the
+ * integer cents, never a float, and not prefixed (a negative amount starts with `-` and is a number).
+ */
+class Csv {
+    private val text = StringBuilder()
+
+    /** One row. A [Cell] is written as it is; anything else is text, neutralised and quoted; null is an empty cell. */
+    fun row(vararg cells: Any?): Csv {
+        text.append(cells.joinToString(",") { cell -> render(cell) }).append("\r\n")
+        return this
+    }
+
+    private fun render(cell: Any?): String =
+        when (cell) {
+            null -> ""
+            is Cell -> cell.text
+            is Number -> cell.toString()
+            else -> {
+                val value = cell.toString()
+                val safe = if (value.isNotEmpty() && value[0] in FORMULA_STARTS) "'$value" else value
+                "\"" + safe.replace("\"", "\"\"") + "\""
+            }
+        }
+
+    fun toBytes(): ByteArray = BOM + text.toString().toByteArray(StandardCharsets.UTF_8)
+
+    /** The file as a download named [fileName]. */
+    fun toResponse(fileName: String): ResponseEntity<ByteArray> =
+        ResponseEntity
+            .ok()
+            .contentType(MEDIA_TYPE)
+            .header(
+                HttpHeaders.CONTENT_DISPOSITION,
+                ContentDisposition
+                    .attachment()
+                    .filename(fileName)
+                    .build()
+                    .toString(),
+            ).body(toBytes())
+
+    /** A cell already in its final form (a number). */
+    class Cell internal constructor(
+        val text: String,
+    )
+
+    companion object {
+        const val MEDIA_TYPE_VALUE = "text/csv"
+        val MEDIA_TYPE: MediaType = MediaType("text", "csv", StandardCharsets.UTF_8)
+        private val BOM = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
+        private const val FORMULA_STARTS = "=+-@"
+        private const val CENTS = 100
+
+        /** Integer cents as `1234.56` or `-0.05`: integer arithmetic only (ADR-0005). */
+        fun money(cents: Long): Cell {
+            val absolute = Math.abs(cents)
+            val sign = if (cents < 0) "-" else ""
+            return Cell("$sign${absolute / CENTS}.${(absolute % CENTS).toString().padStart(2, '0')}")
+        }
+    }
+}
