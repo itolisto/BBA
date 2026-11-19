@@ -86,8 +86,9 @@ test.describe('UC-AUTH-003 Sign out', () => {
     await expect(page.getByTestId('user-name')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Salir' })).toBeFocused();
 
-    // Escape cancels too.
+    // Escape cancels too, once the dialog is open and holds the focus.
     await page.getByRole('button', { name: 'Salir' }).click();
+    await expect(dialog.getByRole('button', { name: 'Cancelar' })).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
     await page.reload();
