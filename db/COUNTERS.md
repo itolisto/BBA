@@ -4,7 +4,8 @@ Every stored counter has a row here (rules and thresholds: `CLAUDE.md`, "Counter
 
 | Id | Table.column | Counts | Why stored (read/write numbers, measured p95) | Maintained by | Reconciled by | Test | Use case |
 |---|---|---|---|---|---|---|---|
+| C-001 | `account_period_balance.debit`, `.credit` | Debits and credits of an account in an accounting period (cents) | Rule 1: exact money figures (user decision 2026-11-18). The trial balance and the statements read one row per account and period instead of every line of the range | Statement trigger `journal_entry_line_balance_tg` (delta per statement, rows taken in account order; migration `V20261119100000`) | `account_period_balance_drift()` (the bound tenant's rows that differ from their lines), run by the ledger's weekly check and by `BalanceDatabaseTest` | `BalanceDatabaseTest` (ledger) | UC-FIN-001, UC-FIN-004..006 |
 
-Empty: no schema exists yet. Candidate from the prototype: pending approvals per profile (dashboards).
+Candidate from the prototype: pending approvals per profile (dashboards).
 
 Decided as a plain `COUNT`, not a counter: accounts and posting accounts per family (UC-COA-001, 2026-11-12: about 364 rows per tenant and no use case that writes accounts yet). Decide again when a use case creates accounts.
