@@ -145,8 +145,9 @@ Las reglas de las que depende la validez de los libros no se confían solo al c�
 - **Período abierto:** no se contabiliza ni se anula en un período cerrado. El cierre y la contabilización se excluyen mutuamente mediante bloqueos, por lo que una partida no puede «colarse» mientras se cierra el mes.
 - **Cuentas válidas:** una partida nueva solo puede usar cuentas de movimiento activas. La anulación de una partida anterior sí puede usar las cuentas de esta aunque se hayan desactivado después, para que anular siga siendo posible.
 - **Numeración verificada:** el número de una partida debe ser exactamente el que su correlativo acaba de entregar; los correlativos y los períodos no pueden borrarse.
-- **Saldos almacenados y conciliados:** el debe y el haber de cada cuenta por período se mantienen en la misma transacción que escribe las líneas. Una verificación semanal los recalcula desde el diario y **alerta ante cualquier diferencia; nunca corrige en silencio**.
-- **Reportes coherentes:** la balanza, los libros y los estados financieros se leen sobre una única instantánea de los datos, de modo que saldo inicial, movimientos y totales concuerdan entre sí aunque se esté contabilizando al mismo tiempo.
+- **Saldos almacenados:** el debe y el haber de cada cuenta por período los mantiene la propia base de datos en la misma transacción que escribe las líneas; la aplicación solo puede leerlos.
+
+Sobre esa base, la aplicación añade dos garantías. Una verificación semanal recalcula los saldos almacenados desde el diario y **alerta ante cualquier diferencia; nunca corrige en silencio**. Y la balanza, los libros y los estados financieros se leen sobre una única instantánea de los datos, de modo que saldo inicial, movimientos y totales concuerdan entre sí aunque se esté contabilizando al mismo tiempo.
 
 El ejercicio se abre por cálculo y no mediante un asiento de cierre: las cuentas de resultados inician cada año en cero y el resultado de los años anteriores se presenta en el patrimonio.
 

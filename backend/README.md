@@ -24,6 +24,8 @@ Defaults: `modules/platform/src/main/resources/application.yml`. Outside develop
 | `bba.http.trusted-proxies` | `BBA_TRUSTED_PROXIES` | **Required**: the application does not start without it. Addresses or CIDR blocks of the load balancer, or `none` when clients connect directly. A wrong value matters because the sign-in lock counts failures per network address (BR-AUTH-003): behind an unlisted balancer every user has the balancer's address and five wrong passwords by anyone lock everybody for 15 minutes |
 | `bba.auth.jwt.private-key` | `BBA_AUTH_JWT_PRIVATE_KEY` | RSA private key, PKCS#8 PEM, that signs the session tokens. The application does not start without it |
 | `bba.http.secure-cookies` | | `true` except on plain-HTTP localhost |
+| `bba.reports.csv-max-lines` | | Lines one CSV download of a book may hold (default 50 000); over it the request answers `FIN_EXPORT_TOO_LARGE` (UC-FIN-002, UC-FIN-003) |
+| `bba.reports.page-max-lines` | | Lines one page of the journal book holds before it ends early (default 5 000) |
 
 ## Before go-live
 
