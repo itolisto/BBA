@@ -305,6 +305,7 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | TC-JRN-001-29 | Tenant isolation | Open periods in tenants A and B | Post as a user of B | `201` with B's own number sequence | A's counter and entries unchanged; B's first number is 1 | api |
 | TC-JRN-001-30 | Amounts at the cap | Open period | Debit and credit of 1 000 000 000 000; then 1 000 000 000 001 | `201`; then `400 VALIDATION_FAILED` | `OUT_OF_RANGE` on `lines[0].debit` with `min` and `max` | api |
 | TC-JRN-001-31 | A lock held too long | Open period; another posting holds the counter row | `POST` | `503 SERVICE_UNAVAILABLE` with `Retry-After` | Nothing is written; the same request goes through when the lock is gone and gets the next number | api |
+| TC-JRN-001-32 | The calendar keeps the day | Browser 14 hours ahead of UTC, and 11 behind | Open the calendar of the date field and pick the 15th | The field reads the 15th of that month | The same in both browsers: the day picked never shifts | e2e |
 
 ### UC-JRN-002: List journal entries
 
@@ -399,6 +400,7 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | TC-JRN-002-11 | Invalid parameters | none | `from=2026-13-01`; `from` after `to`; `status=OTHER`; `sort=concept`; an unknown parameter; `q` of 101 characters | `400` for each | `QUERY_PARAM_INVALID` with `params.param`, `SORT_FIELD_INVALID` with `params.allowed` `["date","number"]` | api |
 | TC-JRN-002-12 | No permission | User without `journal.read` | `GET` | `403 AUTH_FORBIDDEN` | `params.permission` is `journal.read` | api |
 | TC-JRN-002-13 | Tenant isolation | Entries in tenants A and B | `GET` as a user of B, also with `accountId` of A's account | Only B's entries, none for A's account | No id of A appears | api |
+| TC-JRN-002-14 | Filters and sort on screen | A voided entry of today and its reversal | Choose type "Ajuste", then an account, then click the Número header twice | Only reversals; the account narrows the list; the header reads ascending, then descending | Type, account and sort are in the URL | e2e |
 
 ### UC-JRN-003: Get one journal entry
 
@@ -616,7 +618,7 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | UC-JRN-003 | Implemented (backend and web) |
 | UC-JRN-004 | Implemented (backend and web) |
 
-The web (2026-11-18): the register (`/contabilidad/partidas`), the entry screen (`/contabilidad/nueva-partida`) and the entry detail with the void action. Left out for now: the register's `type` and `accountId` filters (the API has them), and the calendar popup of the date field (the date is typed as `DD/MM/YYYY`). The account picker needs `account.read`; a user without it sees the error state of the 403.
+The web (2026-11-18, completed 2026-11-19): the register (`/contabilidad/partidas`) with date, type, account, text and voided filters, the entry screen (`/contabilidad/nueva-partida`) and the entry detail with the void action. The date field takes typed dates and a calendar. The account picker and the register's account filter need `account.read`: without it the entry screen shows the error state of the 403 and the register does not offer the filter.
 
 ## Error Codes Used
 

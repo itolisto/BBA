@@ -14,7 +14,8 @@ import {
   ToastService,
   formatDate,
   formatInstant,
-  formatMoney
+  formatMoney,
+  TableComponent
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
@@ -27,6 +28,7 @@ const REASON_LENGTH = 500;
 @Component({
   selector: 'bba-entry-detail-page',
   imports: [
+    TableComponent,
     PageHeaderComponent,
     ButtonComponent,
     SpinnerComponent,

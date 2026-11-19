@@ -13,7 +13,8 @@ import {
   ToastService,
   formatDate,
   formatInstant,
-  todayInGuatemala
+  todayInGuatemala,
+  TableComponent
 } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
@@ -30,6 +31,7 @@ const MOTIVE_LENGTH = 500;
 @Component({
   selector: 'bba-periods-page',
   imports: [
+    TableComponent,
     PageHeaderComponent,
     ButtonComponent,
     SpinnerComponent,

@@ -2,23 +2,29 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effec
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { Router } from '@angular/router';
-import { type EntrySummaryResponse, JrnApi } from '@bba/api';
+import { CoaApi, type EntrySummaryResponse, JrnApi } from '@bba/api';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
+  type ComboOption,
+  ComboboxComponent,
   DateInputComponent,
   EmptyStateComponent,
   ErrorStateComponent,
   PageHeaderComponent,
   SearchComponent,
+  type SelectOption,
+  SelectComponent,
+  SortHeaderComponent,
   SpinnerComponent,
   StatusTagComponent,
   SwitchComponent,
+  TableComponent,
   formatDate,
   formatMoney,
   todayInGuatemala
 } from '@bba/ui';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { debounceTime, firstValueFrom } from 'rxjs';
 
 type Load =
@@ -27,10 +33,14 @@ type Load =
 const SIZE = 50;
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const SORTS = ['date', '-date', 'number', '-number'] as const;
+const TYPES = ['DI', 'AJ'] as const;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ACCOUNTS_PAGE = 200;
 
 /**
- * The register of journal entries (UC-JRN-002): newest first by default, filtered by date range, text and whether voided entries show.
- * Every filter, the sort and the page are in the URL (`?desde=&hasta=&q=&anuladas=0&orden=number&pagina=2`), so a view can be shared and reloaded.
+ * The register of journal entries (UC-JRN-002): newest first by default, filtered by date range, type, account, text and whether voided
+ * entries show. Every filter, the sort and the page are in the URL (`?desde=&hasta=&tipo=AJ&cuenta=<id>&q=&anuladas=0&orden=number&pagina=2`),
+ * so a view can be shared and reloaded. The account filter needs `account.read` to list the chart; without it the filter is not offered.
  */
 @Component({
   selector: 'bba-register-page',
@@ -39,7 +49,11 @@ const SORTS = ['date', '-date', 'number', '-number'] as const;
     ButtonComponent,
     DateInputComponent,
     SearchComponent,
+    SelectComponent,
+    ComboboxComponent,
     SwitchComponent,
+    TableComponent,
+    SortHeaderComponent,
     SpinnerComponent,
     ErrorStateComponent,
     EmptyStateComponent,
@@ -54,11 +68,15 @@ export class RegisterPage implements OnInit {
   readonly desde = input<string | undefined>();
   readonly hasta = input<string | undefined>();
   readonly q = input<string | undefined>();
+  readonly tipo = input<string | undefined>();
+  readonly cuenta = input<string | undefined>();
   readonly anuladas = input<string | undefined>();
   readonly orden = input<string | undefined>();
   readonly pagina = input<string | undefined>();
 
   private readonly api = inject(JrnApi);
+  private readonly coa = inject(CoaApi);
+  private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
   protected readonly session = inject(SessionStore);
@@ -67,6 +85,13 @@ export class RegisterPage implements OnInit {
   protected readonly from = new FormControl('', { nonNullable: true });
   protected readonly to = new FormControl('', { nonNullable: true });
   protected readonly showVoided = new FormControl(true, { nonNullable: true });
+  protected readonly type = new FormControl<string | null>(null);
+  protected readonly account = new FormControl<string | null>(null);
+  protected readonly accounts = signal<ComboOption[]>([]);
+  protected readonly typeOptions: SelectOption[] = TYPES.map((value) => ({
+    value,
+    label: this.translate.instant(`ledger.entryType.${value}`) as string
+  }));
   protected formatMoney = formatMoney;
   protected formatDate = formatDate;
   private generation = 0;
@@ -74,7 +99,11 @@ export class RegisterPage implements OnInit {
   protected readonly sort = computed(() => ((SORTS as readonly string[]).includes(this.orden() ?? '') ? this.orden()! : '-date'));
   protected readonly page = computed(() => Math.max(1, Number(this.pagina()) || 1));
   protected readonly year = Number(todayInGuatemala().slice(0, 4));
-  protected readonly filtered = computed(() => !!(this.desde() || this.hasta() || this.q() || this.anuladas() === '0'));
+  protected readonly typeFilter = computed(() => ((TYPES as readonly string[]).includes(this.tipo() ?? '') ? this.tipo()! : null));
+  protected readonly accountFilter = computed(() => (UUID.test(this.cuenta() ?? '') ? this.cuenta()! : null));
+  protected readonly filtered = computed(
+    () => !!(this.desde() || this.hasta() || this.q() || this.anuladas() === '0' || this.typeFilter() || this.accountFilter())
+  );
 
   constructor() {
     effect(() => {
@@ -83,6 +112,8 @@ export class RegisterPage implements OnInit {
       this.hasta();
       this.q();
       this.anuladas();
+      this.typeFilter();
+      this.accountFilter();
       this.sort();
       this.page();
       untracked(() => void this.reload());
@@ -98,6 +129,13 @@ export class RegisterPage implements OnInit {
     this.showVoided.valueChanges
       .pipe(takeUntilDestroyed(this.destroy))
       .subscribe((value) => this.navigate({ anuladas: value ? null : '0', pagina: null }));
+    this.type.setValue(this.typeFilter(), { emitEvent: false });
+    this.type.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => this.navigate({ tipo: value, pagina: null }));
+    this.account.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => {
+      // Typing in the box empties the choice (null) before another is picked: only a choice, or an emptied box, changes the list.
+      if (value !== null || this.accountFilter() !== null) this.navigate({ cuenta: value, pagina: null });
+    });
+    if (this.session.can('account.read')) void this.loadAccounts();
   }
 
   /** A date reaches the URL only when it is complete and real, or when the box is emptied. */
@@ -109,9 +147,27 @@ export class RegisterPage implements OnInit {
     this.navigate({ q: text === '' ? null : text, pagina: null });
   }
 
-  protected sortBy(field: 'date' | 'number'): void {
-    const next = this.sort() === field ? `-${field}` : field;
-    this.navigate({ orden: next === '-date' ? null : next, pagina: null });
+  /** The whole chart (two pages today) for the account filter; a failure only leaves the filter without options. */
+  private async loadAccounts(): Promise<void> {
+    try {
+      const options: ComboOption[] = [];
+      for (let page = 1; ; page++) {
+        const answer = await firstValueFrom(this.coa.listAccounts({ query: { page, size: ACCOUNTS_PAGE } }));
+        for (const account of answer.items) {
+          if (account.role === 'POSTING') options.push({ value: account.id, code: account.code, label: account.name });
+        }
+        if (!answer.page.hasNext) break;
+      }
+      this.accounts.set(options);
+      // The account of the URL shows in the box once its name is known.
+      this.account.setValue(this.accountFilter(), { emitEvent: false });
+    } catch {
+      this.accounts.set([]);
+    }
+  }
+
+  protected sortBy(sort: string): void {
+    this.navigate({ orden: sort === '-date' ? null : sort, pagina: null });
   }
 
   protected goToPage(page: number): void {
@@ -122,13 +178,9 @@ export class RegisterPage implements OnInit {
     this.from.setValue('', { emitEvent: false });
     this.to.setValue('', { emitEvent: false });
     this.showVoided.setValue(true, { emitEvent: false });
-    this.navigate({ desde: null, hasta: null, q: null, anuladas: null, pagina: null });
-  }
-
-  protected ariaSort(field: 'date' | 'number'): 'ascending' | 'descending' | 'none' {
-    if (this.sort() === field) return 'ascending';
-    if (this.sort() === `-${field}`) return 'descending';
-    return 'none';
+    this.type.setValue(null, { emitEvent: false });
+    this.account.setValue(null, { emitEvent: false });
+    this.navigate({ desde: null, hasta: null, q: null, anuladas: null, tipo: null, cuenta: null, pagina: null });
   }
 
   protected open(id: string): void {
@@ -154,6 +206,8 @@ export class RegisterPage implements OnInit {
             ...(this.hasta() ? { to: this.hasta() } : {}),
             ...(this.q() ? { q: this.q() } : {}),
             ...(this.anuladas() === '0' ? { status: ['POSTED' as const] } : {}),
+            ...(this.typeFilter() ? { type: [this.typeFilter() as 'DI' | 'AJ'] } : {}),
+            ...(this.accountFilter() ? { accountId: this.accountFilter()! } : {}),
             sort: this.sort(),
             page: this.page(),
             size: SIZE

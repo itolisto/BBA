@@ -2,7 +2,15 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, si
 import { Router } from '@angular/router';
 import { NumApi, type NumberSeriesResponse } from '@bba/api';
 import { type ApiError, toApiError } from '@bba/core';
-import { ButtonComponent, ErrorStateComponent, PageHeaderComponent, SpinnerComponent, formatCount, todayInGuatemala } from '@bba/ui';
+import {
+  ButtonComponent,
+  ErrorStateComponent,
+  PageHeaderComponent,
+  SpinnerComponent,
+  formatCount,
+  todayInGuatemala,
+  TableComponent
+} from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 
@@ -17,7 +25,7 @@ const MAXIMUM_YEAR = 2999;
  */
 @Component({
   selector: 'bba-series-page',
-  imports: [PageHeaderComponent, ButtonComponent, SpinnerComponent, ErrorStateComponent, TranslatePipe],
+  imports: [TableComponent, PageHeaderComponent, ButtonComponent, SpinnerComponent, ErrorStateComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './series-page.html',
   styleUrl: './series-page.scss'

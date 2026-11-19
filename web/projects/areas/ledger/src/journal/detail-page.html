@@ -42,43 +42,36 @@
       </p>
     }
 
-    <div class="table-wrap">
-      <table class="data-table">
-        <caption class="sr-only">
-          {{
-            'ledger.detail.lines' | translate
-          }}
-        </caption>
-        <thead>
+    <bba-table [label]="'ledger.detail.lines' | translate">
+      <thead>
+        <tr>
+          <th scope="col">#</th>
+          <th scope="col">{{ 'ledger.detail.account' | translate }}</th>
+          <th scope="col" class="hide-xs">{{ 'ledger.detail.description' | translate }}</th>
+          <th scope="col" class="num">{{ 'ledger.detail.debit' | translate }}</th>
+          <th scope="col" class="num">{{ 'ledger.detail.credit' | translate }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (line of entry.lines; track line.lineNo) {
           <tr>
-            <th scope="col">#</th>
-            <th scope="col">{{ 'ledger.detail.account' | translate }}</th>
-            <th scope="col" class="hide-xs">{{ 'ledger.detail.description' | translate }}</th>
-            <th scope="col" class="num">{{ 'ledger.detail.debit' | translate }}</th>
-            <th scope="col" class="num">{{ 'ledger.detail.credit' | translate }}</th>
+            <td class="cell-nowrap">{{ line.lineNo }}</td>
+            <td>
+              <span class="mono">{{ line.account.code }}</span> {{ line.account.name }}
+            </td>
+            <td class="hide-xs text-secondary">{{ line.description || '—' }}</td>
+            <td class="num">{{ line.debit ? formatMoney(line.debit) : '' }}</td>
+            <td class="num">{{ line.credit ? formatMoney(line.credit) : '' }}</td>
           </tr>
-        </thead>
-        <tbody>
-          @for (line of entry.lines; track line.lineNo) {
-            <tr>
-              <td class="cell-nowrap">{{ line.lineNo }}</td>
-              <td>
-                <span class="mono">{{ line.account.code }}</span> {{ line.account.name }}
-              </td>
-              <td class="hide-xs text-secondary">{{ line.description || '—' }}</td>
-              <td class="num">{{ line.debit ? formatMoney(line.debit) : '' }}</td>
-              <td class="num">{{ line.credit ? formatMoney(line.credit) : '' }}</td>
-            </tr>
-          }
-        </tbody>
-        <tfoot>
-          <tr class="totals">
-            <th scope="row" colspan="3">{{ 'ledger.detail.totals' | translate }}</th>
-            <td class="num">{{ formatMoney(entry.total) }}</td>
-            <td class="num">{{ formatMoney(entry.total) }}</td>
-          </tr>
-        </tfoot>
-      </table>
-    </div>
+        }
+      </tbody>
+      <tfoot>
+        <tr class="totals">
+          <th scope="row" colspan="3">{{ 'ledger.detail.totals' | translate }}</th>
+          <td class="num">{{ formatMoney(entry.total) }}</td>
+          <td class="num">{{ formatMoney(entry.total) }}</td>
+        </tr>
+      </tfoot>
+    </bba-table>
   }
 }

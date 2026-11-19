@@ -20,35 +20,25 @@
     <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
   }
   @default {
-    <div class="table-wrap">
-      <table class="data-table">
-        <caption class="sr-only">
-          {{
-            'org.series.title' | translate
-          }}
-          {{
-            year()
-          }}
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">{{ 'org.series.type' | translate }}</th>
-            <th scope="col">{{ 'org.series.lastNumber' | translate }}</th>
-            <th scope="col" class="num hide-xs">{{ 'org.series.count' | translate }}</th>
+    <bba-table [label]="('org.series.title' | translate) + ' ' + year()">
+      <thead>
+        <tr>
+          <th scope="col">{{ 'org.series.type' | translate }}</th>
+          <th scope="col">{{ 'org.series.lastNumber' | translate }}</th>
+          <th scope="col" class="num hide-xs">{{ 'org.series.count' | translate }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (series of $any(load()).series; track series.type) {
+          <tr [attr.data-type]="series.type">
+            <th scope="row">
+              <span class="mono code">{{ series.type }}</span> {{ 'org.series.types.' + series.type | translate }}
+            </th>
+            <td class="mono cell-nowrap">{{ series.lastNumber ?? '—' }}</td>
+            <td class="num hide-xs">{{ formatCount(series.lastValue) }}</td>
           </tr>
-        </thead>
-        <tbody>
-          @for (series of $any(load()).series; track series.type) {
-            <tr [attr.data-type]="series.type">
-              <th scope="row">
-                <span class="mono code">{{ series.type }}</span> {{ 'org.series.types.' + series.type | translate }}
-              </th>
-              <td class="mono cell-nowrap">{{ series.lastNumber ?? '—' }}</td>
-              <td class="num hide-xs">{{ formatCount(series.lastValue) }}</td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    </div>
+        }
+      </tbody>
+    </bba-table>
   }
 }

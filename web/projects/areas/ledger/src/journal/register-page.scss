@@ -12,6 +12,12 @@
 .filters .date {
   flex: 0 0 10rem;
 }
+.filters .type {
+  flex: 0 0 11rem;
+}
+.filters .account {
+  flex: 1 1 16rem;
+}
 .filters .search {
   flex: 1 1 14rem;
 }
@@ -39,10 +45,4 @@
   display: flex;
   gap: var(--space-1);
   flex-wrap: wrap;
-}
-.pager {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-3);
 }

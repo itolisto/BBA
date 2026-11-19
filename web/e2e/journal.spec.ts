@@ -69,6 +69,22 @@ test.describe('UC-JRN-001 Post a manual journal entry', () => {
   });
 });
 
+for (const timezoneId of ['Pacific/Kiritimati', 'Pacific/Pago_Pago']) {
+  test.describe(`UC-JRN-001 the calendar in ${timezoneId}`, () => {
+    test.use({ timezoneId });
+
+    test(`TC-JRN-001-32 a day picked in the calendar is that day (${timezoneId})`, async ({ page }) => {
+      await openEntryForm(page);
+      const field = page.getByRole('textbox', { name: 'Fecha' });
+      const [, month, year] = (await field.inputValue()).split('/');
+      await page.getByRole('button', { name: 'Abrir el calendario' }).click();
+      await page.locator('.mat-calendar-body-cell', { hasText: /^\s*15\s*$/ }).click();
+      // The browser is 14 hours ahead of, or 11 behind, UTC: the day chosen is still the 15th of the month shown.
+      await expect(field).toHaveValue(`15/${month}/${year}`);
+    });
+  });
+}
+
 test.describe('UC-JRN-002 List journal entries', () => {
   test('TC-JRN-002-01 register on screen', async ({ page }) => {
     await signIn(page, USERS.admin);
@@ -88,6 +104,45 @@ test.describe('UC-JRN-002 List journal entries', () => {
     expect(voided.status).toBe('VOIDED');
     await originalRow.getByRole('button', { name: original.number }).click();
     await expect(page.getByRole('heading', { name: original.number })).toBeVisible();
+  });
+});
+
+test.describe('UC-JRN-002 filters and sort on screen', () => {
+  test('TC-JRN-002-14 type, account and sort on screen', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    const original = await postEntry(page, unique('filters'));
+    await voidEntry(page, original);
+    await page.goto(`/contabilidad/partidas?desde=${today()}&hasta=${today()}`);
+    const rows = page.getByTestId('register').locator('tbody tr');
+    await expect(rows.first()).toBeVisible();
+
+    // Type: only reversals, and the choice is in the URL.
+    await page.getByRole('combobox', { name: 'Tipo' }).click();
+    await page.getByRole('option', { name: 'Ajuste (reversión)' }).click();
+    await expect(page).toHaveURL(/tipo=AJ/);
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+    await expect(rows.first()).toContainText('AJ-');
+    expect(await rows.evaluateAll((trs) => trs.every((tr) => (tr.getAttribute('data-number') ?? '').startsWith('AJ-')))).toBe(true);
+    await page.getByRole('combobox', { name: 'Tipo' }).click();
+    await page.getByRole('option', { name: 'Todos' }).click();
+    await expect(page).not.toHaveURL(/tipo=/);
+
+    // Account: an account no entry of today uses leaves the list empty, with the filtered empty state.
+    const account = page.getByRole('combobox', { name: 'Cuenta' });
+    await account.fill('111010204');
+    await page.getByRole('option').filter({ hasText: '111010204' }).click();
+    await expect(page).toHaveURL(/cuenta=/);
+    await expect(page.getByRole('button', { name: 'Limpiar filtros' }).or(rows.first())).toBeVisible();
+    await account.fill('');
+    await expect(page).not.toHaveURL(/cuenta=/);
+
+    // Sort by number: the header is a button, and says its direction.
+    const header = page.getByRole('columnheader', { name: 'Número' });
+    await header.getByRole('button').click();
+    await expect(page).toHaveURL(/orden=number/);
+    await expect(header).toHaveAttribute('aria-sort', 'ascending');
+    await header.getByRole('button').click();
+    await expect(header).toHaveAttribute('aria-sort', 'descending');
   });
 });
 

@@ -9,6 +9,16 @@
 <div class="filters" role="search">
   <bba-date-input class="date" [label]="'ledger.register.from' | translate" [control]="from" name="desde" />
   <bba-date-input class="date" [label]="'ledger.register.to' | translate" [control]="to" name="hasta" />
+  <bba-select
+    class="type"
+    [label]="'ledger.register.type' | translate"
+    [control]="type"
+    [options]="typeOptions"
+    [emptyLabel]="'ledger.register.allTypes' | translate"
+  />
+  @if (session.can('account.read')) {
+    <bba-combobox class="account" [label]="'ledger.register.account' | translate" [control]="account" [options]="accounts()" />
+  }
   <bba-search class="search" [label]="'ledger.register.search' | translate" [value]="q() ?? ''" (valueChange)="search($event)" />
   <bba-switch class="voided" [label]="'ledger.register.showVoided' | translate" [control]="showVoided" />
 </div>
@@ -32,82 +42,51 @@
         />
       }
     } @else {
-      <div class="table-wrap">
-        <table class="data-table" data-testid="register">
-          <caption class="sr-only">
-            {{
-              'ledger.register.title' | translate
-            }}
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col" [attr.aria-sort]="ariaSort('number')">
-                <bba-button
-                  variant="text"
-                  size="sm"
-                  [icon]="sort() === 'number' ? 'arrow_upward' : sort() === '-number' ? 'arrow_downward' : null"
-                  [label]="'ledger.register.number' | translate"
-                  (clicked)="sortBy('number')"
-                />
+      <bba-table
+        data-testid="register"
+        [label]="'ledger.register.title' | translate"
+        [sort]="sort()"
+        [paged]="true"
+        [page]="page()"
+        [hasNext]="$any(load()).hasNext"
+        (sortChange)="sortBy($event)"
+        (pageChange)="goToPage($event)"
+      >
+        <thead>
+          <tr>
+            <th bba-sort-header="number" [label]="'ledger.register.number' | translate"></th>
+            <th bba-sort-header="date" [label]="'ledger.register.date' | translate"></th>
+            <th scope="col" class="hide-xs">{{ 'ledger.register.concept' | translate }}</th>
+            <th scope="col">{{ 'ledger.register.status' | translate }}</th>
+            <th scope="col" class="num">{{ 'ledger.register.total' | translate }}</th>
+            <th scope="col" class="num hide-xs">{{ 'ledger.register.lines' | translate }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (entry of $any(load()).items; track entry.id) {
+            <tr [attr.data-number]="entry.number">
+              <th scope="row" class="cell-nowrap">
+                <button type="button" class="row-link mono" (click)="open(entry.id)">{{ entry.number }}</button>
               </th>
-              <th scope="col" [attr.aria-sort]="ariaSort('date')">
-                <bba-button
-                  variant="text"
-                  size="sm"
-                  [icon]="sort() === 'date' ? 'arrow_upward' : sort() === '-date' ? 'arrow_downward' : null"
-                  [label]="'ledger.register.date' | translate"
-                  (clicked)="sortBy('date')"
-                />
-              </th>
-              <th scope="col" class="hide-xs">{{ 'ledger.register.concept' | translate }}</th>
-              <th scope="col">{{ 'ledger.register.status' | translate }}</th>
-              <th scope="col" class="num">{{ 'ledger.register.total' | translate }}</th>
-              <th scope="col" class="num hide-xs">{{ 'ledger.register.lines' | translate }}</th>
+              <td class="cell-nowrap">{{ formatDate(entry.date) }}</td>
+              <td class="hide-xs concept">{{ entry.concept || '—' }}</td>
+              <td>
+                <div class="status">
+                  <bba-status-tag
+                    [tone]="entry.status === 'POSTED' ? 'success' : 'neutral'"
+                    [label]="'ledger.entryStatus.' + entry.status | translate"
+                  />
+                  @if (entry.origin === 'REVERSAL') {
+                    <bba-status-tag tone="info" [label]="'ledger.detail.reversalOf' | translate: { number: entry.reference }" />
+                  }
+                </div>
+              </td>
+              <td class="num">{{ formatMoney(entry.total) }}</td>
+              <td class="num hide-xs">{{ entry.lineCount }}</td>
             </tr>
-          </thead>
-          <tbody>
-            @for (entry of $any(load()).items; track entry.id) {
-              <tr [attr.data-number]="entry.number">
-                <th scope="row" class="cell-nowrap">
-                  <button type="button" class="row-link mono" (click)="open(entry.id)">{{ entry.number }}</button>
-                </th>
-                <td class="cell-nowrap">{{ formatDate(entry.date) }}</td>
-                <td class="hide-xs concept">{{ entry.concept || '—' }}</td>
-                <td>
-                  <div class="status">
-                    <bba-status-tag
-                      [tone]="entry.status === 'POSTED' ? 'success' : 'neutral'"
-                      [label]="'ledger.entryStatus.' + entry.status | translate"
-                    />
-                    @if (entry.origin === 'REVERSAL') {
-                      <bba-status-tag tone="info" [label]="'ledger.detail.reversalOf' | translate: { number: entry.reference }" />
-                    }
-                  </div>
-                </td>
-                <td class="num">{{ formatMoney(entry.total) }}</td>
-                <td class="num hide-xs">{{ entry.lineCount }}</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-      <nav class="pager" [attr.aria-label]="'ledger.register.pages' | translate">
-        <bba-button
-          variant="text"
-          icon="chevron_left"
-          [label]="'ledger.register.previous' | translate"
-          [disabled]="page() === 1"
-          (clicked)="goToPage(page() - 1)"
-        />
-        <span class="text-secondary">{{ 'ledger.register.page' | translate: { page: page() } }}</span>
-        <bba-button
-          variant="text"
-          icon="chevron_right"
-          [label]="'ledger.register.next' | translate"
-          [disabled]="!$any(load()).hasNext"
-          (clicked)="goToPage(page() + 1)"
-        />
-      </nav>
+          }
+        </tbody>
+      </bba-table>
     }
   }
 }
