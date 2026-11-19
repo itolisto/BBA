@@ -1,12 +1,14 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { MatError, MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
+import { MAT_DATE_LOCALE, provideNativeDateAdapter } from '@angular/material/core';
+import { MatDatepicker, MatDatepickerInput, MatDatepickerToggle } from '@angular/material/datepicker';
+import { MatError, MatFormField, MatHint, MatLabel, MatSuffix } from '@angular/material/form-field';
 import { ErrorStateMatcher } from '@angular/material/core';
 import { MatInput } from '@angular/material/input';
 import { TranslatePipe } from '@ngx-translate/core';
 import { startWith, switchMap } from 'rxjs';
-import { parseDisplayDate } from './date-text';
+import { parseDisplayDate, toIso } from './date-text';
 import type { FieldErrorText } from './field';
 import { formatDate } from './format';
 
@@ -14,12 +16,26 @@ let nextId = 0;
 
 /**
  * A calendar date typed as `DD/MM/YYYY` whose model is the ISO text `YYYY-MM-DD` (components.md, "Form controls"). Empty is `''`; text that
- * is not a real date leaves the model `''` and puts the `date` error on the control. Dates are parsed by hand and never become a `Date`,
- * so no time zone can move them. The calendar popup of the catalogue is not built: accountants type dates.
+ * is not a real date leaves the model `''` and puts the `date` error on the control. Typed dates are parsed by hand and never become
+ * a `Date`. The calendar popup hands over a `Date` at local midnight, which is read back through its local year, month and day only,
+ * so no time zone can move the day picked. `min` and `max` (ISO) limit the calendar, for example to an accounting period.
  */
 @Component({
   selector: 'bba-date-input',
-  imports: [ReactiveFormsModule, MatFormField, MatLabel, MatInput, MatHint, MatError, TranslatePipe],
+  imports: [
+    ReactiveFormsModule,
+    MatFormField,
+    MatLabel,
+    MatInput,
+    MatHint,
+    MatError,
+    MatSuffix,
+    MatDatepicker,
+    MatDatepickerInput,
+    MatDatepickerToggle,
+    TranslatePipe
+  ],
+  providers: [provideNativeDateAdapter(), { provide: MAT_DATE_LOCALE, useValue: 'es-GT' }],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <mat-form-field appearance="outline" subscriptSizing="dynamic">
@@ -37,6 +53,19 @@ let nextId = 0;
         (input)="read()"
         (blur)="show()"
       />
+      <!-- The calendar's own input: never shown or focused, it only carries the date to and from the popup. -->
+      <input
+        class="sr-only"
+        tabindex="-1"
+        aria-hidden="true"
+        [matDatepicker]="picker"
+        [value]="pickerDate()"
+        [min]="toDate(min())"
+        [max]="toDate(max())"
+        (dateChange)="picked($event.value)"
+      />
+      <mat-datepicker-toggle matIconSuffix [for]="picker" [aria-label]="'ui.date.openCalendar' | translate" />
+      <mat-datepicker #picker />
       @if (hint()) {
         <mat-hint>{{ hint() }}</mat-hint>
       }
@@ -60,6 +89,9 @@ export class DateInputComponent {
   readonly control = input.required<FormControl<string>>();
   readonly hint = input<string | null>(null);
   readonly name = input<string | null>(null);
+  /** The first and last day the calendar offers, ISO. Typing outside them is the form's own validation. */
+  readonly min = input<string | null>(null);
+  readonly max = input<string | null>(null);
   protected readonly inputId = `bba-date-${nextId++}`;
   protected readonly text = new FormControl('', { nonNullable: true });
   /** The input is bound to the text; the error belongs to the model, so the field shows the model's error once it was touched. */
@@ -78,6 +110,28 @@ export class DateInputComponent {
     if (server?.key) return server;
     return { key: `ui.validation.${Object.keys(errors)[0]}`, params: {} };
   });
+
+  private readonly value = toSignal(
+    toObservable(this.control).pipe(switchMap((control) => control.valueChanges.pipe(startWith(control.value)))),
+    { initialValue: '' }
+  );
+
+  /** The model's date for the calendar, at local midnight. */
+  protected readonly pickerDate = computed(() => this.toDate(this.value()));
+
+  protected toDate(iso: string | null): Date | null {
+    const match = iso ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso) : null;
+    return match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : null;
+  }
+
+  /** A day chosen in the calendar: its local year, month and day, never its UTC ones. */
+  protected picked(date: Date | null): void {
+    if (!date) return;
+    const control = this.control();
+    control.setValue(toIso(date.getFullYear(), date.getMonth() + 1, date.getDate()));
+    control.markAsDirty();
+    control.markAsTouched();
+  }
 
   constructor() {
     toObservable(this.control)

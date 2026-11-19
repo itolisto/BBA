@@ -6,6 +6,9 @@
     "confirm": {
       "cancel": "Cancelar"
     },
+    "date": {
+      "openCalendar": "Abrir el calendario"
+    },
     "emptyState": {
       "clearFilters": "Limpiar filtros",
       "filteredTitle": "Ningún resultado coincide con la búsqueda"
@@ -25,6 +28,12 @@
     "switch": {
       "off": "No",
       "on": "Sí"
+    },
+    "table": {
+      "pages": "Páginas",
+      "previous": "Anterior",
+      "next": "Siguiente",
+      "page": "Página {{page}}"
     },
     "toast": {
       "close": "Cerrar"
