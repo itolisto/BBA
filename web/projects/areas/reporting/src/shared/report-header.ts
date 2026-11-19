@@ -1,0 +1,140 @@
+import { DOCUMENT } from '@angular/common';
+import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
+import { FileDownload, SessionStore, errorKey, toApiError } from '@bba/core';
+import { ButtonComponent, PageHeaderComponent, StatusTagComponent, ToastService } from '@bba/ui';
+import { TranslatePipe } from '@ngx-translate/core';
+
+/** The CSV of a report: the operation's path under `/api/v1/reports/` and the same query the screen read with. */
+export interface CsvRequest {
+  readonly path: string;
+  readonly query: Record<string, string | number>;
+}
+
+/**
+ * The head of every report (UseCase-FIN.md, "Common to every report"): the page header with the two actions, download as CSV and
+ * print, and the heading that only paper shows (company, report, range). Printing is the browser's, from the print layout of
+ * `@bba/ui`; a book that pages gives `prepare` to load what is not on screen yet.
+ */
+@Component({
+  selector: 'bba-report-header',
+  imports: [PageHeaderComponent, ButtonComponent, StatusTagComponent, TranslatePipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <bba-page-header class="no-print" [title]="title()" [subtitle]="subtitle()">
+      @if (preliminary()) {
+        <bba-status-tag meta tone="warning" data-testid="preliminary" [label]="'reporting.common.preliminary' | translate" />
+      }
+      <div actions class="actions">
+        <bba-button
+          variant="outlined"
+          icon="download"
+          data-testid="csv"
+          [label]="'reporting.common.csv' | translate"
+          [loading]="downloading()"
+          [disabled]="!csv()"
+          (clicked)="download()"
+        />
+        <bba-button
+          variant="outlined"
+          icon="print"
+          data-testid="print"
+          [label]="'reporting.common.print' | translate"
+          [loading]="preparing()"
+          [disabled]="!csv()"
+          (clicked)="print()"
+        />
+      </div>
+    </bba-page-header>
+    <header class="print-only" data-testid="print-head">
+      <p class="company">{{ session.me()?.tenant?.name }}</p>
+      <p class="report">{{ title() }}</p>
+      <p class="range">{{ range() }}</p>
+      @if (preliminary()) {
+        <p class="note">{{ 'reporting.common.preliminaryNote' | translate }}</p>
+      }
+    </header>
+  `,
+  styles: `
+    :host {
+      display: block;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2);
+    }
+    // The heading is a column: the tag keeps its own width instead of stretching across it.
+    bba-status-tag {
+      align-self: flex-start;
+    }
+    .print-only {
+      margin-bottom: var(--space-4);
+      padding-bottom: var(--space-2);
+      border-bottom: 2px solid var(--text-primary);
+      text-align: center;
+    }
+    .print-only p {
+      margin: 0;
+    }
+    .company {
+      font-weight: var(--font-weight-semibold);
+    }
+    .report {
+      font-size: var(--font-size-subheading);
+      font-weight: var(--font-weight-semibold);
+    }
+    .range,
+    .note {
+      color: var(--text-secondary);
+    }
+  `
+})
+export class ReportHeaderComponent {
+  readonly title = input.required<string>();
+  readonly subtitle = input<string | null>(null);
+  /** The range or cut-off date in words, for the printed heading. */
+  readonly range = input('');
+  /** What to download; null while there is nothing to (no account chosen, a range the API would refuse): both actions are off. */
+  readonly csv = input<CsvRequest | null>(null);
+  /** The statements are preliminary until the accountant reviews their composition (BR-FIN-004..006). */
+  readonly preliminary = input(false);
+  /** Runs before the print dialog: a paged book loads the rest. Answers false when it cannot (the range is too large). */
+  readonly prepare = input<(() => Promise<boolean>) | null>(null);
+
+  private readonly files = inject(FileDownload);
+  private readonly toast = inject(ToastService);
+  private readonly document = inject(DOCUMENT);
+  protected readonly session = inject(SessionStore);
+  protected readonly downloading = signal(false);
+  protected readonly preparing = signal(false);
+
+  protected async download(): Promise<void> {
+    const csv = this.csv();
+    if (!csv || this.downloading()) return;
+    this.downloading.set(true);
+    try {
+      await this.files.get(`/api/v1/reports/${csv.path}`, csv.query, 'text/csv', `${csv.path}.csv`);
+    } catch (error) {
+      const failure = toApiError(error);
+      this.toast.error(errorKey(failure.code), failure.params);
+    } finally {
+      this.downloading.set(false);
+    }
+  }
+
+  protected async print(): Promise<void> {
+    if (this.preparing()) return;
+    const prepare = this.prepare();
+    if (prepare) {
+      this.preparing.set(true);
+      try {
+        if (!(await prepare())) return;
+      } finally {
+        this.preparing.set(false);
+      }
+      // The rows just loaded are on screen after the next frame.
+      await new Promise((resolve) => setTimeout(resolve));
+    }
+    this.document.defaultView?.print();
+  }
+}

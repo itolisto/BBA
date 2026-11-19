@@ -1,0 +1,15 @@
+@use 'breakpoints' as bp;
+@use '../shared/report';
+
+@include report.page;
+@include report.statement;
+
+.sides {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-4);
+  @include bp.down(md) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

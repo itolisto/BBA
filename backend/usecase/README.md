@@ -73,7 +73,7 @@ Tenant isolation (ADR-0004): every module needs an `api` test case "id of anothe
 | UC-PER | Accounting periods | `ledgerPeriods` L2913, `cerrarPeriodo` L2337, `abrirPeriodo` L2343 | Implemented (first ledger slice, backend and web): UC-PER-001..004, list, open a year, close, reopen |
 | UC-JRN | Journal entries and books | `crearPartida` L2848 (the override; L718 is dead), `partidaManual` L8448, `ledgerSaveJournal` L7430 | Implemented (first ledger slice, backend and web): UC-JRN-001..004, post, list, get, void; the books are UC-REP |
 | UC-NUM | Number series (TIPO-YYYY-NNNNNN per type and year) | `correlativo()` L705 | Implemented (backend and web): UC-NUM-001, the read-only list of the series |
-| UC-FIN | Books and financial statements | `renderBC` L12219, `renderDI` L12239, `renderMA` L12267, `renderER` L12181, `renderBG` L12190, `equityRender` L3825 | Backend implemented: UC-FIN-001..006, trial balance, journal book, general ledger, income statement, balance sheet, changes in equity |
+| UC-FIN | Books and financial statements | `renderBC` L12219, `renderDI` L12239, `renderMA` L12267, `renderER` L12181, `renderBG` L12190, `equityRender` L3825 | Implemented (backend and web): UC-FIN-001..006, trial balance, journal book, general ledger, income statement, balance sheet, changes in equity |
 | UC-SUP | Suppliers | L5734/L5890, L6163/L6681 | Not started |
 | UC-CLI | Clients | L6943, L8520 | Not started |
 | UC-APR | Approval plans | `PLANS27` L6788, L6239 | Not started |

@@ -160,6 +160,22 @@
           }
         }
       }
+    },
+    "reporting": {
+      "projectType": "library",
+      "root": "projects/areas/reporting",
+      "sourceRoot": "projects/areas/reporting/src",
+      "prefix": "bba",
+      "architect": {
+        "test": {
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "tsConfig": "projects/areas/reporting/tsconfig.spec.json",
+            "buildTarget": "web:build:development",
+            "runnerConfig": "vitest-base.config.mts"
+          }
+        }
+      }
     }
   }
 }

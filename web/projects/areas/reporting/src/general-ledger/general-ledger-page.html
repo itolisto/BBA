@@ -1,0 +1,134 @@
+<bba-report-header
+  [title]="'reporting.generalLedger.title' | translate"
+  [subtitle]="'reporting.generalLedger.subtitle' | translate"
+  [range]="printRange()"
+  [csv]="csv()"
+  [prepare]="prepare"
+/>
+
+@if (session.can('account.read')) {
+  <div class="filters no-print" role="search">
+    <bba-combobox
+      class="account"
+      [label]="'reporting.common.account' | translate"
+      [control]="account"
+      [options]="accounts()"
+      name="cuenta"
+    />
+    <bba-date-input class="date" [label]="'reporting.common.from' | translate" [control]="fromControl" name="desde" />
+    <bba-date-input class="date" [label]="'reporting.common.to' | translate" [control]="toControl" name="hasta" />
+  </div>
+}
+
+@if (problem(); as problem) {
+  <bba-banner tone="warning" data-testid="range-problem">{{ 'reporting.common.rangeProblem.' + problem | translate }}</bba-banner>
+}
+
+@switch (loader.load().state) {
+  @case ('idle') {
+    @if (!session.can('account.read') && !accountId()) {
+      <bba-empty-state
+        icon="lock"
+        [title]="'reporting.generalLedger.noChartTitle' | translate"
+        [body]="'reporting.generalLedger.noChartBody' | translate"
+      />
+    } @else if (!accountId()) {
+      <bba-empty-state
+        icon="list_alt"
+        data-testid="choose-account"
+        [title]="'reporting.generalLedger.chooseTitle' | translate"
+        [body]="'reporting.generalLedger.chooseBody' | translate"
+      />
+    }
+  }
+  @case ('loading') {
+    <bba-spinner [label]="'reporting.common.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state [error]="$any(loader.load()).error" (retry)="reload()" />
+  }
+  @case ('ready') {
+    @if (ledger(); as ledger) {
+      <p class="account-name" data-testid="ledger-account">
+        <span class="mono">{{ ledger.account.code }}</span> {{ ledger.account.name }}
+      </p>
+      <bba-table data-testid="general-ledger" [label]="('reporting.generalLedger.title' | translate) + ', ' + printRange()">
+        <thead>
+          <tr>
+            <th scope="col">{{ 'reporting.generalLedger.date' | translate }}</th>
+            <th scope="col">{{ 'reporting.generalLedger.entry' | translate }}</th>
+            <th scope="col" class="hide-xs">{{ 'reporting.common.description' | translate }}</th>
+            <th scope="col" class="num">{{ 'reporting.common.debit' | translate }}</th>
+            <th scope="col" class="num">{{ 'reporting.common.credit' | translate }}</th>
+            <th scope="col" class="num">{{ 'reporting.generalLedger.balance' | translate }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="computed" data-testid="opening">
+            <td class="cell-nowrap">{{ formatDate(from()) }}</td>
+            <th scope="row" colspan="2">{{ 'reporting.generalLedger.opening' | translate }}</th>
+            <td class="num"></td>
+            <td class="num"></td>
+            <td class="num">{{ formatMoney(ledger.opening) }}</td>
+          </tr>
+          @for (line of ledger.items; track line.entryId + '/' + line.lineNo) {
+            <tr [attr.data-number]="line.number">
+              <td class="cell-nowrap">{{ formatDate(line.date) }}</td>
+              <td class="cell-nowrap">
+                @if (session.can('journal.read')) {
+                  <a class="row-link mono" [routerLink]="['/contabilidad/partidas', line.entryId]">{{ line.number }}</a>
+                } @else {
+                  <span class="mono">{{ line.number }}</span>
+                }
+              </td>
+              <td class="hide-xs">{{ line.description || '' }}</td>
+              <td class="num">{{ amount(line.debit) }}</td>
+              <td class="num">{{ amount(line.credit) }}</td>
+              <td class="num">{{ formatMoney(line.balance) }}</td>
+            </tr>
+          }
+        </tbody>
+        @if (!ledger.next) {
+          <tfoot>
+            <tr class="result" data-testid="totals">
+              <td class="cell-nowrap">{{ formatDate(to()) }}</td>
+              <th scope="row" colspan="2">{{ 'reporting.generalLedger.closing' | translate }}</th>
+              <td class="num">{{ formatMoney(ledger.totals.debit) }}</td>
+              <td class="num">{{ formatMoney(ledger.totals.credit) }}</td>
+              <td class="num">{{ formatMoney(ledger.totals.closing) }}</td>
+            </tr>
+          </tfoot>
+        }
+      </bba-table>
+      <p class="text-secondary text-caption">{{ 'reporting.generalLedger.sign' | translate }}</p>
+      @if (ledger.next) {
+        <div class="more">
+          <dl class="summary" data-testid="totals">
+            <div>
+              <dt>{{ 'reporting.common.totalDebit' | translate }}</dt>
+              <dd>{{ formatMoney(ledger.totals.debit) }}</dd>
+            </div>
+            <div>
+              <dt>{{ 'reporting.common.totalCredit' | translate }}</dt>
+              <dd>{{ formatMoney(ledger.totals.credit) }}</dd>
+            </div>
+            <div>
+              <dt>{{ 'reporting.generalLedger.closing' | translate }}</dt>
+              <dd>{{ formatMoney(ledger.totals.closing) }}</dd>
+            </div>
+          </dl>
+          <p class="text-secondary print-only">{{ 'reporting.common.moreNotLoaded' | translate }}</p>
+          <bba-button
+            class="no-print"
+            variant="outlined"
+            icon="expand_more"
+            data-testid="load-more"
+            [label]="'reporting.common.loadMore' | translate"
+            [loading]="loadingMore()"
+            (clicked)="loadMore()"
+          />
+        </div>
+      }
+    }
+  }
+}

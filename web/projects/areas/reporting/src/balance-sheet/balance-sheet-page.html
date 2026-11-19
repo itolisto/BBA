@@ -1,0 +1,102 @@
+<bba-report-header
+  [title]="'reporting.balanceSheet.title' | translate"
+  [subtitle]="'reporting.balanceSheet.subtitle' | translate"
+  [range]="rangeText()"
+  [csv]="csv()"
+  [preliminary]="true"
+/>
+
+<div class="filters no-print" role="search">
+  <bba-months-filter [range]="range()" [single]="true" (changed)="setRange($event)" />
+</div>
+
+@switch (loader.load().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'reporting.common.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state [error]="$any(loader.load()).error" (retry)="reload()" />
+  }
+  @case ('ready') {
+    @if (report(); as report) {
+      @if (!report.balanced) {
+        <bba-banner tone="warning" data-testid="unbalanced">
+          {{ 'reporting.balanceSheet.unbalanced' | translate: { difference: formatMoney(report.difference) } }}
+        </bba-banner>
+      }
+      <div class="sides">
+        <bba-table data-testid="assets" [label]="('reporting.balanceSheet.assets' | translate) + ', ' + rangeText()">
+          <thead>
+            <tr>
+              <th scope="col">{{ 'reporting.balanceSheet.assets' | translate }}</th>
+              <th scope="col" class="num">{{ 'reporting.common.amount' | translate }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (group of assets(); track group.key) {
+              <tr class="section" [attr.data-key]="group.key">
+                <th scope="row">{{ 'reporting.section.' + group.key | translate }}</th>
+                <td class="num">{{ formatMoney(group.amount) }}</td>
+              </tr>
+              @for (row of group.rows; track row.code) {
+                <tr class="detail">
+                  <th scope="row">
+                    <span class="mono code">{{ row.code }}</span
+                    >{{ row.name }}
+                  </th>
+                  <td class="num">{{ formatMoney(row.amount) }}</td>
+                </tr>
+              }
+            }
+          </tbody>
+          <tfoot>
+            <tr class="result" data-key="totalAssets">
+              <th scope="row">{{ 'reporting.balanceSheet.totalAssets' | translate }}</th>
+              <td class="num">{{ formatMoney(report.totalAssets) }}</td>
+            </tr>
+          </tfoot>
+        </bba-table>
+
+        <bba-table data-testid="liabilities" [label]="('reporting.balanceSheet.liabilitiesAndEquity' | translate) + ', ' + rangeText()">
+          <thead>
+            <tr>
+              <th scope="col">{{ 'reporting.balanceSheet.liabilitiesAndEquity' | translate }}</th>
+              <th scope="col" class="num">{{ 'reporting.common.amount' | translate }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (group of others(); track group.key) {
+              <tr class="section" [attr.data-key]="group.key">
+                <th scope="row">{{ 'reporting.section.' + group.key | translate }}</th>
+                <td class="num">{{ formatMoney(group.amount) }}</td>
+              </tr>
+              @for (row of group.rows; track row.code) {
+                <tr class="detail">
+                  <th scope="row">
+                    <span class="mono code">{{ row.code }}</span
+                    >{{ row.name }}
+                  </th>
+                  <td class="num">{{ formatMoney(row.amount) }}</td>
+                </tr>
+              }
+            }
+            <tr class="section" data-key="yearResult">
+              <th scope="row">{{ 'reporting.common.yearResult' | translate }}</th>
+              <td class="num">{{ formatMoney(report.yearResult) }}</td>
+            </tr>
+            <tr class="section" data-key="priorYearsResult">
+              <th scope="row">{{ 'reporting.common.priorYearsResult' | translate }}</th>
+              <td class="num">{{ formatMoney(report.priorYearsResult) }}</td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr class="result" data-key="totalLiabilitiesAndEquity">
+              <th scope="row">{{ 'reporting.balanceSheet.totalLiabilitiesAndEquity' | translate }}</th>
+              <td class="num">{{ formatMoney(report.totalLiabilitiesAndEquity) }}</td>
+            </tr>
+          </tfoot>
+        </bba-table>
+      </div>
+    }
+  }
+}

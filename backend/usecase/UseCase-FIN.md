@@ -594,12 +594,14 @@ No closing entry is posted. For a range inside fiscal year Y:
 
 | UC | Status |
 |---|---|
-| UC-FIN-001 | Backend implemented |
-| UC-FIN-002 | Backend implemented |
-| UC-FIN-003 | Backend implemented |
-| UC-FIN-004 | Backend implemented |
-| UC-FIN-005 | Backend implemented |
-| UC-FIN-006 | Backend implemented |
+| UC-FIN-001 | Implemented (backend and web) |
+| UC-FIN-002 | Implemented (backend and web) |
+| UC-FIN-003 | Implemented (backend and web) |
+| UC-FIN-004 | Implemented (backend and web) |
+| UC-FIN-005 | Implemented (backend and web) |
+| UC-FIN-006 | Implemented (backend and web) |
+
+The web (area `reporting`, routes under `/reportes`) keeps every filter in the URL, names a range the API would refuse instead of asking for it, and prints through the print layout of the design system. What it leaves out: printing a book loads the pages not yet on screen first and refuses past about 5 000 rows (the CSV is the way for more); the general ledger needs `account.read` to choose an account (a user without it sees why).
 
 ## Error Codes Used
 

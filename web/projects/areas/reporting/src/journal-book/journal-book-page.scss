@@ -1,0 +1,19 @@
+@use '../shared/report';
+
+@include report.page;
+
+// The first row of each entry: its number, date and concept over the whole width, set apart from the lines below it.
+.entry th {
+  background: var(--bg-sunken);
+  border-top: 1px solid var(--border-control);
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+.concept {
+  font-weight: var(--font-weight-regular);
+  overflow-wrap: anywhere;
+}

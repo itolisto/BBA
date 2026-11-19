@@ -13,8 +13,21 @@ test.describe('UC-AUTH-001 Sign in', () => {
     await expect(page.getByTestId('user-name')).toHaveText('Administradora Demo');
     await expect(page.getByTestId('user-profile')).toHaveText('Administrador');
     // ADMIN holds the permission of every built screen, so the menu shows exactly those and nothing that is not built.
-    await expect(page.locator('[data-menu]')).toHaveCount(5);
-    for (const id of ['chart-of-accounts', 'journal-register', 'new-entry', 'periods', 'number-series']) {
+    const built = [
+      'chart-of-accounts',
+      'journal-register',
+      'new-entry',
+      'periods',
+      'trial-balance',
+      'journal-book',
+      'general-ledger',
+      'income-statement',
+      'balance-sheet',
+      'equity-changes',
+      'number-series'
+    ];
+    await expect(page.locator('[data-menu]')).toHaveCount(built.length);
+    for (const id of built) {
       await expect(page.locator(`[data-menu="${id}"]`)).toBeVisible();
     }
   });

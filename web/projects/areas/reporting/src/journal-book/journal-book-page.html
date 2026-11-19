@@ -1,0 +1,100 @@
+<bba-report-header
+  [title]="'reporting.journalBook.title' | translate"
+  [subtitle]="'reporting.journalBook.subtitle' | translate"
+  [range]="rangeText()"
+  [csv]="csv()"
+  [prepare]="prepare"
+/>
+
+<div class="filters no-print" role="search">
+  <bba-date-input class="date" [label]="'reporting.common.from' | translate" [control]="fromControl" name="desde" />
+  <bba-date-input class="date" [label]="'reporting.common.to' | translate" [control]="toControl" name="hasta" />
+</div>
+
+@if (problem(); as problem) {
+  <bba-banner tone="warning" data-testid="range-problem">{{ 'reporting.common.rangeProblem.' + problem | translate }}</bba-banner>
+}
+
+@switch (loader.load().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'reporting.common.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state [error]="$any(loader.load()).error" (retry)="reload()" />
+  }
+  @case ('ready') {
+    @if (book(); as book) {
+      @if (book.items.length === 0) {
+        <bba-empty-state
+          icon="menu_book"
+          [title]="'reporting.common.emptyTitle' | translate"
+          [body]="'reporting.common.emptyBody' | translate"
+        />
+      } @else {
+        <dl class="summary" data-testid="totals">
+          <div>
+            <dt>{{ 'reporting.common.totalDebit' | translate }}</dt>
+            <dd>{{ formatMoney(book.totals.debit) }}</dd>
+          </div>
+          <div>
+            <dt>{{ 'reporting.common.totalCredit' | translate }}</dt>
+            <dd>{{ formatMoney(book.totals.credit) }}</dd>
+          </div>
+        </dl>
+        <bba-table data-testid="journal-book" [label]="('reporting.journalBook.title' | translate) + ', ' + rangeText()">
+          <thead>
+            <tr>
+              <th scope="col">{{ 'reporting.common.code' | translate }}</th>
+              <th scope="col">{{ 'reporting.common.account' | translate }}</th>
+              <th scope="col" class="hide-xs">{{ 'reporting.common.description' | translate }}</th>
+              <th scope="col" class="num">{{ 'reporting.common.debit' | translate }}</th>
+              <th scope="col" class="num">{{ 'reporting.common.credit' | translate }}</th>
+            </tr>
+          </thead>
+          @for (entry of book.items; track entry.id) {
+            <tbody [attr.data-number]="entry.number">
+              <tr class="entry">
+                <th colspan="5" scope="rowgroup">
+                  <span class="head">
+                    <span class="mono cell-nowrap">{{ entry.number }}</span>
+                    <span class="cell-nowrap">{{ formatDate(entry.date) }}</span>
+                    <span class="concept">{{ entry.concept || '—' }}</span>
+                    @if (entry.status === 'VOIDED') {
+                      <bba-status-tag tone="neutral" [label]="'reporting.journalBook.voided' | translate" />
+                    }
+                    @if (entry.type === 'AJ' && entry.reference) {
+                      <bba-status-tag tone="info" [label]="'reporting.journalBook.reversalOf' | translate: { number: entry.reference }" />
+                    }
+                  </span>
+                </th>
+              </tr>
+              @for (line of entry.lines; track line.lineNo) {
+                <tr>
+                  <td class="mono cell-nowrap">{{ line.accountCode }}</td>
+                  <td>{{ line.accountName }}</td>
+                  <td class="hide-xs">{{ line.description || '' }}</td>
+                  <td class="num">{{ amount(line.debit) }}</td>
+                  <td class="num">{{ amount(line.credit) }}</td>
+                </tr>
+              }
+            </tbody>
+          }
+        </bba-table>
+        @if (book.next) {
+          <div class="more">
+            <p class="text-secondary print-only">{{ 'reporting.common.moreNotLoaded' | translate }}</p>
+            <bba-button
+              class="no-print"
+              variant="outlined"
+              icon="expand_more"
+              data-testid="load-more"
+              [label]="'reporting.common.loadMore' | translate"
+              [loading]="loadingMore()"
+              (clicked)="loadMore()"
+            />
+          </div>
+        }
+      }
+    }
+  }
+}

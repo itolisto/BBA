@@ -1,0 +1,63 @@
+<bba-report-header
+  [title]="'reporting.equityChanges.title' | translate"
+  [subtitle]="'reporting.equityChanges.subtitle' | translate"
+  [range]="rangeText()"
+  [csv]="csv()"
+  [preliminary]="true"
+/>
+
+<div class="filters no-print" role="search">
+  <bba-months-filter [range]="range()" (changed)="setRange($event)" />
+</div>
+
+@switch (loader.load().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'reporting.common.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state [error]="$any(loader.load()).error" (retry)="reload()" />
+  }
+  @case ('ready') {
+    @if (report(); as report) {
+      <bba-table
+        class="statement"
+        data-testid="equity-changes"
+        [label]="('reporting.equityChanges.title' | translate) + ', ' + rangeText()"
+      >
+        <thead>
+          <tr>
+            <th scope="col">{{ 'reporting.common.concept' | translate }}</th>
+            <th scope="col" class="num">{{ 'reporting.common.amount' | translate }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="section" data-key="opening">
+            <th scope="row">{{ 'reporting.equityChanges.opening' | translate }}</th>
+            <td class="num">{{ formatMoney(report.openingEquity) }}</td>
+          </tr>
+          <tr class="section" data-key="movements">
+            <th scope="row">{{ 'reporting.equityChanges.movements' | translate }}</th>
+            <td class="num">{{ formatMoney(movements()) }}</td>
+          </tr>
+          @for (row of report.movements; track row.code) {
+            <tr class="detail">
+              <th scope="row">
+                <span class="mono code">{{ row.code }}</span
+                >{{ row.name }}
+              </th>
+              <td class="num">{{ formatMoney(row.amount) }}</td>
+            </tr>
+          }
+          <tr class="section" data-key="result">
+            <th scope="row">{{ 'reporting.equityChanges.periodResult' | translate }}</th>
+            <td class="num">{{ formatMoney(report.periodResult) }}</td>
+          </tr>
+          <tr class="result" data-key="closing">
+            <th scope="row">{{ 'reporting.equityChanges.closing' | translate }}</th>
+            <td class="num">{{ formatMoney(report.closingEquity) }}</td>
+          </tr>
+        </tbody>
+      </bba-table>
+    }
+  }
+}

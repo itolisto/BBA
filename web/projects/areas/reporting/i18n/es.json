@@ -1,0 +1,137 @@
+{
+  "reporting": {
+    "menu": {
+      "group": "Reportes",
+      "trialBalance": "Balanza de comprobación",
+      "journalBook": "Libro diario",
+      "generalLedger": "Libro mayor",
+      "incomeStatement": "Estado de resultados",
+      "balanceSheet": "Balance general",
+      "equityChanges": "Cambios en el patrimonio"
+    },
+    "month": {
+      "1": "Enero",
+      "2": "Febrero",
+      "3": "Marzo",
+      "4": "Abril",
+      "5": "Mayo",
+      "6": "Junio",
+      "7": "Julio",
+      "8": "Agosto",
+      "9": "Septiembre",
+      "10": "Octubre",
+      "11": "Noviembre",
+      "12": "Diciembre"
+    },
+    "common": {
+      "csv": "Descargar CSV",
+      "print": "Imprimir",
+      "preliminary": "Preliminar",
+      "preliminaryNote": "Preliminar: pendiente de revisión del contador",
+      "year": "Año",
+      "fromMonth": "Desde el mes",
+      "toMonth": "Hasta el mes",
+      "asOfMonth": "Al cierre de",
+      "from": "Desde",
+      "to": "Hasta",
+      "months": "{{from}} a {{to}} de {{year}}",
+      "oneMonth": "{{month}} de {{year}}",
+      "asOf": "Al cierre de {{month}} de {{year}}",
+      "dates": "Del {{from}} al {{to}}",
+      "loading": "Cargando el reporte…",
+      "loadMore": "Cargar más",
+      "moreNotLoaded": "Hay más movimientos en el rango que todavía no se cargaron.",
+      "tooLargeToPrint": "El rango es demasiado grande para imprimirlo desde la pantalla. Acorte el rango o descargue el CSV.",
+      "code": "Código",
+      "account": "Cuenta",
+      "description": "Descripción",
+      "debit": "Debe",
+      "credit": "Haber",
+      "amount": "Importe",
+      "concept": "Concepto",
+      "totals": "Totales",
+      "totalDebit": "Total debe",
+      "totalCredit": "Total haber",
+      "priorYearsResult": "Resultados de ejercicios anteriores",
+      "yearResult": "Resultado del ejercicio",
+      "emptyTitle": "Sin movimientos",
+      "emptyBody": "No hay partidas contabilizadas en este rango.",
+      "rangeProblem": {
+        "order": "La fecha inicial es posterior a la final.",
+        "tooLong": "El rango no puede pasar de 366 días.",
+        "twoYears": "El libro mayor se consulta dentro de un mismo año: las cuentas de resultados inician cada año en cero."
+      }
+    },
+    "trialBalance": {
+      "title": "Balanza de comprobación",
+      "subtitle": "Saldo inicial, movimientos y saldo final de cada cuenta",
+      "level": "Nivel",
+      "levelN": "Nivel {{level}}",
+      "openingDebit": "Inicial deudor",
+      "openingCredit": "Inicial acreedor",
+      "closingDebit": "Final deudor",
+      "closingCredit": "Final acreedor",
+      "unbalanced": "La balanza no cuadra. Revise las partidas del rango o avise al administrador."
+    },
+    "journalBook": {
+      "title": "Libro diario",
+      "subtitle": "Todas las partidas del rango, en orden de fecha y número",
+      "voided": "Anulada",
+      "reversalOf": "Reversión de {{number}}",
+      "entries": "{{count}} partidas en pantalla"
+    },
+    "generalLedger": {
+      "title": "Libro mayor",
+      "subtitle": "Los movimientos de una cuenta y su saldo después de cada uno",
+      "date": "Fecha",
+      "entry": "Partida",
+      "balance": "Saldo",
+      "opening": "Saldo anterior",
+      "closing": "Saldo final",
+      "sign": "Saldo deudor en positivo, saldo acreedor en negativo.",
+      "chooseTitle": "Elija una cuenta",
+      "chooseBody": "El libro mayor muestra los movimientos de una cuenta de movimiento.",
+      "noChartTitle": "No puede ver el catálogo de cuentas",
+      "noChartBody": "Para elegir una cuenta necesita el permiso de lectura del plan de cuentas. Pídalo a un administrador."
+    },
+    "incomeStatement": {
+      "title": "Estado de resultados",
+      "subtitle": "Ingresos, costos y gastos del rango, sin cálculo de ISR"
+    },
+    "balanceSheet": {
+      "title": "Balance general",
+      "subtitle": "Activo, pasivo y patrimonio al cierre de un mes",
+      "assets": "Activo",
+      "liabilitiesAndEquity": "Pasivo y patrimonio",
+      "totalAssets": "Total activo",
+      "totalLiabilitiesAndEquity": "Total pasivo y patrimonio",
+      "unbalanced": "El balance no cuadra: la diferencia entre el activo y el pasivo más patrimonio es de {{difference}}."
+    },
+    "equityChanges": {
+      "title": "Estado de cambios en el patrimonio",
+      "subtitle": "Cómo se movió el patrimonio en el rango",
+      "opening": "Patrimonio inicial",
+      "movements": "Movimientos del período",
+      "periodResult": "Resultado del período",
+      "closing": "Patrimonio final"
+    },
+    "section": {
+      "GROSS_SALES": "Ventas brutas",
+      "SALES_DISCOUNTS": "Descuentos y devoluciones sobre ventas",
+      "NET_SALES": "Ventas netas",
+      "COST_OF_SALES": "Costo de ventas",
+      "GROSS_PROFIT": "Utilidad bruta",
+      "OPERATING_EXPENSES": "Gastos de operación",
+      "OPERATING_RESULT": "Resultado de operación",
+      "OTHER_INCOME": "Otros ingresos",
+      "FINANCIAL_INCOME": "Productos financieros",
+      "FINANCIAL_EXPENSES": "Gastos financieros",
+      "RESULT_BEFORE_TAX": "Resultado antes de ISR",
+      "CURRENT_ASSETS": "Activo corriente",
+      "NON_CURRENT_ASSETS": "Activo no corriente",
+      "CURRENT_LIABILITIES": "Pasivo corriente",
+      "NON_CURRENT_LIABILITIES": "Pasivo no corriente",
+      "EQUITY": "Patrimonio"
+    }
+  }
+}

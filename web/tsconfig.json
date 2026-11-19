@@ -22,7 +22,9 @@
       "@bba/ledger": ["./projects/areas/ledger/src/public-api.ts"],
       "@bba/ledger/menu": ["./projects/areas/ledger/src/ledger.menu.ts"],
       "@bba/org": ["./projects/areas/org/src/public-api.ts"],
-      "@bba/org/menu": ["./projects/areas/org/src/org.menu.ts"]
+      "@bba/org/menu": ["./projects/areas/org/src/org.menu.ts"],
+      "@bba/reporting": ["./projects/areas/reporting/src/public-api.ts"],
+      "@bba/reporting/menu": ["./projects/areas/reporting/src/reporting.menu.ts"]
     }
   },
   "angularCompilerOptions": {

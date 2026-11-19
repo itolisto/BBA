@@ -18,6 +18,10 @@ export const routes: Routes = [
       { path: '', pathMatch: 'full', loadComponent: () => import('./home/home-page').then((page) => page.HomePage) },
       { path: 'sin-acceso', loadComponent: () => import('./no-access/no-access-page').then((page) => page.NoAccessPage) },
       { path: 'contabilidad', loadChildren: withNamespace('areas/ledger', () => import('@bba/ledger').then((area) => area.LEDGER_ROUTES)) },
+      {
+        path: 'reportes',
+        loadChildren: withNamespace('areas/reporting', () => import('@bba/reporting').then((area) => area.REPORTING_ROUTES))
+      },
       { path: 'organizacion', loadChildren: withNamespace('areas/org', () => import('@bba/org').then((area) => area.ORG_ROUTES)) }
     ]
   },

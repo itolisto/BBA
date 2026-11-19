@@ -1,0 +1,80 @@
+// What the six report screens share: the filters row and the look of a statement's rows. Tokens only.
+@mixin page {
+  :host {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-3);
+  }
+  .filters .date {
+    flex: 0 0 10rem;
+  }
+  .filters .level {
+    flex: 0 0 9rem;
+  }
+  .filters .account {
+    flex: 1 1 18rem;
+    max-width: 32rem;
+  }
+  .more {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-5);
+    margin: 0;
+  }
+  .summary div {
+    display: flex;
+    gap: var(--space-2);
+    align-items: baseline;
+  }
+  .summary dt {
+    color: var(--text-secondary);
+    font-size: var(--font-size-caption);
+  }
+  .summary dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--font-weight-semibold);
+  }
+}
+
+// Rows of a statement inside `.data-table`: a section or total row stands out by weight and a rule, a detail row is indented.
+@mixin statement {
+  .section th,
+  .section td {
+    font-weight: var(--font-weight-semibold);
+    color: var(--text-primary);
+  }
+  .computed th,
+  .computed td {
+    font-weight: var(--font-weight-semibold);
+    color: var(--text-primary);
+    background: var(--bg-sunken);
+  }
+  .result th,
+  .result td {
+    font-weight: var(--font-weight-semibold);
+    color: var(--text-primary);
+    background: var(--bg-sunken);
+    border-top: 2px solid var(--text-primary);
+  }
+  .detail th {
+    padding-left: var(--space-6);
+    font-weight: var(--font-weight-regular);
+  }
+  .detail .code {
+    margin-right: var(--space-2);
+    color: var(--text-secondary);
+  }
+}

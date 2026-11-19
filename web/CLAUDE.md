@@ -19,7 +19,7 @@ projects/
                             payroll, integrations, reporting, org, auth, audit
 ```
 
-Built so far: `web`, `core`, `ui`, `api`, an empty `widgets`, and `areas/ledger`. An area gets a folder when its first use case is written (root `CLAUDE.md`, "Phase"). Each project with specs has an `ng test <project>` target (`web`, `core`, `ui`, `ledger`).
+Built so far: `web`, `core`, `ui`, `api`, an empty `widgets`, and the areas `ledger` (chart, periods, journal), `org` (number series) and `reporting` (the books and statements of UC-FIN). An area gets a folder when its first use case is written (root `CLAUDE.md`, "Phase"). Each project with specs has an `ng test <project>` target (`web`, `core`, `ui`, `ledger`, `reporting`).
 
 - **Areas are named like the backend modules** (`backend/CLAUDE.md`, "Modules") and are lazy-loaded. `org` also holds dimensions, tax parameters and numbering series; `reporting` holds statements, books and the home dashboards; `auth` holds users, profiles and approval plans; an approval queue lives in the area of the entity it approves.
 - **Each area owns** `public-api.ts` (its `ROUTES`), `<area>.routes.ts`, `<area>.menu.ts` (data only, alias `@bba/<area>/menu`) and its translation namespace files. The shell has one `loadChildren` line and one menu import per area: adding a screen never edits a shell file.
@@ -37,6 +37,7 @@ The typed client is **generated** from `backend/openapi.json` (ADR-0009); nobody
 - A `401 AUTH_UNAUTHENTICATED` on any call except the `/auth/*` calls tries one refresh shared by all concurrent requests and by the other tabs (Web Locks API; `core`, `session-renewal.ts`); a refused refresh (4 h idle or 8 h absolute, ADR-0006) goes to sign-in with the current route in `?volver=`, which only accepts a path inside the app. The session is in httpOnly cookies; the app keeps the user and permissions in memory and stores no secret in the browser.
 - Calls use relative URLs. In development `ng serve` proxies `/api` to `localhost:8080` (`proxy.conf.json`, `changeOrigin: false`), so the API sees the app's own `Origin`.
 - Lists use the page shape of the API (`hasNext`, `nextCursor`); an unknown enum value is shown as its raw code.
+- **A file representation of an endpoint** (a report as CSV: the operation's own `GET` with `Accept: text/csv`) is downloaded through `FileDownload` of `core` (`http/file-download.ts`), the one place a path is written by hand: it must be the path of a generated operation, with the query the screen read with. A refused download answers the JSON error envelope inside a Blob; `FileDownload` gives it back as text so `toApiError` reads it like any other error.
 
 ## Design system
 

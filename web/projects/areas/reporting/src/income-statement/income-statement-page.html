@@ -1,0 +1,53 @@
+<bba-report-header
+  [title]="'reporting.incomeStatement.title' | translate"
+  [subtitle]="'reporting.incomeStatement.subtitle' | translate"
+  [range]="rangeText()"
+  [csv]="csv()"
+  [preliminary]="true"
+/>
+
+<div class="filters no-print" role="search">
+  <bba-months-filter [range]="range()" (changed)="setRange($event)" />
+</div>
+
+@switch (loader.load().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'reporting.common.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state [error]="$any(loader.load()).error" (retry)="reload()" />
+  }
+  @case ('ready') {
+    @if (report(); as report) {
+      <bba-table
+        class="statement"
+        data-testid="income-statement"
+        [label]="('reporting.incomeStatement.title' | translate) + ', ' + rangeText()"
+      >
+        <thead>
+          <tr>
+            <th scope="col">{{ 'reporting.common.concept' | translate }}</th>
+            <th scope="col" class="num">{{ 'reporting.common.amount' | translate }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (section of report.sections; track section.key) {
+            <tr [class]="rowClass(section.key)" [attr.data-key]="section.key">
+              <th scope="row">{{ 'reporting.section.' + section.key | translate }}</th>
+              <td class="num">{{ formatMoney(section.amount) }}</td>
+            </tr>
+            @for (row of section.rows; track row.code) {
+              <tr class="detail">
+                <th scope="row">
+                  <span class="mono code">{{ row.code }}</span
+                  >{{ row.name }}
+                </th>
+                <td class="num">{{ formatMoney(row.amount) }}</td>
+              </tr>
+            }
+          }
+        </tbody>
+      </bba-table>
+    }
+  }
+}

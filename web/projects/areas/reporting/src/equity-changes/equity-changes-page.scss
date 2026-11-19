@@ -1,0 +1,8 @@
+@use '../shared/report';
+
+@include report.page;
+@include report.statement;
+
+.statement {
+  max-width: 48rem;
+}
