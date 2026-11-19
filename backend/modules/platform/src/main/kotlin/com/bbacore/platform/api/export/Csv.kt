@@ -8,8 +8,8 @@ import java.nio.charset.StandardCharsets
 
 /**
  * A CSV file for a person's spreadsheet (UseCase-FIN.md, "Common to every report"): UTF-8 with a byte order mark so Excel reads the
- * accents, comma-separated, CRLF line ends, every text cell quoted. A text cell that starts with `=`, `+`, `-` or `@` gets an
- * apostrophe in front, so a spreadsheet never runs it as a formula. Amounts go through [money]: exact decimal text made from the
+ * accents, comma-separated, CRLF line ends, every text cell quoted. A text cell that starts with `=`, `+`, `-` or `@` (also after
+ * leading blanks), or with a tab or a line break, gets an apostrophe in front, so a spreadsheet never runs it as a formula. Amounts go through [money]: exact decimal text made from the
  * integer cents, never a float, and not prefixed (a negative amount starts with `-` and is a number).
  */
 class Csv {
@@ -28,7 +28,7 @@ class Csv {
             is Number -> cell.toString()
             else -> {
                 val value = cell.toString()
-                val safe = if (value.isNotEmpty() && value[0] in FORMULA_STARTS) "'$value" else value
+                val safe = if (startsFormula(value)) "'$value" else value
                 "\"" + safe.replace("\"", "\"\"") + "\""
             }
         }
@@ -59,6 +59,18 @@ class Csv {
         val MEDIA_TYPE: MediaType = MediaType("text", "csv", StandardCharsets.UTF_8)
         private val BOM = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
         private const val FORMULA_STARTS = "=+-@"
+
+        /**
+         * Whether a spreadsheet could read [value] as a formula: its first character after any leading blanks is one of
+         * `= + - @`, or it starts with a tab, a carriage return or a line feed, which some programs strip before deciding.
+         */
+        internal fun startsFormula(value: String): Boolean {
+            if (value.isEmpty()) return false
+            if (value[0] == '\t' || value[0] == '\r' || value[0] == '\n') return true
+            val first = value.firstOrNull { !it.isWhitespace() } ?: return false
+            return first in FORMULA_STARTS
+        }
+
         private const val CENTS = 100
 
         /** Integer cents as `1234.56` or `-0.05`: integer arithmetic only (ADR-0005). */
