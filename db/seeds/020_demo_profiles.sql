@@ -29,6 +29,7 @@ INSERT INTO seed_profile (code, name) VALUES
 CREATE TEMP TABLE seed_profile_permission (profile_code text NOT NULL, permission text NOT NULL) ON COMMIT DROP;
 INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   -- ADMIN
+  ('ADMIN', 'numbering.read'),
   ('ADMIN', 'account.read'),
   ('ADMIN', 'account.update'),
   ('ADMIN', 'audit.read'),
@@ -106,6 +107,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('LOG_GER', 'supplier_invoice.approve'),
   ('LOG_GER', 'supplier_invoice.read'),
   -- CONTADOR
+  ('CONTADOR', 'numbering.read'),
   ('CONTADOR', 'account.read'),
   ('CONTADOR', 'journal.create'),
   ('CONTADOR', 'journal.post'),
@@ -127,6 +129,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('TESORERIA', 'report.read'),
   ('TESORERIA', 'supplier.read'),
   -- FIN_GER
+  ('FIN_GER', 'numbering.read'),
   ('FIN_GER', 'account.read'),
   ('FIN_GER', 'bank.approve'),
   ('FIN_GER', 'bank.read'),
@@ -144,6 +147,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('FIN_GER', 'sat.approve'),
   ('FIN_GER', 'sat.read'),
   -- AUDITOR
+  ('AUDITOR', 'numbering.read'),
   ('AUDITOR', 'account.read'),
   ('AUDITOR', 'audit.read'),
   ('AUDITOR', 'bank.read'),
