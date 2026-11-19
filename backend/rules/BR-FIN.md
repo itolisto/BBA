@@ -63,7 +63,7 @@ The statements are the formal ones installed by `install()` at L12351, which ove
 | Statement | No closing entry is posted at year end. In every report, accounts of families 4, 5 and 6 open each fiscal year at zero, accounts of families 1, 2 and 3 carry everything before, and the net result of all earlier years appears once in equity as "Resultados de ejercicios anteriores". |
 | Source | User decision 2026-11-18. The prototype has no closing entry either and never resets: `renderBC` L12219 and `renderMA` L12270 sum everything since 1900 (`FIRST` L12080), and `renderBG` L12192-12209 shows only the cut-off year's result, so earlier results surface as a difference |
 | Status | Confirmed (user, 2026-11-18) |
-| Enforced by | UC-FIN-001 (TC-FIN-001-04), UC-FIN-003 (TC-FIN-003-04), UC-FIN-004 (the range is one year), UC-FIN-005 (TC-FIN-005-03), UC-FIN-006 (the opening) |
+| Enforced by | UC-FIN-001 (TC-FIN-001-04), UC-FIN-003 (TC-FIN-003-04; E2: a range is one fiscal year), UC-FIN-004 (the range is one year), UC-FIN-005 (TC-FIN-005-03), UC-FIN-006 (the opening) |
 | Related / Conflicts | BR-FIN-003, BR-FIN-005, BR-FIN-006, BR-TAX-014 (the fiscal year is the calendar year). A real closing entry, if the accountant wants one in the books, is a later use case and must not change these reports' answers |
 | Last reviewed | 2026-11-19 |
 

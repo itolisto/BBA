@@ -132,6 +132,127 @@
         "required" : [ "code", "fieldErrors", "params", "traceId" ],
         "type" : "object"
       },
+      "BalanceSheetResponse" : {
+        "properties" : {
+          "asOf" : {
+            "type" : "string"
+          },
+          "balanced" : {
+            "type" : "boolean"
+          },
+          "difference" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "groups" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StatementSection"
+            },
+            "type" : "array"
+          },
+          "preliminary" : {
+            "type" : "boolean"
+          },
+          "priorYearsResult" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalAssets" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalLiabilitiesAndEquity" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "yearResult" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "asOf", "balanced", "difference", "groups", "preliminary", "priorYearsResult", "totalAssets", "totalLiabilitiesAndEquity", "yearResult" ],
+        "type" : "object"
+      },
+      "BookEntry" : {
+        "properties" : {
+          "concept" : {
+            "type" : [ "string", "null" ]
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BookLine"
+            },
+            "type" : "array"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "reference" : {
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "type" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "date", "id", "lines", "number", "status", "total", "type" ],
+        "type" : "object"
+      },
+      "BookLine" : {
+        "properties" : {
+          "accountCode" : {
+            "type" : "string"
+          },
+          "accountName" : {
+            "type" : "string"
+          },
+          "credit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "debit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "description" : {
+            "type" : [ "string", "null" ]
+          },
+          "lineNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "accountCode", "accountName", "credit", "debit", "lineNo" ],
+        "type" : "object"
+      },
+      "DebitCredit" : {
+        "properties" : {
+          "credit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "debit" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "credit", "debit" ],
+        "type" : "object"
+      },
       "EntryAccountResponse" : {
         "properties" : {
           "code" : {
@@ -340,6 +461,39 @@
         "required" : [ "createdAt", "currency", "date", "id", "lineCount", "number", "origin", "periodId", "status", "total", "type", "updatedAt", "version" ],
         "type" : "object"
       },
+      "EquityChangesResponse" : {
+        "properties" : {
+          "closingEquity" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "from" : {
+            "type" : "string"
+          },
+          "movements" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StatementRow"
+            },
+            "type" : "array"
+          },
+          "openingEquity" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "periodResult" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "preliminary" : {
+            "type" : "boolean"
+          },
+          "to" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "closingEquity", "from", "movements", "openingEquity", "periodResult", "preliminary", "to" ],
+        "type" : "object"
+      },
       "FieldError" : {
         "properties" : {
           "code" : {
@@ -354,6 +508,152 @@
           }
         },
         "required" : [ "code", "field", "params" ],
+        "type" : "object"
+      },
+      "GeneralLedgerResponse" : {
+        "properties" : {
+          "account" : {
+            "$ref" : "#/components/schemas/LedgerAccount"
+          },
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LedgerLine"
+            },
+            "type" : "array"
+          },
+          "opening" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          },
+          "to" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/LedgerTotals"
+          }
+        },
+        "required" : [ "account", "from", "items", "opening", "page", "to", "totals" ],
+        "type" : "object"
+      },
+      "IncomeStatementResponse" : {
+        "properties" : {
+          "from" : {
+            "type" : "string"
+          },
+          "preliminary" : {
+            "type" : "boolean"
+          },
+          "result" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "sections" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StatementSection"
+            },
+            "type" : "array"
+          },
+          "to" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "from", "preliminary", "result", "sections", "to" ],
+        "type" : "object"
+      },
+      "JournalBookResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BookEntry"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/DebitCredit"
+          }
+        },
+        "required" : [ "items", "page", "totals" ],
+        "type" : "object"
+      },
+      "LedgerAccount" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name" ],
+        "type" : "object"
+      },
+      "LedgerLine" : {
+        "properties" : {
+          "balance" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "credit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "debit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "description" : {
+            "type" : [ "string", "null" ]
+          },
+          "entryId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lineNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "number" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "balance", "credit", "date", "debit", "entryId", "lineNo", "number" ],
+        "type" : "object"
+      },
+      "LedgerTotals" : {
+        "properties" : {
+          "closing" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "credit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "debit" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "closing", "credit", "debit" ],
         "type" : "object"
       },
       "ListResponseAccountFamilyResponse" : {
@@ -487,6 +787,28 @@
           }
         },
         "required" : [ "year" ],
+        "type" : "object"
+      },
+      "OpeningClosing" : {
+        "properties" : {
+          "closingCredit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "closingDebit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "openingCredit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "openingDebit" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "closingCredit", "closingDebit", "openingCredit", "openingDebit" ],
         "type" : "object"
       },
       "PageInfo" : {
@@ -685,6 +1007,41 @@
         "required" : [ "status" ],
         "type" : "object"
       },
+      "StatementRow" : {
+        "properties" : {
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "code", "name" ],
+        "type" : "object"
+      },
+      "StatementSection" : {
+        "properties" : {
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "rows" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StatementRow"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "amount", "key", "rows" ],
+        "type" : "object"
+      },
       "TenantView" : {
         "properties" : {
           "id" : {
@@ -696,6 +1053,129 @@
           }
         },
         "required" : [ "id", "name" ],
+        "type" : "object"
+      },
+      "TrialBalanceChecks" : {
+        "properties" : {
+          "closing" : {
+            "type" : "boolean"
+          },
+          "opening" : {
+            "type" : "boolean"
+          },
+          "period" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "closing", "opening", "period" ],
+        "type" : "object"
+      },
+      "TrialBalanceResponse" : {
+        "properties" : {
+          "balanced" : {
+            "$ref" : "#/components/schemas/TrialBalanceChecks"
+          },
+          "from" : {
+            "type" : "string"
+          },
+          "level" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "priorYearsResult" : {
+            "$ref" : "#/components/schemas/OpeningClosing"
+          },
+          "rows" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TrialBalanceRow"
+            },
+            "type" : "array"
+          },
+          "to" : {
+            "type" : "string"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/TrialBalanceTotals"
+          }
+        },
+        "required" : [ "balanced", "from", "level", "priorYearsResult", "rows", "to", "totals" ],
+        "type" : "object"
+      },
+      "TrialBalanceRow" : {
+        "properties" : {
+          "accountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "closingCredit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "closingDebit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "credit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "debit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "family" : {
+            "type" : "string"
+          },
+          "level" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "openingCredit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "openingDebit" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "accountId", "closingCredit", "closingDebit", "code", "credit", "debit", "family", "level", "name", "openingCredit", "openingDebit" ],
+        "type" : "object"
+      },
+      "TrialBalanceTotals" : {
+        "properties" : {
+          "closingCredit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "closingDebit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "credit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "debit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "openingCredit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "openingDebit" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "closingCredit", "closingDebit", "credit", "debit", "openingCredit", "openingDebit" ],
         "type" : "object"
       },
       "UserView" : {
@@ -1360,6 +1840,263 @@
         },
         "summary" : "UC-PER-004: Reopen a period, with a motive",
         "tags" : [ "PER" ]
+      }
+    },
+    "/api/v1/reports/balance-sheet" : {
+      "get" : {
+        "operationId" : "getBalanceSheet",
+        "parameters" : [ {
+          "description" : "YYYY-MM",
+          "in" : "query",
+          "name" : "asOf",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BalanceSheetResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-FIN-005: Balance sheet as of the end of a month",
+        "tags" : [ "FIN" ]
+      }
+    },
+    "/api/v1/reports/equity-changes" : {
+      "get" : {
+        "operationId" : "getEquityChanges",
+        "parameters" : [ {
+          "description" : "YYYY-MM",
+          "in" : "query",
+          "name" : "from",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "YYYY-MM, same year as `from`",
+          "in" : "query",
+          "name" : "to",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EquityChangesResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-FIN-006: Changes in equity of a range of months",
+        "tags" : [ "FIN" ]
+      }
+    },
+    "/api/v1/reports/general-ledger" : {
+      "get" : {
+        "operationId" : "getGeneralLedger",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "accountId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Same year as `from`",
+          "in" : "query",
+          "name" : "to",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 100,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/GeneralLedgerResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-FIN-003: General ledger of an account",
+        "tags" : [ "FIN" ]
+      }
+    },
+    "/api/v1/reports/income-statement" : {
+      "get" : {
+        "operationId" : "getIncomeStatement",
+        "parameters" : [ {
+          "description" : "YYYY-MM",
+          "in" : "query",
+          "name" : "from",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "YYYY-MM, same year as `from`",
+          "in" : "query",
+          "name" : "to",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/IncomeStatementResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-FIN-004: Income statement of a range of months",
+        "tags" : [ "FIN" ]
+      }
+    },
+    "/api/v1/reports/journal-book" : {
+      "get" : {
+        "operationId" : "getJournalBook",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "from",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "At most 366 days after `from`",
+          "in" : "query",
+          "name" : "to",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/JournalBookResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-FIN-002: Journal book of a date range",
+        "tags" : [ "FIN" ]
+      }
+    },
+    "/api/v1/reports/trial-balance" : {
+      "get" : {
+        "operationId" : "getTrialBalance",
+        "parameters" : [ {
+          "description" : "YYYY-MM",
+          "in" : "query",
+          "name" : "from",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "YYYY-MM, same year as `from`",
+          "in" : "query",
+          "name" : "to",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "level",
+          "schema" : {
+            "default" : 4,
+            "maximum" : 6,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TrialBalanceResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-FIN-001: Trial balance of a range of months",
+        "tags" : [ "FIN" ]
       }
     }
   }

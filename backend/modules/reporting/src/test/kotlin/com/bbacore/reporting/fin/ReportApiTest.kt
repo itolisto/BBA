@@ -1,0 +1,154 @@
+package com.bbacore.reporting.fin
+
+import com.bbacore.testsupport.AbstractApiTest
+import com.bbacore.testsupport.LedgerSeed
+import com.bbacore.testsupport.TestClient
+import com.bbacore.testsupport.TestTenants
+import com.bbacore.testsupport.TestUsers
+import com.jayway.jsonpath.JsonPath
+import org.junit.jupiter.api.BeforeEach
+import org.springframework.test.web.servlet.ResultActions
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.time.Instant
+import java.util.UUID
+
+/** What the UC-FIN tests share: a tenant with the V41 chart and 2025 and 2026 opened, entries posted through the API, and the reads. */
+abstract class ReportApiTest : AbstractApiTest() {
+    protected inner class World(
+        vararg permissions: String = arrayOf("report.read", "journal.post", "journal.void", "journal.read"),
+    ) {
+        val tenant: UUID = TestTenants.create()
+        val accounts: Map<String, UUID> = LedgerSeed.chart(tenant)
+        val person = TestUsers.createUser(tenant, *permissions)
+        val client: TestClient = client().also { it.signIn(person.email) }
+
+        init {
+            LedgerSeed.openYear(tenant, 2025)
+            LedgerSeed.openYear(tenant, 2026)
+        }
+
+        fun id(code: String): UUID = accounts.getValue(code)
+
+        /** Posts [amount] cents from [credit] to [debit] on [date]; returns the entry's id. */
+        fun post(
+            date: String,
+            debit: String,
+            credit: String,
+            amount: Long,
+            concept: String = "Asiento de prueba",
+        ): UUID {
+            val body =
+                """{"date":"$date","concept":"$concept","lines":[""" +
+                    """{"accountId":"${id(debit)}","description":null,"debit":$amount,"credit":0},""" +
+                    """{"accountId":"${id(credit)}","description":null,"debit":0,"credit":$amount}]}"""
+            val answer =
+                client
+                    .post("/api/v1/journal-entries", body, mapOf("Idempotency-Key" to UUID.randomUUID().toString()))
+                    .andExpect(status().isCreated)
+                    .andReturn()
+                    .response.contentAsString
+            return UUID.fromString(JsonPath.read<String>(answer, "$.id"))
+        }
+
+        fun void(entry: UUID) {
+            client
+                .post("/api/v1/journal-entries/$entry/void", """{"reason":"prueba"}""", mapOf("If-Match" to "\"1\""))
+                .andExpect(status().isOk)
+        }
+
+        fun get(
+            report: String,
+            vararg query: Pair<String, String>,
+        ): ResultActions = client.get("/api/v1/reports/$report", *query)
+
+        fun json(
+            report: String,
+            vararg query: Pair<String, String>,
+        ): String =
+            get(report, *query)
+                .andExpect(status().isOk)
+                .andReturn()
+                .response.contentAsString
+
+        /** The CSV of a report as text, without the byte order mark (asserted to be there). */
+        fun csv(
+            report: String,
+            vararg query: Pair<String, String>,
+        ): String {
+            val response =
+                client
+                    .getWith(
+                        "/api/v1/reports/$report",
+                        mapOf("Accept" to "text/csv"),
+                        *query,
+                    ).andExpect(status().isOk)
+                    .andReturn()
+                    .response
+            val bytes = response.contentAsByteArray
+            check(bytes.size >= BOM.size && bytes.take(BOM.size) == BOM.toList()) { "the file starts with a byte order mark" }
+            check(response.getHeader("Content-Disposition").orEmpty().startsWith("attachment")) { "it is a download" }
+            return String(bytes, BOM.size, bytes.size - BOM.size, Charsets.UTF_8)
+        }
+
+        fun exports(): List<String> = auditEvents(tenant, "report.export").map { it.after.orEmpty() }
+
+        /**
+         * The books used by the statement tests. 2025: a sale of 1 000.00 and salaries of 400.00, both in cash (result 600.00).
+         * 2026: capital 10 000.00 (February); a sale of 5 000.00, a discount of 200.00 and a cost of 2 000.00 (March); salaries of
+         * 800.00 on credit and other income of 300.00 (April); a financial expense of 100.00 (May). Result of 2026: 2 200.00.
+         */
+        fun books() {
+            post("2025-06-10", CASH, SALES, 100_000)
+            post("2025-07-10", SALARIES, CASH, 40_000)
+            post("2026-02-05", CASH, CAPITAL, 1_000_000)
+            post("2026-03-05", CASH, SALES, 500_000)
+            post("2026-03-06", DISCOUNT, CASH, 20_000)
+            post("2026-03-07", COST, CASH, 200_000)
+            post("2026-04-05", SALARIES, SUPPLIERS, 80_000)
+            post("2026-04-06", CASH, OTHER_INCOME, 30_000)
+            post("2026-05-05", FINANCIAL, CASH, 10_000)
+        }
+    }
+
+    protected fun <T> read(
+        json: String,
+        path: String,
+    ): T = JsonPath.read(json, path)
+
+    /** A number of the answer as a Long, whatever JSON type it came as. */
+    protected fun amount(
+        json: String,
+        path: String,
+    ): Long = (JsonPath.read<Any>(json, path) as Number).toLong()
+
+    /** The one row of the answer with that code. */
+    protected fun row(
+        json: String,
+        list: String,
+        code: String,
+    ): Map<String, Any?> = JsonPath.read<List<Map<String, Any?>>>(json, "$.$list[?(@.code=='$code')]").single()
+
+    protected fun ResultActions.expectError(
+        httpStatus: Int,
+        code: String,
+    ): ResultActions = andExpect(status().`is`(httpStatus)).andExpect(jsonPath("$.code").value(code))
+
+    @BeforeEach
+    fun fixedToday() {
+        clock.setTo(Instant.parse("2026-11-17T18:00:00Z"))
+    }
+
+    protected companion object {
+        const val CASH = "111010101"
+        const val SUPPLIERS = "211010101"
+        const val CAPITAL = "311010101"
+        const val SALES = "411010101"
+        const val DISCOUNT = "411010501"
+        const val OTHER_INCOME = "421010101"
+        const val COST = "511010101"
+        const val SALARIES = "612010101"
+        const val FINANCIAL = "613010101"
+        val BOM = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
+    }
+}

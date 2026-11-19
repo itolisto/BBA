@@ -94,7 +94,7 @@ A use case that can exceed a request (batch billing, SAT import, large exports, 
 
 - **Upload:** the client asks the API for a presigned `PUT` (type and size declared up front), uploads to S3, then confirms. The confirm call validates type and size and attaches the file.
 - **Download:** a short-lived presigned `GET`, issued after the permission check.
-- **Exports:** an async job whose `result` carries the download reference.
+- **Exports:** an async job whose `result` carries the download reference. A bounded export may instead answer in the request: the report's own `GET` with `Accept: text/csv` (format, size limit and audit event in `usecase/UseCase-FIN.md`, "Common to every report").
 - Object keys carry the tenant (ADR-0004). Errors: `FILE_TOO_LARGE`, `FILE_TYPE_NOT_ALLOWED`.
 
 ## 11. Errors

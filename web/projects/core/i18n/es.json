@@ -11,6 +11,7 @@
       "CURSOR_INVALID": "La lista cambió. Vuelva a la primera página.",
       "FILE_TOO_LARGE": "El archivo es más grande de lo permitido.",
       "FILE_TYPE_NOT_ALLOWED": "Este tipo de archivo no está permitido.",
+      "FIN_EXPORT_TOO_LARGE": "El rango tiene demasiadas líneas para una sola descarga. Elija un rango más corto.",
       "IDEMPOTENCY_IN_PROGRESS": "La solicitud anterior todavía se está procesando.",
       "IDEMPOTENCY_KEY_REUSED": "La solicitud no coincide con la anterior. Recargue la página.",
       "INTERNAL_ERROR": "Ocurrió un error inesperado.",

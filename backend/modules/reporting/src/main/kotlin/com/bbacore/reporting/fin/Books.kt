@@ -1,0 +1,468 @@
+package com.bbacore.reporting.fin
+
+import com.bbacore.platform.api.error.ApiException
+import com.bbacore.platform.api.error.GenericErrorCode
+import com.bbacore.platform.api.list.Cursor
+import com.bbacore.platform.api.list.PageInfo
+import com.bbacore.platform.api.tenant.TenantContext
+import org.springframework.beans.factory.annotation.Value
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.jdbc.support.SqlArrayValue
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Isolation
+import org.springframework.transaction.annotation.Transactional
+import java.time.LocalDate
+import java.time.YearMonth
+import java.util.UUID
+
+// ---- answers (UseCase-FIN.md) -------------------------------------------------------------------------------------
+
+internal data class BookLine(
+    val lineNo: Int,
+    val accountCode: String,
+    val accountName: String,
+    val description: String?,
+    val debit: Long,
+    val credit: Long,
+)
+
+internal data class BookEntry(
+    val id: UUID,
+    val number: String,
+    val type: String,
+    val date: LocalDate,
+    val concept: String?,
+    val status: String,
+    val reference: String?,
+    val total: Long,
+    val lines: List<BookLine>,
+)
+
+internal data class DebitCredit(
+    val debit: Long,
+    val credit: Long,
+)
+
+internal data class JournalBookResponse(
+    val items: List<BookEntry>,
+    val page: PageInfo,
+    val totals: DebitCredit,
+)
+
+internal data class LedgerAccount(
+    val id: UUID,
+    val code: String,
+    val name: String,
+)
+
+internal data class LedgerLine(
+    val entryId: UUID,
+    val number: String,
+    val date: LocalDate,
+    val lineNo: Int,
+    val description: String?,
+    val debit: Long,
+    val credit: Long,
+    /** The account's balance after this line, debit less credit: negative is a creditor balance. */
+    val balance: Long,
+)
+
+internal data class LedgerTotals(
+    val debit: Long,
+    val credit: Long,
+    val closing: Long,
+)
+
+internal data class GeneralLedgerResponse(
+    val account: LedgerAccount,
+    val from: LocalDate,
+    val to: LocalDate,
+    val opening: Long,
+    val items: List<LedgerLine>,
+    val page: PageInfo,
+    val totals: LedgerTotals,
+)
+
+/** One line of a book with its entry, for the CSV of UC-FIN-002. */
+internal class JournalCsvLine(
+    val number: String,
+    val date: LocalDate,
+    val concept: String?,
+    val status: String,
+    val line: BookLine,
+)
+
+/**
+ * UC-FIN-002 and UC-FIN-003: the two books, read from the journal's lines with keyset paging (the journal is an unbounded table,
+ * db/CLAUDE.md "Queries"). A range is at most 366 days, which the controller checks.
+ */
+@Service
+internal class BookService(
+    private val jdbc: JdbcClient,
+    private val data: FinData,
+    @Value("\${bba.reports.csv-max-lines:50000}") private val csvMaxLines: Int,
+    @Value("\${bba.reports.page-max-lines:5000}") private val pageMaxLines: Int,
+) {
+    /** UC-FIN-002: [size] entries after [cursor], oldest first, each with its lines, and the totals of the whole range. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    fun journalBook(
+        from: LocalDate,
+        to: LocalDate,
+        cursor: String?,
+        size: Int,
+    ): JournalBookResponse {
+        val scope = "journal-book|$from|$to"
+        val after = cursor?.let { Cursor.decode(it, scope, 2) }?.let { (date, number) -> parseDate(date) to number }
+        // The register index is descending and read backward, where the row comparison is checked on each tuple but does not
+        // place the scan: the plain date bound does, so a later page starts at the cursor's day and not at the start of the range.
+        val keyset = if (after == null) "" else "AND e.entry_date >= :afterDate AND (e.entry_date, e.number) > (:afterDate, :afterNumber)"
+        var statement =
+            jdbc
+                .sql(
+                    "SELECT e.id, e.number, e.type, e.entry_date, e.concept, e.status, e.reference, e.total, e.line_count " +
+                        "FROM journal_entry e " +
+                        "WHERE e.tenant_id = :tenant AND e.entry_date BETWEEN :from AND :to $keyset " +
+                        "ORDER BY e.entry_date ASC, e.number ASC LIMIT :limit",
+                ).param("tenant", TenantContext.require())
+                .param("from", from)
+                .param("to", to)
+                .param("limit", size + 1)
+        if (after != null) statement = statement.param("afterDate", after.first).param("afterNumber", after.second)
+        val fetched =
+            statement
+                .query { row, _ ->
+                    BookEntry(
+                        id = row.getObject("id", UUID::class.java),
+                        number = row.getString("number"),
+                        type = row.getString("type"),
+                        date = row.getObject("entry_date", LocalDate::class.java),
+                        concept = row.getString("concept"),
+                        status = row.getString("status"),
+                        reference = row.getString("reference"),
+                        total = row.getLong("total"),
+                        lines = emptyList(),
+                    ) to row.getInt("line_count")
+                }.list()
+        // A page holds at most [size] entries and about [pageMaxLines] lines: it ends before the entry that would pass the lines
+        // (one entry may have 500), and always holds at least one entry.
+        var lineSum = 0
+        val page =
+            fetched
+                .take(size)
+                .withIndex()
+                .takeWhile { (index, entry) ->
+                    lineSum += entry.second
+                    index == 0 || lineSum <= pageMaxLines
+                }.map { it.value.first }
+        val lines = linesOf(page.map { it.id })
+        val total = rangeTotals(null, from, to).debit
+        val hasNext = fetched.size > page.size
+        return JournalBookResponse(
+            items = page.map { it.copy(lines = lines[it.id].orEmpty()) },
+            page = PageInfo(size, hasNext, if (hasNext) page.last().let { Cursor.encode(scope, it.date.toString(), it.number) } else null),
+            totals = DebitCredit(total, total),
+        )
+    }
+
+    /** Every line of the range for the CSV of UC-FIN-002, or `FIN_EXPORT_TOO_LARGE` (E2). */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    fun journalBookLines(
+        from: LocalDate,
+        to: LocalDate,
+    ): List<JournalCsvLine> {
+        // Bounded: every entry has at least two lines, so reading past half the limit in entries already proves the range is over it.
+        // The inner LIMIT has no order on purpose: under the limit it reads every row, over it any rows give the same verdict.
+        val count =
+            jdbc
+                .sql(
+                    "SELECT coalesce(sum(line_count), 0) FROM (SELECT line_count FROM journal_entry " +
+                        "WHERE tenant_id = :tenant AND entry_date BETWEEN :from AND :to LIMIT :limit) AS counted",
+                ).param("tenant", TenantContext.require())
+                .param("from", from)
+                .param("to", to)
+                .param("limit", csvMaxLines / 2 + 1)
+                .query(Long::class.java)
+                .single()
+        refuseOver(count)
+        return jdbc
+            .sql(
+                "SELECT e.number, e.entry_date, e.concept, e.status, l.line_no, a.code, a.name, l.description, l.debit, l.credit " +
+                    "FROM journal_entry e " +
+                    "JOIN journal_entry_line l ON l.tenant_id = e.tenant_id AND l.entry_id = e.id " +
+                    "JOIN account a ON a.tenant_id = l.tenant_id AND a.id = l.account_id " +
+                    "WHERE e.tenant_id = :tenant AND e.entry_date BETWEEN :from AND :to " +
+                    "ORDER BY e.entry_date ASC, e.number ASC, l.line_no ASC",
+            ).param("tenant", TenantContext.require())
+            .param("from", from)
+            .param("to", to)
+            .query { row, _ ->
+                JournalCsvLine(
+                    number = row.getString("number"),
+                    date = row.getObject("entry_date", LocalDate::class.java),
+                    concept = row.getString("concept"),
+                    status = row.getString("status"),
+                    line =
+                        BookLine(
+                            row.getInt("line_no"),
+                            row.getString("code"),
+                            row.getString("name"),
+                            row.getString("description"),
+                            row.getLong("debit"),
+                            row.getLong("credit"),
+                        ),
+                )
+            }.list()
+    }
+
+    /**
+     * UC-FIN-003: the opening of the account at [from], [size] of its lines after [cursor] with the balance after each, and the totals
+     * of the range. [size] null reads the whole range, for the CSV, refusing more than the export allows.
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    fun generalLedger(
+        accountId: UUID,
+        from: LocalDate,
+        to: LocalDate,
+        cursor: String?,
+        size: Int?,
+    ): GeneralLedgerResponse {
+        val account = data.account(accountId) ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND) // E1
+        if (size == null) refuseOver(lineCount(accountId, from, to))
+        val opening = opening(account, from)
+        val totals = rangeTotals(accountId, from, to)
+        // The cursor carries the balance after its row, so a page never sums the lines before it; it is bound to the account and range.
+        val scope = "general-ledger|$accountId|$from|$to"
+        val after =
+            cursor?.let { Cursor.decode(it, scope, KEY_PARTS) }?.let { (date, number, line, balance) ->
+                Key(parseDate(date), number, line.toIntOrNull() ?: throw Cursor.invalid(), balance.toLongOrNull() ?: throw Cursor.invalid())
+            }
+        // The whole order is on the line (its entry's number is copied onto it), so a later page is a range of one index.
+        val keyset = if (after == null) "" else "AND (l.entry_date, l.entry_number, l.line_no) > (:afterDate, :afterNumber, :afterLine)"
+        var statement =
+            jdbc
+                .sql(
+                    "SELECT l.entry_id, l.entry_number, l.entry_date, l.line_no, coalesce(l.description, e.concept) AS description, " +
+                        "l.debit, l.credit " +
+                        "FROM journal_entry_line l JOIN journal_entry e ON e.tenant_id = l.tenant_id AND e.id = l.entry_id " +
+                        "WHERE l.tenant_id = :tenant AND l.account_id = :account AND l.entry_date BETWEEN :from AND :to $keyset " +
+                        "ORDER BY l.entry_date ASC, l.entry_number ASC, l.line_no ASC" + if (size == null) "" else " LIMIT :limit",
+                ).param("tenant", TenantContext.require())
+                .param("account", accountId)
+                .param("from", from)
+                .param("to", to)
+        if (size != null) statement = statement.param("limit", size + 1)
+        if (after != null) {
+            statement = statement.param("afterDate", after.date).param("afterNumber", after.number).param("afterLine", after.lineNo)
+        }
+        var balance = after?.balance ?: opening
+        val fetched =
+            statement
+                .query { row, _ ->
+                    LedgerLine(
+                        entryId = row.getObject("entry_id", UUID::class.java),
+                        number = row.getString("entry_number"),
+                        date = row.getObject("entry_date", LocalDate::class.java),
+                        lineNo = row.getInt("line_no"),
+                        description = row.getString("description"),
+                        debit = row.getLong("debit"),
+                        credit = row.getLong("credit"),
+                        balance = 0,
+                    )
+                }.list()
+        val page = if (size == null) fetched else fetched.take(size)
+        val items =
+            page.map { line ->
+                balance += line.debit - line.credit
+                line.copy(balance = balance)
+            }
+        val hasNext = size != null && fetched.size > size
+        return GeneralLedgerResponse(
+            account = LedgerAccount(account.id, account.code, account.name),
+            from = from,
+            to = to,
+            opening = opening,
+            items = items,
+            page =
+                PageInfo(
+                    size ?: items.size,
+                    hasNext,
+                    if (hasNext) {
+                        items.last().let {
+                            Cursor.encode(
+                                scope,
+                                it.date.toString(),
+                                it.number,
+                                it.lineNo.toString(),
+                                it.balance.toString(),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                ),
+            totals = LedgerTotals(totals.debit, totals.credit, opening + totals.debit - totals.credit),
+        )
+    }
+
+    private class Key(
+        val date: LocalDate,
+        val number: String,
+        val lineNo: Int,
+        val balance: Long,
+    )
+
+    /**
+     * The account's balance before [from] (BR-FIN-007): the stored balances of the periods before that month (for income, costs and
+     * expenses only those of the same year), plus the account's lines of that month before the day.
+     */
+    private fun opening(
+        account: AccountInfo,
+        from: LocalDate,
+    ): Long {
+        val yearFilter = if (account.carriesAcrossYears) "p.year < :year OR " else ""
+        val stored =
+            jdbc
+                .sql(
+                    "SELECT coalesce(sum(b.debit - b.credit), 0) FROM account_period_balance b " +
+                        "JOIN accounting_period p ON p.tenant_id = b.tenant_id AND p.id = b.period_id " +
+                        "WHERE b.tenant_id = :tenant AND b.account_id = :account AND ($yearFilter(p.year = :year AND p.month < :month))",
+                ).param("tenant", TenantContext.require())
+                .param("account", account.id)
+                .param("year", from.year)
+                .param("month", from.monthValue)
+                .query(Long::class.java)
+                .single()
+        val monthStart = from.withDayOfMonth(1)
+        if (monthStart == from) return stored
+        val partial =
+            jdbc
+                .sql(
+                    "SELECT coalesce(sum(debit - credit), 0) FROM journal_entry_line " +
+                        "WHERE tenant_id = :tenant AND account_id = :account AND entry_date >= :start AND entry_date < :from",
+                ).param("tenant", TenantContext.require())
+                .param("account", account.id)
+                .param("start", monthStart)
+                .param("from", from)
+                .query(Long::class.java)
+                .single()
+        return stored + partial
+    }
+
+    /**
+     * Debits and credits of [from] to [to], of one account or (null) of every entry. The whole months inside the range come from the
+     * stored balances (db/COUNTERS.md, C-001); only the days of a month cut by an end of the range are summed from the journal, so a
+     * request reads at most two partial months whatever the range.
+     */
+    private fun rangeTotals(
+        accountId: UUID?,
+        from: LocalDate,
+        to: LocalDate,
+    ): DebitCredit {
+        val wholeFrom = if (from.dayOfMonth == 1) from else from.withDayOfMonth(1).plusMonths(1)
+        val wholeTo = if (to.dayOfMonth == to.lengthOfMonth()) to else to.withDayOfMonth(1).minusDays(1)
+        if (wholeFrom.isAfter(wholeTo)) return journalTotals(accountId, from, to)
+        var total = storedTotals(accountId, YearMonth.from(wholeFrom), YearMonth.from(wholeTo))
+        if (from.isBefore(wholeFrom)) total += journalTotals(accountId, from, wholeFrom.minusDays(1))
+        if (to.isAfter(wholeTo)) total += journalTotals(accountId, wholeTo.plusDays(1), to)
+        return total
+    }
+
+    private operator fun DebitCredit.plus(other: DebitCredit) = DebitCredit(debit + other.debit, credit + other.credit)
+
+    private fun storedTotals(
+        accountId: UUID?,
+        from: YearMonth,
+        to: YearMonth,
+    ): DebitCredit {
+        var statement =
+            jdbc
+                .sql(
+                    "SELECT coalesce(sum(b.debit), 0) AS debit, coalesce(sum(b.credit), 0) AS credit FROM account_period_balance b " +
+                        "JOIN accounting_period p ON p.tenant_id = b.tenant_id AND p.id = b.period_id " +
+                        "WHERE b.tenant_id = :tenant " +
+                        "AND (p.year, p.month) >= (:fromYear, :fromMonth) AND (p.year, p.month) <= (:toYear, :toMonth)" +
+                        if (accountId == null) "" else " AND b.account_id = :account",
+                ).param("tenant", TenantContext.require())
+                .param("fromYear", from.year)
+                .param("fromMonth", from.monthValue)
+                .param("toYear", to.year)
+                .param("toMonth", to.monthValue)
+        if (accountId != null) statement = statement.param("account", accountId)
+        return statement.query { row, _ -> DebitCredit(row.getLong("debit"), row.getLong("credit")) }.single()
+    }
+
+    /** Summed from the journal: an account's lines, or every entry's total (its debits, which equal its credits). */
+    private fun journalTotals(
+        accountId: UUID?,
+        from: LocalDate,
+        to: LocalDate,
+    ): DebitCredit {
+        val sql =
+            if (accountId == null) {
+                "SELECT coalesce(sum(total), 0) AS debit, coalesce(sum(total), 0) AS credit FROM journal_entry " +
+                    "WHERE tenant_id = :tenant AND entry_date BETWEEN :from AND :to"
+            } else {
+                "SELECT coalesce(sum(debit), 0) AS debit, coalesce(sum(credit), 0) AS credit FROM journal_entry_line " +
+                    "WHERE tenant_id = :tenant AND account_id = :account AND entry_date BETWEEN :from AND :to"
+            }
+        var statement =
+            jdbc
+                .sql(sql)
+                .param("tenant", TenantContext.require())
+                .param("from", from)
+                .param("to", to)
+        if (accountId != null) statement = statement.param("account", accountId)
+        return statement.query { row, _ -> DebitCredit(row.getLong("debit"), row.getLong("credit")) }.single()
+    }
+
+    private fun lineCount(
+        accountId: UUID,
+        from: LocalDate,
+        to: LocalDate,
+    ): Long =
+        jdbc
+            .sql(
+                // Counted only as far as the export's limit plus one (no order needed: any rows over the limit give the same verdict).
+                "SELECT count(*) FROM (SELECT 1 FROM journal_entry_line " +
+                    "WHERE tenant_id = :tenant AND account_id = :account AND entry_date BETWEEN :from AND :to LIMIT :limit) AS counted",
+            ).param("tenant", TenantContext.require())
+            .param("account", accountId)
+            .param("from", from)
+            .param("to", to)
+            .param("limit", csvMaxLines + 1)
+            .query(Long::class.java)
+            .single()
+
+    private fun linesOf(entries: List<UUID>): Map<UUID, List<BookLine>> {
+        if (entries.isEmpty()) return emptyMap()
+        return jdbc
+            .sql(
+                "SELECT l.entry_id, l.line_no, a.code, a.name, l.description, l.debit, l.credit FROM journal_entry_line l " +
+                    "JOIN account a ON a.tenant_id = l.tenant_id AND a.id = l.account_id " +
+                    "WHERE l.tenant_id = :tenant AND l.entry_id = ANY(:entries) ORDER BY l.entry_id, l.line_no",
+            ).param("tenant", TenantContext.require())
+            .param("entries", SqlArrayValue("uuid", *entries.toTypedArray()))
+            .query { row, _ ->
+                row.getObject("entry_id", UUID::class.java) to
+                    BookLine(
+                        row.getInt("line_no"),
+                        row.getString("code"),
+                        row.getString("name"),
+                        row.getString("description"),
+                        row.getLong("debit"),
+                        row.getLong("credit"),
+                    )
+            }.list()
+            .groupBy({ it.first }, { it.second })
+    }
+
+    private fun refuseOver(lines: Long) {
+        if (lines > csvMaxLines) throw ApiException(FinErrorCode.FIN_EXPORT_TOO_LARGE, mapOf("max" to csvMaxLines))
+    }
+
+    private fun parseDate(text: String): LocalDate = runCatching { LocalDate.parse(text) }.getOrElse { throw Cursor.invalid() }
+
+    private companion object {
+        const val KEY_PARTS = 4
+    }
+}

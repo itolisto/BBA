@@ -1,0 +1,303 @@
+package com.bbacore.reporting.fin
+
+import com.bbacore.platform.api.error.ApiException
+import com.bbacore.platform.api.error.GenericErrorCode
+import com.bbacore.platform.api.export.Csv
+import com.bbacore.platform.api.request.JsonBody
+import com.bbacore.platform.api.security.CurrentSession
+import com.bbacore.platform.api.security.RequiresPermission
+import io.swagger.v3.oas.annotations.Hidden
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.Parameter
+import io.swagger.v3.oas.annotations.enums.ParameterIn
+import io.swagger.v3.oas.annotations.media.Schema
+import io.swagger.v3.oas.annotations.tags.Tag
+import jakarta.servlet.http.HttpServletRequest
+import org.springframework.http.MediaType
+import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RestController
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.temporal.ChronoUnit
+import java.util.UUID
+
+/**
+ * UC-FIN-001..006. Each report answers JSON by default and, asked with `Accept: text/csv`, the same data as a file (the CSV handlers
+ * are left out of the OpenAPI document: they are the same operation with another representation, and the web downloads them as a
+ * file rather than through the generated client).
+ */
+@RestController
+@RequestMapping("/api/v1/reports")
+@Tag(name = "FIN")
+internal class ReportController(
+    private val statements: StatementService,
+    private val books: BookService,
+    private val exports: ReportExports,
+) {
+    // ---- UC-FIN-001 -------------------------------------------------------------------------------------------------
+
+    @RequiresPermission(RepPermissions.REPORT_READ)
+    @GetMapping("/trial-balance", produces = [MediaType.APPLICATION_JSON_VALUE])
+    @Operation(operationId = "getTrialBalance", summary = "UC-FIN-001: Trial balance of a range of months")
+    @Parameter(name = FROM, `in` = ParameterIn.QUERY, required = true, description = "YYYY-MM", schema = Schema(type = "string"))
+    @Parameter(
+        name = TO,
+        `in` = ParameterIn.QUERY,
+        required = true,
+        description = "YYYY-MM, same year as `from`",
+        schema = Schema(type = "string"),
+    )
+    @Parameter(name = LEVEL, `in` = ParameterIn.QUERY, schema = Schema(type = "integer", minimum = "1", maximum = "6", defaultValue = "4"))
+    fun trialBalance(request: HttpServletRequest): TrialBalanceResponse {
+        val query = Query(request, FROM, TO, LEVEL)
+        val (from, to) = query.months()
+        return statements.trialBalance(from, to, query.level())
+    }
+
+    @Hidden
+    @RequiresPermission(RepPermissions.REPORT_READ)
+    @GetMapping("/trial-balance", produces = [Csv.MEDIA_TYPE_VALUE])
+    fun trialBalanceCsv(
+        request: HttpServletRequest,
+        session: CurrentSession,
+    ): ResponseEntity<ByteArray> {
+        val query = Query(request, FROM, TO, LEVEL)
+        val (from, to) = query.months()
+        return exports.trialBalance(from, to, query.level(), session).toResponse("balanza-$from-$to.csv")
+    }
+
+    // ---- UC-FIN-002 -------------------------------------------------------------------------------------------------
+
+    @RequiresPermission(RepPermissions.REPORT_READ)
+    @GetMapping("/journal-book", produces = [MediaType.APPLICATION_JSON_VALUE])
+    @Operation(operationId = "getJournalBook", summary = "UC-FIN-002: Journal book of a date range")
+    @Parameter(name = FROM, `in` = ParameterIn.QUERY, required = true, schema = Schema(type = "string", format = "date"))
+    @Parameter(
+        name = TO,
+        `in` = ParameterIn.QUERY,
+        required = true,
+        description = "At most 366 days after `from`",
+        schema = Schema(type = "string", format = "date"),
+    )
+    @Parameter(name = CURSOR, `in` = ParameterIn.QUERY, schema = Schema(type = "string"))
+    @Parameter(
+        name = SIZE,
+        `in` = ParameterIn.QUERY,
+        schema = Schema(type = "integer", minimum = "1", maximum = "200", defaultValue = "50"),
+    )
+    fun journalBook(request: HttpServletRequest): JournalBookResponse {
+        val query = Query(request, FROM, TO, CURSOR, SIZE)
+        val (from, to) = query.dates()
+        return books.journalBook(from, to, query.one(CURSOR), query.size(JOURNAL_PAGE))
+    }
+
+    @Hidden
+    @RequiresPermission(RepPermissions.REPORT_READ)
+    @GetMapping("/journal-book", produces = [Csv.MEDIA_TYPE_VALUE])
+    fun journalBookCsv(
+        request: HttpServletRequest,
+        session: CurrentSession,
+    ): ResponseEntity<ByteArray> {
+        val (from, to) = Query(request, FROM, TO).dates()
+        return exports.journalBook(from, to, session).toResponse("libro-diario-$from-$to.csv")
+    }
+
+    // ---- UC-FIN-003 -------------------------------------------------------------------------------------------------
+
+    @RequiresPermission(RepPermissions.REPORT_READ)
+    @GetMapping("/general-ledger", produces = [MediaType.APPLICATION_JSON_VALUE])
+    @Operation(operationId = "getGeneralLedger", summary = "UC-FIN-003: General ledger of an account")
+    @Parameter(name = ACCOUNT_ID, `in` = ParameterIn.QUERY, required = true, schema = Schema(type = "string", format = "uuid"))
+    @Parameter(name = FROM, `in` = ParameterIn.QUERY, required = true, schema = Schema(type = "string", format = "date"))
+    @Parameter(
+        name = TO,
+        `in` = ParameterIn.QUERY,
+        required = true,
+        description = "Same year as `from`",
+        schema = Schema(type = "string", format = "date"),
+    )
+    @Parameter(name = CURSOR, `in` = ParameterIn.QUERY, schema = Schema(type = "string"))
+    @Parameter(
+        name = SIZE,
+        `in` = ParameterIn.QUERY,
+        schema = Schema(type = "integer", minimum = "1", maximum = "200", defaultValue = "100"),
+    )
+    fun generalLedger(request: HttpServletRequest): GeneralLedgerResponse {
+        val query = Query(request, ACCOUNT_ID, FROM, TO, CURSOR, SIZE)
+        val (from, to) = query.dates(oneYear = true)
+        return books.generalLedger(query.accountId(), from, to, query.one(CURSOR), query.size(LEDGER_PAGE))
+    }
+
+    @Hidden
+    @RequiresPermission(RepPermissions.REPORT_READ)
+    @GetMapping("/general-ledger", produces = [Csv.MEDIA_TYPE_VALUE])
+    fun generalLedgerCsv(
+        request: HttpServletRequest,
+        session: CurrentSession,
+    ): ResponseEntity<ByteArray> {
+        val query = Query(request, ACCOUNT_ID, FROM, TO)
+        val (from, to) = query.dates(oneYear = true)
+        return exports.generalLedger(query.accountId(), from, to, session).toResponse("libro-mayor-$from-$to.csv")
+    }
+
+    // ---- UC-FIN-004..006 --------------------------------------------------------------------------------------------
+
+    @RequiresPermission(RepPermissions.REPORT_READ)
+    @GetMapping("/income-statement", produces = [MediaType.APPLICATION_JSON_VALUE])
+    @Operation(operationId = "getIncomeStatement", summary = "UC-FIN-004: Income statement of a range of months")
+    @Parameter(name = FROM, `in` = ParameterIn.QUERY, required = true, description = "YYYY-MM", schema = Schema(type = "string"))
+    @Parameter(
+        name = TO,
+        `in` = ParameterIn.QUERY,
+        required = true,
+        description = "YYYY-MM, same year as `from`",
+        schema = Schema(type = "string"),
+    )
+    fun incomeStatement(request: HttpServletRequest): IncomeStatementResponse {
+        val (from, to) = Query(request, FROM, TO).months()
+        return statements.incomeStatement(from, to)
+    }
+
+    @Hidden
+    @RequiresPermission(RepPermissions.REPORT_READ)
+    @GetMapping("/income-statement", produces = [Csv.MEDIA_TYPE_VALUE])
+    fun incomeStatementCsv(
+        request: HttpServletRequest,
+        session: CurrentSession,
+    ): ResponseEntity<ByteArray> {
+        val (from, to) = Query(request, FROM, TO).months()
+        return exports.incomeStatement(from, to, session).toResponse("estado-de-resultados-$from-$to.csv")
+    }
+
+    @RequiresPermission(RepPermissions.REPORT_READ)
+    @GetMapping("/balance-sheet", produces = [MediaType.APPLICATION_JSON_VALUE])
+    @Operation(operationId = "getBalanceSheet", summary = "UC-FIN-005: Balance sheet as of the end of a month")
+    @Parameter(name = AS_OF, `in` = ParameterIn.QUERY, required = true, description = "YYYY-MM", schema = Schema(type = "string"))
+    fun balanceSheet(request: HttpServletRequest): BalanceSheetResponse = statements.balanceSheet(Query(request, AS_OF).month(AS_OF))
+
+    @Hidden
+    @RequiresPermission(RepPermissions.REPORT_READ)
+    @GetMapping("/balance-sheet", produces = [Csv.MEDIA_TYPE_VALUE])
+    fun balanceSheetCsv(
+        request: HttpServletRequest,
+        session: CurrentSession,
+    ): ResponseEntity<ByteArray> {
+        val asOf = Query(request, AS_OF).month(AS_OF)
+        return exports.balanceSheet(asOf, session).toResponse("balance-general-$asOf.csv")
+    }
+
+    @RequiresPermission(RepPermissions.REPORT_READ)
+    @GetMapping("/equity-changes", produces = [MediaType.APPLICATION_JSON_VALUE])
+    @Operation(operationId = "getEquityChanges", summary = "UC-FIN-006: Changes in equity of a range of months")
+    @Parameter(name = FROM, `in` = ParameterIn.QUERY, required = true, description = "YYYY-MM", schema = Schema(type = "string"))
+    @Parameter(
+        name = TO,
+        `in` = ParameterIn.QUERY,
+        required = true,
+        description = "YYYY-MM, same year as `from`",
+        schema = Schema(type = "string"),
+    )
+    fun equityChanges(request: HttpServletRequest): EquityChangesResponse {
+        val (from, to) = Query(request, FROM, TO).months()
+        return statements.equityChanges(from, to)
+    }
+
+    @Hidden
+    @RequiresPermission(RepPermissions.REPORT_READ)
+    @GetMapping("/equity-changes", produces = [Csv.MEDIA_TYPE_VALUE])
+    fun equityChangesCsv(
+        request: HttpServletRequest,
+        session: CurrentSession,
+    ): ResponseEntity<ByteArray> {
+        val (from, to) = Query(request, FROM, TO).months()
+        return exports.equityChanges(from, to, session).toResponse("cambios-en-el-patrimonio-$from-$to.csv")
+    }
+
+    /** The query string of a report: only the parameters the endpoint takes, each once, each in its format (the use cases' E1). */
+    private class Query(
+        private val request: HttpServletRequest,
+        vararg accepted: String,
+    ) {
+        init {
+            request.parameterMap.keys
+                .sorted()
+                .firstOrNull { it !in accepted }
+                ?.let { throw invalid(it) }
+        }
+
+        fun one(name: String): String? {
+            val values = request.parameterMap[name] ?: return null
+            if (values.size != 1 || JsonBody.hasControlCharacter(values[0])) throw invalid(name)
+            return values[0]
+        }
+
+        private fun required(name: String): String = one(name)?.takeIf { it.isNotEmpty() } ?: throw invalid(name)
+
+        fun month(name: String): YearMonth {
+            val text = required(name)
+            if (!MONTH.matches(text)) throw invalid(name)
+            return runCatching { YearMonth.parse(text) }.getOrElse { throw invalid(name) }
+        }
+
+        /** `from` and `to` as months of one fiscal year, in order. */
+        fun months(): Pair<YearMonth, YearMonth> {
+            val from = month(FROM)
+            val to = month(TO)
+            if (from.isAfter(to)) throw invalid(FROM)
+            if (from.year != to.year) throw invalid(TO)
+            return from to to
+        }
+
+        private fun date(name: String): LocalDate {
+            val text = required(name)
+            if (!DATE.matches(text)) throw invalid(name)
+            return runCatching { LocalDate.parse(text) }.getOrElse { throw invalid(name) }
+        }
+
+        /**
+         * `from` and `to` as dates in order, at most 366 days apart. With [oneYear] both are in one fiscal year: a balance that runs
+         * across a year end would carry income and expenses into the next year, against BR-FIN-007.
+         */
+        fun dates(oneYear: Boolean = false): Pair<LocalDate, LocalDate> {
+            val from = date(FROM)
+            val to = date(TO)
+            if (from.isAfter(to)) throw invalid(FROM)
+            if (ChronoUnit.DAYS.between(from, to) >= MAX_DAYS) throw invalid(TO)
+            if (oneYear && from.year != to.year) throw invalid(TO)
+            return from to to
+        }
+
+        fun level(): Int =
+            one(LEVEL)?.let { it.toIntOrNull()?.takeIf { n -> n in 1..StatementService.MAX_LEVEL } ?: throw invalid(LEVEL) }
+                ?: StatementService.DEFAULT_LEVEL
+
+        fun size(default: Int): Int =
+            one(SIZE)?.let {
+                val n = it.toIntOrNull() ?: throw invalid(SIZE)
+                if (n !in 1..MAX_SIZE) throw ApiException(GenericErrorCode.PAGE_SIZE_INVALID, mapOf("max" to MAX_SIZE))
+                n
+            } ?: default
+
+        fun accountId(): UUID = JsonBody.parseUuid(required(ACCOUNT_ID)) ?: throw invalid(ACCOUNT_ID)
+
+        private fun invalid(param: String) = ApiException(GenericErrorCode.QUERY_PARAM_INVALID, mapOf("param" to param))
+    }
+
+    private companion object {
+        const val FROM = "from"
+        const val TO = "to"
+        const val AS_OF = "asOf"
+        const val LEVEL = "level"
+        const val CURSOR = "cursor"
+        const val SIZE = "size"
+        const val ACCOUNT_ID = "accountId"
+        const val JOURNAL_PAGE = 50
+        const val LEDGER_PAGE = 100
+        const val MAX_SIZE = 200
+        const val MAX_DAYS = 366L
+        val MONTH = Regex("^\\d{4}-\\d{2}$")
+        val DATE = Regex("^\\d{4}-\\d{2}-\\d{2}$")
+    }
+}

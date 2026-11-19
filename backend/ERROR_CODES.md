@@ -49,9 +49,7 @@ Columns: Code, HTTP, Meaning, Params, Rule, Raised by.
 |---|---|---|---|---|---|
 | `COA_ACCOUNT_NOT_POSTING` | 422 | Control settings sent for a grouping account | none | BR-COA-004 | UC-COA-004 |
 
-### FIN (planned)
-
-The code of the designed use cases UC-FIN-002 and UC-FIN-003. The "(planned)" marker comes off when the module's enum exists.
+### FIN
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|

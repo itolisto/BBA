@@ -1,0 +1,230 @@
+package com.bbacore.reporting.fin
+
+import com.bbacore.platform.api.tenant.TenantTransaction
+import com.bbacore.testsupport.AbstractApiTest
+import com.bbacore.testsupport.LedgerSeed
+import com.bbacore.testsupport.TestTenants
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Tag
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.jdbc.core.simple.JdbcClient
+import java.io.File
+import java.time.LocalDate
+import java.util.UUID
+
+/**
+ * The plans of the reports' queries (UseCase-FIN.md, "Entities") at three years of a busy tenant: 360 000 entries, 720 000 lines,
+ * one account on every entry. Run as the application role with the tenant bound and parallel workers off. The plans are asserted
+ * and written with their times to `build/report-plans.txt`. A volume test: it runs with `-PvolumeTests` (`scripts/verify.sh --full`).
+ */
+@Tag("volume")
+class ReportPlanTest : AbstractApiTest() {
+    @Autowired private lateinit var jdbc: JdbcClient
+
+    @Autowired private lateinit var tenantTransaction: TenantTransaction
+
+    private fun plan(
+        tenant: UUID,
+        title: String,
+        sql: String,
+        report: StringBuilder,
+        vararg parameters: Pair<String, Any?>,
+    ): String {
+        val text =
+            tenantTransaction.execute(tenant) {
+                jdbc.sql("SET LOCAL max_parallel_workers_per_gather = 0").update()
+                var statement = jdbc.sql("EXPLAIN (ANALYZE, BUFFERS) $sql").param("tenant", tenant)
+                parameters.forEach { (name, value) -> statement = statement.param(name, value) }
+                statement.query(String::class.java).list().joinToString("\n")
+            }
+        val time = Regex("Execution Time: ([0-9.]+) ms").find(text)?.groupValues?.get(1)
+        report.append("-- $title: $time ms\n-- $sql\n").append(text.lines().joinToString("\n") { "--   $it" }).append("\n\n")
+        return text
+    }
+
+    private fun ms(plan: String): Double = Regex("Execution Time: ([0-9.]+) ms").find(plan)!!.groupValues[1].toDouble()
+
+    @Test
+    fun `the reports' queries use their indexes at three years of a busy tenant`() {
+        val busy = TestTenants.create()
+        val accounts = LedgerSeed.volume(busy, YEARS, PER_YEAR, COMMON)
+        LedgerSeed.heavyDay(busy, HEAVY_DAY, HEAVY, HEAVY_FIRST, debit = accounts.rare, credit = accounts.sometimes)
+        repeat(SMALL_TENANTS) { LedgerSeed.openYear(TestTenants.create(), YEARS.last()) }
+        val report = StringBuilder()
+        val from = LocalDate.parse("2026-01-01")
+        val to = LocalDate.parse("2026-12-31")
+        val middle = LocalDate.parse("2026-07-01")
+        val heavyDay = LocalDate.parse(HEAVY_DAY)
+
+        val balances =
+            plan(
+                busy,
+                "Balances of a year (trial balance and statements)",
+                """
+                SELECT a.id, a.code,
+                  coalesce(sum(b.debit) FILTER (WHERE p.year < :year), 0),
+                  coalesce(sum(b.debit) FILTER (WHERE p.year = :year AND p.month >= :from), 0)
+                FROM account_period_balance b
+                JOIN accounting_period p ON p.tenant_id = b.tenant_id AND p.id = b.period_id
+                JOIN account a ON a.tenant_id = b.tenant_id AND a.id = b.account_id
+                WHERE b.tenant_id = :tenant AND (p.year < :year OR (p.year = :year AND p.month <= :to))
+                GROUP BY a.id, a.code ORDER BY a.code
+                """.trimIndent(),
+                report,
+                "year" to 2026,
+                "from" to 1,
+                "to" to 12,
+            )
+        val bookSelect =
+            "SELECT e.id, e.number, e.entry_date, e.total FROM journal_entry e WHERE e.tenant_id = :tenant AND e.entry_date BETWEEN :from AND :to"
+        val bookOrder = "ORDER BY e.entry_date ASC, e.number ASC LIMIT 51"
+        val book = plan(busy, "Journal book, first page of a year", "$bookSelect $bookOrder", report, "from" to from, "to" to to)
+        val bookDeep =
+            plan(
+                busy,
+                "Journal book, a page near the end of the year",
+                "$bookSelect AND e.entry_date >= :afterDate AND (e.entry_date, e.number) > (:afterDate, :afterNumber) $bookOrder",
+                report,
+                "from" to from,
+                "to" to to,
+                "afterDate" to LocalDate.parse("2026-12-20"),
+                "afterNumber" to "DI-2026-300000",
+            )
+        val monthOfEntries =
+            plan(
+                busy,
+                "Totals of the days of one month, every entry (an edge of a range)",
+                "SELECT coalesce(sum(total), 0) FROM journal_entry WHERE tenant_id = :tenant AND entry_date BETWEEN :from AND :to",
+                report,
+                "from" to LocalDate.parse("2026-03-02"),
+                "to" to LocalDate.parse("2026-03-31"),
+            )
+        val storedYear =
+            plan(
+                busy,
+                "Totals of whole months, every account, from the stored balances",
+                "SELECT coalesce(sum(b.debit), 0), coalesce(sum(b.credit), 0) FROM account_period_balance b " +
+                    "JOIN accounting_period p ON p.tenant_id = b.tenant_id AND p.id = b.period_id " +
+                    "WHERE b.tenant_id = :tenant AND (p.year, p.month) >= (2026, 1) AND (p.year, p.month) <= (2026, 12)",
+                report,
+            )
+        val ledgerSelect =
+            "SELECT l.entry_id, l.entry_number, l.entry_date, l.line_no, coalesce(l.description, e.concept), l.debit, l.credit " +
+                "FROM journal_entry_line l JOIN journal_entry e ON e.tenant_id = l.tenant_id AND e.id = l.entry_id " +
+                "WHERE l.tenant_id = :tenant AND l.account_id = :account AND l.entry_date BETWEEN :from AND :to"
+        val ledgerOrder = "ORDER BY l.entry_date ASC, l.entry_number ASC, l.line_no ASC LIMIT 101"
+        val ledgerAfter = "AND (l.entry_date, l.entry_number, l.line_no) > (:afterDate, :afterNumber, :afterLine)"
+        val ledger =
+            plan(
+                busy,
+                "General ledger of the account on every entry, first page of a year",
+                "$ledgerSelect $ledgerOrder",
+                report,
+                "account" to accounts.frequent,
+                "from" to from,
+                "to" to to,
+            )
+        val ledgerDeep =
+            plan(
+                busy,
+                "General ledger of the account on every entry, a page in the middle of the year",
+                "$ledgerSelect $ledgerAfter $ledgerOrder",
+                report,
+                "account" to accounts.frequent,
+                "from" to from,
+                "to" to to,
+                "afterDate" to middle,
+                "afterNumber" to "DI-2026-300000",
+                "afterLine" to 2,
+            )
+        val ledgerRare =
+            plan(
+                busy,
+                "General ledger of an account on 1 entry in 1 000, a year",
+                "$ledgerSelect $ledgerOrder",
+                report,
+                "account" to accounts.rare,
+                "from" to from,
+                "to" to to,
+            )
+        val heavyFirst =
+            plan(
+                busy,
+                "General ledger of an account with $HEAVY lines on one day, first page",
+                "$ledgerSelect $ledgerOrder",
+                report,
+                "account" to accounts.rare,
+                "from" to heavyDay,
+                "to" to to,
+            )
+        val heavyDeep =
+            plan(
+                busy,
+                "General ledger of an account with $HEAVY lines on one day, a page in the middle of that day",
+                "$ledgerSelect $ledgerAfter $ledgerOrder",
+                report,
+                "account" to accounts.rare,
+                "from" to from,
+                "to" to to,
+                "afterDate" to heavyDay,
+                "afterNumber" to "DI-2026-${HEAVY_FIRST + HEAVY / 2}",
+                "afterLine" to 1,
+            )
+        val opening =
+            plan(
+                busy,
+                "Opening of one account from the stored balances",
+                "SELECT coalesce(sum(b.debit - b.credit), 0) FROM account_period_balance b " +
+                    "JOIN accounting_period p ON p.tenant_id = b.tenant_id AND p.id = b.period_id " +
+                    "WHERE b.tenant_id = :tenant AND b.account_id = :account AND (p.year < 2026 OR (p.year = 2026 AND p.month < 7))",
+                report,
+                "account" to accounts.frequent,
+            )
+        val monthOfLines =
+            plan(
+                busy,
+                "Lines of one account in the days of one month (an edge of a range, or the opening in the middle of a month)",
+                "SELECT coalesce(sum(debit), 0), coalesce(sum(credit), 0) FROM journal_entry_line " +
+                    "WHERE tenant_id = :tenant AND account_id = :account AND entry_date BETWEEN :from AND :to",
+                report,
+                "account" to accounts.frequent,
+                "from" to LocalDate.parse("2026-03-02"),
+                "to" to LocalDate.parse("2026-03-31"),
+            )
+        File("build").mkdirs()
+        File("build/report-plans.txt").writeText(report.toString())
+
+        assertTrue(ms(balances) < BUDGET_MS && !balances.contains("Seq Scan on journal"), balances)
+        for (page in listOf(book, bookDeep)) {
+            assertTrue(page.contains("journal_entry_register_idx") && !page.contains("Sort Key"), page)
+            assertTrue(ms(page) < PAGE_BUDGET_MS, page)
+        }
+        assertTrue(ms(monthOfEntries) < BUDGET_MS, monthOfEntries)
+        assertTrue(ms(storedYear) < PAGE_BUDGET_MS, storedYear)
+        // The index holds the whole order: no sort, and a page costs the same wherever it starts, also inside a day with
+        // thousands of lines of the account (review of 2026-11-19, finding 2).
+        for (page in listOf(ledger, ledgerDeep, ledgerRare, heavyFirst, heavyDeep)) {
+            assertTrue(page.contains("journal_entry_line_account_book_idx") && !page.contains("Seq Scan") && !page.contains("Sort"), page)
+            assertTrue(ms(page) < PAGE_BUDGET_MS, page)
+        }
+        assertTrue(ms(opening) < PAGE_BUDGET_MS, opening)
+        assertTrue(monthOfLines.contains("journal_entry_line_account_book_idx") && ms(monthOfLines) < BUDGET_MS, monthOfLines)
+    }
+
+    private companion object {
+        val YEARS = listOf(2024, 2025, 2026)
+        const val PER_YEAR = 120_000
+        const val COMMON = 50
+        const val SMALL_TENANTS = 20
+
+        /** One day on which one account takes this many lines (a till, a bank account). */
+        const val HEAVY_DAY = "2026-09-15"
+        const val HEAVY = 10_000
+        const val HEAVY_FIRST = 500_001
+
+        /** The latency budget of a read (db/CLAUDE.md, "Counters"); a keyset page or a stored figure should take a fraction of it. */
+        const val BUDGET_MS = 60.0
+        const val PAGE_BUDGET_MS = 12.0
+    }
+}

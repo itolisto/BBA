@@ -10,6 +10,7 @@ Decisions taken while writing, to confirm (each differs from the prototype or fr
 
 - **Whole months for the trial balance and the statements.** They take `from` and `to` as `YYYY-MM`, both in one fiscal year, because they are answered from the stored balance per period. The prototype took any two dates. The journal book and the general ledger still take any dates.
 - **One account per general-ledger request** (`accountId`), where the approved list had a range of accounts: one account pages by cursor with a running balance; a range of accounts is a print job for later.
+- **One fiscal year per general-ledger request**: a balance that runs across a year end would carry income and expenses into the next year, against BR-FIN-007. The journal book has no balance and may cross a year end.
 - **The books cover at most 366 days per request**, like the register's search.
 - **CSV size.** A CSV of a book over 50 000 lines is refused (`FIN_EXPORT_TOO_LARGE`); the async export of `API_CONVENTIONS.md` section 9 arrives when a tenant needs more.
 - **Statements are preliminary**, as in the prototype ("PRELIMINAR"): the composition rules BR-FIN-004..006 are Draft until ASTRA's accountant reviews them, and every statement answer says `"preliminary": true`.
@@ -31,7 +32,9 @@ Read only. No table of this module.
 | `journal_entry`, `journal_entry_line` | ledger | The journal book and the general ledger |
 | `account`, `accounting_period` | ledger | Codes, names, levels, families; the months of a year |
 
-Queries and the index that serves each: the balances of a year by `account_period_balance` primary key `(tenant_id, period_id, account_id)`; the opening balance of one account by `account_period_balance_account_idx`; the journal book by `journal_entry_register_idx` `(tenant_id, entry_date DESC, number DESC)` scanned forward, with the lines by `journal_entry_line_entry_uq`; the general ledger by `journal_entry_line_account_date_idx` `(tenant_id, account_id, entry_date DESC, entry_id)`. Plans at three years of data are asserted in `ReportPlanTest` (a volume test).
+Queries and the index that serves each: the balances of a year by `account_period_balance` primary key `(tenant_id, period_id, account_id)`; the opening balance of one account by `account_period_balance_account_idx`; the journal book by `journal_entry_register_idx` `(tenant_id, entry_date DESC, number DESC)` read backward, with the lines by `journal_entry_line_entry_uq`; the general ledger by `journal_entry_line_account_book_idx` `(tenant_id, account_id, entry_date, entry_number, line_no)`, which holds its whole order (a line carries its entry's number).
+
+Every report reads one snapshot (`REPEATABLE READ`), so its opening, lines and totals agree with each other. The SQL was reviewed on 2026-11-19; the findings, what was done and the plans measured at three years of a busy tenant (0.2 to 8 ms per query, asserted by `ReportPlanTest`, a volume test) are in `docs/reviews/2026-11-19-reports-sql.md`.
 
 ## How a year opens (BR-FIN-007)
 
@@ -125,7 +128,7 @@ No closing entry is posted. For a range inside fiscal year Y:
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The year has no periods: answers `200` with no rows and zero totals (the periods screen opens a year, UC-PER-002) |
+| 1 | System | The year has no periods, so nothing moved in it: answers `200` with the balances carried from earlier years as opening and closing, and no rows at all for a tenant with no earlier year (the periods screen opens a year, UC-PER-002) |
 
 **A2: CSV** (at Step 2)
 
@@ -164,7 +167,7 @@ No closing entry is posted. For a range inside fiscal year Y:
 | TC-FIN-001-02 | Movements and closing | Entries in March and April | `from=2026-03&to=2026-04` | The accounts of those entries | Debit and credit per row; closing as debtor or creditor; totals; the three checks true | api |
 | TC-FIN-001-03 | Opening | Entries in January and March | `from=2026-03&to=2026-03` | March's movements with January's in the opening | Opening debtor or creditor per row | api |
 | TC-FIN-001-04 | The year reset | Income and expenses in 2025, entries in 2026 | `from=2026-01&to=2026-03` | Income and expense accounts open at zero; the row of prior years' results holds 2025's result; balance-sheet accounts carry 2025 | Opening still balances | api |
-| TC-FIN-001-05 | Levels | Entries on two accounts under one group | `level=3`, `level=6` | One row for the group at 3; the two accounts at 6 | Same totals at every level | api |
+| TC-FIN-001-05 | Levels | Entries on two accounts under one group | `level=3`, `level=6` | One row for the group at 3; the two accounts at 6 | Same movement totals at every level; the closing balances at each (a debtor and a creditor account under one group net into its row) | api |
 | TC-FIN-001-06 | Voided entries count | An entry and its void | The month of both | Both sides of each account carry the original and the reversal | Closing nets to zero (BR-FIN-001) | api |
 | TC-FIN-001-07 | Invalid parameters | none | `from=2026-13`; `from` after `to`; two years; `level=7`; no `from` | `400 QUERY_PARAM_INVALID` | `params.param` | api |
 | TC-FIN-001-08 | CSV | Entries this year | `Accept: text/csv` | A file with a header row, the rows and the totals | Byte order mark; amounts as decimal text; one `report.export` audit event with the parameters | api |
@@ -177,7 +180,7 @@ No closing entry is posted. For a range inside fiscal year Y:
 
 **Goal:** The user reads every entry of a date range in order, with its lines.
 
-**Description:** The entries from the oldest to the newest (date, then number), each with its lines; voided entries and their reversals are both there (BR-FIN-001). Pages follow a cursor.
+**Description:** The entries from the oldest to the newest (date, then number), each with its lines; voided entries and their reversals are both there (BR-FIN-001). Each type has its own series (BR-NUM), so on one day the entries are grouped by type in the order of their prefixes: a reversal (`AJ-`) carries its original's date and comes before the `DI-` entries of that day. Pages follow a cursor.
 
 | Field | Value |
 |---|---|
@@ -208,7 +211,7 @@ No closing entry is posted. For a range inside fiscal year Y:
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | A date that does not parse, `from` after `to`, or a range over 366 days answers `400 QUERY_PARAM_INVALID`; a cursor this endpoint did not give answers `400 CURSOR_INVALID`; `size` outside 1 to 200 answers `400 PAGE_SIZE_INVALID` |
+| 1 | System | A date that does not parse, `from` after `to`, or a range over 366 days answers `400 QUERY_PARAM_INVALID`; a cursor this endpoint did not give, or gave for another range (for the general ledger: another account or range), answers `400 CURSOR_INVALID`; `size` outside 1 to 200 answers `400 PAGE_SIZE_INVALID` |
 
 **E2: CSV too large** [api] `FIN_EXPORT_TOO_LARGE`
 
@@ -226,9 +229,9 @@ No closing entry is posted. For a range inside fiscal year Y:
 
 #### API Endpoint
 
-`GET /api/v1/reports/journal-book`: synchronous. Pagination mode **cursor** (`cursor`, `size`; default 50 entries, at most 200): the journal is an unbounded table (`db/CLAUDE.md`, "Queries"). Parameters: `from`, `to` (dates, required, at most 366 days). Sort: date ascending, then number ascending, fixed.
+`GET /api/v1/reports/journal-book`: synchronous. Pagination mode **cursor** (`cursor`, `size`; default 50 entries, at most 200): the journal is an unbounded table (`db/CLAUDE.md`, "Queries"). A page also ends before the entry that would take it past 5 000 lines, so it may hold fewer entries than `size` and still have a next page. Parameters: `from`, `to` (dates, required, at most 366 days). Sort: date ascending, then number ascending, fixed.
 
-**Counts:** `totals` is `SUM` of the entries' totals over the range, read with the page (bounded to a year of one tenant).
+**Counts:** `totals` of the range: the whole months inside it from the stored balances (C-001), the days of a month cut by `from` or `to` summed from the entries (at most two partial months per request). No count of entries.
 
 **Sample Response** `200`, shortened
 
@@ -254,8 +257,8 @@ No closing entry is posted. For a range inside fiscal year Y:
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-FIN-002-01 | Journal book on screen | Entries this month, one voided | Open the journal book | Entries oldest first, each with its lines | The voided entry and its reversal both show; totals of the range | e2e |
-| TC-FIN-002-02 | Order and lines | Entries on three dates, two on one date | `GET` the range | Date ascending, then number | Lines in `lineNo` order with account code and name; `totals` | api |
-| TC-FIN-002-03 | Pages by cursor | Five entries | `size=2`, then each `nextCursor` | 2, 2, 1 entries | No entry repeated or skipped; `hasNext` false at the end | api |
+| TC-FIN-002-02 | Order and lines | Entries on three dates, two on one date | `GET` the range | Date ascending, then number | Lines in `lineNo` order with account code and name; `totals`, also for a range cut inside a month; JSON unless `text/csv` is asked for, and then no audit event | api |
+| TC-FIN-002-03 | Pages by cursor | Five entries | `size=2`, then each `nextCursor` | 2, 2, 1 entries | No entry repeated or skipped; `hasNext` false at the end; a cursor used with another range is `CURSOR_INVALID`; a page stops at its line limit (lowered for the test) | api |
 | TC-FIN-002-04 | Invalid parameters | none | No `from`; range of 367 days; `cursor=abc`; `size=201` | `400` | `QUERY_PARAM_INVALID`, `CURSOR_INVALID`, `PAGE_SIZE_INVALID` | api |
 | TC-FIN-002-05 | CSV | Entries with a concept that starts with `=` | `Accept: text/csv` | One row per line | The concept is prefixed with an apostrophe; `report.export` written | api |
 | TC-FIN-002-06 | CSV too large | A range over the cap (the cap lowered for the test) | `Accept: text/csv` | `422 FIN_EXPORT_TOO_LARGE` | `params.max`; no audit event | api |
@@ -305,7 +308,7 @@ No closing entry is posted. For a range inside fiscal year Y:
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | As UC-FIN-002 E1 and E2; a missing or malformed `accountId` is `400 QUERY_PARAM_INVALID` |
+| 1 | System | As UC-FIN-002 E1 and E2; a missing or malformed `accountId`, or a range that crosses a year end (BR-FIN-007), is `400 QUERY_PARAM_INVALID` |
 
 #### Alternative Flows
 
@@ -323,9 +326,9 @@ No closing entry is posted. For a range inside fiscal year Y:
 
 #### API Endpoint
 
-`GET /api/v1/reports/general-ledger`: synchronous. Pagination mode **cursor** (`cursor`, `size`; default 100 lines, at most 200). Parameters: `accountId` (required), `from`, `to` (dates, required, at most 366 days). Sort: date ascending, number ascending, line ascending, fixed.
+`GET /api/v1/reports/general-ledger`: synchronous. Pagination mode **cursor** (`cursor`, `size`; default 100 lines, at most 200). Parameters: `accountId` (required), `from`, `to` (dates, required, both in one fiscal year). Sort: date ascending, number ascending, line ascending, fixed.
 
-**Counts:** the opening comes from the stored balances (C-001) plus at most one month of the account's lines; `totals` is a `SUM` over the account's lines of the range.
+**Counts:** the opening comes from the stored balances (C-001) plus at most one month of the account's lines; `totals` the same way as UC-FIN-002 (whole months stored, cut months summed from the account's lines). The running balance of a later page starts from the cursor, which carries the balance after its last row, so no page sums the lines before it. An entry posted between two page loads leaves the later pages one posting behind `totals` until the first page is read again.
 
 **Sample Response** `200`, shortened
 
@@ -352,9 +355,9 @@ No closing entry is posted. For a range inside fiscal year Y:
 | TC-FIN-003-02 | Running balance | Three entries on an account | `GET` the range | Lines in order | `balance` after each line; `totals.closing` is the opening plus debits less credits | api |
 | TC-FIN-003-03 | Opening in the middle of a month | Entries on 5 and 20 March | `from=2026-03-10` | The entry of 20 March | `opening` holds the entry of 5 March | api |
 | TC-FIN-003-04 | The year reset | An expense account with lines in 2025 and 2026; a cash account likewise | `from=2026-01-01` for each | The expense account opens at zero; cash carries 2025 | | api |
-| TC-FIN-003-05 | Pages keep the balance | Five lines | `size=2` and each `nextCursor` | 2, 2, 1 lines | The balance of each page continues the one before | api |
+| TC-FIN-003-05 | Pages keep the balance | Five lines | `size=2` and each `nextCursor` | 2, 2, 1 lines | The balance of each page continues the one before; a cursor used with another account is `CURSOR_INVALID` | api |
 | TC-FIN-003-06 | Unknown account, another tenant's | Account of tenant A | Random id; A's id as a user of B | `404 RESOURCE_NOT_FOUND` for both | Same body | api |
-| TC-FIN-003-07 | Invalid parameters | none | No `accountId`; `accountId=abc`; range of 367 days | `400 QUERY_PARAM_INVALID` | `params.param` | api |
+| TC-FIN-003-07 | Invalid parameters | none | No `accountId`; `accountId=abc`; range of 367 days; December to January | `400 QUERY_PARAM_INVALID` | `params.param` | api |
 | TC-FIN-003-08 | CSV | Entries on an account | `Accept: text/csv` | Opening row, lines, totals | `report.export` written | api |
 | TC-FIN-003-09 | No permission | User without `report.read` | `GET` | `403 AUTH_FORBIDDEN` | | api |
 
@@ -364,7 +367,7 @@ No closing entry is posted. For a range inside fiscal year Y:
 
 **Goal:** The user sees the result of a range of months.
 
-**Description:** Net sales, cost of sales, gross profit, operating expenses, operating result, other income, financial items and the result before ISR (BR-FIN-004), with the accounts of each section at level 3 or deeper as detail. No ISR is computed. Preliminary.
+**Description:** Net sales, cost of sales, gross profit, operating expenses, operating result, other income, financial items and the result before ISR (BR-FIN-004), with the accounts of each section at level 5 as detail. No ISR is computed. Preliminary.
 
 | Field | Value |
 |---|---|
@@ -425,7 +428,7 @@ No closing entry is posted. For a range inside fiscal year Y:
 {
   "from": "2026-01", "to": "2026-11", "preliminary": true,
   "sections": [
-    { "key": "GROSS_SALES", "amount": 500000, "rows": [ { "code": "411", "name": "VENTAS", "amount": 500000 } ] },
+    { "key": "GROSS_SALES", "amount": 500000, "rows": [ { "code": "4110101", "name": "VENTAS DE ABARROTES", "amount": 500000 } ] },
     { "key": "NET_SALES", "amount": 500000, "rows": [] }
   ],
   "result": 120000
@@ -439,7 +442,7 @@ No closing entry is posted. For a range inside fiscal year Y:
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-FIN-004-01 | Income statement on screen | Sales and expenses this year | Open the statement | The sections with their amounts and the result | A "Preliminar" tag | e2e |
-| TC-FIN-004-02 | Sections | A sale, a discount, a cost, an expense, other income and a financial expense | The range of all | Each section's amount | `NET_SALES`, `GROSS_PROFIT`, `OPERATING_RESULT` and `result` follow BR-FIN-004 | api |
+| TC-FIN-004-02 | Sections | A sale, a discount, a cost, an expense, other income and a financial expense | The range of all | Each section's amount | `NET_SALES`, `GROSS_PROFIT`, `OPERATING_RESULT` and `result` follow BR-FIN-004; an account under 6130102 is financial income, not a negative expense | api |
 | TC-FIN-004-03 | The result is income less costs and expenses | The same | The range | `result` equals credits less debits of families 4, 5 and 6 | The same figure as UC-FIN-005's `yearResult` for the year to date | api |
 | TC-FIN-004-04 | Only the range | Sales in February and May | `from=2026-03&to=2026-05` | May only | | api |
 | TC-FIN-004-05 | Invalid parameters, permission, tenant | none | Two years; no permission; tenant B | `400`, `403`, B's figures only | | api |
@@ -591,12 +594,12 @@ No closing entry is posted. For a range inside fiscal year Y:
 
 | UC | Status |
 |---|---|
-| UC-FIN-001 | Designed |
-| UC-FIN-002 | Designed |
-| UC-FIN-003 | Designed |
-| UC-FIN-004 | Designed |
-| UC-FIN-005 | Designed |
-| UC-FIN-006 | Designed |
+| UC-FIN-001 | Backend implemented |
+| UC-FIN-002 | Backend implemented |
+| UC-FIN-003 | Backend implemented |
+| UC-FIN-004 | Backend implemented |
+| UC-FIN-005 | Backend implemented |
+| UC-FIN-006 | Backend implemented |
 
 ## Error Codes Used
 
@@ -614,6 +617,6 @@ No closing entry is posted. For a range inside fiscal year Y:
 
 | Permission | Use cases | Profiles |
 |---|---|---|
-| `report.read` | UC-FIN-001..006, and their CSV downloads | `ADMIN`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
+| `report.read` | UC-FIN-001..006, and their CSV downloads | `ADMIN`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
 
 Audit actions written by this module (ADR-0010): `report.export`.
