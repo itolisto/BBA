@@ -284,7 +284,8 @@ class PeriodApiTest : LedgerApiTest() {
         val events = auditEvents(tenant, "period.close")
         assertEquals(1, events.size)
         assertEquals(march, events.single().entityId)
-        assertTrue(events.single().after!!.contains("CRITICAL"))
+        assertEquals("CRITICAL", events.single().severity)
+        assertTrue(!events.single().after!!.contains("severity"))
     }
 
     @Test
@@ -343,7 +344,8 @@ class PeriodApiTest : LedgerApiTest() {
 
         val event = auditEvents(tenant, "period.reopen").single()
         assertEquals(UUID.fromString(caller), event.actorId)
-        assertTrue(event.after!!.contains("Ajuste autorizado") && event.after!!.contains("CRITICAL"))
+        assertTrue(event.after!!.contains("Ajuste autorizado"))
+        assertEquals("CRITICAL", event.severity)
     }
 
     @Test

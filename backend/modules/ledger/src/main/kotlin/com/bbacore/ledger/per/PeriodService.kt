@@ -2,6 +2,7 @@ package com.bbacore.ledger.per
 
 import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
+import com.bbacore.audit.api.AuditSeverity
 import com.bbacore.audit.api.AuditWriter
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.GenericErrorCode
@@ -162,7 +163,7 @@ internal class PeriodService(
         to: String,
         motive: String?,
     ) {
-        // `audit_event` has no severity column yet (UseCase-PER.md, "Open points"): it travels in `after`.
+        // Closing and reopening are CRITICAL events (BR-AUD-002).
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
@@ -170,7 +171,8 @@ internal class PeriodService(
                 entityType = "accounting_period",
                 entityId = id,
                 before = mapOf("status" to from),
-                after = listOfNotNull("status" to to, motive?.let { "motive" to it }, "severity" to "CRITICAL").toMap(),
+                after = listOfNotNull("status" to to, motive?.let { "motive" to it }).toMap(),
+                severity = AuditSeverity.CRITICAL,
             ),
         )
     }

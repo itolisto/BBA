@@ -45,7 +45,8 @@ abstract class AbstractApiTest : AbstractIntegrationTest() {
         TestTenants.asOwner(tenantId) { connection ->
             connection
                 .prepareStatement(
-                    "SELECT actor_type, actor_id, entity_type, entity_id, before::text, after::text, host(ip), user_agent, trace_id " +
+                    "SELECT actor_type, actor_id, entity_type, entity_id, before::text, after::text, host(ip), user_agent, trace_id, " +
+                        "severity " +
                         "FROM audit_event WHERE action = ? ORDER BY occurred_at, id",
                 ).use { statement ->
                     statement.setString(1, action)
@@ -63,6 +64,7 @@ abstract class AbstractApiTest : AbstractIntegrationTest() {
                                         ip = rows.getString(7),
                                         userAgent = rows.getString(8),
                                         traceId = rows.getString(9),
+                                        severity = rows.getString(10),
                                     ),
                                 )
                             }
@@ -82,4 +84,5 @@ data class AuditRow(
     val ip: String?,
     val userAgent: String?,
     val traceId: String?,
+    val severity: String,
 )

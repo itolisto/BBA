@@ -23,7 +23,12 @@ data class AuditEvent(
     val entityId: UUID?,
     val before: Map<String, Any?>? = null,
     val after: Map<String, Any?>? = null,
+    /** BR-AUD-002 names the events that are not INFO (ADR-0010, amended 2026-11-18). */
+    val severity: AuditSeverity = AuditSeverity.INFO,
 )
+
+/** How much an event matters to whoever reads the log: the prototype's CRITICO is CRITICAL, its ALERTA is WARNING. */
+enum class AuditSeverity { INFO, WARNING, CRITICAL }
 
 /** Who did it. A user is always the user of the session's company, never the person (UseCase-AUTH.md). */
 sealed interface AuditActor {
