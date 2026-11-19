@@ -646,7 +646,7 @@ class JournalDatabaseTest : AbstractApiTest() {
     }
 
     @Test
-    fun `a line takes its date and period from its entry, whatever the insert says`() {
+    fun `a line takes its date, period and number from its entry, whatever the insert says`() {
         val w = World()
         val march = w.periods.getValue(3)
 
@@ -655,8 +655,9 @@ class JournalDatabaseTest : AbstractApiTest() {
                 val id = w.insertEntry(total = 7)
                 for ((lineNo, debit) in listOf(1 to 7L, 2 to 0L)) {
                     w.exec(
-                        "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit, entry_date, period_id) " +
-                            "VALUES (:t, :e, :n, :a, :d, :c, '2020-01-01', :p)",
+                        "INSERT INTO journal_entry_line " +
+                            "(tenant_id, entry_id, line_no, account_id, debit, credit, entry_date, period_id, entry_number) " +
+                            "VALUES (:t, :e, :n, :a, :d, :c, '2020-01-01', :p, 'XX-2020-000009')",
                         "t" to w.tenant,
                         "e" to id,
                         "n" to lineNo,
@@ -669,9 +670,11 @@ class JournalDatabaseTest : AbstractApiTest() {
                 id
             }
 
-        val lines = w.rows("SELECT entry_date::text AS d, period_id FROM journal_entry_line WHERE entry_id = ?", id)
+        val lines = w.rows("SELECT entry_date::text AS d, period_id, entry_number FROM journal_entry_line WHERE entry_id = ?", id)
         assertEquals(listOf("2026-03-10", "2026-03-10"), lines.map { it["d"] })
         assertEquals(listOf(march, march), lines.map { it["period_id"] })
+        val number = w.rows("SELECT number FROM journal_entry WHERE id = ?", id).single()["number"]
+        assertEquals(listOf(number, number), lines.map { it["entry_number"] })
     }
 
     @Test

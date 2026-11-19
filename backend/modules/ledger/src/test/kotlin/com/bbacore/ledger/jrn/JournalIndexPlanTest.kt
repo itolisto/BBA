@@ -3,7 +3,7 @@ package com.bbacore.ledger.jrn
 import com.bbacore.ledger.LedgerFixtures
 import com.bbacore.platform.api.tenant.TenantTransaction
 import com.bbacore.testsupport.AbstractApiTest
-import com.bbacore.testsupport.PostgresTestContainer
+import com.bbacore.testsupport.LedgerSeed
 import com.bbacore.testsupport.TestTenants
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
@@ -26,77 +26,7 @@ class JournalIndexPlanTest : AbstractApiTest() {
 
     @Autowired private lateinit var tenantTransaction: TenantTransaction
 
-    private class Accounts(
-        val frequent: UUID,
-        val sometimes: UUID,
-        val rare: UUID,
-        val posting: List<UUID>,
-    )
-
-    private fun load(tenant: UUID): Accounts {
-        val chart = LedgerFixtures.chart(tenant)
-        YEARS.forEach { LedgerFixtures.openYear(tenant, it) }
-        val posting = chart.filterKeys { it.length == 9 }.values.sorted()
-        val accounts = Accounts(frequent = posting[0], sometimes = posting[1], rare = posting[COMMON + 1], posting = posting)
-        val common = posting.take(COMMON).joinToString(",") { "'$it'" }
-        TestTenants.asOwner(tenant) { connection ->
-            connection.autoCommit = false
-            connection.createStatement().use { statement ->
-                // Bulk load with the user triggers off (they are tested elsewhere); the DDL is transactional.
-                statement.execute("ALTER TABLE journal_entry DISABLE TRIGGER USER")
-                statement.execute("ALTER TABLE journal_entry_line DISABLE TRIGGER USER")
-                // Entry n of year y: every 100th is voided by entry n+1, its reversal (type AJ). Ids are derived from n.
-                statement.execute(
-                    """
-                    INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, concept, status, currency,
-                      total, line_count, reference, reversal_of, reversed_by, void_reason, created_at, created_by, updated_at, updated_by)
-                    SELECT md5('$tenant' || n)::uuid, '$tenant',
-                           CASE WHEN n % 100 = 1 AND n > 1 THEN 'AJ' ELSE 'DI' END || '-' || y || '-' || lpad(n::text, 6, '0'),
-                           CASE WHEN n % 100 = 1 AND n > 1 THEN 'AJ' ELSE 'DI' END,
-                           CASE WHEN n % 100 = 1 AND n > 1 THEN 'REVERSAL' ELSE 'MANUAL' END,
-                           make_date(y, 1, 1) + (n % 365), p.id,
-                           CASE WHEN n % 100 = 1 AND n > 1 THEN NULL WHEN n % 500 = 0 THEN 'Compra de papelería ' || n ELSE 'Concepto ' || n END,
-                           CASE WHEN n % 100 = 0 AND n < ${PER_YEAR * YEARS.size} THEN 'VOIDED' ELSE 'POSTED' END, 'GTQ', 1000, 2,
-                           CASE WHEN n % 100 = 1 AND n > 1 THEN 'DI-' || (${YEARS.first()} + (n - 2) / $PER_YEAR) || '-' || lpad((n - 1)::text, 6, '0') END,
-                           CASE WHEN n % 100 = 1 AND n > 1 THEN md5('$tenant' || (n - 1))::uuid END,
-                           CASE WHEN n % 100 = 0 AND n < ${PER_YEAR * YEARS.size} THEN md5('$tenant' || (n + 1))::uuid END,
-                           CASE WHEN n % 100 = 0 AND n < ${PER_YEAR * YEARS.size} THEN 'prueba' END,
-                           now(), gen_random_uuid(), now(), gen_random_uuid()
-                    FROM generate_series(1, ${PER_YEAR * YEARS.size}) AS n
-                    CROSS JOIN LATERAL (SELECT ${YEARS.first()} + (n - 1) / $PER_YEAR AS y) AS year
-                    JOIN accounting_period p ON p.tenant_id = '$tenant' AND p.year = y
-                      AND p.month = extract(month FROM make_date(y, 1, 1) + (n % 365))::int
-                    """.trimIndent(),
-                )
-                // Line 1 on a common account (one in $COMMON), every 1 000th on the rare one; line 2 on the frequent one.
-                statement.execute(
-                    """
-                    WITH acc AS (SELECT array[$common]::uuid[] AS ids)
-                    INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit, entry_date, period_id)
-                    SELECT e.tenant_id, e.id, l.n,
-                           CASE WHEN l.n = 2 THEN '${accounts.frequent}'::uuid
-                                WHEN right(e.number, 6)::int % 1000 = 0 THEN '${accounts.rare}'::uuid
-                                ELSE acc.ids[1 + right(e.number, 6)::int % $COMMON] END,
-                           CASE WHEN l.n = 1 THEN 1000 ELSE 0 END, CASE WHEN l.n = 1 THEN 0 ELSE 1000 END,
-                           e.entry_date, e.period_id
-                    FROM journal_entry e CROSS JOIN acc CROSS JOIN LATERAL generate_series(1, 2) AS l(n)
-                    WHERE e.tenant_id = '$tenant'
-                    """.trimIndent(),
-                )
-                statement.execute("ALTER TABLE journal_entry ENABLE TRIGGER USER")
-                statement.execute("ALTER TABLE journal_entry_line ENABLE TRIGGER USER")
-            }
-            connection.commit()
-        }
-        PostgresTestContainer.ownerConnection().use { connection ->
-            connection.createStatement().use {
-                it.execute("VACUUM ANALYZE journal_entry")
-                it.execute("VACUUM ANALYZE journal_entry_line")
-                it.execute("VACUUM ANALYZE account")
-            }
-        }
-        return accounts
-    }
+    private fun load(tenant: UUID): LedgerSeed.VolumeAccounts = LedgerSeed.volume(tenant, YEARS, PER_YEAR, COMMON)
 
     private fun plan(
         tenant: UUID,
@@ -181,7 +111,7 @@ class JournalIndexPlanTest : AbstractApiTest() {
             assertTrue(!filter.contains("Seq Scan on journal_entry"), filter)
             assertTrue(executionMs(filter) < BUDGET_MS, filter)
         }
-        assertTrue(rare.contains("journal_entry_line_account_date_idx"), rare)
+        assertTrue(rare.contains("journal_entry_line_account_book_idx"), rare)
         // 251 accounts of 364 in the tenant: a sequential read of the tenant's accounts is as good as an index here.
         assertTrue(executionMs(lookup) < LOOKUP_BUDGET_MS, lookup)
         assertTrue(purge.contains("idempotency_key_created_idx") || purge.contains("idempotency_key_pkey"), purge)

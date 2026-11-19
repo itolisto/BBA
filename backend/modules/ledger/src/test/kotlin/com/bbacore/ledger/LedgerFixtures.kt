@@ -1,6 +1,7 @@
 package com.bbacore.ledger
 
 import com.bbacore.ledger.coa.ChartFixture
+import com.bbacore.testsupport.LedgerSeed
 import com.bbacore.testsupport.TestTenants
 import java.util.UUID
 
@@ -13,22 +14,7 @@ object LedgerFixtures {
     fun openYear(
         tenantId: UUID,
         year: Int,
-    ): Map<Int, UUID> =
-        TestTenants.asOwner(tenantId) { connection ->
-            (1..12).associateWith { month ->
-                val id = UUID.randomUUID()
-                connection
-                    .prepareStatement("INSERT INTO accounting_period (id, tenant_id, year, month) VALUES (?, ?, ?, ?)")
-                    .use { statement ->
-                        statement.setObject(1, id)
-                        statement.setObject(2, tenantId)
-                        statement.setInt(3, year)
-                        statement.setInt(4, month)
-                        statement.executeUpdate()
-                    }
-                id
-            }
-        }
+    ): Map<Int, UUID> = LedgerSeed.openYear(tenantId, year)
 
     /** Closes one period directly, as a fixture (the closing use case is UC-PER-003). */
     fun closePeriod(
