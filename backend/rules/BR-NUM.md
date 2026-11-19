@@ -8,16 +8,16 @@ An internal number is not the legal number of a tax document: the legal identity
 | Statement | Entries are numbered `TIPO-YYYY-NNNNNN` (type, year of the entry date, six-digit sequence per type and year), and the type is taken from the origin of the entry. |
 | Source | Prototype `crearPartida` L2853 (overrides L718); origin map L2850: VENTAS and COSTO_VENTAS give VE, COMPRAS CO, COBROS IN, GASTOS EG, ANULACION AJ, NOMINA NO, ACTIVOS AF; document types `LEDGER_DOCS` L2773 (the earlier cite L8399 is a different list) |
 | Status | Draft |
-| Enforced by | UC-JRN-001 (step 8), UC-JRN-004 (step 5) |
+| Enforced by | UC-JRN-001 (step 8), UC-JRN-004 (step 5), UC-NUM-001 (the series list); database guard `journal_entry_number_guard` |
 | Related / Conflicts | BR-NUM-002; sequence scope is per tenant, type and year (ADR-0004, one company per tenant). `LEDGER_DOCS` also lists SAI, TRI, NO and AF beyond the types named before; the code uses RETISR and FC, which are not in the list. The prototype counts existing entries plus one, so a number can repeat after a deletion: the new system needs a counter row, not a count First slice (2026-11-17): two types, DI for a manual entry and AJ for a reversal; the others arrive with their modules. The number is taken from a counter row in the same transaction as the posting, so a posting that fails leaves no gap and no number is reused. |
 | Last reviewed | 2026-11-17 |
 
 ### BR-NUM-002: Other document sequences
 | Field | Value |
 |---|---|
-| Statement | Non-journal documents take sequential numbers from a per-type counter with prefixes VTA, REC, CMP, GAS, PAG, CAJ, OC, TRA, NCV, NDV and AF; supplier codes are `PRV` plus five digits, or `SAT` plus four digits when created by SAT import. |
-| Source | Prototype `correlativo()` L705-707; OC L7309; TRA L2700; NCV and NDV L3775; AF L6063 and L3650 (the manual-asset placeholder shows a different width); suppliers L7622, L7994 |
-| Status | Draft |
-| Enforced by | none yet |
-| Related / Conflicts | BR-NUM-001. Digit widths differ across prefixes (4, 5, 6): decision for the user whether to standardise |
-| Last reviewed | 2026-11-09 |
+| Statement | Every numbered document and code takes `TIPO-YYYY-NNNNNN` from its own counter per tenant, type and year, like the journal (BR-NUM-001): six digits, restarting at 1 each year. The types are VTA, REC, CMP, GAS, PAG, CAJ, OC, TRA, NCV, NDV and AF for documents, PRV for suppliers and SAT for suppliers created by a SAT import. The year is that of the document's date, or for a code the business date (Guatemala) on which it is created. A year past 999 999 numbers of one type keeps counting with seven digits. |
+| Source | Prototype `correlativo()` L705-707; OC L7309; TRA L2700; NCV and NDV L3775; AF L6063 and L3650; suppliers L7622, L7994. User decision 2026-11-18: six digits for every type, every type by year, master-data codes included |
+| Status | Confirmed (user, 2026-11-18) |
+| Enforced by | UC-NUM-001 (the series list); each document's use case when it is written takes its number from `numbering` |
+| Related / Conflicts | BR-NUM-001. The prototype's widths (4, 5 and 6 digits) and its codes without a year (PRV00001, SAT0001) are not kept |
+| Last reviewed | 2026-11-18 |

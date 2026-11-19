@@ -77,6 +77,12 @@ New with UC-COA; the prototype checks no permission on the chart of accounts.
 | `journal.review` | Review a journal entry |
 | `journal.void` | Void a posted journal entry by a reversal (UC-JRN-004) |
 
+### NUM
+
+| Code | Meaning |
+|---|---|
+| `numbering.read` | Read the number series of a year (UC-NUM-001) |
+
 ### PAY
 
 | Code | Meaning |
@@ -177,6 +183,8 @@ The `account.*` codes (UC-COA) reach `ADMIN` through "every code". The prototype
 | `AUDITOR` | `account.read` | Confirmed 2026-11-16 |
 | `CONTADOR` | `account.read` | Confirmed 2026-11-18 (`account.update` still to confirm) |
 | `FIN_GER` | `account.read` | Confirmed 2026-11-18 |
+
+`numbering.read` (UC-NUM-001, user decision 2026-11-18) goes to `ADMIN`, `CONTADOR`, `FIN_GER` and `AUDITOR`, and is seeded.
 
 The journal and period codes (UC-JRN, UC-PER) of the first ledger slice: `journal.void`, `period.open`, `period.read` and `period.reopen` are new (the prototype had no manual void, and its single `cerrar` permission closed and reopened). The assignment below was confirmed on 2026-11-18 and is seeded:
 

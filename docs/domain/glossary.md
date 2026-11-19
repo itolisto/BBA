@@ -105,3 +105,4 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Partida de reversión | `reversal` | The entry a void creates: same date, debits and credits swapped, type `AJ`, referencing the original (BR-JRN-005) |
 | Tipo de partida | `entryType` | Prefix of the entry number: `DI` manual entry, `AJ` reversal; others come with their modules (BR-NUM-001) |
 | Correlativo | `numberSequence` | Counter row per tenant, type and year that gives an entry its number in the posting transaction (BR-NUM-001) |
+| Serie de numeración | `numberSeries` | The counters of one type in one year, as the series screen lists them (UC-NUM-001) |
