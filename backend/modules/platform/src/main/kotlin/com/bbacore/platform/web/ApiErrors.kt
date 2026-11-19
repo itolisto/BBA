@@ -65,7 +65,12 @@ internal class ApiExceptionHandler {
     fun api(failure: ApiException) = errorResponse(failure.errorCode, failure.params, failure.fieldErrors, failure.headers)
 
     @ExceptionHandler(HttpMessageNotReadableException::class)
-    fun unreadableBody() = errorResponse(GenericErrorCode.MALFORMED_REQUEST)
+    fun unreadableBody(failure: HttpMessageNotReadableException) =
+        if (generateSequence<Throwable>(failure) { it.cause }.any { it is BodyTooLargeException }) {
+            errorResponse(GenericErrorCode.PAYLOAD_TOO_LARGE)
+        } else {
+            errorResponse(GenericErrorCode.MALFORMED_REQUEST)
+        }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException::class)
     fun method(failure: HttpRequestMethodNotSupportedException) =
@@ -115,7 +120,17 @@ internal class ApiExceptionHandler {
      */
     private fun busy(failure: Throwable): ResponseEntity<ApiErrorBody> {
         log.warn("Request gave up waiting: {}", failure.javaClass.simpleName)
-        return errorResponse(GenericErrorCode.SERVICE_UNAVAILABLE, headers = mapOf(HttpHeaders.RETRY_AFTER to "1"))
+        // A lock wait passes quickly, so an immediate retry is invited. A statement that ran out of time would only run out of
+        // time again: no Retry-After, the client narrows the request instead (security review of 2026-11-18).
+        val ranOutOfTime =
+            generateSequence(failure) { it.cause }.any {
+                it is QueryTimeoutException ||
+                    (it is SQLException && it.sqlState == QUERY_CANCELED)
+            }
+        return errorResponse(
+            GenericErrorCode.SERVICE_UNAVAILABLE,
+            headers = if (ranOutOfTime) emptyMap() else mapOf(HttpHeaders.RETRY_AFTER to "1"),
+        )
     }
 
     private fun givesUpWaiting(failure: Throwable): Boolean =
@@ -128,6 +143,7 @@ internal class ApiExceptionHandler {
     private companion object {
         /** lock_not_available, deadlock_detected, serialization_failure, query_canceled. */
         val WAITING_SQLSTATES = setOf("55P03", "40P01", "40001", "57014")
+        const val QUERY_CANCELED = "57014"
     }
 }
 

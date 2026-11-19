@@ -10,6 +10,11 @@ spring:
     url: ${BBA_DB_URL}
     username: ${BBA_DB_USER:bba_app}
     password: ${BBA_DB_PASSWORD}
+    hikari:
+      data-source-properties:
+        # A server error's Detail ("Failing row contains (...)") would put business text and ids in our logs; the error
+        # code and message stay (security review of 2026-11-18).
+        logServerErrorDetail: false
   jpa:
     open-in-view: false
     hibernate:

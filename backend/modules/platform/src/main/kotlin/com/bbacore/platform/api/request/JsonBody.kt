@@ -25,10 +25,12 @@ class JsonBody private constructor(
     private val prefix: String = "",
 ) {
     init {
+        // At most 20 are named: a body of thousands of unknown fields must not make an answer as big as itself.
         node
             .propertyNames()
             .filterNot { it in accepted }
             .sorted()
+            .take(MAX_UNKNOWN_REPORTED)
             .forEach { reject(it, FieldErrorCode.UNKNOWN_FIELD) }
     }
 
@@ -48,6 +50,7 @@ class JsonBody private constructor(
         val text = if (trim) value.stringValue().trim() else value.stringValue()
         return when {
             text.isEmpty() -> null.also { if (required) reject(field, FieldErrorCode.REQUIRED) }
+            hasControlCharacter(text) -> null.also { reject(field, FieldErrorCode.INVALID_FORMAT) }
             text.length > maxLength -> null.also { reject(field, FieldErrorCode.TOO_LONG, mapOf("max" to maxLength)) }
             else -> text
         }
@@ -169,6 +172,14 @@ class JsonBody private constructor(
             if (body == null || !body.isObject) throw ApiException(GenericErrorCode.MALFORMED_REQUEST)
             return JsonBody(body, accepted.toSet())
         }
+
+        private const val MAX_UNKNOWN_REPORTED = 20
+
+        /**
+         * A control character other than tab, line feed and carriage return: PostgreSQL refuses NUL in text, and the others have no
+         * place in a business text (security review of 2026-11-18). Used for body fields and for text query parameters.
+         */
+        fun hasControlCharacter(text: String): Boolean = text.any { it < ' ' && it != '\t' && it != '\n' && it != '\r' || it == '\u007F' }
 
         private val dateFormat = Regex("^\\d{4}-\\d{2}-\\d{2}$")
 

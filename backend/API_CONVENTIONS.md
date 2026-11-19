@@ -73,7 +73,7 @@ Every persisted resource carries `id`, `version`, `createdAt`, `createdBy`, `upd
 
 - Header `Idempotency-Key: <uuid>`.
 - **Required** on creates and on actions with external or irreversible effects (FEL certification, payments, batch billing, bank posting). Accepted on any other `POST`. Missing where required answers `400 VALIDATION_FAILED` with the header named in `fieldErrors`.
-- Stored per tenant, user and key for 24 h with a hash of the request.
+- Stored per tenant, user and key for 24 h with a hash of the request, then purged by a nightly job. A retry more than 24 h later is a new request: it runs again (accepted 2026-11-18; the web keeps a key only while its form is open).
 - Same key and same request: the original response is replayed, with the same status and body. Same key and a different request: `422 IDEMPOTENCY_KEY_REUSED`. The first request still running: `409 IDEMPOTENCY_IN_PROGRESS`.
 - The web sends one key per user intention and reuses it on a retry.
 
@@ -115,7 +115,8 @@ A use case that can exceed a request (batch billing, SAT import, large exports, 
 - **Tracing:** a W3C `traceparent` request header is accepted. Every response carries `X-Trace-Id`, equal to the body's `traceId` on errors.
 - **Rate limiting:** by identity and by IP. Over the limit answers `429 RATE_LIMITED` with `Retry-After`.
 - **Versioning:** changes within `v1` are additive (new optional fields, new endpoints). A breaking change is `v2`, with `Deprecation` and `Sunset` headers on `v1`.
-- **Methods and media:** `405 METHOD_NOT_ALLOWED`, `413 PAYLOAD_TOO_LARGE`, `415 UNSUPPORTED_MEDIA_TYPE`, `400 MALFORMED_REQUEST` for unparseable JSON.
+- **Methods and media:** `405 METHOD_NOT_ALLOWED`, `413 PAYLOAD_TOO_LARGE`, `415 UNSUPPORTED_MEDIA_TYPE`, `400 MALFORMED_REQUEST` for unparseable JSON. A JSON body over 1 MB is `413` before it is read (file uploads get their own limit). A text field or text query parameter holding a control character other than tab, line feed and carriage return is `INVALID_FORMAT` (`QUERY_PARAM_INVALID` for a parameter).
+- **Busy:** `503 SERVICE_UNAVAILABLE` when a request gave up waiting. After a lock wait or a deadlock it carries `Retry-After: 1` (the work was rolled back whole, try again); after a statement ran out of time it carries none (the same request would run out again: narrow it).
 - **Caching:** authenticated responses are `Cache-Control: no-store`.
 
 ## 13. OpenAPI
