@@ -49,6 +49,14 @@ Columns: Code, HTTP, Meaning, Params, Rule, Raised by.
 |---|---|---|---|---|---|
 | `COA_ACCOUNT_NOT_POSTING` | 422 | Control settings sent for a grouping account | none | BR-COA-004 | UC-COA-004 |
 
+### FIN (planned)
+
+The code of the designed use cases UC-FIN-002 and UC-FIN-003. The "(planned)" marker comes off when the module's enum exists.
+
+| Code | HTTP | Meaning | Params | Rule | Raised by |
+|---|---|---|---|---|---|
+| `FIN_EXPORT_TOO_LARGE` | 422 | A CSV of a book would hold more lines than one download allows | `max` (lines) | none (a limit of the export, UseCase-FIN.md) | UC-FIN-002, UC-FIN-003 |
+
 ### JRN
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |

@@ -5,7 +5,11 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Español | English identifier | Notes |
 |---|---|---|
 | Partida (de diario) | `journalEntry` | Prototype `partidas` |
-| Libro diario | `journal` | |
+| Libro diario | `journal` | The report that lists it is `journalBook` (UC-FIN-002) |
+| Libro mayor | `generalLedger` | The movements of one account with a running balance (UC-FIN-003) |
+| Balanza de comprobación | `trialBalance` | Opening, movements and closing of every account for a range of months (UC-FIN-001) |
+| Estado de cambios en el patrimonio | `equityChanges` | UC-FIN-006 |
+| Resultados de ejercicios anteriores | `priorYearsResult` | The net result of the years before the one reported, shown in equity; computed, never posted (BR-FIN-007) |
 | Mayor general | `generalLedger` | |
 | Plan de cuentas / nomenclatura | `chartOfAccounts` | Official V41, 9 digits |
 | Cuenta de mayor (S) / de movimiento (M) | `groupAccount` / `postingAccount` | `rol` S/M |
