@@ -20,7 +20,7 @@ Not written yet, with where each belongs:
 
 - **Post on save.** The prototype posts when the entry is created (BR-JRN-006); the registry already separates `journal.create` from `journal.post`. The default is one action guarded by `journal.post`; when UC-APR exists, a profile that needs approval gets a draft state instead. Default taken; to confirm.
 - **Voiding.** The prototype has no manual void (BR-JRN-008). The default: a reason is required, the permission is `journal.void`, a reversal cannot be voided, and a closed period refuses the reversal (the user reopens the period with a motive, UC-PER-004). Default taken; to confirm.
-- **Inactive accounts.** The prototype does not check the status of an account when posting. The design refuses an inactive account (BR-JRN-011). The V41 chart has inactive grouping accounts only, so this changes nothing today. Needs the user's decision.
+- **Inactive accounts.** The prototype does not check the status of an account when posting. The design refuses an inactive account (BR-JRN-011). The V41 chart has inactive grouping accounts only, so this changes nothing today. Confirmed by the user on 2026-11-18.
 - **Entry types.** Two types in this slice: `DI` for a manual entry and `AJ` for a reversal (BR-NUM-001). `LEDGER_DOCS` L2773 lists more, and the codes the prototype uses differ from it; they are settled with the modules that post them.
 - **The account picker** loads the chart through UC-COA-002 (all accounts, two pages today) and filters posting, active accounts in the browser, as the chart screen already searches. A server-side lookup arrives if charts grow to thousands of accounts.
 - **New components for the entry screen** (design system, `components.md`): a money input, a date input and an account combobox are catalogued but not built; the web stage builds them first.
@@ -653,6 +653,8 @@ The web (2026-11-18): the register (`/contabilidad/partidas`), the entry screen 
 |---|---|---|
 | `journal.post` | UC-JRN-001 | `ADMIN`, `CONTADOR` |
 | `journal.read` | UC-JRN-002, UC-JRN-003 | `ADMIN`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
-| `journal.void` | UC-JRN-004 | `ADMIN`; proposed for `FIN_GER` (to confirm, `PERMISSIONS.md`) |
+| `journal.void` | UC-JRN-004 | `ADMIN`, `FIN_GER` |
+
+The entry screen's account picker reads the chart, so a profile that posts also needs `account.read` (`CONTADOR` has it since 2026-11-18).
 
 Audit actions written by this module (ADR-0010): `journal_entry.post`, `journal_entry.void`.

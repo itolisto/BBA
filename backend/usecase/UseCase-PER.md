@@ -16,9 +16,9 @@ Not written yet, with where each belongs:
 ## Open points
 
 - **Periods in advance.** The prototype creates a month the first time something is posted into it. Here a year is opened by an action and posting into a month with no period is refused (BR-PER-004, BR-JRN-004). The tenants of the demo seeds get 2026 opened by the seeds. Default taken; to confirm.
-- **Close in one action.** BR-PER-002 versus BR-APR-001 is open conflict #8. The interim is one action guarded by `period.close`, with a critical audit event. The user decides when UC-APR is written.
-- **Severity of the audit events.** Closing and reopening are CRITICO (BR-AUD-002), but `audit_event` has no severity column (ADR-0010, `db/migrations/V20261113100200__aud_audit_event.sql`). Until UC-AUD decides between a column and deriving it from the action, the events are named `period.close` and `period.reopen`, and `after.severity` carries `CRITICAL`.
-- **Permissions.** `period.read`, `period.open` and `period.reopen` are new; the prototype's single `cerrar` closed and reopened (`PERMISSIONS.md`, proposals to confirm).
+- **Close in one action.** Decided 2026-11-18 (conflict #8): one action now; when UC-APR exists a tenant can require the PERIOD approval plan.
+- **Severity of the audit events.** Decided 2026-11-18: `audit_event` has a `severity` column (ADR-0010 as amended); closing and reopening write `CRITICAL` (BR-AUD-002).
+- **Permissions.** `period.read`, `period.open` and `period.reopen` are new; the prototype's single `cerrar` closed and reopened. Assignment confirmed 2026-11-18 (`PERMISSIONS.md`).
 - **Year range.** 2000 to the year after the current one is a proposal (BR-PER-004).
 
 ## Entities
@@ -283,7 +283,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | 2 | Web | Sends `POST /api/v1/periods/{id}/close` with `If-Match: "<version>"` and `X-XSRF-TOKEN` |
 | 3 | System | Runs the checks of "Every authenticated request" |
 | 4 | System | In one transaction, updates the row where the id and the version match and the status is `OPEN`, setting `CLOSED`, `closed_at`, `closed_by` and raising the version. The update waits for any posting in flight into this period to finish (the posting holds a shared lock on the row), so no entry can slip in after the close |
-| 5 | System | Inserts the `audit_event` `period.close` (entity: the period; `before` and `after` hold the status; `after.severity` is `CRITICAL`) |
+| 5 | System | Inserts the `audit_event` `period.close` (entity: the period; `before` and `after` hold the status; `severity` is `CRITICAL`) |
 | 6 | System | Answers `200` with the period and the new `ETag` |
 | 7 | Web | Updates the row to "Cerrado" and shows the saved notice |
 
@@ -357,7 +357,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 |---|---|---|---|---|---|---|
 | TC-PER-003-01 | Close from the screen | User with `period.close`, an open month | Click "Cerrar período", confirm | The row shows "Cerrado" | Cancelling the question changes nothing | e2e |
 | TC-PER-003-02 | Close | Open period at version 1 | `POST` with `If-Match: "1"` | `200`, `ETag: "2"` | `status` `CLOSED`, `closedBy` is the caller, `closedAt` set | api |
-| TC-PER-003-03 | Audit event | Open period | `POST` | `200` | One `audit_event` `period.close` with the actor, the period id, `after.severity` `CRITICAL` | api |
+| TC-PER-003-03 | Audit event | Open period | `POST` | `200` | One `audit_event` `period.close` with the actor, the period id, `severity` `CRITICAL` | api |
 | TC-PER-003-04 | Already closed | Closed period | `POST` with the current version | `409 PER_ALREADY_CLOSED` | No second event; `version` unchanged | api |
 | TC-PER-003-05 | Stale version | Period at version 2 | `If-Match: "1"` | `412 VERSION_CONFLICT` | `params.current` is 2; status unchanged | api |
 | TC-PER-003-06 | Missing `If-Match` | Open period | No header | `428 VERSION_REQUIRED` | Status unchanged | api |
@@ -395,7 +395,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | 2 | Web | Sends `POST /api/v1/periods/{id}/reopen` with `{ "motive": "..." }`, `If-Match: "<version>"` and `X-XSRF-TOKEN` |
 | 3 | System | Runs the checks of "Every authenticated request" and validates the body: `motive` text of 1 to 500 characters after trimming |
 | 4 | System | In one transaction, updates the row where the id and the version match and the status is `CLOSED`, setting `OPEN`, clearing `closed_at` and `closed_by` and raising the version |
-| 5 | System | Inserts the `audit_event` `period.reopen` (entity: the period; `after` holds the status, `motive` and `severity` `CRITICAL`) |
+| 5 | System | Inserts the `audit_event` `period.reopen` (entity: the period; `after` holds the status and the `motive`; `severity` is `CRITICAL`) |
 | 6 | System | Answers `200` with the period and the new `ETag` |
 | 7 | Web | Updates the row to "Abierto" and shows the saved notice |
 
@@ -466,7 +466,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 |---|---|---|---|---|---|---|
 | TC-PER-004-01 | Reopen from the screen | User with `period.reopen`, a closed month | Click "Reabrir período", type a motive, confirm | The row shows "Abierto" | The confirm button stays disabled with an empty motive | e2e |
 | TC-PER-004-02 | Reopen | Closed period at version 3 | `POST` with a motive, `If-Match: "3"` | `200`, `ETag: "4"` | `status` `OPEN`, `closedAt` and `closedBy` null | api |
-| TC-PER-004-03 | Audit event with the motive | Closed period | `POST` | `200` | One `audit_event` `period.reopen` with the actor, the period id, `after.motive` and `after.severity` `CRITICAL` | api |
+| TC-PER-004-03 | Audit event with the motive | Closed period | `POST` | `200` | One `audit_event` `period.reopen` with the actor, the period id, `after.motive` and `severity` `CRITICAL` | api |
 | TC-PER-004-04 | Posting works again | Closed period with a date inside it | Reopen, then post an entry dated in the period | `201` | Before the reopen the same posting was `409 JRN_PERIOD_CLOSED` | api |
 | TC-PER-004-05 | Motive required | Closed period | No motive; `null`; `"   "`; 501 characters; an extra field | `400 VALIDATION_FAILED` | `REQUIRED`, `REQUIRED`, `REQUIRED`, `TOO_LONG`, `UNKNOWN_FIELD`; status unchanged; no event | api |
 | TC-PER-004-06 | Already open | Open period | `POST` with a motive and the current version | `409 PER_ALREADY_OPEN` | No event; `version` unchanged | api |
@@ -512,9 +512,9 @@ The web (2026-11-18): the periods screen at `/contabilidad/periodos` with the ye
 
 | Permission | Use cases | Profiles |
 |---|---|---|
-| `period.read` | UC-PER-001 | `ADMIN`; proposed for `CONTADOR`, `FIN_GER`, `AUDITOR` (to confirm, `PERMISSIONS.md`) |
-| `period.open` | UC-PER-002 | `ADMIN`; proposed for `FIN_GER` (to confirm) |
+| `period.read` | UC-PER-001 | `ADMIN`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
+| `period.open` | UC-PER-002 | `ADMIN`, `FIN_GER` |
 | `period.close` | UC-PER-003 | `ADMIN`, `FIN_GER` |
-| `period.reopen` | UC-PER-004 | `ADMIN`; proposed for `FIN_GER` (to confirm) |
+| `period.reopen` | UC-PER-004 | `ADMIN`, `FIN_GER` |
 
 Audit actions written by this module (ADR-0010): `fiscal_year.open`, `period.close`, `period.reopen`.

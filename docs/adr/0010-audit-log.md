@@ -26,6 +26,8 @@ Option 2.
 
 **Amended 2026-11-11.** The table is created with the first slice, because the retention period does not change its shape. The period is decided before the first production release; until then nothing purges `audit_event`.
 
+**Amended 2026-11-18 (user decision).** Each event has a `severity`: `INFO` (the default), `WARNING` or `CRITICAL` (the prototype's ALERTA and CRITICO, BR-AUD-002), set by the code that writes the event, in its own column so the audit viewer (UC-AUD) can filter by it. It replaces the interim `after.severity` of UC-PER-003 and UC-PER-004. No index on it until UC-AUD names a query that needs one.
+
 ## Consequences
 - `backend/CLAUDE.md` and `db/CLAUDE.md` get the coding rule and link here.
 - The `UC-AUD` module is the read side of this table; its permission is `audit.read` (`backend/PERMISSIONS.md`).

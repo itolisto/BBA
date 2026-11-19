@@ -170,21 +170,21 @@ Added by a later prototype patch (V52 L6957-6960) and not in BR-APR-005's list o
 | `VENTAS_REV` | `customer.read`, `customer.review`, `sale.read`, `sale.review` |
 | `COM_GER` | `customer.read`, `customer.approve`, `customer.block`, `sale.read`, `sale.approve` |
 
-The `account.*` codes (UC-COA) reach `ADMIN` through "every code". The prototype gives no guidance for the other profiles. `AUDITOR` reads the chart (confirmed 2026-11-16, seeded: it is the demo's read-only user); the other two are a proposal, **to confirm** before they are seeded:
+The `account.*` codes (UC-COA) reach `ADMIN` through "every code". The prototype gives no guidance for the other profiles. `AUDITOR` reads the chart (confirmed 2026-11-16, seeded: it is the demo's read-only user); `CONTADOR` and `FIN_GER` read it too (confirmed 2026-11-18, seeded):
 
 | Profile | Adds | Status |
 |---|---|---|
 | `AUDITOR` | `account.read` | Confirmed 2026-11-16 |
-| `CONTADOR` | `account.read`, `account.update` | To confirm |
-| `FIN_GER` | `account.read` | To confirm |
+| `CONTADOR` | `account.read` | Confirmed 2026-11-18 (`account.update` still to confirm) |
+| `FIN_GER` | `account.read` | Confirmed 2026-11-18 |
 
-The journal and period codes (UC-JRN, UC-PER) of the first ledger slice: `journal.void`, `period.open`, `period.read` and `period.reopen` are new (the prototype had no manual void, and its single `cerrar` permission closed and reopened). The assignment below is a proposal, **to confirm** before it is seeded:
+The journal and period codes (UC-JRN, UC-PER) of the first ledger slice: `journal.void`, `period.open`, `period.read` and `period.reopen` are new (the prototype had no manual void, and its single `cerrar` permission closed and reopened). The assignment below was confirmed on 2026-11-18 and is seeded:
 
 | Profile | Adds | Status |
 |---|---|---|
-| `CONTADOR` | `period.read` (it already holds `journal.read`, `journal.create` and `journal.post`) | To confirm |
-| `FIN_GER` | `period.read`, `period.open`, `period.reopen`, `journal.void` (it already holds `period.close`) | To confirm |
-| `AUDITOR` | `period.read` | To confirm |
+| `CONTADOR` | `period.read` (it already holds `journal.read`, `journal.create` and `journal.post`) | Confirmed 2026-11-18 |
+| `FIN_GER` | `period.read`, `period.open`, `period.reopen`, `journal.void` (it already holds `period.close`) | Confirmed 2026-11-18 |
+| `AUDITOR` | `period.read` | Confirmed 2026-11-18 |
 
 `journal.create`, `journal.review` and `journal.approve` are not used by any use case until drafts and approvals exist (BR-JRN-006, UC-APR).
 

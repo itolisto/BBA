@@ -13,13 +13,12 @@
 ### BR-PER-002: Closing a period
 | Field | Value |
 |---|---|
-| Statement | Closing a period sets it CERRADO in one action with no confirmation and logs PERIODO_CERRADO as CRITICO. |
+| Statement | Closing a period sets it CLOSED in one action, after the user confirms, and logs `period.close` as CRITICAL. A tenant may later require the PERIOD approval plan before the close (BR-APR-001, once UC-APR exists). |
 | Source | Prototype `cerrarPeriodo` L2337-2341 (log L2340), button `ledgerPeriods` L2913 |
-| Status | Draft |
+| Status | Confirmed (user, 2026-11-18) |
 | Enforced by | UC-PER-003 |
-| Related / Conflicts | BR-APR-001 (conflict #8): its PERIOD plan requires capture, review and approval before the close. BR-AUD-002 Interim default (2026-11-17, user answered "continue" to the plan): UC-PER-003 closes in one action with the permission `period.close` and a critical audit event, and the approval plan joins when UC-APR exists. Conflict #8 stays open. |
-| Last reviewed | 2026-11-17 |
-
+| Related / Conflicts | BR-APR-001: conflict #8, decided 2026-11-18: one action now; when UC-APR exists a tenant can require the PERIOD approval plan, so BR-APR-001 wins where a tenant turns it on. BR-AUD-002 |
+| Last reviewed | 2026-11-18 |
 ### BR-PER-003: Reopening a period
 | Field | Value |
 |---|---|

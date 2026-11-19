@@ -7,7 +7,7 @@
 | Source | Prototype `PLANS27` L6788 |
 | Status | Draft |
 | Enforced by | none yet |
-| Related / Conflicts | BR-APR-002, BR-PUR-001, BR-PER-002 (conflict #8). In the prototype only SUPPLIER and PO are enforced; customers (L6997-6998) and stock transfers (L2701) also run approval steps but are not in this list: add them if confirmed |
+| Related / Conflicts | BR-APR-002, BR-PUR-001, BR-PER-002 (conflict #8, decided 2026-11-18: the PERIOD plan becomes a per-tenant option when UC-APR is written; until then a close is one action). In the prototype only SUPPLIER and PO are enforced; customers (L6997-6998) and stock transfers (L2701) also run approval steps but are not in this list: add them if confirmed |
 | Last reviewed | 2026-11-09 |
 
 ### BR-APR-002: Segregation of duties
