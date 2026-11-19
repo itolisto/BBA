@@ -31,6 +31,8 @@ class JournalReadApiTest : JournalApiTest() {
         assertEquals(listOf("DI-2026-000001", "DI-2026-000002", "DI-2026-000003", "DI-2026-000004"), w.numbers("sort" to "date"))
         assertEquals(listOf("DI-2026-000004", "DI-2026-000003", "DI-2026-000002", "DI-2026-000001"), w.numbers("sort" to "-number"))
         assertEquals(listOf("DI-2026-000001", "DI-2026-000002", "DI-2026-000003", "DI-2026-000004"), w.numbers("sort" to "number"))
+        // The number is unique, so a key after it changes nothing.
+        assertEquals(w.numbers("sort" to "-number"), w.numbers("sort" to "-number,date"))
         // Pages of two never repeat or skip a row.
         val paged =
             w.numbers("size" to "2", "page" to "1") + w.numbers("size" to "2", "page" to "2") + w.numbers("size" to "2", "page" to "3")
@@ -57,6 +59,9 @@ class JournalReadApiTest : JournalApiTest() {
         assertEquals(1, w.numbers("accountId" to w.cash.toString(), "status" to "VOIDED").size)
         assertEquals(0, w.numbers("accountId" to w.accounts.getValue("111010102").toString()).size)
         assertEquals(listOf("DI-2026-000001"), w.numbers("q" to "papeler"))
+        assertEquals(listOf("DI-2026-000001"), w.numbers("q" to "PAPELER"))
+        assertEquals(listOf("DI-2026-000003"), w.numbers("status" to "VOIDED", "status" to "VOIDED"))
+        assertEquals(4, w.numbers("status" to "POSTED", "status" to "VOIDED").size, "both values are no filter")
         assertEquals(listOf("DI-2026-000002"), w.numbers("q" to "di-2026-000002"))
         assertEquals(0, w.numbers("q" to "%").size, "a wildcard is text")
         assertTrue(second != voided)
@@ -105,6 +110,12 @@ class JournalReadApiTest : JournalApiTest() {
         w.client.get("/api/v1/journal-entries", "size" to "201").expectError(400, "PAGE_SIZE_INVALID")
         // A page this far in cannot overflow the offset.
         w.client.get("/api/v1/journal-entries", "page" to "2147483647", "size" to "200").expectError(400, "QUERY_PARAM_INVALID")
+        // Past the first 10 000 rows the register asks for a narrower range (page 50 of 200 is the last one allowed).
+        w.client.get("/api/v1/journal-entries", "page" to "50", "size" to "200").andExpect(status().isOk)
+        w.client
+            .get("/api/v1/journal-entries", "page" to "51", "size" to "200")
+            .expectError(400, "QUERY_PARAM_INVALID")
+            .andExpect(jsonPath("$.params.param").value("page"))
         listOf(
             "from" to "2026-13-01",
             "from" to "2026-1-1",
@@ -112,6 +123,7 @@ class JournalReadApiTest : JournalApiTest() {
             "type" to "XX",
             "accountId" to "abc",
             "q" to "x".repeat(101),
+            "q" to "con\u0001control",
             "unknown" to "1",
         ).forEach { (name, value) ->
             w.client
@@ -122,6 +134,12 @@ class JournalReadApiTest : JournalApiTest() {
                 .andExpect(jsonPath("$.params.param").value(name))
         }
         w.client.get("/api/v1/journal-entries", "from" to "2026-05-01", "to" to "2026-04-01").expectError(400, "QUERY_PARAM_INVALID")
+        // A search reads at most a year: no index can serve it under RLS (UC-JRN-002, E2).
+        w.client
+            .get("/api/v1/journal-entries", "from" to "2025-01-01", "to" to "2026-12-31", "q" to "caja")
+            .expectError(400, "QUERY_PARAM_INVALID")
+            .andExpect(jsonPath("$.params.param").value("q"))
+        w.client.get("/api/v1/journal-entries", "from" to "2026-01-01", "to" to "2026-12-31", "q" to "caja").andExpect(status().isOk)
         w.client
             .get("/api/v1/journal-entries", "sort" to "concept")
             .expectError(400, "SORT_FIELD_INVALID")

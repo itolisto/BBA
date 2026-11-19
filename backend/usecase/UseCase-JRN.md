@@ -347,7 +347,7 @@ The checks run in the order of the steps: when an entry has several faults, the 
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | An unknown parameter, a date that does not parse, `from` after `to`, a `status` or `type` outside its set, a malformed `accountId` or a `q` over 100 characters gives `QUERY_PARAM_INVALID`; a sort field outside the whitelist gives `SORT_FIELD_INVALID`; `size` above 200 or below 1 gives `PAGE_SIZE_INVALID`. All `400` |
+| 1 | System | An unknown parameter, a date that does not parse, `from` after `to`, a `status` or `type` outside its set, a malformed `accountId` or a `q` over 100 characters gives `QUERY_PARAM_INVALID`, and so does a `q` sent with a range longer than 366 days (no index can serve a contains-search under RLS, so a search reads at most a year), and a `page` whose rows lie past the first 10 000 (`page` × `size` over 10 000: a narrower date range finds them); a sort field outside the whitelist gives `SORT_FIELD_INVALID`; `size` above 200 or below 1 gives `PAGE_SIZE_INVALID`. All `400` |
 
 #### Alternative Flows
 

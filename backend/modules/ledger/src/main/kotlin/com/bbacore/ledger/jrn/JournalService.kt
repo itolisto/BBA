@@ -17,6 +17,7 @@ import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
 import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
@@ -122,23 +123,33 @@ internal class JournalService(
     ): ListResponse<EntrySummaryResponse> {
         val where = StringBuilder("e.tenant_id = :tenant AND e.entry_date BETWEEN :from AND :to")
         val parameters = linkedMapOf<String, Any?>("tenant" to TenantContext.require(), "from" to filter.from, "to" to filter.to)
-        if (filter.statuses.isNotEmpty()) where.append(" AND e.status IN (:statuses)").also { parameters["statuses"] = filter.statuses }
-        if (filter.types.isNotEmpty()) where.append(" AND e.type IN (:types)").also { parameters["types"] = filter.types }
+        // A single value goes to SQL as `=`, so the planner can use the partial index of that value; both values are no filter.
+        filter.statuses
+            .distinct()
+            .singleOrNull()
+            ?.let { where.append(" AND e.status = :status").also { _ -> parameters["status"] = it } }
+        filter.types
+            .distinct()
+            .singleOrNull()
+            ?.let { where.append(" AND e.type = :type").also { _ -> parameters["type"] = it } }
         filter.accountId?.let {
             where.append(
-                " AND EXISTS (SELECT 1 FROM journal_entry_line l WHERE l.tenant_id = e.tenant_id AND l.entry_id = e.id AND l.account_id = :account)",
+                " AND EXISTS (SELECT 1 FROM journal_entry_line l WHERE l.tenant_id = e.tenant_id AND l.entry_id = e.id " +
+                    "AND l.account_id = :account AND l.entry_date BETWEEN :from AND :to)",
             )
             parameters["account"] = it
         }
         filter.text?.let {
-            where.append(" AND (lower(e.number) LIKE :text ESCAPE '\\' OR lower(e.concept) LIKE :text ESCAPE '\\')")
+            // ILIKE: served by the trigram index (journal_entry_search_idx). The text is escaped, so `%` and `_` are text.
+            where.append(" AND (e.number ILIKE :text ESCAPE '\\' OR e.concept ILIKE :text ESCAPE '\\')")
             parameters["text"] = "%" +
                 it
-                    .lowercase()
                     .replace("\\", "\\\\")
                     .replace("%", "\\%")
                     .replace("_", "\\_") + "%"
         }
+        // A register read gives up after 5 s instead of the role's 30 s: one heavy search must not hold a pooled connection long.
+        jdbc.sql("SET LOCAL statement_timeout = '5s'").update()
         parameters["limit"] = request.size + 1
         parameters["offset"] = request.offset
         var statement = jdbc.sql("$SELECT WHERE $where ORDER BY ${orderBy(request.sort)} LIMIT :limit OFFSET :offset")
@@ -287,13 +298,14 @@ internal class JournalService(
             .single()
 
     /**
-     * The register's `ORDER BY`. Each key is a column the endpoint knows. `date` also orders by number, and the id is always
-     * the last key, in the direction of the first one, so pages never repeat or skip a row.
+     * The register's `ORDER BY`. Each key is a column the endpoint knows. The number is unique in a tenant, so it is always the
+     * last key: keys after it would change nothing, and they would keep the indexes from serving the order. `date` alone is
+     * followed by the number in its own direction, which is the order of `journal_entry_register_idx`.
      */
     private fun orderBy(sort: List<SortKey>): String {
-        val first = if (sort.first().descending) "DESC" else "ASC"
+        val keys = sort.takeWhile { it.field != "number" } + sort.filter { it.field == "number" }.take(1)
         val columns =
-            sort.map { key ->
+            keys.map { key ->
                 val direction = if (key.descending) "DESC" else "ASC"
                 when (key.field) {
                     "date" -> "e.entry_date $direction"
@@ -301,8 +313,8 @@ internal class JournalService(
                     else -> error("not in the whitelist: ${key.field}")
                 }
             }
-        val numberKey = if (sort.any { it.field == "number" }) emptyList() else listOf("e.number $first")
-        return (columns + numberKey + "e.id $first").joinToString(", ")
+        val last = if (keys.last().descending) "DESC" else "ASC"
+        return (if (keys.any { it.field == "number" }) columns else columns + "e.number $last").joinToString(", ")
     }
 
     // ---- writes --------------------------------------------------------------------------------------------------
@@ -312,9 +324,9 @@ internal class JournalService(
             jdbc
                 .sql(
                     "SELECT id, code, role, status, (require_cost_center OR require_business_line OR require_project) AS dimension " +
-                        "FROM account WHERE tenant_id = :tenant AND id IN (:ids) ORDER BY id FOR SHARE",
+                        "FROM account WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id FOR SHARE",
                 ).param("tenant", TenantContext.require())
-                .param("ids", lines.map { it.accountId }.distinct())
+                .param("ids", SqlArrayValue("uuid", *lines.map { it.accountId }.distinct().toTypedArray()))
                 .query { row: ResultSet, _ ->
                     AccountRow(
                         row.getObject("id", UUID::class.java),
@@ -417,26 +429,25 @@ internal class JournalService(
         entryId: UUID,
         lines: List<LineCommand>,
     ) {
-        // One statement for all the lines: at most 500 rows of six values.
-        val values =
-            lines.indices.joinToString(
-                ", ",
-            ) { "(:tenant, :entry, ${it + 1}, :account$it, :description$it, :debit$it, :credit$it)" }
-        var statement =
-            jdbc
-                .sql("INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, description, debit, credit) VALUES $values")
-                .param("tenant", TenantContext.require())
-                .param("entry", entryId)
-        lines.forEachIndexed { index, line ->
-            statement =
-                statement
-                    .param("account$index", line.accountId)
-                    .param("description$index", line.description)
-                    .param("debit$index", line.debit)
-                    .param("credit$index", line.credit)
-        }
-        statement.update()
+        // One statement with four arrays, whatever the number of lines: the same SQL text every time, so it is prepared once.
+        // The line number is the position in the arrays; the date and period are copied from the entry by a trigger.
+        jdbc
+            .sql(
+                "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, description, debit, credit) " +
+                    "SELECT :tenant, :entry, l.n, l.account, l.description, l.debit, l.credit " +
+                    "FROM unnest(:accounts, :descriptions, :debits, :credits) WITH ORDINALITY AS l(account, description, debit, credit, n)",
+            ).param("tenant", TenantContext.require())
+            .param("entry", entryId)
+            .param("accounts", SqlArrayValue("uuid", *lines.map { it.accountId }.toTypedArray()))
+            .param("descriptions", SqlArrayValue("text", *nullable(lines.map { it.description })))
+            .param("debits", SqlArrayValue("int8", *lines.map { it.debit }.toTypedArray()))
+            .param("credits", SqlArrayValue("int8", *lines.map { it.credit }.toTypedArray()))
+            .update()
     }
+
+    /** `SqlArrayValue` is declared for non-null elements, but a SQL array holds nulls: the driver takes the Java array as is. */
+    @Suppress("UNCHECKED_CAST")
+    private fun nullable(values: List<String?>): Array<Any> = values.toTypedArray<Any?>() as Array<Any>
 
     private fun ResultSet.toSummary() =
         EntrySummaryResponse(

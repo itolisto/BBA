@@ -220,6 +220,8 @@ class JournalPostApiTest : JournalApiTest() {
                 ),
             entry("2026-03-10", null, line(a, 1_000_000_000_001, 0), line(a, 0, 1)) to listOf("lines[0].debit" to "OUT_OF_RANGE"),
             tooManyLines to listOf("lines" to "TOO_LONG"),
+            // A control character has no place in a business text (PostgreSQL refuses NUL): 400, not a database error.
+            entry("2026-03-10", "con \\u0000 nulo", line(a, 1, 0), line(a, 0, 1)) to listOf("concept" to "INVALID_FORMAT"),
         ).forEach { (body, expected) ->
             val answer = w.post(body).expectError(400, "VALIDATION_FAILED").body()
             val found =

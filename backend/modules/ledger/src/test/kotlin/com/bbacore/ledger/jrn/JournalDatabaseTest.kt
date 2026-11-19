@@ -33,7 +33,6 @@ class JournalDatabaseTest : AbstractApiTest() {
         val periods: Map<Int, UUID> = LedgerFixtures.openYear(tenant, 2026)
         val cash: UUID get() = accounts.getValue("111010101")
         val suppliers: UUID get() = accounts.getValue("211010101")
-        private var sequence = 0
 
         fun <T> asApp(block: () -> T): T = tenantTransaction.execute(tenant, block)
 
@@ -59,7 +58,23 @@ class JournalDatabaseTest : AbstractApiTest() {
 
         fun ownerSql(sql: String) = TestTenants.asOwner(tenant) { it.createStatement().executeUpdate(sql) }
 
-        fun nextNumber(type: String) = "$type-2026-" + (++sequence).toString().padStart(NUMBER_WIDTH, '0')
+        /** The next number from the real counter, as the application takes it (the database refuses any other number). */
+        fun nextNumber(
+            type: String,
+            year: Int = 2026,
+        ): String {
+            val value =
+                jdbc
+                    .sql(
+                        "INSERT INTO number_sequence (tenant_id, type, year, last_value) VALUES (:t, :type, :year, 1) " +
+                            "ON CONFLICT (tenant_id, type, year) DO UPDATE SET last_value = number_sequence.last_value + 1 RETURNING last_value",
+                    ).param("t", tenant)
+                    .param("type", type)
+                    .param("year", year)
+                    .query(Long::class.java)
+                    .single()
+            return "$type-$year-" + value.toString().padStart(NUMBER_WIDTH, '0')
+        }
 
         fun insertEntry(
             id: UUID = UUID.randomUUID(),
@@ -82,7 +97,7 @@ class JournalDatabaseTest : AbstractApiTest() {
                 """.trimIndent(),
                 "id" to id,
                 "tenant" to tenant,
-                "number" to nextNumber(type),
+                "number" to nextNumber(type, date.year),
                 "type" to type,
                 "origin" to origin,
                 "date" to date,
@@ -453,7 +468,7 @@ class JournalDatabaseTest : AbstractApiTest() {
                     )
                 }
             }
-        assertTrue(wrongNumber.contains("journal_entry_number_ck"), wrongNumber)
+        assertTrue(wrongNumber.contains("the one its counter has just given"), wrongNumber)
         val gap =
             failure {
                 w.asApp {
@@ -513,7 +528,12 @@ class JournalDatabaseTest : AbstractApiTest() {
 
         // A line of B cannot point at A's account, nor at A's entry, even with B's own tenant id written on it.
         assertTrue(failure { b.asApp { b.insertLine(b.insertEntry(), 1, a.cash, 100, 0) } }.contains("journal_entry_line_account_fk"))
-        assertTrue(failure { b.asApp { b.insertLine(entryOfA, 3, b.cash, 100, 0) } }.contains("journal_entry_line_entry_fk"))
+        assertTrue(
+            failure { b.asApp { b.insertLine(entryOfA, 3, b.cash, 100, 0) } }.let {
+                it.contains("journal_entry_line_entry_fk") ||
+                    it.contains("its entry does not exist")
+            },
+        )
         val visible = b.asApp { b.exec("UPDATE journal_entry SET updated_by = updated_by WHERE id = :id", "id" to entryOfA) }
         assertEquals(0, visible, "tenant B does not see A's entry")
     }
@@ -555,8 +575,8 @@ class JournalDatabaseTest : AbstractApiTest() {
 
         assertTrue(failure { w.run("UPDATE accounting_period SET month = 4 WHERE id = :id", "id" to march) }.contains("permission denied"))
         assertTrue(failure { w.run("DELETE FROM accounting_period WHERE id = :id", "id" to march) }.contains("permission denied"))
-        val noTrace = "UPDATE accounting_period SET status = 'CLOSED' WHERE id = :id"
-        val openWithTrace = "UPDATE accounting_period SET closed_at = now() WHERE id = :id"
+        val noTrace = "UPDATE accounting_period SET status = 'CLOSED', version = version + 1 WHERE id = :id"
+        val openWithTrace = "UPDATE accounting_period SET closed_at = now(), version = version + 1 WHERE id = :id"
         assertTrue(failure { w.run(openWithTrace, "id" to march) }.contains("accounting_period_closed_ck"))
         assertTrue(failure { w.run(noTrace, "id" to march) }.contains("accounting_period_closed_ck"))
         assertTrue(failure { w.ownerSql("UPDATE accounting_period SET month = 12 WHERE id = '$march'") }.contains("never change"))
@@ -602,6 +622,94 @@ class JournalDatabaseTest : AbstractApiTest() {
         assertTrue(failure { store(UUID.randomUUID(), 500) }.contains("idempotency_key_response_status_check"))
         w.run("DELETE FROM idempotency_key WHERE key = :k", "k" to key)
         assertEquals(0, w.rows("SELECT 1 FROM idempotency_key").size)
+    }
+
+    // ---- hardening of 2026-11-18 (migration jrn_hardening) ----------------------------------------------------------
+
+    @Test
+    fun `a manual line refuses a grouping, inactive or dimension account, while a reversal may use one`() {
+        val w = World()
+        val group = w.accounts.getValue("1")
+        val dimension = w.accounts.getValue("111010102")
+        val original = w.asApp { w.post() }
+        // Cash, used by the posted entry, is deactivated afterwards; another account starts requiring a cost centre.
+        w.ownerSql("UPDATE account SET status = 'INACTIVE' WHERE id = '${w.cash}'")
+        w.ownerSql("UPDATE account SET require_cost_center = true WHERE id = '$dimension'")
+
+        for (account in listOf(group, w.cash, dimension)) {
+            val message = failure { w.asApp { w.insertLine(w.insertEntry(total = 5), 1, account, 5, 0) } }
+            assertTrue(message.contains("active posting accounts"), message)
+        }
+        // The void of an entry whose account was deactivated afterwards still goes through (BR-JRN-008).
+        w.asApp { w.reverse(original) }
+        assertEquals(1, w.rows("SELECT 1 FROM journal_entry WHERE reversal_of = ?", original).size)
+    }
+
+    @Test
+    fun `a line takes its date and period from its entry, whatever the insert says`() {
+        val w = World()
+        val march = w.periods.getValue(3)
+
+        val id =
+            w.asApp {
+                val id = w.insertEntry(total = 7)
+                for ((lineNo, debit) in listOf(1 to 7L, 2 to 0L)) {
+                    w.exec(
+                        "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit, entry_date, period_id) " +
+                            "VALUES (:t, :e, :n, :a, :d, :c, '2020-01-01', :p)",
+                        "t" to w.tenant,
+                        "e" to id,
+                        "n" to lineNo,
+                        "a" to w.cash,
+                        "d" to debit,
+                        "c" to 7 - debit,
+                        "p" to w.periods.getValue(4),
+                    )
+                }
+                id
+            }
+
+        val lines = w.rows("SELECT entry_date::text AS d, period_id FROM journal_entry_line WHERE entry_id = ?", id)
+        assertEquals(listOf("2026-03-10", "2026-03-10"), lines.map { it["d"] })
+        assertEquals(listOf(march, march), lines.map { it["period_id"] })
+    }
+
+    @Test
+    fun `a number must be the one the counter has just given`() {
+        val w = World()
+        w.asApp { w.post() }
+
+        val reused =
+            failure {
+                w.asApp {
+                    w.exec(
+                        "INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, status, currency, total, " +
+                            "line_count, created_at, created_by, updated_at, updated_by) " +
+                            "VALUES (gen_random_uuid(), :t, 'DI-2026-000009', " +
+                            "'DI', 'MANUAL', '2026-03-10', :p, 'POSTED', 'GTQ', 100, 2, now(), :u, now(), :u)",
+                        "t" to w.tenant,
+                        "p" to w.periods.getValue(3),
+                        "u" to UUID.randomUUID(),
+                    )
+                }
+            }
+        assertTrue(reused.contains("the one its counter has just given"), reused)
+    }
+
+    @Test
+    fun `a period's version goes up by one, and counters, periods and stored responses are never truncated`() {
+        val w = World()
+        val march = w.periods.getValue(3)
+
+        val twoUp =
+            "UPDATE accounting_period SET status = 'CLOSED', closed_at = now(), closed_by = :u, version = version + 2 WHERE id = :id"
+        assertTrue(failure { w.run(twoUp, "u" to UUID.randomUUID(), "id" to march) }.contains("version goes up by one"))
+        for (table in listOf("number_sequence", "accounting_period", "idempotency_key")) {
+            assertTrue(failure { w.ownerSql("TRUNCATE $table CASCADE") }.contains("never truncated"), table)
+        }
+        assertTrue(failure { w.ownerSql("DELETE FROM accounting_period") }.contains("never deleted"))
+        w.asApp { w.nextNumber("DI") }
+        assertTrue(failure { w.ownerSql("DELETE FROM number_sequence") }.contains("never deleted"))
     }
 
     private companion object {

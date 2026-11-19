@@ -148,6 +148,8 @@ internal class JournalController(
     )
     fun list(request: HttpServletRequest): ListResponse<EntrySummaryResponse> {
         val list = registerSpec.parse(request.parameterMap)
+        // A page this deep is a scan, not browsing: past 10 000 rows the register asks for a narrower range instead.
+        if (list.offset + list.size > MAX_ROWS_DEEP) throw invalid("page")
         return journal.list(list, filterOf(list))
     }
 
@@ -212,7 +214,12 @@ internal class JournalController(
         val types = list.filter(TYPE).onEach { if (it !in TYPES) throw invalid(TYPE) }
         val account =
             single(list, ACCOUNT_ID)?.let { JsonBody.parseUuid(it) ?: throw invalid(ACCOUNT_ID) }
-        val text = single(list, Q)?.also { if (it.length > TEXT_QUERY_LENGTH) throw invalid(Q) }?.takeIf { it.isNotBlank() }
+        val text =
+            single(list, Q)
+                ?.also { if (it.length > TEXT_QUERY_LENGTH || JsonBody.hasControlCharacter(it)) throw invalid(Q) }
+                ?.takeIf { it.isNotBlank() }
+        // No index can serve a contains-search under RLS, so a search reads at most one year (UC-JRN-002, E2).
+        if (text != null && start.plusDays(MAX_SEARCH_DAYS).isBefore(end)) throw invalid(Q)
         return RegisterFilter(start, end, statuses, types, account, text)
     }
 
@@ -251,6 +258,8 @@ internal class JournalController(
         const val TEXT_LENGTH = 200
         const val TEXT_QUERY_LENGTH = 100
         const val MAX_LINES = 500
+        const val MAX_ROWS_DEEP = 10_000
+        const val MAX_SEARCH_DAYS = 365L
         const val MAX_AMOUNT = 1_000_000_000_000L
         val STATUSES = setOf("POSTED", "VOIDED")
         val TYPES = setOf("DI", "AJ")
