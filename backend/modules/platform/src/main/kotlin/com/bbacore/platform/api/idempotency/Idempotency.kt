@@ -3,6 +3,8 @@ package com.bbacore.platform.api.idempotency
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import tools.jackson.databind.JsonNode
+import java.time.Duration
+import java.time.Instant
 import java.util.UUID
 
 /** What a create produced: the status, the headers worth replaying (`Location`, `ETag`) and the body, which is stored as JSON. */
@@ -52,7 +54,19 @@ interface Idempotency {
         work: () -> Created,
     ): IdempotentResponse
 
+    /**
+     * Deletes up to [limit] stored responses of the tenant bound to the transaction that were made before [before]; returns how
+     * many. The housekeeping job calls it per tenant while it returns [limit]. Needs a transaction.
+     */
+    fun purge(
+        before: Instant,
+        limit: Int,
+    ): Int
+
     companion object {
         const val HEADER = "Idempotency-Key"
+
+        /** API_CONVENTIONS.md, section 8: a stored response is kept 24 hours. */
+        val RETENTION: Duration = Duration.ofHours(24)
     }
 }

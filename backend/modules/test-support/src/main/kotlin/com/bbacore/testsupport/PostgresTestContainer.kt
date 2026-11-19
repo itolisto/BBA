@@ -32,6 +32,9 @@ object PostgresTestContainer {
     /** A connection as the schema owner, for fixtures that the application role is not allowed to write. */
     fun ownerConnection(): Connection = DriverManager.getConnection(jdbcUrl, OWNER_USER, OWNER_PASSWORD)
 
+    /** A plain connection as the application role, outside Spring, for checks of what the role may call. */
+    fun appConnection(): Connection = DriverManager.getConnection(jdbcUrl, APP_USER, APP_PASSWORD)
+
     private fun startAndMigrate(): PostgreSQLContainer {
         val postgres =
             PostgreSQLContainer("postgres:18-alpine")

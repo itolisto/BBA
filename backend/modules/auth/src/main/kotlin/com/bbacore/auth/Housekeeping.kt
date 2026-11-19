@@ -1,0 +1,118 @@
+package com.bbacore.auth
+
+import com.bbacore.platform.api.idempotency.Idempotency
+import com.bbacore.platform.api.persistence.toSqlTimestamp
+import com.bbacore.platform.api.tenant.TenantTransaction
+import org.slf4j.LoggerFactory
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.scheduling.annotation.Scheduled
+import org.springframework.stereotype.Component
+import java.time.Clock
+import java.time.Instant
+import java.util.UUID
+import javax.sql.DataSource
+
+/** What one run removed, or that it did not run because another instance was running it. */
+internal data class HousekeepingReport(
+    val ran: Boolean,
+    val sessions: Int = 0,
+    val idempotencyKeys: Int = 0,
+    val signInLocks: Int = 0,
+)
+
+/**
+ * Deletes what has outlived its use (user decision 2026-11-18): sessions with their refresh tokens 90 days after they ended,
+ * stored idempotency responses after 24 hours, sign-in lock rows 1 day after their last failure or lock. Nightly, in batches,
+ * on one instance at a time (a PostgreSQL advisory lock held for the whole run). The cut-offs come from the injected clock.
+ *
+ * The deletions are housekeeping, not business changes, so they write no audit event; the run logs its counts.
+ */
+@Component
+internal class Housekeeping(
+    private val jdbc: JdbcClient,
+    private val dataSource: DataSource,
+    private val tenantTransaction: TenantTransaction,
+    private val idempotency: Idempotency,
+    private val clock: Clock,
+) {
+    private val log = LoggerFactory.getLogger(Housekeeping::class.java)
+
+    @Scheduled(cron = "0 17 3 * * *", zone = "America/Guatemala")
+    fun nightly() {
+        val report = run()
+        if (report.ran) log.info("Housekeeping removed {}", report) else log.info("Housekeeping skipped: another instance is running it")
+    }
+
+    fun run(): HousekeepingReport {
+        // A session-level advisory lock on its own connection, held for the whole run and released at the end.
+        dataSource.connection.use { lock ->
+            val acquired =
+                lock.prepareStatement("SELECT pg_try_advisory_lock(?)").use { statement ->
+                    statement.setLong(1, LOCK_KEY)
+                    statement.executeQuery().use { it.next() && it.getBoolean(1) }
+                }
+            if (!acquired) return HousekeepingReport(ran = false)
+            try {
+                return purge(clock.instant())
+            } finally {
+                lock.prepareStatement("SELECT pg_advisory_unlock(?)").use { statement ->
+                    statement.setLong(1, LOCK_KEY)
+                    statement.execute()
+                }
+            }
+        }
+    }
+
+    private fun purge(now: Instant): HousekeepingReport {
+        var sessions = 0
+        var keys = 0
+        val tenants: List<UUID> =
+            jdbc
+                .sql("SELECT auth_housekeeping_tenants()")
+                .query {
+                    row,
+                    _,
+                    ->
+                    row.getObject(1, UUID::class.java)
+                }.list()
+        for (tenant in tenants) {
+            sessions += batches { tenantTransaction.execute(tenant) { purgeSessions(now.minus(AuthPolicy.SESSION_RETENTION)) } }
+            keys += batches { tenantTransaction.execute(tenant) { idempotency.purge(now.minus(Idempotency.RETENTION), BATCH) } }
+        }
+        val locks =
+            batches {
+                jdbc
+                    .sql("SELECT auth_purge_throttle(:before, :limit)")
+                    .param("before", now.minus(AuthPolicy.THROTTLE_RETENTION).toSqlTimestamp())
+                    .param("limit", BATCH)
+                    .query(Int::class.java)
+                    .single()
+            }
+        return HousekeepingReport(ran = true, sessions = sessions, idempotencyKeys = keys, signInLocks = locks)
+    }
+
+    private fun purgeSessions(before: Instant): Int =
+        jdbc
+            .sql("SELECT auth_purge_sessions(:before, :limit)")
+            .param("before", before.toSqlTimestamp())
+            .param("limit", BATCH)
+            .query(Int::class.java)
+            .single()
+
+    /** Calls [batch] while it deletes a full batch; each call is its own short transaction. */
+    private fun batches(batch: () -> Int): Int {
+        var total = 0
+        do {
+            val deleted = batch()
+            total += deleted
+        } while (deleted == BATCH)
+        return total
+    }
+
+    internal companion object {
+        const val BATCH = 1000
+
+        /** The advisory lock of the housekeeping run; any 64-bit constant no other code uses. */
+        const val LOCK_KEY = 0x4242_0001L
+    }
+}

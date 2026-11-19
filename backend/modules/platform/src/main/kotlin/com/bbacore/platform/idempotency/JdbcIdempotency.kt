@@ -13,12 +13,12 @@ import com.bbacore.platform.api.request.JsonBody
 import com.bbacore.platform.api.tenant.TenantContext
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 import java.security.MessageDigest
 import java.time.Clock
-import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 
@@ -59,7 +59,7 @@ internal class JdbcIdempotency(
 
         val now = clock.instant()
         find(tenant, userId, id)?.let { stored ->
-            if (stored.createdAt.isAfter(now.minus(RETENTION))) {
+            if (stored.createdAt.isAfter(now.minus(Idempotency.RETENTION))) {
                 if (!MessageDigest.isEqual(stored.hash, hash)) throw ApiException(GenericErrorCode.IDEMPOTENCY_KEY_REUSED)
                 return stored.response
             }
@@ -84,6 +84,21 @@ internal class JdbcIdempotency(
             .update()
         return IdempotentResponse(created.status, created.headers, json.readTree(text))
     }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    override fun purge(
+        before: Instant,
+        limit: Int,
+    ): Int =
+        jdbc
+            .sql(
+                "DELETE FROM idempotency_key WHERE (tenant_id, user_id, key) IN (" +
+                    "SELECT tenant_id, user_id, key FROM idempotency_key WHERE tenant_id = :tenant AND created_at < :before " +
+                    "ORDER BY created_at LIMIT :limit)",
+            ).param("tenant", TenantContext.require())
+            .param("before", before.toSqlTimestamp())
+            .param("limit", limit)
+            .update()
 
     private fun find(
         tenant: UUID,
@@ -129,8 +144,4 @@ internal class JdbcIdempotency(
         code: FieldErrorCode,
         params: Map<String, Any?> = emptyMap(),
     ) = ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = listOf(FieldError(Idempotency.HEADER, code, params)))
-
-    private companion object {
-        val RETENTION: Duration = Duration.ofHours(24)
-    }
 }

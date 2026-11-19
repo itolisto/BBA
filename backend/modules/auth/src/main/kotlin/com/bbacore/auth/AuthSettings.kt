@@ -28,6 +28,12 @@ internal object AuthPolicy {
     /** BR-AUTH-003: the lock lasts 15 minutes. */
     val LOCK_DURATION: Duration = Duration.ofMinutes(15)
 
+    /** User decision 2026-11-18: a session and its refresh tokens are deleted 90 days after the session ended. */
+    val SESSION_RETENTION: Duration = Duration.ofDays(90)
+
+    /** User decision 2026-11-18: a sign-in lock row is deleted 1 day after its last failure or lock. */
+    val THROTTLE_RETENTION: Duration = Duration.ofDays(1)
+
     /** UC-AUTH-001, step 3. */
     const val EMAIL_MAX_LENGTH = 254
     const val PASSWORD_MAX_LENGTH = 128
