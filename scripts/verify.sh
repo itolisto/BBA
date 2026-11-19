@@ -5,7 +5,8 @@
 #   scripts/verify.sh               contract, design system, web, backend
 #   scripts/verify.sh --no-backend  skip ./gradlew check (no Docker at hand)
 #   scripts/verify.sh --no-web      skip the web checks
-#   scripts/verify.sh --full        web: every unit test (npm test) instead of the affected ones
+#   scripts/verify.sh --full        web: every unit test (npm test) instead of the affected ones; backend: also the volume
+#                                   tests (query plans at three years of data, about a million rows)
 #   scripts/verify.sh --e2e         also the web e2e specs (needs the local stack and BBA_DEMO_PASSWORD; web/README.md)
 #
 # Every step runs even after a failure, so one run lists every problem; the exit code is 1 if any step failed.
@@ -83,7 +84,9 @@ if [[ $backend -eq 1 ]]; then
     failed+=("backend: Docker is not running (the api tests use Testcontainers); start it or pass --no-backend")
   else
     # shellcheck disable=SC2086  # BBA_GRADLE_ARGS holds several arguments on purpose
-    step "backend: ./gradlew check (tests, ktlint, architecture, registries, OpenAPI snapshot)" in_backend ./gradlew check ${BBA_GRADLE_ARGS:-}
+    volume=""
+    [[ $full -eq 1 ]] && volume="-PvolumeTests"
+    step "backend: ./gradlew check (tests, ktlint, architecture, registries, OpenAPI snapshot${volume:+, volume tests})" in_backend ./gradlew check ${volume} ${BBA_GRADLE_ARGS:-}
   fi
 fi
 

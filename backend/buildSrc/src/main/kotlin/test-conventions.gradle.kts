@@ -19,7 +19,14 @@ dependencies {
 }
 
 tasks.withType<Test> {
-    useJUnitPlatform()
+    // Volume tests (@Tag("volume"): query plans at years of data) load a million rows; they run only with -PvolumeTests,
+    // which `scripts/verify.sh --full` passes (user decision 2026-11-18). The project property is an input, so a run with
+    // and one without do not share cached results.
+    val volume = project.hasProperty("volumeTests")
+    inputs.property("volumeTests", volume)
+    useJUnitPlatform {
+        if (!volume) excludeTags("volume")
+    }
 
     // Tests read files by paths relative to backend/ (CLAUDE.md, ERROR_CODES.md, ../db), whatever module they are in.
     workingDir = rootProject.projectDir
