@@ -1,0 +1,54 @@
+<bba-page-header [title]="'org.series.title' | translate" [subtitle]="'org.series.subtitle' | translate">
+  <div actions class="year">
+    <bba-button
+      variant="icon"
+      icon="chevron_left"
+      [ariaLabel]="'org.series.previousYear' | translate"
+      [disabled]="year() <= 2000"
+      (clicked)="goTo(year() - 1)"
+    />
+    <span class="year-label" aria-live="polite">{{ year() }}</span>
+    <bba-button variant="icon" icon="chevron_right" [ariaLabel]="'org.series.nextYear' | translate" (clicked)="goTo(year() + 1)" />
+  </div>
+</bba-page-header>
+
+@switch (load().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'org.series.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
+  }
+  @default {
+    <div class="table-wrap">
+      <table class="data-table">
+        <caption class="sr-only">
+          {{
+            'org.series.title' | translate
+          }}
+          {{
+            year()
+          }}
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">{{ 'org.series.type' | translate }}</th>
+            <th scope="col">{{ 'org.series.lastNumber' | translate }}</th>
+            <th scope="col" class="num hide-xs">{{ 'org.series.count' | translate }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (series of $any(load()).series; track series.type) {
+            <tr [attr.data-type]="series.type">
+              <th scope="row">
+                <span class="mono code">{{ series.type }}</span> {{ 'org.series.types.' + series.type | translate }}
+              </th>
+              <td class="mono cell-nowrap">{{ series.lastNumber ?? '—' }}</td>
+              <td class="num hide-xs">{{ formatCount(series.lastValue) }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+}

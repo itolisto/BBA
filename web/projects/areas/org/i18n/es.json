@@ -1,0 +1,35 @@
+{
+  "org": {
+    "menu": {
+      "group": "Organización",
+      "series": "Series de numeración"
+    },
+    "series": {
+      "title": "Series de numeración",
+      "subtitle": "El último número que tomó cada tipo de documento en el año",
+      "previousYear": "Año anterior",
+      "nextYear": "Año siguiente",
+      "loading": "Cargando series…",
+      "type": "Tipo",
+      "lastNumber": "Último número",
+      "count": "Emitidos",
+      "types": {
+        "AF": "Activo fijo",
+        "AJ": "Partida de ajuste (reversión)",
+        "CAJ": "Caja",
+        "CMP": "Compra",
+        "DI": "Partida de diario",
+        "GAS": "Gasto",
+        "NCV": "Nota de crédito de venta",
+        "NDV": "Nota de débito de venta",
+        "OC": "Orden de compra",
+        "PAG": "Pago",
+        "PRV": "Proveedor",
+        "REC": "Recibo",
+        "SAT": "Proveedor importado de SAT",
+        "TRA": "Traslado",
+        "VTA": "Venta"
+      }
+    }
+  }
+}

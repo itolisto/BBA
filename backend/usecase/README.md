@@ -72,7 +72,7 @@ Tenant isolation (ADR-0004): every module needs an `api` test case "id of anothe
 | UC-COA | Chart of accounts (V41 9-digit, drawers) | `astraNomenclaturaOficialV41` L11235, `renderSide41` L11520 | Implemented (first slice, backend and web): UC-COA-001..004, read and control settings |
 | UC-PER | Accounting periods | `ledgerPeriods` L2913, `cerrarPeriodo` L2337, `abrirPeriodo` L2343 | Implemented (first ledger slice, backend and web): UC-PER-001..004, list, open a year, close, reopen |
 | UC-JRN | Journal entries and books | `crearPartida` L2848 (the override; L718 is dead), `partidaManual` L8448, `ledgerSaveJournal` L7430 | Implemented (first ledger slice, backend and web): UC-JRN-001..004, post, list, get, void; the books are UC-REP |
-| UC-NUM | Number series (TIPO-YYYY-NNNNNN per type and year) | `correlativo()` L705 | Backend implemented: UC-NUM-001, the read-only list of the series |
+| UC-NUM | Number series (TIPO-YYYY-NNNNNN per type and year) | `correlativo()` L705 | Implemented (backend and web): UC-NUM-001, the read-only list of the series |
 | UC-FIN | Financial statements | Balance, Resultados, Comprobación, Patrimonio | Not started |
 | UC-SUP | Suppliers | L5734/L5890, L6163/L6681 | Not started |
 | UC-CLI | Clients | L6943, L8520 | Not started |

@@ -128,7 +128,7 @@ The list reads at most one row per type of one year: the primary key `(tenant_id
 
 | UC | Status |
 |---|---|
-| UC-NUM-001 | Backend implemented |
+| UC-NUM-001 | Implemented (backend and web) |
 
 ## Error Codes Used
 

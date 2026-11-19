@@ -180,6 +180,7 @@ p {
   }
   // A row's own header cell (the month) reads as content, not as a column header.
   tbody th {
+    white-space: normal;
     font-size: inherit;
     font-weight: var(--font-weight-semibold);
     color: var(--text-primary);
