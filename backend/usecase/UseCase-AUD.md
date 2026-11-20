@@ -118,7 +118,7 @@ From the inventory of the prototype's winning definitions made on 2026-11-20 by 
 
 `GET /api/v1/audit-events`: cursor mode, `size` default 50.
 
-**Query parameters:** `sort` (default `-occurredAt`; whitelist `occurredAt`, either direction; the id is always the last key, in the same direction); `severity` (`INFO`, `WARNING`, `CRITICAL`, repeatable); `dateFrom`, `dateTo` (`YYYY-MM-DD`, inclusive, days in `America/Guatemala`, at most 366 days apart); `actorId` (UUID); `action` (repeatable, at most 64 characters each); `entityType` and `entityId` (the record; `entityId` needs `entityType`); `cursor`, `size`.
+**Query parameters:** `sort` (default `-occurredAt`; whitelist `occurredAt`, either direction; the id is always the last key, in the same direction); `severity` (`INFO`, `WARNING`, `CRITICAL`, repeatable); `dateFrom`, `dateTo` (`YYYY-MM-DD`, inclusive, days in `America/Guatemala`, at most 366 days apart); `actorId` (UUID); `action` (repeatable, at most 20, each a code such as `period.close`); `entityType` and `entityId` (the record; `entityId` needs `entityType`); `cursor`, `size`.
 
 **Sample Response** `200`
 
@@ -144,7 +144,22 @@ From the inventory of the prototype's winning definitions made on 2026-11-20 by 
 
 **Counts:** none (`hasNext`): the log is unbounded and the filters are free.
 
-**Indexes:** newest first with no filter, a severity other than `INFO`, one user, and one record are each served by an index starting with `tenant_id` and ending with the time and the id; the plans at three years of a busy company's volume are recorded in the migration. An action filter alone walks the time index.
+**Indexes:** newest first with no filter, a severity other than `INFO`, one user, one record and an action are each served by an index starting with `tenant_id` and ending with the time and the id (migration V20261120160000). Measured at three years of a busy company (600 000 events, 0.5% `WARNING`, 0.05% `CRITICAL`, next to 20 small companies; `AuditIndexPlanTest`, run by `scripts/verify.sh --full`), warm, a page of 51: no filter 0.026 ms, `severity=CRITICAL` 0.118 ms, one user 0.031 ms, one record 0.035 ms, a rare action (36 period closes) 0.031 ms. Without the action index that last one walked the time index in 59.7 ms, so it was added. The same test asserts the pages after the first and the combinations (db review of 2026-11-20); the plans, warm, a page of 51:
+
+| Query | Index | Rows read | Time |
+|---|---|---|---|
+| No filter, page 1 | `audit_event_tenant_occurred_idx` | 51 | 0.03 ms |
+| Page 2 newest first; oldest first (keyset in `Index Cond`) | `audit_event_tenant_occurred_idx`, forward and backward | 51 | 0.03 ms |
+| `severity=CRITICAL` | `audit_event_tenant_notable_idx` (partial) | 51 + 396 filtered | 1.3 ms |
+| One user; page 2 | `audit_event_tenant_actor_idx` (partial) | 51 | 0.04 ms |
+| One record | `audit_event_tenant_entity_idx` | its events | 0.03 ms |
+| One rare action; two rare; two common | `audit_event_tenant_action_idx` | 51 or fewer | 0.02 to 0.04 ms |
+| A record type alone | `audit_event_tenant_entity_idx` | 51 | 0.03 ms |
+| A user and a common action they never did (nothing found) | `audit_event_tenant_actor_idx`, the action as a filter | 15 000 (all of the user's) | 2.9 ms |
+| A user and `CRITICAL` | `audit_event_tenant_notable_idx`, the user as a filter | the company's rare events | 0.8 ms |
+| A month and a user, an action or `CRITICAL` | the filter's index, the month in `Index Cond` | 51 or fewer | 0.01 to 0.04 ms |
+
+The costliest shape is a filter that matches nothing behind a large index: it reads every entry of that user. 15 000 events a user in three years is the volume measured; a user with ten times that would read ten times as much. A date range bounds it. Not measured: the cost the four new indexes add to every audit insert (estimated at tens of microseconds by the review).
 
 **Error codes:** `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `CURSOR_INVALID` (400), `PAGE_SIZE_INVALID` (400), `AUTH_FORBIDDEN` (403).
 
@@ -253,8 +268,8 @@ From the inventory of the prototype's winning definitions made on 2026-11-20 by 
 
 | UC | Status |
 |---|---|
-| UC-AUD-001 | Designed |
-| UC-AUD-002 | Designed |
+| UC-AUD-001 | Backend implemented |
+| UC-AUD-002 | Backend implemented |
 
 ## Error Codes Used
 

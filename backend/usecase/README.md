@@ -90,5 +90,5 @@ Tenant isolation (ADR-0004): every module needs an `api` test case "id of anothe
 | UC-PRL | Payroll | L4579 | Not started |
 | UC-INT | Integrations (SAT/FEL, Banguat FX) | L6622, L7192 | Not started |
 | UC-REP | Reporting | Centro de Reportería, L12065 | Not started |
-| UC-AUD | Audit log | `VISTAS.bitacora` L2360 | UC-AUD-001..002 designed (2026-11-20): the log and one event |
+| UC-AUD | Audit log | `VISTAS.bitacora` L2360 | UC-AUD-001..002 backend implemented (2026-11-20): the log and one event |
 | UC-DIM | Dimensions | L10000/L10174 | Not started |
