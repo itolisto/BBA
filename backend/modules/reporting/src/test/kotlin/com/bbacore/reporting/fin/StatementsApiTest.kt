@@ -230,6 +230,35 @@ class StatementsApiTest : ReportApiTest() {
     ): Long = (read<List<Number>>(body, "$.groups[?(@.key=='$key')].amount").single()).toLong()
 
     @Test
+    fun `TC-FIN-005-07 level of the detail rows`() {
+        val w = World()
+        w.books()
+        val rows = { level: String ->
+            read<List<String>>(
+                w.json("balance-sheet", "asOf" to "2026-05", "level" to level),
+                "$.groups[?(@.key=='CURRENT_ASSETS')].rows[*].code",
+            )
+        }
+
+        // Each level shows the accounts of that level, deeper ones added into them; the groups and totals never change.
+        assertEquals(listOf("11"), rows("2"))
+        assertEquals(listOf("111"), rows("3"))
+        assertEquals(listOf("111010101"), rows("6"))
+        for (level in listOf("1", "3", "6")) {
+            val body = w.json("balance-sheet", "asOf" to "2026-05", "level" to level)
+            assertEquals(1_360_000, group(body, "CURRENT_ASSETS"))
+            assertEquals(0, amount(body, "$.difference"))
+        }
+        for (bad in listOf("0", "7", "x")) {
+            w
+                .get("balance-sheet", "asOf" to "2026-05", "level" to bad)
+                .expectError(400, "QUERY_PARAM_INVALID")
+                .andExpect(jsonPath("$.params.param").value("level"))
+        }
+        assertTrue(w.csv("balance-sheet", "asOf" to "2026-05", "level" to "6").contains("111010101"))
+    }
+
+    @Test
     fun `TC-FIN-005-02 groups and balance, TC-FIN-005-03 prior years, TC-FIN-005-04 as of a month`() {
         val w = World()
         w.books()
@@ -248,7 +277,9 @@ class StatementsApiTest : ReportApiTest() {
         assertEquals(1_360_000, amount(body, "$.totalLiabilitiesAndEquity"))
         assertEquals(0, amount(body, "$.difference"))
         assertTrue(read<Boolean>(body, "$.balanced") && read<Boolean>(body, "$.preliminary"))
-        assertEquals(1, read<List<Any>>(body, "$.groups[?(@.key=='CURRENT_ASSETS')].rows[?(@.code=='111')]").size)
+        // Detail rows at level 4 by default, as in the prototype (cash 111010101 under 11101).
+        assertEquals(4, read<Int>(body, "$.level"))
+        assertEquals(1, read<List<Any>>(body, "$.groups[?(@.key=='CURRENT_ASSETS')].rows[?(@.code=='11101')]").size)
 
         // As of March, April's and May's entries are not there yet.
         val march = w.json("balance-sheet", "asOf" to "2026-03")

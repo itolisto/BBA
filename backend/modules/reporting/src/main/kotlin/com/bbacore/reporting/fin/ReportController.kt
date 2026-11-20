@@ -175,7 +175,11 @@ internal class ReportController(
     @GetMapping("/balance-sheet", produces = [MediaType.APPLICATION_JSON_VALUE])
     @Operation(operationId = "getBalanceSheet", summary = "UC-FIN-005: Balance sheet as of the end of a month")
     @Parameter(name = AS_OF, `in` = ParameterIn.QUERY, required = true, description = "YYYY-MM", schema = Schema(type = "string"))
-    fun balanceSheet(request: HttpServletRequest): BalanceSheetResponse = statements.balanceSheet(Query(request, AS_OF).month(AS_OF))
+    @Parameter(name = LEVEL, `in` = ParameterIn.QUERY, schema = Schema(type = "integer", minimum = "1", maximum = "6", defaultValue = "4"))
+    fun balanceSheet(request: HttpServletRequest): BalanceSheetResponse {
+        val query = Query(request, AS_OF, LEVEL)
+        return statements.balanceSheet(query.month(AS_OF), query.level())
+    }
 
     @Hidden
     @RequiresPermission(RepPermissions.REPORT_READ)
@@ -184,8 +188,9 @@ internal class ReportController(
         request: HttpServletRequest,
         session: CurrentSession,
     ): ResponseEntity<ByteArray> {
-        val asOf = Query(request, AS_OF).month(AS_OF)
-        return exports.balanceSheet(asOf, session).toResponse("balance-general-$asOf.csv")
+        val query = Query(request, AS_OF, LEVEL)
+        val asOf = query.month(AS_OF)
+        return exports.balanceSheet(asOf, query.level(), session).toResponse("balance-general-$asOf.csv")
     }
 
     @RequiresPermission(RepPermissions.REPORT_READ)

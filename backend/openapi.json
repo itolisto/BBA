@@ -150,6 +150,10 @@
             },
             "type" : "array"
           },
+          "level" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
           "preliminary" : {
             "type" : "boolean"
           },
@@ -170,7 +174,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "asOf", "balanced", "difference", "groups", "preliminary", "priorYearsResult", "totalAssets", "totalLiabilitiesAndEquity", "yearResult" ],
+        "required" : [ "asOf", "balanced", "difference", "groups", "level", "preliminary", "priorYearsResult", "totalAssets", "totalLiabilitiesAndEquity", "yearResult" ],
         "type" : "object"
       },
       "BookEntry" : {
@@ -1861,6 +1865,15 @@
           "required" : true,
           "schema" : {
             "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "level",
+          "schema" : {
+            "default" : 4,
+            "maximum" : 6,
+            "minimum" : 1,
+            "type" : "integer"
           }
         } ],
         "responses" : {

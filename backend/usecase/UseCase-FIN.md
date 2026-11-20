@@ -64,7 +64,7 @@ One prototype screen holds the books and two statements: the IIFE of L12066-1235
 | "Informe contable": seven reports in one screen (L12321), including "REGISTRO DE VENTAS" and "REGISTRO DE COMPRAS" | one menu entry per report | deliberate: one screen each; the two registers: deferred: UC-REP |
 | "Fecha inicial", "Fecha final": any two dates | UC-FIN-002, UC-FIN-003 | same (at most 366 days) |
 | The same dates for the trial balance and the statements | UC-FIN-001, UC-FIN-004..006 | deliberate: whole months of one year (stored balances; to confirm) |
-| "Nivel de presentación" 1 to 6, default 4, for the trial balance and the balance sheet (L12332, L12197) | UC-FIN-001 | same; for the balance sheet: deferred: UC-FIN, increment 0 (review P3) |
+| "Nivel de presentación" 1 to 6, default 4, for the trial balance and the balance sheet (L12332, L12197) | UC-FIN-001, UC-FIN-005 | same; deliberate: only the rows of that level (the prototype lists every level down to it) |
 | "Cuenta de movimiento" | UC-FIN-003 | same |
 | "Alcance: Todas las cuentas" (L12333) | none | deliberate: one account per request (to confirm) |
 | "Folio inicial propuesto", 28 units a page, "SUMA DEL FOLIO", "ACUMULADO" (L12240, L12263) | pages by cursor | deliberate; legal folios: deferred: UC-REP |
@@ -498,7 +498,7 @@ One prototype screen holds the books and two statements: the IIFE of L12066-1235
 
 **Goal:** The user sees assets, liabilities and equity at the end of a month, and whether they balance.
 
-**Description:** Five groups (BR-FIN-005) with their accounts at level 3 as detail, then two computed lines of equity: the result of the year to date, and the result of the years before (BR-FIN-007). The difference between assets and liabilities plus equity is shown and flagged. Preliminary.
+**Description:** Five groups (BR-FIN-005) with their accounts at the chosen level as detail (1 to 6, default 4, as the trial balance and the prototype's "Nivel de presentación", L12197; since 2026-11-20, review P3), then two computed lines of equity: the result of the year to date, and the result of the years before (BR-FIN-007). The difference between assets and liabilities plus equity is shown and flagged. Preliminary.
 
 | Field | Value |
 |---|---|
@@ -517,15 +517,15 @@ One prototype screen holds the books and two statements: the IIFE of L12066-1235
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | User | Opens the balance sheet; the month is the current one |
-| 2 | Web | Sends `GET /api/v1/reports/balance-sheet?asOf=2026-11` |
+| 1 | User | Opens the balance sheet; the month is the current one and the level 4 |
+| 2 | Web | Sends `GET /api/v1/reports/balance-sheet?asOf=2026-11&level=4` |
 | 3 | System | Sums the stored balances up to that month: all years for families 1 to 3, the year to date for the result, the years before for the prior results |
 | 4 | System | Answers `200` with the groups, the two result lines, the totals, the difference and `balanced` |
 | 5 | Web | Shows assets on one side and liabilities and equity on the other, a "Preliminar" tag, and a warning when it does not balance |
 
 #### Error Flows
 
-**E1: Invalid month** [api] `QUERY_PARAM_INVALID`: `asOf` missing or not `YYYY-MM`.
+**E1: Invalid month or level** [api] `QUERY_PARAM_INVALID`: `asOf` missing or not `YYYY-MM`, or `level` not 1 to 6 (`params.param` names it).
 
 #### Alternative Flows
 
@@ -533,7 +533,7 @@ One prototype screen holds the books and two statements: the IIFE of L12066-1235
 
 #### API Endpoint
 
-`GET /api/v1/reports/balance-sheet`: synchronous, not paginated. Parameter: `asOf` (`YYYY-MM`, required).
+`GET /api/v1/reports/balance-sheet`: synchronous, not paginated. Parameters: `asOf` (`YYYY-MM`, required), `level` (1 to 6, default 4: each detail row is an account of that level with its descendants added in, as UC-FIN-001).
 
 **Counts:** stored balances (C-001).
 
@@ -543,7 +543,7 @@ One prototype screen holds the books and two statements: the IIFE of L12066-1235
 
 ```json
 {
-  "asOf": "2026-11", "preliminary": true,
+  "asOf": "2026-11", "level": 3, "preliminary": true,
   "groups": [ { "key": "CURRENT_ASSETS", "amount": 250000, "rows": [ { "code": "111", "name": "EFECTIVO Y EQUIVALENTES", "amount": 250000 } ] } ],
   "yearResult": 120000, "priorYearsResult": 30000,
   "totalAssets": 250000, "totalLiabilitiesAndEquity": 250000, "difference": 0, "balanced": true
@@ -556,12 +556,13 @@ One prototype screen holds the books and two statements: the IIFE of L12066-1235
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-FIN-005-01 | Balance sheet on screen | Entries this year | Open the balance sheet | Groups, the result lines, totals | No warning when it balances | e2e |
+| TC-FIN-005-01 | Balance sheet on screen | Entries this year | Open the balance sheet; then choose level 6 | Groups, the result lines, totals; then the posting accounts as rows | No warning when it balances; the level is in the URL and the totals do not change | e2e |
 | TC-FIN-005-02 | Groups and balance | A capital contribution, a purchase on credit, a sale | The month of the last | Each group's amount | `totalAssets` equals `totalLiabilitiesAndEquity`; `yearResult` is the sale less its cost | api |
 | TC-FIN-005-03 | Prior years | A profit in 2025, entries in 2026 | `asOf=2026-03` | `priorYearsResult` is 2025's result; `yearResult` only 2026's | Still balanced, with no closing entry | api |
 | TC-FIN-005-04 | As of a month | Entries in March and May | `asOf=2026-04` | March only | | api |
 | TC-FIN-005-05 | Invalid parameters, permission, tenant | none | `asOf=2026`; no permission; tenant B | `400`, `403`, B's figures only | | api |
 | TC-FIN-005-06 | CSV | Entries this year | `Accept: text/csv` | Groups, detail rows, totals | `report.export` written | api |
+| TC-FIN-005-07 | Level | Entries this year | `level` 2, 3, 6; then 0, 7 and `x` | The detail rows are accounts of that level | Groups and totals the same at every level; `400 QUERY_PARAM_INVALID` with `params.param` `level`; the CSV follows the level | api |
 
 ---
 

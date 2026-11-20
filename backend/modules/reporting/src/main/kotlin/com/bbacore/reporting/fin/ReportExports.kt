@@ -143,9 +143,10 @@ internal class ReportExports(
     @Transactional(isolation = Isolation.REPEATABLE_READ)
     fun balanceSheet(
         asOf: YearMonth,
+        level: Int,
         session: CurrentSession,
     ): Csv {
-        val report = statements.balanceSheet(asOf)
+        val report = statements.balanceSheet(asOf, level)
         val csv = Csv().row("Grupo", "Código", "Cuenta", "Importe")
         report.groups.forEach { group ->
             csv.row(SECTIONS[group.key] ?: group.key, "", "", m(group.amount))
@@ -156,7 +157,7 @@ internal class ReportExports(
         csv.row("Total activo", "", "", m(report.totalAssets))
         csv.row("Total pasivo y patrimonio", "", "", m(report.totalLiabilitiesAndEquity))
         csv.row("Diferencia", "", "", m(report.difference))
-        exported("balance-sheet", session, "asOf" to asOf.toString())
+        exported("balance-sheet", session, "asOf" to asOf.toString(), "level" to level)
         return csv
     }
 

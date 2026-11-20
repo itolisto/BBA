@@ -78,6 +78,8 @@ internal data class IncomeStatementResponse(
 
 internal data class BalanceSheetResponse(
     val asOf: String,
+    /** The level of the detail rows (1 to 6), as in the trial balance. */
+    val level: Int,
     val preliminary: Boolean,
     val groups: List<StatementSection>,
     val yearResult: Long,
@@ -230,7 +232,10 @@ internal class StatementService(
 
     /** UC-FIN-005: as of the end of [asOf]. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    fun balanceSheet(asOf: YearMonth): BalanceSheetResponse {
+    fun balanceSheet(
+        asOf: YearMonth,
+        level: Int = DEFAULT_LEVEL,
+    ): BalanceSheetResponse {
         val accounts = data.accountsByCode()
         val balances = data.balances(asOf.year, 1, asOf.monthValue)
         val carried = balances.filter { it.account.carriesAcrossYears }
@@ -239,7 +244,7 @@ internal class StatementService(
             key: String,
             creditSide: Boolean,
             belongs: (PostingBalance) -> Boolean,
-        ) = section(key, carried.filter(belongs), accounts, BALANCE_DETAIL_LEVEL) {
+        ) = section(key, carried.filter(belongs), accounts, level) {
             val net = (it.priorYears + it.yearBefore + it.range).net
             if (creditSide) -net else net
         }
@@ -258,6 +263,7 @@ internal class StatementService(
         val other = currentLiabilities.amount + nonCurrentLiabilities.amount + equity.amount + yearResult + priorResult
         return BalanceSheetResponse(
             asOf = asOf.toString(),
+            level = level,
             preliminary = true,
             groups = listOf(currentAssets, nonCurrentAssets, currentLiabilities, nonCurrentLiabilities, equity),
             yearResult = yearResult,
@@ -280,7 +286,7 @@ internal class StatementService(
         val equity = balances.filter { it.account.family == "EQUITY" }
         val results = balances.filter { !it.account.carriesAcrossYears }
         val opening = equity.sumOf { -it.opening.net } + priorYearsResult(balances) + results.sumOf { -it.yearBefore.net }
-        val movements = section("MOVEMENTS", equity, accounts, BALANCE_DETAIL_LEVEL) { -it.range.net }
+        val movements = section("MOVEMENTS", equity, accounts, EQUITY_DETAIL_LEVEL) { -it.range.net }
         val periodResult = results.sumOf { -it.range.net }
         return EquityChangesResponse(
             from = from.toString(),
@@ -328,7 +334,7 @@ internal class StatementService(
         const val MAX_LEVEL = 6
         const val DEFAULT_LEVEL = 4
         private const val INCOME_DETAIL_LEVEL = 5
-        private const val BALANCE_DETAIL_LEVEL = 3
+        private const val EQUITY_DETAIL_LEVEL = 3
 
         /** BR-FIN-004: the discount accounts inside family 41, and the financial accounts inside family 6. */
         private val SALES_DISCOUNTS = arrayOf("4110105", "4110205")
