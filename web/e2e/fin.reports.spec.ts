@@ -97,12 +97,12 @@ test.describe('UC-FIN Books and financial statements', () => {
     const reversal = page.locator('tbody').filter({ hasText: `Reversión de ${entry.number}` });
     await expect(reversal).toHaveCount(1);
     await expect(reversal.locator('tr')).toHaveCount(3);
-    // Oldest first: on one day the reversals (AJ-) come before the DI- entries.
+    // In the order they were posted (P7 of 2026-11-20): the reversal comes after the entry it reverses, although AJ- sorts first.
     const numbers = await page
       .locator('tbody[data-number]')
       .evaluateAll((bodies) => bodies.map((body) => body.getAttribute('data-number')));
-    const sameDay = numbers.filter((number): number is string => number !== null);
-    expect(sameDay.indexOf(entry.number)).toBeGreaterThan(sameDay.findIndex((number) => number.startsWith('AJ-')));
+    const reversalNumber = await reversal.getAttribute('data-number');
+    expect(numbers.indexOf(reversalNumber)).toBeGreaterThan(numbers.indexOf(entry.number));
     // The totals of the range: debits equal credits.
     const totals = page.getByTestId('totals').locator('dd');
     expect(await totals.nth(0).innerText()).toBe(await totals.nth(1).innerText());
