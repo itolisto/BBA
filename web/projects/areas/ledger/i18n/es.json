@@ -182,7 +182,7 @@
       "search": "Buscar por número o concepto",
       "showVoided": "Incluir anuladas",
       "status": "Estado",
-      "subtitle": "Libro diario del ejercicio {{year}}",
+      "subtitle": "Partidas contabilizadas del ejercicio {{year}}",
       "title": "Partidas",
       "to": "Hasta",
       "total": "Importe",

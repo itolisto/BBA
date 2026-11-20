@@ -12,6 +12,7 @@ Format adapted from residentialview-backend, plus business-rule links (`backend/
 ## Module Overview
 ## Entities            (table of the tables the module owns, optional relationships)
 ## Actors
+## Prototype parity  (one table per screen group of the prototype, see Rules)
 ---
 ## Use Cases by Actor  (one `### <Actor> Use Cases` table per actor: | UC ID | Use Case | Endpoint | Permission | Rules |)
 ---
@@ -49,6 +50,7 @@ Format adapted from residentialview-backend, plus business-rule links (`backend/
 - The `Permission` column cites a code from `backend/PERMISSIONS.md`; a new permission is added there in the same change.
 - A write that changes business data says that it writes an `audit_event` (ADR-0010) and has a test case that the event exists with the actor and the changed fields.
 - Before writing or changing a use case, search `backend/rules/`. New or conflicting rules go through the `add-business-rule` skill.
+- **Prototype parity.** A module file written or extended from 2026-11-20 has a `## Prototype parity` section: for each prototype screen the module ports, a table `| Prototype (element and line) | Here | Status |` with every field, column, filter, button, validation, status and logged event of the winning definition. Status is `same`, `deliberate: <reason or rule>` or `deferred: <prefix>`. A later change that delivers a deferred row updates it; a deferral to a prefix that is already implemented is a warning of `scripts/contract-check.py`. Files written before that date get the section when they are next extended.
 
 ## Scope markers
 
@@ -71,7 +73,7 @@ Tenant isolation (ADR-0004): every module needs an `api` test case "id of anothe
 | UC-ORG | Tenants, company profile, regions, branches, cost/profit centers | `ENT` L2558 | Not started |
 | UC-COA | Chart of accounts (V41 9-digit, drawers) | `astraNomenclaturaOficialV41` L11235, `renderSide41` L11520 | Implemented (first slice, backend and web): UC-COA-001..004, read and control settings |
 | UC-PER | Accounting periods | `ledgerPeriods` L2913, `cerrarPeriodo` L2337, `abrirPeriodo` L2343 | Implemented (first ledger slice, backend and web): UC-PER-001..004, list, open a year, close, reopen |
-| UC-JRN | Journal entries and books | `crearPartida` L2848 (the override; L718 is dead), `partidaManual` L8448, `ledgerSaveJournal` L7430 | Implemented (first ledger slice, backend and web): UC-JRN-001..004, post, list, get, void; the books are UC-REP |
+| UC-JRN | Journal entries and books | `crearPartida` L2848 (the override; L718 is dead), `partidaManual` L8448, `ledgerSaveJournal` L7430 | Implemented (first ledger slice, backend and web): UC-JRN-001..004, post, list, get, void; the books are UC-FIN-002 and UC-FIN-003 |
 | UC-NUM | Number series (TIPO-YYYY-NNNNNN per type and year) | `correlativo()` L705 | Implemented (backend and web): UC-NUM-001, the read-only list of the series |
 | UC-FIN | Books and financial statements | `renderBC` L12219, `renderDI` L12239, `renderMA` L12267, `renderER` L12181, `renderBG` L12190, `equityRender` L3825 | Implemented (backend and web): UC-FIN-001..006, trial balance, journal book, general ledger, income statement, balance sheet, changes in equity |
 | UC-SUP | Suppliers | L5734/L5890, L6163/L6681 | Not started |

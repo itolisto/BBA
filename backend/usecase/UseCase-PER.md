@@ -9,9 +9,9 @@ Written so far (first ledger slice, designed 2026-11-17): UC-PER-001..004. The d
 Not written yet, with where each belongs:
 
 - The PERIOD approval plan (capture, review, approval before a close): UC-APR. Until then a close is one action (BR-PER-002, conflict #8).
-- Checks before a close (trial balance, pending approvals, earlier periods closed): the prototype has none (`cerrarPeriodo` L2337-2341); they belong with UC-FIN and UC-APR.
+- Checks before a close (trial balance, pending approvals, earlier periods closed): the prototype has none (`cerrarPeriodo` L2337-2341); they belong with the PERIOD approval plan (UC-APR) or with a decision of their own; the books and statements add none.
 - The number of entries of each period on the period screen (prototype column "Partidas", `ledgerPeriods` L2913-2919).
-- A year-end closing entry and the opening balances of the next year: not in the prototype (no separate fiscal-year close); belongs with UC-FIN.
+- A year-end closing entry: not in the prototype (no separate fiscal-year close) and not needed by the reports, which open each year by computation (BR-FIN-007). If the accountant wants one in the books, it is a new use case in UseCase-FIN.
 
 ## Open points
 

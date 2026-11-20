@@ -11,9 +11,10 @@ Written so far (first ledger slice, designed 2026-11-17): UC-JRN-001..004. The d
 Not written yet, with where each belongs:
 
 - Drafts, review and approval before posting: UC-APR (BR-JRN-006, BR-APR-001). `journal.create`, `journal.review` and `journal.approve` wait for it.
-- The journal book (libro diario) and the general ledger (mayor), with folios and printing: `reporting` (UC-REP, UC-FIN). Here only a register and the detail of an entry.
+- Folios and the legal format of the journal book and the general ledger: UC-REP. The books themselves are UC-FIN-002 and UC-FIN-003; here only a register and the detail of an entry.
 - Dimensions on lines (cost centre, business line, project, branch): UC-DIM. Until then an account that requires one cannot be posted to (BR-JRN-009).
-- Foreign currency lines, attachments, a partner on a line: not in the winning prototype code for entries.
+- A partner (customer or supplier) on the entry and on its lines: the prototype's entry form passes one (L9008) and its engine stores it (L2851, L2853); waits for UC-SUP and UC-CLI.
+- Foreign currency lines and attachments: not in the winning prototype code for entries.
 - Importing entries, recurring entries, templates.
 
 ## Open points

@@ -53,4 +53,9 @@ Left as in the source, for the accountant to confirm:
 - `612010108` is named `Cuota IGSS* IRTRA e INTECAP`; the `*` may stand for a comma.
 - `4110103` is the only inactive account, and it is a grouping account.
 - `4110205` has page 4 and a type the source marks as inferred.
-- What `tipoFuente`, `centro` and `pagina` mean, and which classification the statements use (BR-COA-005).
+- What `tipoFuente`, `centro` and `pagina` mean. The statements classify by code prefix (BR-FIN-004..006), not by `tipoFuente`.
+
+Not carried over from the prototype, on purpose:
+
+- **The default account rules of `META41`** (prototype L11378-11382): a default cost centre and business line for `111010101`, `112010102`, `112010103`, `113010201`, `411010101` and `511010101`, and "exigir centro de costo" and "exigir línea de negocio" turned on for `411010101` (sales) and `511010101` (cost of sales). Every account starts with its settings off. Until journal lines carry dimensions (UC-DIM), an account that requires one cannot be posted to (BR-JRN-009), so turning them on would block sales and cost of sales. They come back with UC-DIM (review 2026-11-20, P5).
+- **The map of system accounts `MAP41`** (L11377: cash, bank, receivables, IVA, inventory, suppliers, sales, returns, cost of sales). Nothing posts automatically yet; it comes with the first module that does.

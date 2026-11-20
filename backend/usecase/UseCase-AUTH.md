@@ -587,7 +587,8 @@ Backend built on 2026-11-13 in `backend/modules/auth`, with the request checks i
 
 - **UC-AUTH-001 E6, a flood limit by address.** It needs a counter shared by every instance (Redis) and its limits are not decided. Since 2026-11-16 the lock already bounds one address to 5 failed attempts per 15 minutes whatever the emails, so this limit is no longer what stops one address trying many emails; it only slows requests that do not fail. Before production, but no longer for that reason.
 - **The cache of the session probe** (ADR-0006). The probe reads the database on every request, which is correct and immediate, only not cached.
-- The jobs that purge expired sessions, refresh tokens and lock rows.
+
+The jobs that purge expired sessions, refresh tokens and lock rows were built on 2026-11-18 (`Housekeeping.kt`, nightly).
 
 Web built on 2026-11-14 (`web/projects/web` for the sign-in screen, the company chooser and the menu; `web/projects/core` for the session, the shared renewal and the guards). Every `e2e` test case above is a Playwright spec named by its `TC` id (`web/e2e/auth.*.spec.ts`), run against the real local stack. Two notes on them:
 

@@ -30,6 +30,70 @@ Right-hand panel of the chart of accounts (`#a41Side`, `renderSide41` L11520): o
 
 The prototype has no design system (72 style blocks, 1,910 hex colours). What it contains, what we keep and what was dropped: `.claude/skills/design-system/references/prototype-audit.md`. The new system: `.claude/skills/design-system/` (ADR-0008).
 
+## Final menu (located 2026-11-20)
+
+What a signed-in user sees after every patch: `MENU22` (L6368-6381, built by `buildMenu22` L6383) plus the links later patches insert. 60 links to 55 screens; Reportería repeats the five books and statements of Finanzas (`diario`, `mayor`, `balance`, `resultados`, `comprobacion`). The menu is the same for every profile: `buildMenu22` keeps an entry when its view function exists and checks no permission; some screens check inside. "Ventas y Clientes" is renamed "Ventas y Facturación" in the page (L11096). Three more screens are reached from buttons only: Facturación Masiva (L8553), Configuración de Clientes (L6983), Aprobación de Clientes (L6996). Status: 9 of 55 built (review: `docs/reviews/2026-11-20-prototype-coverage.md`); "to design" marks a sketch with no working logic behind it, which is designed rather than ported.
+
+| Group | Entry | View | Winning definition | Here |
+|---|---|---|---|---|
+| Dashboards | Inicio Ejecutivo | `bbaHome` | `homeExecutive` L5624 (L5646) | UC-REP |
+| Dashboards | Panel de Control | `panel` | L3035 (wrapper L9890) | UC-REP |
+| Dashboards | Junta Directiva | `junta` | L4804 (wraps L4495, L4288) | UC-REP |
+| Dashboards | Gerencia | `gerencia` | L5585 | UC-REP |
+| Dashboards | Rentabilidad por Cliente | `rentabilidadClientes` | `rbView` L4800 (L4802); a static list, not ledger data | UC-REP (to design) |
+| Finanzas y Contabilidad | Partidas Masivas · SAT/FEL (inserted L6637) | `partidasMasivasSAT` | L7919 (wrapper L8036) | UC-INT |
+| Finanzas y Contabilidad | Tipo de Cambio · Banguat (inserted L7215) | `tipoCambioBanguat` | L7214; rate hard-coded | UC-INT |
+| Finanzas y Contabilidad | Partida de Diario | `partidaManual` | click listener L9018 opens the overlay `open18` L9016 | **Built**: `/contabilidad/nueva-partida` (UC-JRN-001) |
+| Finanzas y Contabilidad | Libro Diario | `diario` | `renderDI` L12239 (`install()` L12351) | **Built**: `/reportes/libro-diario` (UC-FIN-002) |
+| Finanzas y Contabilidad | Mayor General | `mayor` | `renderMA` L12267 | **Built**: `/reportes/libro-mayor` (UC-FIN-003) |
+| Finanzas y Contabilidad | Balance General | `balance` | `renderBG` L12190 | **Built**: `/reportes/balance-general` (UC-FIN-005) |
+| Finanzas y Contabilidad | Estado de Resultados | `resultados` | `renderER` L12181 | **Built**: `/reportes/estado-de-resultados` (UC-FIN-004) |
+| Finanzas y Contabilidad | Balance de Comprobación | `comprobacion` | `renderBC` L12219 | **Built**: `/reportes/balanza` (UC-FIN-001) |
+| Finanzas y Contabilidad | Cambios en el Patrimonio | `patrimonio` | `equityView` L3822 (L3900) | **Built**: `/reportes/cambios-en-el-patrimonio` (UC-FIN-006) |
+| Finanzas y Contabilidad | Plan de Cuentas | `paramContable` | `openPlan41` L11712 (L11769) | **Built**: `/contabilidad/plan-de-cuentas` (UC-COA-001..004) |
+| Finanzas y Contabilidad | Dimensiones y Centros de Costo (inserted L10089) | `dimensionesContables` | `open35` L10261 (L10275) | UC-DIM |
+| Finanzas y Contabilidad | Períodos Contables | `periodos` | `ledgerPeriods` L2913 (L2927) | **Built**: `/contabilidad/periodos` (UC-PER-001..004) |
+| Socios de Negocio | Proveedores | `proveedores` | L7648 | UC-SUP |
+| Socios de Negocio | Configuración de Proveedores | `configProveedores` | L6519 | UC-SUP |
+| Socios de Negocio | Aprobación de Proveedores | `aprobacionProveedores` | L6834 | UC-SUP |
+| Socios de Negocio | Plan de Autorización (inserted L6717) | `planAutorizacionProveedores` | L6835 | UC-APR |
+| Compras | Órdenes de Compra | `ordenesCompra` | `orders` L7313 (wrapper L7770) | UC-PUR |
+| Compras | Facturas de Proveedor | `facturasProveedores` | `invoicesView` L7731 (L7738) | UC-PUR |
+| Compras | Cuentas por Pagar | `cxp` | `apView` L3792 (wrapper L5843) | UC-PAY |
+| Compras | Retenciones ISR | `retencionesProveedores` | `retentionView` L5934 (L5936) | UC-PAY |
+| Compras | Gastos y Servicios | `gastos` | `expenseView` L3881 (L3900) | UC-PUR |
+| Ventas y Facturación | Facturación y Ventas | `ventas` | L3378 (wrapper L11081) | UC-SAL |
+| Ventas y Facturación | Facturación Tienda · POS (inserted L11106) | `pos38` | `openPOS39` L11060 | UC-POS |
+| Ventas y Facturación | Cotizaciones | `cotizaciones` | L2688 | UC-SAL |
+| Ventas y Facturación | Clientes | `clientes` | L6982 | UC-CLI |
+| Ventas y Facturación | Cuentas por Cobrar | `cartera` | L1933 | UC-CLI |
+| Ventas y Facturación | Notas de Crédito / Débito | `notasSocios` | `notesView` L3786 (L3900) | UC-SAL |
+| Tesorería y Bancos | Caja y Bancos | `caja` | L1976; a POS till session | UC-POS |
+| Tesorería y Bancos | Conciliación Bancaria | `bbaConciliacion` | `reconciliation` L5332 (L5375); fixed pairs and scores | UC-TRE (to design) |
+| Tesorería y Bancos | Flujo de Efectivo | `flujo` | `cashFlowView` L3829 (L3900); reads legacy 6-digit cash accounts | UC-REP (to design) |
+| Inventarios y Activos | Artículos / Productos | `productos` | L1787 | UC-INV |
+| Inventarios y Activos | Existencias | `inventario` | L1854 (wrapper L4457) | UC-INV |
+| Inventarios y Activos | Libro de Inventarios | `libroInventarios` | `ledgerInventoryBook` L2897 (L2927) | UC-INV |
+| Inventarios y Activos | Traslados | `traspasos` | L2699 | UC-INV |
+| Inventarios y Activos | Activos Fijos | `activos` | `assetView` L3844 (L3900) | UC-AST |
+| Inventarios y Activos | Libro de Activos Fijos | `libroActivos` | `assetBookView` L3847 (L3900) | UC-AST |
+| Nómina y Operación | Nómina y Operación de Guardias | `nomina` | `btPayrollView` L4704 (L4720) | UC-PRL |
+| Integraciones | Centro de Integraciones | `bbaIntegraciones` | `integrations` L5322 (L5374); three cards | UC-INT (to design) |
+| Integraciones | SAT / FEL / DTE | `fel` | L2718; queue shows "Pendiente integración" only | UC-INT (to design) |
+| Reportería | Centro de Reportería | `bbaReportes` | `reportCenter` L5307 (L5373) | UC-REP |
+| Reportería | Libro de Compras | `bbaLibroCompras` | `purchaseBook` L5272 (wrapper L6092) | UC-REP |
+| Reportería | Libro de Ventas | `bbaLibroVentas` | `salesBook` L5289 (wrapper L6092) | UC-REP |
+| Reportería | Resultado por Región | `resultRegion` | `bbafRegion` L4081 (L4289) | UC-REP |
+| Reportería | Resultado por Línea de Negocio | `resultBL` | `bbafBusinessLine` L4092 (L4290) | UC-REP |
+| Auditoría y Control | Centro de Control | `bbaControl` | `controlCenter` L5350 (L5376); a hard-coded period | UC-AUD (to design) |
+| Auditoría y Control | Bitácora de Auditoría | `bitacora` | L2360 | UC-AUD |
+| Configuración | Usuarios y Perfiles (inserted L6837) | `seguridadUsuarios` | L6817 | UC-AUTH |
+| Configuración | Planes de Autorización (inserted L6837) | `planesAutorizacionERP` | L6818 | UC-APR |
+| Configuración | Organización y Centros | `organizacion` | `corrOrganization` L4490 (L4491) | UC-ORG |
+| Configuración | Configuración y Respaldos | `configEnt` | L3381; backups are infrastructure here | UC-ORG (to design) |
+
+Not in the final menu but defined: the entries list `partidas` (L2157), `pos` (L1421), `presupuestos` (L4293), `direccion` (L4487), `analisisCruzado` (L4291), `dimensionesAnaliticas` (L4292), `repDiario`, `rankings`, `disenador`, `comprasUI`, `asociados`, `facturaProveedorNueva`, and the books' `libroVentas` / `libroCompras` remaps of L12351 (the menu links `bbaLibroVentas` / `bbaLibroCompras`).
+
 ## Key screens (winning definitions, located 2026-11-09)
 
 | Screen | Winning code | What it shows |
@@ -42,7 +106,7 @@ The prototype has no design system (72 style blocks, 1,910 hex colours). What it
 | Partida de diario (page) | `manual48` L8427 (`VISTAS.partidaManual` L8448) | Same idea with "Concepto general", two starting lines, "Ver Libro Diario". |
 | Entries engine | `crearPartida` L2848 (overrides L718) | Number `TIPO-AAAA-000001` per type and year; estado `CONTABILIZADA`; errors for closed period, grouping account, debe+haber on one line, fewer than two lines, descuadre. States used: CONTABILIZADA, ANULADA only. |
 | Libro diario (formal) | IIFE L12066, `install()` L12351, `renderDI` L12239 | Filters: Informe contable, Fecha inicial, Fecha final, Folio inicial propuesto. Columns: Fecha, Cuenta, Descripción, Concepto / Referencia, Débitos, Créditos. Rows: partida header "DD/MM/AAAA · PARTIDA n · tipo", lines, "Explicación: …", "SUMAS IGUALES · n"; per page "SUMA DEL FOLIO", "ACUMULADO"; 28 units per page. Header: org line, "LIBRO DIARIO", "Del … al … · Quetzales GTQ", "FOLIO 0000001", "Página n / N", "PRELIMINAR — no habilitado"; footer "Emisión: … · Impresión preliminar sujeta a autorización y verificación contable". No NIT, no signatures. |
-| Partidas list | `VISTAS.partidas` L2157, `tablaPartidas` L2177, `verPartida` L2196 | Filter "Todos los orígenes"; columns Número, Fecha, Concepto, Origen, Importe, Estado, Ver (modal with Cerrar only). |
+| Partidas list (no link in the final menu) | `VISTAS.partidas` L2157, `tablaPartidas` L2177, `verPartida` L2196 | Filter "Todos los orígenes"; columns Número, Fecha, Concepto, Origen, Importe, Estado, Ver (modal with Cerrar only). |
 | Plan de cuentas | `openPlan41` L11712, `renderSide41` L11520, `renderList41` L11534, `renderDetail41` L11656; families `CLASS41` L11376 | Drawers: Catálogo, Activo, Pasivo, Patrimonio, Ingresos, Costos, Gastos with "N cuentas · M movimiento(s)" (counts hidden by V52 CSS L12544); default Activo, selected `111010101`. Tree row: expand arrow or dot, code, name, "Auto" tag, "Baja" pill, "N sub." or balance; role only in the ficha. Ficha: "MANTENIMIENTO DE CUENTA", Saldo, Partidas registradas, Identificación contable, Presupuesto y control, Dimensiones y automatización, buttons Ver Mayor / Libro Diario / Guardar cambios. Levels 1,2,3,5,7,9 digits; 364 accounts, 113 sumarias, 251 movimiento. Source names carry encoding errors ("OPERACIËN"). |
 | Dimensiones | `open35` L10261, drawers `side35` L10254 | Same three zones; drawers Regiones y Sucursales, Centros de Costo, Dimensiones de Negocio, Proyectos (counts visible). |
 | Mayor general | A46 `renderMA` L12267 (`install()` L12351 remaps mayor/balance/resultados/comprobacion) | Filters: Informe contable, Fecha inicial/final, Cuenta de movimiento, Alcance (Cuenta seleccionada / Todas las cuentas), Folio. Columns Fecha, Partida, Explicación, Debe, Haber, Saldo; per account: group row, "SALDO ANTERIOR", movements, "TOTALES código · SALDO FINAL"; signed balance; "(CONTINUACIÓN) · SALDO TRASLADADO". Includes ANULADA entries in sums (only right if reversals exist). |

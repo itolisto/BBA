@@ -11,7 +11,7 @@ Not written yet, with where each belongs:
 - Creating a sub-account (prototype "+ Nueva subcuenta", `createAccount41` L11728) and deactivating an account.
 - Balance and number of entries on the account card, "Ver Mayor" and "Libro Diario": they arrive with UC-JRN. The prototype's balance includes voided entries (`entryLines41` L11462); that is a defect and will not be ported.
 - Annual budget amount (needs a per-year budget model) and default branch, cost centre, business line and project per account (need UC-DIM).
-- The account type used by the statements and the account nature (BR-COA-003): three sources disagree, see BR-COA-005. Decided with UC-FIN.
+- The account nature (BR-COA-003) on the card. The statements do not need it: they classify by code prefix (BR-FIN-004..006).
 - The system-role map (`MAP41` L11377: cash, bank, IVA, sales...) and locking those accounts.
 - Account lookup for pickers in other screens (server-side search).
 

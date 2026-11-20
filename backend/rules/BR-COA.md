@@ -47,5 +47,5 @@
 | Source | Prototype drawers and tree: `ROOT_PREFIX42` L11476, `inDrawer42` L11478, `TYPES41` L11374 |
 | Status | Draft |
 | Enforced by | UC-COA-001 (step 3), UC-COA-002 (step 3) |
-| Related / Conflicts | BR-COA-001. The family is the drawer, not the statement classification: the prototype's `normalType41` L11386 treats seven accounts under `6130102` as income while they sit in family 6, and the catalogue's own `tipoFuente` gives a third split. Which one the statements use is undecided (UC-FIN) |
-| Last reviewed | 2026-11-12 |
+| Related / Conflicts | BR-COA-001. The family is the drawer, not the statement classification: the prototype's `normalType41` L11386 treats seven accounts under `6130102` as income while they sit in family 6, and the catalogue's own `tipoFuente` gives a third split. The statements classify by code prefix (BR-FIN-004..006): `6130102` is financial income there, as in the prototype's `finance()` L12109 |
+| Last reviewed | 2026-11-20 |

@@ -13,6 +13,7 @@ Decisions taken while writing, to confirm (each differs from the prototype or fr
 - **One fiscal year per general-ledger request**: a balance that runs across a year end would carry income and expenses into the next year, against BR-FIN-007. The journal book has no balance and may cross a year end.
 - **The books cover at most 366 days per request**, like the register's search.
 - **CSV size.** A CSV of a book over 50 000 lines is refused (`FIN_EXPORT_TOO_LARGE`); the async export of `API_CONVENTIONS.md` section 9 arrives when a tenant needs more.
+- **Income statement rows.** The prototype names the rows inside each subtotal: goods apart from services, the costs of products, of services and other costs, "Gastos de operación (612)" apart from other family-6 expenses (`resultRows` L12162-12179). Here each section lists its accounts at level 5, so the split shows in the codes but has no row or sum of its own. For ASTRA's accountant with BR-FIN-004 (review 2026-11-20, P9).
 - **Statements are preliminary**, as in the prototype ("PRELIMINAR"): the composition rules BR-FIN-004..006 are Draft until ASTRA's accountant reviews them, and every statement answer says `"preliminary": true`.
 
 Not written yet, with where each belongs:
@@ -20,6 +21,7 @@ Not written yet, with where each belongs:
 - A year-end closing entry: not needed by these reports (BR-FIN-007); if the accountant wants one in the books it is a new use case here.
 - The legal books in the format SAT authorises (folios, authorised sheets): UC-REP, after the law is researched (`docs/domain/guatemala.md`).
 - Cash flow statement, budgets, comparisons between years: UC-REP.
+- Filters by dimension (region, agency, branch, cost centre, business line): the prototype's changes in equity has them and they change its figures (`equityView` L3823, `getFinalFilters` L3692). They need dimensions on journal lines (UC-DIM) and a way to answer a statement by dimension, since the stored balances are per account and period.
 - Server-made PDF: not chosen (2026-11-18); the browser prints the print layout.
 
 ## Entities

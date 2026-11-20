@@ -28,6 +28,6 @@ The target design is ADR-0010 (`audit_event`). These rules record what the proto
 | Statement | The ledger audit reports duplicate entry numbers, entries with fewer than two lines, non-postable or unofficial accounts, non-integer or negative amounts, lines with both sides, and unbalanced entries. |
 | Source | Prototype `audit` L12124 (single definition, used by `dashboardTests` L12352) |
 | Status | Draft |
-| Enforced by | none yet |
+| Enforced by | none as a report: the database refuses each condition when the entry is written, so none can be found later. Unique number per tenant (`journal_entry_tenant_number_uq`); at least two lines and debits equal to credits, checked at commit (`journal_entry_complete`); posting accounts of the official chart only (`journal_entry_line_account_guard`); amounts that are non-negative integers on one side (`journal_entry_line_side_ck`, `journal_entry_line_debit_check`, `journal_entry_line_credit_check`). Review 2026-11-20, D9 |
 | Related / Conflicts | BR-JRN-001, BR-JRN-002, BR-JRN-003, BR-JRN-007 |
-| Last reviewed | 2026-11-09 |
+| Last reviewed | 2026-11-20 |
