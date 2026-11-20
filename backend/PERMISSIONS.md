@@ -53,6 +53,7 @@ New with UC-COA; the prototype checks no permission on the chart of accounts.
 
 | Code | Meaning |
 |---|---|
+| `account.create` | Add a sub-account of the company's own to the chart (UC-COA-005) |
 | `account.read` | Read the chart of accounts |
 | `account.update` | Edit an account's control settings |
 
@@ -176,12 +177,12 @@ Added by a later prototype patch (V52 L6957-6960) and not in BR-APR-005's list o
 | `VENTAS_REV` | `customer.read`, `customer.review`, `sale.read`, `sale.review` |
 | `COM_GER` | `customer.read`, `customer.approve`, `customer.block`, `sale.read`, `sale.approve` |
 
-The `account.*` codes (UC-COA) reach `ADMIN` through "every code". The prototype gives no guidance for the other profiles. `AUDITOR` reads the chart (confirmed 2026-11-16, seeded: it is the demo's read-only user); `CONTADOR` and `FIN_GER` read it too (confirmed 2026-11-18, seeded):
+The `account.*` codes (UC-COA) reach `ADMIN` through "every code"; `account.create` (UC-COA-005) is seeded for `ADMIN` only until `CONTADOR` is confirmed (user decision 2026-11-20). The prototype gives no guidance for the other profiles. `AUDITOR` reads the chart (confirmed 2026-11-16, seeded: it is the demo's read-only user); `CONTADOR` and `FIN_GER` read it too (confirmed 2026-11-18, seeded):
 
 | Profile | Adds | Status |
 |---|---|---|
 | `AUDITOR` | `account.read` | Confirmed 2026-11-16 |
-| `CONTADOR` | `account.read` | Confirmed 2026-11-18 (`account.update` still to confirm) |
+| `CONTADOR` | `account.read` | Confirmed 2026-11-18 (`account.update` and `account.create` still to confirm) |
 | `FIN_GER` | `account.read` | Confirmed 2026-11-18 |
 
 `numbering.read` (UC-NUM-001, user decision 2026-11-18) goes to `ADMIN`, `CONTADOR`, `FIN_GER` and `AUDITOR`, and is seeded.

@@ -11,6 +11,18 @@ internal enum class CoaErrorCode(
 ) : ErrorCode {
     /** BR-COA-004: control settings sent for a grouping account. */
     COA_ACCOUNT_NOT_POSTING(422),
+
+    /** BR-COA-006: an account has the new code, or a code that begins with it. */
+    COA_CODE_IN_USE(409),
+
+    /** BR-COA-006: the new code is not the parent's followed by the digits of the next level. */
+    COA_CODE_NOT_UNDER_PARENT(422),
+
+    /** BR-COA-006: a sub-account asked under an inactive account. */
+    COA_PARENT_INACTIVE(422),
+
+    /** BR-COA-006: a sub-account asked under a posting account. */
+    COA_PARENT_NOT_GROUP(422),
     ;
 
     override val code: String get() = name
@@ -20,11 +32,13 @@ internal enum class CoaErrorCode(
 internal enum class CoaPermission(
     override val code: String,
 ) : PermissionCode {
+    ACCOUNT_CREATE(CoaPermissions.ACCOUNT_CREATE),
     ACCOUNT_READ(CoaPermissions.ACCOUNT_READ),
     ACCOUNT_UPDATE(CoaPermissions.ACCOUNT_UPDATE),
 }
 
 internal object CoaPermissions {
+    const val ACCOUNT_CREATE = "account.create"
     const val ACCOUNT_READ = "account.read"
     const val ACCOUNT_UPDATE = "account.update"
 }

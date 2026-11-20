@@ -48,6 +48,10 @@ Columns: Code, HTTP, Meaning, Params, Rule, Raised by.
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
 | `COA_ACCOUNT_NOT_POSTING` | 422 | Control settings sent for a grouping account | none | BR-COA-004 | UC-COA-004 |
+| `COA_CODE_IN_USE` | 409 | An account has the new code, or a code that begins with it | `account` (the code found) | BR-COA-006 | UC-COA-005 |
+| `COA_CODE_NOT_UNDER_PARENT` | 422 | The new code is not the parent's followed by the digits of the next level | `parentCode`, `length` (the length it must have) | BR-COA-006 | UC-COA-005 |
+| `COA_PARENT_INACTIVE` | 422 | A sub-account asked under an inactive account | none | BR-COA-006 | UC-COA-005 |
+| `COA_PARENT_NOT_GROUP` | 422 | A sub-account asked under a posting account | none | BR-COA-006 | UC-COA-005 |
 
 ### FIN
 

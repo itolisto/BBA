@@ -1,0 +1,281 @@
+package com.bbacore.ledger.coa
+
+import com.bbacore.testsupport.TestClient
+import com.bbacore.testsupport.TestTenants
+import com.bbacore.testsupport.TestUsers
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+/** UC-COA-005: Create a sub-account. */
+class AccountCreateApiTest : CoaApiTest() {
+    private val create = "account.create"
+
+    /** A tenant with the whole V41 chart: the ids by code. */
+    private class Chart(
+        val tenant: UUID,
+        val ids: Map<String, UUID>,
+    )
+
+    private fun chart(): Chart = TestTenants.create().let { Chart(it, ChartFixture.load(it)) }
+
+    private fun key(value: String = UUID.randomUUID().toString()) = mapOf("Idempotency-Key" to value)
+
+    private fun body(
+        parentId: Any,
+        code: String,
+        name: String = "Caja Sucursal Norte",
+    ) = """{"parentId":"$parentId","code":"$code","name":"$name"}"""
+
+    private fun TestClient.create(
+        body: String,
+        headers: Map<String, String> = key(),
+    ) = post("/api/v1/accounts", body, headers)
+
+    private fun codes(tenant: UUID): List<String> =
+        TestTenants.query(tenant, "SELECT code FROM account ORDER BY code").map { it["code"] as String }
+
+    private fun Chart.unchanged() {
+        assertEquals(ChartFixture.rows.size, codes(tenant).size)
+        assertEquals(0, auditEvents(tenant, "account.create").size)
+    }
+
+    @Test
+    fun `TC-COA-005-02 a posting sub-account, TC-COA-005-04 audit event`() {
+        val c = chart()
+        val client = signedIn(c.tenant, read, create)
+        val caller: String = client.get("/api/v1/me").read("$.user.id")
+        val before: Int = client.get("/api/v1/account-families").read("$.items[0].postingAccountCount")
+
+        val created =
+            client
+                .create(body(c.ids.getValue("1110101"), "111010103"))
+                .andExpect(status().isCreated)
+                .andExpect(header().string("ETag", "\"1\""))
+                .andExpect(jsonPath("$.code").value("111010103"))
+                .andExpect(jsonPath("$.name").value("Caja Sucursal Norte"))
+                .andExpect(jsonPath("$.parentId").value(c.ids.getValue("1110101").toString()))
+                .andExpect(jsonPath("$.level").value(6))
+                .andExpect(jsonPath("$.family").value("ASSET"))
+                .andExpect(jsonPath("$.role").value("POSTING"))
+                .andExpect(jsonPath("$.origin").value("COMPANY"))
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.currency").value("GTQ"))
+                .andExpect(jsonPath("$.budgetable").value(false))
+                .andExpect(jsonPath("$.requireCostCenter").value(false))
+                .andExpect(jsonPath("$.lineCount").value(0))
+                .andExpect(jsonPath("$.version").value(1))
+                .andExpect(jsonPath("$.createdBy").value(caller))
+        val id: String = created.read("$.id")
+        created.andExpect(header().string("Location", "/api/v1/accounts/$id"))
+
+        client
+            .get("/api/v1/accounts/$id")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.origin").value("COMPANY"))
+            .andExpect(jsonPath("$.code").value("111010103"))
+        client
+            .get("/api/v1/account-families")
+            .andExpect(jsonPath("$.items[0].accountCount").value(ChartFixture.rows.count { it.code.startsWith("1") } + 1))
+            .andExpect(jsonPath("$.items[0].postingAccountCount").value(before + 1))
+        // The catalogue's accounts stay official.
+        client.get("/api/v1/accounts/${c.ids.getValue("1110101")}").andExpect(jsonPath("$.origin").value("OFFICIAL"))
+
+        val event = auditEvents(c.tenant, "account.create").single()
+        assertEquals(UUID.fromString(id), event.entityId)
+        assertEquals(UUID.fromString(caller), event.actorId)
+        assertEquals("account", event.entityType)
+        val after = checkNotNull(event.after)
+        listOf(
+            "\"code\": \"111010103\"",
+            "\"name\": \"Caja Sucursal Norte\"",
+            "\"role\": \"POSTING\"",
+            c.ids.getValue("1110101").toString(),
+        ).forEach { assertTrue(after.contains(it), after) }
+    }
+
+    @Test
+    fun `TC-COA-005-03 a grouping sub-account, then one under it`() {
+        val c = chart()
+        val client = signedIn(c.tenant, read, create)
+
+        val group: String =
+            client
+                .create(body(c.ids.getValue("11101"), "1110103", "CAJAS DE SUCURSALES"))
+                .andExpect(status().isCreated)
+                .andExpect(jsonPath("$.level").value(5))
+                .andExpect(jsonPath("$.role").value("GROUP"))
+                .read("$.id")
+        client
+            .create(body(group, "111010301"))
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.role").value("POSTING"))
+            .andExpect(jsonPath("$.parentId").value(group))
+    }
+
+    @Test
+    fun `TC-COA-005-05 parent is a posting account, TC-COA-005-06 parent is inactive`() {
+        val c = chart()
+        val client = signedIn(c.tenant, read, create)
+
+        client.create(body(c.ids.getValue("111010101"), "111010109")).expectError(422, "COA_PARENT_NOT_GROUP")
+        client.create(body(c.ids.getValue("4110103"), "411010301")).expectError(422, "COA_PARENT_INACTIVE")
+        c.unchanged()
+    }
+
+    @Test
+    fun `TC-COA-005-07 code does not extend the parent's`() {
+        val c = chart()
+        val client = signedIn(c.tenant, read, create)
+        val parent = c.ids.getValue("1110101")
+
+        for (code in listOf("111020103", "11101013")) {
+            client
+                .create(body(parent, code))
+                .expectError(422, "COA_CODE_NOT_UNDER_PARENT")
+                .andExpect(jsonPath("$.params.parentCode").value("1110101"))
+                .andExpect(jsonPath("$.params.length").value(9))
+        }
+        client
+            .create(body(parent, "1110101031"))
+            .expectError(400, "VALIDATION_FAILED")
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("code"))
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("TOO_LONG"))
+        c.unchanged()
+    }
+
+    @Test
+    fun `TC-COA-005-08 code in use, TC-COA-005-09 code that begins an existing account`() {
+        val c = chart()
+        val client = signedIn(c.tenant, read, create)
+
+        client
+            .create(body(c.ids.getValue("1110101"), "111010101"))
+            .expectError(409, "COA_CODE_IN_USE")
+            .andExpect(jsonPath("$.params.account").value("111010101"))
+        // 113020201 hangs from 11302 because 1130202 does not exist; a new 1130202 would sit between them.
+        client
+            .create(body(c.ids.getValue("11302"), "1130202"))
+            .expectError(409, "COA_CODE_IN_USE")
+            .andExpect(jsonPath("$.params.account").value("113020201"))
+        c.unchanged()
+    }
+
+    @Test
+    fun `TC-COA-005-10 two requests at once`() {
+        val c = chart()
+        val person = TestUsers.createUser(c.tenant, read, create)
+        val start = CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(2)
+        val statuses =
+            try {
+                val results =
+                    (1..2).map {
+                        val browser = client().also { b -> b.signIn(person.email) }
+                        pool.submit<Int> {
+                            start.await()
+                            browser
+                                .create(body(c.ids.getValue("1110101"), "111010103"))
+                                .andReturn()
+                                .response.status
+                        }
+                    }
+                start.countDown()
+                results.map { it.get(WAIT_SECONDS, TimeUnit.SECONDS) }
+            } finally {
+                pool.shutdownNow()
+            }
+
+        assertEquals(listOf(201, 409), statuses.sorted())
+        assertEquals(1, codes(c.tenant).count { it == "111010103" })
+    }
+
+    @Test
+    fun `TC-COA-005-11 invalid body`() {
+        val c = chart()
+        val client = signedIn(c.tenant, read, create)
+        val parent = c.ids.getValue("1110101")
+
+        fun fieldError(
+            body: String,
+            field: String,
+            code: String,
+        ) = client
+            .create(body)
+            .expectError(400, "VALIDATION_FAILED")
+            .andExpect(jsonPath("$.fieldErrors[?(@.field == '$field')].code").value(code))
+
+        fieldError("""{"parentId":"$parent","code":"111010103"}""", "name", "REQUIRED")
+        fieldError(body(parent, "111010103", "Caja\\tNorte"), "name", "INVALID_FORMAT")
+        fieldError(body(parent, "111010103", "N".repeat(201)), "name", "TOO_LONG")
+        fieldError(body(parent, "11101a"), "code", "INVALID_FORMAT")
+        fieldError(body("x", "111010103"), "parentId", "INVALID_FORMAT")
+        fieldError("""{"parentId":"$parent","code":"111010103","name":"Caja","role":"GROUP"}""", "role", "UNKNOWN_FIELD")
+        c.unchanged()
+    }
+
+    @Test
+    fun `TC-COA-005-12 tenant isolation`() {
+        val a = chart()
+        val b = chart()
+        val client = signedIn(b.tenant, read, create)
+
+        val answers =
+            listOf(a.ids.getValue("1110101"), UUID.randomUUID()).map { parent ->
+                client
+                    .create(body(parent, "111010103"))
+                    .expectError(400, "VALIDATION_FAILED")
+                    .andExpect(jsonPath("$.fieldErrors[0].field").value("parentId"))
+                    .andExpect(jsonPath("$.fieldErrors[0].code").value("REFERENCE_NOT_FOUND"))
+                    .read<Map<String, Any?>>("$")
+                    .filterKeys { it != "traceId" }
+            }
+        assertEquals(answers[0], answers[1])
+        a.unchanged()
+        b.unchanged()
+    }
+
+    @Test
+    fun `TC-COA-005-13 replayed key, missing key, reused key`() {
+        val c = chart()
+        val client = signedIn(c.tenant, read, create)
+        val parent = c.ids.getValue("1110101")
+        val key = key()
+
+        val first: String = client.create(body(parent, "111010103"), key).andExpect(status().isCreated).read("$.id")
+        client
+            .create(body(parent, "111010103"), key)
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.id").value(first))
+        client.create(body(parent, "111010104"), emptyMap()).expectError(400, "VALIDATION_FAILED")
+        client.create(body(parent, "111010104"), key).expectError(422, "IDEMPOTENCY_KEY_REUSED")
+
+        assertEquals(ChartFixture.rows.size + 1, codes(c.tenant).size)
+        assertEquals(1, auditEvents(c.tenant, "account.create").size)
+    }
+
+    @Test
+    fun `TC-COA-005-14 no permission, missing XSRF header`() {
+        val c = chart()
+        val parent = c.ids.getValue("1110101")
+
+        signedIn(c.tenant, read)
+            .create(body(parent, "111010103"))
+            .expectError(403, "AUTH_FORBIDDEN")
+            .andExpect(jsonPath("$.params.permission").value("account.create"))
+        val noHeader = signedIn(c.tenant, read, create).also { it.sendXsrfHeader = false }
+        noHeader.create(body(parent, "111010103")).expectError(403, "CSRF_TOKEN_INVALID")
+        c.unchanged()
+    }
+
+    private companion object {
+        const val WAIT_SECONDS = 30L
+    }
+}

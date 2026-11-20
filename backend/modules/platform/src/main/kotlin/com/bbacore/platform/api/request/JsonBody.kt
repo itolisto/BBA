@@ -40,7 +40,8 @@ class JsonBody private constructor(
     /**
      * A text field. Absent, `null` or empty (after trimming, when [trim]) is `REQUIRED` when [required]; otherwise null. A control
      * character is `INVALID_FORMAT`, except a tab or a line break in a text that may have several lines; a [singleLine] text also
-     * refuses those and the C1 controls (U+0080-U+009F), as a database check on such a column does.
+     * refuses those and the C1 controls (U+0080-U+009F), as a database check on such a column does. A text that does not match
+     * [pattern] (the whole text) is `INVALID_FORMAT`.
      */
     fun string(
         field: String,
@@ -48,6 +49,7 @@ class JsonBody private constructor(
         maxLength: Int,
         trim: Boolean = false,
         singleLine: Boolean = false,
+        pattern: Regex? = null,
     ): String? {
         val value = node.get(field)
         if (value == null || value.isNull) return null.also { if (required) reject(field, FieldErrorCode.REQUIRED) }
@@ -58,6 +60,7 @@ class JsonBody private constructor(
             hasControlCharacter(text) || (singleLine && text.any { Character.isISOControl(it) }) ->
                 null.also { reject(field, FieldErrorCode.INVALID_FORMAT) }
             text.length > maxLength -> null.also { reject(field, FieldErrorCode.TOO_LONG, mapOf("max" to maxLength)) }
+            pattern != null && !pattern.matches(text) -> null.also { reject(field, FieldErrorCode.INVALID_FORMAT) }
             else -> text
         }
     }

@@ -39,6 +39,7 @@ class AccountGetApiTest : CoaApiTest() {
                 .andExpect(jsonPath("$.updatedBy").value(null as Any?))
                 .andExpect(jsonPath("$.sourceNote").value(null as Any?))
                 .andExpect(jsonPath("$.lineCount").value(0))
+                .andExpect(jsonPath("$.origin").value("OFFICIAL"))
 
         // Every field is present, null when empty, and nothing else is exposed (of the source columns only the note; no tenant).
         val fields = response.read<Map<String, Any?>>("$").keys
@@ -53,6 +54,7 @@ class AccountGetApiTest : CoaApiTest() {
                 "role",
                 "status",
                 "currency",
+                "origin",
                 "budgetable",
                 "requireCostCenter",
                 "requireBusinessLine",

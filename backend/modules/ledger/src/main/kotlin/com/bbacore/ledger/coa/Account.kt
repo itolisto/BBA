@@ -26,12 +26,15 @@ internal enum class AccountRole { GROUP, POSTING }
 
 internal enum class AccountStatus { ACTIVE, INACTIVE }
 
+/** BR-COA-006: an account of the official catalogue, or one the company added below it. */
+internal enum class AccountOrigin { OFFICIAL, COMPANY }
+
 /**
  * An account of the tenant's chart (table `account`; UseCase-COA.md, "Entities").
  *
- * The application never inserts an account and changes only the four control settings, through
- * [AccountRepository.updateSettings]; this class is therefore read-only. `level` and `family` are computed by
- * the database from the code.
+ * The application creates a company's own account through [AccountRepository.insert] (UC-COA-005) and changes only the four
+ * control settings, through [AccountRepository.updateSettings]; this class is therefore read-only. `level` and `family` are
+ * computed by the database from the code, and `origin` is set by it.
  */
 @Entity
 @Table(name = "account")
@@ -54,6 +57,9 @@ internal class Account(
     @Enumerated(EnumType.STRING)
     val status: AccountStatus,
     val currency: String,
+    @Enumerated(EnumType.STRING)
+    @Column(insertable = false, updatable = false)
+    val origin: AccountOrigin,
     val budgetable: Boolean,
     @Column(name = "require_cost_center")
     val requireCostCenter: Boolean,

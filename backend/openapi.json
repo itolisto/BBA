@@ -1,6 +1,27 @@
 {
   "components" : {
     "schemas" : {
+      "AccountCreateRequest" : {
+        "properties" : {
+          "code" : {
+            "description" : "The parent's code followed by the digits of the next level",
+            "maxLength" : 9,
+            "pattern" : "^[0-9]+$",
+            "type" : "string"
+          },
+          "name" : {
+            "maxLength" : 200,
+            "type" : "string"
+          },
+          "parentId" : {
+            "description" : "The grouping account the new one goes under",
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "name", "parentId" ],
+        "type" : "object"
+      },
       "AccountFamilyResponse" : {
         "properties" : {
           "accountCount" : {
@@ -78,6 +99,11 @@
           "name" : {
             "type" : "string"
           },
+          "origin" : {
+            "description" : "OFFICIAL: an account of the official catalogue; COMPANY: one the company added (UC-COA-005)",
+            "enum" : [ "OFFICIAL", "COMPANY" ],
+            "type" : "string"
+          },
           "parentId" : {
             "format" : "uuid",
             "type" : [ "string", "null" ]
@@ -116,7 +142,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "budgetable", "code", "createdAt", "currency", "family", "id", "level", "lineCount", "name", "requireBusinessLine", "requireCostCenter", "requireProject", "role", "status", "updatedAt", "version" ],
+        "required" : [ "budgetable", "code", "createdAt", "currency", "family", "id", "level", "lineCount", "name", "origin", "requireBusinessLine", "requireCostCenter", "requireProject", "role", "status", "updatedAt", "version" ],
         "type" : "object"
       },
       "ApiErrorBody" : {
@@ -1318,6 +1344,56 @@
           }
         },
         "summary" : "UC-COA-002: List the accounts of a family",
+        "tags" : [ "COA" ]
+      },
+      "post" : {
+        "operationId" : "createAccount",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AccountCreateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AccountResponse"
+                }
+              }
+            },
+            "description" : "The new account",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-COA-005: Create a sub-account",
         "tags" : [ "COA" ]
       }
     },

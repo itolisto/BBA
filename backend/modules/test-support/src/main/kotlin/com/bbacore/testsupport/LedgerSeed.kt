@@ -42,7 +42,7 @@ object LedgerSeed {
             }
     }
 
-    /** Loads [rows] into [tenantId] and returns the id of each account by its code. */
+    /** Loads [rows] into [tenantId] as the official catalogue's accounts (`origin` `OFFICIAL`) and returns the id of each by its code. */
     fun chart(
         tenantId: UUID,
         rows: List<AccountRow> = chartRows,
@@ -53,8 +53,8 @@ object LedgerSeed {
                 .prepareStatement(
                     """
                     INSERT INTO account
-                      (id, tenant_id, code, name, parent_id, role, status, source_type, source_cost_center, source_page, source_note)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                      (id, tenant_id, code, name, parent_id, role, status, origin, source_type, source_cost_center, source_page, source_note)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, 'OFFICIAL', ?, ?, ?, ?)
                     """.trimIndent(),
                 ).use { statement ->
                     // Parents first: a shorter code is always an ancestor's or another branch's.

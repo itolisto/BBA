@@ -4,6 +4,8 @@ import com.bbacore.kernel.SortKey
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.http.IfMatch
+import com.bbacore.platform.api.idempotency.Created
+import com.bbacore.platform.api.idempotency.Idempotency
 import com.bbacore.platform.api.list.ListResponse
 import com.bbacore.platform.api.list.ListSpec
 import com.bbacore.platform.api.request.JsonBody
@@ -12,9 +14,11 @@ import com.bbacore.platform.api.security.RequiresPermission
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.enums.ParameterIn
+import io.swagger.v3.oas.annotations.headers.Header
 import io.swagger.v3.oas.annotations.media.ArraySchema
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
+import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpHeaders
@@ -22,6 +26,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
@@ -44,6 +49,8 @@ internal data class AccountResponse(
     val role: AccountRole,
     val status: AccountStatus,
     val currency: String,
+    @field:Schema(description = "OFFICIAL: an account of the official catalogue; COMPANY: one the company added (UC-COA-005)")
+    val origin: AccountOrigin,
     val budgetable: Boolean,
     val requireCostCenter: Boolean,
     val requireBusinessLine: Boolean,
@@ -75,6 +82,7 @@ internal data class AccountResponse(
             role = account.role,
             status = account.status,
             currency = account.currency,
+            origin = account.origin,
             budgetable = account.budgetable,
             requireCostCenter = account.requireCostCenter,
             requireBusinessLine = account.requireBusinessLine,
@@ -98,6 +106,16 @@ internal data class AccountFamilyResponse(
     val postingAccountCount: Int,
 )
 
+/** The body of `POST /accounts`, for the OpenAPI document (UC-COA-005). */
+internal data class AccountCreateRequest(
+    @field:Schema(description = "The grouping account the new one goes under")
+    val parentId: UUID,
+    @field:Schema(description = "The parent's code followed by the digits of the next level", pattern = "^[0-9]+$", maxLength = 9)
+    val code: String,
+    @field:Schema(maxLength = 200)
+    val name: String,
+)
+
 /** The body of `PATCH /accounts/{id}`, for the OpenAPI document: a merge patch, send only what changes. */
 internal data class AccountPatchRequest(
     val budgetable: Boolean?,
@@ -111,6 +129,7 @@ internal data class AccountPatchRequest(
 @Tag(name = "COA")
 internal class AccountController(
     private val accounts: AccountService,
+    private val idempotency: Idempotency,
 ) {
     // UC-COA-001: six fixed items, so no paging; sortable by `digit` only.
     private val familiesSpec = ListSpec(sortable = setOf("digit"), defaultSort = listOf(SortKey("digit")), paged = false)
@@ -163,6 +182,46 @@ internal class AccountController(
         @PathVariable id: UUID,
     ): ResponseEntity<AccountResponse> = withEtag(accounts.get(id))
 
+    @RequiresPermission(CoaPermissions.ACCOUNT_CREATE)
+    @PostMapping("/accounts")
+    @Operation(
+        operationId = "createAccount",
+        summary = "UC-COA-005: Create a sub-account",
+        responses = [
+            ApiResponse(
+                responseCode = "201",
+                description = "The new account",
+                headers = [
+                    Header(name = HttpHeaders.LOCATION, schema = Schema(type = "string")),
+                    Header(name = HttpHeaders.ETAG, schema = Schema(type = "string")),
+                ],
+                content = [Content(schema = Schema(implementation = AccountResponse::class))],
+            ),
+        ],
+    )
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = AccountCreateRequest::class))])
+    fun create(
+        @Parameter(description = "A UUID chosen by the client for this attempt", required = true)
+        @RequestHeader(name = Idempotency.HEADER, required = false) key: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<JsonNode> {
+        val fields = JsonBody.of(body, PARENT_ID, CODE, NAME)
+        val parentId = fields.uuid(PARENT_ID)
+        val code = fields.string(CODE, required = true, maxLength = CODE_LENGTH, pattern = DIGITS)
+        val name = fields.string(NAME, required = true, maxLength = NAME_LENGTH, trim = true, singleLine = true)
+        fields.validate() // E5
+        return idempotency
+            .run(key, "POST", "/api/v1/accounts", body, session.userId) {
+                val created = accounts.create(CreateAccountCommand(checkNotNull(parentId), checkNotNull(code), checkNotNull(name)), session)
+                Created(
+                    201,
+                    mapOf(HttpHeaders.LOCATION to "/api/v1/accounts/${created.id}", HttpHeaders.ETAG to IfMatch.etag(created.version)),
+                    created,
+                )
+            }.toResponseEntity()
+    }
+
     @RequiresPermission(CoaPermissions.ACCOUNT_UPDATE)
     @PatchMapping("/accounts/{id}")
     @Operation(operationId = "updateAccount", summary = "UC-COA-004: Update an account's control settings")
@@ -192,5 +251,11 @@ internal class AccountController(
 
     private companion object {
         const val FAMILY = "family"
+        const val PARENT_ID = "parentId"
+        const val CODE = "code"
+        const val NAME = "name"
+        const val CODE_LENGTH = 9
+        const val NAME_LENGTH = 200
+        val DIGITS = Regex("[0-9]+")
     }
 }

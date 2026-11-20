@@ -6,7 +6,8 @@ import java.util.UUID
 /**
  * The official V41 chart of accounts for tests: the same file the demo seed loads
  * (`db/seeds/data/chart_of_accounts_v41.csv`), so "Seeded V41 chart" in a test case means the real 364
- * accounts. Written as the owner role: the application cannot insert an account. The loader itself lives in
+ * accounts. Written as the owner role, marked as the catalogue's (`origin` `OFFICIAL`): the application can only add accounts of the
+ * company's own (UC-COA-005). The loader itself lives in
  * `test-support` (`LedgerSeed`), where the modules above `ledger` use it too.
  */
 object ChartFixture {
