@@ -11,15 +11,20 @@ export interface AccountJson {
   requireCostCenter: boolean;
   requireBusinessLine: boolean;
   requireProject: boolean;
+  lineCount: number;
 }
 
 /** An account of the signed-in user's company by its code, read through the API with the page's cookies. */
 export async function accountByCode(page: Page, code: string, family: string): Promise<AccountJson> {
-  const answer = await page.request.get(`/api/v1/accounts?family=${family}&size=200`);
-  const body = (await answer.json()) as { items: AccountJson[] };
-  const account = body.items.find((item) => item.code === code);
+  const account = (await accountsOf(page, family)).find((item) => item.code === code);
   if (!account) throw new Error(`account ${code} not found in ${family}`);
   return account;
+}
+
+/** The accounts of a family (the first page of 200, enough for every family of the demo chart). */
+export async function accountsOf(page: Page, family: string): Promise<AccountJson[]> {
+  const answer = await page.request.get(`/api/v1/accounts?family=${family}&size=200`);
+  return ((await answer.json()) as { items: AccountJson[] }).items;
 }
 
 /** Puts an account's control settings back, so the seeded chart is the same for the next spec. */

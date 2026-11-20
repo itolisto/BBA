@@ -35,6 +35,7 @@ import {
   firstPosting,
   isAutomatic,
   naturalBalance,
+  lineCountOf,
   netBalance,
   visibleRows
 } from './chart-tree';
@@ -167,6 +168,12 @@ export class ChartPage implements OnInit {
   protected cardBalance(account: Account): number | null {
     const net = this.net();
     return net === null ? null : netBalance(account, net);
+  }
+
+  /** The card's number of lines: a grouping account's is the total of the drawer's accounts under it. */
+  protected cardLineCount(account: Account): number {
+    const accounts = this.accounts();
+    return accounts.state === 'ready' ? lineCountOf(account, accounts.value) : account.lineCount;
   }
 
   /** The closing balances of this year up to this month; a failure only leaves the balances out. */

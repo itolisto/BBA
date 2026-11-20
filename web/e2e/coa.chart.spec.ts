@@ -1,5 +1,5 @@
 import { type Page, expect, test } from '@playwright/test';
-import { ORIGINAL, accountByCode, postEntry, restoreSettings } from './support/api';
+import { ORIGINAL, accountByCode, accountsOf, postEntry, restoreSettings } from './support/api';
 import { USERS, signIn } from './support/session';
 
 const rail = (page: Page) => page.getByRole('group', { name: 'Familias de cuentas' });
@@ -117,6 +117,26 @@ test.describe('UC-COA-003 Get one account', () => {
     await expect(card(page).getByRole('button', { name: 'Ver libro mayor' })).toHaveCount(0);
     await card(page).getByRole('button', { name: 'Balanza de comprobación' }).click();
     await expect(page.getByRole('heading', { name: 'Balanza de comprobación' })).toBeVisible();
+  });
+
+  test('TC-COA-003-10 lines on the card', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    await postEntry(page, `e2e movimientos ${Date.now()}`);
+    const accounts = await accountsOf(page, 'ASSET');
+    const cash = accounts.find((account) => account.code === '111010101')!;
+    const under = accounts.filter((account) => account.code.startsWith('1110101')).reduce((sum, account) => sum + account.lineCount, 0);
+    const lines = (scope: Page) =>
+      card(scope).locator('dt', { hasText: 'Movimientos registrados' }).locator('xpath=following-sibling::dd[1]');
+    const count = (value: number): string => new Intl.NumberFormat('es-GT').format(value);
+
+    await page.goto(`/contabilidad/plan-de-cuentas?cuenta=${cash.id}`);
+    await expect(card(page).getByRole('heading', { name: 'Caja Tienda' })).toBeVisible();
+    expect(cash.lineCount).toBeGreaterThan(0);
+    await expect(lines(page)).toHaveText(count(cash.lineCount));
+    // A grouping account has no lines of its own: the card shows the total of its sub-accounts.
+    await row(page, '1110101').click();
+    await expect(card(page).getByRole('heading', { name: 'CAJA GENERAL' })).toBeVisible();
+    await expect(lines(page)).toHaveText(count(under));
   });
 
   test('UC-COA-003 E1 an unknown account shows the not-found state', async ({ page }) => {

@@ -5,6 +5,7 @@ import {
   buildTree,
   firstPosting,
   isAutomatic,
+  lineCountOf,
   naturalBalance,
   netBalance,
   normalise,
@@ -29,6 +30,7 @@ function account(code: string, name: string, parent: Account | null, overrides: 
     requireBusinessLine: false,
     requireProject: false,
     sourceNote: null,
+    lineCount: 0,
     version: 1,
     createdAt: '2026-11-12T15:00:00Z',
     createdBy: null,
@@ -114,6 +116,24 @@ describe('chart tree', () => {
     expect(netBalance(cash, net)).toBe(10000);
     expect(netBalance(root, net)).toBe(10000);
     expect(netBalance(account('112', 'CUENTAS POR COBRAR', current), net)).toBe(0);
+  });
+
+  it('counts the lines of a posting account, and of everything under a grouping account', () => {
+    const counted = buildTree([
+      root,
+      current,
+      cash,
+      cashGroup,
+      store,
+      { ...storeCash, lineCount: 3 },
+      bank,
+      { ...bankAccount, lineCount: 2 }
+    ]);
+    const byCode = (code: string): Account => [...counted.byId.values()].find((a) => a.code === code)!;
+    expect(lineCountOf(byCode('111010101'), counted)).toBe(3);
+    expect(lineCountOf(byCode('1110101'), counted)).toBe(3);
+    expect(lineCountOf(byCode('111'), counted)).toBe(5);
+    expect(lineCountOf(byCode('11102'), counted)).toBe(2);
   });
 
   it('shows a balance on the side the family keeps it', () => {

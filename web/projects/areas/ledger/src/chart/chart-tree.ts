@@ -136,6 +136,17 @@ export function netBalance(account: Account, net: ReadonlyMap<string, number>): 
   return sum;
 }
 
+/**
+ * The journal lines of [account] (UC-COA-003 step 4, "Movimientos registrados"): its own, or for a grouping account, which has none,
+ * the total of the accounts of [tree] whose code starts with its code.
+ */
+export function lineCountOf(account: Account, tree: ChartTree): number {
+  if (account.role === 'POSTING') return account.lineCount;
+  let sum = 0;
+  for (const other of tree.byId.values()) if (other.code.startsWith(account.code)) sum += other.lineCount;
+  return sum;
+}
+
 /** [net] on the side the account's family keeps its balance: positive when it is there, negative on the other side. */
 export function naturalBalance(account: Account, net: number): number {
   return DEBIT_FAMILIES.has(account.family) ? net : -net;

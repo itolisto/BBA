@@ -14,6 +14,7 @@
       "family": "Familia",
       "groupingHint": "Esta configuración solo aplica a cuentas de movimiento. Elija una cuenta de movimiento para cambiarla.",
       "inactive": "Inactiva",
+      "lines": "Movimientos registrados",
       "openJournalBook": "Libro diario",
       "openLedger": "Ver libro mayor",
       "openTrialBalance": "Balanza de comprobación",

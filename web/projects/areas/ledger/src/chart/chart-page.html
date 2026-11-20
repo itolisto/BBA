@@ -76,7 +76,13 @@
     @if (cardError(); as error) {
       <bba-error-state [error]="error" [compact]="true" data-testid="account-not-found" />
     } @else if (selected(); as account) {
-      <bba-account-card [account]="account" [balance]="cardBalance(account)" [balanceMonth]="balanceMonth" (changed)="replace($event)" />
+      <bba-account-card
+        [account]="account"
+        [lineCount]="cardLineCount(account)"
+        [balance]="cardBalance(account)"
+        [balanceMonth]="balanceMonth"
+        (changed)="replace($event)"
+      />
     }
   </div>
 </bba-workspace>

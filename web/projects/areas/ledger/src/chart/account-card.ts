@@ -12,6 +12,7 @@ import {
   StatusTagComponent,
   SwitchComponent,
   ToastService,
+  formatCount,
   formatMoney
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -40,6 +41,8 @@ type Choices = Partial<Record<Setting, boolean>>;
 })
 export class AccountCardComponent {
   readonly account = input.required<Account>();
+  /** Its journal lines in any state; for a grouping account the total of its sub-accounts (the screen adds them up). */
+  readonly lineCount = input<number>(0);
   /** Debit less credit at the end of [balanceMonth], or null when the user may not read the reports. */
   readonly balance = input<number | null>(null);
   /** `YYYY-MM`. */
@@ -77,6 +80,7 @@ export class AccountCardComponent {
       { label: t('ledger.card.family'), value: this.label(`ledger.family.${account.family}`, account.family) },
       { label: t('ledger.card.role'), value: this.label(`ledger.role.${account.role}`, account.role) },
       { label: t('ledger.card.currency'), value: account.currency },
+      { label: t('ledger.card.lines'), value: formatCount(this.lineCount()), mono: true },
       ...this.balanceFact()
     ];
   });
