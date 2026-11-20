@@ -63,6 +63,7 @@ export class EntryDetailPage implements OnInit {
     return [
       { label: t('ledger.detail.date'), value: formatDate(entry.date) },
       { label: t('ledger.detail.concept'), value: entry.concept ?? null },
+      ...(entry.origin === 'REVERSAL' ? [] : [{ label: t('ledger.detail.reference'), value: entry.reference ?? null }]),
       { label: t('ledger.detail.type'), value: t(`ledger.entryType.${entry.type}`) },
       { label: t('ledger.detail.total'), value: formatMoney(entry.total) },
       { label: t('ledger.detail.lineCount'), value: String(entry.lineCount) },

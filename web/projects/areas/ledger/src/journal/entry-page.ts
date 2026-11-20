@@ -29,6 +29,8 @@ const PAGE_SIZE = 200;
 const MIN_ROWS = 2;
 const MAX_LINES = 500;
 const TEXT_LENGTH = 200;
+/** The longest reference UC-JRN-001 accepts. */
+const REFERENCE_LENGTH = 30;
 
 function newRow() {
   return new FormGroup({
@@ -40,7 +42,7 @@ function newRow() {
 }
 
 /**
- * A manual journal entry (UC-JRN-001): the date, a concept, and the lines. The running totals and the difference are always on screen
+ * A manual journal entry (UC-JRN-001): the date, a concept, a reference, and the lines. The running totals and the difference are always on screen
  * and "Contabilizar" is enabled only when the entry can be sent; the API checks everything again. One `Idempotency-Key` belongs to the
  * entry on screen and survives retries; it is replaced after a success.
  */
@@ -73,8 +75,9 @@ export class EntryPage implements OnInit {
   protected readonly accounts = signal<Accounts>({ state: 'loading' });
   protected readonly date = new FormControl(todayInGuatemala(), { nonNullable: true });
   protected readonly concept = new FormControl('', { nonNullable: true });
+  protected readonly reference = new FormControl('', { nonNullable: true });
   protected readonly rows = new FormArray([newRow(), newRow()]);
-  protected readonly form = new FormGroup({ date: this.date, concept: this.concept, rows: this.rows });
+  protected readonly form = new FormGroup({ date: this.date, concept: this.concept, reference: this.reference, rows: this.rows });
   protected readonly posting = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
   protected readonly posted = signal<{ id: string; number: string } | null>(null);
@@ -91,6 +94,7 @@ export class EntryPage implements OnInit {
 
   protected formatMoney = formatMoney;
   protected readonly textLength = TEXT_LENGTH;
+  protected readonly referenceLength = REFERENCE_LENGTH;
 
   ngOnInit(): void {
     void this.loadAccounts();
@@ -145,6 +149,7 @@ export class EntryPage implements OnInit {
     this.posting.set(true);
     this.failure.set(null);
     const concept = this.concept.value.trim();
+    const reference = this.reference.value.trim();
     try {
       const entry = await firstValueFrom(
         this.journal.postJournalEntry(
@@ -152,6 +157,7 @@ export class EntryPage implements OnInit {
           {
             date: this.date.value,
             concept: concept === '' ? null : concept,
+            reference: reference === '' ? null : reference,
             lines: this.rows.controls
               .map((row) => row.getRawValue())
               .filter((row) => row.accountId !== null || row.debit || row.credit)
@@ -187,6 +193,7 @@ export class EntryPage implements OnInit {
     this.rows.push(newRow());
     this.rows.push(newRow());
     this.concept.reset('');
+    this.reference.reset('');
     this.key.renew();
   }
 

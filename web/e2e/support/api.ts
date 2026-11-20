@@ -95,13 +95,14 @@ export const today = (): string =>
  * Posts a balanced two-line entry of 125.00 through the API and returns it. Entries cannot be deleted, so a spec marks its own with a unique
  * concept and looks for that, never for a number or a count.
  */
-export async function postEntry(page: Page, concept: string, date = today()): Promise<EntryJson> {
+export async function postEntry(page: Page, concept: string, date = today(), reference: string | null = null): Promise<EntryJson> {
   const cash = await accountByCode(page, '111010101', 'ASSET');
   const suppliers = await accountByCode(page, '211010101', 'LIABILITY');
   const answer = await page.request.post('/api/v1/journal-entries', {
     data: {
       date,
       concept,
+      reference,
       lines: [
         { accountId: suppliers.id, description: null, debit: 12500, credit: 0 },
         { accountId: cash.id, description: null, debit: 0, credit: 12500 }

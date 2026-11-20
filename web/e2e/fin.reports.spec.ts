@@ -80,7 +80,7 @@ test.describe('UC-FIN Books and financial statements', () => {
   test('TC-FIN-002-01 journal book on screen', async ({ page }) => {
     await signIn(page, USERS.admin);
     const concept = `e2e libro diario ${Date.now()}`;
-    const entry = await postEntry(page, concept);
+    const entry = await postEntry(page, concept, today(), 'FAC-E2E-001');
     await voidEntry(page, entry);
     await page.locator('[data-menu="journal-book"]').click();
     await expect(page.getByRole('heading', { name: 'Libro diario' })).toBeVisible();
@@ -90,6 +90,8 @@ test.describe('UC-FIN Books and financial statements', () => {
     const original = page.locator(`tbody[data-number="${entry.number}"]`);
     await expect(original).toContainText(concept);
     await expect(original).toContainText('Anulada');
+    // The voided entry shows its own reference; its reversal is named from its link to it (UC-JRN-001, P2 of 2026-11-20).
+    await expect(original.getByTestId('reference')).toHaveText('Referencia FAC-E2E-001');
     await expect(original.locator('tr')).toHaveCount(3);
     await expect(original).toContainText('Caja Tienda');
     const reversal = page.locator('tbody').filter({ hasText: `Reversión de ${entry.number}` });

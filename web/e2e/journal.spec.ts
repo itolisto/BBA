@@ -67,6 +67,22 @@ test.describe('UC-JRN-001 Post a manual journal entry', () => {
     await page.getByLabel('Fecha').fill('12/11/2026');
     await expect(page.getByText('Escriba una fecha válida')).toHaveCount(0);
   });
+
+  test('TC-JRN-001-34 reference on screen', async ({ page }) => {
+    await openEntryForm(page);
+    const reference = `FAC-${Date.now()}`.slice(0, 30);
+    await page.getByLabel('Concepto').fill(unique('referencia'));
+    await page.getByLabel('Referencia').fill(reference);
+    await chooseAccount(page, 1, 'proveedores locales', '211010101');
+    await chooseAccount(page, 2, 'caja tienda', '111010101');
+    await line(page, 1).getByLabel('Debe').fill('10');
+    await line(page, 2).getByLabel('Haber').fill('10');
+    await page.getByRole('button', { name: 'Contabilizar' }).click();
+
+    await page.getByTestId('posted').getByRole('button', { name: 'Ver la partida' }).click();
+    await expect(page.getByRole('heading', { name: /DI-\d{4}-\d{6}/ })).toBeVisible();
+    await expect(page.locator('bba-key-value')).toContainText(reference);
+  });
 });
 
 for (const timezoneId of ['Pacific/Kiritimati', 'Pacific/Pago_Pago']) {

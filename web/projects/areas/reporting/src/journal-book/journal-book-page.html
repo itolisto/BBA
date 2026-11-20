@@ -62,8 +62,12 @@
                     @if (entry.status === 'VOIDED') {
                       <bba-status-tag tone="neutral" [label]="'reporting.journalBook.voided' | translate" />
                     }
-                    @if (entry.type === 'AJ' && entry.reference) {
+                    @if (entry.reversalOf) {
                       <bba-status-tag tone="info" [label]="'reporting.journalBook.reversalOf' | translate: { number: entry.reference }" />
+                    } @else if (entry.reference) {
+                      <span class="reference cell-nowrap" data-testid="reference">{{
+                        'reporting.journalBook.reference' | translate: { reference: entry.reference }
+                      }}</span>
                     }
                   </span>
                 </th>

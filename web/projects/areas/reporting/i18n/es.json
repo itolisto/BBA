@@ -78,6 +78,7 @@
       "subtitle": "Todas las partidas del rango, en orden de fecha y número",
       "voided": "Anulada",
       "reversalOf": "Reversión de {{number}}",
+      "reference": "Referencia {{reference}}",
       "entries": "{{count}} partidas en pantalla"
     },
     "generalLedger": {
