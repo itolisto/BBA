@@ -157,7 +157,9 @@ export class UsersPage implements OnInit {
     );
     if (!saved) return;
     this.toast.success(user ? 'auth.users.saved' : 'auth.users.invited', { name: saved.name, email: saved.email });
-    await this.reload();
+    // UC-AUTH-007 step 9: the invited user shows in the list, whatever page it would fall on, so the list searches for it.
+    if (!user) this.navigate({ q: saved.email, estado: null, perfil: null, pagina: null });
+    else await this.reload();
   }
 
   /** UC-AUTH-009. */

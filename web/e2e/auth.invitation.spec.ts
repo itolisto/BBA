@@ -12,7 +12,7 @@ test('TC-AUTH-010-01 a new person accepts on screen', async ({ page, browser }) 
   const visitor = await browser.newPage();
   try {
     await visitor.goto(link);
-    await expect(visitor.getByRole('heading', { level: 1 })).toContainText('Bienvenido a');
+    await expect(visitor.getByRole('heading', { level: 1 })).toContainText('Le damos la bienvenida a');
     // The token leaves the address bar at once.
     expect(visitor.url()).not.toContain('#t=');
     await visitor.getByLabel('Contraseña', { exact: true }).fill(NEW_PASSWORD);

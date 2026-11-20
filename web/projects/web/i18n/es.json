@@ -53,7 +53,7 @@
       "repeat": "Repita la contraseña",
       "stepChanged": "Su cuenta ya tiene contraseña: ingrésela para aceptar.",
       "toSignIn": "Ir a ingresar",
-      "welcome": "Bienvenido a {{company}}"
+      "welcome": "Le damos la bienvenida a {{company}}"
     },
     "recover": {
       "back": "Volver a ingresar",

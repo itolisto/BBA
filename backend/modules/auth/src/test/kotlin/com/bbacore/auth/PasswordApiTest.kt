@@ -256,6 +256,24 @@ class PasswordApiTest : UserApiTest() {
     }
 
     @Test
+    fun `TC-AUTH-012-06 a pending invitation reveals nothing in the inviting company's log`() {
+        val a = Company()
+        val b = Company()
+        val person = personIn(b)
+        a.invited(person.email) // pending in A
+        askReset(person.email).andExpect(status().isAccepted)
+
+        confirm(resetToken(person.email), NEW_PASSWORD).andExpect(status().isNoContent)
+        val browser = client().also { it.signIn(person.email, NEW_PASSWORD).andExpect(status().isOk) }
+        change(browser, NEW_PASSWORD, "otra frase muy larga").andExpect(status().isNoContent)
+
+        for (action in listOf("auth.password_reset_requested", "auth.password_reset", "auth.password_change")) {
+            assertEquals(0, auditEvents(a.tenant, action).size, action)
+            assertEquals(1, auditEvents(b.tenant, action).size, action)
+        }
+    }
+
+    @Test
     fun `TC-AUTH-013-02 other sessions end, this one stays`() {
         val a = Company()
         val b = Company()

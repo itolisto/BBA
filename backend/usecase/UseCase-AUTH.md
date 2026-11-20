@@ -828,7 +828,7 @@ The email belongs to nobody yet.
 | 6 | System | Finds the person with that email, or creates one with no password (BR-AUTH-001: one person per email, never a second one) |
 | 7 | System | In one transaction: inserts the user (`active`, not accepted, the invitation's time), a link of kind `INVITE` for the person and this company expiring in 72 hours (BR-AUTH-007), the email "Invitación a {company}" with the link (the template for a person with no password: "cree su contraseña"), and the `audit_event` `user.invite` (entity: the user; `after`: `name`, `email`, `profileId`) |
 | 8 | System | Answers `201` with `Location: /api/v1/users/{id}`, `ETag: "1"` and the user as in UC-AUTH-006 (`status` `PENDING`, `invitationExpiresAt`) |
-| 9 | Web | Closes the dialog, shows "Se envió la invitación a {email}." and the user appears in the list as "Pendiente" |
+| 9 | Web | Closes the dialog, shows "Se envió la invitación a {email}." and searches the list for that email, so the new user shows as "Pendiente" whatever page it would fall on |
 | 10 | System | After commit, the sender delivers the email (ADR-0014); it retries on its own if the mail server is down |
 
 #### Error Flows
@@ -1184,7 +1184,7 @@ The person has no password yet.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | Counts the failure against the address's password-check limit (not the sign-in lock, BR-AUTH-003), writes `auth.password_check_failed` in the company (actor: system; entity: the user; `after.reason` `INVITATION`), and answers `422`. The link stays live |
+| 1 | System | Counts the failure against the address's password-check limit (not the sign-in lock, BR-AUTH-003), writes the action and the address to the security log, and answers `422`. The link stays live. No event goes to the inviting company: only a person who already had a password can fail here, so it would tell the administrator that the email was registered (BR-AUTH-004) |
 | 2 | Web | Shows "La contraseña no es correcta." and clears the field |
 
 **E4: Too many wrong passwords from the address** (at A1 Step 4) `RATE_LIMITED` (BR-AUTH-008)
@@ -1252,7 +1252,7 @@ The person has no password yet.
 | TC-AUTH-010-04 | A person with a password accepts | A person with a user in B, invited to A | `{token}`; then `{token, currentPassword}` | `200 CURRENT_PASSWORD_REQUIRED`; then `200 ACCEPTED` | The password hash and version are unchanged; sign-in with `tenantId` of A works; B untouched | api |
 | TC-AUTH-010-05 | A new password for a person who has one | Same as TC-AUTH-010-04 | `{token, newPassword}` | `200 CURRENT_PASSWORD_REQUIRED` | Hash unchanged; link still live; user still `PENDING` | api |
 | TC-AUTH-010-06 | Links that do not work | An unknown token; a used one; one replaced by a resend; one expired (clock +72 h +1 s); one whose user was deactivated; a reset token | `{token}` each | `400 AUTH_LINK_INVALID` each | Same status and body (except `traceId`) for all six | api |
-| TC-AUTH-010-07 | Wrong current password, then the limit | As TC-AUTH-010-04 | Wrong `currentPassword` five times, then the right one | Four `422 AUTH_PASSWORD_INCORRECT`, then `429 RATE_LIMITED`, then `429` | `auth.password_check_failed` in A for each counted failure; sign-in from that address still works (the sign-in lock is separate); the link stays live | api |
+| TC-AUTH-010-07 | Wrong current password, then the limit | As TC-AUTH-010-04 | Wrong `currentPassword` five times, then the right one | Four `422 AUTH_PASSWORD_INCORRECT`, then `429 RATE_LIMITED`, then `429` | No event in A's log; sign-in from that address still works (the sign-in lock is separate); the link stays live | api |
 | TC-AUTH-010-08 | Invalid body | An invitation | 9-character `newPassword`; 129 characters; no token; both password fields; a field `email` | `400 VALIDATION_FAILED` each | `TOO_SHORT` with `params.min` 10; `TOO_LONG`; `REQUIRED`; `UNKNOWN_FIELD` twice; nothing used | api |
 | TC-AUTH-010-09 | Two tabs set a first password at once | An invitation to a new email | Two `{token, newPassword}` with different passwords at the same instant | One `200 ACCEPTED`, the other `200 CURRENT_PASSWORD_REQUIRED` or `400 AUTH_LINK_INVALID` | Exactly one hash set, and it is the accepted one's | api |
 | TC-AUTH-010-10 | A person with a password accepts on screen | A person of the spec's own, a user of the second demo company, invited to the first | Open the link, type the password | Home of the first company | | e2e |
@@ -1359,7 +1359,7 @@ The person has no password yet.
 
 **Preconditions:** The browser has the `XSRF-TOKEN` cookie. The link is live (BR-AUTH-007).
 
-**Postconditions (Success):** The password is the new one and heads the history; the link is used; the person has no live session anywhere; an `audit_event` `auth.password_reset` in each company where the person has a user (actor: that user; `after.sessionsEnded`).
+**Postconditions (Success):** The password is the new one and heads the history; the link is used; the person has no live session anywhere; an `audit_event` `auth.password_reset` in each company where the person is an active user who accepted (actor: that user; `after.sessionsEnded`). A company where the user is still pending or inactive gets none: for a pending one it would reveal that the invited email was registered (BR-AUTH-004).
 
 **Rules:** BR-AUTH-002, BR-AUTH-006, BR-AUTH-007
 
@@ -1431,6 +1431,7 @@ The person has no password yet.
 | TC-AUTH-012-02 | Reset ends every session | A person signed in to A and to B | `{token, newPassword}` | `204` | Sign-in with the old password refused, with the new one works; the refresh tokens of A and B refused; `auth.password_reset` in A and B with `sessionsEnded` 1; the token now answers `AUTH_LINK_INVALID` | api |
 | TC-AUTH-012-03 | Links that do not work | Unknown; used; replaced by a newer request; expired (clock +60 min +1 s); an invitation's token | `{token, newPassword}` each | `400 AUTH_LINK_INVALID` each | Same body for all; the password unchanged | api |
 | TC-AUTH-012-04 | Password history | A person who set passwords P1 to P6 in turn (P6 current) | P6; P2; then P1 | `422 AUTH_PASSWORD_REUSED` twice; then `204` | `params.history` 5; the link survives the refusals | api |
+| TC-AUTH-012-06 | A pending invitation reveals nothing in the inviting company's log | A person, a user of B, invited to A and not accepted | Ask for a reset, use it, then change the password | `202`, `204`, `204` | A's log has no `auth.password_reset_requested`, `auth.password_reset` or `auth.password_change`; B's has one of each | api |
 | TC-AUTH-012-05 | Invalid body, no XSRF header | A live link | 9 characters; 129; no token; an extra field; no header | `400` with `TOO_SHORT`, `TOO_LONG`, `REQUIRED`, `UNKNOWN_FIELD`; `403 CSRF_TOKEN_INVALID` | The link still live | api |
 
 ### UC-AUTH-013: Change my password
@@ -1446,7 +1447,7 @@ The person has no password yet.
 
 **Preconditions:** A session (checks 1 to 3 of "Every authenticated request"; no permission).
 
-**Postconditions (Success):** The password is the new one and heads the history; the person's other sessions are revoked (reason `PASSWORD_CHANGED`) and the current one is not; live reset links end; an `audit_event` `auth.password_change` in each company where the person has a user (actor: that user; `after.sessionsEnded`).
+**Postconditions (Success):** The password is the new one and heads the history; the person's other sessions are revoked (reason `PASSWORD_CHANGED`) and the current one is not; live reset links end; an `audit_event` `auth.password_change` in each company where the person is an active user who accepted (actor: that user; `after.sessionsEnded`); none where the user is pending or inactive, as in UC-AUTH-012.
 
 **Rules:** BR-AUTH-002, BR-AUTH-006, BR-AUTH-007, BR-AUTH-008
 

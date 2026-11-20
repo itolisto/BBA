@@ -13,6 +13,9 @@ test('TC-AUTH-005-01 see the users', async ({ page }) => {
   const admin = page.locator(`tr[data-email="${USERS.admin}"]`);
   await expect(admin).toContainText('Administrador');
   await expect(admin.getByTestId('user-status')).toHaveText('Activo');
+  // The list grows with the specs' own people, so a user further down the alphabet is found by searching.
+  await page.getByLabel('Buscar por nombre o correo').fill(USERS.contador);
+  await expect(page).toHaveURL(/q=contador/);
   await expect(page.locator(`tr[data-email="${USERS.contador}"]`).getByTestId('user-status')).toHaveText('Activo');
 });
 
@@ -30,6 +33,7 @@ test('TC-AUTH-007-01 invite on screen', async ({ page }) => {
     await page.getByRole('option', { name: 'Auditor' }).click();
     await dialog.getByRole('button', { name: 'Enviar invitación' }).click();
     await expect(page.getByText(`Se envió la invitación a ${email}.`)).toBeVisible();
+    await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe(email);
     const row = page.locator(`tr[data-email="${email}"]`);
     await expect(row.getByTestId('user-status')).toHaveText('Pendiente');
     const message = await nextMessage(email);

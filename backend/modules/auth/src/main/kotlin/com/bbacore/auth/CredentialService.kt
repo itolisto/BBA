@@ -81,8 +81,10 @@ internal class CredentialService(
             // A1: a person with a password accepts with it; A2: a new password is never set over it.
             if (currentPassword == null) return answer(InvitationStatus.CURRENT_PASSWORD_REQUIRED)
             val current = people.passwordHashes(link.identityId).firstOrNull { it.current }?.hash
-            verifyCurrent(currentPassword, current) { reason ->
-                tenantTransaction.execute(tenantId) { checkFailed(AuditActor.System, userId, reason) }
+            verifyCurrent(currentPassword, current) {
+                // Not in the inviting company's log: only a person who already had a password can fail here, so the event would tell
+                // its administrator that the email was registered (BR-AUTH-004). The security log keeps the address only.
+                securityLog.info("auth.password_check_failed invitation address={}", RequestMetadata.currentOrNull()?.clientAddress)
             }
             tenantTransaction.execute(tenantId) {
                 when (people.useLink(hash, LinkKind.INVITE, now, null)) {
@@ -277,6 +279,10 @@ internal class CredentialService(
         personUsers.forEach { user ->
             steps.within(user.tenantId) {
                 val ended = sessions.revokeAllOf(user.userId, reason, now, keep)
+                // Only a company whose invitation the person accepted (and who is still active there) hears of the person's
+                // password: an event in a company where the user is still "Pendiente" would tell its administrator that the email
+                // was already registered (BR-AUTH-004, UC-AUTH-007 A1). The sessions end everywhere regardless.
+                if (!user.active) return@within
                 audit.write(
                     AuditEvent(
                         AuditActor.User(user.userId),

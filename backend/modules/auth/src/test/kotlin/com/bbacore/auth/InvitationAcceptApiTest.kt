@@ -154,7 +154,8 @@ class InvitationAcceptApiTest : UserApiTest() {
             .andExpect(jsonPath("$.params.retryAfterSeconds").isNumber)
         accept("""{"token":"$token","currentPassword":"${TestUsers.PASSWORD}"}""", browser).expectError(429, "RATE_LIMITED")
 
-        assertEquals(5, auditEvents(c.tenant, "auth.password_check_failed").count { it.entityId == user })
+        // No event in the inviting company: only a person who already had a password can fail here (BR-AUTH-004).
+        assertEquals(0, auditEvents(c.tenant, "auth.password_check_failed").size)
         // The sign-in lock is a count of its own (BR-AUTH-008): the same browser still signs in.
         browser.signIn(person.email).andExpect(status().isOk)
         assertEquals("PENDING", status(c, user))
