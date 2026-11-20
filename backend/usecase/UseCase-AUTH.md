@@ -91,23 +91,23 @@ Sign-in `login28` L6900 (`findUser28` L6897, `showERP28` L6899), sign-out `windo
 | No session limit; a reload signs out | UC-AUTH-002 | deliberate: cookies, a 15-minute token renewed, 4 h idle and 8 h absolute limits (ADR-0006) |
 | The eight profiles and their permissions (L6769-6776) | `PERMISSIONS.md`, seeds | same, with the codes renamed |
 | Three sales profiles added later (L6958-6960) | none | deferred: confirmation (`PERMISSIONS.md`) |
-| Users table columns: Usuario (name and email), Perfil, Estado (L6810) | UC-AUTH-005 | same |
-| Users table columns Código, Área and Nivel (L6810) | none | deliberate: no user code, sign-in is by email (BR-AUTH-001); a profile has no area or level here |
-| Estado ACTIVO or INACTIVO (L6810) | UC-AUTH-005 | same, plus `PENDING` ("Pendiente") until the person accepts the invitation |
-| KPI tiles: users and active users, profiles, active plans, "RBAC" (L6810) | UC-AUTH-005 | deliberate: the list shows its total; the plans tile waits for UC-APR, the "RBAC" tile is static text |
-| "+ Nuevo usuario" and the form: Nombre completo, Correo, Perfil (all required) (L7010, L7011) | UC-AUTH-007 | same; deliberate: the email is checked for format and for being a user of the company already (the winning save checks neither, L7012) |
+| Users table columns: Usuario (avatar initials, name and email), Perfil (name and description), Estado (L6810) | UC-AUTH-005 | same for name, email, profile name and status; deliberate: no avatar (the design system has no avatar component, and the name is the identification) |
+| Header "Usuarios, perfiles y autorizaciones" with the session's name, profile and level chips (L6808) | UC-AUTH-005 | deliberate: the session's user and profile are in the rail on every screen; the title loses "autorizaciones" until UC-APR brings the plans |
+| Users table columns Código, Área and Nivel, the profile's description (L6810), and the profile options' "name · area · level" (L7009) | none | deliberate for Código: sign-in is by email (BR-AUTH-001); deferred for area, level and description: a profile here has a code and a name (`PERMISSIONS.md`), and levels belong to the approval plans (UC-APR) |
+| Estado ACTIVO or INACTIVO (L6810) | UC-AUTH-005 | same, plus `PENDING` ("Pendiente", with "Vence el …") until the person accepts, and "Invitación vencida" once its link expired |
+| KPI tiles: users and active users, profiles, active plans, "RBAC" (L6810) | UC-AUTH-005 | deliberate: the list shows how many users it holds ("Coinciden" when filtered) and the status filter gives the active ones; the profiles tab shows them all; the plans tile waits for UC-APR, the "RBAC" tile is static text |
+| "+ Nuevo usuario" and the form: Nombre completo, Correo, Perfil (all required) (L7010, L7011) | UC-AUTH-007, UC-AUTH-008 | same; deliberate: the email is checked for format and for being a user of the company already (the winning save checks neither, L7012), and it cannot be edited afterwards, because it is the person's (BR-AUTH-001) |
 | Form field "Código / usuario", required, unique (L7011, L7012) | none | deliberate: sign-in is by email |
 | Form field "Sucursal / agencia predeterminada" (L7011) | none | deferred: UC-ORG (branches) |
 | Form field "Contraseña temporal", four digits shown in clear and in an alert (L7011, L7012) | UC-AUTH-007, UC-AUTH-010 | deliberate: never ported; the person sets their own password from the invitation's link (BR-AUTH-006) |
-| Create default profile `VENTAS_AUX` (L7009, L6958) | UC-AUTH-007 | deliberate: no default, the administrator picks one; `VENTAS_AUX` is not seeded (`PERMISSIONS.md`) |
-| "Editar" with the Estado select Activo/Inactivo (L6810, L7011) | UC-AUTH-008 | same; deliberate: deactivating asks for confirmation and ends the user's sessions; a user cannot deactivate themselves or change their own profile (BR-AUTH-009) |
+| Create default profile `VENTAS_AUX` (L7011, L6958) | UC-AUTH-007 | deliberate: no default, the administrator picks one; `VENTAS_AUX` is not seeded (`PERMISSIONS.md`) |
+| "Editar" with the Estado select Activo/Inactivo, so a user can even be created inactive (L6810, L7011) | UC-AUTH-008 | same for Editar; deliberate: no Estado in the form: an invitation makes a pending user, and deactivating is its own action that asks first and ends the user's sessions at once (A1); a user cannot deactivate themselves or change their own profile (BR-AUTH-009) |
 | No log of a user created or edited (L7012; the log calls of L6896 are superseded) | UC-AUTH-007, UC-AUTH-008 | deliberate: audited (ADR-0010) |
-| "Simular perfil" switches the session to another user's profile without a password (L6807, L6810) | none | deliberate: never ported |
+| "Simular perfil" switches the session to another user's profile without a password, the button reads "Sesión activa" on one's own row, and it logs `CAMBIO_PERFIL_DEMO` (L6807, L6810) | none | deliberate: never ported: it would give a user another profile's permissions with no password and no change on the server, against BR-APR-005 (the server decides) |
 | No delete of a user (L6810) | none | same: a user is deactivated, never deleted |
-| No reset of a password, no email anywhere | UC-AUTH-011, UC-AUTH-012, UC-AUTH-013 | deliberate: reset by a link the person asks for, change while signed in (BR-AUTH-006, ADR-0014) |
-| Tab "Perfiles y permisos": cards with name, area, level, description and up to six permissions, and a matrix of 15 functions by profile, read only (L6811, L6814) | UC-AUTH-014 | same, read only; deliberate: every seeded profile and all its codes grouped by module, no area or level; the matrix is the cards' content |
-| Tabs "Planes de autorización" and "Segregación de funciones" (L6815, L6816) | none | deferred: UC-APR (increment 3) |
-| A default branch per user (L7011) | none | deferred: UC-ORG |
+| No reset button and no email anywhere; the edit form's temporary password overwrites the person's password (L7011-7012) | UC-AUTH-011, UC-AUTH-012, UC-AUTH-013 | deliberate: reset by a link the person asks for, change while signed in; no administrator sets a password (BR-AUTH-006, ADR-0014) |
+| Tab "Perfiles y permisos": cards with name, area, level, description and up to six permission chips plus "+N", and a matrix of 15 functions by six profiles, read only (L6811, L6814) | UC-AUTH-014 | same, read only; deliberate: one card per profile of the company with every permission that takes effect (declared by the backend, UC-AUTH-004 A2), grouped by what it applies to, no "+N"; deferred: area, level and description (as above) and the side-by-side matrix, which can come with editing profiles (decided 2026-11-20: not now) |
+| Tabs "Planes de autorización" and "Segregación de funciones" (L6815, L6816) | none | deferred: UC-APR (the approvals increment of the roadmap) |
 
 ---
 
@@ -1558,7 +1558,7 @@ The person has no password yet.
 | 2 | Web | Sends `GET /api/v1/profiles` |
 | 3 | System | Reads the company's profiles under RLS, each with its declared permission codes sorted and its count of users that are not inactive |
 | 4 | System | Answers `200` with the profiles ordered by name, then id |
-| 5 | Web | Shows one card per profile: its name and code, its user count, and its permissions grouped by module with their names ("Leer el catálogo de cuentas", ...); an unknown code shows raw |
+| 5 | Web | Shows one card per profile: its name and code, its user count, and its permissions grouped by what they apply to ("Catálogo de cuentas": "Ver", "Crear"); an unknown code shows raw |
 
 #### Error Flows
 

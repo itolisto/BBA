@@ -45,7 +45,7 @@
       }
     } @else {
       <p class="text-secondary count" data-testid="user-count">
-        {{ 'auth.users.count' | translate: { count: formatCount($any(load()).total) } }}
+        {{ (filtered() ? 'auth.users.countFiltered' : 'auth.users.count') | translate: { count: formatCount($any(load()).total) } }}
       </p>
       <bba-table
         data-testid="users"

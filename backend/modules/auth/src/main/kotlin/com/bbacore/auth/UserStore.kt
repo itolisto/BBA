@@ -178,6 +178,14 @@ internal class UserStore(
             .query(Boolean::class.java)
             .single()
 
+    fun profileName(id: UUID): String =
+        jdbc
+            .sql("SELECT p.name FROM profile p WHERE p.tenant_id = :tenantId AND p.id = :id")
+            .param("tenantId", TenantContext.require())
+            .param("id", id)
+            .query(String::class.java)
+            .single()
+
     fun profileExists(id: UUID): Boolean =
         jdbc
             .sql("SELECT EXISTS (SELECT 1 FROM profile p WHERE p.tenant_id = :tenantId AND p.id = :id)")

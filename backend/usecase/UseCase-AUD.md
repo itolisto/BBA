@@ -27,16 +27,18 @@ From the inventory of the prototype's winning definitions made on 2026-11-20 by 
 | Prototype (element and line) | Here | Status |
 |---|---|---|
 | Title "Bitácora", subtitle "Registro inmutable de eventos" (L2360) | UC-AUD-001 | same |
-| Severity filter: all, Información, Alerta, Crítico (L2361-2365) | UC-AUD-001 | same (BR-AUD-001); deliberate: several severities can be picked at once |
-| Columns Fecha y hora, Usuario, Evento, Descripción, Severidad (L2373-2374) | UC-AUD-001 | same; deliberate: "Evento" is the action's Spanish name and "Descripción" the record it touched, both built by the web from codes (`backend/CLAUDE.md`, "Errors are codes, not text") |
-| The severity badge shows the raw code INFO / ALERTA / CRITICO (L2376-2380) | UC-AUD-001 | deliberate: "Información", "Alerta", "Crítico" as status tags |
+| Severity filter: all, Información, Alerta, Crítico (L2362-2366) | UC-AUD-001 | same (BR-AUD-001); deliberate: one more choice, "Alerta y crítico" |
+| Columns Fecha y hora, Usuario, Evento, Descripción, Severidad (L2375-2376) | UC-AUD-001 | same; deliberate: "Evento" is the action's Spanish name and "Descripción" the record it touched, both built by the web from codes (`backend/CLAUDE.md`, "Errors are codes, not text") |
+| The severity badge shows the raw code INFO / ALERTA / CRITICO (L2381) | UC-AUD-001 | deliberate: "Información", "Alerta", "Crítico" as status tags |
 | Newest first, by insertion (`unshift`, L711) | UC-AUD-001 | same, by the event's time and id; deliberate: oldest first on request |
-| "Usuario" is the user's code, or "—" with no session (L711) | UC-AUD-001 | deliberate: the user's name in this company, "Sistema" for the system |
+| "Usuario" is the user's code, or "—" with no session (L713) | UC-AUD-001 | deliberate: the user's name in this company, "Sistema" for the system |
 | A row holds date, user, event, description, severity, no id (L711-714) | UC-AUD-002 | deliberate: the columns of ADR-0010 (entity, before and after, address, user agent, trace) |
 | No search, no other filter (L2371-2372) | UC-AUD-001 | deliberate: filters by dates, user, action and record |
 | No detail of an event | UC-AUD-002 | deliberate: the detail shows what changed |
 | Every event rendered at once; the demo trims to 80 (L2486) | UC-AUD-001 | deliberate: pages of 50 by cursor |
-| Empty: "Sin eventos", "No hay registros con ese filtro." (L2381) | UC-AUD-001 | same |
+| Empty: "Sin eventos", "No hay registros con ese filtro." (L2383) | UC-AUD-001 | same behaviour; deliberate: the design system's empty states, with "Limpiar filtros" when filtered |
+| Fecha y hora as the ISO time in UTC, cut to 19 characters (L711) | UC-AUD-001 | deliberate: `DD/MM/YYYY HH:mm:ss` in Guatemala time (root CLAUDE.md, dates) |
+| "Descripción" is free text: the period's name, a reopen's motive (L2340, L2354) | UC-AUD-001, UC-AUD-002 | deliberate: the record the event touched, named from its change ("Período 02/2026", "Cuenta 111010103"); the motive and the rest are in the event's detail |
 | No export | none | same; an export is not written yet |
 
 ---
@@ -105,7 +107,7 @@ From the inventory of the prototype's winning definitions made on 2026-11-20 by 
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | Auditor | Picks severities, a date range, a user (the picker lists the company's users when the auditor also holds `user.read`; otherwise the auditor clicks a user's name in a row), an action, or clicks a row's record to see its history |
+| 1 | Auditor | Picks a severity, a date range, a user (the picker lists the company's users when the auditor also holds `user.read`; otherwise the auditor clicks a user's name in a row), an action, or opens an event and chooses "Ver historial del registro" to see that record's history |
 | 2 | System | Lists only matching events; with none, the web says no event matches and offers to clear the filters |
 
 **A2: Oldest first** (at Step 2)
@@ -271,7 +273,7 @@ The costliest shape is a filter that matches nothing behind a large index: it re
 | UC-AUD-001 | Implemented (backend and web) |
 | UC-AUD-002 | Implemented (backend and web) |
 
-Built on 2026-11-20: backend in `audit` (`AuditController`, `AuditLogService`; the users' names through `ActorDirectory`, implemented by `auth`), web in the area `audit` (`/bitacora`). Notes: the severity filter offers each severity and "Alerta y crítico" (two at once); the user filter is a list of the company's users for an auditor who may read them, and a click on a user's name in a row for one who may not; the record of a period event is named by its kind only, because the period events record no year and month in `after` (a later change to UC-PER could add them).
+Built on 2026-11-20: backend in `audit` (`AuditController`, `AuditLogService`; the users' names through `ActorDirectory`, implemented by `auth`), web in the area `audit` (`/bitacora`). Notes: the severity filter offers each severity and "Alerta y crítico" (two at once); the user filter is a list of the company's users for an auditor who may read them, and a click on a user's name in a row for one who may not. The period events now record the period's year and month, and a profile change the profiles' names, so the log names them (parity check of 2026-11-20); events written before keep their old shape.
 
 ## Error Codes Used
 

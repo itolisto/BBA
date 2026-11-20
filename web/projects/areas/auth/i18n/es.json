@@ -19,6 +19,7 @@
       "allProfiles": "Todos los perfiles",
       "allStatuses": "Todos los estados",
       "count": "Usuarios: {{count}}",
+      "countFiltered": "Coinciden: {{count}}",
       "deactivate": "Desactivar",
       "deactivateConfirm": {
         "confirm": "Desactivar",

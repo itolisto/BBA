@@ -184,7 +184,13 @@ internal class UserService(
         val before = mutableMapOf<String, Any?>()
         val after = mutableMapOf<String, Any?>()
         if (nameChanged) before["name"] = user.name.also { after["name"] = name }
-        if (profileChanged) before["profileId"] = user.profile?.id.also { after["profileId"] = profileId }
+        if (profileChanged) {
+            // The profiles' names too, so the audit log can show what changed without looking the ids up.
+            before["profileId"] = user.profile?.id
+            before["profile"] = user.profile?.name
+            after["profileId"] = profileId
+            after["profile"] = users.profileName(checkNotNull(profileId))
+        }
         if (activeChanged) before["active"] = user.active.also { after["active"] = active }
         audit.write(AuditEvent(AuditActor.User(session.userId), "user.update", USER_ENTITY, id, before = before, after = after))
         return UserResponse.of(checkNotNull(users.find(id)))

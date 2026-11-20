@@ -99,8 +99,9 @@ internal class PeriodService(
         if (locked.status == CLOSED) throw ApiException(PerErrorCode.PER_ALREADY_CLOSED) // E3
         // The time is read after the lock: every entry that got in committed before it.
         change(id, locked.version, CLOSED, clock.instant(), session)
-        audit(session, "period.close", id, locked.status, CLOSED, null)
-        return find(id)
+        val period = find(id)
+        audit(session, "period.close", period, locked.status, CLOSED, null)
+        return period
     }
 
     /** UC-PER-004. */
@@ -115,8 +116,9 @@ internal class PeriodService(
         if (locked.version != expectedVersion) throw versionConflict(locked.version)
         if (locked.status == OPEN) throw ApiException(PerErrorCode.PER_ALREADY_OPEN)
         change(id, locked.version, OPEN, null, session)
-        audit(session, "period.reopen", id, locked.status, OPEN, motive)
-        return find(id)
+        val period = find(id)
+        audit(session, "period.reopen", period, locked.status, OPEN, motive)
+        return period
     }
 
     private class Locked(
@@ -160,7 +162,7 @@ internal class PeriodService(
     private fun audit(
         session: CurrentSession,
         action: String,
-        id: UUID,
+        period: PeriodResponse,
         from: String,
         to: String,
         motive: String?,
@@ -171,9 +173,16 @@ internal class PeriodService(
                 actor = AuditActor.User(session.userId),
                 action = action,
                 entityType = "accounting_period",
-                entityId = id,
+                entityId = period.id,
                 before = mapOf("status" to from),
-                after = listOfNotNull("status" to to, motive?.let { "motive" to it }).toMap(),
+                // The year and month name the period in the audit log (UC-AUD-001's summary).
+                after =
+                    listOfNotNull(
+                        "status" to to,
+                        "year" to period.year,
+                        "month" to period.month,
+                        motive?.let { "motive" to it },
+                    ).toMap(),
                 severity = AuditSeverity.CRITICAL,
             ),
         )
