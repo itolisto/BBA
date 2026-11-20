@@ -1,5 +1,5 @@
 import { type Page, expect, test } from '@playwright/test';
-import { periodsOf, setPeriod } from './support/api';
+import { periodsOf, postEntry, setPeriod, today } from './support/api';
 import { USERS, signIn } from './support/session';
 
 // December of the current demo year is the month these specs close and reopen; no other spec posts into it.
@@ -23,6 +23,25 @@ test.describe('UC-PER-001 List the periods of a fiscal year', () => {
     await expect(page.locator('tr[data-period="2"]')).toContainText('01/02/2026');
     await expect(page.locator('tr[data-period="2"]')).toContainText('28/02/2026');
     await expect(page.locator('tr[data-period="4"]')).toContainText('30/04/2026');
+  });
+
+  test('TC-PER-001-11 entries on screen', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    // Today's month, unless it is the December the close and reopen specs own: then the month before.
+    const [year, month] = today().split('-').map(Number);
+    const date = month === MONTH ? `${year}-11-30` : today();
+    await postEntry(page, `e2e partidas ${Date.now()}`, date);
+    const posted = Number(date.slice(5, 7));
+    const expected = await periodsOf(page, year);
+    expect(expected.find((period) => period.month === posted)?.entryCount).toBeGreaterThan(0);
+
+    await page.goto(`/contabilidad/periodos?anio=${year}`);
+    await expect(page.getByRole('columnheader', { name: 'Partidas' })).toBeVisible();
+    for (const period of expected) {
+      await expect(page.locator(`tr[data-period="${period.month}"]`).getByTestId('entry-count')).toHaveText(
+        new Intl.NumberFormat('es-GT').format(period.entryCount)
+      );
+    }
   });
 
   test('TC-PER-001-08 a year not opened offers to open it, only to who may', async ({ page, browser }) => {

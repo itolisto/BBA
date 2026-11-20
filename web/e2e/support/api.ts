@@ -43,6 +43,7 @@ export interface PeriodJson {
   year: number;
   month: number;
   status: 'OPEN' | 'CLOSED';
+  entryCount: number;
   version: number;
 }
 

@@ -11,6 +11,7 @@ import {
   SpinnerComponent,
   StatusTagComponent,
   ToastService,
+  formatCount,
   formatDate,
   formatInstant,
   todayInGuatemala,
@@ -86,6 +87,7 @@ export class PeriodsPage implements OnInit {
     void this.router.navigate([], { queryParams: { anio: year }, queryParamsHandling: 'merge' }).then(() => this.reload());
   }
 
+  protected formatCount = formatCount;
   protected formatDate = formatDate;
   protected formatInstant = formatInstant;
 

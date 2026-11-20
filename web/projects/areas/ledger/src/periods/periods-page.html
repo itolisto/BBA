@@ -46,6 +46,7 @@
             <th scope="col">{{ 'ledger.periods.month' | translate }}</th>
             <th scope="col" class="hide-xs">{{ 'ledger.periods.from' | translate }}</th>
             <th scope="col" class="hide-xs">{{ 'ledger.periods.to' | translate }}</th>
+            <th scope="col" class="num hide-xs">{{ 'ledger.periods.entries' | translate }}</th>
             <th scope="col">{{ 'ledger.periods.status' | translate }}</th>
             <th scope="col" class="hide-xs">{{ 'ledger.periods.closedAt' | translate }}</th>
             <th scope="col" class="actions">
@@ -59,6 +60,7 @@
               <th scope="row">{{ monthKey(period.month) | translate }}</th>
               <td class="cell-nowrap hide-xs">{{ formatDate(period.startsOn) }}</td>
               <td class="cell-nowrap hide-xs">{{ formatDate(period.endsOn) }}</td>
+              <td class="num hide-xs" data-testid="entry-count">{{ formatCount(period.entryCount) }}</td>
               <td>
                 <bba-status-tag
                   [tone]="period.status === 'OPEN' ? 'success' : 'neutral'"

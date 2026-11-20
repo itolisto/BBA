@@ -155,6 +155,7 @@
       "closedAt": "Cerrado el",
       "emptyBody": "Mientras no se abra, no se pueden contabilizar partidas con fecha de ese año.",
       "emptyTitle": "El ejercicio {{year}} no está abierto",
+      "entries": "Partidas",
       "from": "Desde",
       "loading": "Cargando períodos…",
       "month": "Mes",
