@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { FormControl, FormGroup } from '@angular/forms';
+import { Router } from '@angular/router';
 import { type AccountPatchRequest, CoaApi } from '@bba/api';
 import { SessionStore, errorKey, toApiError } from '@bba/core';
 import {
@@ -10,7 +11,8 @@ import {
   type KeyValueItem,
   StatusTagComponent,
   SwitchComponent,
-  ToastService
+  ToastService,
+  formatMoney
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
@@ -25,7 +27,9 @@ type Choices = Partial<Record<Setting, boolean>>;
  * The card of the selected account (UC-COA-003 step 4): the official facts, read-only, and the control settings. The settings are
  * editable only on a posting account and only with `account.update`; a grouping account shows them disabled with the reason
  * (UC-COA-004 E1), and a user with `account.read` alone sees them without a save button (E6). A stale card is refused by the API
- * (`412`); the card reloads, says so, and keeps the user's choices to apply again (E2).
+ * (`412`); the card reloads, says so, and keeps the user's choices to apply again (E2). With `report.read` it also shows the
+ * account's balance at the end of the month and opens its general ledger, the journal book and the trial balance (review P1); it
+ * shows the official catalogue's note when the account has one (P4).
  */
 @Component({
   selector: 'bba-account-card',
@@ -36,6 +40,10 @@ type Choices = Partial<Record<Setting, boolean>>;
 })
 export class AccountCardComponent {
   readonly account = input.required<Account>();
+  /** Debit less credit at the end of [balanceMonth], or null when the user may not read the reports. */
+  readonly balance = input<number | null>(null);
+  /** `YYYY-MM`. */
+  readonly balanceMonth = input<string>('');
   /** The account as saved or reloaded: the screen puts it in the tree too. */
   readonly changed = output<Account>();
 
@@ -43,6 +51,7 @@ export class AccountCardComponent {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly session = inject(SessionStore);
+  private readonly router = inject(Router);
 
   protected readonly form = new FormGroup({
     budgetable: new FormControl(false, { nonNullable: true }),
@@ -51,6 +60,7 @@ export class AccountCardComponent {
     requireProject: new FormControl(false, { nonNullable: true })
   });
   protected readonly canUpdate = computed(() => this.session.can('account.update'));
+  protected readonly canReport = computed(() => this.session.can('report.read'));
   protected readonly posting = computed(() => this.account().role === 'POSTING');
   protected readonly saving = signal(false);
   protected readonly failure = signal<string | null>(null);
@@ -66,9 +76,31 @@ export class AccountCardComponent {
       { label: t('ledger.card.code'), value: account.code, mono: true },
       { label: t('ledger.card.family'), value: this.label(`ledger.family.${account.family}`, account.family) },
       { label: t('ledger.card.role'), value: this.label(`ledger.role.${account.role}`, account.role) },
-      { label: t('ledger.card.currency'), value: account.currency }
+      { label: t('ledger.card.currency'), value: account.currency },
+      ...this.balanceFact()
     ];
   });
+
+  /** "Saldo al cierre de noviembre de 2026": the amount with its side in words, never by the sign alone. */
+  private balanceFact(): KeyValueItem[] {
+    const balance = this.balance();
+    const month = this.balanceMonth();
+    if (balance === null || month.length !== 7) return [];
+    const label = this.translate.instant('ledger.card.balance', {
+      month: (this.translate.instant(`ledger.month.${Number(month.slice(5, 7))}`) as string).toLowerCase(),
+      year: month.slice(0, 4)
+    }) as string;
+    const side = balance === 0 ? '' : ` ${this.translate.instant(balance > 0 ? 'ledger.card.debtor' : 'ledger.card.creditor')}`;
+    return [{ label, value: `${formatMoney(Math.abs(balance))}${side}`, mono: true }];
+  }
+
+  protected openLedger(): void {
+    void this.router.navigate(['/reportes/libro-mayor'], { queryParams: { cuenta: this.account().id } });
+  }
+
+  protected openReport(path: 'libro-diario' | 'balanza'): void {
+    void this.router.navigate(['/reportes', path]);
+  }
 
   protected readonly conflictList = computed(() => {
     const choices = this.conflict();

@@ -75,10 +75,11 @@
     },
     "journalBook": {
       "title": "Libro diario",
-      "subtitle": "Todas las partidas del rango, en orden de fecha y número",
+      "subtitle": "Todas las partidas del rango, por fecha y en el orden en que se contabilizaron",
       "voided": "Anulada",
       "reversalOf": "Reversión de {{number}}",
       "reference": "Referencia {{reference}}",
+      "sums": "Sumas iguales",
       "entries": "{{count}} partidas en pantalla"
     },
     "generalLedger": {

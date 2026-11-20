@@ -17,3 +17,9 @@
   font-weight: var(--font-weight-regular);
   overflow-wrap: anywhere;
 }
+
+.sums td {
+  font-weight: var(--font-weight-medium);
+  color: var(--text-secondary);
+  border-top: 1px solid var(--border);
+}

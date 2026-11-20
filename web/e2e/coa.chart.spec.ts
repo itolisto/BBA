@@ -1,5 +1,5 @@
 import { type Page, expect, test } from '@playwright/test';
-import { ORIGINAL, accountByCode, restoreSettings } from './support/api';
+import { ORIGINAL, accountByCode, postEntry, restoreSettings } from './support/api';
 import { USERS, signIn } from './support/session';
 
 const rail = (page: Page) => page.getByRole('group', { name: 'Familias de cuentas' });
@@ -90,6 +90,33 @@ test.describe('UC-COA-003 Get one account', () => {
     await expect(card(page).getByRole('heading', { name: supplier.name })).toBeVisible();
     await expect(rail(page).getByRole('button', { name: /Pasivo/ })).toHaveAttribute('aria-pressed', 'true');
     await expect(row(page, '211010101')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('TC-COA-003-08 balance, the catalogue note and the reports from the card', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    // An entry on the cash account this month: it has a balance whatever the other specs posted.
+    await postEntry(page, `e2e saldo ${Date.now()}`);
+    const cash = await accountByCode(page, '111010101', 'ASSET');
+    await page.goto(`/contabilidad/plan-de-cuentas?cuenta=${cash.id}`);
+    await expect(card(page).getByRole('heading', { name: 'Caja Tienda' })).toBeVisible();
+    // The balance at the end of the month, with its side in words, and on the tree row of the account.
+    await expect(card(page)).toContainText(/Saldo al cierre de \p{L}+ de \d{4}/u);
+    await expect(card(page)).toContainText(/\d\.\d{2} (deudor|acreedor)/);
+    await expect(row(page, '111010101').getByTestId('row-balance')).toBeVisible();
+    // "Ver libro mayor" opens the general ledger of the account.
+    await card(page).getByRole('button', { name: 'Ver libro mayor' }).click();
+    await expect(page).toHaveURL(new RegExp(`/reportes/libro-mayor\\?cuenta=${cash.id}`));
+    await expect(page.getByTestId('ledger-account')).toContainText('111010101');
+
+    // The official catalogue's note, on the one account whose level above is missing.
+    const tyres = await accountByCode(page, '113020201', 'ASSET');
+    await page.goto(`/contabilidad/plan-de-cuentas?cuenta=${tyres.id}`);
+    await expect(card(page).getByTestId('source-note')).toContainText('No figura la cuenta inmediata 1130202');
+    // A grouping account has no ledger of its own, but the journal book and the trial balance are there.
+    await row(page, '11302').click();
+    await expect(card(page).getByRole('button', { name: 'Ver libro mayor' })).toHaveCount(0);
+    await card(page).getByRole('button', { name: 'Balanza de comprobación' }).click();
+    await expect(page.getByRole('heading', { name: 'Balanza de comprobación' })).toBeVisible();
   });
 
   test('UC-COA-003 E1 an unknown account shows the not-found state', async ({ page }) => {

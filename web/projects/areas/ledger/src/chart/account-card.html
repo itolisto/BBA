@@ -9,6 +9,35 @@
 
   <bba-key-value [items]="facts()" />
 
+  @if (account().sourceNote; as note) {
+    <p class="note" data-testid="source-note">
+      <span class="text-overline">{{ 'ledger.card.sourceNote' | translate }}</span>
+      <span>{{ note }}</span>
+    </p>
+  }
+
+  @if (canReport()) {
+    <div class="links" data-testid="report-links">
+      @if (posting()) {
+        <bba-button variant="text" size="sm" icon="list_alt" [label]="'ledger.card.openLedger' | translate" (clicked)="openLedger()" />
+      }
+      <bba-button
+        variant="text"
+        size="sm"
+        icon="menu_book"
+        [label]="'ledger.card.openJournalBook' | translate"
+        (clicked)="openReport('libro-diario')"
+      />
+      <bba-button
+        variant="text"
+        size="sm"
+        icon="balance"
+        [label]="'ledger.card.openTrialBalance' | translate"
+        (clicked)="openReport('balanza')"
+      />
+    </div>
+  }
+
   @if (conflict()) {
     <bba-banner tone="warning" data-testid="conflict-notice">
       <p>{{ 'ledger.card.conflict' | translate }}</p>

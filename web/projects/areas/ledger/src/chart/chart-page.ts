@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { type AccountFamilyResponse, CoaApi } from '@bba/api';
-import { type ApiError, toApiError } from '@bba/core';
+import { type AccountFamilyResponse, CoaApi, FinApi } from '@bba/api';
+import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
   EmptyStateComponent,
@@ -9,13 +9,15 @@ import {
   type FilterRailItem,
   FilterRailComponent,
   formatCount,
+  formatMoney,
   PageHeaderComponent,
   SearchComponent,
   SpinnerComponent,
   StatusTagComponent,
   TreeCellDirective,
   TreeTableComponent,
-  WorkspaceComponent
+  WorkspaceComponent,
+  todayInGuatemala
 } from '@bba/ui';
 import { MatIcon } from '@angular/material/icon';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -32,6 +34,8 @@ import {
   buildTree,
   firstPosting,
   isAutomatic,
+  naturalBalance,
+  netBalance,
   visibleRows
 } from './chart-tree';
 
@@ -47,6 +51,8 @@ type Load<T> = { state: 'loading' } | { state: 'error'; error: ApiError } | { st
  * The chart of accounts (UC-COA-001..004): seven drawers with their counts, the tree of the chosen drawer, and the card of the
  * selected account. The drawer and the account are in the URL (`?familia=ASSET&cuenta=<id>`), so a view can be shared and
  * reloaded; a link with only `cuenta` opens that account's drawer (UC-COA-003 TC-01). Browsing and searching send no request.
+ * A user who may read the reports also sees each account's balance at the end of the current month, read once from the trial
+ * balance at level 6 (UC-FIN-001) and added up the tree (UC-COA-002 step 6, UC-COA-003 step 4).
  */
 @Component({
   selector: 'bba-chart-page',
@@ -76,6 +82,8 @@ export class ChartPage implements OnInit {
   readonly cuenta = input<string | undefined>();
 
   private readonly api = inject(CoaApi);
+  private readonly fin = inject(FinApi);
+  private readonly session = inject(SessionStore);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly translate = inject(TranslateService);
@@ -88,6 +96,11 @@ export class ChartPage implements OnInit {
   protected readonly search = signal('');
   /** The linked account could not be read (UC-COA-003 E1): its not-found state shows in the card zone. */
   protected readonly cardError = signal<ApiError | null>(null);
+  /** The month the balances close at (`YYYY-MM`), the current one in Guatemala. */
+  protected readonly balanceMonth = todayInGuatemala().slice(0, 7);
+  /** Debit less credit of every posting account with movement, by code; null without `report.read` or when it could not be read. */
+  protected readonly net = signal<ReadonlyMap<string, number> | null>(null);
+  protected readonly formatMoney = formatMoney;
   private generation = 0;
 
   protected readonly railItems = computed<FilterRailItem[]>(() => {
@@ -138,7 +151,33 @@ export class ChartPage implements OnInit {
 
   ngOnInit(): void {
     void this.loadFamilies();
+    if (this.session.can('report.read')) void this.loadBalances();
     void this.open(this.validDrawer(this.familia()), this.cuenta() ?? null);
+  }
+
+  /** The row's balance on its family's side, or null when there is none to show (no access, or zero). */
+  protected rowBalance(account: Account): number | null {
+    const net = this.net();
+    if (net === null) return null;
+    const balance = naturalBalance(account, netBalance(account, net));
+    return balance === 0 ? null : balance;
+  }
+
+  /** The card's balance, debit less credit, or null without access. */
+  protected cardBalance(account: Account): number | null {
+    const net = this.net();
+    return net === null ? null : netBalance(account, net);
+  }
+
+  /** The closing balances of this year up to this month; a failure only leaves the balances out. */
+  private async loadBalances(): Promise<void> {
+    const year = this.balanceMonth.slice(0, 4);
+    try {
+      const report = await firstValueFrom(this.fin.getTrialBalance({ query: { from: `${year}-01`, to: this.balanceMonth, level: 6 } }));
+      this.net.set(new Map(report.rows.map((row) => [row.code, row.closingDebit - row.closingCredit])));
+    } catch {
+      this.net.set(null);
+    }
   }
 
   protected chooseDrawer(id: string): void {

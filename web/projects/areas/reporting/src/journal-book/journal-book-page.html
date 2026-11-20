@@ -81,6 +81,12 @@
                   <td class="num">{{ amount(line.credit) }}</td>
                 </tr>
               }
+              <tr class="sums" data-testid="entry-sums">
+                <td colspan="2">{{ 'reporting.journalBook.sums' | translate }}</td>
+                <td class="hide-xs"></td>
+                <td class="num">{{ formatMoney(entry.total) }}</td>
+                <td class="num">{{ formatMoney(entry.total) }}</td>
+              </tr>
             </tbody>
           }
         </bba-table>

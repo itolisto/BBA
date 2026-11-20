@@ -92,11 +92,14 @@ test.describe('UC-FIN Books and financial statements', () => {
     await expect(original).toContainText('Anulada');
     // The voided entry shows its own reference; its reversal is named from its link to it (UC-JRN-001, P2 of 2026-11-20).
     await expect(original.getByTestId('reference')).toHaveText('Referencia FAC-E2E-001');
-    await expect(original.locator('tr')).toHaveCount(3);
+    // Its header, its two lines and its sums (P6 of 2026-11-20: "SUMAS IGUALES", as the prototype closes each entry).
+    await expect(original.locator('tr')).toHaveCount(4);
+    await expect(original.getByTestId('entry-sums')).toContainText('Sumas iguales');
+    await expect(original.getByTestId('entry-sums')).toContainText('125.00');
     await expect(original).toContainText('Caja Tienda');
     const reversal = page.locator('tbody').filter({ hasText: `Reversión de ${entry.number}` });
     await expect(reversal).toHaveCount(1);
-    await expect(reversal.locator('tr')).toHaveCount(3);
+    await expect(reversal.locator('tr')).toHaveCount(4);
     // In the order they were posted (P7 of 2026-11-20): the reversal comes after the entry it reverses, although AJ- sorts first.
     const numbers = await page
       .locator('tbody[data-number]')

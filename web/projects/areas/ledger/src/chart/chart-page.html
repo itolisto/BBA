@@ -58,6 +58,9 @@
                 @if (row.account.role === 'GROUP') {
                   <span class="text-caption">{{ 'ledger.chart.subAccounts' | translate: { count: row.childCount } }}</span>
                 }
+                @if (rowBalance(row.account); as balance) {
+                  <span class="balance mono" data-testid="row-balance">{{ formatMoney(balance) }}</span>
+                }
                 @if (isAutomatic(row.account)) {
                   <bba-status-tag tone="info" [label]="'ledger.chart.autoTag' | translate" />
                 }
@@ -73,7 +76,7 @@
     @if (cardError(); as error) {
       <bba-error-state [error]="error" [compact]="true" data-testid="account-not-found" />
     } @else if (selected(); as account) {
-      <bba-account-card [account]="account" (changed)="replace($event)" />
+      <bba-account-card [account]="account" [balance]="cardBalance(account)" [balanceMonth]="balanceMonth" (changed)="replace($event)" />
     }
   </div>
 </bba-workspace>

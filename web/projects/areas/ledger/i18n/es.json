@@ -2,6 +2,9 @@
   "ledger": {
     "card": {
       "active": "Activa",
+      "balance": "Saldo al cierre de {{month}} de {{year}}",
+      "creditor": "acreedor",
+      "debtor": "deudor",
       "applyAgain": "Volver a aplicar mis cambios",
       "code": "Código",
       "conflict": "Otra persona cambió esta cuenta mientras usted la editaba. La tarjeta muestra los valores actuales.",
@@ -11,6 +14,9 @@
       "family": "Familia",
       "groupingHint": "Esta configuración solo aplica a cuentas de movimiento. Elija una cuenta de movimiento para cambiarla.",
       "inactive": "Inactiva",
+      "openJournalBook": "Libro diario",
+      "openLedger": "Ver libro mayor",
+      "openTrialBalance": "Balanza de comprobación",
       "role": "Tipo",
       "save": "Guardar cambios",
       "saved": "Se guardaron los cambios de la cuenta.",
@@ -20,6 +26,7 @@
         "requireCostCenter": "Exigir centro de costo",
         "requireProject": "Exigir proyecto"
       },
+      "sourceNote": "Observación del catálogo",
       "yourChoices": "Sus cambios: {{choices}}."
     },
     "chart": {

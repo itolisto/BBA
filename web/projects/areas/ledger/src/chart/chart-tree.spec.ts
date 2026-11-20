@@ -1,4 +1,15 @@
-import { type Account, allExpandable, ancestorsOf, buildTree, firstPosting, isAutomatic, normalise, visibleRows } from './chart-tree';
+import {
+  type Account,
+  allExpandable,
+  ancestorsOf,
+  buildTree,
+  firstPosting,
+  isAutomatic,
+  naturalBalance,
+  netBalance,
+  normalise,
+  visibleRows
+} from './chart-tree';
 
 let next = 0;
 function account(code: string, name: string, parent: Account | null, overrides: Partial<Account> = {}): Account {
@@ -17,6 +28,7 @@ function account(code: string, name: string, parent: Account | null, overrides: 
     requireCostCenter: false,
     requireBusinessLine: false,
     requireProject: false,
+    sourceNote: null,
     version: 1,
     createdAt: '2026-11-12T15:00:00Z',
     createdBy: null,
@@ -89,5 +101,25 @@ describe('chart tree', () => {
     expect(isAutomatic(storeCash)).toBe(false);
     expect(isAutomatic({ ...storeCash, requireProject: true })).toBe(true);
     expect(isAutomatic({ ...cash, requireProject: true })).toBe(false);
+  });
+
+  it('adds up the posting accounts under a grouping account, and keeps a posting account to itself (P1)', () => {
+    const net = new Map([
+      ['111010101', 12500],
+      ['1110201', -2500],
+      ['211010101', -9999]
+    ]);
+    expect(netBalance(storeCash, net)).toBe(12500);
+    expect(netBalance(bankAccount, net)).toBe(-2500);
+    expect(netBalance(cash, net)).toBe(10000);
+    expect(netBalance(root, net)).toBe(10000);
+    expect(netBalance(account('112', 'CUENTAS POR COBRAR', current), net)).toBe(0);
+  });
+
+  it('shows a balance on the side the family keeps it', () => {
+    expect(naturalBalance(storeCash, 12500)).toBe(12500);
+    expect(naturalBalance({ ...storeCash, family: 'LIABILITY' }, -9999)).toBe(9999);
+    expect(naturalBalance({ ...storeCash, family: 'INCOME' }, 500)).toBe(-500);
+    expect(naturalBalance({ ...storeCash, family: 'EXPENSE' }, 500)).toBe(500);
   });
 });

@@ -121,3 +121,22 @@ export function visibleRows(tree: ChartTree, expanded: ReadonlySet<string>, sear
 /** "Auto" on a posting account with any "exigir" setting on (UC-COA-002 step 6). */
 export const isAutomatic = (account: Account): boolean =>
   account.role === 'POSTING' && (account.requireCostCenter || account.requireBusinessLine || account.requireProject);
+
+/** Families whose balance is on the debit side: assets, costs and expenses (the prototype's sign, `sumAccount41` L11467). */
+const DEBIT_FAMILIES: ReadonlySet<Family> = new Set<Family>(['ASSET', 'COST', 'EXPENSE']);
+
+/**
+ * The balance of [account] from the closing balances of the posting accounts ([net]: code to debit less credit): the account's own,
+ * or for a grouping account the sum of every posting account under it (a sub-account's code starts with its parent's, BR-COA-005).
+ */
+export function netBalance(account: Account, net: ReadonlyMap<string, number>): number {
+  if (account.role === 'POSTING') return net.get(account.code) ?? 0;
+  let sum = 0;
+  for (const [code, value] of net) if (code.startsWith(account.code)) sum += value;
+  return sum;
+}
+
+/** [net] on the side the account's family keeps its balance: positive when it is there, negative on the other side. */
+export function naturalBalance(account: Account, net: number): number {
+  return DEBIT_FAMILIES.has(account.family) ? net : -net;
+}
