@@ -4,13 +4,12 @@
 
 The accounting periods of a tenant: the twelve calendar months of a fiscal year, each open or closed (BR-PER-001, BR-TAX-014). A period gates the journal: an entry can only be posted into an open period (BR-JRN-004). Backend module `ledger`, package `ledger.per`; web area `ledger`.
 
-Written so far (first ledger slice, designed 2026-11-17): UC-PER-001..004. The decisions below are defaults taken when the user answered "continue" to the plan, and are listed in "Open points" to confirm.
+Written so far (first ledger slice, designed 2026-11-17): UC-PER-001..004; the number of entries of each period was added to UC-PER-001 on 2026-11-20 (roadmap increment 0, approved by the user). The decisions below are defaults taken when the user answered "continue" to the plan, and are listed in "Open points" to confirm.
 
 Not written yet, with where each belongs:
 
 - The PERIOD approval plan (capture, review, approval before a close): UC-APR. Until then a close is one action (BR-PER-002, conflict #8).
 - Checks before a close (trial balance, pending approvals, earlier periods closed): the prototype has none (`cerrarPeriodo` L2337-2341); they belong with the PERIOD approval plan (UC-APR) or with a decision of their own; the books and statements add none.
-- The number of entries of each period on the period screen (prototype column "Partidas", `ledgerPeriods` L2913-2919).
 - A year-end closing entry: not in the prototype (no separate fiscal-year close) and not needed by the reports, which open each year by computation (BR-FIN-007). If the accountant wants one in the books, it is a new use case in UseCase-FIN.
 
 ## Open points
@@ -27,7 +26,7 @@ Not written yet, with where each belongs:
 |---|---|---|
 | `accounting_period` | tenant, RLS | `year`, `month` (1 to 12), `starts_on` and `ends_on` (the first and last day, computed by the database from year and month), `status` (`OPEN` / `CLOSED`), `closed_at` and `closed_by` (null while open), standard columns |
 
-Index: unique `(tenant_id, year, month)`. It serves the list (one year, by month) and the lookup of the period of an entry date. EXPLAIN evidence goes at the end of the migration (`db/CLAUDE.md`, "Indexes"). A period row is never deleted.
+Index: unique `(tenant_id, year, month)`. It serves the list (one year, by month) and the lookup of the period of an entry date. EXPLAIN evidence goes at the end of the migration (`db/CLAUDE.md`, "Indexes"). A period row is never deleted. The number of entries of each period (UC-PER-001) is read through the journal's `journal_entry_period_idx` `(tenant_id, period_id)`, which already exists for the foreign key; its plan and time are asserted by `JournalIndexPlanTest`.
 
 ## Actors
 
@@ -46,7 +45,7 @@ Screen "Períodos Contables": `ledgerPeriods` L2913 (`VISTAS.periodos` L2927), c
 |---|---|---|
 | One card per "Ejercicio YYYY", every year at once (L2913) | UC-PER-001 | deliberate: one year at a time, with the year before and after |
 | Columns Período, Desde, Hasta, Estado | UC-PER-001 | same |
-| Column "Partidas": entries of the period, any state (L2913) | none | deferred: UC-PER, increment 0 (a use case to approve) |
+| Column "Partidas": the entries whose period is this one, any state, voided entries and reversals included (`S.partidas.filter(x => x.periodo === p.nombre)`, L2913) | UC-PER-001 (`entryCount`) | same |
 | "Crear ejercicio": a prompt that defaults to next year, no check (L2914) | UC-PER-002 | deliberate: the year is range-checked, an existing year is refused, permission `period.open`, audit `fiscal_year.open` |
 | A month is created the first time something is posted into it (`ledgerEnsurePeriod` L2838-2842) | UC-JRN-001 E4 | deliberate: a date with no period is refused (BR-PER-004; question c-06 to confirm) |
 | "Cerrar" with no confirmation and no checks; `PERIODO_CERRADO`, CRITICO (L2337-2342) | UC-PER-003 | same severity (`period.close`, `CRITICAL`); deliberate: a confirmation, permission `period.close`, `If-Match` |
@@ -78,9 +77,9 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 ### UC-PER-001: List the periods of a fiscal year
 
-**Goal:** The user sees the twelve months of a year and which are open.
+**Goal:** The user sees the twelve months of a year, which are open, and how many entries each holds.
 
-**Description:** Returns the periods of one fiscal year in month order. A year that has not been opened returns an empty list, and the web then offers to open it (UC-PER-002).
+**Description:** Returns the periods of one fiscal year in month order, each with the number of its entries. A year that has not been opened returns an empty list, and the web then offers to open it (UC-PER-002).
 
 | Field | Value |
 |---|---|
@@ -93,7 +92,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 **Rules:** BR-PER-001, BR-APR-005
 
-**Prototype:** `ledgerPeriods` L2913-2919 (grouped by year, columns Período, Desde, Hasta, Partidas, Estado), view `VISTAS.periodos` L2927. Deliberate differences: one year at a time; no entry count yet; the screen needs a permission (the prototype checks `ver`, and `cerrar` for the buttons).
+**Prototype:** `ledgerPeriods` L2913-2919 (grouped by year, columns Período, Desde, Hasta, Partidas, Estado), view `VISTAS.periodos` L2927. Deliberate differences: one year at a time; the screen needs a permission (the prototype checks `ver`, and `cerrar` for the buttons).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -101,9 +100,9 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 |---|---|---|
 | 1 | User | Opens the periods screen; the year is the current one in `America/Guatemala` |
 | 2 | Web | Sends `GET /api/v1/periods?year=2026` |
-| 3 | System | Reads the tenant's periods of that year under RLS, ordered by month |
+| 3 | System | Reads the tenant's periods of that year under RLS, ordered by month, and counts the entries of each: every entry whose period it is, posted or voided, reversals included, as the prototype counts them |
 | 4 | System | Answers `200` with the periods (twelve, or none) |
-| 5 | Web | Shows one row per month with its dates and a tag "Abierto" or "Cerrado". With no rows it shows the empty state with "Abrir ejercicio 2026" for a user who holds `period.open` |
+| 5 | Web | Shows one row per month with its dates, its number of entries ("Partidas") and a tag "Abierto" or "Cerrado". With no rows it shows the empty state with "Abrir ejercicio 2026" for a user who holds `period.open` |
 
 #### Error Flows
 
@@ -131,7 +130,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 `GET /api/v1/periods`: synchronous. List shape with a fixed set (at most twelve items): **not paginated**. Filter whitelist: `year` (integer, default the current year). Sort: month ascending, fixed, not client-selectable.
 
-**Counts:** none (at most twelve rows).
+**Counts:** `entryCount` is a COUNT, not a stored counter (`db/CLAUDE.md`, "Counters", rule 5). Measured on 2026-11-20 at the volume of `JournalIndexPlanTest` (three years of a busy tenant, 10 000 entries a month): an index-only scan of `journal_entry_period_idx`, p95 3.4 ms for the twelve months, under the 12 ms of rule 3 and the 5 ms of rule 4. That scan reads pages the visibility map marks all-visible; the newest entries of the current month are read from the table until vacuum marks them, which costs more than measured. The answers of UC-PER-002, UC-PER-003 and UC-PER-004 carry the same figure. Neither period nor entry gets a counter column: every posting into a month would update it, and the posting holds the period row shared.
 
 **Sample Response** `200`, shortened to two items
 
@@ -139,12 +138,12 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 {
   "items": [
     { "id": "0193b1d0-3a00-7a10-8c01-000000000001", "year": 2026, "month": 1,
-      "startsOn": "2026-01-01", "endsOn": "2026-01-31", "status": "CLOSED",
+      "startsOn": "2026-01-01", "endsOn": "2026-01-31", "status": "CLOSED", "entryCount": 132,
       "closedAt": "2026-02-03T15:10:00Z", "closedBy": "0193a5c2-7d10-7c3a-9f41-2b6e8d0c1a11",
       "version": 2, "createdAt": "2026-01-02T15:00:00Z", "createdBy": "0193a5c2-7d10-7c3a-9f41-2b6e8d0c1a11",
       "updatedAt": "2026-02-03T15:10:00Z", "updatedBy": "0193a5c2-7d10-7c3a-9f41-2b6e8d0c1a11" },
     { "id": "0193b1d0-3a00-7a10-8c01-000000000002", "year": 2026, "month": 2,
-      "startsOn": "2026-02-01", "endsOn": "2026-02-28", "status": "OPEN",
+      "startsOn": "2026-02-01", "endsOn": "2026-02-28", "status": "OPEN", "entryCount": 0,
       "closedAt": null, "closedBy": null,
       "version": 1, "createdAt": "2026-01-02T15:00:00Z", "createdBy": "0193a5c2-7d10-7c3a-9f41-2b6e8d0c1a11",
       "updatedAt": "2026-01-02T15:00:00Z", "updatedBy": "0193a5c2-7d10-7c3a-9f41-2b6e8d0c1a11" }
@@ -167,6 +166,9 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | TC-PER-001-06 | No permission | User without `period.read` | `GET` | `403 AUTH_FORBIDDEN` | `params.permission` is `period.read` | api |
 | TC-PER-001-07 | Tenant isolation | Tenants A and B, both with 2026 opened | `GET` as a user of B | Only B's twelve periods | No id of A appears | api |
 | TC-PER-001-08 | Year not opened on screen | No periods for the shown year | Open the periods screen; then as a user without `period.open` | The empty state offers "Abrir ejercicio" to the first user and no button to the second | | e2e |
+| TC-PER-001-09 | Entries of each period | 2026 opened; two entries on 10 March, one on 5 April, then the first of March voided (its reversal is dated 10 March) | `GET ?year=2026`; then close March (UC-PER-003) | `200` | March `entryCount` 3 (the voided entry, its reversal and the other), April 1, the other ten 0; the answer of the close carries 3 too | api |
+| TC-PER-001-10 | Counts are the tenant's own | Tenants A and B with 2026 opened; one entry in A's March | `GET ?year=2026` as a user of B | `200` | Every `entryCount` of B is 0 | api |
+| TC-PER-001-11 | Entries on screen | An entry posted today | Open the periods screen | The row of the current month shows its number of entries in "Partidas" | The figure equals the API's `entryCount` | e2e |
 
 ### UC-PER-002: Open a fiscal year
 
@@ -511,6 +513,8 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | UC-PER-004 | Implemented (backend and web) |
 
 The web (2026-11-18): the periods screen at `/contabilidad/periodos` with the year in the URL. A year that is not opened offers "Abrir ejercicio" to a user with `period.open`. The e2e case TC-PER-002-01 opens the first unopened year in range and is skipped when there is none, because an opened year cannot be undone on a persistent stack.
+
+The number of entries (2026-11-20): `entryCount` on every period the API returns (`PeriodEntryCountApiTest`), the column "Partidas" on the screen. Below the sm width the column is hidden with the two dates, so the close and reopen buttons stay in view on a phone.
 
 ## Error Codes Used
 
