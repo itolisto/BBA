@@ -145,6 +145,23 @@
         "required" : [ "budgetable", "code", "createdAt", "currency", "family", "id", "level", "lineCount", "name", "origin", "requireBusinessLine", "requireCostCenter", "requireProject", "role", "status", "updatedAt", "version" ],
         "type" : "object"
       },
+      "ActorView" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "name" : {
+            "type" : [ "string", "null" ]
+          },
+          "type" : {
+            "enum" : [ "USER", "SYSTEM", "PLATFORM_STAFF" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "type" ],
+        "type" : "object"
+      },
       "ApiErrorBody" : {
         "properties" : {
           "code" : {
@@ -165,6 +182,114 @@
           }
         },
         "required" : [ "code", "fieldErrors", "params", "traceId" ],
+        "type" : "object"
+      },
+      "AuditEventDetailResponse" : {
+        "properties" : {
+          "action" : {
+            "type" : "string"
+          },
+          "actor" : {
+            "$ref" : "#/components/schemas/ActorView"
+          },
+          "after" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/JsonNode"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "before" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/JsonNode"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "entityId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "entityType" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "ip" : {
+            "type" : [ "string", "null" ]
+          },
+          "occurredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "severity" : {
+            "enum" : [ "INFO", "WARNING", "CRITICAL" ],
+            "type" : "string"
+          },
+          "summary" : {
+            "additionalProperties" : { },
+            "type" : "object"
+          },
+          "traceId" : {
+            "type" : [ "string", "null" ]
+          },
+          "userAgent" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "action", "actor", "entityType", "id", "occurredAt", "severity", "summary" ],
+        "type" : "object"
+      },
+      "AuditEventResponse" : {
+        "properties" : {
+          "action" : {
+            "type" : "string"
+          },
+          "actor" : {
+            "$ref" : "#/components/schemas/ActorView"
+          },
+          "entityId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "entityType" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "occurredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "severity" : {
+            "enum" : [ "INFO", "WARNING", "CRITICAL" ],
+            "type" : "string"
+          },
+          "summary" : {
+            "additionalProperties" : { },
+            "type" : "object"
+          }
+        },
+        "required" : [ "action", "actor", "entityType", "id", "occurredAt", "severity", "summary" ],
+        "type" : "object"
+      },
+      "AuditPage" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AuditEventResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
         "type" : "object"
       },
       "BalanceSheetResponse" : {
@@ -664,6 +789,85 @@
           }
         },
         "required" : [ "items", "page", "totals" ],
+        "type" : "object"
+      },
+      "JsonNode" : {
+        "properties" : {
+          "array" : {
+            "type" : "boolean"
+          },
+          "bigDecimal" : {
+            "type" : "boolean"
+          },
+          "bigInteger" : {
+            "type" : "boolean"
+          },
+          "binary" : {
+            "type" : "boolean"
+          },
+          "boolean" : {
+            "type" : "boolean"
+          },
+          "container" : {
+            "type" : "boolean"
+          },
+          "double" : {
+            "type" : "boolean"
+          },
+          "embeddedValue" : {
+            "type" : "boolean"
+          },
+          "empty" : {
+            "type" : "boolean"
+          },
+          "float" : {
+            "type" : "boolean"
+          },
+          "floatingPointNumber" : {
+            "type" : "boolean"
+          },
+          "int" : {
+            "type" : "boolean"
+          },
+          "integralNumber" : {
+            "type" : "boolean"
+          },
+          "long" : {
+            "type" : "boolean"
+          },
+          "missingNode" : {
+            "type" : "boolean"
+          },
+          "nodeType" : {
+            "enum" : [ "ARRAY", "BINARY", "BOOLEAN", "MISSING", "NULL", "NUMBER", "OBJECT", "POJO", "STRING" ],
+            "type" : "string"
+          },
+          "null" : {
+            "type" : "boolean"
+          },
+          "number" : {
+            "type" : "boolean"
+          },
+          "object" : {
+            "type" : "boolean"
+          },
+          "pojo" : {
+            "type" : "boolean"
+          },
+          "short" : {
+            "type" : "boolean"
+          },
+          "string" : {
+            "type" : "boolean"
+          },
+          "textual" : {
+            "deprecated" : true,
+            "type" : "boolean"
+          },
+          "valueNode" : {
+            "type" : "boolean"
+          }
+        },
         "type" : "object"
       },
       "LedgerAccount" : {
@@ -1689,6 +1893,136 @@
         },
         "summary" : "UC-COA-004: Update an account's control settings",
         "tags" : [ "COA" ]
+      }
+    },
+    "/api/v1/audit-events" : {
+      "get" : {
+        "operationId" : "listAuditEvents",
+        "parameters" : [ {
+          "description" : "`-occurredAt` (default, newest first) or `occurredAt`",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Repeatable.",
+          "in" : "query",
+          "name" : "severity",
+          "schema" : {
+            "items" : {
+              "enum" : [ "INFO", "WARNING", "CRITICAL" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "description" : "A day in Guatemala, inclusive",
+          "in" : "query",
+          "name" : "dateFrom",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "A day in Guatemala, inclusive",
+          "in" : "query",
+          "name" : "dateTo",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "actorId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Repeatable.",
+          "in" : "query",
+          "name" : "action",
+          "schema" : {
+            "items" : {
+              "maxLength" : 64,
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "entityType",
+          "schema" : {
+            "maxLength" : 64,
+            "type" : "string"
+          }
+        }, {
+          "description" : "Needs `entityType`",
+          "in" : "query",
+          "name" : "entityId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AuditPage"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-AUD-001: List the audit log",
+        "tags" : [ "AUD" ]
+      }
+    },
+    "/api/v1/audit-events/{id}" : {
+      "get" : {
+        "operationId" : "getAuditEvent",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AuditEventDetailResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-AUD-002: Get an audit event",
+        "tags" : [ "AUD" ]
       }
     },
     "/api/v1/auth/invitations/accept" : {

@@ -9,4 +9,6 @@ plugins {
 dependencies {
     implementation(project(":modules:kernel"))
     implementation(project(":modules:platform"))
+
+    testImplementation(project(":modules:test-support"))
 }

@@ -39,3 +39,12 @@ sealed interface AuditActor {
     /** The system itself, for what no session did: a refused sign-in, a session revoked by a reused token. */
     data object System : AuditActor
 }
+
+/**
+ * The names of the users who appear as actors in the log (UC-AUD-001). `audit` cannot depend on `auth`, which owns the users,
+ * so it declares what it needs here and `auth` implements it (`backend/CLAUDE.md`, "Needing something from above"). Called in a
+ * transaction bound to the company; it answers only that company's users.
+ */
+interface ActorDirectory {
+    fun namesOf(userIds: Collection<UUID>): Map<UUID, String>
+}

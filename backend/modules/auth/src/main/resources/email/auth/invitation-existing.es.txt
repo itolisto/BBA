@@ -2,7 +2,7 @@ Asunto: Invitación a {{company}} en BBA CORE
 
 Hola, {{name}}:
 
-{{inviter}} le invitó a usar BBA CORE en {{company}}.
+{{inviter}} le invitó a usar BBA CORE en la empresa {{company}}
 
 Para aceptar, abra este enlace e ingrese la contraseña que ya usa en BBA CORE:
 {{link}}
