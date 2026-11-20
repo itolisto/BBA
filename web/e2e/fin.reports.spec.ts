@@ -17,6 +17,8 @@ const lastCell = (row: Locator): Promise<string> => row.locator('td').last().inn
 
 /** Loads every further page of a book: one click and one answer at a time, until the button is gone. */
 async function loadAll(page: Page): Promise<void> {
+  // The first page has to be on screen before asking whether there is a second one: until then there is no button to see.
+  await expect(page.locator('bba-spinner')).toHaveCount(0);
   const more = page.getByTestId('load-more');
   // A page is 50 entries or 100 lines; the local stack holds what the specs posted.
   for (let pages = 0; pages < 60; pages++) {
