@@ -1037,7 +1037,7 @@ The email belongs to nobody yet.
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-AUTH-008-01 | Edit and deactivate on screen | Administrator, a second active user | Change the profile; then "Desactivar" and confirm; then "Reactivar" | The row shows the new profile, then "Inactivo", then "Activo" | Toasts shown; the caller's own row has no "Desactivar" | e2e |
+| TC-AUTH-008-01 | Edit and deactivate on screen | Administrator of the second demo company, an active user of the spec's own | Change the profile; then "Desactivar" and confirm; then "Reactivar" | The row shows the new profile, then "Inactivo", then "Activo" | The caller's own row has no "Desactivar" | e2e |
 | TC-AUTH-008-02 | Change name and profile | An active user signed in | `PATCH` name and profile | `200`, `version` +1 | `ETag`; `user.update` with both fields before and after; the user's next `GET /me` lists the new profile's permissions; `permission_version` raised | api |
 | TC-AUTH-008-03 | Deactivate and reactivate | An active user signed in to A and also a user of B | `PATCH active false`; then `true` | `200` both | After the first: the user's request in A answers `401`, its refresh is refused, sign-in to A is refused, sign-in to B works and B's session is untouched; after the second: sign-in to A works | api |
 | TC-AUTH-008-04 | Own user | The caller | `PATCH active false`; `PATCH profileId`; `PATCH name` | `422 AUTH_OWN_USER_CHANGE` twice (`params.field` `active`, `profileId`); `200` for the name | Nothing else changed | api |
@@ -1255,7 +1255,7 @@ The person has no password yet.
 | TC-AUTH-010-07 | Wrong current password, then the limit | As TC-AUTH-010-04 | Wrong `currentPassword` five times, then the right one | Four `422 AUTH_PASSWORD_INCORRECT`, then `429 RATE_LIMITED`, then `429` | `auth.password_check_failed` in A for each counted failure; sign-in from that address still works (the sign-in lock is separate); the link stays live | api |
 | TC-AUTH-010-08 | Invalid body | An invitation | 9-character `newPassword`; 129 characters; no token; both password fields; a field `email` | `400 VALIDATION_FAILED` each | `TOO_SHORT` with `params.min` 10; `TOO_LONG`; `REQUIRED`; `UNKNOWN_FIELD` twice; nothing used | api |
 | TC-AUTH-010-09 | Two tabs set a first password at once | An invitation to a new email | Two `{token, newPassword}` with different passwords at the same instant | One `200 ACCEPTED`, the other `200 CURRENT_PASSWORD_REQUIRED` or `400 AUTH_LINK_INVALID` | Exactly one hash set, and it is the accepted one's | api |
-| TC-AUTH-010-10 | A person with a password accepts on screen | A person of the demo's second company invited to the first | Open the link, type the password | Home of the first company | | e2e |
+| TC-AUTH-010-10 | A person with a password accepts on screen | A person of the spec's own, a user of the second demo company, invited to the first | Open the link, type the password | Home of the first company | | e2e |
 
 ### UC-AUTH-011: Ask for a reset link
 
@@ -1427,7 +1427,7 @@ The person has no password yet.
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-AUTH-012-01 | Reset on screen | A reset email in the catcher | Open its link, type a new password twice, then sign in with it | Home | The old password is refused at sign-in afterwards (restored in `finally`) | e2e |
+| TC-AUTH-012-01 | Reset on screen | A person of the spec's own, a reset email in the catcher | Open its link, type a new password twice, then sign in with it | Home | The token leaves the address bar; the old password is refused at sign-in afterwards | e2e |
 | TC-AUTH-012-02 | Reset ends every session | A person signed in to A and to B | `{token, newPassword}` | `204` | Sign-in with the old password refused, with the new one works; the refresh tokens of A and B refused; `auth.password_reset` in A and B with `sessionsEnded` 1; the token now answers `AUTH_LINK_INVALID` | api |
 | TC-AUTH-012-03 | Links that do not work | Unknown; used; replaced by a newer request; expired (clock +60 min +1 s); an invitation's token | `{token, newPassword}` each | `400 AUTH_LINK_INVALID` each | Same body for all; the password unchanged | api |
 | TC-AUTH-012-04 | Password history | A person who set passwords P1 to P6 in turn (P6 current) | P6; P2; then P1 | `422 AUTH_PASSWORD_REUSED` twice; then `204` | `params.history` 5; the link survives the refusals | api |
@@ -1523,7 +1523,7 @@ The person has no password yet.
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-AUTH-013-01 | Change on screen | A demo user signed in | "Cambiar contraseña" with the current and a new one | Toast shown, still signed in | Sign out and in with the new password works (restored in `finally`) | e2e |
+| TC-AUTH-013-01 | Change on screen | A person of the spec's own signed in (the demo users' password is never changed) | "Cambiar contraseña" with the current and a new one | Toast shown, still signed in | Sign out and in with the new password works | e2e |
 | TC-AUTH-013-02 | Other sessions end, this one stays | A person signed in twice to A and once to B | `{currentPassword, newPassword}` from the first session of A | `204` | The first session keeps working; the second of A and the one of B are refused; `auth.password_change` in A (`sessionsEnded` 1) and B (`sessionsEnded` 1); sign-in with the old password refused | api |
 | TC-AUTH-013-03 | Wrong current password, then the limit | Signed in | Five wrong current passwords, then the right one | Four `422 AUTH_PASSWORD_INCORRECT`, then `429 RATE_LIMITED`, then `429` | Four `auth.password_check_failed`; sign-in from the same address still works | api |
 | TC-AUTH-013-04 | Policy | Signed in, password history P1 to P5 with P5 current | P5 as new; P1 as new; 9 characters | `422 AUTH_PASSWORD_REUSED` twice; `400 VALIDATION_FAILED` `TOO_SHORT` | Nothing changed, the sessions alive | api |
@@ -1598,7 +1598,7 @@ The person has no password yet.
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-AUTH-014-01 | See the profiles | Administrator | Open "Perfiles y permisos" | A card per seeded profile with its permissions | The `AUDITOR` card lists "Leer la bitácora" | e2e |
+| TC-AUTH-014-01 | See the profiles | Administrator | Open "Perfiles y permisos" | A card per seeded profile with its permissions | The tab is in the URL; the `AUDITOR` card lists "Bitácora" with "Ver" | e2e |
 | TC-AUTH-014-02 | Order, codes and counts | Profiles "Zeta" and "Alfa" with codes, one stored code the backend does not declare; an active, a pending and an inactive user of "Alfa" | `GET /profiles` | `200` | "Alfa" first; `permissions` sorted, without the unknown code; "Alfa" `userCount` 2 | api |
 | TC-AUTH-014-03 | Tenant isolation, no permission, a parameter | Profiles in A and B | As A's administrator; as a user without `profile.read`; `?sort=name` | Only A's profiles; `403 AUTH_FORBIDDEN`; `400 QUERY_PARAM_INVALID` | | api |
 
@@ -1612,16 +1612,16 @@ The person has no password yet.
 | UC-AUTH-002 | Implemented (backend and web) |
 | UC-AUTH-003 | Implemented (backend and web) |
 | UC-AUTH-004 | Implemented (backend and web) |
-| UC-AUTH-005 | Backend implemented |
-| UC-AUTH-006 | Backend implemented |
-| UC-AUTH-007 | Backend implemented |
-| UC-AUTH-008 | Backend implemented |
-| UC-AUTH-009 | Backend implemented |
-| UC-AUTH-010 | Backend implemented |
-| UC-AUTH-011 | Backend implemented |
-| UC-AUTH-012 | Backend implemented |
-| UC-AUTH-013 | Backend implemented |
-| UC-AUTH-014 | Backend implemented |
+| UC-AUTH-005 | Implemented (backend and web) |
+| UC-AUTH-006 | Implemented (backend and web) |
+| UC-AUTH-007 | Implemented (backend and web) |
+| UC-AUTH-008 | Implemented (backend and web) |
+| UC-AUTH-009 | Implemented (backend and web) |
+| UC-AUTH-010 | Implemented (backend and web) |
+| UC-AUTH-011 | Implemented (backend and web) |
+| UC-AUTH-012 | Implemented (backend and web) |
+| UC-AUTH-013 | Implemented (backend and web) |
+| UC-AUTH-014 | Implemented (backend and web) |
 
 Backend built on 2026-11-13 in `backend/modules/auth`, with the request checks in `backend/modules/platform`; every `api` test case above is a test named by its `TC` id. Not built yet:
 
@@ -1629,6 +1629,12 @@ Backend built on 2026-11-13 in `backend/modules/auth`, with the request checks i
 - **The cache of the session probe** (ADR-0006). The probe reads the database on every request, which is correct and immediate, only not cached.
 
 The jobs that purge expired sessions, refresh tokens and lock rows were built on 2026-11-18 (`Housekeeping.kt`, nightly).
+
+UC-AUTH-005..014 built on 2026-11-20: backend in `auth` (`UserController`, `CredentialController`), the outbox of ADR-0014 in `platform`; web in the area `auth` (`/usuarios`, `/usuarios/perfiles`) and the shell (`/invitacion`, `/recuperar`, `/restablecer`, "Cambiar contraseña" in the rail). Notes:
+
+- **A password change keeps the current session** and ends every other one of the person, in every company (UC-AUTH-013). The line approved on 2026-11-20 said a reset or a change ends the person's sessions; for a change made while signed in, the session that made it stays.
+- **The e2e specs create people they cannot delete**, in the second demo company (and, for TC-AUTH-010-10, one user in the first); each is deactivated at the end of its spec. A user is never deleted (prototype parity above).
+- Each e2e spec of a password flow works on a person of its own, so the demo users' shared password never changes.
 
 Web built on 2026-11-14 (`web/projects/web` for the sign-in screen, the company chooser and the menu; `web/projects/core` for the session, the shared renewal and the guards). Every `e2e` test case above is a Playwright spec named by its `TC` id (`web/e2e/auth.*.spec.ts`), run against the real local stack. Two notes on them:
 

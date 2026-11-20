@@ -204,7 +204,7 @@ The costliest shape is a filter that matches nothing behind a large index: it re
 | 2 | Web | Sends `GET /api/v1/audit-events/{id}` |
 | 3 | System | Reads the event under RLS and the actor's name |
 | 4 | System | Answers `200` with the event |
-| 5 | Web | Opens a side panel: time, user, event, severity, record (a link to it when the web has a screen for that kind of record), then a table "Campo, Antes, Después" with one row per key of `before` or `after`, then the address, the user agent and the trace id |
+| 5 | Web | Opens a dialog: time, user, event, severity, record, then a table "Campo, Antes, Después" with one row per key of `before` or `after`, then the address, the user agent and the trace id; "Ver historial del registro" closes it and filters the log by that record |
 
 #### Error Flows
 
@@ -268,8 +268,10 @@ The costliest shape is a filter that matches nothing behind a large index: it re
 
 | UC | Status |
 |---|---|
-| UC-AUD-001 | Backend implemented |
-| UC-AUD-002 | Backend implemented |
+| UC-AUD-001 | Implemented (backend and web) |
+| UC-AUD-002 | Implemented (backend and web) |
+
+Built on 2026-11-20: backend in `audit` (`AuditController`, `AuditLogService`; the users' names through `ActorDirectory`, implemented by `auth`), web in the area `audit` (`/bitacora`). Notes: the severity filter offers each severity and "Alerta y crítico" (two at once); the user filter is a list of the company's users for an auditor who may read them, and a click on a user's name in a row for one who may not; the record of a period event is named by its kind only, because the period events record no year and month in `after` (a later change to UC-PER could add them).
 
 ## Error Codes Used
 

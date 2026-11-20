@@ -69,7 +69,7 @@ Tenant isolation (ADR-0004): every module needs an `api` test case "id of anothe
 
 | Prefix | Module | Prototype | Status |
 |---|---|---|---|
-| UC-AUTH | Auth, users, RBAC | login L518, `installLogin28` L6900, `PROFILES27` L6768, `VISTAS.seguridadUsuarios` L6817 | UC-AUTH-001..004 implemented (backend and web): sign-in and session; UC-AUTH-005..014 backend implemented (2026-11-20): users, invitations, password reset and change, profiles |
+| UC-AUTH | Auth, users, RBAC | login L518, `installLogin28` L6900, `PROFILES27` L6768, `VISTAS.seguridadUsuarios` L6817 | UC-AUTH-001..004 implemented (backend and web): sign-in and session; UC-AUTH-005..014 implemented (backend and web, 2026-11-20): users, invitations, password reset and change, profiles |
 | UC-ORG | Tenants, company profile, regions, branches, cost/profit centers | `ENT` L2558 | Not started |
 | UC-COA | Chart of accounts (V41 9-digit, drawers) | `astraNomenclaturaOficialV41` L11235, `renderSide41` L11520 | Implemented (first slice, backend and web): UC-COA-001..004, read and control settings. UC-COA-005, a company's own sub-accounts (2026-11-20) |
 | UC-PER | Accounting periods | `ledgerPeriods` L2913, `cerrarPeriodo` L2337, `abrirPeriodo` L2343 | Implemented (first ledger slice, backend and web): UC-PER-001..004, list, open a year, close, reopen |
@@ -90,5 +90,5 @@ Tenant isolation (ADR-0004): every module needs an `api` test case "id of anothe
 | UC-PRL | Payroll | L4579 | Not started |
 | UC-INT | Integrations (SAT/FEL, Banguat FX) | L6622, L7192 | Not started |
 | UC-REP | Reporting | Centro de Reportería, L12065 | Not started |
-| UC-AUD | Audit log | `VISTAS.bitacora` L2360 | UC-AUD-001..002 backend implemented (2026-11-20): the log and one event |
+| UC-AUD | Audit log | `VISTAS.bitacora` L2360 | UC-AUD-001..002 implemented (backend and web, 2026-11-20): the log and one event |
 | UC-DIM | Dimensions | L10000/L10174 | Not started |
