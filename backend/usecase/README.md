@@ -71,7 +71,7 @@ Tenant isolation (ADR-0004): every module needs an `api` test case "id of anothe
 |---|---|---|---|
 | UC-AUTH | Auth, users, RBAC | login L518, `installLogin28` L6900, `PROFILES27` L6768 | Implemented (first slice, backend and web): UC-AUTH-001..004, sign-in and session |
 | UC-ORG | Tenants, company profile, regions, branches, cost/profit centers | `ENT` L2558 | Not started |
-| UC-COA | Chart of accounts (V41 9-digit, drawers) | `astraNomenclaturaOficialV41` L11235, `renderSide41` L11520 | Implemented (first slice, backend and web): UC-COA-001..004, read and control settings |
+| UC-COA | Chart of accounts (V41 9-digit, drawers) | `astraNomenclaturaOficialV41` L11235, `renderSide41` L11520 | Implemented (first slice, backend and web): UC-COA-001..004, read and control settings. UC-COA-005, a company's own sub-accounts (2026-11-20) |
 | UC-PER | Accounting periods | `ledgerPeriods` L2913, `cerrarPeriodo` L2337, `abrirPeriodo` L2343 | Implemented (first ledger slice, backend and web): UC-PER-001..004, list, open a year, close, reopen |
 | UC-JRN | Journal entries and books | `crearPartida` L2848 (the override; L718 is dead), `partidaManual` L8448, `ledgerSaveJournal` L7430 | Implemented (first ledger slice, backend and web): UC-JRN-001..004, post, list, get, void; the books are UC-FIN-002 and UC-FIN-003 |
 | UC-NUM | Number series (TIPO-YYYY-NNNNNN per type and year) | `correlativo()` L705 | Implemented (backend and web): UC-NUM-001, the read-only list of the series |

@@ -50,7 +50,7 @@ What a signed-in user sees after every patch: `MENU22` (L6368-6381, built by `bu
 | Finanzas y Contabilidad | Estado de Resultados | `resultados` | `renderER` L12181 | **Built**: `/reportes/estado-de-resultados` (UC-FIN-004) |
 | Finanzas y Contabilidad | Balance de Comprobación | `comprobacion` | `renderBC` L12219 | **Built**: `/reportes/balanza` (UC-FIN-001) |
 | Finanzas y Contabilidad | Cambios en el Patrimonio | `patrimonio` | `equityView` L3822 (L3900) | **Built**: `/reportes/cambios-en-el-patrimonio` (UC-FIN-006) |
-| Finanzas y Contabilidad | Plan de Cuentas | `paramContable` | `openPlan41` L11712 (L11769) | **Built**: `/contabilidad/plan-de-cuentas` (UC-COA-001..004) |
+| Finanzas y Contabilidad | Plan de Cuentas | `paramContable` | `openPlan41` L11712 (L11769) | **Built**: `/contabilidad/plan-de-cuentas` (UC-COA-001..005) |
 | Finanzas y Contabilidad | Dimensiones y Centros de Costo (inserted L10089) | `dimensionesContables` | `open35` L10261 (L10275) | UC-DIM |
 | Finanzas y Contabilidad | Períodos Contables | `periodos` | `ledgerPeriods` L2913 (L2927) | **Built**: `/contabilidad/periodos` (UC-PER-001..004) |
 | Socios de Negocio | Proveedores | `proveedores` | L7648 | UC-SUP |

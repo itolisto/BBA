@@ -36,7 +36,7 @@
 | Statement | Access is granted through profiles of fine-grained permissions (`supplier.approve`, `po.create`, `journal.post`, `sat.import`, `payment.approve`, `period.close`, ...); profiles in V52: ADMIN (`*`), COMPRAS_AUX, COMPRAS_REV, LOG_GER, CONTADOR, TESORERIA, FIN_GER, AUDITOR. |
 | Source | Prototype `PROFILES27` L6768 |
 | Status | Confirmed |
-| Enforced by | `backend/PERMISSIONS.md` (registry); UC-AUTH "Every authenticated request" (check 5); UC-AUTH-004 (main flow, A2); UC-COA-001 (E1), UC-COA-002 (E1), UC-COA-003 (E2), UC-COA-004 (E6). Assigning profiles to users has no use case yet; UC-PER-001 (E1), UC-PER-002 (E1), UC-PER-003 (E1), UC-PER-004 (E1); UC-JRN-001 (E1), UC-JRN-002 (E1), UC-JRN-003 (E2), UC-JRN-004 (E1), UC-NUM-001 (E1), UC-FIN-001, UC-FIN-002, UC-FIN-003, UC-FIN-004, UC-FIN-005, UC-FIN-006 (common error flows) |
+| Enforced by | `backend/PERMISSIONS.md` (registry); UC-AUTH "Every authenticated request" (check 5); UC-AUTH-004 (main flow, A2); UC-COA-001 (E1), UC-COA-002 (E1), UC-COA-003 (E2), UC-COA-004 (E6), UC-COA-005 (E6). Assigning profiles to users has no use case yet; UC-PER-001 (E1), UC-PER-002 (E1), UC-PER-003 (E1), UC-PER-004 (E1); UC-JRN-001 (E1), UC-JRN-002 (E1), UC-JRN-003 (E2), UC-JRN-004 (E1), UC-NUM-001 (E1), UC-FIN-001, UC-FIN-002, UC-FIN-003, UC-FIN-004, UC-FIN-005, UC-FIN-006 (common error flows) |
 | Related / Conflicts | Supersedes BR-APR-004 (conflict #2, decided by Mauricio 2026-11-04) |
 | Last reviewed | 2026-11-12 |
 

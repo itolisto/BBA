@@ -13,6 +13,8 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Resultados de ejercicios anteriores | `priorYearsResult` | The net result of the years before the one reported, shown in equity; computed, never posted (BR-FIN-007) |
 | Mayor general | `generalLedger` | |
 | Plan de cuentas / nomenclatura | `chartOfAccounts` | Official V41, 9 digits |
+| Origen de la cuenta: oficial / propia | `origin`: `OFFICIAL` / `COMPANY` | An account of the official catalogue, or one the company added below it ("cuenta propia"; the prototype's "extensión local", BR-COA-006) |
+| Subcuenta | `subAccount` | An account below another in the chart; "Nueva subcuenta" creates one (UC-COA-005) |
 | Cuenta de mayor (S) / de movimiento (M) | `groupAccount` / `postingAccount` | `rol` S/M |
 | Período contable | `accountingPeriod` | A calendar month of a fiscal year; status codes `OPEN` / `CLOSED` (labels Abierto / Cerrado) |
 | Debe / Haber | `debit` / `credit` | |
