@@ -53,12 +53,15 @@ internal class AccountService(
     fun list(
         request: ListRequest,
         families: List<AccountFamily>,
-    ): ListResponse<AccountResponse> =
-        ListResponse.ofFetched(accounts.list(families, request.sort, request.offset, request.size).map(AccountResponse::of), request.size)
+    ): ListResponse<AccountResponse> {
+        val page = accounts.list(families, request.sort, request.offset, request.size)
+        val lines = accounts.lineCounts(page.map { it.id })
+        return ListResponse.ofFetched(page.map { AccountResponse.of(it, lines[it.id] ?: 0) }, request.size)
+    }
 
     /** UC-COA-003. Another tenant's id is not found, the same as an id that does not exist (ADR-0004). */
     @Transactional(readOnly = true)
-    fun get(id: UUID): AccountResponse = AccountResponse.of(find(id))
+    fun get(id: UUID): AccountResponse = response(find(id))
 
     /** UC-COA-004. The step numbers are the use case's. */
     @Transactional
@@ -75,7 +78,7 @@ internal class AccountService(
         if (account.version != expectedVersion) throw versionConflict(account.version)
         val before = account.settings()
         val after = patch.applyTo(before)
-        if (after == before) return AccountResponse.of(account) // A1: same version, no audit event
+        if (after == before) return response(account) // A1: same version, no audit event
 
         // Step 5: the update and its audit event are one transaction.
         if (!accounts.updateSettings(id, expectedVersion, after, clock.instant(), session.userId)) {
@@ -93,10 +96,12 @@ internal class AccountService(
                 after = after.asMap().filterKeys { it in changed },
             ),
         )
-        return AccountResponse.of(accounts.reload(account))
+        return response(accounts.reload(account))
     }
 
     private fun find(id: UUID): Account = accounts.find(id) ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
+
+    private fun response(account: Account) = AccountResponse.of(account, accounts.lineCounts(listOf(account.id))[account.id] ?: 0)
 
     private fun versionConflict(current: Long) = ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to current))
 }

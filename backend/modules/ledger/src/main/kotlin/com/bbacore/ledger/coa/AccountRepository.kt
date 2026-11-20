@@ -4,6 +4,7 @@ import com.bbacore.kernel.SortKey
 import com.bbacore.platform.api.tenant.TenantContext
 import jakarta.persistence.EntityManager
 import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Repository
 import java.time.Instant
 import java.util.UUID
@@ -107,6 +108,28 @@ internal class AccountRepository(
             .setParameter("tenantId", TenantContext.require())
             .setParameter("expectedVersion", expectedVersion)
             .executeUpdate() == 1
+
+    /**
+     * The journal lines of each of [ids], in any state and every period, from the counts kept beside the stored balances
+     * (`account_period_balance.line_count`, db/COUNTERS.md C-002). An account with no lines is absent from the answer.
+     */
+    fun lineCounts(ids: Collection<UUID>): Map<UUID, Long> {
+        if (ids.isEmpty()) return emptyMap()
+        return jdbc
+            .sql(
+                """
+                SELECT account_id, sum(line_count) AS lines
+                FROM account_period_balance
+                WHERE tenant_id = :tenantId AND account_id = ANY(:ids)
+                GROUP BY account_id
+                ORDER BY account_id
+                """.trimIndent(),
+            ).param("tenantId", TenantContext.require())
+            .param("ids", SqlArrayValue("uuid", *ids.toTypedArray()))
+            .query { row, _ -> row.getObject("account_id", UUID::class.java) to row.getLong("lines") }
+            .list()
+            .toMap()
+    }
 
     /** Reads the row again after [updateSettings], which went around the loaded object. */
     fun reload(account: Account): Account = account.also(entityManager::refresh)

@@ -144,10 +144,16 @@ class JournalIndexPlanTest : AbstractApiTest() {
                 org.springframework.jdbc.support
                     .SqlArrayValue("uuid", *accounts.posting.take(PAGE).toTypedArray())
         val perAccountSql =
-            "SELECT b.account_id, sum(b.debit) AS line_count FROM account_period_balance b " +
+            "SELECT b.account_id, sum(b.line_count) AS line_count FROM account_period_balance b " +
                 "WHERE b.tenant_id = :tenant AND b.account_id = ANY(:ids) GROUP BY b.account_id ORDER BY b.account_id"
         val perAccount = plan(busy, "Lines of each account of a page of 200, from the stored balances", perAccountSql, report, pageIds)
         val perAccountP95 = p95Ms(busy, "Lines of each account of a page of 200, the statement itself", perAccountSql, report, pageIds)
+        // The same figures counted from the lines, which is what the stored count of V20261120120000 replaces: recorded, not asserted.
+        val countedSql =
+            "SELECT l.account_id, count(*) AS line_count FROM journal_entry_line l " +
+                "WHERE l.tenant_id = :tenant AND l.account_id = ANY(:ids) GROUP BY l.account_id ORDER BY l.account_id"
+        plan(busy, "Lines of each account of a page of 200, counted from the lines", countedSql, report, pageIds)
+        p95Ms(busy, "Lines of each account of a page of 200, counted from the lines, the statement itself", countedSql, report, pageIds)
         File("build").mkdirs()
         File("build/index-plans.txt").writeText(report.toString())
 

@@ -14,8 +14,9 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * The stored balances per account and period (db/COUNTERS.md, C-001): kept by the database as lines are written, equal to the sum
- * of the lines at all times, writable by nobody else, and never a cause of deadlock between postings that share accounts.
+ * The stored balances per account and period (db/COUNTERS.md, C-001) and the count of lines kept beside them (C-002): kept by the
+ * database as lines are written, equal to the lines at all times, writable by nobody else, and never a cause of deadlock between
+ * postings that share accounts.
  */
 class BalanceDatabaseTest : JournalApiTest() {
     @Autowired private lateinit var jdbc: JdbcClient
@@ -28,6 +29,10 @@ class BalanceDatabaseTest : JournalApiTest() {
         rows("SELECT coalesce(sum(debit), 0) AS d, coalesce(sum(credit), 0) AS c FROM account_period_balance WHERE account_id = ?", account)
             .single()
             .let { (it["d"] as Number).toLong() to (it["c"] as Number).toLong() }
+
+    private fun World.lines(account: UUID): Long =
+        (rows("SELECT coalesce(sum(line_count), 0) AS n FROM account_period_balance WHERE account_id = ?", account).single()["n"] as Number)
+            .toLong()
 
     private fun drift(tenant: UUID): Int =
         tenantTransaction.execute(
@@ -43,6 +48,7 @@ class BalanceDatabaseTest : JournalApiTest() {
 
         assertEquals(13100L to 0L, w.balance(w.suppliers))
         assertEquals(0L to 13100L, w.balance(w.cash))
+        assertEquals(3L, w.lines(w.cash))
         // One row per account and period.
         val march =
             w.rows(
@@ -58,6 +64,7 @@ class BalanceDatabaseTest : JournalApiTest() {
         // The original stays and its reversal is added: both sides grow (BR-FIN-001), the net is what remains.
         assertEquals(13100L to 12500L, w.balance(w.suppliers))
         assertEquals(12500L to 13100L, w.balance(w.cash))
+        assertEquals(4L, w.lines(w.cash), "the reversal's line counts too")
         assertEquals(0, drift(w.tenant))
     }
 
@@ -73,6 +80,8 @@ class BalanceDatabaseTest : JournalApiTest() {
 
         assertEquals(150L to 0L, a.balance(a.suppliers))
         assertEquals(7L to 0L, b.balance(b.suppliers))
+        assertEquals(2L, a.lines(a.suppliers))
+        assertEquals(1L, b.lines(b.suppliers))
         assertEquals(0, drift(a.tenant))
         assertEquals(0, drift(b.tenant))
     }
@@ -84,6 +93,7 @@ class BalanceDatabaseTest : JournalApiTest() {
 
         for (sql in listOf(
             "UPDATE account_period_balance SET debit = debit + 1",
+            "UPDATE account_period_balance SET line_count = line_count + 1",
             "DELETE FROM account_period_balance",
             "INSERT INTO account_period_balance (tenant_id, period_id, account_id, debit) VALUES ('${w.tenant}', '${w.periods.getValue(
                 5,
@@ -100,6 +110,11 @@ class BalanceDatabaseTest : JournalApiTest() {
         assertEquals(1, drift(w.tenant))
         assertEquals(1, balanceCheck.run()[w.tenant])
         assertEquals(1, drift(w.tenant), "still there after the check")
+        // A count of lines that no longer matches is reported the same way.
+        w.owner("UPDATE account_period_balance SET debit = debit - 1, line_count = line_count + 1 WHERE account_id = '${w.suppliers}'")
+        assertEquals(1, drift(w.tenant))
+        w.owner("UPDATE account_period_balance SET line_count = line_count - 1 WHERE account_id = '${w.suppliers}'")
+        assertEquals(0, drift(w.tenant))
         val truncate = runCatching { w.owner("TRUNCATE account_period_balance") }.exceptionOrNull()
         assertTrue(truncate?.message?.contains("never truncated") == true, truncate?.message)
     }
@@ -133,6 +148,7 @@ class BalanceDatabaseTest : JournalApiTest() {
         assertEquals(List(ROUNDS) { 201 }, statuses)
         // Each account is debited by half of the entries and credited by the other half.
         assertEquals((ROUNDS * 5L) to (ROUNDS * 5L), w.balance(w.cash))
+        assertEquals(ROUNDS.toLong(), w.lines(w.cash))
         assertEquals(0, drift(w.tenant))
         assertTrue(TestTenants.query(w.tenant, "SELECT 1 FROM account_period_balance").size == 2)
     }

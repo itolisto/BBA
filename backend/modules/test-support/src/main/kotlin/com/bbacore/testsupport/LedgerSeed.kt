@@ -175,11 +175,11 @@ object LedgerSeed {
                     WHERE e.tenant_id = '$tenant'
                     """.trimIndent(),
                 )
-                // The balances the switched-off trigger would have kept (db/COUNTERS.md, C-001).
+                // The balances and counts of lines the switched-off trigger would have kept (db/COUNTERS.md, C-001 and C-002).
                 statement.execute(
                     """
-                    INSERT INTO account_period_balance (tenant_id, period_id, account_id, debit, credit)
-                    SELECT tenant_id, period_id, account_id, sum(debit), sum(credit)
+                    INSERT INTO account_period_balance (tenant_id, period_id, account_id, debit, credit, line_count)
+                    SELECT tenant_id, period_id, account_id, sum(debit), sum(credit), count(*)
                     FROM journal_entry_line WHERE tenant_id = '$tenant' GROUP BY tenant_id, period_id, account_id
                     """.trimIndent(),
                 )
@@ -241,13 +241,14 @@ object LedgerSeed {
                 )
                 statement.execute(
                     """
-                    INSERT INTO account_period_balance (tenant_id, period_id, account_id, debit, credit)
-                    SELECT l.tenant_id, l.period_id, l.account_id, sum(l.debit), sum(l.credit)
+                    INSERT INTO account_period_balance (tenant_id, period_id, account_id, debit, credit, line_count)
+                    SELECT l.tenant_id, l.period_id, l.account_id, sum(l.debit), sum(l.credit), count(*)
                     FROM journal_entry_line l
                     WHERE l.tenant_id = '$tenant' AND right(l.entry_number, 6)::int >= $firstNumber
                     GROUP BY l.tenant_id, l.period_id, l.account_id
                     ON CONFLICT (tenant_id, period_id, account_id)
-                    DO UPDATE SET debit = account_period_balance.debit + EXCLUDED.debit, credit = account_period_balance.credit + EXCLUDED.credit
+                    DO UPDATE SET debit = account_period_balance.debit + EXCLUDED.debit, credit = account_period_balance.credit + EXCLUDED.credit,
+                      line_count = account_period_balance.line_count + EXCLUDED.line_count
                     """.trimIndent(),
                 )
                 statement.execute("ALTER TABLE journal_entry ENABLE TRIGGER USER")

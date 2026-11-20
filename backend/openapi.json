@@ -70,6 +70,11 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "lineCount" : {
+            "description" : "The journal lines on this account, posted or voided, reversals included, in every period; 0 for a grouping account",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "name" : {
             "type" : "string"
           },
@@ -111,7 +116,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "budgetable", "code", "createdAt", "currency", "family", "id", "level", "name", "requireBusinessLine", "requireCostCenter", "requireProject", "role", "status", "updatedAt", "version" ],
+        "required" : [ "budgetable", "code", "createdAt", "currency", "family", "id", "level", "lineCount", "name", "requireBusinessLine", "requireCostCenter", "requireProject", "role", "status", "updatedAt", "version" ],
         "type" : "object"
       },
       "ApiErrorBody" : {

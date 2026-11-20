@@ -50,6 +50,10 @@ internal data class AccountResponse(
     val requireProject: Boolean,
     @field:Schema(description = "The official catalogue's note on the account, in words; null for most accounts")
     val sourceNote: String?,
+    @field:Schema(
+        description = "The journal lines on this account, posted or voided, reversals included, in every period; 0 for a grouping account",
+    )
+    val lineCount: Long,
     val version: Long,
     val createdAt: Instant,
     /** Null for accounts loaded with the tenant's chart. */
@@ -58,28 +62,31 @@ internal data class AccountResponse(
     val updatedBy: UUID?,
 ) {
     companion object {
-        fun of(account: Account) =
-            AccountResponse(
-                id = account.id,
-                code = account.code,
-                name = account.name,
-                parentId = account.parentId,
-                level = account.level,
-                family = account.family,
-                role = account.role,
-                status = account.status,
-                currency = account.currency,
-                budgetable = account.budgetable,
-                requireCostCenter = account.requireCostCenter,
-                requireBusinessLine = account.requireBusinessLine,
-                requireProject = account.requireProject,
-                sourceNote = account.sourceNote,
-                version = account.version,
-                createdAt = account.createdAt,
-                createdBy = account.createdBy,
-                updatedAt = account.updatedAt,
-                updatedBy = account.updatedBy,
-            )
+        fun of(
+            account: Account,
+            lineCount: Long,
+        ) = AccountResponse(
+            id = account.id,
+            code = account.code,
+            name = account.name,
+            parentId = account.parentId,
+            level = account.level,
+            family = account.family,
+            role = account.role,
+            status = account.status,
+            currency = account.currency,
+            budgetable = account.budgetable,
+            requireCostCenter = account.requireCostCenter,
+            requireBusinessLine = account.requireBusinessLine,
+            requireProject = account.requireProject,
+            sourceNote = account.sourceNote,
+            lineCount = lineCount,
+            version = account.version,
+            createdAt = account.createdAt,
+            createdBy = account.createdBy,
+            updatedAt = account.updatedAt,
+            updatedBy = account.updatedBy,
+        )
     }
 }
 
