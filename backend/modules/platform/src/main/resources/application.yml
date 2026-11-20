@@ -23,6 +23,18 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
+  mail:
+    # The server comes from the deployment: SPRING_MAIL_HOST, SPRING_MAIL_PORT, SPRING_MAIL_USERNAME and SPRING_MAIL_PASSWORD
+    # (production: Amazon SES's SMTP endpoint of the region and its SMTP credentials, ADR-0014). With no host there is no
+    # mail sender, and the application does not start while bba.mail.sender.enabled is true.
+    default-encoding: UTF-8
+    properties:
+      "[mail.smtp.auth]": true
+      "[mail.smtp.starttls.enable]": true
+      "[mail.smtp.starttls.required]": true
+      "[mail.smtp.connectiontimeout]": 10000
+      "[mail.smtp.timeout]": 10000
+      "[mail.smtp.writetimeout]": 10000
   autoconfigure:
     exclude:
       # There are no in-memory users: sessions are ours (ADR-0006). Without this Spring Boot creates a user
@@ -50,6 +62,12 @@ bba:
     secure-cookies: true
     # Proxies whose X-Forwarded-For is believed (BR-AUTH-003). Empty means the header is ignored.
     trusted-proxies: ${BBA_TRUSTED_PROXIES:}
+  mail:
+    # The From address and the web application's address for links (ADR-0014). No default: required while the sender runs.
+    from: ${BBA_MAIL_FROM:}
+    web-base-url: ${BBA_WEB_BASE_URL:}
+    sender:
+      enabled: true
   auth:
     jwt:
       # RSA private key (PKCS#8 PEM) that signs the session tokens (ADR-0006). Required outside development.

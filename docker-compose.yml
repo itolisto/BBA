@@ -1,7 +1,7 @@
 # Local development stack (ADR-0011). Everything here is local-only: the passwords below are throwaway values
 # for a database that listens on 127.0.0.1, and they are never used anywhere else.
 #
-#   docker compose up -d                 PostgreSQL and Redis
+#   docker compose up -d                 PostgreSQL, Redis and Mailpit
 #   docker compose run --rm migrate      apply db/migrations as the owner role (Flyway, ADR-0007)
 #   docker compose run --rm seed         load db/seeds (demo data; never in production)
 #   docker compose down -v               stop and delete the local data
@@ -42,6 +42,22 @@ services:
       - "127.0.0.1:63790:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Catches every email the application sends in development (ADR-0014): SMTP on 10250, its inbox and API on
+  # http://localhost:18025. Nothing reaches a real inbox. The e2e specs read the messages through its API.
+  mailpit:
+    image: axllent/mailpit:v1.27
+    environment:
+      MP_MAX_MESSAGES: 1000
+      TZ: UTC
+    ports:
+      - "127.0.0.1:10250:1025"
+      - "127.0.0.1:18025:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
       interval: 2s
       timeout: 3s
       retries: 30

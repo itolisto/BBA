@@ -88,7 +88,7 @@ The API never sends text meant for a person, so the UI can be translated without
 - Framework defaults must not leak text: Spring's `message`/`error` bodies, bean-validation messages and exception messages are mapped to codes in one exception handler (`server.error.include-message=never`).
 - Success payloads also carry codes for states and types (enum values such as `PENDIENTE_REVISION`), never display labels.
 - Log text for developers stays in English and is not part of the API.
-- Open: documents and messages the server itself produces for people (emails, FEL/PDF printouts, exports) need a locale. Decide per use case; until then they are Spanish and flagged in the use case.
+- Documents and messages the server itself produces for people need a locale. Emails: decided by ADR-0014 (templates in the sending module's resources, Spanish only for now, rendered by `platform`). FEL/PDF printouts and exports: decide per use case; until then they are Spanish and flagged in the use case.
 
 ## Audit and tests
 

@@ -40,6 +40,8 @@ Option 1, with these rules:
 ## Consequences
 
 - New: `outgoing_email` and its sender in `platform`, a Mailpit service in `docker-compose.yml`, mail settings in `application.yml` per profile, a housekeeping step, Mailpit helpers in `web/e2e/support/`.
+- Delivery is at least once: a sender that dies between the mail server's answer and its mark leaves the message to be sent again when its claim runs out. A claim is fenced by its attempt number, so a sender whose claim was lost cannot undo another's (db review of 2026-11-20).
+- The application role can claim messages, so a compromised application could read the links still waiting. A database role of its own for the sender is the later hardening; recorded, not built.
 - `backend/CLAUDE.md`, "Errors are codes, not text": the open point on server-produced documents gets its answer for email (link this ADR).
 - `docs/architecture/arquitectura-tecnica.md`, revision 1.6 in the same change as the implementation: a short section on outgoing email (SES, the platform-level outbox, no real email outside production), and the sentence of section 3.4 that says a password changes only by a link the person asks for or from inside the application gains the invitation link (BR-AUTH-006 as amended).
 - Before production: verify the sending domain in SES (SPF, DKIM, DMARC), leave the SES sandbox, and decide how bounces and complaints are handled (SES notifications); added to the go-live list.

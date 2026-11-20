@@ -1,0 +1,3 @@
+Asunto: Solo texto
+
+Un texto sin {{missing}}.

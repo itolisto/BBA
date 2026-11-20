@@ -2,6 +2,7 @@ package com.bbacore.auth
 
 import com.bbacore.testsupport.AbstractApiTest
 import com.bbacore.testsupport.PostgresTestContainer
+import com.bbacore.testsupport.TestMail
 import com.bbacore.testsupport.TestTenants
 import com.bbacore.testsupport.TestUsers
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -129,6 +130,35 @@ class HousekeepingTest : AbstractApiTest() {
 
         assertFalse(lockExists(old))
         assertTrue(lockExists(recent))
+    }
+
+    @Test
+    fun `sent emails go 30 days after they were queued, waiting ones stay`() {
+        val old = "antiguo-${UUID.randomUUID()}@example.test"
+        val waiting = "pendiente-${UUID.randomUUID()}@example.test"
+        PostgresTestContainer.ownerConnection().use { connection ->
+            connection
+                .prepareStatement(
+                    "INSERT INTO outgoing_email " +
+                        "(id, recipient, template, subject, status, next_attempt_at, created_at, sent_at, body_text) " +
+                        "VALUES (?, ?, 'auth/password-reset', 'Asunto', ?, now() - interval '31 days', now() - interval '31 days', ?, ?)",
+                ).use { statement ->
+                    for ((to, sent) in listOf(old to true, waiting to false)) {
+                        statement.setObject(1, UUID.randomUUID())
+                        statement.setString(2, to)
+                        statement.setString(3, if (sent) "SENT" else "PENDING")
+                        statement.setObject(4, if (sent) clock.instant().minus(Duration.ofDays(31)).atOffset(ZoneOffset.UTC) else null)
+                        statement.setString(5, if (sent) null else "texto")
+                        statement.executeUpdate()
+                    }
+                }
+        }
+
+        val report = housekeeping.run()
+
+        assertTrue(report.emails >= 1)
+        assertEquals(emptyList<Any>(), TestMail.to(old))
+        assertEquals(1, TestMail.to(waiting).size)
     }
 
     @Test

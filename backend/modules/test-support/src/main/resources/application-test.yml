@@ -10,6 +10,12 @@ bba:
     # Tests connect directly. An API test that needs a proxy says so with @TestPropertySource.
     trusted-proxies: none
     open-paths: /v3/api-docs
+  mail:
+    from: "BBA CORE <no-reply@bba.test>"
+    web-base-url: http://app.test
+    # Tests read the queue themselves (TestMail) and run the sender by hand: a sender on its own would clear the bodies.
+    sender:
+      enabled: false
   auth:
     jwt:
       ephemeral-key: true

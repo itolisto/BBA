@@ -1,6 +1,7 @@
 package com.bbacore.auth
 
 import com.bbacore.auth.api.TenantDirectory
+import com.bbacore.platform.api.email.OutgoingEmail
 import com.bbacore.platform.api.idempotency.Idempotency
 import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.tenant.TenantTransaction
@@ -18,11 +19,13 @@ internal data class HousekeepingReport(
     val sessions: Int = 0,
     val idempotencyKeys: Int = 0,
     val signInLocks: Int = 0,
+    val emails: Int = 0,
 )
 
 /**
  * Deletes what has outlived its use (user decision 2026-11-18): sessions with their refresh tokens 90 days after they ended,
- * stored idempotency responses after 24 hours, sign-in lock rows 1 day after their last failure or lock. Nightly, in batches,
+ * stored idempotency responses after 24 hours, sign-in lock rows 1 day after their last failure or lock, and sent or
+ * given-up emails 30 days after they were queued (ADR-0014). Nightly, in batches,
  * on one instance at a time (a PostgreSQL advisory lock held for the whole run). The cut-offs come from the injected clock.
  *
  * The deletions are housekeeping, not business changes, so they write no audit event; the run logs its counts.
@@ -33,6 +36,7 @@ internal class Housekeeping(
     private val dataSource: DataSource,
     private val tenantTransaction: TenantTransaction,
     private val idempotency: Idempotency,
+    private val outgoingEmail: OutgoingEmail,
     private val tenants: TenantDirectory,
     private val clock: Clock,
 ) {
@@ -80,7 +84,8 @@ internal class Housekeeping(
                     .query(Int::class.java)
                     .single()
             }
-        return HousekeepingReport(ran = true, sessions = sessions, idempotencyKeys = keys, signInLocks = locks)
+        val emails = batches { outgoingEmail.purge(now.minus(OutgoingEmail.RETENTION), BATCH) }
+        return HousekeepingReport(ran = true, sessions = sessions, idempotencyKeys = keys, signInLocks = locks, emails = emails)
     }
 
     private fun purgeSessions(before: Instant): Int =
