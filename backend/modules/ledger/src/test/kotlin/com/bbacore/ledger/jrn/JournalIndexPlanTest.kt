@@ -54,6 +54,36 @@ class JournalIndexPlanTest : AbstractApiTest() {
 
     private fun executionMs(plan: String): Double = Regex("Execution Time: ([0-9.]+) ms").find(plan)!!.groupValues[1].toDouble()
 
+    /**
+     * The 95th percentile of [RUNS] runs of [sql] itself, warm. For an aggregate over many rows: `EXPLAIN ANALYZE` times every
+     * row through every node, which for 120 000 rows costs more than the count (entries of each period: 11.6 to 13.1 ms under
+     * `EXPLAIN ANALYZE`, a p95 of 3.4 ms run as is, 2026-11-20).
+     */
+    private fun p95Ms(
+        tenant: UUID,
+        title: String,
+        sql: String,
+        report: StringBuilder,
+        vararg parameters: Pair<String, Any?>,
+    ): Double {
+        val times =
+            tenantTransaction
+                .execute(tenant) {
+                    jdbc.sql("SET LOCAL max_parallel_workers_per_gather = 0").update()
+                    (0..RUNS).map {
+                        var statement = jdbc.sql(sql).param("tenant", tenant)
+                        parameters.forEach { (name, value) -> statement = statement.param(name, value) }
+                        val start = System.nanoTime()
+                        statement.query { _, _ -> 0 }.list()
+                        (System.nanoTime() - start) / NANOS_PER_MS
+                    }
+                }.drop(1)
+                .sorted()
+        val p95 = times[(times.size * P95).toInt() - 1]
+        report.append("-- $title: p95 ${"%.2f".format(p95)} ms of $RUNS runs (median ${"%.2f".format(times[times.size / 2])} ms)\n\n")
+        return p95
+    }
+
     @Test
     fun `the register, its filters, the lookups and the purge use their indexes at three years of a busy tenant`() {
         val busy = TestTenants.create()
@@ -102,6 +132,22 @@ class JournalIndexPlanTest : AbstractApiTest() {
                 "SELECT tenant_id, user_id, key FROM idempotency_key WHERE tenant_id = :tenant AND created_at < now() ORDER BY created_at LIMIT 1000",
                 report,
             )
+        // UC-PER-001: the entries of each period of the year, a plain count (UseCase-PER.md, "Counts").
+        val perPeriodSql =
+            "SELECT p.id, p.month, (SELECT count(*) FROM journal_entry e WHERE e.tenant_id = p.tenant_id AND e.period_id = p.id) " +
+                "AS entry_count FROM accounting_period p WHERE p.tenant_id = :tenant AND p.year = 2026 ORDER BY p.month"
+        val perPeriod = plan(busy, "Entries of each period of one year (10 000 a month)", perPeriodSql, report)
+        val perPeriodP95 = p95Ms(busy, "Entries of each period of one year, the statement itself", perPeriodSql, report)
+        // UC-COA-002: the lines of each account of one page of the chart, from the stored balances (UseCase-COA.md, "Counts").
+        val pageIds =
+            "ids" to
+                org.springframework.jdbc.support
+                    .SqlArrayValue("uuid", *accounts.posting.take(PAGE).toTypedArray())
+        val perAccountSql =
+            "SELECT b.account_id, sum(b.debit) AS line_count FROM account_period_balance b " +
+                "WHERE b.tenant_id = :tenant AND b.account_id = ANY(:ids) GROUP BY b.account_id ORDER BY b.account_id"
+        val perAccount = plan(busy, "Lines of each account of a page of 200, from the stored balances", perAccountSql, report, pageIds)
+        val perAccountP95 = p95Ms(busy, "Lines of each account of a page of 200, the statement itself", perAccountSql, report, pageIds)
         File("build").mkdirs()
         File("build/index-plans.txt").writeText(report.toString())
 
@@ -120,6 +166,10 @@ class JournalIndexPlanTest : AbstractApiTest() {
         // 251 accounts of 364 in the tenant: a sequential read of the tenant's accounts is as good as an index here.
         assertTrue(executionMs(lookup) < LOOKUP_BUDGET_MS, lookup)
         assertTrue(purge.contains("idempotency_key_created_idx") || purge.contains("idempotency_key_pkey"), purge)
+        // db/CLAUDE.md, "Counters", rule 3: an aggregate above 20% of the budget is stored instead.
+        assertTrue(perPeriod.contains("journal_entry_period_idx") && !perPeriod.contains("Seq Scan on journal_entry"), perPeriod)
+        assertTrue(perPeriodP95 < COUNT_BUDGET_MS, "p95 $perPeriodP95 ms\n$perPeriod")
+        assertTrue(perAccountP95 < COUNT_BUDGET_MS, "p95 $perAccountP95 ms\n$perAccount")
     }
 
     private companion object {
@@ -131,6 +181,13 @@ class JournalIndexPlanTest : AbstractApiTest() {
         /** The latency budget of a list (db/CLAUDE.md, "Counters"). */
         const val BUDGET_MS = 60.0
         const val LOOKUP_BUDGET_MS = 5.0
+
+        /** 20% of [BUDGET_MS]: above it a count is stored (db/CLAUDE.md, "Counters", rule 3). */
+        const val COUNT_BUDGET_MS = 12.0
+        const val PAGE = 200
+        const val RUNS = 40
+        const val P95 = 0.95
+        const val NANOS_PER_MS = 1_000_000.0
 
         /** A search reads a whole year when the term is rare: accepted up to this, recorded in the migration. */
         const val SEARCH_BUDGET_MS = 150.0

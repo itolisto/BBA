@@ -865,6 +865,11 @@
             "format" : "date",
             "type" : "string"
           },
+          "entryCount" : {
+            "description" : "The entries whose period this is, posted or voided, reversals included",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "id" : {
             "format" : "uuid",
             "type" : "string"
@@ -898,7 +903,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "createdAt", "endsOn", "id", "month", "startsOn", "status", "updatedAt", "version", "year" ],
+        "required" : [ "createdAt", "endsOn", "entryCount", "id", "month", "startsOn", "status", "updatedAt", "version", "year" ],
         "type" : "object"
       },
       "PostEntryLineRequest" : {

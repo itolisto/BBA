@@ -32,6 +32,8 @@ internal data class PeriodResponse(
     val endsOn: LocalDate,
     @field:Schema(allowableValues = ["OPEN", "CLOSED"])
     val status: String,
+    @field:Schema(description = "The entries whose period this is, posted or voided, reversals included")
+    val entryCount: Long,
     val closedAt: Instant?,
     val closedBy: UUID?,
     val version: Long,
@@ -181,7 +183,7 @@ internal class PeriodService(
 
     private fun find(id: UUID): PeriodResponse =
         jdbc
-            .sql("$SELECT WHERE id = :id AND tenant_id = :tenant")
+            .sql("$SELECT WHERE p.id = :id AND p.tenant_id = :tenant")
             .param("id", id)
             .param("tenant", TenantContext.require())
             .query { row, _ -> row.toPeriod() }
@@ -189,7 +191,7 @@ internal class PeriodService(
 
     private fun ofYear(year: Int): List<PeriodResponse> =
         jdbc
-            .sql("$SELECT WHERE tenant_id = :tenant AND year = :year ORDER BY month, id")
+            .sql("$SELECT WHERE p.tenant_id = :tenant AND p.year = :year ORDER BY p.month, p.id")
             .param("tenant", TenantContext.require())
             .param("year", year)
             .query { row, _ -> row.toPeriod() }
@@ -203,6 +205,7 @@ internal class PeriodService(
             startsOn = getObject("starts_on", LocalDate::class.java),
             endsOn = getObject("ends_on", LocalDate::class.java),
             status = getString("status"),
+            entryCount = getLong("entry_count"),
             closedAt = instantOrNull("closed_at"),
             closedBy = getObject("closed_by", UUID::class.java),
             version = getLong("version"),
@@ -215,8 +218,15 @@ internal class PeriodService(
     private companion object {
         const val OPEN = "OPEN"
         const val CLOSED = "CLOSED"
+
+        /**
+         * The number of entries is a plain count over `journal_entry_period_idx`, an index-only scan (UC-PER-001, "Counts": p95
+         * 3.4 ms for a year of 10 000 entries a month). The alias `p` is what the conditions of [find] and [ofYear] name.
+         */
         const val SELECT =
-            "SELECT id, year, month, starts_on, ends_on, status, closed_at, closed_by, version, created_at, created_by, " +
-                "updated_at, updated_by FROM accounting_period"
+            "SELECT p.id, p.year, p.month, p.starts_on, p.ends_on, p.status, p.closed_at, p.closed_by, p.version, p.created_at, " +
+                "p.created_by, p.updated_at, p.updated_by, " +
+                "(SELECT count(*) FROM journal_entry e WHERE e.tenant_id = p.tenant_id AND e.period_id = p.id) AS entry_count " +
+                "FROM accounting_period p"
     }
 }
