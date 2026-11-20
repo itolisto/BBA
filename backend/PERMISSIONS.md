@@ -34,6 +34,17 @@ Layout (ADR-0013, "Shared files"): one heading per module prefix, one code per r
 |---|---|
 | `audit.read` | Read the audit log (ADR-0010) |
 
+### AUTH
+
+New with the users and profiles use cases (increment 1, 2026-11-20); the prototype's screen checks no permission.
+
+| Code | Meaning |
+|---|---|
+| `profile.read` | Read the company's profiles and what each grants (UC-AUTH-014) |
+| `user.create` | Invite a person to the company, and send the invitation again (UC-AUTH-007, UC-AUTH-009) |
+| `user.read` | Read the company's users (UC-AUTH-005, UC-AUTH-006) |
+| `user.update` | Change a user's name, profile or active flag (UC-AUTH-008) |
+
 ### CLI
 
 From the patch profiles below.
@@ -152,11 +163,11 @@ From the patch profiles below.
 | `bank.read` | Read bank accounts and reconciliations |
 | `bank.reconcile` | Reconcile a bank account |
 
-Codes the prototype never had but the contract needs (users, profiles, tenant settings, exports) are added with their use cases in UC-AUTH, UC-ORG and UC-REP.
+Codes the prototype never had but the contract needs (tenant settings, exports) are added with their use cases in UC-ORG and UC-REP; the users and profiles codes are under AUTH.
 
 ## Seeded profiles
 
-Defaults created for every new tenant. Editable per tenant is **not** decided (UC-AUTH). The demo tenants get the eight profiles of the first table from `db/seeds/020_demo_profiles.sql`, which is kept in step with this file by hand; the two "to confirm" tables below are not seeded. Source: `PROFILES27`, eight profiles, no later patch changes them.
+Defaults created for every new tenant. A company assigns these profiles to its users and does not edit them (user decision 2026-11-20, UC-AUTH-014); editing may come later as its own use case. The demo tenants get the eight profiles of the first table from `db/seeds/020_demo_profiles.sql`, which is kept in step with this file by hand; the two "to confirm" tables below are not seeded. Source: `PROFILES27`, eight profiles, no later patch changes them.
 
 | Profile | Permissions |
 |---|---|
@@ -177,13 +188,15 @@ Added by a later prototype patch (V52 L6957-6960) and not in BR-APR-005's list o
 | `VENTAS_REV` | `customer.read`, `customer.review`, `sale.read`, `sale.review` |
 | `COM_GER` | `customer.read`, `customer.approve`, `customer.block`, `sale.read`, `sale.approve` |
 
-The `account.*` codes (UC-COA) reach `ADMIN` through "every code"; `account.create` (UC-COA-005) is seeded for `ADMIN` only until `CONTADOR` is confirmed (user decision 2026-11-20). The prototype gives no guidance for the other profiles. `AUDITOR` reads the chart (confirmed 2026-11-16, seeded: it is the demo's read-only user); `CONTADOR` and `FIN_GER` read it too (confirmed 2026-11-18, seeded):
+The `account.*` codes (UC-COA) reach `ADMIN` through "every code"; `account.create` (UC-COA-005) is seeded for `ADMIN` only (user decision 2026-11-20). The prototype gives no guidance for the other profiles. `AUDITOR` reads the chart (confirmed 2026-11-16, seeded: it is the demo's read-only user); `CONTADOR` and `FIN_GER` read it too (confirmed 2026-11-18, seeded):
 
 | Profile | Adds | Status |
 |---|---|---|
 | `AUDITOR` | `account.read` | Confirmed 2026-11-16 |
-| `CONTADOR` | `account.read` | Confirmed 2026-11-18 (`account.update` and `account.create` still to confirm) |
+| `CONTADOR` | `account.read` | Confirmed 2026-11-18; `account.update` and `account.create` stay with `ADMIN` only (user decision 2026-11-20) |
 | `FIN_GER` | `account.read` | Confirmed 2026-11-18 |
+
+The `user.*` and `profile.read` codes (UC-AUTH-005..009, UC-AUTH-014) go to `ADMIN` only (user decision 2026-11-20, seeded). `audit.read` stays with `ADMIN` and `AUDITOR`.
 
 `numbering.read` (UC-NUM-001, user decision 2026-11-18) goes to `ADMIN`, `CONTADOR`, `FIN_GER` and `AUDITOR`, and is seeded.
 

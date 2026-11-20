@@ -11,7 +11,25 @@ internal enum class AuthErrorCode(
 ) : ErrorCode {
     AUTH_ACCOUNT_LOCKED(429),
     AUTH_INVALID_CREDENTIALS(401),
+
+    /** BR-AUTH-009: no active, accepted user would hold `user.update` after the change. */
+    AUTH_LAST_USER_ADMIN(422),
+
+    /** BR-AUTH-007: an invitation or reset link that does not work, whatever the reason. */
+    AUTH_LINK_INVALID(400),
+
+    /** BR-AUTH-009: a user changing their own profile or active flag. */
+    AUTH_OWN_USER_CHANGE(422),
+
+    /** BR-AUTH-008: the current password typed outside sign-in is wrong. */
+    AUTH_PASSWORD_INCORRECT(422),
+
+    /** BR-AUTH-002: the new password is one of the last ones. */
+    AUTH_PASSWORD_REUSED(422),
     AUTH_SESSION_EXPIRED(401),
+
+    /** BR-AUTH-007: the invitation cannot be sent again, the user is not pending. */
+    AUTH_USER_NOT_PENDING(409),
     ;
 
     override val code: String get() = name

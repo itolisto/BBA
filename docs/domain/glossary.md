@@ -97,6 +97,12 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Remedición de saldos en moneda extranjera | `fxRemeasurement` | Restating foreign-currency balances at the reference rate |
 | Persona (identidad de acceso) | `identity` | Whoever holds an email and a password; one per email across the platform (BR-AUTH-001); table `auth_identity` |
 | Usuario | `user` | A person inside one company: profile and active flag; a person can be a user of several companies (BR-AUTH-005); table `app_user` |
+| Invitación | `invitation` | How a person becomes a user of a company: an email with a link (BR-AUTH-007). Accepting it is `accept`; the user is "Pendiente" (`PENDING`) until then (UC-AUTH-007, UC-AUTH-010) |
+| Enlace (de invitación o de restablecimiento) | `link`; table `auth_link_token`, kinds `INVITE`, `RESET` | Carries a one-time token; only its hash is stored (ADR-0014, BR-AUTH-007) |
+| Restablecer la contraseña | `passwordReset` | By a link the person asks for (UC-AUTH-011, UC-AUTH-012); "cambiar la contraseña" while signed in is `passwordChange` (UC-AUTH-013) |
+| Historial de contraseñas | `passwordHistory`; table `auth_password_history` | The last 5 hashes, the current one included (BR-AUTH-002) |
+| Correo saliente | `outgoingEmail`; table `outgoing_email` | The outbox of ADR-0014: queued in the transaction of the change, sent after commit |
+| Evento (de la bitácora) | `auditEvent`; its `action`, `severity` | One row of the audit log (UC-AUD-001); severities Información, Alerta, Crítico are `INFO`, `WARNING`, `CRITICAL` (BR-AUD-001) |
 | Sesión | `session` | One sign-in into one company: a refresh-token family with idle and absolute limits (ADR-0006) |
 | Inicio / cierre de sesión | `signIn` / `signOut` | |
 | Bloqueo de acceso | `signInLockout` | Sign-in refused from one network address, for any email, after repeated failures there (BR-AUTH-003) |

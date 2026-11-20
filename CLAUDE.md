@@ -2,7 +2,7 @@
 
 Multi-tenant cloud ERP for Guatemalan companies (accounting, partners, purchasing, sales/FEL, treasury, inventory, assets, payroll, SAT/Banguat integrations, reporting, audit). ASTRA (security-guard services) is the launch tenant. Stack: Angular · Kotlin/Spring Boot · PostgreSQL · Redis · S3 on AWS.
 
-**Phase: implementation.** Built: sign-in, chart of accounts, accounting periods, the journal, number series, and the books and financial statements (UC-AUTH, UC-COA, UC-PER, UC-JRN, UC-NUM, UC-FIN). ADR-0001..0011 and ADR-0013 are accepted; ADR-0012 is Proposed. Code is scaffolded in the stages of the approved plan (docs, use cases, backend and db skeleton, backend slice, web skeleton and slice, harness); each stage stops for the user's review. All stages are built (2026-11-14); new work follows the skills, and `scripts/verify.sh` passes before each commit request. A module outside the slice gets code only after its use case is written.
+**Phase: implementation.** Built: sign-in, chart of accounts, accounting periods, the journal, number series, and the books and financial statements (UC-AUTH, UC-COA, UC-PER, UC-JRN, UC-NUM, UC-FIN). ADR-0001..0011, ADR-0013 and ADR-0014 are accepted; ADR-0012 is Proposed. Code is scaffolded in the stages of the approved plan (docs, use cases, backend and db skeleton, backend slice, web skeleton and slice, harness); each stage stops for the user's review. All stages are built (2026-11-14); new work follows the skills, and `scripts/verify.sh` passes before each commit request. A module outside the slice gets code only after its use case is written.
 
 ## Where things live
 

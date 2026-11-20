@@ -5,12 +5,12 @@ The target design is ADR-0010 (`audit_event`). These rules record what the proto
 ### BR-AUD-001: Severities
 | Field | Value |
 |---|---|
-| Statement | An audit event has severity INFO (default), ALERTA or CRITICO, and the log is listed newest first and can be filtered by severity. |
-| Source | Prototype `log` L710, `VISTAS.bitacora` L2360, filter L2364-2366 |
+| Statement | An audit event has severity INFO (default), WARNING or CRITICAL, and the log is listed newest first and can be filtered by severity. |
+| Source | Prototype `log` L710, `VISTAS.bitacora` L2360, filter L2364-2366, whose values ALERTA and CRITICO are named WARNING and CRITICAL here (ADR-0010, amended 2026-11-18); the screen shows them as "Alerta" and "Crítico" |
 | Status | Draft |
-| Enforced by | none yet |
+| Enforced by | UC-AUD-001 (main flow; A1) |
 | Related / Conflicts | ADR-0010 |
-| Last reviewed | 2026-11-09 |
+| Last reviewed | 2026-11-20 |
 
 ### BR-AUD-002: Events that are CRITICO or ALERTA
 | Field | Value |

@@ -6,13 +6,15 @@ Authentication and the session: sign-in with email and password, the session coo
 
 Two words are kept apart in this file (BR-AUTH-005). A **person** holds an email and a password, once for the whole platform. A **user** is that person inside one company (tenant), with a profile and an active flag. Most people have one user; a few, such as an outside accountant, have one in several companies. A session always belongs to one user, so to one company.
 
-Written so far (first slice): UC-AUTH-001..004. Not written yet:
+Written: UC-AUTH-001..004 (first slice: sign-in and the session) and UC-AUTH-005..014 (increment 1, 2026-11-20: the company's users, invitations by email, password reset and change, the profiles). Not written yet:
 
-- People, users and profiles: create, edit, deactivate, assign a profile. Until then they come only from `db/seeds/`.
-- Adding a person who already exists to a second company. It needs an invitation that does not reveal whether an email is registered.
 - Switching company inside a session. Until then the person signs out and signs in again.
-- Change and reset password (BR-AUTH-002, BR-AUTH-006). Only the person changes their password: by a reset link they request, or from inside the application. No administrator does it. The link needs outgoing email, which is not designed.
+- Editing a profile's permissions. Decided 2026-11-20: a company assigns the seeded profiles and does not edit them; editing can come later as its own use case.
 - MFA, and platform staff access (ADR-0004).
+
+**Passwords and links.** Only the person sets their password (BR-AUTH-006): through the link of an invitation when they have never had one (UC-AUTH-010), through a reset link they ask for (UC-AUTH-011, UC-AUTH-012), or while signed in (UC-AUTH-013). Links go out by email (ADR-0014), work once and expire (BR-AUTH-007); only a hash of their token is stored. A password set or changed ends the person's sessions in every company in the same transaction (the current one is kept on a change made while signed in).
+
+**Invitations reveal nothing.** Inviting an email answers the administrator the same whether or not a person already has it, and the user stays "Pendiente" until the person accepts. A person who already has a password accepts by typing it, and the invitation never touches it.
 
 ### Every authenticated request
 
@@ -45,12 +47,14 @@ The actor of every `audit_event` is the user of the session's company, never the
 
 | Table | Scope | Holds |
 |---|---|---|
-| `auth_identity` | **platform, outside RLS** | One row per person: normalised email (unique across the platform, BR-AUTH-001) and password hash (Argon2id) |
+| `auth_identity` | **platform, outside RLS** | One row per person: normalised email (unique across the platform, BR-AUTH-001) and password hash (Argon2id), empty for a person invited who has not set one yet |
+| `auth_password_history` | **platform, outside RLS** | The hashes of the person's last 5 passwords, the current one included (BR-AUTH-002). Written only by the database functions that set a password |
+| `auth_link_token` | **platform, outside RLS** | One row per link sent (BR-AUTH-007): hash of its token, kind (`INVITE` or `RESET`), person, and for an invitation the company and its user; creation, expiry, use and replacement times. Read and written only through definer functions |
 | `auth_membership` | **platform, outside RLS** | Which person is a user of which company: person, tenant, tenant name, user id, active flag. A copy kept in step with `app_user` and `tenant` by database triggers; never written by the application |
 | `auth_sign_in_throttle` | **platform, outside RLS** | One row per network address (a hash of it), failures, last failure, locked until (BR-AUTH-003). Expired rows are purged by a job |
 | `tenant` | RLS on its own id | Id and name. Written only by seeds until tenant provisioning is designed |
-| `app_user` | tenant, RLS | A person's user in one company: the person, name, email (a copy for the company's own lists), profile (nullable), active flag, permission version, standard columns. One row per tenant and person (BR-AUTH-005) |
-| `profile` | tenant, RLS | Code and name. Seeded per tenant from `PERMISSIONS.md`, "Seeded profiles"; whether a tenant can edit them is not decided |
+| `app_user` | tenant, RLS | A person's user in one company: the person, name, email (a copy for the company's own lists), profile (nullable), active flag, when the last invitation was sent and when the person accepted it (set once), permission version, standard columns. One row per tenant and person (BR-AUTH-005). Written by UC-AUTH-007..010 |
+| `profile` | tenant, RLS | Code and name. Seeded per tenant from `PERMISSIONS.md`, "Seeded profiles"; a company assigns them and does not edit them (decided 2026-11-20) |
 | `profile_permission` | tenant, RLS | One row per permission code a profile grants |
 | `auth_session` | tenant, RLS | One row per sign-in (the refresh-token family): user, sign-in time, absolute limit, revocation time and reason. Revoking is one-way: the database refuses to change a revoked session |
 | `auth_refresh_token` | tenant, RLS | Token hash, session, issue time, idle expiry, time it was used (set once: the database refuses to clear it). A session has at most one token that was never used |
@@ -61,8 +65,9 @@ Sign-in runs before any tenant is bound, so it reads outside RLS in two places, 
 
 | Actor | Description |
 |---|---|
-| Visitor | A person who is not signed in |
+| Visitor | A person who is not signed in, including one who holds an invitation or reset link |
 | Signed-in user | Any user with a session, whatever the profile |
+| Administrator | A user whose profile grants the `user.*` and `profile.read` codes (`ADMIN` in the seeds) |
 | Web application | The Angular shell acting for the user without a screen action (session renewal, bootstrap) |
 
 
@@ -86,9 +91,23 @@ Sign-in `login28` L6900 (`findUser28` L6897, `showERP28` L6899), sign-out `windo
 | No session limit; a reload signs out | UC-AUTH-002 | deliberate: cookies, a 15-minute token renewed, 4 h idle and 8 h absolute limits (ADR-0006) |
 | The eight profiles and their permissions (L6769-6776) | `PERMISSIONS.md`, seeds | same, with the codes renamed |
 | Three sales profiles added later (L6958-6960) | none | deferred: confirmation (`PERMISSIONS.md`) |
-| Users and profiles screen: create, edit, deactivate, profile, default branch, a temporary password typed by the administrator, "Simular perfil" (L6810-6817, L7011) | none | deferred: UC-AUTH, increment 1; deliberate: no administrator sets a password (BR-AUTH-006), no profile simulation |
-| A profile's area and level shown in the users table (L6810) | none | deferred: UC-AUTH, increment 1 |
-| A default branch per user (L7011) | none | deferred: UC-DIM |
+| Users table columns: Usuario (name and email), Perfil, Estado (L6810) | UC-AUTH-005 | same |
+| Users table columns Código, Área and Nivel (L6810) | none | deliberate: no user code, sign-in is by email (BR-AUTH-001); a profile has no area or level here |
+| Estado ACTIVO or INACTIVO (L6810) | UC-AUTH-005 | same, plus `PENDING` ("Pendiente") until the person accepts the invitation |
+| KPI tiles: users and active users, profiles, active plans, "RBAC" (L6810) | UC-AUTH-005 | deliberate: the list shows its total; the plans tile waits for UC-APR, the "RBAC" tile is static text |
+| "+ Nuevo usuario" and the form: Nombre completo, Correo, Perfil (all required) (L7010, L7011) | UC-AUTH-007 | same; deliberate: the email is checked for format and for being a user of the company already (the winning save checks neither, L7012) |
+| Form field "Código / usuario", required, unique (L7011, L7012) | none | deliberate: sign-in is by email |
+| Form field "Sucursal / agencia predeterminada" (L7011) | none | deferred: UC-ORG (branches) |
+| Form field "Contraseña temporal", four digits shown in clear and in an alert (L7011, L7012) | UC-AUTH-007, UC-AUTH-010 | deliberate: never ported; the person sets their own password from the invitation's link (BR-AUTH-006) |
+| Create default profile `VENTAS_AUX` (L7009, L6958) | UC-AUTH-007 | deliberate: no default, the administrator picks one; `VENTAS_AUX` is not seeded (`PERMISSIONS.md`) |
+| "Editar" with the Estado select Activo/Inactivo (L6810, L7011) | UC-AUTH-008 | same; deliberate: deactivating asks for confirmation and ends the user's sessions; a user cannot deactivate themselves or change their own profile (BR-AUTH-009) |
+| No log of a user created or edited (L7012; the log calls of L6896 are superseded) | UC-AUTH-007, UC-AUTH-008 | deliberate: audited (ADR-0010) |
+| "Simular perfil" switches the session to another user's profile without a password (L6807, L6810) | none | deliberate: never ported |
+| No delete of a user (L6810) | none | same: a user is deactivated, never deleted |
+| No reset of a password, no email anywhere | UC-AUTH-011, UC-AUTH-012, UC-AUTH-013 | deliberate: reset by a link the person asks for, change while signed in (BR-AUTH-006, ADR-0014) |
+| Tab "Perfiles y permisos": cards with name, area, level, description and up to six permissions, and a matrix of 15 functions by profile, read only (L6811, L6814) | UC-AUTH-014 | same, read only; deliberate: every seeded profile and all its codes grouped by module, no area or level; the matrix is the cards' content |
+| Tabs "Planes de autorización" and "Segregación de funciones" (L6815, L6816) | none | deferred: UC-APR (increment 3) |
+| A default branch per user (L7011) | none | deferred: UC-ORG |
 
 ---
 
@@ -99,6 +118,9 @@ Sign-in `login28` L6900 (`findUser28` L6897, `showERP28` L6899), sign-out `windo
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
 | UC-AUTH-001 | Sign in | `POST /api/v1/auth/sign-in` | none (public) | BR-AUTH-001, BR-AUTH-003, BR-AUTH-004, BR-AUTH-005, BR-APR-006 |
+| UC-AUTH-010 | Accept an invitation | `POST /api/v1/auth/invitations/accept` | none (public, the link) | BR-AUTH-002, BR-AUTH-005, BR-AUTH-006, BR-AUTH-007, BR-AUTH-008 |
+| UC-AUTH-011 | Ask for a reset link | `POST /api/v1/auth/password-reset` | none (public) | BR-AUTH-004, BR-AUTH-007, BR-AUTH-008 |
+| UC-AUTH-012 | Set a new password with the link | `POST /api/v1/auth/password-reset/confirm` | none (public, the link) | BR-AUTH-002, BR-AUTH-006, BR-AUTH-007 |
 
 ### Signed-in user Use Cases
 
@@ -106,6 +128,18 @@ Sign-in `login28` L6900 (`findUser28` L6897, `showERP28` L6899), sign-out `windo
 |---|---|---|---|---|
 | UC-AUTH-003 | Sign out | `POST /api/v1/auth/sign-out` | none (session) | none (ADR-0006, ADR-0010) |
 | UC-AUTH-004 | Get the current user and permissions | `GET /api/v1/me` | none (session) | BR-APR-005, BR-APR-006 |
+| UC-AUTH-013 | Change my password | `POST /api/v1/me/password` | none (session) | BR-AUTH-002, BR-AUTH-006, BR-AUTH-007, BR-AUTH-008 |
+
+### Administrator Use Cases
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-AUTH-005 | List the company's users | `GET /api/v1/users` | `user.read` | BR-AUTH-004, BR-APR-005 |
+| UC-AUTH-006 | Get a user | `GET /api/v1/users/{id}` | `user.read` | BR-APR-005 |
+| UC-AUTH-007 | Invite a user | `POST /api/v1/users` | `user.create` | BR-AUTH-001, BR-AUTH-004, BR-AUTH-005, BR-AUTH-006, BR-AUTH-007, BR-APR-005 |
+| UC-AUTH-008 | Change a user | `PATCH /api/v1/users/{id}` | `user.update` | BR-AUTH-007, BR-AUTH-009, BR-APR-005 |
+| UC-AUTH-009 | Send the invitation again | `POST /api/v1/users/{id}/invitation` | `user.create` | BR-AUTH-007, BR-APR-005 |
+| UC-AUTH-014 | List the profiles and what they grant | `GET /api/v1/profiles` | `profile.read` | BR-APR-005, BR-APR-006 |
 
 ### Web application Use Cases
 
@@ -297,7 +331,7 @@ Fixtures: tenants A and B; a person with one active user in A; a person with act
 | TC-AUTH-001-02 | Cookies and body | Person with one company | Valid credentials | `200`, `status` `SIGNED_IN`, `me` as in the sample | Both cookies are `HttpOnly`, `SameSite=Lax`; the refresh cookie's path is the refresh endpoint; no token in the body | api |
 | TC-AUTH-001-03 | Email is trimmed and case-insensitive | Person `ana@example.test` | `"  ANA@Example.test "` | `200` | Same user as the exact email | api |
 | TC-AUTH-001-04 | Wrong password | Person with one company | Wrong password | `401 AUTH_INVALID_CREDENTIALS` | No cookie set; message shown, password cleared | e2e |
-| TC-AUTH-001-05 | The refusals are identical | Unknown email; wrong password; person whose only user is inactive; valid credentials with a `tenantId` of a company the person is not in; the same with a random `tenantId` | One request each | `401 AUTH_INVALID_CREDENTIALS` five times | Status, body (except `traceId`) and headers are the same | api |
+| TC-AUTH-001-05 | The refusals are identical | Unknown email; wrong password; person whose only user is inactive; valid credentials with a `tenantId` of a company the person is not in; the same with a random `tenantId`; a person invited who never set a password (UC-AUTH-007), with any password | One request each | `401 AUTH_INVALID_CREDENTIALS` six times | Status, body (except `traceId`) and headers are the same | api |
 | TC-AUTH-001-06 | Fifth failure locks | Person with one company, no failures | 5 wrong passwords from one address | Attempts 1 to 4 give `401`; the 5th gives `429 AUTH_ACCOUNT_LOCKED` | `retryAfterSeconds` is 900; `Retry-After` present | api |
 | TC-AUTH-001-07 | Correct password while locked | Address locked | Correct password | `429 AUTH_ACCOUNT_LOCKED` | No session created; remaining seconds lower than 900; lock end unchanged | api |
 | TC-AUTH-001-08 | Lock ends | Address locked, clock moved 15 min | Correct password | `200` | Four more wrong passwords do not lock (the count started again) | api |
@@ -597,6 +631,977 @@ Every error flow also clears the access and refresh cookies. The web then drops 
 | TC-AUTH-004-07 | Tenant isolation | Person in A and B with different profiles, signed in to A | `GET /me` | Tenant, user, profile and permissions of A only | This module has no by-id endpoint, so this replaces "id of another tenant gives 404": with tenant A bound, no row of B's users, profiles or sessions is visible, even for the same person | api |
 | TC-AUTH-004-08 | Menu follows permissions | User without `account.read` | Open the application | The chart of accounts is not in the menu | Opening its route directly shows the no-access page | e2e |
 
+### UC-AUTH-005: List the company's users
+
+**Goal:** The administrator sees who can enter the company, with what profile, and who has not accepted an invitation yet.
+
+**Description:** Lists the users of the session's company, by name, with their profile and status. A user is `PENDING` from the invitation until the person accepts it, `ACTIVE` afterwards, and `INACTIVE` when deactivated (at any point). Whether an invited email already belonged to a person is never shown.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Administrator |
+| Trigger | Opens "Usuarios y perfiles" |
+
+**Preconditions:** Permission `user.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-AUTH-004 (a pending user looks the same whether or not the person existed), BR-APR-005
+
+**Prototype:** tab "Usuarios" of `VISTAS.seguridadUsuarios` L6817 (table L6810). Differences: "Prototype parity" above.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Administrator | Opens "Usuarios y perfiles"; the tab "Usuarios" is shown |
+| 2 | Web | Sends `GET /api/v1/users` with the sort, filters and page in the address bar |
+| 3 | System | Validates the parameters, then reads the company's users under RLS in the requested order, with their profile, one row more than the page |
+| 4 | System | Answers `200` with the items, `hasNext` and `total` |
+| 5 | Web | Shows a table: Usuario (name and email), Perfil, Estado ("Activo", "Pendiente", "Inactivo"); a pending user also shows until when the invitation works, or "Invitación vencida". The header says how many users the company has |
+
+#### Error Flows
+
+**E1: Unknown sort field or filter** (at Step 3) [api] `SORT_FIELD_INVALID`, `QUERY_PARAM_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `400` with `params.field` and `params.allowed`, or `params.param` |
+
+**E2: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `user.read` |
+| 2 | Web | The menu has no "Usuarios y perfiles" for a user without `user.read` |
+
+#### Alternative Flows
+
+**A1: Filtered** (at Step 2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Administrator | Picks a status or a profile, or types in "Buscar" |
+| 2 | System | Lists only the matching users; with none, the web says no user matches and offers to clear the filters |
+
+#### API Endpoint
+
+`GET /api/v1/users`: offset mode (a company has tens to a few hundred users).
+
+**Query parameters:** `sort` (default `name`; whitelist `name`, `email`, `createdAt`; the id is always the last key); `status` (`PENDING`, `ACTIVE`, `INACTIVE`, repeatable); `profileId` (UUID); `q` (case-insensitive, in the name or the email, at most 100 characters); `page`, `size`.
+
+**Sample Response** `200`
+
+```json
+{
+  "items": [
+    {
+      "id": "0193c1a0-0000-7000-8000-000000000201",
+      "name": "Ana López",
+      "email": "ana@example.test",
+      "profile": { "id": "0193c1a0-0000-7000-8000-000000000101", "code": "CONTADOR", "name": "Contador" },
+      "status": "PENDING",
+      "invitationExpiresAt": "2026-11-23T15:00:00Z",
+      "acceptedAt": null,
+      "createdAt": "2026-11-20T15:00:00Z",
+      "createdBy": "0193c1a0-0000-7000-8000-000000000200",
+      "updatedAt": "2026-11-20T15:00:00Z",
+      "updatedBy": "0193c1a0-0000-7000-8000-000000000200",
+      "version": 1
+    }
+  ],
+  "page": { "size": 50, "hasNext": false, "total": 1 }
+}
+```
+
+`invitationExpiresAt` is set only while the user is `PENDING`: the time the last invitation's link stops working (BR-AUTH-007), possibly already past. `profile` is null for a user without one (BR-APR-006).
+
+**Counts:** `total` is a COUNT (justified: one company's users, in the hundreds at most, read when an administrator opens the screen; db/CLAUDE.md, "Counters", rule 5).
+
+**Error codes:** `SORT_FIELD_INVALID` (400), `QUERY_PARAM_INVALID` (400), `PAGE_SIZE_INVALID` (400), `AUTH_FORBIDDEN` (403).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-AUTH-005-01 | See the users | Administrator of the demo company | Open "Usuarios y perfiles" | The table lists the company's users with profile and status | Name, email, profile and an "Activo" tag on each seeded user | e2e |
+| TC-AUTH-005-02 | Default order and a tie | Users "Beatriz", "ana" and two named "Carlos" | `GET /users` | `200` | Ordered by name case-insensitively, then id; `total` 4 plus the caller | api |
+| TC-AUTH-005-03 | Sort by email descending, invalid sort | Several users | `sort=-email`; then `sort=password` | `200` ordered by email descending; then `400 SORT_FIELD_INVALID` | `params.allowed` is `name`, `email`, `createdAt` | api |
+| TC-AUTH-005-04 | Filters | An active, a pending and an inactive user, two profiles | `status=PENDING`, `status=INACTIVE&status=PENDING`, `profileId`, `q=LÓPEZ`, an unknown parameter | Only the matching users; the unknown parameter gives `400 QUERY_PARAM_INVALID` | `total` follows the filter | api |
+| TC-AUTH-005-05 | Tenant isolation | A person with users in A and B, named differently in each | `GET /users` as A's administrator | Only A's users | The shared person appears once, with A's name and profile; no row of B | api |
+| TC-AUTH-005-06 | No permission | User without `user.read` | `GET /users` | `403 AUTH_FORBIDDEN` | `params.permission` is `user.read` | api |
+| TC-AUTH-005-07 | A pending user reveals nothing | Two invitations: an email nobody has, and the email of a person who is a user of another company | `GET /users` | Both `PENDING` | The two items have the same fields and differ only in ids, names, emails and times | api |
+
+### UC-AUTH-006: Get a user
+
+**Goal:** The administrator opens one user to change it.
+
+**Description:** Returns one user of the company, with its version as `ETag` for the next change.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Administrator |
+| Trigger | Opens a user from the list, or follows a link to it |
+
+**Preconditions:** Permission `user.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-APR-005
+
+**Prototype:** "Editar" opens the form with the user's data (L6810, L7011).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `GET /api/v1/users/{id}` |
+| 2 | System | Reads the user under RLS with its profile |
+| 3 | System | Answers `200` with the user (same object as an item of UC-AUTH-005) and `ETag: "<version>"` |
+
+#### Error Flows
+
+**E1: Unknown id or another company's** (at Step 2) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `404`, the same for an id of another company and an id that does not exist |
+
+**E2: No permission** (at Step 2) [api] `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `user.read` |
+
+#### Alternative Flows
+
+**A1: The user was changed by someone else meanwhile** (at Step 3)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | A later change answers `412 VERSION_CONFLICT` (UC-AUTH-008); the web reads the user again with this endpoint |
+
+#### API Endpoint
+
+`GET /api/v1/users/{id}`. **Sample Response** `200`, `ETag: "1"`: one item of UC-AUTH-005.
+
+**Error codes:** `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-AUTH-006-01 | Read a user | An active user with a profile | `GET /users/{id}` | `200` | Every field of the sample; `ETag` equals `version` | api |
+| TC-AUTH-006-02 | Tenant isolation | A user of tenant B | `GET /users/{id}` as A's administrator; then a random id | `404 RESOURCE_NOT_FOUND` twice | Same status and body (except `traceId`) | api |
+| TC-AUTH-006-03 | No permission | User without `user.read` | `GET /users/{id}` | `403 AUTH_FORBIDDEN` | | api |
+
+### UC-AUTH-007: Invite a user
+
+**Goal:** The administrator gives a person access to the company with a profile, and the person receives a link to accept.
+
+**Description:** Creates the user of the company for an email, in status `PENDING`, and sends an invitation by email (ADR-0014). If no person has that email, one is created with no password: the link lets them set their first one (BR-AUTH-006). If a person already has it (a user of another company), the same person is used and their password is never touched: the link lets them accept by typing it. The administrator gets the same answer in both cases (BR-AUTH-004).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Administrator |
+| Trigger | Clicks "Invitar usuario" in "Usuarios y perfiles" |
+
+**Preconditions:** Permissions `user.read` and `user.create`. The profile is one of the company's.
+
+**Postconditions (Success):** The user exists with status `PENDING`, the chosen profile, `version` 1 and `createdBy` the caller. A link of kind `INVITE` exists for the person and this company, valid 72 hours (BR-AUTH-007); only its hash is stored. One email is queued for the address, in the same transaction. An `audit_event` `user.invite` holds the name, the email and the profile, never the link.
+
+**Rules:** BR-AUTH-001, BR-AUTH-004, BR-AUTH-005, BR-AUTH-006, BR-AUTH-007, BR-APR-005
+
+**Prototype:** "+ Nuevo usuario" (L6810, L7010), form `bba29UserForm` L7011, save `bba29SaveUser` L7012. Differences: "Prototype parity" above (no code, no temporary password, no default branch, audited).
+
+#### Main Success Scenario (Basic Flow)
+
+The email belongs to nobody yet.
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Administrator | Clicks "Invitar usuario"; a dialog asks "Nombre completo", "Correo electrónico" and "Perfil" (all required, no profile chosen beforehand) |
+| 2 | Administrator | Fills them and clicks "Enviar invitación" |
+| 3 | Web | Sends `POST /api/v1/users` with `name`, `email` and `profileId`, and an `Idempotency-Key` kept for the whole dialog |
+| 4 | System | Validates the body: `name` 1 to 200 characters after trimming, on one line; `email` at most 254 characters, one `@` with text on both sides and no spaces; `profileId` a UUID of one of the company's profiles; no other field |
+| 5 | System | Normalises the email (BR-AUTH-001) and checks that it is not the email of a user of this company, in any status |
+| 6 | System | Finds the person with that email, or creates one with no password (BR-AUTH-001: one person per email, never a second one) |
+| 7 | System | In one transaction: inserts the user (`active`, not accepted, the invitation's time), a link of kind `INVITE` for the person and this company expiring in 72 hours (BR-AUTH-007), the email "Invitación a {company}" with the link (the template for a person with no password: "cree su contraseña"), and the `audit_event` `user.invite` (entity: the user; `after`: `name`, `email`, `profileId`) |
+| 8 | System | Answers `201` with `Location: /api/v1/users/{id}`, `ETag: "1"` and the user as in UC-AUTH-006 (`status` `PENDING`, `invitationExpiresAt`) |
+| 9 | Web | Closes the dialog, shows "Se envió la invitación a {email}." and the user appears in the list as "Pendiente" |
+| 10 | System | After commit, the sender delivers the email (ADR-0014); it retries on its own if the mail server is down |
+
+#### Error Flows
+
+**E1: The email is already a user of the company** (at Step 5) `VALIDATION_FAILED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `400` with `fieldErrors` `email` `NOT_UNIQUE`, whatever that user's status. It says only what the company already knows |
+| 2 | Web | Shows the error on "Correo electrónico"; the dialog stays open |
+
+**E2: Invalid body** (at Step 4) `VALIDATION_FAILED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A missing field gives `REQUIRED`; an email without the shape of step 4 and a name with a control character give `INVALID_FORMAT`; too long gives `TOO_LONG`; a `profileId` that is not one of the company's gives `REFERENCE_NOT_FOUND`; any other field (`password`, `active`, `status`) gives `UNKNOWN_FIELD`. Nothing is created and no email is queued |
+| 2 | Web | Shows each error on its field |
+
+**E3: No permission** (at Step 4) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `user.create` |
+| 2 | Web | "Invitar usuario" is not shown without `user.create` |
+
+**E4: Idempotency key missing or reused** (at Step 4) [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | No header: `400`. The same key with another body: `422`. The same key while the first request runs: `409`. Nothing is created |
+
+**E5: Missing or wrong XSRF header** (at Step 4) [api] `CSRF_TOKEN_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403`; nothing is created |
+
+#### Alternative Flows
+
+**A1: The email belongs to a person already** (at Step 6) (BR-AUTH-004, BR-AUTH-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Uses that person; their password, their other companies and their sessions are not touched (BR-AUTH-006) |
+| 2 | System | Queues the template for a person who has a password: "acepte con su contraseña de siempre" |
+| 3 | System | Answers exactly as in step 8: the administrator cannot tell this case from the main flow, and the list shows the user as `PENDING` until the person accepts |
+
+**A2: The same request again** (at Step 3) [api]
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers the stored `201`; no second user, link or email (`API_CONVENTIONS.md`, section 8) |
+
+#### API Endpoint
+
+`POST /api/v1/users`: synchronous. **`Idempotency-Key` required** (a creation). The email itself is sent after commit by the outbox of ADR-0014; the answer does not wait for it.
+
+**Headers Required:** `Content-Type: application/json`, `Idempotency-Key`, `X-XSRF-TOKEN`.
+
+**Sample Request**
+
+```json
+{ "name": "Ana López", "email": "Ana@Example.test", "profileId": "0193c1a0-0000-7000-8000-000000000101" }
+```
+
+**Sample Response** `201`, `Location: /api/v1/users/0193c1a0-0000-7000-8000-000000000201`, `ETag: "1"`: the item of UC-AUTH-005 (the email normalised).
+
+**Email (Spanish only for now, ADR-0014):** subject "Invitación a {company}"; the text names the company and who invited, and carries the link `{web}/invitacion#t={token}` (in the fragment, so the token never reaches a server log) and its expiry. Templates `auth/invitation-new` and `auth/invitation-existing`.
+
+**Error codes:** `VALIDATION_FAILED` (400), `AUTH_FORBIDDEN` (403), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `CSRF_TOKEN_INVALID` (403).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-AUTH-007-01 | Invite on screen | Administrator, local mail catcher | Invite "Prueba Invitación" with a new email and profile `AUDITOR` | The user is listed as "Pendiente" | The catcher holds one message to that email with a link to `/invitacion` | e2e |
+| TC-AUTH-007-02 | Invite a new email | Email nobody has | Valid body | `201` | Every field of the sample, `status` `PENDING`, `createdBy` the caller, `invitationExpiresAt` 72 h after the clock; a person with no password exists; one queued email to the address with template `auth/invitation-new` whose link's token hash is the stored one; `user.invite` holds name, email and profile and no token | api |
+| TC-AUTH-007-03 | Invite a person who exists | A person with a user in company B | Valid body with that email, in A | `201` | Same fields as TC-AUTH-007-02 apart from ids, names and times; template `auth/invitation-existing`; the person's password hash, version and sessions in B are unchanged; no second person | api |
+| TC-AUTH-007-04 | Already a user of the company | The email of an active user of A; then of a pending one; then of an inactive one | Valid body each | `400 VALIDATION_FAILED` three times | `fieldErrors` `email` `NOT_UNIQUE`; nothing queued | api |
+| TC-AUTH-007-05 | Invalid body | none | No name; email `ana@`; email with a space; name with a tab; a profile of tenant B; a random profile id; a field `password` | `400 VALIDATION_FAILED` each | The field and code of step 4 and E2; no user, person, link or email created | api |
+| TC-AUTH-007-06 | Email normalised | A person `ana@example.test` in B | Email `"  ANA@Example.TEST "` in A | `201` | `email` is `ana@example.test`; the person of B is the one used | api |
+| TC-AUTH-007-07 | Replayed key, reused key | none | The same request twice with one key; then another body with that key | `201` twice with the same id; then `422 IDEMPOTENCY_KEY_REUSED` | One user, one link, one queued email, one `user.invite` | api |
+| TC-AUTH-007-08 | No permission, no XSRF header | User with `user.read` only; then with `user.create` and no header | Valid body | `403 AUTH_FORBIDDEN`; `403 CSRF_TOKEN_INVALID` | Nothing created | api |
+
+### UC-AUTH-008: Change a user
+
+**Goal:** The administrator renames a user, changes their profile, or deactivates or reactivates them.
+
+**Description:** Changes the name, the profile or the active flag of one user of the company. A deactivated user cannot sign in to this company and their sessions in it end at once; their other companies are untouched (BR-AUTH-005). Nobody changes their own profile or deactivates themselves, and no change may leave the company without a user who can manage users (BR-AUTH-009). The email is not editable: it identifies the person (BR-AUTH-001).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Administrator |
+| Trigger | Clicks "Editar" on a user, or "Desactivar" / "Reactivar" |
+
+**Preconditions:** Permissions `user.read` and `user.update`. The web holds the user's version.
+
+**Postconditions (Success):** The changed fields are stored, `version` is one higher and `updatedBy` is the caller. A profile change raises the user's permission version, so the next request of that user already uses the new permissions (ADR-0006). A deactivation revokes the user's sessions in this company (reason `DEACTIVATED`) and ends a live invitation link (BR-AUTH-007). An `audit_event` `user.update` holds the changed fields before and after.
+
+**Rules:** BR-AUTH-007, BR-AUTH-009, BR-APR-005
+
+**Prototype:** "Editar" (L6810) and the form's Estado select (L7011). Differences: "Prototype parity" above.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Administrator | Clicks "Editar" on a user; the dialog shows the email (read only), "Nombre completo" and "Perfil" |
+| 2 | Administrator | Changes the name or the profile and clicks "Guardar cambios" |
+| 3 | Web | Sends `PATCH /api/v1/users/{id}` with only the changed fields and `If-Match` |
+| 4 | System | Validates the body: `name` as in UC-AUTH-007; `profileId` a UUID of one of the company's profiles, not null; `active` a boolean; no other field |
+| 5 | System | Reads the user under RLS with a lock, checks the version, and refuses a change of the caller's own profile or active flag (BR-AUTH-009) |
+| 6 | System | Takes the company's lock for user changes, applies the change, and checks that at least one active user who has accepted holds `user.update` through their profile (BR-AUTH-009) |
+| 7 | System | In the same transaction: a profile change raises `permission_version`; a deactivation revokes the user's sessions in this company and ends a live invitation link; the `audit_event` `user.update` (`before` and `after`: the changed fields) |
+| 8 | System | Answers `200` with the user and the new `ETag` |
+| 9 | Web | Closes the dialog, shows "Se guardaron los cambios de {name}." and refreshes the row |
+
+#### Error Flows
+
+**E1: Stale or missing version** (at Step 5) `VERSION_CONFLICT`, `VERSION_REQUIRED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `412` with `params.current`, or `428` without the header; nothing changes |
+| 2 | Web | On `412`, reads the user again (UC-AUTH-006) and asks the administrator to apply the change again |
+
+**E2: Unknown id or another company's** (at Step 5) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `404` |
+
+**E3: Invalid body** (at Step 4) `VALIDATION_FAILED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `profileId` null gives `REQUIRED`; a profile that is not the company's gives `REFERENCE_NOT_FOUND`; `email`, `status` or any other field gives `UNKNOWN_FIELD`; a name as in UC-AUTH-007 E2 |
+
+**E4: Own profile or own active flag** (at Step 5) `AUTH_OWN_USER_CHANGE` (BR-AUTH-009)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `422` with `params.field` (`profileId` or `active`); nothing changes. Renaming oneself is allowed |
+| 2 | Web | The caller's own row has no "Desactivar", and its profile is read only |
+
+**E5: The company would be left with no user administrator** (at Step 6) `AUTH_LAST_USER_ADMIN` (BR-AUTH-009)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Two administrators deactivate each other, or demote each other, at the same moment: the company's lock makes the second wait, and it then finds no other administrator left. Answers `422`; nothing changes |
+| 2 | Web | Shows the error above the dialog's actions |
+
+**E6: No permission** (at Step 4) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `user.update` |
+| 2 | Web | No "Editar", "Desactivar" or "Reactivar" without `user.update` |
+
+**E7: Missing or wrong XSRF header** (at Step 4) [api] `CSRF_TOKEN_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` |
+
+#### Alternative Flows
+
+**A1: Deactivate** (at Step 1)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Administrator | Clicks "Desactivar" on a user and confirms "¿Desactivar a {name}? No podrá entrar a esta empresa y sus sesiones abiertas terminan ahora." |
+| 2 | Web | Sends `{ "active": false }` |
+| 3 | System | Steps 5 to 8: the user's sessions in this company are revoked, a pending invitation's link stops working, and the user shows `INACTIVE` |
+
+**A2: Reactivate** (at Step 1)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Administrator | Clicks "Reactivar" on an inactive user |
+| 2 | System | Sends and stores `{ "active": true }`: the user is `ACTIVE` again if the person had accepted, otherwise `PENDING`. An ended invitation link stays ended: the administrator sends a new one (UC-AUTH-009) |
+
+**A3: Nothing changed** (at Step 3) [api]
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A body whose values equal the stored ones answers `200` with the same version and writes no event |
+
+#### API Endpoint
+
+`PATCH /api/v1/users/{id}`: merge patch. **`If-Match` required.**
+
+**Headers Required:** `Content-Type: application/json`, `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Request**
+
+```json
+{ "profileId": "0193c1a0-0000-7000-8000-000000000102" }
+```
+
+**Sample Response** `200`, `ETag: "2"`: the user as in UC-AUTH-006.
+
+**Error codes:** `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `AUTH_OWN_USER_CHANGE` (422), `AUTH_LAST_USER_ADMIN` (422), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-AUTH-008-01 | Edit and deactivate on screen | Administrator, a second active user | Change the profile; then "Desactivar" and confirm; then "Reactivar" | The row shows the new profile, then "Inactivo", then "Activo" | Toasts shown; the caller's own row has no "Desactivar" | e2e |
+| TC-AUTH-008-02 | Change name and profile | An active user signed in | `PATCH` name and profile | `200`, `version` +1 | `ETag`; `user.update` with both fields before and after; the user's next `GET /me` lists the new profile's permissions; `permission_version` raised | api |
+| TC-AUTH-008-03 | Deactivate and reactivate | An active user signed in to A and also a user of B | `PATCH active false`; then `true` | `200` both | After the first: the user's request in A answers `401`, its refresh is refused, sign-in to A is refused, sign-in to B works and B's session is untouched; after the second: sign-in to A works | api |
+| TC-AUTH-008-04 | Own user | The caller | `PATCH active false`; `PATCH profileId`; `PATCH name` | `422 AUTH_OWN_USER_CHANGE` twice (`params.field` `active`, `profileId`); `200` for the name | Nothing else changed | api |
+| TC-AUTH-008-05 | Two administrators deactivate each other at once | The company's only two administrators, both signed in | Each deactivates the other at the same instant | One `200`, one `422 AUTH_LAST_USER_ADMIN` | Exactly one administrator stays active | api |
+| TC-AUTH-008-06 | Stale version, missing version, other company, invalid body | A user | Old `If-Match`; no `If-Match`; B's user id; `profileId` null; B's profile; field `email` | `412` with `params.current`; `428`; `404`; `400` with `REQUIRED`, `REFERENCE_NOT_FOUND`, `UNKNOWN_FIELD` | Nothing changed | api |
+| TC-AUTH-008-07 | No permission, no XSRF header | User with `user.read` only | `PATCH name` | `403 AUTH_FORBIDDEN`; with the permission and no header, `403 CSRF_TOKEN_INVALID` | | api |
+| TC-AUTH-008-08 | Deactivating a pending user ends the link | A pending user with a live invitation | `PATCH active false`, then `true` | `200`, `200` (`PENDING`) | Accepting with the old link answers `400 AUTH_LINK_INVALID` after either change | api |
+| TC-AUTH-008-09 | An unchanged body | A user | `PATCH` with the stored name | `200` | Same version; no `user.update` | api |
+
+### UC-AUTH-009: Send the invitation again
+
+**Goal:** The administrator sends a fresh link to a person who has not accepted yet, because the first expired or was lost.
+
+**Description:** Only for a `PENDING` user. Creates a new link valid 72 hours, which replaces the previous one (BR-AUTH-007), and queues the email again.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Administrator |
+| Trigger | Clicks "Reenviar invitación" on a pending user |
+
+**Preconditions:** Permissions `user.read` and `user.create`. The web holds the user's version.
+
+**Postconditions (Success):** A new `INVITE` link exists for the person and the company, the previous one no longer works, one email is queued, the user's invitation time is now and `version` is one higher. An `audit_event` `user.invitation_resend`.
+
+**Rules:** BR-AUTH-007, BR-APR-005
+
+**Prototype:** none (the prototype sends no email).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Administrator | Clicks "Reenviar invitación" on a user shown "Pendiente" or "Invitación vencida" |
+| 2 | Web | Sends `POST /api/v1/users/{id}/invitation` with `If-Match` |
+| 3 | System | Reads the user with a lock, checks the version and that the user is active and has not accepted |
+| 4 | System | In one transaction: a new link (72 hours) that replaces the person's earlier live invitation link for this company; the email, with the template that fits whether the person has a password now; the user's invitation time and version; the `audit_event` `user.invitation_resend` |
+| 5 | System | Answers `200` with the user (new `invitationExpiresAt`) and the new `ETag` |
+| 6 | Web | Shows "Se reenvió la invitación a {email}." |
+
+#### Error Flows
+
+**E1: The user is not pending** (at Step 3) `AUTH_USER_NOT_PENDING` (BR-AUTH-007)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The person already accepted, or the user is inactive (reactivate first). Answers `409` with `params.status`; nothing is sent |
+| 2 | Web | Offers "Reenviar invitación" only on pending users |
+
+**E2: Stale or missing version, unknown id** (at Step 3) [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `412`, `428` or `404`; nothing is sent. A repeated click with the old version gets `412`, so it cannot send two emails |
+
+**E3: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `user.create` |
+
+#### Alternative Flows
+
+**A1: The person set a password elsewhere meanwhile** (at Step 4)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Accepted another company's invitation since the first email: the new email uses the template for a person with a password |
+
+#### API Endpoint
+
+`POST /api/v1/users/{id}/invitation`: an action. **`If-Match` required**; no body, no `Idempotency-Key` (the version makes a repeat fail).
+
+**Headers Required:** `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Response** `200`, `ETag: "2"`: the user as in UC-AUTH-006.
+
+**Error codes:** `AUTH_USER_NOT_PENDING` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-AUTH-009-01 | Resend on screen | A pending user | "Reenviar invitación" | Toast shown | The catcher holds a second message to the email | e2e |
+| TC-AUTH-009-02 | The new link replaces the old | A pending user, clock moved 80 h (the first link expired) | `POST .../invitation` | `200`, `version` +1 | New `invitationExpiresAt`; the old link answers `AUTH_LINK_INVALID`, the new one works (UC-AUTH-010); one more queued email; `user.invitation_resend` | api |
+| TC-AUTH-009-03 | Not pending | An accepted user; an inactive pending user | `POST .../invitation` | `409 AUTH_USER_NOT_PENDING` both | `params.status` `ACTIVE`, `INACTIVE`; nothing queued | api |
+| TC-AUTH-009-04 | Stale version, other company, no permission | A pending user | Old `If-Match`; B's user; a caller without `user.create` | `412`; `404`; `403` | Nothing queued | api |
+
+### UC-AUTH-010: Accept an invitation
+
+**Goal:** The invited person enters the company: a new person by setting a first password, a person who already has one by typing it.
+
+**Description:** The link of the invitation email opens the web's acceptance page. The page sends the link's token alone first, and the answer says which step the person needs: create a password (a person who never had one) or type the current one (a person who already has one, from another company). The second call carries that password and accepts. A first password is set only if the person still has none; an existing password is only verified, never changed (BR-AUTH-006). Afterwards the web signs the person in to the company (UC-AUTH-001).
+
+**Clients:** web (the acceptance page) and api
+
+| Field | Value |
+|---|---|
+| Primary Actor | Visitor (holding the link) |
+| Trigger | Opens the link of the invitation email |
+
+**Preconditions:** The browser has the `XSRF-TOKEN` cookie. The link is live: not used, not replaced, not expired, and its user is active and has not accepted (BR-AUTH-007).
+
+**Postconditions (Success):** The user is accepted (`ACTIVE`), so the person can sign in to the company; the link is used. For a new person: the password is set, the first of the history (BR-AUTH-002). For a person who had a password: the password is unchanged. An `audit_event` `user.accept` in the company, the user as actor.
+
+**Rules:** BR-AUTH-002, BR-AUTH-005, BR-AUTH-006, BR-AUTH-007, BR-AUTH-008
+
+**Prototype:** none (the prototype has no invitation; the administrator typed a temporary password, L7011).
+
+#### Main Success Scenario (Basic Flow)
+
+The person has no password yet.
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Visitor | Opens `{web}/invitacion#t={token}` from the email |
+| 2 | Web | Reads the token from the fragment, removes it from the address bar, and sends `POST /api/v1/auth/invitations/accept` with `token` only |
+| 3 | System | Checks the XSRF header, validates the body, and finds the live link of kind `INVITE` by the hash of the token (BR-AUTH-007) |
+| 4 | System | The person has no password: answers `200` with `status` `NEW_PASSWORD_REQUIRED`, the email and the company. Nothing is used |
+| 5 | Web | Shows "Bienvenido a {company}", the email (read only), "Contraseña" and "Repita la contraseña", with the rule "al menos 10 caracteres" |
+| 6 | Visitor | Types the password twice and clicks "Crear contraseña y entrar" |
+| 7 | Web | Checks the two are equal and sends `token` and `newPassword` |
+| 8 | System | Checks the password's length (BR-AUTH-002: 10 to 128 characters) and hashes it |
+| 9 | System | In one transaction bound to the link's company: uses the link and sets the password only if the person still has none (BR-AUTH-006); marks the user accepted; inserts the `audit_event` `user.accept` (actor and entity: the user) |
+| 10 | System | Answers `200` with `status` `ACCEPTED`, the email and the company |
+| 11 | Web | Signs in with the email, the new password and the company's id (UC-AUTH-001) and opens home |
+
+#### Error Flows
+
+**E1: The link does not work** (at Step 3) `AUTH_LINK_INVALID` (BR-AUTH-007)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Unknown token, a reset link, used, replaced by a newer invitation, expired, or its user deactivated or already accepted: answers `400`, the same in every case |
+| 2 | Web | Shows "El enlace no es válido o ya venció. Pida al administrador de la empresa una nueva invitación." with a link to sign in |
+
+**E2: The new password does not meet the policy** (at Step 8) `VALIDATION_FAILED` (BR-AUTH-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Under 10 characters: `fieldErrors` `newPassword` `TOO_SHORT` with `params.min` 10; over 128: `TOO_LONG`. Nothing is used |
+| 2 | Web | Shows the error on "Contraseña" |
+
+**E3: Wrong current password** (at A1 Step 4) `AUTH_PASSWORD_INCORRECT` (BR-AUTH-008)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Counts the failure against the address's password-check limit (not the sign-in lock, BR-AUTH-003), writes `auth.password_check_failed` in the company (actor: system; entity: the user; `after.reason` `INVITATION`), and answers `422`. The link stays live |
+| 2 | Web | Shows "La contraseña no es correcta." and clears the field |
+
+**E4: Too many wrong passwords from the address** (at A1 Step 4) `RATE_LIMITED` (BR-AUTH-008)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The fifth failure in 15 minutes, and every attempt while the address is held: `429` with `params.retryAfterSeconds` and `Retry-After`; the password is not checked |
+
+**E5: Invalid body, missing XSRF header** (at Step 3) [api] `VALIDATION_FAILED`, `CSRF_TOKEN_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | No `token`: `REQUIRED`; both `newPassword` and `currentPassword`: `UNKNOWN_FIELD` on the second; any other field: `UNKNOWN_FIELD`. No header: `403` |
+
+#### Alternative Flows
+
+**A1: The person already has a password** (at Step 4) (BR-AUTH-005, BR-AUTH-006)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `200` with `status` `CURRENT_PASSWORD_REQUIRED`, the email and the company |
+| 2 | Web | Shows "{company} lo invitó. Ingrese su contraseña de siempre para aceptar." with the email and "Contraseña" |
+| 3 | Visitor | Types the password; the web sends `token` and `currentPassword` |
+| 4 | System | Claims an attempt of the address's password-check limit (BR-AUTH-008) and verifies the password; a right one gives the attempt back |
+| 5 | System | Steps 9 and 10 without setting any password |
+| 6 | Web | Signs in with the email, that password and the company's id |
+
+**A2: The step changed meanwhile** (at Step 9) (BR-AUTH-006)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `newPassword` came for a person who now has a password (another tab, or another company's invitation, set it first): nothing is set or used; answers `200` with `status` `CURRENT_PASSWORD_REQUIRED` |
+| 2 | Web | Says the account already has a password and shows the form of A1. The person never believes in a password that was not set |
+| 3 | System | The reverse (`currentPassword` for a person with no password) answers `200` with `NEW_PASSWORD_REQUIRED` |
+
+#### API Endpoint
+
+`POST /api/v1/auth/invitations/accept`: public. No `If-Match` and no `Idempotency-Key`: the token is used once, so a repeat answers E1.
+
+**Headers Required:** `Content-Type: application/json`, `X-XSRF-TOKEN`.
+
+**Sample Request** (step 7)
+
+```json
+{ "token": "q3V8f0yT1h3w9mJ5c2Lr7A", "newPassword": "una frase larga" }
+```
+
+**Sample Response** `200`
+
+```json
+{ "status": "ACCEPTED", "email": "ana@example.test", "tenant": { "id": "0193c1a0-0000-7000-8000-000000000001", "name": "ASTRA Seguridad" } }
+```
+
+`status` is `NEW_PASSWORD_REQUIRED`, `CURRENT_PASSWORD_REQUIRED` or `ACCEPTED`. The token is at most 64 characters.
+
+**Error codes:** `AUTH_LINK_INVALID` (400), `AUTH_PASSWORD_INCORRECT` (422), `RATE_LIMITED` (429), `VALIDATION_FAILED` (400), `CSRF_TOKEN_INVALID` (403).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-AUTH-010-01 | A new person accepts on screen | An invitation to a new email in the catcher | Open its link, type a password twice | Home of the company with the person's name in the rail | The token is gone from the address bar; the user is "Activo" in the administrator's list | e2e |
+| TC-AUTH-010-02 | The first call uses nothing | An invitation to a new email | `{token}` twice | `200 NEW_PASSWORD_REQUIRED` twice | `email` and `tenant` as in the sample; the link is still live; the user is still `PENDING` | api |
+| TC-AUTH-010-03 | Set the first password | Same | `{token, newPassword}` | `200 ACCEPTED` | Sign-in with that password enters the company; the user is `ACTIVE` with `acceptedAt`; one history row; `user.accept` with the user as actor and no password in it; the same token now answers `400 AUTH_LINK_INVALID` | api |
+| TC-AUTH-010-04 | A person with a password accepts | A person with a user in B, invited to A | `{token}`; then `{token, currentPassword}` | `200 CURRENT_PASSWORD_REQUIRED`; then `200 ACCEPTED` | The password hash and version are unchanged; sign-in with `tenantId` of A works; B untouched | api |
+| TC-AUTH-010-05 | A new password for a person who has one | Same as TC-AUTH-010-04 | `{token, newPassword}` | `200 CURRENT_PASSWORD_REQUIRED` | Hash unchanged; link still live; user still `PENDING` | api |
+| TC-AUTH-010-06 | Links that do not work | An unknown token; a used one; one replaced by a resend; one expired (clock +72 h +1 s); one whose user was deactivated; a reset token | `{token}` each | `400 AUTH_LINK_INVALID` each | Same status and body (except `traceId`) for all six | api |
+| TC-AUTH-010-07 | Wrong current password, then the limit | As TC-AUTH-010-04 | Wrong `currentPassword` five times, then the right one | Four `422 AUTH_PASSWORD_INCORRECT`, then `429 RATE_LIMITED`, then `429` | `auth.password_check_failed` in A for each counted failure; sign-in from that address still works (the sign-in lock is separate); the link stays live | api |
+| TC-AUTH-010-08 | Invalid body | An invitation | 9-character `newPassword`; 129 characters; no token; both password fields; a field `email` | `400 VALIDATION_FAILED` each | `TOO_SHORT` with `params.min` 10; `TOO_LONG`; `REQUIRED`; `UNKNOWN_FIELD` twice; nothing used | api |
+| TC-AUTH-010-09 | Two tabs set a first password at once | An invitation to a new email | Two `{token, newPassword}` with different passwords at the same instant | One `200 ACCEPTED`, the other `200 CURRENT_PASSWORD_REQUIRED` or `400 AUTH_LINK_INVALID` | Exactly one hash set, and it is the accepted one's | api |
+| TC-AUTH-010-10 | A person with a password accepts on screen | A person of the demo's second company invited to the first | Open the link, type the password | Home of the first company | | e2e |
+
+### UC-AUTH-011: Ask for a reset link
+
+**Goal:** A person who forgot the password gets a link to set a new one.
+
+**Description:** The visitor types an email. The answer is the same whether or not the email is registered (BR-AUTH-004). When it belongs to a person who has a password and is an active user of some company, the system queues an email with a link valid 60 minutes, which replaces the person's earlier live reset links (BR-AUTH-007). Requests are limited per network address and per person (BR-AUTH-008).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Visitor |
+| Trigger | Clicks "¿Olvidó su contraseña?" on the sign-in screen and submits an email |
+
+**Preconditions:** The browser has the `XSRF-TOKEN` cookie.
+
+**Postconditions (Success):** When the person qualifies and is under the per-person limit: a `RESET` link exists, the earlier live ones do not work, one email is queued, and an `audit_event` `auth.password_reset_requested` exists in each company where the person is an active user (actor: system; entity: the user). Otherwise nothing is written apart from the address's count. The caller cannot tell the cases apart.
+
+**Rules:** BR-AUTH-004, BR-AUTH-007, BR-AUTH-008
+
+**Prototype:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Visitor | On "¿Olvidó su contraseña?", types the email and clicks "Enviar enlace" |
+| 2 | Web | Sends `POST /api/v1/auth/password-reset` with `email` |
+| 3 | System | Checks the XSRF header and validates the body (`email` required, at most 254 characters) |
+| 4 | System | Claims one request of the address's reset limit (BR-AUTH-008); every request counts |
+| 5 | System | Normalises the email and looks for the person; continues only if the person has a password and is an active user of at least one company |
+| 6 | System | Under the person's limit (3 links in 60 minutes), in one transaction: the `RESET` link (60 minutes) replacing the earlier live ones, the email "Restablecer su contraseña" with `{web}/restablecer#t={token}`, and `auth.password_reset_requested` in each of the person's companies |
+| 7 | System | Answers `202` with no body, in every case |
+| 8 | Web | Shows "Si el correo está registrado, le enviamos un enlace. Vence en 60 minutos." |
+
+#### Error Flows
+
+**E1: Too many requests from the address** (at Step 4) `RATE_LIMITED` (BR-AUTH-008)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The sixth request in 15 minutes, and every request while the address is held: `429` with `params.retryAfterSeconds` and `Retry-After`. It depends on the address only, so it reveals nothing about the email |
+| 2 | Web | Shows "Demasiadas solicitudes. Intente de nuevo en {minutes} minutos." |
+
+**E2: Invalid body, missing XSRF header** (at Step 3) [api] `VALIDATION_FAILED`, `CSRF_TOKEN_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `400` with the field error, or `403`; nothing is counted |
+
+#### Alternative Flows
+
+**A1: Nobody to send to** (at Step 5) (BR-AUTH-004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Unknown email, a person invited who never set a password (the invitation is their way in), or a person with no active user anywhere: nothing is sent; the security log gets the action and the address, never the email (as UC-AUTH-001, "Open points"). Answers `202` |
+
+**A2: Over the person's limit** (at Step 6) (BR-AUTH-008)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A fourth link in 60 minutes is not created and nothing is sent; answers `202` |
+
+#### API Endpoint
+
+`POST /api/v1/auth/password-reset`: public; `202 Accepted`, no body.
+
+**Headers Required:** `Content-Type: application/json`, `X-XSRF-TOKEN`.
+
+**Sample Request**
+
+```json
+{ "email": "ana@example.test" }
+```
+
+**Email:** subject "Restablecer su contraseña de BBA CORE"; the link and its expiry, and a line saying to ignore the email if the person did not ask. Template `auth/password-reset`.
+
+**Error codes:** `RATE_LIMITED` (429), `VALIDATION_FAILED` (400), `CSRF_TOKEN_INVALID` (403).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-AUTH-011-01 | Ask on screen | A demo user, local mail catcher | "¿Olvidó su contraseña?", the email | The confirmation text | The catcher holds a message with a link to `/restablecer` | e2e |
+| TC-AUTH-011-02 | A registered person | A person with users in A and B | `{email}` | `202` | One queued email with template `auth/password-reset`; a `RESET` link expiring 60 min after the clock whose hash matches the email's token; `auth.password_reset_requested` in A and in B; no token in either | api |
+| TC-AUTH-011-03 | The same answer for nobody | Unknown email; a person invited who never set a password; a person whose only user is inactive; a registered person | `{email}` each | `202` four times | Status, headers and body identical; nothing queued for the first three | api |
+| TC-AUTH-011-04 | Per-person limit | A registered person | Four requests from four addresses; then the clock moves 61 min and one more | `202` five times | Three emails, then none, then one; only the last link works | api |
+| TC-AUTH-011-05 | Per-address limit | One address | Six requests for six unknown emails | Five `202`, then `429 RATE_LIMITED` with `Retry-After` | Sign-in from that address still answers normally | api |
+| TC-AUTH-011-06 | A new link replaces the previous one | A registered person | Two requests | `202` twice | The first link answers `AUTH_LINK_INVALID` at UC-AUTH-012; the second works | api |
+| TC-AUTH-011-07 | Invalid body, no XSRF header | none | No `email`; an extra field; no header | `400 VALIDATION_FAILED`; `400`; `403 CSRF_TOKEN_INVALID` | The address's count unchanged | api |
+
+### UC-AUTH-012: Set a new password with the link
+
+**Goal:** The person sets a new password from the reset email and every open session of theirs ends.
+
+**Description:** The link opens the web's reset page, which sends the token and the new password. The password must meet the policy and differ from the last five (BR-AUTH-002). In one transaction: the link is used, the password is set, every other live reset link ends, and the person's sessions in every company are revoked (reason `PASSWORD_RESET`).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Visitor (holding the link) |
+| Trigger | Opens the link of the reset email and submits a new password |
+
+**Preconditions:** The browser has the `XSRF-TOKEN` cookie. The link is live (BR-AUTH-007).
+
+**Postconditions (Success):** The password is the new one and heads the history; the link is used; the person has no live session anywhere; an `audit_event` `auth.password_reset` in each company where the person has a user (actor: that user; `after.sessionsEnded`).
+
+**Rules:** BR-AUTH-002, BR-AUTH-006, BR-AUTH-007
+
+**Prototype:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Visitor | Opens `{web}/restablecer#t={token}` |
+| 2 | Web | Keeps the token, removes it from the address bar, and shows "Nueva contraseña" and "Repita la contraseña" |
+| 3 | Visitor | Types the password twice and clicks "Guardar contraseña" |
+| 4 | Web | Checks the two are equal and sends `POST /api/v1/auth/password-reset/confirm` with `token` and `newPassword` |
+| 5 | System | Checks the XSRF header, validates the body, and finds the live `RESET` link by the token's hash |
+| 6 | System | Checks the policy: 10 to 128 characters, and different from each of the person's last five passwords, the current one included (BR-AUTH-002) |
+| 7 | System | In one transaction, working through each of the person's companies in turn: uses the link (only once, BR-AUTH-007), sets the password and its history, ends the person's other live reset links, revokes every session of the person in every company, and writes `auth.password_reset` in each |
+| 8 | System | Answers `204` |
+| 9 | Web | Opens sign-in with "Se guardó su nueva contraseña. Inicie sesión." |
+
+#### Error Flows
+
+**E1: The link does not work** (at Step 5 or 7) `AUTH_LINK_INVALID` (BR-AUTH-007)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Unknown, an invitation's, used, replaced or expired: `400`, the same in every case. Two submits at once: the second finds the link used and nothing of it is kept |
+| 2 | Web | Shows "El enlace no es válido o ya venció." with a link to ask for another |
+
+**E2: The password does not meet the policy** (at Step 6) `VALIDATION_FAILED`, `AUTH_PASSWORD_REUSED` (BR-AUTH-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Too short or too long: `400` with `TOO_SHORT` / `TOO_LONG` on `newPassword`. One of the last five: `422 AUTH_PASSWORD_REUSED` with `params.history` 5. The link stays live |
+| 2 | Web | Shows the error on "Nueva contraseña" |
+
+**E3: Invalid body, missing XSRF header** (at Step 5) [api] `VALIDATION_FAILED`, `CSRF_TOKEN_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `400` or `403`; nothing changes |
+
+#### Alternative Flows
+
+**A1: The person has no user left** (at Step 7)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Every user of the person was deactivated after the link was sent: the password is still set (the link proved the person), no event can be written in a company, and the security log gets the action |
+
+#### API Endpoint
+
+`POST /api/v1/auth/password-reset/confirm`: public; `204`. No `Idempotency-Key`: the token is used once.
+
+**Headers Required:** `Content-Type: application/json`, `X-XSRF-TOKEN`.
+
+**Sample Request**
+
+```json
+{ "token": "Zx81c0f4Lp2W9bq7Ue3kTA", "newPassword": "otra frase bastante larga" }
+```
+
+**Error codes:** `AUTH_LINK_INVALID` (400), `AUTH_PASSWORD_REUSED` (422), `VALIDATION_FAILED` (400), `CSRF_TOKEN_INVALID` (403).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-AUTH-012-01 | Reset on screen | A reset email in the catcher | Open its link, type a new password twice, then sign in with it | Home | The old password is refused at sign-in afterwards (restored in `finally`) | e2e |
+| TC-AUTH-012-02 | Reset ends every session | A person signed in to A and to B | `{token, newPassword}` | `204` | Sign-in with the old password refused, with the new one works; the refresh tokens of A and B refused; `auth.password_reset` in A and B with `sessionsEnded` 1; the token now answers `AUTH_LINK_INVALID` | api |
+| TC-AUTH-012-03 | Links that do not work | Unknown; used; replaced by a newer request; expired (clock +60 min +1 s); an invitation's token | `{token, newPassword}` each | `400 AUTH_LINK_INVALID` each | Same body for all; the password unchanged | api |
+| TC-AUTH-012-04 | Password history | A person who set passwords P1 to P6 in turn (P6 current) | P6; P2; then P1 | `422 AUTH_PASSWORD_REUSED` twice; then `204` | `params.history` 5; the link survives the refusals | api |
+| TC-AUTH-012-05 | Invalid body, no XSRF header | A live link | 9 characters; 129; no token; an extra field; no header | `400` with `TOO_SHORT`, `TOO_LONG`, `REQUIRED`, `UNKNOWN_FIELD`; `403 CSRF_TOKEN_INVALID` | The link still live | api |
+
+### UC-AUTH-013: Change my password
+
+**Goal:** A signed-in user changes the password of their person.
+
+**Description:** The user types the current password and a new one. The current one is checked under a limit of its own (BR-AUTH-008); the new one must meet the policy (BR-AUTH-002). The change ends every other session of the person, in this company and in every other, and every live reset link; the session that made the change stays open.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Signed-in user |
+| Trigger | Chooses "Cambiar contraseña" in the rail's user menu |
+
+**Preconditions:** A session (checks 1 to 3 of "Every authenticated request"; no permission).
+
+**Postconditions (Success):** The password is the new one and heads the history; the person's other sessions are revoked (reason `PASSWORD_CHANGED`) and the current one is not; live reset links end; an `audit_event` `auth.password_change` in each company where the person has a user (actor: that user; `after.sessionsEnded`).
+
+**Rules:** BR-AUTH-002, BR-AUTH-006, BR-AUTH-007, BR-AUTH-008
+
+**Prototype:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Chooses "Cambiar contraseña"; a dialog asks "Contraseña actual", "Nueva contraseña" and "Repita la nueva contraseña" |
+| 2 | Web | Checks the new two are equal and sends `POST /api/v1/me/password` with `currentPassword` and `newPassword` |
+| 3 | System | Validates the body; claims an attempt of the address's password-check limit (BR-AUTH-008) and verifies the current password; a right one gives the attempt back |
+| 4 | System | Checks the new password's policy (BR-AUTH-002: 10 to 128 characters, not one of the last five) |
+| 5 | System | In one transaction, working through each of the person's companies: sets the password only if it is still the one just verified, appends the history, ends live reset links, revokes every session of the person except this one, and writes `auth.password_change` in each company |
+| 6 | System | Answers `204` |
+| 7 | Web | Closes the dialog and shows "Se cambió su contraseña. Sus otras sesiones se cerraron." |
+
+#### Error Flows
+
+**E1: No session** (at Step 3) `AUTH_UNAUTHENTICATED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `401`; the web renews once and repeats (UC-AUTH-002) |
+
+**E2: Wrong current password, or too many** (at Step 3) `AUTH_PASSWORD_INCORRECT`, `RATE_LIMITED` (BR-AUTH-008)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Wrong: `422`, counted, `auth.password_check_failed` in the company (actor: the user; `after.reason` `CHANGE`). The fifth failure in 15 minutes and every attempt while the address is held: `429` with `params.retryAfterSeconds`; nothing is checked. Sign-in's lock is not touched |
+| 2 | Web | Shows the error on "Contraseña actual" and clears it |
+
+**E3: The new password does not meet the policy** (at Step 4) `VALIDATION_FAILED`, `AUTH_PASSWORD_REUSED` (BR-AUTH-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-AUTH-012 E2 |
+
+**E4: The password changed meanwhile** (at Step 5) [api] `AUTH_PASSWORD_INCORRECT`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A reset or another change set a different password between steps 3 and 5: nothing is set, `422` |
+
+**E5: Missing or wrong XSRF header** (at Step 3) [api] `CSRF_TOKEN_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` |
+
+#### Alternative Flows
+
+**A1: The user cancels** (at Step 1)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Clicks "Cancelar"; nothing is sent |
+
+#### API Endpoint
+
+`POST /api/v1/me/password`: an action on the person. No `If-Match` (the person's version is not a client value) and no `Idempotency-Key` (a repeat checks the old current password, which is no longer right).
+
+**Headers Required:** `Content-Type: application/json`, `X-XSRF-TOKEN`.
+
+**Sample Request**
+
+```json
+{ "currentPassword": "una frase larga", "newPassword": "otra frase bastante larga" }
+```
+
+**Error codes:** `AUTH_PASSWORD_INCORRECT` (422), `AUTH_PASSWORD_REUSED` (422), `RATE_LIMITED` (429), `VALIDATION_FAILED` (400), `AUTH_UNAUTHENTICATED` (401), `CSRF_TOKEN_INVALID` (403).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-AUTH-013-01 | Change on screen | A demo user signed in | "Cambiar contraseña" with the current and a new one | Toast shown, still signed in | Sign out and in with the new password works (restored in `finally`) | e2e |
+| TC-AUTH-013-02 | Other sessions end, this one stays | A person signed in twice to A and once to B | `{currentPassword, newPassword}` from the first session of A | `204` | The first session keeps working; the second of A and the one of B are refused; `auth.password_change` in A (`sessionsEnded` 1) and B (`sessionsEnded` 1); sign-in with the old password refused | api |
+| TC-AUTH-013-03 | Wrong current password, then the limit | Signed in | Five wrong current passwords, then the right one | Four `422 AUTH_PASSWORD_INCORRECT`, then `429 RATE_LIMITED`, then `429` | Four `auth.password_check_failed`; sign-in from the same address still works | api |
+| TC-AUTH-013-04 | Policy | Signed in, password history P1 to P5 with P5 current | P5 as new; P1 as new; 9 characters | `422 AUTH_PASSWORD_REUSED` twice; `400 VALIDATION_FAILED` `TOO_SHORT` | Nothing changed, the sessions alive | api |
+| TC-AUTH-013-05 | A live reset link ends | A reset link asked before the change | Change, then use the link | `204`; then `400 AUTH_LINK_INVALID` | | api |
+| TC-AUTH-013-06 | No session, no XSRF header | none; then signed in without the header | `POST /me/password` | `401 AUTH_UNAUTHENTICATED`; `403 CSRF_TOKEN_INVALID` | | api |
+
+### UC-AUTH-014: List the profiles and what they grant
+
+**Goal:** The administrator sees each profile's permissions before assigning it.
+
+**Description:** Lists the company's profiles with the permission codes each grants (only codes the backend declares, as in UC-AUTH-004) and how many users hold it. Read only: profiles are assigned, not edited (decided 2026-11-20).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Administrator |
+| Trigger | Opens the tab "Perfiles y permisos", or the profile picker of UC-AUTH-007 and UC-AUTH-008 |
+
+**Preconditions:** Permission `profile.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-APR-005, BR-APR-006
+
+**Prototype:** tab "Perfiles y permisos" (L6814, matrix L6811). Differences: "Prototype parity" above.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Administrator | Opens "Perfiles y permisos" |
+| 2 | Web | Sends `GET /api/v1/profiles` |
+| 3 | System | Reads the company's profiles under RLS, each with its declared permission codes sorted and its count of users that are not inactive |
+| 4 | System | Answers `200` with the profiles ordered by name, then id |
+| 5 | Web | Shows one card per profile: its name and code, its user count, and its permissions grouped by module with their names ("Leer el catálogo de cuentas", ...); an unknown code shows raw |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` = `profile.read` |
+| 2 | Web | No "Perfiles y permisos" tab without `profile.read`; the invite dialog cannot be opened without it |
+
+#### Alternative Flows
+
+**A1: A profile with no permissions** (at Step 5) (BR-APR-006)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | The card says it grants nothing |
+
+#### API Endpoint
+
+`GET /api/v1/profiles`: not paged (a company has about ten profiles); no sort parameter, the order is fixed (name, then id); no filters.
+
+**Sample Response** `200`
+
+```json
+{
+  "items": [
+    { "id": "0193c1a0-0000-7000-8000-000000000105", "code": "AUDITOR", "name": "Auditor", "permissions": ["account.read", "audit.read", "journal.read"], "userCount": 1 }
+  ]
+}
+```
+
+**Counts:** `userCount` is a COUNT grouped by profile (justified: one company's users, hundreds at most, read when the tab opens; db/CLAUDE.md, "Counters", rule 5).
+
+**Error codes:** `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-AUTH-014-01 | See the profiles | Administrator | Open "Perfiles y permisos" | A card per seeded profile with its permissions | The `AUDITOR` card lists "Leer la bitácora" | e2e |
+| TC-AUTH-014-02 | Order, codes and counts | Profiles "Zeta" and "Alfa" with codes, one stored code the backend does not declare; an active, a pending and an inactive user of "Alfa" | `GET /profiles` | `200` | "Alfa" first; `permissions` sorted, without the unknown code; "Alfa" `userCount` 2 | api |
+| TC-AUTH-014-03 | Tenant isolation, no permission, a parameter | Profiles in A and B | As A's administrator; as a user without `profile.read`; `?sort=name` | Only A's profiles; `403 AUTH_FORBIDDEN`; `400 QUERY_PARAM_INVALID` | | api |
+
 ---
 
 ## Implementation Status
@@ -607,6 +1612,16 @@ Every error flow also clears the access and refresh cookies. The web then drops 
 | UC-AUTH-002 | Implemented (backend and web) |
 | UC-AUTH-003 | Implemented (backend and web) |
 | UC-AUTH-004 | Implemented (backend and web) |
+| UC-AUTH-005 | Designed |
+| UC-AUTH-006 | Designed |
+| UC-AUTH-007 | Designed |
+| UC-AUTH-008 | Designed |
+| UC-AUTH-009 | Designed |
+| UC-AUTH-010 | Designed |
+| UC-AUTH-011 | Designed |
+| UC-AUTH-012 | Designed |
+| UC-AUTH-013 | Designed |
+| UC-AUTH-014 | Designed |
 
 Backend built on 2026-11-13 in `backend/modules/auth`, with the request checks in `backend/modules/platform`; every `api` test case above is a test named by its `TC` id. Not built yet:
 
@@ -625,16 +1640,37 @@ Web built on 2026-11-14 (`web/projects/web` for the sign-in screen, the company 
 | Code | HTTP | Used by |
 |---|---|---|
 | `AUTH_ACCOUNT_LOCKED` | 429 | UC-AUTH-001 |
-| `AUTH_FORBIDDEN` | 403 | "Every authenticated request" |
+| `AUTH_FORBIDDEN` | 403 | "Every authenticated request", UC-AUTH-005..009, UC-AUTH-014 |
 | `AUTH_INVALID_CREDENTIALS` | 401 | UC-AUTH-001 |
+| `AUTH_LAST_USER_ADMIN` | 422 | UC-AUTH-008 |
+| `AUTH_LINK_INVALID` | 400 | UC-AUTH-010, UC-AUTH-012 |
+| `AUTH_OWN_USER_CHANGE` | 422 | UC-AUTH-008 |
+| `AUTH_PASSWORD_INCORRECT` | 422 | UC-AUTH-010, UC-AUTH-013 |
+| `AUTH_PASSWORD_REUSED` | 422 | UC-AUTH-012, UC-AUTH-013 |
 | `AUTH_SESSION_EXPIRED` | 401 | UC-AUTH-002 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-AUTH-002, UC-AUTH-004, "Every authenticated request" |
-| `CSRF_TOKEN_INVALID` | 403 | UC-AUTH-001, UC-AUTH-002, UC-AUTH-003 |
-| `RATE_LIMITED` | 429 | UC-AUTH-001 |
-| `VALIDATION_FAILED` | 400 | UC-AUTH-001 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-AUTH-002, UC-AUTH-004, UC-AUTH-013, "Every authenticated request" |
+| `AUTH_USER_NOT_PENDING` | 409 | UC-AUTH-009 |
+| `CSRF_TOKEN_INVALID` | 403 | UC-AUTH-001, UC-AUTH-002, UC-AUTH-003, UC-AUTH-007..013 |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-AUTH-007 |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-AUTH-007 |
+| `PAGE_SIZE_INVALID` | 400 | UC-AUTH-005 |
+| `QUERY_PARAM_INVALID` | 400 | UC-AUTH-005, UC-AUTH-014 |
+| `RATE_LIMITED` | 429 | UC-AUTH-001, UC-AUTH-010, UC-AUTH-011, UC-AUTH-013 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-AUTH-006, UC-AUTH-008, UC-AUTH-009 |
+| `SORT_FIELD_INVALID` | 400 | UC-AUTH-005 |
+| `VALIDATION_FAILED` | 400 | UC-AUTH-001, UC-AUTH-007, UC-AUTH-008, UC-AUTH-010..013 |
+| `VERSION_CONFLICT` | 412 | UC-AUTH-008, UC-AUTH-009 |
+| `VERSION_REQUIRED` | 428 | UC-AUTH-008, UC-AUTH-009 |
 
 ## Permissions Summary
 
-None of the four endpoints needs a permission code: sign-in is public, and the other three need only a session. `GET /api/v1/me` is where the codes of `PERMISSIONS.md` reach the web.
+Sign-in and the link flows (UC-AUTH-001, 010, 011, 012) are public; renewal, sign-out, `GET /me` and the change of one's own password need only a session. `GET /api/v1/me` is where the codes of `PERMISSIONS.md` reach the web.
 
-Audit actions written by this module (ADR-0010): `auth.sign_in`, `auth.sign_in_failed`, `auth.sign_in_locked`, `auth.sign_out`, `auth.session_revoked`.
+| Code | Use cases |
+|---|---|
+| `user.read` | UC-AUTH-005, UC-AUTH-006 |
+| `user.create` | UC-AUTH-007, UC-AUTH-009 |
+| `user.update` | UC-AUTH-008 |
+| `profile.read` | UC-AUTH-014 |
+
+Audit actions written by this module (ADR-0010): `auth.sign_in`, `auth.sign_in_failed`, `auth.sign_in_locked`, `auth.sign_out`, `auth.session_revoked`, `auth.password_reset_requested`, `auth.password_reset`, `auth.password_change`, `auth.password_check_failed`, `user.invite`, `user.invitation_resend`, `user.update`, `user.accept`.

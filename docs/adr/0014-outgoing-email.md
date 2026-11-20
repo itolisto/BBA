@@ -1,8 +1,8 @@
 # ADR-0014: Outgoing email
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-11-20: Amazon SES for production, "go with recommendation")
 - **Date:** 2026-11-20
-- **Deciders:** Mauricio Flores (pending)
+- **Deciders:** Mauricio Flores
 
 ## Context
 
@@ -33,9 +33,9 @@ Option 1, with these rules:
 - **Delivery:** Spring's mail sender over SMTP. Production: Amazon SES's SMTP endpoint in the AWS region of the deployment, with credentials from the secret store; the sending domain and the `From` address are chosen before the first production release (open: which domain). Development: **Mailpit** in `docker-compose.yml` (SMTP on 1025, web UI and API on 8025); e2e specs read the message through Mailpit's API. Tests use the same catcher or a test double; nothing in development reaches a real inbox.
 - **Outbox:** `outgoing_email`, owned by `platform`, is platform-level: outside RLS, with no privilege for `bba_app`, reached only through three definer functions in the manner of `db/CLAUDE.md` (enqueue one message; claim a batch of pending ones; mark one sent or failed). A message is enqueued in the transaction of the change that caused it, with the tenant it belongs to when it has one (an invitation) and none when it does not (a reset). A scheduled sender in `platform` (one instance at a time, `FOR UPDATE SKIP LOCKED` inside the claim function) delivers after commit, retries with back-off up to a limit and leaves failures for an operator; it needs no tenant, so it never lists tenants. Once a message is sent its body is cleared (the link in it is a credential), keeping the recipient, the template and the times; the nightly housekeeping purges the rows after 30 days.
 - **Text:** an email is a document the server produces for a person, like a CSV, so its text lives in the backend: one template per message and language in the resources of the module that sends it (`auth` for the invitation and the reset), Spanish (`es-GT`) only for now, plain text and simple HTML, values escaped by the renderer. `platform` provides the renderer and the sender; no feature text lives in `platform`.
-- **Links:** a link carries a random token of at least 128 bits; only its hash is stored, by the module that owns it (`auth`); it is used once and expires (the lifetimes are business rules, proposed in BR-AUTH: 72 hours for an invitation, 60 minutes for a reset). The base URL of the web application is configuration.
+- **Links:** a link carries a random token of at least 128 bits; only its hash is stored, by the module that owns it (`auth`); it is used once and expires (the lifetimes are business rules, BR-AUTH-007: 72 hours for an invitation, 60 minutes for a reset). The base URL of the web application is configuration.
 - **No enumeration:** asking for a reset answers the same whether or not the email is registered (BR-AUTH-004); the email is sent only when it is. Inviting an email that is already registered gives the administrator the same answer as inviting a new one.
-- **Limits:** a reset request is limited per network address (as sign-in is, BR-AUTH-003) and per person: while a link is live, or within a short window, a new request sends nothing. The figures are business rules proposed with the use cases.
+- **Limits:** a reset request is limited per network address, with a count of its own (sign-in's lock, BR-AUTH-003, is not touched), and per person: past a few links in an hour, a new request sends nothing. The figures are business rules (BR-AUTH-008).
 
 ## Consequences
 

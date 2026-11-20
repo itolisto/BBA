@@ -1,0 +1,276 @@
+# UseCase-AUD
+
+## Module Overview
+
+The read side of the audit log (ADR-0010): the company's events newest first, filtered, and one event with what it changed. Backend module `audit`; on the web, the area `audit` (screen "Bitácora"). The write side is `AuditWriter`, called by every module in the transaction of its change; nothing here writes.
+
+Written: UC-AUD-001..002 (increment 1, 2026-11-20). Not written yet: export of the log, and the retention period (a-26, ADR-0010): nothing is purged until it is decided.
+
+**Who did it.** An event's actor is the user of the session's company (UseCase-AUTH.md), or the system. `audit` does not depend on `auth`, so it asks for the users' names through an interface of its own `api` package (`ActorDirectory`), which `auth` implements (`backend/CLAUDE.md`, "Needing something from above"). A user deactivated later keeps their name in the log.
+
+## Entities
+
+| Table | Scope | Holds |
+|---|---|---|
+| `audit_event` | tenant, RLS | One row per event, append-only: time, severity (`INFO`, `WARNING`, `CRITICAL`), actor type and id, action, entity type and id, `before` and `after` (the changed fields), trace id, network address, user agent (ADR-0010). The application role has `INSERT` and `SELECT` only. Owner: `audit` |
+
+## Actors
+
+| Actor | Description |
+|---|---|
+| Auditor | A user whose profile grants `audit.read` (`ADMIN` and `AUDITOR` in the seeds) |
+
+## Prototype parity
+
+From the inventory of the prototype's winning definitions made on 2026-11-20 by `prototype-scout`, lines confirmed in the file: `VISTAS.bitacora` L2360-2368, `tablaBitacora` L2371-2385, `log` L710-714.
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| Title "Bitácora", subtitle "Registro inmutable de eventos" (L2360) | UC-AUD-001 | same |
+| Severity filter: all, Información, Alerta, Crítico (L2361-2365) | UC-AUD-001 | same (BR-AUD-001); deliberate: several severities can be picked at once |
+| Columns Fecha y hora, Usuario, Evento, Descripción, Severidad (L2373-2374) | UC-AUD-001 | same; deliberate: "Evento" is the action's Spanish name and "Descripción" the record it touched, both built by the web from codes (`backend/CLAUDE.md`, "Errors are codes, not text") |
+| The severity badge shows the raw code INFO / ALERTA / CRITICO (L2376-2380) | UC-AUD-001 | deliberate: "Información", "Alerta", "Crítico" as status tags |
+| Newest first, by insertion (`unshift`, L711) | UC-AUD-001 | same, by the event's time and id; deliberate: oldest first on request |
+| "Usuario" is the user's code, or "—" with no session (L711) | UC-AUD-001 | deliberate: the user's name in this company, "Sistema" for the system |
+| A row holds date, user, event, description, severity, no id (L711-714) | UC-AUD-002 | deliberate: the columns of ADR-0010 (entity, before and after, address, user agent, trace) |
+| No search, no other filter (L2371-2372) | UC-AUD-001 | deliberate: filters by dates, user, action and record |
+| No detail of an event | UC-AUD-002 | deliberate: the detail shows what changed |
+| Every event rendered at once; the demo trims to 80 (L2486) | UC-AUD-001 | deliberate: pages of 50 by cursor |
+| Empty: "Sin eventos", "No hay registros con ese filtro." (L2381) | UC-AUD-001 | same |
+| No export | none | same; an export is not written yet |
+
+---
+
+## Use Cases by Actor
+
+### Auditor Use Cases
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-AUD-001 | List the audit log | `GET /api/v1/audit-events` | `audit.read` | BR-AUD-001, BR-APR-005 |
+| UC-AUD-002 | Get an audit event | `GET /api/v1/audit-events/{id}` | `audit.read` | BR-APR-005 |
+
+---
+
+## Use Cases
+
+### UC-AUD-001: List the audit log
+
+**Goal:** The auditor reads what happened in the company, newest first, and narrows it down.
+
+**Description:** Lists the company's audit events by time, newest first, a page at a time by cursor (the log only grows). Filters: severity, a range of dates, the user who did it, the action, and the record it touched.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Auditor |
+| Trigger | Opens "Bitácora" |
+
+**Preconditions:** Permission `audit.read`.
+
+**Postconditions (Success):** none; a read. Reading the log is not itself logged.
+
+**Rules:** BR-AUD-001, BR-APR-005
+
+**Prototype:** `VISTAS.bitacora` L2360, `tablaBitacora` L2371. Differences: "Prototype parity" above.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Auditor | Opens "Bitácora" |
+| 2 | Web | Sends `GET /api/v1/audit-events` with the filters in the address bar |
+| 3 | System | Validates the parameters and reads the company's events under RLS, newest first (time, then id, both descending), one more than the page |
+| 4 | System | Asks `ActorDirectory` for the names of the users among the actors |
+| 5 | System | Answers `200` with the items, `hasNext` and `nextCursor` |
+| 6 | Web | Shows a table: Fecha y hora (`DD/MM/YYYY HH:mm:ss`, Guatemala time), Usuario, Evento, Descripción, Severidad (tags "Información", "Alerta", "Crítico"); "Cargar más" asks for the next page |
+
+#### Error Flows
+
+**E1: Bad parameter or cursor** (at Step 3) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`, `CURSOR_INVALID`, `PAGE_SIZE_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An unknown parameter or a value that does not parse (a severity outside the three, `dateTo` before `dateFrom`, a range over 366 days): `400` with `params.param`. A cursor of another sort or other filters: `400 CURSOR_INVALID` |
+
+**E2: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` = `audit.read` |
+| 2 | Web | No "Bitácora" in the menu without `audit.read` |
+
+#### Alternative Flows
+
+**A1: Filter** (at Step 2) (BR-AUD-001)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Auditor | Picks severities, a date range, a user (the picker lists the company's users when the auditor also holds `user.read`; otherwise the auditor clicks a user's name in a row), an action, or clicks a row's record to see its history |
+| 2 | System | Lists only matching events; with none, the web says no event matches and offers to clear the filters |
+
+**A2: Oldest first** (at Step 2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Auditor | Sorts "Fecha y hora" ascending: `sort=occurredAt` |
+
+#### API Endpoint
+
+`GET /api/v1/audit-events`: cursor mode, `size` default 50.
+
+**Query parameters:** `sort` (default `-occurredAt`; whitelist `occurredAt`, either direction; the id is always the last key, in the same direction); `severity` (`INFO`, `WARNING`, `CRITICAL`, repeatable); `dateFrom`, `dateTo` (`YYYY-MM-DD`, inclusive, days in `America/Guatemala`, at most 366 days apart); `actorId` (UUID); `action` (repeatable, at most 64 characters each); `entityType` and `entityId` (the record; `entityId` needs `entityType`); `cursor`, `size`.
+
+**Sample Response** `200`
+
+```json
+{
+  "items": [
+    {
+      "id": "0193c2b0-0000-7000-8000-000000000301",
+      "occurredAt": "2026-11-20T16:02:11.482Z",
+      "severity": "CRITICAL",
+      "action": "period.close",
+      "entityType": "accounting_period",
+      "entityId": "0193c2b0-0000-7000-8000-000000000401",
+      "actor": { "type": "USER", "id": "0193c1a0-0000-7000-8000-000000000200", "name": "María Pérez" },
+      "summary": { "year": 2026, "month": 10 }
+    }
+  ],
+  "page": { "size": 50, "hasNext": true, "nextCursor": "eyJ0IjoiMjAyNi0xMS0yMFQxNjowMjoxMS40ODJaIiwiaWQiOiIwMTkzYzJiMCJ9" }
+}
+```
+
+`actor.name` is null for the system. `summary` holds at most the keys `code`, `number`, `name`, `year`, `month` and `email` of the event's `after` (or `before` when there is no `after`), the values the web needs to name the record ("Período 10/2026"); everything else is in UC-AUD-002.
+
+**Counts:** none (`hasNext`): the log is unbounded and the filters are free.
+
+**Indexes:** newest first with no filter, a severity other than `INFO`, one user, and one record are each served by an index starting with `tenant_id` and ending with the time and the id; the plans at three years of a busy company's volume are recorded in the migration. An action filter alone walks the time index.
+
+**Error codes:** `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `CURSOR_INVALID` (400), `PAGE_SIZE_INVALID` (400), `AUTH_FORBIDDEN` (403).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-AUD-001-01 | Read the log on screen | The administrator closed and reopened a period | Open "Bitácora", pick "Crítico" | The two period events, newest first, with the administrator's name and "Crítico" | The filter is in the address bar; clearing it shows the other events | e2e |
+| TC-AUD-001-02 | Default order and a tie | Events at three times, two of them at the same instant | `GET /audit-events` | `200` | Time descending, then id descending; `actor.name` of each user; null for the system | api |
+| TC-AUD-001-03 | Pages by cursor | 120 events | `size=50` three times following `nextCursor` | 50, 50, 20 | No event repeated or skipped; `hasNext` false on the last; a cursor sent with another filter gives `400 CURSOR_INVALID` | api |
+| TC-AUD-001-04 | Filters | Events of two users, three severities, several actions and records | Each filter alone, `severity=WARNING&severity=CRITICAL`, and two combined | Only the matching events | `dateFrom`/`dateTo` cut at midnight in Guatemala, not UTC | api |
+| TC-AUD-001-05 | Bad parameters | none | `severity=ALERTA`; `dateTo` before `dateFrom`; a 400-day range; `entityId` without `entityType`; `sort=action`; `size=500`; an unknown parameter | `400` each | `QUERY_PARAM_INVALID` with `params.param`, `SORT_FIELD_INVALID`, `PAGE_SIZE_INVALID` | api |
+| TC-AUD-001-06 | Tenant isolation | Events in A and B | `GET /audit-events` as A's auditor, also with `actorId` of B's user | Only A's events; with B's user, none | | api |
+| TC-AUD-001-07 | Oldest first | Events at three times | `sort=occurredAt` | `200` | Time ascending, then id ascending; paging by cursor works the same way | api |
+| TC-AUD-001-08 | No permission | User without `audit.read` | `GET /audit-events` | `403 AUTH_FORBIDDEN` | `params.permission` is `audit.read` | api |
+| TC-AUD-001-09 | The summary holds only named keys | An event whose `after` has `code`, `name` and other keys | `GET /audit-events` | `200` | `summary` has `code` and `name` only | api |
+
+### UC-AUD-002: Get an audit event
+
+**Goal:** The auditor sees exactly what one event changed.
+
+**Description:** Returns one event with its `before` and `after`, the network address, the user agent and the trace id. The web shows the changed fields side by side.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Auditor |
+| Trigger | Clicks a row of "Bitácora" |
+
+**Preconditions:** Permission `audit.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-APR-005
+
+**Prototype:** none (the prototype has no detail of an event).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Auditor | Clicks a row |
+| 2 | Web | Sends `GET /api/v1/audit-events/{id}` |
+| 3 | System | Reads the event under RLS and the actor's name |
+| 4 | System | Answers `200` with the event |
+| 5 | Web | Opens a side panel: time, user, event, severity, record (a link to it when the web has a screen for that kind of record), then a table "Campo, Antes, Después" with one row per key of `before` or `after`, then the address, the user agent and the trace id |
+
+#### Error Flows
+
+**E1: Unknown id or another company's** (at Step 3) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `404`, the same for another company's event and an id that does not exist |
+
+**E2: No permission** (at Step 3) [api] `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` = `audit.read` |
+
+#### Alternative Flows
+
+**A1: An event with no before or after** (at Step 5)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Says the event records no changed fields (a sign-in, say) |
+
+#### API Endpoint
+
+`GET /api/v1/audit-events/{id}`.
+
+**Sample Response** `200`
+
+```json
+{
+  "id": "0193c2b0-0000-7000-8000-000000000302",
+  "occurredAt": "2026-11-20T16:05:40.001Z",
+  "severity": "INFO",
+  "action": "user.update",
+  "entityType": "app_user",
+  "entityId": "0193c1a0-0000-7000-8000-000000000201",
+  "actor": { "type": "USER", "id": "0193c1a0-0000-7000-8000-000000000200", "name": "María Pérez" },
+  "summary": {},
+  "before": { "profileId": "0193c1a0-0000-7000-8000-000000000101" },
+  "after": { "profileId": "0193c1a0-0000-7000-8000-000000000102" },
+  "ip": "203.0.113.7",
+  "userAgent": "Mozilla/5.0",
+  "traceId": "6a1f0c2b9e7d4f10"
+}
+```
+
+**Error codes:** `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-AUD-002-01 | See what changed | The administrator changed a user's profile | Open "Bitácora", click the `user.update` row | The panel shows "Perfil" with the old and the new value | | e2e |
+| TC-AUD-002-02 | Read an event | An event with `before`, `after`, address and user agent | `GET /audit-events/{id}` | `200` | Every field of the sample | api |
+| TC-AUD-002-03 | Tenant isolation, no permission | An event of tenant B | As A's auditor; a random id; a user without `audit.read` | `404` twice with the same body; `403 AUTH_FORBIDDEN` | | api |
+
+---
+
+## Implementation Status
+
+| UC | Status |
+|---|---|
+| UC-AUD-001 | Designed |
+| UC-AUD-002 | Designed |
+
+## Error Codes Used
+
+| Code | HTTP | Used by |
+|---|---|---|
+| `AUTH_FORBIDDEN` | 403 | UC-AUD-001, UC-AUD-002 |
+| `CURSOR_INVALID` | 400 | UC-AUD-001 |
+| `PAGE_SIZE_INVALID` | 400 | UC-AUD-001 |
+| `QUERY_PARAM_INVALID` | 400 | UC-AUD-001 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-AUD-002 |
+| `SORT_FIELD_INVALID` | 400 | UC-AUD-001 |
+
+## Permissions Summary
+
+| Code | Use cases |
+|---|---|
+| `audit.read` | UC-AUD-001, UC-AUD-002 |
+
+This module writes no audit action of its own.

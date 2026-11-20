@@ -40,8 +40,14 @@ Columns: Code, HTTP, Meaning, Params, Rule, Raised by.
 | `AUTH_ACCOUNT_LOCKED` | 429 | Sign-in from this network address is locked after repeated failures there, for any email; see `Retry-After` | `retryAfterSeconds` | BR-AUTH-003 | UC-AUTH-001 |
 | `AUTH_FORBIDDEN` | 403 | Authenticated but lacks the permission | `permission` | BR-APR-005 | every endpoint |
 | `AUTH_INVALID_CREDENTIALS` | 401 | Sign-in refused: unknown email, wrong password, or no active user in the company (or in any company); never says which | none | BR-AUTH-004 | UC-AUTH-001 |
+| `AUTH_LAST_USER_ADMIN` | 422 | The change would leave the company with no active, accepted user whose profile grants `user.update` | none | BR-AUTH-009 | UC-AUTH-008 |
+| `AUTH_LINK_INVALID` | 400 | The link of an invitation or a reset does not work: unknown, of the other kind, used, replaced, expired, or its user deactivated or already accepted; never says which | none | BR-AUTH-007 | UC-AUTH-010, UC-AUTH-012 |
+| `AUTH_OWN_USER_CHANGE` | 422 | A user tried to change their own profile or active flag | `field` | BR-AUTH-009 | UC-AUTH-008 |
+| `AUTH_PASSWORD_INCORRECT` | 422 | The current password typed outside sign-in is wrong (counted against the address's password-check limit) | none | BR-AUTH-008 | UC-AUTH-010, UC-AUTH-013 |
+| `AUTH_PASSWORD_REUSED` | 422 | The new password is one of the person's last passwords | `history` (how many are kept) | BR-AUTH-002 | UC-AUTH-012, UC-AUTH-013 |
 | `AUTH_SESSION_EXPIRED` | 401 | Refresh refused: 4 h idle or 8 h absolute limit reached, or the token family was revoked | none | ADR-0006 | UC-AUTH-002 |
 | `AUTH_UNAUTHENTICATED` | 401 | No valid session | none | | every endpoint |
+| `AUTH_USER_NOT_PENDING` | 409 | The invitation cannot be sent again: the person already accepted, or the user is inactive | `status` | BR-AUTH-007 | UC-AUTH-009 |
 
 ### COA
 
