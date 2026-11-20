@@ -53,7 +53,7 @@ Option 1 for the values, option 1 on the line, and option 2 for statements by di
 
 ## Consequences
 
-- New tables and their CRUD in `org` (UC-DIM). `ledger` reads them through `org`'s `api` for the entry screen and the guard's messages. The roadmap's dependency table already has `ledger → org`.
+- New tables and their CRUD in `org` (UC-DIM). `ledger` reads them through `org`'s `api` for the entry screen and the guard's messages. The module table of `backend/CLAUDE.md` ("Modules") already allows `ledger → org`.
 - `journal_entry_line` gains four columns and four partial indexes. The posting measurement goes into the migration's header and `UseCase-JRN.md`.
 - `BR-JRN-009` is superseded. Its error code `JRN_ACCOUNT_REQUIRES_DIMENSION` is retired, never reused, and a new code names the missing dimension.
 - The demo seeds give 411010101 and 511010101 the prototype's defaults and required flags (P5) together with every fixture, test and spec that posts to them.
