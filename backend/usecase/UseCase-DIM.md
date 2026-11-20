@@ -39,33 +39,37 @@ Read by other modules through `org.api.Dimensions` (the values of a kind by id, 
 
 From the prototype inventory of 2026-11-20 (`prototype-scout`; the winning layer is the one that starts near L10175 and ends at L10276, replacing `bbaDim34` L9979-10090). Status: `same`, `deliberate: <reason>` or `deferred: <what it waits for>` (format: `README.md`, "Prototype parity").
 
-Screen "Dimensiones y Centros de Costo": `open35` L10261 (`VISTAS.dimensionesContables` L10275), side menu `side35` L10254, lists `standardList35` L10256 and `org35` L10255, card `detail35` L10257, new `newDetail35` L10258.
+Screen "Dimensiones y Centros de Costo": `open35` L10261 (`VISTAS.dimensionesContables` L10275, the later of its two bindings), side menu `side35` L10254, lists `standardList35` L10256 and `org35` L10255, card `detail35` L10257, new `newDetail35` L10258. Each function is defined once. Checked again by an independent parity review on 2026-11-20.
 
 | Prototype (element and line) | Here | Status |
 |---|---|---|
-| Title "Dimensiones y Centros de Costo", subtitle "Jerarquía administrable de regiones, sucursales, centros de costo, dimensiones de negocio y proyectos." (L10261) | UC-DIM-001 | same |
+| Kicker "ASTRA · MANTENIMIENTO CONTABLE", title "Dimensiones y Centros de Costo", subtitle "Jerarquía administrable de regiones, sucursales, centros de costo, dimensiones de negocio y proyectos." (L10261) | UC-DIM-001 | deliberate: the design system's page header (no kicker, sentence case); the subtitle names business lines, as the rest of the screen does |
 | Buttons "Plan de Cuentas" and "Regresar al ERP" (L10261) | none | deliberate: the menu reaches both screens |
-| Side menu of four catalogues with their counts: "Regiones y Sucursales" (N regiones · M sucursales, active only), "Centros de Costo" (N activos), "Dimensiones de Negocio" (N activas), "Proyectos" (N) (L10254) | UC-DIM-001 (tabs) | same four catalogues as tabs; deliberate: business lines are labelled "Líneas de negocio", the name the overview, the account card and the glossary use; the counts are on the overview tab |
+| Side menu of four catalogues, each "Catálogo maestro" with its counts: "Regiones y Sucursales" (N regiones · M sucursales, active only), "Centros de Costo" (N activos), "Dimensiones de Negocio" (N activas), "Proyectos" (N) (L10254) | UC-DIM-001 (tabs) | deliberate: the four catalogues are tabs, business lines labelled "Líneas de negocio" (the name of the overview, the account card and the glossary); the counts, active and total, are on the overview tab |
 | Seeded values: regions 01-04, nine branches, cost centres 01-06 with their owners, business lines 01-07 with their legacy codes, no project (`REGION_BASE35` L10177, `BRANCH_BASE35` L10183, `ccBase` L10210, `blBase` L10218) | `db/seeds/060_demo_dimensions.sql` | same values in the demo tenants; a new tenant starts empty (onboarding is its own plan) |
-| Regions as buttons with "{code} · REGIÓN" and "N sucursal(es)"; a region's branches listed when it is selected (L10255) | UC-DIM-001 (A1, `regionId`) | same |
-| Lists with no headers: code, name, a sub-line (owner, else legacy code, else "Proyecto temporal" for a project, else "Dato maestro"), a badge ("CENTRO COSTO", "NEGOCIO", "PROYECTO") and "{n} mov." (L10256) | UC-DIM-001 | deliberate: a table with headers (Código, Nombre, Responsable or Código anterior, Estado, Movimientos); no badge, since each tab holds one kind |
-| Search "Buscar código o descripción" (L10256) | UC-DIM-001 (`q`) | same; deliberate: accents are ignored |
-| "{n} mov.": the entries whose branch, or whose lines' cost centre, business line or project, match the value by id or code (`usage35` L10247) | UC-DIM-001 (`lineCount`) | deliberate: lines that carry the value, counted to 1 000 and shown "1 000+" beyond (ADR-0015) |
+| A branch has no department (`BRANCH_BASE35` L10183-10193) | UC-DIM-002, UC-DIM-003, `branch.department` | deliberate: a branch may record its department (BR-ORG-001, approved 2026-11-20); the seed gives each branch the department its name points to (`db/seeds/README.md`) |
+| Regions as buttons with "{code} · REGIÓN" and "N sucursal(es)", counting the active branches; a region's branches listed when it is selected (L10255) | UC-DIM-001 (A1, `regionId`) | deliberate: a table of regions with "Ver sucursales"; "Sucursales" counts every branch, active or not, the number that keeps a region from being deleted (BR-DIM-001) |
+| The region card's read-only "Sucursales asociadas" (L10257) | UC-DIM-001 | same figure, as the regions table's "Sucursales" column |
+| Lists with no headers: code, name, a sub-line (owner, else legacy code, else "Proyecto temporal" for a project, else "Dato maestro"), a badge ("CENTRO COSTO", "NEGOCIO", "PROYECTO") and "{n} mov." (L10256) | UC-DIM-001 | deliberate: a table with headers (Código, Descripción, Responsable or Código anterior or Departamento, Estado, Movimientos); no badge, since each tab holds one kind |
+| Inactive values listed, dimmed (L10256) | UC-DIM-001 A3 | deliberate: the tabs show active values; "Ver inactivos" adds the others, marked "Inactivo" |
+| Search "Buscar código o descripción": code, name and owner, anywhere in them (L10256); none on the regions section | UC-DIM-001 (`q`) | same: code, name and the kind's own text (owner, legacy code), anywhere; deliberate: accents ignored |
+| "{n} mov.": the journal lines whose branch, cost centre, business line or project matches the value by id or code (`usage35` L10247) | UC-DIM-001 (`lineCount`) | same count of lines; deliberate: counted to 1 000 and shown "1 000+" beyond (ADR-0015) |
+| A region's usage, the sum of its branches' (L10247) | none | deliberate: a region shows its branches; the lines carry the branch, not the region |
 | Card with "Movimientos", "Estado", "Tipo", "Datos maestros" and the note "Este código ya tiene N movimiento(s)…" or "…todavía no tiene movimientos…" (L10257) | UC-DIM-003, UC-DIM-004 (dialogs) | deliberate: the edit dialog shows the count and says the code cannot change; delete is offered only while nothing uses the value |
 | Edit of a code while it has no movement; a branch's region while it has none (L10257, `saveItem35` L10271) | UC-DIM-003 E3 | deliberate: a code and a branch's region never change (BR-DIM-003, BR-ORG-001); the region's code was never editable, as there |
-| "Nombre región", "Nombre sucursal", "Descripción", "Responsable" editable; "Referencia histórica" read only (L10257) | UC-DIM-003 | same; deliberate: the business line's legacy code is editable (the screen never shows another place to fix it) |
+| Labels "Nombre región", "Nombre sucursal", "Descripción", "Responsable" editable; "Referencia histórica" read only (L10257) | UC-DIM-003 | deliberate: "Descripción" for every kind; the legacy code is labelled "Código anterior" (glossary) and is editable, since no other place fixes it |
 | Branch card titled "Sucursal / Agencia"; an agency `A-<code>` per branch with the branch's name (L10207) | none | deliberate: the agency is the branch itself (BR-ORG-001) |
-| New: "Nueva Región", "Nueva Sucursal", "Nuevo Centro de Costo", "Nueva Dimensión de Negocio", "Nuevo Proyecto"; the code prefilled with the next free one; the notes "El código se utiliza en Plan de Cuentas y Partida de Diario…" and "Use códigos cortos y estables…"; "Cancelar", "Crear" (L10258) | UC-DIM-002 | same fields; deliberate: the next code is proposed by the web from the list; the note says the code never changes |
-| Code rules: branch 4 digits, project 3, the others 2 (`valid35` L10269); "Ingrese un código válido y la descripción." | UC-DIM-002 E2, BR-DIM-003 | same |
-| "Ese código de región ya existe.", "Ese código de sucursal ya existe.", "Ese código ya existe." (L10270) | UC-DIM-002 E3 | same |
-| "El código de sucursal debe iniciar con el código de su región." (L10270) | UC-DIM-002 E5 | same |
+| New: "Nueva Región", "Nueva Sucursal" (with a "Región" select that proposes the code again), "Nuevo Centro de Costo", "Nueva Dimensión de Negocio", "Nuevo Proyecto"; the code prefilled with the largest plus one; the section "Nuevo dato maestro"; the placeholders "Ej. Región Norte", "Nombre de la sucursal", "Ej. Panadería"; the notes "El código se utiliza en Plan de Cuentas y Partida de Diario…" and "Use códigos cortos y estables…"; "Cancelar", "Crear" (L10258, L10268) | UC-DIM-002 | deliberate: a new branch is created from its region's section, so the region is fixed; the department (branch) and the legacy code (business line) can be given at once; the code proposed is the largest plus one, else the first free one; no placeholders (the design system: a label and a hint); the note says the code never changes |
+| Code rules: branch 4 digits, project 3, the others 2 (`valid35` L10269); "Ingrese un código válido y la descripción." | UC-DIM-002 E2, BR-DIM-003 | same rules; deliberate: one error per field ("El código lleva N dígitos", the required name) |
+| "Ese código de región ya existe.", "Ese código de sucursal ya existe.", "Ese código ya existe." (L10270) | UC-DIM-002 E3 | same refusal; deliberate: one text naming the code |
+| "El código de sucursal debe iniciar con el código de su región." (L10270) | UC-DIM-002 E5 | same refusal; deliberate: the text names the region's code |
 | A new value is selected; no message (L10270) | UC-DIM-002 step 8 | deliberate: a notice (design system: success is a toast) |
-| "Inactivar" / "Reactivar" with no confirmation and no message (`toggle35` L10272) | UC-DIM-003 | same toggle; deliberate: a notice |
-| "Eliminar", disabled while the value has movements; "No puede eliminarse porque ya tiene movimientos. Inactívelo para conservar trazabilidad."; "Primero debe eliminar o reasignar las sucursales de esta región." No confirmation (`del35` L10273) | UC-DIM-004 E1, E2 | same refusals (BR-DIM-001); deliberate: a confirmation dialog first (design system, destructive actions); a value an account names as its default is refused too (BR-DIM-002) |
-| An inactive region hides its branches from the journal's branch list (`branches18` L9000s) | UC-JRN-001 | deliberate: a branch is usable while it is active, whatever its region; inactivating a region does not reach its branches |
+| "Inactivar" / "Reactivar" with no confirmation and no message (`toggle35` L10272) | UC-DIM-003 | deliberate: "Inactivar" asks for a confirmation (design system, destructive actions), reactivating does not; both show a notice |
+| "Eliminar", disabled while the value has movements; "No puede eliminarse porque ya tiene movimientos. Inactívelo para conservar trazabilidad."; "Primero debe eliminar o reasignar las sucursales de esta región." No confirmation (`del35` L10273) | UC-DIM-004 E1, E2 | same refusals (BR-DIM-001); deliberate: "o reasignar" is dropped, since a branch never changes region (BR-ORG-001); a confirmation dialog first; a value an account names as its default is refused too (BR-DIM-002) |
+| An inactive region hides its branches from the journal's branch list (`branches18` L9013) | UC-JRN-001 | deliberate: a branch is usable while it is active, whatever its region; inactivating a region does not reach its branches |
 | No permission and no log on any action (L10175-10276) | `dimension.*`, audit `dimension.create`, `dimension.update`, `dimension.delete` | deliberate: BR-APR-005, ADR-0010 |
 
-Screen "Estructura Organizacional": `corrOrganization` L4490 (`VISTAS.organizacion` L4499), read only.
+Screen "Estructura Organizacional": `corrOrganization` L4490 (`VISTAS.organizacion` L4491), read only.
 
 | Prototype (element and line) | Here | Status |
 |---|---|---|
@@ -73,7 +77,7 @@ Screen "Estructura Organizacional": `corrOrganization` L4490 (`VISTAS.organizaci
 | KPI cards "Regiones", "Departamentos", "Líneas de negocio", "Centros de costo": counts of every value, active or not | UC-DIM-001 (overview) | deliberate: regions, branches, cost centres, business lines and projects, active ones, with the total beside; departments are counted as those that have a branch |
 | Table "Regiones y Departamentos", one row per department with its region, agencies and an "Operación" badge ("N SUCURSALES" or "EN OPERACIÓN", the latter also with no branch) | UC-DIM-001 (overview) | deliberate: one block per region with its branches and each branch's department; a department with no branch is not listed (the prototype's rows lose their region after its first run, L11433-11436, so it shows blank columns) |
 | "N agencias · M sucursales" | UC-DIM-001 (overview) | deliberate: branches only (BR-ORG-001) |
-| Cards "Centros de Costo" (Código, Centro, Responsable, "Por definir") and "Líneas de Negocio" (Código, Línea) | UC-DIM-001 (their own tabs) | deliberate: on their tabs, where they can be changed |
+| Cards "Centros de Costo" (Código, Centro, Responsable, "Por definir") and "Líneas de Negocio" (Código, Línea) | UC-DIM-001 (their own tabs) | deliberate: on their tabs, where they can be changed; an owner not set reads "Por definir" there |
 | "Imprimir / PDF" (`bbaPrint` L4412) | none | deferred: UC-REP, with the other printed masters |
 
 ---
@@ -136,7 +140,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | 2 | Web | Sends `GET /api/v1/dimensions/regions` and `GET /api/v1/dimensions/branches` (every page) and the three other kinds |
 | 3 | System | Validates the parameters and reads the kind's values under RLS, with their usage |
 | 4 | System | Answers `200` with the page |
-| 5 | Web | "Estructura": one tile per kind with its active values and the total; one block per region (code, name, Activa or Inactiva) with its branches (code, name, department, Activa or Inactiva); "N sucursales" per region. The other tabs: a table of code, name, the kind's own field (owner on cost centres, legacy code on business lines, department on branches), the state and the usage ("1 000+" for 1 001); a search box; "Ver inactivos" off by default |
+| 5 | Web | "Estructura": one tile per kind with its active values and the total; one block per region (code, name, Activo or Inactivo) with its branches (code, name, department, Activo or Inactivo); "N sucursal(es)" per region. "Regiones y sucursales": every region with its number of branches, and the branches of the one chosen, active or not, with their department and usage. The tabs of cost centres, business lines and projects: a table of code, name, the kind's own field (owner, legacy code), the state and the usage ("1 000+" for 1 001), a search box and "Ver inactivos", off by default |
 
 #### Error Flows
 
@@ -173,7 +177,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | Sends `q` |
-| 2 | System | Keeps the values whose code begins with `q` or whose name contains it, ignoring case and accents |
+| 2 | System | Keeps the values whose code, name or own text (a cost centre's owner, a business line's legacy code) contains `q`, ignoring case and accents |
 
 **A3: Active only** (at Step 2)
 
@@ -183,7 +187,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 #### API Endpoint
 
-`GET /api/v1/dimensions/{kind}`: synchronous. **Offset pagination** (`page`, `size` up to 200; a tenant has tens of values of a kind). Filter whitelist: `active` (`true` / `false`), `q` (at most 50 characters), `regionId` (branches only). Sortable fields: `code`, `name`; default `code` ascending, the id last. `code` is served by the unique `(tenant_id, code)`; `name` has no index of its own, a recorded exception to `backend/CLAUDE.md`, "Lists always have a sort": tens of rows per tenant are sorted in memory. Names sort by the database's collation, which may place accented letters differently on another platform; the tests assert the order of unaccented names only.
+`GET /api/v1/dimensions/{kind}`: synchronous. **Offset pagination** (`page`, `size` up to 200; a tenant has tens of values of a kind). Filter whitelist: `active` (`true` / `false`), `q` (at most 50 characters: code, name, owner or legacy code, anywhere), `regionId` (branches only). Sortable fields: `code`, `name`; default `code` ascending, the id last. `code` is served by the unique `(tenant_id, code)`; `name` has no index of its own, a recorded exception to `backend/CLAUDE.md`, "Lists always have a sort": tens of rows per tenant are sorted in memory. Names sort by the database's collation, which may place accented letters differently on another platform; the tests assert the order of unaccented names only.
 
 **Sample Response** `200` for `cost-centers`, shortened to one item
 

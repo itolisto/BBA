@@ -23,7 +23,7 @@
       "DIM_BRANCH_CODE_NOT_UNDER_REGION": "El código de sucursal debe empezar con {{region}}, el código de su región.",
       "DIM_CODE_TAKEN": "Ese código ya existe: {{code}}.",
       "DIM_REGION_HAS_BRANCHES": "Primero debe eliminar las sucursales de esta región.",
-      "DIM_VALUE_IN_USE": "No puede eliminarse porque ya tiene movimientos. Inactívelo para conservar la trazabilidad.",
+      "DIM_VALUE_IN_USE": "No puede eliminarse porque ya tiene movimientos. Inactívelo para conservar trazabilidad.",
       "DIM_VALUE_IS_ACCOUNT_DEFAULT": "No puede eliminarse: la cuenta {{account}} lo tiene como valor predeterminado.",
       "FILE_TOO_LARGE": "El archivo es más grande de lo permitido.",
       "FILE_TYPE_NOT_ALLOWED": "Este tipo de archivo no está permitido.",

@@ -33,7 +33,7 @@
         "defaultProject": "Proyecto predeterminado",
         "byOperation": "Según operación",
         "noProject": "Sin proyecto preasignado",
-        "inactive": "inactivo",
+        "inactive": "Inactivo",
         "defaultsNote": "Estos son valores predeterminados: la partida los propone en cada línea nueva de la cuenta y se pueden cambiar."
       },
       "sourceNote": "Observación del catálogo",

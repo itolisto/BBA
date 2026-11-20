@@ -60,14 +60,15 @@ Entry form opened by the menu: the overlay `open18` L9016 (save `save18` L9008; 
 | "Tipo de partida", the 18 types of `LEDGER_DOCS` (L2773-2792) | none | deferred: increment 3 (the type of a manual entry); a manual entry is `DI` |
 | "Fecha", today by default | UC-JRN-001 | same |
 | "Empresa" | none | deliberate: one company per tenant (ADR-0004) |
-| "Sucursal / Agencia", once per entry, active branches grouped by region, written into every line (`save18` L9008) | UC-JRN-001 (`branchId` on each line) | same on screen: one "Sucursal" for the entry, sent on each line (since 2026-11-20); deliberate: a branch is offered while it is active, whatever its region's state (UseCase-DIM.md) |
+| "Sucursal / Agencia", once per entry: the active branches grouped by their active regions, with no empty choice, so a line always has one (`branches18` L9013), written into every line (`save18` L9008) | UC-JRN-001 (`branchId` on each line) | same: one "Sucursal" for the entry, sent on each line (since 2026-11-20); deliberate: a flat list of the active branches, codes first (a branch's code begins with its region's), whatever its region's state; optional, since no account requires a branch |
 | "Socio" and "Cliente / Proveedor" | none | deferred: UC-SUP, UC-CLI |
 | "Referencia" (`j18Ref`, stored L2853) | UC-JRN-001 | same (since 2026-11-20, review P2) |
 | No concept field: the first line description, else "Partida <tipo>" (L9008) | UC-JRN-001, A2 | deliberate: an optional "Concepto" field; with none, the first line description, else none (BR-JRN-010) |
 | Line "Cuenta contable · código + nombre": posting and active accounts, by code or name (L8982, L8995) | UC-JRN-001 | same |
 | Line "Descripción", "Debe", "Haber" | UC-JRN-001 | same |
-| Line "Centro de costo", "Dimensión de negocio", "Proyecto", active values only (`ccs18` L8983, `bls18` L8980, `prjs18` L8985) | UC-JRN-001 | same (since 2026-11-20), labelled "Línea de negocio"; deliberate: a cost centre or a project must be a value of the catalogue (the prototype keeps a typed code that matches none, `collect18`) |
-| `autoDims18` (L8991) fills an empty cost centre and business line from the account's rule | UC-JRN-001 step 1 | same; deliberate: the project's default too, and only an active default (BR-DIM-002) |
+| Line "Centro de costo", "Dimensión de negocio", "Proyecto", active values only (`ccs18` L8983, `bls18` L8984, `prjs18` L8985) | UC-JRN-001 | same (since 2026-11-20), labelled "Línea de negocio"; deliberate: each must be a value of the catalogue (the prototype keeps a typed code that matches none, `collect18`) |
+| `autoDims18` (L8991) fills an empty cost centre and business line from the account's rule, with active values only | UC-JRN-001 step 1 | same; deliberate: the project's default too (BR-DIM-002) |
+| At posting, `ledgerNormalizeDims` (L2844-2846) fills an empty cost centre from the account's rule or guesses it from the account's code (`inferCC` L2609), and an empty business line with `LN-CORP` | UC-JRN-001 | deliberate: nothing fills a value at posting; a line carries what the user gave (BR-DIM-002, ADR-0015) |
 | Three lines to start, none removed below two (L9002-9006) | UC-JRN-001 | deliberate: two to start, as the page form (L8442) |
 | "PARTIDA CUADRADA · Q d = Q h" / "PARTIDA DESCUADRADA · NO SE PUEDE GUARDAR · Diferencia Q" (L9005); save enabled only when balanced | UC-JRN-001 | same |
 | Checks: account valid, not both sides, an amount, two lines, balance (L9008, L2851-2852) | UC-JRN-001 E6-E13 | same; deliberate: a line with no amount is refused (the engine drops it) |
@@ -497,7 +498,7 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | 1 | Web | Sends `GET /api/v1/journal-entries/{id}` |
 | 2 | System | Reads the entry and its lines under RLS, lines ordered by `line_no` |
 | 3 | System | Answers `200` with the entry and `ETag: "<version>"` |
-| 4 | Web | Shows number, date, concept, type, state, the lines with account code and name and their dimensions (branch, cost centre, business line and project as code and name, "—" for none), the total, and for a voided entry its reason and a link to the reversal; for a reversal a link to the original. "Anular partida" is offered to a user with `journal.void` on a posted entry that is not a reversal |
+| 4 | Web | Shows number, date, concept, type, state, the lines with account code and name and the dimension values each carries (branch, cost centre, business line and project as code and name; a kind the line does not carry is left out), the total, and for a voided entry its reason and a link to the reversal; for a reversal a link to the original. "Anular partida" is offered to a user with `journal.void` on a posted entry that is not a reversal |
 
 #### Error Flows
 

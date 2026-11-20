@@ -124,6 +124,14 @@ class DimensionApiTest : AbstractApiTest() {
         // Accents are ignored both ways.
         TestDimensions.costCenter(tenant, "05", "Logística")
         client.get("/api/v1/dimensions/cost-centers", "q" to "logistica").andExpectList("$.items[*].code", listOf("05"))
+        // The owner is searched too, as in the prototype.
+        val sales = TestDimensions.costCenter(tenant, "02", "Ventas")
+        TestTenants.asOwner(tenant) {
+            it.createStatement().executeUpdate(
+                "UPDATE cost_center SET owner = 'Gerencia Comercial', version = version + 1 WHERE id = '$sales'",
+            )
+        }
+        client.get("/api/v1/dimensions/cost-centers", "q" to "comercial").andExpectList("$.items[*].code", listOf("02"))
         // Another tenant's region gives an empty list.
         val foreign = TestDimensions.region(TestTenants.create(), "01")
         client.get("/api/v1/dimensions/branches", "regionId" to foreign.toString()).andExpect(jsonPath("$.items.length()").value(0))

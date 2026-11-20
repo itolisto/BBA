@@ -70,11 +70,16 @@ internal class DimensionService(
             parameters["region"] = it
         }
         filter.text?.let {
-            // A code that begins with the text, or a name that holds it, ignoring case and the accents of Spanish.
-            where.append(" AND (code LIKE :prefix ESCAPE '\\' OR $FOLDED_NAME LIKE :contains ESCAPE '\\')")
-            val escaped = escapeLike(fold(it))
-            parameters["prefix"] = "$escaped%"
-            parameters["contains"] = "%$escaped%"
+            // The text anywhere in the code, the name or the kind's own text (a cost centre's owner, a business line's earlier
+            // code), ignoring case and the accents of Spanish, as the prototype's search (`standardList35` L10256).
+            val own =
+                spec.extra
+                    ?.takeIf { extra ->
+                        extra != Extra.DEPARTMENT
+                    }?.let { extra -> " OR ${folded(extra.column)} LIKE :contains ESCAPE '\\'" }
+                    ?: ""
+            where.append(" AND (code LIKE :contains ESCAPE '\\' OR ${folded("name")} LIKE :contains ESCAPE '\\'$own)")
+            parameters["contains"] = "%${escapeLike(fold(it))}%"
         }
         parameters["limit"] = request.size + 1
         parameters["offset"] = request.offset
@@ -371,8 +376,8 @@ internal class DimensionService(
     private companion object {
         const val REGION_ID = "regionId"
 
-        /** Lower case without the accents of Spanish, in SQL; [fold] does the same to the search text. */
-        const val FOLDED_NAME = "translate(lower(name), 'áéíóúü', 'aeiouu')"
+        /** [column] in lower case without the accents of Spanish, in SQL; [fold] does the same to the search text. */
+        fun folded(column: String) = "translate(lower($column), 'áéíóúü', 'aeiouu')"
 
         fun fold(text: String): String =
             text
