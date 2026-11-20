@@ -34,6 +34,11 @@ class ReportPlanTest : AbstractApiTest() {
         val text =
             tenantTransaction.execute(tenant) {
                 jdbc.sql("SET LOCAL max_parallel_workers_per_gather = 0").update()
+                // Measured warm: the statement runs once first, so the time is not that of the first read of pages the bulk
+                // load left unread or dirty (a 5 ms budget measured 8.7 ms cold in a full run, 2026-11-20).
+                var warm = jdbc.sql("EXPLAIN (ANALYZE) $sql").param("tenant", tenant)
+                parameters.forEach { (name, value) -> warm = warm.param(name, value) }
+                warm.query(String::class.java).list()
                 var statement = jdbc.sql("EXPLAIN (ANALYZE, BUFFERS) $sql").param("tenant", tenant)
                 parameters.forEach { (name, value) -> statement = statement.param(name, value) }
                 statement.query(String::class.java).list().joinToString("\n")
@@ -78,18 +83,31 @@ class ReportPlanTest : AbstractApiTest() {
             )
         val bookSelect =
             "SELECT e.id, e.number, e.entry_date, e.total FROM journal_entry e WHERE e.tenant_id = :tenant AND e.entry_date BETWEEN :from AND :to"
-        val bookOrder = "ORDER BY e.entry_date ASC, e.number ASC LIMIT 51"
+        val bookOrder = "ORDER BY e.entry_date ASC, e.posting_seq ASC LIMIT 51"
+        // A later page starts after the posting order of the cursor's entry, looked up by its number.
+        val seq = { number: String ->
+            TestTenants.query(busy, "SELECT posting_seq FROM journal_entry WHERE number = ?", number).single()["posting_seq"] as Long
+        }
+        val cursorEntry =
+            plan(
+                busy,
+                "Posting order of a cursor's entry",
+                "SELECT posting_seq FROM journal_entry WHERE tenant_id = :tenant AND number = :number AND entry_date = :date",
+                report,
+                "number" to "DI-2026-300000",
+                "date" to LocalDate.parse("2026-12-20"),
+            )
         val book = plan(busy, "Journal book, first page of a year", "$bookSelect $bookOrder", report, "from" to from, "to" to to)
         val bookDeep =
             plan(
                 busy,
                 "Journal book, a page near the end of the year",
-                "$bookSelect AND e.entry_date >= :afterDate AND (e.entry_date, e.number) > (:afterDate, :afterNumber) $bookOrder",
+                "$bookSelect AND e.entry_date >= :afterDate AND (e.entry_date, e.posting_seq) > (:afterDate, :afterSeq) $bookOrder",
                 report,
                 "from" to from,
                 "to" to to,
                 "afterDate" to LocalDate.parse("2026-12-20"),
-                "afterNumber" to "DI-2026-300000",
+                "afterSeq" to seq("DI-2026-300000"),
             )
         val monthOfEntries =
             plan(
@@ -113,8 +131,8 @@ class ReportPlanTest : AbstractApiTest() {
             "SELECT l.entry_id, l.entry_number, l.entry_date, l.line_no, coalesce(l.description, e.concept), l.debit, l.credit " +
                 "FROM journal_entry_line l JOIN journal_entry e ON e.tenant_id = l.tenant_id AND e.id = l.entry_id " +
                 "WHERE l.tenant_id = :tenant AND l.account_id = :account AND l.entry_date BETWEEN :from AND :to"
-        val ledgerOrder = "ORDER BY l.entry_date ASC, l.entry_number ASC, l.line_no ASC LIMIT 101"
-        val ledgerAfter = "AND (l.entry_date, l.entry_number, l.line_no) > (:afterDate, :afterNumber, :afterLine)"
+        val ledgerOrder = "ORDER BY l.entry_date ASC, l.posting_seq ASC, l.line_no ASC LIMIT 101"
+        val ledgerAfter = "AND (l.entry_date, l.posting_seq, l.line_no) > (:afterDate, :afterSeq, :afterLine)"
         val ledger =
             plan(
                 busy,
@@ -135,7 +153,7 @@ class ReportPlanTest : AbstractApiTest() {
                 "from" to from,
                 "to" to to,
                 "afterDate" to middle,
-                "afterNumber" to "DI-2026-300000",
+                "afterSeq" to seq("DI-2026-300000"),
                 "afterLine" to 2,
             )
         val ledgerRare =
@@ -168,7 +186,7 @@ class ReportPlanTest : AbstractApiTest() {
                 "from" to from,
                 "to" to to,
                 "afterDate" to heavyDay,
-                "afterNumber" to "DI-2026-${HEAVY_FIRST + HEAVY / 2}",
+                "afterSeq" to seq("DI-2026-${HEAVY_FIRST + HEAVY / 2}"),
                 "afterLine" to 1,
             )
         val opening =
@@ -197,9 +215,11 @@ class ReportPlanTest : AbstractApiTest() {
 
         assertTrue(ms(balances) < BUDGET_MS && !balances.contains("Seq Scan on journal"), balances)
         for (page in listOf(book, bookDeep)) {
-            assertTrue(page.contains("journal_entry_register_idx") && !page.contains("Sort Key"), page)
+            assertTrue(page.contains("journal_entry_book_uq") && !page.contains("Sort Key"), page)
             assertTrue(ms(page) < PAGE_BUDGET_MS, page)
         }
+        // One row found through an index on (tenant, number), whichever the planner picks.
+        assertTrue(cursorEntry.contains("Index Scan") && !cursorEntry.contains("Seq Scan") && ms(cursorEntry) < PAGE_BUDGET_MS, cursorEntry)
         assertTrue(ms(monthOfEntries) < BUDGET_MS, monthOfEntries)
         assertTrue(ms(storedYear) < PAGE_BUDGET_MS, storedYear)
         // The index holds the whole order: no sort, and a page costs the same wherever it starts, also inside a day with

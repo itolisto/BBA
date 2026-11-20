@@ -6,6 +6,11 @@ plugins {
 
 val libs = the<VersionCatalogsExtension>().named("libs")
 
+val oneDatabaseAtATime =
+    gradle.sharedServices.registerIfAbsent("oneDatabaseAtATime", OneDatabaseAtATime::class) {
+        maxParallelUsages.set(1)
+    }
+
 dependencyManagement {
     imports {
         mavenBom("org.springframework.boot:spring-boot-dependencies:${libs.findVersion("springBoot").get().requiredVersion}")
@@ -27,6 +32,8 @@ tasks.withType<Test> {
     useJUnitPlatform {
         if (!volume) excludeTags("volume")
     }
+    // With volume tests, the modules' test tasks take turns on the shared database (OneDatabaseAtATime).
+    if (volume) usesService(oneDatabaseAtATime)
 
     // Tests read files by paths relative to backend/ (CLAUDE.md, ERROR_CODES.md, ../db), whatever module they are in.
     workingDir = rootProject.projectDir

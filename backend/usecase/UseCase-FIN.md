@@ -34,7 +34,7 @@ Read only. No table of this module.
 | `journal_entry`, `journal_entry_line` | ledger | The journal book and the general ledger |
 | `account`, `accounting_period` | ledger | Codes, names, levels, families; the months of a year |
 
-Queries and the index that serves each: the balances of a year by `account_period_balance` primary key `(tenant_id, period_id, account_id)`; the opening balance of one account by `account_period_balance_account_idx`; the journal book by `journal_entry_register_idx` `(tenant_id, entry_date DESC, number DESC)` read backward, with the lines by `journal_entry_line_entry_uq`; the general ledger by `journal_entry_line_account_book_idx` `(tenant_id, account_id, entry_date, entry_number, line_no)`, which holds its whole order (a line carries its entry's number).
+Queries and the index that serves each: the balances of a year by `account_period_balance` primary key `(tenant_id, period_id, account_id)`; the opening balance of one account by `account_period_balance_account_idx`; the journal book by `journal_entry_book_uq` `(tenant_id, entry_date, posting_seq)`, with the lines by `journal_entry_line_entry_uq`; the general ledger by `journal_entry_line_account_book_idx` `(tenant_id, account_id, entry_date, posting_seq, line_no)`, which holds its whole order (a line carries its entry's posting order); the entry a cursor names by `journal_entry_tenant_number_uq` or `journal_entry_register_idx`.
 
 Every report reads one snapshot (`REPEATABLE READ`), so its opening, lines and totals agree with each other. The SQL was reviewed on 2026-11-19; the findings, what was done and the plans measured at three years of a busy tenant (0.2 to 8 ms per query, asserted by `ReportPlanTest`, a volume test) are in `docs/reviews/2026-11-19-reports-sql.md`.
 
@@ -77,7 +77,7 @@ One prototype screen holds the books and two statements: the IIFE of L12066-1235
 | Journal book: entry header "fecha · PARTIDA n · tipo" (L12247) | UC-FIN-002 | same: number, date, concept, state |
 | Journal book columns Fecha, Cuenta, Descripción, Concepto / Referencia, Débitos, Créditos | UC-FIN-002 | deliberate: Código, Cuenta, Descripción, Debe, Haber; the date, concept and reference are in the entry header |
 | Journal book "SUMAS IGUALES · n" after each entry (L12256) | none | deferred: UC-FIN, increment 0 (review P6) |
-| Order by date, then the order the entries were created (L12103) | UC-FIN-002, UC-FIN-003 | deferred: UC-FIN, increment 0 (review P7) |
+| Order by date, then the order the entries were created (L12103) | UC-FIN-002, UC-FIN-003 | same (since 2026-11-20, review P7) |
 | A voided entry and its reversal shown unmarked | UC-FIN-002 | deliberate: "Anulada" and "Reversión de" |
 | General ledger: Fecha, Partida, Explicación, Debe, Haber, Saldo; "SALDO ANTERIOR"; "TOTALES … · SALDO FINAL"; "SALDO TRASLADADO" at a page break (L12267-12290) | UC-FIN-003 | same, except the carried balance (pages by cursor) |
 | A signed balance, debit positive (L12283) | UC-FIN-003 | same |
@@ -221,7 +221,7 @@ One prototype screen holds the books and two statements: the IIFE of L12066-1235
 
 **Goal:** The user reads every entry of a date range in order, with its lines.
 
-**Description:** The entries from the oldest to the newest (date, then number), each with its lines; voided entries and their reversals are both there (BR-FIN-001). Each type has its own series (BR-NUM), so on one day the entries are grouped by type in the order of their prefixes: a reversal (`AJ-`) carries its original's date and comes before the `DI-` entries of that day. Pages follow a cursor.
+**Description:** The entries from the oldest to the newest: by date and, inside a day, in the order they were posted, as in the prototype (`postings` L12103); each with its lines; voided entries and their reversals are both there (BR-FIN-001). A reversal carries its original's date and comes after it, although its number (`AJ-`) sorts before `DI-` (user decision 2026-11-20, review P7). Pages follow a cursor.
 
 | Field | Value |
 |---|---|
@@ -242,7 +242,7 @@ One prototype screen holds the books and two statements: the IIFE of L12066-1235
 |---|---|---|
 | 1 | User | Opens the journal book; the range is the current month |
 | 2 | Web | Sends `GET /api/v1/reports/journal-book?from=2026-11-01&to=2026-11-30` |
-| 3 | System | Reads one page of entries in date and number order and their lines, and the totals of the whole range |
+| 3 | System | Reads one page of entries in date and posting order and their lines, and the totals of the whole range |
 | 4 | System | Answers `200` with the page and `nextCursor` when more follow |
 | 5 | Web | Shows each entry as a block (number, date, concept, reference, state) with its lines, and "Cargar más" while a next page exists. A reversal is named from `reversalOf` ("Reversión de" and the number in `reference`) |
 
@@ -270,7 +270,7 @@ One prototype screen holds the books and two statements: the IIFE of L12066-1235
 
 #### API Endpoint
 
-`GET /api/v1/reports/journal-book`: synchronous. Pagination mode **cursor** (`cursor`, `size`; default 50 entries, at most 200): the journal is an unbounded table (`db/CLAUDE.md`, "Queries"). A page also ends before the entry that would take it past 5 000 lines, so it may hold fewer entries than `size` and still have a next page. Parameters: `from`, `to` (dates, required, at most 366 days). Sort: date ascending, then number ascending, fixed.
+`GET /api/v1/reports/journal-book`: synchronous. Pagination mode **cursor** (`cursor`, `size`; default 50 entries, at most 200): the journal is an unbounded table (`db/CLAUDE.md`, "Queries"). A page also ends before the entry that would take it past 5 000 lines, so it may hold fewer entries than `size` and still have a next page. Parameters: `from`, `to` (dates, required, at most 366 days). Sort: date ascending, then the order entries were posted, fixed. The posting order is `journal_entry.posting_seq`, taken from one database sequence when the entry is inserted (one sequence for every company, where the plan of 2026-11-20 said one per company: only its order inside a company is used, no answer shows it, and a cursor names its entry by number, so the value tells a company nothing about another). When drafts exist (UC-APR) it must be taken when a draft is posted.
 
 **Counts:** `totals` of the range: the whole months inside it from the stored balances (C-001), the days of a month cut by `from` or `to` summed from the entries (at most two partial months per request). No count of entries.
 
@@ -298,7 +298,7 @@ One prototype screen holds the books and two statements: the IIFE of L12066-1235
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-FIN-002-01 | Journal book on screen | Entries this month, one voided, with a reference | Open the journal book | Entries oldest first, each with its lines | The voided entry and its reversal both show, the entry with its reference; totals of the range | e2e |
-| TC-FIN-002-02 | Order and lines | Entries on three dates, two on one date | `GET` the range | Date ascending, then number | Lines in `lineNo` order with account code and name; `totals`, also for a range cut inside a month; JSON unless `text/csv` is asked for, and then no audit event | api |
+| TC-FIN-002-02 | Order and lines | Entries on three dates, two on one date | `GET` the range | Date ascending, then posting order: a reversal after its original | Lines in `lineNo` order with account code and name; `totals`, also for a range cut inside a month; JSON unless `text/csv` is asked for, and then no audit event | api |
 | TC-FIN-002-03 | Pages by cursor | Five entries | `size=2`, then each `nextCursor` | 2, 2, 1 entries | No entry repeated or skipped; `hasNext` false at the end; a cursor used with another range is `CURSOR_INVALID`; a page stops at its line limit (lowered for the test) | api |
 | TC-FIN-002-04 | Invalid parameters | none | No `from`; range of 367 days; `cursor=abc`; `size=201` | `400` | `QUERY_PARAM_INVALID`, `CURSOR_INVALID`, `PAGE_SIZE_INVALID` | api |
 | TC-FIN-002-05 | CSV | Entries with a concept that starts with `=` | `Accept: text/csv` | One row per line | The concept is prefixed with an apostrophe; `report.export` written | api |
@@ -306,6 +306,7 @@ One prototype screen holds the books and two statements: the IIFE of L12066-1235
 | TC-FIN-002-07 | No permission | User without `report.read` | `GET` | `403 AUTH_FORBIDDEN` | | api |
 | TC-FIN-002-08 | Tenant isolation | Entries in tenants A and B | `GET` as a user of B | Only B's entries | | api |
 | TC-FIN-002-09 | Reference and reversal link | A manual entry with a reference; another voided | `GET` the range; then `Accept: text/csv` | `200` | The manual entry has its `reference` and no `reversalOf`; the reversal has `reversalOf` the voided entry's id and its number as `reference`; the CSV has a "Referencia" column after "Concepto" | api |
+| TC-FIN-002-10 | Posting order inside a day | Three entries on one day, the second voided after the third was posted | `size=1` and each `nextCursor` | Four pages | The entries in the order they were posted, the reversal last; a cursor naming an entry the tenant does not have is `CURSOR_INVALID` | api |
 
 ---
 
@@ -313,7 +314,7 @@ One prototype screen holds the books and two statements: the IIFE of L12066-1235
 
 **Goal:** The user follows one account through a date range: every movement and the balance after it.
 
-**Description:** The opening balance of the account at `from` (BR-FIN-007 for families 4 to 6), then its lines in date and number order with a running balance, and the totals. The balance is debit less credit: negative means a creditor balance. Pages follow a cursor; the running balance continues across pages.
+**Description:** The opening balance of the account at `from` (BR-FIN-007 for families 4 to 6), then its lines in date and posting order (as the journal book) with a running balance, and the totals. The balance is debit less credit: negative means a creditor balance. Pages follow a cursor; the running balance continues across pages.
 
 | Field | Value |
 |---|---|
@@ -402,6 +403,7 @@ One prototype screen holds the books and two statements: the IIFE of L12066-1235
 | TC-FIN-003-07 | Invalid parameters | none | No `accountId`; `accountId=abc`; range of 367 days; December to January | `400 QUERY_PARAM_INVALID` | `params.param` | api |
 | TC-FIN-003-08 | CSV | Entries on an account | `Accept: text/csv` | Opening row, lines, totals | `report.export` written | api |
 | TC-FIN-003-09 | No permission | User without `report.read` | `GET` | `403 AUTH_FORBIDDEN` | | api |
+| TC-FIN-003-10 | Posting order inside a day | The same entries, on the cash account | `size=1` and each `nextCursor` | Four pages | The lines in the order their entries were posted, the reversal's last | api |
 
 ---
 

@@ -139,7 +139,8 @@ object LedgerSeed {
                 statement.execute(
                     """
                     INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, concept, status, currency,
-                      total, line_count, reference, reversal_of, reversed_by, void_reason, created_at, created_by, updated_at, updated_by)
+                      total, line_count, reference, reversal_of, reversed_by, void_reason, created_at, created_by, updated_at, updated_by,
+                      posting_seq)
                     SELECT md5('$tenant' || n)::uuid, '$tenant',
                            CASE WHEN n % 100 = 1 AND n > 1 THEN 'AJ' ELSE 'DI' END || '-' || y || '-' || lpad(n::text, 6, '0'),
                            CASE WHEN n % 100 = 1 AND n > 1 THEN 'AJ' ELSE 'DI' END,
@@ -151,7 +152,7 @@ object LedgerSeed {
                            CASE WHEN n % 100 = 1 AND n > 1 THEN md5('$tenant' || (n - 1))::uuid END,
                            CASE WHEN n % 100 = 0 AND n < $entries THEN md5('$tenant' || (n + 1))::uuid END,
                            CASE WHEN n % 100 = 0 AND n < $entries THEN 'prueba' END,
-                           now(), gen_random_uuid(), now(), gen_random_uuid()
+                           now(), gen_random_uuid(), now(), gen_random_uuid(), nextval('journal_entry_posting_seq')
                     FROM generate_series(1, $entries) AS n
                     CROSS JOIN LATERAL (SELECT $firstYear + (n - 1) / $perYear AS y) AS year
                     JOIN accounting_period p ON p.tenant_id = '$tenant' AND p.year = y
@@ -162,13 +163,14 @@ object LedgerSeed {
                 statement.execute(
                     """
                     WITH acc AS (SELECT array[$commonIds]::uuid[] AS ids)
-                    INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit, entry_date, period_id, entry_number)
+                    INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit, entry_date, period_id, entry_number,
+                      posting_seq)
                     SELECT e.tenant_id, e.id, l.n,
                            CASE WHEN l.n = 2 THEN '${accounts.frequent}'::uuid
                                 WHEN right(e.number, 6)::int % 1000 = 0 THEN '${accounts.rare}'::uuid
                                 ELSE acc.ids[1 + right(e.number, 6)::int % $common] END,
                            CASE WHEN l.n = 1 THEN 1000 ELSE 0 END, CASE WHEN l.n = 1 THEN 0 ELSE 1000 END,
-                           e.entry_date, e.period_id, e.number
+                           e.entry_date, e.period_id, e.number, e.posting_seq
                     FROM journal_entry e CROSS JOIN acc CROSS JOIN LATERAL generate_series(1, 2) AS l(n)
                     WHERE e.tenant_id = '$tenant'
                     """.trimIndent(),
@@ -218,20 +220,21 @@ object LedgerSeed {
                 statement.execute(
                     """
                     INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, concept, status, currency,
-                      total, line_count, created_at, created_by, updated_at, updated_by)
+                      total, line_count, created_at, created_by, updated_at, updated_by, posting_seq)
                     SELECT md5('$tenant' || 'heavy' || n)::uuid, '$tenant', 'DI-' || left('$date', 4) || '-' || lpad(n::text, 6, '0'),
                            'DI', 'MANUAL', '$date'::date, p.id, 'Venta ' || n, 'POSTED', 'GTQ', 1000, 2,
-                           now(), gen_random_uuid(), now(), gen_random_uuid()
+                           now(), gen_random_uuid(), now(), gen_random_uuid(), nextval('journal_entry_posting_seq')
                     FROM generate_series($firstNumber, ${firstNumber + entries - 1}) AS n
                     JOIN accounting_period p ON p.tenant_id = '$tenant' AND '$date'::date BETWEEN p.starts_on AND p.ends_on
                     """.trimIndent(),
                 )
                 statement.execute(
                     """
-                    INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit, entry_date, period_id, entry_number)
+                    INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit, entry_date, period_id, entry_number,
+                      posting_seq)
                     SELECT e.tenant_id, e.id, l.n, CASE WHEN l.n = 1 THEN '$debit'::uuid ELSE '$credit'::uuid END,
                            CASE WHEN l.n = 1 THEN 1000 ELSE 0 END, CASE WHEN l.n = 1 THEN 0 ELSE 1000 END,
-                           e.entry_date, e.period_id, e.number
+                           e.entry_date, e.period_id, e.number, e.posting_seq
                     FROM journal_entry e CROSS JOIN LATERAL generate_series(1, 2) AS l(n)
                     WHERE e.tenant_id = '$tenant' AND right(e.number, 6)::int >= $firstNumber
                     """.trimIndent(),

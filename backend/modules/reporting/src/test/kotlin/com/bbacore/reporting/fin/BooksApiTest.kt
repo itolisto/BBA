@@ -25,21 +25,23 @@ class BooksApiTest : ReportApiTest() {
 
         val body = w.json("journal-book", *march)
 
-        // Date ascending, then number. The voided entry and its reversal are both there (BR-FIN-001): the reversal carries the
-        // original's date, and on that day its number (AJ-) sorts before the DI- entries.
+        // Date ascending, then the order the entries were posted. The voided entry and its reversal are both there (BR-FIN-001):
+        // the reversal carries the original's date and follows it, although its number (AJ-) sorts before the DI- entries.
         assertEquals(
             listOf("2026-03-05", "2026-03-05", "2026-03-05", "2026-03-12", "2026-03-20"),
             read<List<String>>(body, "$.items[*].date"),
         )
-        val numbers = read<List<String>>(body, "$.items[*].number")
-        assertEquals(numbers.take(3).sorted(), numbers.take(3))
-        assertEquals(listOf("AJ", "DI", "DI", "DI", "DI"), read<List<String>>(body, "$.items[*].type"))
-        assertEquals(listOf("POSTED", "POSTED", "VOIDED", "POSTED", "POSTED"), read<List<String>>(body, "$.items[*].status"))
-        assertEquals(listOf(1, 2), read<List<Int>>(body, "$.items[1].lines[*].lineNo"))
-        assertEquals(listOf(CASH, SALES), read<List<String>>(body, "$.items[1].lines[*].accountCode"))
-        assertEquals("Caja Tienda", read<String>(body, "$.items[1].lines[0].accountName"))
-        assertEquals(1_000, amount(body, "$.items[1].lines[0].debit"))
-        assertEquals(1_000, amount(body, "$.items[1].lines[1].credit"))
+        assertEquals(
+            listOf("DI-2026-000002", "DI-2026-000003", "AJ-2026-000001", "DI-2026-000004", "DI-2026-000001"),
+            read<List<String>>(body, "$.items[*].number"),
+        )
+        assertEquals(voided.toString(), read<String>(body, "$.items[2].reversalOf"))
+        assertEquals(listOf("POSTED", "VOIDED", "POSTED", "POSTED", "POSTED"), read<List<String>>(body, "$.items[*].status"))
+        assertEquals(listOf(1, 2), read<List<Int>>(body, "$.items[0].lines[*].lineNo"))
+        assertEquals(listOf(CASH, SALES), read<List<String>>(body, "$.items[0].lines[*].accountCode"))
+        assertEquals("Caja Tienda", read<String>(body, "$.items[0].lines[0].accountName"))
+        assertEquals(1_000, amount(body, "$.items[0].lines[0].debit"))
+        assertEquals(1_000, amount(body, "$.items[0].lines[1].credit"))
         assertEquals(12_000, amount(body, "$.totals.debit"))
         assertEquals(12_000, amount(body, "$.totals.credit"))
         assertFalse(read<Boolean>(body, "$.page.hasNext"))
@@ -304,6 +306,46 @@ class BooksApiTest : ReportApiTest() {
         val first = read<String>(w.ledger(CASH, *march, "size" to "2"), "$.page.nextCursor")
         w.get("general-ledger", "accountId" to w.id(SALES).toString(), *march, "cursor" to first).expectError(400, "CURSOR_INVALID")
         w.get("journal-book", *march, "cursor" to first).expectError(400, "CURSOR_INVALID")
+    }
+
+    @Test
+    fun `TC-FIN-002-10 TC-FIN-003-10 posting order inside a day, page by page`() {
+        val w = World()
+        val first = w.post("2026-03-05", CASH, SALES, 1_000)
+        val voided = w.post("2026-03-05", COST, CASH, 2_000)
+        val last = w.post("2026-03-05", CASH, SALES, 3_000)
+        w.void(voided)
+
+        // One entry a page: each later page starts after the posting order of the entry its cursor names.
+        fun pages(
+            report: String,
+            path: String,
+            vararg extra: Pair<String, String>,
+        ): List<String> {
+            val seen = mutableListOf<String>()
+            var cursor: String? = null
+            do {
+                val query = (march.toList() + extra.toList() + ("size" to "1")).toMutableList()
+                cursor?.let { query.add("cursor" to it) }
+                val body = w.json(report, *query.toTypedArray())
+                seen += read<List<String>>(body, path)
+                cursor = if (read<Boolean>(body, "$.page.hasNext")) read<String>(body, "$.page.nextCursor") else null
+            } while (cursor != null)
+            return seen
+        }
+
+        // The reversal (posted last) follows every entry of its day, the one it reverses included.
+        val reversal = read<List<String>>(w.json("journal-book", *march), "$.items[?(@.type=='AJ')].id").single()
+        assertEquals(listOf(first, voided, last).map { it.toString() } + reversal, pages("journal-book", "$.items[*].id"))
+        assertEquals(
+            listOf(first, voided, last).map { it.toString() } + reversal,
+            pages("general-ledger", "$.items[*].entryId", "accountId" to w.id(CASH).toString()),
+        )
+        // A cursor that names an entry the company does not have is refused, never read as a place to start.
+        val forged =
+            com.bbacore.platform.api.list.Cursor
+                .encode("journal-book|2026-03-01|2026-03-31", "2026-03-05", "DI-2026-999999")
+        w.get("journal-book", *march, "cursor" to forged).expectError(400, "CURSOR_INVALID")
     }
 
     @Test

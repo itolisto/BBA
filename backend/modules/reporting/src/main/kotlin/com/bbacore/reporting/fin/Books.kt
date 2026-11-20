@@ -107,7 +107,10 @@ internal class BookService(
     @Value("\${bba.reports.csv-max-lines:50000}") private val csvMaxLines: Int,
     @Value("\${bba.reports.page-max-lines:5000}") private val pageMaxLines: Int,
 ) {
-    /** UC-FIN-002: [size] entries after [cursor], oldest first, each with its lines, and the totals of the whole range. */
+    /**
+     * UC-FIN-002: [size] entries after [cursor], each with its lines, and the totals of the whole range. Entries come by date and,
+     * inside a day, in the order they were posted (`posting_seq`), so a reversal follows the entry it reverses.
+     */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     fun journalBook(
         from: LocalDate,
@@ -116,22 +119,27 @@ internal class BookService(
         size: Int,
     ): JournalBookResponse {
         val scope = "journal-book|$from|$to"
-        val after = cursor?.let { Cursor.decode(it, scope, 2) }?.let { (date, number) -> parseDate(date) to number }
-        // The register index is descending and read backward, where the row comparison is checked on each tuple but does not
-        // place the scan: the plain date bound does, so a later page starts at the cursor's day and not at the start of the range.
-        val keyset = if (after == null) "" else "AND e.entry_date >= :afterDate AND (e.entry_date, e.number) > (:afterDate, :afterNumber)"
+        // The cursor names its last entry by date and number; the posting order behind it is looked up, never shown.
+        val after =
+            cursor?.let { Cursor.decode(it, scope, 2) }?.let { (date, number) ->
+                parseDate(date).let {
+                    it to
+                        postingOrder(it, number)
+                }
+            }
+        val keyset = if (after == null) "" else "AND e.entry_date >= :afterDate AND (e.entry_date, e.posting_seq) > (:afterDate, :afterSeq)"
         var statement =
             jdbc
                 .sql(
                     "SELECT e.id, e.number, e.type, e.entry_date, e.concept, e.status, e.reference, e.reversal_of, e.total, e.line_count " +
                         "FROM journal_entry e " +
                         "WHERE e.tenant_id = :tenant AND e.entry_date BETWEEN :from AND :to $keyset " +
-                        "ORDER BY e.entry_date ASC, e.number ASC LIMIT :limit",
+                        "ORDER BY e.entry_date ASC, e.posting_seq ASC LIMIT :limit",
                 ).param("tenant", TenantContext.require())
                 .param("from", from)
                 .param("to", to)
                 .param("limit", size + 1)
-        if (after != null) statement = statement.param("afterDate", after.first).param("afterNumber", after.second)
+        if (after != null) statement = statement.param("afterDate", after.first).param("afterSeq", after.second)
         val fetched =
             statement
                 .query { row, _ ->
@@ -197,7 +205,7 @@ internal class BookService(
                     "JOIN journal_entry_line l ON l.tenant_id = e.tenant_id AND l.entry_id = e.id " +
                     "JOIN account a ON a.tenant_id = l.tenant_id AND a.id = l.account_id " +
                     "WHERE e.tenant_id = :tenant AND e.entry_date BETWEEN :from AND :to " +
-                    "ORDER BY e.entry_date ASC, e.number ASC, l.line_no ASC",
+                    "ORDER BY e.entry_date ASC, e.posting_seq ASC, l.line_no ASC",
             ).param("tenant", TenantContext.require())
             .param("from", from)
             .param("to", to)
@@ -243,8 +251,8 @@ internal class BookService(
             cursor?.let { Cursor.decode(it, scope, KEY_PARTS) }?.let { (date, number, line, balance) ->
                 Key(parseDate(date), number, line.toIntOrNull() ?: throw Cursor.invalid(), balance.toLongOrNull() ?: throw Cursor.invalid())
             }
-        // The whole order is on the line (its entry's number is copied onto it), so a later page is a range of one index.
-        val keyset = if (after == null) "" else "AND (l.entry_date, l.entry_number, l.line_no) > (:afterDate, :afterNumber, :afterLine)"
+        // The whole order is on the line (its entry's posting order is copied onto it), so a later page is a range of one index.
+        val keyset = if (after == null) "" else "AND (l.entry_date, l.posting_seq, l.line_no) > (:afterDate, :afterSeq, :afterLine)"
         var statement =
             jdbc
                 .sql(
@@ -252,14 +260,18 @@ internal class BookService(
                         "l.debit, l.credit " +
                         "FROM journal_entry_line l JOIN journal_entry e ON e.tenant_id = l.tenant_id AND e.id = l.entry_id " +
                         "WHERE l.tenant_id = :tenant AND l.account_id = :account AND l.entry_date BETWEEN :from AND :to $keyset " +
-                        "ORDER BY l.entry_date ASC, l.entry_number ASC, l.line_no ASC" + if (size == null) "" else " LIMIT :limit",
+                        "ORDER BY l.entry_date ASC, l.posting_seq ASC, l.line_no ASC" + if (size == null) "" else " LIMIT :limit",
                 ).param("tenant", TenantContext.require())
                 .param("account", accountId)
                 .param("from", from)
                 .param("to", to)
         if (size != null) statement = statement.param("limit", size + 1)
         if (after != null) {
-            statement = statement.param("afterDate", after.date).param("afterNumber", after.number).param("afterLine", after.lineNo)
+            statement =
+                statement
+                    .param("afterDate", after.date)
+                    .param("afterSeq", postingOrder(after.date, after.number))
+                    .param("afterLine", after.lineNo)
         }
         var balance = after?.balance ?: opening
         val fetched =
@@ -317,6 +329,23 @@ internal class BookService(
         val lineNo: Int,
         val balance: Long,
     )
+
+    /**
+     * The posting order of the entry a cursor names by [number] on [date], or `CURSOR_INVALID` when the tenant has no such entry
+     * (a cursor is only decoded, not signed: one that names another entry starts the page there).
+     */
+    private fun postingOrder(
+        date: LocalDate,
+        number: String,
+    ): Long =
+        jdbc
+            .sql("SELECT posting_seq FROM journal_entry WHERE tenant_id = :tenant AND number = :number AND entry_date = :date")
+            .param("tenant", TenantContext.require())
+            .param("number", number)
+            .param("date", date)
+            .query(Long::class.java)
+            .optional()
+            .orElseThrow { Cursor.invalid() }
 
     /**
      * The account's balance before [from] (BR-FIN-007): the stored balances of the periods before that month (for income, costs and

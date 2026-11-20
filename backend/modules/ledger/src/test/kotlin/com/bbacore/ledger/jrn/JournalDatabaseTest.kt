@@ -686,6 +686,52 @@ class JournalDatabaseTest : AbstractApiTest() {
         assertEquals(listOf(march, march), lines.map { it["period_id"] })
         val number = w.rows("SELECT number FROM journal_entry WHERE id = ?", id).single()["number"]
         assertEquals(listOf(number, number), lines.map { it["entry_number"] })
+        val order = w.rows("SELECT posting_seq FROM journal_entry WHERE id = ?", id).single()["posting_seq"]
+        assertEquals(
+            listOf(order, order),
+            w.rows("SELECT posting_seq FROM journal_entry_line WHERE entry_id = ?", id).map { it["posting_seq"] },
+        )
+    }
+
+    @Test
+    fun `the posting order comes from the database, rises with each entry, and nobody else writes it`() {
+        val w = World()
+        val first = w.asApp { w.post() }
+        val second = w.asApp { w.post() }
+        val order = { id: UUID -> w.rows("SELECT posting_seq FROM journal_entry WHERE id = ?", id).single()["posting_seq"] as Long }
+        assertTrue(order(second) > order(first))
+        // The reversal of the first, posted later, comes after both.
+        val reversal = w.asApp { w.reverse(first) }
+        assertTrue(order(reversal) > order(second), "first ${order(first)}, second ${order(second)}, reversal ${order(reversal)}")
+
+        // The application cannot choose the value: whatever its insert says, the next one is taken.
+        val chosen =
+            w.asApp {
+                val id = UUID.randomUUID()
+                w.exec(
+                    "INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, status, currency, total, " +
+                        "line_count, created_at, created_by, updated_at, updated_by, posting_seq) " +
+                        "VALUES (:id, :t, :n, 'DI', 'MANUAL', '2026-03-10', :p, 'POSTED', 'GTQ', 12500, 2, " +
+                        "now(), gen_random_uuid(), now(), gen_random_uuid(), 1)",
+                    "id" to id,
+                    "n" to w.nextNumber("DI", 2026),
+                    "t" to w.tenant,
+                    "p" to w.periods.getValue(3),
+                )
+                w.insertLine(id, 1, w.suppliers, 12500, 0)
+                w.insertLine(id, 2, w.cash, 0, 12500)
+                id
+            }
+        assertTrue(order(chosen) > order(reversal))
+        // Nor change it, on an entry or on a line.
+        assertTrue(
+            failure { w.asApp { w.exec("UPDATE journal_entry SET posting_seq = 1 WHERE id = :id", "id" to second) } }
+                .contains("permission denied"),
+        )
+        assertTrue(
+            failure { w.asApp { w.exec("UPDATE journal_entry_line SET posting_seq = 1 WHERE entry_id = :id", "id" to second) } }
+                .contains("permission denied"),
+        )
     }
 
     @Test

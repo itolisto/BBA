@@ -38,6 +38,11 @@ class JournalIndexPlanTest : AbstractApiTest() {
         val text =
             tenantTransaction.execute(tenant) {
                 jdbc.sql("SET LOCAL max_parallel_workers_per_gather = 0").update()
+                // Measured warm: the statement runs once first, so the time is not that of the first read of pages the bulk
+                // load left unread or dirty (a 5 ms budget measured 8.7 ms cold in a full run, 2026-11-20).
+                var warm = jdbc.sql("EXPLAIN (ANALYZE) $sql").param("tenant", tenant)
+                parameters.forEach { (name, value) -> warm = warm.param(name, value) }
+                warm.query(String::class.java).list()
                 var statement = jdbc.sql("EXPLAIN (ANALYZE, BUFFERS) $sql").param("tenant", tenant)
                 parameters.forEach { (name, value) -> statement = statement.param(name, value) }
                 statement.query(String::class.java).list().joinToString("\n")
