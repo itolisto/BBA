@@ -5,7 +5,8 @@
 --
 -- ADMIN lists every code of the registry one by one; there is no wildcard (PERMISSIONS.md, "Not ported").
 -- Not seeded, because PERMISSIONS.md still marks them "to confirm": the profiles VENTAS_AUX, VENTAS_REV and
--- COM_GER, and account.update for CONTADOR. The chart of accounts opens for ADMIN (read and edit) and for AUDITOR,
+-- COM_GER, and account.update and account.create for CONTADOR. The chart of accounts opens for ADMIN (read, edit and
+-- create sub-accounts, the last decided 2026-11-20) and for AUDITOR,
 -- CONTADOR and FIN_GER (read only, user decisions 2026-11-16 and 2026-11-18). The period and journal codes of the
 -- first ledger slice follow PERMISSIONS.md as confirmed on 2026-11-18.
 -- The profile names are working names for the demo; the prototype shows only the codes.
@@ -30,6 +31,7 @@ CREATE TEMP TABLE seed_profile_permission (profile_code text NOT NULL, permissio
 INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   -- ADMIN
   ('ADMIN', 'numbering.read'),
+  ('ADMIN', 'account.create'),
   ('ADMIN', 'account.read'),
   ('ADMIN', 'account.update'),
   ('ADMIN', 'audit.read'),

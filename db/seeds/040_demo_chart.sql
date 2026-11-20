@@ -3,7 +3,8 @@
 -- The official V41 chart of accounts, loaded into both demo tenants from data/chart_of_accounts_v41.csv
 -- (provenance: README.md). Idempotent. Run from this directory: \copy reads the file relative to where psql
 -- was started (the compose seed service starts it here).
--- level and family are computed by the database from the code (BR-COA-001, BR-COA-005).
+-- level and family are computed by the database from the code (BR-COA-001, BR-COA-005). Every account here is the
+-- catalogue's, so it names origin OFFICIAL: the column's default is the company's own (BR-COA-006).
 
 BEGIN;
 
@@ -30,8 +31,9 @@ BEGIN
     FOREACH code_length IN ARRAY ARRAY[1, 2, 3, 5, 7, 9]
     LOOP
       INSERT INTO account
-        (tenant_id, code, name, parent_id, role, status, source_type, source_cost_center, source_page, source_note)
-      SELECT t, s.code, s.name, parent.id, s.role, s.status, s.source_type, s.source_cost_center, s.source_page, s.source_note
+        (tenant_id, code, name, parent_id, role, status, origin, source_type, source_cost_center, source_page, source_note)
+      SELECT t, s.code, s.name, parent.id, s.role, s.status, 'OFFICIAL', s.source_type, s.source_cost_center, s.source_page,
+             s.source_note
       FROM seed_account s
       LEFT JOIN account parent ON parent.tenant_id = t AND parent.code = s.parent_code
       WHERE length(s.code) = code_length
