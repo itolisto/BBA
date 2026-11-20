@@ -10,6 +10,14 @@ export const routes: Routes = [
     canActivate: [signedOut],
     title: 'BBA CORE'
   },
+  // The pages of an emailed link and of a forgotten password (UC-AUTH-010..012) open whether or not a session exists.
+  {
+    path: 'invitacion',
+    loadComponent: () => import('./credentials/invitation-page').then((page) => page.InvitationPage),
+    title: 'BBA CORE'
+  },
+  { path: 'recuperar', loadComponent: () => import('./credentials/recover-page').then((page) => page.RecoverPage), title: 'BBA CORE' },
+  { path: 'restablecer', loadComponent: () => import('./credentials/reset-page').then((page) => page.ResetPage), title: 'BBA CORE' },
   {
     path: '',
     component: ShellLayout,
@@ -22,7 +30,9 @@ export const routes: Routes = [
         path: 'reportes',
         loadChildren: withNamespace('areas/reporting', () => import('@bba/reporting').then((area) => area.REPORTING_ROUTES))
       },
-      { path: 'organizacion', loadChildren: withNamespace('areas/org', () => import('@bba/org').then((area) => area.ORG_ROUTES)) }
+      { path: 'organizacion', loadChildren: withNamespace('areas/org', () => import('@bba/org').then((area) => area.ORG_ROUTES)) },
+      { path: 'usuarios', loadChildren: withNamespace('areas/auth', () => import('@bba/auth').then((area) => area.AUTH_ROUTES)) },
+      { path: 'bitacora', loadChildren: withNamespace('areas/audit', () => import('@bba/audit').then((area) => area.AUDIT_ROUTES)) }
     ]
   },
   { path: '**', redirectTo: '' }

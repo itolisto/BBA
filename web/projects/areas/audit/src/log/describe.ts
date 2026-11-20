@@ -1,0 +1,58 @@
+import type { StatusTone } from '@bba/ui';
+
+/** The actions the backend writes today (each use case's "Audit actions"); one not listed shows its raw code. */
+export const ACTIONS: readonly string[] =
+  // One string, not a list of literals: these are codes of the API, not translation keys (npm run i18n:check reads literals).
+  'account.create account.update auth.password_change auth.password_check_failed auth.password_reset auth.password_reset_requested auth.session_revoked auth.sign_in auth.sign_in_failed auth.sign_in_locked auth.sign_out fiscal_year.open journal.post journal.void period.close period.reopen report.export user.accept user.invitation_resend user.invite user.update'.split(
+    ' '
+  );
+
+/** The kinds of record an event names; one not listed shows its raw code. */
+export const ENTITY_TYPES = ['account', 'accounting_period', 'app_user', 'auth_session', 'fiscal_year', 'journal_entry', 'report'] as const;
+
+export interface Text {
+  readonly key: string;
+  readonly params: Record<string, unknown>;
+}
+
+/** "Evento": the action's Spanish name, or the raw code (web/CLAUDE.md, i18n). */
+export function actionText(action: string): Text {
+  return ACTIONS.includes(action) ? { key: `audit.action.${action}`, params: {} } : { key: action, params: {} };
+}
+
+/**
+ * "Descripción" (UC-AUD-001): the record the event touched, named from the event's summary when it carries the key that names it
+ * ("Cuenta 111010103", "Partida 2026-000123", "Período 10/2026"), otherwise by its kind alone.
+ */
+export function recordText(entityType: string, summary: Record<string, unknown>): Text {
+  if (!(ENTITY_TYPES as readonly string[]).includes(entityType)) return { key: entityType, params: {} };
+  const value = (name: string) => (summary[name] === undefined || summary[name] === null ? null : String(summary[name]));
+  const named: Record<string, () => Text | null> = {
+    account: () => (value('code') ? { key: 'audit.record.accountCode', params: { code: value('code') } } : null),
+    journal_entry: () => (value('number') ? { key: 'audit.record.entryNumber', params: { number: value('number') } } : null),
+    accounting_period: () =>
+      value('year') && value('month')
+        ? { key: 'audit.record.periodMonth', params: { month: value('month')!.padStart(2, '0'), year: value('year') } }
+        : null,
+    fiscal_year: () => (value('year') ? { key: 'audit.record.yearNumber', params: { year: value('year') } } : null),
+    app_user: () =>
+      value('name') || value('email') ? { key: 'audit.record.userName', params: { name: value('name') ?? value('email') } } : null
+  };
+  return named[entityType]?.() ?? { key: `audit.entity.${entityType}`, params: {} };
+}
+
+/** The severity's tag (components.md, tone table: "Información", "Alerta", "Crítico"). */
+export function severityTone(severity: string): StatusTone {
+  return severity === 'CRITICAL' ? 'danger' : severity === 'WARNING' ? 'warning' : 'neutral';
+}
+
+/** The rows of "Campo, Antes, Después" (UC-AUD-002 step 5): every key of before or after, in the order they first appear. */
+export function changeRows(before: unknown, after: unknown): { field: string; before: string; after: string }[] {
+  const asObject = (value: unknown): Record<string, unknown> =>
+    value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  const b = asObject(before);
+  const a = asObject(after);
+  const show = (value: unknown) =>
+    value === undefined ? '' : value === null ? '—' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+  return [...new Set([...Object.keys(b), ...Object.keys(a)])].map((field) => ({ field, before: show(b[field]), after: show(a[field]) }));
+}

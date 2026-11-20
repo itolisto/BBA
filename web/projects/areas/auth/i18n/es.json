@@ -1,0 +1,104 @@
+{
+  "auth": {
+    "menu": {
+      "group": "Administración",
+      "users": "Usuarios y perfiles"
+    },
+    "tabs": {
+      "profiles": "Perfiles y permisos",
+      "users": "Usuarios"
+    },
+    "status": {
+      "ACTIVE": "Activo",
+      "EXPIRED": "Invitación vencida",
+      "INACTIVE": "Inactivo",
+      "PENDING": "Pendiente"
+    },
+    "users": {
+      "actions": "Acciones",
+      "allProfiles": "Todos los perfiles",
+      "allStatuses": "Todos los estados",
+      "count": "Usuarios: {{count}}",
+      "deactivate": "Desactivar",
+      "deactivateConfirm": {
+        "confirm": "Desactivar",
+        "message": "No podrá entrar a esta empresa y sus sesiones abiertas terminan ahora. Puede reactivarlo después.",
+        "title": "¿Desactivar a {{name}}?"
+      },
+      "deactivated": "Se desactivó a {{name}}.",
+      "edit": "Editar",
+      "emptyBody": "Invite a la primera persona con el botón de arriba.",
+      "emptyTitle": "Todavía no hay usuarios",
+      "invite": "Invitar usuario",
+      "invited": "Se envió la invitación a {{email}}.",
+      "loading": "Cargando los usuarios…",
+      "noProfile": "Sin perfil",
+      "profile": "Perfil",
+      "reactivate": "Reactivar",
+      "reactivated": "Se reactivó a {{name}}.",
+      "resend": "Reenviar invitación",
+      "resent": "Se reenvió la invitación a {{email}}.",
+      "saved": "Se guardaron los cambios de {{name}}.",
+      "search": "Buscar por nombre o correo",
+      "status": "Estado",
+      "subtitle": "Quién entra a la empresa y con qué perfil",
+      "title": "Usuarios y perfiles",
+      "until": "Vence el {{time}}",
+      "user": "Usuario"
+    },
+    "dialog": {
+      "cancel": "Cancelar",
+      "editTitle": "Editar usuario",
+      "email": "Correo electrónico",
+      "emailFixed": "El correo identifica a la persona y no se cambia aquí.",
+      "emailHint": "Le enviaremos un enlace para entrar.",
+      "emailInUse": "Ese correo ya es de un usuario de esta empresa.",
+      "invite": "Enviar invitación",
+      "inviteTitle": "Invitar usuario",
+      "name": "Nombre completo",
+      "ownProfile": "No puede cambiar su propio perfil.",
+      "profile": "Perfil",
+      "save": "Guardar cambios"
+    },
+    "profiles": {
+      "intro": "Los perfiles se asignan a los usuarios; su contenido no se edita aquí.",
+      "loading": "Cargando los perfiles…",
+      "none": "Ninguno de sus permisos corresponde todavía a una pantalla construida.",
+      "users": "usuarios: {{count}}"
+    },
+    "resources": {
+      "account": "Catálogo de cuentas",
+      "audit": "Bitácora",
+      "bank": "Bancos y conciliaciones",
+      "customer": "Clientes",
+      "journal": "Partidas",
+      "numbering": "Series de numeración",
+      "payment": "Pagos",
+      "period": "Períodos contables",
+      "profile": "Perfiles",
+      "purchase_order": "Órdenes de compra",
+      "report": "Reportes y estados financieros",
+      "sale": "Ventas",
+      "sat": "Documentos SAT y FEL",
+      "supplier": "Proveedores",
+      "supplier_invoice": "Facturas de proveedor",
+      "user": "Usuarios"
+    },
+    "actions": {
+      "approve": "Aprobar",
+      "block": "Bloquear",
+      "close": "Cerrar",
+      "create": "Crear",
+      "import": "Importar",
+      "open": "Abrir",
+      "post": "Contabilizar",
+      "prepare": "Preparar",
+      "read": "Ver",
+      "reconcile": "Conciliar",
+      "reopen": "Reabrir",
+      "review": "Revisar",
+      "update": "Editar",
+      "void": "Anular"
+    }
+  }
+}

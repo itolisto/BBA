@@ -10,7 +10,16 @@ export function formatCount(value: number): string {
 }
 
 const GROUPED = new Intl.NumberFormat('es-GT', { maximumFractionDigits: 0 });
-const INSTANT = new Intl.DateTimeFormat('es-GT', { timeZone: 'America/Guatemala', dateStyle: 'short', timeStyle: 'short' });
+const INSTANT_PARTS = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'America/Guatemala',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23'
+});
 
 /**
  * Integer cents as an amount: `1,234.56`, a minus sign as text for a negative one. Integer arithmetic only, no `toFixed` and no
@@ -30,9 +39,15 @@ export function formatDate(iso: string): string {
   return `${day}/${month}/${year}`;
 }
 
-/** An instant (ISO with a zone, as the API sends it) as local time in Guatemala: `18/11/2026 10:54`. */
-export function formatInstant(iso: string): string {
-  return INSTANT.format(new Date(iso)).replace(',', '');
+/**
+ * An instant (ISO with a zone, as the API sends it) as local time in Guatemala: `18/11/2026 10:54`, a 24-hour clock and the
+ * four-digit year (root CLAUDE.md, dates); `18/11/2026 10:54:07` with [seconds] (the audit log). Built from the parts, so no
+ * browser's own short style (a two-digit year, "p. m.") leaks in.
+ */
+export function formatInstant(iso: string, seconds = false): string {
+  const parts = Object.fromEntries(INSTANT_PARTS.formatToParts(new Date(iso)).map((part) => [part.type, part.value]));
+  const time = `${parts['hour']}:${parts['minute']}${seconds ? `:${parts['second']}` : ''}`;
+  return `${parts['day']}/${parts['month']}/${parts['year']} ${time}`;
 }
 
 /** Today's date in Guatemala as ISO, whatever the browser's own zone is (UTC-6 all year, no daylight saving). */

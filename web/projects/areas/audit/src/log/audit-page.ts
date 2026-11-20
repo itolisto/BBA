@@ -1,0 +1,271 @@
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormControl } from '@angular/forms';
+import { MatDialog } from '@angular/material/dialog';
+import { Router } from '@angular/router';
+import { AudApi, AuthApi, type AuditEventResponse } from '@bba/api';
+import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import {
+  BannerComponent,
+  ButtonComponent,
+  type ComboOption,
+  ComboboxComponent,
+  DateInputComponent,
+  EmptyStateComponent,
+  ErrorStateComponent,
+  FiltersBarComponent,
+  PageHeaderComponent,
+  type SelectOption,
+  SelectComponent,
+  SortHeaderComponent,
+  SpinnerComponent,
+  StatusTagComponent,
+  TableComponent,
+  dialogSize,
+  formatInstant
+} from '@bba/ui';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { debounceTime, firstValueFrom } from 'rxjs';
+import { ACTIONS, actionText, recordText, severityTone } from './describe';
+import { EventDialog, type RecordFilter } from './event-dialog';
+
+type Load =
+  | { state: 'loading' }
+  | { state: 'error'; error: ApiError }
+  | { state: 'ready'; items: AuditEventResponse[]; nextCursor: string | null; more: boolean };
+
+const SIZE = 50;
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CODE = /^[a-z][a-z0-9_]{0,40}(\.[a-z][a-z0-9_]{0,40})?$/;
+/** The severity filter's choices; the last picks the two rare ones at once (UC-AUD-001: several severities). */
+const SEVERITIES = ['INFO', 'WARNING', 'CRITICAL', 'WARNING,CRITICAL'] as const;
+type Severity = 'INFO' | 'WARNING' | 'CRITICAL';
+
+/**
+ * "Bitácora" (UC-AUD-001): the company's events, newest first, a page of 50 at a time by cursor ("Cargar más"). Filters live in the
+ * URL (`?severidad=CRITICAL&desde=&hasta=&usuario=<id>&accion=period.close&tipo=account&registro=<id>&orden=occurredAt`). A row
+ * opens the event (UC-AUD-002); from there the auditor can show one record's history. The user filter lists the company's users
+ * when the auditor may read them; otherwise a user's name in a row filters by that user.
+ */
+@Component({
+  selector: 'bba-audit-page',
+  imports: [
+    PageHeaderComponent,
+    FiltersBarComponent,
+    SelectComponent,
+    DateInputComponent,
+    ComboboxComponent,
+    BannerComponent,
+    ButtonComponent,
+    TableComponent,
+    SortHeaderComponent,
+    SpinnerComponent,
+    ErrorStateComponent,
+    EmptyStateComponent,
+    StatusTagComponent,
+    TranslatePipe
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './audit-page.html',
+  styleUrl: './audit-page.scss'
+})
+export class AuditPage implements OnInit {
+  readonly severidad = input<string | undefined>();
+  readonly desde = input<string | undefined>();
+  readonly hasta = input<string | undefined>();
+  readonly usuario = input<string | undefined>();
+  readonly accion = input<string | undefined>();
+  readonly tipo = input<string | undefined>();
+  readonly registro = input<string | undefined>();
+  readonly orden = input<string | undefined>();
+
+  private readonly api = inject(AudApi);
+  private readonly auth = inject(AuthApi);
+  private readonly dialog = inject(MatDialog);
+  private readonly translate = inject(TranslateService);
+  private readonly router = inject(Router);
+  private readonly destroy = inject(DestroyRef);
+  protected readonly session = inject(SessionStore);
+
+  protected readonly load = signal<Load>({ state: 'loading' });
+  protected readonly loadingMore = signal(false);
+  protected readonly users = signal<ComboOption[]>([]);
+  protected readonly severity = new FormControl<string | null>(null);
+  protected readonly action = new FormControl<string | null>(null);
+  protected readonly from = new FormControl('', { nonNullable: true });
+  protected readonly to = new FormControl('', { nonNullable: true });
+  protected readonly user = new FormControl<string | null>(null);
+  protected readonly severityOptions: SelectOption[] = SEVERITIES.map((value) => ({
+    value,
+    label: this.translate.instant(`audit.severityFilter.${value.replace(',', '_')}`) as string
+  }));
+  protected readonly actionOptions: SelectOption[] = ACTIONS.map((value) => ({
+    value,
+    label: this.translate.instant(actionText(value).key) as string
+  })).sort((a, b) => a.label.localeCompare(b.label, 'es'));
+  protected readonly formatInstant = formatInstant;
+  protected readonly tone = severityTone;
+  private generation = 0;
+
+  protected readonly ascending = computed(() => this.orden() === 'occurredAt');
+  protected readonly severities = computed<Severity[]>(() =>
+    (SEVERITIES as readonly string[]).includes(this.severidad() ?? '') ? (this.severidad()!.split(',') as Severity[]) : []
+  );
+  protected readonly userFilter = computed(() => (UUID.test(this.usuario() ?? '') ? this.usuario()! : null));
+  protected readonly actionFilter = computed(() => (CODE.test(this.accion() ?? '') ? this.accion()! : null));
+  protected readonly recordFilter = computed<RecordFilter | null>(() =>
+    CODE.test(this.tipo() ?? '') && UUID.test(this.registro() ?? '') ? { entityType: this.tipo()!, entityId: this.registro()! } : null
+  );
+  protected readonly dateFrom = computed(() => (ISO.test(this.desde() ?? '') ? this.desde()! : null));
+  protected readonly dateTo = computed(() => (ISO.test(this.hasta() ?? '') ? this.hasta()! : null));
+  protected readonly filtered = computed(
+    () =>
+      this.severities().length > 0 ||
+      !!(this.userFilter() || this.actionFilter() || this.recordFilter() || this.dateFrom() || this.dateTo())
+  );
+
+  constructor() {
+    effect(() => {
+      this.severities();
+      this.userFilter();
+      this.actionFilter();
+      this.recordFilter();
+      this.dateFrom();
+      this.dateTo();
+      this.ascending();
+      untracked(() => void this.reload());
+    });
+  }
+
+  ngOnInit(): void {
+    this.severity.setValue(this.severidad() && this.severities().length ? this.severidad()! : null, { emitEvent: false });
+    this.action.setValue(this.actionFilter(), { emitEvent: false });
+    this.from.setValue(this.dateFrom() ?? '', { emitEvent: false });
+    this.to.setValue(this.dateTo() ?? '', { emitEvent: false });
+    this.severity.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => this.navigate({ severidad: value }));
+    this.action.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => this.navigate({ accion: value }));
+    this.from.valueChanges.pipe(debounceTime(150), takeUntilDestroyed(this.destroy)).subscribe((value) => this.dateChanged('desde', value));
+    this.to.valueChanges.pipe(debounceTime(150), takeUntilDestroyed(this.destroy)).subscribe((value) => this.dateChanged('hasta', value));
+    this.user.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => {
+      if (value !== null || this.userFilter() !== null) this.navigate({ usuario: value });
+    });
+    if (this.session.can('user.read')) void this.loadUsers();
+  }
+
+  private dateChanged(name: 'desde' | 'hasta', value: string): void {
+    if (value === '' || ISO.test(value)) this.navigate({ [name]: value === '' ? null : value });
+  }
+
+  /** The company's users for the filter, active or not: a deactivated user's events stay in the log. */
+  private async loadUsers(): Promise<void> {
+    try {
+      const options: ComboOption[] = [];
+      for (let page = 1; page <= 5; page++) {
+        const answer = await firstValueFrom(this.auth.listUsers({ query: { page, size: 200 } }));
+        options.push(...answer.items.map((u) => ({ value: u.id, label: u.name })));
+        if (!answer.page.hasNext) break;
+      }
+      this.users.set(options);
+      this.user.setValue(this.userFilter(), { emitEvent: false });
+    } catch {
+      this.users.set([]);
+    }
+  }
+
+  protected actionLabel(action: string): string {
+    const text = actionText(action);
+    return this.translate.instant(text.key, text.params) as string;
+  }
+
+  protected recordLabel(event: AuditEventResponse): string {
+    const text = recordText(event.entityType, event.summary);
+    return this.translate.instant(text.key, text.params) as string;
+  }
+
+  /** A user's name in a row filters by that user (A1). */
+  protected byUser(id: string): void {
+    this.navigate({ usuario: id });
+  }
+
+  protected sortBy(sort: string): void {
+    this.navigate({ orden: sort === 'occurredAt' ? 'occurredAt' : null });
+  }
+
+  protected clearFilters(): void {
+    this.severity.setValue(null, { emitEvent: false });
+    this.action.setValue(null, { emitEvent: false });
+    this.from.setValue('', { emitEvent: false });
+    this.to.setValue('', { emitEvent: false });
+    this.user.setValue(null, { emitEvent: false });
+    this.navigate({ severidad: null, accion: null, desde: null, hasta: null, usuario: null, tipo: null, registro: null });
+  }
+
+  protected clearRecord(): void {
+    this.navigate({ tipo: null, registro: null });
+  }
+
+  protected async open(event: AuditEventResponse): Promise<void> {
+    const record = await firstValueFrom(
+      this.dialog
+        .open<EventDialog, string, RecordFilter>(EventDialog, { ...dialogSize('lg'), data: event.id, autoFocus: 'dialog' })
+        .afterClosed()
+    );
+    if (record) this.navigate({ tipo: record.entityType, registro: record.entityId });
+  }
+
+  private navigate(params: Record<string, string | null>): void {
+    void this.router.navigate([], { queryParams: params, queryParamsHandling: 'merge' });
+  }
+
+  private query(cursor: string | null) {
+    const record = this.recordFilter();
+    return {
+      query: {
+        ...(this.severities().length ? { severity: this.severities() } : {}),
+        ...(this.dateFrom() ? { dateFrom: this.dateFrom()! } : {}),
+        ...(this.dateTo() ? { dateTo: this.dateTo()! } : {}),
+        ...(this.userFilter() ? { actorId: this.userFilter()! } : {}),
+        ...(this.actionFilter() ? { action: [this.actionFilter()!] } : {}),
+        ...(record ? { entityType: record.entityType, entityId: record.entityId } : {}),
+        ...(this.ascending() ? { sort: 'occurredAt' } : {}),
+        ...(cursor ? { cursor } : {}),
+        size: SIZE
+      }
+    };
+  }
+
+  protected async reload(): Promise<void> {
+    const generation = ++this.generation;
+    this.load.set({ state: 'loading' });
+    try {
+      const answer = await firstValueFrom(this.api.listAuditEvents(this.query(null)));
+      if (generation === this.generation)
+        this.load.set({ state: 'ready', items: answer.items, nextCursor: answer.page.nextCursor ?? null, more: answer.page.hasNext });
+    } catch (error) {
+      if (generation === this.generation) this.load.set({ state: 'error', error: toApiError(error) });
+    }
+  }
+
+  /** "Cargar más": the next page after the cursor, appended. */
+  protected async more(): Promise<void> {
+    const current = this.load();
+    if (current.state !== 'ready' || !current.nextCursor || this.loadingMore()) return;
+    const generation = this.generation;
+    this.loadingMore.set(true);
+    try {
+      const answer = await firstValueFrom(this.api.listAuditEvents(this.query(current.nextCursor)));
+      if (generation === this.generation)
+        this.load.set({
+          state: 'ready',
+          items: [...current.items, ...answer.items],
+          nextCursor: answer.page.nextCursor ?? null,
+          more: answer.page.hasNext
+        });
+    } catch (error) {
+      if (generation === this.generation) this.load.set({ state: 'error', error: toApiError(error) });
+    } finally {
+      this.loadingMore.set(false);
+    }
+  }
+}

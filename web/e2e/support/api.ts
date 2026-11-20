@@ -52,7 +52,8 @@ export interface PeriodJson {
   version: number;
 }
 
-const headers = async (page: Page, extra: Record<string, string> = {}): Promise<Record<string, string>> => ({
+/** The headers of a write from the app: the XSRF token of the context's cookie and the app's Origin. */
+export const headers = async (page: Page, extra: Record<string, string> = {}): Promise<Record<string, string>> => ({
   'X-XSRF-TOKEN': (await page.context().cookies()).find((cookie) => cookie.name === 'XSRF-TOKEN')?.value ?? '',
   Origin: 'http://localhost:4200',
   ...extra

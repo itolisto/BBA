@@ -24,7 +24,9 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'income-statement',
       'balance-sheet',
       'equity-changes',
-      'number-series'
+      'number-series',
+      'users',
+      'audit-log'
     ];
     await expect(page.locator('[data-menu]')).toHaveCount(built.length);
     for (const id of built) {

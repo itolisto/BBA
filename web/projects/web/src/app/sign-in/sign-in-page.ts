@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, input, signal, viewChild } from '@angular/core';
 import { FormControl, FormGroup, FormGroupDirective, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import type { SignInResponse, TenantView } from '@bba/api';
 import { type ApiError, SessionService, errorKey, fieldErrorKey, safeReturnUrl, toApiError } from '@bba/core';
 import { BannerComponent, ButtonComponent, FieldComponent, PageHeaderComponent } from '@bba/ui';
@@ -15,7 +15,7 @@ type Step = 'credentials' | 'company';
  */
 @Component({
   selector: 'bba-sign-in-page',
-  imports: [ReactiveFormsModule, FieldComponent, ButtonComponent, BannerComponent, PageHeaderComponent, TranslatePipe],
+  imports: [ReactiveFormsModule, RouterLink, FieldComponent, ButtonComponent, BannerComponent, PageHeaderComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './sign-in-page.html',
   styleUrl: './sign-in-page.scss'

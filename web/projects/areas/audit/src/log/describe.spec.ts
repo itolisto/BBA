@@ -1,0 +1,28 @@
+import { actionText, changeRows, recordText, severityTone } from './describe';
+
+describe('the words of an audit event', () => {
+  it('names a known action and keeps an unknown one raw', () => {
+    expect(actionText('period.close').key).toBe('audit.action.period.close');
+    expect(actionText('modulo.nuevo').key).toBe('modulo.nuevo');
+  });
+
+  it('names the record from the summary, or by its kind alone', () => {
+    expect(recordText('account', { code: '111010103' })).toEqual({ key: 'audit.record.accountCode', params: { code: '111010103' } });
+    expect(recordText('accounting_period', { year: 2026, month: 3 }).params).toEqual({ month: '03', year: '2026' });
+    expect(recordText('journal_entry', {}).key).toBe('audit.entity.journal_entry');
+    expect(recordText('otra_tabla', {}).key).toBe('otra_tabla');
+  });
+
+  it('gives each severity its tone', () => {
+    expect([severityTone('INFO'), severityTone('WARNING'), severityTone('CRITICAL')]).toEqual(['neutral', 'warning', 'danger']);
+  });
+
+  it('lists every changed field once, before and after', () => {
+    expect(changeRows({ name: 'A', active: true }, { name: 'B', profileId: null })).toEqual([
+      { field: 'name', before: 'A', after: 'B' },
+      { field: 'active', before: 'true', after: '' },
+      { field: 'profileId', before: '', after: '—' }
+    ]);
+    expect(changeRows(null, undefined)).toEqual([]);
+  });
+});

@@ -1,0 +1,119 @@
+{
+  "audit": {
+    "menu": {
+      "group": "Control",
+      "log": "Bitácora"
+    },
+    "log": {
+      "emptyBody": "Cada cambio que alguien haga en la empresa aparecerá aquí.",
+      "emptyTitle": "Todavía no hay eventos",
+      "loading": "Cargando la bitácora…",
+      "more": "Cargar más",
+      "subtitle": "Registro inmutable de eventos",
+      "title": "Bitácora"
+    },
+    "filters": {
+      "action": "Evento",
+      "allActions": "Todos los eventos",
+      "allSeverities": "Todas las severidades",
+      "byUser": "Ver solo los eventos de {{name}}",
+      "clearRecord": "Quitar",
+      "clearUser": "Quitar",
+      "from": "Desde",
+      "recordOnly": "Se muestra el historial de un solo registro.",
+      "severity": "Severidad",
+      "to": "Hasta",
+      "user": "Usuario",
+      "userOnly": "Se muestran los eventos de un solo usuario."
+    },
+    "severityFilter": {
+      "CRITICAL": "Crítico",
+      "INFO": "Información",
+      "WARNING": "Alerta",
+      "WARNING_CRITICAL": "Alerta y crítico"
+    },
+    "severity": {
+      "CRITICAL": "Crítico",
+      "INFO": "Información",
+      "WARNING": "Alerta"
+    },
+    "columns": {
+      "description": "Descripción",
+      "event": "Evento",
+      "record": "Registro",
+      "severity": "Severidad",
+      "time": "Fecha y hora",
+      "user": "Usuario"
+    },
+    "system": "Sistema",
+    "action": {
+      "account": { "create": "Cuenta creada", "update": "Cuenta modificada" },
+      "auth": {
+        "password_change": "Contraseña cambiada",
+        "password_check_failed": "Contraseña incorrecta",
+        "password_reset": "Contraseña restablecida",
+        "password_reset_requested": "Restablecimiento solicitado",
+        "session_revoked": "Sesión revocada",
+        "sign_in": "Inicio de sesión",
+        "sign_in_failed": "Inicio de sesión rechazado",
+        "sign_in_locked": "Inicio de sesión bloqueado",
+        "sign_out": "Cierre de sesión"
+      },
+      "fiscal_year": { "open": "Ejercicio abierto" },
+      "journal": { "post": "Partida contabilizada", "void": "Partida anulada" },
+      "period": { "close": "Período cerrado", "reopen": "Período reabierto" },
+      "report": { "export": "Reporte exportado" },
+      "user": {
+        "accept": "Invitación aceptada",
+        "invitation_resend": "Invitación reenviada",
+        "invite": "Usuario invitado",
+        "update": "Usuario modificado"
+      }
+    },
+    "entity": {
+      "account": "Cuenta",
+      "accounting_period": "Período contable",
+      "app_user": "Usuario",
+      "auth_session": "Sesión",
+      "fiscal_year": "Ejercicio",
+      "journal_entry": "Partida",
+      "report": "Reporte"
+    },
+    "record": {
+      "accountCode": "Cuenta {{code}}",
+      "entryNumber": "Partida {{number}}",
+      "periodMonth": "Período {{month}}/{{year}}",
+      "userName": "Usuario {{name}}",
+      "yearNumber": "Ejercicio {{year}}"
+    },
+    "field": {
+      "active": "Activo",
+      "budgetable": "Presupuestable",
+      "code": "Código",
+      "email": "Correo",
+      "name": "Nombre",
+      "profileId": "Perfil",
+      "reason": "Motivo",
+      "requireBusinessLine": "Exige línea de negocio",
+      "requireCostCenter": "Exige centro de costo",
+      "requireProject": "Exige proyecto",
+      "sessionsEnded": "Sesiones cerradas",
+      "status": "Estado"
+    },
+    "detail": {
+      "after": "Después",
+      "before": "Antes",
+      "changes": "Qué cambió",
+      "close": "Cerrar",
+      "field": "Campo",
+      "history": "Ver historial del registro",
+      "ip": "Dirección de red",
+      "loading": "Cargando el evento…",
+      "noChanges": "Este evento no registra campos cambiados.",
+      "origin": "Origen",
+      "title": "Evento de la bitácora",
+      "trace": "Traza",
+      "userAgent": "Navegador"
+    }
+  }
+}

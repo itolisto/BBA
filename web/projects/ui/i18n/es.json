@@ -29,6 +29,9 @@
       "off": "No",
       "on": "Sí"
     },
+    "filters": {
+      "clear": "Limpiar filtros"
+    },
     "table": {
       "pages": "Páginas",
       "previous": "Anterior",
@@ -43,6 +46,8 @@
       "email": "Escriba un correo válido.",
       "format": "Escriba un monto válido, por ejemplo 125.00.",
       "maxlength": "El texto es demasiado largo.",
+      "minlength": "Escriba al menos {{requiredLength}} caracteres.",
+      "mismatch": "Las dos contraseñas no coinciden.",
       "required": "Este campo es obligatorio."
     }
   }

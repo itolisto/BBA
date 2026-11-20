@@ -1,0 +1,42 @@
+@use 'breakpoints' as bp;
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.search {
+  flex: 1 1 16rem;
+}
+.status,
+.profile {
+  flex: 0 0 12rem;
+  @include bp.down(xs) {
+    flex: 1 1 100%;
+  }
+}
+.name,
+.email {
+  display: block;
+}
+.email {
+  font-weight: var(--font-weight-regular);
+  font-size: var(--font-size-caption);
+  overflow-wrap: anywhere;
+}
+.until {
+  display: block;
+  margin-top: var(--space-1);
+}
+.count {
+  margin: 0;
+}
+.actions-col {
+  text-align: right;
+}
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}

@@ -1,0 +1,53 @@
+import { expect, test } from '@playwright/test';
+import { headers, periodsOf, setPeriod } from './support/api';
+import { deactivate, newPerson, profileId } from './support/people';
+import { USERS, signIn } from './support/session';
+
+// UC-AUD-001 and UC-AUD-002.
+
+test('TC-AUD-001-01 read the log on screen', async ({ page }) => {
+  await signIn(page, USERS.admin);
+  // A month of the seeded year that no spec posts into: closed and reopened, so two CRITICAL events exist now.
+  const year = 2026;
+  const periods = await periodsOf(page, year);
+  const month = 2;
+  const original = periods.find((period) => period.month === month)!.status;
+  try {
+    await setPeriod(page, year, month, 'CLOSED');
+    await setPeriod(page, year, month, 'OPEN');
+    await page.getByRole('link', { name: 'Bitácora' }).click();
+    await page.getByRole('combobox', { name: 'Severidad' }).click();
+    await page.getByRole('option', { name: 'Crítico', exact: true }).click();
+    await expect(page).toHaveURL(/severidad=CRITICAL/);
+    const rows = page.getByTestId('audit-log').locator('tbody tr');
+    await expect(rows.nth(0)).toHaveAttribute('data-action', 'period.reopen');
+    await expect(rows.nth(1)).toHaveAttribute('data-action', 'period.close');
+    await expect(rows.nth(0)).toContainText('Administrador');
+    await expect(rows.nth(0)).toContainText('Crítico');
+    await page.getByTestId('clear-filters').click();
+    await expect(page).not.toHaveURL(/severidad=/);
+    await expect(page.getByTestId('audit-log').locator('tbody tr[data-action="auth.sign_in"]').first()).toBeVisible();
+  } finally {
+    await setPeriod(page, year, month, original);
+  }
+});
+
+test('TC-AUD-002-01 see what changed', async ({ page, browser }) => {
+  await signIn(page, USERS.admin2);
+  const person = await newPerson(page, browser, 'Persona Auditada');
+  try {
+    const user = (await (await page.request.get(`/api/v1/users/${person.id}`)).json()) as { version: number };
+    const answer = await page.request.patch(`/api/v1/users/${person.id}`, {
+      data: { profileId: await profileId(page, 'CONTADOR') },
+      headers: await headers(page, { 'If-Match': `"${user.version}"` })
+    });
+    expect(answer.ok()).toBe(true);
+    await page.goto('/bitacora?accion=user.update');
+    await page.getByTestId('audit-log').locator('tbody tr').first().getByTestId('open-event').click();
+    const dialog = page.getByTestId('audit-event');
+    await expect(dialog).toContainText('Usuario modificado');
+    await expect(page.getByTestId('audit-changes')).toContainText('Perfil');
+  } finally {
+    await deactivate(page, person.id);
+  }
+});

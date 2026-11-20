@@ -20,6 +20,7 @@
       "lightTheme": "Usar tema claro",
       "noProfile": "Sin perfil",
       "openMenu": "Abrir el menú",
+      "changePassword": "Cambiar contraseña",
       "signOut": "Salir",
       "signOutConfirm": {
         "title": "¿Salir de BBA CORE?",
@@ -32,9 +33,54 @@
       "chooseBody": "Su usuario pertenece a varias empresas. Elija con cuál quiere trabajar.",
       "chooseTitle": "Elija la empresa",
       "email": "Correo electrónico",
+      "forgot": "¿Olvidó su contraseña?",
       "password": "Contraseña",
       "submit": "Ingresar",
       "title": "Ingresar"
+    },
+    "invitation": {
+      "accept": "Aceptar e ingresar",
+      "checking": "Revisando la invitación…",
+      "create": "Crear contraseña y entrar",
+      "currentBody": "{{company}} le invitó. Ingrese la contraseña que ya usa en BBA CORE para aceptar.",
+      "currentPassword": "Su contraseña",
+      "email": "Correo electrónico",
+      "invalidBody": "El enlace no es válido o ya venció. Pida al administrador de la empresa una nueva invitación.",
+      "invalidTitle": "No se puede usar esta invitación",
+      "newBody": "Cree la contraseña con la que entrará a BBA CORE.",
+      "password": "Contraseña",
+      "passwordHint": "Al menos {{min}} caracteres. Puede ser una frase.",
+      "repeat": "Repita la contraseña",
+      "stepChanged": "Su cuenta ya tiene contraseña: ingrésela para aceptar.",
+      "toSignIn": "Ir a ingresar",
+      "welcome": "Bienvenido a {{company}}"
+    },
+    "recover": {
+      "back": "Volver a ingresar",
+      "body": "Escriba su correo y le enviaremos un enlace para elegir una nueva contraseña.",
+      "sent": "Si el correo está registrado, le enviamos un enlace. Vence en 60 minutos.",
+      "submit": "Enviar enlace",
+      "title": "¿Olvidó su contraseña?"
+    },
+    "reset": {
+      "askAgain": "Pedir otro enlace",
+      "body": "Al guardarla se cierran sus sesiones abiertas en todas sus empresas.",
+      "done": "Se guardó su nueva contraseña. Inicie sesión.",
+      "invalidBody": "El enlace no es válido o ya venció.",
+      "invalidTitle": "No se puede usar este enlace",
+      "password": "Nueva contraseña",
+      "submit": "Guardar contraseña",
+      "title": "Elija una nueva contraseña"
+    },
+    "changePassword": {
+      "cancel": "Cancelar",
+      "current": "Contraseña actual",
+      "done": "Se cambió su contraseña. Sus otras sesiones se cerraron.",
+      "new": "Nueva contraseña",
+      "note": "Sus otras sesiones, en esta y en sus otras empresas, se cerrarán. Esta sigue abierta.",
+      "repeat": "Repita la nueva contraseña",
+      "save": "Cambiar contraseña",
+      "title": "Cambiar contraseña"
     }
   }
 }

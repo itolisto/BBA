@@ -1,12 +1,14 @@
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { MatDialog } from '@angular/material/dialog';
 import { MatSidenav, MatSidenavContainer, MatSidenavContent } from '@angular/material/sidenav';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { SessionService, SessionStore } from '@bba/core';
-import { BREAKPOINTS, ButtonComponent, ConfirmDialogService, SidenavComponent, ThemeService } from '@bba/ui';
+import { BREAKPOINTS, ButtonComponent, ConfirmDialogService, SidenavComponent, ThemeService, ToastService, dialogSize } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';
 import { filter, firstValueFrom, map } from 'rxjs';
+import { ChangePasswordDialog } from '../credentials/change-password-dialog';
 import { MENU, visibleMenu } from './menu';
 
 /**
@@ -25,6 +27,8 @@ export class ShellLayout {
   private readonly session = inject(SessionService);
   private readonly confirm = inject(ConfirmDialogService);
   protected readonly theme = inject(ThemeService);
+  private readonly dialog = inject(MatDialog);
+  private readonly toast = inject(ToastService);
 
   protected readonly me = this.store.me;
   protected readonly menu = computed(() => {
@@ -56,6 +60,16 @@ export class ShellLayout {
 
   protected toggleMenu(): void {
     void this.drawer().toggle();
+  }
+
+  /** UC-AUTH-013: the dialog changes the password; this session stays and the others end. */
+  protected async changePassword(): Promise<void> {
+    const changed = await firstValueFrom(
+      this.dialog
+        .open<ChangePasswordDialog, void, boolean>(ChangePasswordDialog, { ...dialogSize('sm'), autoFocus: 'first-tabbable' })
+        .afterClosed()
+    );
+    if (changed) this.toast.success('web.changePassword.done');
   }
 
   /** UC-AUTH-003 step 1: the user is asked first; cancelling keeps the session. */

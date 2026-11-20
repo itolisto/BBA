@@ -1,0 +1,133 @@
+<bba-filters-bar [active]="filtered()" (clear)="clearFilters()">
+  <bba-search class="search" [label]="'auth.users.search' | translate" [value]="q() ?? ''" (valueChange)="search($event)" />
+  <bba-select
+    class="status"
+    [label]="'auth.users.status' | translate"
+    [control]="status"
+    [options]="statusOptions"
+    [emptyLabel]="'auth.users.allStatuses' | translate"
+  />
+  @if (session.can('profile.read')) {
+    <bba-select
+      class="profile"
+      [label]="'auth.users.profile' | translate"
+      [control]="profile"
+      [options]="profileOptions()"
+      [emptyLabel]="'auth.users.allProfiles' | translate"
+    />
+  }
+  <div actions>
+    @if (canInvite()) {
+      <bba-button
+        variant="filled"
+        icon="person_add"
+        data-testid="invite-user"
+        [label]="'auth.users.invite' | translate"
+        (clicked)="edit(null)"
+      />
+    }
+  </div>
+</bba-filters-bar>
+
+@switch (load().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'auth.users.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
+  }
+  @default {
+    @if ($any(load()).items.length === 0) {
+      @if (filtered()) {
+        <bba-empty-state variant="filtered" (clearFilters)="clearFilters()" />
+      } @else {
+        <bba-empty-state icon="group" [title]="'auth.users.emptyTitle' | translate" [body]="'auth.users.emptyBody' | translate" />
+      }
+    } @else {
+      <p class="text-secondary count" data-testid="user-count">
+        {{ 'auth.users.count' | translate: { count: formatCount($any(load()).total) } }}
+      </p>
+      <bba-table
+        data-testid="users"
+        [label]="'auth.users.title' | translate"
+        [sort]="sort()"
+        [paged]="true"
+        [page]="page()"
+        [hasNext]="$any(load()).hasNext"
+        (sortChange)="sortBy($event)"
+        (pageChange)="goToPage($event)"
+      >
+        <thead>
+          <tr>
+            <th bba-sort-header="name" [label]="'auth.users.user' | translate"></th>
+            <th scope="col">{{ 'auth.users.profile' | translate }}</th>
+            <th scope="col">{{ 'auth.users.status' | translate }}</th>
+            <th scope="col" class="actions-col">
+              <span class="sr-only">{{ 'auth.users.actions' | translate }}</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (user of $any(load()).items; track user.id) {
+            <tr [attr.data-email]="user.email">
+              <th scope="row">
+                <span class="name">{{ user.name }}</span>
+                <span class="email text-secondary">{{ user.email }}</span>
+              </th>
+              <td>{{ user.profile?.name ?? ('auth.users.noProfile' | translate) }}</td>
+              <td>
+                <bba-status-tag data-testid="user-status" [tone]="tag(user).tone" [label]="tag(user).key | translate" />
+                @if (user.status === 'PENDING' && user.invitationExpiresAt && tag(user).key === 'auth.status.PENDING') {
+                  <span class="until text-caption">{{
+                    'auth.users.until' | translate: { time: formatInstant(user.invitationExpiresAt) }
+                  }}</span>
+                }
+              </td>
+              <td class="actions-col">
+                <div class="row-actions">
+                  @if (session.can('user.update')) {
+                    <bba-button size="sm" variant="text" icon="edit" [label]="'auth.users.edit' | translate" (clicked)="edit(user)" />
+                  }
+                  @if (user.status === 'PENDING' && session.can('user.create')) {
+                    <bba-button
+                      size="sm"
+                      variant="text"
+                      icon="send"
+                      data-testid="resend"
+                      [label]="'auth.users.resend' | translate"
+                      [loading]="busy() === user.id"
+                      (clicked)="resend(user)"
+                    />
+                  }
+                  @if (session.can('user.update') && user.id !== myId()) {
+                    @if (user.status === 'INACTIVE') {
+                      <bba-button
+                        size="sm"
+                        variant="text"
+                        icon="how_to_reg"
+                        data-testid="reactivate"
+                        [label]="'auth.users.reactivate' | translate"
+                        [loading]="busy() === user.id"
+                        (clicked)="setActive(user, true)"
+                      />
+                    } @else {
+                      <bba-button
+                        size="sm"
+                        variant="text"
+                        tone="warn"
+                        icon="person_off"
+                        data-testid="deactivate"
+                        [label]="'auth.users.deactivate' | translate"
+                        (clicked)="setActive(user, false)"
+                      />
+                    }
+                  }
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </bba-table>
+    }
+  }
+}

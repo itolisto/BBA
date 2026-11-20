@@ -1,0 +1,110 @@
+<bba-page-header [title]="'audit.log.title' | translate" [subtitle]="'audit.log.subtitle' | translate" />
+
+<bba-filters-bar [active]="filtered()" (clear)="clearFilters()">
+  <bba-select
+    class="severity"
+    [label]="'audit.filters.severity' | translate"
+    [control]="severity"
+    [options]="severityOptions"
+    [emptyLabel]="'audit.filters.allSeverities' | translate"
+  />
+  <bba-date-input class="date" [label]="'audit.filters.from' | translate" [control]="from" name="desde" />
+  <bba-date-input class="date" [label]="'audit.filters.to' | translate" [control]="to" name="hasta" />
+  @if (session.can('user.read')) {
+    <bba-combobox class="user" [label]="'audit.filters.user' | translate" [control]="user" [options]="users()" />
+  }
+  <bba-select
+    class="action"
+    [label]="'audit.filters.action' | translate"
+    [control]="action"
+    [options]="actionOptions"
+    [emptyLabel]="'audit.filters.allActions' | translate"
+  />
+</bba-filters-bar>
+
+@if (recordFilter()) {
+  <bba-banner tone="info" data-testid="record-filter">
+    {{ 'audit.filters.recordOnly' | translate }}
+    <bba-button action variant="text" icon="close" [label]="'audit.filters.clearRecord' | translate" (clicked)="clearRecord()" />
+  </bba-banner>
+}
+@if (userFilter() && !session.can('user.read')) {
+  <bba-banner tone="info" data-testid="user-filter">
+    {{ 'audit.filters.userOnly' | translate }}
+    <bba-button action variant="text" icon="close" [label]="'audit.filters.clearUser' | translate" (clicked)="byUser('')" />
+  </bba-banner>
+}
+
+@switch (load().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'audit.log.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
+  }
+  @default {
+    @if ($any(load()).items.length === 0) {
+      @if (filtered()) {
+        <bba-empty-state variant="filtered" (clearFilters)="clearFilters()" />
+      } @else {
+        <bba-empty-state icon="history" [title]="'audit.log.emptyTitle' | translate" [body]="'audit.log.emptyBody' | translate" />
+      }
+    } @else {
+      <bba-table
+        data-testid="audit-log"
+        [label]="'audit.log.title' | translate"
+        [sort]="ascending() ? 'occurredAt' : '-occurredAt'"
+        (sortChange)="sortBy($event)"
+      >
+        <thead>
+          <tr>
+            <th bba-sort-header="occurredAt" [label]="'audit.columns.time' | translate"></th>
+            <th scope="col">{{ 'audit.columns.user' | translate }}</th>
+            <th scope="col">{{ 'audit.columns.event' | translate }}</th>
+            <th scope="col" class="hide-xs">{{ 'audit.columns.description' | translate }}</th>
+            <th scope="col">{{ 'audit.columns.severity' | translate }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (event of $any(load()).items; track event.id) {
+            <tr [attr.data-action]="event.action">
+              <th scope="row" class="cell-nowrap">
+                <button type="button" class="row-link" data-testid="open-event" (click)="open(event)">
+                  {{ formatInstant(event.occurredAt, true) }}
+                </button>
+              </th>
+              <td>
+                @if (event.actor.id && event.actor.name) {
+                  <button
+                    type="button"
+                    class="user-link"
+                    [attr.aria-label]="'audit.filters.byUser' | translate: { name: event.actor.name }"
+                    (click)="byUser(event.actor.id)"
+                  >
+                    {{ event.actor.name }}
+                  </button>
+                } @else {
+                  <span class="text-secondary">{{ 'audit.system' | translate }}</span>
+                }
+              </td>
+              <td>{{ actionLabel(event.action) }}</td>
+              <td class="hide-xs">{{ recordLabel(event) }}</td>
+              <td><bba-status-tag [tone]="tone(event.severity)" [label]="'audit.severity.' + event.severity | translate" /></td>
+            </tr>
+          }
+        </tbody>
+      </bba-table>
+      @if ($any(load()).more) {
+        <bba-button
+          class="more"
+          variant="outlined"
+          icon="expand_more"
+          data-testid="load-more"
+          [label]="'audit.log.more' | translate"
+          [loading]="loadingMore()"
+          (clicked)="more()"
+        />
+      }
+    }
+  }
+}

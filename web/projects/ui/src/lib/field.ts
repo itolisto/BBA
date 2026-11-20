@@ -93,7 +93,12 @@ export class FieldComponent {
     if (!errors) return null;
     const server = errors['server'] as FieldErrorText | undefined;
     if (server?.key) return server;
-    return { key: `ui.validation.${Object.keys(errors)[0]}`, params: {} };
+    // A validator's own details are its params: `minlength` gives `requiredLength`.
+    const [name, details] = Object.entries(errors)[0];
+    return {
+      key: `ui.validation.${name}`,
+      params: typeof details === 'object' && details !== null ? (details as Record<string, unknown>) : {}
+    };
   });
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);

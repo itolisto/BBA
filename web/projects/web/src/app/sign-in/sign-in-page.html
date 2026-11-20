@@ -25,6 +25,7 @@
         />
         <bba-button type="submit" variant="accent" [fullWidth]="true" [label]="'web.signIn.submit' | translate" [loading]="sending()" />
       </form>
+      <a class="link" routerLink="/recuperar" data-testid="forgot-password">{{ 'web.signIn.forgot' | translate }}</a>
     } @else {
       <bba-page-header [title]="'web.signIn.chooseTitle' | translate" [subtitle]="'web.signIn.chooseBody' | translate" />
       <ul class="companies" data-testid="company-chooser">

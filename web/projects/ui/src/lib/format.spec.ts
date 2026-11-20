@@ -1,4 +1,4 @@
-import { formatCount, formatDate, formatMoney, todayInGuatemala } from './format';
+import { formatInstant, formatCount, formatDate, formatMoney, todayInGuatemala } from './format';
 
 describe('formatMoney (integer cents, ADR-0005)', () => {
   it('shows two decimals and groups thousands', () => {
@@ -32,5 +32,13 @@ describe('formatDate and todayInGuatemala', () => {
 
   it('counts whole numbers with grouping', () => {
     expect(formatCount(1250)).toBe('1,250');
+  });
+});
+
+describe('formatInstant', () => {
+  it('shows Guatemala time, a 24-hour clock and the four-digit year', () => {
+    expect(formatInstant('2026-11-20T19:53:07Z')).toBe('20/11/2026 13:53');
+    expect(formatInstant('2026-11-20T19:53:07Z', true)).toBe('20/11/2026 13:53:07');
+    expect(formatInstant('2027-01-01T05:59:59Z')).toBe('31/12/2026 23:59');
   });
 });

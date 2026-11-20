@@ -7,6 +7,13 @@
           <span class="profile" data-testid="user-profile">{{ me.profile?.name ?? ('web.shell.noProfile' | translate) }}</span>
           <bba-button
             variant="text"
+            icon="key"
+            data-testid="change-password"
+            [label]="'web.shell.changePassword' | translate"
+            (clicked)="changePassword()"
+          />
+          <bba-button
+            variant="text"
             icon="logout"
             data-testid="sign-out"
             [label]="'web.shell.signOut' | translate"

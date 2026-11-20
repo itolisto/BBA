@@ -43,3 +43,12 @@
 bba-page-header {
   margin-bottom: 0;
 }
+
+.link {
+  align-self: center;
+  color: var(--accent-text);
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+}

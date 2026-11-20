@@ -1,0 +1,95 @@
+import { expect, test } from '@playwright/test';
+import { messagesTo, nextMessage } from './support/mail';
+import { deactivate, invite, newPerson, uniqueEmail } from './support/people';
+import { USERS, signIn } from './support/session';
+
+// UC-AUTH-005, 007, 008, 009, 014. Specs that create people do it in the second demo company (USERS.admin2): a user cannot be
+// deleted, so each spec makes its own person and deactivates it at the end; no count is asserted there.
+
+test('TC-AUTH-005-01 see the users', async ({ page }) => {
+  await signIn(page, USERS.admin);
+  await page.getByRole('link', { name: 'Usuarios y perfiles' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Usuarios y perfiles' })).toBeVisible();
+  const admin = page.locator(`tr[data-email="${USERS.admin}"]`);
+  await expect(admin).toContainText('Administrador');
+  await expect(admin.getByTestId('user-status')).toHaveText('Activo');
+  await expect(page.locator(`tr[data-email="${USERS.contador}"]`).getByTestId('user-status')).toHaveText('Activo');
+});
+
+test('TC-AUTH-007-01 invite on screen', async ({ page }) => {
+  await signIn(page, USERS.admin2);
+  const email = uniqueEmail('invita');
+  let id: string | null = null;
+  try {
+    await page.goto('/usuarios');
+    await page.getByTestId('invite-user').click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Nombre completo').fill('Prueba Invitación');
+    await dialog.getByLabel('Correo electrónico').fill(email);
+    await dialog.getByRole('combobox', { name: 'Perfil' }).click();
+    await page.getByRole('option', { name: 'Auditor' }).click();
+    await dialog.getByRole('button', { name: 'Enviar invitación' }).click();
+    await expect(page.getByText(`Se envió la invitación a ${email}.`)).toBeVisible();
+    const row = page.locator(`tr[data-email="${email}"]`);
+    await expect(row.getByTestId('user-status')).toHaveText('Pendiente');
+    const message = await nextMessage(email);
+    expect(message.subject).toContain('Invitación a');
+    expect(message.text).toMatch(/\/invitacion#t=/);
+    id = (await (await page.request.get(`/api/v1/users?q=${encodeURIComponent(email)}`)).json()).items[0].id as string;
+  } finally {
+    if (id) await deactivate(page, id);
+  }
+});
+
+test('TC-AUTH-008-01 edit and deactivate on screen', async ({ page, browser }) => {
+  await signIn(page, USERS.admin2);
+  const person = await newPerson(page, browser, 'Persona Editable');
+  try {
+    await page.goto(`/usuarios?q=${encodeURIComponent(person.email)}`);
+    const row = page.locator(`tr[data-email="${person.email}"]`);
+    await expect(row.getByTestId('user-status')).toHaveText('Activo');
+    await row.getByRole('button', { name: 'Editar' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('combobox', { name: 'Perfil' }).click();
+    await page.getByRole('option', { name: 'Contador' }).click();
+    await dialog.getByRole('button', { name: 'Guardar cambios' }).click();
+    await expect(row).toContainText('Contador');
+    await row.getByTestId('deactivate').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Desactivar' }).click();
+    await expect(row.getByTestId('user-status')).toHaveText('Inactivo');
+    await row.getByTestId('reactivate').click();
+    await expect(row.getByTestId('user-status')).toHaveText('Activo');
+    // The administrator's own row offers no "Desactivar" (BR-AUTH-009).
+    await page.goto(`/usuarios?q=${encodeURIComponent(USERS.admin2)}`);
+    await expect(page.locator(`tr[data-email="${USERS.admin2}"]`).getByTestId('deactivate')).toHaveCount(0);
+  } finally {
+    await deactivate(page, person.id);
+  }
+});
+
+test('TC-AUTH-009-01 resend on screen', async ({ page }) => {
+  await signIn(page, USERS.admin2);
+  const email = uniqueEmail('reenvio');
+  const { id } = await invite(page, email, 'Persona Reenvío');
+  try {
+    await page.goto(`/usuarios?q=${encodeURIComponent(email)}`);
+    const before = await messagesTo(email);
+    await page.locator(`tr[data-email="${email}"]`).getByTestId('resend').click();
+    await expect(page.getByText(`Se reenvió la invitación a ${email}.`)).toBeVisible();
+    await nextMessage(email, before);
+    expect(await messagesTo(email)).toBe(2);
+  } finally {
+    await deactivate(page, id);
+  }
+});
+
+test('TC-AUTH-014-01 see the profiles', async ({ page }) => {
+  await signIn(page, USERS.admin);
+  await page.goto('/usuarios');
+  await page.getByTestId('tab-profiles').click();
+  await expect(page).toHaveURL(/\/usuarios\/perfiles$/);
+  const auditor = page.locator('bba-card[data-profile="AUDITOR"]');
+  await expect(auditor).toContainText('Bitácora');
+  await expect(auditor.locator('.group').filter({ hasText: 'Bitácora' })).toContainText('Ver');
+  await expect(page.locator('bba-card[data-profile="ADMIN"]')).toContainText('Usuarios');
+});
