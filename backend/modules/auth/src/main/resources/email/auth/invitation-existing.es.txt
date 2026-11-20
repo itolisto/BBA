@@ -1,0 +1,12 @@
+Asunto: Invitación a {{company}} en BBA CORE
+
+Hola, {{name}}:
+
+{{inviter}} le invitó a usar BBA CORE en {{company}}.
+
+Para aceptar, abra este enlace e ingrese la contraseña que ya usa en BBA CORE:
+{{link}}
+
+El enlace funciona una sola vez y vence el {{expires}} (hora de Guatemala). Si venció, pida al administrador de la empresa una nueva invitación.
+
+Si no esperaba este correo, puede ignorarlo.

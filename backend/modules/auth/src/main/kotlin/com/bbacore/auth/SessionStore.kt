@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component
 import java.time.Instant
 import java.util.UUID
 
-internal enum class RevocationReason { SIGNED_OUT, REPLACED, REUSE_DETECTED }
+internal enum class RevocationReason { SIGNED_OUT, REPLACED, REUSE_DETECTED, DEACTIVATED, PASSWORD_RESET, PASSWORD_CHANGED }
 
 internal data class RefreshTokenRow(
     val tokenHash: ByteArray,
@@ -110,6 +110,28 @@ internal class SessionStore(
             .param("reason", reason.name)
             .param("id", sessionId)
             .update() == 1
+
+    /**
+     * Revokes every live session of [userId] in the bound company, except [keep]; returns how many (UC-AUTH-008, UC-AUTH-012,
+     * UC-AUTH-013). Served by `auth_session_user_idx`.
+     */
+    fun revokeAllOf(
+        userId: UUID,
+        reason: RevocationReason,
+        now: Instant,
+        keep: UUID? = null,
+    ): Int =
+        jdbc
+            .sql(
+                "UPDATE auth_session SET revoked_at = :now, revoked_reason = :reason " +
+                    "WHERE tenant_id = :tenantId AND user_id = :userId AND revoked_at IS NULL " +
+                    "AND (CAST(:keep AS uuid) IS NULL OR id <> CAST(:keep AS uuid))",
+            ).param("now", now.toSqlTimestamp())
+            .param("reason", reason.name)
+            .param("tenantId", TenantContext.require())
+            .param("userId", userId)
+            .param("keep", keep?.toString())
+            .update()
 
     fun findRefreshToken(tokenId: UUID): RefreshTokenRow? =
         jdbc

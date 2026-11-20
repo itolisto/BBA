@@ -37,7 +37,47 @@ internal object AuthPolicy {
     /** UC-AUTH-001, step 3. */
     const val EMAIL_MAX_LENGTH = 254
     const val PASSWORD_MAX_LENGTH = 128
+
+    /** BR-AUTH-002: at least 10 characters, different from the last 5 (the current one included). */
+    const val PASSWORD_MIN_LENGTH = 10
+    const val PASSWORD_HISTORY = 5
+
+    /** BR-AUTH-007: an invitation's link works 72 hours, a reset link 60 minutes. */
+    val INVITATION_TTL: Duration = Duration.ofHours(72)
+    val RESET_TTL: Duration = Duration.ofMinutes(60)
+
+    /** BR-AUTH-008: a person is sent at most 3 reset links in 60 minutes. */
+    const val RESETS_PER_PERSON_PER_HOUR = 3
+
+    /** BR-AUTH-008: an address asks for at most 5 reset links in 15 minutes, then waits 15 minutes. */
+    val RESET_REQUESTS = ThrottleLimit("password-reset", attempts = 5, window = Duration.ofMinutes(15), lock = Duration.ofMinutes(15))
+
+    /** BR-AUTH-008: a password typed outside sign-in, 5 failures in 15 minutes per address, counted apart from sign-in. */
+    val PASSWORD_CHECKS = ThrottleLimit("password-check", attempts = 5, window = Duration.ofMinutes(15), lock = Duration.ofMinutes(15))
+
+    /** BR-AUTH-003, the sign-in lock, in the same shape. */
+    val SIGN_IN = ThrottleLimit("sign-in", LOCK_AFTER_FAILURES, FAILURE_WINDOW, LOCK_DURATION)
+
+    /** Text fields of a user (UC-AUTH-007). */
+    const val NAME_MAX_LENGTH = 200
+
+    /** A link's token is 43 characters of base64url; anything longer is not one. */
+    const val TOKEN_MAX_LENGTH = 64
+
+    /** Links are kept 30 days after they expire, then purged nightly. */
+    val LINK_RETENTION: Duration = Duration.ofDays(30)
 }
+
+/**
+ * A count per network address kept in `auth_sign_in_throttle` (the table of BR-AUTH-003). [purpose] keeps each count apart:
+ * the key is a hash of the purpose and the address, so failing a password check never touches the sign-in lock (BR-AUTH-008).
+ */
+internal data class ThrottleLimit(
+    val purpose: String,
+    val attempts: Int,
+    val window: Duration,
+    val lock: Duration,
+)
 
 /** `bba.auth.*`: what differs between deployments, which is the signing key and the cost of a password hash. */
 @ConfigurationProperties("bba.auth")

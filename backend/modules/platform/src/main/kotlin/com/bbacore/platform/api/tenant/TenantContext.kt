@@ -19,6 +19,17 @@ object TenantContext {
 
     fun require(): UUID = holder.get() ?: error("no tenant is bound to this thread")
 
+    /** Runs [block] with no tenant on the thread and puts the previous value back afterwards. */
+    internal fun <T> runWithout(block: () -> T): T {
+        val previous = holder.get()
+        holder.remove()
+        try {
+            return block()
+        } finally {
+            if (previous != null) holder.set(previous)
+        }
+    }
+
     /** Runs [block] with [tenantId] as the thread's tenant and puts the previous value back afterwards. */
     internal fun <T> runAs(
         tenantId: UUID,

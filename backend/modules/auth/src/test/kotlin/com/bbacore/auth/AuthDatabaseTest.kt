@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.dao.DataAccessException
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.sql.SQLException
 import java.util.UUID
 
 /**
@@ -78,14 +79,21 @@ class AuthDatabaseTest : AuthApiTest() {
     }
 
     @Test
-    fun `the application role cannot change users or profiles, or delete a session`() {
+    fun `the application role cannot change a user's person, email or acceptance, profiles, or delete a session`() {
         val tenant = TestTenants.create()
         val person = TestUsers.createPerson()
         val user = TestUsers.addUser(person, tenant, active = false)
 
         tenantTransaction.execute(tenant) {
             listOf(
-                "UPDATE app_user SET active = true WHERE id = '$user'",
+                "UPDATE app_user SET email = 'otra@example.test' WHERE id = '$user'",
+                "UPDATE app_user SET identity_id = identity_id WHERE id = '$user'",
+                // Only auth_link_use accepts a user, with the link that proves it (UC-AUTH-010).
+                "UPDATE app_user SET accepted_at = now() WHERE id = '$user'",
+                "DELETE FROM app_user WHERE id = '$user'",
+                "SELECT count(*) FROM auth_link_token",
+                "SELECT count(*) FROM auth_password_history",
+                "SELECT count(*) FROM auth_identity",
                 "INSERT INTO profile (tenant_id, code, name) VALUES ('$tenant', 'ADMIN', 'x')",
                 "INSERT INTO profile_permission (tenant_id, profile_id, permission) VALUES ('$tenant', '$user', 'probe.read')",
                 "DELETE FROM auth_session",
@@ -99,6 +107,172 @@ class AuthDatabaseTest : AuthApiTest() {
                 assertTrue(message.contains("permission denied"), "$statement: $message")
             }
         }
+    }
+
+    @Test
+    fun `a pending user's membership is inactive, and acceptance is set once`() {
+        val tenant = TestTenants.create()
+        val person = TestUsers.createPerson()
+        val user = TestUsers.addUser(person, tenant, accepted = false)
+
+        client().signIn(person.email).expectError(401, "AUTH_INVALID_CREDENTIALS")
+        TestTenants.asOwner(tenant) {
+            it.createStatement().use { s ->
+                s.executeUpdate("UPDATE app_user SET accepted_at = now() WHERE id = '$user'")
+            }
+        }
+        client().signIn(person.email).andExpect(status().isOk)
+
+        val refused =
+            assertThrows(SQLException::class.java) {
+                TestTenants.asOwner(tenant) {
+                    it.createStatement().use { s ->
+                        s.executeUpdate("UPDATE app_user SET accepted_at = NULL WHERE id = '$user'")
+                    }
+                }
+            }
+        assertTrue(refused.message!!.contains("accepted_at is set once"), refused.message)
+    }
+
+    @Test
+    fun `a person is created only with a tenant bound, and the company's copy of an email is normalised`() {
+        val tenant = TestTenants.create()
+        val outside =
+            refusal {
+                jdbc
+                    .sql("SELECT identity_id FROM auth_ensure_identity('nadie@example.test')")
+                    .query {
+                        _,
+                        _,
+                        ->
+                        Unit
+                    }.list()
+            }
+        assertTrue(outside.contains("a tenant must be bound"), outside)
+
+        val person = TestUsers.createPerson()
+        val mixedCase =
+            assertThrows(SQLException::class.java) {
+                TestTenants.asOwner(tenant) { connection ->
+                    connection.prepareStatement("INSERT INTO app_user (tenant_id, identity_id, name, email) VALUES (?, ?, 'Ana', ?)").use {
+                        it.setObject(1, tenant)
+                        it.setObject(2, person.identityId)
+                        it.setString(3, person.email.uppercase())
+                        it.executeUpdate()
+                    }
+                }
+            }
+        assertTrue(mixedCase.message!!.contains("app_user_email_norm_ck"), mixedCase.message)
+    }
+
+    @Test
+    fun `a finished link never changes`() {
+        val tenant = TestTenants.create()
+        val person = TestUsers.createPerson()
+        val user = TestUsers.addUser(person, tenant, accepted = false)
+        val hash = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
+        TestTenants.asOwner(tenant) { connection ->
+            connection
+                .prepareStatement(
+                    "INSERT INTO auth_link_token (token_hash, kind, identity_id, tenant_id, user_id, created_at, expires_at, used_at) " +
+                        "VALUES (?, 'INVITE', ?, ?, ?, now(), now() + interval '1 hour', now())",
+                ).use {
+                    it.setBytes(1, hash)
+                    it.setObject(2, person.identityId)
+                    it.setObject(3, tenant)
+                    it.setObject(4, user)
+                    it.executeUpdate()
+                }
+        }
+        val refused =
+            assertThrows(SQLException::class.java) {
+                TestTenants.asOwner(tenant) { connection ->
+                    connection.prepareStatement("UPDATE auth_link_token SET used_at = NULL WHERE token_hash = ?").use {
+                        it.setBytes(1, hash)
+                        it.executeUpdate()
+                    }
+                }
+            }
+        assertTrue(refused.message!!.contains("a finished link never changes"), refused.message)
+    }
+
+    @Autowired
+    private lateinit var people: PersonDirectory
+
+    /** A pending user of [tenant] for [person], with a live invitation whose token is returned. */
+    private fun invitation(
+        tenant: UUID,
+        person: com.bbacore.testsupport.TestPerson,
+    ): Pair<UUID, LinkToken> {
+        val user = TestUsers.addUser(person, tenant, accepted = false)
+        val token = LinkToken.generate()
+        val now = clock.instant()
+        tenantTransaction.execute(tenant) {
+            check(people.issueLink(token, LinkKind.INVITE, person.identityId, tenant, user, now, now.plusSeconds(3600), null))
+        }
+        return user to token
+    }
+
+    @Test
+    fun `an invitation never sets a password over one that exists, and never accepts without one`() {
+        val tenant = TestTenants.create()
+        val withPassword = TestUsers.createPerson()
+        val (_, tokenA) = invitation(tenant, withPassword)
+        val before = TestUsers.passwordState(withPassword)
+        val withoutPassword = TestUsers.createPersonWithoutPassword()
+        val (userB, tokenB) = invitation(tenant, withoutPassword)
+        val now = clock.instant()
+
+        tenantTransaction.execute(tenant) {
+            assertEquals(LinkUse.PASSWORD_EXISTS, people.useLink(tokenA.hash, LinkKind.INVITE, now, "hash-nuevo"))
+            assertEquals(LinkUse.PASSWORD_REQUIRED, people.useLink(tokenB.hash, LinkKind.INVITE, now, null))
+        }
+        assertEquals(before, TestUsers.passwordState(withPassword))
+        assertEquals(null, TestUsers.passwordState(withoutPassword).first)
+        assertEquals(null, TestTenants.query(tenant, "SELECT accepted_at FROM app_user WHERE id = ?", userB).single()["accepted_at"])
+        // Both links are still live: nothing was used.
+        assertTrue(people.findLink(tokenA.hash, LinkKind.INVITE, now) != null && people.findLink(tokenB.hash, LinkKind.INVITE, now) != null)
+    }
+
+    @Test
+    fun `an invitation is issued only for a pending user of the bound company and of that person`() {
+        val tenant = TestTenants.create()
+        val person = TestUsers.createPerson()
+        val accepted = TestUsers.addUser(person, tenant)
+        val other = TestUsers.createPerson()
+        val pendingOfOther = TestUsers.addUser(other, tenant, accepted = false)
+        val now = clock.instant()
+
+        for (user in listOf(accepted, pendingOfOther)) {
+            val message =
+                refusal {
+                    tenantTransaction.execute(tenant) {
+                        people.issueLink(
+                            LinkToken.generate(),
+                            LinkKind.INVITE,
+                            person.identityId,
+                            tenant,
+                            user,
+                            now,
+                            now.plusSeconds(60),
+                            null,
+                        )
+                    }
+                }
+            assertTrue(message.contains("no pending user of the bound tenant"), message)
+        }
+    }
+
+    @Test
+    fun `a password changes only from the hash just verified (UC-AUTH-013 E4)`() {
+        val person = TestUsers.createPerson()
+        val (current, version) = TestUsers.passwordState(person)
+
+        assertEquals(false, people.changePassword(person.identityId, "otro-hash", "hash-nuevo", clock.instant()))
+        assertEquals(current to version, TestUsers.passwordState(person))
+        assertEquals(true, people.changePassword(person.identityId, checkNotNull(current), "hash-nuevo", clock.instant()))
+        assertEquals("hash-nuevo", TestUsers.passwordState(person).first)
+        assertEquals(listOf("hash-nuevo", current), people.passwordHashes(person.identityId).map { it.hash })
     }
 
     @Test

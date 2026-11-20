@@ -63,7 +63,13 @@ internal object ThrottleKey {
     private val ipv4 = Regex("^\\d{1,3}(\\.\\d{1,3}){3}$")
     private val ipv6 = Regex("^[0-9a-fA-F:.]{2,45}$")
 
-    fun of(address: String): ByteArray = sha256("sign-in\n${network(address)}")
+    fun of(address: String): ByteArray = of(AuthPolicy.SIGN_IN, address)
+
+    /** The key of [limit]'s count for [address]: the purpose keeps the counts apart (BR-AUTH-008). */
+    fun of(
+        limit: ThrottleLimit,
+        address: String,
+    ): ByteArray = sha256("${limit.purpose}\n${network(address)}")
 
     fun network(address: String): String {
         if (ipv4.matches(address)) return address
@@ -77,9 +83,10 @@ internal object ThrottleKey {
     private const val IPV6_BYTES = 16
 }
 
+/** [passwordHash] is null for a person invited who has not set a password yet (UC-AUTH-007). */
 internal data class Identity(
     val id: UUID,
-    val passwordHash: String,
+    val passwordHash: String?,
 )
 
 /** A company where the person is an active user (BR-AUTH-005). */
@@ -140,6 +147,7 @@ internal class IdentityDirectory(
     fun reserveAttempt(
         key: ByteArray,
         now: Instant,
+        limit: ThrottleLimit = AuthPolicy.SIGN_IN,
     ): Reservation =
         jdbc
             .sql(
@@ -150,9 +158,9 @@ internal class IdentityDirectory(
                 """.trimIndent(),
             ).param("key", key)
             .param("now", now.toSqlTimestamp())
-            .param("maxAttempts", AuthPolicy.LOCK_AFTER_FAILURES)
-            .param("windowSeconds", AuthPolicy.FAILURE_WINDOW.seconds)
-            .param("lockSeconds", AuthPolicy.LOCK_DURATION.seconds)
+            .param("maxAttempts", limit.attempts)
+            .param("windowSeconds", limit.window.seconds)
+            .param("lockSeconds", limit.lock.seconds)
             .query { row, _ -> Reservation(row.getInt("attempt_count"), row.instantOrNull("lock_end"), row.getBoolean("granted")) }
             .single()
 
@@ -160,11 +168,14 @@ internal class IdentityDirectory(
      * Gives back the attempt claimed by [reserveAttempt], when the password was right or the request failed through no
      * fault of the caller. It frees one slot only: nothing can forget the failures that stay counted.
      */
-    fun releaseAttempt(key: ByteArray) {
+    fun releaseAttempt(
+        key: ByteArray,
+        limit: ThrottleLimit = AuthPolicy.SIGN_IN,
+    ) {
         jdbc
             .sql("SELECT auth_throttle_release(:key, :maxAttempts)")
             .param("key", key)
-            .param("maxAttempts", AuthPolicy.LOCK_AFTER_FAILURES)
+            .param("maxAttempts", limit.attempts)
             .query { _, _ -> Unit }
             .list()
     }

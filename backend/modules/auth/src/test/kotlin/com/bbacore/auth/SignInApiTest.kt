@@ -68,6 +68,9 @@ class SignInApiTest : AuthApiTest() {
         val tenantB = TestTenants.create()
         val known = TestUsers.createPerson().also { TestUsers.addUser(it, tenantA) }
         val inactive = TestUsers.createPerson().also { TestUsers.addUser(it, tenantA, active = false) }
+        // A person invited who never set a password (UC-AUTH-007). Their user is made accepted here on purpose, so the empty
+        // hash itself is what refuses, not the pending membership: it must answer like a wrong password, never a 500.
+        val invited = TestUsers.createPersonWithoutPassword().also { TestUsers.addUser(it, tenantA) }
 
         val refusals =
             listOf(
@@ -76,6 +79,7 @@ class SignInApiTest : AuthApiTest() {
                 client().signIn(inactive.email),
                 client().signIn(known.email, tenantId = tenantB),
                 client().signIn(known.email, tenantId = UUID.randomUUID()),
+                client().signIn(invited.email, TestUsers.PASSWORD),
             ).map { it.andReturn().response }
 
         refusals.forEach { response ->

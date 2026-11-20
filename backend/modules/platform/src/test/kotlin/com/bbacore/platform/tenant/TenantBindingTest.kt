@@ -143,4 +143,73 @@ class TenantBindingTest : AbstractIntegrationTest() {
         assertNull(TenantContext.currentOrNull())
         assertEquals(emptyList<UUID>(), visibleTenants())
     }
+
+    private fun storeKey(tenant: UUID): UUID {
+        val key = UUID.randomUUID()
+        jdbc
+            .sql(
+                "INSERT INTO idempotency_key (tenant_id, user_id, key, request_hash, response_status, response_body, created_at) " +
+                    "VALUES (:tenant, :user, :key, :hash, 201, '{}', now())",
+            ).param("tenant", tenant)
+            .param("user", UUID.randomUUID())
+            .param("key", key)
+            .param("hash", ByteArray(32))
+            .update()
+        return key
+    }
+
+    private fun keyExists(
+        tenant: UUID,
+        key: UUID,
+    ) = TestTenants.query(tenant, "SELECT 1 FROM idempotency_key WHERE key = ?", key).isNotEmpty()
+
+    @Test
+    fun `one transaction across tenants binds each step to its own tenant and nothing outside the steps`() {
+        val tenantA = TestTenants.create()
+        val tenantB = TestTenants.create()
+
+        val seen =
+            TenantContext.runAs(UUID.randomUUID()) {
+                // A request's own tenant does not leak into the transaction.
+                tenantTransaction.executeAcross { steps ->
+                    listOf(
+                        visibleTenants(),
+                        steps.within(tenantA) { visibleTenants() },
+                        visibleTenants(),
+                        steps.within(tenantB) { visibleTenants() },
+                    )
+                }
+            }
+
+        assertEquals(listOf(emptyList(), listOf(tenantA), emptyList(), listOf(tenantB)), seen)
+        assertNull(TenantContext.currentOrNull())
+    }
+
+    @Test
+    fun `a failure in one tenant's step undoes the steps of the others`() {
+        val tenantA = TestTenants.create()
+        val tenantB = TestTenants.create()
+        var keyA: UUID? = null
+
+        assertThrows(IllegalStateException::class.java) {
+            tenantTransaction.executeAcross { steps ->
+                keyA = steps.within(tenantA) { storeKey(tenantA) }
+                steps.within(tenantB) { error("the second company fails") }
+            }
+        }
+
+        assertTrue(!keyExists(tenantA, checkNotNull(keyA)))
+        val kept = tenantTransaction.executeAcross { steps -> steps.within(tenantA) { storeKey(tenantA) } }
+        assertTrue(keyExists(tenantA, kept))
+    }
+
+    @Test
+    fun `a step cannot write another tenant's row`() {
+        val tenantA = TestTenants.create()
+        val tenantB = TestTenants.create()
+
+        assertThrows(DataAccessException::class.java) {
+            tenantTransaction.executeAcross { steps -> steps.within(tenantA) { storeKey(tenantB) } }
+        }
+    }
 }

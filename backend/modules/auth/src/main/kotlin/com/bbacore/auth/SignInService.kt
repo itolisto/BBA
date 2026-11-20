@@ -64,7 +64,9 @@ internal class SignInService(
         try {
             // Steps 6 and 7. An unknown email still costs one hash verification (E1, step 1).
             val identity = directory.findIdentity(normalisedEmail)
-            val passwordMatches = passwords.matches(password, identity?.passwordHash ?: passwords.dummyHash)
+            // A person invited who has not set a password yet is refused like a wrong password (BR-AUTH-004).
+            val passwordMatches =
+                passwords.matches(password, identity?.passwordHash ?: passwords.dummyHash) && identity?.passwordHash != null
             // Step 8.
             val memberships = identity?.let { directory.listMemberships(it.id) } ?: emptyList()
 
