@@ -942,7 +942,7 @@ The email belongs to nobody yet.
 | 4 | System | Validates the body: `name` as in UC-AUTH-007; `profileId` a UUID of one of the company's profiles, not null; `active` a boolean; no other field |
 | 5 | System | Reads the user under RLS with a lock, checks the version, and refuses a change of the caller's own profile or active flag (BR-AUTH-009) |
 | 6 | System | Takes the company's lock for user changes, applies the change, and checks that at least one active user who has accepted holds `user.update` through their profile (BR-AUTH-009) |
-| 7 | System | In the same transaction: a profile change raises `permission_version`; a deactivation revokes the user's sessions in this company and ends a live invitation link; the `audit_event` `user.update` (`before` and `after`: the changed fields) |
+| 7 | System | In the same transaction: a profile change raises `permission_version`; a deactivation revokes the user's sessions in this company and ends a live invitation link; the `audit_event` `user.update` (`before` and `after`: the changed fields; a profile change also holds both profiles' names, so the audit log can show them) |
 | 8 | System | Answers `200` with the user and the new `ETag` |
 | 9 | Web | Closes the dialog, shows "Se guardaron los cambios de {name}." and refreshes the row |
 

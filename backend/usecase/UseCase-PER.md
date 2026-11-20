@@ -307,7 +307,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | 2 | Web | Sends `POST /api/v1/periods/{id}/close` with `If-Match: "<version>"` and `X-XSRF-TOKEN` |
 | 3 | System | Runs the checks of "Every authenticated request" |
 | 4 | System | In one transaction, updates the row where the id and the version match and the status is `OPEN`, setting `CLOSED`, `closed_at`, `closed_by` and raising the version. The update waits for any posting in flight into this period to finish (the posting holds a shared lock on the row), so no entry can slip in after the close |
-| 5 | System | Inserts the `audit_event` `period.close` (entity: the period; `before` and `after` hold the status; `severity` is `CRITICAL`) |
+| 5 | System | Inserts the `audit_event` `period.close` (entity: the period; `before` holds the status, `after` the status, the year and the month, which name the period in the audit log (UC-AUD-001); `severity` is `CRITICAL`) |
 | 6 | System | Answers `200` with the period and the new `ETag` |
 | 7 | Web | Updates the row to "Cerrado" and shows the saved notice |
 
@@ -419,7 +419,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | 2 | Web | Sends `POST /api/v1/periods/{id}/reopen` with `{ "motive": "..." }`, `If-Match: "<version>"` and `X-XSRF-TOKEN` |
 | 3 | System | Runs the checks of "Every authenticated request" and validates the body: `motive` text of 1 to 500 characters after trimming |
 | 4 | System | In one transaction, updates the row where the id and the version match and the status is `CLOSED`, setting `OPEN`, clearing `closed_at` and `closed_by` and raising the version |
-| 5 | System | Inserts the `audit_event` `period.reopen` (entity: the period; `after` holds the status and the `motive`; `severity` is `CRITICAL`) |
+| 5 | System | Inserts the `audit_event` `period.reopen` (entity: the period; `after` holds the status, the year, the month and the `motive`; `severity` is `CRITICAL`) |
 | 6 | System | Answers `200` with the period and the new `ETag` |
 | 7 | Web | Updates the row to "Abierto" and shows the saved notice |
 
