@@ -30,7 +30,7 @@ Read only. No table of this module.
 
 | Table | Owner | Used for |
 |---|---|---|
-| `account_period_balance` | ledger | Debits and credits of each account per period: the trial balance and the three statements |
+| `account_period_balance` | ledger | Debits and credits of each account per period: the trial balance and the three statements; also the number of the lines, read by the chart of accounts (UC-COA-002, UC-COA-003) |
 | `journal_entry`, `journal_entry_line` | ledger | The journal book and the general ledger |
 | `account`, `accounting_period` | ledger | Codes, names, levels, families; the months of a year |
 

@@ -5,6 +5,7 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Español | English identifier | Notes |
 |---|---|---|
 | Partida (de diario) | `journalEntry` | Prototype `partidas` |
+| Movimiento (línea de una partida) | `journalEntryLine`; a count of them is `lineCount` | One debit or credit on one account. "Movimientos registrados" on the account card counts them in any state (UC-COA-003); "Partidas" on the periods screen counts entries (`entryCount`, UC-PER-001) |
 | Libro diario | `journal` | The report that lists it is `journalBook` (UC-FIN-002) |
 | Libro mayor | `generalLedger` | The movements of one account with a running balance (UC-FIN-003) |
 | Balanza de comprobación | `trialBalance` | Opening, movements and closing of every account for a range of months (UC-FIN-001) |

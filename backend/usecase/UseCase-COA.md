@@ -4,12 +4,11 @@
 
 The chart of accounts of a tenant: the official 9-digit V41 nomenclature (BR-COA-001), shown as a tree inside side drawers, one per account family. Backend module `ledger`, package `ledger.coa`; web area `ledger`. Only V41 is modelled; the legacy 4-digit codes are not (BR-COA-002, open conflict #1).
 
-Written so far (first slice): UC-COA-001..004. A tenant's chart comes from `db/seeds/` until an onboarding use case exists.
+Written so far (first slice): UC-COA-001..004. The number of journal lines of each account was added to UC-COA-002 and UC-COA-003 on 2026-11-20 (roadmap increment 0, approved by the user). A tenant's chart comes from `db/seeds/` until an onboarding use case exists.
 
 Not written yet, with where each belongs:
 
 - Creating a sub-account (prototype "+ Nueva subcuenta", `createAccount41` L11728) and deactivating an account.
-- The number of entries of an account on its card (prototype "Partidas registradas", L11672): a use case to approve (roadmap increment 0). The balance and the links to the reports are on the card since 2026-11-20 (review P1).
 - Annual budget amount (needs a per-year budget model) and default branch, cost centre, business line and project per account (need UC-DIM).
 - The account nature (BR-COA-003) on the card. The statements do not need it: they classify by code prefix (BR-FIN-004..006).
 - The system-role map (`MAP41` L11377: cash, bank, IVA, sales...) and locking those accounts.
@@ -48,7 +47,7 @@ Screen "Plan de Cuentas": `openPlan41` L11712, drawers `renderSide41` L11520, tr
 | Default drawer Activo and account `111010101` (`ST41` L11383) | UC-COA-002 | same |
 | Row: expand, code and name, "Auto", "Baja", "N sub." (L11555-11577) | UC-COA-002 | same; "Auto" from the three "exigir" settings only (the defaults wait for UC-DIM) |
 | Row balance (L11563) and card figure "Saldo" (L11672) | UC-COA-002, UC-COA-003 | same (since 2026-11-20, review P1); deliberate: only with `report.read`, at the end of the current month |
-| Card figure "Partidas registradas": the account's lines in any state (L11672) | none | deferred: UC-COA, increment 0 (a use case to approve) |
+| Card figure "Partidas registradas": the lines naming the account's code, in any state (`S.partidas.reduce(...)`, L11661, shown L11672) | UC-COA-002, UC-COA-003 (`lineCount`) | deliberate: labelled "Movimientos registrados", since it counts lines, not entries; on a grouping account the total of its sub-accounts (the prototype shows 0 there: no line names a grouping account) |
 | Mark on a row whose catalogue note speaks of a missing level (L11562-11569); "Observación del catálogo" on the card (L11701) | UC-COA-003 | same on the card; deliberate: no mark on the row (three accounts have a note, and the card shows it) |
 | Search by code and name inside the drawer, ancestors kept (L11538-11543) | UC-COA-002 A3 | deliberate: accents are ignored too |
 | "Desplegar todo", "Contraer todo" (L11514-11519) | UC-COA-002 A4 | same |
@@ -188,7 +187,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | 1 | User | Opens the chart; the drawer Activo is selected |
 | 2 | Web | Sends `GET /api/v1/accounts?family=ASSET&size=200` and, while `page.hasNext` is `true`, the next page |
 | 3 | System | Selects the tenant's accounts whose code starts with the family's digit (BR-COA-005), ordered by `code` as text and then `id`. As text, a code sorts before every code it prefixes, so each parent comes before its sub-accounts |
-| 4 | System | Answers `200` with the page. Each item is the full account, the same body as UC-COA-003 |
+| 4 | System | Answers `200` with the page. Each item is the full account, the same body as UC-COA-003, with the number of its journal lines (`lineCount`) |
 | 5 | Web | Builds the tree from `parentId`, expands the path to the first posting account and selects it; its card opens beside the tree |
 | 6 | Web | Shows each row with code and name, "Baja" when `status` is `INACTIVE`, "N sub." on a grouping account, "Auto" on a posting account with any "exigir" setting on, and, for a user with `report.read`, the balance at the end of the current month when it is not zero: read once from the trial balance at level 6 (UC-FIN-001), added up the tree, on the family's side (debit for assets, costs and expenses, credit for the rest; negative on the other side). Voided entries and their reversals both count and cancel out (BR-FIN-001) |
 
@@ -240,7 +239,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 `GET /api/v1/accounts`: synchronous. Pagination mode **offset** (`page`, `size`; default 50, at most 200): a chart is bounded and browsed by a person. Filter whitelist: `family` (repeatable; omitted means the whole chart). No `q`. Default sort `code` ascending, with `id` as the last key; sortable fields: `code`.
 
-**Counts:** none (`hasNext`). The drawer totals come from UC-COA-001.
+**Counts:** none for the list (`hasNext`); the drawer totals come from UC-COA-001. `lineCount` of each item is a stored counter (`db/COUNTERS.md`, C-002): the account's rows of `account_period_balance.line_count`, summed. A page is a large share of the tenant's balance rows, so at volume the planner reads them in sequence (1 836 rows, 0.3 ms); `account_period_balance_account_idx` `(tenant_id, account_id, period_id)` serves one account or a page that is a small share. Rule 3 of `db/CLAUDE.md`, "Counters": counted from the lines, a page of 200 accounts has a p95 of 65 ms at three years of a busy tenant, more than the whole budget; from the stored counts 0.7 ms (`JournalIndexPlanTest`, 2026-11-20).
 
 **Sample Response** `200`, shortened
 
@@ -250,7 +249,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
     { "id": "0193a5c2-8a00-7b10-9c01-000000000001", "code": "1", "name": "ACTIVO", "parentId": null,
       "level": 1, "family": "ASSET", "role": "GROUP", "status": "ACTIVE", "currency": "GTQ",
       "budgetable": false, "requireCostCenter": false, "requireBusinessLine": false, "requireProject": false, "sourceNote": null,
-      "version": 1, "createdAt": "2026-11-12T15:00:00Z", "createdBy": null,
+      "lineCount": 0, "version": 1, "createdAt": "2026-11-12T15:00:00Z", "createdBy": null,
       "updatedAt": "2026-11-12T15:00:00Z", "updatedBy": null }
   ],
   "page": { "size": 200, "hasNext": false }
@@ -293,7 +292,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 **Rules:** BR-COA-001, BR-APR-005
 
-**Prototype:** `renderDetail41` L11656 ("MANTENIMIENTO DE CUENTA"). Deliberate differences: no Saldo, Partidas registradas or Naturaleza on the card yet (see Module Overview).
+**Prototype:** `renderDetail41` L11656 ("MANTENIMIENTO DE CUENTA"). Deliberate differences: no "Naturaleza" on the card (BR-COA-003 is a draft); "Partidas registradas" is labelled "Movimientos registrados", because it counts lines; the balance and the report links only with `report.read`.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -302,7 +301,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | 1 | Web | Sends `GET /api/v1/accounts/{id}` |
 | 2 | System | Reads the account under the tenant's RLS |
 | 3 | System | Answers `200` with the account and `ETag: "<version>"` |
-| 4 | Web | Shows the card: name, code, Activa or Inactiva, family, "Recibe movimientos" or "Cuenta de agrupación", GTQ, the catalogue's note when there is one, for a user with `report.read` the balance at the end of the current month with its side in words ("deudor", "acreedor") and the buttons "Ver libro mayor" (posting accounts: the general ledger of the account, UC-FIN-003), "Libro diario" (UC-FIN-002) and "Balanza de comprobación" (UC-FIN-001), and the control settings. The settings are editable only on a posting account and only with `account.update` |
+| 4 | Web | Shows the card: name, code, Activa or Inactiva, family, "Recibe movimientos" or "Cuenta de agrupación", GTQ, the number of its journal lines in any state ("Movimientos registrados"; on a grouping account the total of its sub-accounts, added up by the web from the drawer's rows), the catalogue's note when there is one, for a user with `report.read` the balance at the end of the current month with its side in words ("deudor", "acreedor") and the buttons "Ver libro mayor" (posting accounts: the general ledger of the account, UC-FIN-003), "Libro diario" (UC-FIN-002) and "Balanza de comprobación" (UC-FIN-001), and the control settings. The settings are editable only on a posting account and only with `account.update` |
 
 #### Error Flows
 
@@ -331,7 +330,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
   "parentId": "0193a5c2-8a00-7b10-9c01-0000000000a6",
   "level": 6, "family": "ASSET", "role": "POSTING", "status": "ACTIVE", "currency": "GTQ",
   "budgetable": false, "requireCostCenter": true, "requireBusinessLine": false, "requireProject": false, "sourceNote": null,
-  "version": 3, "createdAt": "2026-11-12T15:00:00Z", "createdBy": null,
+  "lineCount": 57, "version": 3, "createdAt": "2026-11-12T15:00:00Z", "createdBy": null,
   "updatedAt": "2026-11-12T16:20:00Z", "updatedBy": "0193a5c2-7d10-7c3a-9f41-2b6e8d0c1a11"
 }
 ```
@@ -352,6 +351,8 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | TC-COA-003-06 | No permission | User without `account.read` | Existing id | `403 AUTH_FORBIDDEN` | Same answer for a random id | api |
 | TC-COA-003-07 | The catalogue's note | Seeded chart | `GET` the account `113020201` | `200` with its `sourceNote` | `111010101` has none (TC-COA-003-02) | api |
 | TC-COA-003-08 | Balance, note and reports on the card | An entry on `111010101` this month; user with `report.read` | Open its card; "Ver libro mayor"; open `113020201`; then the grouping `11302` | The balance with its side in words on the card and on the row; the general ledger of the account; the catalogue's note; no "Ver libro mayor" on a grouping account, "Balanza de comprobación" opens it | | e2e |
+| TC-COA-003-09 | Lines of an account | Two entries between `111010101` and `211010101`, then the first voided | `GET` `111010101`; `GET` the list of family `ASSET` | `200` | `lineCount` is 3 (two lines and the reversal's); the list's item for `111010101` carries 3; `111010102`, with no line, 0; the grouping account `1110101` 0 | api |
+| TC-COA-003-10 | Lines on the card | An entry on `111010101` | Open its card; then the card of `1110101` | "Movimientos registrados" shows the API's `lineCount`; on the grouping account, the total of its sub-accounts | | e2e |
 
 ### UC-COA-004: Update an account's control settings
 
