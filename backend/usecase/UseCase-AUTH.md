@@ -65,6 +65,31 @@ Sign-in runs before any tenant is bound, so it reads outside RLS in two places, 
 | Signed-in user | Any user with a session, whatever the profile |
 | Web application | The Angular shell acting for the user without a screen action (session renewal, bootstrap) |
 
+
+## Prototype parity
+
+From the inventories of the prototype's winning definitions made for the coverage review of 2026-11-20 (`docs/reviews/2026-11-20-prototype-coverage.md`), every line re-read in the file. Status: `same`, `deliberate: <reason>` or `deferred: <what it waits for>` (format: `README.md`, "Prototype parity").
+
+Sign-in `login28` L6900 (`findUser28` L6897, `showERP28` L6899), sign-out `window.salir` L5472, profiles `PROFILES27` L6768-6776, the rail `setRail27` L6803, the permission check `can27` L6801, users and profiles `VISTAS.seguridadUsuarios` L6817.
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| The user is found by code, name or email (L6897) | UC-AUTH-001 | deliberate: the email only (BR-AUTH-001) |
+| The password compared in plain text in the browser, the form prefilled (L6898) | UC-AUTH-001 | deliberate: a hash checked on the server, never prefilled |
+| One message for an unknown user, an inactive one and a wrong password (L6900) | UC-AUTH-001 | same (BR-AUTH-004) |
+| No attempt limit | UC-AUTH-001 | deliberate: a lock per network address (BR-AUTH-003) |
+| Nothing logged at sign-in or sign-out on the winning path (L6899, L5472) | UC-AUTH-001, UC-AUTH-003 | deliberate: audited |
+| `#testlogin` and the cashier's demo button sign in with no password (L5474, L10997) | none | deliberate: never ported |
+| A missing or unknown profile falls back to `ADMIN` (L6800); `ADMIN` holds `*` | UC-AUTH-004 | deliberate: no profile means no permission (BR-APR-006); `ADMIN` lists its codes |
+| The menu shows every link to every profile (`buildMenu22` L6383) | UC-AUTH-004 | deliberate: only what the profile may open |
+| The rail shows the user's and the profile's names and "Cerrar sesión" (L546-549) | the shell | same; deliberate: sign-out asks first |
+| No session limit; a reload signs out | UC-AUTH-002 | deliberate: cookies, a 15-minute token renewed, 4 h idle and 8 h absolute limits (ADR-0006) |
+| The eight profiles and their permissions (L6769-6776) | `PERMISSIONS.md`, seeds | same, with the codes renamed |
+| Three sales profiles added later (L6958-6960) | none | deferred: confirmation (`PERMISSIONS.md`) |
+| Users and profiles screen: create, edit, deactivate, profile, default branch, a temporary password typed by the administrator, "Simular perfil" (L6810-6817, L7011) | none | deferred: UC-AUTH, increment 1; deliberate: no administrator sets a password (BR-AUTH-006), no profile simulation |
+| A profile's area and level shown in the users table (L6810) | none | deferred: UC-AUTH, increment 1 |
+| A default branch per user (L7011) | none | deferred: UC-DIM |
+
 ---
 
 ## Use Cases by Actor

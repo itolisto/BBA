@@ -52,6 +52,45 @@ No closing entry is posted. For a range inside fiscal year Y:
 |---|---|
 | Accounting user | A user whose profile grants `report.read` |
 
+
+## Prototype parity
+
+From the inventories of the prototype's winning definitions made for the coverage review of 2026-11-20 (`docs/reviews/2026-11-20-prototype-coverage.md`), every line re-read in the file. Status: `same`, `deliberate: <reason>` or `deferred: <what it waits for>` (format: `README.md`, "Prototype parity").
+
+One prototype screen holds the books and two statements: the IIFE of L12066-12359 (`install()` L12351 maps the menu's views to it), with a selector "Informe contable". Changes in equity is `equityView` L3822; cash flow `cashFlowView` L3829.
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| "Informe contable": seven reports in one screen (L12321), including "REGISTRO DE VENTAS" and "REGISTRO DE COMPRAS" | one menu entry per report | deliberate: one screen each; the two registers: deferred: UC-REP |
+| "Fecha inicial", "Fecha final": any two dates | UC-FIN-002, UC-FIN-003 | same (at most 366 days) |
+| The same dates for the trial balance and the statements | UC-FIN-001, UC-FIN-004..006 | deliberate: whole months of one year (stored balances; to confirm) |
+| "Nivel de presentación" 1 to 6, default 4, for the trial balance and the balance sheet (L12332, L12197) | UC-FIN-001 | same; for the balance sheet: deferred: UC-FIN, increment 0 (review P3) |
+| "Cuenta de movimiento" | UC-FIN-003 | same |
+| "Alcance: Todas las cuentas" (L12333) | none | deliberate: one account per request (to confirm) |
+| "Folio inicial propuesto", 28 units a page, "SUMA DEL FOLIO", "ACUMULADO" (L12240, L12263) | pages by cursor | deliberate; legal folios: deferred: UC-REP |
+| "Validación de movimientos" box over each report (L12338-12340) | none | deliberate: the database refuses each of those faults when the entry is written (BR-AUD-003) |
+| Page header: company, title, "Del … al … · Quetzales GTQ", folio, "Página n / N", "PRELIMINAR — no habilitado"; footer "Emisión: …" (L12154-12155) | the print layout | same except the folio (UC-REP) |
+| "Imprimir vista preliminar" (`window.print`) | print | same; deliberate: a CSV as well |
+| Posted and voided entries both count (L12096) | all | same (BR-FIN-001) |
+| Openings summed from 1900 with no year reset (L12220, L12268) | all | deliberate: income, costs and expenses open each year at zero (BR-FIN-007) |
+| Only the company `EMPRESA` (L12090) | all | deliberate: one company per tenant |
+| Journal book: entry header "fecha · PARTIDA n · tipo" (L12247) | UC-FIN-002 | same: number, date, concept, state |
+| Journal book columns Fecha, Cuenta, Descripción, Concepto / Referencia, Débitos, Créditos | UC-FIN-002 | deliberate: Código, Cuenta, Descripción, Debe, Haber; the date, concept and reference are in the entry header |
+| Journal book "SUMAS IGUALES · n" after each entry (L12256) | none | deferred: UC-FIN, increment 0 (review P6) |
+| Order by date, then the order the entries were created (L12103) | UC-FIN-002, UC-FIN-003 | deferred: UC-FIN, increment 0 (review P7) |
+| A voided entry and its reversal shown unmarked | UC-FIN-002 | deliberate: "Anulada" and "Reversión de" |
+| General ledger: Fecha, Partida, Explicación, Debe, Haber, Saldo; "SALDO ANTERIOR"; "TOTALES … · SALDO FINAL"; "SALDO TRASLADADO" at a page break (L12267-12290) | UC-FIN-003 | same, except the carried balance (pages by cursor) |
+| A signed balance, debit positive (L12283) | UC-FIN-003 | same |
+| Trial balance: the seven columns, deeper accounts added into their ancestor, a row only with something in it, "TOTALES GENERALES", the three checks, "ADVERTENCIA: EXISTE DESCUADRE" (L12219-12237, L12344) | UC-FIN-001 | same |
+| Income statement arithmetic and subtotals (`finance()` L12109-12122), "No se calcula ISR" | UC-FIN-004 | same |
+| Income statement named rows inside the subtotals (`resultRows` L12162-12179) | UC-FIN-004 | deferred: ASTRA's accountant (review P9) |
+| Comparative column of the year before (L12160, L12191) | none | deferred: UC-REP |
+| Balance sheet groups 11; 12 and 13; 21; 22 and 23; 3; "Resultado del ejercicio no trasladado"; both totals; "DIFERENCIA DE CUADRE" (L12196-12213) | UC-FIN-005 | same; deliberate: the result of earlier years is its own line of equity |
+| Balance sheet "Fecha de corte": any date | UC-FIN-005 | deliberate: the end of a month |
+| Changes in equity: "Saldo patrimonial inicial", "Aportes, retiros y movimientos directos", "Resultado integral del período", "PATRIMONIO AL CIERRE" (L3826-3827) | UC-FIN-006 | same; deliberate: earlier years' results are in the opening |
+| Changes in equity filters by company, region, agency, branch, cost centre and business line (L3823, L3689-3692) | none | deferred: UC-DIM (review P8) |
+| Cash flow by activity and month (L3829-3836) | none | deferred: UC-REP (it reads legacy cash accounts the V41 chart lacks) |
+
 ---
 
 ## Use Cases by Actor

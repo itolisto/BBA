@@ -33,6 +33,38 @@ Index: unique `(tenant_id, code)`. It serves the list, whose order is the code (
 |---|---|
 | Accounting user | A user whose profile grants `account.read`, and `account.update` to edit |
 
+
+## Prototype parity
+
+From the inventories of the prototype's winning definitions made for the coverage review of 2026-11-20 (`docs/reviews/2026-11-20-prototype-coverage.md`), every line re-read in the file. Status: `same`, `deliberate: <reason>` or `deferred: <what it waits for>` (format: `README.md`, "Prototype parity").
+
+Screen "Plan de Cuentas": `openPlan41` L11712, drawers `renderSide41` L11520, tree `renderList41` L11534, card `renderDetail41` L11656, save `a44SaveAccount` L11622.
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| The catalogue `astraNomenclaturaOficialV41` (L11235): 364 accounts, code, name, role, status, parent, `tipoFuente`, `centro`, `pagina`, `observacion` | `account`, loaded by `db/seeds/040_demo_chart.sql` | same: 364 of 364, field by field; five corrections listed in `db/seeds/README.md` |
+| Level from the code's length (`LV41` L11375); family from its first digit (`ROOT_PREFIX42` L11476) | `account.level`, `account.family` (generated) | same |
+| Seven drawers with "N cuentas · M movimiento(s)" (L11520-11528) | UC-COA-001 | deliberate: the counts are shown (V52 hides them, L12544) |
+| Default drawer Activo and account `111010101` (`ST41` L11383) | UC-COA-002 | same |
+| Row: expand, code and name, "Auto", "Baja", "N sub." (L11555-11577) | UC-COA-002 | same; "Auto" from the three "exigir" settings only (the defaults wait for UC-DIM) |
+| Row balance (L11563) and card figures "Saldo", "Partidas registradas" (L11672) | none | deferred: UC-COA, increment 0 (review P1) |
+| Mark on a row whose catalogue note speaks of a missing level (L11562-11569); "Observación del catálogo" on the card (L11701) | none | deferred: UC-COA, increment 0 (review P4) |
+| Search by code and name inside the drawer, ancestors kept (L11538-11543) | UC-COA-002 A3 | deliberate: accents are ignored too |
+| "Desplegar todo", "Contraer todo" (L11514-11519) | UC-COA-002 A4 | same |
+| Card identification: code, name, type, role, currency (L11675-11678) | UC-COA-003 | same |
+| Card "Naturaleza" (L11676) | none | deferred: BR-COA-003 (Draft) |
+| "Cuenta presupuestable" (L11681) | UC-COA-004 | same |
+| "Presupuesto anual" amount (L11682) | none | deferred: UC-REP (budgets) |
+| Default branch, cost centre, business line and project (L11687-11692) | none | deferred: UC-DIM |
+| "Exigir centro de costo / línea de negocio / proyecto" (L11694-11698) | UC-COA-004 | same; deliberate: a posting refuses such an account until lines carry dimensions (BR-JRN-009); the prototype stores the flags and never reads them |
+| "Guardar cambios": budget validation and "Configuración guardada para … El catálogo oficial no se modificó." (L11622-11655); no permission, no log | UC-COA-004 | deliberate: permission `account.update`, audit `account.update` with before and after, `If-Match` |
+| "Ver Mayor", "Libro Diario" (L11705), "Balance de Comprobación" (L11717) | none | deferred: UC-COA, increment 0 (review P1) |
+| "+ Nueva subcuenta" (`createAccount41` L11728-11733) | none | deferred: UC-COA, increment 0 (a use case to approve) |
+| Default rules of six accounts (`META41` L11378-11382) | none | deferred: UC-DIM (`db/seeds/README.md`, review P5) |
+| Map of system accounts (`MAP41` L11377) | none | deferred: the first module that posts automatically (increment 3) |
+| Opening the chart can empty the demo data (`backupDemo41` L11415-11428) | none | deliberate: never ported; reading the chart writes nothing |
+| No permission check (L11370-11780) | `account.read`, `account.update` | deliberate: BR-APR-005 |
+
 ---
 
 ## Use Cases by Actor

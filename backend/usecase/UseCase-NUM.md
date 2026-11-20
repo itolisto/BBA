@@ -25,6 +25,21 @@ The list reads at most one row per type of one year: the primary key `(tenant_id
 |---|---|
 | Accounting user | A user whose profile grants `numbering.read` |
 
+
+## Prototype parity
+
+From the inventories of the prototype's winning definitions made for the coverage review of 2026-11-20 (`docs/reviews/2026-11-20-prototype-coverage.md`), every line re-read in the file. Status: `same`, `deliberate: <reason>` or `deferred: <what it waits for>` (format: `README.md`, "Prototype parity").
+
+Numbering: `correlativo()` L705-708 and the journal's own numbers in `crearPartida` L2853.
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| `PREFIJO-NNNNNN` per document type, one counter for all years, in memory (L705-708) | UC-NUM-001, `number_sequence` | deliberate: one series per type and year, every type restarts each year (user decision 2026-11-18) |
+| Journal entries `TIPO-AAAA-NNNNNN` from a count of the year's entries (L2853) | `number_sequence` | same format; deliberate: a counter row, never a count |
+| A number taken before the operation fails is lost (`registrarCobro` L1070) | UC-JRN-001 | deliberate: taken in the transaction of the document, so a failure gives it back |
+| Lists and quotes numbered by the length of an array (`OC-`, `COT-`, `TRA-`) | none | deliberate: every series is a counter when its module is built |
+| No screen shows the counters | UC-NUM-001 | deliberate: a read-only list per year |
+
 ---
 
 ## Use Cases by Actor

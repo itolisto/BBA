@@ -35,6 +35,28 @@ Index: unique `(tenant_id, year, month)`. It serves the list (one year, by month
 |---|---|
 | Accounting user | A user whose profile grants the permission of the use case |
 
+
+## Prototype parity
+
+From the inventories of the prototype's winning definitions made for the coverage review of 2026-11-20 (`docs/reviews/2026-11-20-prototype-coverage.md`), every line re-read in the file. Status: `same`, `deliberate: <reason>` or `deferred: <what it waits for>` (format: `README.md`, "Prototype parity").
+
+Screen "Períodos Contables": `ledgerPeriods` L2913 (`VISTAS.periodos` L2927), close `cerrarPeriodo` L2337, reopen `abrirPeriodo` L2343, new year `ledgerAddYear` L2914.
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| One card per "Ejercicio YYYY", every year at once (L2913) | UC-PER-001 | deliberate: one year at a time, with the year before and after |
+| Columns Período, Desde, Hasta, Estado | UC-PER-001 | same |
+| Column "Partidas": entries of the period, any state (L2913) | none | deferred: UC-PER, increment 0 (a use case to approve) |
+| "Crear ejercicio": a prompt that defaults to next year, no check (L2914) | UC-PER-002 | deliberate: the year is range-checked, an existing year is refused, permission `period.open`, audit `fiscal_year.open` |
+| A month is created the first time something is posted into it (`ledgerEnsurePeriod` L2838-2842) | UC-JRN-001 E4 | deliberate: a date with no period is refused (BR-PER-004; question c-06 to confirm) |
+| "Cerrar" with no confirmation and no checks; `PERIODO_CERRADO`, CRITICO (L2337-2342) | UC-PER-003 | same severity (`period.close`, `CRITICAL`); deliberate: a confirmation, permission `period.close`, `If-Match` |
+| Checks before a close: none | none | deferred: UC-APR (the PERIOD approval plan) |
+| "Reabrir": modal with a required motive ("Indique el motivo."); `PERIODO_REABIERTO`, CRITICO, with the motive (L2343-2358) | UC-PER-004 | same; deliberate: its own permission `period.reopen`, a length limit, `If-Match` |
+| Any closed period can be reopened, not only the last one | UC-PER-004 | same |
+| A closed period refuses an entry and a reversal (L2849) | UC-JRN-001 E5, UC-JRN-004 E3 | same |
+| A year-end closing entry: none (no code produces a `CI` entry) | none | same: the reports open each year by computation (BR-FIN-007) |
+| One permission `cerrar` for both buttons (L2913) | `period.read`, `period.open`, `period.close`, `period.reopen` | deliberate: confirmed 2026-11-18 |
+
 ---
 
 ## Use Cases by Actor

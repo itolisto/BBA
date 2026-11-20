@@ -46,6 +46,40 @@ Indexes, each for a named query: unique `(tenant_id, number)` serves the lookup 
 |---|---|
 | Accounting user | A user whose profile grants the permission of the use case |
 
+
+## Prototype parity
+
+From the inventories of the prototype's winning definitions made for the coverage review of 2026-11-20 (`docs/reviews/2026-11-20-prototype-coverage.md`), every line re-read in the file. Status: `same`, `deliberate: <reason>` or `deferred: <what it waits for>` (format: `README.md`, "Prototype parity").
+
+Entry form opened by the menu: the overlay `open18` L9016 (save `save18` L9008; the page form `manual48` L8427 is reached by no link). Engine `crearPartida` L2848-2854. List `VISTAS.partidas` L2157 (no link in the final menu) and detail `verPartida` L2196. Void `anularPartida` L758-774.
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| "Tipo de partida", the 18 types of `LEDGER_DOCS` (L2773-2792) | none | deferred: increment 3 (the type of a manual entry); a manual entry is `DI` |
+| "Fecha", today by default | UC-JRN-001 | same |
+| "Empresa" | none | deliberate: one company per tenant (ADR-0004) |
+| "Sucursal / Agencia" | none | deferred: UC-DIM |
+| "Socio" and "Cliente / Proveedor" | none | deferred: UC-SUP, UC-CLI |
+| "Referencia" (`j18Ref`, stored L2853) | UC-JRN-001 | same (since 2026-11-20, review P2) |
+| No concept field: the first line description, else "Partida <tipo>" (L9008) | UC-JRN-001, A2 | deliberate: an optional "Concepto" field; with none, the first line description, else none (BR-JRN-010) |
+| Line "Cuenta contable · código + nombre": posting and active accounts, by code or name (L8982, L8995) | UC-JRN-001 | same |
+| Line "Descripción", "Debe", "Haber" | UC-JRN-001 | same |
+| Line "Centro de costo", "Dimensión de negocio", "Proyecto" | none | deferred: UC-DIM |
+| Three lines to start, none removed below two (L9002-9006) | UC-JRN-001 | deliberate: two to start, as the page form (L8442) |
+| "PARTIDA CUADRADA · Q d = Q h" / "PARTIDA DESCUADRADA · NO SE PUEDE GUARDAR · Diferencia Q" (L9005); save enabled only when balanced | UC-JRN-001 | same |
+| Checks: account valid, not both sides, an amount, two lines, balance (L9008, L2851-2852) | UC-JRN-001 E6-E13 | same; deliberate: a line with no amount is refused (the engine drops it) |
+| An inactive account: hidden by the picker, accepted by the engine | UC-JRN-001 E11 | deliberate: refused (BR-JRN-011) |
+| An account that requires a dimension: not read | UC-JRN-001 E12 | deliberate: refused until lines carry dimensions (BR-JRN-009) |
+| Number `TIPO-AAAA-NNNNNN` from a count of the year's entries of that type (L2853) | UC-JRN-001 | same format; deliberate: a counter row (BR-NUM-001) |
+| No log from the overlay; `PARTIDA_CONTABILIZADA`, INFO, from the page form (L7457) | `journal_entry.post`, INFO | deliberate: always audited |
+| After saving: a message with the number, the form cleared except date, company and branch | UC-JRN-001 | deliberate: a banner with the number, "Ver la partida" and "Nueva partida" |
+| No currency: GTQ | UC-JRN-001 | same |
+| List: filter "Todos los orígenes"; columns Número, Fecha, Concepto, Origen (Manual / Automática), Importe, Estado, Ver; newest first; no pages (L2157-2194) | UC-JRN-002 | deliberate: date, state, type and account filters, a search, pages; the number of lines instead of the origin while every entry is manual |
+| Detail: number, date, concept, origin, state, "Anulada: … · Reversión …", "Esta es la reversión de …", lines and totals; only "Cerrar" (L2196-2220) | UC-JRN-003 | same; deliberate: links to the counterpart and the void action |
+| Void only from a sale's void: a reversal on the same date with the sides swapped, the original `ANULADA` with its motive (L758-774) | UC-JRN-004 | same mechanics; deliberate: a manual void with a reason and its own permission, a reversal cannot be voided, atomic |
+| No permission on creating, listing or voiding | `journal.post`, `journal.read`, `journal.void` | deliberate: BR-APR-005 |
+| Automatic entries of sales, purchases, collections, expenses, assets, payroll, SAT (their own origins and types) | none | deferred: increment 3 (how a module posts to the ledger) |
+
 ---
 
 ## Use Cases by Actor
