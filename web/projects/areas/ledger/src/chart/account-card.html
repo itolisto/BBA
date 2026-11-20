@@ -5,6 +5,9 @@
       [tone]="account().status === 'ACTIVE' ? 'success' : 'neutral'"
       [label]="(account().status === 'ACTIVE' ? 'ledger.card.active' : 'ledger.card.inactive') | translate"
     />
+    @if (account().origin === 'COMPANY') {
+      <bba-status-tag tone="accent" [label]="'ledger.card.companyOwn' | translate" data-testid="company-own" />
+    }
   </div>
 
   <bba-key-value [items]="facts()" />
@@ -14,6 +17,17 @@
       <span class="text-overline">{{ 'ledger.card.sourceNote' | translate }}</span>
       <span>{{ note }}</span>
     </p>
+  }
+
+  @if (canAddSub()) {
+    <bba-button
+      class="new-sub"
+      variant="outlined"
+      size="sm"
+      icon="add"
+      [label]="'ledger.card.newSubAccount' | translate"
+      (clicked)="newSubAccount.emit(account())"
+    />
   }
 
   @if (canReport()) {

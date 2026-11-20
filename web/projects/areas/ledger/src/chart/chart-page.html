@@ -55,6 +55,9 @@
                 @if (row.account.status === 'INACTIVE') {
                   <bba-status-tag tone="neutral" [label]="'ledger.chart.inactiveTag' | translate" />
                 }
+                @if (row.account.origin === 'COMPANY') {
+                  <bba-status-tag tone="accent" [label]="'ledger.chart.companyTag' | translate" />
+                }
                 @if (row.account.role === 'GROUP') {
                   <span class="text-caption">{{ 'ledger.chart.subAccounts' | translate: { count: row.childCount } }}</span>
                 }
@@ -82,6 +85,7 @@
         [balance]="cardBalance(account)"
         [balanceMonth]="balanceMonth"
         (changed)="replace($event)"
+        (newSubAccount)="openSubAccount($event)"
       />
     }
   </div>

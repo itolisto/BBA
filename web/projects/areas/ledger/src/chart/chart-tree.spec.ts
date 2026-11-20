@@ -4,8 +4,10 @@ import {
   ancestorsOf,
   buildTree,
   firstPosting,
+  childLength,
   isAutomatic,
   lineCountOf,
+  proposeCode,
   naturalBalance,
   netBalance,
   normalise,
@@ -31,6 +33,7 @@ function account(code: string, name: string, parent: Account | null, overrides: 
     requireProject: false,
     sourceNote: null,
     lineCount: 0,
+    origin: 'OFFICIAL',
     version: 1,
     createdAt: '2026-11-12T15:00:00Z',
     createdBy: null,
@@ -134,6 +137,28 @@ describe('chart tree', () => {
     expect(lineCountOf(byCode('1110101'), counted)).toBe(3);
     expect(lineCountOf(byCode('111'), counted)).toBe(5);
     expect(lineCountOf(byCode('11102'), counted)).toBe(2);
+  });
+
+  it('knows the code length of the level below', () => {
+    expect([1, 2, 3, 5, 7].map((n) => childLength('1'.repeat(n)))).toEqual([2, 3, 5, 7, 9]);
+    expect(childLength('111010101')).toBeNull();
+  });
+
+  it('proposes the largest suffix plus one, or the first free code (UC-COA-005 step 2)', () => {
+    expect(proposeCode(store, tree)).toBe('111010102');
+    expect(proposeCode(bank, tree)).toBe('1110202');
+    expect(proposeCode(storeCash, tree)).toBeNull();
+    // Under a parent with no sub-account of the next level: 01.
+    const tyres = account('11302', 'Inventarios', cash);
+    const skipped = account('113020201', 'Llantas', tyres);
+    const withSkip = buildTree([...chart, tyres, skipped]);
+    // 1130201 is free; 1130202 would be the beginning of 113020201, so after 1130201 the next free one is 1130203.
+    expect(proposeCode(tyres, withSkip)).toBe('1130201');
+    const taken = account('1130201', 'Uno', tyres);
+    expect(proposeCode(tyres, buildTree([...chart, tyres, skipped, taken]))).toBe('1130203');
+    // When the largest suffix is 99, the first free one.
+    const full = account('111010199', 'Última', store);
+    expect(proposeCode(store, buildTree([...chart, full]))).toBe('111010102');
   });
 
   it('shows a balance on the side the family keeps it', () => {

@@ -49,6 +49,8 @@ export class AccountCardComponent {
   readonly balanceMonth = input<string>('');
   /** The account as saved or reloaded: the screen puts it in the tree too. */
   readonly changed = output<Account>();
+  /** "Nueva subcuenta" (UC-COA-005): the screen opens the dialog, since it holds the tree the code is proposed from. */
+  readonly newSubAccount = output<Account>();
 
   private readonly api = inject(CoaApi);
   private readonly toast = inject(ToastService);
@@ -64,6 +66,10 @@ export class AccountCardComponent {
   });
   protected readonly canUpdate = computed(() => this.session.can('account.update'));
   protected readonly canReport = computed(() => this.session.can('report.read'));
+  /** Only an active grouping account takes sub-accounts (BR-COA-006), and only for who may create them. */
+  protected readonly canAddSub = computed(
+    () => this.session.can('account.create') && this.account().role === 'GROUP' && this.account().status === 'ACTIVE'
+  );
   protected readonly posting = computed(() => this.account().role === 'POSTING');
   protected readonly saving = signal(false);
   protected readonly failure = signal<string | null>(null);

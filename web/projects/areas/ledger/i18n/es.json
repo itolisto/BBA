@@ -7,6 +7,7 @@
       "debtor": "deudor",
       "applyAgain": "Volver a aplicar mis cambios",
       "code": "Código",
+      "companyOwn": "Cuenta propia",
       "conflict": "Otra persona cambió esta cuenta mientras usted la editaba. La tarjeta muestra los valores actuales.",
       "controlHeading": "Presupuesto y control",
       "currency": "Moneda",
@@ -15,6 +16,7 @@
       "groupingHint": "Esta configuración solo aplica a cuentas de movimiento. Elija una cuenta de movimiento para cambiarla.",
       "inactive": "Inactiva",
       "lines": "Movimientos registrados",
+      "newSubAccount": "Nueva subcuenta",
       "openJournalBook": "Libro diario",
       "openLedger": "Ver libro mayor",
       "openTrialBalance": "Balanza de comprobación",
@@ -33,6 +35,7 @@
     "chart": {
       "autoTag": "Auto",
       "collapseAll": "Contraer todo",
+      "companyTag": "Propia",
       "counts": "{{total}} cuentas · {{posting}} de movimiento",
       "drawers": "Familias de cuentas",
       "emptyBody": "Esta familia todavía no tiene cuentas.",
@@ -203,6 +206,19 @@
     "role": {
       "GROUP": "Cuenta de agrupación",
       "POSTING": "Recibe movimientos"
+    },
+    "subAccount": {
+      "cancel": "Cancelar",
+      "code": "Código ({{digits}} dígitos)",
+      "codeHint": "Empieza con {{parent}}, el código de la cuenta superior.",
+      "create": "Crear",
+      "created": "Se creó la cuenta {{code}}.",
+      "grouping": "Será una cuenta de agrupación: podrá tener sus propias subcuentas.",
+      "name": "Nombre de la cuenta",
+      "note": "Se añade como cuenta propia de la empresa; el catálogo oficial no cambia.",
+      "parent": "Cuenta superior",
+      "posting": "Será una cuenta de movimiento: recibirá partidas.",
+      "title": "Nueva subcuenta"
     }
   }
 }

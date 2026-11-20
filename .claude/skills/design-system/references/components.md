@@ -24,7 +24,7 @@ Built on 2026-11-14 for the first slice (sign-in and the chart of accounts), in 
 | `bba-tree-table` | flat ARIA tree: levels, expand and collapse, one tab stop, Up, Down, Left, Right, Home, End, Enter, Space; row content from a `bbaTreeCell` template | |
 | `bba-workspace` | rail, main and record zones; three columns from xl, the rail above below xl, one column below md | the record card as a `bba-drawer` below md (it follows the tree), focus mode |
 | `bba-sidenav` | company name, permission-filtered groups from each area's menu file, active item with the gold rule and filled icon, `[footer]` | collapsing to icons, menu search |
-| `ConfirmDialogService`, `dialogSize()` (also `reason`: a required written reason, a void or a reopen) | the contract of `destructive-actions.md`: title, message, optional warning, `tone`, confirm label, icon, optional `action` (progress, blocked Escape, inline error code, answers `true` only after success); size `sm` is 400 px and the sizes are capped to the viewport; the safe button (Cancelar) takes the focus first; Material's dialog theme reads our tokens (`_material.scss`) and tightens at xs | a dedicated dialog with input (`bba-dialog`), `[dialogClose]` on `bba-button` |
+| `ConfirmDialogService`, `dialogSize()` (also `reason`: a required written reason, a void or a reopen) | the contract of `destructive-actions.md`: title, message, optional warning, `tone`, confirm label, icon, optional `action` (progress, blocked Escape, inline error code, answers `true` only after success); size `sm` is 400 px and the sizes are capped to the viewport; the safe button (Cancelar) takes the focus first; Material's dialog theme reads our tokens (`_material.scss`) and tightens at xs | a dedicated dialog with input (`bba-dialog`), `[dialogClose]` on `bba-button`. The first form dialog, "Nueva subcuenta" (`web/projects/areas/ledger/src/chart/sub-account-dialog.ts`), follows the anatomy of `dialogs.md` with Material's dialog directives; its `<form [formGroup]>` wraps content and actions with `display: contents`, because `bba-button` has no `form` attribute. Without `[formGroup]` (or `ngForm`) the browser submits the form itself and reloads the page |
 | `ToastService` | success 5 s, error 8 s, with Close | |
 | `ThemeService` | body class from `prefers-color-scheme`, then the remembered choice; light while a page prints | |
 | `formatCount`, `formatMoney`, `formatDate`, `formatInstant`, `todayInGuatemala` (`format.ts`) | whole numbers, integer cents as `1,234.56` (integer arithmetic, no `toFixed`), ISO date as `DD/MM/YYYY` by splitting the text, an instant in Guatemala time, today's date in the Guatemala calendar | `formatQuantity`, `bba-amount` |
@@ -119,6 +119,8 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Account (card) | `INACTIVE` | neutral | Inactiva (UC-COA-003) |
 | Account (tree row) | `INACTIVE` | neutral | Baja (UC-COA-002) |
 | Account (tree row) | posting account with an "exigir" setting on | info | Auto (UC-COA-002) |
+| Account (tree row) | `origin` `COMPANY`: the company's own, not the official catalogue's | accent (gold: "yours") | Propia (UC-COA-005) |
+| Account (card) | `origin` `COMPANY` | accent | Cuenta propia (UC-COA-005) |
 | Balance check | balanced | success | Cuadra |
 | Balance check | unbalanced | danger | Descuadra |
 | Job | running | info | En proceso |

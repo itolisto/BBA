@@ -209,3 +209,64 @@ test.describe('UC-COA-004 Update an account', () => {
     await expect(card(page).getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0);
   });
 });
+
+test.describe('UC-COA-005 Create a sub-account', () => {
+  test('TC-COA-005-01 create from the card', async ({ page }) => {
+    // An account cannot be deleted, so this spec creates in the second demo company, whose counts no spec asserts.
+    await signIn(page, USERS.admin2);
+    const families = async (): Promise<{ accountCount: number }[]> =>
+      ((await (await page.request.get('/api/v1/account-families')).json()) as { items: { accountCount: number }[] }).items;
+    const before = (await families())[0].accountCount;
+    await page.locator('[data-menu="chart-of-accounts"]').click();
+    await expect(card(page)).toBeVisible();
+    await row(page, '1110102').click();
+    await expect(card(page).getByRole('heading', { name: 'CAJA CHICA' })).toBeVisible();
+    await card(page).getByRole('button', { name: 'Nueva subcuenta' }).click();
+
+    const dialog = page.locator('mat-dialog-container');
+    await expect(dialog.getByRole('heading', { name: 'Nueva subcuenta' })).toBeVisible();
+    await expect(dialog).toContainText('1110102 · CAJA CHICA');
+    await expect(dialog.getByTestId('sub-account-role')).toContainText('cuenta de movimiento');
+    const code = await dialog.getByLabel(/^Código/).inputValue();
+    test.skip(!/^1110102\d{2}$/.test(code), 'no code is left under 1110102 on this stack (accounts cannot be deleted)');
+    const name = `Caja e2e ${Date.now()}`;
+    await dialog.getByLabel('Nombre de la cuenta').fill(name);
+    await dialog.getByRole('button', { name: 'Crear' }).click();
+
+    await expect(page.getByText(`Se creó la cuenta ${code}.`)).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+    await expect(card(page).getByRole('heading', { name })).toBeVisible();
+    await expect(card(page).getByTestId('company-own')).toHaveText('Cuenta propia');
+    await expect(card(page)).toContainText('Recibe movimientos');
+    await expect(row(page, code)).toHaveAttribute('aria-selected', 'true');
+    await expect(row(page, code)).toContainText('Propia');
+    expect((await families())[0].accountCount).toBe(before + 1);
+    await expect(rail(page).getByRole('button', { name: /Activo/ })).toContainText(`${before + 1} cuentas`);
+  });
+
+  test('TC-COA-005-17 no button where it does not apply', async ({ page, browser }) => {
+    await openChart(page);
+    // A posting account takes no sub-account.
+    await expect(card(page).getByRole('heading', { name: 'Caja Tienda' })).toBeVisible();
+    await expect(card(page).getByRole('button', { name: 'Nueva subcuenta' })).toHaveCount(0);
+    // An active grouping account does, for this administrator.
+    await row(page, '1110101').click();
+    await expect(card(page).getByRole('button', { name: 'Nueva subcuenta' })).toBeVisible();
+    // An inactive grouping account does not.
+    const inactive = await accountByCode(page, '4110103', 'INCOME');
+    await page.goto(`/contabilidad/plan-de-cuentas?cuenta=${inactive.id}`);
+    await expect(card(page)).toContainText('Inactiva');
+    await expect(card(page).getByRole('button', { name: 'Nueva subcuenta' })).toHaveCount(0);
+
+    // The read-only user sees no button on a grouping account either.
+    const context = await browser.newContext();
+    const auditor = await context.newPage();
+    await signIn(auditor, USERS.auditor);
+    await auditor.locator('[data-menu="chart-of-accounts"]').click();
+    await expect(card(auditor)).toBeVisible();
+    await row(auditor, '1110101').click();
+    await expect(card(auditor).getByRole('heading', { name: 'CAJA GENERAL' })).toBeVisible();
+    await expect(card(auditor).getByRole('button', { name: 'Nueva subcuenta' })).toHaveCount(0);
+    await context.close();
+  });
+});

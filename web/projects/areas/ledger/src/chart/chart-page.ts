@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, Router } from '@angular/router';
 import { type AccountFamilyResponse, CoaApi, FinApi } from '@bba/api';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
@@ -14,15 +15,18 @@ import {
   SearchComponent,
   SpinnerComponent,
   StatusTagComponent,
+  ToastService,
   TreeCellDirective,
   TreeTableComponent,
   WorkspaceComponent,
+  dialogSize,
   todayInGuatemala
 } from '@bba/ui';
 import { MatIcon } from '@angular/material/icon';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { AccountCardComponent } from './account-card';
+import { SubAccountDialogComponent, type SubAccountDialogData } from './sub-account-dialog';
 import {
   type Account,
   type AccountRow,
@@ -32,11 +36,13 @@ import {
   allExpandable,
   ancestorsOf,
   buildTree,
+  childLength,
   firstPosting,
   isAutomatic,
   naturalBalance,
   lineCountOf,
   netBalance,
+  proposeCode,
   visibleRows
 } from './chart-tree';
 
@@ -49,11 +55,12 @@ const PAGE_SIZE = 200;
 type Load<T> = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; value: T };
 
 /**
- * The chart of accounts (UC-COA-001..004): seven drawers with their counts, the tree of the chosen drawer, and the card of the
+ * The chart of accounts (UC-COA-001..005): seven drawers with their counts, the tree of the chosen drawer, and the card of the
  * selected account. The drawer and the account are in the URL (`?familia=ASSET&cuenta=<id>`), so a view can be shared and
  * reloaded; a link with only `cuenta` opens that account's drawer (UC-COA-003 TC-01). Browsing and searching send no request.
  * A user who may read the reports also sees each account's balance at the end of the current month, read once from the trial
- * balance at level 6 (UC-FIN-001) and added up the tree (UC-COA-002 step 6, UC-COA-003 step 4).
+ * balance at level 6 (UC-FIN-001) and added up the tree (UC-COA-002 step 6, UC-COA-003 step 4). "Nueva subcuenta" on the card of
+ * an active grouping account opens the dialog that creates one (UC-COA-005).
  */
 @Component({
   selector: 'bba-chart-page',
@@ -88,6 +95,8 @@ export class ChartPage implements OnInit {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly translate = inject(TranslateService);
+  private readonly dialog = inject(MatDialog);
+  private readonly toast = inject(ToastService);
 
   protected readonly families = signal<Load<AccountFamilyResponse[]>>({ state: 'loading' });
   protected readonly accounts = signal<Load<ChartTree>>({ state: 'loading' });
@@ -222,6 +231,28 @@ export class ChartPage implements OnInit {
 
   protected retryAccounts(): void {
     void this.open(this.drawer(), this.selectedId());
+  }
+
+  /**
+   * "Nueva subcuenta" on the card of a grouping account (UC-COA-005): the dialog with the code proposed from this drawer's
+   * accounts; when it answers the created account, a notice, the counts and the drawer again, and the new account selected.
+   */
+  protected openSubAccount(parent: Account): void {
+    const accounts = this.accounts();
+    const length = childLength(parent.code);
+    if (accounts.state !== 'ready' || length === null) return;
+    this.dialog
+      .open<SubAccountDialogComponent, SubAccountDialogData, Account>(SubAccountDialogComponent, {
+        ...dialogSize('md'),
+        data: { parent, proposedCode: proposeCode(parent, accounts.value), length }
+      })
+      .afterClosed()
+      .subscribe((created) => {
+        if (!created) return;
+        this.toast.success('ledger.subAccount.created', { code: created.code });
+        void this.loadFamilies();
+        void this.open(this.drawer(), created.id);
+      });
   }
 
   /** A saved or reloaded account replaces its row, so the "Auto" tag follows (UC-COA-004 step 7). */

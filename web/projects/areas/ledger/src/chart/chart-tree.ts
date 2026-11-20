@@ -147,6 +147,37 @@ export function lineCountOf(account: Account, tree: ChartTree): number {
   return sum;
 }
 
+/** The code lengths of the six levels (BR-COA-001). */
+const LENGTHS = [1, 2, 3, 5, 7, 9];
+
+/** The code length of a sub-account of [code], or null when [code] is at level 6 and can have none (BR-COA-006). */
+export function childLength(code: string): number | null {
+  const index = LENGTHS.indexOf(code.length);
+  return index < 0 || index === LENGTHS.length - 1 ? null : LENGTHS[index + 1];
+}
+
+/**
+ * The code proposed for a new sub-account of [parent] (UC-COA-005 step 2): the parent's code followed by the largest suffix among
+ * its sub-accounts of the next level plus one, padded; when that does not fit, or is the beginning of another account's code, the
+ * first free one. Null when no code is left. [tree] is the parent's drawer, which holds every account whose code begins with its.
+ */
+export function proposeCode(parent: Account, tree: ChartTree): string | null {
+  const length = childLength(parent.code);
+  if (length === null) return null;
+  const digits = length - parent.code.length;
+  const codes = [...tree.byId.values()].map((account) => account.code);
+  const free = (code: string): boolean => !codes.some((other) => other.startsWith(code));
+  const code = (suffix: number): string => parent.code + String(suffix).padStart(digits, '0');
+  const suffixes = codes
+    .filter((other) => other.length === length && other.startsWith(parent.code))
+    .map((other) => Number(other.slice(parent.code.length)));
+  const largest = 10 ** digits - 1;
+  const next = (suffixes.length > 0 ? Math.max(...suffixes) : 0) + 1;
+  if (next <= largest && free(code(next))) return code(next);
+  for (let suffix = 1; suffix <= largest; suffix++) if (free(code(suffix))) return code(suffix);
+  return null;
+}
+
 /** [net] on the side the account's family keeps its balance: positive when it is there, negative on the other side. */
 export function naturalBalance(account: Account, net: number): number {
   return DEBIT_FAMILIES.has(account.family) ? net : -net;
