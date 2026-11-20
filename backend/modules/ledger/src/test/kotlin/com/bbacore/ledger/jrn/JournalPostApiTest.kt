@@ -369,4 +369,33 @@ class JournalPostApiTest : JournalApiTest() {
         other.post().andExpect(status().isCreated).andExpect(jsonPath("$.number").value("DI-2026-000001"))
         assertEquals(listOf("DI-2026-000001"), other.entries().map { it["number"] })
     }
+
+    @Test
+    fun `TC-JRN-001-33 reference`() {
+        val w = World()
+        val body = { reference: String -> w.body().replaceFirst("{", "{\"reference\":\"$reference\",") }
+
+        // Trimmed and kept, in the answer, the row and the audit event.
+        w.post(body("  FAC-4471 ")).andExpect(status().isCreated).andExpect(jsonPath("$.reference").value("FAC-4471"))
+        assertEquals("FAC-4471", w.rows("SELECT reference FROM journal_entry").single()["reference"])
+        assertTrue(auditEvents(w.tenant, "journal_entry.post").single().after!!.contains("FAC-4471"))
+        // Blank is no reference.
+        w.post(body("   ")).andExpect(status().isCreated).andExpect(jsonPath("$.reference").value(null as Any?))
+        // At most 30 characters, and no control character.
+        w
+            .post(body("x".repeat(31)))
+            .expectError(400, "VALIDATION_FAILED")
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("reference"))
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("TOO_LONG"))
+            .andExpect(jsonPath("$.fieldErrors[0].params.max").value(30))
+        // A tab, and a C1 control (U+0085, which no trim removes): 400, never the database's refusal as a 500.
+        listOf("FAC\\t4471", "FAC\\u00854471").forEach {
+            w
+                .post(body(it))
+                .expectError(400, "VALIDATION_FAILED")
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("reference"))
+                .andExpect(jsonPath("$.fieldErrors[0].code").value("INVALID_FORMAT"))
+        }
+        assertEquals(2, w.entries().size)
+    }
 }

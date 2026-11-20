@@ -104,6 +104,11 @@ internal data class EntryResponse(
 internal data class PostEntryRequest(
     val date: LocalDate,
     val concept: String?,
+    @field:Schema(
+        description = "The number of the document behind the entry (an invoice, a receipt), at most 30 characters",
+        maxLength = 30,
+    )
+    val reference: String?,
     val lines: List<PostEntryLineRequest>,
 )
 
@@ -125,6 +130,7 @@ internal data class VoidEntryRequest(
 internal data class PostEntryCommand(
     val date: LocalDate,
     val concept: String?,
+    val reference: String?,
     val lines: List<LineCommand>,
 )
 

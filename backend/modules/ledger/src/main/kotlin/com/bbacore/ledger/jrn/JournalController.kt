@@ -180,9 +180,10 @@ internal class JournalController(
 
     /** Step 3 of UC-JRN-001: every fault of the body in one answer, named by its path (`lines[2].debit`). */
     private fun parse(body: JsonNode?): PostEntryCommand {
-        val fields = JsonBody.of(body, "date", "concept", "lines")
+        val fields = JsonBody.of(body, "date", "concept", "reference", "lines")
         val date = fields.date("date")
         val concept = fields.string("concept", required = false, maxLength = TEXT_LENGTH, trim = true)
+        val reference = fields.string("reference", required = false, maxLength = REFERENCE_LENGTH, trim = true, singleLine = true)
         val lines =
             fields.objects("lines", MAX_LINES, "accountId", "description", "debit", "credit")?.map { line ->
                 val accountId = line.uuid("accountId")
@@ -196,6 +197,7 @@ internal class JournalController(
         return PostEntryCommand(
             date = checkNotNull(date),
             concept = concept,
+            reference = reference,
             lines =
                 checkNotNull(lines).map {
                     LineCommand(it[0] as UUID, it[1] as String?, it[2] as Long, it[3] as Long)
@@ -256,6 +258,7 @@ internal class JournalController(
         const val REASON = "reason"
         const val REASON_LENGTH = 500
         const val TEXT_LENGTH = 200
+        const val REFERENCE_LENGTH = 30
         const val TEXT_QUERY_LENGTH = 100
         const val MAX_LINES = 500
         const val MAX_ROWS_DEEP = 10_000

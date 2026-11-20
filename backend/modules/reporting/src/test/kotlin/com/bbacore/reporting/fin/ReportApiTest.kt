@@ -37,9 +37,11 @@ abstract class ReportApiTest : AbstractApiTest() {
             credit: String,
             amount: Long,
             concept: String = "Asiento de prueba",
+            reference: String? = null,
         ): UUID {
+            val ref = reference?.let { "\"$it\"" } ?: "null"
             val body =
-                """{"date":"$date","concept":"$concept","lines":[""" +
+                """{"date":"$date","concept":"$concept","reference":$ref,"lines":[""" +
                     """{"accountId":"${id(debit)}","description":null,"debit":$amount,"credit":0},""" +
                     """{"accountId":"${id(credit)}","description":null,"debit":0,"credit":$amount}]}"""
             val answer =

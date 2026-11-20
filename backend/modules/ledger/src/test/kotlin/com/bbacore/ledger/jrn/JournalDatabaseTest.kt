@@ -370,6 +370,18 @@ class JournalDatabaseTest : AbstractApiTest() {
     }
 
     @Test
+    fun `a manual entry may carry the reference of its document, never a blank one or one with a control character`() {
+        val w = World()
+        w.asApp { w.post(reference = "FAC-4471") }
+        assertTrue(failure { w.asApp { w.post(reference = " FAC-4471") } }.contains("journal_entry_reference_ck"))
+        assertTrue(failure { w.asApp { w.post(reference = "") } }.contains("journal_entry_reference_ck"))
+        assertTrue(failure { w.asApp { w.post(reference = "FAC\t4471") } }.contains("journal_entry_reference_ck"))
+        assertTrue(failure { w.asApp { w.post(reference = "FAC\u00854471") } }.contains("journal_entry_reference_ck"))
+        assertTrue(failure { w.asApp { w.post(reference = "x".repeat(31)) } }.contains("journal_entry_reference_check"))
+        assertEquals(listOf("FAC-4471"), w.rows("SELECT reference FROM journal_entry").map { it["reference"] })
+    }
+
+    @Test
     fun `a reversal says what it reverses, is of type AJ, and exists only with the void of its original`() {
         val w = World()
         val original = w.asApp { w.post() }
@@ -378,8 +390,7 @@ class JournalDatabaseTest : AbstractApiTest() {
         // A reversal that names no original, and an original that claims to reverse one.
         assertTrue(failure { w.asApp { w.insertEntry(origin = "REVERSAL") } }.contains("reverses one posted entry"))
         assertTrue(failure { w.asApp { w.insertEntry(reversalOf = original, reference = number) } }.contains("journal_entry_reversal_ck"))
-        // A manual entry cannot carry a reference without a reversal, nor a reversal a reference of another number.
-        assertTrue(failure { w.asApp { w.insertEntry(reference = number) } }.contains("journal_entry_reversal_ck"))
+        // Nor a reversal a reference of another number.
         assertTrue(
             failure { w.asApp { w.insertEntry(origin = "REVERSAL", reversalOf = original, reference = "DI-2026-999999") } }
                 .contains("reverses one posted entry"),

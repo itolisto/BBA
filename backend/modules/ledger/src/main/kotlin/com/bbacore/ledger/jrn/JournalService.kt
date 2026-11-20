@@ -98,7 +98,7 @@ internal class JournalService(
                 concept = concept,
                 total = debit,
                 lineCount = command.lines.size,
-                reference = null,
+                reference = command.reference,
                 reversalOf = null,
                 session = session,
             )
@@ -109,7 +109,14 @@ internal class JournalService(
                 action = "journal_entry.post",
                 entityType = "journal_entry",
                 entityId = id,
-                after = mapOf("number" to number, "date" to command.date.toString(), "total" to debit, "lineCount" to command.lines.size),
+                after =
+                    mapOf(
+                        "number" to number,
+                        "date" to command.date.toString(),
+                        "total" to debit,
+                        "lineCount" to command.lines.size,
+                        "reference" to command.reference,
+                    ),
             ),
         )
         return read(id)

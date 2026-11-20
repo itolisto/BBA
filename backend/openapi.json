@@ -198,6 +198,10 @@
           "reference" : {
             "type" : [ "string", "null" ]
           },
+          "reversalOf" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
           "status" : {
             "type" : "string"
           },
@@ -924,6 +928,11 @@
               "$ref" : "#/components/schemas/PostEntryLineRequest"
             },
             "type" : "array"
+          },
+          "reference" : {
+            "description" : "The number of the document behind the entry (an invoice, a receipt), at most 30 characters",
+            "maxLength" : 30,
+            "type" : [ "string", "null" ]
           }
         },
         "required" : [ "date", "lines" ],

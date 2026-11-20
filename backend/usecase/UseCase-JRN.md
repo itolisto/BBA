@@ -32,7 +32,7 @@ Not written yet, with where each belongs:
 
 | Table | Scope | Holds |
 |---|---|---|
-| `journal_entry` | tenant, RLS | `number` (`TIPO-YYYY-NNNNNN`, unique per tenant), `type` (`DI`, `AJ`), `origin` (`MANUAL`, `REVERSAL`), `entry_date`, `period_id` (the period of the date, a foreign key to `accounting_period`), `concept` (nullable), `status` (`POSTED` / `VOIDED`), `reference` (the number of the voided entry, on a reversal), `reversal_of` (on a reversal) and `reversed_by` (on a voided entry), `void_reason`, `total` (cents, the sum of the debits), `line_count`, `currency` (`GTQ`), standard columns |
+| `journal_entry` | tenant, RLS | `number` (`TIPO-YYYY-NNNNNN`, unique per tenant), `type` (`DI`, `AJ`), `origin` (`MANUAL`, `REVERSAL`), `entry_date`, `period_id` (the period of the date, a foreign key to `accounting_period`), `concept` (nullable), `status` (`POSTED` / `VOIDED`), `reference` (on a manual entry, the document behind it, optional; on a reversal, the number of the voided entry), `reversal_of` (on a reversal) and `reversed_by` (on a voided entry), `void_reason`, `total` (cents, the sum of the debits), `line_count`, `currency` (`GTQ`), standard columns |
 | `journal_entry_line` | tenant, RLS | `entry_id`, `line_no` (1-based), `account_id`, `description` (nullable), `debit` and `credit` (cents, one of them zero); `entry_date`, `period_id` and `entry_number`, copies of its entry's date, period and number that a trigger writes whatever the caller sent (they let the lines of an account be read in date and number order without the entry: the register's account filter, the stored balances, the general ledger of UC-FIN-003); no `version`: a line is never updated |
 | `number_sequence` | tenant, RLS (module `numbering`) | `type`, `year`, `last_value`: the counter row of BR-NUM-001 |
 
@@ -69,7 +69,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 **Goal:** The user records an accounting entry that is in the books at once.
 
-**Description:** The user gives a date, an optional concept and the lines (account, debit or credit, optional description). The system checks the entry, gives it a number and posts it in the same transaction. An entry is never edited afterwards: a mistake is voided by a reversal (UC-JRN-004).
+**Description:** The user gives a date, an optional concept, an optional reference (the number of the document behind the entry) and the lines (account, debit or credit, optional description). The system checks the entry, gives it a number and posts it in the same transaction. An entry is never edited afterwards: a mistake is voided by a reversal (UC-JRN-004).
 
 | Field | Value |
 |---|---|
@@ -82,15 +82,15 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 **Rules:** BR-JRN-001, BR-JRN-002, BR-JRN-003, BR-JRN-004, BR-JRN-006, BR-JRN-007, BR-JRN-012, BR-JRN-009, BR-JRN-010, BR-JRN-011, BR-PER-004, BR-NUM-001, BR-APR-005
 
-**Prototype:** `crearPartida` L2848-2854 (the override; the base at L718-756 is dead), the manual screen `partidaManual` L8448 with its save `ledgerSaveJournal` L7430-7468. Deliberate differences: the number comes from a counter row, not a count of existing entries (BR-NUM-001); a month with no period is refused instead of created (BR-PER-004); a line with no amount is refused instead of dropped silently; amounts are validated as integers; accounts that are inactive or that require a dimension are refused (BR-JRN-011, BR-JRN-009); the action needs a permission and is audited (the prototype checks neither); dimensions, partner and origin of the lines are not in this slice.
+**Prototype:** `crearPartida` L2848-2854 (the override; the base at L718-756 is dead), the manual screen `partidaManual` L8448 with its save `ledgerSaveJournal` L7430-7468. Kept from the prototype's form: the optional reference (`j18Ref` L9016, stored at L2853; added 2026-11-20 after the coverage review, P2). Deliberate differences: the number comes from a counter row, not a count of existing entries (BR-NUM-001); a month with no period is refused instead of created (BR-PER-004); a line with no amount is refused instead of dropped silently; amounts are validated as integers; accounts that are inactive or that require a dimension are refused (BR-JRN-011, BR-JRN-009); the action needs a permission and is audited (the prototype checks neither); dimensions, partner and origin of the lines are not in this slice.
 
 #### Main Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | User | Fills the date, optionally the concept, and the lines on the entry screen. The screen shows the running totals and the difference, and enables "Contabilizar" only when debits equal credits and are above zero |
+| 1 | User | Fills the date, optionally the concept and the reference, and the lines on the entry screen. The screen shows the running totals and the difference, and enables "Contabilizar" only when debits equal credits and are above zero |
 | 2 | Web | Sends `POST /api/v1/journal-entries` with `Idempotency-Key` (one key per entry on screen, kept on a retry) and `X-XSRF-TOKEN` |
-| 3 | System | Runs the checks of "Every authenticated request", then validates the body: `date` a valid date; `concept` at most 200 characters; `lines` between 2 and 500 items; each line with `accountId` a UUID, `description` at most 200 characters, `debit` and `credit` JSON integers, not negative and at most 1 000 000 000 000 cents (BR-JRN-012), and both present |
+| 3 | System | Runs the checks of "Every authenticated request", then validates the body: `date` a valid date; `concept` at most 200 characters; `reference` at most 30 characters, without control characters, trimmed (blank is no reference); `lines` between 2 and 500 items; each line with `accountId` a UUID, `description` at most 200 characters, `debit` and `credit` JSON integers, not negative and at most 1 000 000 000 000 cents (BR-JRN-012), and both present |
 | 4 | System | Checks each line's amounts: not both above zero, not both zero (BR-JRN-002) |
 | 5 | System | Checks that at least two lines remain (BR-JRN-002) |
 | 6 | System | Reads the accounts of the lines in one query under RLS. Each must exist, be a posting account, be active and require no dimension (BR-JRN-003, BR-JRN-011, BR-JRN-009) |
@@ -234,6 +234,7 @@ The checks run in the order of the steps: when an entry has several faults, the 
 {
   "date": "2026-11-12",
   "concept": "Pago en efectivo a proveedor local",
+  "reference": "FAC-4471",
   "lines": [
     { "accountId": "0193a5c2-8a00-7b10-9c01-0000000000d3", "description": "Factura 4471", "debit": 12500, "credit": 0 },
     { "accountId": "0193a5c2-8a00-7b10-9c01-0000000000a7", "description": null, "debit": 0, "credit": 12500 }
@@ -250,7 +251,7 @@ The checks run in the order of the steps: when an entry has several faults, the 
   "date": "2026-11-12", "periodId": "0193b1d0-3a00-7a10-8c01-00000000000b",
   "concept": "Pago en efectivo a proveedor local",
   "status": "POSTED", "currency": "GTQ", "total": 12500, "lineCount": 2,
-  "reference": null, "reversalOf": null, "reversedBy": null, "voidReason": null,
+  "reference": "FAC-4471", "reversalOf": null, "reversedBy": null, "voidReason": null,
   "lines": [
     { "lineNo": 1, "account": { "id": "0193a5c2-8a00-7b10-9c01-0000000000d3", "code": "211010101", "name": "Proveedores Locales de articulos para la vent" },
       "description": "Factura 4471", "debit": 12500, "credit": 0 },
@@ -307,6 +308,8 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | TC-JRN-001-30 | Amounts at the cap | Open period | Debit and credit of 1 000 000 000 000; then 1 000 000 000 001 | `201`; then `400 VALIDATION_FAILED` | `OUT_OF_RANGE` on `lines[0].debit` with `min` and `max` | api |
 | TC-JRN-001-31 | A lock held too long | Open period; another posting holds the counter row | `POST` | `503 SERVICE_UNAVAILABLE` with `Retry-After` | Nothing is written; the same request goes through when the lock is gone and gets the next number | api |
 | TC-JRN-001-32 | The calendar keeps the day | Browser 14 hours ahead of UTC, and 11 behind | Open the calendar of the date field and pick the 15th | The field reads the 15th of that month | The same in both browsers: the day picked never shifts | e2e |
+| TC-JRN-001-33 | Reference | Open period | `"reference": "  FAC-4471 "`; then 31 characters; then one with a tab | `201`; then `400 VALIDATION_FAILED` twice | Stored and answered as `FAC-4471`, also in the audit event's `after`; `TOO_LONG` with `max` 30, then `INVALID_FORMAT`, on `reference`; a blank reference is no reference | api |
+| TC-JRN-001-34 | Reference on screen | Open period | Type a reference on the entry screen and post | The entry's detail shows it | In the journal book: TC-FIN-002-01 | e2e |
 
 ### UC-JRN-002: List journal entries
 

@@ -37,12 +37,17 @@ class JsonBody private constructor(
     /** True when the field is in the body, even as `null`. */
     fun has(field: String): Boolean = node.has(field)
 
-    /** A text field. Absent, `null` or empty (after trimming, when [trim]) is `REQUIRED` when [required]; otherwise null. */
+    /**
+     * A text field. Absent, `null` or empty (after trimming, when [trim]) is `REQUIRED` when [required]; otherwise null. A control
+     * character is `INVALID_FORMAT`, except a tab or a line break in a text that may have several lines; a [singleLine] text also
+     * refuses those and the C1 controls (U+0080-U+009F), as a database check on such a column does.
+     */
     fun string(
         field: String,
         required: Boolean,
         maxLength: Int,
         trim: Boolean = false,
+        singleLine: Boolean = false,
     ): String? {
         val value = node.get(field)
         if (value == null || value.isNull) return null.also { if (required) reject(field, FieldErrorCode.REQUIRED) }
@@ -50,7 +55,8 @@ class JsonBody private constructor(
         val text = if (trim) value.stringValue().trim() else value.stringValue()
         return when {
             text.isEmpty() -> null.also { if (required) reject(field, FieldErrorCode.REQUIRED) }
-            hasControlCharacter(text) -> null.also { reject(field, FieldErrorCode.INVALID_FORMAT) }
+            hasControlCharacter(text) || (singleLine && text.any { Character.isISOControl(it) }) ->
+                null.also { reject(field, FieldErrorCode.INVALID_FORMAT) }
             text.length > maxLength -> null.also { reject(field, FieldErrorCode.TOO_LONG, mapOf("max" to maxLength)) }
             else -> text
         }

@@ -69,12 +69,26 @@ internal class ReportExports(
         to: LocalDate,
         session: CurrentSession,
     ): Csv {
-        val csv = Csv().row("Número", "Fecha", "Concepto", "Estado", "Línea", "Código", "Cuenta", "Descripción", "Debe", "Haber")
+        val csv =
+            Csv().row(
+                "Número",
+                "Fecha",
+                "Concepto",
+                "Referencia",
+                "Estado",
+                "Línea",
+                "Código",
+                "Cuenta",
+                "Descripción",
+                "Debe",
+                "Haber",
+            )
         books.journalBookLines(from, to).forEach {
             csv.row(
                 it.number,
                 it.date.toString(),
                 it.concept,
+                it.reference,
                 STATUS[it.status] ?: it.status,
                 it.line.lineNo,
                 it.line.accountCode,

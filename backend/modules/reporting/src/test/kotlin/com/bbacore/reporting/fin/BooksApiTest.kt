@@ -122,13 +122,13 @@ class BooksApiTest : ReportApiTest() {
         val lines = w.csv("journal-book", *march).trim().split("\r\n")
 
         assertEquals(
-            "\"Número\",\"Fecha\",\"Concepto\",\"Estado\",\"Línea\",\"Código\",\"Cuenta\",\"Descripción\",\"Debe\",\"Haber\"",
+            "\"Número\",\"Fecha\",\"Concepto\",\"Referencia\",\"Estado\",\"Línea\",\"Código\",\"Cuenta\",\"Descripción\",\"Debe\",\"Haber\"",
             lines[0],
         )
         assertEquals(5, lines.size)
         // A concept that starts like a formula is prefixed with an apostrophe; amounts are exact decimal text.
         assertTrue(
-            lines[1].contains(",\"2026-03-05\",\"'=SUM(A1:A9)\",\"Contabilizada\",1,\"$CASH\",\"Caja Tienda\",,1234.56,0.00"),
+            lines[1].contains(",\"2026-03-05\",\"'=SUM(A1:A9)\",,\"Contabilizada\",1,\"$CASH\",\"Caja Tienda\",,1234.56,0.00"),
             lines[1],
         )
         assertTrue(lines[2].endsWith(",0.00,1234.56"), lines[2])
@@ -176,6 +176,27 @@ class BooksApiTest : ReportApiTest() {
         assertEquals(listOf(own.toString()), read<List<String>>(body, "$.items[*].id"))
         assertEquals(2_000, amount(body, "$.totals.debit"))
         assertFalse(b.csv("journal-book", *march).contains("10.00"))
+    }
+
+    @Test
+    fun `TC-FIN-002-09 reference and reversal link`() {
+        val w = World()
+        val manual = w.post("2026-03-05", CASH, SALES, 1_000, reference = "FAC-4471")
+        val voided = w.post("2026-03-06", COST, CASH, 500)
+        w.void(voided)
+
+        val body = w.json("journal-book", *march)
+        assertEquals(listOf("FAC-4471"), read<List<String>>(body, "$.items[?(@.id=='$manual')].reference"))
+        assertEquals(listOf(null), read<List<String?>>(body, "$.items[?(@.id=='$manual')].reversalOf"))
+        // The reversal names its original by id, and by number in its reference; the voided entry links to nothing.
+        val voidedNumber = read<List<String>>(body, "$.items[?(@.id=='$voided')].number").single()
+        assertEquals(listOf(voided.toString()), read<List<String>>(body, "$.items[?(@.type=='AJ')].reversalOf"))
+        assertEquals(listOf(voidedNumber), read<List<String>>(body, "$.items[?(@.type=='AJ')].reference"))
+        assertEquals(listOf(null), read<List<String?>>(body, "$.items[?(@.id=='$voided')].reversalOf"))
+
+        val lines = w.csv("journal-book", *march).trim().split("\r\n")
+        assertTrue(lines[0].startsWith("\"Número\",\"Fecha\",\"Concepto\",\"Referencia\",\"Estado\""), lines[0])
+        assertTrue(lines[1].contains(",\"Asiento de prueba\",\"FAC-4471\",\"Contabilizada\",1,"), lines[1])
     }
 
     // ---- UC-FIN-003 -------------------------------------------------------------------------------------------------

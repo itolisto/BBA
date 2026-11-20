@@ -95,12 +95,12 @@ Seeded from prototype V52. The winning `crearPartida` is the override at L2848-2
 ### BR-JRN-010: Size limits and the optional concept
 | Field | Value |
 |---|---|
-| Statement | An entry has at most 500 lines; its concept and each line description are at most 200 characters; the concept is optional and, when empty, is taken from the first non-empty line description. |
-| Source | The limits are a proposal (Claude, 2026-11-17; the prototype has none, its line counter only grows). The optional concept is the winning manual save `ledgerSaveJournal` L7438-7439 (falls back to the first line description, then "Partida manual"; the earlier save L2883 required it) |
+| Statement | An entry has at most 500 lines; its concept and each line description are at most 200 characters; the concept is optional and, when empty, is taken from the first non-empty line description. A manual entry may carry a reference (the number of the document behind it) of at most 30 characters on one line. |
+| Source | The limits are a proposal (Claude, 2026-11-17; the prototype has none, its line counter only grows). The optional concept is the winning manual save `ledgerSaveJournal` L7438-7439 (falls back to the first line description, then "Partida manual"; the earlier save L2883 required it). The reference is the field "Referencia" of the prototype's entry form (`j18Ref` L9016, stored at L2853); kept by the user's approval of the roadmap, 2026-11-20 (review P2); the 30-character limit is the column's since 2026-11-17 |
 | Status | Draft |
 | Enforced by | UC-JRN-001 (E2, A2) |
 | Related / Conflicts | none |
-| Last reviewed | 2026-11-17 |
+| Last reviewed | 2026-11-20 |
 
 ### BR-JRN-011: Active accounts only
 | Field | Value |

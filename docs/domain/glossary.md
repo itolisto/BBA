@@ -106,6 +106,7 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Exigir centro de costo / línea de negocio / proyecto | `requireCostCenter` / `requireBusinessLine` / `requireProject` | Account control settings (BR-COA-004) |
 | Ejercicio fiscal | `fiscalYear` | The calendar year (BR-TAX-014); opened by one action that creates its twelve periods (BR-PER-004) |
 | Contabilizada / Anulada | `POSTED` / `VOIDED` | Journal entry status codes (BR-JRN-005, BR-JRN-006) |
+| Referencia (de una partida) | `reference` | The number of the document behind a manual entry (an invoice, a receipt), at most 30 characters; on a reversal, the number of the entry it reverses (BR-JRN-010) |
 | Partida de reversión | `reversal` | The entry a void creates: same date, debits and credits swapped, type `AJ`, referencing the original (BR-JRN-005) |
 | Tipo de partida | `entryType` | Prefix of the entry number: `DI` manual entry, `AJ` reversal; others come with their modules (BR-NUM-001) |
 | Correlativo | `numberSequence` | Counter row per tenant, type and year that gives an entry its number in the posting transaction (BR-NUM-001) |

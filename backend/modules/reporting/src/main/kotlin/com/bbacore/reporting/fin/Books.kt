@@ -33,7 +33,10 @@ internal data class BookEntry(
     val date: LocalDate,
     val concept: String?,
     val status: String,
+    /** The document behind a manual entry; for a reversal, the number of the entry it reverses. */
     val reference: String?,
+    /** The entry a reversal reverses; null for any other entry. */
+    val reversalOf: UUID?,
     val total: Long,
     val lines: List<BookLine>,
 )
@@ -88,6 +91,7 @@ internal class JournalCsvLine(
     val number: String,
     val date: LocalDate,
     val concept: String?,
+    val reference: String?,
     val status: String,
     val line: BookLine,
 )
@@ -119,7 +123,7 @@ internal class BookService(
         var statement =
             jdbc
                 .sql(
-                    "SELECT e.id, e.number, e.type, e.entry_date, e.concept, e.status, e.reference, e.total, e.line_count " +
+                    "SELECT e.id, e.number, e.type, e.entry_date, e.concept, e.status, e.reference, e.reversal_of, e.total, e.line_count " +
                         "FROM journal_entry e " +
                         "WHERE e.tenant_id = :tenant AND e.entry_date BETWEEN :from AND :to $keyset " +
                         "ORDER BY e.entry_date ASC, e.number ASC LIMIT :limit",
@@ -139,6 +143,7 @@ internal class BookService(
                         concept = row.getString("concept"),
                         status = row.getString("status"),
                         reference = row.getString("reference"),
+                        reversalOf = row.getObject("reversal_of", UUID::class.java),
                         total = row.getLong("total"),
                         lines = emptyList(),
                     ) to row.getInt("line_count")
@@ -186,7 +191,8 @@ internal class BookService(
         refuseOver(count)
         return jdbc
             .sql(
-                "SELECT e.number, e.entry_date, e.concept, e.status, l.line_no, a.code, a.name, l.description, l.debit, l.credit " +
+                "SELECT e.number, e.entry_date, e.concept, e.reference, e.status, " +
+                    "l.line_no, a.code, a.name, l.description, l.debit, l.credit " +
                     "FROM journal_entry e " +
                     "JOIN journal_entry_line l ON l.tenant_id = e.tenant_id AND l.entry_id = e.id " +
                     "JOIN account a ON a.tenant_id = l.tenant_id AND a.id = l.account_id " +
@@ -200,6 +206,7 @@ internal class BookService(
                     number = row.getString("number"),
                     date = row.getObject("entry_date", LocalDate::class.java),
                     concept = row.getString("concept"),
+                    reference = row.getString("reference"),
                     status = row.getString("status"),
                     line =
                         BookLine(

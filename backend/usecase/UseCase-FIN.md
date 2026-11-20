@@ -205,7 +205,7 @@ No closing entry is posted. For a range inside fiscal year Y:
 | 2 | Web | Sends `GET /api/v1/reports/journal-book?from=2026-11-01&to=2026-11-30` |
 | 3 | System | Reads one page of entries in date and number order and their lines, and the totals of the whole range |
 | 4 | System | Answers `200` with the page and `nextCursor` when more follow |
-| 5 | Web | Shows each entry as a block (number, date, concept, state) with its lines, and "Cargar más" while a next page exists |
+| 5 | Web | Shows each entry as a block (number, date, concept, reference, state) with its lines, and "Cargar más" while a next page exists. A reversal is named from `reversalOf` ("Reversión de" and the number in `reference`) |
 
 #### Error Flows
 
@@ -227,7 +227,7 @@ No closing entry is posted. For a range inside fiscal year Y:
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | With `Accept: text/csv` answers every line of the range (one row per line, with its entry's number, date, concept and state) and writes `report.export` |
+| 1 | System | With `Accept: text/csv` answers every line of the range (one row per line, with its entry's number, date, concept, reference and state) and writes `report.export` |
 
 #### API Endpoint
 
@@ -241,7 +241,7 @@ No closing entry is posted. For a range inside fiscal year Y:
 {
   "items": [
     { "id": "0193b2a4-5c00-7d20-8e02-000000000101", "number": "DI-2026-000001", "type": "DI", "date": "2026-11-12",
-      "concept": "Pago en efectivo a proveedor local", "status": "POSTED", "reference": null, "total": 12500,
+      "concept": "Pago en efectivo a proveedor local", "status": "POSTED", "reference": "FAC-4471", "reversalOf": null, "total": 12500,
       "lines": [
         { "lineNo": 1, "accountCode": "211010101", "accountName": "Proveedores Locales", "description": "Factura 4471", "debit": 12500, "credit": 0 },
         { "lineNo": 2, "accountCode": "111010101", "accountName": "Caja Tienda", "description": null, "debit": 0, "credit": 12500 }
@@ -258,7 +258,7 @@ No closing entry is posted. For a range inside fiscal year Y:
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-FIN-002-01 | Journal book on screen | Entries this month, one voided | Open the journal book | Entries oldest first, each with its lines | The voided entry and its reversal both show; totals of the range | e2e |
+| TC-FIN-002-01 | Journal book on screen | Entries this month, one voided, with a reference | Open the journal book | Entries oldest first, each with its lines | The voided entry and its reversal both show, the entry with its reference; totals of the range | e2e |
 | TC-FIN-002-02 | Order and lines | Entries on three dates, two on one date | `GET` the range | Date ascending, then number | Lines in `lineNo` order with account code and name; `totals`, also for a range cut inside a month; JSON unless `text/csv` is asked for, and then no audit event | api |
 | TC-FIN-002-03 | Pages by cursor | Five entries | `size=2`, then each `nextCursor` | 2, 2, 1 entries | No entry repeated or skipped; `hasNext` false at the end; a cursor used with another range is `CURSOR_INVALID`; a page stops at its line limit (lowered for the test) | api |
 | TC-FIN-002-04 | Invalid parameters | none | No `from`; range of 367 days; `cursor=abc`; `size=201` | `400` | `QUERY_PARAM_INVALID`, `CURSOR_INVALID`, `PAGE_SIZE_INVALID` | api |
@@ -266,6 +266,7 @@ No closing entry is posted. For a range inside fiscal year Y:
 | TC-FIN-002-06 | CSV too large | A range over the cap (the cap lowered for the test) | `Accept: text/csv` | `422 FIN_EXPORT_TOO_LARGE` | `params.max`; no audit event | api |
 | TC-FIN-002-07 | No permission | User without `report.read` | `GET` | `403 AUTH_FORBIDDEN` | | api |
 | TC-FIN-002-08 | Tenant isolation | Entries in tenants A and B | `GET` as a user of B | Only B's entries | | api |
+| TC-FIN-002-09 | Reference and reversal link | A manual entry with a reference; another voided | `GET` the range; then `Accept: text/csv` | `200` | The manual entry has its `reference` and no `reversalOf`; the reversal has `reversalOf` the voided entry's id and its number as `reference`; the CSV has a "Referencia" column after "Concepto" | api |
 
 ---
 
