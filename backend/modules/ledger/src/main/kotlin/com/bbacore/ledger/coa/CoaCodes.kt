@@ -18,6 +18,9 @@ internal enum class CoaErrorCode(
     /** BR-COA-006: the new code is not the parent's followed by the digits of the next level. */
     COA_CODE_NOT_UNDER_PARENT(422),
 
+    /** BR-DIM-002: a default cost centre, business line or project sent for an account is inactive. */
+    COA_DEFAULT_DIMENSION_INACTIVE(422),
+
     /** BR-COA-006: a sub-account asked under an inactive account. */
     COA_PARENT_INACTIVE(422),
 

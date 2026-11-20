@@ -4,7 +4,7 @@
 
 The journal of a tenant: entries (partidas) posted by hand, listed and read, and voided by a reversal. An entry balances to the cent, uses posting accounts only and lives in an open accounting period (BR-JRN-001..004). Backend module `ledger`, package `ledger.jrn`, with the entry counter in module `numbering`; web area `ledger`.
 
-Written so far (first ledger slice, designed 2026-11-17): UC-JRN-001..004. The decisions below are defaults taken when the user answered "continue" to the plan, and are listed in "Open points" to confirm.
+Written so far (first ledger slice, designed 2026-11-17): UC-JRN-001..004. Since 2026-11-20 (roadmap increment 2, approved by the user) lines carry a branch, a cost centre, a business line and a project (ADR-0015, BR-JRN-013). The decisions below are defaults taken when the user answered "continue" to the plan, and are listed in "Open points" to confirm.
 
 **Posting for other modules.** Purchasing, sales, payroll and the others will post their entries through the same code as UC-JRN-001 (an in-process call to `ledger.api`, in the caller's transaction: ADR-0013, rule 3), with their own origin and type. Those use cases are written with their modules, since a use case needs an endpoint. UC-JRN-001 is the only posting path that has one.
 
@@ -12,7 +12,7 @@ Not written yet, with where each belongs:
 
 - Drafts, review and approval before posting: UC-APR (BR-JRN-006, BR-APR-001). `journal.create`, `journal.review` and `journal.approve` wait for it.
 - Folios and the legal format of the journal book and the general ledger: UC-REP. The books themselves are UC-FIN-002 and UC-FIN-003; here only a register and the detail of an entry.
-- Dimensions on lines (cost centre, business line, project, branch): UC-DIM. Until then an account that requires one cannot be posted to (BR-JRN-009).
+- Filters and totals by dimension: increment 11 (reports by region and by business line). The books do not show dimensions, as in the prototype (UseCase-FIN.md).
 - A partner (customer or supplier) on the entry and on its lines: the prototype's entry form passes one (L9008) and its engine stores it (L2851, L2853); waits for UC-SUP and UC-CLI.
 - Foreign currency lines and attachments: not in the winning prototype code for entries.
 - Importing entries, recurring entries, templates.
@@ -33,12 +33,14 @@ Not written yet, with where each belongs:
 | Table | Scope | Holds |
 |---|---|---|
 | `journal_entry` | tenant, RLS | `number` (`TIPO-YYYY-NNNNNN`, unique per tenant), `type` (`DI`, `AJ`), `origin` (`MANUAL`, `REVERSAL`), `entry_date`, `period_id` (the period of the date, a foreign key to `accounting_period`), `concept` (nullable), `status` (`POSTED` / `VOIDED`), `reference` (on a manual entry, the document behind it, optional; on a reversal, the number of the voided entry), `reversal_of` (on a reversal) and `reversed_by` (on a voided entry), `void_reason`, `total` (cents, the sum of the debits), `line_count`, `currency` (`GTQ`), `posting_seq` (the order of posting, set by the database on insert, never shown; the books' order inside a day, UC-FIN-002), standard columns |
-| `journal_entry_line` | tenant, RLS | `entry_id`, `line_no` (1-based), `account_id`, `description` (nullable), `debit` and `credit` (cents, one of them zero); `entry_date`, `period_id`, `entry_number` and `posting_seq`, copies of its entry's date, period, number and posting order that a trigger writes whatever the caller sent (they let the lines of an account be read in date and posting order without the entry: the register's account filter, the stored balances, the general ledger of UC-FIN-003); no `version`: a line is never updated |
+| `journal_entry_line` | tenant, RLS | `entry_id`, `line_no` (1-based), `account_id`, `description` (nullable), `debit` and `credit` (cents, one of them zero); `branch_id`, `cost_center_id`, `business_line_id`, `project_id` (nullable, composite foreign keys to the tables of `org`, written once with the line; the region follows from the branch, ADR-0015); `entry_date`, `period_id`, `entry_number` and `posting_seq`, copies of its entry's date, period, number and posting order that a trigger writes whatever the caller sent (they let the lines of an account be read in date and posting order without the entry: the register's account filter, the stored balances, the general ledger of UC-FIN-003); no `version`: a line is never updated |
 | `number_sequence` | tenant, RLS (module `numbering`) | `type`, `year`, `last_value`: the counter row of BR-NUM-001 |
+
+**Cost of the dimensions** (ADR-0015, "Outcome of the measurement"; measured 2026-11-20 by `JournalPostingCostTest`, figures in the migration `jrn_line_dimensions`): a 2-line entry carrying four dimensions posts within the budget (+3% serially against one with none, no slower under concurrency); a 500-line entry costs +48% to +52% at its p95 against one with none, voiding it +48% to +59%; the WAL per entry grows 29% (2 lines) to 62% (500 lines). Accepting the cost for large entries is open with the user.
 
 Immutability is a property of the database, not only of the code (ADR-0010 for the same reason on `audit_event`): the application role may `INSERT` and `SELECT` lines and never `UPDATE` or `DELETE` them; on `journal_entry` it may update only the columns a void changes, and a trigger lets `status` move from `POSTED` to `VOIDED` and nothing else.
 
-Indexes, each for a named query: unique `(tenant_id, number)` serves the lookup by number and the register sorted by number; `(tenant_id, entry_date DESC, number DESC)` serves the register's default sort and its date range; `journal_entry_line_account_book_idx (tenant_id, account_id, entry_date, posting_seq, line_no)`, with the entry id included, serves the filter by account and the general ledger of an account (UC-FIN-003); it replaced `(tenant_id, account_id, entry_id)`, then `(tenant_id, account_id, entry_date DESC, entry_id)`, then the same columns with `entry_number` in place of `posting_seq` (migrations `V20261118100300`, `V20261119110000`, `V20261120110000`). Unique `journal_entry_book_uq (tenant_id, entry_date, posting_seq)` serves the journal book (UC-FIN-002). EXPLAIN evidence at the projected 12-month volume goes at the end of the migration (`db/CLAUDE.md`, "Indexes").
+Indexes, each for a named query: unique `(tenant_id, number)` serves the lookup by number and the register sorted by number; `(tenant_id, entry_date DESC, number DESC)` serves the register's default sort and its date range; `journal_entry_line_account_book_idx (tenant_id, account_id, entry_date, posting_seq, line_no)`, with the entry id included, serves the filter by account and the general ledger of an account (UC-FIN-003); it replaced `(tenant_id, account_id, entry_id)`, then `(tenant_id, account_id, entry_date DESC, entry_id)`, then the same columns with `entry_number` in place of `posting_seq` (migrations `V20261118100300`, `V20261119110000`, `V20261120110000`). Unique `journal_entry_book_uq (tenant_id, entry_date, posting_seq)` serves the journal book (UC-FIN-002). Each dimension column has a partial index `(tenant_id, x_id) WHERE x_id IS NOT NULL`, for its foreign key (a delete of the value, UC-DIM-004) and for the bounded count of lines per value (UC-DIM-001); no index serves a report by dimension until one is written (ADR-0015). EXPLAIN evidence at the projected 12-month volume goes at the end of the migration (`db/CLAUDE.md`, "Indexes").
 
 ## Actors
 
@@ -58,24 +60,25 @@ Entry form opened by the menu: the overlay `open18` L9016 (save `save18` L9008; 
 | "Tipo de partida", the 18 types of `LEDGER_DOCS` (L2773-2792) | none | deferred: increment 3 (the type of a manual entry); a manual entry is `DI` |
 | "Fecha", today by default | UC-JRN-001 | same |
 | "Empresa" | none | deliberate: one company per tenant (ADR-0004) |
-| "Sucursal / Agencia" | none | deferred: UC-DIM |
+| "Sucursal / Agencia", once per entry, active branches grouped by region, written into every line (`save18` L9008) | UC-JRN-001 (`branchId` on each line) | same on screen: one "Sucursal" for the entry, sent on each line (since 2026-11-20); deliberate: a branch is offered while it is active, whatever its region's state (UseCase-DIM.md) |
 | "Socio" and "Cliente / Proveedor" | none | deferred: UC-SUP, UC-CLI |
 | "Referencia" (`j18Ref`, stored L2853) | UC-JRN-001 | same (since 2026-11-20, review P2) |
 | No concept field: the first line description, else "Partida <tipo>" (L9008) | UC-JRN-001, A2 | deliberate: an optional "Concepto" field; with none, the first line description, else none (BR-JRN-010) |
 | Line "Cuenta contable · código + nombre": posting and active accounts, by code or name (L8982, L8995) | UC-JRN-001 | same |
 | Line "Descripción", "Debe", "Haber" | UC-JRN-001 | same |
-| Line "Centro de costo", "Dimensión de negocio", "Proyecto" | none | deferred: UC-DIM |
+| Line "Centro de costo", "Dimensión de negocio", "Proyecto", active values only (`ccs18` L8983, `bls18` L8980, `prjs18` L8985) | UC-JRN-001 | same (since 2026-11-20), labelled "Línea de negocio"; deliberate: a cost centre or a project must be a value of the catalogue (the prototype keeps a typed code that matches none, `collect18`) |
+| `autoDims18` (L8991) fills an empty cost centre and business line from the account's rule | UC-JRN-001 step 1 | same; deliberate: the project's default too, and only an active default (BR-DIM-002) |
 | Three lines to start, none removed below two (L9002-9006) | UC-JRN-001 | deliberate: two to start, as the page form (L8442) |
 | "PARTIDA CUADRADA · Q d = Q h" / "PARTIDA DESCUADRADA · NO SE PUEDE GUARDAR · Diferencia Q" (L9005); save enabled only when balanced | UC-JRN-001 | same |
 | Checks: account valid, not both sides, an amount, two lines, balance (L9008, L2851-2852) | UC-JRN-001 E6-E13 | same; deliberate: a line with no amount is refused (the engine drops it) |
 | An inactive account: hidden by the picker, accepted by the engine | UC-JRN-001 E11 | deliberate: refused (BR-JRN-011) |
-| An account that requires a dimension: not read | UC-JRN-001 E12 | deliberate: refused until lines carry dimensions (BR-JRN-009) |
+| An account that requires a dimension: not read | UC-JRN-001 E12 | deliberate: the line must carry it (BR-JRN-013; from 2026-11-17 to 2026-11-20 the account was refused, BR-JRN-009) |
 | Number `TIPO-AAAA-NNNNNN` from a count of the year's entries of that type (L2853) | UC-JRN-001 | same format; deliberate: a counter row (BR-NUM-001) |
 | No log from the overlay; `PARTIDA_CONTABILIZADA`, INFO, from the page form (L7457) | `journal_entry.post`, INFO | deliberate: always audited |
 | After saving: a message with the number, the form cleared except date, company and branch | UC-JRN-001 | deliberate: a banner with the number, "Ver la partida" and "Nueva partida" |
 | No currency: GTQ | UC-JRN-001 | same |
 | List: filter "Todos los orígenes"; columns Número, Fecha, Concepto, Origen (Manual / Automática), Importe, Estado, Ver; newest first; no pages (L2157-2194) | UC-JRN-002 | deliberate: date, state, type and account filters, a search, pages; the number of lines instead of the origin while every entry is manual |
-| Detail: number, date, concept, origin, state, "Anulada: … · Reversión …", "Esta es la reversión de …", lines and totals; only "Cerrar" (L2196-2220) | UC-JRN-003 | same; deliberate: links to the counterpart and the void action |
+| Detail: number, date, concept, origin, state, "Anulada: … · Reversión …", "Esta es la reversión de …", lines (Cuenta, Debe, Haber) and totals; only "Cerrar" (L2196-2220) | UC-JRN-003 | same; deliberate: links to the counterpart and the void action; each line shows its dimensions (the prototype stores them and shows them nowhere) |
 | Void only from a sale's void: a reversal on the same date with the sides swapped, the original `ANULADA` with its motive (L758-774) | UC-JRN-004 | same mechanics; deliberate: a manual void with a reason and its own permission, a reversal cannot be voided, atomic |
 | No permission on creating, listing or voiding | `journal.post`, `journal.read`, `journal.void` | deliberate: BR-APR-005 |
 | Automatic entries of sales, purchases, collections, expenses, assets, payroll, SAT (their own origins and types) | none | deferred: increment 3 (how a module posts to the ledger) |
@@ -88,10 +91,10 @@ Entry form opened by the menu: the overlay `open18` L9016 (save `save18` L9008; 
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-JRN-001 | Post a manual journal entry | `POST /api/v1/journal-entries` | `journal.post` | BR-JRN-001, BR-JRN-002, BR-JRN-003, BR-JRN-004, BR-JRN-006, BR-JRN-007, BR-JRN-009, BR-JRN-010, BR-JRN-011, BR-PER-004, BR-NUM-001, BR-APR-005 |
+| UC-JRN-001 | Post a manual journal entry | `POST /api/v1/journal-entries` | `journal.post` | BR-JRN-001, BR-JRN-002, BR-JRN-003, BR-JRN-004, BR-JRN-006, BR-JRN-007, BR-JRN-010, BR-JRN-011, BR-JRN-013, BR-DIM-002, BR-PER-004, BR-NUM-001, BR-APR-005 |
 | UC-JRN-002 | List journal entries | `GET /api/v1/journal-entries` | `journal.read` | BR-FIN-001, BR-APR-005 |
 | UC-JRN-003 | Get one journal entry | `GET /api/v1/journal-entries/{id}` | `journal.read` | BR-APR-005 |
-| UC-JRN-004 | Void a journal entry | `POST /api/v1/journal-entries/{id}/void` | `journal.void` | BR-JRN-004, BR-JRN-005, BR-JRN-006, BR-JRN-008, BR-NUM-001, BR-APR-005 |
+| UC-JRN-004 | Void a journal entry | `POST /api/v1/journal-entries/{id}/void` | `journal.void` | BR-JRN-004, BR-JRN-005, BR-JRN-006, BR-JRN-008, BR-JRN-013, BR-NUM-001, BR-APR-005 |
 
 ---
 
@@ -103,7 +106,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 **Goal:** The user records an accounting entry that is in the books at once.
 
-**Description:** The user gives a date, an optional concept, an optional reference (the number of the document behind the entry) and the lines (account, debit or credit, optional description). The system checks the entry, gives it a number and posts it in the same transaction. An entry is never edited afterwards: a mistake is voided by a reversal (UC-JRN-004).
+**Description:** The user gives a date, an optional concept, an optional reference (the number of the document behind the entry) and the lines (account, debit or credit, optional description, and the branch, cost centre, business line and project the line belongs to; each optional unless its account requires it, BR-JRN-013). The system checks the entry, gives it a number and posts it in the same transaction. An entry is never edited afterwards: a mistake is voided by a reversal (UC-JRN-004).
 
 | Field | Value |
 |---|---|
@@ -114,20 +117,20 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 **Postconditions (Success):** One `journal_entry` with status `POSTED`, type `DI`, origin `MANUAL` and its number exists with its lines; the counter of `DI` and the entry's year has moved by one; an `audit_event` `journal_entry.post` exists; the request's idempotency record is stored. Nothing else changes: no balance is stored (balances are computed by reports).
 
-**Rules:** BR-JRN-001, BR-JRN-002, BR-JRN-003, BR-JRN-004, BR-JRN-006, BR-JRN-007, BR-JRN-012, BR-JRN-009, BR-JRN-010, BR-JRN-011, BR-PER-004, BR-NUM-001, BR-APR-005
+**Rules:** BR-JRN-001, BR-JRN-002, BR-JRN-003, BR-JRN-004, BR-JRN-006, BR-JRN-007, BR-JRN-012, BR-JRN-010, BR-JRN-011, BR-JRN-013, BR-DIM-002, BR-PER-004, BR-NUM-001, BR-APR-005
 
-**Prototype:** `crearPartida` L2848-2854 (the override; the base at L718-756 is dead), the manual screen `partidaManual` L8448 with its save `ledgerSaveJournal` L7430-7468. Kept from the prototype's form: the optional reference (`j18Ref` L9016, stored at L2853; added 2026-11-20 after the coverage review, P2). Deliberate differences: the number comes from a counter row, not a count of existing entries (BR-NUM-001); a month with no period is refused instead of created (BR-PER-004); a line with no amount is refused instead of dropped silently; amounts are validated as integers; accounts that are inactive or that require a dimension are refused (BR-JRN-011, BR-JRN-009); the action needs a permission and is audited (the prototype checks neither); dimensions, partner and origin of the lines are not in this slice.
+**Prototype:** `crearPartida` L2848-2854 (the override; the base at L718-756 is dead), the manual screen `partidaManual` L8448 with its save `ledgerSaveJournal` L7430-7468. Kept from the prototype's form: the optional reference (`j18Ref` L9016, stored at L2853; added 2026-11-20 after the coverage review, P2). Deliberate differences: the number comes from a counter row, not a count of existing entries (BR-NUM-001); a month with no period is refused instead of created (BR-PER-004); a line with no amount is refused instead of dropped silently; amounts are validated as integers; inactive accounts are refused (BR-JRN-011), and a line on an account that requires a dimension must carry it (BR-JRN-013; the prototype stores the flags and never reads them); a dimension value must exist and be active (the prototype keeps a typed cost centre or project that matches none); the action needs a permission and is audited (the prototype checks neither); the partner and the origin of the lines are not in this slice.
 
 #### Main Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | User | Fills the date, optionally the concept and the reference, and the lines on the entry screen. The screen shows the running totals and the difference, and enables "Contabilizar" only when debits equal credits and are above zero |
+| 1 | User | Fills the date, optionally the concept, the reference and the entry's "Sucursal" (active branches by region; sent on each line), and the lines on the entry screen. Picking a line's account fills its empty cost centre, business line and project with the account's defaults that are active (BR-DIM-002), and marks the ones the account requires. The pickers offer active values only (UC-DIM-001). The screen shows the running totals and the difference, and enables "Contabilizar" only when debits equal credits and are above zero and every required dimension is filled |
 | 2 | Web | Sends `POST /api/v1/journal-entries` with `Idempotency-Key` (one key per entry on screen, kept on a retry) and `X-XSRF-TOKEN` |
-| 3 | System | Runs the checks of "Every authenticated request", then validates the body: `date` a valid date; `concept` at most 200 characters; `reference` at most 30 characters, without control characters, trimmed (blank is no reference); `lines` between 2 and 500 items; each line with `accountId` a UUID, `description` at most 200 characters, `debit` and `credit` JSON integers, not negative and at most 1 000 000 000 000 cents (BR-JRN-012), and both present |
+| 3 | System | Runs the checks of "Every authenticated request", then validates the body: `date` a valid date; `concept` at most 200 characters; `reference` at most 30 characters, without control characters, trimmed (blank is no reference); `lines` between 2 and 500 items; each line with `accountId` a UUID, `branchId`, `costCenterId`, `businessLineId` and `projectId` each a UUID or `null` (or absent), `description` at most 200 characters, `debit` and `credit` JSON integers, not negative and at most 1 000 000 000 000 cents (BR-JRN-012), and both present |
 | 4 | System | Checks each line's amounts: not both above zero, not both zero (BR-JRN-002) |
 | 5 | System | Checks that at least two lines remain (BR-JRN-002) |
-| 6 | System | Reads the accounts of the lines in one query under RLS. Each must exist, be a posting account, be active and require no dimension (BR-JRN-003, BR-JRN-011, BR-JRN-009) |
+| 6 | System | Reads the accounts of the lines in one query under RLS. Each must exist, be a posting account and be active (BR-JRN-003, BR-JRN-011). Then reads the dimension values the lines name, one query per kind, through `org` (`org.api.Dimensions`): each must be a value of its kind in the tenant; a line whose account requires a cost centre, a business line or a project carries it; every value carried is active (BR-JRN-013). The values are read locked shared (one statement for the four kinds), so an inactivation waits for the posting and one in progress is read as it committed. The database checks the same once per insert of the lines (`journal_entry_line_account_guard`, a statement trigger over the inserted lines) |
 | 7 | System | Adds the debits and the credits and checks that they are equal (BR-JRN-001) |
 | 8 | System | In one transaction: takes a shared lock on the row of the date's period and checks that it exists and is open (BR-PER-004, BR-JRN-004); takes the next number of type `DI` and the entry's year from `number_sequence` (BR-NUM-001); inserts the entry and its lines; inserts the `audit_event` `journal_entry.post` (entity: the entry; `after` holds the number, the date, the total and the line count); stores the idempotency record |
 | 9 | System | Answers `201` with `Location: /api/v1/journal-entries/{id}`, `ETag` and the entry with its lines |
@@ -203,11 +206,12 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 |---|---|---|
 | 1 | System | A line uses an account whose status is `INACTIVE`. Answers `422` with `params.account` |
 
-**E12: Account that requires a dimension** (at Step 6) `JRN_ACCOUNT_REQUIRES_DIMENSION` (BR-JRN-009)
+**E12: A required dimension is missing** (at Step 6) `JRN_LINE_DIMENSION_REQUIRED` (BR-JRN-013)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | A line uses an account with `requireCostCenter`, `requireBusinessLine` or `requireProject` on, and a line cannot carry a dimension yet. Answers `422` with `params.account` |
+| 1 | System | A line's account has `requireCostCenter`, `requireBusinessLine` or `requireProject` on and the line carries no value of that kind. Answers `422` with `params.line` (1-based), `params.account` (its code) and `params.dimension` (`COST_CENTER`, `BUSINESS_LINE` or `PROJECT`), the first such case in line order and in that order of kinds. Until 2026-11-20 the account itself was refused with `JRN_ACCOUNT_REQUIRES_DIMENSION` (BR-JRN-009, retired) |
+| 2 | Web | Does not reach this flow: a required dimension is marked on the line and "Contabilizar" stays disabled until it is filled |
 
 **E13: Unbalanced** (at Step 7) `JRN_ENTRY_UNBALANCED` (BR-JRN-001)
 
@@ -227,6 +231,19 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 |---|---|---|
 | 1 | System | Answers `403` and writes nothing |
 
+**E17: Unknown dimension value** (at Step 6) [api] `VALIDATION_FAILED` (ADR-0004, ADR-0015)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A `branchId`, `costCenterId`, `businessLineId` or `projectId` is not a value of that kind in the tenant (a value of another kind, another tenant's, none). Answers `400` with `REFERENCE_NOT_FOUND` on the field, such as `lines[1].costCenterId`, the same in every case |
+
+**E18: Inactive dimension value** (at Step 6) `JRN_LINE_DIMENSION_INACTIVE` (BR-JRN-013)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A line carries a value that is inactive, including one made inactive while the entry was on screen. Answers `422` with `params.line`, `params.dimension` (`BRANCH`, `COST_CENTER`, `BUSINESS_LINE` or `PROJECT`) and `params.code` |
+| 2 | Web | Says which line and value, and reloads the pickers |
+
 **E16: Waited too long for a lock** (at Step 8) [api] `SERVICE_UNAVAILABLE`
 
 | Step | Actor/System | Action |
@@ -234,7 +251,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | 1 | System | The counter row or the period row stayed locked by other work longer than the database's lock timeout (5 seconds). Everything is rolled back, so no entry and no number exist. Answers `503` with `Retry-After: 1` |
 | 2 | Web | Keeps the entry on screen and offers "Reintentar" with the same `Idempotency-Key` |
 
-The checks run in the order of the steps: when an entry has several faults, the answer is the first of that order (a bad body before a bad line, a bad line before an unknown account, an unbalanced entry before a closed period).
+The checks run in the order of the steps: when an entry has several faults, the answer is the first of that order (a bad body before a bad line, a bad line before an unknown account, an unknown account before a dimension, an unknown dimension value before a missing one and a missing one before an inactive one, an unbalanced entry before a closed period).
 
 #### Alternative Flows
 
@@ -270,8 +287,10 @@ The checks run in the order of the steps: when an entry has several faults, the 
   "concept": "Pago en efectivo a proveedor local",
   "reference": "FAC-4471",
   "lines": [
-    { "accountId": "0193a5c2-8a00-7b10-9c01-0000000000d3", "description": "Factura 4471", "debit": 12500, "credit": 0 },
-    { "accountId": "0193a5c2-8a00-7b10-9c01-0000000000a7", "description": null, "debit": 0, "credit": 12500 }
+    { "accountId": "0193a5c2-8a00-7b10-9c01-0000000000d3", "description": "Factura 4471", "debit": 12500, "credit": 0,
+      "branchId": "0193c1a0-1b00-7a10-8c01-000000000101", "costCenterId": "0193c1a0-1b00-7a10-8c01-000000000c03" },
+    { "accountId": "0193a5c2-8a00-7b10-9c01-0000000000a7", "description": null, "debit": 0, "credit": 12500,
+      "branchId": "0193c1a0-1b00-7a10-8c01-000000000101" }
   ]
 }
 ```
@@ -288,9 +307,14 @@ The checks run in the order of the steps: when an entry has several faults, the 
   "reference": "FAC-4471", "reversalOf": null, "reversedBy": null, "voidReason": null,
   "lines": [
     { "lineNo": 1, "account": { "id": "0193a5c2-8a00-7b10-9c01-0000000000d3", "code": "211010101", "name": "Proveedores Locales de articulos para la vent" },
-      "description": "Factura 4471", "debit": 12500, "credit": 0 },
+      "description": "Factura 4471", "debit": 12500, "credit": 0,
+      "branch": { "id": "0193c1a0-1b00-7a10-8c01-000000000101", "code": "0101", "name": "ASTRA Zona 12", "active": true },
+      "costCenter": { "id": "0193c1a0-1b00-7a10-8c01-000000000c03", "code": "03", "name": "Operaciones", "active": true },
+      "businessLine": null, "project": null },
     { "lineNo": 2, "account": { "id": "0193a5c2-8a00-7b10-9c01-0000000000a7", "code": "111010101", "name": "Caja Tienda" },
-      "description": null, "debit": 0, "credit": 12500 }
+      "description": null, "debit": 0, "credit": 12500,
+      "branch": { "id": "0193c1a0-1b00-7a10-8c01-000000000101", "code": "0101", "name": "ASTRA Zona 12", "active": true },
+      "costCenter": null, "businessLine": null, "project": null }
   ],
   "version": 1, "createdAt": "2026-11-12T16:20:00Z", "createdBy": "0193a5c2-7d10-7c3a-9f41-2b6e8d0c1a11",
   "updatedAt": "2026-11-12T16:20:00Z", "updatedBy": "0193a5c2-7d10-7c3a-9f41-2b6e8d0c1a11"
@@ -304,7 +328,7 @@ The checks run in the order of the steps: when an entry has several faults, the 
   "traceId": "4bf92f3577b34da6a3ce929d0e0e4736" }
 ```
 
-**Error codes:** `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_LINE_BOTH_SIDES` (422), `JRN_LINE_NO_AMOUNT` (422), `JRN_TOO_FEW_LINES` (422), `JRN_ACCOUNT_NOT_POSTING` (422), `JRN_ACCOUNT_INACTIVE` (422), `JRN_ACCOUNT_REQUIRES_DIMENSION` (422), `JRN_ENTRY_UNBALANCED` (422), `VALIDATION_FAILED` (400), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_LINE_BOTH_SIDES` (422), `JRN_LINE_NO_AMOUNT` (422), `JRN_TOO_FEW_LINES` (422), `JRN_ACCOUNT_NOT_POSTING` (422), `JRN_ACCOUNT_INACTIVE` (422), `JRN_LINE_DIMENSION_REQUIRED` (422), `JRN_LINE_DIMENSION_INACTIVE` (422), `JRN_ENTRY_UNBALANCED` (422), `VALIDATION_FAILED` (400), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -327,7 +351,7 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | TC-JRN-001-15 | One cent of difference | Open period | Debit 10000, credit 10001 | `422 JRN_ENTRY_UNBALANCED` | Compared as integers, no tolerance | api |
 | TC-JRN-001-16 | Grouping account | Open period | A line on account `1` (`GROUP`) | `422 JRN_ACCOUNT_NOT_POSTING` | `params.account` is `1` | api |
 | TC-JRN-001-17 | Inactive account | A posting account set inactive by a fixture | A line on it | `422 JRN_ACCOUNT_INACTIVE` | `params.account` is its code | api |
-| TC-JRN-001-18 | Account that requires a dimension | A posting account with `requireCostCenter` on | A line on it | `422 JRN_ACCOUNT_REQUIRES_DIMENSION` | `params.account` is its code; the same account with the flag off posts | api |
+| TC-JRN-001-18 | Account that requires a dimension | A posting account with `requireCostCenter` and `requireProject` on | A line on it with neither; with the cost centre only; with both | `422 JRN_LINE_DIMENSION_REQUIRED`, `dimension` `COST_CENTER`; then `PROJECT`; then `201` | `params.line` and `params.account`; nothing written by the refusals | api |
 | TC-JRN-001-19 | Unknown account and another tenant's | Account of tenant A | A random id; the id of A's account as a user of B | `400 VALIDATION_FAILED` for both | `REFERENCE_NOT_FOUND` on `lines[0].accountId`, the same body | api |
 | TC-JRN-001-20 | No period for the date | 2030 not opened | Date in 2030 | `409 JRN_PERIOD_MISSING` | `params.year` 2030, `params.month`; no number taken | api |
 | TC-JRN-001-21 | Closed period | Period of the date closed | `POST` | `409 JRN_PERIOD_CLOSED` | `params.year` and `params.month`; nothing written | api |
@@ -344,6 +368,13 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | TC-JRN-001-32 | The calendar keeps the day | Browser 14 hours ahead of UTC, and 11 behind | Open the calendar of the date field and pick the 15th | The field reads the 15th of that month | The same in both browsers: the day picked never shifts | e2e |
 | TC-JRN-001-33 | Reference | Open period | `"reference": "  FAC-4471 "`; then 31 characters; then one with a tab | `201`; then `400 VALIDATION_FAILED` twice | Stored and answered as `FAC-4471`, also in the audit event's `after`; `TOO_LONG` with `max` 30, then `INVALID_FORMAT`, on `reference`; a blank reference is no reference | api |
 | TC-JRN-001-34 | Reference on screen | Open period | Type a reference on the entry screen and post | The entry's detail shows it | In the journal book: TC-FIN-002-01 | e2e |
+| TC-JRN-001-35 | Dimensions stored and answered | Open period, one value of each kind | Line 1 with all four, line 2 with the branch only | `201` | Each line answers its values with id, code and name, the others `null`; the stored columns hold the ids | api |
+| TC-JRN-001-36 | Unknown dimension values | A business line's id; a cost centre of another tenant; a random id | As `costCenterId` of line 2 | `400 VALIDATION_FAILED` each time | `REFERENCE_NOT_FOUND` on `lines[1].costCenterId`, the same body; nothing written | api |
+| TC-JRN-001-37 | Inactive dimension value | An inactive project; an inactive branch | On line 1 | `422 JRN_LINE_DIMENSION_INACTIVE` | `params.line` 1, `params.dimension` and `params.code`; nothing written | api |
+| TC-JRN-001-38 | The database keeps the dimension rules | An account requiring a cost centre; an inactive business line; a business line's id | As the owner role: a manual line without the cost centre; a line carrying the inactive value; the business line's id in `cost_center_id` | The database refuses each | The guard for the first two, the foreign key for the third; a reversal's line with the inactive value is accepted (TC-JRN-004-19) | api |
+| TC-JRN-001-39 | Dimensions on the entry screen | Seeded demo tenant (`411010101` requires a cost centre and a business line, defaults 02 and 05) | Pick the branch, a line on `411010101` and one on a cash account, post | The first line is filled with 02 and 05 and marked required; the detail shows both lines' values | Clearing a required value disables "Contabilizar" | e2e |
+| TC-JRN-001-40 | An inactivation waits for the posting | A cost centre; a posting with it held after its lines are inserted | Make the value inactive from another session, then let the posting commit | The inactivation waits, then commits | The line keeps the value; the next posting with it gets `JRN_LINE_DIMENSION_INACTIVE` | api |
+| TC-JRN-001-41 | The database locks the values a direct insert carries | Active values of the four kinds | As the owner role, insert a manual entry's lines carrying them and keep the transaction open; from another session, lock each value for an update without waiting | Each lock is refused while the insert is open | The guard locks every value it reads, not only an inactive one | api |
 
 ### UC-JRN-002: List journal entries
 
@@ -444,7 +475,7 @@ The checks run in the order of the steps: when an entry has several faults, the 
 
 **Goal:** The user reads an entry with its lines.
 
-**Description:** Returns one entry with all its lines, in line order, each with its account's code and name.
+**Description:** Returns one entry with all its lines, in line order, each with its account's code and name and its dimension values (code and name, read through `org`).
 
 | Field | Value |
 |---|---|
@@ -466,7 +497,7 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | 1 | Web | Sends `GET /api/v1/journal-entries/{id}` |
 | 2 | System | Reads the entry and its lines under RLS, lines ordered by `line_no` |
 | 3 | System | Answers `200` with the entry and `ETag: "<version>"` |
-| 4 | Web | Shows number, date, concept, type, state, the lines with account code and name, the total, and for a voided entry its reason and a link to the reversal; for a reversal a link to the original. "Anular partida" is offered to a user with `journal.void` on a posted entry that is not a reversal |
+| 4 | Web | Shows number, date, concept, type, state, the lines with account code and name and their dimensions (branch, cost centre, business line and project as code and name, "—" for none), the total, and for a voided entry its reason and a link to the reversal; for a reversal a link to the original. "Anular partida" is offered to a user with `journal.void` on a posted entry that is not a reversal |
 
 #### Error Flows
 
@@ -516,7 +547,7 @@ The checks run in the order of the steps: when an entry has several faults, the 
 
 **Postconditions (Success):** The original is `VOIDED` with `void_reason` and `reversed_by`, its `version` one higher; a reversal exists with status `POSTED`, type `AJ`, origin `REVERSAL`, `reversal_of` and `reference` pointing at the original, the lines swapped, and the next `AJ` number; two audit events exist (`journal_entry.void`, `journal_entry.post`).
 
-**Rules:** BR-JRN-004, BR-JRN-005, BR-JRN-006, BR-JRN-008, BR-NUM-001, BR-APR-005
+**Rules:** BR-JRN-004, BR-JRN-005, BR-JRN-006, BR-JRN-008, BR-JRN-013, BR-NUM-001, BR-APR-005
 
 **Prototype:** `anularPartida` L758-774 (the reversal through `crearPartida` with the lines swapped, type taken from the origin map so `AJ`, original marked `ANULADA` with `motivo` and `reversaId`), reached only from the sale void `anularVenta` L1036. Deliberate differences: a manual action with a required reason and its own permission; a reversal cannot be voided; the void is atomic (the prototype can stop after the first of two reversals when the period is closed); both events are audited; the reversal has no generated concept text.
 
@@ -528,7 +559,7 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | 2 | Web | Sends `POST /api/v1/journal-entries/{id}/void` with `{ "reason": "..." }`, `If-Match: "<version>"` and `X-XSRF-TOKEN` |
 | 3 | System | Runs the checks of "Every authenticated request", validates the body (`reason` 1 to 500 characters after trimming) and reads the entry under RLS |
 | 4 | System | Checks that the entry is `POSTED` and not a reversal (BR-JRN-008) |
-| 5 | System | In one transaction: takes a shared lock on the original's period and checks that it is open (BR-JRN-004); takes the next `AJ` number of the entry's year (BR-NUM-001); locks the original; inserts the reversal and its lines (the same accounts in the same order, each debit and credit swapped, descriptions copied); then updates the original where the id and the version match and the status is `POSTED`, setting `VOIDED`, the reason and `reversed_by` (the reversal comes first because `reversed_by` points at it, and the database checks that the pair mirrors each other), and raising the version |
+| 5 | System | In one transaction: takes a shared lock on the original's period and checks that it is open (BR-JRN-004); takes the next `AJ` number of the entry's year (BR-NUM-001); locks the original; inserts the reversal and its lines (the same accounts in the same order, each debit and credit swapped, descriptions and dimension values copied, whatever the values' state now: BR-JRN-013); then updates the original where the id and the version match and the status is `POSTED`, setting `VOIDED`, the reason and `reversed_by` (the reversal comes first because `reversed_by` points at it, and the database checks that the pair mirrors each other), and raising the version |
 | 6 | System | Inserts the `audit_event` `journal_entry.void` on the original (`after` holds the reason and the reversal's number) and `journal_entry.post` on the reversal (`after` holds its number and `origin` `REVERSAL`) |
 | 7 | System | Answers `200` with the original (now `VOIDED`, `reversedBy` set, with its lines) and the new `ETag` |
 | 8 | Web | Shows the original as annulled with a link to the reversal, and a saved notice |
@@ -644,6 +675,8 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | TC-JRN-004-16 | No permission | User with `journal.post` but not `journal.void` | `POST` | `403 AUTH_FORBIDDEN` | `params.permission` is `journal.void`; entry unchanged | api |
 | TC-JRN-004-17 | Missing XSRF header | User with `journal.void` | No header | `403 CSRF_TOKEN_INVALID` | Entry unchanged | api |
 | TC-JRN-004-18 | Tenant isolation | Entry of tenant A | `POST` as a user of B with `journal.void` | `404 RESOURCE_NOT_FOUND` | A's entry unchanged | api |
+| TC-JRN-004-19 | A reversal keeps the dimensions | An entry with all four values on its lines; then each value made inactive and the account's "exigir" flags turned on | Void it | `200` | The reversal's lines carry exactly the original's values; the void is not refused by the inactive values | api |
+| TC-JRN-004-20 | The database mirrors the dimensions | A posted entry with a cost centre on line 1 | As the owner role, a reversal whose line 1 carries another cost centre, then the void's update | The database refuses the update | `journal_entry_void_only` compares the four columns | api |
 
 ---
 

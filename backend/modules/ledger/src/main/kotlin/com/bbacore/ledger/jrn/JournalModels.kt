@@ -1,5 +1,6 @@
 package com.bbacore.ledger.jrn
 
+import com.bbacore.org.api.DimensionRef
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
 import java.time.LocalDate
@@ -18,6 +19,11 @@ internal data class EntryLineResponse(
     val description: String?,
     val debit: Long,
     val credit: Long,
+    /** The line's dimension values (BR-JRN-013), as they are now; null when the line carries none of that kind. */
+    val branch: DimensionRef?,
+    val costCenter: DimensionRef?,
+    val businessLine: DimensionRef?,
+    val project: DimensionRef?,
 )
 
 /** One entry in the register, without its lines (UC-JRN-002). */
@@ -119,6 +125,14 @@ internal data class PostEntryLineRequest(
     val debit: Long,
     /** Cents, 0 to 1 000 000 000 000. */
     val credit: Long,
+    @field:Schema(description = "An active branch, or null")
+    val branchId: UUID?,
+    @field:Schema(description = "An active cost centre; required when the account requires one")
+    val costCenterId: UUID?,
+    @field:Schema(description = "An active business line; required when the account requires one")
+    val businessLineId: UUID?,
+    @field:Schema(description = "An active project; required when the account requires one")
+    val projectId: UUID?,
 )
 
 /** The body of `POST /journal-entries/{id}/void`, for the OpenAPI document. */
@@ -139,4 +153,18 @@ internal data class LineCommand(
     val description: String?,
     val debit: Long,
     val credit: Long,
-)
+    val branchId: UUID? = null,
+    val costCenterId: UUID? = null,
+    val businessLineId: UUID? = null,
+    val projectId: UUID? = null,
+) {
+    /** The value of [kind] the line names, or null. */
+    fun dimension(kind: com.bbacore.org.api.DimensionKind): UUID? =
+        when (kind) {
+            com.bbacore.org.api.DimensionKind.BRANCH -> branchId
+            com.bbacore.org.api.DimensionKind.COST_CENTER -> costCenterId
+            com.bbacore.org.api.DimensionKind.BUSINESS_LINE -> businessLineId
+            com.bbacore.org.api.DimensionKind.PROJECT -> projectId
+            com.bbacore.org.api.DimensionKind.REGION -> null
+        }
+}

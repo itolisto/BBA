@@ -32,7 +32,7 @@ The prototype has no design system (72 style blocks, 1,910 hex colours). What it
 
 ## Final menu (located 2026-11-20)
 
-What a signed-in user sees after every patch: `MENU22` (L6368-6381, built by `buildMenu22` L6383) plus the links later patches insert. 60 links to 55 screens; Reportería repeats the five books and statements of Finanzas (`diario`, `mayor`, `balance`, `resultados`, `comprobacion`). The menu is the same for every profile: `buildMenu22` keeps an entry when its view function exists and checks no permission; some screens check inside. "Ventas y Clientes" is renamed "Ventas y Facturación" in the page (L11096). Three more screens are reached from buttons only: Facturación Masiva (L8553), Configuración de Clientes (L6983), Aprobación de Clientes (L6996). Status: 11 of 55 built (users and profiles, and the audit log, added 2026-11-20) (review: `docs/reviews/2026-11-20-prototype-coverage.md`); "to design" marks a sketch with no working logic behind it, which is designed rather than ported.
+What a signed-in user sees after every patch: `MENU22` (L6368-6381, built by `buildMenu22` L6383) plus the links later patches insert. 60 links to 55 screens; Reportería repeats the five books and statements of Finanzas (`diario`, `mayor`, `balance`, `resultados`, `comprobacion`). The menu is the same for every profile: `buildMenu22` keeps an entry when its view function exists and checks no permission; some screens check inside. "Ventas y Clientes" is renamed "Ventas y Facturación" in the page (L11096). Three more screens are reached from buttons only: Facturación Masiva (L8553), Configuración de Clientes (L6983), Aprobación de Clientes (L6996). Status: 13 of 55 built (users and profiles, and the audit log, added 2026-11-20; dimensions and the organisation overview, 2026-11-20) (review: `docs/reviews/2026-11-20-prototype-coverage.md`); "to design" marks a sketch with no working logic behind it, which is designed rather than ported.
 
 | Group | Entry | View | Winning definition | Here |
 |---|---|---|---|---|
@@ -51,7 +51,7 @@ What a signed-in user sees after every patch: `MENU22` (L6368-6381, built by `bu
 | Finanzas y Contabilidad | Balance de Comprobación | `comprobacion` | `renderBC` L12219 | **Built**: `/reportes/balanza` (UC-FIN-001) |
 | Finanzas y Contabilidad | Cambios en el Patrimonio | `patrimonio` | `equityView` L3822 (L3900) | **Built**: `/reportes/cambios-en-el-patrimonio` (UC-FIN-006) |
 | Finanzas y Contabilidad | Plan de Cuentas | `paramContable` | `openPlan41` L11712 (L11769) | **Built**: `/contabilidad/plan-de-cuentas` (UC-COA-001..005) |
-| Finanzas y Contabilidad | Dimensiones y Centros de Costo (inserted L10089) | `dimensionesContables` | `open35` L10261 (L10275) | UC-DIM |
+| Finanzas y Contabilidad | Dimensiones y Centros de Costo (inserted L10089) | `dimensionesContables` | `open35` L10261 (L10275) | **Built**: `/organizacion/dimensiones` and its tabs (UC-DIM-001..004, 2026-11-20); the journal's lines and the accounts' defaults carry them |
 | Finanzas y Contabilidad | Períodos Contables | `periodos` | `ledgerPeriods` L2913 (L2927) | **Built**: `/contabilidad/periodos` (UC-PER-001..004) |
 | Socios de Negocio | Proveedores | `proveedores` | L7648 | UC-SUP |
 | Socios de Negocio | Configuración de Proveedores | `configProveedores` | L6519 | UC-SUP |
@@ -89,7 +89,7 @@ What a signed-in user sees after every patch: `MENU22` (L6368-6381, built by `bu
 | Auditoría y Control | Bitácora de Auditoría | `bitacora` | L2360 | **Built**: `/bitacora` (UC-AUD-001..002) |
 | Configuración | Usuarios y Perfiles (inserted L6837) | `seguridadUsuarios` | L6817 | **Built**: `/usuarios`, `/usuarios/perfiles` (UC-AUTH-005..014); the tabs Planes de autorización and Segregación wait for UC-APR |
 | Configuración | Planes de Autorización (inserted L6837) | `planesAutorizacionERP` | L6818 | UC-APR |
-| Configuración | Organización y Centros | `organizacion` | `corrOrganization` L4490 (L4491) | UC-ORG |
+| Configuración | Organización y Centros | `organizacion` | `corrOrganization` L4490 (L4491) | **Built** as the tab "Estructura" of `/organizacion/dimensiones` (UC-DIM-001, 2026-11-20); its print waits for UC-REP |
 | Configuración | Configuración y Respaldos | `configEnt` | L3381; backups are infrastructure here | UC-ORG (to design) |
 
 Not in the final menu but defined: the entries list `partidas` (L2157), `pos` (L1421), `presupuestos` (L4293), `direccion` (L4487), `analisisCruzado` (L4291), `dimensionesAnaliticas` (L4292), `repDiario`, `rankings`, `disenador`, `comprasUI`, `asociados`, `facturaProveedorNueva`, and the books' `libroVentas` / `libroCompras` remaps of L12351 (the menu links `bbaLibroVentas` / `bbaLibroCompras`).

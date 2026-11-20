@@ -1,6 +1,8 @@
 package com.bbacore.ledger.coa
 
 import com.bbacore.kernel.SortKey
+import com.bbacore.org.api.DimensionKind
+import com.bbacore.org.api.DimensionRef
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.http.IfMatch
@@ -55,6 +57,12 @@ internal data class AccountResponse(
     val requireCostCenter: Boolean,
     val requireBusinessLine: Boolean,
     val requireProject: Boolean,
+    @field:Schema(description = "BR-DIM-002: the cost centre a new line on the account starts with, as it is now; null for none")
+    val defaultCostCenter: DimensionRef?,
+    @field:Schema(description = "BR-DIM-002: the business line a new line on the account starts with; null for none")
+    val defaultBusinessLine: DimensionRef?,
+    @field:Schema(description = "BR-DIM-002: the project a new line on the account starts with; null for none")
+    val defaultProject: DimensionRef?,
     @field:Schema(description = "The official catalogue's note on the account, in words; null for most accounts")
     val sourceNote: String?,
     @field:Schema(
@@ -72,6 +80,7 @@ internal data class AccountResponse(
         fun of(
             account: Account,
             lineCount: Long,
+            defaults: Map<DimensionKind, Map<UUID, DimensionRef>>,
         ) = AccountResponse(
             id = account.id,
             code = account.code,
@@ -87,6 +96,9 @@ internal data class AccountResponse(
             requireCostCenter = account.requireCostCenter,
             requireBusinessLine = account.requireBusinessLine,
             requireProject = account.requireProject,
+            defaultCostCenter = account.defaultCostCenterId?.let { defaults[DimensionKind.COST_CENTER]?.get(it) },
+            defaultBusinessLine = account.defaultBusinessLineId?.let { defaults[DimensionKind.BUSINESS_LINE]?.get(it) },
+            defaultProject = account.defaultProjectId?.let { defaults[DimensionKind.PROJECT]?.get(it) },
             sourceNote = account.sourceNote,
             lineCount = lineCount,
             version = account.version,
@@ -122,6 +134,12 @@ internal data class AccountPatchRequest(
     val requireCostCenter: Boolean?,
     val requireBusinessLine: Boolean?,
     val requireProject: Boolean?,
+    @field:Schema(description = "An active cost centre, or null for none")
+    val defaultCostCenterId: UUID?,
+    @field:Schema(description = "An active business line, or null for none")
+    val defaultBusinessLineId: UUID?,
+    @field:Schema(description = "An active project, or null for none")
+    val defaultProjectId: UUID?,
 )
 
 @RestController
@@ -234,13 +252,26 @@ internal class AccountController(
         @Parameter(hidden = true) session: CurrentSession,
     ): ResponseEntity<AccountResponse> {
         val expectedVersion = IfMatch.parse(ifMatch) // E3
-        val fields = JsonBody.of(body, "budgetable", "requireCostCenter", "requireBusinessLine", "requireProject")
+        val fields =
+            JsonBody.of(
+                body,
+                "budgetable",
+                "requireCostCenter",
+                "requireBusinessLine",
+                "requireProject",
+                "defaultCostCenterId",
+                "defaultBusinessLineId",
+                "defaultProjectId",
+            )
         val patch =
             AccountSettingsPatch(
                 budgetable = fields.patchBoolean("budgetable"),
                 requireCostCenter = fields.patchBoolean("requireCostCenter"),
                 requireBusinessLine = fields.patchBoolean("requireBusinessLine"),
                 requireProject = fields.patchBoolean("requireProject"),
+                defaultCostCenterId = fields.patchUuid("defaultCostCenterId"),
+                defaultBusinessLineId = fields.patchUuid("defaultBusinessLineId"),
+                defaultProjectId = fields.patchUuid("defaultProjectId"),
             )
         fields.validate() // E4
         return withEtag(accounts.updateSettings(id, expectedVersion, patch, session))

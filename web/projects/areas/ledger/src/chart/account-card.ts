@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { FormControl, FormGroup } from '@angular/forms';
 import { Router } from '@angular/router';
-import { type AccountPatchRequest, CoaApi } from '@bba/api';
+import { type AccountPatchRequest, CoaApi, DimApi, type DimensionRef } from '@bba/api';
 import { SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
@@ -9,6 +9,8 @@ import {
   CardComponent,
   KeyValueComponent,
   type KeyValueItem,
+  type SelectOption,
+  SelectComponent,
   StatusTagComponent,
   SwitchComponent,
   ToastService,
@@ -17,12 +19,38 @@ import {
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
+import { type DimensionOptions, NO_DIMENSIONS, loadDimensionOptions } from '../journal/dimension-options';
 import type { Account } from './chart-tree';
 
-/** The four control settings, the only fields this card changes (UC-COA-004, BR-COA-004). */
+/** The four control settings (UC-COA-004, BR-COA-004). */
 const SETTINGS = ['budgetable', 'requireCostCenter', 'requireBusinessLine', 'requireProject'] as const;
 type Setting = (typeof SETTINGS)[number];
-type Choices = Partial<Record<Setting, boolean>>;
+/** The three default dimensions (BR-DIM-002): the field the API takes, the account's answer, and the kind of their values. */
+const DEFAULTS = [
+  {
+    field: 'defaultCostCenterId',
+    answer: 'defaultCostCenter',
+    kind: 'cost-centers',
+    label: 'ledger.card.settings.defaultCostCenter',
+    none: 'ledger.card.settings.byOperation'
+  },
+  {
+    field: 'defaultBusinessLineId',
+    answer: 'defaultBusinessLine',
+    kind: 'business-lines',
+    label: 'ledger.card.settings.defaultBusinessLine',
+    none: 'ledger.card.settings.byOperation'
+  },
+  {
+    field: 'defaultProjectId',
+    answer: 'defaultProject',
+    kind: 'projects',
+    label: 'ledger.card.settings.defaultProject',
+    none: 'ledger.card.settings.noProject'
+  }
+] as const;
+type DefaultField = (typeof DEFAULTS)[number]['field'];
+type Choices = Partial<Record<Setting, boolean>> & Partial<Record<DefaultField, string | null>>;
 
 /**
  * The card of the selected account (UC-COA-003 step 4): the official facts, read-only, and the control settings. The settings are
@@ -34,7 +62,16 @@ type Choices = Partial<Record<Setting, boolean>>;
  */
 @Component({
   selector: 'bba-account-card',
-  imports: [CardComponent, KeyValueComponent, StatusTagComponent, SwitchComponent, ButtonComponent, BannerComponent, TranslatePipe],
+  imports: [
+    CardComponent,
+    KeyValueComponent,
+    StatusTagComponent,
+    SwitchComponent,
+    SelectComponent,
+    ButtonComponent,
+    BannerComponent,
+    TranslatePipe
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './account-card.html',
   styleUrl: './account-card.scss'
@@ -53,6 +90,7 @@ export class AccountCardComponent {
   readonly newSubAccount = output<Account>();
 
   private readonly api = inject(CoaApi);
+  private readonly dimensionsApi = inject(DimApi);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly session = inject(SessionStore);
@@ -62,8 +100,15 @@ export class AccountCardComponent {
     budgetable: new FormControl(false, { nonNullable: true }),
     requireCostCenter: new FormControl(false, { nonNullable: true }),
     requireBusinessLine: new FormControl(false, { nonNullable: true }),
-    requireProject: new FormControl(false, { nonNullable: true })
+    requireProject: new FormControl(false, { nonNullable: true }),
+    defaultCostCenterId: new FormControl<string | null>(null),
+    defaultBusinessLineId: new FormControl<string | null>(null),
+    defaultProjectId: new FormControl<string | null>(null)
   });
+  protected readonly defaults = DEFAULTS;
+  protected readonly canReadDimensions = computed(() => this.session.can('dimension.read'));
+  /** The active values of each kind (UC-DIM-001 A3). */
+  private readonly dimensionOptions = signal<DimensionOptions>(NO_DIMENSIONS);
   protected readonly canUpdate = computed(() => this.session.can('account.update'));
   protected readonly canReport = computed(() => this.session.can('report.read'));
   /** Only an active grouping account takes sub-accounts (BR-COA-006), and only for who may create them. */
@@ -115,25 +160,53 @@ export class AccountCardComponent {
   protected readonly conflictList = computed(() => {
     const choices = this.conflict();
     if (!choices) return '';
-    return SETTINGS.filter((setting) => choices[setting] !== undefined)
-      .map(
-        (setting) =>
-          `${this.translate.instant(`ledger.card.settings.${setting}`)}: ${this.translate.instant(choices[setting] ? 'ui.switch.on' : 'ui.switch.off')}`
-      )
-      .join(', ');
+    const flags = SETTINGS.filter((setting) => choices[setting] !== undefined).map(
+      (setting) =>
+        `${this.translate.instant(`ledger.card.settings.${setting}`)}: ${this.translate.instant(choices[setting] ? 'ui.switch.on' : 'ui.switch.off')}`
+    );
+    const values = DEFAULTS.filter((d) => choices[d.field] !== undefined).map((d) => {
+      const option = this.options(d.kind, null).find((o) => o.value === choices[d.field]);
+      return `${this.translate.instant(d.label)}: ${option?.label ?? this.translate.instant(d.none)}`;
+    });
+    return [...flags, ...values].join(', ');
   });
 
   constructor() {
     this.form.valueChanges.subscribe(() => this.dirty.set(this.changes().length > 0));
     // A new account (another row, a save, a reload) resets the settings to what the API says.
     effect(() => this.reset(this.account()));
+    if (this.session.can('dimension.read')) {
+      loadDimensionOptions(this.dimensionsApi).then(
+        (options) => this.dimensionOptions.set(options),
+        () => this.dimensionOptions.set(NO_DIMENSIONS)
+      );
+    }
+  }
+
+  /**
+   * The values a default select offers: the active ones of its kind, code first, and the account's current value when it became
+   * inactive, marked, so the card still shows it (BR-DIM-002).
+   */
+  protected options(kind: (typeof DEFAULTS)[number]['kind'], current: DimensionRef | null | undefined): SelectOption[] {
+    const options: SelectOption[] = this.dimensionOptions()[kind].map((o) => ({ value: o.value, label: `${o.code} · ${o.label}` }));
+    if (current && !options.some((o) => o.value === current.id)) {
+      options.push({
+        value: current.id,
+        label: `${current.code} · ${current.name} (${this.translate.instant('ledger.card.settings.inactive')})`
+      });
+    }
+    return options;
+  }
+
+  protected currentDefault(answer: (typeof DEFAULTS)[number]['answer']): DimensionRef | null {
+    return this.account()[answer] ?? null;
   }
 
   protected async save(): Promise<void> {
     if (this.saving() || !this.canSave()) return;
     const account = this.account();
     const changes = this.changes();
-    const choices: Choices = Object.fromEntries(changes.map((setting) => [setting, this.form.controls[setting].value]));
+    const choices = Object.fromEntries(changes.map((field) => [field, this.form.controls[field].value])) as Choices;
     const body: AccountPatchRequest = choices;
     this.saving.set(true);
     this.failure.set(null);
@@ -161,6 +234,9 @@ export class AccountCardComponent {
     for (const setting of SETTINGS) {
       if (choices[setting] !== undefined) this.form.controls[setting].setValue(choices[setting]);
     }
+    for (const d of DEFAULTS) {
+      if (choices[d.field] !== undefined) this.form.controls[d.field].setValue(choices[d.field] ?? null);
+    }
     this.conflict.set(null);
   }
 
@@ -174,9 +250,12 @@ export class AccountCardComponent {
     }
   }
 
-  private changes(): Setting[] {
+  private changes(): (Setting | DefaultField)[] {
     const account = this.account();
-    return SETTINGS.filter((setting) => this.form.controls[setting].value !== account[setting]);
+    return [
+      ...SETTINGS.filter((setting) => this.form.controls[setting].value !== account[setting]),
+      ...DEFAULTS.filter((d) => this.form.controls[d.field].value !== (account[d.answer]?.id ?? null)).map((d) => d.field)
+    ];
   }
 
   private shownId: string | null = null;
@@ -189,7 +268,10 @@ export class AccountCardComponent {
       budgetable: account.budgetable,
       requireCostCenter: account.requireCostCenter,
       requireBusinessLine: account.requireBusinessLine,
-      requireProject: account.requireProject
+      requireProject: account.requireProject,
+      defaultCostCenterId: account.defaultCostCenter?.id ?? null,
+      defaultBusinessLineId: account.defaultBusinessLine?.id ?? null,
+      defaultProjectId: account.defaultProject?.id ?? null
     });
     if (account.role === 'POSTING' && this.session.can('account.update')) this.form.enable();
     else this.form.disable();

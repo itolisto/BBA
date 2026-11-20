@@ -21,7 +21,8 @@ Not written yet, with where each belongs:
 - A year-end closing entry: not needed by these reports (BR-FIN-007); if the accountant wants one in the books it is a new use case here.
 - The legal books in the format SAT authorises (folios, authorised sheets): UC-REP, after the law is researched (`docs/domain/guatemala.md`).
 - Cash flow statement, budgets, comparisons between years: UC-REP.
-- Filters by dimension (region, agency, branch, cost centre, business line): the prototype's changes in equity has them and they change its figures (`equityView` L3823, `getFinalFilters` L3692). They need dimensions on journal lines (UC-DIM) and a way to answer a statement by dimension, since the stored balances are per account and period.
+- Filters by dimension (region, agency, branch, cost centre, business line): the prototype's changes in equity has them and they change its figures (`equityView` L3823, `getFinalFilters` L3692). Lines carry dimensions since 2026-11-20 (ADR-0015); how a statement is answered by dimension (P8) is decided with the first report that needs it, in increment 11 (approved 2026-11-20), and a line with no value there needs an "unassigned" row (BR-DIM-002).
+- Dimensions on the books: the winning journal book and general ledger show none (`diaryViewV6` L5228, `renderMayor41` L11763, also `renderDI` L12239 and `renderMA` L12267), so none here. The only export with a branch, cost centre and business line, `ledgerExportDaily` L2888, belongs to a chain the winning views replaced. The entry's detail shows them (UC-JRN-003).
 - Server-made PDF: not chosen (2026-11-18); the browser prints the print layout.
 
 ## Entities
@@ -88,7 +89,7 @@ One prototype screen holds the books and two statements: the IIFE of L12066-1235
 | Balance sheet groups 11; 12 and 13; 21; 22 and 23; 3; "Resultado del ejercicio no trasladado"; both totals; "DIFERENCIA DE CUADRE" (L12196-12213) | UC-FIN-005 | same; deliberate: the result of earlier years is its own line of equity |
 | Balance sheet "Fecha de corte": any date | UC-FIN-005 | deliberate: the end of a month |
 | Changes in equity: "Saldo patrimonial inicial", "Aportes, retiros y movimientos directos", "Resultado integral del período", "PATRIMONIO AL CIERRE" (L3826-3827) | UC-FIN-006 | same; deliberate: earlier years' results are in the opening |
-| Changes in equity filters by company, region, agency, branch, cost centre and business line (L3823, L3689-3692) | none | deferred: UC-DIM (review P8) |
+| Changes in equity filters by company, region, agency, branch, cost centre and business line (L3823, L3689-3692) | none | deferred: UC-REP (increment 11; review P8, moved there by the user on 2026-11-20) |
 | Cash flow by activity and month (L3829-3836) | none | deferred: UC-REP (it reads legacy cash accounts the V41 chart lacks) |
 
 ---

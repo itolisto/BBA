@@ -647,10 +647,13 @@ class JournalDatabaseTest : AbstractApiTest() {
         w.ownerSql("UPDATE account SET status = 'INACTIVE' WHERE id = '${w.cash}'")
         w.ownerSql("UPDATE account SET require_cost_center = true WHERE id = '$dimension'")
 
-        for (account in listOf(group, w.cash, dimension)) {
+        for (account in listOf(group, w.cash)) {
             val message = failure { w.asApp { w.insertLine(w.insertEntry(total = 5), 1, account, 5, 0) } }
             assertTrue(message.contains("active posting accounts"), message)
         }
+        // Since BR-JRN-013 the account is accepted with its dimension, and refused without it.
+        val missing = failure { w.asApp { w.insertLine(w.insertEntry(total = 5), 1, dimension, 5, 0) } }
+        assertTrue(missing.contains("carries the dimensions its account requires"), missing)
         // The void of an entry whose account was deactivated afterwards still goes through (BR-JRN-008).
         w.asApp { w.reverse(original) }
         assertEquals(1, w.rows("SELECT 1 FROM journal_entry WHERE reversal_of = ?", original).size)

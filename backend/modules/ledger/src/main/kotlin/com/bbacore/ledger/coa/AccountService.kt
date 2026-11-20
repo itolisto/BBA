@@ -3,25 +3,33 @@ package com.bbacore.ledger.coa
 import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditWriter
+import com.bbacore.org.api.DimensionKind
+import com.bbacore.org.api.DimensionRef
+import com.bbacore.org.api.Dimensions
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
 import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.list.ListRequest
 import com.bbacore.platform.api.list.ListResponse
+import com.bbacore.platform.api.request.Patched
 import com.bbacore.platform.api.security.CurrentSession
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.util.UUID
 
-/** The settings a PATCH carries: null means the field was not sent and stays as it is. */
+/** The settings a PATCH carries: null means the field was not sent and stays as it is; a default [Patched] with no value is cleared. */
 internal data class AccountSettingsPatch(
     val budgetable: Boolean?,
     val requireCostCenter: Boolean?,
     val requireBusinessLine: Boolean?,
     val requireProject: Boolean?,
+    val defaultCostCenterId: Patched<UUID>? = null,
+    val defaultBusinessLineId: Patched<UUID>? = null,
+    val defaultProjectId: Patched<UUID>? = null,
 ) {
     fun applyTo(current: AccountSettings) =
         AccountSettings(
@@ -29,6 +37,9 @@ internal data class AccountSettingsPatch(
             requireCostCenter = requireCostCenter ?: current.requireCostCenter,
             requireBusinessLine = requireBusinessLine ?: current.requireBusinessLine,
             requireProject = requireProject ?: current.requireProject,
+            defaultCostCenterId = if (defaultCostCenterId != null) defaultCostCenterId.value else current.defaultCostCenterId,
+            defaultBusinessLineId = if (defaultBusinessLineId != null) defaultBusinessLineId.value else current.defaultBusinessLineId,
+            defaultProjectId = if (defaultProjectId != null) defaultProjectId.value else current.defaultProjectId,
         )
 }
 
@@ -44,6 +55,7 @@ internal data class CreateAccountCommand(
 internal class AccountService(
     private val accounts: AccountRepository,
     private val audit: AuditWriter,
+    private val dimensions: Dimensions,
     private val clock: Clock,
 ) {
     /** UC-COA-001: always the six families, in digit order unless reversed; a family with no accounts counts zero. */
@@ -66,7 +78,8 @@ internal class AccountService(
     ): ListResponse<AccountResponse> {
         val page = accounts.list(families, request.sort, request.offset, request.size)
         val lines = accounts.lineCounts(page.map { it.id })
-        return ListResponse.ofFetched(page.map { AccountResponse.of(it, lines[it.id] ?: 0) }, request.size)
+        val defaults = defaultsOf(page)
+        return ListResponse.ofFetched(page.map { AccountResponse.of(it, lines[it.id] ?: 0, defaults) }, request.size)
     }
 
     /** UC-COA-003. Another tenant's id is not found, the same as an id that does not exist (ADR-0004). */
@@ -89,9 +102,21 @@ internal class AccountService(
         val before = account.settings()
         val after = patch.applyTo(before)
         if (after == before) return response(account) // A1: same version, no audit event
+        checkDefaults(before, after) // step 4, E8, E9
 
         // Step 5: the update and its audit event are one transaction.
-        if (!accounts.updateSettings(id, expectedVersion, after, clock.instant(), session.userId)) {
+        val saved =
+            try {
+                accounts.updateSettings(id, expectedVersion, after, clock.instant(), session.userId)
+            } catch (_: DataIntegrityViolationException) {
+                // A default deleted between the check and the update (UC-DIM-004 ran first): its foreign key refuses it (E8).
+                val field = DEFAULTS.first { (_, read, _) -> read(after) != read(before) }.third
+                throw ApiException(
+                    GenericErrorCode.VALIDATION_FAILED,
+                    fieldErrors = listOf(FieldError(field, FieldErrorCode.REFERENCE_NOT_FOUND)),
+                )
+            }
+        if (!saved) {
             // Someone saved between the read above and this statement.
             throw versionConflict(find(id).let(accounts::reload).version)
         }
@@ -102,8 +127,8 @@ internal class AccountService(
                 action = "account.update",
                 entityType = "account",
                 entityId = id,
-                before = before.asMap().filterKeys { it in changed },
-                after = after.asMap().filterKeys { it in changed },
+                before = mapOf("code" to account.code) + audited(before).filterKeys { it in changed.map(::auditName) },
+                after = mapOf("code" to account.code) + audited(after).filterKeys { it in changed.map(::auditName) },
             ),
         )
         return response(accounts.reload(account))
@@ -156,11 +181,54 @@ internal class AccountService(
 
     private fun find(id: UUID): Account = accounts.find(id) ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
 
-    private fun response(account: Account) = AccountResponse.of(account, accounts.lineCounts(listOf(account.id))[account.id] ?: 0)
+    private fun response(account: Account) =
+        AccountResponse.of(account, accounts.lineCounts(listOf(account.id))[account.id] ?: 0, defaultsOf(listOf(account)))
+
+    /** The default values the [page] names, one lookup per kind (UC-COA-002, UC-COA-003). */
+    private fun defaultsOf(page: List<Account>): Map<DimensionKind, Map<UUID, DimensionRef>> =
+        dimensions.findAll(DEFAULTS.associate { (kind, field) -> kind to page.mapNotNull { field(it.settings()) } })
+
+    /** UC-COA-004 step 4: a default that changes names an active value of its kind in the tenant (E8, E9; BR-DIM-002). */
+    private fun checkDefaults(
+        before: AccountSettings,
+        after: AccountSettings,
+    ) {
+        DEFAULTS.forEach { (kind, field, name) ->
+            val id = field(after) ?: return@forEach
+            if (id == field(before)) return@forEach
+            val value =
+                dimensions.find(kind, listOf(id))[id]
+                    ?: throw ApiException(
+                        GenericErrorCode.VALIDATION_FAILED,
+                        fieldErrors = listOf(FieldError(name, FieldErrorCode.REFERENCE_NOT_FOUND)),
+                    )
+            if (!value.active) throw ApiException(CoaErrorCode.COA_DEFAULT_DIMENSION_INACTIVE, mapOf("field" to name, "code" to value.code))
+        }
+    }
+
+    /** The settings as the audit log records them: a default by the value's code, so the log names it (UC-AUD-002). */
+    private fun audited(settings: AccountSettings): Map<String, Any?> {
+        val codes =
+            DEFAULTS.associate { (kind, field, name) ->
+                auditName(name) to field(settings)?.let { dimensions.find(kind, listOf(it))[it]?.code }
+            }
+        return settings.asMap().filterKeys { it !in DEFAULTS.map { d -> d.third } } + codes
+    }
+
+    /** `defaultCostCenterId` is recorded as `defaultCostCenter`: the log holds the code, not the id. */
+    private fun auditName(field: String) = field.removeSuffix("Id")
 
     private fun versionConflict(current: Long) = ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to current))
 
     private companion object {
+        /** The three defaults: their kind, how to read them, and their field in the API. */
+        val DEFAULTS: List<Triple<DimensionKind, (AccountSettings) -> UUID?, String>> =
+            listOf(
+                Triple(DimensionKind.COST_CENTER, { it.defaultCostCenterId }, "defaultCostCenterId"),
+                Triple(DimensionKind.BUSINESS_LINE, { it.defaultBusinessLineId }, "defaultBusinessLineId"),
+                Triple(DimensionKind.PROJECT, { it.defaultProjectId }, "defaultProjectId"),
+            )
+
         /** The code length of the level below a parent's (BR-COA-001: lengths 1, 2, 3, 5, 7, 9). A posting account has none. */
         val NEXT_LENGTH = mapOf(1 to 2, 2 to 3, 3 to 5, 5 to 7, 7 to 9)
         const val POSTING_LENGTH = 9

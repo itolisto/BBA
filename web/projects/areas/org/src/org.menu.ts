@@ -7,6 +7,13 @@ export const ORG_MENU: MenuGroup = {
   label: 'org.menu.group',
   entries: [
     {
+      id: 'dimensions',
+      label: 'org.menu.dimensions',
+      icon: 'account_tree',
+      route: '/organizacion/dimensiones',
+      permission: 'dimension.read'
+    },
+    {
       id: 'number-series',
       label: 'org.menu.series',
       icon: 'tag',

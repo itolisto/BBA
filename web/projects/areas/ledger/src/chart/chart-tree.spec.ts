@@ -106,6 +106,7 @@ describe('chart tree', () => {
     expect(isAutomatic(storeCash)).toBe(false);
     expect(isAutomatic({ ...storeCash, requireProject: true })).toBe(true);
     expect(isAutomatic({ ...cash, requireProject: true })).toBe(false);
+    expect(isAutomatic({ ...storeCash, defaultCostCenter: { id: 'c', code: '01', name: 'Administración', active: true } })).toBe(true);
   });
 
   it('adds up the posting accounts under a grouping account, and keeps a posting account to itself (P1)', () => {

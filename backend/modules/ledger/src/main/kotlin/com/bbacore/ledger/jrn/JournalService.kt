@@ -6,6 +6,9 @@ import com.bbacore.audit.api.AuditWriter
 import com.bbacore.kernel.SortKey
 import com.bbacore.kernel.UuidV7
 import com.bbacore.numbering.api.NumberSequences
+import com.bbacore.org.api.DimensionKind
+import com.bbacore.org.api.DimensionRef
+import com.bbacore.org.api.Dimensions
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
@@ -46,6 +49,7 @@ internal class JournalService(
     private val jdbc: JdbcClient,
     private val audit: AuditWriter,
     private val numbers: NumberSequences,
+    private val dimensions: Dimensions,
     private val clock: Clock,
 ) {
     private class AccountRow(
@@ -53,7 +57,8 @@ internal class JournalService(
         val code: String,
         val role: String,
         val status: String,
-        val dimension: Boolean,
+        /** The kinds a line on the account must carry (BR-JRN-013), in the order E12 names them. */
+        val required: List<DimensionKind>,
     )
 
     private class PeriodRow(
@@ -76,8 +81,9 @@ internal class JournalService(
         }
         if (command.lines.size < MIN_LINES) throw ApiException(JrnErrorCode.JRN_TOO_FEW_LINES, mapOf("minimum" to MIN_LINES))
 
-        // Step 6: the accounts, in one query.
-        checkAccounts(command.lines)
+        // Step 6: the accounts, in one query; then the dimension values, one query per kind.
+        val accounts = checkAccounts(command.lines)
+        checkDimensions(command.lines, accounts)
 
         // Step 7.
         val debit = command.lines.sumOf { it.debit }
@@ -204,11 +210,14 @@ internal class JournalService(
                 reversalOf = id,
                 session = session,
             )
-        // The same accounts in the same order, debit and credit swapped, descriptions copied.
+        // The same accounts in the same order, debit and credit swapped, descriptions and dimension values copied whatever the
+        // values' state now (BR-JRN-013): the database exempts a reversal's lines from the line guard and checks the mirror.
         jdbc
             .sql(
-                "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, description, debit, credit) " +
-                    "SELECT tenant_id, :reversal, line_no, account_id, description, credit, debit FROM journal_entry_line " +
+                "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, description, debit, credit, branch_id, " +
+                    "cost_center_id, business_line_id, project_id) " +
+                    "SELECT tenant_id, :reversal, line_no, account_id, description, credit, debit, branch_id, cost_center_id, " +
+                    "business_line_id, project_id FROM journal_entry_line " +
                     "WHERE tenant_id = :tenant AND entry_id = :original ORDER BY line_no",
             ).param("reversal", reversalId)
             .param("tenant", TenantContext.require())
@@ -265,26 +274,49 @@ internal class JournalService(
         val lines =
             jdbc
                 .sql(
-                    "SELECT l.line_no, l.account_id, a.code, a.name, l.description, l.debit, l.credit FROM journal_entry_line l " +
+                    "SELECT l.line_no, l.account_id, a.code, a.name, l.description, l.debit, l.credit, l.branch_id, l.cost_center_id, " +
+                        "l.business_line_id, l.project_id FROM journal_entry_line l " +
                         "JOIN account a ON a.tenant_id = l.tenant_id AND a.id = l.account_id " +
                         "WHERE l.tenant_id = :tenant AND l.entry_id = :id ORDER BY l.line_no",
                 ).param("tenant", TenantContext.require())
                 .param("id", id)
                 .query { row, _ ->
-                    EntryLineResponse(
-                        lineNo = row.getInt("line_no"),
-                        account =
-                            EntryAccountResponse(
-                                row.getObject("account_id", UUID::class.java),
-                                row.getString("code"),
-                                row.getString("name"),
-                            ),
-                        description = row.getString("description"),
-                        debit = row.getLong("debit"),
-                        credit = row.getLong("credit"),
-                    )
+                    val line =
+                        EntryLineResponse(
+                            lineNo = row.getInt("line_no"),
+                            account =
+                                EntryAccountResponse(
+                                    row.getObject("account_id", UUID::class.java),
+                                    row.getString("code"),
+                                    row.getString("name"),
+                                ),
+                            description = row.getString("description"),
+                            debit = row.getLong("debit"),
+                            credit = row.getLong("credit"),
+                            branch = null,
+                            costCenter = null,
+                            businessLine = null,
+                            project = null,
+                        )
+                    line to LINE_DIMENSIONS.associate { (kind, column) -> kind to row.getObject(column, UUID::class.java) }
                 }.list()
-        return summary.withLines(lines)
+        // The values the lines carry, as they are now, in one lookup.
+        val values = dimensions.findAll(LINE_DIMENSIONS.associate { (kind, _) -> kind to lines.mapNotNull { (_, ids) -> ids[kind] } })
+
+        fun value(
+            ids: Map<DimensionKind, UUID?>,
+            kind: DimensionKind,
+        ): DimensionRef? = ids[kind]?.let { values.getValue(kind)[it] }
+        return summary.withLines(
+            lines.map { (line, ids) ->
+                line.copy(
+                    branch = value(ids, DimensionKind.BRANCH),
+                    costCenter = value(ids, DimensionKind.COST_CENTER),
+                    businessLine = value(ids, DimensionKind.BUSINESS_LINE),
+                    project = value(ids, DimensionKind.PROJECT),
+                )
+            },
+        )
     }
 
     private fun findSummary(id: UUID): EntrySummaryResponse? =
@@ -326,11 +358,11 @@ internal class JournalService(
 
     // ---- writes --------------------------------------------------------------------------------------------------
 
-    private fun checkAccounts(lines: List<LineCommand>) {
+    private fun checkAccounts(lines: List<LineCommand>): Map<UUID, AccountRow> {
         val rows =
             jdbc
                 .sql(
-                    "SELECT id, code, role, status, (require_cost_center OR require_business_line OR require_project) AS dimension " +
+                    "SELECT id, code, role, status, require_cost_center, require_business_line, require_project " +
                         "FROM account WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id FOR SHARE",
                 ).param("tenant", TenantContext.require())
                 .param("ids", SqlArrayValue("uuid", *lines.map { it.accountId }.distinct().toTypedArray()))
@@ -340,7 +372,11 @@ internal class JournalService(
                         row.getString("code"),
                         row.getString("role"),
                         row.getString("status"),
-                        row.getBoolean("dimension"),
+                        listOfNotNull(
+                            DimensionKind.COST_CENTER.takeIf { row.getBoolean("require_cost_center") },
+                            DimensionKind.BUSINESS_LINE.takeIf { row.getBoolean("require_business_line") },
+                            DimensionKind.PROJECT.takeIf { row.getBoolean("require_project") },
+                        ),
                     )
                 }.list()
                 .associateBy { it.id }
@@ -363,8 +399,53 @@ internal class JournalService(
                 mapOf("account" to it.code),
             )
         }
-        used.firstOrNull { it.dimension }?.let {
-            throw ApiException(JrnErrorCode.JRN_ACCOUNT_REQUIRES_DIMENSION, mapOf("account" to it.code))
+        return rows
+    }
+
+    /**
+     * Step 6, the dimension values (BR-JRN-013): each named value is one of its kind in the tenant (E17), a line carries what its
+     * account requires (E12), and every value carried is active (E18). The values are read locked shared, in id order, so an
+     * inactivation waits for this posting and one in progress is waited for and read as it committed.
+     */
+    private fun checkDimensions(
+        lines: List<LineCommand>,
+        accounts: Map<UUID, AccountRow>,
+    ) {
+        val found =
+            dimensions.findAll(LINE_DIMENSIONS.associate { (kind, _) -> kind to lines.mapNotNull { it.dimension(kind) } }, forShare = true)
+        val unknown =
+            lines.flatMapIndexed { index, line ->
+                LINE_DIMENSIONS.mapNotNull { (kind, _) ->
+                    val id = line.dimension(kind) ?: return@mapNotNull null
+                    if (id in
+                        found.getValue(kind)
+                    ) {
+                        null
+                    } else {
+                        FieldError("lines[$index].${FIELD.getValue(kind)}", FieldErrorCode.REFERENCE_NOT_FOUND)
+                    }
+                }
+            }
+        if (unknown.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = unknown)
+        lines.forEachIndexed { index, line ->
+            val account = accounts.getValue(line.accountId)
+            account.required.firstOrNull { line.dimension(it) == null }?.let {
+                throw ApiException(
+                    JrnErrorCode.JRN_LINE_DIMENSION_REQUIRED,
+                    mapOf("line" to index + 1, "account" to account.code, "dimension" to it.name),
+                )
+            }
+        }
+        lines.forEachIndexed { index, line ->
+            LINE_DIMENSIONS.forEach { (kind, _) ->
+                val value = line.dimension(kind)?.let { found.getValue(kind).getValue(it) }
+                if (value != null && !value.active) {
+                    throw ApiException(
+                        JrnErrorCode.JRN_LINE_DIMENSION_INACTIVE,
+                        mapOf("line" to index + 1, "dimension" to kind.name, "code" to value.code),
+                    )
+                }
+            }
         }
     }
 
@@ -436,25 +517,32 @@ internal class JournalService(
         entryId: UUID,
         lines: List<LineCommand>,
     ) {
-        // One statement with four arrays, whatever the number of lines: the same SQL text every time, so it is prepared once.
+        // One statement with eight arrays, whatever the number of lines: the same SQL text every time, so it is prepared once.
         // The line number is the position in the arrays; the date and period are copied from the entry by a trigger.
         jdbc
             .sql(
-                "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, description, debit, credit) " +
-                    "SELECT :tenant, :entry, l.n, l.account, l.description, l.debit, l.credit " +
-                    "FROM unnest(:accounts, :descriptions, :debits, :credits) WITH ORDINALITY AS l(account, description, debit, credit, n)",
+                "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, description, debit, credit, branch_id, " +
+                    "cost_center_id, business_line_id, project_id) " +
+                    "SELECT :tenant, :entry, l.n, l.account, l.description, l.debit, l.credit, l.branch, l.cost_center, " +
+                    "l.business_line, l.project " +
+                    "FROM unnest(:accounts, :descriptions, :debits, :credits, :branches, :costCenters, :businessLines, :projects) " +
+                    "WITH ORDINALITY AS l(account, description, debit, credit, branch, cost_center, business_line, project, n)",
             ).param("tenant", TenantContext.require())
             .param("entry", entryId)
             .param("accounts", SqlArrayValue("uuid", *lines.map { it.accountId }.toTypedArray()))
             .param("descriptions", SqlArrayValue("text", *nullable(lines.map { it.description })))
             .param("debits", SqlArrayValue("int8", *lines.map { it.debit }.toTypedArray()))
             .param("credits", SqlArrayValue("int8", *lines.map { it.credit }.toTypedArray()))
+            .param("branches", SqlArrayValue("uuid", *nullable(lines.map { it.branchId })))
+            .param("costCenters", SqlArrayValue("uuid", *nullable(lines.map { it.costCenterId })))
+            .param("businessLines", SqlArrayValue("uuid", *nullable(lines.map { it.businessLineId })))
+            .param("projects", SqlArrayValue("uuid", *nullable(lines.map { it.projectId })))
             .update()
     }
 
     /** `SqlArrayValue` is declared for non-null elements, but a SQL array holds nulls: the driver takes the Java array as is. */
     @Suppress("UNCHECKED_CAST")
-    private fun nullable(values: List<String?>): Array<Any> = values.toTypedArray<Any?>() as Array<Any>
+    private fun nullable(values: List<Any?>): Array<Any> = values.toTypedArray() as Array<Any>
 
     private fun ResultSet.toSummary() =
         EntrySummaryResponse(
@@ -487,6 +575,24 @@ internal class JournalService(
         const val ORIGIN_MANUAL = "MANUAL"
         const val ORIGIN_REVERSAL = "REVERSAL"
         const val STATUS_POSTED = "POSTED"
+
+        /** The kinds a line carries, in the order the checks and the answers name them, with their column. */
+        val LINE_DIMENSIONS =
+            listOf(
+                DimensionKind.BRANCH to "branch_id",
+                DimensionKind.COST_CENTER to "cost_center_id",
+                DimensionKind.BUSINESS_LINE to "business_line_id",
+                DimensionKind.PROJECT to "project_id",
+            )
+
+        /** The body field of each kind (UC-JRN-001, step 3). */
+        val FIELD =
+            mapOf(
+                DimensionKind.BRANCH to "branchId",
+                DimensionKind.COST_CENTER to "costCenterId",
+                DimensionKind.BUSINESS_LINE to "businessLineId",
+                DimensionKind.PROJECT to "projectId",
+            )
         const val SELECT =
             "SELECT e.id, e.number, e.type, e.origin, e.entry_date, e.period_id, e.concept, e.status, e.currency, e.total, " +
                 "e.line_count, e.reference, e.reversal_of, e.reversed_by, e.void_reason, e.version, e.created_at, e.created_by, " +

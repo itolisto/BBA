@@ -12,6 +12,7 @@ Files run in name order and are idempotent. They only add: a row removed from a 
 | `030_demo_users.sql` | Seven demo people and their users (below) |
 | `040_demo_chart.sql` | The V41 chart of accounts in both tenants, from `data/chart_of_accounts_v41.csv`. Run from this directory: it reads the file by a relative path |
 | `050_demo_periods.sql` | The fiscal year 2026 opened (twelve open periods) in both tenants |
+| `060_demo_dimensions.sql` | The prototype's regions, branches, cost centres and business lines, and the default dimensions of six accounts (below), in both tenants |
 | `data/chart_of_accounts_v41.csv` | The official V41 chart of accounts, as data. Also read by the backend's `ledger` tests |
 
 ## Demo users
@@ -57,5 +58,12 @@ Left as in the source, for the accountant to confirm:
 
 Not carried over from the prototype, on purpose:
 
-- **The default account rules of `META41`** (prototype L11378-11382): a default cost centre and business line for `111010101`, `112010102`, `112010103`, `113010201`, `411010101` and `511010101`, and "exigir centro de costo" and "exigir línea de negocio" turned on for `411010101` (sales) and `511010101` (cost of sales). Every account starts with its settings off. Until journal lines carry dimensions (UC-DIM), an account that requires one cannot be posted to (BR-JRN-009), so turning them on would block sales and cost of sales. They come back with UC-DIM (review 2026-11-20, P5).
 - **The map of system accounts `MAP41`** (L11377: cash, bank, receivables, IVA, inventory, suppliers, sales, returns, cost of sales). Nothing posts automatically yet; it comes with the first module that does.
+
+## Dimensions
+
+`060_demo_dimensions.sql` loads, in both tenants, the values the prototype's dimensions screen seeds on its first run (UC-DIM; prototype `ensure35` L10197):
+
+- Regions 01 to 04 (`REGION_BASE35` L10177-10182) and their nine branches (`BRANCH_BASE35` L10183-10193). The prototype gives a branch no department; the seed gives each the department its name points to: `0101` ASTRA Zona 12 Guatemala, `0201` Escuintla, `0202` Retalhuleu, `0301` Quetzaltenango, `0302` Huehuetenango, `0401` Teculután Zacapa, `0402` Izabal, `0403` Cobán Alta Verapaz, `0404` Petén.
+- Cost centres 01 to 06 with their owners (`ccBase` L10210-10217) and business lines 01 to 07 with their legacy codes (`blBase` L10218-10226). No project, as in the prototype.
+- The default account rules of `META41` (L11378-11382), since journal lines carry dimensions (ADR-0015; review 2026-11-20, P5): a default cost centre and business line for `111010101`, `112010102`, `112010103`, `113010201`, `411010101` and `511010101`, and "exigir centro de costo" and "exigir línea de negocio" for `411010101` (sales) and `511010101` (cost of sales). A line on those two accounts must carry both (BR-JRN-013); the entry screen fills them from the defaults (BR-DIM-002). The backend's tests load the chart without these rules.

@@ -67,6 +67,13 @@ internal class Account(
     val requireBusinessLine: Boolean,
     @Column(name = "require_project")
     val requireProject: Boolean,
+    /** BR-DIM-002: the values a new line on the account starts with (UC-COA-004). */
+    @Column(name = "default_cost_center_id")
+    val defaultCostCenterId: UUID?,
+    @Column(name = "default_business_line_id")
+    val defaultBusinessLineId: UUID?,
+    @Column(name = "default_project_id")
+    val defaultProjectId: UUID?,
     /** The catalogue's own note on the account (`observacion` of the V41 record); set by the seed, never by the application. */
     @Column(name = "source_note", insertable = false, updatable = false)
     val sourceNote: String?,
@@ -81,21 +88,36 @@ internal class Account(
     val version: Long,
 )
 
-/** The four control settings of a posting account (BR-COA-004). */
+/** The control settings of a posting account (BR-COA-004) and its default dimensions (BR-DIM-002). */
 internal data class AccountSettings(
     val budgetable: Boolean,
     val requireCostCenter: Boolean,
     val requireBusinessLine: Boolean,
     val requireProject: Boolean,
+    val defaultCostCenterId: UUID?,
+    val defaultBusinessLineId: UUID?,
+    val defaultProjectId: UUID?,
 ) {
-    /** As the API names them, for the audit event's `before` and `after`. */
-    fun asMap(): Map<String, Boolean> =
+    /** As the API names them; a default by its id. */
+    fun asMap(): Map<String, Any?> =
         linkedMapOf(
             "budgetable" to budgetable,
             "requireCostCenter" to requireCostCenter,
             "requireBusinessLine" to requireBusinessLine,
             "requireProject" to requireProject,
+            "defaultCostCenterId" to defaultCostCenterId,
+            "defaultBusinessLineId" to defaultBusinessLineId,
+            "defaultProjectId" to defaultProjectId,
         )
 }
 
-internal fun Account.settings() = AccountSettings(budgetable, requireCostCenter, requireBusinessLine, requireProject)
+internal fun Account.settings() =
+    AccountSettings(
+        budgetable,
+        requireCostCenter,
+        requireBusinessLine,
+        requireProject,
+        defaultCostCenterId,
+        defaultBusinessLineId,
+        defaultProjectId,
+    )

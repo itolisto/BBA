@@ -58,6 +58,15 @@
             <td class="cell-nowrap">{{ line.lineNo }}</td>
             <td>
               <span class="mono">{{ line.account.code }}</span> {{ line.account.name }}
+              @if (line.branch || line.costCenter || line.businessLine || line.project) {
+                <span class="dims text-caption" data-testid="line-dimensions">
+                  @for (dim of dimensionsOf(line); track dim.key) {
+                    <span
+                      >{{ dim.key | translate }} <span class="mono">{{ dim.code }}</span> {{ dim.name }}</span
+                    >
+                  }
+                </span>
+              }
             </td>
             <td class="hide-xs text-secondary">{{ line.description || '—' }}</td>
             <td class="num">{{ line.debit ? formatMoney(line.debit) : '' }}</td>

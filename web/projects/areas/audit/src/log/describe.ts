@@ -3,12 +3,28 @@ import type { StatusTone } from '@bba/ui';
 /** The actions the backend writes today (each use case's "Audit actions"); one not listed shows its raw code. */
 export const ACTIONS: readonly string[] =
   // One string, not a list of literals: these are codes of the API, not translation keys (npm run i18n:check reads literals).
-  'account.create account.update auth.password_change auth.password_check_failed auth.password_reset auth.password_reset_requested auth.session_revoked auth.sign_in auth.sign_in_failed auth.sign_in_locked auth.sign_out fiscal_year.open journal.post journal.void period.close period.reopen report.export user.accept user.invitation_resend user.invite user.update'.split(
+  'account.create account.update auth.password_change auth.password_check_failed auth.password_reset auth.password_reset_requested auth.session_revoked auth.sign_in auth.sign_in_failed auth.sign_in_locked auth.sign_out dimension.create dimension.delete dimension.update fiscal_year.open journal_entry.post journal_entry.void period.close period.reopen report.export user.accept user.invitation_resend user.invite user.update'.split(
     ' '
   );
 
 /** The kinds of record an event names; one not listed shows its raw code. */
-export const ENTITY_TYPES = ['account', 'accounting_period', 'app_user', 'auth_session', 'fiscal_year', 'journal_entry', 'report'] as const;
+export const ENTITY_TYPES = [
+  'account',
+  'accounting_period',
+  'app_user',
+  'auth_session',
+  'branch',
+  'business_line',
+  'cost_center',
+  'fiscal_year',
+  'journal_entry',
+  'project',
+  'region',
+  'report'
+] as const;
+
+/** The dimension tables, named in the log by their code (UC-DIM-002..004 write `code` in every event). */
+const DIMENSIONS = ['region', 'branch', 'cost_center', 'business_line', 'project'];
 
 export interface Text {
   readonly key: string;
@@ -38,6 +54,9 @@ export function recordText(entityType: string, summary: Record<string, unknown>)
     app_user: () =>
       value('name') || value('email') ? { key: 'audit.record.userName', params: { name: value('name') ?? value('email') } } : null
   };
+  if (DIMENSIONS.includes(entityType) && value('code')) {
+    return { key: `audit.record.${entityType}`, params: { code: value('code'), name: value('name') ?? '' } };
+  }
   return named[entityType]?.() ?? { key: `audit.entity.${entityType}`, params: {} };
 }
 

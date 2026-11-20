@@ -317,13 +317,12 @@ class JournalPostApiTest : JournalApiTest() {
         assertEquals(0, w.entries().size)
     }
 
-    // Also TC-JRN-001-17, TC-JRN-001-18 and TC-JRN-001-19.
+    // Also TC-JRN-001-17 and TC-JRN-001-19. TC-JRN-001-18 is in JournalDimensionApiTest.
     @Test
     fun `TC-JRN-001-16 accounts that cannot take a line`() {
         val w = World()
         val other = World()
         w.owner("UPDATE account SET status = 'INACTIVE' WHERE code = '111010102'")
-        w.owner("UPDATE account SET require_cost_center = true WHERE code = '111010201'")
 
         fun entryWith(code: String) = entry("2026-03-10", null, line(w.accounts.getValue(code), 5, 0), line(w.cash, 0, 5))
 
@@ -342,11 +341,6 @@ class JournalPostApiTest : JournalApiTest() {
         assertTrue(foreign.contains("REFERENCE_NOT_FOUND") && foreign.contains("lines[0].accountId"))
         w.post(entryWith("1")).expectError(422, "JRN_ACCOUNT_NOT_POSTING").andExpect(jsonPath("$.params.account").value("1"))
         w.post(entryWith("111010102")).expectError(422, "JRN_ACCOUNT_INACTIVE").andExpect(jsonPath("$.params.account").value("111010102"))
-        w
-            .post(
-                entryWith("111010201"),
-            ).expectError(422, "JRN_ACCOUNT_REQUIRES_DIMENSION")
-            .andExpect(jsonPath("$.params.account").value("111010201"))
         assertEquals(0, w.entries().size)
     }
 

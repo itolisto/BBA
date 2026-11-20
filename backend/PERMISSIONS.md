@@ -68,6 +68,17 @@ New with UC-COA; the prototype checks no permission on the chart of accounts.
 | `account.read` | Read the chart of accounts |
 | `account.update` | Edit an account's control settings |
 
+### DIM
+
+New with UC-DIM (increment 2, 2026-11-20); the prototype's screen checks no permission.
+
+| Code | Meaning |
+|---|---|
+| `dimension.create` | Create a region, branch, cost centre, business line or project (UC-DIM-002) |
+| `dimension.delete` | Delete a dimension value nothing uses (UC-DIM-004) |
+| `dimension.read` | Read the dimension values (UC-DIM-001), also for the pickers of the entry screen and the account card |
+| `dimension.update` | Change a dimension value's name, own fields or active flag (UC-DIM-003) |
+
 ### INT
 
 | Code | Meaning |
@@ -197,6 +208,8 @@ The `account.*` codes (UC-COA) reach `ADMIN` through "every code"; `account.crea
 | `FIN_GER` | `account.read` | Confirmed 2026-11-18 |
 
 The `user.*` and `profile.read` codes (UC-AUTH-005..009, UC-AUTH-014) go to `ADMIN` only (user decision 2026-11-20, seeded). `audit.read` stays with `ADMIN` and `AUDITOR`.
+
+The `dimension.*` codes (UC-DIM, user decision 2026-11-20 with increment 2): `dimension.read` goes to `ADMIN`, `CONTADOR`, `FIN_GER` and `AUDITOR` (`CONTADOR` posts, and a line on an account that requires a dimension needs a value picked from the list), and `dimension.create`, `dimension.update` and `dimension.delete` to `ADMIN` only. Seeded.
 
 `numbering.read` (UC-NUM-001, user decision 2026-11-18) goes to `ADMIN`, `CONTADOR`, `FIN_GER` and `AUDITOR`, and is seeded.
 

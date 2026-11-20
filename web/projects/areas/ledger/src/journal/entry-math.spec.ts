@@ -40,4 +40,17 @@ describe('summarize (the entry screen)', () => {
     expect(summarize([line('a', 100, null), line('b', null, 100)], false).canPost).toBe(false);
     expect(summarize([line('a', 0, null), line('b', null, 0)], true).canPost).toBe(false);
   });
+
+  it('flags a line whose account requires a dimension it does not carry (BR-JRN-013)', () => {
+    const requires = (account: string) => (account === 'a' ? (['costCenterId', 'projectId'] as const) : []);
+    const missing = summarize([{ accountId: 'a', debit: 5, credit: null, costCenterId: 'cc' }, line('b', null, 5)], true, requires);
+    expect(missing.problems.get(0)).toBe('dimensionRequired');
+    expect(missing.canPost).toBe(false);
+    const complete = summarize(
+      [{ accountId: 'a', debit: 5, credit: null, costCenterId: 'cc', projectId: 'p' }, line('b', null, 5)],
+      true,
+      requires
+    );
+    expect(complete.canPost).toBe(true);
+  });
 });

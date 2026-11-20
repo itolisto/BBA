@@ -27,7 +27,14 @@
         "budgetable": "Cuenta presupuestable",
         "requireBusinessLine": "Exigir línea de negocio",
         "requireCostCenter": "Exigir centro de costo",
-        "requireProject": "Exigir proyecto"
+        "requireProject": "Exigir proyecto",
+        "defaultCostCenter": "Centro de costo predeterminado",
+        "defaultBusinessLine": "Línea de negocio predeterminada",
+        "defaultProject": "Proyecto predeterminado",
+        "byOperation": "Según operación",
+        "noProject": "Sin proyecto preasignado",
+        "inactive": "inactivo",
+        "defaultsNote": "Estos son valores predeterminados: la partida los propone en cada línea nueva de la cuenta y se pueden cambiar."
       },
       "sourceNote": "Observación del catálogo",
       "yourChoices": "Sus cambios: {{choices}}."
@@ -76,7 +83,11 @@
       "voidMessage": "Se creará una partida de reversión con las mismas cuentas y los importes invertidos. La partida original seguirá visible como anulada.",
       "voidWarning": "Una partida contabilizada nunca se elimina.",
       "reason": "Motivo",
-      "voided": "Se anuló la partida {{number}}."
+      "voided": "Se anuló la partida {{number}}.",
+      "branch": "Sucursal",
+      "costCenter": "Centro de costo",
+      "businessLine": "Línea de negocio",
+      "project": "Proyecto"
     },
     "entry": {
       "title": "Nueva partida",
@@ -108,8 +119,15 @@
       "problem": {
         "bothSides": "Una línea no puede tener debe y haber.",
         "noAccount": "Elija una cuenta.",
-        "noAmount": "Escriba un importe."
-      }
+        "noAmount": "Escriba un importe.",
+        "dimensionRequired": "La cuenta exige centro de costo, línea de negocio o proyecto: complete los marcados con *."
+      },
+      "branch": "Sucursal",
+      "branchHint": "Se aplica a todas las líneas de la partida",
+      "costCenter": "Centro de costo",
+      "businessLine": "Línea de negocio",
+      "project": "Proyecto",
+      "requiredByAccount": "Exigido por la cuenta"
     },
     "entryStatus": {
       "POSTED": "Contabilizada",

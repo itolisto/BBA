@@ -118,9 +118,15 @@ export function visibleRows(tree: ChartTree, expanded: ReadonlySet<string>, sear
   return rows;
 }
 
-/** "Auto" on a posting account with any "exigir" setting on (UC-COA-002 step 6). */
+/** "Auto" on a posting account that requires a dimension or names a default one (UC-COA-002 step 6, BR-DIM-002). */
 export const isAutomatic = (account: Account): boolean =>
-  account.role === 'POSTING' && (account.requireCostCenter || account.requireBusinessLine || account.requireProject);
+  account.role === 'POSTING' &&
+  (account.requireCostCenter ||
+    account.requireBusinessLine ||
+    account.requireProject ||
+    !!account.defaultCostCenter ||
+    !!account.defaultBusinessLine ||
+    !!account.defaultProject);
 
 /** Families whose balance is on the debit side: assets, costs and expenses (the prototype's sign, `sumAccount41` L11467). */
 const DEBIT_FAMILIES: ReadonlySet<Family> = new Set<Family>(['ASSET', 'COST', 'EXPENSE']);

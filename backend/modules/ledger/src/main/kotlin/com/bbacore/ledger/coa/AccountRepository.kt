@@ -96,13 +96,17 @@ internal class AccountRepository(
                 update Account a
                 set a.budgetable = :budgetable, a.requireCostCenter = :requireCostCenter,
                     a.requireBusinessLine = :requireBusinessLine, a.requireProject = :requireProject,
-                    a.updatedAt = :updatedAt, a.updatedBy = :updatedBy, a.version = a.version + 1
+                    a.defaultCostCenterId = :defaultCostCenterId, a.defaultBusinessLineId = :defaultBusinessLineId,
+                    a.defaultProjectId = :defaultProjectId, a.updatedAt = :updatedAt, a.updatedBy = :updatedBy, a.version = a.version + 1
                 where a.id = :id and a.tenantId = :tenantId and a.version = :expectedVersion
                 """.trimIndent(),
             ).setParameter("budgetable", settings.budgetable)
             .setParameter("requireCostCenter", settings.requireCostCenter)
             .setParameter("requireBusinessLine", settings.requireBusinessLine)
             .setParameter("requireProject", settings.requireProject)
+            .setParameter("defaultCostCenterId", settings.defaultCostCenterId)
+            .setParameter("defaultBusinessLineId", settings.defaultBusinessLineId)
+            .setParameter("defaultProjectId", settings.defaultProjectId)
             .setParameter("updatedAt", updatedAt)
             .setParameter("updatedBy", updatedBy)
             .setParameter("id", id)

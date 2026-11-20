@@ -6,16 +6,26 @@
 | Statement | A dimension master (region, branch, cost centre, business line, project) that has movements cannot be deleted, only inactivated; a region with branches pointing at it cannot be deleted either. |
 | Source | Prototype `del35` L10273, button state `canDelete` L10257 (overrides L10073); message "No puede eliminarse porque ya tiene movimientos. Inactívelo para conservar trazabilidad." |
 | Status | Draft |
-| Enforced by | none yet |
-| Related / Conflicts | none |
-| Last reviewed | 2026-11-09 |
+| Enforced by | UC-DIM-001 (step 5: the usage, and delete offered only at none), UC-DIM-004 (E1, E2); database: the foreign keys of `journal_entry_line` and `branch` refuse the delete |
+| Related / Conflicts | BR-DIM-002 (a value set as an account's default cannot be deleted either) |
+| Last reviewed | 2026-11-20 |
 
 ### BR-DIM-002: Default dimensions on a line
 | Field | Value |
 |---|---|
-| Statement | A line's dimensions default from its branch (region and agency), the company default, business line LN-CORP and profit centre PC-EMPRESA, and its cost centre comes from the account rule, otherwise it is inferred from the account prefix. |
-| Source | Prototype `ledgerNormalizeDims` L2846, `inferCC` L2609 (prefix 4 gives CC-VEN, 5 gives CC-OPS, 6101 and 6105 give CC-RRHH, other 6 gives CC-ADM); entries with no resolvable origin default to branch 1 (`dimsForPartida` L2857) |
+| Statement | A posting account may name a default cost centre, business line and project; the entry screen prefills a new line on that account with the defaults that are active, and the user may change them. Nothing else gives a line a value: no value is guessed from the account's code and there is no fallback value. A value set as an account's default cannot be deleted while it is set. |
+| Source | Prototype account rules `META41` L11378-11382 and the card's selects (L11687-11692), prefilled by `autoDims18` L8991. Revised with the user's approval of increment 2 (2026-11-20, "go with recommendation"; ADR-0015): the prototype's guess from the code's prefix (`inferCC` L2609) matches no V41 code (6101 and 6105 are 4-digit legacy prefixes, so every expense would land in administration), its two posting paths disagree on whether the account's default wins (L2846 against L3976), and its fallback business line `LN-CORP` is a code no screen creates. A line with no business line therefore has none, and the reports by dimension (increment 11) show an "unassigned" row |
 | Status | Draft |
-| Enforced by | none yet |
-| Related / Conflicts | The inference uses legacy prefixes; a V41 mapping is needed (BR-COA-001) |
-| Last reviewed | 2026-11-09 |
+| Enforced by | UC-COA-004 (E9), UC-JRN-001 (step 1), UC-DIM-004 (E3); database: the defaults' foreign keys, and the check of BR-COA-004 on `account` |
+| Related / Conflicts | BR-COA-004 (the defaults, like the other settings, only on a posting account), BR-JRN-013 |
+| Last reviewed | 2026-11-20 |
+
+### BR-DIM-003: Codes of dimension values
+| Field | Value |
+|---|---|
+| Statement | A region's code has 2 digits, a branch's 4 beginning with its region's code, a cost centre's and a business line's 2, and a project's 3; a code is unique among the values of its kind in a company and never changes once created. |
+| Source | Prototype `valid35` L10269 (branch `^\d{4}$`, project `^\d{3}$`, the others `^\d{2}$`), `create35` L10270 ("El código de sucursal debe iniciar con el código de su región.", "Ese código de región ya existe.", "Ese código de sucursal ya existe."); the prototype lets a code (and a branch's region) change while the value has no movement (`saveItem35` L10271) and never a region's code; here no code changes, so a code means the same thing in every report. Proposed with increment 2 and approved by the user (2026-11-20, "go with recommendation") |
+| Status | Draft |
+| Enforced by | UC-DIM-002 (E2, E3, E5), UC-DIM-003 (E3); database: a check per table, a unique `(tenant_id, code)` and a trigger that refuses a change of code |
+| Related / Conflicts | BR-ORG-001 |
+| Last reviewed | 2026-11-20 |

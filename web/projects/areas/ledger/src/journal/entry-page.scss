@@ -1,3 +1,5 @@
+@use 'breakpoints' as bp;
+
 .head .date {
   flex: 0 0 12rem;
 }
@@ -6,6 +8,21 @@
 }
 .head .reference {
   flex: 0 1 14rem;
+}
+.head .branch {
+  flex: 0 1 18rem;
+}
+.lines tr.dims td {
+  padding-top: 0;
+  border-top: none;
+}
+.dim-pickers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  @include bp.down(sm) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .lines td {
   vertical-align: top;

@@ -1,0 +1,227 @@
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Router } from '@angular/router';
+import { DimApi, type DimensionValueResponse } from '@bba/api';
+import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { ButtonComponent, EmptyStateComponent, ErrorStateComponent, SpinnerComponent } from '@bba/ui';
+import { TranslatePipe } from '@ngx-translate/core';
+import { KINDS, type KindConfig, nextCode } from './kinds';
+import { ValueActions, loadAll } from './value-actions';
+import { ValueTable } from './value-table';
+
+type Load<T> = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; values: T };
+
+/**
+ * "Regiones y sucursales" (UC-DIM-001 A1, UC-DIM-002..004): the regions with their number of branches, and the branches of the
+ * region chosen (`?region=<id>`, the first one by default). A branch is created inside its region, with its code beginning with
+ * the region's (BR-ORG-001, BR-DIM-003).
+ */
+@Component({
+  selector: 'bba-regions-page',
+  imports: [ButtonComponent, SpinnerComponent, ErrorStateComponent, EmptyStateComponent, ValueTable, TranslatePipe],
+  providers: [ValueActions],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    @switch (regions().state) {
+      @case ('loading') {
+        <bba-spinner [label]="'org.dim.loading' | translate" />
+      }
+      @case ('error') {
+        <bba-error-state [error]="$any(regions()).error" (retry)="reload()" />
+      }
+      @default {
+        <section class="block" aria-labelledby="regions-heading">
+          <div class="block-head">
+            <h2 id="regions-heading" class="text-title">{{ 'org.dim.kinds.region.plural' | translate }}</h2>
+            @if (session.can('dimension.create')) {
+              <bba-button
+                variant="outlined"
+                icon="add"
+                data-testid="new-region"
+                [label]="'org.dim.kinds.region.new' | translate"
+                (clicked)="createRegion()"
+              />
+            }
+          </div>
+          @if (regionList().length === 0) {
+            <bba-empty-state
+              icon="account_tree"
+              [title]="'org.dim.kinds.region.emptyTitle' | translate"
+              [body]="'org.dim.emptyBody' | translate"
+            />
+          } @else {
+            <bba-value-table
+              [config]="regionKind"
+              [values]="regionList()"
+              [label]="'org.dim.kinds.region.plural' | translate"
+              [canUpdate]="session.can('dimension.update')"
+              [canDelete]="session.can('dimension.delete')"
+              [busy]="actions.busy()"
+              [selectable]="true"
+              [selected]="current()?.id ?? null"
+              (select)="choose($event)"
+              (edit)="edit(regionKind, $event)"
+              (toggle)="toggle(regionKind, $event)"
+              (remove)="remove(regionKind, $event)"
+            />
+          }
+        </section>
+
+        @if (current(); as region) {
+          <section class="block" aria-labelledby="branches-heading" data-testid="branches-block">
+            <div class="block-head">
+              <h2 id="branches-heading" class="text-title">
+                {{ 'org.dim.branchesOf' | translate: { code: region.code, name: region.name } }}
+              </h2>
+              @if (session.can('dimension.create')) {
+                <bba-button
+                  variant="outlined"
+                  icon="add"
+                  data-testid="new-branch"
+                  [label]="'org.dim.kinds.branch.new' | translate"
+                  (clicked)="createBranch(region)"
+                />
+              }
+            </div>
+            <p class="text-secondary">{{ 'org.dim.branchCodeNote' | translate }}</p>
+            @switch (branches().state) {
+              @case ('loading') {
+                <bba-spinner [label]="'org.dim.loading' | translate" />
+              }
+              @case ('error') {
+                <bba-error-state [error]="$any(branches()).error" (retry)="loadBranches()" />
+              }
+              @default {
+                @if ($any(branches()).values.length === 0) {
+                  <bba-empty-state
+                    icon="domain"
+                    [title]="'org.dim.kinds.branch.emptyTitle' | translate"
+                    [body]="'org.dim.emptyBody' | translate"
+                  />
+                } @else {
+                  <bba-value-table
+                    [config]="branchKind"
+                    [values]="$any(branches()).values"
+                    [label]="'org.dim.branchesOf' | translate: { code: region.code, name: region.name }"
+                    [canUpdate]="session.can('dimension.update')"
+                    [canDelete]="session.can('dimension.delete')"
+                    [busy]="actions.busy()"
+                    (edit)="edit(branchKind, $event)"
+                    (toggle)="toggle(branchKind, $event)"
+                    (remove)="remove(branchKind, $event)"
+                  />
+                }
+              }
+            }
+          </section>
+        }
+      }
+    }
+  `,
+  styles: `
+    :host,
+    .block {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-4);
+    }
+    :host {
+      gap: var(--space-6);
+    }
+    .block-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
+      flex-wrap: wrap;
+    }
+    h2 {
+      margin: 0;
+    }
+  `
+})
+export class RegionsPage {
+  readonly region = input<string | undefined>();
+
+  private readonly api = inject(DimApi);
+  private readonly router = inject(Router);
+  protected readonly actions = inject(ValueActions);
+  protected readonly session = inject(SessionStore);
+
+  protected readonly regionKind = KINDS.regions;
+  protected readonly branchKind = KINDS.branches;
+  protected readonly regions = signal<Load<DimensionValueResponse[]>>({ state: 'loading' });
+  protected readonly branches = signal<Load<DimensionValueResponse[]>>({ state: 'loading' });
+  protected readonly regionList = computed(() => {
+    const regions = this.regions();
+    return regions.state === 'ready' ? regions.values : [];
+  });
+  protected readonly current = computed(() => {
+    const list = this.regionList();
+    return list.find((region) => region.id === this.region()) ?? list[0] ?? null;
+  });
+  private generation = 0;
+
+  constructor() {
+    void this.reload();
+    effect(() => {
+      this.current();
+      untracked(() => void this.loadBranches());
+    });
+  }
+
+  protected async reload(): Promise<void> {
+    if (this.regions().state !== 'ready') this.regions.set({ state: 'loading' });
+    try {
+      this.regions.set({ state: 'ready', values: await loadAll(this.api, 'regions') });
+    } catch (error) {
+      this.regions.set({ state: 'error', error: toApiError(error) });
+    }
+  }
+
+  protected async loadBranches(): Promise<void> {
+    const region = this.current();
+    if (!region) return;
+    const generation = ++this.generation;
+    if (this.branches().state !== 'ready') this.branches.set({ state: 'loading' });
+    try {
+      const values = await loadAll(this.api, 'branches', { regionId: region.id });
+      if (generation === this.generation) this.branches.set({ state: 'ready', values });
+    } catch (error) {
+      if (generation === this.generation) this.branches.set({ state: 'error', error: toApiError(error) });
+    }
+  }
+
+  protected choose(region: DimensionValueResponse): void {
+    void this.router.navigate([], { queryParams: { region: region.id }, queryParamsHandling: 'merge' });
+  }
+
+  protected async createRegion(): Promise<void> {
+    const proposed = nextCode(this.regionList(), this.regionKind.codeLength);
+    if (await this.actions.edit({ config: this.regionKind, value: null, proposedCode: proposed, region: null })) await this.reload();
+  }
+
+  protected async createBranch(region: DimensionValueResponse): Promise<void> {
+    const all = await loadAll(this.api, 'branches', { regionId: region.id }).catch(() => []);
+    const proposed = nextCode(all, this.branchKind.codeLength, region.code);
+    if (await this.actions.edit({ config: this.branchKind, value: null, proposedCode: proposed, region })) await this.refreshAll();
+  }
+
+  protected async edit(config: KindConfig, value: DimensionValueResponse): Promise<void> {
+    const region = config.kind === 'branches' ? this.current() : null;
+    if (await this.actions.edit({ config, value, proposedCode: null, region })) await this.refreshAll();
+  }
+
+  protected async toggle(config: KindConfig, value: DimensionValueResponse): Promise<void> {
+    if (await this.actions.toggle(config, value)) await this.refreshAll();
+  }
+
+  protected async remove(config: KindConfig, value: DimensionValueResponse): Promise<void> {
+    if (await this.actions.remove(config, value)) await this.refreshAll();
+  }
+
+  /** A branch changes its region's count, so both lists reload. */
+  private async refreshAll(): Promise<void> {
+    await this.reload();
+    await this.loadBranches();
+  }
+}

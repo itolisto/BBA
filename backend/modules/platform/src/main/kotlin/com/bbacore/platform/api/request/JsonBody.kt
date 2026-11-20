@@ -8,6 +8,11 @@ import tools.jackson.databind.JsonNode
 import java.time.LocalDate
 import java.util.UUID
 
+/** A field a merge patch sent: [value] null means the patch clears it. A field the patch did not send is a null [Patched]. */
+data class Patched<out T>(
+    val value: T?,
+)
+
 /**
  * Reads a JSON request body field by field and collects every problem, so one answer lists them all
  * (API_CONVENTIONS.md, sections 4 and 11).
@@ -156,6 +161,32 @@ class JsonBody private constructor(
             !value.isBoolean -> null.also { reject(field, FieldErrorCode.INVALID_FORMAT, mapOf("format" to "boolean")) }
             else -> value.booleanValue()
         }
+    }
+
+    /**
+     * A text of a merge patch: absent is null ("leave it"); sent as `null`, or empty after trimming when [trim], is
+     * [Patched] with no value when [nullable] (the column is cleared) and `REQUIRED` otherwise. The text itself is checked as
+     * [string] checks it.
+     */
+    fun patchString(
+        field: String,
+        nullable: Boolean,
+        maxLength: Int,
+        trim: Boolean = false,
+        singleLine: Boolean = false,
+        pattern: Regex? = null,
+    ): Patched<String>? {
+        val value = node.get(field) ?: return null
+        val blank = value.isNull || (value.isString && (if (trim) value.stringValue().trim() else value.stringValue()).isEmpty())
+        if (blank) return if (nullable) Patched(null) else null.also { reject(field, FieldErrorCode.REQUIRED) }
+        return string(field, required = true, maxLength, trim, singleLine, pattern)?.let { Patched(it) }
+    }
+
+    /** An id of a merge patch: absent is null ("leave it"), `null` is [Patched] with no value (cleared), a UUID that value. */
+    fun patchUuid(field: String): Patched<UUID>? {
+        val value = node.get(field) ?: return null
+        if (value.isNull) return Patched(null)
+        return optionalUuid(field)?.let { Patched(it) }
     }
 
     /** Answers `400 VALIDATION_FAILED` with every collected field error, or does nothing when there is none. */

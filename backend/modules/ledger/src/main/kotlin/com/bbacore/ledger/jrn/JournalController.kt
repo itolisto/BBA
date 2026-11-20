@@ -185,13 +185,14 @@ internal class JournalController(
         val concept = fields.string("concept", required = false, maxLength = TEXT_LENGTH, trim = true)
         val reference = fields.string("reference", required = false, maxLength = REFERENCE_LENGTH, trim = true, singleLine = true)
         val lines =
-            fields.objects("lines", MAX_LINES, "accountId", "description", "debit", "credit")?.map { line ->
+            fields.objects("lines", MAX_LINES, "accountId", "description", "debit", "credit", *DIMENSION_FIELDS)?.map { line ->
                 val accountId = line.uuid("accountId")
                 val description = line.string("description", required = false, maxLength = TEXT_LENGTH, trim = true)
                 val debit = line.integer("debit", 0, MAX_AMOUNT)
                 val credit = line.integer("credit", 0, MAX_AMOUNT)
+                val dimensions = DIMENSION_FIELDS.map { line.optionalUuid(it) }
                 // Kept as nullable until validate() has had its say; a null never leaves this function.
-                listOf(accountId, description, debit, credit)
+                listOf(accountId, description, debit, credit) + dimensions
             }
         fields.validate()
         return PostEntryCommand(
@@ -200,7 +201,16 @@ internal class JournalController(
             reference = reference,
             lines =
                 checkNotNull(lines).map {
-                    LineCommand(it[0] as UUID, it[1] as String?, it[2] as Long, it[3] as Long)
+                    LineCommand(
+                        accountId = it[0] as UUID,
+                        description = it[1] as String?,
+                        debit = it[2] as Long,
+                        credit = it[3] as Long,
+                        branchId = it[4] as UUID?,
+                        costCenterId = it[5] as UUID?,
+                        businessLineId = it[6] as UUID?,
+                        projectId = it[7] as UUID?,
+                    )
                 },
         )
     }
@@ -254,6 +264,9 @@ internal class JournalController(
         const val STATUS = "status"
         const val TYPE = "type"
         const val ACCOUNT_ID = "accountId"
+
+        /** The dimension values a line may carry, in the order of [LineCommand] (UC-JRN-001, BR-JRN-013). */
+        val DIMENSION_FIELDS = arrayOf("branchId", "costCenterId", "businessLineId", "projectId")
         const val Q = "q"
         const val REASON = "reason"
         const val REASON_LENGTH = 500

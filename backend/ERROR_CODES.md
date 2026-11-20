@@ -56,8 +56,19 @@ Columns: Code, HTTP, Meaning, Params, Rule, Raised by.
 | `COA_ACCOUNT_NOT_POSTING` | 422 | Control settings sent for a grouping account | none | BR-COA-004 | UC-COA-004 |
 | `COA_CODE_IN_USE` | 409 | An account has the new code, or a code that begins with it | `account` (the code found) | BR-COA-006 | UC-COA-005 |
 | `COA_CODE_NOT_UNDER_PARENT` | 422 | The new code is not the parent's followed by the digits of the next level | `parentCode`, `length` (the length it must have) | BR-COA-006 | UC-COA-005 |
+| `COA_DEFAULT_DIMENSION_INACTIVE` | 422 | A default cost centre, business line or project sent for an account is inactive | `field`, `code` (the value's) | BR-DIM-002 | UC-COA-004 |
 | `COA_PARENT_INACTIVE` | 422 | A sub-account asked under an inactive account | none | BR-COA-006 | UC-COA-005 |
 | `COA_PARENT_NOT_GROUP` | 422 | A sub-account asked under a posting account | none | BR-COA-006 | UC-COA-005 |
+
+### DIM
+
+| Code | HTTP | Meaning | Params | Rule | Raised by |
+|---|---|---|---|---|---|
+| `DIM_BRANCH_CODE_NOT_UNDER_REGION` | 422 | A branch's code does not begin with its region's code | `region` (the region's code) | BR-ORG-001, BR-DIM-003 | UC-DIM-002 |
+| `DIM_CODE_TAKEN` | 409 | Another value of the kind has the code | `code` | BR-DIM-003 | UC-DIM-002 |
+| `DIM_REGION_HAS_BRANCHES` | 409 | A region with branches cannot be deleted | `branches` (their number) | BR-DIM-001 | UC-DIM-004 |
+| `DIM_VALUE_IN_USE` | 409 | Journal lines carry the value, so it can only be made inactive | none | BR-DIM-001 | UC-DIM-004 |
+| `DIM_VALUE_IS_ACCOUNT_DEFAULT` | 409 | An account names the value as its default | `account` (the code of the first such account) | BR-DIM-002 | UC-DIM-004 |
 
 ### FIN
 
@@ -71,11 +82,13 @@ Columns: Code, HTTP, Meaning, Params, Rule, Raised by.
 |---|---|---|---|---|---|
 | `JRN_ACCOUNT_INACTIVE` | 422 | Line uses an inactive account | `account` (code) | BR-JRN-011 | UC-JRN-001 |
 | `JRN_ACCOUNT_NOT_POSTING` | 422 | Line uses a grouping account | `account` (code) | BR-JRN-003 | UC-JRN-001 |
-| `JRN_ACCOUNT_REQUIRES_DIMENSION` | 422 | Line uses an account that requires a cost centre, business line or project, which a line cannot carry yet | `account` (code) | BR-JRN-009 | UC-JRN-001 |
+| `JRN_ACCOUNT_REQUIRES_DIMENSION` | 422 | Retired 2026-11-20, never reused: a line used an account that required a dimension, which a line could not carry yet; replaced by `JRN_LINE_DIMENSION_REQUIRED` | `account` (code) | BR-JRN-009 (superseded) | none |
 | `JRN_ENTRY_IS_REVERSAL` | 422 | A reversal entry cannot be voided | none | BR-JRN-008 | UC-JRN-004 |
 | `JRN_ENTRY_NOT_POSTED` | 409 | The entry is not in state POSTED (already voided) | none | BR-JRN-008 | UC-JRN-004 |
 | `JRN_ENTRY_UNBALANCED` | 422 | Debits and credits differ | `debit`, `credit` (cents) | BR-JRN-001 | UC-JRN-001 |
 | `JRN_LINE_BOTH_SIDES` | 422 | A line has both a debit and a credit | `line` (1-based) | BR-JRN-002 | UC-JRN-001 |
+| `JRN_LINE_DIMENSION_INACTIVE` | 422 | A line carries an inactive branch, cost centre, business line or project | `line` (1-based), `dimension` (`BRANCH`, `COST_CENTER`, `BUSINESS_LINE`, `PROJECT`), `code` | BR-JRN-013 | UC-JRN-001 |
+| `JRN_LINE_DIMENSION_REQUIRED` | 422 | A line's account requires a dimension the line does not carry | `line` (1-based), `account` (code), `dimension` (`COST_CENTER`, `BUSINESS_LINE`, `PROJECT`) | BR-JRN-013 | UC-JRN-001 |
 | `JRN_LINE_NO_AMOUNT` | 422 | A line has neither a debit nor a credit | `line` (1-based) | BR-JRN-002 | UC-JRN-001 |
 | `JRN_PERIOD_CLOSED` | 409 | The period of the date is closed | `year`, `month` | BR-JRN-004 | UC-JRN-001, UC-JRN-004 |
 | `JRN_PERIOD_MISSING` | 409 | No period has been opened for the date | `year`, `month` | BR-PER-004 | UC-JRN-001 |

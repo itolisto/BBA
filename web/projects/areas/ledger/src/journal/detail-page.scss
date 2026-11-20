@@ -18,3 +18,10 @@
   font-weight: var(--font-weight-semibold);
   background: var(--bg-sunken);
 }
+.dims {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin-top: var(--space-1);
+  color: var(--text-secondary);
+}

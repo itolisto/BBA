@@ -47,7 +47,10 @@
     },
     "system": "Sistema",
     "action": {
-      "account": { "create": "Cuenta creada", "update": "Cuenta modificada" },
+      "account": {
+        "create": "Cuenta creada",
+        "update": "Cuenta modificada"
+      },
       "auth": {
         "password_change": "Contraseña cambiada",
         "password_check_failed": "Contraseña incorrecta",
@@ -59,10 +62,25 @@
         "sign_in_locked": "Inicio de sesión bloqueado",
         "sign_out": "Cierre de sesión"
       },
-      "fiscal_year": { "open": "Ejercicio abierto" },
-      "journal": { "post": "Partida contabilizada", "void": "Partida anulada" },
-      "period": { "close": "Período cerrado", "reopen": "Período reabierto" },
-      "report": { "export": "Reporte exportado" },
+      "dimension": {
+        "create": "Dimensión creada",
+        "delete": "Dimensión eliminada",
+        "update": "Dimensión modificada"
+      },
+      "fiscal_year": {
+        "open": "Ejercicio abierto"
+      },
+      "journal_entry": {
+        "post": "Partida contabilizada",
+        "void": "Partida anulada"
+      },
+      "period": {
+        "close": "Período cerrado",
+        "reopen": "Período reabierto"
+      },
+      "report": {
+        "export": "Reporte exportado"
+      },
       "user": {
         "accept": "Invitación aceptada",
         "invitation_resend": "Invitación reenviada",
@@ -75,35 +93,52 @@
       "accounting_period": "Período contable",
       "app_user": "Usuario",
       "auth_session": "Sesión",
+      "branch": "Sucursal",
+      "business_line": "Línea de negocio",
+      "cost_center": "Centro de costo",
       "fiscal_year": "Ejercicio",
       "journal_entry": "Partida",
+      "project": "Proyecto",
+      "region": "Región",
       "report": "Reporte"
     },
     "record": {
       "accountCode": "Cuenta {{code}}",
+      "branch": "Sucursal {{code}} {{name}}",
+      "business_line": "Línea de negocio {{code}} {{name}}",
+      "cost_center": "Centro de costo {{code}} {{name}}",
       "entryNumber": "Partida {{number}}",
       "periodMonth": "Período {{month}}/{{year}}",
+      "project": "Proyecto {{code}} {{name}}",
+      "region": "Región {{code}} {{name}}",
       "userName": "Usuario {{name}}",
       "yearNumber": "Ejercicio {{year}}"
     },
     "field": {
       "active": "Activo",
-      "month": "Mes",
-      "motive": "Motivo",
-      "profile": "Perfil",
-      "reversal": "Partida de reversión",
-      "year": "Año",
       "budgetable": "Presupuestable",
       "code": "Código",
+      "defaultBusinessLine": "Línea de negocio predeterminada",
+      "defaultCostCenter": "Centro de costo predeterminado",
+      "defaultProject": "Proyecto predeterminado",
+      "department": "Departamento",
       "email": "Correo",
+      "legacyCode": "Código anterior",
+      "month": "Mes",
+      "motive": "Motivo",
       "name": "Nombre",
+      "owner": "Responsable",
+      "profile": "Perfil",
       "profileId": "Perfil (identificador)",
       "reason": "Motivo",
+      "region": "Región",
       "requireBusinessLine": "Exige línea de negocio",
       "requireCostCenter": "Exige centro de costo",
       "requireProject": "Exige proyecto",
+      "reversal": "Partida de reversión",
       "sessionsEnded": "Sesiones cerradas",
-      "status": "Estado"
+      "status": "Estado",
+      "year": "Año"
     },
     "detail": {
       "after": "Después",

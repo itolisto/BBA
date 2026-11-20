@@ -67,6 +67,18 @@
     <bba-switch [label]="'ledger.card.settings.requireCostCenter' | translate" [control]="form.controls.requireCostCenter" />
     <bba-switch [label]="'ledger.card.settings.requireBusinessLine' | translate" [control]="form.controls.requireBusinessLine" />
     <bba-switch [label]="'ledger.card.settings.requireProject' | translate" [control]="form.controls.requireProject" />
+    @if (canReadDimensions() && posting()) {
+      @for (d of defaults; track d.field) {
+        <bba-select
+          [attr.data-testid]="d.field"
+          [label]="d.label | translate"
+          [control]="form.controls[d.field]"
+          [options]="options(d.kind, currentDefault(d.answer))"
+          [emptyLabel]="d.none | translate"
+        />
+      }
+      <p class="text-caption">{{ 'ledger.card.settings.defaultsNote' | translate }}</p>
+    }
     @if (!posting()) {
       <p class="text-caption" data-testid="grouping-hint">{{ 'ledger.card.groupingHint' | translate }}</p>
     }

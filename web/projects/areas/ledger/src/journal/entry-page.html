@@ -40,6 +40,16 @@
             [hint]="'ledger.entry.referenceHint' | translate"
             name="reference"
           />
+          @if (session.can('dimension.read')) {
+            <bba-combobox
+              class="branch"
+              data-testid="entry-branch"
+              [label]="'ledger.entry.branch' | translate"
+              [control]="branch"
+              [options]="dimensionOptions('branches')"
+              [hint]="'ledger.entry.branchHint' | translate"
+            />
+          }
         </div>
 
         <div class="table-wrap">
@@ -92,6 +102,23 @@
                     />
                   </td>
                 </tr>
+                @if (session.can('dimension.read')) {
+                  <tr class="dims" [attr.data-dims]="index + 1">
+                    <td colspan="5">
+                      <div class="dim-pickers">
+                        @for (dim of lineDimensions; track dim.field) {
+                          <bba-combobox
+                            [attr.data-dimension]="dim.field"
+                            [label]="(dim.label | translate) + (required(row, dim.field) ? ' *' : '')"
+                            [control]="row.controls[dim.field]"
+                            [options]="dimensionOptions(dim.kind)"
+                            [hint]="required(row, dim.field) ? ('ledger.entry.requiredByAccount' | translate) : null"
+                          />
+                        }
+                      </div>
+                    </td>
+                  </tr>
+                }
               }
             </tbody>
             <tfoot>

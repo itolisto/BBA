@@ -24,6 +24,7 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'income-statement',
       'balance-sheet',
       'equity-changes',
+      'dimensions',
       'number-series',
       'users',
       'audit-log'

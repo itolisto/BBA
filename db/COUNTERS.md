@@ -10,3 +10,6 @@ Every stored counter has a row here (rules and thresholds: `CLAUDE.md`, "Counter
 Candidate from the prototype: pending approvals per profile (dashboards).
 
 Decided as a plain `COUNT`, not a counter: accounts and posting accounts per family (UC-COA-001, 2026-11-12: about 364 rows per tenant and no use case that writes accounts yet). Decided again on 2026-11-20 for UC-COA-005, which creates accounts: rule 5, about 0.13 ms at 118 000 rows (the plans of `V20261113120400`), and accounts are created by hand, a few a month.
+
+Decided as a bounded count, not a counter: the journal lines that carry a dimension value, "N mov." on the dimensions screen (UC-DIM-001, ADR-0015, 2026-11-20). A counter on the value's row would take a write from every posting that carries the value, and one cost centre may carry most lines, so it would serialise posting (the rule "never on a row taking more than about 20 writes per second"). Counted to 1 001 over the partial index of the value's column, each value planned with its own parameter: a page of 25 cost centres, one on 60% of a year's 240 000 lines and 19 unused, has a p95 of about 3 ms (`JournalPostingCostTest`, TC-DIM-001-09; a sequential scan is switched off for the count, so a value on most lines that sits late in the heap is read through the index too), inside rule 3's 12 ms.
+

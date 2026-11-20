@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { type EntryResponse, JrnApi } from '@bba/api';
+import { type EntryResponse, JrnApi, type EntryLineResponse } from '@bba/api';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
@@ -54,6 +54,17 @@ export class EntryDetailPage implements OnInit {
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected formatMoney = formatMoney;
+
+  /** A line's dimension values (UC-JRN-003 step 4), in the order branch, cost centre, business line, project. */
+  protected dimensionsOf(line: EntryLineResponse): { key: string; code: string; name: string }[] {
+    const dims = [
+      ['ledger.detail.branch', line.branch],
+      ['ledger.detail.costCenter', line.costCenter],
+      ['ledger.detail.businessLine', line.businessLine],
+      ['ledger.detail.project', line.project]
+    ] as const;
+    return dims.flatMap(([key, value]) => (value ? [{ key, code: value.code, name: value.name }] : []));
+  }
 
   protected readonly facts = computed<KeyValueItem[]>(() => {
     const state = this.load();

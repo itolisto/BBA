@@ -4,12 +4,13 @@
 
 The chart of accounts of a tenant: the official 9-digit V41 nomenclature (BR-COA-001), shown as a tree inside side drawers, one per account family. Backend module `ledger`, package `ledger.coa`; web area `ledger`. Only V41 is modelled; the legacy 4-digit codes are not (BR-COA-002, open conflict #1).
 
-Written so far: UC-COA-001..004 (first slice); UC-COA-005, creating a sub-account, on 2026-11-20 (roadmap increment 0, approved by the user). The number of journal lines of each account was added to UC-COA-002 and UC-COA-003 on 2026-11-20 (roadmap increment 0, approved by the user). A tenant's chart comes from `db/seeds/` until an onboarding use case exists.
+Written so far: UC-COA-001..004 (first slice); UC-COA-005, creating a sub-account, on 2026-11-20 (roadmap increment 0, approved by the user). The number of journal lines of each account was added to UC-COA-002 and UC-COA-003 on 2026-11-20 (roadmap increment 0, approved by the user). The account's default cost centre, business line and project were added to UC-COA-002..004 on 2026-11-20 (roadmap increment 2, approved by the user; review P5). A tenant's chart comes from `db/seeds/` until an onboarding use case exists.
 
 Not written yet, with where each belongs:
 
 - Deactivating an account, or changing its name: not in the winning prototype (the `coa22` layer that had them, `save22` and `toggle22` L9281-9283, is unreachable since L11769). A use case of its own if a company needs it.
-- Annual budget amount (needs a per-year budget model) and default branch, cost centre, business line and project per account (need UC-DIM).
+- Annual budget amount (needs a per-year budget model).
+- A default branch per account: not ported. The branch of a line comes from the entry (UC-JRN-001), and the prototype's account card offers it only as "Según usuario y documento" (L11687); a user's default branch waits for UC-POS.
 - The account nature (BR-COA-003) on the card. The statements do not need it: they classify by code prefix (BR-FIN-004..006).
 - The system-role map (`MAP41` L11377: cash, bank, IVA, sales...) and locking those accounts.
 - Account lookup for pickers in other screens (server-side search).
@@ -20,11 +21,11 @@ Never ported: opening the chart in the prototype can empty sales, purchases, ent
 
 | Table | Scope | Holds |
 |---|---|---|
-| `account` | tenant, RLS | `code` (digits; length 1, 2, 3, 5, 7 or 9; unique per tenant), `name`, `parent_id`, `level` (1 to 6, from the code length) and `family` (from the first digit, BR-COA-005), both computed by the database from the code, `role` (`GROUP` / `POSTING`), `status` (`ACTIVE` / `INACTIVE`), `currency` (`GTQ`), `origin` (`OFFICIAL`, the catalogue's / `COMPANY`, the company's own, BR-COA-006), the four control settings (`budgetable`, `require_cost_center`, `require_business_line`, `require_project`), standard columns |
+| `account` | tenant, RLS | `code` (digits; length 1, 2, 3, 5, 7 or 9; unique per tenant), `name`, `parent_id`, `level` (1 to 6, from the code length) and `family` (from the first digit, BR-COA-005), both computed by the database from the code, `role` (`GROUP` / `POSTING`), `status` (`ACTIVE` / `INACTIVE`), `currency` (`GTQ`), `origin` (`OFFICIAL`, the catalogue's / `COMPANY`, the company's own, BR-COA-006), the four control settings (`budgetable`, `require_cost_center`, `require_business_line`, `require_project`), the three default dimensions (`default_cost_center_id`, `default_business_line_id`, `default_project_id`, nullable, composite foreign keys to the tables of `org`, BR-DIM-002), standard columns |
 
 The official record also carries `tipoFuente`, `centro`, `pagina` and `observacion` (BR-COA-001); the seed keeps them as source columns. `observacion` is a note in words that the prototype shows on the card ("Observación del catálogo", L11701): the API returns it as `sourceNote` (three accounts have one; since 2026-11-20, review P4). The meaning of the other three is not confirmed, so the API does not expose them.
 
-Index: unique `(tenant_id, code)`. It serves the list, whose order is the code (stored in byte order, so a code sorts right before every code it prefixes). The family filter and the family counts read one tenant's rows, about 364, and need no index of their own. `EXPLAIN` evidence: the end of `db/migrations/V20261113120400__coa_account.sql` (`db/CLAUDE.md`, "Indexes").
+Index: unique `(tenant_id, code)`. Each default has a partial index `(tenant_id, default_x_id) WHERE default_x_id IS NOT NULL`, for its foreign key and for UC-DIM-004's check that no account names a value. The unique `(tenant_id, code)` serves the list, whose order is the code (stored in byte order, so a code sorts right before every code it prefixes). The family filter and the family counts read one tenant's rows, about 364, and need no index of their own. `EXPLAIN` evidence: the end of `db/migrations/V20261113120400__coa_account.sql` (`db/CLAUDE.md`, "Indexes").
 
 ## Actors
 
@@ -45,7 +46,7 @@ Screen "Plan de Cuentas": `openPlan41` L11712, drawers `renderSide41` L11520, tr
 | Level from the code's length (`LV41` L11375); family from its first digit (`ROOT_PREFIX42` L11476) | `account.level`, `account.family` (generated) | same |
 | Seven drawers with "N cuentas · M movimiento(s)" (L11520-11528) | UC-COA-001 | deliberate: the counts are shown (V52 hides them, L12544) |
 | Default drawer Activo and account `111010101` (`ST41` L11383) | UC-COA-002 | same |
-| Row: expand, code and name, "Auto", "Baja", "N sub." (L11555-11577) | UC-COA-002 | same; "Auto" from the three "exigir" settings only (the defaults wait for UC-DIM) |
+| Row: expand, code and name, "Auto", "Baja", "N sub." (L11555-11577) | UC-COA-002 | same: "Auto" when the account requires a dimension or names a default (since 2026-11-20) |
 | Row balance (L11563) and card figure "Saldo" (L11672) | UC-COA-002, UC-COA-003 | same (since 2026-11-20, review P1); deliberate: only with `report.read`, at the end of the current month |
 | Card figure "Partidas registradas": the lines naming the account's code, in any state (`S.partidas.reduce(...)`, L11661, shown L11672) | UC-COA-002, UC-COA-003 (`lineCount`) | deliberate: labelled "Movimientos registrados", since it counts lines, not entries; on a grouping account the total of its sub-accounts (the prototype shows 0 there: no line names a grouping account) |
 | Mark on a row whose catalogue note speaks of a missing level (L11562-11569); "Observación del catálogo" on the card (L11701) | UC-COA-003 | same on the card; deliberate: no mark on the row (three accounts have a note, and the card shows it) |
@@ -55,8 +56,9 @@ Screen "Plan de Cuentas": `openPlan41` L11712, drawers `renderSide41` L11520, tr
 | Card "Naturaleza" (L11676) | none | deferred: BR-COA-003 (Draft) |
 | "Cuenta presupuestable" (L11681) | UC-COA-004 | same |
 | "Presupuesto anual" amount (L11682) | none | deferred: UC-REP (budgets) |
-| Default branch, cost centre, business line and project (L11687-11692) | none | deferred: UC-DIM |
-| "Exigir centro de costo / línea de negocio / proyecto" (L11694-11698) | UC-COA-004 | same; deliberate: a posting refuses such an account until lines carry dimensions (BR-JRN-009); the prototype stores the flags and never reads them |
+| "Centro de costo predeterminado" ("Según operación"), "Dimensión / línea de negocio" ("Según operación"), "Proyecto predeterminado" ("Sin proyecto preasignado") and the note "Estos son valores predeterminados…" (L11687-11692) | UC-COA-004 | same (since 2026-11-20); deliberate: the selects offer active values only (the prototype lists inactive ones marked "(Inactivo)", L11600), and a default that became inactive is shown marked |
+| "Sucursal predeterminada" ("Según usuario y documento", L11687) | none | deliberate: the branch of a line is the entry's (UC-JRN-001); a user's default branch waits for UC-POS |
+| "Exigir centro de costo / línea de negocio / proyecto" (L11694-11698) | UC-COA-004 | same; deliberate: a line on such an account must carry the dimension (BR-JRN-013, since 2026-11-20; until then the account was refused, BR-JRN-009); the prototype stores the flags and never reads them |
 | "Guardar cambios": budget validation and "Configuración guardada para … El catálogo oficial no se modificó." (L11622-11655); no permission, no log | UC-COA-004 | deliberate: permission `account.update`, audit `account.update` with before and after, `If-Match` |
 | "Ver Mayor", "Libro Diario" (L11705), "Balance de Comprobación" (L11717) | UC-COA-003 | same (since 2026-11-20, review P1); deliberate: only with `report.read`, "Ver libro mayor" only on a posting account |
 | "+ Nueva subcuenta" in the chart's header, enabled only while a grouping account is selected, with a hint while disabled (L11708, L11717) | UC-COA-005 | deliberate: on the card of the grouping account it extends, shown only to who holds `account.create` and only on an active grouping account; no disabled button with a hover-only hint |
@@ -68,7 +70,7 @@ Screen "Plan de Cuentas": `openPlan41` L11712, drawers `renderSide41` L11520, tr
 | No log and no permission (L11368-11790) | `account.create`, audit `account.create` | deliberate: BR-APR-005, ADR-0010 |
 | After creating, the new account is selected with its path open; no message (L11732) | UC-COA-005 step 10 | same; deliberate: a notice (design system: success is a toast) |
 | Editing the name, deleting or deactivating an account: none in the live code (`coa22` L9281-9283 is unreachable, L11769) | none | same |
-| Default rules of six accounts (`META41` L11378-11382) | none | deferred: UC-DIM (`db/seeds/README.md`, review P5) |
+| Default rules of six accounts (`META41` L11378-11382): `111010101`, `112010102`, `112010103`, `113010201`, `411010101`, `511010101`; the last two require a cost centre and a business line | `db/seeds/050_demo_dimensions.sql` | same in the demo tenants (since 2026-11-20, review P5); a new tenant starts with none |
 | Map of system accounts (`MAP41` L11377) | none | deferred: the first module that posts automatically (increment 3) |
 | Opening the chart can empty the demo data (`backupDemo41` L11415-11428) | none | deliberate: never ported; reading the chart writes nothing |
 | No permission check (L11370-11780) | `account.read`, `account.update` | deliberate: BR-APR-005 |
@@ -84,7 +86,7 @@ Screen "Plan de Cuentas": `openPlan41` L11712, drawers `renderSide41` L11520, tr
 | UC-COA-001 | List account families with their counts | `GET /api/v1/account-families` | `account.read` | BR-COA-005, BR-APR-005 |
 | UC-COA-002 | List the accounts of a family | `GET /api/v1/accounts` | `account.read` | BR-COA-001, BR-COA-005, BR-APR-005 |
 | UC-COA-003 | Get one account | `GET /api/v1/accounts/{id}` | `account.read` | BR-COA-001, BR-APR-005 |
-| UC-COA-004 | Update an account's control settings | `PATCH /api/v1/accounts/{id}` | `account.update` | BR-COA-004, BR-APR-005 |
+| UC-COA-004 | Update an account's control settings | `PATCH /api/v1/accounts/{id}` | `account.update` | BR-COA-004, BR-DIM-002, BR-APR-005 |
 | UC-COA-005 | Create a sub-account | `POST /api/v1/accounts` | `account.create` | BR-COA-006, BR-COA-001, BR-COA-005, BR-APR-005 |
 
 ---
@@ -310,7 +312,7 @@ All five endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | 1 | Web | Sends `GET /api/v1/accounts/{id}` |
 | 2 | System | Reads the account under the tenant's RLS |
 | 3 | System | Answers `200` with the account and `ETag: "<version>"` |
-| 4 | Web | Shows the card: name, code, Activa or Inactiva, family, "Recibe movimientos" or "Cuenta de agrupación", GTQ, "Cuenta propia" when the company created it (`origin` `COMPANY`, UC-COA-005), "Nueva subcuenta" on an active grouping account for a user with `account.create` (UC-COA-005), the number of its journal lines in any state ("Movimientos registrados"; on a grouping account the total of its sub-accounts, added up by the web from the drawer's rows), the catalogue's note when there is one, for a user with `report.read` the balance at the end of the current month with its side in words ("deudor", "acreedor") and the buttons "Ver libro mayor" (posting accounts: the general ledger of the account, UC-FIN-003), "Libro diario" (UC-FIN-002) and "Balanza de comprobación" (UC-FIN-001), and the control settings. The settings are editable only on a posting account and only with `account.update` |
+| 4 | Web | Shows the card: name, code, Activa or Inactiva, family, "Recibe movimientos" or "Cuenta de agrupación", GTQ, "Cuenta propia" when the company created it (`origin` `COMPANY`, UC-COA-005), "Nueva subcuenta" on an active grouping account for a user with `account.create` (UC-COA-005), the number of its journal lines in any state ("Movimientos registrados"; on a grouping account the total of its sub-accounts, added up by the web from the drawer's rows), the catalogue's note when there is one, for a user with `report.read` the balance at the end of the current month with its side in words ("deudor", "acreedor") and the buttons "Ver libro mayor" (posting accounts: the general ledger of the account, UC-FIN-003), "Libro diario" (UC-FIN-002) and "Balanza de comprobación" (UC-FIN-001), and the control settings with the default cost centre, business line and project (code and name; a default that became inactive is marked). The settings are editable only on a posting account and only with `account.update` |
 
 #### Error Flows
 
@@ -338,13 +340,16 @@ All five endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
   "id": "0193a5c2-8a00-7b10-9c01-0000000000a7", "code": "111010101", "name": "Caja Tienda",
   "parentId": "0193a5c2-8a00-7b10-9c01-0000000000a6",
   "level": 6, "family": "ASSET", "role": "POSTING", "status": "ACTIVE", "currency": "GTQ", "origin": "OFFICIAL",
-  "budgetable": false, "requireCostCenter": true, "requireBusinessLine": false, "requireProject": false, "sourceNote": null,
+  "budgetable": false, "requireCostCenter": true, "requireBusinessLine": false, "requireProject": false,
+  "defaultCostCenter": { "id": "0193c1a0-1b00-7a10-8c01-000000000c01", "code": "01", "name": "Administración", "active": true },
+  "defaultBusinessLine": { "id": "0193c1a0-1b00-7a10-8c01-000000000b05", "code": "05", "name": "Abarrotes", "active": true },
+  "defaultProject": null, "sourceNote": null,
   "lineCount": 57, "version": 3, "createdAt": "2026-11-12T15:00:00Z", "createdBy": null,
   "updatedAt": "2026-11-12T16:20:00Z", "updatedBy": "0193a5c2-7d10-7c3a-9f41-2b6e8d0c1a11"
 }
 ```
 
-`createdBy` is `null` for accounts loaded by the seed. `origin` is `OFFICIAL` for the catalogue's accounts and `COMPANY` for those added with UC-COA-005; the card marks the latter "Cuenta propia".
+`createdBy` is `null` for accounts loaded by the seed. A default is the value's id, code, name and state, read through `org` (`org.api.Dimensions`); a user without `dimension.read` still sees it here. `origin` is `OFFICIAL` for the catalogue's accounts and `COMPANY` for those added with UC-COA-005; the card marks the latter "Cuenta propia".
 
 **Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (404).
 
@@ -365,9 +370,9 @@ All five endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 ### UC-COA-004: Update an account's control settings
 
-**Goal:** The user marks a posting account as budgetable and says which dimensions its lines must carry.
+**Goal:** The user marks a posting account as budgetable, says which dimensions its lines must carry, and names the values a new line on it starts with.
 
-**Description:** Changes any of four settings of a posting account: `budgetable`, `requireCostCenter`, `requireBusinessLine`, `requireProject`. Nothing else of the account can be changed here: code, name, parent, role and status are the official catalogue's, or were set when the company created the account (UC-COA-005).
+**Description:** Changes any of seven settings of a posting account: `budgetable`, `requireCostCenter`, `requireBusinessLine`, `requireProject`, and the defaults `defaultCostCenterId`, `defaultBusinessLineId`, `defaultProjectId` (BR-DIM-002). Nothing else of the account can be changed here: code, name, parent, role and status are the official catalogue's, or were set when the company created the account (UC-COA-005).
 
 | Field | Value |
 |---|---|
@@ -376,23 +381,25 @@ All five endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 **Preconditions:** Permissions `account.read` and `account.update`. The account is a posting account.
 
-**Postconditions (Success):** The settings are saved, `version` is one higher, `updatedAt` and `updatedBy` are set, and an `audit_event` `account.update` exists with the fields that changed. The settings are stored and shown only: the "exigir" settings take effect when the journal-entry use cases read them (UC-JRN-001 refuses an account that requires a dimension while none can be given, BR-JRN-009; BR-DIM-002 later), and `budgetable` when budgets exist.
+**Postconditions (Success):** The settings are saved, `version` is one higher, `updatedAt` and `updatedBy` are set, and an `audit_event` `account.update` exists with the fields that changed. The "exigir" settings take effect at posting (a line on the account must carry the dimension, UC-JRN-001, BR-JRN-013), the defaults on the entry screen (it prefills a new line on the account with the defaults that are active, BR-DIM-002), and `budgetable` when budgets exist.
 
-**Rules:** BR-COA-004, BR-APR-005
+**Rules:** BR-COA-004, BR-DIM-002, BR-APR-005
 
-**Prototype:** `a44SaveAccount` L11622, card `renderDetail41` L11656 ("Presupuesto y control", "Dimensiones y automatización"). Deliberate differences: the save needs a permission and is audited (the prototype has neither); a stale card is refused instead of overwriting; the annual budget amount and the four default dimensions are not in this slice. The prototype's success text says the official catalogue was not modified; that stays true here.
+**Prototype:** `a44SaveAccount` L11622, card `renderDetail41` L11656 ("Presupuesto y control", "Dimensiones y automatización"). Deliberate differences: the save needs a permission and is audited (the prototype has neither); a stale card is refused instead of overwriting; the annual budget amount is not in this slice; the default branch is not ported (the branch is the entry's); a default must be an active value (the prototype lists inactive ones, L11600). The prototype's success text says the official catalogue was not modified; that stays true here.
 
 #### Main Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | User | On the card of a posting account, changes "Cuenta presupuestable" or any of "Exigir centro de costo", "Exigir línea de negocio", "Exigir proyecto", and clicks "Guardar cambios" |
+| 1 | User | On the card of a posting account, changes "Cuenta presupuestable", any of "Exigir centro de costo", "Exigir línea de negocio", "Exigir proyecto", or any of "Centro de costo predeterminado", "Línea de negocio predeterminada", "Proyecto predeterminado" (the active values of each kind, read with UC-DIM-001, and "Según operación" for none), and clicks "Guardar cambios" |
 | 2 | Web | Sends `PATCH /api/v1/accounts/{id}` with only the changed fields and `If-Match: "<version>"` |
-| 3 | System | Reads the account under RLS and validates the body: only the four settings, each a boolean |
-| 4 | System | Checks that the account's role is `POSTING` (BR-COA-004) |
-| 5 | System | In one transaction: updates the row where the id and the version match, raising the version, and inserts the `audit_event` `account.update` (entity: the account; `before` and `after` hold only the changed fields) |
+| 3 | System | Reads the account under RLS and validates the body: only the seven settings; the flags booleans, the defaults a UUID or `null` (no default) |
+| 4 | System | Checks that the account's role is `POSTING` (BR-COA-004), then reads each default named through `org` (`org.api.Dimensions`): it exists in the tenant and is active (BR-DIM-002) |
+| 5 | System | In one transaction: updates the row where the id and the version match, raising the version, and inserts the `audit_event` `account.update` (entity: the account; `before` and `after` hold only the changed fields, a default as the value's code or `null`, and the account's `code`) |
 | 6 | System | Answers `200` with the account and the new `ETag` |
 | 7 | Web | Refreshes the card and the row (the "Auto" tag may change) and shows the saved notice |
+
+The database keeps the defaults on posting accounts too (the check of BR-COA-004 on `account`), and a value named as a default cannot be deleted (UC-DIM-004 E3).
 
 #### Error Flows
 
@@ -420,7 +427,7 @@ All five endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | A setting that is not a boolean gives `INVALID_FORMAT`; a setting sent as `null` gives `REQUIRED`; any other field (`name`, `code`, `status`, `role`, `parentId`, ...) gives `UNKNOWN_FIELD`. Answers `400` with `fieldErrors` and changes nothing |
+| 1 | System | A flag that is not a boolean, or a default that is not a UUID, gives `INVALID_FORMAT`; a flag sent as `null` gives `REQUIRED` (a default sent as `null` clears it); any other field (`name`, `code`, `status`, `role`, `parentId`, ...) gives `UNKNOWN_FIELD`. Answers `400` with `fieldErrors` and changes nothing |
 
 **E5: Account not found** (at Step 3) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
 
@@ -441,6 +448,19 @@ All five endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 |---|---|---|
 | 1 | System | Answers `403` |
 
+**E8: Unknown default** (at Step 4) [api] `VALIDATION_FAILED` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A default names an id that is not a value of its kind in the tenant (another kind's, another tenant's, none). Answers `400` with `REFERENCE_NOT_FOUND` on the field |
+
+**E9: Inactive default** (at Step 4) `COA_DEFAULT_DIMENSION_INACTIVE` (BR-DIM-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A default names an inactive value. Answers `422` with `params.field` and `params.code`; nothing changes. A default that became inactive after it was set stays, and is not sent again by the card |
+| 2 | Web | Does not reach this flow, except when the value is made inactive while the card is open |
+
 #### Alternative Flows
 
 **A1: Nothing changes** (at Step 5) [api]
@@ -458,10 +478,10 @@ All five endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 **Sample Request** `If-Match: "3"`
 
 ```json
-{ "budgetable": true, "requireCostCenter": true }
+{ "budgetable": true, "requireCostCenter": true, "defaultCostCenterId": "0193c1a0-1b00-7a10-8c01-000000000c02" }
 ```
 
-**Sample Response** `200`, `ETag: "4"`: the account as in UC-COA-003, with `"budgetable": true`, `"requireCostCenter": true`, `"version": 4`.
+**Sample Response** `200`, `ETag: "4"`: the account as in UC-COA-003, with `"budgetable": true`, `"requireCostCenter": true`, `defaultCostCenter` the value 02, `"version": 4`.
 
 **Sample Error** `400`
 
@@ -471,7 +491,7 @@ All five endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
   "traceId": "4bf92f3577b34da6a3ce929d0e0e4736" }
 ```
 
-**Error codes:** `COA_ACCOUNT_NOT_POSTING` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `COA_ACCOUNT_NOT_POSTING` (422), `COA_DEFAULT_DIMENSION_INACTIVE` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -479,7 +499,7 @@ All five endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 |---|---|---|---|---|---|---|
 | TC-COA-004-01 | Save settings from the card | User with `account.update`, posting account | Tick "Exigir centro de costo", save | Saved notice; the row shows "Auto" | The setting is still on after a reload | e2e |
 | TC-COA-004-02 | Partial update | Posting account, version 3 | `{ "budgetable": true }`, `If-Match: "3"` | `200`, `version` 4, `ETag: "4"` | The other three settings unchanged; `updatedBy` is the caller | api |
-| TC-COA-004-03 | Audit event | Posting account | Change two settings | `200` | One `audit_event` `account.update` with the actor, the account id, and `before` / `after` holding exactly the two fields | api |
+| TC-COA-004-03 | Audit event | Posting account | Change two settings | `200` | One `audit_event` `account.update` with the actor, the account id, and `before` / `after` holding exactly the two fields and the account's `code` (so the log names it, UC-AUD-001) | api |
 | TC-COA-004-04 | Stale `If-Match` gives 412 | Account at version 4 | `If-Match: "3"` | `412 VERSION_CONFLICT` | `params.current` is 4; row unchanged; no `audit_event` | api |
 | TC-COA-004-05 | Stale card on screen | Two sessions on the same account | Second session saves after the first | Conflict notice, card reloaded with the first session's values | | e2e |
 | TC-COA-004-06 | Missing `If-Match` | Posting account | No header | `428 VERSION_REQUIRED` | | api |
@@ -492,6 +512,11 @@ All five endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | TC-COA-004-13 | No permission | User with `account.read` only | Valid `PATCH` | `403 AUTH_FORBIDDEN` | `params.permission` is `account.update`; row unchanged | api |
 | TC-COA-004-14 | Read-only card | User with `account.read` only | Open a posting account | Settings shown, not editable, no save button | | e2e |
 | TC-COA-004-15 | Missing XSRF header | User with `account.update` | No `X-XSRF-TOKEN` | `403 CSRF_TOKEN_INVALID` | Row unchanged | api |
+| TC-COA-004-16 | Defaults | Posting account, cost centre 02, business line 05 | `{ "defaultCostCenterId": <02>, "defaultBusinessLineId": <05> }`; then `{ "defaultCostCenterId": null }` | `200` twice | The account answers both defaults with code, name and state, then only the business line; the list item (UC-COA-002) carries them; the audit event's `before` and `after` hold the codes | api |
+| TC-COA-004-17 | Unknown default | A business line's id; a cost centre of another tenant | As `defaultCostCenterId` | `400 VALIDATION_FAILED` | `REFERENCE_NOT_FOUND` on `defaultCostCenterId`, the same body | api |
+| TC-COA-004-18 | Inactive default | An inactive project | As `defaultProjectId` | `422 COA_DEFAULT_DIMENSION_INACTIVE` | `params.field` is `defaultProjectId`, `params.code` its code; nothing changed | api |
+| TC-COA-004-19 | Defaults on a grouping account | Account `1` | `{ "defaultCostCenterId": <02> }`; the same as the owner role in SQL | `422 COA_ACCOUNT_NOT_POSTING`; the database refuses the row | | api |
+| TC-COA-004-20 | Defaults on the card | Posting account, seeded dimensions | Pick "02 Ventas" as the default cost centre, save, reload | Saved notice; the card shows it and the row shows "Auto" | The selects list active values only | e2e |
 
 ### UC-COA-005: Create a sub-account
 

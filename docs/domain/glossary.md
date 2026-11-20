@@ -31,8 +31,14 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Nota de crédito / débito | `creditNote` / `debitNote` | |
 | Facturación masiva | `batchBilling` | |
 | Cajón lateral | `sideDrawer` | UI term |
-| Centro de costo / de ganancia | `costCenter` / `profitCenter` | |
-| Dimensión | `dimension` | |
+| Centro de costo / de ganancia | `costCenter` / `profitCenter` | A dimension (table `cost_center`, UC-DIM). Profit centres are not ported: no winning screen edits or reads them (ADR-0015) |
+| Dimensión | `dimension` | Region, branch, cost centre, business line or project (UC-DIM, ADR-0015); one table per kind. A line carries branch, cost centre, business line and project |
+| Valor de dimensión | `dimensionValue` | One region, branch, cost centre, business line or project; the path segment of its kind is `regions`, `branches`, `cost-centers`, `business-lines`, `projects` |
+| Responsable (de un centro de costo) | `owner` | Free text, the person in charge (UC-DIM-002) |
+| Código anterior (de una línea de negocio) | `legacyCode` | The code the company used before, kept for reference (UC-DIM-002) |
+| Departamento | `department` | One of Guatemala's 22 departments, an attribute of a branch (BR-ORG-001); values the prototype's three-letter codes `GUA` … `PET` (`DEPTS` L3545, listed in `UseCase-DIM.md`, "Entities"), named by the web |
+| Estructura organizacional | `organization` | The read-only overview of regions and branches, first tab of the dimensions screen (UC-DIM-001) |
+| Dimensiones por defecto (de una cuenta) | `defaultCostCenter` / `defaultBusinessLine` / `defaultProject` | Prefill a new line on the account (BR-DIM-002, UC-COA-004) |
 | Activo fijo | `fixedAsset` | |
 | Nómina | `payroll` | |
 | Tipo de cambio | `exchangeRate` | Banguat |
@@ -43,7 +49,7 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Aprobación / plan de autorización | `approval` / `approvalPlan` | 3 steps |
 | Inquilino (cliente SaaS) | `tenant` | Not the prototype's "company" |
 | Empresa / sociedad | `company` | The tenant's single legal entity (ADR-0004); no separate company scope |
-| Agencia / sucursal / región | `agency` / `branch` / `region` | |
+| Agencia / sucursal / región | `agency` / `branch` / `region` | A branch belongs to one region; the prototype's agency is the branch itself and is not modelled (BR-ORG-001) |
 | DTE / FEL | `dte` / `fel` | Electronic tax document |
 | NIT | `nit` | Guatemalan tax id |
 | CUI / DPI | `cui` | Personal id number; accepted by SAT instead of the NIT of an individual buyer |

@@ -111,6 +111,16 @@ object LedgerSeed {
     )
 
     /**
+     * The dimension values [volume] puts on its lines (ADR-0015): every line on [branch] and [businessLine], six lines in ten on
+     * the first of [costCenters] and the rest spread over the others.
+     */
+    class VolumeDimensions(
+        val branch: UUID,
+        val costCenters: List<UUID>,
+        val businessLine: UUID,
+    )
+
+    /**
      * A busy tenant for the plan tests: the chart, [years] opened, [perYear] two-line entries a year spread over its days, every
      * 100th voided by the next one (its reversal, type AJ). Line 1 debits one of [common] accounts (every 1 000th entry the rare
      * one), line 2 credits the frequent one. Loaded in bulk with the user triggers off, then the stored balances are filled from the
@@ -121,6 +131,7 @@ object LedgerSeed {
         years: List<Int>,
         perYear: Int,
         common: Int,
+        dimensions: VolumeDimensions? = null,
     ): VolumeAccounts {
         val entries = perYear * years.size
         val firstYear = years.first()
@@ -160,17 +171,29 @@ object LedgerSeed {
                     """.trimIndent(),
                 )
                 // Line 1 on a common account (one in $common), every 1 000th on the rare one; line 2 on the frequent one.
+                val others = dimensions?.costCenters?.drop(1)?.joinToString(",") { "'$it'" }
+                val dimensionColumns = if (dimensions == null) "" else ", branch_id, cost_center_id, business_line_id"
+                val dimensionValues =
+                    if (dimensions == null) {
+                        ""
+                    } else {
+                        ", '${dimensions.branch}'::uuid, CASE WHEN (right(e.number, 6)::int * 2 + l.n) % 10 < 6 " +
+                            "THEN '${dimensions.costCenters.first()}'::uuid " +
+                            "ELSE (array[$others]::uuid[])[1 + (right(e.number, 6)::int + l.n) % " +
+                            "${dimensions.costCenters.size - 1}] END, " +
+                            "'${dimensions.businessLine}'::uuid"
+                    }
                 statement.execute(
                     """
                     WITH acc AS (SELECT array[$commonIds]::uuid[] AS ids)
                     INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit, entry_date, period_id, entry_number,
-                      posting_seq)
+                      posting_seq$dimensionColumns)
                     SELECT e.tenant_id, e.id, l.n,
                            CASE WHEN l.n = 2 THEN '${accounts.frequent}'::uuid
                                 WHEN right(e.number, 6)::int % 1000 = 0 THEN '${accounts.rare}'::uuid
                                 ELSE acc.ids[1 + right(e.number, 6)::int % $common] END,
                            CASE WHEN l.n = 1 THEN 1000 ELSE 0 END, CASE WHEN l.n = 1 THEN 0 ELSE 1000 END,
-                           e.entry_date, e.period_id, e.number, e.posting_seq
+                           e.entry_date, e.period_id, e.number, e.posting_seq$dimensionValues
                     FROM journal_entry e CROSS JOIN acc CROSS JOIN LATERAL generate_series(1, 2) AS l(n)
                     WHERE e.tenant_id = '$tenant'
                     """.trimIndent(),

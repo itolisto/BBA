@@ -76,9 +76,15 @@ class AccountUpdateApiTest : CoaApiTest() {
         assertEquals(UUID.fromString(caller), event.actorId)
         assertEquals("account", event.entityType)
         assertEquals(account, event.entityId)
-        // Exactly the two fields that changed; requireProject was sent with its stored value.
-        assertEquals(mapOf("budgetable" to false, "requireCostCenter" to false), json.readValue(event.before, Map::class.java))
-        assertEquals(mapOf("budgetable" to true, "requireCostCenter" to true), json.readValue(event.after, Map::class.java))
+        // Exactly the two fields that changed, and the account's code; requireProject was sent with its stored value.
+        assertEquals(
+            mapOf("code" to posting, "budgetable" to false, "requireCostCenter" to false),
+            json.readValue(event.before, Map::class.java),
+        )
+        assertEquals(
+            mapOf("code" to posting, "budgetable" to true, "requireCostCenter" to true),
+            json.readValue(event.after, Map::class.java),
+        )
         assertEquals(client.address, event.ip)
     }
 

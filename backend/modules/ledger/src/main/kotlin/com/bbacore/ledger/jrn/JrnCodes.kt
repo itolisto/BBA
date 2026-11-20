@@ -15,7 +15,8 @@ internal enum class JrnErrorCode(
     /** BR-JRN-003: a line uses a grouping account. */
     JRN_ACCOUNT_NOT_POSTING(422),
 
-    /** BR-JRN-009: a line uses an account that requires a dimension, which a line cannot carry yet. */
+    /** Retired 2026-11-20 with BR-JRN-009 (superseded by BR-JRN-013): kept so the code is never reused; nothing raises it. */
+    @Deprecated("Retired: JRN_LINE_DIMENSION_REQUIRED replaced it (BR-JRN-013)")
     JRN_ACCOUNT_REQUIRES_DIMENSION(422),
 
     /** BR-JRN-008: a reversal cannot be voided. */
@@ -29,6 +30,12 @@ internal enum class JrnErrorCode(
 
     /** BR-JRN-002: a line has both a debit and a credit. */
     JRN_LINE_BOTH_SIDES(422),
+
+    /** BR-JRN-013: a line carries an inactive dimension value. */
+    JRN_LINE_DIMENSION_INACTIVE(422),
+
+    /** BR-JRN-013: a line's account requires a dimension the line does not carry. */
+    JRN_LINE_DIMENSION_REQUIRED(422),
 
     /** BR-JRN-002: a line has neither. */
     JRN_LINE_NO_AMOUNT(422),

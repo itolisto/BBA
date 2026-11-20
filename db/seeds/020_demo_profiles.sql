@@ -8,7 +8,8 @@
 -- COM_GER, and account.update and account.create for CONTADOR. The chart of accounts opens for ADMIN (read, edit and
 -- create sub-accounts, the last decided 2026-11-20) and for AUDITOR,
 -- CONTADOR and FIN_GER (read only, user decisions 2026-11-16 and 2026-11-18). The period and journal codes of the
--- first ledger slice follow PERMISSIONS.md as confirmed on 2026-11-18.
+-- first ledger slice follow PERMISSIONS.md as confirmed on 2026-11-18. The dimension codes (user decision 2026-11-20):
+-- dimension.read for ADMIN, CONTADOR, FIN_GER and AUDITOR, the write codes for ADMIN only.
 -- The profile names are working names for the demo; the prototype shows only the codes.
 --
 -- When PERMISSIONS.md changes, change this file with it. A code no backend module declares yet is stored
@@ -44,6 +45,10 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'customer.read'),
   ('ADMIN', 'customer.review'),
   ('ADMIN', 'customer.update'),
+  ('ADMIN', 'dimension.create'),
+  ('ADMIN', 'dimension.delete'),
+  ('ADMIN', 'dimension.read'),
+  ('ADMIN', 'dimension.update'),
   ('ADMIN', 'journal.approve'),
   ('ADMIN', 'journal.create'),
   ('ADMIN', 'journal.post'),
@@ -115,6 +120,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('LOG_GER', 'supplier_invoice.read'),
   -- CONTADOR
   ('CONTADOR', 'numbering.read'),
+  ('CONTADOR', 'dimension.read'),
   ('CONTADOR', 'account.read'),
   ('CONTADOR', 'journal.create'),
   ('CONTADOR', 'journal.post'),
@@ -137,6 +143,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('TESORERIA', 'supplier.read'),
   -- FIN_GER
   ('FIN_GER', 'numbering.read'),
+  ('FIN_GER', 'dimension.read'),
   ('FIN_GER', 'account.read'),
   ('FIN_GER', 'bank.approve'),
   ('FIN_GER', 'bank.read'),
@@ -155,6 +162,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('FIN_GER', 'sat.read'),
   -- AUDITOR
   ('AUDITOR', 'numbering.read'),
+  ('AUDITOR', 'dimension.read'),
   ('AUDITOR', 'account.read'),
   ('AUDITOR', 'audit.read'),
   ('AUDITOR', 'bank.read'),

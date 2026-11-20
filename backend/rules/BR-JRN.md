@@ -87,10 +87,10 @@ Seeded from prototype V52. The winning `crearPartida` is the override at L2848-2
 |---|---|
 | Statement | A line may not use a posting account that requires a cost centre, a business line or a project (BR-COA-004) while a line cannot carry that dimension; the refusal lifts when the dimension use cases exist. |
 | Source | Proposal (Claude, 2026-11-17), accepted by default when the user answered "continue" to the plan: the settings were built in UC-COA-004 and "take effect when the journal-entry use cases read them", but no dimension master exists (UC-DIM is not written). Refusing keeps the settings meaningful and leaves no free-text codes to migrate |
-| Status | Draft |
-| Enforced by | UC-JRN-001 (E12) |
-| Related / Conflicts | BR-COA-004, BR-DIM-002 (defaults for the dimensions of a line, not built) |
-| Last reviewed | 2026-11-17 |
+| Status | Superseded by BR-JRN-013 (2026-11-20: lines carry dimensions, ADR-0015) |
+| Enforced by | none since 2026-11-20 (it was UC-JRN-001 E12); its error code `JRN_ACCOUNT_REQUIRES_DIMENSION` is retired |
+| Related / Conflicts | BR-COA-004, BR-DIM-002, BR-JRN-013 |
+| Last reviewed | 2026-11-20 |
 
 ### BR-JRN-010: Size limits and the optional concept
 | Field | Value |
@@ -120,3 +120,12 @@ Seeded from prototype V52. The winning `crearPartida` is the override at L2848-2
 | Enforced by | UC-JRN-001 (E2, TC-JRN-001-30); database check on `journal_entry_line` |
 | Related / Conflicts | BR-JRN-007, ADR-0005 |
 | Last reviewed | 2026-11-18 |
+### BR-JRN-013: Dimensions of a line
+| Field | Value |
+|---|---|
+| Statement | A line of a manual entry carries a cost centre, a business line and a project when its account requires them; every dimension value a line carries (branch, cost centre, business line, project) exists in the company and is active; a reversal's lines carry exactly the dimensions of the lines they reverse, whatever the values' state at the time of the void. |
+| Source | The account flags of the prototype's card ("Exigir centro de costo / línea de negocio / proyecto", L11694-11698), which the prototype stores and never reads (L11553). Proposed with ADR-0015 and approved by the user with increment 2 (2026-11-20, "go with recommendation"). It supersedes BR-JRN-009 |
+| Status | Draft |
+| Enforced by | UC-JRN-001 (E12, E18), UC-JRN-004 (step 5); database: `journal_entry_line_account_guard` (required and active, skipped for a reversal) and `journal_entry_void_only` (a reversal's lines mirror the dimensions too) |
+| Related / Conflicts | BR-COA-004, BR-DIM-002, BR-JRN-005, BR-JRN-011 (the same "active only" rule for accounts) |
+| Last reviewed | 2026-11-20 |

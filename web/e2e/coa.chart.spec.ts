@@ -1,5 +1,5 @@
 import { type Page, expect, test } from '@playwright/test';
-import { ORIGINAL, accountByCode, accountsOf, postEntry, restoreSettings } from './support/api';
+import { ORIGINAL, accountByCode, accountsOf, headers, postEntry, restoreSettings } from './support/api';
 import { USERS, signIn } from './support/session';
 
 const rail = (page: Page) => page.getByRole('group', { name: 'Familias de cuentas' });
@@ -161,6 +161,30 @@ test.describe('UC-COA-004 Update an account', () => {
       await expect(card(page).getByRole('switch', { name: 'Exigir centro de costo' })).toBeChecked();
     } finally {
       await restoreSettings(page, '111010102', 'ASSET', ORIGINAL);
+    }
+  });
+
+  test('TC-COA-004-20 defaults on the card', async ({ page }) => {
+    await openChart(page);
+    try {
+      await row(page, '111010102').click();
+      await expect(card(page).getByRole('heading', { name: 'Caja general' })).toBeVisible();
+      // The empty select's floating label covers it: the click goes to the field, as a person's does.
+      await card(page).getByTestId('defaultCostCenterId').click();
+      // Active values only: an option per active cost centre, and "Según operación" for none.
+      await page.getByRole('option', { name: '02 · Ventas' }).click();
+      await card(page).getByRole('button', { name: 'Guardar cambios' }).click();
+      await expect(page.getByText('Se guardaron los cambios de la cuenta.')).toBeVisible();
+      await expect(row(page, '111010102')).toContainText('Auto');
+      await page.reload();
+      await row(page, '111010102').click();
+      await expect(card(page).getByLabel('Centro de costo predeterminado')).toContainText('02 · Ventas');
+    } finally {
+      const account = await accountByCode(page, '111010102', 'ASSET');
+      await page.request.patch(`/api/v1/accounts/${account.id}`, {
+        data: { defaultCostCenterId: null },
+        headers: await headers(page, { 'If-Match': `"${account.version}"` })
+      });
     }
   });
 

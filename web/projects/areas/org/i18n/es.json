@@ -2,7 +2,8 @@
   "org": {
     "menu": {
       "group": "Organización",
-      "series": "Series de numeración"
+      "series": "Series de numeración",
+      "dimensions": "Dimensiones y centros de costo"
     },
     "series": {
       "title": "Series de numeración",
@@ -29,6 +30,144 @@
         "SAT": "Proveedor importado de SAT",
         "TRA": "Traslado",
         "VTA": "Venta"
+      }
+    },
+    "dim": {
+      "title": "Dimensiones y centros de costo",
+      "subtitle": "Regiones, sucursales, centros de costo, líneas de negocio y proyectos que llevan las líneas de las partidas",
+      "tabs": {
+        "structure": "Estructura",
+        "branches": "Regiones y sucursales",
+        "costCenters": "Centros de costo",
+        "businessLines": "Líneas de negocio",
+        "projects": "Proyectos"
+      },
+      "loading": "Cargando…",
+      "search": "Buscar código o descripción",
+      "showInactive": "Ver inactivos",
+      "emptyBody": "Use códigos cortos y estables: el código se usa en el plan de cuentas y en las partidas, y nunca cambia.",
+      "active": "Activo",
+      "inactive": "Inactivo",
+      "notSet": "Por definir",
+      "overLimit": "1 000+",
+      "edit": "Editar",
+      "deactivate": "Inactivar",
+      "reactivate": "Reactivar",
+      "delete": "Eliminar",
+      "showBranches": "Ver sucursales",
+      "branchesOf": "Sucursales de {{code}} · {{name}}",
+      "branchCodeNote": "El código de una sucursal es el de su región (2 dígitos) seguido de 2 dígitos.",
+      "fields": {
+        "code": "Código",
+        "name": "Descripción",
+        "owner": "Responsable",
+        "legacyCode": "Código anterior",
+        "department": "Departamento",
+        "state": "Estado",
+        "usage": "Movimientos",
+        "branches": "Sucursales",
+        "actions": "Acciones"
+      },
+      "kinds": {
+        "region": {
+          "new": "Nueva región",
+          "plural": "Regiones",
+          "edit": "Editar región",
+          "created": "Región {{code}} creada",
+          "saved": "Región {{code}} guardada",
+          "emptyTitle": "Todavía no hay regiones"
+        },
+        "branch": {
+          "new": "Nueva sucursal",
+          "plural": "Sucursales",
+          "edit": "Editar sucursal",
+          "created": "Sucursal {{code}} creada",
+          "saved": "Sucursal {{code}} guardada",
+          "emptyTitle": "Esta región todavía no tiene sucursales"
+        },
+        "costCenter": {
+          "new": "Nuevo centro de costo",
+          "plural": "Centros de costo",
+          "edit": "Editar centro de costo",
+          "created": "Centro de costo {{code}} creado",
+          "saved": "Centro de costo {{code}} guardado",
+          "emptyTitle": "Todavía no hay centros de costo"
+        },
+        "businessLine": {
+          "new": "Nueva línea de negocio",
+          "plural": "Líneas de negocio",
+          "edit": "Editar línea de negocio",
+          "created": "Línea de negocio {{code}} creada",
+          "saved": "Línea de negocio {{code}} guardada",
+          "emptyTitle": "Todavía no hay líneas de negocio"
+        },
+        "project": {
+          "new": "Nuevo proyecto",
+          "plural": "Proyectos",
+          "edit": "Editar proyecto",
+          "created": "Proyecto {{code}} creado",
+          "saved": "Proyecto {{code}} guardado",
+          "emptyTitle": "Todavía no hay proyectos"
+        }
+      },
+      "dialog": {
+        "code": "Código",
+        "name": "Descripción",
+        "cancel": "Cancelar",
+        "create": "Crear",
+        "save": "Guardar",
+        "codeHint": "{{length}} dígitos. Una vez creado, el código no cambia.",
+        "branchCodeHint": "{{length}} dígitos que empiezan con {{region}}, el código de la región. Una vez creado, no cambia.",
+        "codeFixed": "El código no cambia. Movimientos registrados: {{count}}.",
+        "codeShape": "El código lleva {{length}} dígitos.",
+        "codeOutsideRegion": "El código de la sucursal debe empezar con {{region}}, el de su región.",
+        "inRegion": "Región {{code}} · {{name}}",
+        "noDepartment": "Sin departamento"
+      },
+      "deactivateConfirm": {
+        "title": "¿Inactivar {{code}} · {{name}}?",
+        "message": "Las líneas que ya lo llevan lo conservan; ninguna línea nueva podrá usarlo hasta que se reactive.",
+        "confirm": "Inactivar"
+      },
+      "deleteConfirm": {
+        "title": "¿Eliminar {{code}} · {{name}}?",
+        "message": "Ninguna línea ni cuenta lo usa.",
+        "warning": "Esta acción no se puede deshacer.",
+        "confirm": "Eliminar"
+      },
+      "deactivated": "{{code}} · {{name}} inactivado",
+      "reactivated": "{{code}} · {{name}} reactivado",
+      "deleted": "{{code}} · {{name}} eliminado",
+      "structure": {
+        "ofTotal": "activos de {{total}}",
+        "departments": "Departamentos",
+        "departmentsNote": "con alguna sucursal",
+        "branchCount": "{{count}} sucursal(es)",
+        "noBranches": "Esta región todavía no tiene sucursales."
+      },
+      "departments": {
+        "GUA": "Guatemala",
+        "AVE": "Alta Verapaz",
+        "BVE": "Baja Verapaz",
+        "IZA": "Izabal",
+        "CHI": "Chiquimula",
+        "ZAC": "Zacapa",
+        "PRO": "El Progreso",
+        "JUT": "Jutiapa",
+        "JAL": "Jalapa",
+        "SRO": "Santa Rosa",
+        "CHM": "Chimaltenango",
+        "SAC": "Sacatepéquez",
+        "ESC": "Escuintla",
+        "QUE": "Quetzaltenango",
+        "SMA": "San Marcos",
+        "TOT": "Totonicapán",
+        "SOL": "Sololá",
+        "RET": "Retalhuleu",
+        "SUC": "Suchitepéquez",
+        "HUE": "Huehuetenango",
+        "QUI": "Quiché",
+        "PET": "Petén"
       }
     }
   }

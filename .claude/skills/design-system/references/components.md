@@ -127,6 +127,8 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | User | `PENDING`, invitation still live | warning | Pendiente, with "Vence el {time}" (UC-AUTH-005) |
 | User | `PENDING`, invitation expired | danger | Invitación vencida (UC-AUTH-005) |
 | User | `INACTIVE` | neutral | Inactivo (UC-AUTH-005) |
+| Dimension value | `active` true | success | Activo (UC-DIM-001) |
+| Dimension value | `active` false | neutral | Inactivo (UC-DIM-001) |
 | Audit event | `INFO` | neutral | Información (UC-AUD-001, BR-AUD-001) |
 | Audit event | `WARNING` | warning | Alerta (UC-AUD-001) |
 | Audit event | `CRITICAL` | danger | Crítico (UC-AUD-001) |

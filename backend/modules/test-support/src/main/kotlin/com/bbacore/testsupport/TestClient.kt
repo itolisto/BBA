@@ -75,6 +75,11 @@ class TestClient(
         ifMatch: String? = null,
     ): ResultActions = send(HttpMethod.PATCH, path, body, ifMatch?.let { mapOf(HttpHeaders.IF_MATCH to it) } ?: emptyMap(), emptyList())
 
+    fun delete(
+        path: String,
+        ifMatch: String? = null,
+    ): ResultActions = send(HttpMethod.DELETE, path, null, ifMatch?.let { mapOf(HttpHeaders.IF_MATCH to it) } ?: emptyMap(), emptyList())
+
     /** `POST /api/v1/auth/sign-in` (UC-AUTH-001). */
     fun signIn(
         email: String,

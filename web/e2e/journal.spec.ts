@@ -68,6 +68,42 @@ test.describe('UC-JRN-001 Post a manual journal entry', () => {
     await expect(page.getByText('Escriba una fecha válida')).toHaveCount(0);
   });
 
+  test('TC-JRN-001-39 dimensions on the entry screen', async ({ page }) => {
+    await openEntryForm(page);
+    await page.getByLabel('Concepto').fill(unique('dimensiones'));
+    const branch = page.getByTestId('entry-branch').getByRole('combobox');
+    await branch.fill('0101');
+    await page.getByRole('option').filter({ hasText: '0101' }).click();
+    await chooseAccount(page, 1, 'caja tienda', '111010101');
+    await chooseAccount(page, 2, 'ventas de abarrotes', '411010101');
+    await line(page, 1).getByLabel('Debe').fill('100');
+    await line(page, 2).getByLabel('Haber').fill('100');
+
+    // 411010101 requires a cost centre and a business line, with 02 and 05 as its defaults (db/seeds, META41).
+    const dims = page.locator('tr[data-dims="2"]');
+    const costCenter = dims.locator('[data-dimension="costCenterId"]').getByRole('combobox');
+    await expect(dims.locator('[data-dimension="costCenterId"]')).toContainText('Centro de costo *');
+    await expect(costCenter).toHaveValue(/02/);
+    await expect(dims.locator('[data-dimension="businessLineId"]').getByRole('combobox')).toHaveValue(/05/);
+    const post = page.getByRole('button', { name: 'Contabilizar' });
+    await expect(post).toBeEnabled();
+
+    await costCenter.fill('');
+    await costCenter.blur();
+    await expect(post).toBeDisabled();
+    await costCenter.fill('ventas');
+    await page.getByRole('option').filter({ hasText: '02' }).click();
+    await expect(post).toBeEnabled();
+    await post.click();
+
+    await page.getByTestId('posted').getByRole('button', { name: 'Ver la partida' }).click();
+    await expect(page.getByRole('heading', { name: /DI-\d{4}-\d{6}/ })).toBeVisible();
+    const lines = page.getByTestId('line-dimensions');
+    await expect(lines.nth(1)).toContainText('Centro de costo 02 Ventas');
+    await expect(lines.nth(1)).toContainText('Línea de negocio 05 Abarrotes');
+    await expect(lines.nth(0)).toContainText('Sucursal 0101 ASTRA Zona 12');
+  });
+
   test('TC-JRN-001-34 reference on screen', async ({ page }) => {
     await openEntryForm(page);
     const reference = `FAC-${Date.now()}`.slice(0, 30);
