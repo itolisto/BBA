@@ -10,18 +10,18 @@ The format is in `backend/usecase/README.md`; the rules are in `backend/rules/`.
 ## Steps
 
 1. **Scope.** Name the module (prefix from the README index), the actor, and the functionality. Check `UseCase-<module>.md` for an existing use case that already covers it (never duplicate; ids are never reused).
-2. **Find the prototype behavior.** Delegate to the `prototype-scout` agent for the view, constants, statuses and messages. The prototype is a reference, not a requirement: note where the new design deliberately differs.
+2. **Find the prototype behavior.** Delegate to the `prototype-scout` agent for a neutral inventory of the winning screens: every field, column, filter, button, validation, status, message and `log(...)` event (give it the screens, not your expectation). Read the lines it cites yourself before relying on one. Then write the module file's **Prototype parity** table (format in `backend/usecase/README.md`): every element is `same`, `deliberate` (with the reason or the rule) or `deferred` (with the prefix it waits for). Nothing may be left out silently: the 2026-11-20 review found four elements of built screens that no use case mentioned. The prototype is a reference, not a requirement.
 3. **Search the rules registry.** `grep -ri` the key nouns in `backend/rules/`. List the rules that apply. For anything the use case needs that no rule states, run the `add-business-rule` skill first. Stop and ask the user on any conflict.
 4. **Plan and get approval.** Present the use case list for the module: UC id, title, actor, endpoint (method, path), permission, rules. Wait for approval.
 5. **Write each use case:** goal, description, actor, trigger, preconditions, postconditions, `**Rules:**`, `**Prototype:**`, main success scenario, **error flows** (each cites the rule it protects), **alternative flows**, API endpoint section (headers, parameters, sample request and response, error codes), test cases with `Layer`. Always include the tenant-isolation `api` test case.
 6. **Update the module file's** actors, "Use Cases by Actor" table, Implementation Status (`Designed`), Error Codes Used, Permissions Summary; and the module index row in `backend/usecase/README.md`.
 7. **Update the rules.** In each cited rule's `Enforced by`, add this UC and flow id. A rule that is Confirmed must end with at least one enforcer.
-8. **Check.** Every endpoint has a UC and the reverse; every `BR-` reference resolves to a rule that exists.
+8. **Check.** Every endpoint has a UC and the reverse; every `BR-` reference resolves to a rule that exists; every row of the parity table is accounted for by a use case, a deferral or a reason.
 
 ## Checklist
 
 - [ ] No duplicate of an existing UC; new id, never reused
-- [ ] Prototype behavior checked, differences noted
+- [ ] Prototype inventory read and the parity table written: every element same, deliberate (with why) or deferred (with the prefix)
 - [ ] Rules searched; new rules added; conflicts raised with the user
 - [ ] Main, error and alternative flows present; error flows cite rules
 - [ ] Endpoint section complete, permission named

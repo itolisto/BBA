@@ -19,7 +19,8 @@ Errors (exit 1):
                test name that no use case has (stale or mistyped).
 
 Warnings (listed, exit 0): Confirmed rules whose missing enforcer is declared as a gap; operations of use cases still
-Designed (the endpoint stub lands first, ADR-0013).
+Designed (the endpoint stub lands first, ADR-0013); an item of a module's "Not written yet" list, or a `deferred: UC-XXX`
+row of a parity table, that waits for a prefix which already has an implemented use case (the deferral may be stale).
 
 Implementation status comes from each use case file's "Implementation Status" table: "Backend implemented ..." means the
 backend is built; "Implemented (backend and web) ..." means both; anything else is designed only.
@@ -178,6 +179,27 @@ def main(argv):
             module = uc.split("-")[1]
             if module in modules and uc not in modules[module]["ucs"]:
                 errors.append(f"rules: {rule_id} is enforced by {uc}, which {modules[module]['file']} does not have")
+
+    # deferrals to a prefix that is already built
+    built = {uc.split("-")[1] for uc, (_, data) in all_ucs.items() if data.get("backend")}
+    for path in sorted(glob.glob(os.path.join(USECASE_DIR, "UseCase-*.md"))):
+        own = os.path.basename(path)[len("UseCase-"):-3]
+        in_list = False
+        for number, line in enumerate(read(path).split("\n"), 1):
+            if line.startswith("#"):
+                in_list = False
+            if "Not written yet" in line:
+                in_list = True
+                continue
+            parity = line.startswith("|") and "deferred:" in line
+            if not ((in_list and line.startswith("- ")) or parity):
+                if in_list and line.strip() and not line.startswith(("- ", "  ")):
+                    in_list = False
+                continue
+            text = line.split("deferred:", 1)[1] if parity else line
+            for prefix in sorted(set(re.findall(r"\bUC-([A-Z]+)\b(?!-\d)", text))):
+                if prefix in built and prefix != own:
+                    warnings.append(f"deferrals: {rel(path)}:{number} waits for UC-{prefix}, which is implemented: is it still waiting?")
 
     # use cases
     permissions = registry_permissions()
