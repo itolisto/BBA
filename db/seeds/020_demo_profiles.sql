@@ -81,6 +81,11 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'supplier_invoice.post'),
   ('ADMIN', 'supplier_invoice.read'),
   ('ADMIN', 'supplier_invoice.review'),
+  -- Users and profiles (UC-AUTH-005..009, UC-AUTH-014), ADMIN only (user decision 2026-11-20).
+  ('ADMIN', 'profile.read'),
+  ('ADMIN', 'user.create'),
+  ('ADMIN', 'user.read'),
+  ('ADMIN', 'user.update'),
   -- COMPRAS_AUX
   ('COMPRAS_AUX', 'purchase_order.create'),
   ('COMPRAS_AUX', 'purchase_order.read'),

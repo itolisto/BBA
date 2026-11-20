@@ -50,8 +50,9 @@ BEGIN
   LOOP
     PERFORM set_config('app.tenant_id', t::text, true);
 
-    INSERT INTO app_user (tenant_id, identity_id, name, email, profile_id, active)
-    SELECT t, i.id, s.name, s.email, p.id, s.active
+    -- The demo users have accepted: they sign in from the start (UC-AUTH-010 is how a real user gets there).
+    INSERT INTO app_user (tenant_id, identity_id, name, email, profile_id, active, invited_at, accepted_at)
+    SELECT t, i.id, s.name, s.email, p.id, s.active, now(), now()
     FROM seed_user s
     JOIN auth_identity i ON i.email = s.email
     LEFT JOIN profile p ON p.tenant_id = t AND p.code = s.profile_code
