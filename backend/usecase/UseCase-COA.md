@@ -36,7 +36,7 @@ Index: unique `(tenant_id, code)`. It serves the list, whose order is the code (
 
 ## Prototype parity
 
-From the inventories of the prototype's winning definitions made for the coverage review of 2026-11-20 (`docs/reviews/2026-11-20-prototype-coverage.md`), every line re-read in the file. Status: `same`, `deliberate: <reason>` or `deferred: <what it waits for>` (format: `README.md`, "Prototype parity").
+From the inventories of the prototype's winning definitions made for the coverage review of 2026-11-20 (`docs/reviews/2026-11-20-prototype-coverage.md`); the lines behind its findings were re-read in the file, the others come from the inventories (confirm a line before citing it in a rule). Status: `same`, `deliberate: <reason>` or `deferred: <what it waits for>` (format: `README.md`, "Prototype parity").
 
 Screen "Plan de Cuentas": `openPlan41` L11712, drawers `renderSide41` L11520, tree `renderList41` L11534, card `renderDetail41` L11656, save `a44SaveAccount` L11622.
 

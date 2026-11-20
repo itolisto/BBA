@@ -49,7 +49,7 @@ Indexes, each for a named query: unique `(tenant_id, number)` serves the lookup 
 
 ## Prototype parity
 
-From the inventories of the prototype's winning definitions made for the coverage review of 2026-11-20 (`docs/reviews/2026-11-20-prototype-coverage.md`), every line re-read in the file. Status: `same`, `deliberate: <reason>` or `deferred: <what it waits for>` (format: `README.md`, "Prototype parity").
+From the inventories of the prototype's winning definitions made for the coverage review of 2026-11-20 (`docs/reviews/2026-11-20-prototype-coverage.md`); the lines behind its findings were re-read in the file, the others come from the inventories (confirm a line before citing it in a rule). Status: `same`, `deliberate: <reason>` or `deferred: <what it waits for>` (format: `README.md`, "Prototype parity").
 
 Entry form opened by the menu: the overlay `open18` L9016 (save `save18` L9008; the page form `manual48` L8427 is reached by no link). Engine `crearPartida` L2848-2854. List `VISTAS.partidas` L2157 (no link in the final menu) and detail `verPartida` L2196. Void `anularPartida` L758-774.
 

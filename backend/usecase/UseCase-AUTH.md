@@ -68,7 +68,7 @@ Sign-in runs before any tenant is bound, so it reads outside RLS in two places, 
 
 ## Prototype parity
 
-From the inventories of the prototype's winning definitions made for the coverage review of 2026-11-20 (`docs/reviews/2026-11-20-prototype-coverage.md`), every line re-read in the file. Status: `same`, `deliberate: <reason>` or `deferred: <what it waits for>` (format: `README.md`, "Prototype parity").
+From the inventories of the prototype's winning definitions made for the coverage review of 2026-11-20 (`docs/reviews/2026-11-20-prototype-coverage.md`); the lines behind its findings were re-read in the file, the others come from the inventories (confirm a line before citing it in a rule). Status: `same`, `deliberate: <reason>` or `deferred: <what it waits for>` (format: `README.md`, "Prototype parity").
 
 Sign-in `login28` L6900 (`findUser28` L6897, `showERP28` L6899), sign-out `window.salir` L5472, profiles `PROFILES27` L6768-6776, the rail `setRail27` L6803, the permission check `can27` L6801, users and profiles `VISTAS.seguridadUsuarios` L6817.
 

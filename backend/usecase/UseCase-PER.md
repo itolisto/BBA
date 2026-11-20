@@ -38,7 +38,7 @@ Index: unique `(tenant_id, year, month)`. It serves the list (one year, by month
 
 ## Prototype parity
 
-From the inventories of the prototype's winning definitions made for the coverage review of 2026-11-20 (`docs/reviews/2026-11-20-prototype-coverage.md`), every line re-read in the file. Status: `same`, `deliberate: <reason>` or `deferred: <what it waits for>` (format: `README.md`, "Prototype parity").
+From the inventories of the prototype's winning definitions made for the coverage review of 2026-11-20 (`docs/reviews/2026-11-20-prototype-coverage.md`); the lines behind its findings were re-read in the file, the others come from the inventories (confirm a line before citing it in a rule). Status: `same`, `deliberate: <reason>` or `deferred: <what it waits for>` (format: `README.md`, "Prototype parity").
 
 Screen "Períodos Contables": `ledgerPeriods` L2913 (`VISTAS.periodos` L2927), close `cerrarPeriodo` L2337, reopen `abrirPeriodo` L2343, new year `ledgerAddYear` L2914.
 

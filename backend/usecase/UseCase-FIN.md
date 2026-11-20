@@ -55,7 +55,7 @@ No closing entry is posted. For a range inside fiscal year Y:
 
 ## Prototype parity
 
-From the inventories of the prototype's winning definitions made for the coverage review of 2026-11-20 (`docs/reviews/2026-11-20-prototype-coverage.md`), every line re-read in the file. Status: `same`, `deliberate: <reason>` or `deferred: <what it waits for>` (format: `README.md`, "Prototype parity").
+From the inventories of the prototype's winning definitions made for the coverage review of 2026-11-20 (`docs/reviews/2026-11-20-prototype-coverage.md`); the lines behind its findings were re-read in the file, the others come from the inventories (confirm a line before citing it in a rule). Status: `same`, `deliberate: <reason>` or `deferred: <what it waits for>` (format: `README.md`, "Prototype parity").
 
 One prototype screen holds the books and two statements: the IIFE of L12066-12359 (`install()` L12351 maps the menu's views to it), with a selector "Informe contable". Changes in equity is `equityView` L3822; cash flow `cashFlowView` L3829.
 
