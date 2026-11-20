@@ -90,6 +90,10 @@
             "enum" : [ "GROUP", "POSTING" ],
             "type" : "string"
           },
+          "sourceNote" : {
+            "description" : "The official catalogue's note on the account, in words; null for most accounts",
+            "type" : [ "string", "null" ]
+          },
           "status" : {
             "enum" : [ "ACTIVE", "INACTIVE" ],
             "type" : "string"

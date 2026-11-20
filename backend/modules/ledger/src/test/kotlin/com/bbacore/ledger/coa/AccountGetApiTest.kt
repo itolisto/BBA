@@ -37,8 +37,9 @@ class AccountGetApiTest : CoaApiTest() {
                 .andExpect(jsonPath("$.version").value(1))
                 .andExpect(jsonPath("$.createdBy").value(null as Any?))
                 .andExpect(jsonPath("$.updatedBy").value(null as Any?))
+                .andExpect(jsonPath("$.sourceNote").value(null as Any?))
 
-        // Every field is present, null when empty, and nothing else is exposed (no source_* columns, no tenant).
+        // Every field is present, null when empty, and nothing else is exposed (of the source columns only the note; no tenant).
         val fields = response.read<Map<String, Any?>>("$").keys
         assertEquals(
             setOf(
@@ -55,6 +56,7 @@ class AccountGetApiTest : CoaApiTest() {
                 "requireCostCenter",
                 "requireBusinessLine",
                 "requireProject",
+                "sourceNote",
                 "version",
                 "createdAt",
                 "createdBy",
@@ -64,6 +66,17 @@ class AccountGetApiTest : CoaApiTest() {
             fields,
         )
         assertTrue(Regex("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$").matches(response.read("$.createdAt")))
+    }
+
+    @Test
+    fun `TC-COA-003-07 the catalogue's note`() {
+        val tenant = TestTenants.create()
+        val ids = ChartFixture.load(tenant)
+
+        signedIn(tenant, read)
+            .get(path(ids.getValue("113020201")))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.sourceNote").value(org.hamcrest.Matchers.startsWith("No figura la cuenta inmediata 1130202")))
     }
 
     @Test

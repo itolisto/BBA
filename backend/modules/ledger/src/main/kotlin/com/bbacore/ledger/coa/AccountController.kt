@@ -48,6 +48,8 @@ internal data class AccountResponse(
     val requireCostCenter: Boolean,
     val requireBusinessLine: Boolean,
     val requireProject: Boolean,
+    @field:Schema(description = "The official catalogue's note on the account, in words; null for most accounts")
+    val sourceNote: String?,
     val version: Long,
     val createdAt: Instant,
     /** Null for accounts loaded with the tenant's chart. */
@@ -71,6 +73,7 @@ internal data class AccountResponse(
                 requireCostCenter = account.requireCostCenter,
                 requireBusinessLine = account.requireBusinessLine,
                 requireProject = account.requireProject,
+                sourceNote = account.sourceNote,
                 version = account.version,
                 createdAt = account.createdAt,
                 createdBy = account.createdBy,

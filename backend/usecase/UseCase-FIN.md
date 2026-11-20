@@ -76,7 +76,7 @@ One prototype screen holds the books and two statements: the IIFE of L12066-1235
 | Only the company `EMPRESA` (L12090) | all | deliberate: one company per tenant |
 | Journal book: entry header "fecha · PARTIDA n · tipo" (L12247) | UC-FIN-002 | same: number, date, concept, state |
 | Journal book columns Fecha, Cuenta, Descripción, Concepto / Referencia, Débitos, Créditos | UC-FIN-002 | deliberate: Código, Cuenta, Descripción, Debe, Haber; the date, concept and reference are in the entry header |
-| Journal book "SUMAS IGUALES · n" after each entry (L12256) | none | deferred: UC-FIN, increment 0 (review P6) |
+| Journal book "SUMAS IGUALES · n" after each entry (L12256) | UC-FIN-002 | same (since 2026-11-20, review P6); the number is in the entry's header |
 | Order by date, then the order the entries were created (L12103) | UC-FIN-002, UC-FIN-003 | same (since 2026-11-20, review P7) |
 | A voided entry and its reversal shown unmarked | UC-FIN-002 | deliberate: "Anulada" and "Reversión de" |
 | General ledger: Fecha, Partida, Explicación, Debe, Haber, Saldo; "SALDO ANTERIOR"; "TOTALES … · SALDO FINAL"; "SALDO TRASLADADO" at a page break (L12267-12290) | UC-FIN-003 | same, except the carried balance (pages by cursor) |
@@ -244,7 +244,7 @@ One prototype screen holds the books and two statements: the IIFE of L12066-1235
 | 2 | Web | Sends `GET /api/v1/reports/journal-book?from=2026-11-01&to=2026-11-30` |
 | 3 | System | Reads one page of entries in date and posting order and their lines, and the totals of the whole range |
 | 4 | System | Answers `200` with the page and `nextCursor` when more follow |
-| 5 | Web | Shows each entry as a block (number, date, concept, reference, state) with its lines, and "Cargar más" while a next page exists. A reversal is named from `reversalOf` ("Reversión de" and the number in `reference`) |
+| 5 | Web | Shows each entry as a block (number, date, concept, reference, state) with its lines and a closing row "Sumas iguales" with the entry's `total` on both sides (as the prototype's "SUMAS IGUALES", L12256), and "Cargar más" while a next page exists. A reversal is named from `reversalOf` ("Reversión de" and the number in `reference`) |
 
 #### Error Flows
 
@@ -297,7 +297,7 @@ One prototype screen holds the books and two statements: the IIFE of L12066-1235
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-FIN-002-01 | Journal book on screen | Entries this month, one voided, with a reference | Open the journal book | Entries oldest first, each with its lines | The voided entry and its reversal both show, the entry with its reference; totals of the range | e2e |
+| TC-FIN-002-01 | Journal book on screen | Entries this month, one voided, with a reference | Open the journal book | Entries oldest first, each with its lines and its sums | The voided entry and its reversal both show, the entry with its reference, the reversal after it; totals of the range | e2e |
 | TC-FIN-002-02 | Order and lines | Entries on three dates, two on one date | `GET` the range | Date ascending, then posting order: a reversal after its original | Lines in `lineNo` order with account code and name; `totals`, also for a range cut inside a month; JSON unless `text/csv` is asked for, and then no audit event | api |
 | TC-FIN-002-03 | Pages by cursor | Five entries | `size=2`, then each `nextCursor` | 2, 2, 1 entries | No entry repeated or skipped; `hasNext` false at the end; a cursor used with another range is `CURSOR_INVALID`; a page stops at its line limit (lowered for the test) | api |
 | TC-FIN-002-04 | Invalid parameters | none | No `from`; range of 367 days; `cursor=abc`; `size=201` | `400` | `QUERY_PARAM_INVALID`, `CURSOR_INVALID`, `PAGE_SIZE_INVALID` | api |

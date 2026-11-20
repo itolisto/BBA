@@ -9,7 +9,7 @@ Written so far (first slice): UC-COA-001..004. A tenant's chart comes from `db/s
 Not written yet, with where each belongs:
 
 - Creating a sub-account (prototype "+ Nueva subcuenta", `createAccount41` L11728) and deactivating an account.
-- Balance and number of entries on the account card, "Ver Mayor" and "Libro Diario": they arrive with UC-JRN. The prototype's balance includes voided entries (`entryLines41` L11462); that is a defect and will not be ported.
+- The number of entries of an account on its card (prototype "Partidas registradas", L11672): a use case to approve (roadmap increment 0). The balance and the links to the reports are on the card since 2026-11-20 (review P1).
 - Annual budget amount (needs a per-year budget model) and default branch, cost centre, business line and project per account (need UC-DIM).
 - The account nature (BR-COA-003) on the card. The statements do not need it: they classify by code prefix (BR-FIN-004..006).
 - The system-role map (`MAP41` L11377: cash, bank, IVA, sales...) and locking those accounts.
@@ -23,7 +23,7 @@ Never ported: opening the chart in the prototype can empty sales, purchases, ent
 |---|---|---|
 | `account` | tenant, RLS | `code` (digits; length 1, 2, 3, 5, 7 or 9; unique per tenant), `name`, `parent_id`, `level` (1 to 6, from the code length) and `family` (from the first digit, BR-COA-005), both computed by the database from the code, `role` (`GROUP` / `POSTING`), `status` (`ACTIVE` / `INACTIVE`), `currency` (`GTQ`), the four control settings (`budgetable`, `require_cost_center`, `require_business_line`, `require_project`), standard columns |
 
-The official record also carries `tipoFuente`, `centro`, `pagina` and `observacion` (BR-COA-001). Their meaning is not confirmed, so the seed keeps them as source columns and the API does not expose them.
+The official record also carries `tipoFuente`, `centro`, `pagina` and `observacion` (BR-COA-001); the seed keeps them as source columns. `observacion` is a note in words that the prototype shows on the card ("Observación del catálogo", L11701): the API returns it as `sourceNote` (three accounts have one; since 2026-11-20, review P4). The meaning of the other three is not confirmed, so the API does not expose them.
 
 Index: unique `(tenant_id, code)`. It serves the list, whose order is the code (stored in byte order, so a code sorts right before every code it prefixes). The family filter and the family counts read one tenant's rows, about 364, and need no index of their own. `EXPLAIN` evidence: the end of `db/migrations/V20261113120400__coa_account.sql` (`db/CLAUDE.md`, "Indexes").
 
@@ -47,8 +47,9 @@ Screen "Plan de Cuentas": `openPlan41` L11712, drawers `renderSide41` L11520, tr
 | Seven drawers with "N cuentas · M movimiento(s)" (L11520-11528) | UC-COA-001 | deliberate: the counts are shown (V52 hides them, L12544) |
 | Default drawer Activo and account `111010101` (`ST41` L11383) | UC-COA-002 | same |
 | Row: expand, code and name, "Auto", "Baja", "N sub." (L11555-11577) | UC-COA-002 | same; "Auto" from the three "exigir" settings only (the defaults wait for UC-DIM) |
-| Row balance (L11563) and card figures "Saldo", "Partidas registradas" (L11672) | none | deferred: UC-COA, increment 0 (review P1) |
-| Mark on a row whose catalogue note speaks of a missing level (L11562-11569); "Observación del catálogo" on the card (L11701) | none | deferred: UC-COA, increment 0 (review P4) |
+| Row balance (L11563) and card figure "Saldo" (L11672) | UC-COA-002, UC-COA-003 | same (since 2026-11-20, review P1); deliberate: only with `report.read`, at the end of the current month |
+| Card figure "Partidas registradas": the account's lines in any state (L11672) | none | deferred: UC-COA, increment 0 (a use case to approve) |
+| Mark on a row whose catalogue note speaks of a missing level (L11562-11569); "Observación del catálogo" on the card (L11701) | UC-COA-003 | same on the card; deliberate: no mark on the row (three accounts have a note, and the card shows it) |
 | Search by code and name inside the drawer, ancestors kept (L11538-11543) | UC-COA-002 A3 | deliberate: accents are ignored too |
 | "Desplegar todo", "Contraer todo" (L11514-11519) | UC-COA-002 A4 | same |
 | Card identification: code, name, type, role, currency (L11675-11678) | UC-COA-003 | same |
@@ -58,7 +59,7 @@ Screen "Plan de Cuentas": `openPlan41` L11712, drawers `renderSide41` L11520, tr
 | Default branch, cost centre, business line and project (L11687-11692) | none | deferred: UC-DIM |
 | "Exigir centro de costo / línea de negocio / proyecto" (L11694-11698) | UC-COA-004 | same; deliberate: a posting refuses such an account until lines carry dimensions (BR-JRN-009); the prototype stores the flags and never reads them |
 | "Guardar cambios": budget validation and "Configuración guardada para … El catálogo oficial no se modificó." (L11622-11655); no permission, no log | UC-COA-004 | deliberate: permission `account.update`, audit `account.update` with before and after, `If-Match` |
-| "Ver Mayor", "Libro Diario" (L11705), "Balance de Comprobación" (L11717) | none | deferred: UC-COA, increment 0 (review P1) |
+| "Ver Mayor", "Libro Diario" (L11705), "Balance de Comprobación" (L11717) | UC-COA-003 | same (since 2026-11-20, review P1); deliberate: only with `report.read`, "Ver libro mayor" only on a posting account |
 | "+ Nueva subcuenta" (`createAccount41` L11728-11733) | none | deferred: UC-COA, increment 0 (a use case to approve) |
 | Default rules of six accounts (`META41` L11378-11382) | none | deferred: UC-DIM (`db/seeds/README.md`, review P5) |
 | Map of system accounts (`MAP41` L11377) | none | deferred: the first module that posts automatically (increment 3) |
@@ -178,7 +179,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 **Rules:** BR-COA-001, BR-COA-005, BR-APR-005
 
-**Prototype:** `renderList41` L11534, `inDrawer42` L11478, level map `LV41` L11375, initial state `ST41` L11383. Deliberate differences: the row shows no balance yet (UC-JRN); the search also ignores accents (the prototype only lower-cases); the "Auto" tag depends on the three "exigir" settings only, because per-account default dimensions are not in this slice.
+**Prototype:** `renderList41` L11534, `inDrawer42` L11478, level map `LV41` L11375, initial state `ST41` L11383. Deliberate differences: the balance on a row is on its family's side, as the prototype's (`sumAccount41` L11467), and only for a user with `report.read`; the search also ignores accents (the prototype only lower-cases); the "Auto" tag depends on the three "exigir" settings only, because per-account default dimensions are not in this slice.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -189,7 +190,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | 3 | System | Selects the tenant's accounts whose code starts with the family's digit (BR-COA-005), ordered by `code` as text and then `id`. As text, a code sorts before every code it prefixes, so each parent comes before its sub-accounts |
 | 4 | System | Answers `200` with the page. Each item is the full account, the same body as UC-COA-003 |
 | 5 | Web | Builds the tree from `parentId`, expands the path to the first posting account and selects it; its card opens beside the tree |
-| 6 | Web | Shows each row with code and name, "Baja" when `status` is `INACTIVE`, "N sub." on a grouping account, and "Auto" on a posting account with any "exigir" setting on |
+| 6 | Web | Shows each row with code and name, "Baja" when `status` is `INACTIVE`, "N sub." on a grouping account, "Auto" on a posting account with any "exigir" setting on, and, for a user with `report.read`, the balance at the end of the current month when it is not zero: read once from the trial balance at level 6 (UC-FIN-001), added up the tree, on the family's side (debit for assets, costs and expenses, credit for the rest; negative on the other side). Voided entries and their reversals both count and cancel out (BR-FIN-001) |
 
 #### Error Flows
 
@@ -248,7 +249,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
   "items": [
     { "id": "0193a5c2-8a00-7b10-9c01-000000000001", "code": "1", "name": "ACTIVO", "parentId": null,
       "level": 1, "family": "ASSET", "role": "GROUP", "status": "ACTIVE", "currency": "GTQ",
-      "budgetable": false, "requireCostCenter": false, "requireBusinessLine": false, "requireProject": false,
+      "budgetable": false, "requireCostCenter": false, "requireBusinessLine": false, "requireProject": false, "sourceNote": null,
       "version": 1, "createdAt": "2026-11-12T15:00:00Z", "createdBy": null,
       "updatedAt": "2026-11-12T15:00:00Z", "updatedBy": null }
   ],
@@ -301,7 +302,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | 1 | Web | Sends `GET /api/v1/accounts/{id}` |
 | 2 | System | Reads the account under the tenant's RLS |
 | 3 | System | Answers `200` with the account and `ETag: "<version>"` |
-| 4 | Web | Shows the card: name, code, Activa or Inactiva, family, "Recibe movimientos" or "Cuenta de agrupación", GTQ, and the control settings. The settings are editable only on a posting account and only with `account.update` |
+| 4 | Web | Shows the card: name, code, Activa or Inactiva, family, "Recibe movimientos" or "Cuenta de agrupación", GTQ, the catalogue's note when there is one, for a user with `report.read` the balance at the end of the current month with its side in words ("deudor", "acreedor") and the buttons "Ver libro mayor" (posting accounts: the general ledger of the account, UC-FIN-003), "Libro diario" (UC-FIN-002) and "Balanza de comprobación" (UC-FIN-001), and the control settings. The settings are editable only on a posting account and only with `account.update` |
 
 #### Error Flows
 
@@ -329,7 +330,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
   "id": "0193a5c2-8a00-7b10-9c01-0000000000a7", "code": "111010101", "name": "Caja Tienda",
   "parentId": "0193a5c2-8a00-7b10-9c01-0000000000a6",
   "level": 6, "family": "ASSET", "role": "POSTING", "status": "ACTIVE", "currency": "GTQ",
-  "budgetable": false, "requireCostCenter": true, "requireBusinessLine": false, "requireProject": false,
+  "budgetable": false, "requireCostCenter": true, "requireBusinessLine": false, "requireProject": false, "sourceNote": null,
   "version": 3, "createdAt": "2026-11-12T15:00:00Z", "createdBy": null,
   "updatedAt": "2026-11-12T16:20:00Z", "updatedBy": "0193a5c2-7d10-7c3a-9f41-2b6e8d0c1a11"
 }
@@ -349,6 +350,8 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | TC-COA-003-04 | Tenant isolation | Account of tenant A | `GET` as a user of B | `404 RESOURCE_NOT_FOUND` | Same body as TC-COA-003-03 | api |
 | TC-COA-003-05 | Id is not a UUID | none | `/accounts/abc` | `404 RESOURCE_NOT_FOUND` | | api |
 | TC-COA-003-06 | No permission | User without `account.read` | Existing id | `403 AUTH_FORBIDDEN` | Same answer for a random id | api |
+| TC-COA-003-07 | The catalogue's note | Seeded chart | `GET` the account `113020201` | `200` with its `sourceNote` | `111010101` has none (TC-COA-003-02) | api |
+| TC-COA-003-08 | Balance, note and reports on the card | An entry on `111010101` this month; user with `report.read` | Open its card; "Ver libro mayor"; open `113020201`; then the grouping `11302` | The balance with its side in words on the card and on the row; the general ledger of the account; the catalogue's note; no "Ver libro mayor" on a grouping account, "Balanza de comprobación" opens it | | e2e |
 
 ### UC-COA-004: Update an account's control settings
 

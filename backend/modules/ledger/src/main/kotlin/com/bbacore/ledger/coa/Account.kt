@@ -61,6 +61,9 @@ internal class Account(
     val requireBusinessLine: Boolean,
     @Column(name = "require_project")
     val requireProject: Boolean,
+    /** The catalogue's own note on the account (`observacion` of the V41 record); set by the seed, never by the application. */
+    @Column(name = "source_note", insertable = false, updatable = false)
+    val sourceNote: String?,
     @Column(name = "created_at")
     val createdAt: Instant,
     @Column(name = "created_by")
