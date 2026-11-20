@@ -8,6 +8,13 @@
 
 <div class="filters no-print" role="search">
   <bba-months-filter [range]="range()" [single]="true" (changed)="setRange($event)" />
+  <bba-select
+    class="level"
+    data-testid="level"
+    [label]="'reporting.common.level' | translate"
+    [control]="levelControl"
+    [options]="levels"
+  />
 </div>
 
 @switch (loader.load().state) {

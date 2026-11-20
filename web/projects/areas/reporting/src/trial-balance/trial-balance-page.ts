@@ -6,7 +6,6 @@ import {
   BannerComponent,
   EmptyStateComponent,
   ErrorStateComponent,
-  type SelectOption,
   SelectComponent,
   SpinnerComponent,
   TableComponent,
@@ -19,10 +18,8 @@ import { Loader } from '../shared/loader';
 import { MonthsFilterComponent } from '../shared/months-filter';
 import { MonthsPage } from '../shared/months-page';
 import { monthsText } from '../shared/range-text';
+import { DEFAULT_LEVEL, levelOf, levelOptions } from '../shared/levels';
 import { type CsvRequest, ReportHeaderComponent } from '../shared/report-header';
-
-const LEVELS = [1, 2, 3, 4, 5, 6];
-const DEFAULT_LEVEL = 4;
 
 /**
  * The trial balance (UC-FIN-001): for a range of months of one year, every account's opening balance, movements and closing balance
@@ -57,15 +54,9 @@ export class TrialBalancePage extends MonthsPage implements OnInit {
     const load = this.loader.load();
     return load.state === 'ready' ? load.data : null;
   });
-  protected readonly level = computed(() => {
-    const level = Number(this.nivel());
-    return LEVELS.includes(level) ? level : DEFAULT_LEVEL;
-  });
+  protected readonly level = computed(() => levelOf(this.nivel()));
   protected readonly levelControl = new FormControl<string | null>(String(DEFAULT_LEVEL));
-  protected readonly levels: SelectOption[] = LEVELS.map((level) => ({
-    value: String(level),
-    label: this.translate.instant('reporting.trialBalance.levelN', { level }) as string
-  }));
+  protected readonly levels = levelOptions(this.translate);
   protected readonly rangeText = computed(() => monthsText(this.translate, this.range()));
   protected readonly csv = computed<CsvRequest>(() => ({
     path: 'trial-balance',

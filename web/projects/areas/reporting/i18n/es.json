@@ -31,6 +31,8 @@
       "year": "Año",
       "fromMonth": "Desde el mes",
       "toMonth": "Hasta el mes",
+      "level": "Nivel",
+      "levelN": "Nivel {{level}}",
       "asOfMonth": "Al cierre de",
       "from": "Desde",
       "to": "Hasta",
@@ -65,8 +67,6 @@
     "trialBalance": {
       "title": "Balanza de comprobación",
       "subtitle": "Saldo inicial, movimientos y saldo final de cada cuenta",
-      "level": "Nivel",
-      "levelN": "Nivel {{level}}",
       "openingDebit": "Inicial deudor",
       "openingCredit": "Inicial acreedor",
       "closingDebit": "Final deudor",

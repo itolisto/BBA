@@ -206,6 +206,14 @@ test.describe('UC-FIN Books and financial statements', () => {
     );
     await expect(page.getByTestId('unbalanced')).toHaveCount(0);
 
+    // The detail rows follow the level (P3 of 2026-11-20): level 4 by default, cash under 11101; at level 6 the account itself.
+    await expect(assets).toContainText('11101');
+    const total = await lastCell(assets.locator('tr[data-key="totalAssets"]'));
+    await choose(page, page.getByTestId('level'), 'Nivel 6');
+    await expect(page).toHaveURL(/nivel=6/);
+    await expect(assets).toContainText('111010101');
+    expect(await lastCell(assets.locator('tr[data-key="totalAssets"]'))).toBe(total);
+
     // The warning of a balance sheet whose sides differ: unreachable with real data, so the answer is changed on its way to the
     // browser to see it.
     await page.route('**/api/v1/reports/balance-sheet*', async (route) => {
