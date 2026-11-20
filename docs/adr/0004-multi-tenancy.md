@@ -32,6 +32,13 @@ Option 1, shared schema with RLS.
 
 Everything else stays under RLS. These exceptions are wider than a plain email lookup, so their migration is reviewed by `db-reviewer` before it is committed.
 
+**Amended 2026-11-20 (increment 1, approved with its use cases).** A password belongs to the person, not to a company (BR-AUTH-006), so setting one must end the person's sessions in every company at once, or an old session stays open where the password changed. Two exceptions follow, both inside `auth`:
+
+- **One transaction across the person's companies:** a reset (UC-AUTH-012) and a change while signed in (UC-AUTH-013) run in one transaction that binds each of the person's companies in turn (`set_config('app.tenant_id', ..., true)` again for each, `TenantTransaction.executeAcross` in `platform`), so the new password, the end of the sessions and the audit event of each company commit together or not at all. A session of company A thereby writes rows of company B, which the rule "the tenant comes from the token" did not foresee. That is allowed only for these writes of the person's own users, and each step is still bound to one tenant, so RLS still checks every row. The companies are those of the person (`auth_person_users`), never a value of the request.
+- **Platform-level link tokens and password history:** the hashes of invitation and reset links and of the person's previous passwords live outside RLS, like the identity, reached only through definer functions that take one token, one person or one user (migration V20261120150000, reviewed by `db-reviewer`).
+
+The outbox of outgoing email is platform-level too (ADR-0014).
+
 Escape hatch: if a contract ever demands isolation, a tenant can be moved to a dedicated database behind a tenant-to-datasource router. Not built now; revisit this ADR if it happens.
 
 ## Consequences

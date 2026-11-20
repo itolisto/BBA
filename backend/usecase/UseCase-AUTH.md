@@ -1248,7 +1248,7 @@ The person has no password yet.
 |---|---|---|---|---|---|---|
 | TC-AUTH-010-01 | A new person accepts on screen | An invitation to a new email in the catcher | Open its link, type a password twice | Home of the company with the person's name in the rail | The token is gone from the address bar; the user is "Activo" in the administrator's list | e2e |
 | TC-AUTH-010-02 | The first call uses nothing | An invitation to a new email | `{token}` twice | `200 NEW_PASSWORD_REQUIRED` twice | `email` and `tenant` as in the sample; the link is still live; the user is still `PENDING` | api |
-| TC-AUTH-010-03 | Set the first password | Same | `{token, newPassword}` | `200 ACCEPTED` | Sign-in with that password enters the company; the user is `ACTIVE` with `acceptedAt`; one history row; `user.accept` with the user as actor and no password in it; the same token now answers `400 AUTH_LINK_INVALID` | api |
+| TC-AUTH-010-03 | Set the first password | Same | `{token, newPassword}` | `200 ACCEPTED` | Sign-in with that password enters the company; the user is `ACTIVE` with `acceptedAt`; the new hash is the person's current one and the history is empty; `user.accept` with the user as actor and no password in it; the same token now answers `400 AUTH_LINK_INVALID` | api |
 | TC-AUTH-010-04 | A person with a password accepts | A person with a user in B, invited to A | `{token}`; then `{token, currentPassword}` | `200 CURRENT_PASSWORD_REQUIRED`; then `200 ACCEPTED` | The password hash and version are unchanged; sign-in with `tenantId` of A works; B untouched | api |
 | TC-AUTH-010-05 | A new password for a person who has one | Same as TC-AUTH-010-04 | `{token, newPassword}` | `200 CURRENT_PASSWORD_REQUIRED` | Hash unchanged; link still live; user still `PENDING` | api |
 | TC-AUTH-010-06 | Links that do not work | An unknown token; a used one; one replaced by a resend; one expired (clock +72 h +1 s); one whose user was deactivated; a reset token | `{token}` each | `400 AUTH_LINK_INVALID` each | Same status and body (except `traceId`) for all six | api |
@@ -1612,16 +1612,16 @@ The person has no password yet.
 | UC-AUTH-002 | Implemented (backend and web) |
 | UC-AUTH-003 | Implemented (backend and web) |
 | UC-AUTH-004 | Implemented (backend and web) |
-| UC-AUTH-005 | Designed |
-| UC-AUTH-006 | Designed |
-| UC-AUTH-007 | Designed |
-| UC-AUTH-008 | Designed |
-| UC-AUTH-009 | Designed |
-| UC-AUTH-010 | Designed |
-| UC-AUTH-011 | Designed |
-| UC-AUTH-012 | Designed |
-| UC-AUTH-013 | Designed |
-| UC-AUTH-014 | Designed |
+| UC-AUTH-005 | Backend implemented |
+| UC-AUTH-006 | Backend implemented |
+| UC-AUTH-007 | Backend implemented |
+| UC-AUTH-008 | Backend implemented |
+| UC-AUTH-009 | Backend implemented |
+| UC-AUTH-010 | Backend implemented |
+| UC-AUTH-011 | Backend implemented |
+| UC-AUTH-012 | Backend implemented |
+| UC-AUTH-013 | Backend implemented |
+| UC-AUTH-014 | Backend implemented |
 
 Backend built on 2026-11-13 in `backend/modules/auth`, with the request checks in `backend/modules/platform`; every `api` test case above is a test named by its `TC` id. Not built yet:
 
