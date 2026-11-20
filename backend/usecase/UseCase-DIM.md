@@ -220,6 +220,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | TC-DIM-001-09 | Bounded usage at volume | A cost centre on 60% of a year of lines | `GET /cost-centers` | Its `lineCount` is 1 001 | The count's p95 within 12 ms (`db/COUNTERS.md`) | api |
 | TC-DIM-001-10 | Tenant isolation | Values in tenants A and B | `GET` each kind as a user of B | Only B's values | A's codes do not show | api |
 | TC-DIM-001-11 | Tabs, search and inactive values | Seeded values, one cost centre inactive | Open "Centros de costo", search "ven", turn on "Ver inactivos" | "02 Ventas" alone; then every value with the inactive one marked | The tab, the search and the switch are in the URL | e2e |
+| TC-DIM-001-12 | Read only for a reader | The auditor (`dimension.read` only) | Open the dimensions screen and its cost centres tab | The overview and the values | No "Nuevo", "Editar", "Inactivar" or "Eliminar" anywhere | e2e |
 
 ### UC-DIM-002: Create a value
 

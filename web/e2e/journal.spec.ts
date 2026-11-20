@@ -104,6 +104,22 @@ test.describe('UC-JRN-001 Post a manual journal entry', () => {
     await expect(lines.nth(0)).toContainText('Sucursal 0101 ASTRA Zona 12');
   });
 
+  test('TC-JRN-001-42 the accountant posts with dimensions', async ({ page }) => {
+    await signIn(page, USERS.contador);
+    await page.locator('[data-menu="new-entry"]').click();
+    await expect(page.getByLabel('Fecha')).toBeVisible();
+    await page.getByLabel('Concepto').fill(unique('contador dimensiones'));
+    await chooseAccount(page, 1, 'caja tienda', '111010101');
+    await chooseAccount(page, 2, 'ventas de abarrotes', '411010101');
+    await line(page, 1).getByLabel('Debe').fill('15');
+    await line(page, 2).getByLabel('Haber').fill('15');
+    const dims = page.locator('tr[data-dims="2"]');
+    await expect(dims.locator('[data-dimension="costCenterId"]').getByRole('combobox')).toHaveValue(/02/);
+    await expect(dims.locator('[data-dimension="businessLineId"]').getByRole('combobox')).toHaveValue(/05/);
+    await page.getByRole('button', { name: 'Contabilizar' }).click();
+    await expect(page.getByTestId('posted')).toContainText(/DI-\d{4}-\d{6} contabilizada/);
+  });
+
   test('TC-JRN-001-34 reference on screen', async ({ page }) => {
     await openEntryForm(page);
     const reference = `FAC-${Date.now()}`.slice(0, 30);

@@ -1,0 +1,49 @@
+# ADR-0016: How a module posts to the ledger
+
+- **Status:** Proposed
+- **Date:** 2026-11-20
+- **Deciders:** Mauricio Flores (pending)
+
+## Context
+
+Purchases, payments, sales, inventory, payroll, fixed assets and the SAT imports all post journal entries (roadmap increments 5 to 10). UC-JRN-001 is the only posting path today, and `UseCase-JRN.md` ("Posting for other modules") says the others will run through the same code, in the caller's transaction (ADR-0013, "Same transaction goes down"). How they do it was left to an ADR. Facts from the prototype (inventory of 2026-11-20):
+
+- **One function posts everything.** `crearPartida` L2848-2854 takes a date, a concept, the lines and an origin, maps the origin to a type (`VENTAS` to VE, `COMPRAS` to CO, `NOMINA` to NO, `ANULACION` to AJ, L2850) and keeps the document's number in `referencia`. The document keeps the entry (`venta.partida`, `venta.partidaCosto`, `n.partida`); the entry does not know its document.
+- **Accounts come from a role map.** `MAP41` (L11377) names ten accounts by role (cash, bank, receivables, IVA credit and debit, inventory, suppliers, sales, returns, cost of sales). Nothing edits it. Other postings hard-code legacy codes (`6117` and `1290` for depreciation L3135, `2106` for the ISR withheld L5893) that the V41 chart does not have.
+- **Only a sale voids its entries.** `anularVenta` L1018 reverses both of the sale's entries (L1036-1037); no other document can, and nothing stops a person from voiding a document's entry by hand.
+- **The types drift.** The callers use FC and RETISR besides the 18 codes of `LEDGER_DOCS` (L2773-2792), and the origin map overrides the type a caller passes. BR-NUM-001 (Draft) says the type is taken from the origin; BR-NUM-002 (Confirmed) lists the number series of the documents.
+
+## Options considered
+
+**How the call is made**
+1. **In-process, in the caller's transaction**, through `ledger.api.Postings`. The document and its entry commit or fail together. Cost: the ledger's checks (period, accounts, dimensions, balance) run inside the caller's request.
+2. **An event after the document commits**, posted by the ledger. Cost: a document can exist without its entry until the event runs, and a refusal (closed period, inactive account) comes after the user was told the document is saved.
+
+**How an entry knows its document**
+1. **Columns on `journal_entry`**: the document's type and id, and a purpose (one document may post more than one entry: a sale and its cost). Cost: three columns and a unique index.
+2. **Only the number in `reference`**, as the prototype does. Cost: no way to find a document's entries but by text, and nothing refuses a second entry for the same document.
+
+**How accounts are named**
+1. **By role, through a company's system accounts**: a role key (cash, bank, suppliers, IVA credit...) that each company maps to one of its posting accounts, seeded from `MAP41`. Cost: a mapping table and its screen.
+2. **By account code in each module.** Cost: a company with another chart cannot use the module, as with the prototype's legacy codes.
+
+## Decision (proposed)
+
+Option 1 in each case.
+
+- **`ledger.api.Postings.post`**, called in the caller's transaction:
+  - The command carries the origin (the module), the entry type, the document (type, id, number), a purpose, the date, a concept and the lines. Each line names its account by id or by system role, and carries its dimensions.
+  - It runs the same checks and the same SQL as UC-JRN-001; a manual posting is origin `MANUAL` with no document.
+  - The document's number goes in `reference`, so the books show it as today (P2).
+- **One live entry per document and purpose.** A unique index over the document columns among posted entries refuses a second one, so a retried document cannot post twice.
+- **A document's entries are voided from the document.** `Postings.voidFor(document, reason)` reverses every live entry of the document in the document's transaction. UC-JRN-004 refuses to void by hand an entry that belongs to a document, with a new code.
+- **System accounts** (a new UC-COA use case): each company maps every role to a posting account, read and changed on a tab of the chart, seeded from `MAP41`. A posting by a role with no account is refused with a code that names the role. The ISR-withheld role waits for the accountant (a-01).
+- **Entry types** join the catalogue with the module that posts them, each with its number series (BR-NUM-002 grows with it). BR-NUM-001 is revised so that the type is the caller's, from the catalogue, instead of being derived from the origin. A manual entry stays DI.
+- **When it is built.** `Postings` and the document columns are built with their first caller (inventory or purchases); the system accounts are built first, since every caller needs them.
+
+## Consequences
+
+- `journal_entry` gains the document's type, id and purpose, nullable, with a partial unique index; the register and the entry's detail show the origin and link to the document.
+- BR-NUM-001 is revised (a Draft rule; the user approves the revision with this ADR). A new rule says an entry that belongs to a document is voided from the document.
+- `ledger.api` becomes the one way into the books for every module; the architecture tests already keep the others from writing the ledger's tables.
+- Hard-coded account codes are not ported: depreciation, withholdings and payroll name roles, added to the system accounts with their modules.

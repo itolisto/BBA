@@ -65,7 +65,10 @@ export function severityTone(severity: string): StatusTone {
   return severity === 'CRITICAL' ? 'danger' : severity === 'WARNING' ? 'warning' : 'neutral';
 }
 
-/** The rows of "Campo, Antes, Después" (UC-AUD-002 step 5): every key of before or after, in the order they first appear. */
+/**
+ * The rows of "Campo, Antes, Después" (UC-AUD-002 step 5): every key of before or after, in the order they first appear, except
+ * a key with the same value on both sides: an event may carry what names its record (an account's or a value's code) on both.
+ */
 export function changeRows(before: unknown, after: unknown): { field: string; before: string; after: string }[] {
   const asObject = (value: unknown): Record<string, unknown> =>
     value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
@@ -73,5 +76,7 @@ export function changeRows(before: unknown, after: unknown): { field: string; be
   const a = asObject(after);
   const show = (value: unknown) =>
     value === undefined ? '' : value === null ? '—' : typeof value === 'object' ? JSON.stringify(value) : String(value);
-  return [...new Set([...Object.keys(b), ...Object.keys(a)])].map((field) => ({ field, before: show(b[field]), after: show(a[field]) }));
+  return [...new Set([...Object.keys(b), ...Object.keys(a)])]
+    .filter((field) => !(field in b && field in a && show(b[field]) === show(a[field])))
+    .map((field) => ({ field, before: show(b[field]), after: show(a[field]) }));
 }

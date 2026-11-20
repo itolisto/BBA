@@ -217,6 +217,22 @@ class JournalPostingCostTest : AbstractApiTest() {
                     .list()
                     .joinToString("\n") { "--   $it" }
             }
+        // The busy value under the count's own setting (LedgerDimensionUsage: no sequential scan): read through its index, so a
+        // value on most lines that sits late in the heap is not found by scanning every line before it.
+        val busyPlan =
+            tenantTransaction.execute(tenant) {
+                jdbc.sql("SET LOCAL enable_seqscan = off").update()
+                jdbc
+                    .sql(
+                        "EXPLAIN SELECT count(*) FROM (SELECT 1 FROM journal_entry_line l WHERE l.tenant_id = :tenant " +
+                            "AND l.cost_center_id = :id LIMIT 1001) s",
+                    ).param("tenant", tenant)
+                    .param("id", costCenters.first())
+                    .query(String::class.java)
+                    .list()
+                    .joinToString("\n")
+            }
+        assertTrue(busyPlan.contains("journal_entry_line_cost_center_idx"), busyPlan)
         report.append(
             "\n-- TC-DIM-001-09 bounded count of lines for a page of ${page.size} cost centres (one on 60% of lines, $UNUSED unused): " +
                 "p95 ${"%.2f".format(p95(times))} ms, median ${"%.2f".format(times[times.size / 2])} ms of $LIST_RUNS runs\n" +

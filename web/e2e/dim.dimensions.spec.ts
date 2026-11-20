@@ -96,6 +96,24 @@ test.describe('UC-DIM-001 List the values of one kind', () => {
   });
 });
 
+test.describe('UC-DIM-001 for a reader', () => {
+  test('TC-DIM-001-12 read only for a reader', async ({ page }) => {
+    await signIn(page, USERS.auditor);
+    await page.locator('[data-menu="dimensions"]').click();
+    await expect(page.locator('[data-region="01"]')).toContainText('ASTRA Zona 12');
+    await page.getByTestId('tab-cost-centers').click();
+    await expect(page.getByTestId('values-cost-centers').locator('tr[data-code="02"]')).toContainText('Ventas');
+    await expect(page.getByTestId('new-value')).toHaveCount(0);
+    for (const action of ['edit', 'deactivate', 'reactivate', 'delete']) {
+      await expect(page.getByTestId(action)).toHaveCount(0);
+    }
+    await page.getByTestId('tab-branches').click();
+    await expect(page.getByTestId('values-regions').locator('tr[data-code="01"]')).toBeVisible();
+    await expect(page.getByTestId('new-region')).toHaveCount(0);
+    await expect(page.getByTestId('new-branch')).toHaveCount(0);
+  });
+});
+
 test.describe('UC-DIM-002 Create a value', () => {
   test('TC-DIM-002-01 create from the screen', async ({ page }) => {
     await signIn(page, USERS.admin);

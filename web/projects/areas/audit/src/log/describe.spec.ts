@@ -28,5 +28,9 @@ describe('the words of an audit event', () => {
       { field: 'profileId', before: '', after: '—' }
     ]);
     expect(changeRows(null, undefined)).toEqual([]);
+    // The code that names the record, the same on both sides, is not a change.
+    expect(changeRows({ code: '02', name: 'Ventas' }, { code: '02', name: 'Comercial' })).toEqual([
+      { field: 'name', before: 'Ventas', after: 'Comercial' }
+    ]);
   });
 });

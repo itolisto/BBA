@@ -206,7 +206,7 @@ The costliest shape is a filter that matches nothing behind a large index: it re
 | 2 | Web | Sends `GET /api/v1/audit-events/{id}` |
 | 3 | System | Reads the event under RLS and the actor's name |
 | 4 | System | Answers `200` with the event |
-| 5 | Web | Opens a dialog: time, user, event, severity, record, then a table "Campo, Antes, Después" with one row per key of `before` or `after`, then the address, the user agent and the trace id; "Ver historial del registro" closes it and filters the log by that record |
+| 5 | Web | Opens a dialog: time, user, event, severity, record, then a table "Campo, Antes, Después" with one row per key of `before` or `after` (a key with the same value on both sides, such as the code an event carries to name its record, is not a change and gets no row), then the address, the user agent and the trace id; "Ver historial del registro" closes it and filters the log by that record |
 
 #### Error Flows
 
