@@ -75,6 +75,12 @@ class TestClient(
         ifMatch: String? = null,
     ): ResultActions = send(HttpMethod.PATCH, path, body, ifMatch?.let { mapOf(HttpHeaders.IF_MATCH to it) } ?: emptyMap(), emptyList())
 
+    fun put(
+        path: String,
+        body: String,
+        ifMatch: String? = null,
+    ): ResultActions = send(HttpMethod.PUT, path, body, ifMatch?.let { mapOf(HttpHeaders.IF_MATCH to it) } ?: emptyMap(), emptyList())
+
     fun delete(
         path: String,
         ifMatch: String? = null,

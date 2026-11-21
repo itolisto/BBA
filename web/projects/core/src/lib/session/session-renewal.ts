@@ -48,8 +48,11 @@ export class SessionRenewal {
   }
 
   private async underLock(sentAt: number): Promise<void> {
-    const run = async (): Promise<void> => {
-      if (readRenewedAt() > sentAt) return;
+    // `waited`: another tab held the lock, so it was renewing the session for every tab; this one only repeats its requests. The
+    // stored time alone is not enough: a write to localStorage reaches another tab with a delay, so a tab that read it right after
+    // the lock was released could renew a second time (TC-AUTH-002-12, found 2026-11-20).
+    const run = async (waited: boolean): Promise<void> => {
+      if (waited || readRenewedAt() > sentAt) return;
       try {
         await firstValueFrom(this.api.refreshSession());
       } catch (error) {
@@ -59,9 +62,14 @@ export class SessionRenewal {
       writeRenewedAt(Date.now());
     };
     if (typeof navigator !== 'undefined' && navigator.locks) {
-      await navigator.locks.request(LOCK, run);
+      const ran = await navigator.locks.request(LOCK, { ifAvailable: true }, async (lock) => {
+        if (!lock) return false;
+        await run(false);
+        return true;
+      });
+      if (!ran) await navigator.locks.request(LOCK, () => run(true));
     } else {
-      await run();
+      await run(false);
     }
   }
 }

@@ -59,3 +59,13 @@
 | Enforced by | UC-COA-005 (E1 to E4); the database (migration `V20261120130000`: `account_company_role_ck`, trigger `account_company_guard_tg`, and INSERT granted without `origin`) |
 | Related / Conflicts | BR-COA-001 (refines it: the chart is the official catalogue plus the company's own accounts), BR-COA-005 (the family follows from the code, so a sub-account is in its parent's family), BR-JRN-003 (postings go to posting accounts) |
 | Last reviewed | 2026-11-20 |
+
+### BR-COA-007: System accounts
+| Field | Value |
+|---|---|
+| Statement | A company names, for each system role (cash, bank, receivables, IVA credit, inventory, suppliers, IVA debit, sales, sales returns, cost of sales, ISR withheld), at most one account, which is an active posting account of its chart; a module that posts by role uses that account, and a role with no account cannot be posted by. |
+| Source | Prototype `MAP41` L11377 (ten roles with their V41 accounts, applied by `ensure41` L11452; `CXC_GENTRAC` and `CXC_CARD` are defined and never read); no screen edits it. ADR-0016 (accepted by the user with increment 3, 2026-11-20). The ISR-withheld role has no account until the accountant answers a-01 (the prototype's `2106` L5893 is not in the V41 chart) |
+| Status | Draft |
+| Enforced by | UC-COA-007 (E1, E2); UC-COA-006 (step 3: a role with no account); database: `system_account_guard` and `account_system_role_guard` (an account a role names stays an active posting account) |
+| Related / Conflicts | BR-COA-004 (posting accounts only), BR-JRN-003, BR-JRN-011; conflict #1 (the ISR account, a-01) |
+| Last reviewed | 2026-11-20 |

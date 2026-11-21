@@ -81,6 +81,9 @@
       "report": {
         "export": "Reporte exportado"
       },
+      "system_account": {
+        "update": "Cuenta del sistema cambiada"
+      },
       "user": {
         "accept": "Invitación aceptada",
         "invitation_resend": "Invitación reenviada",
@@ -100,7 +103,8 @@
       "journal_entry": "Partida",
       "project": "Proyecto",
       "region": "Región",
-      "report": "Reporte"
+      "report": "Reporte",
+      "system_account": "Cuenta del sistema"
     },
     "record": {
       "accountCode": "Cuenta {{code}}",
@@ -111,10 +115,24 @@
       "periodMonth": "Período {{month}}/{{year}}",
       "project": "Proyecto {{code}} {{name}}",
       "region": "Región {{code}} {{name}}",
+      "systemAccount": {
+        "CASH": "Cuenta del sistema: Caja",
+        "BANK": "Cuenta del sistema: Banco",
+        "RECEIVABLES": "Cuenta del sistema: Clientes",
+        "VAT_CREDIT": "Cuenta del sistema: IVA crédito fiscal",
+        "INVENTORY": "Cuenta del sistema: Inventario",
+        "SUPPLIERS": "Cuenta del sistema: Proveedores",
+        "VAT_DEBIT": "Cuenta del sistema: IVA débito fiscal",
+        "SALES": "Cuenta del sistema: Ventas",
+        "SALES_RETURNS": "Cuenta del sistema: Devoluciones y descuentos sobre ventas",
+        "COST_OF_SALES": "Cuenta del sistema: Costo de ventas",
+        "ISR_WITHHELD": "Cuenta del sistema: ISR retenido por pagar"
+      },
       "userName": "Usuario {{name}}",
       "yearNumber": "Ejercicio {{year}}"
     },
     "field": {
+      "account": "Cuenta",
       "active": "Activo",
       "budgetable": "Presupuestable",
       "code": "Código",
@@ -136,6 +154,7 @@
       "requireCostCenter": "Exige centro de costo",
       "requireProject": "Exige proyecto",
       "reversal": "Partida de reversión",
+      "role": "Uso",
       "sessionsEnded": "Sesiones cerradas",
       "status": "Estado",
       "year": "Año"

@@ -281,7 +281,7 @@ internal class AuditLogService(
 
     private companion object {
         val GUATEMALA: ZoneId = ZoneId.of("America/Guatemala")
-        val SUMMARY_KEYS = listOf("code", "number", "name", "year", "month", "email")
+        val SUMMARY_KEYS = listOf("code", "number", "name", "year", "month", "email", "role")
         const val COLUMNS =
             "e.id, e.occurred_at, e.severity, e.actor_type, e.actor_id, e.action, e.entity_type, e.entity_id, " +
                 "e.before::text AS before, e.after::text AS after, host(e.ip) AS ip, e.user_agent, e.trace_id"

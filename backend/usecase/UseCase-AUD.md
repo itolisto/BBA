@@ -142,7 +142,7 @@ From the inventory of the prototype's winning definitions made on 2026-11-20 by 
 }
 ```
 
-`actor.name` is null for the system. `summary` holds at most the keys `code`, `number`, `name`, `year`, `month` and `email` of the event's `after` (or `before` when there is no `after`), the values the web needs to name the record ("Período 10/2026"); everything else is in UC-AUD-002.
+`actor.name` is null for the system. `summary` holds at most the keys `code`, `number`, `name`, `year`, `month`, `email` and `role` (a system account's, UC-COA-007) of the event's `after` (or `before` when there is no `after`), the values the web needs to name the record ("Período 10/2026"); everything else is in UC-AUD-002.
 
 **Counts:** none (`hasNext`): the log is unbounded and the filters are free.
 

@@ -9,7 +9,10 @@ import org.springframework.stereotype.Component
 internal enum class CoaErrorCode(
     override val httpStatus: Int,
 ) : ErrorCode {
-    /** BR-COA-004: control settings sent for a grouping account. */
+    /** BR-COA-007: a system role named an inactive account. */
+    COA_ACCOUNT_INACTIVE(422),
+
+    /** BR-COA-004: control settings sent for a grouping account; BR-COA-007: a system role named one. */
     COA_ACCOUNT_NOT_POSTING(422),
 
     /** BR-COA-006: an account has the new code, or a code that begins with it. */

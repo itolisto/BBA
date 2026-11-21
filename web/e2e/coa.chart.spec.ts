@@ -16,6 +16,67 @@ async function openChart(page: Page): Promise<void> {
   await expect(card(page)).toBeVisible();
 }
 
+test.describe('UC-COA-006 and UC-COA-007 System accounts', () => {
+  test('TC-COA-006-01 system accounts on screen', async ({ page }) => {
+    await openChart(page);
+    await page.getByTestId('open-system-accounts').click();
+    await expect(page.getByRole('heading', { name: 'Cuentas del sistema', level: 1 })).toBeVisible();
+    const table = page.getByTestId('system-accounts');
+    await expect(table.locator('tbody tr')).toHaveCount(11);
+    await expect(table.locator('tr[data-role="CASH"]').getByTestId('role-account')).toContainText('111010101');
+    await expect(table.locator('tr[data-role="CASH"]').getByTestId('role-account')).toContainText('Caja Tienda');
+    await expect(table.locator('tr[data-role="ISR_WITHHELD"]').getByTestId('role-account')).toHaveText('Sin cuenta');
+  });
+
+  test('TC-COA-006-05 read only for a reader', async ({ page }) => {
+    await signIn(page, USERS.auditor);
+    await page.goto('/contabilidad/cuentas-del-sistema');
+    const table = page.getByTestId('system-accounts');
+    await expect(table.locator('tr[data-role="SALES"]').getByTestId('role-account')).toContainText('411010101');
+    await expect(table.getByTestId('change')).toHaveCount(0);
+  });
+
+  test('TC-COA-007-01 change on screen', async ({ page }) => {
+    await openChart(page);
+    await page.goto('/contabilidad/cuentas-del-sistema');
+    const row = page.getByTestId('system-accounts').locator('tr[data-role="SALES_RETURNS"]');
+    await expect(row.getByTestId('role-account')).toContainText('411010501');
+    try {
+      await row.getByTestId('change').click();
+      const dialog = page.locator('mat-dialog-container');
+      const box = dialog.getByRole('combobox');
+      await box.fill('ventas de abarrotes');
+      await page.getByRole('option').filter({ hasText: '411010101' }).click();
+      await dialog.getByRole('button', { name: 'Guardar' }).click();
+      await expect(page.getByText('Se guardó la cuenta del sistema.')).toBeVisible();
+      await expect(row.getByTestId('role-account')).toContainText('411010101');
+
+      // Grouping accounts are not offered.
+      await row.getByTestId('change').click();
+      await box.fill('11101');
+      await expect(page.getByRole('option').filter({ hasText: /^\s*11101\s/ })).toHaveCount(0);
+      await box.fill('descuento sobre ventas de abarrotes');
+      await page.getByRole('option').filter({ hasText: '411010501' }).click();
+      await dialog.getByRole('button', { name: 'Guardar' }).click();
+      await expect(row.getByTestId('role-account')).toContainText('411010501');
+    } finally {
+      const items = (
+        (await (await page.request.get('/api/v1/system-accounts')).json()) as {
+          items: { role: string; version: number; account: { code: string } | null }[];
+        }
+      ).items;
+      const item = items.find((entry) => entry.role === 'SALES_RETURNS')!;
+      if (item.account?.code !== '411010501') {
+        const original = await accountByCode(page, '411010501', 'INCOME');
+        await page.request.put('/api/v1/system-accounts/SALES_RETURNS', {
+          data: { accountId: original.id },
+          headers: await headers(page, { 'If-Match': `"${item.version}"` })
+        });
+      }
+    }
+  });
+});
+
 test.describe('UC-COA-001 List account families', () => {
   test('TC-COA-001-01 drawers with counts', async ({ page }) => {
     await openChart(page);

@@ -1,4 +1,14 @@
-<bba-page-header [title]="'ledger.chart.title' | translate" [subtitle]="'ledger.chart.subtitle' | translate" />
+<bba-page-header [title]="'ledger.chart.title' | translate" [subtitle]="'ledger.chart.subtitle' | translate">
+  <div actions>
+    <bba-button
+      variant="text"
+      icon="key"
+      data-testid="open-system-accounts"
+      [label]="'ledger.system.title' | translate"
+      (clicked)="openSystemAccounts()"
+    />
+  </div>
+</bba-page-header>
 
 <bba-workspace>
   <div rail>

@@ -53,7 +53,8 @@ Columns: Code, HTTP, Meaning, Params, Rule, Raised by.
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
-| `COA_ACCOUNT_NOT_POSTING` | 422 | Control settings sent for a grouping account | none | BR-COA-004 | UC-COA-004 |
+| `COA_ACCOUNT_INACTIVE` | 422 | A system role named an inactive account | `account` (code) | BR-COA-007 | UC-COA-007 |
+| `COA_ACCOUNT_NOT_POSTING` | 422 | Control settings sent for a grouping account, or a system role named one | none; `account` (code) for UC-COA-007 | BR-COA-004, BR-COA-007 | UC-COA-004, UC-COA-007 |
 | `COA_CODE_IN_USE` | 409 | An account has the new code, or a code that begins with it | `account` (the code found) | BR-COA-006 | UC-COA-005 |
 | `COA_CODE_NOT_UNDER_PARENT` | 422 | The new code is not the parent's followed by the digits of the next level | `parentCode`, `length` (the length it must have) | BR-COA-006 | UC-COA-005 |
 | `COA_DEFAULT_DIMENSION_INACTIVE` | 422 | A default cost centre, business line or project sent for an account is inactive | `field`, `code` (the value's) | BR-DIM-002 | UC-COA-004 |

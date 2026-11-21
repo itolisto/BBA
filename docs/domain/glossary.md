@@ -117,6 +117,7 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Cuenta activa / de baja | `ACTIVE` / `INACTIVE` | Account `status`; prototype `estatus` A / B |
 | Cuenta presupuestable | `budgetable` | Account control setting (BR-COA-004) |
 | Línea de negocio | `businessLine` | Dimension |
+| Cuentas del sistema / rol contable | `systemAccount` / `systemRole` | The account a company names for each role a module posts by (BR-COA-007, ADR-0016): `CASH` Caja, `BANK` Banco, `RECEIVABLES` Clientes (cuentas por cobrar), `VAT_CREDIT` IVA crédito fiscal, `INVENTORY` Inventario, `SUPPLIERS` Proveedores, `VAT_DEBIT` IVA débito fiscal, `SALES` Ventas, `SALES_RETURNS` Devoluciones y descuentos sobre ventas, `COST_OF_SALES` Costo de ventas, `ISR_WITHHELD` ISR retenido por pagar |
 | Proyecto | `project` | Dimension |
 | Exigir centro de costo / línea de negocio / proyecto | `requireCostCenter` / `requireBusinessLine` / `requireProject` | Account control settings (BR-COA-004) |
 | Ejercicio fiscal | `fiscalYear` | The calendar year (BR-TAX-014); opened by one action that creates its twelve periods (BR-PER-004) |

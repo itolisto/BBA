@@ -5,12 +5,12 @@ An internal number is not the legal number of a tax document: the legal identity
 ### BR-NUM-001: Journal entry numbers
 | Field | Value |
 |---|---|
-| Statement | Entries are numbered `TIPO-YYYY-NNNNNN` (type, year of the entry date, six-digit sequence per type and year), and the type is taken from the origin of the entry. |
+| Statement | Entries are numbered `TIPO-YYYY-NNNNNN` (type, year of the entry date, six-digit sequence per type and year); the type is the one the posting names from the catalogue of entry types: a manual entry is DI, a reversal AJ, and each module's types join the catalogue with the module that posts them. |
 | Source | Prototype `crearPartida` L2853 (overrides L718); origin map L2850: VENTAS and COSTO_VENTAS give VE, COMPRAS CO, COBROS IN, GASTOS EG, ANULACION AJ, NOMINA NO, ACTIVOS AF; document types `LEDGER_DOCS` L2773 (the earlier cite L8399 is a different list) |
 | Status | Draft |
 | Enforced by | UC-JRN-001 (step 8), UC-JRN-004 (step 5), UC-NUM-001 (the series list); database guard `journal_entry_number_guard` |
 | Related / Conflicts | BR-NUM-002; sequence scope is per tenant, type and year (ADR-0004, one company per tenant). `LEDGER_DOCS` also lists SAI, TRI, NO and AF beyond the types named before; the code uses RETISR and FC, which are not in the list. The prototype counts existing entries plus one, so a number can repeat after a deletion: the new system needs a counter row, not a count First slice (2026-11-17): two types, DI for a manual entry and AJ for a reversal; the others arrive with their modules. The number is taken from a counter row in the same transaction as the posting, so a posting that fails leaves no gap and no number is reused. |
-| Last reviewed | 2026-11-17 |
+| Last reviewed | 2026-11-20 (revised with ADR-0016, approved by the user: the type is the caller's, from the catalogue, no longer derived from the origin; the prototype's origin map overrode the type a caller passed, L2850) |
 
 ### BR-NUM-002: Other document sequences
 | Field | Value |

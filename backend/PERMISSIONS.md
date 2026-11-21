@@ -65,8 +65,8 @@ New with UC-COA; the prototype checks no permission on the chart of accounts.
 | Code | Meaning |
 |---|---|
 | `account.create` | Add a sub-account of the company's own to the chart (UC-COA-005) |
-| `account.read` | Read the chart of accounts |
-| `account.update` | Edit an account's control settings |
+| `account.read` | Read the chart of accounts and its system accounts (UC-COA-006) |
+| `account.update` | Edit an account's control settings, and change a system account (UC-COA-007) |
 
 ### DIM
 

@@ -129,3 +129,13 @@ Seeded from prototype V52. The winning `crearPartida` is the override at L2848-2
 | Enforced by | UC-JRN-001 (E12, E18), UC-JRN-004 (step 5); database: `journal_entry_line_account_guard` (required and active, skipped for a reversal) and `journal_entry_void_only` (a reversal's lines mirror the dimensions too) |
 | Related / Conflicts | BR-COA-004, BR-DIM-002, BR-JRN-005, BR-JRN-011 (the same "active only" rule for accounts) |
 | Last reviewed | 2026-11-20 |
+
+### BR-JRN-014: A document's entries are voided from the document
+| Field | Value |
+|---|---|
+| Statement | An entry that belongs to a document (posted by a module for an invoice, a payment, a payroll...) is voided only by voiding the document, which reverses every live entry of the document; a person cannot void it from the journal. |
+| Source | ADR-0016 (accepted by the user with increment 3, 2026-11-20). In the prototype only a sale reverses its entries (`anularVenta` L1018 calling `anularPartida` L1036-1037); nothing stops voiding a document's entry by hand |
+| Status | Draft |
+| Enforced by | none yet: takes effect with the first module that posts (`ledger.api.Postings.voidFor`, and a refusal in UC-JRN-004) |
+| Related / Conflicts | BR-JRN-005, BR-JRN-008 |
+| Last reviewed | 2026-11-20 |

@@ -330,4 +330,9 @@ export class ChartPage implements OnInit {
       replaceUrl: true
     });
   }
+
+  /** "Cuentas del sistema" (UC-COA-006): the roles a module posts by and their accounts. */
+  protected openSystemAccounts(): void {
+    void this.router.navigate(['/contabilidad/cuentas-del-sistema']);
+  }
 }

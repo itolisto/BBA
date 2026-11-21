@@ -13,6 +13,7 @@ Files run in name order and are idempotent. They only add: a row removed from a 
 | `040_demo_chart.sql` | The V41 chart of accounts in both tenants, from `data/chart_of_accounts_v41.csv`. Run from this directory: it reads the file by a relative path |
 | `050_demo_periods.sql` | The fiscal year 2026 opened (twelve open periods) in both tenants |
 | `060_demo_dimensions.sql` | The prototype's regions, branches, cost centres and business lines, and the default dimensions of six accounts (below), in both tenants |
+| `070_demo_system_accounts.sql` | The prototype's system accounts (`MAP41`) in both tenants (below) |
 | `data/chart_of_accounts_v41.csv` | The official V41 chart of accounts, as data. Also read by the backend's `ledger` tests |
 
 ## Demo users
@@ -67,3 +68,7 @@ Not carried over from the prototype, on purpose:
 - Regions 01 to 04 (`REGION_BASE35` L10177-10182) and their nine branches (`BRANCH_BASE35` L10183-10193). The prototype gives a branch no department; the seed gives each the department its name points to: `0101` ASTRA Zona 12 Guatemala, `0201` Escuintla, `0202` Retalhuleu, `0301` Quetzaltenango, `0302` Huehuetenango, `0401` Teculután Zacapa, `0402` Izabal, `0403` Cobán Alta Verapaz, `0404` Petén.
 - Cost centres 01 to 06 with their owners (`ccBase` L10210-10217) and business lines 01 to 07 with their legacy codes (`blBase` L10218-10226). No project, as in the prototype.
 - The default account rules of `META41` (L11378-11382), since journal lines carry dimensions (ADR-0015; review 2026-11-20, P5): a default cost centre and business line for `111010101`, `112010102`, `112010103`, `113010201`, `411010101` and `511010101`, and "exigir centro de costo" and "exigir línea de negocio" for `411010101` (sales) and `511010101` (cost of sales). A line on those two accounts must carry both (BR-JRN-013); the entry screen fills them from the defaults (BR-DIM-002). The backend's tests load the chart without these rules.
+
+## System accounts
+
+`070_demo_system_accounts.sql` gives each role of BR-COA-007 the account the prototype's `MAP41` (L11377) names: cash `111010101`, bank `111020101`, receivables `112010102`, IVA credit `112020101`, inventory `113010201`, suppliers `211010101`, IVA debit `211020201`, sales `411010101`, sales returns `411010501`, cost of sales `511010101`. `CXC_GENTRAC` and `CXC_CARD` are not ported (the prototype never reads them). ISR withheld has no account until the accountant answers a-01.

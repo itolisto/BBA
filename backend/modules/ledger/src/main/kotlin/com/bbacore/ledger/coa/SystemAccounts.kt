@@ -1,0 +1,288 @@
+package com.bbacore.ledger.coa
+
+import com.bbacore.audit.api.AuditActor
+import com.bbacore.audit.api.AuditEvent
+import com.bbacore.audit.api.AuditWriter
+import com.bbacore.kernel.UuidV7
+import com.bbacore.platform.api.error.ApiException
+import com.bbacore.platform.api.error.FieldError
+import com.bbacore.platform.api.error.FieldErrorCode
+import com.bbacore.platform.api.error.GenericErrorCode
+import com.bbacore.platform.api.http.IfMatch
+import com.bbacore.platform.api.list.ListResponse
+import com.bbacore.platform.api.persistence.instantOrNull
+import com.bbacore.platform.api.persistence.toSqlTimestamp
+import com.bbacore.platform.api.request.JsonBody
+import com.bbacore.platform.api.security.CurrentSession
+import com.bbacore.platform.api.security.RequiresPermission
+import com.bbacore.platform.api.tenant.TenantContext
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.Parameter
+import io.swagger.v3.oas.annotations.media.Content
+import io.swagger.v3.oas.annotations.media.Schema
+import io.swagger.v3.oas.annotations.tags.Tag
+import jakarta.servlet.http.HttpServletRequest
+import org.springframework.http.HttpHeaders
+import org.springframework.http.ResponseEntity
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PutMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestHeader
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RestController
+import tools.jackson.databind.JsonNode
+import java.time.Clock
+import java.time.Instant
+import java.util.UUID
+import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiBody
+
+/** BR-COA-007: the roles a module posts by, in the order the list shows them (ADR-0016). */
+internal enum class SystemRole {
+    CASH,
+    BANK,
+    RECEIVABLES,
+    VAT_CREDIT,
+    INVENTORY,
+    SUPPLIERS,
+    VAT_DEBIT,
+    SALES,
+    SALES_RETURNS,
+    COST_OF_SALES,
+    ISR_WITHHELD,
+}
+
+/** The account a role names, as the list shows it. */
+internal data class SystemAccountRef(
+    val id: UUID,
+    val code: String,
+    val name: String,
+    @field:Schema(allowableValues = ["ACTIVE", "INACTIVE"])
+    val status: String,
+)
+
+/** One system role with its account (UC-COA-006, UC-COA-007). */
+internal data class SystemAccountResponse(
+    val role: SystemRole,
+    @field:Schema(description = "Null when the company names no account for the role")
+    val account: SystemAccountRef?,
+    @field:Schema(description = "0 for a role the company never set; send it as If-Match to set it")
+    val version: Long,
+    val updatedAt: Instant?,
+    val updatedBy: UUID?,
+)
+
+/** The body of `PUT /system-accounts/{role}`, for the OpenAPI document. */
+internal data class SystemAccountRequest(
+    @field:Schema(description = "An active posting account, or null for none", nullable = true)
+    val accountId: UUID?,
+)
+
+/** UC-COA-006..007. Plain SQL: eleven rows per tenant at most, and a first change that creates its row. */
+@Service
+internal class SystemAccountService(
+    private val jdbc: JdbcClient,
+    private val audit: AuditWriter,
+    private val clock: Clock,
+) {
+    private class Row(
+        val id: UUID,
+        val response: SystemAccountResponse,
+    )
+
+    private class AccountFacts(
+        val id: UUID,
+        val code: String,
+        val role: String,
+        val status: String,
+    )
+
+    /** UC-COA-006: every role of the catalogue, with or without a row. */
+    @Transactional(readOnly = true)
+    fun list(): ListResponse<SystemAccountResponse> {
+        val rows = rows(lock = false).associateBy { it.response.role }
+        return ListResponse.ofAll(SystemRole.entries.map { rows[it]?.response ?: SystemAccountResponse(it, null, 0, null, null) })
+    }
+
+    /** UC-COA-007. The step and flow numbers are the use case's. */
+    @Transactional
+    fun set(
+        role: SystemRole,
+        expectedVersion: Long,
+        accountId: UUID?,
+        session: CurrentSession,
+    ): SystemAccountResponse {
+        // Step 4 (E1-E3): the account, read shared so that a change of its status waits for this one.
+        val account =
+            accountId?.let { id ->
+                val facts =
+                    jdbc
+                        .sql("SELECT id, code, role, status FROM account WHERE tenant_id = :tenant AND id = :id FOR SHARE")
+                        .param("tenant", TenantContext.require())
+                        .param("id", id)
+                        .query {
+                            r,
+                            _,
+                            ->
+                            AccountFacts(
+                                r.getObject("id", UUID::class.java),
+                                r.getString("code"),
+                                r.getString("role"),
+                                r.getString("status"),
+                            )
+                        }.optional()
+                        .orElse(null)
+                        ?: throw ApiException(
+                            GenericErrorCode.VALIDATION_FAILED,
+                            fieldErrors = listOf(FieldError(ACCOUNT_ID, FieldErrorCode.REFERENCE_NOT_FOUND)),
+                        )
+                if (facts.role != "POSTING") throw ApiException(CoaErrorCode.COA_ACCOUNT_NOT_POSTING, mapOf("account" to facts.code))
+                if (facts.status != "ACTIVE") throw ApiException(CoaErrorCode.COA_ACCOUNT_INACTIVE, mapOf("account" to facts.code))
+                facts
+            }
+
+        // Step 5: the role's row, locked; its version, 0 when it has none (E4).
+        val current = rows(lock = true, role = role).firstOrNull()
+        val version = current?.response?.version ?: 0
+        if (version != expectedVersion) throw versionConflict(version)
+        val before = current?.response?.account
+        if (before?.id == account?.id) return current?.response ?: SystemAccountResponse(role, null, 0, null, null) // A1
+
+        val now = clock.instant().toSqlTimestamp()
+        val id = current?.id ?: UuidV7.generate(clock.instant())
+        if (current == null) {
+            // Two first changes at once: the second waits for the first, then inserts nothing and answers its real version.
+            val inserted =
+                jdbc
+                    .sql(
+                        "INSERT INTO system_account (id, tenant_id, role, account_id, created_at, created_by, updated_at, updated_by) " +
+                            "VALUES (:id, :tenant, :role, :account, :now, :user, :now, :user) ON CONFLICT (tenant_id, role) DO NOTHING",
+                    ).param("id", id)
+                    .param("tenant", TenantContext.require())
+                    .param("role", role.name)
+                    .param("account", account?.id)
+                    .param("now", now)
+                    .param("user", session.userId)
+                    .update()
+            if (inserted == 0) throw versionConflict(rows(lock = false, role = role).firstOrNull()?.response?.version ?: 0)
+        } else {
+            val updated =
+                jdbc
+                    .sql(
+                        "UPDATE system_account SET account_id = :account, updated_at = :now, updated_by = :user, version = version + 1 " +
+                            "WHERE tenant_id = :tenant AND id = :id AND version = :version",
+                    ).param("account", account?.id)
+                    .param("now", now)
+                    .param("user", session.userId)
+                    .param("tenant", TenantContext.require())
+                    .param("id", id)
+                    .param("version", version)
+                    .update()
+            check(updated == 1) { "the row was locked, so the conditional update must find it" }
+        }
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "system_account.update",
+                entityType = "system_account",
+                entityId = id,
+                before = mapOf("role" to role.name, "account" to before?.code),
+                after = mapOf("role" to role.name, "account" to account?.code),
+            ),
+        )
+        return checkNotNull(rows(lock = false, role = role).firstOrNull()).response
+    }
+
+    private fun rows(
+        lock: Boolean,
+        role: SystemRole? = null,
+    ): List<Row> =
+        jdbc
+            .sql(
+                "SELECT s.id, s.role, s.account_id, a.code, a.name, a.status, s.version, s.updated_at, s.updated_by " +
+                    "FROM system_account s LEFT JOIN account a ON a.tenant_id = s.tenant_id AND a.id = s.account_id " +
+                    "WHERE s.tenant_id = :tenant${if (role != null) " AND s.role = :role" else ""} ORDER BY s.role" +
+                    if (lock) " FOR UPDATE OF s" else "",
+            ).param("tenant", TenantContext.require())
+            .param("role", role?.name)
+            .query { r, _ ->
+                val accountId = r.getObject("account_id", UUID::class.java)
+                Row(
+                    r.getObject("id", UUID::class.java),
+                    SystemAccountResponse(
+                        role = SystemRole.valueOf(r.getString("role")),
+                        account = accountId?.let { SystemAccountRef(it, r.getString("code"), r.getString("name"), r.getString("status")) },
+                        version = r.getLong("version"),
+                        updatedAt = r.instantOrNull("updated_at"),
+                        updatedBy = r.getObject("updated_by", UUID::class.java),
+                    ),
+                )
+            }.list()
+
+    private fun versionConflict(current: Long) = ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to current))
+
+    companion object {
+        const val ACCOUNT_ID = "accountId"
+    }
+}
+
+@RestController
+@RequestMapping("/api/v1/system-accounts")
+@Tag(name = "COA")
+internal class SystemAccountController(
+    private val systemAccounts: SystemAccountService,
+) {
+    @RequiresPermission(CoaPermissions.ACCOUNT_READ)
+    @GetMapping
+    @Operation(operationId = "listSystemAccounts", summary = "UC-COA-006: List the system accounts")
+    fun list(request: HttpServletRequest): ListResponse<SystemAccountResponse> {
+        // A fixed catalogue: no paging, filter or sort (E2).
+        request.parameterMap.keys.minOrNull()?.let {
+            throw ApiException(GenericErrorCode.QUERY_PARAM_INVALID, mapOf("param" to it))
+        }
+        return systemAccounts.list()
+    }
+
+    @RequiresPermission(CoaPermissions.ACCOUNT_UPDATE)
+    @PutMapping("/{role}")
+    @Operation(operationId = "setSystemAccount", summary = "UC-COA-007: Change a system account")
+    @Parameter(
+        name = "role",
+        `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.PATH,
+        required = true,
+        schema = Schema(implementation = SystemRole::class),
+    )
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = SystemAccountRequest::class))])
+    fun set(
+        @Parameter(hidden = true) @PathVariable role: String,
+        @Parameter(description = "The role's version as the list gave it, quoted; `\"0\"` for a role never set", required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<SystemAccountResponse> {
+        val systemRole = SystemRole.entries.firstOrNull { it.name == role } ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
+        val expectedVersion = IfMatch.parse(ifMatch) // E4
+        val fields = JsonBody.of(body, SystemAccountService.ACCOUNT_ID)
+        // The whole state of the role: the field is required, and null means no account (E5).
+        val accountId = fields.patchUuid(SystemAccountService.ACCOUNT_ID)
+        val missing =
+            if (accountId == null &&
+                !fields.has(SystemAccountService.ACCOUNT_ID)
+            ) {
+                listOf(FieldError(SystemAccountService.ACCOUNT_ID, FieldErrorCode.REQUIRED))
+            } else {
+                emptyList()
+            }
+        try {
+            fields.validate()
+        } catch (refused: ApiException) {
+            throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = refused.fieldErrors + missing)
+        }
+        if (missing.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = missing)
+        val saved = systemAccounts.set(systemRole, expectedVersion, accountId?.value, session)
+        return ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(saved.version)).body(saved)
+    }
+}

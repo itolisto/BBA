@@ -1,8 +1,8 @@
 # ADR-0016: How a module posts to the ledger
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-11-20)
 - **Date:** 2026-11-20
-- **Deciders:** Mauricio Flores (pending)
+- **Deciders:** Mauricio Flores (approved with increment 3, 2026-11-20: "go with recommendation")
 
 ## Context
 
@@ -27,7 +27,7 @@ Purchases, payments, sales, inventory, payroll, fixed assets and the SAT imports
 1. **By role, through a company's system accounts**: a role key (cash, bank, suppliers, IVA credit...) that each company maps to one of its posting accounts, seeded from `MAP41`. Cost: a mapping table and its screen.
 2. **By account code in each module.** Cost: a company with another chart cannot use the module, as with the prototype's legacy codes.
 
-## Decision (proposed)
+## Decision
 
 Option 1 in each case.
 
@@ -44,6 +44,6 @@ Option 1 in each case.
 ## Consequences
 
 - `journal_entry` gains the document's type, id and purpose, nullable, with a partial unique index; the register and the entry's detail show the origin and link to the document.
-- BR-NUM-001 is revised (a Draft rule; the user approves the revision with this ADR). A new rule says an entry that belongs to a document is voided from the document.
+- BR-NUM-001 is revised (a Draft rule, revised 2026-11-20 with this ADR's approval). BR-JRN-014 (Draft) says an entry that belongs to a document is voided from the document; it takes effect with the first module that posts.
 - `ledger.api` becomes the one way into the books for every module; the architecture tests already keep the others from writing the ledger's tables.
 - Hard-coded account codes are not ported: depreciation, withholdings and payroll name roles, added to the system accounts with their modules.

@@ -1,0 +1,32 @@
+\ir 000_guard.sql
+
+-- The prototype's system accounts (MAP41, L11377) in both demo tenants (provenance: README.md). Idempotent: a role is set only
+-- when the tenant has no row for it. The ISR-withheld role has no account until the accountant answers a-01 (BR-COA-007).
+
+BEGIN;
+
+DO $$
+DECLARE
+  t uuid;
+BEGIN
+  FOR t IN SELECT id FROM (VALUES
+    ('0193a5c2-7d10-7001-8a00-000000000001'::uuid),
+    ('0193a5c2-7d10-7001-8a00-000000000002'::uuid)) AS demo (id) ORDER BY id
+  LOOP
+    PERFORM set_config('app.tenant_id', t::text, true);
+
+    INSERT INTO system_account (tenant_id, role, account_id)
+    SELECT t, v.role, a.id
+    FROM (VALUES
+      ('CASH', '111010101'), ('BANK', '111020101'), ('RECEIVABLES', '112010102'), ('VAT_CREDIT', '112020101'),
+      ('INVENTORY', '113010201'), ('SUPPLIERS', '211010101'), ('VAT_DEBIT', '211020201'), ('SALES', '411010101'),
+      ('SALES_RETURNS', '411010501'), ('COST_OF_SALES', '511010101')
+    ) AS v (role, code)
+    JOIN account a ON a.tenant_id = t AND a.code = v.code
+    ORDER BY v.role
+    ON CONFLICT (tenant_id, role) DO NOTHING;
+  END LOOP;
+END
+$$;
+
+COMMIT;

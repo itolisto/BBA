@@ -237,6 +237,68 @@
       "parent": "Cuenta superior",
       "posting": "Será una cuenta de movimiento: recibirá partidas.",
       "title": "Nueva subcuenta"
+    },
+    "system": {
+      "title": "Cuentas del sistema",
+      "subtitle": "La cuenta que usa cada operación automática de la empresa",
+      "toChart": "Plan de cuentas",
+      "loading": "Cargando cuentas del sistema…",
+      "role": "Uso",
+      "account": "Cuenta",
+      "actions": "Acciones",
+      "none": "Sin cuenta",
+      "change": "Cambiar",
+      "dialogTitle": "Cuenta de {{role}}",
+      "accountHint": "Una cuenta de movimiento activa. Déjelo vacío para no usar ninguna.",
+      "cancel": "Cancelar",
+      "save": "Guardar",
+      "saved": "Se guardó la cuenta del sistema.",
+      "roles": {
+        "CASH": {
+          "name": "Caja",
+          "use": "Cobros y pagos en efectivo"
+        },
+        "BANK": {
+          "name": "Banco",
+          "use": "Cobros y pagos por banco"
+        },
+        "RECEIVABLES": {
+          "name": "Clientes",
+          "use": "Ventas al crédito por cobrar"
+        },
+        "VAT_CREDIT": {
+          "name": "IVA crédito fiscal",
+          "use": "IVA de las compras"
+        },
+        "INVENTORY": {
+          "name": "Inventario",
+          "use": "Entradas y salidas de mercadería"
+        },
+        "SUPPLIERS": {
+          "name": "Proveedores",
+          "use": "Compras al crédito por pagar"
+        },
+        "VAT_DEBIT": {
+          "name": "IVA débito fiscal",
+          "use": "IVA de las ventas"
+        },
+        "SALES": {
+          "name": "Ventas",
+          "use": "Ingreso de las ventas"
+        },
+        "SALES_RETURNS": {
+          "name": "Devoluciones y descuentos sobre ventas",
+          "use": "Notas de crédito y devoluciones de clientes"
+        },
+        "COST_OF_SALES": {
+          "name": "Costo de ventas",
+          "use": "Costo de la mercadería vendida"
+        },
+        "ISR_WITHHELD": {
+          "name": "ISR retenido por pagar",
+          "use": "Retenciones de ISR a proveedores, por pagar a SAT"
+        }
+      }
     }
   }
 }

@@ -4,7 +4,7 @@
 
 The chart of accounts of a tenant: the official 9-digit V41 nomenclature (BR-COA-001), shown as a tree inside side drawers, one per account family. Backend module `ledger`, package `ledger.coa`; web area `ledger`. Only V41 is modelled; the legacy 4-digit codes are not (BR-COA-002, open conflict #1).
 
-Written so far: UC-COA-001..004 (first slice); UC-COA-005, creating a sub-account, on 2026-11-20 (roadmap increment 0, approved by the user). The number of journal lines of each account was added to UC-COA-002 and UC-COA-003 on 2026-11-20 (roadmap increment 0, approved by the user). The account's default cost centre, business line and project were added to UC-COA-002..004 on 2026-11-20 (roadmap increment 2, approved by the user; review P5). A tenant's chart comes from `db/seeds/` until an onboarding use case exists.
+Written so far: UC-COA-001..004 (first slice); UC-COA-005, creating a sub-account, on 2026-11-20 (roadmap increment 0, approved by the user). The number of journal lines of each account was added to UC-COA-002 and UC-COA-003 on 2026-11-20 (roadmap increment 0, approved by the user). The account's default cost centre, business line and project were added to UC-COA-002..004 on 2026-11-20 (roadmap increment 2, approved by the user; review P5). UC-COA-006..007, the system accounts, on 2026-11-20 (roadmap increment 3, approved by the user; ADR-0016). A tenant's chart comes from `db/seeds/` until an onboarding use case exists.
 
 Not written yet, with where each belongs:
 
@@ -12,7 +12,7 @@ Not written yet, with where each belongs:
 - Annual budget amount (needs a per-year budget model).
 - A default branch per account: not ported. The branch of a line comes from the entry (UC-JRN-001), and the prototype's account card offers it only as "Según usuario y documento" (L11687); a user's default branch waits for UC-POS.
 - The account nature (BR-COA-003) on the card. The statements do not need it: they classify by code prefix (BR-FIN-004..006).
-- The system-role map (`MAP41` L11377: cash, bank, IVA, sales...) and locking those accounts.
+- Locking the accounts a system role names against a change of their status: no use case changes an account's status yet.
 - Account lookup for pickers in other screens (server-side search).
 
 Never ported: opening the chart in the prototype can empty sales, purchases, entries and the audit log (`backupDemo41` L11415-11429, reached from `openPlan41` L11712). Here, reading the chart writes nothing.
@@ -22,6 +22,8 @@ Never ported: opening the chart in the prototype can empty sales, purchases, ent
 | Table | Scope | Holds |
 |---|---|---|
 | `account` | tenant, RLS | `code` (digits; length 1, 2, 3, 5, 7 or 9; unique per tenant), `name`, `parent_id`, `level` (1 to 6, from the code length) and `family` (from the first digit, BR-COA-005), both computed by the database from the code, `role` (`GROUP` / `POSTING`), `status` (`ACTIVE` / `INACTIVE`), `currency` (`GTQ`), `origin` (`OFFICIAL`, the catalogue's / `COMPANY`, the company's own, BR-COA-006), the four control settings (`budgetable`, `require_cost_center`, `require_business_line`, `require_project`), the three default dimensions (`default_cost_center_id`, `default_business_line_id`, `default_project_id`, nullable, composite foreign keys to the tables of `org`, BR-DIM-002), standard columns |
+| `system_account` | tenant, RLS | `role` (one of the eleven of BR-COA-007, unique per tenant), `account_id` (nullable: a role a company does not use), standard columns |
+
 
 The official record also carries `tipoFuente`, `centro`, `pagina` and `observacion` (BR-COA-001); the seed keeps them as source columns. `observacion` is a note in words that the prototype shows on the card ("Observación del catálogo", L11701): the API returns it as `sourceNote` (three accounts have one; since 2026-11-20, review P4). The meaning of the other three is not confirmed, so the API does not expose them.
 
@@ -71,7 +73,7 @@ Screen "Plan de Cuentas": `openPlan41` L11712, drawers `renderSide41` L11520, tr
 | After creating, the new account is selected with its path open; no message (L11732) | UC-COA-005 step 10 | same; deliberate: a notice (design system: success is a toast) |
 | Editing the name, deleting or deactivating an account: none in the live code (`coa22` L9281-9283 is unreachable, L11769) | none | same |
 | Default rules of six accounts (`META41` L11378-11382): `111010101`, `112010102`, `112010103`, `113010201`, `411010101`, `511010101`; the last two require a cost centre and a business line | `db/seeds/060_demo_dimensions.sql` | same in the demo tenants (since 2026-11-20, review P5); a new tenant starts with none |
-| Map of system accounts (`MAP41` L11377) | none | deferred: the first module that posts automatically (increment 3) |
+| Map of system accounts (`MAP41` L11377): ten roles with their V41 accounts (`CXC_GENTRAC` and `CXC_CARD` defined and never read); no screen | UC-COA-006, UC-COA-007, `db/seeds/070_demo_system_accounts.sql` | same ten roles and accounts in the demo tenants; deliberate: a screen to read and change them ("Cuentas del sistema", reached from the chart), the two unread roles not ported, and an eleventh, ISR withheld, with no account until the accountant answers a-01 (the prototype posts it to `2106`, L5893, which the V41 chart lacks) |
 | Opening the chart can empty the demo data (`backupDemo41` L11415-11428) | none | deliberate: never ported; reading the chart writes nothing |
 | No permission check (L11370-11780) | `account.read`, `account.update` | deliberate: BR-APR-005 |
 
@@ -88,6 +90,8 @@ Screen "Plan de Cuentas": `openPlan41` L11712, drawers `renderSide41` L11520, tr
 | UC-COA-003 | Get one account | `GET /api/v1/accounts/{id}` | `account.read` | BR-COA-001, BR-APR-005 |
 | UC-COA-004 | Update an account's control settings | `PATCH /api/v1/accounts/{id}` | `account.update` | BR-COA-004, BR-DIM-002, BR-APR-005 |
 | UC-COA-005 | Create a sub-account | `POST /api/v1/accounts` | `account.create` | BR-COA-006, BR-COA-001, BR-COA-005, BR-APR-005 |
+| UC-COA-006 | List the system accounts | `GET /api/v1/system-accounts` | `account.read` | BR-COA-007, BR-APR-005 |
+| UC-COA-007 | Change a system account | `PUT /api/v1/system-accounts/{role}` | `account.update` | BR-COA-007, BR-APR-005 |
 
 ---
 
@@ -681,6 +685,185 @@ The database keeps the defaults on posting accounts too (the check of BR-COA-004
 | TC-COA-005-16 | A new account in the books | A posting sub-account created under `1110101`; and two chains of new accounts from a root down to level 6, `14`…`141010101` and `43`…`431010101` | An entry on each (UC-JRN-001); the trial balance at levels 5 and 6 (UC-FIN-001), the balance sheet (UC-FIN-005) and the income statement (UC-FIN-004) | `201`; `200` | At level 6 the account is a row of its own and at level 5 its amount is in `1110101`; the new asset is in "Activo no corriente" and the new income in "Otros ingresos" (BR-FIN-004, BR-FIN-005 classify by family, with a section for every code), the balance sheet's difference is 0 | api |
 | TC-COA-005-17 | No button where it does not apply | A posting account's card; an inactive grouping account's; the read-only user | Open them | No "Nueva subcuenta" | | e2e |
 
+
+### UC-COA-006: List the system accounts
+
+**Goal:** The user sees which account each system role posts to.
+
+**Description:** Returns the eleven system roles of BR-COA-007 in a fixed order, each with the account the company names for it, or none. A module that posts by role (ADR-0016) uses these accounts.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accounting user |
+| Trigger | Opens "Cuentas del sistema" from the chart of accounts |
+
+**Preconditions:** Permission `account.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-COA-007, BR-APR-005
+
+**Prototype:** `MAP41` L11377, applied at L11452; no screen shows it. Deliberate differences: rows of "Prototype parity".
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `GET /api/v1/system-accounts` |
+| 2 | System | Reads the company's rows under RLS and joins them to the catalogue of roles |
+| 3 | System | Answers `200` with one item per role in the catalogue's order; a role the company never set has `account` `null` and `version` 0 |
+| 4 | Web | Shows each role's name, what it is used for, and its account (code, name, "Inactiva" when it is), or "Sin cuenta"; "Cambiar" for a user with `account.update` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 2) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `account.read` |
+
+**E2: Invalid parameters** (at Step 2) [api] `QUERY_PARAM_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Any query parameter answers `400`: the list is the fixed catalogue |
+
+#### API Endpoint
+
+`GET /api/v1/system-accounts`: synchronous. List shape with a fixed set (the catalogue, eleven roles): **not paginated**, no filter, sort fixed (the catalogue's order).
+
+**Counts:** none.
+
+**Sample Response** `200`, shortened to two items
+
+```json
+{
+  "items": [
+    { "role": "CASH", "account": { "id": "0193a5c2-8a00-7b10-9c01-0000000000a7", "code": "111010101", "name": "Caja Tienda", "status": "ACTIVE" },
+      "version": 1, "updatedAt": "2026-11-20T16:00:00Z", "updatedBy": null },
+    { "role": "ISR_WITHHELD", "account": null, "version": 0, "updatedAt": null, "updatedBy": null }
+  ],
+  "page": { "size": 11, "hasNext": false }
+}
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-COA-006-01 | System accounts on screen | Seeded demo tenant | Open "Cuentas del sistema" from the chart | The eleven roles; Caja shows `111010101` Caja Tienda; ISR retenido shows "Sin cuenta" | | e2e |
+| TC-COA-006-02 | Body and order | Cash set to `111010101` | `GET` | `200`, eleven items in the catalogue's order | Cash with its account and `version` 1; the others `account` `null`, `version` 0; `page.hasNext` false | api |
+| TC-COA-006-03 | Invalid parameters, no permission | none | `?sort=role`; a user without `account.read` | `400 QUERY_PARAM_INVALID`; `403 AUTH_FORBIDDEN` | `params.param` is `sort`; `params.permission` is `account.read` | api |
+| TC-COA-006-04 | Tenant isolation | Cash set in tenant A | `GET` as a user of B | Every role of B without an account | A's account does not show | api |
+| TC-COA-006-05 | Read only for a reader | The auditor (`account.read` only) | Open "Cuentas del sistema" | The roles and their accounts | No "Cambiar" | e2e |
+
+### UC-COA-007: Change a system account
+
+**Goal:** The user names the account a system role posts to, or leaves the role without one.
+
+**Description:** Sets or clears the account of one role. The account must be an active posting account of the company (BR-COA-007). The first change of a role creates its row.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accounting user |
+| Trigger | Clicks "Cambiar" on a role, picks an account (or "Sin cuenta") and saves |
+
+**Preconditions:** Permissions `account.read` and `account.update`.
+
+**Postconditions (Success):** The role names the account, or none; `version` one higher; an `audit_event` `system_account.update` holds the role and the account's code before and after.
+
+**Rules:** BR-COA-007, BR-APR-005
+
+**Prototype:** `MAP41` L11377 is a constant; nothing changes it. Deliberate differences: a company can change it, with a permission and an audit event.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | In the dialog of a role, picks an active posting account (code or name) or "Sin cuenta", and saves |
+| 2 | Web | Sends `PUT /api/v1/system-accounts/{role}` with `{ "accountId": ... }` and `If-Match: "<version>"` (`"0"` for a role never set) |
+| 3 | System | Validates the role (one of the catalogue) and the body (`accountId` a UUID or `null`; required) |
+| 4 | System | Reads the account under RLS: it exists, is a posting account and is active (BR-COA-007) |
+| 5 | System | In one transaction: creates the role's row when its version is 0, or updates it where the version matches, raising the version; inserts the `audit_event` `system_account.update` (`before` and `after`: `role` and `account`, the code or `null`) |
+| 6 | System | Answers `200` with the role as UC-COA-006 shows it and the new `ETag` |
+| 7 | Web | Refreshes the row and shows the saved notice |
+
+#### Error Flows
+
+**E1: Not a posting account** (at Step 4) `COA_ACCOUNT_NOT_POSTING` (BR-COA-007)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The account is a grouping account. Answers `422` with `params.account` (its code) |
+| 2 | Web | Does not reach this flow: the picker offers posting accounts only |
+
+**E2: Inactive account** (at Step 4) `COA_ACCOUNT_INACTIVE` (BR-COA-007)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The account is inactive. Answers `422` with `params.account` |
+
+**E3: Unknown account** (at Step 4) [api] `VALIDATION_FAILED` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The id is not an account of the company (another tenant's, none). Answers `400` with `REFERENCE_NOT_FOUND` on `accountId` |
+
+**E4: Stale or missing version** (at Step 5) `VERSION_CONFLICT`, [api] `VERSION_REQUIRED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `If-Match` differs from the role's version, including `"0"` for a role someone set meanwhile: `412` with `params.current`. No `If-Match`: `428` |
+| 2 | Web | Says someone else changed the role and reloads the list |
+
+**E5: Unknown role, invalid body, no permission, XSRF** (at Step 3) [api] `RESOURCE_NOT_FOUND`, `VALIDATION_FAILED`, `AUTH_FORBIDDEN`, `CSRF_TOKEN_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A role outside the catalogue: `404`. A missing `accountId` gives `REQUIRED`, a value that is not a UUID `INVALID_FORMAT`, another field `UNKNOWN_FIELD`: `400`. Without `account.update`: `403` with `params.permission`. Without the XSRF header: `403` |
+
+#### Alternative Flows
+
+**A1: Nothing changes** (at Step 5) [api]
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The role already names that account (or none): `200` as it is, same version, no audit event; the version check still applies |
+
+#### API Endpoint
+
+`PUT /api/v1/system-accounts/{role}`: synchronous. **`If-Match` required** (`"0"` for a role never set). `Idempotency-Key` not used (guarded by the version: a repeat gets `412`). The whole state of the role is sent, hence `PUT`.
+
+**Headers Required:** `Content-Type: application/json`, `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Request** `If-Match: "0"`
+
+```json
+{ "accountId": "0193a5c2-8a00-7b10-9c01-0000000000a7" }
+```
+
+**Sample Response** `200`, `ETag: "1"`: the role as in UC-COA-006, with its account and `version` 1.
+
+**Error codes:** `COA_ACCOUNT_NOT_POSTING` (422), `COA_ACCOUNT_INACTIVE` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-COA-007-01 | Change on screen | Seeded demo tenant, an administrator | "Cambiar" on Devoluciones, pick another posting account, save; then put the seeded one back | Notices; the row shows each account | Only posting, active accounts are offered | e2e |
+| TC-COA-007-02 | Set, change, clear | A tenant with the chart | `PUT CASH` `111010101` with `"0"`; then `111020101` with `"1"`; then `null` with `"2"` | `200` each; `ETag` 1, 2, 3 | The list follows each; `updatedBy` the caller | api |
+| TC-COA-007-03 | Audit event | As TC-COA-007-02 | The first change | `200` | One `audit_event` `system_account.update` with `before` `{ role, account: null }` and `after` `{ role, account: "111010101" }` | api |
+| TC-COA-007-04 | Grouping and inactive accounts | The chart; `111010102` set inactive by a fixture | Account `11101`; then `111010102` | `422 COA_ACCOUNT_NOT_POSTING`; `422 COA_ACCOUNT_INACTIVE` | `params.account` is the code; nothing written | api |
+| TC-COA-007-05 | Unknown account and another tenant's | Tenants A and B | A random id; A's account as a user of B | `400 VALIDATION_FAILED` for both | `REFERENCE_NOT_FOUND` on `accountId`, the same body | api |
+| TC-COA-007-06 | Stale and missing version | Cash at version 1 | `If-Match: "0"`; no header | `412 VERSION_CONFLICT` with `params.current` 1; `428 VERSION_REQUIRED` | Row unchanged | api |
+| TC-COA-007-07 | Nothing changes | Cash at version 1 on `111010101` | The same account with `"1"` | `200`, version 1 | No audit event | api |
+| TC-COA-007-08 | Unknown role, invalid body | none | `PUT /system-accounts/PETTY_CASH`; `{}`; `{ "accountId": "x" }`; `{ "accountId": null, "x": 1 }` | `404`; `400` with `REQUIRED`, `INVALID_FORMAT`, `UNKNOWN_FIELD` | | api |
+| TC-COA-007-09 | No permission, missing XSRF | A user with `account.read` only; an administrator without the header | A valid `PUT` | `403 AUTH_FORBIDDEN` with `params.permission` `account.update`; `403 CSRF_TOKEN_INVALID` | | api |
+| TC-COA-007-10 | The database keeps the rule | As the owner role | A row naming a grouping account; one naming an inactive account; a second row for the same role; a row changed to a grouping or inactive account, to another role, or without raising its version; the named account made inactive | The database refuses each | An account no role names can still be made inactive | api |
+| TC-COA-007-11 | Tenant isolation | Cash set in tenant A | `PUT CASH` in tenant B | `200` with B's own row | A's row unchanged | api |
+| TC-COA-007-12 | Two first changes at once | A role never set; another session sets it, changes it again (version 2) and has not committed | `PUT` with `"0"`, then the other session commits | The `PUT` waits, then `412 VERSION_CONFLICT` with `params.current` 2, read, not guessed | The other session's account stays | api |
 ---
 
 ## Implementation Status
@@ -692,8 +875,12 @@ The database keeps the defaults on posting accounts too (the check of BR-COA-004
 | UC-COA-003 | Implemented (backend and web) |
 | UC-COA-004 | Implemented (backend and web) |
 | UC-COA-005 | Implemented (backend and web) |
+| UC-COA-006 | Implemented (backend and web) |
+| UC-COA-007 | Implemented (backend and web) |
 
 Backend built on 2026-11-13 in `backend/modules/ledger` (package `ledger.coa`); every `api` test case above is a test named by its `TC` id, run against the real V41 chart. Web built on 2026-11-14 in `web/projects/areas/ledger` (route `/contabilidad/plan-de-cuentas?familia=<family>&cuenta=<id>`); every `e2e` test case above is a Playwright spec named by its `TC` id (`web/e2e/coa.chart.spec.ts`), run against the seeded V41 chart. TC-COA-004-14 signs in as the seeded `AUDITOR`, who holds `account.read` without `account.update`; the server's refusal of a write is TC-COA-004-13. Below md the account card follows the tree instead of opening as a drawer (design-system skill, `components.md`, "Built").
+
+UC-COA-006..007 (2026-11-20): backend in `ledger.coa` (`SystemAccounts.kt`), the rule kept by the database too (TC-COA-007-10); web page `chart/system-accounts-page.ts` at `/contabilidad/cuentas-del-sistema`, reached from the chart's header (the proposal said a tab of the chart: a page of its own keeps the chart's three zones as they are). The response names a role, not an id, so the web sends the role's version as `If-Match` itself.
 
 UC-COA-005 (2026-11-20): backend in `ledger.coa` (`AccountService.create`), the rule kept by the database as well (`AccountDatabaseTest`, TC-COA-005-15) and seen in the books from `reporting` (`CompanyAccountReportApiTest`, TC-COA-005-16); web in `chart/sub-account-dialog.ts`, opened from the card. An account cannot be deleted, so TC-COA-005-01 creates in the second demo company (`admin2@example.test`), whose counts no spec asserts, and is skipped when no code is left under `1110102`.
 
@@ -701,30 +888,31 @@ UC-COA-005 (2026-11-20): backend in `ledger.coa` (`AccountService.create`), the 
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `AUTH_FORBIDDEN` | 403 | UC-COA-001..005 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-COA-001..005 |
-| `COA_ACCOUNT_NOT_POSTING` | 422 | UC-COA-004 |
+| `AUTH_FORBIDDEN` | 403 | UC-COA-001..007 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-COA-001..007 |
+| `COA_ACCOUNT_INACTIVE` | 422 | UC-COA-007 |
+| `COA_ACCOUNT_NOT_POSTING` | 422 | UC-COA-004, UC-COA-007 |
 | `COA_CODE_IN_USE` | 409 | UC-COA-005 |
 | `COA_CODE_NOT_UNDER_PARENT` | 422 | UC-COA-005 |
 | `COA_PARENT_INACTIVE` | 422 | UC-COA-005 |
 | `COA_PARENT_NOT_GROUP` | 422 | UC-COA-005 |
-| `CSRF_TOKEN_INVALID` | 403 | UC-COA-004, UC-COA-005 |
+| `CSRF_TOKEN_INVALID` | 403 | UC-COA-004, UC-COA-005, UC-COA-007 |
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-COA-005 |
 | `IDEMPOTENCY_KEY_REUSED` | 422 | UC-COA-005 |
 | `PAGE_SIZE_INVALID` | 400 | UC-COA-002 |
-| `QUERY_PARAM_INVALID` | 400 | UC-COA-001, UC-COA-002 |
-| `RESOURCE_NOT_FOUND` | 404 | UC-COA-003, UC-COA-004 |
+| `QUERY_PARAM_INVALID` | 400 | UC-COA-001, UC-COA-002, UC-COA-006 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-COA-003, UC-COA-004, UC-COA-007 |
 | `SORT_FIELD_INVALID` | 400 | UC-COA-001, UC-COA-002 |
-| `VALIDATION_FAILED` | 400 | UC-COA-004 (field codes `INVALID_FORMAT`, `REQUIRED`, `UNKNOWN_FIELD`), UC-COA-005 (also `TOO_LONG`, `REFERENCE_NOT_FOUND`) |
-| `VERSION_CONFLICT` | 412 | UC-COA-004 |
-| `VERSION_REQUIRED` | 428 | UC-COA-004 |
+| `VALIDATION_FAILED` | 400 | UC-COA-004 (field codes `INVALID_FORMAT`, `REQUIRED`, `UNKNOWN_FIELD`), UC-COA-005 (also `TOO_LONG`, `REFERENCE_NOT_FOUND`), UC-COA-007 |
+| `VERSION_CONFLICT` | 412 | UC-COA-004, UC-COA-007 |
+| `VERSION_REQUIRED` | 428 | UC-COA-004, UC-COA-007 |
 
 ## Permissions Summary
 
 | Permission | Use cases | Profiles |
 |---|---|---|
-| `account.read` | UC-COA-001, UC-COA-002, UC-COA-003 | `ADMIN`, `AUDITOR` (confirmed 2026-11-16); proposed for `CONTADOR`, `FIN_GER` (to confirm, `PERMISSIONS.md`) |
-| `account.update` | UC-COA-004 | `ADMIN`; proposed for `CONTADOR` (to confirm) |
-| `account.create` | UC-COA-005 | `ADMIN` (user decision 2026-11-20); proposed for `CONTADOR` (to confirm) |
+| `account.read` | UC-COA-001, UC-COA-002, UC-COA-003, UC-COA-006 | `ADMIN`, `AUDITOR`, `CONTADOR`, `FIN_GER` (confirmed 2026-11-16 and 2026-11-18) |
+| `account.update` | UC-COA-004, UC-COA-007 | `ADMIN` only (user decision 2026-11-20) |
+| `account.create` | UC-COA-005 | `ADMIN` only (user decision 2026-11-20) |
 
-Audit actions written by this module (ADR-0010): `account.update`, `account.create`.
+Audit actions written by this module (ADR-0010): `account.update`, `account.create`, `system_account.update`.

@@ -1,6 +1,6 @@
 # ADR-0015: Analytic dimensions on journal lines
 
-- **Status:** Accepted (2026-11-20); the cost gate below is not met for 500-line entries, and accepting that is open with the user
+- **Status:** Accepted (2026-11-20); the cost for 500-line entries, over the gate, accepted by the user the same day
 - **Date:** 2026-11-20
 - **Deciders:** Mauricio Flores (approved with increment 2, 2026-11-20: "go with recommendation", which also moved P8 to increment 11)
 
@@ -60,7 +60,7 @@ Measured by `JournalPostingCostTest` (figures: migration `jrn_line_dimensions`; 
 - **500-line entries do not meet the gate.** Carrying four dimensions costs them +48% to +52% against the same schema with none. Voiding one costs +48% to +59%. The WAL per entry grows 29% for 2 lines and 62% for 500 lines.
 - **What remains is the design itself.** It is the four foreign-key checks per line and the four index entries per line. Removing the foreign keys would trade the database's refusal of a wrong kind and of a delete under a posting for triggers on the five tables, which is a change of this decision. It is not taken without the user.
 - **Who pays.** The modules that post large entries pay this cost: payroll, batch billing and the SAT imports.
-- **The user's call.** Either accept the cost for large entries (recommended), or ask for the alternative to be designed and measured.
+- **The user's call (2026-11-20): accepted** ("go with recommendation"). The foreign keys stay; the alternative is not designed.
 
 ## Consequences
 
