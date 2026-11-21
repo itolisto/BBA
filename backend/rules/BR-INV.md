@@ -8,9 +8,9 @@ Quantities are integer thousandths and money is integer cents (ADR-0005).
 | Statement | Inventory is valued at moving weighted-average cost: an outflow takes round(value × quantity / stock quantity) and an outflow of all the stock takes the remaining value. |
 | Source | Prototype `moverInventario` L864-868; label "costo promedio" L1862 |
 | Status | Draft |
-| Enforced by | none yet |
+| Enforced by | UC-INV-010 (step 5: the outflow takes the average cost, the inflow takes its value), UC-INV-003 (the kardex shows it), UC-INV-006 (the stock is valued by it); database: the trigger on `stock_movement` (TC-INV-010-06) |
 | Related / Conflicts | Which valuation methods the tax law accepts is not researched: pending. Unit-cost displays round differently (L839-842, L875, L2898) |
-| Last reviewed | 2026-11-09 |
+| Last reviewed | 2026-11-21 |
 
 ### BR-INV-002: No negative stock
 | Field | Value |
@@ -18,9 +18,9 @@ Quantities are integer thousandths and money is integer cents (ADR-0005).
 | Statement | An outflow larger than the stock of that product at that branch is rejected. |
 | Source | Prototype `moverInventario` L861-863 |
 | Status | Draft |
-| Enforced by | none yet |
+| Enforced by | UC-INV-009 (E4: the request checks the origin's current stock), UC-INV-010 (E4: checked again at authorisation); database: the trigger on `stock_movement` (TC-INV-010-06) |
 | Related / Conflicts | none |
-| Last reviewed | 2026-11-09 |
+| Last reviewed | 2026-11-21 |
 
 ### BR-INV-003: Services do not move stock
 | Field | Value |
@@ -28,17 +28,17 @@ Quantities are integer thousandths and money is integer cents (ADR-0005).
 | Statement | A product of type SERVICIO never moves stock and has zero inventory value. |
 | Source | Prototype `moverInventario` L846-848 |
 | Status | Draft |
-| Enforced by | none yet |
+| Enforced by | UC-INV-004 (E2: a service has no minimum), UC-INV-006 (only products of kind PRODUCTO appear), UC-INV-009 (E3: a service is not transferable, `REFERENCE_NOT_ALLOWED`), UC-INV-010 (the movement is refused whoever sends it); database: the trigger on `stock_movement` (TC-INV-010-06) |
 | Related / Conflicts | none |
-| Last reviewed | 2026-11-09 |
+| Last reviewed | 2026-11-21 |
 
 ### BR-INV-004: Low-stock flag
 | Field | Value |
 |---|---|
-| Statement | A product is flagged low at a branch when its minimum is above zero and its quantity at that branch is at or below the minimum; a minimum of zero is never flagged. The flag is per branch, never on the total of all branches. |
+| Statement | A product is flagged low at a branch where it has a stock record (it has moved there) when its minimum is above zero and its quantity at that branch is at or below the minimum; a minimum of zero is never flagged, and neither is a branch where the product never moved. The flag is per branch, never on the total of all branches. |
 | Source | Prototype: per branch on Productos (L1801-1802), across all branches on Existencias and alerts (`inventarioGlobal` L1312, `alertasStock` L1296-1302). Scope decided by the user 2026-11-21 (c-09 a: per branch, stock is held per branch) |
-| Status | Draft (decided 2026-11-21; Confirmed when its use case is built) |
-| Enforced by | none yet |
+| Status | Draft (decided 2026-11-21; refined with the design of increment 5; Confirmed when its use case is built) |
+| Enforced by | UC-INV-001 (the `low` filter and `lowBranches`), UC-INV-002 (`low` per branch), UC-INV-004 (E2: a service has no minimum), UC-INV-005 (E3), UC-INV-006 (`low` per cell, none on the total) |
 | Related / Conflicts | The prototype's total-of-branches flag on Existencias and alerts is not ported |
 | Last reviewed | 2026-11-21 |
 
@@ -48,19 +48,19 @@ Quantities are integer thousandths and money is integer cents (ADR-0005).
 | Statement | A stock transfer needs different origin and destination, starts PENDIENTE, and is authorised by a person other than its requester (BR-APR-002); on authorisation it moves the stock out of the origin and into the destination at the origin's average cost, in one transaction, becoming COMPLETADO. |
 | Source | Prototype `transferAdd` L2700, `transferApprove` L2701 (single definitions); number TRA-000001. Authorisation by another person decided by the user 2026-11-21 (c-08 a), through the approval engine (ADR-0017) |
 | Status | Draft (decided 2026-11-21; Confirmed when its use case is built) |
-| Enforced by | none yet |
+| Enforced by | UC-INV-009 (E2, E3, E4: the request), UC-INV-010 (the authorisation moves the stock, E2: a transfer decided stays decided), UC-INV-011 (the rejection, E4), UC-INV-008 (the list); database: the guard trigger on `stock_transfer` |
 | Related / Conflicts | BR-APR-001 (TRANSFER becomes an approvable object), BR-APR-002 (the prototype let the requester authorise: not ported). The prototype's non-atomic move (a failed inflow left the outflow) is not ported |
 | Last reviewed | 2026-11-21 |
 
 ### BR-INV-006: Volume price tiers
 | Field | Value |
 |---|---|
-| Statement | The unit price comes from the volume tier whose "desde" quantity the sale reaches, and a branch price table replaces the product table when it exists. |
-| Source | Prototype `precioAplicable` L902-909 |
-| Status | Draft |
-| Enforced by | none yet |
-| Related / Conflicts | none |
-| Last reviewed | 2026-11-09 |
+| Statement | Every product has a price tier from quantity 0 (its base price) and its tiers have distinct "desde" quantities, at most 10; the unit price of a sale is the tier with the largest "desde" that the quantity reaches. Branch price tables are not ported. |
+| Source | Prototype `precioAplicable` L902-909 (the branch table `preciosSucursal` is read at L904 and never written: a sketch, not ported); the tier from 0 and the limit of 10 are the design of increment 5, 2026-11-21 |
+| Status | Draft (refined 2026-11-21) |
+| Enforced by | UC-INV-004 (E2: the tier from 0, distinct quantities, at most 10), UC-INV-005 (E3), UC-INV-002 (the tiers are shown); the application of a tier to a sale is UC-SAL (increment 7) |
+| Related / Conflicts | The tiers are stored by UC-INV-004 and UC-INV-005; sales read them from increment 7 (UC-SAL). Revised 2026-11-21: the branch-table clause of the first statement is dropped |
+| Last reviewed | 2026-11-21 |
 
 ### BR-INV-007: Customer returns
 | Field | Value |
@@ -78,6 +78,26 @@ Quantities are integer thousandths and money is integer cents (ADR-0005).
 | Statement | The inventory book shows, for a cut date, the last balance of each product and branch that has a non-zero quantity or value. |
 | Source | Prototype `ledgerRenderInventoryBook` L2898 (`ledgerInventoryBook` L2897). Law: Código de Comercio art. 368 lists Inventarios among the mandatory books (ICNL copy, off-list, PARTIAL) |
 | Status | Draft |
-| Enforced by | none yet |
+| Enforced by | UC-INV-007 (main flow, step 3) |
 | Related / Conflicts | BR-REP-001 |
-| Last reviewed | 2026-11-09 |
+| Last reviewed | 2026-11-21 |
+
+### BR-INV-009: Movements follow the sequence
+| Field | Value |
+|---|---|
+| Statement | A stock movement is never dated before the last movement of its product and branch; the kardex and the inventory book follow the movement sequence of the product and branch. |
+| Source | Designed 2026-11-21 and approved with increment 5; the prototype's kardex is an unordered array (`S.kardex`) whose "last movement at a date" depends on array order |
+| Status | Draft |
+| Enforced by | UC-INV-010 (the transfer's two movements are dated the authorisation's Guatemala date, A1), UC-INV-003 (the kardex is ordered by sequence), UC-INV-007 (the last movement at a cut date is the highest sequence); database: the trigger on `stock_movement` (TC-INV-010-06) |
+| Related / Conflicts | BR-INV-008, BR-INV-001 (the running balance and value need one order) |
+| Last reviewed | 2026-11-21 |
+
+### BR-INV-010: Products are never deleted
+| Field | Value |
+|---|---|
+| Statement | A product's code and kind never change; a product is never deleted, only deactivated; an inactive product cannot be requested in a transfer and is still listed with its stock. |
+| Source | Designed 2026-11-21 and approved with increment 5: the prototype has no product maintenance at all, and a kardex that names a product must keep resolving it |
+| Status | Draft |
+| Enforced by | UC-INV-001 (an inactive product is listed), UC-INV-004 (E3: the code is unique among all products, active or not), UC-INV-005 (E3: `code` and `kind` are refused; A2: deactivate), UC-INV-009 (E3: `REFERENCE_INACTIVE`); database: no delete grant on `product`, and a trigger refusing a change of `code` or `kind` |
+| Related / Conflicts | BR-INV-003 (the kind decides whether stock exists), BR-TRE-003 (the same stance for bank accounts) |
+| Last reviewed | 2026-11-21 |

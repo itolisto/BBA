@@ -1,0 +1,1267 @@
+# UseCase-INV
+
+## Module Overview
+
+The company's products and services, the stock of each product at each branch, the inventory book and the transfers of stock between branches. A product is a catalogue entry with its volume prices; the stock of a product at a branch is a stored balance valued at moving weighted-average cost (BR-INV-001), changed only by stock movements that a database trigger keeps honest (no negative stock, no stock of a service, no movement dated before the last one: BR-INV-002, BR-INV-003, BR-INV-009). A transfer is requested by one person and authorised by another through the approval engine of ADR-0017 (one authorisation step, BR-INV-005, BR-APR-002). Backend module `inventory`, package `com.bbacore.inventory.inv`; the rounds and steps of an approval are kept by the module `approval`. Web area `inventory` ("Inventarios"), routes `/inventario/...`.
+
+Written 2026-11-21 (roadmap increment 5, approved by the user: "continue with recommended").
+
+**Nothing in this increment posts to the ledger.** A transfer moves stock between two branches of one company and the prototype posts nothing for it either (inventory notes, "Postings"). The postings of inventory (purchases into `INVENTARIO`, sales out to `COST_OF_SALES`, adjustments) come with the documents that cause them (ADR-0016, "Postings") in increment 6 and later.
+
+Not written yet, with where each belongs:
+
+- Opening stock, manual adjustments (in and out), physical counts and the valuation postings of ADR-0016: increment 6, use cases of this module. Until then the only movement kinds are `APERTURA` (written by the demo seeds only, no endpoint) and the two kinds of a transfer; the prototype has no screen for the first three either.
+- Stock coming in from purchases and supplier invoices, going out with sales, point-of-sale tickets and credit notes, and customer returns (BR-INV-007): UC-PUR, UC-SAL, UC-POS (increments 6 and 7). They will call `inventory.api`.
+- Reading the volume prices to price a sale: UC-SAL (increment 7); this module only stores the tiers (UC-INV-004, UC-INV-005). Branch price tables (`preciosSucursal`, read at L904 and never written) are not ported.
+- Stock alerts across the company and their notification: UC-REP; the low flag itself is here (BR-INV-004).
+- Cancelling or editing a pending transfer: not in the prototype and not asked for; a wrong request is rejected (UC-INV-011) and asked again.
+
+## Entities
+
+| Table | Scope | Holds |
+|---|---|---|
+| `product` | tenant, RLS (owner `inventory`) | `code` (1 to 30 characters, `^[A-Z0-9][A-Z0-9._-]*$`, unique per tenant, immutable), `name` (1 to 200), `barcode` (null or 1 to 50, unique per tenant when set), `category` (null or 1 to 60, free text), `kind` (`PRODUCTO` or `SERVICIO`, immutable), `unit` (1 to 20, default `unidad`), `minimum` (thousandths, 0 or more; 0 means no minimum; always 0 for a `SERVICIO`), `active`; standard columns |
+| `product_price_tier` | tenant, RLS (owner `inventory`) | `product_id`, `from_quantity` (thousandths, 0 or more), `unit_price` (cents, 0 or more); primary key `(tenant_id, product_id, from_quantity)`; replaced as a whole by a change; every product has the tier from 0 (its base price); at most 10 per product |
+| `stock_balance` | tenant, RLS (owner `inventory`); **stored counter C-003** | `product_id`, `branch_id`, `quantity` (thousandths, 0 or more), `value` (cents, 0 or more; `quantity` 0 means `value` 0), `last_sequence`, `last_date`; primary key `(tenant_id, product_id, branch_id)`. The application role may only read it; the movement trigger (`SECURITY DEFINER`, like `account_period_balance`) writes it. A row exists once the product has moved at the branch and stays when the quantity returns to 0 |
+| `stock_movement` | tenant, RLS (owner `inventory`) | The kardex, append-only (no update, delete or truncate): `product_id`, `branch_id`, `sequence` (1, 2, … per product and branch, set by the trigger), `movement_date`, `kind` (`APERTURA`, `TRASPASO_SALIDA`, `TRASPASO_ENTRADA`), `quantity_in`, `quantity_out` (exactly one above 0), `value_in` (given), `value_out` (computed by the trigger), `balance_quantity`, `balance_value` (set by the trigger), `document_type` (`STOCK_TRANSFER`, or null for `APERTURA`), `document_id`, `document_number`, `created_at`, `created_by` |
+| `stock_transfer` | tenant, RLS (owner `inventory`) | `number` (`TRA-YYYY-NNNNNN`, BR-NUM-002), `requested_on` (the business date, Guatemala, of the request), `origin_branch_id`, `destination_branch_id` (different), `product_id`, `quantity` (thousandths, above 0), `status` (`PENDIENTE`, `COMPLETADO`, `RECHAZADO`), `current_round_id` (a composite foreign key to `approval_round`), `value` (cents, set when `COMPLETADO`), `completed_on`; standard columns |
+| `approval_round`, `approval_step` | tenant, RLS (owner `approval`) | As in `UseCase-SUP.md`, with `subject_type` `STOCK_TRANSFER`; a transfer's round has one number and two steps at most: `SUBMIT` and then `APPROVE` or `REJECT` (ADR-0017, amended 2026-11-21) |
+
+**Triggers and checks (the database keeps the invariants, and the tests break each one as the owner role).**
+
+- On `stock_movement` (before insert): the product must be a `PRODUCTO` (BR-INV-003); `movement_date` is not before the balance's `last_date` (BR-INV-009); an outflow is not above the balance's `quantity` (BR-INV-002); the outflow's `value_out` is the whole `value` when it empties the stock and `round(value × quantity_out / quantity)` otherwise, half away from zero (BR-INV-001); the trigger sets `sequence`, `balance_quantity`, `balance_value` and updates `stock_balance` in the same statement. Unique `(tenant_id, product_id, branch_id, sequence)`.
+- On `stock_transfer`: only `status`, `value`, `completed_on` and the standard columns change; `PENDIENTE` to `COMPLETADO` needs the current round `APPROVED`, to `RECHAZADO` needs it `REJECTED`; a closed transfer stays closed; an insert is `PENDIENTE` with an `OPEN` round of its own (the same guard pattern as `supplier`, ADR-0017).
+- `product`: `code` and `kind` cannot be changed (BR-INV-010); `minimum` is 0 for a `SERVICIO`. No delete grant on `product` for the application role.
+- **Lock order.** A writer of stock locks the product rows it moves `FOR NO KEY UPDATE`, in id order, before inserting movements; the trigger then locks the balance row. A transfer: its row first (with the `If-Match` version), then the product, then the two movements. The order is the same for every transfer, so two opposite transfers of one product wait for each other and never deadlock.
+
+Indexes (all start with `tenant_id`, ADR-0004): `product (tenant_id, code)` unique serves the default sort and the code search; `(tenant_id, barcode)` unique where `barcode` is not null; `stock_movement (tenant_id, product_id, branch_id, movement_date, sequence)` serves the kardex newest first and the book's last movement at a cut date (dates never go backwards within a product and branch, BR-INV-009, so date then sequence is the sequence order), and `(tenant_id, product_id, branch_id, sequence)` unique numbers them; `stock_transfer (tenant_id, number)` unique serves the default sort, `(tenant_id, status, number)` the status filter; foreign keys have their indexes. A company has hundreds to a few thousand products and a handful of branches; the lists read them through the tenant's index. EXPLAIN evidence: the migration `inv_stock`.
+
+Read by other modules, later, through `inventory.api` (purchases, sales and the point of sale read products and prices and move stock through the same trigger).
+
+## Actors
+
+| Actor | Description |
+|---|---|
+| Logistics manager | Creates and changes products, authorises or rejects transfers, sees costs (`product.create`, `product.update`, `stock_transfer.approve`, `stock_cost.read`); profile `LOG_GER` |
+| Purchasing assistant | Requests transfers (`stock_transfer.create`); profile `COMPRAS_AUX` |
+| Reader | Sees products, stock and transfers (`product.read`, `stock.read`, `stock_transfer.read`): `COMPRAS_AUX`, `COMPRAS_REV` (products and stock only), `LOG_GER`, and, with costs, `CONTADOR`, `FIN_GER`, `AUDITOR`; the book needs `report.read` like the other books |
+
+The administrator holds every permission and is bound by segregation of duties like anyone: an administrator who requested a transfer cannot authorise it (BR-APR-002).
+
+## Prototype parity
+
+From the prototype inventory of 2026-11-21 (`prototype-scout`): `VISTAS.productos` L1787-1809 with the detail `verProducto` L1811-1852, `VISTAS.inventario` L1854 (wrapper L4457), `ledgerInventoryBook` L2897-2898, `VISTAS.traspasos` L2699-2701 with `transferAdd` L2700 and `transferApprove` L2701, the single writer `moverInventario` L846-868. Status: `same`, `deliberate: <reason>` or `deferred: <what it waits for>` (format: `README.md`, "Prototype parity").
+
+### Productos ("Artículos / Productos")
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| Table columns Código, Producto (with a "Servicio" badge), Categoría, Existencia (the current branch's, "—" for a service, a "Bajo" badge), Costo (with the old cost permission), Precio base (the first tier), "Ver" (L1787-1809) | UC-INV-001 | same columns and badges; deliberate: Existencia is the total of the branches with the number of branches that are low ("Bajo en N sucursales", BR-INV-004), since the prototype's shell has a current branch the new system does not; Costo is the average cost, shown only with `stock_cost.read`; the row opens the product's page (a link, not a "Ver" button); a Mínimo and an Estado column added |
+| No filters, no search, no KPIs, no create button (L1787-1809) | UC-INV-001, UC-INV-004 | deliberate: search over code, name, barcode and category (accents ignored), filters kind, state and low, sort by code or name; "Nuevo producto" added because the prototype has no way to create a product at all (codes were seeded, AB-001..012 at L10766) |
+| No sort, no empty state | UC-INV-001 | deliberate: code order by default, sortable by name; the design system's empty states |
+| Product record: id, `codigo`, `nombre`, `barras`, `categoria` (free text), `tipo` PRODUCTO or SERVICIO, `minimo` (thousandths), `precios` [{desde, precio}] (`S.productos`, L5) | UC-INV-004, UC-INV-005 | same fields; deliberate: a `unit` (default "unidad") and an `active` flag added (the prototype has neither; a product is never deleted, BR-INV-010); the code is unique, upper case and immutable (BR-INV-010); the kind never changes |
+| No product create or edit screen at all | UC-INV-004, UC-INV-005 | deliberate: the dialog "Nuevo producto" and "Editar"; the prototype's catalogue was seed data |
+| `precioAplicable` L902-909: the tier whose "desde" the quantity reaches; a branch price table replaces it (`preciosSucursal`, never written) | UC-INV-004, UC-INV-005, BR-INV-006 | deliberate: every product has the tier from 0, distinct "desde" quantities, at most 10; the price is applied by UC-SAL (increment 7); branch price tables not ported (revision of BR-INV-006) |
+| The product has no cost field; the average cost lives in the stock store | UC-INV-001, UC-INV-002 | same: the product has no cost; the cost shown is the stock's average (UC-INV-006) |
+
+### Detalle del producto
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| Modal with Producto, Código de barras (L1811-1852) | UC-INV-002 | deliberate: a page, not a modal, with code, name, barcode, category, kind, unit, minimum and state |
+| Precios por volumen: "Desde X o más", "Precio unitario" | UC-INV-002 | same; the first row reads "Desde 0" |
+| Existencia por sucursal: Sucursal, Cantidad, Costo prom., Valor | UC-INV-002 | same columns; deliberate: Costo prom. and Valor only with `stock_cost.read`; a "Bajo" badge per branch (BR-INV-004); only the branches where the product has moved |
+| Kardex: the last 14 movements of the current branch: Fecha, Tipo, Documento, Ent., Sal., Saldo | UC-INV-003 | same columns; deliberate: the branch is chosen on the page, newest first with "Cargar más" (cursor) instead of the last 14; with `stock_cost.read` also Costo unitario, Valor entrada, Valor salida and Saldo valorizado; the kinds are the three of this increment (the others arrive with their documents) |
+| Kardex unit cost `costoUnitario`, floored (L839-842, L875) | UC-INV-003 | deliberate: the unit cost shown is the movement's value over its quantity rounded half away from zero; the stored values are the cents of the movement and the balance, so the figure is a display only |
+| Buttons Cerrar only | UC-INV-002 | deliberate: "Editar" with `product.update`, back to the list |
+
+### Existencias ("Inventario")
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| Title "Inventario", subtitle "Existencias por sucursal, valorizadas al costo promedio", button "Imprimir" (L1854) | UC-INV-006 | same; the print is the web's print layout (no request beyond the read) |
+| Columns Código, Producto, one per branch, Total, Valor; footer "Valor total del inventario"; PRODUCTO rows only | UC-INV-006 | same; deliberate: one column per active branch of the company (and an inactive one that still holds stock); Valor and the footer only with `stock_cost.read` |
+| "Bajo mínimo" badge on the total across branches (also `inventarioGlobal` L1312, `alertasStock` L1296-1302) | UC-INV-006, BR-INV-004 | deliberate: the flag is per branch, shown on the cell, never on the total (user decision c-09 a, 2026-11-21); the prototype's total-of-branches flag is not ported |
+| The 1108 reconciliation banner, hidden by the wrapper (L4457) | none | deliberate: not ported; stock is not posted yet, so there is nothing to reconcile with the ledger until increment 6 |
+| No search, no filters | UC-INV-006 | deliberate: search, one branch, only low |
+
+### Libro de Inventarios
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| Filters Fecha de corte (today), Sucursal (Todas or one), Buscar producto (L2897) | UC-INV-007 | same; deliberate: the cut date is required and not after today |
+| Columns Código, Producto, Sucursal, Cantidad, Costo Promedio, Valor; footer "Valor total" (L2898) | UC-INV-007 | same; the branch shows its code and name |
+| The last movement on or before the cut date per product and branch; zero quantity and zero value skipped | UC-INV-007, BR-INV-008 | same; deliberate: "last" follows the movement sequence (BR-INV-009) |
+| Empty state "Sin existencias" / "No hay inventario a la fecha y filtros seleccionados." | UC-INV-007 | same text in Spanish (UI string) |
+| No permission check | UC-INV-007 | deliberate: `report.read`, like the other books (BR-APR-005) |
+| No print layout, no CSV | UC-INV-007 | deliberate: the web's print layout and a CSV `libro-de-inventarios-<date>.csv`; the formal folio and the habilitación (BR-REP-001) are not designed yet: deferred: UC-REP |
+
+### Traspasos ("Traslados")
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| Title "Traspasos entre sucursales", subtitle "Flujo solicitud → autorización → ejecución", button "Nuevo traspaso" (L2699-2701) | UC-INV-008, UC-INV-009 | deliberate: the menu entry is "Traslados" (as the prototype's menu), the page title "Traslados entre sucursales", button "Nuevo traslado"; "traslado" is the UI word, `stockTransfer` the identifier |
+| Columns Folio, Fecha, Trayecto, Producto, Cantidad, Flujo (three stages), Autorizar | UC-INV-008 | same columns; deliberate: Estado (Pendiente, Completado, Rechazado) and the people who requested and decided replace the three-stage strip; Valor with `stock_cost.read`; the actions are on the row |
+| Modal Origen, Destino, Producto (PRODUCTO only), Cantidad (default 1) | UC-INV-009 | same fields; deliberate: no default quantity; the dialog shows the origin's current stock |
+| "Origen y destino deben ser distintos." | UC-INV-009 E2 | same rule: field error on the destination |
+| No quantity or stock check at the request (stock is checked when authorising) | UC-INV-009 E4, UC-INV-010 E4 | deliberate: also checked at the request (the origin's current stock), and again at authorisation (BR-INV-002); a pending transfer reserves nothing |
+| Number `TRA-000001`, no year | UC-INV-009, BR-NUM-002 | deliberate: `TRA-YYYY-NNNNNN`, gap-free (user's decision 2026-11-18) |
+| Statuses PENDIENTE to COMPLETADO | UC-INV-008, UC-INV-010 | same; deliberate: RECHAZADO added |
+| "Autorizar" with `puede('anular')` (the legacy coarse permission), allowed to the requester | UC-INV-010, BR-APR-002, BR-APR-005 | deliberate: `stock_transfer.approve`, and the requester cannot (c-08 a, 2026-11-21) |
+| No reject, no cancel, no edit | UC-INV-011 | deliberate: "Rechazar" with a reason added (the engine's REJECT step); cancel and edit not added |
+| Authorisation: `TRASPASO_SALIDA` at the origin then `TRASPASO_ENTRADA` at the destination with the outflow's value; "Existencia insuficiente de {codigo} — {nombre}. Disponible: x, solicitado: y." thrown; a failed inflow left the outflow done (non-atomic) | UC-INV-010 | deliberate: one transaction, both movements or none (BR-INV-005); the refusal is the code `INV_INSUFFICIENT_STOCK` with `product`, `branch`, `available`, `requested` |
+| One product per transfer | UC-INV-009 | same |
+| Value out: all the value if the whole stock leaves, else `round(valor × q / cant)` | UC-INV-010, BR-INV-001 | same, rounded half away from zero (the prototype's rounding is `Math.round`) |
+| Log TRASPASO_SOLICITADO, TRASPASO_AUTORIZADO (ALERTA); no log for reject | audit `stock_transfer.create`, `stock_transfer.approve`, `stock_transfer.reject` | same events (ADR-0010); approve and reject are WARNING |
+| No journal posting | UC-INV-010 | same: nothing posts (see Module Overview) |
+| Movement creators other than transfers: COMPRA, AJUSTE_ENTRADA, DEVOLUCION_CLIENTE, VENTA, and the POS seed (L1028, L1116-1127, L3082, L7006) | none | deferred: UC-PUR, UC-SAL, UC-POS; opening stock (the prototype's POS seed `AJUSTE_ENTRADA`) is `APERTURA`, demo seeds only until UC-INV (increment 6) |
+| Menu: "Artículos / Productos", "Existencias", "Libro de Inventarios", "Traslados" under "Inventarios y Activos" | all | same names; deliberate: the group's Activos entries are UC-AST |
+| No inventory permission codes in `PROFILES27`; only the legacy cost and `anular` permissions | `product.*`, `stock.read`, `stock_cost.read`, `stock_transfer.*` | deliberate: BR-APR-005, new codes decided with increment 5 |
+
+---
+
+## Use Cases by Actor
+
+### Logistics manager Use Cases
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-INV-004 | Create a product | `POST /api/v1/products` | `product.create` | BR-INV-003, BR-INV-004, BR-INV-006, BR-INV-010, BR-APR-005 |
+| UC-INV-005 | Change a product | `PATCH /api/v1/products/{id}` | `product.update` | BR-INV-004, BR-INV-006, BR-INV-010, BR-APR-005 |
+| UC-INV-010 | Authorise a stock transfer | `POST /api/v1/stock-transfers/{id}/approve` | `stock_transfer.approve` | BR-INV-001, BR-INV-002, BR-INV-003, BR-INV-005, BR-INV-009, BR-APR-002, BR-APR-005 |
+| UC-INV-011 | Reject a stock transfer | `POST /api/v1/stock-transfers/{id}/reject` | `stock_transfer.approve` | BR-INV-005, BR-APR-002, BR-APR-005 |
+
+### Purchasing assistant Use Cases
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-INV-009 | Request a stock transfer | `POST /api/v1/stock-transfers` | `stock_transfer.create` | BR-INV-002, BR-INV-003, BR-INV-005, BR-INV-010, BR-NUM-002, BR-APR-005 |
+
+### Reader Use Cases
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-INV-001 | List products | `GET /api/v1/products` | `product.read` | BR-INV-004, BR-INV-010, BR-APR-005 |
+| UC-INV-002 | See a product with its prices and stock | `GET /api/v1/products/{id}` | `product.read` | BR-INV-004, BR-INV-006, BR-APR-005 |
+| UC-INV-003 | See a product's kardex at a branch | `GET /api/v1/products/{id}/movements` | `stock.read` | BR-INV-001, BR-INV-009, BR-APR-005 |
+| UC-INV-006 | See the stock of every branch | `GET /api/v1/stock` | `stock.read` | BR-INV-001, BR-INV-003, BR-INV-004, BR-APR-005 |
+| UC-INV-007 | See the inventory book at a date | `GET /api/v1/inventory-book` | `report.read` | BR-INV-008, BR-INV-009, BR-APR-005 |
+| UC-INV-008 | List stock transfers | `GET /api/v1/stock-transfers` | `stock_transfer.read` | BR-INV-005, BR-APR-005 |
+
+---
+
+## Use Cases
+
+Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated request". Their failures (`AUTH_UNAUTHENTICATED`, `CSRF_TOKEN_INVALID`, `AUTH_FORBIDDEN`) are listed once per use case and not described again.
+
+**Quantities** are integer thousandths and money integer cents (ADR-0005), also on the wire. A quantity above 999 999 999 999 is refused (`OUT_OF_RANGE`).
+
+**The product's shape** (`ProductResponse`):
+
+| Field | Holds |
+|---|---|
+| `id`, `version`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy` | As in `API_CONVENTIONS.md`, section 3 |
+| `code`, `name`, `barcode`, `category` | Texts; `barcode` and `category` are `null` when empty |
+| `kind` | `PRODUCTO` or `SERVICIO` |
+| `unit`, `minimum`, `active` | Text; thousandths; boolean |
+| `priceTiers` | `[{ fromQuantity, unitPrice }]` ascending by `fromQuantity`; the first is from 0 |
+
+The list adds `basePrice`, `quantity`, `lowBranches`, `averageCost`, `value` (UC-INV-001) and the detail adds `stock` (UC-INV-002).
+
+**What `stock_cost.read` hides.** Average cost and value fields are `null` for a caller without `stock_cost.read` (the key stays in the answer so the shape does not change); a SERVICIO has no stock, so they are `null` for it as well.
+
+### UC-INV-001: List products
+
+**Goal:** The user finds a product or a service, sees its price and how much is in stock, and which ones are low.
+
+**Description:** Returns the company's products by code by default, with a search, filters and the stock summary. The screen "Artículos / Productos" shows the table; a product that is inactive is listed like any other, with its state (BR-INV-010).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader |
+| Trigger | Opens Inventarios, Artículos / Productos; searches or filters |
+
+**Preconditions:** Permission `product.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-INV-004, BR-INV-010, BR-APR-005
+
+**Prototype:** `VISTAS.productos` L1787-1809. Deliberate differences: rows of "Prototype parity".
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Artículos / Productos" |
+| 2 | Web | Sends `GET /api/v1/products` |
+| 3 | System | Validates the parameters; reads the tenant's products under RLS with the filters, ordered, one page plus one row, and the count; joins the stored balances (`stock_balance`) for `quantity`, `lowBranches`, `averageCost` and `value`; the base price is the tier from 0 |
+| 4 | System | Answers `200` with the page and `total` |
+| 5 | Web | Shows the table (Código, Producto with a "Servicio" badge, Categoría, Existencia with "Bajo en N sucursales", Costo, Precio base, Estado); a row opens the product's page |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `product.read` |
+| 2 | Web | The menu entry is hidden for a user without it |
+
+**E2: Invalid parameters** (at Step 3) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`, `PAGE_SIZE_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An unknown parameter, a `kind` outside the two, `active` or `low` that is not `true` or `false`, `q` over 50 characters: `400 QUERY_PARAM_INVALID` with `params.param`. A sort field outside the whitelist: `400 SORT_FIELD_INVALID`. A `size` above 200: `400 PAGE_SIZE_INVALID` |
+
+#### Alternative Flows
+
+**A1: Search** (at Step 2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `q` |
+| 2 | System | Keeps the products whose code, name, barcode or category contain `q`, ignoring case and accents |
+
+**A2: Filters** (at Step 2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `kind` (repeatable), `active`, `low` |
+| 2 | System | Keeps the products of the kinds given, the active or inactive ones, and with `low=true` those that are low at some branch (BR-INV-004: a stock record at the branch, a minimum above 0 and a quantity at or below it) |
+
+#### API Endpoint
+
+`GET /api/v1/products`: synchronous. **Offset pagination** (`page`, `size` up to 200; a company has hundreds to a few thousand products). Filter whitelist: `q` (at most 50 characters), `kind` (repeatable), `active` (`true` or `false`), `low` (`true`). Sortable fields: `code`, `name`; default `code` ascending, the id last. `code` is served by the unique `(tenant_id, code)`; `name` has no index of its own, a recorded exception to `backend/CLAUDE.md`, "Lists always have a sort": the tenant's products are sorted in memory.
+
+Item: the product's shape plus `basePrice` (cents, the tier from 0), `quantity` (the total of the branches, thousandths; `null` for a SERVICIO), `lowBranches` (how many branches it is low at; 0 for a SERVICIO) and, with `stock_cost.read`, `averageCost` (cents per unit, the company's total value over its total quantity, rounded half away from zero; `null` when the quantity is 0) and `value` (the company's total, cents); both `null` without it and for a SERVICIO.
+
+**Counts:** plain COUNT under the filters (justified: one company's catalogue, hundreds to a few thousand rows, read when a person opens the screen; `db/CLAUDE.md`, "Counters", rule 5). `total` is always present.
+
+**Sample Response** `200`, shortened to one item
+
+```json
+{
+  "items": [
+    { "id": "0193c1a0-2b00-7a10-8c01-000000000p01", "code": "AB-001", "name": "Agua pura 600 ml", "barcode": "7401234500012",
+      "category": "Bebidas", "kind": "PRODUCTO", "unit": "unidad", "minimum": 20000, "active": true,
+      "basePrice": 350, "quantity": 85000, "lowBranches": 1, "averageCost": 210, "value": 17850,
+      "priceTiers": [ { "fromQuantity": 0, "unitPrice": 350 }, { "fromQuantity": 12000, "unitPrice": 325 } ],
+      "version": 2, "…": "the other fields of the product's shape" }
+  ],
+  "page": { "size": 50, "hasNext": false, "total": 8 }
+}
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `PAGE_SIZE_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INV-001-01 | List on screen | The seeded demo products of the first company | Open "Artículos / Productos", search "agua" | The table lists the products; the search leaves the matching rows | A row opens the product's page; the service has a "Servicio" badge and no stock | e2e |
+| TC-INV-001-02 | Filters and paging | Products of both kinds, one inactive, one low at a branch | `q` by code, name, barcode and category (with accents); `kind=SERVICIO`; `active=false`; `low=true`; `size=2` with `page=2` | The matching rows each time | `total` counts all matches; the inactive product is listed by default; `low=true` keeps only the one low at a branch (a minimum of 0 is never low) | api |
+| TC-INV-001-03 | Cost hidden without `stock_cost.read` | A caller with `product.read` and `stock.read` only; one with `stock_cost.read` | `GET /products` as each | `200` | `averageCost` and `value` are `null` for the first and filled for the second; `basePrice` and `quantity` present for both; both `null` for the service | api |
+| TC-INV-001-04 | Default sort and invalid parameters | Two products with codes `B-1`, `A-1`; two with the same name | none; `sort=name`; `sort=-name`; `sort=barcode`; `kind=OTRO`; `low=maybe`; `size=201`; `foo=1` | Code ascending; names ascending then descending with the id as the tie break; `400 SORT_FIELD_INVALID`; `400 QUERY_PARAM_INVALID` for the others and `400 PAGE_SIZE_INVALID` | `params.param` names the parameter | api |
+| TC-INV-001-05 | Tenant isolation | Products in tenants A and B | `GET /products` as a user of B | Only B's | A's codes do not show; `total` counts B's | api |
+| TC-INV-001-06 | No permission | A user without `product.read` | `GET /products` | `403 AUTH_FORBIDDEN` | `params.permission` is `product.read` | api |
+
+### UC-INV-002: See a product with its prices and stock
+
+**Goal:** The user reads a product, its volume prices and how much of it each branch holds.
+
+**Description:** Returns the product, its tiers and its stock per branch, with the low flag of each branch (BR-INV-004). The product's page shows the data, the prices, the stock table and, for a user with `stock.read`, the kardex of a branch (UC-INV-003). A user with `product.update` sees "Editar".
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader |
+| Trigger | Opens a product from the list or the stock screen |
+
+**Preconditions:** Permission `product.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-INV-004, BR-INV-006, BR-APR-005
+
+**Prototype:** `verProducto` L1811-1852. Deliberate differences: rows of "Prototype parity".
+
+**Counts:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens a product |
+| 2 | Web | Sends `GET /api/v1/products/{id}` and, when the user holds `stock.read`, `GET /api/v1/products/{id}/movements` for the first branch of the stock table |
+| 3 | System | Reads the product under RLS, its tiers and its stock balances with the branches' codes and names |
+| 4 | System | Answers `200` with the product, `stock` and the `ETag` |
+| 5 | Web | Shows the page |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `product.read` |
+
+**E2: Not found** (at Step 3) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The id does not exist, belongs to another tenant, or is not a UUID. Answers `404` |
+| 2 | Web | Shows the not-found state with a link to the list |
+
+#### Alternative Flows
+
+**A1: A service** (at Step 3)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A SERVICIO has no stock: `stock` is an empty list. The page shows no stock table and no kardex |
+
+**A2: No `stock_cost.read`** (at Step 3)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `averageCost` and `value` of every stock row are `null`; the page leaves the columns out |
+
+#### API Endpoint
+
+`GET /api/v1/products/{id}`: synchronous. Answers the product's shape plus `stock`: `[{ branch: { id, code, name }, quantity, low, averageCost, value }]` for every branch where the product has a stock record (it has moved there), in branch code order, including an inactive branch that holds stock; `low` follows BR-INV-004; `averageCost` and `value` need `stock_cost.read`. `ETag` is the version.
+
+**Sample Response** `200`, `ETag: "2"`, the stock only
+
+```json
+{ "stock": [ { "branch": { "id": "…", "code": "0101", "name": "Sucursal Centro" }, "quantity": 60000, "low": false, "averageCost": 210, "value": 12600 },
+             { "branch": { "id": "…", "code": "0201", "name": "Sucursal Norte" }, "quantity": 18000, "low": true, "averageCost": 210, "value": 3780 } ] }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (404).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INV-002-01 | Product page on screen | A seeded product with two price tiers and stock at three branches | Open it from the list | Its data, its tiers, the stock per branch, the kardex of the first branch | "Editar" shown to the logistics manager | e2e |
+| TC-INV-002-02 | Stock per branch and the low flag | A product with minimum 20 000 holding 60 000 at one branch and 18 000 at another; a branch with no record | `GET /products/{id}` | `200`, `ETag` | Two stock rows (no row for the branch with no record); `low` false and true; a product with minimum 0 is never low | api |
+| TC-INV-002-03 | Not found and tenant isolation | A product of tenant A | `GET` it as a user of B; a random id; `abc` | `404 RESOURCE_NOT_FOUND` each time | | api |
+
+### UC-INV-003: See a product's kardex at a branch
+
+**Goal:** The user follows every movement of a product at one branch with its running balance.
+
+**Description:** Returns the movements of one product at one branch, newest first by sequence, with the quantity in and out and the balance; with `stock_cost.read` also the unit cost and the values. Nothing but the kinds `APERTURA`, `TRASPASO_SALIDA` and `TRASPASO_ENTRADA` exists until increment 6.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader |
+| Trigger | Opens the kardex on a product's page; picks a branch; "Cargar más" |
+
+**Preconditions:** Permission `stock.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-INV-001, BR-INV-009, BR-APR-005
+
+**Prototype:** `verProducto` L1811-1852 (the last 14 of the current branch). Deliberate differences: rows of "Prototype parity".
+
+**Counts:** none (`hasNext`); a kardex is unbounded.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens the kardex of a branch |
+| 2 | Web | Sends `GET /api/v1/products/{id}/movements?branchId=…` |
+| 3 | System | Validates `branchId`; reads the movements of the product and the branch under RLS by date and sequence descending, `size + 1` rows |
+| 4 | System | Answers `200` with the page and its cursor |
+| 5 | Web | Shows the table (Fecha, Tipo, Documento, Entrada, Salida, Saldo; with costs, also Costo unitario, Valor entrada, Valor salida, Saldo valorizado) |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `stock.read` |
+| 2 | Web | The kardex is not offered to a user without it |
+
+**E2: Invalid parameters** (at Step 3) [api] `QUERY_PARAM_INVALID`, `CURSOR_INVALID`, `PAGE_SIZE_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `branchId` missing or not a UUID, or an unknown parameter (`sort` included: the order is fixed): `400 QUERY_PARAM_INVALID` with `params.param`. A cursor that does not belong to this query: `400 CURSOR_INVALID`. A `size` above 200: `400 PAGE_SIZE_INVALID` |
+
+**E3: Not found** (at Step 3) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The product id does not exist, belongs to another tenant, or is not a UUID: `404`. A `branchId` that is unknown, another tenant's or without movements answers an empty list |
+
+#### Alternative Flows
+
+**A1: No `stock_cost.read`** (at Step 3)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `unitCost`, `valueIn`, `valueOut` and `balanceValue` are `null` |
+
+#### API Endpoint
+
+`GET /api/v1/products/{id}/movements`: synchronous. **Cursor pagination** (`cursor`, `size` default 50, at most 200). Parameters: `branchId` (required). Sort: date and `sequence` descending, fixed (the order of BR-INV-009, the same as the sequence's; no `sort` parameter); the sequence is unique per product and branch, so pages are stable. Served by `stock_movement (tenant_id, product_id, branch_id, movement_date, sequence)`, read backward.
+
+Item: `sequence`, `date` (ISO), `kind`, `documentType`, `documentNumber` (both `null` for `APERTURA`), `quantityIn`, `quantityOut` (thousandths, one of them 0), `balanceQuantity`, and with `stock_cost.read`: `unitCost` (the movement's value over its quantity, rounded half away from zero, for display), `valueIn`, `valueOut`, `balanceValue` (cents).
+
+**Sample Response** `200`, shortened to one item
+
+```json
+{ "items": [ { "sequence": 3, "date": "2026-11-21", "kind": "TRASPASO_SALIDA", "documentType": "STOCK_TRANSFER",
+               "documentNumber": "TRA-2026-000001", "quantityIn": 0, "quantityOut": 6000, "balanceQuantity": 54000,
+               "unitCost": 210, "valueIn": 0, "valueOut": 1260, "balanceValue": 11340 } ],
+  "page": { "size": 50, "hasNext": true, "nextCursor": "…" } }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `CURSOR_INVALID` (400), `PAGE_SIZE_INVALID` (400), `RESOURCE_NOT_FOUND` (404).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INV-003-01 | Kardex newest first with a cursor | A product with five movements at one branch and one at another | `GET …/movements?branchId=…&size=2`, then the cursor twice | Sequences 5, 4; then 3, 2; then 1; `hasNext` false at the end | The other branch's movement does not show; the balance of each row follows the previous | api |
+| TC-INV-003-02 | Cost columns gated | A caller with `stock.read` only; one with `stock_cost.read` too | `GET …/movements?branchId=…` as each | `200` | `unitCost`, `valueIn`, `valueOut`, `balanceValue` are `null` for the first and filled for the second | api |
+| TC-INV-003-03 | Branch required, bad cursor, unknown sort | none | No `branchId`; `branchId=abc`; `sort=sequence`; a cursor of another query; `size=201`; a random branch id | `400 QUERY_PARAM_INVALID` three times; `400 CURSOR_INVALID`; `400 PAGE_SIZE_INVALID`; an empty list | `params.param` names the parameter | api |
+| TC-INV-003-04 | Tenant isolation and no permission | A product of tenant A; a user without `stock.read` | `GET` as a user of B; as the user without the permission | `404 RESOURCE_NOT_FOUND`; `403 AUTH_FORBIDDEN` with `params.permission` `stock.read` | | api |
+
+### UC-INV-004: Create a product
+
+**Goal:** The logistics manager adds a product or a service to the catalogue with its prices.
+
+**Description:** Creates the product with its volume price tiers. A product starts with no stock: stock arrives with movements (increment 6; the demo seeds write `APERTURA`). The code and the kind are fixed at creation (BR-INV-010).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Logistics manager |
+| Trigger | "Nuevo producto" on the list, fills the dialog, "Crear" |
+
+**Preconditions:** Permissions `product.read` and `product.create`.
+
+**Postconditions (Success):** A product and its tiers; an `audit_event` `product.create` with the code, the name, the kind and the tiers.
+
+**Rules:** BR-INV-003, BR-INV-004, BR-INV-006, BR-INV-010, BR-APR-005
+
+**Prototype:** none: the prototype has no way to create a product (`S.productos` was seed data). Deliberate differences: rows of "Prototype parity".
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Nuevo producto": a dialog with code, name, barcode, category, kind (Producto by default), unit (unidad by default), minimum and the price table (one row, desde 0, Q 0.00); fills it and clicks "Crear" |
+| 2 | Web | Sends `POST /api/v1/products` with the body and an `Idempotency-Key` |
+| 3 | System | Validates the body (types, limits, codes; unknown fields refused; the tiers) |
+| 4 | System | In one transaction: inserts the product and its tiers (a code or a barcode already used is refused by the unique indexes) and the `audit_event` `product.create` |
+| 5 | System | Answers `201` with the product, `Location` and `ETag` |
+| 6 | Web | Closes the dialog, shows "Se creó el producto." and opens the product's page |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `product.create` |
+| 2 | Web | A user without it sees no "Nuevo producto" |
+
+**E2: Invalid body** (at Step 3) `VALIDATION_FAILED` (BR-INV-003, BR-INV-004, BR-INV-006, BR-INV-010)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Every field error in one answer: `REQUIRED` (`code`, `name`), `TOO_LONG`, `INVALID_FORMAT` (`code` not matching `^[A-Z0-9][A-Z0-9._-]*$`), `NOT_ALLOWED_VALUE` (`kind` outside the two; a `minimum` above 0 for a SERVICIO; `priceTiers` without the tier from 0; two tiers with the same `fromQuantity`), `OUT_OF_RANGE` (`minimum`, a `fromQuantity` or `unitPrice` below 0 or above the limits, more than 10 tiers), `UNKNOWN_FIELD` (`id`, `active`, `version` or an unknown field) |
+| 2 | Web | Shows each error under its field |
+
+**E3: Code or barcode already used** (at Step 4) `VALIDATION_FAILED` (BR-INV-010)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Another product of the company has the same `code` (in any state, active or not) or the same `barcode`: field error `NOT_UNIQUE` on `code` or `barcode`. Two requests at once with one code: the unique index refuses the second the same way |
+
+**E4: Missing, replayed or reused key** (at Step 2) [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | No `Idempotency-Key` header, or one that is not a UUID: `400 VALIDATION_FAILED` with the field error on `Idempotency-Key`. The same key with the same body answers the stored `201` again, with no second product; with another body `422 IDEMPOTENCY_KEY_REUSED`; while the first is running `409 IDEMPOTENCY_IN_PROGRESS` (`API_CONVENTIONS.md`, section 8) |
+
+#### Alternative Flows
+
+**A1: A service** (at Step 1)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | With kind Servicio the dialog hides the minimum (sent as 0); a service never has stock (BR-INV-003) |
+
+#### API Endpoint
+
+`POST /api/v1/products`: synchronous. **`Idempotency-Key` required** (a created row must not duplicate on a retry). Body: `code`, `name`, `barcode`?, `category`?, `kind` (default `PRODUCTO`), `unit` (default `unidad`), `minimum` (default 0, thousandths; 0 for a SERVICIO), `priceTiers` [{`fromQuantity`, `unitPrice`}] (default `[{0, 0}]`; must contain the tier from 0 and have distinct `fromQuantity`, at most 10). Limits: `code` 1 to 30, `name` 1 to 200, `barcode` 1 to 50, `category` 1 to 60, `unit` 1 to 20; `minimum` and `fromQuantity` 0 to 999 999 999 999; `unitPrice` 0 to 99 999 999 999 cents.
+
+**Headers Required:** `Content-Type: application/json`, `Idempotency-Key`, `X-XSRF-TOKEN`.
+
+**Sample Request**
+
+```json
+{ "code": "AB-013", "name": "Jabón líquido 500 ml", "barcode": "7401234500135", "category": "Limpieza", "kind": "PRODUCTO",
+  "unit": "unidad", "minimum": 10000,
+  "priceTiers": [ { "fromQuantity": 0, "unitPrice": 1850 }, { "fromQuantity": 12000, "unitPrice": 1700 } ] }
+```
+
+**Sample Response** `201`, `Location: /api/v1/products/{id}`, `ETag: "1"`: the product with its tiers (and `active` true).
+
+**Error codes:** `VALIDATION_FAILED` (400), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INV-004-01 | Create on screen | The logistics manager of the second demo company | "Nuevo producto", fill the data and two price rows, "Crear" | The notice; the product's page with its prices | The product shows in the list | e2e |
+| TC-INV-004-02 | Created with defaults, audit | none | `{ "code": "X-1", "name": "Caja" }` | `201`, `Location`, `ETag: "1"` | Kind `PRODUCTO`, unit `unidad`, minimum 0, active, tiers `[{0, 0}]`, no stock; one `audit_event` `product.create` with code, name, kind and tiers in `after` | api |
+| TC-INV-004-03 | Validation | A product `AB-001` with barcode `7401234500012` | Code `ab 1`, no name; duplicate code; duplicate barcode; tiers without the tier from 0; two tiers from 12 000; a SERVICIO with minimum 5 000; 11 tiers; `"active": false`; `"kind": "OTRO"` | `400 VALIDATION_FAILED` for each | `INVALID_FORMAT`, `REQUIRED`, `NOT_UNIQUE` on `code` and on `barcode`, `NOT_ALLOWED_VALUE` (no tier from 0, duplicate `fromQuantity`, service minimum, kind), `OUT_OF_RANGE`, `UNKNOWN_FIELD`; nothing saved | api |
+| TC-INV-004-04 | Idempotent replay | none | The same key and body twice; the same key with another body | The stored `201` twice, one product; then `422 IDEMPOTENCY_KEY_REUSED` | One product | api |
+| TC-INV-004-05 | No permission | A user with `product.read` only | `POST /products` | `403 AUTH_FORBIDDEN` | `params.permission` is `product.create` | api |
+
+### UC-INV-005: Change a product
+
+**Goal:** The logistics manager corrects a product, changes its prices or minimum, or takes it out of use.
+
+**Description:** Changes any of the name, barcode, category, unit, minimum, price tiers and the active flag. The code and the kind are refused as unknown fields: they never change (BR-INV-010). A product is never deleted; deactivating it only blocks new transfers of it (and, in later increments, new documents), and it stays listed with its stock. `priceTiers`, when sent, replaces the whole table (the same rules as at creation).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Logistics manager |
+| Trigger | "Editar" on the product's page, changes, "Guardar"; or "Desactivar" / "Activar" |
+
+**Preconditions:** Permissions `product.read` and `product.update`.
+
+**Postconditions (Success):** The product changed, `version` one higher; an `audit_event` `product.update` with the code and the changed fields before and after (the tiers as a whole).
+
+**Rules:** BR-INV-004, BR-INV-006, BR-INV-010, BR-APR-005
+
+**Prototype:** none: no product edit screen exists. Deliberate differences: rows of "Prototype parity".
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | "Editar" opens the dialog with the product's data (code and kind shown, not editable); changes fields; clicks "Guardar" |
+| 2 | Web | Sends `PATCH /api/v1/products/{id}` with the changed fields and `If-Match: "<version>"` |
+| 3 | System | Validates as UC-INV-004 step 3 (`null` clears `barcode` and `category`; `name`, `unit`, `minimum`, `priceTiers` and `active` cannot be `null`) |
+| 4 | System | In one transaction: locks the product where the id and the version match; updates it; replaces the tiers when sent; inserts the `audit_event` |
+| 5 | System | Answers `200` with the product and the new `ETag` |
+| 6 | Web | Shows "Se guardó el producto." and refreshes the page |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `product.update` |
+| 2 | Web | A user without it sees no "Editar" |
+
+**E2: Stale version** (at Step 4) `VERSION_CONFLICT`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | No row matches the id and the version. Answers `412` with `params.current` |
+| 2 | Web | Says someone else changed the product, reloads it and keeps the dialog's values to apply again |
+
+**E3: Invalid body** (at Step 3) [api] `VALIDATION_FAILED` (BR-INV-004, BR-INV-006, BR-INV-010)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-INV-004 E2 and E3 for the fields that can change; `code` and `kind` give `UNKNOWN_FIELD` (BR-INV-010); a `minimum` above 0 on a SERVICIO gives `NOT_ALLOWED_VALUE`; a barcode used by another product gives `NOT_UNIQUE` |
+
+**E4: Not found** (at Step 3) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `404` for an unknown id, another tenant's, or not a UUID |
+
+**E5: Missing `If-Match`** (at Step 3) [api] `VERSION_REQUIRED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `428` |
+
+#### Alternative Flows
+
+**A1: Nothing changes** (at Step 4) [api]
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The body is `{}` or repeats the stored values (the tiers compared as a set). Answers `200` with the product as it is: same `version`, no `audit_event`. The `If-Match` check still applies |
+
+**A2: Deactivate or reactivate** (at Step 1)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | "Desactivar" or "Activar" sends `{ "active": false }` or `{ "active": true }`; an inactive product keeps its stock and stays in the lists with its state, and cannot be requested in a transfer (UC-INV-009 E3, BR-INV-010) |
+
+#### API Endpoint
+
+`PATCH /api/v1/products/{id}`: synchronous, JSON merge patch. **`If-Match` required.** `Idempotency-Key` not used (guarded by the version).
+
+**Headers Required:** `Content-Type: application/json`, `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Request** `If-Match: "2"`
+
+```json
+{ "minimum": 15000, "priceTiers": [ { "fromQuantity": 0, "unitPrice": 1900 }, { "fromQuantity": 12000, "unitPrice": 1750 } ] }
+```
+
+**Sample Response** `200`, `ETag: "3"`: the product with the new minimum and tiers.
+
+**Error codes:** `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INV-005-01 | Change on screen | A product of the second demo company | "Editar", change the name and a price, "Guardar" | The notice; the page shows the change | The list shows the new name | e2e |
+| TC-INV-005-02 | Change tiers and minimum, audit | A product with two tiers | `{ "minimum": 15000, "priceTiers": [...] }` | `200`, `version` +1 | The tiers are replaced as a whole; one `audit_event` `product.update` with before and after of `minimum` and `priceTiers`; the low flag follows the new minimum | api |
+| TC-INV-005-03 | Code and kind refused | A product | `{ "code": "Z-9" }`; `{ "kind": "SERVICIO" }`; `{ "name": null }` | `400 VALIDATION_FAILED` | `UNKNOWN_FIELD` twice; `REQUIRED` on `name`; the product unchanged | api |
+| TC-INV-005-04 | Stale and missing `If-Match` | A product at version 2 | `If-Match: "1"`; no header | `412 VERSION_CONFLICT` with `params.current` 2; `428 VERSION_REQUIRED` | Product unchanged; no audit event | api |
+| TC-INV-005-05 | Nothing changes | A product at version 1 | `{}`; the stored name again | `200`, `version` 1 | No audit event | api |
+| TC-INV-005-06 | Deactivate and the product still lists | A product with stock | `{ "active": false }` | `200`, inactive | Still returned by `GET /products` and its page with its stock; a transfer of it is refused (UC-INV-009 E3); not found for another tenant, no permission `403` with `product.update` | api |
+
+### UC-INV-006: See the stock of every branch
+
+**Goal:** The user sees how much of each product every branch holds, which are low, and what the inventory is worth.
+
+**Description:** The screen "Existencias": one row per product (kind PRODUCTO), one column per branch, the total and, with `stock_cost.read`, the value at average cost, and the total value of the inventory. The low flag is per branch, on the cell, never on the total (BR-INV-004, c-09 a). A service never appears (BR-INV-003). Quantities and values are read from the stored balances (`stock_balance`, C-003).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader |
+| Trigger | Opens Inventarios, Existencias; searches or filters; "Imprimir" |
+
+**Preconditions:** Permission `stock.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-INV-001, BR-INV-003, BR-INV-004, BR-APR-005
+
+**Prototype:** `VISTAS.inventario` L1854 (wrapper L4457). Deliberate differences: rows of "Prototype parity".
+
+**Counts:** `total` is a plain COUNT of the matching products (justified: bounded catalogue, as UC-INV-001); quantities and values are **stored** (counter C-003, `db/COUNTERS.md`, registered with the migration `inv_stock`: the row of `stock_balance` per product and branch, written by the movement trigger in the statement that inserts the movement; its reconciliation `stock_balance_drift()` recomputes it from the kardex and runs weekly like C-001). `totalValue` is a SQL SUM over the balances of the matching products (justified: it must follow the filters, which a stored total cannot).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Existencias" |
+| 2 | Web | Sends `GET /api/v1/stock` |
+| 3 | System | Validates the parameters; reads the company's branches (active ones in code order, and an inactive one that holds stock), the page of products of kind PRODUCTO with their balances, and the sums |
+| 4 | System | Answers `200` with `branches`, `rows`, `totalValue` and `page` |
+| 5 | Web | Shows the table: Código, Producto, one column per branch (a "Bajo" badge on a low cell), Total, Valor; the footer "Valor total del inventario"; "Imprimir" prints it |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `stock.read` |
+| 2 | Web | The menu entry is hidden for a user without it |
+
+**E2: Invalid parameters** (at Step 3) [api] `QUERY_PARAM_INVALID`, `PAGE_SIZE_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An unknown parameter (`sort` included: the order is fixed), `branchId` not a UUID, `low` not `true`, `q` over 50 characters: `400 QUERY_PARAM_INVALID` with `params.param`. A `size` above 200: `400 PAGE_SIZE_INVALID` |
+
+#### Alternative Flows
+
+**A1: One branch** (at Step 2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `branchId` |
+| 2 | System | `branches` holds only that branch (an unknown or another tenant's id gives an empty `branches` and no rows with stock); `quantity` and `value` of a row are that branch's, and `totalValue` is over it |
+
+**A2: Search and low** (at Step 2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `q` (code, name, barcode, category, accents ignored) and `low=true` |
+| 2 | System | Keeps the products that match and, with `low`, the ones that are low at a branch shown (BR-INV-004); `totalValue` follows the same filters |
+
+**A3: No `stock_cost.read`** (at Step 3)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `value` of every row and `totalValue` are `null`; the page leaves the column and the footer out |
+
+#### API Endpoint
+
+`GET /api/v1/stock`: synchronous. **Offset pagination** (`page`, `size` up to 200). Filter whitelist: `q` (at most 50 characters), `branchId`, `low` (`true`). Sort: product `code` ascending, fixed (no `sort` parameter), served by the unique `(tenant_id, code)`.
+
+Answer: `branches` `[{ id, code, name, active }]` (every active branch of the company in code order, plus an inactive one that holds stock; only the requested one with `branchId`), `rows` `[{ product: { id, code, name, unit, minimum }, cells: [{ branchId, quantity, low }], quantity, value }]` (a branch with no stock record has `quantity` 0 and `low` false; `quantity` is the total of the cells shown; `value` needs `stock_cost.read`), `totalValue` (cents; needs `stock_cost.read`; over every matching product, not only the page) and `page`.
+
+**Sample Response** `200`, shortened to one row
+
+```json
+{ "branches": [ { "id": "…", "code": "0101", "name": "Sucursal Centro", "active": true },
+                { "id": "…", "code": "0201", "name": "Sucursal Norte", "active": true } ],
+  "rows": [ { "product": { "id": "…", "code": "AB-001", "name": "Agua pura 600 ml", "unit": "unidad", "minimum": 20000 },
+              "cells": [ { "branchId": "…", "quantity": 60000, "low": false }, { "branchId": "…", "quantity": 18000, "low": true } ],
+              "quantity": 78000, "value": 16380 } ],
+  "totalValue": 16380, "page": { "size": 50, "hasNext": false, "total": 7 } }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `PAGE_SIZE_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INV-006-01 | Stock on screen | The seeded demo stock of the first company | Open "Existencias"; search a product; "Imprimir" | The matrix, the totals and the footer; the search leaves the matching rows | A low cell shows "Bajo"; no service row | e2e |
+| TC-INV-006-02 | Matrix, totals and `totalValue` | Two products at three branches, one branch inactive with stock, one service | `GET /stock`; `branchId` of one branch; `sort=code`; `foo=1` | `200`; the cells for every branch (0 where no record); only that branch's column; `400 QUERY_PARAM_INVALID` for the last two | `branches` in code order including the inactive one that holds stock; `quantity` is the sum of the cells; `totalValue` equals the sum of the values; the service is absent; product code order | api |
+| TC-INV-006-03 | Low per branch, not on the total | A product with minimum 20 000: 18 000 at one branch, 60 000 at another (total 78 000) | `GET /stock`; `low=true` | The first cell low, the second not | No flag on the total (c-09); with a minimum of 0 never low; a branch with no record is not low; `low=true` keeps the row | api |
+| TC-INV-006-04 | Value hidden without `stock_cost.read` | A caller with `stock.read` only | `GET /stock` | `200` | `value` and `totalValue` are `null`; quantities present | api |
+| TC-INV-006-05 | Tenant isolation | Stock in tenants A and B | `GET /stock` as a user of B | Only B's products, branches and totals | A's codes and values do not show | api |
+
+### UC-INV-007: See the inventory book at a date
+
+**Goal:** The accountant sees what the company held, valued, at a cut date, as the commercial book of inventories.
+
+**Description:** For a cut date, the last balance of each product and branch that has a non-zero quantity or value (BR-INV-008): the last movement with `movement_date` on or before the date, taking the highest sequence (BR-INV-009). Rows by product code, then branch code, with the quantity, the average cost and the value at the cut, and the total value. The same endpoint with `Accept: text/csv` answers a file; the web prints the screen through its print layout.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader |
+| Trigger | Opens Inventarios, Libro de Inventarios; picks the cut date and filters; "Imprimir" or "Descargar CSV" |
+
+**Preconditions:** Permission `report.read`.
+
+**Postconditions (Success):** none; a read (a CSV download writes `report.export`).
+
+**Rules:** BR-INV-008, BR-INV-009, BR-APR-005
+
+**Prototype:** `ledgerInventoryBook` L2897, `ledgerRenderInventoryBook` L2898. Deliberate differences: rows of "Prototype parity".
+
+**Counts:** `total` is a COUNT of the matching rows of the same query (justified: at most the products times the branches, hundreds to a few thousand rows, read when a person opens the book); `totalValue` is a SQL SUM over all matching rows, not only the page (justified: a stored total cannot follow a cut date).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Libro de Inventarios"; the cut date is today; may pick a date, a branch, search a product |
+| 2 | Web | Sends `GET /api/v1/inventory-book?date=…` |
+| 3 | System | Validates the parameters; for each product and branch finds the last movement with `movement_date` on or before the date (highest sequence), keeps those with a non-zero `balance_quantity` or `balance_value`, orders them, one page plus one row, the count and the sum |
+| 4 | System | Answers `200` with the rows, `totalValue` and `page` |
+| 5 | Web | Shows the table (Código, Producto, Sucursal, Cantidad, Costo promedio, Valor) and the footer "Valor total"; an empty answer shows "Sin existencias" |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `report.read` |
+
+**E2: Invalid parameters** (at Step 3) [api] `QUERY_PARAM_INVALID`, `PAGE_SIZE_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `date` missing, not a `YYYY-MM-DD` date or after today (Guatemala), `branchId` not a UUID, `q` over 50 characters, an unknown parameter (`sort` included: the order is fixed): `400 QUERY_PARAM_INVALID` with `params.param`. A `size` above 200: `400 PAGE_SIZE_INVALID` |
+
+#### Alternative Flows
+
+**A1: A branch and a search** (at Step 2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `branchId` and `q` |
+| 2 | System | Keeps the rows of that branch and the products whose code or name contain `q`, ignoring case and accents; `totalValue` follows the same filters |
+
+**A2: CSV** (at Step 2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends the same request with `Accept: text/csv` |
+| 2 | System | Answers every matching row as a file `libro-de-inventarios-<date>.csv`, as the CSV of `UseCase-FIN.md`, "Common to every report" (UTF-8 with a byte order mark, amounts as decimal text with two decimals, quantities with three, ISO dates, apostrophe before a formula start), headers in Spanish, a final row with the total value; writes the `audit_event` `report.export` with the report's name and its parameters. The rows are at most the products times the branches, so there is no row cap and no new error code |
+
+#### API Endpoint
+
+`GET /api/v1/inventory-book`: synchronous. **Offset pagination** (`page`, `size` up to 200; ignored by the CSV). Parameters: `date` (required), `branchId`, `q` (at most 50 characters). Sort: product `code`, then branch `code`, fixed (no `sort` parameter). The last movement per product and branch at the cut is one backward probe per stock record of `stock_movement (tenant_id, product_id, branch_id, movement_date, sequence)`; the count and the total are one aggregate. Measured (db-reviewer, 2026-11-21, 17 928 pairs and 982 204 movements, warm): the first page 0.43 ms, a deep page 26 ms, the count and total 41 to 88 ms, over the 60 ms budget at that size: accepted for a report that is read a few times a month, recorded here. The endpoint is served by the `reporting` module with the other books (it reads the inventory's tables as they read the ledger's); the use case stays INV.
+
+Item: `product` `{ id, code, name, unit }`, `branch` `{ id, code, name }`, `quantity` (thousandths), `averageCost` (cents per unit, `balance_value` over `balance_quantity` rounded half away from zero; `null` when the quantity is 0), `value` (cents). The book is a report: its permission is `report.read` and it shows cost and value to everyone who may read it, as the other books do.
+
+**Sample Response** `200`, shortened to one item
+
+```json
+{ "items": [ { "product": { "id": "…", "code": "AB-001", "name": "Agua pura 600 ml", "unit": "unidad" },
+               "branch": { "id": "…", "code": "0101", "name": "Sucursal Centro" },
+               "quantity": 60000, "averageCost": 210, "value": 12600 } ],
+  "totalValue": 12600, "page": { "size": 50, "hasNext": false, "total": 1 } }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `PAGE_SIZE_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INV-007-01 | Book on screen with print and CSV | The seeded demo stock of the first company, accountant profile | Open "Libro de Inventarios", pick a branch, "Imprimir", "Descargar CSV" | The table and the footer; the print layout; a file | The empty state "Sin existencias" for a date before the opening stock | e2e |
+| TC-INV-007-02 | The cut date returns the balance at that date | Movements of a product on three dates | `date` before the first, on the first, between, after the last | Nothing; the first balance; the balance after the movement before the date; the last balance | Two movements on one date: the highest sequence counts (BR-INV-009) | api |
+| TC-INV-007-03 | Zero rows skipped, filters, `totalValue` | A product emptied to zero at a branch; two products at two branches | `date` today; `branchId`; `q`; `sort=code` | The emptied row is absent; the filtered rows; `400 QUERY_PARAM_INVALID` for `sort` | `totalValue` is the sum of the values of all matching rows with `size=1`; rows by product code then branch code | api |
+| TC-INV-007-04 | CSV | A product whose name starts with `=` | `Accept: text/csv` | A file `libro-de-inventarios-<date>.csv` | Byte order mark; header row in Spanish; quantities and amounts as decimal text; the name prefixed with an apostrophe; a total row; one `report.export` audit event with the parameters | api |
+| TC-INV-007-05 | Date required and not in the future | none | No `date`; `date=2999-01-01`; `date=21/11/2026`; `branchId=abc`; `size=201` | `400 QUERY_PARAM_INVALID` three times and for `branchId`; `400 PAGE_SIZE_INVALID` | `params.param` names the parameter | api |
+| TC-INV-007-06 | No permission | A user without `report.read` | `GET /inventory-book?date=…` | `403 AUTH_FORBIDDEN` | `params.permission` is `report.read` | api |
+
+### UC-INV-008: List stock transfers
+
+**Goal:** The user follows the transfers of stock between branches and finds those waiting for authorisation.
+
+**Description:** Returns the company's transfers, newest first by default, with their state, who requested them, who decided and why. The screen "Traslados" shows the table with "Autorizar" and "Rechazar" on a pending row for a user with `stock_transfer.approve` (disabled with the reason "Usted solicitó este traslado" when the user requested it).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader |
+| Trigger | Opens Inventarios, Traslados; searches or filters |
+
+**Preconditions:** Permission `stock_transfer.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-INV-005, BR-APR-005
+
+**Prototype:** `VISTAS.traspasos` L2699. Deliberate differences: rows of "Prototype parity".
+
+**Counts:** plain COUNT under the filters (justified: a company's transfers are a few hundred a year, filtered by the tenant's indexes, read when a person opens the screen; `db/CLAUDE.md`, "Counters", rule 5). The status filter is served by `(tenant_id, status, number)`.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Traslados" |
+| 2 | Web | Sends `GET /api/v1/stock-transfers` |
+| 3 | System | Validates the parameters; reads the tenant's transfers with the filters, ordered, one page plus one row, the count, the branches, products and people |
+| 4 | System | Answers `200` with the page and `total` |
+| 5 | Web | Shows the table (Folio, Fecha, Trayecto, Producto, Cantidad, Estado, Solicitó, Valor); the row actions follow the status and the user's permission |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `stock_transfer.read` |
+| 2 | Web | The menu entry is hidden for a user without it |
+
+**E2: Invalid parameters** (at Step 3) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`, `PAGE_SIZE_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An unknown parameter, a `status` outside the three, `q` over 50 characters: `400 QUERY_PARAM_INVALID` with `params.param`. A sort field outside the whitelist: `400 SORT_FIELD_INVALID`. A `size` above 200: `400 PAGE_SIZE_INVALID` |
+
+#### Alternative Flows
+
+**A1: Search and status** (at Step 2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `q` and one or more `status` (repeated) |
+| 2 | System | Keeps the transfers whose number or product code or name contain `q`, ignoring case and accents, and those in any of the statuses |
+
+#### API Endpoint
+
+`GET /api/v1/stock-transfers`: synchronous. **Offset pagination** (`page`, `size` up to 200). Filter whitelist: `q` (at most 50 characters), `status` (repeatable). Sortable fields: `number`, `requestedOn`; default `number` descending, the id last (`number` is unique per tenant, `(tenant_id, number)`; `requestedOn` is sorted in memory over the tenant's transfers, a recorded exception to `backend/CLAUDE.md`, "Lists always have a sort").
+
+Item: `id`, `number`, `requestedOn`, `originBranch` `{ id, code, name }`, `destinationBranch`, `product` `{ id, code, name, unit }`, `quantity`, `status`, `value` (cents; `null` without `stock_cost.read` and while pending), `requestedBy` `{ id, name }`, `decidedBy` `{ id, name }` (null while pending), `decidedAt`, `rejectionReason` (null unless rejected), `round` `{ number, status, submittedBy }` (a user id, so the screen can say who may act), `version`.
+
+**Sample Response** `200`, shortened to one item
+
+```json
+{ "items": [ { "id": "0193c1a0-2b00-7a10-8c01-000000000t01", "number": "TRA-2026-000001", "requestedOn": "2026-11-21",
+               "originBranch": { "id": "…", "code": "0101", "name": "Sucursal Centro" },
+               "destinationBranch": { "id": "…", "code": "0201", "name": "Sucursal Norte" },
+               "product": { "id": "…", "code": "AB-001", "name": "Agua pura 600 ml", "unit": "unidad" },
+               "quantity": 6000, "status": "PENDIENTE", "value": null,
+               "requestedBy": { "id": "…", "name": "Compras Demo" }, "decidedBy": null, "decidedAt": null, "rejectionReason": null,
+               "round": { "number": 1, "status": "OPEN", "submittedBy": "…" }, "version": 1 } ],
+  "page": { "size": 50, "hasNext": false, "total": 1 } }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `PAGE_SIZE_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INV-008-01 | List on screen | The seeded pending transfer requested by the purchasing assistant | Open "Traslados" as the logistics manager and as the purchasing assistant | The row with "Pendiente"; the logistics manager sees "Autorizar" and "Rechazar" | The assistant (no `stock_transfer.approve`) sees neither | e2e |
+| TC-INV-008-02 | Filters, sort and invalid parameters | Transfers in the three statuses, two with the same date | `status=PENDIENTE`; `status=COMPLETADO&status=RECHAZADO`; `q` by number and by product; none; `sort=requestedOn`; `sort=-requestedOn`; `sort=value`; `status=X`; `size=201` | The matching rows; number descending by default; the date order with the id as tie break; `400 SORT_FIELD_INVALID`; `400 QUERY_PARAM_INVALID`; `400 PAGE_SIZE_INVALID` | `value` is `null` for a pending one and without `stock_cost.read`; `decidedBy` and `rejectionReason` filled for the decided ones | api |
+| TC-INV-008-03 | Tenant isolation and no permission | Transfers in tenants A and B; a user without `stock_transfer.read` | `GET /stock-transfers` as a user of B; as the user without the permission | Only B's; `403 AUTH_FORBIDDEN` with `params.permission` `stock_transfer.read` | A's numbers do not show | api |
+
+### UC-INV-009: Request a stock transfer
+
+**Goal:** The purchasing assistant asks for stock of one product to move from one branch to another.
+
+**Description:** Creates the transfer in `PENDIENTE` with the next `TRA` number and opens its approval round with the requester as submitter. The request checks the origin's current stock; the stock does not move and is not reserved until the transfer is authorised (UC-INV-010), which checks again (BR-INV-002). One product per transfer. A service cannot be transferred (BR-INV-003) and an inactive product cannot (BR-INV-010).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Purchasing assistant |
+| Trigger | "Nuevo traslado" on the transfers screen, fills the dialog, "Solicitar" |
+
+**Preconditions:** Permissions `stock_transfer.read` and `stock_transfer.create`.
+
+**Postconditions (Success):** A transfer in `PENDIENTE` with its number and its round `OPEN` with the `SUBMIT` step by the requester; an `audit_event` `stock_transfer.create` with the number, the branches, the product and the quantity. No movement.
+
+**Rules:** BR-INV-002, BR-INV-003, BR-INV-005, BR-INV-010, BR-NUM-002, BR-APR-005
+
+**Prototype:** `transferAdd` L2700, the modal of `VISTAS.traspasos` L2699-2701. Deliberate differences: rows of "Prototype parity".
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Nuevo traslado": origin, destination, product (kind PRODUCTO, active), quantity; the dialog shows the origin's current stock of the product; clicks "Solicitar" |
+| 2 | Web | Sends `POST /api/v1/stock-transfers` with the body and an `Idempotency-Key` |
+| 3 | System | Validates the body (types, limits, codes; unknown fields refused; the branches differ); checks that the branches are active branches of the company and the product an active PRODUCTO, reading them shared |
+| 4 | System | In one transaction: reads the origin's balance of the product; refuses when it is below the quantity; takes the next `TRA` number for the year of today in Guatemala; inserts the transfer `PENDIENTE` with its round (`Approvals.submit`, the requester as submitter); inserts the `audit_event` `stock_transfer.create` |
+| 5 | System | Answers `201` with the transfer, `Location` and `ETag` |
+| 6 | Web | Closes the dialog and shows "Se solicitó el traslado." with its number |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `stock_transfer.create` |
+| 2 | Web | A user without it sees no "Nuevo traslado" |
+
+**E2: Invalid body** (at Step 3) `VALIDATION_FAILED` (BR-INV-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Every field error in one answer: `REQUIRED` (`originBranchId`, `destinationBranchId`, `productId`, `quantity`), `INVALID_FORMAT` (an id that is not a UUID), `OUT_OF_RANGE` (`quantity` not above 0 or above 999 999 999 999), `UNKNOWN_FIELD` (`status`, `number` or an unknown field), `NOT_ALLOWED_VALUE` on `destinationBranchId` when it equals the origin (the prototype's "Origen y destino deben ser distintos") |
+| 2 | Web | Shows each error under its field |
+
+**E3: A reference cannot be used** (at Step 3) `VALIDATION_FAILED` (BR-INV-003, BR-INV-010)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An id that is not a product or a branch of the company: `REFERENCE_NOT_FOUND`; a product of kind SERVICIO (BR-INV-003): `REFERENCE_NOT_ALLOWED` on `productId`; an inactive product (BR-INV-010) or an inactive branch: `REFERENCE_INACTIVE` |
+
+**E4: Not enough stock at the origin** (at Step 4) `INV_INSUFFICIENT_STOCK` (BR-INV-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The origin's balance (0 when the product never moved there) is below `quantity`. Answers `422` with `params.product` (the code), `params.branch` (the origin's code), `params.available`, `params.requested`; nothing is saved and no number is taken |
+| 2 | Web | Shows the available quantity next to the field |
+
+**E5: Missing, replayed or reused key** (at Step 2) [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-INV-004 E4: no key `400`, the same key and body the stored `201`, another body `422`, while running `409` |
+
+**E6: Waited too long for the number** (at Step 4) [api] `SERVICE_UNAVAILABLE` (BR-NUM-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Another request holds the `TRA` counter past the lock timeout: nothing is saved, `503` with `Retry-After: 1` |
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`POST /api/v1/stock-transfers`: synchronous. **`Idempotency-Key` required** (a number is taken). Body: `originBranchId`, `destinationBranchId`, `productId`, `quantity` (thousandths, above 0 and at most 999 999 999 999).
+
+**Headers Required:** `Content-Type: application/json`, `Idempotency-Key`, `X-XSRF-TOKEN`.
+
+**Sample Request**
+
+```json
+{ "originBranchId": "0193c1a0-2b00-7a10-8c01-000000000b01", "destinationBranchId": "0193c1a0-2b00-7a10-8c01-000000000b02",
+  "productId": "0193c1a0-2b00-7a10-8c01-000000000p01", "quantity": 6000 }
+```
+
+**Sample Response** `201`, `Location: /api/v1/stock-transfers/{id}`, `ETag: "1"`: the transfer of UC-INV-008's shape with `number` `TRA-2026-000001`, `status` `PENDIENTE`, `value` `null`, `round` `{ "number": 1, "status": "OPEN", "submittedBy": "<the caller>" }`.
+
+**Error codes:** `VALIDATION_FAILED` (400), `INV_INSUFFICIENT_STOCK` (422), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INV-009-01 | Request on screen | The purchasing assistant of the second demo company; a product with stock at two branches | "Nuevo traslado", pick origin, destination, product, quantity, "Solicitar" | The notice with the number; the row "Pendiente" | The dialog showed the origin's stock | e2e |
+| TC-INV-009-02 | Request opens a round, number, audit | A product with 60 000 at the origin | The sample request | `201`, `Location`, `ETag: "1"` | Number `TRA-<year>-000001` for a new company; status `PENDIENTE`; round 1 `OPEN` with one `SUBMIT` by the caller; one `audit_event` `stock_transfer.create` with number, branches, product and quantity; no `stock_movement`; the balance unchanged | api |
+| TC-INV-009-03 | Same branch, service, inactive, unknown references | A SERVICIO, an inactive product, an inactive branch | Origin equal to destination; the service; the inactive product; the inactive branch as origin and as destination; random ids; `"status": "COMPLETADO"`; `quantity` 0 | `400 VALIDATION_FAILED` for each | `NOT_ALLOWED_VALUE` on `destinationBranchId`; `REFERENCE_NOT_ALLOWED` on `productId`; `REFERENCE_INACTIVE`; `REFERENCE_NOT_FOUND`; `UNKNOWN_FIELD`; `OUT_OF_RANGE`; no number taken | api |
+| TC-INV-009-04 | Insufficient stock at the origin | A product with 6 000 at the origin; another with no record there | `quantity` 6 001; the other product | `422 INV_INSUFFICIENT_STOCK` each | `params.product`, `params.branch`, `params.available` (6 000, then 0), `params.requested`; no transfer, no number taken; exactly 6 000 succeeds | api |
+| TC-INV-009-05 | Idempotent replay | none | The same key and body twice; the same key with another body | The stored `201` twice, one transfer; then `422 IDEMPOTENCY_KEY_REUSED` | One number taken | api |
+| TC-INV-009-06 | No permission | A user with `stock_transfer.read` only | `POST /stock-transfers` | `403 AUTH_FORBIDDEN` | `params.permission` is `stock_transfer.create` | api |
+
+### UC-INV-010: Authorise a stock transfer
+
+**Goal:** The logistics manager authorises a requested transfer, and the stock moves.
+
+**Description:** Moves a transfer from `PENDIENTE` to `COMPLETADO` when the authoriser is neither its requester nor anyone who changed it (BR-APR-002; ADR-0017 as amended 2026-11-21: a transfer has one step, approval, straight after the submission). In one transaction the stock goes out of the origin at its average cost and comes into the destination at that value (BR-INV-001, BR-INV-005): a `TRASPASO_SALIDA` at the origin whose value the trigger computes, a `TRASPASO_ENTRADA` at the destination with that value, both dated the Guatemala business date of the authorisation and carrying the transfer's number. The stock is checked again (BR-INV-002); if it is no longer enough nothing changes. The product or a branch that became inactive since the request does not stop it: the request was valid (the simplest rule; BR-INV-010 only bars new requests).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Logistics manager |
+| Trigger | "Autorizar" on a pending row, confirms |
+
+**Preconditions:** Permissions `stock_transfer.read` and `stock_transfer.approve`; the transfer is `PENDIENTE`.
+
+**Postconditions (Success):** Transfer `COMPLETADO` with `value` and `completed_on`; the round `APPROVED` with the `APPROVE` step by the authoriser; two movements (`TRASPASO_SALIDA` at the origin, `TRASPASO_ENTRADA` at the destination) and both balances updated; `version` one higher; an `audit_event` `stock_transfer.approve` (WARNING, the prototype's ALERTA) with the number, the branches, the product, the quantity and the value.
+
+**Rules:** BR-INV-001, BR-INV-002, BR-INV-003, BR-INV-005, BR-INV-009, BR-APR-002, BR-APR-005
+
+**Prototype:** `transferApprove` L2701, `moverInventario` L846-868. Deliberate differences: rows of "Prototype parity".
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Clicks "Autorizar"; a confirmation shows the product, the quantity and the branches; confirms |
+| 2 | Web | Sends `POST /api/v1/stock-transfers/{id}/approve` with `If-Match` |
+| 3 | System | Locks the transfer where the id and the version match; checks it is `PENDIENTE` |
+| 4 | System | Adds the `APPROVE` step (`Approvals.approve`, which applies BR-APR-002) |
+| 5 | System | Locks the product `FOR NO KEY UPDATE`; inserts the `TRASPASO_SALIDA` at the origin (the trigger checks BR-INV-002 and BR-INV-003, computes `value_out` by BR-INV-001 and updates the balance) with `RETURNING value_out`; inserts the `TRASPASO_ENTRADA` at the destination with `value_in` = that value, both dated today in Guatemala (BR-INV-009) |
+| 6 | System | Sets `COMPLETADO`, `value` and `completed_on`; inserts the `audit_event` |
+| 7 | System | Answers `200` with the transfer and the new `ETag` |
+| 8 | Web | Shows "Se autorizó el traslado." |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `stock_transfer.approve` |
+
+**E2: Wrong status** (at Step 3) `INV_TRANSFER_STATUS_INVALID` (BR-INV-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The transfer is not `PENDIENTE` (already completed or rejected). Answers `409` with `params.status`; nothing changes |
+| 2 | Web | Reloads the list |
+
+**E3: Segregation of duties** (at Step 4) `APR_SEGREGATION_OF_DUTIES` (BR-APR-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The authoriser submitted the round (or edited the transfer during it; a transfer has no edit, so the role is `SUBMITTER`): `422` with `params.step` `APPROVE` and `params.role` `SUBMITTER`; nothing changes. The administrator who requested a transfer is refused too |
+| 2 | Web | "Autorizar" was already disabled with the reason; the answer is shown if it was not |
+
+**E4: Not enough stock** (at Step 5) `INV_INSUFFICIENT_STOCK` (BR-INV-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The origin's balance is now below the quantity (another movement took it since the request). Answers `422` with `params.product`, `params.branch`, `params.available`, `params.requested`; the transaction rolls back: no step, no movement, the transfer still `PENDIENTE` |
+| 2 | Web | Says the stock is not enough; the logistics manager can reject the request (UC-INV-011) or wait for stock |
+
+**E5: Stale or missing version, not found** (at Step 3) [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `412` with `params.current`; `428`; `404` for an unknown id, another tenant's, or not a UUID |
+| 2 | Web | On `412` reloads the list and asks again |
+
+**E6: Waited too long for a lock** (at Step 5) [api] `SERVICE_UNAVAILABLE` (BR-INV-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Another writer holds the product or a balance past the lock timeout: nothing is saved, `503` with `Retry-After: 1`. The lock order of "Entities" means two transfers never deadlock |
+
+#### Alternative Flows
+
+**A1: The database refuses a movement** (at Step 5) [api]
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A movement that overdraws (BR-INV-002), is dated before the last one of its product and branch (BR-INV-009; the authorisation's date is today and no movement is dated later, so the application never causes it), or moves a service (BR-INV-003) is refused by the trigger whoever sends it, the application included; an `UPDATE` or `DELETE` of a movement and a direct write to `stock_balance` are refused by the grants and the trigger. TC-INV-010-06 breaks each one as the owner role |
+
+**A2: Product or branch inactive since the request** (at Step 5)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Carries on: the request was valid, and refusing now would leave a pending request that nobody can finish. The logistics manager may reject it instead |
+
+#### API Endpoint
+
+`POST /api/v1/stock-transfers/{id}/approve`: synchronous, no body. **`If-Match` required.** `Idempotency-Key` not used (guarded by the version: a second call finds the transfer `COMPLETADO` and answers `409 INV_TRANSFER_STATUS_INVALID`).
+
+**Headers Required:** `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Response** `200`, `ETag: "2"`: the transfer of UC-INV-008's shape with `status` `COMPLETADO`, `value` 1260 (cents; `null` without `stock_cost.read`), `decidedBy` the caller, `decidedAt`, `round` `{ "number": 1, "status": "APPROVED", "submittedBy": "<the requester>" }`.
+
+**Error codes:** `INV_TRANSFER_STATUS_INVALID` (409), `INV_INSUFFICIENT_STOCK` (422), `APR_SEGREGATION_OF_DUTIES` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INV-010-01 | Authorise on screen | In the second demo company, a transfer the spec requests as the purchasing assistant | The logistics manager opens "Traslados", "Autorizar", confirms | The notice; the row "Completado" | The origin's stock fell and the destination's rose on "Existencias"; in `finally` a reverse transfer (requested by the assistant, authorised by the manager) puts the stock back | e2e |
+| TC-INV-010-02 | Moves stock at average cost | A product with 60 000 at value 12 600 at the origin and 18 000 at value 3 780 at the destination; a pending transfer of 6 000 requested by A | B (`stock_transfer.approve`) approves | `200`, `COMPLETADO`, `version` +1 | A `TRASPASO_SALIDA` with `valueOut` 1 260 and a `TRASPASO_ENTRADA` with `valueIn` 1 260, dated today, carrying the number; balances 54 000 / 11 340 and 24 000 / 5 040; `value` 1 260; round `APPROVED` with SUBMIT by A and APPROVE by B; one `audit_event` `stock_transfer.approve` WARNING; a transfer of the whole stock takes the whole value (rounding remainder included) | api |
+| TC-INV-010-03 | Requester cannot authorise | A transfer requested by the administrator; one requested by A | The administrator approves; A approves | `422 APR_SEGREGATION_OF_DUTIES` each, `params.step` `APPROVE`, `params.role` `SUBMITTER` | Nothing changed: still `PENDIENTE`, no movement, round `OPEN` | api |
+| TC-INV-010-04 | Insufficient stock at authorisation | A pending transfer of 6 000; the origin's stock then reduced to 5 000 by a movement written as the owner role | B approves | `422 INV_INSUFFICIENT_STOCK` | `params.available` 5 000, `params.requested` 6 000; transfer still `PENDIENTE`, round `OPEN`, no step, no movement | api |
+| TC-INV-010-05 | Wrong status, stale and missing version, not found, no permission | A completed transfer; a rejected one; a pending one at version 1 | Approve each of the first two; `If-Match: "0"`; no header; another tenant's id; as a user without `stock_transfer.approve` | `409 INV_TRANSFER_STATUS_INVALID` with `params.status` twice; `412` with `params.current`; `428`; `404`; `403` with `stock_transfer.approve` | Nothing changed | api |
+| TC-INV-010-06 | The database keeps the stock | As the owner role | Insert a movement that overdraws; one dated before the last of its balance; one for a SERVICIO; `UPDATE` and `DELETE` a movement; write `stock_balance` directly as the application role; change a transfer's quantity; move a transfer to `COMPLETADO` with no `APPROVED` round | The database refuses each | BR-INV-001, BR-INV-002, BR-INV-003 and BR-INV-009 hold without the application; the balance of a valid movement matches the kardex | api |
+| TC-INV-010-07 | Two opposite transfers at once | A product at two branches, a pending transfer each way | Both approved at the same time by B | Both `200` (or one waits and then completes); no deadlock | Both `COMPLETADO`; the balances equal the sum of the movements; each kardex has consecutive sequences | api |
+| TC-INV-010-08 | The step count of ADR-0017 | As the owner role | An `APPROVE` step on a `SUPPLIER` round with no `VALIDATE`; a `VALIDATE` step on a `STOCK_TRANSFER` round; an `APPROVE` on a `STOCK_TRANSFER` round by its submitter | The database refuses each | A supplier round can never be one-step even after the amendment; a transfer round refuses `VALIDATE`; the submitter cannot approve (BR-APR-002) | api |
+
+### UC-INV-011: Reject a stock transfer
+
+**Goal:** The logistics manager turns down a requested transfer, with the reason.
+
+**Description:** Moves a transfer from `PENDIENTE` to `RECHAZADO` with a reason (1 to 500 characters) when the person is not the requester (BR-APR-002). The round closes as `REJECTED`; no stock moves. The requester asks again with a new request.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Logistics manager |
+| Trigger | "Rechazar" on a pending row, writes the reason, confirms |
+
+**Preconditions:** Permissions `stock_transfer.read` and `stock_transfer.approve`; the transfer is `PENDIENTE`.
+
+**Postconditions (Success):** Transfer `RECHAZADO`; the round `REJECTED` with the `REJECT` step and its reason; `version` one higher; an `audit_event` `stock_transfer.reject` (WARNING) with the number and the reason. The stock is unchanged.
+
+**Rules:** BR-INV-005, BR-APR-002, BR-APR-005
+
+**Prototype:** none: the prototype has no way to reject a transfer. Deliberate differences: rows of "Prototype parity".
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Clicks "Rechazar"; a dialog asks for the reason; confirms |
+| 2 | Web | Sends `POST /api/v1/stock-transfers/{id}/reject` with `{ "reason": "…" }` and `If-Match` |
+| 3 | System | Validates the body; locks the transfer where the id and the version match; checks it is `PENDIENTE` |
+| 4 | System | In one transaction: adds the `REJECT` step with the reason (`Approvals.reject`, which applies BR-APR-002), sets `RECHAZADO`, inserts the `audit_event` |
+| 5 | System | Answers `200` with the transfer and the new `ETag` |
+| 6 | Web | Shows "Se rechazó el traslado." |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `stock_transfer.approve` |
+
+**E2: Reason missing or too long** (at Step 3) `VALIDATION_FAILED` (BR-INV-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `REQUIRED` on `reason` when absent, `null` or blank; `TOO_LONG` over 500 characters; `UNKNOWN_FIELD` for any other field |
+
+**E3: Segregation of duties** (at Step 4) `APR_SEGREGATION_OF_DUTIES` (BR-APR-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The person submitted the round: `422` with `params.step` `REJECT` and `params.role` `SUBMITTER`; nothing changes |
+
+**E4: Wrong status** (at Step 3) `INV_TRANSFER_STATUS_INVALID` (BR-INV-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The transfer is not `PENDIENTE`. Answers `409` with `params.status` |
+
+**E5: Stale or missing version, not found** (at Step 3) [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `412` with `params.current`; `428`; `404` |
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`POST /api/v1/stock-transfers/{id}/reject`: synchronous. **`If-Match` required.** `Idempotency-Key` not used (guarded by the version). Body: `reason` (1 to 500 characters).
+
+**Headers Required:** `Content-Type: application/json`, `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Request** `If-Match: "1"`
+
+```json
+{ "reason": "La sucursal de destino ya recibió ese producto esta semana." }
+```
+
+**Sample Response** `200`, `ETag: "2"`: the transfer with `status` `RECHAZADO`, `rejectionReason` the reason, `decidedBy` the caller, `round` `{ "number": 1, "status": "REJECTED", "submittedBy": "<the requester>" }`.
+
+**Error codes:** `INV_TRANSFER_STATUS_INVALID` (409), `APR_SEGREGATION_OF_DUTIES` (422), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INV-011-01 | Reject on screen | In the second demo company, a transfer the spec requests as the purchasing assistant (the first company's seeded one is only read) | The logistics manager clicks "Rechazar", writes a reason, confirms | The notice; the row "Rechazado" with the reason | The row has no "Autorizar" or "Rechazar" any more | e2e |
+| TC-INV-011-02 | Reject with a reason | A pending transfer requested by A | B rejects with a reason | `200`, `RECHAZADO`, `version` +1 | Round `REJECTED` with the reason on its `REJECT` step; one `audit_event` `stock_transfer.reject` WARNING with the reason; no movement, the balances unchanged | api |
+| TC-INV-011-03 | Requester cannot, reason required, wrong status | A transfer requested by A; a completed one | A rejects; B rejects with no reason, a blank one and 501 characters; B rejects the completed one; `If-Match: "0"`; another tenant's id; as a user without `stock_transfer.approve` | `422 APR_SEGREGATION_OF_DUTIES` with `params.step` `REJECT` and `params.role` `SUBMITTER`; `400 VALIDATION_FAILED` with `REQUIRED` and `TOO_LONG`; `409 INV_TRANSFER_STATUS_INVALID`; `412`; `404`; `403` with `stock_transfer.approve` | The pending transfer unchanged after each refusal | api |
+
+---
+
+## Implementation Status
+
+Backend built 2026-11-21 (roadmap increment 5, approved by the user: "continue with recommended"): module `inventory` (`inv`), the migrations `inv_stock` and `apr_round_steps` (ADR-0017, amended 2026-11-21), the demo seeds `db/seeds/090_demo_inventory.sql`, the permissions in the seeded profiles and the register row C-003 (`db/COUNTERS.md`, reconciled by `stock_balance_drift()`). UC-INV-007 is served by the `reporting` module with the other books (`reporting.fin.InventoryBook`); the use case stays INV. The database was reviewed by db-reviewer (three blockers fixed: a skipped insert moved balances, a transfer's movements needed no transfer, the counter had no register row). BR-INV-005 becomes Confirmed with the screens. The web area `inventory` is next.
+
+| UC | Status |
+|---|---|
+| UC-INV-001 | Backend implemented |
+| UC-INV-002 | Backend implemented |
+| UC-INV-003 | Backend implemented |
+| UC-INV-004 | Backend implemented |
+| UC-INV-005 | Backend implemented |
+| UC-INV-006 | Backend implemented |
+| UC-INV-007 | Backend implemented |
+| UC-INV-008 | Backend implemented |
+| UC-INV-009 | Backend implemented |
+| UC-INV-010 | Backend implemented |
+| UC-INV-011 | Backend implemented |
+
+## Error Codes Used
+
+| Code | HTTP | Used by |
+|---|---|---|
+| `APR_SEGREGATION_OF_DUTIES` | 422 | UC-INV-010, UC-INV-011 |
+| `AUTH_FORBIDDEN` | 403 | UC-INV-001..011 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-INV-001..011 |
+| `CSRF_TOKEN_INVALID` | 403 | UC-INV-004, UC-INV-005, UC-INV-009..011 |
+| `CURSOR_INVALID` | 400 | UC-INV-003 |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-INV-004, UC-INV-009 |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-INV-004, UC-INV-009 |
+| `INV_INSUFFICIENT_STOCK` | 422 | UC-INV-009, UC-INV-010 |
+| `INV_TRANSFER_STATUS_INVALID` | 409 | UC-INV-010, UC-INV-011 |
+| `PAGE_SIZE_INVALID` | 400 | UC-INV-001, UC-INV-003, UC-INV-006..008 |
+| `QUERY_PARAM_INVALID` | 400 | UC-INV-001, UC-INV-003, UC-INV-006..008 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-INV-002, UC-INV-003, UC-INV-005, UC-INV-010, UC-INV-011 |
+| `SERVICE_UNAVAILABLE` | 503 | UC-INV-009, UC-INV-010 |
+| `SORT_FIELD_INVALID` | 400 | UC-INV-001, UC-INV-008 |
+| `VALIDATION_FAILED` | 400 | UC-INV-004, UC-INV-005, UC-INV-009, UC-INV-011 |
+| `VERSION_CONFLICT` | 412 | UC-INV-005, UC-INV-010, UC-INV-011 |
+| `VERSION_REQUIRED` | 428 | UC-INV-005, UC-INV-010, UC-INV-011 |
+
+Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`, `TOO_LONG`, `OUT_OF_RANGE`, `NOT_ALLOWED_VALUE`, `NOT_UNIQUE`, `REFERENCE_INACTIVE`, `REFERENCE_NOT_ALLOWED`, `REFERENCE_NOT_FOUND`, `UNKNOWN_FIELD`. None is added: "origin and destination must differ" is `NOT_ALLOWED_VALUE` on `destinationBranchId`.
+
+## Permissions Summary
+
+| Permission | Use cases | Profiles |
+|---|---|---|
+| `product.read` | UC-INV-001, UC-INV-002 | `ADMIN`, `LOG_GER`, `COMPRAS_AUX`, `COMPRAS_REV`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
+| `product.create` | UC-INV-004 | `ADMIN`, `LOG_GER` |
+| `product.update` | UC-INV-005 | `ADMIN`, `LOG_GER` |
+| `stock.read` | UC-INV-003, UC-INV-006 | `ADMIN`, `LOG_GER`, `COMPRAS_AUX`, `COMPRAS_REV`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
+| `stock_cost.read` | UC-INV-001..003, UC-INV-006, UC-INV-008 (cost and value fields) | `ADMIN`, `LOG_GER`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
+| `stock_transfer.read` | UC-INV-008 | `ADMIN`, `LOG_GER`, `COMPRAS_AUX`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
+| `stock_transfer.create` | UC-INV-009 | `ADMIN`, `LOG_GER`, `COMPRAS_AUX` |
+| `stock_transfer.approve` | UC-INV-010, UC-INV-011 | `ADMIN`, `LOG_GER` |
+| `report.read` | UC-INV-007 | `ADMIN`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
+
+Audit actions written by this module: `product.create`, `product.update` (INFO), entity type `product`; `stock_transfer.create` (INFO), `stock_transfer.approve`, `stock_transfer.reject` (WARNING), entity type `stock_transfer`; `report.export` (entity type `report`) for the CSV of the book.

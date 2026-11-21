@@ -39,6 +39,12 @@ interface Dimensions {
     ): Map<UUID, DimensionRef>
 
     /**
+     * Every value of [kind] in the tenant, in code order: the columns of the stock page (UC-INV-006) and the branch pickers of
+     * inventory. A kind has tens of values per company (ADR-0015), so it is one unpaged read.
+     */
+    fun all(kind: DimensionKind): List<DimensionRef>
+
+    /**
      * [find] for several kinds in one statement, one round trip whatever the number of kinds: the posting reads the values of
      * its lines this way (UC-JRN-001), and the entry's answer too. A kind with no id is answered empty without being read.
      */

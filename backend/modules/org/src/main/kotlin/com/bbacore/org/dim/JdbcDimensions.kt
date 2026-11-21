@@ -38,6 +38,19 @@ internal class JdbcDimensions(
             .associateBy { it.id }
     }
 
+    override fun all(kind: DimensionKind): List<DimensionRef> =
+        jdbc
+            .sql("SELECT id, code, name, active FROM ${KindSpec.of(kind).table} WHERE tenant_id = :tenant ORDER BY code, id")
+            .param("tenant", TenantContext.require())
+            .query { row, _ ->
+                DimensionRef(
+                    id = row.getObject("id", UUID::class.java),
+                    code = row.getString("code"),
+                    name = row.getString("name"),
+                    active = row.getBoolean("active"),
+                )
+            }.list()
+
     override fun findAll(
         ids: Map<DimensionKind, Collection<UUID>>,
         forShare: Boolean,

@@ -21,7 +21,7 @@ internal class JdbcAccounts(
         if (ids.isEmpty()) return emptyMap()
         return jdbc
             .sql(
-                "SELECT id, code, name, role, status FROM account WHERE tenant_id = :tenant AND id IN (:ids) ORDER BY id" +
+                "SELECT id, code, name, role, status, family FROM account WHERE tenant_id = :tenant AND id IN (:ids) ORDER BY id" +
                     if (forShare) " FOR SHARE" else "",
             ).param("tenant", TenantContext.require())
             .param("ids", ids.toSet())
@@ -32,6 +32,7 @@ internal class JdbcAccounts(
                     rs.getString("name"),
                     rs.getString("role"),
                     rs.getString("status"),
+                    rs.getString("family"),
                 )
             }.list()
             .associateBy { it.id }

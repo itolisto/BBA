@@ -373,6 +373,115 @@
         "required" : [ "asOf", "balanced", "difference", "groups", "level", "preliminary", "priorYearsResult", "totalAssets", "totalLiabilitiesAndEquity", "yearResult" ],
         "type" : "object"
       },
+      "BankAccountRequest" : {
+        "description" : "The body of UC-TRE-003 and UC-TRE-004",
+        "properties" : {
+          "accountNumber" : {
+            "maxLength" : 30,
+            "pattern" : "^[0-9]([0-9 -]*[0-9])?$",
+            "type" : [ "string", "null" ]
+          },
+          "accountType" : {
+            "enum" : [ "MONETARIA", "AHORRO" ],
+            "type" : [ "string", "null" ]
+          },
+          "active" : {
+            "description" : "Change only",
+            "type" : [ "boolean", "null" ]
+          },
+          "bankName" : {
+            "maxLength" : 80,
+            "type" : [ "string", "null" ]
+          },
+          "currency" : {
+            "description" : "Create only; `GTQ`",
+            "type" : [ "string", "null" ]
+          },
+          "ledgerAccountId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "name" : {
+            "maxLength" : 80,
+            "type" : [ "string", "null" ]
+          }
+        },
+        "type" : "object"
+      },
+      "BankAccountResponse" : {
+        "description" : "A bank account of the company (UC-TRE-001, UC-TRE-002)",
+        "properties" : {
+          "accountNumber" : {
+            "type" : "string"
+          },
+          "accountType" : {
+            "enum" : [ "MONETARIA", "AHORRO" ],
+            "type" : "string"
+          },
+          "active" : {
+            "type" : "boolean"
+          },
+          "bankName" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "currency" : {
+            "description" : "`GTQ` only for now (BR-TRE-002)",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "ledgerAccount" : {
+            "$ref" : "#/components/schemas/LedgerAccountRef"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "accountNumber", "accountType", "active", "bankName", "createdAt", "currency", "id", "ledgerAccount", "name", "updatedAt", "version" ],
+        "type" : "object"
+      },
+      "BookBranch" : {
+        "description" : "A branch as the inventory book shows it",
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "active", "code", "id", "name" ],
+        "type" : "object"
+      },
       "BookEntry" : {
         "properties" : {
           "concept" : {
@@ -441,6 +550,55 @@
           }
         },
         "required" : [ "accountCode", "accountName", "credit", "debit", "lineNo" ],
+        "type" : "object"
+      },
+      "BranchRef" : {
+        "description" : "A branch as inventory shows it",
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "active", "code", "id", "name" ],
+        "type" : "object"
+      },
+      "BranchStock" : {
+        "description" : "A product's stock at one branch",
+        "properties" : {
+          "averageCost" : {
+            "description" : "Cents per unit, rounded; null without `stock_cost.read`",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "branch" : {
+            "$ref" : "#/components/schemas/BranchRef"
+          },
+          "low" : {
+            "description" : "At or below the minimum at this branch (BR-INV-004)",
+            "type" : "boolean"
+          },
+          "quantity" : {
+            "description" : "Thousandths",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "value" : {
+            "description" : "Cents; null without `stock_cost.read`",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "branch", "low", "quantity" ],
         "type" : "object"
       },
       "DeactivateRequest" : {
@@ -962,6 +1120,69 @@
         "required" : [ "from", "preliminary", "result", "sections", "to" ],
         "type" : "object"
       },
+      "InventoryBookResponse" : {
+        "description" : "UC-INV-007: the inventory book at a cut date",
+        "properties" : {
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/InventoryBookRow"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          },
+          "totalValue" : {
+            "description" : "Cents, every row of the filter",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "date", "items", "page", "totalValue" ],
+        "type" : "object"
+      },
+      "InventoryBookRow" : {
+        "description" : "One row of the inventory book: a product at a branch",
+        "properties" : {
+          "averageCost" : {
+            "description" : "Cents per unit, rounded half up",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "branch" : {
+            "$ref" : "#/components/schemas/BookBranch"
+          },
+          "productCode" : {
+            "type" : "string"
+          },
+          "productId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "productName" : {
+            "type" : "string"
+          },
+          "quantity" : {
+            "description" : "Thousandths",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "unit" : {
+            "type" : "string"
+          },
+          "value" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "averageCost", "branch", "productCode", "productId", "productName", "quantity", "unit", "value" ],
+        "type" : "object"
+      },
       "InvitationAcceptRequest" : {
         "properties" : {
           "currentPassword" : {
@@ -1112,6 +1333,26 @@
         "required" : [ "code", "id", "name" ],
         "type" : "object"
       },
+      "LedgerAccountRef" : {
+        "description" : "The ledger account a bank account books on",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name", "status" ],
+        "type" : "object"
+      },
       "LedgerLine" : {
         "properties" : {
           "balance" : {
@@ -1196,6 +1437,21 @@
         "required" : [ "items", "page" ],
         "type" : "object"
       },
+      "ListResponseBankAccountResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BankAccountResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
       "ListResponseDimensionValueResponse" : {
         "properties" : {
           "items" : {
@@ -1226,6 +1482,21 @@
         "required" : [ "items", "page" ],
         "type" : "object"
       },
+      "ListResponseMovementResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MovementResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
       "ListResponseNumberSeriesResponse" : {
         "properties" : {
           "items" : {
@@ -1246,6 +1517,21 @@
           "items" : {
             "items" : {
               "$ref" : "#/components/schemas/PeriodResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "ListResponseProductResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ProductResponse"
             },
             "type" : "array"
           },
@@ -1301,6 +1587,21 @@
         "required" : [ "items", "page" ],
         "type" : "object"
       },
+      "ListResponseTransferResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TransferResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
       "ListResponseUserResponse" : {
         "properties" : {
           "items" : {
@@ -1342,6 +1643,70 @@
           }
         },
         "required" : [ "permissions", "session", "tenant", "user" ],
+        "type" : "object"
+      },
+      "MovementResponse" : {
+        "description" : "One movement of the kardex (UC-INV-003)",
+        "properties" : {
+          "balanceQuantity" : {
+            "description" : "Thousandths",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "balanceValue" : {
+            "description" : "Cents; null without `stock_cost.read`",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "documentId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "documentNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "documentType" : {
+            "type" : [ "string", "null" ]
+          },
+          "kind" : {
+            "enum" : [ "APERTURA", "TRASPASO_SALIDA", "TRASPASO_ENTRADA" ],
+            "type" : "string"
+          },
+          "quantityIn" : {
+            "description" : "Thousandths",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "quantityOut" : {
+            "description" : "Thousandths",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "sequence" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "unitCost" : {
+            "description" : "Cents per unit; null without `stock_cost.read`",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "valueIn" : {
+            "description" : "Cents; null without `stock_cost.read`",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "valueOut" : {
+            "description" : "Cents; null without `stock_cost.read`",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "balanceQuantity", "date", "kind", "quantityIn", "quantityOut", "sequence" ],
         "type" : "object"
       },
       "NumberSeriesResponse" : {
@@ -1519,6 +1884,20 @@
         "required" : [ "createdAt", "endsOn", "entryCount", "id", "month", "startsOn", "status", "updatedAt", "version", "year" ],
         "type" : "object"
       },
+      "PersonRef" : {
+        "description" : "A person, by id and name",
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "id" ],
+        "type" : "object"
+      },
       "PostEntryLineRequest" : {
         "properties" : {
           "accountId" : {
@@ -1582,6 +1961,168 @@
           }
         },
         "required" : [ "date", "lines" ],
+        "type" : "object"
+      },
+      "PriceTier" : {
+        "description" : "A volume tier: the unit price from a quantity on (BR-INV-006)",
+        "properties" : {
+          "fromQuantity" : {
+            "description" : "Thousandths",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "unitPrice" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "fromQuantity", "unitPrice" ],
+        "type" : "object"
+      },
+      "ProductRequest" : {
+        "description" : "The body of UC-INV-004 and UC-INV-005",
+        "properties" : {
+          "active" : {
+            "description" : "Change only",
+            "type" : [ "boolean", "null" ]
+          },
+          "barcode" : {
+            "maxLength" : 50,
+            "type" : [ "string", "null" ]
+          },
+          "category" : {
+            "maxLength" : 60,
+            "type" : [ "string", "null" ]
+          },
+          "code" : {
+            "description" : "Create only; never changes",
+            "maxLength" : 30,
+            "pattern" : "^[A-Z0-9][A-Z0-9._-]*$",
+            "type" : [ "string", "null" ]
+          },
+          "kind" : {
+            "description" : "Create only; never changes",
+            "enum" : [ "PRODUCTO", "SERVICIO" ],
+            "type" : [ "string", "null" ]
+          },
+          "minimum" : {
+            "description" : "Thousandths",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "name" : {
+            "maxLength" : 200,
+            "type" : [ "string", "null" ]
+          },
+          "priceTiers" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PriceTier"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "unit" : {
+            "maxLength" : 20,
+            "type" : [ "string", "null" ]
+          }
+        },
+        "type" : "object"
+      },
+      "ProductResponse" : {
+        "description" : "A product (UC-INV-001, UC-INV-002)",
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "averageCost" : {
+            "description" : "Cents per unit over every branch; null for a service or without `stock_cost.read`",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "barcode" : {
+            "type" : [ "string", "null" ]
+          },
+          "basePrice" : {
+            "description" : "Cents: the tier from zero",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "category" : {
+            "type" : [ "string", "null" ]
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "PRODUCTO", "SERVICIO" ],
+            "type" : "string"
+          },
+          "lowBranches" : {
+            "description" : "How many branches it is low at (BR-INV-004)",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "minimum" : {
+            "description" : "Thousandths; 0 is no minimum",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "priceTiers" : {
+            "description" : "Only in the product's own answer (UC-INV-002)",
+            "items" : {
+              "$ref" : "#/components/schemas/PriceTier"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "quantity" : {
+            "description" : "Thousandths, every branch; null for a service",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "stock" : {
+            "description" : "Only in the product's own answer (UC-INV-002), in branch code order",
+            "items" : {
+              "$ref" : "#/components/schemas/BranchStock"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "unit" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "value" : {
+            "description" : "Cents; null for a service or without `stock_cost.read`",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "active", "basePrice", "code", "createdAt", "id", "kind", "lowBranches", "minimum", "name", "unit", "updatedAt", "version" ],
         "type" : "object"
       },
       "ProfileResponse" : {
@@ -1792,6 +2333,107 @@
           }
         },
         "required" : [ "amount", "key", "rows" ],
+        "type" : "object"
+      },
+      "StockCell" : {
+        "description" : "One branch's cell of a stock row",
+        "properties" : {
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "low" : {
+            "type" : "boolean"
+          },
+          "quantity" : {
+            "description" : "Thousandths",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "branchId", "low", "quantity" ],
+        "type" : "object"
+      },
+      "StockProduct" : {
+        "description" : "A product in the stock page",
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "minimum" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "unit" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "active", "code", "id", "minimum", "name", "unit" ],
+        "type" : "object"
+      },
+      "StockResponse" : {
+        "description" : "UC-INV-006: stock by branch",
+        "properties" : {
+          "branches" : {
+            "description" : "The columns: every active branch and any inactive one that holds stock, in code order",
+            "items" : {
+              "$ref" : "#/components/schemas/BranchRef"
+            },
+            "type" : "array"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StockRow"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          },
+          "totalValue" : {
+            "description" : "Cents, the whole inventory of the filter; null without `stock_cost.read`",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "branches", "items", "page" ],
+        "type" : "object"
+      },
+      "StockRow" : {
+        "description" : "One product of the stock page",
+        "properties" : {
+          "cells" : {
+            "description" : "One per column of `branches`, in that order",
+            "items" : {
+              "$ref" : "#/components/schemas/StockCell"
+            },
+            "type" : "array"
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/StockProduct"
+          },
+          "quantity" : {
+            "description" : "Thousandths",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "value" : {
+            "description" : "Cents; null without `stock_cost.read`",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "cells", "product", "quantity" ],
         "type" : "object"
       },
       "SupplierRef" : {
@@ -2219,6 +2861,135 @@
           }
         },
         "required" : [ "id", "name" ],
+        "type" : "object"
+      },
+      "TransferProduct" : {
+        "description" : "A product as a transfer names it",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "unit" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name", "unit" ],
+        "type" : "object"
+      },
+      "TransferRejectRequest" : {
+        "description" : "The body of UC-INV-011",
+        "properties" : {
+          "reason" : {
+            "maxLength" : 500,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "TransferRequest" : {
+        "description" : "The body of UC-INV-009",
+        "properties" : {
+          "destinationBranchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "originBranchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "productId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "quantity" : {
+            "description" : "Thousandths, at least 1",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "destinationBranchId", "originBranchId", "productId", "quantity" ],
+        "type" : "object"
+      },
+      "TransferResponse" : {
+        "description" : "A stock transfer (UC-INV-008..011)",
+        "properties" : {
+          "completedOn" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "decidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "decidedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/PersonRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "destination" : {
+            "$ref" : "#/components/schemas/BranchRef"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "origin" : {
+            "$ref" : "#/components/schemas/BranchRef"
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/TransferProduct"
+          },
+          "quantity" : {
+            "description" : "Thousandths",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "rejectionReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "requestedBy" : {
+            "$ref" : "#/components/schemas/PersonRef"
+          },
+          "requestedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "PENDIENTE", "COMPLETADO", "RECHAZADO" ],
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "value" : {
+            "description" : "Cents moved, once completed; null before or without `stock_cost.read`",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "createdAt", "destination", "id", "number", "origin", "product", "quantity", "requestedBy", "requestedOn", "status", "updatedAt", "version" ],
         "type" : "object"
       },
       "TrialBalanceChecks" : {
@@ -2927,6 +3698,186 @@
         "tags" : [ "AUTH" ]
       }
     },
+    "/api/v1/bank-accounts" : {
+      "get" : {
+        "operationId" : "listBankAccounts",
+        "parameters" : [ {
+          "description" : "Name, bank or number",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 50,
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "active",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`name`, `bankName`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseBankAccountResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-TRE-001: List the company's bank accounts",
+        "tags" : [ "TRE" ]
+      },
+      "post" : {
+        "operationId" : "createBankAccount",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BankAccountRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BankAccountResponse"
+                }
+              }
+            },
+            "description" : "The new bank account",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-TRE-003: Register a bank account",
+        "tags" : [ "TRE" ]
+      }
+    },
+    "/api/v1/bank-accounts/{id}" : {
+      "get" : {
+        "operationId" : "getBankAccount",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BankAccountResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-TRE-002: See a bank account",
+        "tags" : [ "TRE" ]
+      },
+      "patch" : {
+        "operationId" : "updateBankAccount",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BankAccountRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BankAccountResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-TRE-004: Change or deactivate a bank account",
+        "tags" : [ "TRE" ]
+      }
+    },
     "/api/v1/dimensions/{kind}" : {
       "get" : {
         "operationId" : "listDimensionValues",
@@ -3193,6 +4144,67 @@
         },
         "summary" : "UC-PER-002: Open a fiscal year",
         "tags" : [ "PER" ]
+      }
+    },
+    "/api/v1/inventory-book" : {
+      "get" : {
+        "operationId" : "getInventoryBook",
+        "parameters" : [ {
+          "description" : "Not after today",
+          "in" : "query",
+          "name" : "date",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Product code or name",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 50,
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InventoryBookResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INV-007: See the inventory book at a date",
+        "tags" : [ "INV" ]
       }
     },
     "/api/v1/journal-entries" : {
@@ -3594,6 +4606,255 @@
         "tags" : [ "PER" ]
       }
     },
+    "/api/v1/products" : {
+      "get" : {
+        "operationId" : "listProducts",
+        "parameters" : [ {
+          "description" : "Code, name, barcode or category",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 50,
+            "type" : "string"
+          }
+        }, {
+          "description" : "Repeatable",
+          "in" : "query",
+          "name" : "kind",
+          "schema" : {
+            "items" : {
+              "enum" : [ "PRODUCTO", "SERVICIO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "active",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "description" : "Only `true`: low at some branch",
+          "in" : "query",
+          "name" : "low",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`code`, `name`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseProductResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INV-001: List products",
+        "tags" : [ "INV" ]
+      },
+      "post" : {
+        "operationId" : "createProduct",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ProductRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProductResponse"
+                }
+              }
+            },
+            "description" : "The new product",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-INV-004: Create a product",
+        "tags" : [ "INV" ]
+      }
+    },
+    "/api/v1/products/{id}" : {
+      "get" : {
+        "operationId" : "getProduct",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProductResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INV-002: See a product with its prices and stock",
+        "tags" : [ "INV" ]
+      },
+      "patch" : {
+        "operationId" : "updateProduct",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ProductRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProductResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INV-005: Change a product",
+        "tags" : [ "INV" ]
+      }
+    },
+    "/api/v1/products/{id}/movements" : {
+      "get" : {
+        "operationId" : "listProductMovements",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseMovementResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INV-003: See a product's kardex at a branch",
+        "tags" : [ "INV" ]
+      }
+    },
     "/api/v1/profiles" : {
       "get" : {
         "operationId" : "listProfiles",
@@ -3877,6 +5138,261 @@
         },
         "summary" : "UC-FIN-001: Trial balance of a range of months",
         "tags" : [ "FIN" ]
+      }
+    },
+    "/api/v1/stock" : {
+      "get" : {
+        "operationId" : "getStock",
+        "parameters" : [ {
+          "description" : "Code or name",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 50,
+            "type" : "string"
+          }
+        }, {
+          "description" : "Only this branch's column",
+          "in" : "query",
+          "name" : "branchId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Only `true`: low at a branch",
+          "in" : "query",
+          "name" : "low",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StockResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INV-006: See the stock of every branch",
+        "tags" : [ "INV" ]
+      }
+    },
+    "/api/v1/stock-transfers" : {
+      "get" : {
+        "operationId" : "listStockTransfers",
+        "parameters" : [ {
+          "description" : "Number, product code or name",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 50,
+            "type" : "string"
+          }
+        }, {
+          "description" : "Repeatable",
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "PENDIENTE", "COMPLETADO", "RECHAZADO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`number`, `requestedOn`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseTransferResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INV-008: List stock transfers",
+        "tags" : [ "INV" ]
+      },
+      "post" : {
+        "operationId" : "createStockTransfer",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TransferRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TransferResponse"
+                }
+              }
+            },
+            "description" : "The new transfer, waiting for authorisation",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-INV-009: Request a stock transfer",
+        "tags" : [ "INV" ]
+      }
+    },
+    "/api/v1/stock-transfers/{id}/approve" : {
+      "post" : {
+        "operationId" : "approveStockTransfer",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TransferResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INV-010: Authorise a stock transfer",
+        "tags" : [ "INV" ]
+      }
+    },
+    "/api/v1/stock-transfers/{id}/reject" : {
+      "post" : {
+        "operationId" : "rejectStockTransfer",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TransferRejectRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TransferResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INV-011: Reject a stock transfer",
+        "tags" : [ "INV" ]
       }
     },
     "/api/v1/suppliers" : {

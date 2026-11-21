@@ -2,13 +2,17 @@ package com.bbacore.ledger.api
 
 import java.util.UUID
 
-/** One account of the chart as other modules see it. [role] is `GROUPING` or `POSTING`, [status] `ACTIVE` or `INACTIVE`. */
+/**
+ * One account of the chart as other modules see it. [role] is `GROUP` or `POSTING`, [status] `ACTIVE` or `INACTIVE`, [family]
+ * `ASSET`, `LIABILITY`, `EQUITY`, `INCOME`, `COST` or `EXPENSE` (BR-COA-005).
+ */
 data class AccountRef(
     val id: UUID,
     val code: String,
     val name: String,
     val role: String,
     val status: String,
+    val family: String,
 ) {
     /** An account a document may name for its postings (BR-COA-002, BR-COA-003). */
     val usable: Boolean get() = role == "POSTING" && status == "ACTIVE"

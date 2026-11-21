@@ -18,6 +18,6 @@ An internal number is not the legal number of a tax document: the legal identity
 | Statement | Every numbered document and code takes `TIPO-YYYY-NNNNNN` from its own counter per tenant, type and year, like the journal (BR-NUM-001): six digits, restarting at 1 each year. The types are VTA, REC, CMP, GAS, PAG, CAJ, OC, TRA, NCV, NDV and AF for documents, PRV for suppliers and SAT for suppliers created by a SAT import. The year is that of the document's date, or for a code the business date (Guatemala) on which it is created. A year past 999 999 numbers of one type keeps counting with seven digits. |
 | Source | Prototype `correlativo()` L705-707; OC L7309; TRA L2700; NCV and NDV L3775; AF L6063 and L3650; suppliers L7622, L7994. User decision 2026-11-18: six digits for every type, every type by year, master-data codes included |
 | Status | Confirmed (user, 2026-11-18) |
-| Enforced by | UC-NUM-001 (the series list); each document's use case when it is written takes its number from `numbering`; UC-SUP-003 (`PRV`) |
+| Enforced by | UC-NUM-001 (the series list); each document's use case when it is written takes its number from `numbering`; UC-SUP-003 (`PRV`); UC-INV-009 (`TRA`) |
 | Related / Conflicts | BR-NUM-001. The prototype's widths (4, 5 and 6 digits) and its codes without a year (PRV00001, SAT0001) are not kept |
 | Last reviewed | 2026-11-18 |

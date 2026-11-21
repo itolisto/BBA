@@ -84,7 +84,7 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | IDP | `idp` | Fuel distribution tax; kept outside the IVA base |
 | Habilitación de libros | `bookAuthorization` | Authorisation of accounting books (Registro Mercantil) and tax books (SAT) |
 | Libro de compras y ventas | `purchaseSalesBook` | Tax books of purchases and sales kept per month |
-| Libro de inventarios | `inventoryBook` | One of the four mandatory commercial books |
+| Libro de inventarios | `inventoryBook` | One of the four mandatory commercial books; the stock valued at a cut date (`date`), UC-INV-007 |
 | Cuota patronal / cuota laboral | `employerContribution` / `employeeContribution` | IGSS shares paid by the employer / withheld from the worker |
 | IRTRA / INTECAP | `irtra` / `intecap` | Employer-only payroll contributions |
 | Planilla IGSS | `igssPayroll` | Monthly electronic filing of salaries and contributions |
@@ -103,9 +103,24 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Relevo | `reliefGuard` | Guard who covers another guard's shift |
 | Arqueo de caja | `cashCount` | Counting cash at session close and comparing with the expected amount |
 | Fondo de caja | `cashFloat` | Cash a session opens with |
-| Kardex | `stockLedger` | Per product and branch movement history |
-| Costo promedio | `averageCost` | Moving weighted-average inventory cost |
-| Traspaso | `stockTransfer` | Moving stock between branches |
+| Kardex | `stockLedger`; its rows are `stockMovement` | Per product and branch movement history, append-only, in sequence (`sequence`, BR-INV-009); table `stock_movement` (UC-INV-003) |
+| Costo promedio | `averageCost` | Moving weighted-average inventory cost (BR-INV-001); shown only with `stock_cost.read` |
+| Traspaso / traslado | `stockTransfer` | Moving stock of one product between two branches; "Traspaso" in the prototype, "Traslado" in the menu and the screen; number `TRA-YYYY-NNNNNN` (UC-INV-008..011) |
+| Estado del traslado: Pendiente / Completado / Rechazado | `PENDIENTE` / `COMPLETADO` / `RECHAZADO` | Stock transfer `status` (BR-INV-005): requested, authorised and executed, rejected |
+| Origen / destino (de un traslado) | `originBranch` / `destinationBranch` (`originBranchId`, `destinationBranchId`) | The two branches of a transfer; they differ |
+| Artículo / producto | `product` | An item of the catalogue, a product or a service, with its prices and its stock per branch; "Artículos / Productos" in the menu (UC-INV) |
+| Tipo: Producto / Servicio | `kind`: `PRODUCTO` / `SERVICIO` | Whether the item holds stock; a service never does (BR-INV-003); fixed at creation (BR-INV-010) |
+| Unidad (de medida) | `unit` | Free text up to 20 characters, "unidad" by default |
+| Mínimo | `minimum` | Stock level at or below which a product is low at a branch (thousandths; 0 means none, BR-INV-004) |
+| Precios por volumen | `priceTiers` (`fromQuantity`, `unitPrice`) | "Desde X o más, precio unitario": the unit price rises with the quantity bought; the first tier, from 0, is the base price `basePrice` (BR-INV-006) |
+| Existencia | `stockBalance`; its `quantity` | The stock of one product at one branch, stored and kept by the movement trigger (counter C-003); "existencias" is the screen (UC-INV-006) |
+| Valor (de la existencia) | `value` | The stock's worth at average cost, in cents; a whole inventory's is `totalValue` |
+| Bajo mínimo / Bajo | `low` | The flag of BR-INV-004, per branch |
+| Movimiento de inventario | `stockMovement`; its kind `kind` | One row of the kardex: `APERTURA` (opening stock, demo seeds only until increment 6), `TRASPASO_SALIDA` and `TRASPASO_ENTRADA` (the two halves of a transfer); the kinds of purchases, sales and adjustments come with their documents |
+| Entrada / salida | `quantityIn` / `quantityOut` | The two quantity columns of a movement; exactly one is above 0 |
+| Cuenta bancaria | `bankAccount` | A bank account of the company, tied to one ledger account (UC-TRE, BR-TRE-002); not the same as a ledger account of the bank |
+| Banco / tipo de cuenta / número de cuenta (de una cuenta bancaria) | `bankName` / `accountType` (`MONETARIA`, `AHORRO`) / `accountNumber` | As for a supplier's bank details (`bankAccountType`), here the company's own; digits, spaces and dashes |
+| Cuenta contable (de una cuenta bancaria) | `ledgerAccount` (`ledgerAccountId`) | The posting asset account of the chart that holds the bank account's movements |
 | Depreciación | `depreciation` | Straight-line, capped by the ISR maximum rate per class (BR-TAX-013) |
 | Cartera | `receivablesPortfolio` | Receivables aging view |
 | Pre-factura / lote | `preInvoice` / `billingBatch` | Batch billing stages |

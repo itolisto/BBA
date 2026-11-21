@@ -3,8 +3,17 @@ package com.bbacore.approval.api
 import java.time.Instant
 import java.util.UUID
 
-/** The kinds of object that go through approval (ADR-0017). A new one is added with its first use case. */
-enum class SubjectType { SUPPLIER, }
+/**
+ * The kinds of object that go through approval (ADR-0017). A new one is added with its first use case, and with its row in the
+ * database's `approval_subject_steps()`, which decides the count: [steps] only mirrors it. Two steps: a validation, then the final
+ * approval. One step: the approval (or the rejection) follows the submission directly (ADR-0017, amendment of 2026-11-21).
+ */
+enum class SubjectType(
+    val steps: Int,
+) {
+    SUPPLIER(2),
+    STOCK_TRANSFER(1),
+}
 
 /** One object under approval. */
 data class Subject(
@@ -16,13 +25,19 @@ enum class RoundStatus { OPEN, APPROVED, REJECTED, SUPERSEDED }
 
 enum class StepKind { SUBMIT, EDIT, VALIDATE, APPROVE, REJECT }
 
-/** A round as the subject's answers show it: who submitted it and who validated it (null while not done). */
+/**
+ * A round as the subject's answers show it: who submitted it and who validated it (null while not done), and the step that closed
+ * it as APPROVED or REJECTED: who, when, and a rejection's reason.
+ */
 data class RoundSummary(
     val id: UUID,
     val number: Int,
     val status: RoundStatus,
     val submittedBy: UUID?,
     val validatedBy: UUID?,
+    val closedBy: UUID? = null,
+    val closedAt: Instant? = null,
+    val reason: String? = null,
 )
 
 data class ApprovalStep(

@@ -39,7 +39,7 @@ The codes of the approval engine (ADR-0017), raised in the subject's use cases.
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
-| `APR_SEGREGATION_OF_DUTIES` | 422 | The person submitted, edited or validated the round, so cannot take this step | `step` (`VALIDATE`, `APPROVE`, `REJECT`), `role` (`SUBMITTER`, `EDITOR`, `VALIDATOR`) | BR-APR-002 | UC-SUP-005..007 |
+| `APR_SEGREGATION_OF_DUTIES` | 422 | The person submitted, edited or validated the round, so cannot take this step | `step` (`VALIDATE`, `APPROVE`, `REJECT`), `role` (`SUBMITTER`, `EDITOR`, `VALIDATOR`) | BR-APR-002 | UC-SUP-005..007, UC-INV-010, UC-INV-011 |
 
 ### AUTH
 
@@ -84,6 +84,15 @@ The codes of the approval engine (ADR-0017), raised in the subject's use cases.
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
 | `FIN_EXPORT_TOO_LARGE` | 422 | A CSV of a book would hold more lines than one download allows | `max` (lines) | none (a limit of the export, UseCase-FIN.md) | UC-FIN-002, UC-FIN-003 |
+
+### INV
+
+The codes of UC-INV-001..011.
+
+| Code | HTTP | Meaning | Params | Rule | Raised by |
+|---|---|---|---|---|---|
+| `INV_INSUFFICIENT_STOCK` | 422 | The stock of the product at the branch is below the quantity asked | `product` (code), `branch` (code), `available`, `requested` (thousandths) | BR-INV-002 | UC-INV-009, UC-INV-010 |
+| `INV_TRANSFER_STATUS_INVALID` | 409 | The action is not allowed in the stock transfer's status | `status` | BR-INV-005 | UC-INV-010, UC-INV-011 |
 
 ### JRN
 

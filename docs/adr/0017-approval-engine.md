@@ -60,3 +60,15 @@ Option 1 in each case.
 - UC-APR stays "Not started": the use cases that defer to it (UC-PER's PERIOD plan, UC-JRN's drafts, UC-AUTH's plans tab) still wait for it.
 - `docs/architecture/arquitectura-tecnica.md` says nothing about the approval engine, so nothing in it is contradicted; it gains a paragraph when it is next revised.
 - ADR-0013's open item "the approval engine design and the state-change guard" is closed by this ADR.
+
+## Amendment (2026-11-21)
+
+Status stays Accepted. Approved by the user with increment 5 ("continue with recommended"); decided while designing UC-INV, the second subject of the engine.
+
+**Each subject type has a fixed number of steps, set in the database and never chosen by a caller.** SUPPLIER has 2: a validation, then an approval. STOCK_TRANSFER has 1: an approval or a rejection straight after the submission, by anyone but the submitter or an editor of the round (BR-APR-002), with no validation step. A subject type is a closed list in the database, each with its step count, so a caller cannot ask for a shorter round than the subject type allows (BR-APR-001, "Step count per subject type").
+
+- **Why.** Increment 4 built the guard of `approval_step` for a two-step round only: an approval needs a validation before it. A transfer needs one step. Letting the caller say "this round has one step" would let any subject module (or a data fix) skip the validation of a supplier. The step count is therefore a property of the subject type, kept where the guard is.
+- **The trigger.** The guard of `approval_step` is replaced with `CREATE OR REPLACE` in a new versioned migration, `apr_round_steps` (never an edit of the applied `apr_approval_round`). It refuses an `APPROVE` with no `VALIDATE` for a SUPPLIER round, a `VALIDATE` on a STOCK_TRANSFER round, and keeps the rest: the order, the submitter, editors and validator rules, the one step of each kind per round, the closing of the round.
+- **Proof.** A test breaks it as the owner role: a SUPPLIER round can never be one-step, and a STOCK_TRANSFER round refuses `VALIDATE` (TC-INV-010-08). The supplier's own tests (TC-SUP-005-07) keep passing unchanged.
+- **Unchanged.** `approval.api.Approvals` keeps its calls; `approve` and `reject` on a STOCK_TRANSFER round follow the submission directly. Plan tables, amount tiers and per-company options stay "not built now" (Decision).
+- **Consequences.** UC-INV-009 submits the round, UC-INV-010 approves and UC-INV-011 rejects it; the rule's wording for transfers is in BR-INV-005 and BR-APR-001. A new subject type adds its row (its step count) and its migration.

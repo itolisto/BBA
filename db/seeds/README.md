@@ -15,6 +15,8 @@ Files run in name order and are idempotent. They only add: a row removed from a 
 | `060_demo_dimensions.sql` | The prototype's regions, branches, cost centres and business lines, and the default dimensions of six accounts (below), in both tenants |
 | `070_demo_system_accounts.sql` | The prototype's system accounts (`MAP41`) in both tenants (below) |
 | `080_demo_suppliers.sql` | Five suppliers of the first company, in the statuses the screens show: two active, one under review, one awaiting approval, one blocked; each through real approval rounds by the three purchasing users |
+| `090_demo_inventory.sql` | Eight products of the first company (seven goods, one service) with opening stock at three branches and one pending transfer; three products of the second company with the stock its browser tests move |
+| `100_demo_bank_accounts.sql` | Two bank accounts of the first company, on the V41 accounts 111020101 and 111020102 |
 | `data/chart_of_accounts_v41.csv` | The official V41 chart of accounts, as data. Also read by the backend's `ledger` tests |
 
 ## Demo users
@@ -80,3 +82,12 @@ Not carried over from the prototype, on purpose:
 ## Suppliers
 
 `080_demo_suppliers.sql` gives the first company five synthetic suppliers (made-up names and NITs, not the prototype's), so the list, the tray and the supplier's page have something in each status. Each is requested by `compras@`, validated by `revisor@` and approved by `logistica@`, as segregation of duties needs (BR-APR-002); the codes come from the company's `PRV` series. The second company has none: its browser tests create their own suppliers there, since a supplier is never deleted.
+
+## Inventory
+
+`090_demo_inventory.sql` follows the prototype's POS demo (`DEMO_PRODUCTS38`, L10766-10779: the codes AB-..., price and cost in cents) for the first company, with synthetic names, plus one service (SV-001). Each product's stock enters as an `APERTURA` movement dated 2026-01-02 through the real movement trigger, so balances and average cost are the database's (BR-INV-001); three branches are below their minimum, so the low flag shows (BR-INV-004). One transfer of 24 units of AB-001 from 0101 to 0201 waits for authorisation, requested by `compras@` through a one-step round, so `logistica@` can authorise it (BR-APR-002). The second company's E2E-001 and E2E-002 hold the stock its browser tests move, and each test moves it back with a reverse transfer, since transfers are never deleted. `APERTURA` is the seeds' only kind until the opening-stock use case of increment 6: the application role cannot write one. Each company is seeded in its own transaction, because the check of a product's tiers runs at commit under the company bound then.
+
+## Bank accounts
+
+`100_demo_bank_accounts.sql` gives the first company two bank accounts, one on each of the V41 bank accounts the prototype's system map and chart name (`MAP41` BANCO 111020101, Banco Industrial; 111020102, BAC in quetzales), with made-up numbers. The second company has none: its browser tests create their own on other accounts of the chart.
+

@@ -1,0 +1,176 @@
+package com.bbacore.inventory.inv
+
+import io.swagger.v3.oas.annotations.media.Schema
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+
+/** BR-INV-003: a service never moves stock. */
+internal enum class ProductKind { PRODUCTO, SERVICIO }
+
+/** BR-INV-005. */
+internal enum class TransferStatus { PENDIENTE, COMPLETADO, RECHAZADO }
+
+/** The kinds of stock movement written so far (APERTURA by the demo seeds only, until increment 6). */
+internal enum class MovementKind { APERTURA, TRASPASO_SALIDA, TRASPASO_ENTRADA }
+
+@Schema(description = "A branch as inventory shows it")
+internal data class BranchRef(
+    val id: UUID,
+    val code: String,
+    val name: String,
+    val active: Boolean,
+)
+
+@Schema(description = "A volume tier: the unit price from a quantity on (BR-INV-006)")
+internal data class PriceTier(
+    @field:Schema(description = "Thousandths") val fromQuantity: Long,
+    @field:Schema(description = "Cents") val unitPrice: Long,
+)
+
+@Schema(description = "A product's stock at one branch")
+internal data class BranchStock(
+    val branch: BranchRef,
+    @field:Schema(description = "Thousandths") val quantity: Long,
+    @field:Schema(description = "At or below the minimum at this branch (BR-INV-004)") val low: Boolean,
+    @field:Schema(description = "Cents per unit, rounded; null without `stock_cost.read`") val averageCost: Long?,
+    @field:Schema(description = "Cents; null without `stock_cost.read`") val value: Long?,
+)
+
+@Schema(description = "A product (UC-INV-001, UC-INV-002)")
+internal data class ProductResponse(
+    val id: UUID,
+    val code: String,
+    val name: String,
+    val barcode: String?,
+    val category: String?,
+    val kind: ProductKind,
+    val unit: String,
+    @field:Schema(description = "Thousandths; 0 is no minimum") val minimum: Long,
+    val active: Boolean,
+    @field:Schema(description = "Cents: the tier from zero") val basePrice: Long,
+    @field:Schema(description = "Thousandths, every branch; null for a service") val quantity: Long?,
+    @field:Schema(description = "How many branches it is low at (BR-INV-004)") val lowBranches: Int,
+    @field:Schema(description = "Cents per unit over every branch; null for a service or without `stock_cost.read`")
+    val averageCost: Long?,
+    @field:Schema(description = "Cents; null for a service or without `stock_cost.read`") val value: Long?,
+    @field:Schema(description = "Only in the product's own answer (UC-INV-002)") val priceTiers: List<PriceTier>?,
+    @field:Schema(description = "Only in the product's own answer (UC-INV-002), in branch code order") val stock: List<BranchStock>?,
+    val version: Long,
+    val createdAt: Instant,
+    val createdBy: UUID?,
+    val updatedAt: Instant,
+    val updatedBy: UUID?,
+)
+
+@Schema(description = "The body of UC-INV-004 and UC-INV-005")
+internal data class ProductRequest(
+    @field:Schema(description = "Create only; never changes", maxLength = 30, pattern = "^[A-Z0-9][A-Z0-9._-]*$") val code: String?,
+    @field:Schema(maxLength = 200) val name: String?,
+    @field:Schema(maxLength = 50, nullable = true) val barcode: String?,
+    @field:Schema(maxLength = 60, nullable = true) val category: String?,
+    @field:Schema(description = "Create only; never changes") val kind: ProductKind?,
+    @field:Schema(maxLength = 20) val unit: String?,
+    @field:Schema(description = "Thousandths") val minimum: Long?,
+    val priceTiers: List<PriceTier>?,
+    @field:Schema(description = "Change only") val active: Boolean?,
+)
+
+@Schema(description = "One movement of the kardex (UC-INV-003)")
+internal data class MovementResponse(
+    val sequence: Long,
+    val date: LocalDate,
+    val kind: MovementKind,
+    val documentType: String?,
+    val documentId: UUID?,
+    val documentNumber: String?,
+    @field:Schema(description = "Thousandths") val quantityIn: Long,
+    @field:Schema(description = "Thousandths") val quantityOut: Long,
+    @field:Schema(description = "Thousandths") val balanceQuantity: Long,
+    @field:Schema(description = "Cents per unit; null without `stock_cost.read`") val unitCost: Long?,
+    @field:Schema(description = "Cents; null without `stock_cost.read`") val valueIn: Long?,
+    @field:Schema(description = "Cents; null without `stock_cost.read`") val valueOut: Long?,
+    @field:Schema(description = "Cents; null without `stock_cost.read`") val balanceValue: Long?,
+)
+
+@Schema(description = "A product in the stock page")
+internal data class StockProduct(
+    val id: UUID,
+    val code: String,
+    val name: String,
+    val unit: String,
+    val minimum: Long,
+    val active: Boolean,
+)
+
+@Schema(description = "One branch's cell of a stock row")
+internal data class StockCell(
+    val branchId: UUID,
+    @field:Schema(description = "Thousandths") val quantity: Long,
+    val low: Boolean,
+)
+
+@Schema(description = "One product of the stock page")
+internal data class StockRow(
+    val product: StockProduct,
+    @field:Schema(description = "One per column of `branches`, in that order") val cells: List<StockCell>,
+    @field:Schema(description = "Thousandths") val quantity: Long,
+    @field:Schema(description = "Cents; null without `stock_cost.read`") val value: Long?,
+)
+
+@Schema(description = "UC-INV-006: stock by branch")
+internal data class StockResponse(
+    @field:Schema(description = "The columns: every active branch and any inactive one that holds stock, in code order")
+    val branches: List<BranchRef>,
+    val items: List<StockRow>,
+    val page: com.bbacore.platform.api.list.PageInfo,
+    @field:Schema(description = "Cents, the whole inventory of the filter; null without `stock_cost.read`") val totalValue: Long?,
+)
+
+@Schema(description = "A person, by id and name")
+internal data class PersonRef(
+    val id: UUID,
+    val name: String?,
+)
+
+@Schema(description = "A product as a transfer names it")
+internal data class TransferProduct(
+    val id: UUID,
+    val code: String,
+    val name: String,
+    val unit: String,
+)
+
+@Schema(description = "A stock transfer (UC-INV-008..011)")
+internal data class TransferResponse(
+    val id: UUID,
+    val number: String,
+    val requestedOn: LocalDate,
+    val origin: BranchRef,
+    val destination: BranchRef,
+    val product: TransferProduct,
+    @field:Schema(description = "Thousandths") val quantity: Long,
+    val status: TransferStatus,
+    @field:Schema(description = "Cents moved, once completed; null before or without `stock_cost.read`") val value: Long?,
+    val completedOn: LocalDate?,
+    val requestedBy: PersonRef,
+    @field:Schema(description = "Who authorised or rejected it") val decidedBy: PersonRef?,
+    val decidedAt: Instant?,
+    val rejectionReason: String?,
+    val version: Long,
+    val createdAt: Instant,
+    val updatedAt: Instant,
+)
+
+@Schema(description = "The body of UC-INV-009")
+internal data class TransferRequest(
+    val originBranchId: UUID,
+    val destinationBranchId: UUID,
+    val productId: UUID,
+    @field:Schema(description = "Thousandths, at least 1") val quantity: Long,
+)
+
+@Schema(description = "The body of UC-INV-011")
+internal data class TransferRejectRequest(
+    @field:Schema(maxLength = 500) val reason: String,
+)

@@ -79,5 +79,14 @@ class Csv {
             val sign = if (cents < 0) "-" else ""
             return Cell("$sign${absolute / CENTS}.${(absolute % CENTS).toString().padStart(2, '0')}")
         }
+
+        private const val THOUSANDTHS = 1000
+
+        /** Integer thousandths as `12.500` or `-0.250`: integer arithmetic only (ADR-0005). */
+        fun quantity(thousandths: Long): Cell {
+            val absolute = Math.abs(thousandths)
+            val sign = if (thousandths < 0) "-" else ""
+            return Cell("$sign${absolute / THOUSANDTHS}.${(absolute % THOUSANDTHS).toString().padStart(3, '0')}")
+        }
     }
 }

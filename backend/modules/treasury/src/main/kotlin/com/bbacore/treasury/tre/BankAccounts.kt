@@ -1,0 +1,670 @@
+package com.bbacore.treasury.tre
+
+import com.bbacore.audit.api.AuditActor
+import com.bbacore.audit.api.AuditEvent
+import com.bbacore.audit.api.AuditWriter
+import com.bbacore.kernel.PermissionCode
+import com.bbacore.kernel.SortKey
+import com.bbacore.kernel.UuidV7
+import com.bbacore.ledger.api.AccountRef
+import com.bbacore.ledger.api.Accounts
+import com.bbacore.platform.api.error.ApiException
+import com.bbacore.platform.api.error.FieldError
+import com.bbacore.platform.api.error.FieldErrorCode
+import com.bbacore.platform.api.error.GenericErrorCode
+import com.bbacore.platform.api.http.IfMatch
+import com.bbacore.platform.api.idempotency.Created
+import com.bbacore.platform.api.idempotency.Idempotency
+import com.bbacore.platform.api.list.ListRequest
+import com.bbacore.platform.api.list.ListResponse
+import com.bbacore.platform.api.list.ListSpec
+import com.bbacore.platform.api.list.PageInfo
+import com.bbacore.platform.api.persistence.instantOrNull
+import com.bbacore.platform.api.persistence.toSqlTimestamp
+import com.bbacore.platform.api.request.JsonBody
+import com.bbacore.platform.api.security.CurrentSession
+import com.bbacore.platform.api.security.PermissionCatalog
+import com.bbacore.platform.api.security.RequiresPermission
+import com.bbacore.platform.api.tenant.TenantContext
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.Parameter
+import io.swagger.v3.oas.annotations.enums.ParameterIn
+import io.swagger.v3.oas.annotations.headers.Header
+import io.swagger.v3.oas.annotations.media.Content
+import io.swagger.v3.oas.annotations.media.Schema
+import io.swagger.v3.oas.annotations.responses.ApiResponse
+import io.swagger.v3.oas.annotations.tags.Tag
+import jakarta.servlet.http.HttpServletRequest
+import org.springframework.dao.DuplicateKeyException
+import org.springframework.http.HttpHeaders
+import org.springframework.http.ResponseEntity
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.stereotype.Component
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PatchMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestHeader
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RestController
+import tools.jackson.databind.JsonNode
+import java.sql.ResultSet
+import java.time.Clock
+import java.time.Instant
+import java.util.UUID
+import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiBody
+
+// ---- codes ------------------------------------------------------------------------------------------------------------------
+
+/**
+ * Registry: PERMISSIONS.md, "TRE". [TrePermissions] holds the same codes as constants. `bank.approve` and `bank.reconcile` are the
+ * reconciliation's (increment 10): declared with the module, as the registry asks, and checked by no endpoint yet.
+ */
+internal enum class TrePermission(
+    override val code: String,
+) : PermissionCode {
+    BANK_APPROVE("bank.approve"),
+    BANK_READ(TrePermissions.BANK_READ),
+    BANK_RECONCILE("bank.reconcile"),
+    BANK_ACCOUNT_CREATE(TrePermissions.BANK_ACCOUNT_CREATE),
+    BANK_ACCOUNT_UPDATE(TrePermissions.BANK_ACCOUNT_UPDATE),
+}
+
+internal object TrePermissions {
+    const val BANK_READ = "bank.read"
+    const val BANK_ACCOUNT_CREATE = "bank_account.create"
+    const val BANK_ACCOUNT_UPDATE = "bank_account.update"
+}
+
+@Component
+internal class TrePermissionCatalog : PermissionCatalog {
+    override val permissions = TrePermission.entries
+}
+
+// ---- models -----------------------------------------------------------------------------------------------------------------
+
+/** The bank's account kinds (glossary). */
+internal enum class BankAccountType { MONETARIA, AHORRO }
+
+@Schema(description = "The ledger account a bank account books on")
+internal data class LedgerAccountRef(
+    val id: UUID,
+    val code: String,
+    val name: String,
+    val status: String,
+)
+
+@Schema(description = "A bank account of the company (UC-TRE-001, UC-TRE-002)")
+internal data class BankAccountResponse(
+    val id: UUID,
+    val name: String,
+    val bankName: String,
+    val accountType: BankAccountType,
+    val accountNumber: String,
+    @field:Schema(description = "`GTQ` only for now (BR-TRE-002)") val currency: String,
+    val ledgerAccount: LedgerAccountRef,
+    val active: Boolean,
+    val version: Long,
+    val createdAt: Instant,
+    val createdBy: UUID?,
+    val updatedAt: Instant,
+    val updatedBy: UUID?,
+)
+
+@Schema(description = "The body of UC-TRE-003 and UC-TRE-004")
+internal data class BankAccountRequest(
+    @field:Schema(maxLength = 80) val name: String?,
+    @field:Schema(maxLength = 80) val bankName: String?,
+    val accountType: BankAccountType?,
+    @field:Schema(maxLength = 30, pattern = "^[0-9]([0-9 -]*[0-9])?$") val accountNumber: String?,
+    @field:Schema(description = "Create only; `GTQ`") val currency: String?,
+    val ledgerAccountId: UUID?,
+    @field:Schema(description = "Change only") val active: Boolean?,
+)
+
+/** The fields of a create (every one) or of a change (only those sent). */
+internal class BankAccountValues(
+    val name: String? = null,
+    val bankName: String? = null,
+    val accountType: BankAccountType? = null,
+    val accountNumber: String? = null,
+    val ledgerAccountId: UUID? = null,
+    val active: Boolean? = null,
+)
+
+// ---- service ----------------------------------------------------------------------------------------------------------------
+
+/**
+ * UC-TRE-001..004: the company's bank accounts. Plain SQL over one small table; the ledger account is checked through
+ * `ledger.api.Accounts`, read shared, so its status cannot change under the write (BR-TRE-002).
+ */
+@Service
+internal class BankAccountService(
+    private val jdbc: JdbcClient,
+    private val accounts: Accounts,
+    private val audit: AuditWriter,
+    private val clock: Clock,
+) {
+    private class Row(
+        val id: UUID,
+        val name: String,
+        val bankName: String,
+        val accountType: BankAccountType,
+        val accountNumber: String,
+        val currency: String,
+        val ledgerAccountId: UUID,
+        val active: Boolean,
+        val version: Long,
+        val createdAt: Instant,
+        val createdBy: UUID?,
+        val updatedAt: Instant,
+        val updatedBy: UUID?,
+    )
+
+    /** UC-TRE-001. */
+    @Transactional(readOnly = true)
+    fun list(
+        request: ListRequest,
+        text: String?,
+        active: Boolean?,
+    ): ListResponse<BankAccountResponse> {
+        val conditions = mutableListOf("tenant_id = :tenant")
+        val params = mutableMapOf<String, Any?>("tenant" to TenantContext.require())
+        active?.let {
+            conditions += "active = :active"
+            params["active"] = it
+        }
+        text?.let {
+            conditions +=
+                "(" + listOf("name", "bank_name", "account_number").joinToString(" OR ") { c -> "${folded(c)} LIKE :q ESCAPE '\\'" } + ")"
+            params["q"] = like(fold(it))
+        }
+        val where = conditions.joinToString(" AND ")
+        val order =
+            request.sort.joinToString(", ") { key ->
+                val column =
+                    when (key.field) {
+                        "name" -> "name"
+                        "bankName" -> "bank_name"
+                        else -> error("not a sortable field: ${key.field}")
+                    }
+                column + if (key.descending) " DESC" else " ASC"
+            } + ", id"
+        val rows =
+            jdbc
+                .sql("SELECT $COLUMNS FROM bank_account WHERE $where ORDER BY $order LIMIT :limit OFFSET :offset")
+                .params(params + mapOf("limit" to request.size + 1, "offset" to request.offset))
+                .query { rs, _ -> row(rs) }
+                .list()
+        val total =
+            jdbc
+                .sql("SELECT count(*) FROM bank_account WHERE $where")
+                .params(params)
+                .query(Long::class.java)
+                .single()
+        return ListResponse(
+            responses(rows.take(request.size)),
+            PageInfo(size = request.size, hasNext = rows.size > request.size, total = total),
+        )
+    }
+
+    /** UC-TRE-002. */
+    @Transactional(readOnly = true)
+    fun get(id: UUID): BankAccountResponse = responses(listOf(find(id, lock = false) ?: throw notFound())).single()
+
+    /** UC-TRE-003. [values] holds every field. */
+    @Transactional
+    fun create(
+        values: BankAccountValues,
+        session: CurrentSession,
+    ): BankAccountResponse {
+        val ledgerAccountId = checkNotNull(values.ledgerAccountId)
+        val errors =
+            listOfNotNull(
+                ledgerError(ledgerAccountId, except = null),
+                numberError(checkNotNull(values.bankName), checkNotNull(values.accountNumber), except = null),
+            )
+        if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
+        val now = clock.instant()
+        val id = UuidV7.generate(now)
+        try {
+            jdbc
+                .sql(
+                    "INSERT INTO bank_account (id, tenant_id, name, bank_name, account_type, account_number, ledger_account_id, " +
+                        "created_at, " +
+                        "created_by, updated_at, updated_by) VALUES (:id, :tenant, :name, :bank, :type, :number, :ledger, :now, :user, " +
+                        ":now, :user)",
+                ).param("id", id)
+                .param("tenant", TenantContext.require())
+                .param("name", values.name)
+                .param("bank", values.bankName)
+                .param("type", values.accountType?.name)
+                .param("number", values.accountNumber)
+                .param("ledger", ledgerAccountId)
+                .param("now", now.toSqlTimestamp())
+                .param("user", session.userId)
+                .update()
+        } catch (duplicate: DuplicateKeyException) {
+            throw duplicateOf(duplicate)
+        }
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "bank_account.create",
+                entityType = ENTITY,
+                entityId = id,
+                after =
+                    mapOf(
+                        "name" to values.name,
+                        "bankName" to values.bankName,
+                        "accountNumber" to values.accountNumber,
+                        "ledgerAccount" to accounts.find(listOf(ledgerAccountId))[ledgerAccountId]?.code,
+                    ),
+            ),
+        )
+        return get(id)
+    }
+
+    /** UC-TRE-004. [values] holds the fields the body sent. */
+    @Transactional
+    fun update(
+        id: UUID,
+        expectedVersion: Long,
+        values: BankAccountValues,
+        session: CurrentSession,
+    ): BankAccountResponse {
+        val row = find(id, lock = true) ?: throw notFound()
+        if (row.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version))
+        val changes =
+            listOfNotNull(
+                values.name?.takeIf { it != row.name }?.let { Triple("name", "name", it) },
+                values.bankName?.takeIf { it != row.bankName }?.let { Triple("bankName", "bank_name", it) },
+                values.accountType?.takeIf { it != row.accountType }?.let { Triple("accountType", "account_type", it.name) },
+                values.accountNumber?.takeIf { it != row.accountNumber }?.let { Triple("accountNumber", "account_number", it) },
+                values.ledgerAccountId?.takeIf { it != row.ledgerAccountId }?.let { Triple("ledgerAccountId", "ledger_account_id", it) },
+                values.active?.takeIf { it != row.active }?.let { Triple("active", "active", it) },
+            )
+        if (changes.isEmpty()) return responses(listOf(row)).single() // A1
+        val bank = values.bankName ?: row.bankName
+        val number = values.accountNumber ?: row.accountNumber
+        // An account that stays or becomes active is checked against the other active ones (BR-TRE-002); reactivating one whose
+        // ledger account or number another account took meanwhile is refused.
+        val active = values.active ?: row.active
+        val reactivated = active && !row.active
+        val ledger = values.ledgerAccountId ?: row.ledgerAccountId
+        val errors =
+            if (!active) {
+                emptyList()
+            } else {
+                listOfNotNull(
+                    if (ledger != row.ledgerAccountId || reactivated) ledgerError(ledger, except = id) else null,
+                    numberError(
+                        bank,
+                        number,
+                        except = id,
+                    ).takeIf { reactivated || values.bankName != null || values.accountNumber != null },
+                )
+            }
+        if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
+        try {
+            val updated =
+                jdbc
+                    .sql(
+                        "UPDATE bank_account SET ${(
+                            changes.map { "${it.second} = :${it.second}" } +
+                                listOf("updated_at = :updatedAt", "updated_by = :updatedBy", "version = version + 1")
+                        ).joinToString()} " +
+                            "WHERE tenant_id = :tenant AND id = :id AND version = :version",
+                    ).params(
+                        changes.associate { it.second to it.third } +
+                            mapOf(
+                                "updatedAt" to clock.instant().toSqlTimestamp(),
+                                "updatedBy" to session.userId,
+                                "tenant" to TenantContext.require(),
+                                "id" to id,
+                                "version" to row.version,
+                            ),
+                    ).update()
+            check(updated == 1) { "the bank account was locked, so the conditional update must find it" }
+        } catch (duplicate: DuplicateKeyException) {
+            throw duplicateOf(duplicate)
+        }
+        val codes = accounts.find(listOf(row.ledgerAccountId) + listOfNotNull(values.ledgerAccountId)).mapValues { it.value.code }
+
+        fun shown(
+            field: String,
+            value: Any?,
+        ): Any? = if (field == "ledgerAccountId") codes[value as UUID] ?: value.toString() else value
+        val before =
+            mapOf(
+                "name" to row.name,
+                "bankName" to row.bankName,
+                "accountType" to row.accountType.name,
+                "accountNumber" to row.accountNumber,
+                "ledgerAccountId" to row.ledgerAccountId,
+                "active" to row.active,
+            )
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "bank_account.update",
+                entityType = ENTITY,
+                entityId = id,
+                before = mapOf("name" to row.name) + changes.associate { it.first to shown(it.first, before[it.first]) },
+                after = mapOf("name" to row.name) + changes.associate { it.first to shown(it.first, it.third) },
+            ),
+        )
+        return get(id)
+    }
+
+    /** BR-TRE-002: a posting, active asset account that no other active bank account names. */
+    private fun ledgerError(
+        id: UUID,
+        except: UUID?,
+    ): FieldError? {
+        val account: AccountRef? = accounts.find(listOf(id), forShare = true)[id]
+        val code =
+            when {
+                account == null -> FieldErrorCode.REFERENCE_NOT_FOUND
+                account.role != "POSTING" || account.family != "ASSET" -> FieldErrorCode.REFERENCE_NOT_ALLOWED
+                account.status != "ACTIVE" -> FieldErrorCode.REFERENCE_INACTIVE
+                taken("active AND ledger_account_id = :value", id, except) -> FieldErrorCode.NOT_UNIQUE
+                else -> null
+            }
+        return code?.let { FieldError(LEDGER_ACCOUNT_ID, it) }
+    }
+
+    /** BR-TRE-002: a number once per bank among the active accounts, whatever the spaces and dashes or the bank name's case. */
+    private fun numberError(
+        bankName: String,
+        accountNumber: String,
+        except: UUID?,
+    ): FieldError? =
+        FieldError(ACCOUNT_NUMBER, FieldErrorCode.NOT_UNIQUE).takeIf {
+            jdbc
+                .sql(
+                    "SELECT count(*) FROM bank_account WHERE tenant_id = :tenant AND active AND lower(bank_name) = lower(:bank) " +
+                        "AND translate(account_number, ' -', '') = translate(:number, ' -', '') AND id IS DISTINCT FROM :except",
+                ).param("tenant", TenantContext.require())
+                .param("bank", bankName)
+                .param("number", accountNumber)
+                .param("except", except)
+                .query(Long::class.java)
+                .single() > 0
+        }
+
+    private fun taken(
+        condition: String,
+        value: Any,
+        except: UUID?,
+    ): Boolean =
+        jdbc
+            .sql("SELECT count(*) FROM bank_account WHERE tenant_id = :tenant AND $condition AND id IS DISTINCT FROM :except")
+            .param("tenant", TenantContext.require())
+            .param("value", value)
+            .param("except", except)
+            .query(Long::class.java)
+            .single() > 0
+
+    private fun duplicateOf(duplicate: DuplicateKeyException): ApiException {
+        val field = if (duplicate.message.orEmpty().contains("bank_account_ledger_account_uq")) LEDGER_ACCOUNT_ID else ACCOUNT_NUMBER
+        return ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = listOf(FieldError(field, FieldErrorCode.NOT_UNIQUE)))
+    }
+
+    private fun find(
+        id: UUID,
+        lock: Boolean,
+    ): Row? =
+        jdbc
+            .sql("SELECT $COLUMNS FROM bank_account WHERE tenant_id = :tenant AND id = :id" + if (lock) " FOR UPDATE" else "")
+            .param("tenant", TenantContext.require())
+            .param("id", id)
+            .query { rs, _ -> row(rs) }
+            .optional()
+            .orElse(null)
+
+    private fun row(rs: ResultSet): Row =
+        Row(
+            id = rs.getObject("id", UUID::class.java),
+            name = rs.getString("name"),
+            bankName = rs.getString("bank_name"),
+            accountType = BankAccountType.valueOf(rs.getString("account_type")),
+            accountNumber = rs.getString("account_number"),
+            currency = rs.getString("currency"),
+            ledgerAccountId = rs.getObject("ledger_account_id", UUID::class.java),
+            active = rs.getBoolean("active"),
+            version = rs.getLong("version"),
+            createdAt = checkNotNull(rs.instantOrNull("created_at")),
+            createdBy = rs.getObject("created_by", UUID::class.java),
+            updatedAt = checkNotNull(rs.instantOrNull("updated_at")),
+            updatedBy = rs.getObject("updated_by", UUID::class.java),
+        )
+
+    private fun responses(rows: List<Row>): List<BankAccountResponse> {
+        val found = accounts.find(rows.map { it.ledgerAccountId })
+        return rows.map { row ->
+            val account = checkNotNull(found[row.ledgerAccountId])
+            BankAccountResponse(
+                id = row.id,
+                name = row.name,
+                bankName = row.bankName,
+                accountType = row.accountType,
+                accountNumber = row.accountNumber,
+                currency = row.currency,
+                ledgerAccount = LedgerAccountRef(account.id, account.code, account.name, account.status),
+                active = row.active,
+                version = row.version,
+                createdAt = row.createdAt,
+                createdBy = row.createdBy,
+                updatedAt = row.updatedAt,
+                updatedBy = row.updatedBy,
+            )
+        }
+    }
+
+    private fun notFound() = ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
+
+    companion object {
+        const val ENTITY = "bank_account"
+        const val LEDGER_ACCOUNT_ID = "ledgerAccountId"
+        const val ACCOUNT_NUMBER = "accountNumber"
+        private const val COLUMNS =
+            "id, name, bank_name, account_type, account_number, currency, ledger_account_id, active, version, created_at, created_by, " +
+                "updated_at, updated_by"
+        private val ACCENTS = mapOf('á' to 'a', 'é' to 'e', 'í' to 'i', 'ó' to 'o', 'ú' to 'u', 'ü' to 'u')
+
+        fun fold(text: String): String = text.lowercase().map { ACCENTS[it] ?: it }.joinToString("")
+
+        fun like(text: String) = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+        fun folded(column: String) = "translate(lower(coalesce($column, '')), 'áéíóúü', 'aeiouu')"
+    }
+}
+
+// ---- controller -------------------------------------------------------------------------------------------------------------
+
+@RestController
+@RequestMapping("/api/v1/bank-accounts")
+@Tag(name = "TRE")
+internal class BankAccountController(
+    private val bankAccounts: BankAccountService,
+    private val idempotency: Idempotency,
+) {
+    // UC-TRE-001: offset paging, filters q and active, sortable by name (default) and bankName.
+    private val listSpec = ListSpec(sortable = setOf("name", "bankName"), defaultSort = listOf(SortKey("name")), filters = setOf(Q, ACTIVE))
+
+    @RequiresPermission(TrePermissions.BANK_READ)
+    @GetMapping
+    @Operation(operationId = "listBankAccounts", summary = "UC-TRE-001: List the company's bank accounts")
+    @Parameter(name = Q, `in` = ParameterIn.QUERY, description = "Name, bank or number", schema = Schema(type = "string", maxLength = 50))
+    @Parameter(name = ACTIVE, `in` = ParameterIn.QUERY, schema = Schema(type = "boolean"))
+    @Parameter(name = "page", `in` = ParameterIn.QUERY, schema = Schema(type = "integer", minimum = "1", defaultValue = "1"))
+    @Parameter(
+        name = "size",
+        `in` = ParameterIn.QUERY,
+        schema = Schema(type = "integer", minimum = "1", maximum = "200", defaultValue = "50"),
+    )
+    @Parameter(
+        name = "sort",
+        `in` = ParameterIn.QUERY,
+        description = "`name`, `bankName`, with `-` for descending",
+        schema = Schema(type = "string"),
+    )
+    fun list(request: HttpServletRequest): ListResponse<BankAccountResponse> {
+        val list = listSpec.parse(request.parameterMap)
+        val q = list.filter(Q)
+        if (q.size > 1) throw invalid(Q)
+        val text =
+            q.singleOrNull()?.trim()?.takeIf { it.isNotEmpty() }?.also {
+                if (it.length > MAX_Q || JsonBody.hasControlCharacter(it)) throw invalid(Q)
+            }
+        val active =
+            list.filter(ACTIVE).let { values ->
+                when {
+                    values.isEmpty() -> null
+                    values.size == 1 && values[0] in setOf("true", "false") -> values[0] == "true"
+                    else -> throw invalid(ACTIVE)
+                }
+            }
+        return bankAccounts.list(list, text, active)
+    }
+
+    @RequiresPermission(TrePermissions.BANK_READ)
+    @GetMapping("/{id}")
+    @Operation(operationId = "getBankAccount", summary = "UC-TRE-002: See a bank account")
+    fun get(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+    ): ResponseEntity<BankAccountResponse> = answer(bankAccounts.get(uuid(id)))
+
+    @RequiresPermission(TrePermissions.BANK_ACCOUNT_CREATE)
+    @PostMapping
+    @Operation(
+        operationId = "createBankAccount",
+        summary = "UC-TRE-003: Register a bank account",
+        responses = [
+            ApiResponse(
+                responseCode = "201",
+                description = "The new bank account",
+                headers = [
+                    Header(name = HttpHeaders.LOCATION, schema = Schema(type = "string")),
+                    Header(name = HttpHeaders.ETAG, schema = Schema(type = "string")),
+                ],
+                content = [Content(schema = Schema(implementation = BankAccountResponse::class))],
+            ),
+        ],
+    )
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = BankAccountRequest::class))])
+    fun create(
+        @Parameter(description = "A UUID chosen by the client for this attempt", required = true)
+        @RequestHeader(name = Idempotency.HEADER, required = false) key: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<JsonNode> {
+        val values = read(body, create = true)
+        return idempotency
+            .run(key, "POST", "/api/v1/bank-accounts", body, session.userId) {
+                val created = bankAccounts.create(values, session)
+                Created(
+                    201,
+                    mapOf(HttpHeaders.LOCATION to "/api/v1/bank-accounts/${created.id}", HttpHeaders.ETAG to IfMatch.etag(created.version)),
+                    created,
+                )
+            }.toResponseEntity()
+    }
+
+    @RequiresPermission(TrePermissions.BANK_ACCOUNT_UPDATE)
+    @PatchMapping("/{id}")
+    @Operation(operationId = "updateBankAccount", summary = "UC-TRE-004: Change or deactivate a bank account")
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = BankAccountRequest::class))])
+    fun update(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(description = "The version the client read, quoted: `\"3\"`", required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<BankAccountResponse> {
+        val accountId = uuid(id)
+        val version = IfMatch.parse(ifMatch)
+        return answer(bankAccounts.update(accountId, version, read(body, create = false), session))
+    }
+
+    /** UC-TRE-003 E2, UC-TRE-004 E2: on a create every field but `currency` is required; on a change `currency` is unknown. */
+    private fun read(
+        body: JsonNode?,
+        create: Boolean,
+    ): BankAccountValues {
+        val accepted =
+            if (create) {
+                arrayOf(NAME, BANK_NAME, ACCOUNT_TYPE, ACCOUNT_NUMBER, CURRENCY, LEDGER_ACCOUNT_ID)
+            } else {
+                arrayOf(NAME, BANK_NAME, ACCOUNT_TYPE, ACCOUNT_NUMBER, LEDGER_ACCOUNT_ID, ACTIVE)
+            }
+        val fields = JsonBody.of(body, *accepted)
+        val extra = mutableListOf<FieldError>()
+
+        fun text(
+            field: String,
+            max: Int,
+            pattern: Regex? = null,
+        ): String? =
+            if (create) {
+                fields.string(field, required = true, maxLength = max, trim = true, singleLine = true, pattern = pattern)
+            } else {
+                fields.patchString(field, nullable = false, maxLength = max, trim = true, singleLine = true, pattern = pattern)?.value
+            }
+        val name = text(NAME, 80)
+        val bankName = text(BANK_NAME, 80)
+        val accountNumber = text(ACCOUNT_NUMBER, 30, NUMBER_FORMAT)
+        val type =
+            (if (create || fields.has(ACCOUNT_TYPE)) fields.string(ACCOUNT_TYPE, required = true, maxLength = 20) else null)?.let { value ->
+                BankAccountType.entries.firstOrNull { it.name == value }
+                    ?: null.also {
+                        extra +=
+                            FieldError(
+                                ACCOUNT_TYPE,
+                                FieldErrorCode.NOT_ALLOWED_VALUE,
+                                mapOf(
+                                    "allowed" to BankAccountType.entries.map { it.name },
+                                ),
+                            )
+                    }
+            }
+        if (create && fields.has(CURRENCY)) {
+            fields.string(CURRENCY, required = true, maxLength = 3)?.takeIf { it != "GTQ" }?.let {
+                extra += FieldError(CURRENCY, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to listOf("GTQ")))
+            }
+        }
+        val ledger = if (create || fields.has(LEDGER_ACCOUNT_ID)) fields.uuid(LEDGER_ACCOUNT_ID) else null
+        val active = if (create) null else fields.patchBoolean(ACTIVE)
+        try {
+            fields.validate()
+        } catch (refused: ApiException) {
+            throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = refused.fieldErrors + extra)
+        }
+        if (extra.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = extra)
+        return BankAccountValues(name, bankName, type, accountNumber, ledger, active)
+    }
+
+    private fun answer(account: BankAccountResponse): ResponseEntity<BankAccountResponse> =
+        ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(account.version)).body(account)
+
+    private fun uuid(text: String): UUID = JsonBody.parseUuid(text) ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
+
+    private fun invalid(param: String) = ApiException(GenericErrorCode.QUERY_PARAM_INVALID, mapOf("param" to param))
+
+    private companion object {
+        const val Q = "q"
+        const val ACTIVE = "active"
+        const val NAME = "name"
+        const val BANK_NAME = "bankName"
+        const val ACCOUNT_TYPE = "accountType"
+        const val ACCOUNT_NUMBER = "accountNumber"
+        const val CURRENCY = "currency"
+        const val LEDGER_ACCOUNT_ID = "ledgerAccountId"
+        const val MAX_Q = 50
+        val NUMBER_FORMAT = Regex("^[0-9]([0-9 -]*[0-9])?$")
+    }
+}

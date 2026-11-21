@@ -1,0 +1,112 @@
+\ir 000_guard.sql
+
+-- Demo products, their opening stock and one pending transfer (provenance: README.md). The first company's products follow the
+-- prototype's POS demo (DEMO_PRODUCTS38, L10766-10779: codes AB-..., price and cost in cents) plus a service; the second
+-- company's three products are the stock the e2e specs move. Synthetic names.
+--
+-- The stock enters as APERTURA movements through the real trigger, so balances, sequence and average cost are the database's
+-- (BR-INV-001). The pending transfer goes through a real one-step round (ADR-0017 amended), submitted by the purchasing
+-- assistant of 030. Idempotent: an existing product code is left as it is with its tiers, a product and branch that already
+-- has a movement gets no opening, and the transfer is added only while the company has none.
+
+-- One transaction per company: the check of a product's tiers runs at commit, under the company bound then.
+CREATE FUNCTION pg_temp.seed_inventory(t uuid, which int) RETURNS void
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  p record;
+  o record;
+  pid uuid;
+  bid uuid;
+  assistant uuid;
+  rid uuid;
+  tid uuid;
+  num bigint;
+  yr int := extract(year FROM (now() AT TIME ZONE 'America/Guatemala'))::int;
+BEGIN
+    PERFORM set_config('app.tenant_id', t::text, true);
+    IF NOT EXISTS (SELECT 1 FROM branch WHERE tenant_id = t AND code = '0101') THEN
+      RAISE EXCEPTION 'seed 090: run 060_demo_dimensions.sql first';
+    END IF;
+
+    -- code, name, category, kind, unit, minimum (units), base price (cents), cost (cents), volume tier (units, cents)
+    FOR p IN SELECT * FROM (VALUES
+      (1, 'AB-001', 'Agua pura 600 ml', 'Bebidas', 'PRODUCTO', 'unidad', 15, 450, 240, 24, 400),
+      (1, 'AB-002', 'Risitos queso 45 g', 'Snacks', 'PRODUCTO', 'unidad', 15, 500, 265, NULL, NULL),
+      (1, 'AB-003', 'Arroz blanco 1 lb', 'Granos', 'PRODUCTO', 'unidad', 20, 900, 620, 25, 850),
+      (1, 'AB-004', 'Frijol negro 1 lb', 'Granos', 'PRODUCTO', 'unidad', 20, 1100, 780, NULL, NULL),
+      (1, 'AB-005', 'Aceite vegetal 1 L', 'Abarrotes', 'PRODUCTO', 'unidad', 10, 2400, 1850, NULL, NULL),
+      (1, 'AB-009', 'Longaniza por libra', 'Carnes', 'PRODUCTO', 'libra', 5, 3100, 2140, NULL, NULL),
+      (1, 'AB-010', 'Carne adobada por libra', 'Carnes', 'PRODUCTO', 'libra', 5, 3950, 2870, NULL, NULL),
+      (1, 'SV-001', 'Entrega a domicilio', 'Servicios', 'SERVICIO', 'servicio', 0, 2500, 0, NULL, NULL),
+      (2, 'E2E-001', 'Café molido 400 g', 'Bebidas', 'PRODUCTO', 'unidad', 10, 4500, 3000, NULL, NULL),
+      (2, 'E2E-002', 'Azúcar 2 lb', 'Abarrotes', 'PRODUCTO', 'unidad', 10, 1200, 800, NULL, NULL),
+      (2, 'E2E-003', 'Mantenimiento de equipo', 'Servicios', 'SERVICIO', 'servicio', 0, 15000, 0, NULL, NULL)
+    ) AS v (company, code, name, category, kind, unit, minimum, price, cost, tier_units, tier_price)
+    WHERE v.company = which ORDER BY v.code
+    LOOP
+      INSERT INTO product (tenant_id, code, name, category, kind, unit, minimum)
+      VALUES (t, p.code, p.name, p.category, p.kind, p.unit, p.minimum * 1000)
+      ON CONFLICT (tenant_id, code) DO NOTHING
+      RETURNING id INTO pid;
+      CONTINUE WHEN pid IS NULL;
+      INSERT INTO product_price_tier (tenant_id, product_id, from_quantity, unit_price) VALUES (t, pid, 0, p.price);
+      IF p.tier_units IS NOT NULL THEN
+        INSERT INTO product_price_tier (tenant_id, product_id, from_quantity, unit_price)
+        VALUES (t, pid, p.tier_units * 1000, p.tier_price);
+      END IF;
+    END LOOP;
+
+    -- Opening stock, units per branch, valued at the product's cost.
+    FOR o IN SELECT * FROM (VALUES
+      (1, 'AB-001', '0101', 120, 240), (1, 'AB-001', '0201', 40, 240), (1, 'AB-001', '0301', 10, 240),
+      (1, 'AB-002', '0101', 120, 265), (1, 'AB-002', '0201', 30, 265),
+      (1, 'AB-003', '0101', 80, 620), (1, 'AB-003', '0301', 12, 620),
+      (1, 'AB-004', '0101', 80, 780),
+      (1, 'AB-005', '0101', 36, 1850), (1, 'AB-005', '0201', 8, 1850),
+      (1, 'AB-009', '0101', 25, 2140),
+      (1, 'AB-010', '0101', 25, 2870),
+      (2, 'E2E-001', '0101', 500, 3000), (2, 'E2E-001', '0201', 100, 3000),
+      (2, 'E2E-002', '0101', 300, 800)
+    ) AS v (company, code, branch, units, cost)
+    WHERE v.company = which ORDER BY v.code, v.branch
+    LOOP
+      SELECT id INTO pid FROM product WHERE tenant_id = t AND code = o.code;
+      SELECT id INTO bid FROM branch WHERE tenant_id = t AND code = o.branch;
+      CONTINUE WHEN EXISTS (SELECT 1 FROM stock_movement WHERE tenant_id = t AND product_id = pid AND branch_id = bid);
+      INSERT INTO stock_movement (tenant_id, product_id, branch_id, movement_date, kind, quantity_in, value_in)
+      VALUES (t, pid, bid, date '2026-01-02', 'APERTURA', o.units * 1000, o.units * o.cost);
+    END LOOP;
+
+  -- One pending transfer in the first company: 24 bottles of water from ASTRA Zona 12 to Escuintla.
+  IF which = 1 AND NOT EXISTS (SELECT 1 FROM stock_transfer WHERE tenant_id = t) THEN
+    SELECT u.id INTO assistant FROM app_user u WHERE u.tenant_id = t AND u.email = 'compras@example.test';
+    IF assistant IS NULL THEN
+      RAISE EXCEPTION 'seed 090: run 030_demo_users.sql first';
+    END IF;
+    tid := uuidv7();
+    rid := uuidv7();
+    INSERT INTO approval_round (id, tenant_id, subject_type, subject_id, number, opened_at)
+    VALUES (rid, t, 'STOCK_TRANSFER', tid, 1, now() - interval '1 day');
+    INSERT INTO approval_step (tenant_id, round_id, kind, actor_id, occurred_at)
+    VALUES (t, rid, 'SUBMIT', assistant, now() - interval '1 day');
+    INSERT INTO number_sequence (tenant_id, type, year, last_value) VALUES (t, 'TRA', yr, 1)
+    ON CONFLICT (tenant_id, type, year) DO UPDATE SET last_value = number_sequence.last_value + 1
+    RETURNING last_value INTO num;
+    INSERT INTO stock_transfer (id, tenant_id, number, requested_on, origin_branch_id, destination_branch_id, product_id, quantity,
+      current_round_id, created_by, updated_by)
+    SELECT tid, t, format('TRA-%s-%s', yr, lpad(num::text, 6, '0')), (now() AT TIME ZONE 'America/Guatemala')::date - 1,
+           ob.id, db.id, pr.id, 24000, rid, assistant, assistant
+    FROM branch ob, branch db, product pr
+    WHERE ob.tenant_id = t AND ob.code = '0101' AND db.tenant_id = t AND db.code = '0201' AND pr.tenant_id = t AND pr.code = 'AB-001';
+  END IF;
+END
+$$;
+
+BEGIN;
+SELECT pg_temp.seed_inventory('0193a5c2-7d10-7001-8a00-000000000001', 1);
+COMMIT;
+
+BEGIN;
+SELECT pg_temp.seed_inventory('0193a5c2-7d10-7001-8a00-000000000002', 2);
+COMMIT;

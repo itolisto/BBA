@@ -89,6 +89,21 @@ New with UC-DIM (increment 2, 2026-11-20); the prototype's screen checks no perm
 | `sat.read` | Read imported SAT/FEL documents |
 | `sat.review` | Review imported SAT/FEL documents |
 
+### INV
+
+New with UC-INV (increment 5, 2026-11-21); the prototype has no inventory permission codes (its screens check only the legacy cost and `anular` permissions). The inventory book is read with `report.read`, like the other books.
+
+| Code | Meaning |
+|---|---|
+| `product.create` | Create a product or a service (UC-INV-004) |
+| `product.read` | Read products, their prices and their stock per branch (UC-INV-001, UC-INV-002) |
+| `product.update` | Change a product, its prices and its active flag (UC-INV-005) |
+| `stock.read` | Read the stock of every branch and a product's kardex (UC-INV-003, UC-INV-006) |
+| `stock_cost.read` | See the average cost and the value of stock and of a completed transfer (UC-INV-001..003, UC-INV-006, UC-INV-008); the fields are `null` without it |
+| `stock_transfer.approve` | Authorise or reject a stock transfer (UC-INV-010, UC-INV-011) |
+| `stock_transfer.create` | Request a stock transfer (UC-INV-009) |
+| `stock_transfer.read` | Read stock transfers (UC-INV-008) |
+
 ### JRN
 
 | Code | Meaning |
@@ -168,11 +183,15 @@ From the patch profiles below.
 
 ### TRE
 
+`bank_account.create` and `bank_account.update` are new with UC-TRE (increment 5, 2026-11-21); the prototype has no bank-account master.
+
 | Code | Meaning |
 |---|---|
 | `bank.approve` | Approve a bank reconciliation |
-| `bank.read` | Read bank accounts and reconciliations |
+| `bank.read` | Read bank accounts (UC-TRE-001, UC-TRE-002) and reconciliations |
 | `bank.reconcile` | Reconcile a bank account |
+| `bank_account.create` | Register a bank account of the company (UC-TRE-003) |
+| `bank_account.update` | Change a bank account or deactivate it (UC-TRE-004) |
 
 Codes the prototype never had but the contract needs (tenant settings, exports) are added with their use cases in UC-ORG and UC-REP; the users and profiles codes are under AUTH.
 
@@ -183,13 +202,13 @@ Defaults created for every new tenant. A company assigns these profiles to its u
 | Profile | Permissions |
 |---|---|
 | `ADMIN` | Every code in this registry, granted explicitly (see "Not ported") |
-| `COMPRAS_AUX` | `supplier.read`, `supplier.create`, `supplier.update`, `purchase_order.read`, `purchase_order.create`, `supplier_invoice.read`, `sat.read`, `sat.import` |
-| `COMPRAS_REV` | `supplier.read`, `supplier.review`, `purchase_order.read`, `purchase_order.review`, `supplier_invoice.read`, `supplier_invoice.review`, `sat.read`, `sat.import`, `sat.review` |
-| `LOG_GER` | `supplier.read`, `supplier.approve`, `supplier.block`, `purchase_order.read`, `purchase_order.approve`, `supplier_invoice.read`, `supplier_invoice.approve` |
-| `CONTADOR` | `journal.read`, `journal.create`, `journal.post`, `supplier.read`, `supplier_invoice.read`, `supplier_invoice.post`, `sat.read`, `sat.import`, `sat.review`, `sat.post`, `report.read` |
+| `COMPRAS_AUX` | `supplier.read`, `supplier.create`, `supplier.update`, `purchase_order.read`, `purchase_order.create`, `supplier_invoice.read`, `sat.read`, `sat.import`, `product.read`, `stock.read`, `stock_transfer.read`, `stock_transfer.create` |
+| `COMPRAS_REV` | `supplier.read`, `supplier.review`, `purchase_order.read`, `purchase_order.review`, `supplier_invoice.read`, `supplier_invoice.review`, `sat.read`, `sat.import`, `sat.review`, `product.read`, `stock.read` |
+| `LOG_GER` | `supplier.read`, `supplier.approve`, `supplier.block`, `purchase_order.read`, `purchase_order.approve`, `supplier_invoice.read`, `supplier_invoice.approve`, `product.read`, `product.create`, `product.update`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `stock_transfer.create`, `stock_transfer.approve` |
+| `CONTADOR` | `journal.read`, `journal.create`, `journal.post`, `supplier.read`, `supplier_invoice.read`, `supplier_invoice.post`, `sat.read`, `sat.import`, `sat.review`, `sat.post`, `report.read`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read` |
 | `TESORERIA` | `payment.read`, `payment.prepare`, `bank.read`, `bank.reconcile`, `supplier.read`, `report.read` |
-| `FIN_GER` | `payment.read`, `payment.approve`, `journal.read`, `journal.review`, `journal.approve`, `bank.read`, `bank.approve`, `period.close`, `report.read`, `sat.read`, `sat.approve` |
-| `AUDITOR` | `supplier.read`, `journal.read`, `payment.read`, `bank.read`, `report.read`, `audit.read`, `sat.read` |
+| `FIN_GER` | `payment.read`, `payment.approve`, `journal.read`, `journal.review`, `journal.approve`, `bank.read`, `bank.approve`, `period.close`, `report.read`, `sat.read`, `sat.approve`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `bank_account.create`, `bank_account.update` |
+| `AUDITOR` | `supplier.read`, `journal.read`, `payment.read`, `bank.read`, `report.read`, `audit.read`, `sat.read`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read` |
 
 Added by a later prototype patch (V52 L6957-6960) and not in BR-APR-005's list of eight, so **to confirm** before they are seeded:
 
@@ -211,6 +230,10 @@ The `account.*` codes (UC-COA) reach `ADMIN` through "every code"; `account.crea
 The `user.*` and `profile.read` codes (UC-AUTH-005..009, UC-AUTH-014) go to `ADMIN` only (user decision 2026-11-20, seeded). `audit.read` stays with `ADMIN` and `AUDITOR`.
 
 The `dimension.*` codes (UC-DIM, user decision 2026-11-20 with increment 2): `dimension.read` goes to `ADMIN`, `CONTADOR`, `FIN_GER` and `AUDITOR` (`CONTADOR` posts, and a line on an account that requires a dimension needs a value picked from the list), and `dimension.create`, `dimension.update` and `dimension.delete` to `ADMIN` only. Seeded.
+
+The inventory codes (UC-INV, user decision 2026-11-21 with increment 5): `product.read` and `stock.read` go to `ADMIN`, `LOG_GER`, `COMPRAS_AUX`, `COMPRAS_REV`, `CONTADOR`, `FIN_GER` and `AUDITOR`; `stock_cost.read` (average cost and value) to `ADMIN`, `LOG_GER`, `CONTADOR`, `FIN_GER` and `AUDITOR`, not to the purchasing profiles; `stock_transfer.read` to the same but `COMPRAS_REV`; `stock_transfer.create` to `ADMIN`, `LOG_GER` and `COMPRAS_AUX`; `product.create`, `product.update` and `stock_transfer.approve` to `ADMIN` and `LOG_GER`. The inventory book needs `report.read`. Seeded. The segregation of duties of BR-APR-002 still binds: a `LOG_GER` or `ADMIN` user who requested a transfer cannot authorise it.
+
+`bank_account.create` and `bank_account.update` (UC-TRE, user decision 2026-11-21 with increment 5) go to `ADMIN` and `FIN_GER`; `bank.read` already reaches `TESORERIA`, `FIN_GER`, `AUDITOR` and `ADMIN`. Seeded.
 
 `numbering.read` (UC-NUM-001, user decision 2026-11-18) goes to `ADMIN`, `CONTADOR`, `FIN_GER` and `AUDITOR`, and is seeded.
 

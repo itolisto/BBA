@@ -7,6 +7,7 @@ import com.bbacore.approval.api.RoundStatus
 import com.bbacore.approval.api.RoundSummary
 import com.bbacore.approval.api.StepKind
 import com.bbacore.approval.api.Subject
+import com.bbacore.approval.api.SubjectType
 import com.bbacore.kernel.ErrorCode
 import com.bbacore.kernel.UuidV7
 import com.bbacore.platform.api.error.ApiException
@@ -99,6 +100,7 @@ internal class JdbcApprovals(
         actor: UUID,
     ): RoundSummary {
         val round = open(roundId)
+        check(round.type.steps == 2) { "a ${round.type} round has no validation" }
         check(round.validator == null) { "round $roundId is already validated" }
         round.roleOf(actor)?.let { throw segregation(StepKind.VALIDATE, it) }
         insertStep(roundId, StepKind.VALIDATE, actor, null)
@@ -110,7 +112,7 @@ internal class JdbcApprovals(
         actor: UUID,
     ): RoundSummary {
         val round = open(roundId)
-        check(round.validator != null) { "round $roundId is not validated" }
+        check(round.type.steps == 1 || round.validator != null) { "round $roundId is not validated" }
         round.roleOf(actor, validatorBarred = true)?.let { throw segregation(StepKind.APPROVE, it) }
         insertStep(roundId, StepKind.APPROVE, actor, null)
         return checkNotNull(summaries(listOf(roundId))[roundId])
@@ -136,8 +138,11 @@ internal class JdbcApprovals(
                     "(SELECT s.actor_id FROM approval_step s " +
                     "WHERE s.tenant_id = r.tenant_id AND s.round_id = r.id AND s.kind = 'SUBMIT') AS submitted_by, " +
                     "(SELECT s.actor_id FROM approval_step s " +
-                    "WHERE s.tenant_id = r.tenant_id AND s.round_id = r.id AND s.kind = 'VALIDATE') AS validated_by " +
-                    "FROM approval_round r WHERE r.tenant_id = :tenant AND r.id IN (:ids) ORDER BY r.id",
+                    "WHERE s.tenant_id = r.tenant_id AND s.round_id = r.id AND s.kind = 'VALIDATE') AS validated_by, " +
+                    "c.actor_id AS closed_by, c.occurred_at AS closed_at, c.reason " +
+                    "FROM approval_round r LEFT JOIN approval_step c " +
+                    "ON c.tenant_id = r.tenant_id AND c.round_id = r.id AND c.kind IN ('APPROVE', 'REJECT') " +
+                    "WHERE r.tenant_id = :tenant AND r.id IN (:ids) ORDER BY r.id",
             ).param("tenant", TenantContext.require())
             .param("ids", ids.toSet())
             .query { rs, _ ->
@@ -147,6 +152,9 @@ internal class JdbcApprovals(
                     RoundStatus.valueOf(rs.getString("status")),
                     rs.getObject("submitted_by", UUID::class.java),
                     rs.getObject("validated_by", UUID::class.java),
+                    rs.getObject("closed_by", UUID::class.java),
+                    rs.instantOrNull("closed_at"),
+                    rs.getString("reason"),
                 )
             }.list()
             .associateBy { it.id }
@@ -197,12 +205,12 @@ internal class JdbcApprovals(
     /** The open round [roundId], locked, with the people of its steps. */
     private fun open(roundId: UUID): OpenRound {
         val tenant = TenantContext.require()
-        val status =
+        val (status, type) =
             jdbc
-                .sql("SELECT status FROM approval_round WHERE tenant_id = :tenant AND id = :id FOR UPDATE")
+                .sql("SELECT status, subject_type FROM approval_round WHERE tenant_id = :tenant AND id = :id FOR UPDATE")
                 .param("tenant", tenant)
                 .param("id", roundId)
-                .query(String::class.java)
+                .query { rs, _ -> rs.getString("status") to SubjectType.valueOf(rs.getString("subject_type")) }
                 .optional()
                 .orElseThrow { IllegalStateException("no round $roundId") }
         check(status == RoundStatus.OPEN.name) { "round $roundId is $status" }
@@ -214,6 +222,7 @@ internal class JdbcApprovals(
                 .query { rs, _ -> StepKind.valueOf(rs.getString("kind")) to rs.getObject("actor_id", UUID::class.java) }
                 .list()
         return OpenRound(
+            type = type,
             submitter = steps.firstOrNull { it.first == StepKind.SUBMIT }?.second,
             editors = steps.filter { it.first == StepKind.EDIT }.map { it.second }.toSet(),
             validator = steps.firstOrNull { it.first == StepKind.VALIDATE }?.second,
@@ -247,6 +256,7 @@ internal class JdbcApprovals(
     ) = ApiException(AprErrorCode.APR_SEGREGATION_OF_DUTIES, mapOf("step" to step.name, "role" to role.name))
 
     private class OpenRound(
+        val type: SubjectType,
         val submitter: UUID?,
         val editors: Set<UUID>,
         val validator: UUID?,

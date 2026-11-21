@@ -69,12 +69,12 @@ What a signed-in user sees after every patch: `MENU22` (L6368-6381, built by `bu
 | Ventas y Facturación | Cuentas por Cobrar | `cartera` | L1933 | UC-CLI |
 | Ventas y Facturación | Notas de Crédito / Débito | `notasSocios` | `notesView` L3786 (L3900) | UC-SAL |
 | Tesorería y Bancos | Caja y Bancos | `caja` | L1976; a POS till session | UC-POS |
-| Tesorería y Bancos | Conciliación Bancaria | `bbaConciliacion` | `reconciliation` L5332 (L5375); fixed pairs and scores | UC-TRE (to design) |
+| Tesorería y Bancos | Conciliación Bancaria | `bbaConciliacion` | `reconciliation` L5332 (L5375); fixed pairs and scores | UC-TRE (to design). The prototype has no bank-account screen or master (a bank account is a ledger account picked by a name filter, `bankOptions` L5833): UC-TRE-001..004 "Cuentas bancarias" are **Designed** 2026-11-21, a new screen |
 | Tesorería y Bancos | Flujo de Efectivo | `flujo` | `cashFlowView` L3829 (L3900); reads legacy 6-digit cash accounts | UC-REP (to design) |
-| Inventarios y Activos | Artículos / Productos | `productos` | L1787 | UC-INV |
-| Inventarios y Activos | Existencias | `inventario` | L1854 (wrapper L4457) | UC-INV |
-| Inventarios y Activos | Libro de Inventarios | `libroInventarios` | `ledgerInventoryBook` L2897 (L2927) | UC-INV |
-| Inventarios y Activos | Traslados | `traspasos` | L2699 | UC-INV |
+| Inventarios y Activos | Artículos / Productos | `productos` | L1787 | **Designed (UC-INV-001..005)**, 2026-11-21: the list, the product's page and kardex, create and change (the prototype has no create or edit) |
+| Inventarios y Activos | Existencias | `inventario` | L1854 (wrapper L4457) | **Designed (UC-INV-006)**, 2026-11-21 |
+| Inventarios y Activos | Libro de Inventarios | `libroInventarios` | `ledgerInventoryBook` L2897 (L2927) | **Designed (UC-INV-007)**, 2026-11-21 |
+| Inventarios y Activos | Traslados | `traspasos` | L2699 | **Designed (UC-INV-008..011)**, 2026-11-21: list, request, authorise, reject |
 | Inventarios y Activos | Activos Fijos | `activos` | `assetView` L3844 (L3900) | UC-AST |
 | Inventarios y Activos | Libro de Activos Fijos | `libroActivos` | `assetBookView` L3847 (L3900) | UC-AST |
 | Nómina y Operación | Nómina y Operación de Guardias | `nomina` | `btPayrollView` L4704 (L4720) | UC-PRL |
