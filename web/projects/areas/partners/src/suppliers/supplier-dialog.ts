@@ -18,7 +18,7 @@ import {
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { normaliseNit, restartsApproval } from './supplier-rules';
+import { normaliseNit, restartsApproval, stoppedSensitive } from './supplier-rules';
 
 export interface SupplierDialogData {
   /** The supplier to change, or null to request a new one. */
@@ -292,6 +292,9 @@ const PAGE_SIZE = 200;
             </div>
           </section>
 
+          @if (stopped()) {
+            <bba-banner tone="warning" data-testid="stopped-warning">{{ 'partners.dialog.stoppedWarning' | translate }}</bba-banner>
+          }
           @if (restarts()) {
             <bba-banner tone="warning" data-testid="restart-warning">{{ 'partners.dialog.restartWarning' | translate }}</bba-banner>
           }
@@ -411,6 +414,7 @@ export class SupplierDialog implements OnInit {
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
   private readonly changed = signal<string[]>([]);
   protected readonly restarts = computed(() => restartsApproval(this.baseline()?.status ?? null, this.changed()));
+  protected readonly stopped = computed(() => stoppedSensitive(this.baseline()?.status ?? null, this.changed()));
   protected readonly rejection = computed(() => {
     const round = this.baseline();
     return round?.status === 'RECHAZADO'

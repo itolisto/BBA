@@ -1,5 +1,13 @@
 import type { RoundView, SupplierResponse } from '@bba/api';
-import { actionsOf, barredReason, missingQualifications, normaliseNit, peopleOf, restartsApproval } from './supplier-rules';
+import {
+  actionsOf,
+  barredReason,
+  missingQualifications,
+  normaliseNit,
+  peopleOf,
+  restartsApproval,
+  stoppedSensitive
+} from './supplier-rules';
 
 const supplier = (fields: Partial<SupplierResponse>): SupplierResponse =>
   ({
@@ -31,6 +39,10 @@ describe('supplier rules', () => {
     expect(restartsApproval('RECHAZADO', ['description'])).toBe(true);
     expect(restartsApproval('RECHAZADO', [])).toBe(false);
     expect(restartsApproval(null, ['nit'])).toBe(false);
+    expect(restartsApproval('BLOQUEADO', ['nit'])).toBe(false);
+    expect(stoppedSensitive('BLOQUEADO', ['nit'])).toBe(true);
+    expect(stoppedSensitive('INACTIVO', ['phone'])).toBe(false);
+    expect(stoppedSensitive('ACTIVO', ['nit'])).toBe(false);
   });
 
   it('lists what validation needs, in the API order (BR-SUP-006)', () => {

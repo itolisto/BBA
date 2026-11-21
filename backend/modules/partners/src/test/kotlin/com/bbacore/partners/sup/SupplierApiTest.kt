@@ -570,6 +570,20 @@ class SupplierApiTest : AbstractApiTest() {
         assertEquals(listOf("UNKNOWN_FIELD", "UNKNOWN_FIELD"), refused.fieldCodes())
     }
 
+    @Test
+    fun `TC-SUP-004-11 a stopped supplier keeps its stop`() {
+        val c = Company()
+        listOf("INACTIVO", "BLOQUEADO").forEach { stop ->
+            val id = c.active()
+            c.manager.post("$path/$id/deactivate", """{"status":"$stop","reason":"x"}""", ifMatch(c.version(id))).andExpect(status().isOk)
+            c.assistant
+                .patch("$path/$id", """{"bankAccountNumber":"1-1"}""", "\"${c.version(id)}\"")
+                .expectError(409, "SUP_STATUS_INVALID")
+                .andExpect(jsonPath("$.params.status").value(stop))
+            c.assistant.patch("$path/$id", """{"phone":"2"}""", "\"${c.version(id)}\"").andExpect(jsonPath("$.status").value(stop))
+        }
+    }
+
     // UC-SUP-005
 
     @Test

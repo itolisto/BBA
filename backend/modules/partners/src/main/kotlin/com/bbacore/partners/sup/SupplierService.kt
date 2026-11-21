@@ -237,6 +237,8 @@ internal class SupplierService(
         val errors = refErrors + listOfNotNull(FieldError(SupplierField.NIT.json, FieldErrorCode.NOT_UNIQUE).takeIf { nitTaken })
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors) // E3
 
+        // E6: a stopped supplier comes back only through UC-SUP-009 and `supplier.block`; a sensitive change waits for that.
+        if (row.status in STOPPED && changed.keys.any { it.sensitive }) throw statusInvalid(row)
         // BR-SUP-001: a sensitive change, or any change of a rejected supplier, starts a new round.
         val restarts = row.status == SupplierStatus.RECHAZADO || changed.keys.any { it.sensitive }
         var status = row.status
@@ -250,9 +252,8 @@ internal class SupplierService(
         val sets = changed.keys.map { "${it.column} = :${it.column}" } + listOf("status = :status", "current_round_id = :round")
         val params = changed.mapKeys { it.key.column }.toMutableMap<String, Any?>()
         params += mapOf("status" to status.name, "round" to roundId)
-        val stopCleared = restarts && row.status in STOPPED
         try {
-            write(row, sets + if (stopCleared) STOP_CLEARED else emptyList(), params, session)
+            write(row, sets, params, session)
         } catch (_: DuplicateKeyException) {
             throw ApiException(
                 GenericErrorCode.VALIDATION_FAILED,

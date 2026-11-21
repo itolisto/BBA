@@ -162,7 +162,8 @@
       "conflict": "Otra persona cambió este proveedor. Se cargó la versión actual; revise sus cambios y guarde de nuevo.",
       "nitHint": "Sin guiones ni espacios se guarda igual: 1234567K",
       "marks": "Verificaciones",
-      "creditLimitHint": "0 si no tiene límite"
+      "creditLimitHint": "0 si no tiene límite",
+      "stoppedWarning": "Para cambiar el NIT, los datos bancarios, el método de pago o el crédito de un proveedor inactivo o bloqueado, primero reactívelo."
     },
     "deactivate": {
       "title": "Inactivar o bloquear a {{name}}",

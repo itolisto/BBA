@@ -44,8 +44,15 @@ export const SENSITIVE_FIELDS = [
 
 /** Whether saving [changed] fields sends the supplier back to review (BR-SUP-001, BR-SUP-003). */
 export function restartsApproval(status: SupplierStatus | null, changed: readonly string[]): boolean {
-  if (status === null || changed.length === 0) return false;
+  if (status === null || changed.length === 0 || stoppedSensitive(status, changed)) return false;
   return status === 'RECHAZADO' || changed.some((field) => (SENSITIVE_FIELDS as readonly string[]).includes(field));
+}
+
+/** A sensitive change of a stopped supplier, which the API refuses until it is reactivated (UC-SUP-004 E6). */
+export function stoppedSensitive(status: SupplierStatus | null, changed: readonly string[]): boolean {
+  return (
+    (status === 'INACTIVO' || status === 'BLOQUEADO') && changed.some((field) => (SENSITIVE_FIELDS as readonly string[]).includes(field))
+  );
 }
 
 /** BR-SUP-006, in the API's order: what validation still needs (`SUP_NOT_QUALIFIED`'s `missing`). */

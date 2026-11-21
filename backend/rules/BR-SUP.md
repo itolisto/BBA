@@ -3,10 +3,10 @@
 ### BR-SUP-001: Sensitive changes restart approval
 | Field | Value |
 |---|---|
-| Statement | Changing a supplier's NIT, bank details (bank, account type, account number, beneficiary), payment method, credit limit or credit days starts a new approval round: the supplier goes to PENDIENTE_VALIDACION from any status, so an ACTIVO supplier leaves ACTIVO until it is approved again, and a change during a round restarts it. Any other change is saved in place, except on a RECHAZADO supplier, where every save resubmits it. |
+| Statement | Changing a supplier's NIT, bank details (bank, account type, account number, beneficiary), payment method, credit limit or credit days starts a new approval round: the supplier goes to PENDIENTE_VALIDACION, so an ACTIVO supplier leaves ACTIVO until it is approved again, and a change during a round restarts it. An INACTIVO or BLOQUEADO supplier is reactivated first (BR-SUP-005); until then such a change is refused. Any other change is saved in place, except on a RECHAZADO supplier, where every save resubmits it. |
 | Source | Prototype sensitive-only logic L6206-6218; it is dead for the live form (L7623-7624 resets on any save). Chosen by the user over BR-SUP-004 on 2026-11-20 (question c-01, conflict #5); the list of fields, the payment method among them, and leaving ACTIVO approved by the user on 2026-11-21 (increment 4 proposal) |
 | Status | Confirmed (user, 2026-11-20 and 2026-11-21) |
-| Enforced by | UC-SUP-004 (main flow, A2) |
+| Enforced by | UC-SUP-004 (main flow, A2, E6) |
 | Related / Conflicts | BR-APR-001, BR-APR-002, BR-SUP-003, BR-SUP-009; supersedes BR-SUP-004 (conflict #5, decided 2026-11-20) |
 | Last reviewed | 2026-11-21 |
 
