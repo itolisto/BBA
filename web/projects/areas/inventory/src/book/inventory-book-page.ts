@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { Router } from '@angular/router';
 import { InvApi, type InventoryBookResponse } from '@bba/api';
-import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
+import { type ApiError, errorKey, toApiError } from '@bba/core';
 import {
   DateInputComponent,
   EmptyStateComponent,
@@ -38,8 +38,8 @@ const BOOK_PATH = '/api/v1/inventory-book';
 /**
  * "Libro de Inventarios" (UC-INV-007): what each branch held of each product at a cut date, valued at average cost, with the
  * total value. The cut date (today by default, never after it), the branch and the product search are in the URL
- * (`?fecha=2026-11-21&sucursal=<id>&q=agua&pagina=2`). The branches come from the stock answer for who holds `stock.read`; who
- * does not is offered only "Todas". "Imprimir" loads every page first; "Descargar CSV" is the same request as a file.
+ * (`?fecha=2026-11-21&sucursal=<id>&q=agua&pagina=2`). The branch choices come with the book's own answer (the branches that
+ * have held stock), so whoever may read the book can filter it. "Imprimir" loads every page first; "Descargar CSV" is the same request as a file.
  */
 @Component({
   selector: 'bba-inventory-book-page',
@@ -225,7 +225,6 @@ export class InventoryBookPage implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly destroy = inject(DestroyRef);
-  private readonly session = inject(SessionStore);
 
   protected readonly today = todayInGuatemala();
   protected readonly load = signal<Load>({ state: 'loading' });
@@ -281,7 +280,6 @@ export class InventoryBookPage implements OnInit {
       if (cutDate(value, this.today) === value) this.navigate({ fecha: value === this.today ? null : value, pagina: null });
     });
     this.branch.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => this.navigate({ sucursal: value, pagina: null }));
-    if (this.session.can('stock.read')) void this.loadBranches();
   }
 
   protected quantity(thousandths: number): string {
@@ -318,6 +316,7 @@ export class InventoryBookPage implements OnInit {
     if (this.load().state !== 'ready') this.load.set({ state: 'loading' });
     try {
       const book = await this.fetch(this.page(), SIZE);
+      if (generation === this.generation) this.setBranches(book);
       if (generation === this.generation)
         this.load.set({ state: 'ready', book, hasNext: book.page.hasNext, total: book.page.total ?? book.items.length, whole: false });
     } catch (error) {
@@ -325,15 +324,10 @@ export class InventoryBookPage implements OnInit {
     }
   }
 
-  /** The branches of the company, from the stock answer's columns (the accountant may hold no `dimension.read`). */
-  private async loadBranches(): Promise<void> {
-    try {
-      const answer = await firstValueFrom(this.api.getStock({ query: { size: 1 } }));
-      this.branchOptions.set(answer.branches.map((branch) => ({ value: branch.id, label: `${branch.code} ${branch.name}` })));
-      this.branchNames.set(Object.fromEntries(answer.branches.map((branch) => [branch.id, `${branch.code} ${branch.name}`])));
-    } catch {
-      // Only "Todas" is offered.
-    }
+  /** The branch filter's choices come with the book (UC-INV-007): whoever may read it can filter it. */
+  private setBranches(book: InventoryBookResponse): void {
+    this.branchOptions.set(book.branches.map((branch) => ({ value: branch.id, label: `${branch.code} ${branch.name}` })));
+    this.branchNames.set(Object.fromEntries(book.branches.map((branch) => [branch.id, `${branch.code} ${branch.name}`])));
   }
 
   /** Before printing: every row of the cut on screen, or a refusal when there are too many to print from here. */

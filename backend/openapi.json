@@ -1123,6 +1123,13 @@
       "InventoryBookResponse" : {
         "description" : "UC-INV-007: the inventory book at a cut date",
         "properties" : {
+          "branches" : {
+            "description" : "The branch filter's choices: every branch that has held stock, in code order",
+            "items" : {
+              "$ref" : "#/components/schemas/BookBranch"
+            },
+            "type" : "array"
+          },
           "date" : {
             "format" : "date",
             "type" : "string"
@@ -1142,7 +1149,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "date", "items", "page", "totalValue" ],
+        "required" : [ "branches", "date", "items", "page", "totalValue" ],
         "type" : "object"
       },
       "InventoryBookRow" : {

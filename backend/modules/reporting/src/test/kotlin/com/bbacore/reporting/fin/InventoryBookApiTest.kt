@@ -228,6 +228,7 @@ class InventoryBookApiTest : AbstractApiTest() {
             "C's emptied b1 is left out",
         )
         assertEquals(700, all.read<Int>("$.totalValue"))
+        assertEquals(listOf("0101", "0102"), all.read<List<String>>("$.branches[*].code"), "the branches that have held stock")
         assertEquals(4, all.read<Int>("$.page.total"))
         val branch = book(c.reader, "date" to today.toString(), "branchId" to c.b2.toString())
         assertEquals(2, branch.read<Int>("$.page.total"))

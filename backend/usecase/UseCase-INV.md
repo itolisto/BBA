@@ -57,6 +57,8 @@ From the prototype inventory of 2026-11-21 (`prototype-scout`): `VISTAS.producto
 | Prototype (element and line) | Here | Status |
 |---|---|---|
 | Table columns Código, Producto (with a "Servicio" badge), Categoría, Existencia (the current branch's, "—" for a service, a "Bajo" badge), Costo (with the old cost permission), Precio base (the first tier), "Ver" (L1787-1809) | UC-INV-001 | same columns and badges; deliberate: Existencia is the total of the branches with the number of branches that are low ("Bajo en N sucursales", BR-INV-004), since the prototype's shell has a current branch the new system does not; Costo is the average cost, shown only with `stock_cost.read`; the row opens the product's page (a link, not a "Ver" button); a Mínimo and an Estado column added |
+| Title "Productos", subtitle "Catálogo con precios por volumen" (L1788) | UC-INV-001 | deliberate: the menu's name "Artículos / Productos" as the title |
+| Costo column only | UC-INV-001 | deliberate: "Costo promedio" and "Valor" with `stock_cost.read`; "Mínimo" and "Estado" added; the low tag reads "Bajo en N sucursales" |
 | No filters, no search, no KPIs, no create button (L1787-1809) | UC-INV-001, UC-INV-004 | deliberate: search over code, name, barcode and category (accents ignored), filters kind, state and low, sort by code or name; "Nuevo producto" added because the prototype has no way to create a product at all (codes were seeded, AB-001..012 at L10766) |
 | No sort, no empty state | UC-INV-001 | deliberate: code order by default, sortable by name; the design system's empty states |
 | Product record: id, `codigo`, `nombre`, `barras`, `categoria` (free text), `tipo` PRODUCTO or SERVICIO, `minimo` (thousandths), `precios` [{desde, precio}] (`S.productos`, L5) | UC-INV-004, UC-INV-005 | same fields; deliberate: a `unit` (default "unidad") and an `active` flag added (the prototype has neither; a product is never deleted, BR-INV-010); the code is unique, upper case and immutable (BR-INV-010); the kind never changes |
@@ -72,16 +74,18 @@ From the prototype inventory of 2026-11-21 (`prototype-scout`): `VISTAS.producto
 | Precios por volumen: "Desde X o más", "Precio unitario" | UC-INV-002 | same; the first row reads "Desde 0" |
 | Existencia por sucursal: Sucursal, Cantidad, Costo prom., Valor | UC-INV-002 | same columns; deliberate: Costo prom. and Valor only with `stock_cost.read`; a "Bajo" badge per branch (BR-INV-004); only the branches where the product has moved |
 | Kardex: the last 14 movements of the current branch: Fecha, Tipo, Documento, Ent., Sal., Saldo | UC-INV-003 | same columns; deliberate: the branch is chosen on the page, newest first with "Cargar más" (cursor) instead of the last 14; with `stock_cost.read` also Costo unitario, Valor entrada, Valor salida and Saldo valorizado; the kinds are the three of this increment (the others arrive with their documents) |
+| Kardex shown to everyone; columns "Ent.", "Sal."; the type as its raw code | UC-INV-003 | deliberate: the kardex needs `stock.read`; columns "Entrada", "Salida"; the type by its Spanish label ("Traslado (salida)") |
 | Kardex unit cost `costoUnitario`, floored (L839-842, L875) | UC-INV-003 | deliberate: the unit cost shown is the movement's value over its quantity rounded half away from zero; the stored values are the cents of the movement and the balance, so the figure is a display only |
-| Buttons Cerrar only | UC-INV-002 | deliberate: "Editar" with `product.update`, back to the list |
+| Buttons Cerrar only | UC-INV-002, UC-INV-005 | deliberate: "Editar", "Desactivar" and "Activar" with `product.update`, back to the list |
 
 ### Existencias ("Inventario")
 
 | Prototype (element and line) | Here | Status |
 |---|---|---|
-| Title "Inventario", subtitle "Existencias por sucursal, valorizadas al costo promedio", button "Imprimir" (L1854) | UC-INV-006 | same; the print is the web's print layout (no request beyond the read) |
+| Title "Inventario", subtitle "Existencias por sucursal, valorizadas al costo promedio", button "Imprimir" (L1854, L1861) | UC-INV-006 | deliberate: the title is the menu's name "Existencias"; subtitle and "Imprimir" same, the print is the web's print layout (every page loaded first) |
 | Columns Código, Producto, one per branch, Total, Valor; footer "Valor total del inventario"; PRODUCTO rows only | UC-INV-006 | same; deliberate: one column per active branch of the company (and an inactive one that still holds stock); Valor and the footer only with `stock_cost.read` |
 | "Bajo mínimo" badge on the total across branches (also `inventarioGlobal` L1312, `alertasStock` L1296-1302) | UC-INV-006, BR-INV-004 | deliberate: the flag is per branch, shown on the cell, never on the total (user decision c-09 a, 2026-11-21); the prototype's total-of-branches flag is not ported |
+| A branch is low when `cantidad <= minimo`, also a branch with no stock record (L1801-1802) | UC-INV-001, UC-INV-002, UC-INV-006, BR-INV-004 | deliberate: only a branch where the product has a stock record (it has moved there) is flagged, so a product never stocked somewhere is not "low" in every branch |
 | The 1108 reconciliation banner, hidden by the wrapper (L4457) | none | deliberate: not ported; stock is not posted yet, so there is nothing to reconcile with the ledger until increment 6 |
 | No search, no filters | UC-INV-006 | deliberate: search, one branch, only low |
 
@@ -89,12 +93,12 @@ From the prototype inventory of 2026-11-21 (`prototype-scout`): `VISTAS.producto
 
 | Prototype (element and line) | Here | Status |
 |---|---|---|
-| Filters Fecha de corte (today), Sucursal (Todas or one), Buscar producto (L2897) | UC-INV-007 | same; deliberate: the cut date is required and not after today |
+| Filters Fecha de corte (today), Sucursal (Todas or one), Buscar producto (L2897) | UC-INV-007 | same; deliberate: the cut date is required and not after today; the branch choices come with the book's answer (the branches that have held stock), so whoever reads the book can filter it |
 | Columns Código, Producto, Sucursal, Cantidad, Costo Promedio, Valor; footer "Valor total" (L2898) | UC-INV-007 | same; the branch shows its code and name |
 | The last movement on or before the cut date per product and branch; zero quantity and zero value skipped | UC-INV-007, BR-INV-008 | same; deliberate: "last" follows the movement sequence (BR-INV-009) |
 | Empty state "Sin existencias" / "No hay inventario a la fecha y filtros seleccionados." | UC-INV-007 | same text in Spanish (UI string) |
 | No permission check | UC-INV-007 | deliberate: `report.read`, like the other books (BR-APR-005) |
-| No print layout, no CSV | UC-INV-007 | deliberate: the web's print layout and a CSV `libro-de-inventarios-<date>.csv`; the formal folio and the habilitación (BR-REP-001) are not designed yet: deferred: UC-REP |
+| "Imprimir" (`window.print()`, L2897); no CSV | UC-INV-007 | "Imprimir" same, through the web's print layout; deliberate: a CSV `libro-de-inventarios-<date>.csv`; the formal folio and the habilitación (BR-REP-001) are not designed yet: deferred: UC-REP |
 
 ### Traspasos ("Traslados")
 
@@ -102,7 +106,7 @@ From the prototype inventory of 2026-11-21 (`prototype-scout`): `VISTAS.producto
 |---|---|---|
 | Title "Traspasos entre sucursales", subtitle "Flujo solicitud → autorización → ejecución", button "Nuevo traspaso" (L2699-2701) | UC-INV-008, UC-INV-009 | deliberate: the menu entry is "Traslados" (as the prototype's menu), the page title "Traslados entre sucursales", button "Nuevo traslado"; "traslado" is the UI word, `stockTransfer` the identifier |
 | Columns Folio, Fecha, Trayecto, Producto, Cantidad, Flujo (three stages), Autorizar | UC-INV-008 | same columns; deliberate: Estado (Pendiente, Completado, Rechazado) and the people who requested and decided replace the three-stage strip; Valor with `stock_cost.read`; the actions are on the row |
-| Modal Origen, Destino, Producto (PRODUCTO only), Cantidad (default 1) | UC-INV-009 | same fields; deliberate: no default quantity; the dialog shows the origin's current stock |
+| Modal Origen, Destino, Producto (PRODUCTO only), Cantidad (default 1) | UC-INV-009 | same fields, labelled "Sucursal de origen" and "Sucursal de destino"; deliberate: only active products (BR-INV-010); no default quantity; the dialog shows the origin's current stock |
 | "Origen y destino deben ser distintos." | UC-INV-009 E2 | same rule: field error on the destination |
 | No quantity or stock check at the request (stock is checked when authorising) | UC-INV-009 E4, UC-INV-010 E4 | deliberate: also checked at the request (the origin's current stock), and again at authorisation (BR-INV-002); a pending transfer reserves nothing |
 | Number `TRA-000001`, no year | UC-INV-009, BR-NUM-002 | deliberate: `TRA-YYYY-NNNNNN`, gap-free (user's decision 2026-11-18) |
@@ -111,6 +115,9 @@ From the prototype inventory of 2026-11-21 (`prototype-scout`): `VISTAS.producto
 | No reject, no cancel, no edit | UC-INV-011 | deliberate: "Rechazar" with a reason added (the engine's REJECT step); cancel and edit not added |
 | Authorisation: `TRASPASO_SALIDA` at the origin then `TRASPASO_ENTRADA` at the destination with the outflow's value; "Existencia insuficiente de {codigo} — {nombre}. Disponible: x, solicitado: y." thrown; a failed inflow left the outflow done (non-atomic) | UC-INV-010 | deliberate: one transaction, both movements or none (BR-INV-005); the refusal is the code `INV_INSUFFICIENT_STOCK` with `product`, `branch`, `available`, `requested` |
 | One product per transfer | UC-INV-009 | same |
+| Both movements dated the request's date (`fecha: t.date`, L2701) | UC-INV-010, BR-INV-009 | deliberate: dated the Guatemala business date of the authorisation, when the stock moves; a book cut between request and authorisation shows the stock still at the origin |
+| Empty list "Sin traspasos." (L2699) | UC-INV-008 | deliberate: the design system's empty state ("Aún no hay traslados" with a short body) |
+| Column "Fecha" | UC-INV-008 | deliberate: "Solicitud" holds the date (sortable) and who requested it; "Estado" holds the tag, who decided and when, and a rejection's reason |
 | Value out: all the value if the whole stock leaves, else `round(valor × q / cant)` | UC-INV-010, BR-INV-001 | same, rounded half away from zero (the prototype's rounding is `Math.round`) |
 | Log TRASPASO_SOLICITADO, TRASPASO_AUTORIZADO (ALERTA); no log for reject | audit `stock_transfer.create`, `stock_transfer.approve`, `stock_transfer.reject` | same events (ADR-0010); approve and reject are WARNING |
 | No journal posting | UC-INV-010 | same: nothing posts (see Module Overview) |
@@ -794,7 +801,7 @@ Answer: `branches` `[{ id, code, name, active }]` (every active branch of the co
 
 `GET /api/v1/inventory-book`: synchronous. **Offset pagination** (`page`, `size` up to 200; ignored by the CSV). Parameters: `date` (required), `branchId`, `q` (at most 50 characters). Sort: product `code`, then branch `code`, fixed (no `sort` parameter). The last movement per product and branch at the cut is one backward probe per stock record of `stock_movement (tenant_id, product_id, branch_id, movement_date, sequence)`; the count and the total are one aggregate. Measured (db-reviewer, 2026-11-21, 17 928 pairs and 982 204 movements, warm): the first page 0.43 ms, a deep page 26 ms, the count and total 41 to 88 ms, over the 60 ms budget at that size: accepted for a report that is read a few times a month, recorded here. The endpoint is served by the `reporting` module with the other books (it reads the inventory's tables as they read the ledger's); the use case stays INV.
 
-Item: `productId`, `productCode`, `productName`, `unit`, `branch` `{ id, code, name, active }`, `quantity` (thousandths), `averageCost` (cents per unit, the value over the quantity rounded half up; 0 when the quantity is 0), `value` (cents). The book is a report: its permission is `report.read` and it shows cost and value to everyone who may read it, as the other books do.
+The answer also carries `branches` `[{ id, code, name, active }]`: every branch that has held stock, in code order, the branch filter's choices (so a reader of the book needs neither `stock.read` nor `dimension.read`). Item: `productId`, `productCode`, `productName`, `unit`, `branch` `{ id, code, name, active }`, `quantity` (thousandths), `averageCost` (cents per unit, the value over the quantity rounded half up; 0 when the quantity is 0), `value` (cents). The book is a report: its permission is `report.read` and it shows cost and value to everyone who may read it, as the other books do.
 
 **Sample Response** `200`, shortened to one item
 

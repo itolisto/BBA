@@ -55,6 +55,8 @@ internal data class InventoryBookRow(
 @Schema(description = "UC-INV-007: the inventory book at a cut date")
 internal data class InventoryBookResponse(
     val date: LocalDate,
+    @field:Schema(description = "The branch filter's choices: every branch that has held stock, in code order")
+    val branches: List<BookBranch>,
     val items: List<InventoryBookRow>,
     val page: PageInfo,
     @field:Schema(description = "Cents, every row of the filter") val totalValue: Long,
@@ -129,8 +131,19 @@ internal class InventoryBookService(
                 .query { rs, _ -> rs.getLong(1) to rs.getLong(2) }
                 .single()
         val items = if (size != null) rows.take(size) else rows
+        // The filter's choices come with the book, so whoever may read it can filter it without reading the stock or the dimensions.
+        val branches =
+            jdbc
+                .sql(
+                    "SELECT br.id, br.code, br.name, br.active FROM branch br WHERE br.tenant_id = :tenant AND EXISTS " +
+                        "(SELECT 1 FROM stock_balance b WHERE b.tenant_id = br.tenant_id AND b.branch_id = br.id) ORDER BY br.code, br.id",
+                ).param("tenant", TenantContext.require())
+                .query { rs, _ ->
+                    BookBranch(rs.getObject("id", UUID::class.java), rs.getString("code"), rs.getString("name"), rs.getBoolean("active"))
+                }.list()
         return InventoryBookResponse(
             date,
+            branches,
             items,
             PageInfo(size = size ?: items.size, hasNext = size != null && rows.size > size, total = count),
             total,
