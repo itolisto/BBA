@@ -7,7 +7,7 @@
 -- Not seeded, because PERMISSIONS.md still marks them "to confirm": the profiles VENTAS_AUX, VENTAS_REV and
 -- COM_GER, and account.update and account.create for CONTADOR. The chart of accounts opens for ADMIN (read, edit and
 -- create sub-accounts, the last decided 2026-11-20) and for AUDITOR,
--- CONTADOR and FIN_GER (read only, user decisions 2026-11-16 and 2026-11-18). The period and journal codes of the
+-- CONTADOR, FIN_GER and COMPRAS_AUX (read only, user decisions 2026-11-16, 2026-11-18 and 2026-11-21). The period and journal codes of the
 -- first ledger slice follow PERMISSIONS.md as confirmed on 2026-11-18. The dimension codes (user decision 2026-11-20):
 -- dimension.read for ADMIN, CONTADOR, FIN_GER and AUDITOR, the write codes for ADMIN only.
 -- The profile names are working names for the demo; the prototype shows only the codes.
@@ -92,6 +92,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'user.read'),
   ('ADMIN', 'user.update'),
   -- COMPRAS_AUX
+  ('COMPRAS_AUX', 'account.read'),
   ('COMPRAS_AUX', 'purchase_order.create'),
   ('COMPRAS_AUX', 'purchase_order.read'),
   ('COMPRAS_AUX', 'sat.import'),

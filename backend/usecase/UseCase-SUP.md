@@ -959,7 +959,7 @@ none.
 
 ## Implementation Status
 
-Built 2026-11-21: backend `partners.sup` and `approval` (ADR-0017), migrations `apr_approval_round` and `sup_supplier`, demo suppliers `db/seeds/080_demo_suppliers.sql`; web area `partners` (`/socios/proveedores`, its page, the tray at `/socios/proveedores/aprobaciones`). The form is one dialog with the four groups as sections, not tabs. The accounts and the cost centre are offered only to who may read them (`account.read`, `dimension.read`). Of the profiles that hold `supplier.update`, only `ADMIN` has those (`COMPRAS_AUX` has neither), so today only the administrator can set a supplier's accounts, and a supplier whose usual purchase is not inventory cannot be validated until the administrator gives it a debit account (BR-SUP-006). Who should set them is the user's decision, asked 2026-11-21.
+Built 2026-11-21: backend `partners.sup` and `approval` (ADR-0017), migrations `apr_approval_round` and `sup_supplier`, demo suppliers `db/seeds/080_demo_suppliers.sql`; web area `partners` (`/socios/proveedores`, its page, the tray at `/socios/proveedores/aprobaciones`). The form is one dialog with the four groups as sections, not tabs. The accounts and the cost centre are offered only to who may read them (`account.read`, `dimension.read`). `COMPRAS_AUX` holds `account.read` (user decision 2026-11-21), so the buyer sets a supplier's accounts; it has no `dimension.read`, so the cost centre is set by the administrator. Whoever reactivates a blocked supplier submits its new round and cannot approve it (BR-APR-002): a company with one logistics manager has the administrator approve it (user decision 2026-11-21: kept as the segregation rule working).
 
 | UC | Status |
 |---|---|

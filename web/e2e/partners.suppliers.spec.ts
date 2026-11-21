@@ -65,6 +65,8 @@ test.describe('UC-SUP-003..009 Request, change and approve suppliers', () => {
     await dialog.getByLabel('NIT').fill(`${Math.floor(10_000_000 + Math.random() * 89_999_999)}`);
     await dialog.getByLabel('Banco', { exact: true }).fill('Banco Industrial');
     await dialog.getByLabel('Número de cuenta').fill('000-111222-3');
+    // The buyer holds account.read and sets the supplier's accounts (user decision 2026-11-21).
+    await expect(dialog.locator('[data-field="debitAccountId"]')).toBeVisible();
     await dialog.getByTestId('save-supplier').click();
     await expect(page.getByText('Se envió el proveedor a revisión.')).toBeVisible();
     await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();

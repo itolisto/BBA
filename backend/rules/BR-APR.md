@@ -7,8 +7,8 @@
 | Source | Prototype `PLANS27` L6788 |
 | Status | Draft |
 | Enforced by | none yet |
-| Related / Conflicts | BR-APR-002, BR-PUR-001, BR-PER-002 (conflict #8, decided 2026-11-18: the PERIOD plan becomes a per-tenant option when UC-APR is written; until then a close is one action). JOURNAL is not applied: a manual entry posts on save (BR-JRN-006, user's decision 2026-11-20). In the prototype only SUPPLIER and PO are enforced; customers (L6997-6998) and stock transfers (L2701) also run approval steps but are not in this list: add them if confirmed |
-| Last reviewed | 2026-11-09 |
+| Related / Conflicts | BR-APR-002, BR-PUR-001, BR-PER-002 (conflict #8, decided 2026-11-18: the PERIOD plan becomes a per-tenant option when UC-APR is written; until then a close is one action). JOURNAL is not applied: a manual entry posts on save (BR-JRN-006, user's decision 2026-11-20). In the prototype only SUPPLIER and PO are enforced; customers (L6997-6998) and stock transfers (L2701) also run approval steps but are not in this list: add them if confirmed. Stock transfers confirmed 2026-11-21 (c-08 a): one authorisation step by another person (BR-INV-005), not the three-step plan |
+| Last reviewed | 2026-11-21 |
 
 ### BR-APR-002: Segregation of duties
 | Field | Value |
@@ -17,7 +17,7 @@
 | Source | Prototype winners: suppliers L6828-6829, purchase orders L7317-7318, customers L6997-6998 (the earlier cite L6239 is overridden). The prototype compares display names (`actor27` L6824) with the creator only, so a person who edited and resubmitted could validate (`resubmittedBy` is recorded and never read). Rounds, editors and user ids approved by the user with the increment 4 proposal, 2026-11-21 (ADR-0017) |
 | Status | Confirmed (user, 2026-11-21) |
 | Enforced by | UC-SUP-005 E3, UC-SUP-006 E3, UC-SUP-007 E3, UC-SUP-004 (an edit binds the editor); database: the trigger on `approval_step` (TC-SUP-005-07, ADR-0017); UC-SUP-002 (an action the person is barred from is shown disabled with the reason) |
-| Related / Conflicts | BR-APR-001. Not ported from the prototype because it never applied it: stock-transfer authorisation (L2701), batch-billing review (L8558) and credit-note authorisation (L3085) have no creator check |
+| Related / Conflicts | BR-APR-001. Stock-transfer authorisation (L2701) had no creator check in the prototype; it applies from UC-INV (c-08 a, 2026-11-21, BR-INV-005). Not ported from the prototype because it never applied it: batch-billing review (L8558) and credit-note authorisation (L3085) have no creator check |
 | Last reviewed | 2026-11-21 |
 
 ### BR-APR-004: Legacy coarse roles

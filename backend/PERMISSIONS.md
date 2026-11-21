@@ -206,6 +206,7 @@ The `account.*` codes (UC-COA) reach `ADMIN` through "every code"; `account.crea
 | `AUDITOR` | `account.read` | Confirmed 2026-11-16 |
 | `CONTADOR` | `account.read` | Confirmed 2026-11-18; `account.update` and `account.create` stay with `ADMIN` only (user decision 2026-11-20) |
 | `FIN_GER` | `account.read` | Confirmed 2026-11-18 |
+| `COMPRAS_AUX` | `account.read` | Confirmed 2026-11-21: the buyer gives a supplier its accounts (UC-SUP-003, UC-SUP-004; BR-SUP-006) |
 
 The `user.*` and `profile.read` codes (UC-AUTH-005..009, UC-AUTH-014) go to `ADMIN` only (user decision 2026-11-20, seeded). `audit.read` stays with `ADMIN` and `AUDITOR`.
 

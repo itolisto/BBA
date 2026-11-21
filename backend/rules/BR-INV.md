@@ -35,22 +35,22 @@ Quantities are integer thousandths and money is integer cents (ADR-0005).
 ### BR-INV-004: Low-stock flag
 | Field | Value |
 |---|---|
-| Statement | A product is flagged low when its minimum is above zero and its quantity is at or below the minimum; a minimum of zero is never flagged. |
-| Source | Prototype: per branch on Productos (L1801-1802), across all branches on Existencias and alerts (`inventarioGlobal` L1312, `alertasStock` L1296-1302) |
-| Status | Draft |
+| Statement | A product is flagged low at a branch when its minimum is above zero and its quantity at that branch is at or below the minimum; a minimum of zero is never flagged. The flag is per branch, never on the total of all branches. |
+| Source | Prototype: per branch on Productos (L1801-1802), across all branches on Existencias and alerts (`inventarioGlobal` L1312, `alertasStock` L1296-1302). Scope decided by the user 2026-11-21 (c-09 a: per branch, stock is held per branch) |
+| Status | Draft (decided 2026-11-21; Confirmed when its use case is built) |
 | Enforced by | none yet |
-| Related / Conflicts | The two scopes give different flags for the same product: decision for the user |
-| Last reviewed | 2026-11-09 |
+| Related / Conflicts | The prototype's total-of-branches flag on Existencias and alerts is not ported |
+| Last reviewed | 2026-11-21 |
 
 ### BR-INV-005: Stock transfers
 | Field | Value |
 |---|---|
-| Statement | A stock transfer needs different origin and destination, starts PENDIENTE, and on authorisation moves the stock out of the origin and into the destination at the origin's average cost, becoming COMPLETADO. |
-| Source | Prototype `transferAdd` L2700, `transferApprove` L2701 (single definitions); number TRA-000001 |
-| Status | Draft |
+| Statement | A stock transfer needs different origin and destination, starts PENDIENTE, and is authorised by a person other than its requester (BR-APR-002); on authorisation it moves the stock out of the origin and into the destination at the origin's average cost, in one transaction, becoming COMPLETADO. |
+| Source | Prototype `transferAdd` L2700, `transferApprove` L2701 (single definitions); number TRA-000001. Authorisation by another person decided by the user 2026-11-21 (c-08 a), through the approval engine (ADR-0017) |
+| Status | Draft (decided 2026-11-21; Confirmed when its use case is built) |
 | Enforced by | none yet |
-| Related / Conflicts | BR-APR-001 (TRANSFER is not an approvable object), BR-APR-002 (the prototype lets the requester authorise). If the destination inflow fails the origin outflow is not reversed (inferred): the new system must be atomic |
-| Last reviewed | 2026-11-09 |
+| Related / Conflicts | BR-APR-001 (TRANSFER becomes an approvable object), BR-APR-002 (the prototype let the requester authorise: not ported). The prototype's non-atomic move (a failed inflow left the outflow) is not ported |
+| Last reviewed | 2026-11-21 |
 
 ### BR-INV-006: Volume price tiers
 | Field | Value |
