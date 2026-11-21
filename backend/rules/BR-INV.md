@@ -37,7 +37,7 @@ Quantities are integer thousandths and money is integer cents (ADR-0005).
 |---|---|
 | Statement | A product is flagged low at a branch where it has a stock record (it has moved there) when its minimum is above zero and its quantity at that branch is at or below the minimum; a minimum of zero is never flagged, and neither is a branch where the product never moved. The flag is per branch, never on the total of all branches. |
 | Source | Prototype: per branch on Productos (L1801-1802), across all branches on Existencias and alerts (`inventarioGlobal` L1312, `alertasStock` L1296-1302). Scope decided by the user 2026-11-21 (c-09 a: per branch, stock is held per branch) |
-| Status | Draft (decided 2026-11-21; refined with the design of increment 5; Confirmed when its use case is built) |
+| Status | Confirmed (user, 2026-11-21: c-09 a) |
 | Enforced by | UC-INV-001 (the `low` filter and `lowBranches`), UC-INV-002 (`low` per branch), UC-INV-004 (E2: a service has no minimum), UC-INV-005 (E3), UC-INV-006 (`low` per cell, none on the total) |
 | Related / Conflicts | The prototype's total-of-branches flag on Existencias and alerts is not ported |
 | Last reviewed | 2026-11-21 |
@@ -47,7 +47,7 @@ Quantities are integer thousandths and money is integer cents (ADR-0005).
 |---|---|
 | Statement | A stock transfer needs different origin and destination, starts PENDIENTE, and is authorised by a person other than its requester (BR-APR-002); on authorisation it moves the stock out of the origin and into the destination at the origin's average cost, in one transaction, becoming COMPLETADO. |
 | Source | Prototype `transferAdd` L2700, `transferApprove` L2701 (single definitions); number TRA-000001. Authorisation by another person decided by the user 2026-11-21 (c-08 a), through the approval engine (ADR-0017) |
-| Status | Draft (decided 2026-11-21; Confirmed when its use case is built) |
+| Status | Confirmed (user, 2026-11-21: c-08 a) |
 | Enforced by | UC-INV-009 (E2, E3, E4: the request), UC-INV-010 (the authorisation moves the stock, E2: a transfer decided stays decided), UC-INV-011 (the rejection, E4), UC-INV-008 (the list); database: the guard trigger on `stock_transfer` |
 | Related / Conflicts | BR-APR-001 (TRANSFER becomes an approvable object), BR-APR-002 (the prototype let the requester authorise: not ported). The prototype's non-atomic move (a failed inflow left the outflow) is not ported |
 | Last reviewed | 2026-11-21 |

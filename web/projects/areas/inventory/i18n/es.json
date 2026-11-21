@@ -1,0 +1,253 @@
+{
+  "inventory": {
+    "menu": {
+      "group": "Inventarios y Activos",
+      "products": "Artículos / Productos",
+      "stock": "Existencias",
+      "book": "Libro de Inventarios",
+      "transfers": "Traslados"
+    },
+    "kind": {
+      "PRODUCTO": "Producto",
+      "SERVICIO": "Servicio"
+    },
+    "state": {
+      "active": "Activo",
+      "inactive": "Inactivo",
+      "inactiveBranch": "Sucursal inactiva"
+    },
+    "movementKind": {
+      "APERTURA": "Apertura",
+      "TRASPASO_SALIDA": "Traslado (salida)",
+      "TRASPASO_ENTRADA": "Traslado (entrada)"
+    },
+    "transferStatus": {
+      "PENDIENTE": "Pendiente",
+      "COMPLETADO": "Completado",
+      "RECHAZADO": "Rechazado"
+    },
+    "common": {
+      "branch": "Sucursal",
+      "allBranches": "Todas las sucursales",
+      "code": "Código",
+      "product": "Producto",
+      "quantity": "Cantidad",
+      "averageCost": "Costo promedio",
+      "value": "Valor",
+      "total": "Total",
+      "low": "Bajo",
+      "csv": "Descargar CSV",
+      "print": "Imprimir",
+      "tooLargeToPrint": "Hay demasiadas filas para imprimir desde aquí. Use los filtros para reducirlas."
+    },
+    "fields": {
+      "code": "Código",
+      "kind": "Tipo",
+      "name": "Nombre",
+      "barcode": "Código de barras",
+      "category": "Categoría",
+      "unit": "Unidad de medida",
+      "minimum": "Existencia mínima"
+    },
+    "products": {
+      "title": "Artículos / Productos",
+      "subtitle": "Catálogo de productos y servicios, con su existencia y precio base",
+      "new": "Nuevo producto",
+      "search": "Buscar producto",
+      "kind": "Tipo",
+      "allKinds": "Todos los tipos",
+      "state": "Estado",
+      "allStates": "Todos los estados",
+      "states": {
+        "activo": "Activos",
+        "inactivo": "Inactivos"
+      },
+      "onlyLow": "Solo bajo mínimo",
+      "loading": "Cargando productos…",
+      "emptyTitle": "Aún no hay productos",
+      "emptyBody": "Los productos y servicios de la empresa aparecerán aquí.",
+      "count": "{{count}} productos",
+      "countFiltered": "{{count}} productos coinciden con los filtros",
+      "countOne": "1 producto",
+      "code": "Código",
+      "product": "Producto",
+      "category": "Categoría",
+      "stock": "Existencia",
+      "minimum": "Mínimo",
+      "averageCost": "Costo promedio",
+      "value": "Valor",
+      "basePrice": "Precio base",
+      "lowAt": "Bajo en {{count}} sucursales",
+      "lowAtOne": "Bajo en 1 sucursal"
+    },
+    "product": {
+      "loading": "Cargando producto…",
+      "back": "Volver a productos",
+      "edit": "Editar",
+      "deactivate": "Desactivar",
+      "activate": "Activar",
+      "data": "Datos del producto",
+      "prices": "Precios por volumen",
+      "fromQuantity": "Desde",
+      "unitPrice": "Precio unitario",
+      "fromZero": "Desde 0",
+      "orMore": "{{quantity}} o más",
+      "stock": "Existencia por sucursal",
+      "noStockTitle": "Sin existencia",
+      "noStockBody": "Este producto aún no ha tenido movimientos en ninguna sucursal.",
+      "noMinimum": "Sin mínimo",
+      "totalStock": "Existencia total",
+      "confirm": {
+        "deactivate": {
+          "title": "¿Desactivar el producto {{code}}?",
+          "message": "{{name}} seguirá en las listas con su existencia, pero no podrá solicitarse en nuevos traslados hasta que se active de nuevo.",
+          "confirm": "Desactivar"
+        },
+        "activate": {
+          "title": "¿Activar el producto {{code}}?",
+          "message": "{{name}} podrá usarse de nuevo en traslados.",
+          "confirm": "Activar"
+        }
+      },
+      "done": {
+        "deactivate": "Se desactivó el producto.",
+        "activate": "Se activó el producto."
+      }
+    },
+    "kardex": {
+      "title": "Kardex",
+      "loading": "Cargando movimientos…",
+      "emptyTitle": "Sin movimientos en esta sucursal",
+      "date": "Fecha",
+      "kind": "Tipo",
+      "document": "Documento",
+      "in": "Entrada",
+      "out": "Salida",
+      "balance": "Saldo",
+      "unitCost": "Costo unitario",
+      "valueIn": "Valor entrada",
+      "valueOut": "Valor salida",
+      "balanceValue": "Saldo valorizado",
+      "loadMore": "Cargar más"
+    },
+    "dialog": {
+      "newTitle": "Nuevo producto",
+      "editTitle": "Editar producto {{code}}",
+      "data": "Datos",
+      "codeHint": "Letras mayúsculas, números, punto, guion o guion bajo. No puede cambiarse después.",
+      "minimumHint": "0 si no tiene mínimo. Se marca «Bajo» la sucursal que llega a este nivel.",
+      "serviceNote": "Un servicio no maneja existencia ni mínimo.",
+      "prices": "Precios por volumen",
+      "pricesNote": "La primera fila es el precio base, desde 0 unidades. Hasta {{max}} filas, cada una con una cantidad distinta.",
+      "from": "Desde",
+      "unitPrice": "Precio unitario",
+      "addTier": "Agregar precio por volumen",
+      "removeTier": "Quitar la fila {{row}}",
+      "tierProblem": {
+        "QUANTITY_INVALID": "Fila {{row}}: escriba una cantidad válida, por ejemplo 12 o 12.5.",
+        "QUANTITY_REPEATED": "Fila {{row}}: esa cantidad ya tiene un precio.",
+        "PRICE_MISSING": "Fila {{row}}: escriba el precio unitario.",
+        "TOO_MANY": "Puede tener hasta 10 precios por volumen."
+      },
+      "quantityInvalid": "Escriba una cantidad válida, por ejemplo 12 o 12.5.",
+      "codeInvalid": "Use letras mayúsculas, números, punto, guion o guion bajo, sin espacios.",
+      "priceNegative": "El precio no puede ser negativo.",
+      "conflict": "Otra persona cambió este producto. Se cargaron sus valores actuales; revise y guarde de nuevo.",
+      "cancel": "Cancelar",
+      "create": "Crear",
+      "save": "Guardar",
+      "created": "Se creó el producto.",
+      "saved": "Se guardó el producto."
+    },
+    "stock": {
+      "title": "Existencias",
+      "subtitle": "Existencias por sucursal, valorizadas al costo promedio",
+      "search": "Buscar producto",
+      "onlyLow": "Solo bajo mínimo",
+      "printSearch": "Búsqueda: {{q}}",
+      "loading": "Cargando existencias…",
+      "emptyTitle": "Sin existencias",
+      "emptyBody": "Aún no hay productos con existencia en la empresa.",
+      "count": "{{count}} productos",
+      "countOne": "1 producto",
+      "totalValue": "Valor total del inventario"
+    },
+    "book": {
+      "title": "Libro de Inventarios",
+      "subtitle": "Existencias valorizadas al costo promedio a una fecha de corte",
+      "date": "Fecha de corte",
+      "cutAt": "Al {{date}}",
+      "search": "Buscar producto",
+      "loading": "Cargando el libro…",
+      "emptyTitle": "Sin existencias",
+      "emptyBody": "No hay inventario a la fecha y filtros seleccionados.",
+      "count": "{{count}} filas",
+      "countOne": "1 fila",
+      "totalValue": "Valor total"
+    },
+    "transfers": {
+      "title": "Traslados entre sucursales",
+      "subtitle": "Solicitud y autorización de traslados de existencia",
+      "new": "Nuevo traslado",
+      "search": "Buscar folio o producto",
+      "status": "Estado",
+      "allStatuses": "Todos",
+      "statusFilter": {
+        "PENDIENTE": "Pendientes",
+        "COMPLETADO": "Completados",
+        "RECHAZADO": "Rechazados"
+      },
+      "loading": "Cargando traslados…",
+      "emptyTitle": "Aún no hay traslados",
+      "emptyBody": "Los traslados solicitados entre sucursales aparecerán aquí.",
+      "count": "{{count}} traslados",
+      "countOne": "1 traslado",
+      "number": "Folio",
+      "requested": "Solicitud",
+      "route": "Trayecto",
+      "to": "hacia",
+      "decidedByAt": "{{name}}, {{at}}",
+      "actions": "Acciones",
+      "unknownUser": "Usuario desconocido",
+      "approve": "Autorizar",
+      "reject": "Rechazar",
+      "barred": "Usted solicitó este traslado",
+      "insufficient": "No hay existencia suficiente de {{product}} en la sucursal {{branch}}. Disponible: {{available}}, solicitado: {{requested}}.",
+      "confirm": {
+        "approve": {
+          "title": "¿Autorizar el traslado {{number}}?",
+          "message": "Se moverá {{product}}, cantidad {{quantity}} ({{unit}}), de {{origin}} a {{destination}}, al costo promedio de la sucursal de origen.",
+          "confirm": "Autorizar"
+        },
+        "reject": {
+          "title": "¿Rechazar el traslado {{number}}?",
+          "message": "La existencia no se moverá. Quien lo solicitó verá el motivo y podrá pedirlo de nuevo.",
+          "reason": "Motivo del rechazo",
+          "confirm": "Rechazar"
+        }
+      },
+      "done": {
+        "created": "Se solicitó el traslado {{number}}.",
+        "approved": "Se autorizó el traslado {{number}}.",
+        "rejected": "Se rechazó el traslado {{number}}."
+      }
+    },
+    "transfer": {
+      "title": "Nuevo traslado",
+      "note": "La existencia se mueve cuando otra persona autoriza el traslado.",
+      "origin": "Sucursal de origen",
+      "destination": "Sucursal de destino",
+      "product": "Producto",
+      "quantity": "Cantidad",
+      "availableLoading": "Consultando la existencia en el origen…",
+      "available": "Existencia en {{branch}}: {{quantity}} {{unit}}",
+      "availableUnknown": "No se pudo consultar la existencia en el origen.",
+      "noProducts": "No hay productos activos para trasladar.",
+      "quantityInvalid": "Escriba una cantidad mayor que 0, por ejemplo 12 o 12.5.",
+      "aboveAvailable": "Supera la existencia disponible en el origen ({{available}}).",
+      "insufficient": "La existencia en el origen cambió: ahora hay {{available}} disponibles.",
+      "sameBranch": "Origen y destino deben ser distintos.",
+      "submit": "Solicitar"
+    }
+  }
+}

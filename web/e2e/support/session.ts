@@ -14,7 +14,10 @@ export const USERS = {
   /** The three people a supplier's approval needs (BR-APR-002), in the second demo company, where specs create suppliers. */
   purchasing2: 'compras2@example.test',
   reviewer2: 'revisor2@example.test',
-  logistics2: 'logistica2@example.test'
+  logistics2: 'logistica2@example.test',
+  /** The first company's purchasing assistant and logistics manager: they only read there (inventory, transfers). */
+  purchasing: 'compras@example.test',
+  logistics: 'logistica@example.test'
 } as const;
 
 export const password = (): string => process.env['BBA_DEMO_PASSWORD'] ?? '';

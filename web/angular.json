@@ -225,6 +225,38 @@
         }
       }
     },
+    "inventory": {
+      "projectType": "library",
+      "root": "projects/areas/inventory",
+      "sourceRoot": "projects/areas/inventory/src",
+      "prefix": "bba",
+      "architect": {
+        "test": {
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "tsConfig": "projects/areas/inventory/tsconfig.spec.json",
+            "buildTarget": "web:build:development",
+            "runnerConfig": "vitest-base.config.mts"
+          }
+        }
+      }
+    },
+    "treasury": {
+      "projectType": "library",
+      "root": "projects/areas/treasury",
+      "sourceRoot": "projects/areas/treasury/src",
+      "prefix": "bba",
+      "architect": {
+        "test": {
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "tsConfig": "projects/areas/treasury/tsconfig.spec.json",
+            "buildTarget": "web:build:development",
+            "runnerConfig": "vitest-base.config.mts"
+          }
+        }
+      }
+    },
     "audit": {
       "projectType": "library",
       "root": "projects/areas/audit",

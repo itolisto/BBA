@@ -401,7 +401,7 @@ none.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | Web | "Desactivar" or "Activar" sends `{ "active": false }` or `{ "active": true }`; an inactive account stays in the list with its state and keeps its ledger account (which stays named, so no other bank account can take it) |
+| 1 | Web | "Desactivar" or "Activar" sends `{ "active": false }` or `{ "active": true }`; an inactive account stays in the list with its state; closing it frees its ledger account and its number for another account (BR-TRE-002), and reactivating it is refused with `NOT_UNIQUE` while another active account holds either |
 
 #### API Endpoint
 
@@ -426,21 +426,21 @@ none.
 | TC-TRE-004-01 | Change on screen | A bank account the spec creates in the second demo company as its administrator (deactivated in `finally`) | "Editar", change the name, "Guardar" | The notice; the page shows the new name | The list shows it | e2e |
 | TC-TRE-004-02 | Change and audit | A bank account | `{ "name": "…", "accountNumber": "…" }` | `200`, `version` +1 | One `audit_event` `bank_account.update` with before and after of the changed fields; `{}` and the stored values again give `200` at the same `version` and no event | api |
 | TC-TRE-004-03 | Stale and missing `If-Match` | A bank account at version 2 | `If-Match: "1"`; no header | `412 VERSION_CONFLICT` with `params.current` 2; `428 VERSION_REQUIRED` | Account unchanged; no audit event | api |
-| TC-TRE-004-04 | Deactivate | An active bank account | `{ "active": false }` | `200`, inactive | Still listed and returned by id; its ledger account cannot be taken by another bank account; there is no endpoint that deletes it; not found for another tenant's id (`404`), no permission `403` with `bank_account.update` | api |
+| TC-TRE-004-04 | Deactivate | An active bank account | `{ "active": false }` | `200`, inactive | Still listed and returned by id; a new account may take its ledger account, and then reactivating it is refused with `NOT_UNIQUE` on both fields; there is no endpoint that deletes it; not found for another tenant's id (`404`), no permission `403` with `bank_account.update` | api |
 | TC-TRE-004-05 | Validation | Two bank accounts; a grouping account | `currency`; `"accountNumber": null`; the other account's number at the same bank; the other account's ledger account; the grouping account | `400 VALIDATION_FAILED` for each | `UNKNOWN_FIELD`, `REQUIRED`, `NOT_UNIQUE` on `accountNumber`, `NOT_UNIQUE` on `ledgerAccountId`, `REFERENCE_NOT_ALLOWED`; the account unchanged | api |
 
 ---
 
 ## Implementation Status
 
-Backend built 2026-11-21 (roadmap increment 5, approved by the user: "continue with recommended"): module `treasury` (`tre`), the migration `tre_bank_account`, the demo seeds `db/seeds/100_demo_bank_accounts.sql` and the permissions in the seeded profiles. The reconciliation's codes `bank.approve` and `bank.reconcile` are declared by the module (the registry asks it) and checked by no endpoint yet. The web area `treasury` is next.
+Backend built 2026-11-21 (roadmap increment 5, approved by the user: "continue with recommended"): module `treasury` (`tre`), the migration `tre_bank_account`, the demo seeds `db/seeds/100_demo_bank_accounts.sql` and the permissions in the seeded profiles. The reconciliation's codes `bank.approve` and `bank.reconcile` are declared by the module (the registry asks it) and checked by no endpoint yet. Web built 2026-11-21: the area `treasury` with "Cuentas bancarias" (list, page, the create and change dialog, deactivate and activate through a confirmation), e2e specs `web/e2e/treasury.bank-accounts.spec.ts`. What the web leaves out or adds: the list's state filter is "Activas" / "Inactivas" / all (`?estado=`); "Ver libro mayor" is a button shown only with `report.read`; the ledger account picker needs `account.read` (a user without it can still change the other fields, and creating is disabled with a note); "Activar" can be refused when another active account took the ledger account or the number meanwhile (BR-TRE-002), which the page says in the field's words.
 
 | UC | Status |
 |---|---|
-| UC-TRE-001 | Backend implemented |
-| UC-TRE-002 | Backend implemented |
-| UC-TRE-003 | Backend implemented |
-| UC-TRE-004 | Backend implemented |
+| UC-TRE-001 | Implemented (backend and web) |
+| UC-TRE-002 | Implemented (backend and web) |
+| UC-TRE-003 | Implemented (backend and web) |
+| UC-TRE-004 | Implemented (backend and web) |
 
 ## Error Codes Used
 

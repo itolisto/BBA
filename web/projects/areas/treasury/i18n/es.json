@@ -1,0 +1,112 @@
+{
+  "treasury": {
+    "menu": {
+      "group": "Tesorería y Bancos",
+      "bankAccounts": "Cuentas bancarias"
+    },
+    "accountType": {
+      "MONETARIA": "Monetaria",
+      "AHORRO": "Ahorro"
+    },
+    "currency": {
+      "GTQ": "Quetzales (GTQ)"
+    },
+    "ledgerStatus": {
+      "ACTIVE": "Activa",
+      "INACTIVE": "Inactiva"
+    },
+    "state": {
+      "active": "Activa",
+      "inactive": "Inactiva"
+    },
+    "fields": {
+      "name": "Nombre",
+      "bankName": "Banco",
+      "accountType": "Tipo",
+      "accountNumber": "Número de cuenta",
+      "currency": "Moneda",
+      "ledgerAccount": "Cuenta contable",
+      "state": "Estado"
+    },
+    "fieldErrors": {
+      "accountNumber": {
+        "NOT_UNIQUE": "Otra cuenta activa de este banco ya tiene este número.",
+        "INVALID_FORMAT": "Escriba solo dígitos, con espacios o guiones entre ellos."
+      },
+      "ledgerAccountId": {
+        "NOT_UNIQUE": "Otra cuenta bancaria activa ya usa esta cuenta contable.",
+        "REFERENCE_NOT_ALLOWED": "Elija una cuenta de detalle del activo.",
+        "REFERENCE_INACTIVE": "La cuenta contable está inactiva.",
+        "REFERENCE_NOT_FOUND": "La cuenta contable no existe en la empresa."
+      }
+    },
+    "list": {
+      "title": "Cuentas bancarias",
+      "subtitle": "Las cuentas de la empresa en los bancos y su cuenta contable",
+      "search": "Buscar por nombre, banco o número",
+      "state": "Estado",
+      "allStates": "Todas",
+      "stateFilter": {
+        "activas": "Activas",
+        "inactivas": "Inactivas"
+      },
+      "new": "Nueva cuenta bancaria",
+      "loading": "Cargando las cuentas bancarias…",
+      "emptyTitle": "Todavía no hay cuentas bancarias",
+      "emptyBody": "Registre la primera con «Nueva cuenta bancaria».",
+      "emptyBodyReader": "Cuando finanzas registre una cuenta bancaria, aparecerá aquí.",
+      "count": "{{count}} cuentas bancarias",
+      "countFiltered": "{{count}} coinciden"
+    },
+    "page": {
+      "back": "Cuentas bancarias",
+      "loading": "Cargando la cuenta bancaria…",
+      "edit": "Editar",
+      "deactivate": "Desactivar",
+      "activate": "Activar",
+      "data": "Datos de la cuenta",
+      "ledger": "Cuenta contable",
+      "ledgerCode": "Código",
+      "ledgerName": "Nombre",
+      "ledgerState": "Estado en el catálogo",
+      "ledgerNote": "El saldo y los movimientos de la cuenta bancaria son los de esta cuenta contable.",
+      "openLedger": "Ver libro mayor",
+      "inactiveNote": "Esta cuenta bancaria está inactiva: sigue en la lista, pero ya no se usa.",
+      "trail": "Creada el {{created}} · Último cambio el {{updated}}",
+      "confirm": {
+        "deactivate": {
+          "title": "¿Desactivar la cuenta bancaria {{name}}?",
+          "message": "Dejará de usarse, pero seguirá en la lista como inactiva y sus movimientos quedan en su cuenta contable. Mientras esté inactiva, otra cuenta bancaria puede usar su cuenta contable y su número.",
+          "confirm": "Desactivar"
+        },
+        "activate": {
+          "title": "¿Activar la cuenta bancaria {{name}}?",
+          "message": "Volverá a usarse con su cuenta contable y su número, si ninguna otra cuenta activa los tiene.",
+          "confirm": "Activar"
+        }
+      },
+      "done": {
+        "deactivated": "Se desactivó la cuenta bancaria.",
+        "activated": "Se activó la cuenta bancaria."
+      }
+    },
+    "dialog": {
+      "newTitle": "Nueva cuenta bancaria",
+      "editTitle": "Editar {{name}}",
+      "nameHint": "Cómo la llaman en la empresa, por ejemplo «BI Monetaria principal».",
+      "numberHint": "Dígitos, espacios y guiones, como lo imprime el banco.",
+      "numberShape": "Escriba solo dígitos, con espacios o guiones entre ellos.",
+      "ledgerHint": "Una cuenta de detalle activa del activo, que ninguna otra cuenta bancaria activa use.",
+      "accountsFailed": "No se pudo cargar el catálogo de cuentas.",
+      "retry": "Reintentar",
+      "noAccountRead": "Elegir la cuenta contable requiere permiso para ver el catálogo de cuentas.",
+      "noAccountReadEdit": "Cuenta contable: {{account}}. Cambiarla requiere permiso para ver el catálogo de cuentas.",
+      "conflict": "Otra persona cambió la cuenta ({{name}}) el {{when}}. Revise los datos y guarde de nuevo.",
+      "cancel": "Cancelar",
+      "create": "Crear",
+      "save": "Guardar",
+      "created": "Se creó la cuenta bancaria.",
+      "saved": "Se guardó la cuenta bancaria."
+    }
+  }
+}

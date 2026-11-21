@@ -62,6 +62,8 @@
         "sign_in_locked": "Inicio de sesión bloqueado",
         "sign_out": "Cierre de sesión"
       },
+      "bank_account.create": "Cuenta bancaria registrada",
+      "bank_account.update": "Cuenta bancaria modificada",
       "dimension": {
         "create": "Dimensión creada",
         "delete": "Dimensión eliminada",
@@ -78,9 +80,14 @@
         "close": "Período cerrado",
         "reopen": "Período reabierto"
       },
+      "product.create": "Artículo creado",
+      "product.update": "Artículo modificado",
       "report": {
         "export": "Reporte exportado"
       },
+      "stock_transfer.approve": "Traslado autorizado",
+      "stock_transfer.create": "Traslado solicitado",
+      "stock_transfer.reject": "Traslado rechazado",
       "supplier": {
         "approve": "Proveedor aprobado",
         "create": "Proveedor solicitado",
@@ -105,24 +112,29 @@
       "accounting_period": "Período contable",
       "app_user": "Usuario",
       "auth_session": "Sesión",
+      "bank_account": "Cuenta bancaria",
       "branch": "Sucursal",
       "business_line": "Línea de negocio",
       "cost_center": "Centro de costo",
       "fiscal_year": "Ejercicio",
       "journal_entry": "Partida",
+      "product": "Artículo",
       "project": "Proyecto",
       "region": "Región",
       "report": "Reporte",
+      "stock_transfer": "Traslado",
       "supplier": "Proveedor",
       "system_account": "Cuenta del sistema"
     },
     "record": {
       "accountCode": "Cuenta {{code}}",
+      "bankAccountName": "Cuenta bancaria {{name}}",
       "branch": "Sucursal {{code}} {{name}}",
       "business_line": "Línea de negocio {{code}} {{name}}",
       "cost_center": "Centro de costo {{code}} {{name}}",
       "entryNumber": "Partida {{number}}",
       "periodMonth": "Período {{month}}/{{year}}",
+      "productCode": "Artículo {{code}}",
       "project": "Proyecto {{code}} {{name}}",
       "region": "Región {{code}} {{name}}",
       "supplierCode": "Proveedor {{code}}",
@@ -139,6 +151,7 @@
         "COST_OF_SALES": "Cuenta del sistema: Costo de ventas",
         "ISR_WITHHELD": "Cuenta del sistema: ISR retenido por pagar"
       },
+      "transferNumber": "Traslado {{number}}",
       "userName": "Usuario {{name}}",
       "yearNumber": "Ejercicio {{year}}"
     },

@@ -1,4 +1,4 @@
-import { formatInstant, formatCount, formatDate, formatMoney, todayInGuatemala } from './format';
+import { formatQuantity, formatInstant, formatCount, formatDate, formatMoney, todayInGuatemala } from './format';
 
 describe('formatMoney (integer cents, ADR-0005)', () => {
   it('shows two decimals and groups thousands', () => {
@@ -40,5 +40,16 @@ describe('formatInstant', () => {
     expect(formatInstant('2026-11-20T19:53:07Z')).toBe('20/11/2026 13:53');
     expect(formatInstant('2026-11-20T19:53:07Z', true)).toBe('20/11/2026 13:53:07');
     expect(formatInstant('2027-01-01T05:59:59Z')).toBe('31/12/2026 23:59');
+  });
+});
+
+describe('formatQuantity', () => {
+  it('shows whole units grouped and only the decimals a quantity has', () => {
+    expect(formatQuantity(1250000)).toBe('1,250');
+    expect(formatQuantity(12500)).toBe('12.5');
+    expect(formatQuantity(250)).toBe('0.25');
+    expect(formatQuantity(1)).toBe('0.001');
+    expect(formatQuantity(0)).toBe('0');
+    expect(formatQuantity(-3000)).toBe('-3');
   });
 });

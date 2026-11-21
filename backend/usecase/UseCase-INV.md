@@ -660,7 +660,7 @@ Item: `sequence`, `date` (ISO), `kind`, `documentType`, `documentNumber` (both `
 | 1 | User | Opens "Existencias" |
 | 2 | Web | Sends `GET /api/v1/stock` |
 | 3 | System | Validates the parameters; reads the company's branches (active ones in code order, and an inactive one that holds stock), the page of products of kind PRODUCTO with their balances, and the sums |
-| 4 | System | Answers `200` with `branches`, `rows`, `totalValue` and `page` |
+| 4 | System | Answers `200` with `branches`, `items`, `totalValue` and `page` |
 | 5 | Web | Shows the table: Código, Producto, one column per branch (a "Bajo" badge on a low cell), Total, Valor; the footer "Valor total del inventario"; "Imprimir" prints it |
 
 #### Error Flows
@@ -704,14 +704,14 @@ Item: `sequence`, `date` (ISO), `kind`, `documentType`, `documentNumber` (both `
 
 `GET /api/v1/stock`: synchronous. **Offset pagination** (`page`, `size` up to 200). Filter whitelist: `q` (at most 50 characters), `branchId`, `low` (`true`). Sort: product `code` ascending, fixed (no `sort` parameter), served by the unique `(tenant_id, code)`.
 
-Answer: `branches` `[{ id, code, name, active }]` (every active branch of the company in code order, plus an inactive one that holds stock; only the requested one with `branchId`), `rows` `[{ product: { id, code, name, unit, minimum }, cells: [{ branchId, quantity, low }], quantity, value }]` (a branch with no stock record has `quantity` 0 and `low` false; `quantity` is the total of the cells shown; `value` needs `stock_cost.read`), `totalValue` (cents; needs `stock_cost.read`; over every matching product, not only the page) and `page`.
+Answer: `branches` `[{ id, code, name, active }]` (every active branch of the company in code order, plus an inactive one that holds stock; only the requested one with `branchId`), `items` `[{ product: { id, code, name, unit, minimum }, cells: [{ branchId, quantity, low }], quantity, value }]` (a branch with no stock record has `quantity` 0 and `low` false; `quantity` is the total of the cells shown; `value` needs `stock_cost.read`), `totalValue` (cents; needs `stock_cost.read`; over every matching product, not only the page) and `page`.
 
 **Sample Response** `200`, shortened to one row
 
 ```json
 { "branches": [ { "id": "…", "code": "0101", "name": "Sucursal Centro", "active": true },
                 { "id": "…", "code": "0201", "name": "Sucursal Norte", "active": true } ],
-  "rows": [ { "product": { "id": "…", "code": "AB-001", "name": "Agua pura 600 ml", "unit": "unidad", "minimum": 20000 },
+  "items": [ { "product": { "id": "…", "code": "AB-001", "name": "Agua pura 600 ml", "unit": "unidad", "minimum": 20000 },
               "cells": [ { "branchId": "…", "quantity": 60000, "low": false }, { "branchId": "…", "quantity": 18000, "low": true } ],
               "quantity": 78000, "value": 16380 } ],
   "totalValue": 16380, "page": { "size": 50, "hasNext": false, "total": 7 } }
@@ -794,13 +794,13 @@ Answer: `branches` `[{ id, code, name, active }]` (every active branch of the co
 
 `GET /api/v1/inventory-book`: synchronous. **Offset pagination** (`page`, `size` up to 200; ignored by the CSV). Parameters: `date` (required), `branchId`, `q` (at most 50 characters). Sort: product `code`, then branch `code`, fixed (no `sort` parameter). The last movement per product and branch at the cut is one backward probe per stock record of `stock_movement (tenant_id, product_id, branch_id, movement_date, sequence)`; the count and the total are one aggregate. Measured (db-reviewer, 2026-11-21, 17 928 pairs and 982 204 movements, warm): the first page 0.43 ms, a deep page 26 ms, the count and total 41 to 88 ms, over the 60 ms budget at that size: accepted for a report that is read a few times a month, recorded here. The endpoint is served by the `reporting` module with the other books (it reads the inventory's tables as they read the ledger's); the use case stays INV.
 
-Item: `product` `{ id, code, name, unit }`, `branch` `{ id, code, name }`, `quantity` (thousandths), `averageCost` (cents per unit, `balance_value` over `balance_quantity` rounded half away from zero; `null` when the quantity is 0), `value` (cents). The book is a report: its permission is `report.read` and it shows cost and value to everyone who may read it, as the other books do.
+Item: `productId`, `productCode`, `productName`, `unit`, `branch` `{ id, code, name, active }`, `quantity` (thousandths), `averageCost` (cents per unit, the value over the quantity rounded half up; 0 when the quantity is 0), `value` (cents). The book is a report: its permission is `report.read` and it shows cost and value to everyone who may read it, as the other books do.
 
 **Sample Response** `200`, shortened to one item
 
 ```json
-{ "items": [ { "product": { "id": "…", "code": "AB-001", "name": "Agua pura 600 ml", "unit": "unidad" },
-               "branch": { "id": "…", "code": "0101", "name": "Sucursal Centro" },
+{ "items": [ { "productId": "…", "productCode": "AB-001", "productName": "Agua pura 600 ml", "unit": "unidad",
+               "branch": { "id": "…", "code": "0101", "name": "Sucursal Centro", "active": true },
                "quantity": 60000, "averageCost": 210, "value": 12600 } ],
   "totalValue": 12600, "page": { "size": 50, "hasNext": false, "total": 1 } }
 ```
@@ -877,18 +877,18 @@ Item: `product` `{ id, code, name, unit }`, `branch` `{ id, code, name }`, `quan
 
 `GET /api/v1/stock-transfers`: synchronous. **Offset pagination** (`page`, `size` up to 200). Filter whitelist: `q` (at most 50 characters), `status` (repeatable). Sortable fields: `number`, `requestedOn`; default `number` descending, the id last (`number` is unique per tenant, `(tenant_id, number)`; `requestedOn` is sorted in memory over the tenant's transfers, a recorded exception to `backend/CLAUDE.md`, "Lists always have a sort").
 
-Item: `id`, `number`, `requestedOn`, `originBranch` `{ id, code, name }`, `destinationBranch`, `product` `{ id, code, name, unit }`, `quantity`, `status`, `value` (cents; `null` without `stock_cost.read` and while pending), `requestedBy` `{ id, name }`, `decidedBy` `{ id, name }` (null while pending), `decidedAt`, `rejectionReason` (null unless rejected), `round` `{ number, status, submittedBy }` (a user id, so the screen can say who may act), `version`.
+Item: `id`, `number`, `requestedOn`, `origin` `{ id, code, name, active }`, `destination`, `product` `{ id, code, name, unit }`, `quantity`, `status`, `value` (cents; `null` without `stock_cost.read` and while pending), `requestedBy` `{ id, name }`, `decidedBy` `{ id, name }` (null while pending), `decidedAt`, `rejectionReason` (null unless rejected), `completedOn`, `version`, `createdAt`, `updatedAt` (the screen tells the requester, who may not act, by `requestedBy.id`).
 
 **Sample Response** `200`, shortened to one item
 
 ```json
 { "items": [ { "id": "0193c1a0-2b00-7a10-8c01-000000000t01", "number": "TRA-2026-000001", "requestedOn": "2026-11-21",
-               "originBranch": { "id": "…", "code": "0101", "name": "Sucursal Centro" },
-               "destinationBranch": { "id": "…", "code": "0201", "name": "Sucursal Norte" },
+               "origin": { "id": "…", "code": "0101", "name": "Sucursal Centro", "active": true },
+               "destination": { "id": "…", "code": "0201", "name": "Sucursal Norte", "active": true },
                "product": { "id": "…", "code": "AB-001", "name": "Agua pura 600 ml", "unit": "unidad" },
                "quantity": 6000, "status": "PENDIENTE", "value": null,
                "requestedBy": { "id": "…", "name": "Compras Demo" }, "decidedBy": null, "decidedAt": null, "rejectionReason": null,
-               "round": { "number": 1, "status": "OPEN", "submittedBy": "…" }, "version": 1 } ],
+               "version": 1 } ],
   "page": { "size": 50, "hasNext": false, "total": 1 } }
 ```
 
@@ -1210,21 +1210,32 @@ none.
 
 ## Implementation Status
 
-Backend built 2026-11-21 (roadmap increment 5, approved by the user: "continue with recommended"): module `inventory` (`inv`), the migrations `inv_stock` and `apr_round_steps` (ADR-0017, amended 2026-11-21), the demo seeds `db/seeds/090_demo_inventory.sql`, the permissions in the seeded profiles and the register row C-003 (`db/COUNTERS.md`, reconciled by `stock_balance_drift()`). UC-INV-007 is served by the `reporting` module with the other books (`reporting.fin.InventoryBook`); the use case stays INV. The database was reviewed by db-reviewer (three blockers fixed: a skipped insert moved balances, a transfer's movements needed no transfer, the counter had no register row). BR-INV-005 becomes Confirmed with the screens. The web area `inventory` is next.
+Backend built 2026-11-21 (roadmap increment 5, approved by the user: "continue with recommended"): module `inventory` (`inv`), the migrations `inv_stock` and `apr_round_steps` (ADR-0017, amended 2026-11-21), the demo seeds `db/seeds/090_demo_inventory.sql`, the permissions in the seeded profiles and the register row C-003 (`db/COUNTERS.md`, reconciled by `stock_balance_drift()`). UC-INV-007 is served by the `reporting` module with the other books (`reporting.fin.InventoryBook`); the use case stays INV. The database was reviewed by db-reviewer (three blockers fixed: a skipped insert moved balances, a transfer's movements needed no transfer, the counter had no register row). BR-INV-005 becomes Confirmed with the screens.
+
+Web built 2026-11-21: the area `inventory` (`web/projects/areas/inventory`), routes `/inventario/articulos` (list and the product's page `/inventario/articulos/:id` with its kardex), `/inventario/existencias`, `/inventario/libro` and `/inventario/traslados`, each behind the use case's permission, with the e2e specs `web/e2e/inventory.products.spec.ts` (TC-INV-001-01, 002-01, 004-01, 005-01), `inventory.stock.spec.ts` (TC-INV-006-01, 007-01) and `inventory.transfers.spec.ts` (TC-INV-008-01..011-01). What the web does differently or leaves out:
+
+- The screen bars the requester of a transfer by comparing `requestedBy.id` with the signed-in user (BR-APR-002; the API decides).
+- The products list shows Existencia with a "Bajo en N sucursales" tag, Mínimo, Costo promedio and Valor (with `stock_cost.read`), Precio base and Estado; the low tag is not repeated as a separate column.
+- The transfers table folds two pairs of columns so the row and its actions fit a desktop page: "Solicitud" holds the date (the sortable `requestedOn`) and who requested it; "Estado" holds the tag, who decided and when, and the reason of a rejection. The route shows the branch codes, then their names. "Autorizar" and "Rechazar" are outlined buttons on the row (the page's one filled action is "Nuevo traslado").
+- "Autorizar" asks first and then runs the request outside the confirmation, so a refusal for stock (`INV_INSUFFICIENT_STOCK`) is said in a toast with the available and requested quantities; the confirmation's inline error shows no parameters.
+- The request dialog reads the origin's stock from the product's own answer (UC-INV-002, `stock` per branch, 0 when absent) and refuses a quantity above it before sending, as the API does (BR-INV-002).
+- "Imprimir" on Existencias and on the book loads every page of the filter first (200 per request, at most 5 000 rows; past that a toast asks to filter), then opens the browser's print dialog with the print layout of `@bba/ui`. The print heading and the two actions are an area-local copy of the reports' header (`shared/document-header.ts`): the `reporting` area's one cannot be imported from another area, and it is a candidate for `@bba/widgets` when a third screen needs it.
+- The kardex's branch is in the URL (`?sucursal=<id>`) and is chosen among the branches of the product's stock table; with no stock record the product page shows "Sin existencia" and no kardex.
+- The book offers the branches of the stock answer (`GET /stock?size=1`) to who holds `stock.read`, and only "Todas" otherwise; an invalid or future `fecha` in the URL falls back to today.
 
 | UC | Status |
 |---|---|
-| UC-INV-001 | Backend implemented |
-| UC-INV-002 | Backend implemented |
-| UC-INV-003 | Backend implemented |
-| UC-INV-004 | Backend implemented |
-| UC-INV-005 | Backend implemented |
-| UC-INV-006 | Backend implemented |
-| UC-INV-007 | Backend implemented |
-| UC-INV-008 | Backend implemented |
-| UC-INV-009 | Backend implemented |
-| UC-INV-010 | Backend implemented |
-| UC-INV-011 | Backend implemented |
+| UC-INV-001 | Implemented (backend and web) |
+| UC-INV-002 | Implemented (backend and web) |
+| UC-INV-003 | Implemented (backend and web) |
+| UC-INV-004 | Implemented (backend and web) |
+| UC-INV-005 | Implemented (backend and web) |
+| UC-INV-006 | Implemented (backend and web) |
+| UC-INV-007 | Implemented (backend and web) |
+| UC-INV-008 | Implemented (backend and web) |
+| UC-INV-009 | Implemented (backend and web) |
+| UC-INV-010 | Implemented (backend and web) |
+| UC-INV-011 | Implemented (backend and web) |
 
 ## Error Codes Used
 

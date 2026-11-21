@@ -30,7 +30,7 @@ Built on 2026-11-14 for the first slice (sign-in and the chart of accounts), in 
 | `ConfirmDialogService`, `dialogSize()` (also `reason`: a required written reason, a void or a reopen) | the contract of `destructive-actions.md`: title, message, optional warning, `tone`, confirm label, icon, optional `action` (progress, blocked Escape, inline error code, answers `true` only after success); size `sm` is 400 px and the sizes are capped to the viewport; the safe button (Cancelar) takes the focus first; Material's dialog theme reads our tokens (`_material.scss`) and tightens at xs | a dedicated dialog with input (`bba-dialog`), `[dialogClose]` on `bba-button`. The first form dialog, "Nueva subcuenta" (`web/projects/areas/ledger/src/chart/sub-account-dialog.ts`), follows the anatomy of `dialogs.md` with Material's dialog directives; its `<form [formGroup]>` wraps content and actions with `display: contents`, because `bba-button` has no `form` attribute. Without `[formGroup]` (or `ngForm`) the browser submits the form itself and reloads the page |
 | `ToastService` | success 5 s, error 8 s, with Close | |
 | `ThemeService` | body class from `prefers-color-scheme`, then the remembered choice; light while a page prints | |
-| `formatCount`, `formatMoney`, `formatDate`, `formatInstant`, `todayInGuatemala` (`format.ts`) | whole numbers, integer cents as `1,234.56` (integer arithmetic, no `toFixed`), ISO date as `DD/MM/YYYY` by splitting the text, an instant in Guatemala time, today's date in the Guatemala calendar | `formatQuantity`, `bba-amount` |
+| `formatCount`, `formatMoney`, `formatQuantity`, `formatDate`, `formatInstant`, `todayInGuatemala` (`format.ts`) | whole numbers, integer cents as `1,234.56` (integer arithmetic, no `toFixed`), integer thousandths as `1,250` or `12.5` (only the decimals it has, at most three), ISO date as `DD/MM/YYYY` by splitting the text, an instant in Guatemala time, today's date in the Guatemala calendar | `bba-amount` |
 | `bba-money-input` | integer cents in the model, text parsed by `parseMoney` (no float step), formatted on blur, right-aligned tabular, "Q" prefix; text that is not an amount puts the `format` error on the control | |
 | `bba-date-input` | a date typed as `DD/MM/YYYY` or picked in a calendar popup (`MatDatepicker`, es-GT), ISO model; typed text parsed by hand (`parseDisplayDate`), a picked day read through its local year, month and day, so no time zone moves it (e2e in UTC+14 and UTC-11); `min`/`max`; the `date` error on the control | range |
 | `bba-combobox` | type-ahead over `options` (`value`, `label`, optional mono `code`), filters by code and name ignoring case and accents, 50 shown, keyboard complete, model is the chosen `value` or null; `serverFilter` hands the filtering to the parent through `searchChange` (a list too big to load); a value whose option arrives later (the account of a URL while the chart loads) gets its text when the options do | |
@@ -139,6 +139,15 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | User | `INACTIVE` | neutral | Inactivo (UC-AUTH-005) |
 | Dimension value | `active` true | success | Activo (UC-DIM-001) |
 | Dimension value | `active` false | neutral | Inactivo (UC-DIM-001) |
+| Bank account | `active` true | success | Activa (UC-TRE-001) |
+| Bank account | `active` false | neutral | Inactiva (UC-TRE-001) |
+| Product | `active` true | success | Activo (UC-INV-001) |
+| Product | `active` false | neutral | Inactivo (UC-INV-001) |
+| Product | kind `SERVICIO` (a kind, not a state: beside the name) | info | Servicio (UC-INV-001) |
+| Stock at a branch | low (BR-INV-004: at or below the minimum), on the cell, never on the total | warning | Bajo; on the products list "Bajo en N sucursales" (UC-INV-001, UC-INV-006) |
+| Stock transfer | `PENDIENTE` | warning | Pendiente (UC-INV-008) |
+| Stock transfer | `COMPLETADO` | success | Completado (UC-INV-008) |
+| Stock transfer | `RECHAZADO` | danger | Rechazado (UC-INV-008) |
 | Audit event | `INFO` | neutral | Información (UC-AUD-001, BR-AUD-001) |
 | Audit event | `WARNING` | warning | Alerta (UC-AUD-001) |
 | Audit event | `CRITICAL` | danger | Crítico (UC-AUD-001) |

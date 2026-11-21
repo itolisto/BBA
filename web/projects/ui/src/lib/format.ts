@@ -1,6 +1,6 @@
 /**
  * The one place numbers are formatted for the screen (design-system skill: no `toFixed`, no browser-locale pipes). es-GT always.
- * formatMoney (integer cents) and formatQuantity (integer thousandths, ADR-0005) arrive with the first screen that shows them.
+ * Money is integer cents (formatMoney) and quantities integer thousandths (formatQuantity), ADR-0005.
  */
 const COUNT = new Intl.NumberFormat('es-GT', { maximumFractionDigits: 0 });
 
@@ -31,6 +31,20 @@ export function formatMoney(cents: number): string {
   const whole = Math.floor(absolute / 100);
   const fraction = String(absolute % 100).padStart(2, '0');
   return `${sign}${GROUPED.format(whole)}.${fraction}`;
+}
+
+/**
+ * Integer thousandths as a quantity: `1,250` for whole units, `12.5` and `0.25` with the decimals it has (at most three), a minus
+ * sign as text. Integer arithmetic only.
+ */
+export function formatQuantity(thousandths: number): string {
+  const sign = thousandths < 0 ? '-' : '';
+  const absolute = Math.abs(thousandths);
+  const whole = Math.floor(absolute / 1000);
+  const fraction = String(absolute % 1000)
+    .padStart(3, '0')
+    .replace(/0+$/, '');
+  return `${sign}${GROUPED.format(whole)}${fraction ? `.${fraction}` : ''}`;
 }
 
 /** An ISO date `YYYY-MM-DD` as `DD/MM/YYYY`, by splitting the text: a date has no time zone to shift it. */

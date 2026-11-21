@@ -3,7 +3,7 @@ import type { StatusTone } from '@bba/ui';
 /** The actions the backend writes today (each use case's "Audit actions"); one not listed shows its raw code. */
 export const ACTIONS: readonly string[] =
   // One string, not a list of literals: these are codes of the API, not translation keys (npm run i18n:check reads literals).
-  'account.create account.update auth.password_change auth.password_check_failed auth.password_reset auth.password_reset_requested auth.session_revoked auth.sign_in auth.sign_in_failed auth.sign_in_locked auth.sign_out dimension.create dimension.delete dimension.update fiscal_year.open journal_entry.post journal_entry.void period.close period.reopen report.export supplier.approve supplier.create supplier.deactivate supplier.reactivate supplier.reject supplier.update supplier.validate system_account.update user.accept user.invitation_resend user.invite user.update'.split(
+  'account.create account.update auth.password_change auth.password_check_failed auth.password_reset auth.password_reset_requested auth.session_revoked auth.sign_in auth.sign_in_failed auth.sign_in_locked auth.sign_out bank_account.create bank_account.update dimension.create dimension.delete dimension.update fiscal_year.open journal_entry.post journal_entry.void period.close period.reopen product.create product.update report.export stock_transfer.approve stock_transfer.create stock_transfer.reject supplier.approve supplier.create supplier.deactivate supplier.reactivate supplier.reject supplier.update supplier.validate system_account.update user.accept user.invitation_resend user.invite user.update'.split(
     ' '
   );
 
@@ -13,14 +13,17 @@ export const ENTITY_TYPES = [
   'accounting_period',
   'app_user',
   'auth_session',
+  'bank_account',
   'branch',
   'business_line',
   'cost_center',
   'fiscal_year',
   'journal_entry',
+  'product',
   'project',
   'region',
   'report',
+  'stock_transfer',
   'supplier',
   'system_account'
 ] as const;
@@ -54,6 +57,9 @@ export function recordText(entityType: string, summary: Record<string, unknown>)
         : null,
     fiscal_year: () => (value('year') ? { key: 'audit.record.yearNumber', params: { year: value('year') } } : null),
     supplier: () => (value('code') ? { key: 'audit.record.supplierCode', params: { code: value('code') } } : null),
+    product: () => (value('code') ? { key: 'audit.record.productCode', params: { code: value('code') } } : null),
+    stock_transfer: () => (value('number') ? { key: 'audit.record.transferNumber', params: { number: value('number') } } : null),
+    bank_account: () => (value('name') ? { key: 'audit.record.bankAccountName', params: { name: value('name') } } : null),
     system_account: () => (value('role') ? { key: `audit.record.systemAccount.${value('role')}`, params: {} } : null),
     app_user: () =>
       value('name') || value('email') ? { key: 'audit.record.userName', params: { name: value('name') ?? value('email') } } : null

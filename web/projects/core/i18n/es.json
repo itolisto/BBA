@@ -33,6 +33,8 @@
       "IDEMPOTENCY_IN_PROGRESS": "La solicitud anterior todavía se está procesando.",
       "IDEMPOTENCY_KEY_REUSED": "La solicitud no coincide con la anterior. Recargue la página.",
       "INTERNAL_ERROR": "Ocurrió un error inesperado.",
+      "INV_INSUFFICIENT_STOCK": "No hay existencia suficiente de {{product}} en la sucursal {{branch}} para esa cantidad.",
+      "INV_TRANSFER_STATUS_INVALID": "El traslado ya no está pendiente.",
       "JRN_ACCOUNT_INACTIVE": "La partida usa una cuenta inactiva.",
       "JRN_ACCOUNT_NOT_POSTING": "La partida usa una cuenta de agrupación.",
       "JRN_ACCOUNT_REQUIRES_DIMENSION": "La cuenta exige centro de costo, línea de negocio o proyecto.",

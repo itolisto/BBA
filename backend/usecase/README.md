@@ -84,8 +84,8 @@ Tenant isolation (ADR-0004): every module needs an `api` test case "id of anothe
 | UC-SAL | Sales, FEL invoicing, notes | Facturación y Ventas | Not started |
 | UC-BIL | Batch billing | L8510/L8748 | Not started |
 | UC-POS | POS | `pos38` L10757/L11049 | Not started |
-| UC-TRE | Treasury, bank accounts, bank reconciliation, cash flow | Caja y Bancos, no bank-account master (`bankOptions` L5833) | UC-TRE-001..004 backend implemented (2026-11-21, increment 5): the bank-account master, list, page, create, change; movements and reconciliation not started |
-| UC-INV | Inventory | `VISTAS.productos` L1787, `VISTAS.inventario` L1854, `ledgerInventoryBook` L2897, `VISTAS.traspasos` L2699, `moverInventario` L846 | UC-INV-001..011 backend implemented (2026-11-21, increment 5): products and prices, stock per branch, kardex, inventory book, transfers between branches; opening stock, adjustments and counts not written yet (increment 6) |
+| UC-TRE | Treasury, bank accounts, bank reconciliation, cash flow | Caja y Bancos, no bank-account master (`bankOptions` L5833) | UC-TRE-001..004 implemented (backend and web, 2026-11-21, increment 5): the bank-account master, list, page, create, change; movements and reconciliation not started |
+| UC-INV | Inventory | `VISTAS.productos` L1787, `VISTAS.inventario` L1854, `ledgerInventoryBook` L2897, `VISTAS.traspasos` L2699, `moverInventario` L846 | UC-INV-001..011 implemented (backend and web, 2026-11-21, increment 5): products and prices, stock per branch, kardex, inventory book, transfers between branches; opening stock, adjustments and counts not written yet (increment 6) |
 | UC-AST | Fixed assets | Activos Fijos | Not started |
 | UC-PRL | Payroll | L4579 | Not started |
 | UC-INT | Integrations (SAT/FEL, Banguat FX) | L6622, L7192 | Not started |
