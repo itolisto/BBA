@@ -1,6 +1,7 @@
 {
   "core": {
     "errors": {
+      "APR_SEGREGATION_OF_DUTIES": "Segregación de funciones: quien envió, modificó o validó esta solicitud no puede realizar este paso.",
       "AUTH_ACCOUNT_LOCKED": "Demasiados intentos fallidos desde esta red. Intente de nuevo en {{minutes}} minutos.",
       "AUTH_FORBIDDEN": "No tiene permiso para esta acción.",
       "AUTH_INVALID_CREDENTIALS": "El correo o la contraseña no son correctos.",
@@ -58,6 +59,8 @@
       "RESOURCE_NOT_FOUND": "No se encontró el registro.",
       "SERVICE_UNAVAILABLE": "El servicio no está disponible en este momento.",
       "SORT_FIELD_INVALID": "El orden pedido no es válido.",
+      "SUP_NOT_QUALIFIED": "El proveedor no puede validarse: faltan requisitos de documentación, perfil fiscal, verificación bancaria o cuenta contable.",
+      "SUP_STATUS_INVALID": "La acción no está permitida en el estado actual del proveedor.",
       "UNKNOWN": "Ocurrió un error inesperado.",
       "UNSUPPORTED_MEDIA_TYPE": "El formato enviado no es válido.",
       "VALIDATION_FAILED": "Revise los datos marcados.",
@@ -69,6 +72,8 @@
       "NOT_ALLOWED_VALUE": "El valor no está permitido.",
       "NOT_UNIQUE": "Ya existe un registro con este valor.",
       "OUT_OF_RANGE": "El valor está fuera del rango permitido.",
+      "REFERENCE_INACTIVE": "El registro seleccionado está inactivo.",
+      "REFERENCE_NOT_ALLOWED": "El registro seleccionado no puede usarse aquí.",
       "REFERENCE_NOT_FOUND": "El registro relacionado no existe.",
       "REQUIRED": "Este campo es obligatorio.",
       "TOO_LONG": "Admite como máximo {{max}} caracteres.",

@@ -33,6 +33,14 @@ Columns: Code, HTTP, Meaning, Params, Rule, Raised by.
 | `VERSION_CONFLICT` | 412 | `If-Match` version is stale: the resource changed since the client read it | `current` | | every PATCH, DELETE and action |
 | `VERSION_REQUIRED` | 428 | `If-Match` header missing | none | | every PATCH, DELETE and action |
 
+### APR (planned)
+
+The codes of the approval engine (ADR-0017), raised in the subject's use cases.
+
+| Code | HTTP | Meaning | Params | Rule | Raised by |
+|---|---|---|---|---|---|
+| `APR_SEGREGATION_OF_DUTIES` | 422 | The person submitted, edited or validated the round, so cannot take this step | `step` (`VALIDATE`, `APPROVE`, `REJECT`), `role` (`SUBMITTER`, `EDITOR`, `VALIDATOR`) | BR-APR-002 | UC-SUP-005..007 |
+
 ### AUTH
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
@@ -105,6 +113,15 @@ The codes of the designed use cases UC-PER-001..004.
 | `PER_ALREADY_OPEN` | 409 | The period is already open | none | BR-PER-003 | UC-PER-004 |
 | `PER_YEAR_EXISTS` | 409 | The fiscal year has already been opened | `year` | BR-PER-004 | UC-PER-002 |
 
+### SUP (planned)
+
+The codes of the designed use cases UC-SUP-001..009.
+
+| Code | HTTP | Meaning | Params | Rule | Raised by |
+|---|---|---|---|---|---|
+| `SUP_NOT_QUALIFIED` | 422 | The supplier lacks what validation needs | `missing` (list of `FISCAL_VERIFIED`, `LEGAL_DOCS`, `DUE_DILIGENCE`, `CONFLICT_OF_INTEREST`, `BANK_VERIFIED`, `DEBIT_ACCOUNT`) | BR-SUP-006 | UC-SUP-005 |
+| `SUP_STATUS_INVALID` | 409 | The action is not allowed in the supplier's status | `status` | BR-SUP-003 | UC-SUP-005..009 |
+
 ## Field error codes
 
 Used in `fieldErrors[].code` on `VALIDATION_FAILED` (and any other error that lists fields). A module may add its own, prefixed like the codes above.
@@ -118,5 +135,7 @@ Used in `fieldErrors[].code` on `VALIDATION_FAILED` (and any other error that li
 | `OUT_OF_RANGE` | Number or date outside the allowed range | `min`, `max` |
 | `NOT_ALLOWED_VALUE` | Value not in the allowed set | `allowed` |
 | `NOT_UNIQUE` | Another row in the tenant already has this value | none |
+| `REFERENCE_INACTIVE` | The referenced record exists but is inactive | none |
+| `REFERENCE_NOT_ALLOWED` | The referenced record exists but is not of a kind allowed here (a grouping account where a posting account is needed) | none |
 | `REFERENCE_NOT_FOUND` | A referenced id does not exist in the tenant | none |
 | `UNKNOWN_FIELD` | The endpoint does not accept this field: it is unknown or not editable here | none |

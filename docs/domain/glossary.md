@@ -21,7 +21,24 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Balance de comprobación | `trialBalance` | |
 | Estado de resultados | `incomeStatement` | |
 | Balance general | `balanceSheet` | |
-| Proveedor | `supplier` | |
+| Proveedor | `supplier` | Statuses `PENDIENTE_VALIDACION` ("Pendiente de revisión"), `PENDIENTE_APROBACION`, `ACTIVO`, `RECHAZADO`, `INACTIVO`, `BLOQUEADO` (BR-SUP-003) |
+| Razón social / nombre comercial | `legalName` / `tradeName` | A supplier's names (UC-SUP) |
+| Productos o servicios que suministra | `products` | Free text, searched by the supplier list |
+| Régimen de ISR / régimen de IVA | `isrRegime` / `vatRegime` | A supplier's tax regimes (BR-SUP-008): ISR `UTILIDADES`, `OPCIONAL_SIMPLIFICADO`, `PEQUENO`, `EXENTO`, `NO_RESIDENTE`, `OTRO`; IVA `GENERAL_12`, `PEQUENO`, `EXENTO` |
+| Retención de ISR (modo) | `isrWithholdingMode` | `NO_APLICA` "No automática", `AUTO` "Automática según perfil", `MANUAL` "Revisión manual" |
+| Pago directo de ISR | `isrPaidDirectly` | The supplier pays its ISR itself, so nothing is withheld |
+| Perfil fiscal verificado (RTU) | `fiscalVerified` | Cleared when the NIT changes (BR-SUP-009) |
+| Documentación legal / due diligence / conflicto de interés | `legalDocsReviewed` / `dueDiligenceDone` / `conflictOfInterestReviewed` | Qualification marks (BR-SUP-006) |
+| Tipo de compra habitual | `usualPurchaseType` | `INVENTARIO`, `ACTIVO` (activo fijo), `GASTO` (gasto o servicio) |
+| Centro de costo sugerido | `suggestedCostCenter` | A supplier's cost centre for its purchases |
+| Límite de crédito / días de crédito | `creditLimit` / `creditDays` | Cents / days |
+| Método de pago | `paymentMethod` | `TRANSFERENCIA`, `ACH`, `CHEQUE`, `ELECTRONICO` |
+| Banco / tipo de cuenta / número de cuenta / beneficiario | `bankName` / `bankAccountType` / `bankAccountNumber` / `beneficiary` | Account type `MONETARIA`, `AHORRO`. With the payment method, the supplier's bank details (BR-SUP-001) |
+| Cuentas contables del proveedor | `debitAccount`, `vatCreditAccount`, `payablesAccount`, `isrWithheldAccount`, `paymentAccount` | "DEBE · Cuenta principal", "DEBE · IVA crédito", "HABER · Proveedores", "HABER · ISR retenido", "PAGO · Cuenta bancaria"; empty means the system account of the role (BR-SUP-006) |
+| Datos bancarios verificados | `bankVerified` | Cleared when the bank details or the payment method change (BR-SUP-009) |
+| Ronda de aprobación | `approvalRound` | One pass of an object through submission, validation and final approval; a sensitive change starts a new one (ADR-0017) |
+| Validar (revisar) / aprobar / rechazar | `validate` / `approve` / `reject` | The steps of a round; "Revisión" in the UI for validation |
+| Inactivar (dar de baja) / bloquear / reactivar | `deactivate` / `block` / `reactivate` | A supplier stopped for no new purchases (`INACTIVO`) or for a concern (`BLOQUEADO`) (BR-SUP-005) |
 | Cliente | `customer` | |
 | Socio de negocio | `businessPartner` | |
 | Orden de compra (OC) | `purchaseOrder` | |

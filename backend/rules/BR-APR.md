@@ -13,12 +13,12 @@
 ### BR-APR-002: Segregation of duties
 | Field | Value |
 |---|---|
-| Statement | The user who creates an object cannot validate it, and the validator cannot give the final approval. |
-| Source | Prototype winners: suppliers L6828-6829, purchase orders L7317-7318, customers L6997-6998 (the earlier cite L6239 is overridden). The prototype compares display names (`actor27` L6824), not user ids |
+| Statement | Within one approval round, the person who submitted it and anyone who changed the object during it cannot validate it, and none of them nor the validator can give the final approval. People are told apart by user id, and the administrator is bound like anyone else. |
+| Source | Prototype winners: suppliers L6828-6829, purchase orders L7317-7318, customers L6997-6998 (the earlier cite L6239 is overridden). The prototype compares display names (`actor27` L6824) with the creator only, so a person who edited and resubmitted could validate (`resubmittedBy` is recorded and never read). Rounds, editors and user ids approved by the user with the increment 4 proposal, 2026-11-21 (ADR-0017) |
 | Status | Draft |
-| Enforced by | none yet |
+| Enforced by | UC-SUP-005 E3, UC-SUP-006 E3, UC-SUP-007 E3, UC-SUP-004 (an edit binds the editor); database: the trigger on `approval_step` (TC-SUP-005-07, ADR-0017); UC-SUP-002 (an action the person is barred from is shown disabled with the reason) |
 | Related / Conflicts | BR-APR-001. Not ported from the prototype because it never applied it: stock-transfer authorisation (L2701), batch-billing review (L8558) and credit-note authorisation (L3085) have no creator check |
-| Last reviewed | 2026-11-09 |
+| Last reviewed | 2026-11-21 |
 
 ### BR-APR-004: Legacy coarse roles
 | Field | Value |
@@ -36,7 +36,7 @@
 | Statement | Access is granted through profiles of fine-grained permissions (`supplier.approve`, `po.create`, `journal.post`, `sat.import`, `payment.approve`, `period.close`, ...); profiles in V52: ADMIN (`*`), COMPRAS_AUX, COMPRAS_REV, LOG_GER, CONTADOR, TESORERIA, FIN_GER, AUDITOR. |
 | Source | Prototype `PROFILES27` L6768 |
 | Status | Confirmed |
-| Enforced by | `backend/PERMISSIONS.md` (registry); UC-AUTH "Every authenticated request" (check 5); UC-AUTH-004 (main flow, A2); UC-COA-001 (E1), UC-COA-002 (E1), UC-COA-003 (E2), UC-COA-004 (E6), UC-COA-005 (E6), UC-COA-006 (E1), UC-COA-007 (E5); UC-DIM-001 (E1), UC-DIM-002 (E1), UC-DIM-003 (E1), UC-DIM-004 (E5); UC-AUTH-005 (E2), UC-AUTH-006 (E2), UC-AUTH-007 (E3), UC-AUTH-008 (E6; assigning a profile to a user), UC-AUTH-009 (E3), UC-AUTH-014 (E1); UC-AUD-001 (E2), UC-AUD-002 (E2); UC-PER-001 (E1), UC-PER-002 (E1), UC-PER-003 (E1), UC-PER-004 (E1); UC-JRN-001 (E1), UC-JRN-002 (E1), UC-JRN-003 (E2), UC-JRN-004 (E1), UC-NUM-001 (E1), UC-FIN-001, UC-FIN-002, UC-FIN-003, UC-FIN-004, UC-FIN-005, UC-FIN-006 (common error flows) |
+| Enforced by | `backend/PERMISSIONS.md` (registry); UC-AUTH "Every authenticated request" (check 5); UC-AUTH-004 (main flow, A2); UC-COA-001 (E1), UC-COA-002 (E1), UC-COA-003 (E2), UC-COA-004 (E6), UC-COA-005 (E6), UC-COA-006 (E1), UC-COA-007 (E5); UC-DIM-001 (E1), UC-DIM-002 (E1), UC-DIM-003 (E1), UC-DIM-004 (E5); UC-AUTH-005 (E2), UC-AUTH-006 (E2), UC-AUTH-007 (E3), UC-AUTH-008 (E6; assigning a profile to a user), UC-AUTH-009 (E3), UC-AUTH-014 (E1); UC-AUD-001 (E2), UC-AUD-002 (E2); UC-PER-001 (E1), UC-PER-002 (E1), UC-PER-003 (E1), UC-PER-004 (E1); UC-JRN-001 (E1), UC-JRN-002 (E1), UC-JRN-003 (E2), UC-JRN-004 (E1), UC-NUM-001 (E1), UC-FIN-001, UC-FIN-002, UC-FIN-003, UC-FIN-004, UC-FIN-005, UC-FIN-006 (common error flows); UC-SUP-001, UC-SUP-002, UC-SUP-003, UC-SUP-004, UC-SUP-005, UC-SUP-006, UC-SUP-007, UC-SUP-008, UC-SUP-009 (E1) |
 | Related / Conflicts | Supersedes BR-APR-004 (conflict #2, decided by Mauricio 2026-11-04) |
 | Last reviewed | 2026-11-20 |
 
