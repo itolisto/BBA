@@ -26,6 +26,8 @@
       "@bba/auth": ["./projects/areas/auth/src/public-api.ts"],
       "@bba/auth/menu": ["./projects/areas/auth/src/auth.menu.ts"],
       "@bba/org": ["./projects/areas/org/src/public-api.ts"],
+      "@bba/partners": ["./projects/areas/partners/src/public-api.ts"],
+      "@bba/partners/menu": ["./projects/areas/partners/src/partners.menu.ts"],
       "@bba/org/menu": ["./projects/areas/org/src/org.menu.ts"],
       "@bba/reporting": ["./projects/areas/reporting/src/public-api.ts"],
       "@bba/reporting/menu": ["./projects/areas/reporting/src/reporting.menu.ts"]

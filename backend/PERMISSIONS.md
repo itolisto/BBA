@@ -159,12 +159,12 @@ From the patch profiles below.
 
 | Code | Meaning |
 |---|---|
-| `supplier.approve` | Approve a supplier |
-| `supplier.block` | Block a supplier |
-| `supplier.create` | Create a supplier |
-| `supplier.read` | Read suppliers |
-| `supplier.review` | Review a supplier |
-| `supplier.update` | Edit a supplier |
+| `supplier.approve` | Give a supplier final approval, or reject it then (UC-SUP-006, UC-SUP-007) |
+| `supplier.block` | Deactivate, block or reactivate a supplier (UC-SUP-008, UC-SUP-009) |
+| `supplier.create` | Request a new supplier (UC-SUP-003) |
+| `supplier.read` | Read suppliers and their approval history (UC-SUP-001, UC-SUP-002) |
+| `supplier.review` | Validate a supplier, or reject it under review (UC-SUP-005, UC-SUP-007) |
+| `supplier.update` | Change a supplier (UC-SUP-004) |
 
 ### TRE
 

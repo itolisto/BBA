@@ -13,7 +13,7 @@ Not written yet, with where each belongs:
 - Drafts, review and approval before posting: UC-APR (BR-JRN-006, BR-APR-001). `journal.create`, `journal.review` and `journal.approve` wait for it.
 - Folios and the legal format of the journal book and the general ledger: UC-REP. The books themselves are UC-FIN-002 and UC-FIN-003; here only a register and the detail of an entry.
 - Filters and totals by dimension: increment 11 (reports by region and by business line). The books do not show dimensions, as in the prototype (UseCase-FIN.md).
-- A partner (customer or supplier) on the entry and on its lines: the prototype's entry form passes one (L9008) and its engine stores it (L2851, L2853); waits for UC-SUP and UC-CLI.
+- A partner (customer or supplier) on the entry and on its lines: the prototype's entry form passes one (L9008) and its engine stores it (L2851, L2853); waits for UC-CLI, so that both kinds of partner exist (suppliers do since 2026-11-21), and is designed with the postings of documents (ADR-0016).
 - Foreign currency lines and attachments: not in the winning prototype code for entries.
 - Importing entries, recurring entries, templates.
 
@@ -61,7 +61,7 @@ Entry form opened by the menu: the overlay `open18` L9016 (save `save18` L9008; 
 | "Fecha", today by default | UC-JRN-001 | same |
 | "Empresa" | none | deliberate: one company per tenant (ADR-0004) |
 | "Sucursal / Agencia", once per entry: the active branches grouped by their active regions, with no empty choice, so a line always has one (`branches18` L9013), written into every line (`save18` L9008) | UC-JRN-001 (`branchId` on each line) | same: one "Sucursal" for the entry, sent on each line (since 2026-11-20); deliberate: a flat list of the active branches, codes first (a branch's code begins with its region's), whatever its region's state; optional, since no account requires a branch |
-| "Socio" and "Cliente / Proveedor" | none | deferred: UC-SUP, UC-CLI |
+| "Socio" and "Cliente / Proveedor" | none | deferred: UC-CLI (suppliers exist; a partner on a line comes with both kinds and the postings of ADR-0016) |
 | "Referencia" (`j18Ref`, stored L2853) | UC-JRN-001 | same (since 2026-11-20, review P2) |
 | No concept field: the first line description, else "Partida <tipo>" (L9008) | UC-JRN-001, A2 | deliberate: an optional "Concepto" field; with none, the first line description, else none (BR-JRN-010) |
 | Line "Cuenta contable · código + nombre": posting and active accounts, by code or name (L8982, L8995) | UC-JRN-001 | same |

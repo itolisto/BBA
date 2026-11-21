@@ -1,0 +1,253 @@
+{
+  "partners": {
+    "menu": {
+      "group": "Socios de negocio",
+      "suppliers": "Proveedores",
+      "approvals": "Aprobación de proveedores"
+    },
+    "status": {
+      "PENDIENTE_VALIDACION": "Pendiente de revisión",
+      "PENDIENTE_APROBACION": "Pendiente de aprobación",
+      "ACTIVO": "Activo",
+      "RECHAZADO": "Rechazado",
+      "INACTIVO": "Inactivo",
+      "BLOQUEADO": "Bloqueado"
+    },
+    "round": {
+      "title": "Ronda {{number}}",
+      "status": {
+        "OPEN": "En curso",
+        "APPROVED": "Aprobada",
+        "REJECTED": "Rechazada",
+        "SUPERSEDED": "Reemplazada por otra ronda"
+      },
+      "step": {
+        "SUBMIT": "Envió a revisión",
+        "EDIT": "Modificó el proveedor",
+        "VALIDATE": "Validó",
+        "APPROVE": "Aprobó",
+        "REJECT": "Rechazó"
+      },
+      "unknownUser": "Usuario que ya no existe",
+      "reason": "Motivo: {{reason}}"
+    },
+    "list": {
+      "title": "Proveedores",
+      "subtitle": "Directorio de proveedores y su aprobación",
+      "search": "Buscar proveedor",
+      "status": "Estado",
+      "allStatuses": "Todos los estados",
+      "new": "Nuevo proveedor",
+      "approvals": "Aprobaciones",
+      "loading": "Cargando proveedores…",
+      "emptyTitle": "Todavía no hay proveedores",
+      "emptyBody": "Registre el primero con «Nuevo proveedor».",
+      "count": "{{count}} proveedores",
+      "countFiltered": "{{count}} coinciden",
+      "code": "Código",
+      "supplier": "Proveedor",
+      "nit": "NIT",
+      "products": "Productos o servicios",
+      "tiles": "Proveedores por estado",
+      "tile": {
+        "all": "Proveedores",
+        "ACTIVO": "Activos",
+        "PENDIENTE_VALIDACION": "Por revisar",
+        "PENDIENTE_APROBACION": "Por aprobar",
+        "STOPPED": "Inactivos o bloqueados"
+      }
+    },
+    "tray": {
+      "title": "Aprobación de proveedores",
+      "subtitle": "Solicitudes que esperan revisión o aprobación final",
+      "tabs": "Etapa de la aprobación",
+      "review": "Por revisar",
+      "approval": "Por aprobar",
+      "emptyTitle": "No hay solicitudes en esta etapa",
+      "emptyBody": "Las solicitudes nuevas y los cambios sensibles de proveedores aparecen aquí.",
+      "round": "Ronda",
+      "toList": "Proveedores",
+      "updatedAt": "Última actualización"
+    },
+    "page": {
+      "back": "Proveedores",
+      "loading": "Cargando el proveedor…",
+      "general": "General",
+      "fiscal": "Fiscal",
+      "accounting": "Contabilidad",
+      "credit": "Crédito y pagos",
+      "history": "Historial de aprobación",
+      "yes": "Sí",
+      "no": "No",
+      "none": "Ninguna",
+      "systemAccount": "Cuenta del sistema: {{code}} {{name}}",
+      "systemAccountUnnamed": "Cuenta del sistema",
+      "noSystemAccount": "Sin cuenta: la empresa no la ha definido",
+      "edit": "Editar",
+      "resubmit": "Corregir y reenviar",
+      "validate": "Validar",
+      "approve": "Aprobar",
+      "reject": "Rechazar",
+      "deactivate": "Inactivar o bloquear",
+      "reactivate": "Reactivar",
+      "barred": {
+        "SUBMITTER": "Usted envió esta solicitud: otra persona debe revisarla.",
+        "EDITOR": "Usted modificó este proveedor durante la revisión: otra persona debe revisarlo.",
+        "VALIDATOR": "Usted validó esta solicitud: otra persona debe aprobarla."
+      },
+      "missingTitle": "Falta para validar",
+      "missing": {
+        "FISCAL_VERIFIED": "Perfil fiscal (RTU) verificado",
+        "LEGAL_DOCS": "Documentación legal revisada",
+        "DUE_DILIGENCE": "Due diligence completada",
+        "CONFLICT_OF_INTEREST": "Conflicto de interés revisado",
+        "BANK_VERIFIED": "Datos bancarios verificados",
+        "DEBIT_ACCOUNT": "Cuenta principal del DEBE"
+      },
+      "rejected": "Rechazado: {{reason}}",
+      "stopped": {
+        "INACTIVO": "Inactivo desde el {{date}}. Motivo: {{reason}}",
+        "BLOQUEADO": "Bloqueado desde el {{date}}. Motivo: {{reason}}"
+      },
+      "creditLimitValue": "{{amount}} · {{days}} días",
+      "confirm": {
+        "validate": {
+          "title": "¿Validar a {{name}}?",
+          "message": "La solicitud pasa a aprobación final, que debe dar otra persona.",
+          "confirm": "Validar"
+        },
+        "approve": {
+          "title": "¿Aprobar a {{name}}?",
+          "message": "El proveedor queda activo y puede usarse en compras.",
+          "confirm": "Aprobar"
+        },
+        "reject": {
+          "title": "¿Rechazar a {{name}}?",
+          "message": "La solicitud vuelve a quien la envió para que la corrija.",
+          "reason": "Motivo del rechazo",
+          "confirm": "Rechazar"
+        },
+        "reactivate": {
+          "title": "¿Reactivar a {{name}}?",
+          "INACTIVO": "El proveedor vuelve a estar activo de inmediato.",
+          "BLOQUEADO": "Un proveedor bloqueado pasa primero por revisión y aprobación.",
+          "confirm": "Reactivar"
+        }
+      },
+      "done": {
+        "validated": "Se validó el proveedor.",
+        "approved": "Se aprobó el proveedor. Ya puede usarse en compras.",
+        "rejected": "Se rechazó el proveedor.",
+        "reactivated": "Se reactivó el proveedor.",
+        "toReview": "El proveedor quedó pendiente de revisión.",
+        "INACTIVO": "Se inactivó el proveedor.",
+        "BLOQUEADO": "Se bloqueó el proveedor."
+      }
+    },
+    "dialog": {
+      "newTitle": "Nuevo proveedor",
+      "editTitle": "Editar {{name}}",
+      "note": "Guardar no activa al proveedor: pasa por revisión y aprobación de otras dos personas.",
+      "restartWarning": "Este cambio envía el proveedor a revisión de nuevo: no podrá usarse en compras hasta que se apruebe.",
+      "rejectedReason": "Se rechazó por: {{reason}}",
+      "submit": "Enviar a revisión",
+      "save": "Guardar",
+      "cancel": "Cancelar",
+      "created": "Se envió el proveedor a revisión.",
+      "saved": "Se guardó el proveedor.",
+      "savedToReview": "Se guardó el proveedor y quedó pendiente de revisión.",
+      "accountHint": "Si queda vacía: {{account}}",
+      "accountHintSystem": "Si queda vacía se usa la cuenta del sistema.",
+      "noCostCenter": "Sin centro de costo",
+      "conflict": "Otra persona cambió este proveedor. Se cargó la versión actual; revise sus cambios y guarde de nuevo.",
+      "nitHint": "Sin guiones ni espacios se guarda igual: 1234567K",
+      "marks": "Verificaciones",
+      "creditLimitHint": "0 si no tiene límite"
+    },
+    "deactivate": {
+      "title": "Inactivar o bloquear a {{name}}",
+      "kind": "Tipo",
+      "INACTIVO": "Inactivo · no permite nuevas compras",
+      "BLOQUEADO": "Bloqueado · revisión o riesgo",
+      "reason": "Motivo",
+      "confirmINACTIVO": "Inactivar",
+      "confirmBLOQUEADO": "Bloquear",
+      "note": "El proveedor conserva sus datos y su historial. Un proveedor bloqueado vuelve solo con una nueva aprobación.",
+      "cancel": "Cancelar"
+    },
+    "fields": {
+      "legalName": "Razón social",
+      "tradeName": "Nombre comercial",
+      "nit": "NIT",
+      "description": "Descripción o relación comercial",
+      "products": "Productos o servicios que suministra",
+      "contactName": "Contacto principal",
+      "email": "Correo",
+      "phone": "Teléfono",
+      "address": "Dirección",
+      "legalDocsReviewed": "Documentación legal revisada",
+      "dueDiligenceDone": "Due diligence completada",
+      "conflictOfInterestReviewed": "Conflicto de interés revisado",
+      "fiscalVerified": "Perfil fiscal (RTU) verificado",
+      "bankVerified": "Datos bancarios verificados",
+      "isrRegime": "Régimen de ISR",
+      "vatRegime": "Régimen de IVA",
+      "isrWithholdingMode": "Retención de ISR",
+      "isrPaidDirectly": "Pago directo de ISR",
+      "usualPurchaseType": "Tipo de compra habitual",
+      "suggestedCostCenter": "Centro de costo sugerido",
+      "debitAccount": "DEBE · Cuenta principal",
+      "vatCreditAccount": "DEBE · IVA crédito",
+      "payablesAccount": "HABER · Proveedores",
+      "isrWithheldAccount": "HABER · ISR retenido",
+      "paymentAccount": "PAGO · Cuenta bancaria",
+      "creditLimit": "Límite de crédito",
+      "creditDays": "Días de crédito",
+      "currency": "Moneda",
+      "paymentMethod": "Método de pago",
+      "bankName": "Banco",
+      "bankAccountType": "Tipo de cuenta",
+      "bankAccountNumber": "Número de cuenta",
+      "beneficiary": "Beneficiario"
+    },
+    "codes": {
+      "isrRegime": {
+        "UTILIDADES": "Sobre utilidades",
+        "OPCIONAL_SIMPLIFICADO": "Opcional simplificado",
+        "PEQUENO": "Pequeño contribuyente",
+        "EXENTO": "Exento",
+        "NO_RESIDENTE": "No residente",
+        "OTRO": "Otro / manual"
+      },
+      "vatRegime": {
+        "GENERAL_12": "General 12 %",
+        "PEQUENO": "Pequeño contribuyente",
+        "EXENTO": "Exento"
+      },
+      "isrWithholdingMode": {
+        "NO_APLICA": "No automática",
+        "AUTO": "Automática según perfil",
+        "MANUAL": "Revisión manual"
+      },
+      "usualPurchaseType": {
+        "INVENTARIO": "Inventario",
+        "ACTIVO": "Activo fijo",
+        "GASTO": "Gasto o servicio"
+      },
+      "currency": {
+        "GTQ": "Quetzales (GTQ)",
+        "USD": "Dólares (USD)"
+      },
+      "paymentMethod": {
+        "TRANSFERENCIA": "Transferencia",
+        "ACH": "ACH",
+        "CHEQUE": "Cheque",
+        "ELECTRONICO": "Pago electrónico"
+      },
+      "bankAccountType": {
+        "MONETARIA": "Monetaria",
+        "AHORRO": "Ahorro"
+      }
+    }
+  }
+}

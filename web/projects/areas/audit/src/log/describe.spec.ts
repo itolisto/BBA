@@ -11,6 +11,10 @@ describe('the words of an audit event', () => {
     expect(recordText('accounting_period', { year: 2026, month: 3 }).params).toEqual({ month: '03', year: '2026' });
     expect(recordText('journal_entry', {}).key).toBe('audit.entity.journal_entry');
     expect(recordText('system_account', { role: 'CASH' }).key).toBe('audit.record.systemAccount.CASH');
+    expect(recordText('supplier', { code: 'PRV-2026-000001' })).toEqual({
+      key: 'audit.record.supplierCode',
+      params: { code: 'PRV-2026-000001' }
+    });
     expect(recordText('cost_center', { code: '02', name: 'Ventas' })).toEqual({
       key: 'audit.record.cost_center',
       params: { code: '02', name: 'Ventas' }

@@ -443,6 +443,19 @@
         "required" : [ "accountCode", "accountName", "credit", "debit", "lineNo" ],
         "type" : "object"
       },
+      "DeactivateRequest" : {
+        "properties" : {
+          "reason" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "INACTIVO", "BLOQUEADO" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason", "status" ],
+        "type" : "object"
+      },
       "DebitCredit" : {
         "properties" : {
           "credit" : {
@@ -1258,6 +1271,21 @@
         "required" : [ "items", "page" ],
         "type" : "object"
       },
+      "ListResponseSupplierResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SupplierResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
       "ListResponseSystemAccountResponse" : {
         "properties" : {
           "items" : {
@@ -1598,6 +1626,15 @@
         "required" : [ "code", "id", "name" ],
         "type" : "object"
       },
+      "RejectRequest" : {
+        "properties" : {
+          "reason" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
       "ReopenPeriodRequest" : {
         "properties" : {
           "motive" : {
@@ -1605,6 +1642,68 @@
           }
         },
         "required" : [ "motive" ],
+        "type" : "object"
+      },
+      "RoundActor" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "description" : "Null when the user no longer exists in the company",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "id" ],
+        "type" : "object"
+      },
+      "RoundStepView" : {
+        "properties" : {
+          "actor" : {
+            "$ref" : "#/components/schemas/RoundActor"
+          },
+          "kind" : {
+            "enum" : [ "SUBMIT", "EDIT", "VALIDATE", "APPROVE", "REJECT" ],
+            "type" : "string"
+          },
+          "occurredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "actor", "kind", "occurredAt" ],
+        "type" : "object"
+      },
+      "RoundView" : {
+        "properties" : {
+          "closedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "number" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "openedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "OPEN", "APPROVED", "REJECTED", "SUPERSEDED" ],
+            "type" : "string"
+          },
+          "steps" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RoundStepView"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "number", "openedAt", "status", "steps" ],
         "type" : "object"
       },
       "SessionView" : {
@@ -1693,6 +1792,360 @@
           }
         },
         "required" : [ "amount", "key", "rows" ],
+        "type" : "object"
+      },
+      "SupplierRef" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "ACTIVE", "INACTIVE" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name", "status" ],
+        "type" : "object"
+      },
+      "SupplierRequest" : {
+        "properties" : {
+          "address" : {
+            "type" : [ "string", "null" ]
+          },
+          "bankAccountNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "bankAccountType" : {
+            "enum" : [ "MONETARIA", "AHORRO" ],
+            "type" : [ "string", "null" ]
+          },
+          "bankName" : {
+            "type" : [ "string", "null" ]
+          },
+          "bankVerified" : {
+            "type" : [ "boolean", "null" ]
+          },
+          "beneficiary" : {
+            "type" : [ "string", "null" ]
+          },
+          "conflictOfInterestReviewed" : {
+            "type" : [ "boolean", "null" ]
+          },
+          "contactName" : {
+            "type" : [ "string", "null" ]
+          },
+          "creditDays" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "creditLimit" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "currency" : {
+            "enum" : [ "GTQ", "USD" ],
+            "type" : [ "string", "null" ]
+          },
+          "debitAccountId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "description" : {
+            "type" : [ "string", "null" ]
+          },
+          "dueDiligenceDone" : {
+            "type" : [ "boolean", "null" ]
+          },
+          "email" : {
+            "type" : [ "string", "null" ]
+          },
+          "fiscalVerified" : {
+            "type" : [ "boolean", "null" ]
+          },
+          "isrPaidDirectly" : {
+            "type" : [ "boolean", "null" ]
+          },
+          "isrRegime" : {
+            "enum" : [ "UTILIDADES", "OPCIONAL_SIMPLIFICADO", "PEQUENO", "EXENTO", "NO_RESIDENTE", "OTRO" ],
+            "type" : [ "string", "null" ]
+          },
+          "isrWithheldAccountId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "isrWithholdingMode" : {
+            "enum" : [ "NO_APLICA", "AUTO", "MANUAL" ],
+            "type" : [ "string", "null" ]
+          },
+          "legalDocsReviewed" : {
+            "type" : [ "boolean", "null" ]
+          },
+          "legalName" : {
+            "type" : [ "string", "null" ]
+          },
+          "nit" : {
+            "description" : "Digits, the last may be K; punctuation is removed",
+            "type" : [ "string", "null" ]
+          },
+          "payablesAccountId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "paymentAccountId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "paymentMethod" : {
+            "enum" : [ "TRANSFERENCIA", "ACH", "CHEQUE", "ELECTRONICO" ],
+            "type" : [ "string", "null" ]
+          },
+          "phone" : {
+            "type" : [ "string", "null" ]
+          },
+          "products" : {
+            "type" : [ "string", "null" ]
+          },
+          "suggestedCostCenterId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "tradeName" : {
+            "type" : [ "string", "null" ]
+          },
+          "usualPurchaseType" : {
+            "enum" : [ "INVENTARIO", "ACTIVO", "GASTO" ],
+            "type" : [ "string", "null" ]
+          },
+          "vatCreditAccountId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "vatRegime" : {
+            "enum" : [ "GENERAL_12", "PEQUENO", "EXENTO" ],
+            "type" : [ "string", "null" ]
+          }
+        },
+        "type" : "object"
+      },
+      "SupplierResponse" : {
+        "properties" : {
+          "address" : {
+            "type" : [ "string", "null" ]
+          },
+          "bankAccountNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "bankAccountType" : {
+            "enum" : [ "MONETARIA", "AHORRO" ],
+            "type" : "string"
+          },
+          "bankName" : {
+            "type" : [ "string", "null" ]
+          },
+          "bankVerified" : {
+            "type" : "boolean"
+          },
+          "beneficiary" : {
+            "type" : [ "string", "null" ]
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "conflictOfInterestReviewed" : {
+            "type" : "boolean"
+          },
+          "contactName" : {
+            "type" : [ "string", "null" ]
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "creditDays" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "creditLimit" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "currency" : {
+            "enum" : [ "GTQ", "USD" ],
+            "type" : "string"
+          },
+          "debitAccount" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/SupplierRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "description" : {
+            "type" : [ "string", "null" ]
+          },
+          "dueDiligenceDone" : {
+            "type" : "boolean"
+          },
+          "email" : {
+            "type" : [ "string", "null" ]
+          },
+          "fiscalVerified" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "isrPaidDirectly" : {
+            "type" : "boolean"
+          },
+          "isrRegime" : {
+            "enum" : [ "UTILIDADES", "OPCIONAL_SIMPLIFICADO", "PEQUENO", "EXENTO", "NO_RESIDENTE", "OTRO" ],
+            "type" : "string"
+          },
+          "isrWithheldAccount" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/SupplierRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "isrWithholdingMode" : {
+            "enum" : [ "NO_APLICA", "AUTO", "MANUAL" ],
+            "type" : "string"
+          },
+          "legalDocsReviewed" : {
+            "type" : "boolean"
+          },
+          "legalName" : {
+            "type" : "string"
+          },
+          "nit" : {
+            "type" : "string"
+          },
+          "payablesAccount" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/SupplierRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "paymentAccount" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/SupplierRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "paymentMethod" : {
+            "enum" : [ "TRANSFERENCIA", "ACH", "CHEQUE", "ELECTRONICO" ],
+            "type" : "string"
+          },
+          "phone" : {
+            "type" : [ "string", "null" ]
+          },
+          "products" : {
+            "type" : [ "string", "null" ]
+          },
+          "round" : {
+            "$ref" : "#/components/schemas/SupplierRound"
+          },
+          "rounds" : {
+            "description" : "UC-SUP-002 only: every round, newest first",
+            "items" : {
+              "$ref" : "#/components/schemas/RoundView"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "status" : {
+            "enum" : [ "PENDIENTE_VALIDACION", "PENDIENTE_APROBACION", "ACTIVO", "RECHAZADO", "INACTIVO", "BLOQUEADO" ],
+            "type" : "string"
+          },
+          "stopReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "stoppedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "stoppedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "suggestedCostCenter" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/SupplierRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "tradeName" : {
+            "type" : [ "string", "null" ]
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "usualPurchaseType" : {
+            "enum" : [ "INVENTARIO", "ACTIVO", "GASTO" ],
+            "type" : "string"
+          },
+          "vatCreditAccount" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/SupplierRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "vatRegime" : {
+            "enum" : [ "GENERAL_12", "PEQUENO", "EXENTO" ],
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "bankAccountType", "bankVerified", "code", "conflictOfInterestReviewed", "createdAt", "creditDays", "creditLimit", "currency", "dueDiligenceDone", "fiscalVerified", "id", "isrPaidDirectly", "isrRegime", "isrWithholdingMode", "legalDocsReviewed", "legalName", "nit", "paymentMethod", "round", "status", "updatedAt", "usualPurchaseType", "vatRegime", "version" ],
+        "type" : "object"
+      },
+      "SupplierRound" : {
+        "properties" : {
+          "number" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "status" : {
+            "enum" : [ "OPEN", "APPROVED", "REJECTED", "SUPERSEDED" ],
+            "type" : "string"
+          },
+          "submittedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "validatedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "number", "status" ],
         "type" : "object"
       },
       "SystemAccountRef" : {
@@ -3424,6 +3877,392 @@
         },
         "summary" : "UC-FIN-001: Trial balance of a range of months",
         "tags" : [ "FIN" ]
+      }
+    },
+    "/api/v1/suppliers" : {
+      "get" : {
+        "operationId" : "listSuppliers",
+        "parameters" : [ {
+          "description" : "Code, names, NIT or products",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 50,
+            "type" : "string"
+          }
+        }, {
+          "description" : "Repeatable",
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "PENDIENTE_VALIDACION", "PENDIENTE_APROBACION", "ACTIVO", "RECHAZADO", "INACTIVO", "BLOQUEADO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "description" : "1-based",
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`code`, `legalName`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseSupplierResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SUP-001: List suppliers",
+        "tags" : [ "SUP" ]
+      },
+      "post" : {
+        "operationId" : "createSupplier",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SupplierRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SupplierResponse"
+                }
+              }
+            },
+            "description" : "The new supplier, waiting for review",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-SUP-003: Request a new supplier",
+        "tags" : [ "SUP" ]
+      }
+    },
+    "/api/v1/suppliers/{id}" : {
+      "get" : {
+        "operationId" : "getSupplier",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SupplierResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SUP-002: See a supplier and its approval history",
+        "tags" : [ "SUP" ]
+      },
+      "patch" : {
+        "operationId" : "updateSupplier",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SupplierRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SupplierResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SUP-004: Change a supplier",
+        "tags" : [ "SUP" ]
+      }
+    },
+    "/api/v1/suppliers/{id}/approve" : {
+      "post" : {
+        "operationId" : "approveSupplier",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SupplierResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SUP-006: Approve a supplier",
+        "tags" : [ "SUP" ]
+      }
+    },
+    "/api/v1/suppliers/{id}/deactivate" : {
+      "post" : {
+        "operationId" : "deactivateSupplier",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DeactivateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SupplierResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SUP-008: Deactivate or block a supplier",
+        "tags" : [ "SUP" ]
+      }
+    },
+    "/api/v1/suppliers/{id}/reactivate" : {
+      "post" : {
+        "operationId" : "reactivateSupplier",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SupplierResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SUP-009: Reactivate a supplier",
+        "tags" : [ "SUP" ]
+      }
+    },
+    "/api/v1/suppliers/{id}/reject" : {
+      "post" : {
+        "operationId" : "rejectSupplier",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RejectRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SupplierResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SUP-007: Reject a supplier",
+        "tags" : [ "SUP" ]
+      }
+    },
+    "/api/v1/suppliers/{id}/validate" : {
+      "post" : {
+        "operationId" : "validateSupplier",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SupplierResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SUP-005: Validate a supplier",
+        "tags" : [ "SUP" ]
       }
     },
     "/api/v1/system-accounts" : {

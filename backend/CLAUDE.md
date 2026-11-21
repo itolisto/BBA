@@ -1,6 +1,6 @@
 # backend
 
-Kotlin on Spring Boot, Gradle multi-module (ADR-0003, ADR-0013). Every module is registered; code exists in `kernel`, `platform`, `audit`, `auth`, `org`, `numbering`, `ledger` and `reporting` (sign-in, users and the audit log, dimensions, chart of accounts, periods, journal, number series, books and statements), and the other feature modules are still empty. Commands: `README.md`. Base package `com.bbacore`, confirmed 2026-11-16 (a module is `com.bbacore.<module>`, `test-support` is `com.bbacore.testsupport`).
+Kotlin on Spring Boot, Gradle multi-module (ADR-0003, ADR-0013). Every module is registered; code exists in `kernel`, `platform`, `audit`, `auth`, `org`, `numbering`, `approval`, `ledger`, `partners` and `reporting` (sign-in, users and the audit log, dimensions, chart of accounts, periods, journal, number series, the approval engine, suppliers, books and statements), and the other feature modules are still empty. Commands: `README.md`. Base package `com.bbacore`, confirmed 2026-11-16 (a module is `com.bbacore.<module>`, `test-support` is `com.bbacore.testsupport`).
 
 Lives here today: `usecase/` (functionality + endpoints, format in its README) and `rules/` (business rules, protocol in its README). Both are the contract for everything built later and travel with this directory if it becomes its own repo.
 

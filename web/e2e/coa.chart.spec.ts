@@ -42,22 +42,22 @@ test.describe('UC-COA-006 and UC-COA-007 System accounts', () => {
     const row = page.getByTestId('system-accounts').locator('tr[data-role="SALES_RETURNS"]');
     await expect(row.getByTestId('role-account')).toContainText('411010501');
     try {
-      await row.getByTestId('change').click();
+      await row.getByTestId('change').click({ timeout: 8_000 });
       const dialog = page.locator('mat-dialog-container');
       const box = dialog.getByRole('combobox');
       await box.fill('ventas de abarrotes');
-      await page.getByRole('option').filter({ hasText: '411010101' }).click();
-      await dialog.getByRole('button', { name: 'Guardar' }).click();
+      await page.getByRole('option').filter({ hasText: '411010101' }).click({ timeout: 8_000 });
+      await dialog.getByRole('button', { name: 'Guardar' }).click({ timeout: 8_000 });
       await expect(page.getByText('Se guardó la cuenta del sistema.')).toBeVisible();
       await expect(row.getByTestId('role-account')).toContainText('411010101');
 
       // Grouping accounts are not offered.
-      await row.getByTestId('change').click();
+      await row.getByTestId('change').click({ timeout: 8_000 });
       await box.fill('11101');
       await expect(page.getByRole('option').filter({ hasText: /^\s*11101\s/ })).toHaveCount(0);
       await box.fill('descuento sobre ventas de abarrotes');
-      await page.getByRole('option').filter({ hasText: '411010501' }).click();
-      await dialog.getByRole('button', { name: 'Guardar' }).click();
+      await page.getByRole('option').filter({ hasText: '411010501' }).click({ timeout: 8_000 });
+      await dialog.getByRole('button', { name: 'Guardar' }).click({ timeout: 8_000 });
       await expect(row.getByTestId('role-account')).toContainText('411010501');
     } finally {
       const items = (

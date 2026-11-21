@@ -5,7 +5,7 @@
 |---|---|
 | Statement | Changing a supplier's NIT, bank details (bank, account type, account number, beneficiary), payment method, credit limit or credit days starts a new approval round: the supplier goes to PENDIENTE_VALIDACION from any status, so an ACTIVO supplier leaves ACTIVO until it is approved again, and a change during a round restarts it. Any other change is saved in place, except on a RECHAZADO supplier, where every save resubmits it. |
 | Source | Prototype sensitive-only logic L6206-6218; it is dead for the live form (L7623-7624 resets on any save). Chosen by the user over BR-SUP-004 on 2026-11-20 (question c-01, conflict #5); the list of fields, the payment method among them, and leaving ACTIVO approved by the user on 2026-11-21 (increment 4 proposal) |
-| Status | Draft (decided by the user; Confirmed once UC-SUP enforces it, increment 4) |
+| Status | Confirmed (user, 2026-11-20 and 2026-11-21) |
 | Enforced by | UC-SUP-004 (main flow, A2) |
 | Related / Conflicts | BR-APR-001, BR-APR-002, BR-SUP-003, BR-SUP-009; supersedes BR-SUP-004 (conflict #5, decided 2026-11-20) |
 | Last reviewed | 2026-11-21 |
@@ -45,7 +45,7 @@
 |---|---|
 | Statement | Reactivating an INACTIVO supplier makes it ACTIVO at once; reactivating a BLOQUEADO supplier sends it back through validation and approval. |
 | Source | Prototype L5929 reactivates either at once; the user chose otherwise on 2026-11-20 (question c-04, option c): a block is a concern about the supplier, so it is reviewed again |
-| Status | Draft (decided by the user 2026-11-20; Confirmed once UC-SUP enforces it, increment 4) |
+| Status | Confirmed (user, 2026-11-20 and 2026-11-21) |
 | Enforced by | UC-SUP-009 (main flow) |
 | Related / Conflicts | BR-APR-001, BR-SUP-001, BR-SUP-003 |
 | Last reviewed | 2026-11-20 |
@@ -85,7 +85,7 @@
 |---|---|
 | Statement | Changing a supplier's bank details or payment method clears "datos bancarios verificados", and changing its NIT clears "perfil fiscal verificado", unless the same change marks it again. |
 | Source | Approved by the user with the increment 4 proposal, 2026-11-21. The prototype keeps both marks through any change (`saveSupplier` L7616-7628) |
-| Status | Draft |
+| Status | Confirmed (user, 2026-11-21) |
 | Enforced by | UC-SUP-004 (main flow) |
 | Related / Conflicts | BR-SUP-001, BR-SUP-006 |
 | Last reviewed | 2026-11-21 |

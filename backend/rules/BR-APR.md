@@ -15,7 +15,7 @@
 |---|---|
 | Statement | Within one approval round, the person who submitted it and anyone who changed the object during it cannot validate it, and none of them nor the validator can give the final approval. People are told apart by user id, and the administrator is bound like anyone else. |
 | Source | Prototype winners: suppliers L6828-6829, purchase orders L7317-7318, customers L6997-6998 (the earlier cite L6239 is overridden). The prototype compares display names (`actor27` L6824) with the creator only, so a person who edited and resubmitted could validate (`resubmittedBy` is recorded and never read). Rounds, editors and user ids approved by the user with the increment 4 proposal, 2026-11-21 (ADR-0017) |
-| Status | Draft |
+| Status | Confirmed (user, 2026-11-21) |
 | Enforced by | UC-SUP-005 E3, UC-SUP-006 E3, UC-SUP-007 E3, UC-SUP-004 (an edit binds the editor); database: the trigger on `approval_step` (TC-SUP-005-07, ADR-0017); UC-SUP-002 (an action the person is barred from is shown disabled with the reason) |
 | Related / Conflicts | BR-APR-001. Not ported from the prototype because it never applied it: stock-transfer authorisation (L2701), batch-billing review (L8558) and credit-note authorisation (L3085) have no creator check |
 | Last reviewed | 2026-11-21 |

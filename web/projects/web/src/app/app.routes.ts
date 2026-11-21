@@ -30,6 +30,10 @@ export const routes: Routes = [
         path: 'reportes',
         loadChildren: withNamespace('areas/reporting', () => import('@bba/reporting').then((area) => area.REPORTING_ROUTES))
       },
+      {
+        path: 'socios',
+        loadChildren: withNamespace('areas/partners', () => import('@bba/partners').then((area) => area.PARTNERS_ROUTES))
+      },
       { path: 'organizacion', loadChildren: withNamespace('areas/org', () => import('@bba/org').then((area) => area.ORG_ROUTES)) },
       { path: 'usuarios', loadChildren: withNamespace('areas/auth', () => import('@bba/auth').then((area) => area.AUTH_ROUTES)) },
       { path: 'bitacora', loadChildren: withNamespace('areas/audit', () => import('@bba/audit').then((area) => area.AUDIT_ROUTES)) }

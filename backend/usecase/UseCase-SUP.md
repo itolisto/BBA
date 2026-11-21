@@ -47,7 +47,7 @@ From the prototype inventory of 2026-11-20 and 2026-11-21 (`prototype-scout`: di
 | Columns Código, Proveedor (razón social and comercial), NIT, Productos / servicios, Saldo CxP, Estado, "Editar" (L7648) | UC-SUP-001 | same columns but "Saldo CxP" (deferred: UC-PAY); deliberate: the row opens the supplier's page, where "Editar" is |
 | Search "Buscar proveedor" over code, names, NIT and products, in the browser (L7647-7648) | UC-SUP-001 (`q`) | same fields; deliberate: on the server, accents ignored; a status filter added (the tray uses it) |
 | No sort; empty "Sin proveedores." (L7648) | UC-SUP-001 | deliberate: code order by default, sortable by name; the design system's empty states |
-| Modal "Alta de proveedor · Solicitud Controlada" / "Editar proveedor", note "guardar no activa al proveedor", tabs General, Fiscal, Contabilidad, Crédito y pagos (L7629, L7612) | UC-SUP-003, UC-SUP-004 | same tabs and note; deliberate: buttons "Enviar a revisión" (new) and "Guardar" (edit, which says when the change restarts approval) |
+| Modal "Alta de proveedor · Solicitud Controlada" / "Editar proveedor", note "guardar no activa al proveedor", tabs General, Fiscal, Contabilidad, Crédito y pagos (L7629, L7612) | UC-SUP-003, UC-SUP-004 | same groups and note; deliberate: the four groups are sections of one dialog, not tabs; buttons "Enviar a revisión" (new) and "Guardar" (edit, which says when the change restarts approval) |
 | General: razón social*, nombre comercial, NIT*, descripción, productos, contacto, correo, teléfono, dirección; "Documentación legal revisada", "Due diligence completada", "Conflicto de interés revisado" (L7629) | UC-SUP-003 | same fields; deliberate: the three marks are on the Fiscal tab with the other verifications |
 | NIT required and unique by a key without punctuation, "Ya existe un proveedor con ese NIT."; no format check (L7618-7620) | UC-SUP-003 E2, BR-SUP-007 | same; deliberate: the NIT is stored normalised (digits and `K`) and must look like one (digits, the last may be `K`); the check digit waits for its algorithm (`docs/domain/guatemala.md`) |
 | Fiscal: régimen ISR (6, default UTILIDADES), régimen IVA (3, default GENERAL_12), retención ISR (NO_APLICA, AUTO, MANUAL), "Pago directo de ISR", "RTU / perfil fiscal verificado" (L7629) | UC-SUP-003, BR-SUP-008 | same values and defaults |
@@ -299,6 +299,7 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
 | TC-SUP-002-02 | Body with rounds | A supplier approved, then changed sensitively (round 2 open) | `GET /suppliers/{id}` | `200`, `ETag`, two rounds: 2 `OPEN` with SUBMIT, 1 `APPROVED` with three steps | Actor names resolved; `round.number` 2 | api |
 | TC-SUP-002-03 | Not found and tenant isolation | A supplier of tenant A | `GET` it as a user of B; a random id; `abc` | `404 RESOURCE_NOT_FOUND` each time | | api |
 | TC-SUP-002-04 | No permission | A user without `supplier.read` | `GET /suppliers/{id}` | `403 AUTH_FORBIDDEN` | | api |
+| TC-SUP-002-05 | Read only for a reader | The auditor (`supplier.read` only), a supplier under review | Open it | Its data and history | No "Editar", "Validar", "Aprobar", "Rechazar", "Inactivar o bloquear" or "Reactivar"; no "Nuevo proveedor" on the list | e2e |
 
 ### UC-SUP-003: Request a new supplier
 
@@ -729,7 +730,7 @@ none.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | Under review without `supplier.review`, or awaiting approval without `supplier.approve`: `403` with `params.permission` naming the one missing. The endpoint is open to any session; this check is the use case's, since the permission depends on the status |
+| 1 | System | Neither `supplier.review` nor `supplier.approve`: `403` with `params.permission` `supplier.review`, before the supplier is read, so its existence and status do not show. Under review without `supplier.review`, or awaiting approval without `supplier.approve`: `403` naming the one missing. The endpoint is open to any session; this check is the use case's, since the permission depends on the status |
 
 **E2: No reason** (at Step 3) `VALIDATION_FAILED`
 
@@ -782,7 +783,7 @@ none.
 | TC-SUP-007-01 | Reject and resubmit on screen | A supplier of the second demo company under review | The reviewer rejects with a reason; the assistant opens it, "Corregir y reenviar", saves | "Rechazado" with the reason; then "Pendiente de revisión" | The history shows rounds 1 (rejected, with the reason) and 2 | e2e |
 | TC-SUP-007-02 | Rejected at review | Requested by A | B (`supplier.review`) rejects with a reason | `200`, RECHAZADO | Round `REJECTED` with the reason; `audit_event` `supplier.reject` WARNING with the reason | api |
 | TC-SUP-007-03 | Rejected at approval | Validated by B | C (`supplier.approve`) rejects | `200`, RECHAZADO | | api |
-| TC-SUP-007-04 | Permission by status | Under review; awaiting approval | The logistics manager (no `supplier.review`) rejects the first; the reviewer (no `supplier.approve`) the second | `403` with `params.permission` `supplier.review`, then `supplier.approve` | Nothing changed | api |
+| TC-SUP-007-04 | Permission by status | Under review; awaiting approval; a reader with `supplier.read` only | The reader rejects the first and a random id; the logistics manager (no `supplier.review`) rejects the first; the reviewer (no `supplier.approve`) the second | `403` for the reader both times (no `404`); then `403` with `params.permission` `supplier.review`, then `supplier.approve` | Nothing changed | api |
 | TC-SUP-007-05 | No reason, own request | Under review, requested by A | `{}`; `{ "reason": "  " }`; A rejects with a reason | `400 VALIDATION_FAILED` with `REQUIRED` twice; `422 APR_SEGREGATION_OF_DUTIES` | | api |
 | TC-SUP-007-06 | Wrong status, stale version | An active supplier; one under review at version 1 | Reject the first; the second with `If-Match: "0"` | `409 SUP_STATUS_INVALID`; `412 VERSION_CONFLICT` | | api |
 
@@ -949,17 +950,19 @@ none.
 
 ## Implementation Status
 
+Built 2026-11-21: backend `partners.sup` and `approval` (ADR-0017), migrations `apr_approval_round` and `sup_supplier`, demo suppliers `db/seeds/080_demo_suppliers.sql`; web area `partners` (`/socios/proveedores`, its page, the tray at `/socios/proveedores/aprobaciones`). The form is one dialog with the four groups as sections, not tabs. The accounts and the cost centre are offered only to who may read them (`account.read`, `dimension.read`). Of the profiles that hold `supplier.update`, only `ADMIN` has those (`COMPRAS_AUX` has neither), so today only the administrator can set a supplier's accounts, and a supplier whose usual purchase is not inventory cannot be validated until the administrator gives it a debit account (BR-SUP-006). Who should set them is the user's decision, asked 2026-11-21.
+
 | UC | Status |
 |---|---|
-| UC-SUP-001 | Designed |
-| UC-SUP-002 | Designed |
-| UC-SUP-003 | Designed |
-| UC-SUP-004 | Designed |
-| UC-SUP-005 | Designed |
-| UC-SUP-006 | Designed |
-| UC-SUP-007 | Designed |
-| UC-SUP-008 | Designed |
-| UC-SUP-009 | Designed |
+| UC-SUP-001 | Implemented (backend and web) |
+| UC-SUP-002 | Implemented (backend and web) |
+| UC-SUP-003 | Implemented (backend and web) |
+| UC-SUP-004 | Implemented (backend and web) |
+| UC-SUP-005 | Implemented (backend and web) |
+| UC-SUP-006 | Implemented (backend and web) |
+| UC-SUP-007 | Implemented (backend and web) |
+| UC-SUP-008 | Implemented (backend and web) |
+| UC-SUP-009 | Implemented (backend and web) |
 
 ## Error Codes Used
 

@@ -1,0 +1,617 @@
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { type AbstractControl, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
+import { MatIcon } from '@angular/material/icon';
+import { CoaApi, DimApi, SupApi, type SupplierRequest, type SupplierResponse, type SystemAccountResponse } from '@bba/api';
+import { IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import {
+  BannerComponent,
+  ButtonComponent,
+  type ComboOption,
+  ComboboxComponent,
+  FieldComponent,
+  MoneyInputComponent,
+  type SelectOption,
+  SelectComponent,
+  SwitchComponent
+} from '@bba/ui';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { firstValueFrom } from 'rxjs';
+import { normaliseNit, restartsApproval } from './supplier-rules';
+
+export interface SupplierDialogData {
+  /** The supplier to change, or null to request a new one. */
+  readonly supplier: SupplierResponse | null;
+}
+
+type TextField =
+  | 'legalName'
+  | 'tradeName'
+  | 'nit'
+  | 'description'
+  | 'products'
+  | 'contactName'
+  | 'email'
+  | 'phone'
+  | 'address'
+  | 'bankName'
+  | 'bankAccountNumber'
+  | 'beneficiary'
+  | 'creditDays';
+type BoolField =
+  'legalDocsReviewed' | 'dueDiligenceDone' | 'conflictOfInterestReviewed' | 'fiscalVerified' | 'bankVerified' | 'isrPaidDirectly';
+type CodeField = 'isrRegime' | 'vatRegime' | 'isrWithholdingMode' | 'usualPurchaseType' | 'currency' | 'paymentMethod' | 'bankAccountType';
+type RefField =
+  'suggestedCostCenterId' | 'debitAccountId' | 'vatCreditAccountId' | 'payablesAccountId' | 'isrWithheldAccountId' | 'paymentAccountId';
+
+const CODES: Record<CodeField, readonly string[]> = {
+  isrRegime: ['UTILIDADES', 'OPCIONAL_SIMPLIFICADO', 'PEQUENO', 'EXENTO', 'NO_RESIDENTE', 'OTRO'],
+  vatRegime: ['GENERAL_12', 'PEQUENO', 'EXENTO'],
+  isrWithholdingMode: ['NO_APLICA', 'AUTO', 'MANUAL'],
+  usualPurchaseType: ['INVENTARIO', 'ACTIVO', 'GASTO'],
+  currency: ['GTQ', 'USD'],
+  paymentMethod: ['TRANSFERENCIA', 'ACH', 'CHEQUE', 'ELECTRONICO'],
+  bankAccountType: ['MONETARIA', 'AHORRO']
+};
+const DEFAULTS: Record<CodeField, string> = {
+  isrRegime: 'UTILIDADES',
+  vatRegime: 'GENERAL_12',
+  isrWithholdingMode: 'NO_APLICA',
+  usualPurchaseType: 'INVENTARIO',
+  currency: 'GTQ',
+  paymentMethod: 'TRANSFERENCIA',
+  bankAccountType: 'MONETARIA'
+};
+const LIMITS: Record<Exclude<TextField, 'creditDays'>, number> = {
+  legalName: 200,
+  tradeName: 200,
+  nit: 20,
+  description: 500,
+  products: 500,
+  contactName: 120,
+  email: 254,
+  phone: 30,
+  address: 300,
+  bankName: 80,
+  bankAccountNumber: 40,
+  beneficiary: 200
+};
+/** Each account field and the system role that applies when it is empty (BR-SUP-006, UC-COA-006). */
+const ACCOUNT_ROLES: readonly { field: Exclude<RefField, 'suggestedCostCenterId'>; label: string; role: string | null }[] = [
+  { field: 'debitAccountId', label: 'debitAccount', role: 'INVENTORY' },
+  { field: 'vatCreditAccountId', label: 'vatCreditAccount', role: 'VAT_CREDIT' },
+  { field: 'payablesAccountId', label: 'payablesAccount', role: 'SUPPLIERS' },
+  { field: 'isrWithheldAccountId', label: 'isrWithheldAccount', role: 'ISR_WITHHELD' },
+  { field: 'paymentAccountId', label: 'paymentAccount', role: 'BANK' }
+];
+const PAGE_SIZE = 200;
+
+/**
+ * "Nuevo proveedor" (UC-SUP-003) and "Editar" (UC-SUP-004), in the prototype's four groups: General, Fiscal, Contabilidad,
+ * Crédito y pagos. A request sends every field with one `Idempotency-Key` for the dialog's life; a change sends only what
+ * changed, and warns first when the change sends the supplier back to review (BR-SUP-001). The accounts and the cost centre are
+ * offered to who may read them (`account.read`, `dimension.read`); others see them as they are. Closes with the saved supplier.
+ */
+@Component({
+  selector: 'bba-supplier-dialog',
+  imports: [
+    MatDialogTitle,
+    MatDialogContent,
+    MatDialogActions,
+    MatIcon,
+    ReactiveFormsModule,
+    BannerComponent,
+    ButtonComponent,
+    FieldComponent,
+    SelectComponent,
+    SwitchComponent,
+    ComboboxComponent,
+    MoneyInputComponent,
+    TranslatePipe
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <h2 mat-dialog-title>
+      {{ (baseline() ? 'partners.dialog.editTitle' : 'partners.dialog.newTitle') | translate: { name: baseline()?.legalName } }}
+    </h2>
+    <form [formGroup]="form" (ngSubmit)="save()" novalidate>
+      <mat-dialog-content>
+        <div class="form-stack">
+          @if (baseline()?.status === 'RECHAZADO' && rejection(); as reason) {
+            <bba-banner tone="warning">{{ 'partners.dialog.rejectedReason' | translate: { reason } }}</bba-banner>
+          }
+          @if (!baseline()) {
+            <p class="text-secondary">{{ 'partners.dialog.note' | translate }}</p>
+          }
+
+          <section aria-labelledby="sup-general">
+            <h3 class="text-section" id="sup-general">{{ 'partners.page.general' | translate }}</h3>
+            <div class="grid">
+              <bba-field
+                class="wide"
+                [label]="'partners.fields.legalName' | translate"
+                [control]="text('legalName')"
+                [maxLength]="limit('legalName')"
+                name="legalName"
+              />
+              <bba-field
+                [label]="'partners.fields.tradeName' | translate"
+                [control]="text('tradeName')"
+                [maxLength]="limit('tradeName')"
+                name="tradeName"
+              />
+              <bba-field
+                [label]="'partners.fields.nit' | translate"
+                [control]="text('nit')"
+                [maxLength]="limit('nit')"
+                name="nit"
+                [hint]="'partners.dialog.nitHint' | translate"
+              />
+              <bba-field
+                class="wide"
+                [label]="'partners.fields.products' | translate"
+                [control]="text('products')"
+                [maxLength]="limit('products')"
+                name="products"
+              />
+              <bba-field
+                class="wide"
+                [label]="'partners.fields.description' | translate"
+                [control]="text('description')"
+                [maxLength]="limit('description')"
+                [multiline]="true"
+                name="description"
+              />
+              <bba-field
+                [label]="'partners.fields.contactName' | translate"
+                [control]="text('contactName')"
+                [maxLength]="limit('contactName')"
+                name="contactName"
+              />
+              <bba-field
+                [label]="'partners.fields.email' | translate"
+                type="email"
+                [control]="text('email')"
+                [maxLength]="limit('email')"
+                name="email"
+              />
+              <bba-field
+                [label]="'partners.fields.phone' | translate"
+                [control]="text('phone')"
+                [maxLength]="limit('phone')"
+                name="phone"
+              />
+              <bba-field
+                class="wide"
+                [label]="'partners.fields.address' | translate"
+                [control]="text('address')"
+                [maxLength]="limit('address')"
+                name="address"
+              />
+            </div>
+          </section>
+
+          <section aria-labelledby="sup-fiscal">
+            <h3 class="text-section" id="sup-fiscal">{{ 'partners.page.fiscal' | translate }}</h3>
+            <div class="grid">
+              @for (field of fiscalCodes; track field) {
+                <bba-select [label]="'partners.fields.' + field | translate" [control]="code(field)" [options]="options[field]" />
+              }
+            </div>
+            <div class="switches">
+              <bba-switch [label]="'partners.fields.isrPaidDirectly' | translate" [control]="flag('isrPaidDirectly')" />
+            </div>
+            <h4 class="text-caption marks">{{ 'partners.dialog.marks' | translate }}</h4>
+            <div class="switches">
+              @for (field of marks; track field) {
+                <bba-switch [attr.data-field]="field" [label]="'partners.fields.' + field | translate" [control]="flag(field)" />
+              }
+            </div>
+          </section>
+
+          <section aria-labelledby="sup-accounting">
+            <h3 class="text-section" id="sup-accounting">{{ 'partners.page.accounting' | translate }}</h3>
+            <div class="grid">
+              <bba-select
+                [label]="'partners.fields.usualPurchaseType' | translate"
+                [control]="code('usualPurchaseType')"
+                [options]="options.usualPurchaseType"
+              />
+              @if (canCostCenters) {
+                <bba-select
+                  [label]="'partners.fields.suggestedCostCenter' | translate"
+                  [control]="ref('suggestedCostCenterId')"
+                  [options]="costCenters()"
+                  [emptyLabel]="'partners.dialog.noCostCenter' | translate"
+                />
+              }
+              @if (canAccounts) {
+                @for (account of accountFields; track account.field) {
+                  <bba-combobox
+                    class="wide"
+                    [attr.data-field]="account.field"
+                    [label]="'partners.fields.' + account.label | translate"
+                    [control]="ref(account.field)"
+                    [options]="accounts()"
+                    [hint]="hintFor(account.role)"
+                  />
+                }
+              }
+            </div>
+          </section>
+
+          <section aria-labelledby="sup-credit">
+            <h3 class="text-section" id="sup-credit">{{ 'partners.page.credit' | translate }}</h3>
+            <div class="grid">
+              <bba-money-input
+                [label]="'partners.fields.creditLimit' | translate"
+                [control]="creditLimit"
+                name="creditLimit"
+                [hint]="'partners.dialog.creditLimitHint' | translate"
+              />
+              <bba-field
+                [label]="'partners.fields.creditDays' | translate"
+                [control]="text('creditDays')"
+                inputMode="numeric"
+                [maxLength]="3"
+                name="creditDays"
+              />
+              <bba-select [label]="'partners.fields.currency' | translate" [control]="code('currency')" [options]="options.currency" />
+              <bba-select
+                [label]="'partners.fields.paymentMethod' | translate"
+                [control]="code('paymentMethod')"
+                [options]="options.paymentMethod"
+              />
+              <bba-field
+                [label]="'partners.fields.bankName' | translate"
+                [control]="text('bankName')"
+                [maxLength]="limit('bankName')"
+                name="bankName"
+              />
+              <bba-select
+                [label]="'partners.fields.bankAccountType' | translate"
+                [control]="code('bankAccountType')"
+                [options]="options.bankAccountType"
+              />
+              <bba-field
+                [label]="'partners.fields.bankAccountNumber' | translate"
+                [control]="text('bankAccountNumber')"
+                [maxLength]="limit('bankAccountNumber')"
+                name="bankAccountNumber"
+              />
+              <bba-field
+                [label]="'partners.fields.beneficiary' | translate"
+                [control]="text('beneficiary')"
+                [maxLength]="limit('beneficiary')"
+                name="beneficiary"
+              />
+            </div>
+            <div class="switches">
+              <bba-switch data-field="bankVerified" [label]="'partners.fields.bankVerified' | translate" [control]="flag('bankVerified')" />
+            </div>
+          </section>
+
+          @if (restarts()) {
+            <bba-banner tone="warning" data-testid="restart-warning">{{ 'partners.dialog.restartWarning' | translate }}</bba-banner>
+          }
+        </div>
+        @if (failure(); as failure) {
+          <div class="form-error" role="alert">
+            <mat-icon aria-hidden="true">error</mat-icon>
+            <span>{{ failure.key | translate: failure.params }}</span>
+          </div>
+        }
+      </mat-dialog-content>
+      <mat-dialog-actions align="end">
+        <bba-button variant="text" [label]="'partners.dialog.cancel' | translate" [disabled]="saving()" (clicked)="cancel()" />
+        <bba-button
+          type="submit"
+          variant="filled"
+          [icon]="baseline() ? 'check' : 'send'"
+          data-testid="save-supplier"
+          [label]="(baseline() ? 'partners.dialog.save' : 'partners.dialog.submit') | translate"
+          [loading]="saving()"
+        />
+      </mat-dialog-actions>
+    </form>
+  `,
+  styles: `
+    form {
+      display: contents;
+    }
+    section {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+    }
+    h3,
+    h4 {
+      margin: 0;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+      gap: var(--space-3) var(--space-4);
+    }
+    .wide {
+      grid-column: 1 / -1;
+    }
+    .switches {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
+    }
+    .form-error {
+      margin-top: var(--space-4);
+    }
+  `
+})
+export class SupplierDialog implements OnInit {
+  private readonly data = inject<SupplierDialogData>(MAT_DIALOG_DATA);
+  private readonly dialogRef = inject<MatDialogRef<SupplierDialog, SupplierResponse>>(MatDialogRef);
+  private readonly api = inject(SupApi);
+  private readonly coa = inject(CoaApi);
+  private readonly dim = inject(DimApi);
+  private readonly translate = inject(TranslateService);
+  private readonly destroy = inject(DestroyRef);
+  private readonly session = inject(SessionStore);
+  private readonly key = new IdempotencyKey();
+
+  protected readonly baseline = signal<SupplierResponse | null>(this.data.supplier);
+  protected readonly canAccounts = this.session.can('account.read');
+  protected readonly canCostCenters = this.session.can('dimension.read');
+  protected readonly accountFields = ACCOUNT_ROLES;
+  protected readonly fiscalCodes: CodeField[] = ['isrRegime', 'vatRegime', 'isrWithholdingMode'];
+  protected readonly marks: BoolField[] = ['fiscalVerified', 'legalDocsReviewed', 'dueDiligenceDone', 'conflictOfInterestReviewed'];
+  protected readonly options = Object.fromEntries(
+    (Object.keys(CODES) as CodeField[]).map((field) => [
+      field,
+      CODES[field].map((value) => ({ value, label: this.translate.instant(`partners.codes.${field}.${value}`) as string }))
+    ])
+  ) as Record<CodeField, SelectOption[]>;
+  protected readonly accounts = signal<ComboOption[]>([]);
+  protected readonly costCenters = signal<SelectOption[]>([]);
+  private readonly systemAccounts = signal<SystemAccountResponse[]>([]);
+
+  protected readonly form = new FormGroup<Record<string, AbstractControl>>({
+    ...Object.fromEntries(
+      (Object.keys(LIMITS) as (keyof typeof LIMITS)[]).map((field) => [
+        field,
+        new FormControl('', {
+          nonNullable: true,
+          validators: [Validators.maxLength(LIMITS[field]), ...(field === 'legalName' || field === 'nit' ? [Validators.required] : [])]
+        })
+      ])
+    ),
+    creditDays: new FormControl('30', { nonNullable: true, validators: [Validators.required, Validators.pattern(/^\d{1,3}$/)] }),
+    ...Object.fromEntries(
+      (
+        [
+          'legalDocsReviewed',
+          'dueDiligenceDone',
+          'conflictOfInterestReviewed',
+          'fiscalVerified',
+          'bankVerified',
+          'isrPaidDirectly'
+        ] as BoolField[]
+      ).map((field) => [field, new FormControl(false, { nonNullable: true })])
+    ),
+    ...Object.fromEntries((Object.keys(CODES) as CodeField[]).map((field) => [field, new FormControl<string | null>(DEFAULTS[field])])),
+    ...Object.fromEntries(
+      (['suggestedCostCenterId', ...ACCOUNT_ROLES.map((a) => a.field)] as RefField[]).map((field) => [
+        field,
+        new FormControl<string | null>(null)
+      ])
+    )
+  });
+  protected readonly creditLimit = new FormControl<number | null>(0, { validators: [Validators.required, Validators.min(0)] });
+
+  protected readonly saving = signal(false);
+  protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
+  private readonly changed = signal<string[]>([]);
+  protected readonly restarts = computed(() => restartsApproval(this.baseline()?.status ?? null, this.changed()));
+  protected readonly rejection = computed(() => {
+    const round = this.baseline();
+    return round?.status === 'RECHAZADO'
+      ? ((this.data.supplier as SupplierResponse & { rounds?: { steps: { reason: string | null }[] }[] }).rounds?.[0]?.steps.find(
+          (s) => s.reason
+        )?.reason ?? null)
+      : null;
+  });
+
+  ngOnInit(): void {
+    if (this.baseline()) this.fill(this.baseline()!);
+    this.form.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.changed.set(Object.keys(this.diff())));
+    this.creditLimit.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.changed.set(Object.keys(this.diff())));
+    if (this.canAccounts) void this.loadAccounts();
+    if (this.canCostCenters) void this.loadCostCenters();
+  }
+
+  protected text(field: TextField): FormControl<string> {
+    return this.form.get(field) as FormControl<string>;
+  }
+
+  protected flag(field: BoolField): FormControl<boolean> {
+    return this.form.get(field) as FormControl<boolean>;
+  }
+
+  protected code(field: CodeField): FormControl<string | null> {
+    return this.form.get(field) as FormControl<string | null>;
+  }
+
+  protected ref(field: RefField): FormControl<string | null> {
+    return this.form.get(field) as FormControl<string | null>;
+  }
+
+  protected limit(field: keyof typeof LIMITS): number {
+    return LIMITS[field];
+  }
+
+  /** "Si queda vacía: 211010101 Proveedores…", from the company's system accounts. */
+  protected hintFor(role: string | null): string {
+    const account = this.systemAccounts().find((item) => item.role === role)?.account;
+    return account
+      ? (this.translate.instant('partners.dialog.accountHint', { account: `${account.code} ${account.name}` }) as string)
+      : (this.translate.instant('partners.dialog.accountHintSystem') as string);
+  }
+
+  protected cancel(): void {
+    if (!this.saving()) this.dialogRef.close();
+  }
+
+  protected async save(): Promise<void> {
+    if (this.saving()) return;
+    this.form.markAllAsTouched();
+    this.creditLimit.markAsTouched();
+    if (this.form.invalid || this.creditLimit.invalid) return;
+    const current = this.baseline();
+    const body = current ? this.diff() : this.request();
+    if (current && Object.keys(body).length === 0) {
+      this.dialogRef.close(current);
+      return;
+    }
+    this.saving.set(true);
+    this.failure.set(null);
+    this.dialogRef.disableClose = true;
+    try {
+      const saved = current
+        ? await firstValueFrom(this.api.updateSupplier({ path: { id: current.id } }, body))
+        : await firstValueFrom(this.api.createSupplier({ header: { 'Idempotency-Key': this.key.current() } }, body));
+      this.dialogRef.close(saved);
+    } catch (error) {
+      const failure = toApiError(error);
+      if (failure.code === 'VERSION_CONFLICT' && current) {
+        // Reload the supplier so the next save compares with what is stored now and sends its version (UC-SUP-004 E2).
+        this.baseline.set(await firstValueFrom(this.api.getSupplier({ path: { id: current.id } })));
+        this.changed.set(Object.keys(this.diff()));
+        this.failure.set({ key: 'partners.dialog.conflict', params: {} });
+      } else if (failure.fieldErrors.length > 0) {
+        for (const field of failure.fieldErrors) {
+          const control = field.field === 'creditLimit' ? this.creditLimit : this.form.get(field.field);
+          control?.setErrors({ server: { key: fieldErrorKey(field.code), params: field.params } });
+          control?.markAsTouched();
+        }
+        const first = failure.fieldErrors[0];
+        this.failure.set({ key: fieldErrorKey(first.code), params: first.params });
+      } else {
+        this.failure.set({ key: errorKey(failure.code), params: failure.params });
+      }
+      this.saving.set(false);
+      this.dialogRef.disableClose = false;
+    }
+  }
+
+  /** The body of a request: every field, an empty text left out (UC-SUP-003). */
+  private request(): SupplierRequest {
+    const value = this.values();
+    return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== null && v !== '')) as SupplierRequest;
+  }
+
+  /** The fields that differ from the stored supplier (UC-SUP-004): a cleared text or reference is sent as null. */
+  private diff(): SupplierRequest {
+    const current = this.baseline();
+    if (!current) return {} as SupplierRequest;
+    const stored = this.valuesOf(current);
+    const value = this.values();
+    return Object.fromEntries(
+      Object.entries(value).filter(([field, v]) => v !== (stored as Record<string, unknown>)[field])
+    ) as SupplierRequest;
+  }
+
+  /** The form as a request body, empty texts as null. */
+  private values(): Record<string, string | number | boolean | null> {
+    const raw = this.form.getRawValue() as Record<string, string | boolean | null>;
+    const out: Record<string, string | number | boolean | null> = {};
+    for (const [field, v] of Object.entries(raw)) {
+      if (field === 'creditDays') out[field] = Number(v);
+      else if (typeof v === 'string') out[field] = v.trim() === '' ? null : field === 'nit' ? normaliseNit(v) : v.trim();
+      else out[field] = v;
+    }
+    out['creditLimit'] = this.creditLimit.value;
+    return out;
+  }
+
+  /** A stored supplier in the shape of [values]. */
+  private valuesOf(s: SupplierResponse): Record<string, string | number | boolean | null> {
+    return {
+      legalName: s.legalName,
+      tradeName: s.tradeName ?? null,
+      nit: s.nit,
+      description: s.description ?? null,
+      products: s.products ?? null,
+      contactName: s.contactName ?? null,
+      email: s.email ?? null,
+      phone: s.phone ?? null,
+      address: s.address ?? null,
+      bankName: s.bankName ?? null,
+      bankAccountNumber: s.bankAccountNumber ?? null,
+      beneficiary: s.beneficiary ?? null,
+      creditDays: s.creditDays,
+      legalDocsReviewed: s.legalDocsReviewed,
+      dueDiligenceDone: s.dueDiligenceDone,
+      conflictOfInterestReviewed: s.conflictOfInterestReviewed,
+      fiscalVerified: s.fiscalVerified,
+      bankVerified: s.bankVerified,
+      isrPaidDirectly: s.isrPaidDirectly,
+      isrRegime: s.isrRegime,
+      vatRegime: s.vatRegime,
+      isrWithholdingMode: s.isrWithholdingMode,
+      usualPurchaseType: s.usualPurchaseType,
+      currency: s.currency,
+      paymentMethod: s.paymentMethod,
+      bankAccountType: s.bankAccountType,
+      suggestedCostCenterId: s.suggestedCostCenter?.id ?? null,
+      debitAccountId: s.debitAccount?.id ?? null,
+      vatCreditAccountId: s.vatCreditAccount?.id ?? null,
+      payablesAccountId: s.payablesAccount?.id ?? null,
+      isrWithheldAccountId: s.isrWithheldAccount?.id ?? null,
+      paymentAccountId: s.paymentAccount?.id ?? null,
+      creditLimit: s.creditLimit
+    };
+  }
+
+  private fill(s: SupplierResponse): void {
+    const values = this.valuesOf(s);
+    for (const [field, v] of Object.entries(values)) {
+      if (field === 'creditLimit') this.creditLimit.setValue(v as number, { emitEvent: false });
+      else
+        this.form
+          .get(field)
+          ?.setValue(field === 'creditDays' ? String(v) : typeof v === 'string' || v === null ? (v ?? '') : v, { emitEvent: false });
+    }
+    for (const field of ['suggestedCostCenterId', ...ACCOUNT_ROLES.map((a) => a.field)]) {
+      this.form.get(field)?.setValue((values as Record<string, string | null>)[field], { emitEvent: false });
+    }
+  }
+
+  /** The active posting accounts (BR-SUP-006) and the system accounts for the hints. */
+  private async loadAccounts(): Promise<void> {
+    try {
+      const options: ComboOption[] = [];
+      for (let page = 1; ; page++) {
+        const answer = await firstValueFrom(this.coa.listAccounts({ query: { page, size: PAGE_SIZE } }));
+        for (const account of answer.items) {
+          if (account.role === 'POSTING' && account.status === 'ACTIVE')
+            options.push({ value: account.id, code: account.code, label: account.name });
+        }
+        if (!answer.page.hasNext) break;
+      }
+      this.accounts.set(options);
+      this.systemAccounts.set((await firstValueFrom(this.coa.listSystemAccounts())).items);
+    } catch {
+      this.accounts.set([]);
+    }
+  }
+
+  private async loadCostCenters(): Promise<void> {
+    try {
+      const answer = await firstValueFrom(
+        this.dim.listDimensionValues({ path: { kind: 'cost-centers' }, query: { active: true, size: PAGE_SIZE } })
+      );
+      this.costCenters.set(answer.items.map((center) => ({ value: center.id, label: `${center.code} ${center.name}` })));
+    } catch {
+      this.costCenters.set([]);
+    }
+  }
+}

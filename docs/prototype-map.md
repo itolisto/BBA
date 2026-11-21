@@ -53,10 +53,10 @@ What a signed-in user sees after every patch: `MENU22` (L6368-6381, built by `bu
 | Finanzas y Contabilidad | Plan de Cuentas | `paramContable` | `openPlan41` L11712 (L11769) | **Built**: `/contabilidad/plan-de-cuentas` (UC-COA-001..005) |
 | Finanzas y Contabilidad | Dimensiones y Centros de Costo (inserted L10089) | `dimensionesContables` | `open35` L10261 (L10275) | **Built**: `/organizacion/dimensiones` and its tabs (UC-DIM-001..004, 2026-11-20); the journal's lines and the accounts' defaults carry them |
 | Finanzas y Contabilidad | Períodos Contables | `periodos` | `ledgerPeriods` L2913 (L2927) | **Built**: `/contabilidad/periodos` (UC-PER-001..004) |
-| Socios de Negocio | Proveedores | `proveedores` | L7648 | UC-SUP |
-| Socios de Negocio | Configuración de Proveedores | `configProveedores` | L6519 | UC-SUP |
-| Socios de Negocio | Aprobación de Proveedores | `aprobacionProveedores` | L6834 | UC-SUP |
-| Socios de Negocio | Plan de Autorización (inserted L6717) | `planAutorizacionProveedores` | L6835 | UC-APR |
+| Socios de Negocio | Proveedores | `proveedores` | L7648 | **Built**: `/socios/proveedores` and a supplier's page (UC-SUP-001..009) |
+| Socios de Negocio | Configuración de Proveedores | `configProveedores` | L6519 | Not ported: a second table of the same suppliers that configures nothing (UseCase-SUP.md, parity) |
+| Socios de Negocio | Aprobación de Proveedores | `aprobacionProveedores` | L6834 | **Built**: `/socios/proveedores/aprobaciones` (UC-SUP-001, UC-SUP-005..007) |
+| Socios de Negocio | Plan de Autorización (inserted L6717) | `planAutorizacionProveedores` | L6835 | UC-APR (display text only; the supplier's page shows its rounds, ADR-0017) |
 | Compras | Órdenes de Compra | `ordenesCompra` | `orders` L7313 (wrapper L7770) | UC-PUR |
 | Compras | Facturas de Proveedor | `facturasProveedores` | `invoicesView` L7731 (L7738) | UC-PUR |
 | Compras | Cuentas por Pagar | `cxp` | `apView` L3792 (wrapper L5843) | UC-PAY |

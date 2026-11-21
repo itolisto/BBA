@@ -20,12 +20,20 @@ FROM (VALUES
   ('sinperfil@example.test'),
   ('inactivo@example.test'),
   ('admin2@example.test'),
-  ('externo@example.test')) AS person (email)
+  ('externo@example.test'),
+  ('compras@example.test'),
+  ('revisor@example.test'),
+  ('logistica@example.test'),
+  ('compras2@example.test'),
+  ('revisor2@example.test'),
+  ('logistica2@example.test')) AS person (email)
 ON CONFLICT (email) DO NOTHING;
 
 -- The users: a person inside one company, with a profile there (BR-AUTH-005).
 --   externo@example.test is a user of both companies, with a different profile in each: sign-in asks which.
 --   sinperfil@example.test has no profile, so no permissions (BR-APR-006).
+--   compras, revisor and logistica (and their twins in the second company) are the three people a supplier's approval
+--   needs (BR-APR-002, UC-SUP).
 --   inactivo@example.test is inactive: sign-in refuses it like a wrong password (BR-AUTH-004).
 CREATE TEMP TABLE seed_user (
   tenant_id uuid NOT NULL, email text NOT NULL, name text NOT NULL, profile_code text, active boolean NOT NULL
@@ -38,7 +46,13 @@ INSERT INTO seed_user (tenant_id, email, name, profile_code, active) VALUES
   ('0193a5c2-7d10-7001-8a00-000000000001', 'inactivo@example.test',  'Usuario Inactivo',    'CONTADOR', false),
   ('0193a5c2-7d10-7001-8a00-000000000001', 'externo@example.test',   'Contadora Externa',   'AUDITOR',  true),
   ('0193a5c2-7d10-7001-8a00-000000000002', 'admin2@example.test',    'Administrador Otra',  'ADMIN',    true),
-  ('0193a5c2-7d10-7001-8a00-000000000002', 'externo@example.test',   'Contadora Externa',   'ADMIN',    true);
+  ('0193a5c2-7d10-7001-8a00-000000000002', 'externo@example.test',   'Contadora Externa',   'ADMIN',    true),
+  ('0193a5c2-7d10-7001-8a00-000000000001', 'compras@example.test',   'Compras Demo',        'COMPRAS_AUX', true),
+  ('0193a5c2-7d10-7001-8a00-000000000001', 'revisor@example.test',   'Revisor Demo',        'COMPRAS_REV', true),
+  ('0193a5c2-7d10-7001-8a00-000000000001', 'logistica@example.test', 'Logística Demo',      'LOG_GER',  true),
+  ('0193a5c2-7d10-7001-8a00-000000000002', 'compras2@example.test',  'Compras Otra',        'COMPRAS_AUX', true),
+  ('0193a5c2-7d10-7001-8a00-000000000002', 'revisor2@example.test',  'Revisor Otra',        'COMPRAS_REV', true),
+  ('0193a5c2-7d10-7001-8a00-000000000002', 'logistica2@example.test', 'Logística Otra',     'LOG_GER',  true);
 
 -- RLS is forced, so each tenant's users are written with that tenant bound. The trigger on app_user fills
 -- the platform-level list of who is a user where.

@@ -17,6 +17,7 @@ Built on 2026-11-14 for the first slice (sign-in and the chart of accounts), in 
 | `bba-page-header` | title (the one `h1` with the gold rule), subtitle, `[meta]`, `[actions]` | `showBack`, breadcrumbs |
 | `bba-card` | heading, `[meta]`, body, `[footer]` | `record` and `selectable` variants as named options |
 | `bba-key-value` | label/value grid, "—" when empty, mono values | |
+| `bba-kpi-tile` (2026-11-21, the supplier list) | label, a formatted value, an optional caption; with `pressed` a toggle button (`aria-pressed`, the selection colour and a gold border when on) that filters what it counts | delta, tone, loading skeleton, `bba-amount` values; the dimensions overview still draws its own tiles and moves to it when next touched |
 | `bba-status-tag` | the six tones | |
 | `bba-banner` | four tones, `role` from the tone, `[action]` slot | |
 | `bba-spinner`, `bba-error-state`, `bba-empty-state` | as in "Loading, empty, error"; the error state hides Retry for `AUTH_FORBIDDEN` and `RESOURCE_NOT_FOUND` | `bba-skeleton`, `bba-progress` |
@@ -117,6 +118,15 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Purchase order | `FACTURADA_PARCIAL` | info | Facturada parcialmente |
 | Supplier, user | `ACTIVO` | success | Activo |
 | Supplier, user | inactive | neutral | Inactivo |
+| Supplier | `PENDIENTE_VALIDACION` | warning | Pendiente de revisión (UC-SUP-001) |
+| Supplier | `PENDIENTE_APROBACION` | warning | Pendiente de aprobación (UC-SUP-001) |
+| Supplier | `RECHAZADO` | danger | Rechazado (UC-SUP-001) |
+| Supplier | `INACTIVO` | neutral | Inactivo (UC-SUP-001) |
+| Supplier | `BLOQUEADO` | danger | Bloqueado (UC-SUP-001) |
+| Approval round | `OPEN` | warning | En curso (UC-SUP-002) |
+| Approval round | `APPROVED` | success | Aprobada (UC-SUP-002) |
+| Approval round | `REJECTED` | danger | Rechazada (UC-SUP-002) |
+| Approval round | `SUPERSEDED` | neutral | Reemplazada por otra ronda (UC-SUP-002) |
 | Account (card) | `ACTIVE` | success | Activa (UC-COA-003) |
 | Account (card) | `INACTIVE` | neutral | Inactiva (UC-COA-003) |
 | Account (tree row) | `INACTIVE` | neutral | Baja (UC-COA-002) |

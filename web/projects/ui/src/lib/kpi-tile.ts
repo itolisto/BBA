@@ -1,0 +1,78 @@
+import { NgTemplateOutlet } from '@angular/common';
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+
+/**
+ * A count or figure with its label (components.md, "bba-kpi-tile"). With [pressed] set it is a toggle button that filters what it
+ * counts (`aria-pressed`); the chosen tile carries the selection colour and a border, never colour alone.
+ */
+@Component({
+  selector: 'bba-kpi-tile',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    @if (pressed() === null) {
+      <div class="tile">
+        <ng-container *ngTemplateOutlet="content" />
+      </div>
+    } @else {
+      <button type="button" class="tile toggle" [attr.aria-pressed]="pressed()" [class.on]="pressed()" (click)="toggled.emit()">
+        <ng-container *ngTemplateOutlet="content" />
+      </button>
+    }
+    <ng-template #content>
+      <span class="text-overline">{{ label() }}</span>
+      <span class="figure mono">{{ value() }}</span>
+      @if (caption()) {
+        <span class="text-caption">{{ caption() }}</span>
+      }
+    </ng-template>
+  `,
+  imports: [NgTemplateOutlet],
+  styles: `
+    :host {
+      display: block;
+    }
+    .tile {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: var(--space-1);
+      width: 100%;
+      height: 100%;
+      padding: var(--space-4);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font: inherit;
+      text-align: left;
+    }
+    .toggle {
+      cursor: pointer;
+    }
+    .toggle:hover {
+      background: var(--bg-sunken);
+    }
+    .toggle:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+    .toggle.on {
+      background: var(--bg-selected);
+      border: 2px solid var(--accent);
+      padding: calc(var(--space-4) - 1px);
+    }
+    .figure {
+      font-size: var(--font-size-title);
+      font-weight: var(--font-weight-semibold);
+    }
+  `
+})
+export class KpiTileComponent {
+  readonly label = input.required<string>();
+  /** Already formatted (formatCount, formatMoney). */
+  readonly value = input.required<string>();
+  readonly caption = input<string | null>(null);
+  /** null: a plain tile; true or false: a toggle, on or off. */
+  readonly pressed = input<boolean | null>(null);
+  readonly toggled = output<void>();
+}

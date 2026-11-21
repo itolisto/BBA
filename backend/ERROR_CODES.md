@@ -33,7 +33,7 @@ Columns: Code, HTTP, Meaning, Params, Rule, Raised by.
 | `VERSION_CONFLICT` | 412 | `If-Match` version is stale: the resource changed since the client read it | `current` | | every PATCH, DELETE and action |
 | `VERSION_REQUIRED` | 428 | `If-Match` header missing | none | | every PATCH, DELETE and action |
 
-### APR (planned)
+### APR
 
 The codes of the approval engine (ADR-0017), raised in the subject's use cases.
 
@@ -113,9 +113,9 @@ The codes of the designed use cases UC-PER-001..004.
 | `PER_ALREADY_OPEN` | 409 | The period is already open | none | BR-PER-003 | UC-PER-004 |
 | `PER_YEAR_EXISTS` | 409 | The fiscal year has already been opened | `year` | BR-PER-004 | UC-PER-002 |
 
-### SUP (planned)
+### SUP
 
-The codes of the designed use cases UC-SUP-001..009.
+The codes of UC-SUP-001..009.
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|

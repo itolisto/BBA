@@ -14,6 +14,7 @@ Files run in name order and are idempotent. They only add: a row removed from a 
 | `050_demo_periods.sql` | The fiscal year 2026 opened (twelve open periods) in both tenants |
 | `060_demo_dimensions.sql` | The prototype's regions, branches, cost centres and business lines, and the default dimensions of six accounts (below), in both tenants |
 | `070_demo_system_accounts.sql` | The prototype's system accounts (`MAP41`) in both tenants (below) |
+| `080_demo_suppliers.sql` | Five suppliers of the first company, in the statuses the screens show: two active, one under review, one awaiting approval, one blocked; each through real approval rounds by the three purchasing users |
 | `data/chart_of_accounts_v41.csv` | The official V41 chart of accounts, as data. Also read by the backend's `ledger` tests |
 
 ## Demo users
@@ -33,6 +34,9 @@ It is written here on purpose, like the local-only database passwords in `docker
 | `inactivo@example.test` | Empresa Demo, S.A. | `CONTADOR`, inactive | Sign-in refuses it like a wrong password (BR-AUTH-004) |
 | `admin2@example.test` | Otra Empresa Demo, S.A. | `ADMIN` | The second company, for tenant isolation by hand |
 | `externo@example.test` | both | `AUDITOR` in the first, `ADMIN` in the second | One person in two companies: sign-in asks which one (BR-AUTH-005) |
+| `compras@example.test`, `compras2@example.test` | the first, the second | `COMPRAS_AUX` | Requests and changes suppliers (UC-SUP-003, UC-SUP-004) |
+| `revisor@example.test`, `revisor2@example.test` | the first, the second | `COMPRAS_REV` | Validates or rejects a supplier under review (UC-SUP-005, UC-SUP-007) |
+| `logistica@example.test`, `logistica2@example.test` | the first, the second | `LOG_GER` | Approves, rejects, stops and reactivates suppliers (UC-SUP-006..009) |
 
 Five wrong passwords from one address, for any emails, lock sign-in from that address for 15 minutes (BR-AUTH-003); a success does not reset the count, so a few mistyped passwords while trying the users above are remembered for 15 minutes.
 
@@ -72,3 +76,7 @@ Not carried over from the prototype, on purpose:
 ## System accounts
 
 `070_demo_system_accounts.sql` gives each role of BR-COA-007 the account the prototype's `MAP41` (L11377) names: cash `111010101`, bank `111020101`, receivables `112010102`, IVA credit `112020101`, inventory `113010201`, suppliers `211010101`, IVA debit `211020201`, sales `411010101`, sales returns `411010501`, cost of sales `511010101`. `CXC_GENTRAC` and `CXC_CARD` are not ported (the prototype never reads them). ISR withheld has no account until the accountant answers a-01.
+
+## Suppliers
+
+`080_demo_suppliers.sql` gives the first company five synthetic suppliers (made-up names and NITs, not the prototype's), so the list, the tray and the supplier's page have something in each status. Each is requested by `compras@`, validated by `revisor@` and approved by `logistica@`, as segregation of duties needs (BR-APR-002); the codes come from the company's `PRV` series. The second company has none: its browser tests create their own suppliers there, since a supplier is never deleted.

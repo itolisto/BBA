@@ -10,7 +10,11 @@ export const USERS = {
   /** A user of both demo companies (BR-AUTH-005). */
   external: 'externo@example.test',
   /** The administrator of the second demo company, where specs create what cannot be undone and no count is asserted. */
-  admin2: 'admin2@example.test'
+  admin2: 'admin2@example.test',
+  /** The three people a supplier's approval needs (BR-APR-002), in the second demo company, where specs create suppliers. */
+  purchasing2: 'compras2@example.test',
+  reviewer2: 'revisor2@example.test',
+  logistics2: 'logistica2@example.test'
 } as const;
 
 export const password = (): string => process.env['BBA_DEMO_PASSWORD'] ?? '';

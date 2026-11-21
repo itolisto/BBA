@@ -1,0 +1,942 @@
+package com.bbacore.partners.sup
+
+import com.bbacore.testsupport.AbstractApiTest
+import com.bbacore.testsupport.LedgerSeed
+import com.bbacore.testsupport.TestClient
+import com.bbacore.testsupport.TestDimensions
+import com.bbacore.testsupport.TestTenants
+import com.jayway.jsonpath.JsonPath
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.springframework.test.web.servlet.ResultActions
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.sql.SQLException
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+/** UC-SUP-001..009: suppliers and their approval (ADR-0017, BR-SUP, BR-APR-002). */
+class SupplierApiTest : AbstractApiTest() {
+    private val path = "/api/v1/suppliers"
+    private val year get() = LocalDate.now(clock.withZone(ZoneId.of("America/Guatemala"))).year
+
+    /** A company with its four people: the assistant requests, the reviewer validates, the manager approves and stops. */
+    private inner class Company(
+        val tenant: UUID = TestTenants.create(),
+    ) {
+        val assistant = signedIn(tenant, READ, CREATE, UPDATE)
+        val reviewer = signedIn(tenant, READ, REVIEW)
+        val manager = signedIn(tenant, READ, APPROVE, BLOCK)
+        val admin = signedIn(tenant, READ, CREATE, UPDATE, REVIEW, APPROVE, BLOCK)
+
+        fun idOf(client: TestClient): String = client.get("/api/v1/me").read("$.user.id")
+
+        /** A supplier requested by [by] with [fields] over a qualified body; returns its id. */
+        fun request(
+            fields: String = "",
+            by: TestClient = assistant,
+            nit: String = nextNit(),
+            name: String = "Proveedor $nit, S.A.",
+        ): String = create(by, body(nit, fields, name)).andExpect(status().isCreated).read("$.id")
+
+        fun version(id: String): String = assistant.get("$path/$id").read<Int>("$.version").toString()
+
+        fun validate(
+            id: String,
+            by: TestClient = reviewer,
+        ): ResultActions = by.post("$path/$id/validate", null, ifMatch(version(id)))
+
+        fun approve(
+            id: String,
+            by: TestClient = manager,
+        ): ResultActions = by.post("$path/$id/approve", null, ifMatch(version(id)))
+
+        /** A supplier taken to ACTIVO by three people. */
+        fun active(fields: String = ""): String {
+            val id = request(fields)
+            validate(id).andExpect(status().isOk)
+            approve(id).andExpect(status().isOk)
+            return id
+        }
+    }
+
+    private var nits = 4_000_000L
+
+    private fun nextNit(): String = "${nits++}1"
+
+    /** A body that passes BR-SUP-006: every mark, payment by cheque (no bank check), inventory purchases (no debit account). */
+    private fun body(
+        nit: String,
+        fields: String = "",
+        name: String = "Proveedor $nit, S.A.",
+    ): String =
+        """{"legalName":"$name","nit":"$nit","fiscalVerified":true,"legalDocsReviewed":true,"dueDiligenceDone":true,""" +
+            """"conflictOfInterestReviewed":true,"paymentMethod":"CHEQUE"""" + (if (fields.isEmpty()) "" else ",$fields") + "}"
+
+    private fun create(
+        client: TestClient,
+        json: String,
+        key: String = UUID.randomUUID().toString(),
+    ): ResultActions = client.post(path, json, mapOf("Idempotency-Key" to key))
+
+    private fun ifMatch(version: String) = mapOf("If-Match" to "\"$version\"")
+
+    private fun ResultActions.expectError(
+        httpStatus: Int,
+        code: String,
+    ): ResultActions = andExpect(status().`is`(httpStatus)).andExpect(jsonPath("$.code").value(code))
+
+    private fun ResultActions.body(): String = andReturn().response.contentAsString
+
+    private fun <T> ResultActions.read(path: String): T = JsonPath.read(body(), path)
+
+    private fun ResultActions.fieldCodes(): List<String> = JsonPath.read<List<String>>(body(), "$.fieldErrors[*].code")
+
+    private fun ResultActions.fieldNames(): List<String> = JsonPath.read<List<String>>(body(), "$.fieldErrors[*].field")
+
+    /** The SQLState of a statement run as the owner with [tenant] bound, or null when it succeeds. */
+    private fun owner(
+        tenant: UUID,
+        sql: String,
+    ): String? =
+        runCatching { TestTenants.asOwner(tenant) { it.createStatement().executeUpdate(sql) } }
+            .exceptionOrNull()
+            ?.let { (it as SQLException).sqlState }
+
+    private fun roundId(
+        tenant: UUID,
+        supplier: String,
+    ): UUID =
+        TestTenants
+            .query(
+                tenant,
+                "SELECT current_round_id FROM supplier WHERE id = ?",
+                UUID.fromString(supplier),
+            ).single()["current_round_id"] as UUID
+
+    // UC-SUP-001
+
+    @Test
+    fun `TC-SUP-001-02 body, default order and total, TC-SUP-001-03 sort by name and an invalid sort`() {
+        val c = Company()
+        val first = c.request(nit = "20000001", name = "Zeta, S.A.")
+        val second = c.request(nit = "20000002", name = "Alfa, S.A.")
+        val third = c.request(nit = "20000003", name = "Alfa, S.A.")
+        val list = c.assistant.get(path).andExpect(status().isOk)
+        assertEquals(listOf("PRV-$year-000001", "PRV-$year-000002", "PRV-$year-000003"), list.read<List<String>>("$.items[*].code"))
+        assertEquals(3, list.read<Int>("$.page.total"))
+        assertEquals(false, list.read<Boolean>("$.page.hasNext"))
+        val item = JsonPath.read<Map<String, Any?>>(list.body(), "$.items[0]")
+        listOf("legalName", "nit", "status", "round", "creditLimit", "creditDays", "bankAccountType", "version", "createdAt").forEach {
+            assertTrue(it in item, "field $it")
+        }
+        assertTrue("debitAccount" in item && item["debitAccount"] == null, "a null field is sent as null")
+        assertNull(item["rounds"], "rounds only in UC-SUP-002")
+        assertEquals(listOf(second, third, first), c.assistant.get(path, "sort" to "legalName").read<List<String>>("$.items[*].id"))
+        assertEquals(listOf(first, second, third), c.assistant.get(path, "sort" to "-legalName").read<List<String>>("$.items[*].id"))
+        c.assistant.get(path, "sort" to "nit").expectError(400, "SORT_FIELD_INVALID")
+    }
+
+    @Test
+    fun `TC-SUP-001-04 search and status, TC-SUP-001-05 invalid parameters, TC-SUP-001-06 no permission`() {
+        val c = Company()
+        c.request(nit = "1234567-K", name = "Distribuidora La Económica, S.A.")
+        val active = c.active()
+        val stopped = c.active()
+        c.manager
+            .post("$path/$stopped/deactivate", """{"status":"BLOQUEADO","reason":"Revisión"}""", ifMatch(c.version(stopped)))
+            .andExpect(status().isOk)
+        assertEquals(
+            1,
+            c.assistant
+                .get(path, "q" to "ECONOMICA")
+                .read<List<String>>("$.items[*].id")
+                .size,
+        )
+        assertEquals(
+            1,
+            c.assistant
+                .get(path, "q" to "1234567k")
+                .read<List<String>>("$.items[*].id")
+                .size,
+        )
+        assertEquals(
+            listOf(stopped),
+            c.assistant.get(path, "status" to "INACTIVO", "status" to "BLOQUEADO").read<List<String>>("$.items[*].id"),
+        )
+        val one = c.assistant.get(path, "status" to "ACTIVO", "size" to "1")
+        assertEquals(listOf(active), one.read<List<String>>("$.items[*].id"))
+        assertEquals(1, one.read<Int>("$.page.total"))
+        assertEquals(3, c.assistant.get(path, "size" to "1").read<Int>("$.page.total"))
+
+        c.assistant
+            .get(
+                path,
+                "status" to "BAJA",
+            ).expectError(400, "QUERY_PARAM_INVALID")
+            .andExpect(jsonPath("$.params.param").value("status"))
+        c.assistant.get(path, "q" to "x".repeat(51)).expectError(400, "QUERY_PARAM_INVALID")
+        c.assistant.get(path, "size" to "201").expectError(400, "PAGE_SIZE_INVALID")
+        c.assistant.get(path, "foo" to "1").expectError(400, "QUERY_PARAM_INVALID")
+        signedIn(
+            c.tenant,
+            "account.read",
+        ).get(path).expectError(403, "AUTH_FORBIDDEN").andExpect(jsonPath("$.params.permission").value(READ))
+    }
+
+    @Test
+    fun `TC-SUP-001-07 tenant isolation, TC-SUP-002-03 not found`() {
+        val a = Company()
+        val b = Company()
+        val ofA = a.request()
+        b.request()
+        val list = b.assistant.get(path)
+        assertTrue(ofA !in list.read<List<String>>("$.items[*].id"))
+        assertEquals(1, list.read<Int>("$.page.total"))
+        b.assistant.get("$path/$ofA").expectError(404, "RESOURCE_NOT_FOUND")
+        b.assistant.get("$path/${UUID.randomUUID()}").expectError(404, "RESOURCE_NOT_FOUND")
+        b.assistant.get("$path/abc").expectError(404, "RESOURCE_NOT_FOUND")
+    }
+
+    // UC-SUP-002
+
+    @Test
+    fun `TC-SUP-002-02 body with rounds, TC-SUP-002-04 no permission`() {
+        val c = Company()
+        val id = c.active()
+        c.assistant.patch("$path/$id", """{"creditDays":45}""", "\"${c.version(id)}\"").andExpect(status().isOk)
+        val answer =
+            c.reviewer
+                .get("$path/$id")
+                .andExpect(status().isOk)
+                .andExpect(header().exists("ETag"))
+        assertEquals(listOf(2, 1), answer.read<List<Int>>("$.rounds[*].number"))
+        assertEquals(listOf("OPEN", "APPROVED"), answer.read<List<String>>("$.rounds[*].status"))
+        assertEquals(listOf("SUBMIT"), answer.read<List<String>>("$.rounds[0].steps[*].kind"))
+        assertEquals(listOf("SUBMIT", "VALIDATE", "APPROVE"), answer.read<List<String>>("$.rounds[1].steps[*].kind"))
+        assertTrue(answer.read<List<String?>>("$.rounds[1].steps[*].actor.name").all { it != null })
+        assertEquals(2, answer.read<Int>("$.round.number"))
+        signedIn(c.tenant, "account.read").get("$path/$id").expectError(403, "AUTH_FORBIDDEN")
+    }
+
+    // UC-SUP-003
+
+    @Test
+    fun `TC-SUP-003-02 created with defaults, TC-SUP-003-03 audit event`() {
+        val c = Company()
+        val caller = c.idOf(c.assistant)
+        val answer =
+            create(c.assistant, """{"legalName":"Distribuidora La Económica, S.A.","nit":"4587123-6","bankAccountNumber":"000-1"}""")
+                .andExpect(status().isCreated)
+                .andExpect(header().exists("Location"))
+                .andExpect(header().string("ETag", "\"1\""))
+                .andExpect(jsonPath("$.code").value("PRV-$year-000001"))
+                .andExpect(jsonPath("$.status").value("PENDIENTE_VALIDACION"))
+                .andExpect(jsonPath("$.nit").value("45871236"))
+                .andExpect(jsonPath("$.creditDays").value(30))
+                .andExpect(jsonPath("$.currency").value("GTQ"))
+                .andExpect(jsonPath("$.paymentMethod").value("TRANSFERENCIA"))
+                .andExpect(jsonPath("$.bankAccountType").value("MONETARIA"))
+                .andExpect(jsonPath("$.isrRegime").value("UTILIDADES"))
+                .andExpect(jsonPath("$.vatRegime").value("GENERAL_12"))
+                .andExpect(jsonPath("$.isrWithholdingMode").value("NO_APLICA"))
+                .andExpect(jsonPath("$.usualPurchaseType").value("INVENTARIO"))
+                .andExpect(jsonPath("$.fiscalVerified").value(false))
+                .andExpect(jsonPath("$.creditLimit").value(0))
+                .andExpect(jsonPath("$.round.number").value(1))
+                .andExpect(jsonPath("$.round.status").value("OPEN"))
+                .andExpect(jsonPath("$.round.submittedBy").value(caller))
+        val id = UUID.fromString(answer.read<String>("$.id"))
+        val steps =
+            TestTenants.query(
+                c.tenant,
+                "SELECT s.kind, s.actor_id FROM approval_step s JOIN approval_round r ON r.id = s.round_id WHERE r.subject_id = ?",
+                id,
+            )
+        assertEquals(listOf("SUBMIT"), steps.map { it["kind"] })
+        val event = auditEvents(c.tenant, "supplier.create").single()
+        assertEquals(id, event.entityId)
+        assertTrue(event.after!!.contains("PRV-$year-000001") && event.after!!.contains("45871236"), event.after)
+    }
+
+    @Test
+    fun `TC-SUP-003-04 invalid body, TC-SUP-003-08 no permission`() {
+        val c = Company()
+        val refused =
+            create(c.assistant, """{"nit":"12-AB","email":"x","creditDays":400,"currency":"EUR","status":"ACTIVO"}""")
+                .expectError(400, "VALIDATION_FAILED")
+        val errors = refused.fieldNames().zip(refused.fieldCodes()).toSet()
+        listOf(
+            "legalName" to "REQUIRED",
+            "nit" to "INVALID_FORMAT",
+            "email" to "INVALID_FORMAT",
+            "creditDays" to "OUT_OF_RANGE",
+            "currency" to "NOT_ALLOWED_VALUE",
+            "status" to "UNKNOWN_FIELD",
+        ).forEach { assertTrue(it in errors, "$it in $errors") }
+        assertEquals(0, TestTenants.query(c.tenant, "SELECT 1 FROM number_sequence WHERE type = 'PRV'").size, "no number taken")
+        signedIn(c.tenant, READ)
+            .post(path, body(nextNit()), mapOf("Idempotency-Key" to UUID.randomUUID().toString()))
+            .expectError(403, "AUTH_FORBIDDEN")
+            .andExpect(jsonPath("$.params.permission").value(CREATE))
+    }
+
+    @Test
+    fun `TC-SUP-003-05 NIT already used, also two at once`() {
+        val c = Company()
+        c.request(nit = "45871236")
+        create(
+            c.assistant,
+            body("4587123-6"),
+        ).expectError(400, "VALIDATION_FAILED").andExpect(jsonPath("$.fieldErrors[0].code").value("NOT_UNIQUE"))
+
+        val pool = Executors.newFixedThreadPool(2)
+        val start = CountDownLatch(1)
+        val answers =
+            try {
+                listOf(c.assistant, signedIn(c.tenant, READ, CREATE))
+                    .map { client ->
+                        pool.submit<Int> {
+                            start.await()
+                            create(client, body("77777777")).andReturn().response.status
+                        }
+                    }.also { start.countDown() }
+                    .map { it.get(30, TimeUnit.SECONDS) }
+            } finally {
+                pool.shutdownNow()
+            }
+        assertEquals(listOf(201, 400), answers.sorted())
+        c.request().let { c.assistant.get("$path/$it").andExpect(jsonPath("$.code").value("PRV-$year-000003")) }
+    }
+
+    @Test
+    fun `TC-SUP-003-06 accounts and cost centre`() {
+        val c = Company()
+        val chart = LedgerSeed.chart(c.tenant)
+        TestTenants.asOwner(
+            c.tenant,
+        ) { it.createStatement().executeUpdate("UPDATE account SET status = 'INACTIVE' WHERE code = '111010102'") }
+        val center = TestDimensions.costCenter(c.tenant, "09", active = false)
+        val refused =
+            create(
+                c.assistant,
+                body(
+                    nextNit(),
+                    """"debitAccountId":"${chart.getValue("11101")}","vatCreditAccountId":"${chart.getValue("111010102")}",""" +
+                        """"suggestedCostCenterId":"$center","paymentAccountId":"${UUID.randomUUID()}"""",
+                ),
+            ).expectError(400, "VALIDATION_FAILED")
+        assertEquals(
+            setOf(
+                "debitAccountId" to "REFERENCE_NOT_ALLOWED",
+                "vatCreditAccountId" to "REFERENCE_INACTIVE",
+                "suggestedCostCenterId" to "REFERENCE_INACTIVE",
+                "paymentAccountId" to "REFERENCE_NOT_FOUND",
+            ),
+            refused.fieldNames().zip(refused.fieldCodes()).toSet(),
+        )
+        val ok = c.request(fields = """"payablesAccountId":"${chart.getValue("211010101")}"""")
+        c.assistant.get("$path/$ok").andExpect(jsonPath("$.payablesAccount.code").value("211010101"))
+    }
+
+    @Test
+    fun `TC-SUP-003-07 idempotent replay`() {
+        val c = Company()
+        val key = UUID.randomUUID().toString()
+        val json = body(nextNit())
+        val first: String = create(c.assistant, json, key).andExpect(status().isCreated).read("$.id")
+        val again: String = create(c.assistant, json, key).andExpect(status().isCreated).read("$.id")
+        assertEquals(first, again)
+        create(c.assistant, body(nextNit()), key).expectError(422, "IDEMPOTENCY_KEY_REUSED")
+        assertEquals(1, c.assistant.get(path).read<Int>("$.page.total"))
+        c.assistant.post(path, body(nextNit())).expectError(400, "VALIDATION_FAILED")
+    }
+
+    @Test
+    fun `TC-SUP-003-09 the database keeps the shape, TC-SUP-006-06 the database keeps ACTIVO behind approval`() {
+        val c = Company()
+        val id = c.request()
+        val check = "23514"
+        val where = "WHERE id = '$id'"
+        assertEquals(
+            check,
+            owner(c.tenant, "UPDATE supplier SET status = 'ACTIVO', version = version + 1 $where"),
+            "under review to ACTIVO",
+        )
+        assertEquals(check, owner(c.tenant, "UPDATE supplier SET code = 'PRV001', version = version + 1 $where"))
+        assertEquals(check, owner(c.tenant, "UPDATE supplier SET nit = '12-3', version = version + 1 $where"))
+        assertEquals(
+            check,
+            owner(c.tenant, "UPDATE supplier SET status = 'PENDIENTE_APROBACION', version = version + 1 $where"),
+            "not validated",
+        )
+        c.validate(id).andExpect(status().isOk)
+        assertEquals(check, owner(c.tenant, "UPDATE supplier SET status = 'ACTIVO', version = version + 1 $where"), "round still open")
+        assertEquals(
+            check,
+            owner(c.tenant, "UPDATE supplier SET status = 'INACTIVO', stop_reason = 'x', stopped_at = now(), version = version + 1 $where"),
+        )
+        assertEquals(check, owner(c.tenant, "UPDATE supplier SET legal_name = 'x' $where"), "the version must go up")
+        val stranger = UUID.randomUUID()
+        assertEquals(
+            check,
+            owner(c.tenant, "UPDATE supplier SET legal_name = 'x', updated_by = '$stranger', version = version + 1 $where"),
+            "a change during review by a person the round does not record",
+        )
+        assertTrue(owner(c.tenant, "DELETE FROM supplier $where") != null, "a supplier is never deleted")
+        val round = roundId(c.tenant, id)
+        assertEquals(
+            check,
+            owner(
+                c.tenant,
+                "INSERT INTO supplier (tenant_id, code, status, current_round_id, legal_name, nit, isr_regime, vat_regime, " +
+                    "isr_withholding_mode, usual_purchase_type, currency, payment_method, bank_account_type) " +
+                    "VALUES ('${c.tenant}', 'PRV-2026-000099', 'ACTIVO', " +
+                    "'$round', 'x', '99', 'UTILIDADES', 'GENERAL_12', 'NO_APLICA', 'INVENTARIO', 'GTQ', 'CHEQUE', 'MONETARIA')",
+            ),
+            "a new supplier is not ACTIVO, and the round is another's",
+        )
+    }
+
+    // UC-SUP-004
+
+    @Test
+    fun `TC-SUP-004-02 a change in place, TC-SUP-004-09 nothing changes`() {
+        val c = Company()
+        val id = c.active()
+        val round = roundId(c.tenant, id)
+        val before = c.version(id).toInt()
+        c.assistant
+            .patch("$path/$id", """{"phone":"2222-0000","products":"Papel"}""", "\"$before\"")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.status").value("ACTIVO"))
+            .andExpect(jsonPath("$.version").value(before + 1))
+        assertEquals(round, roundId(c.tenant, id))
+        assertEquals(3, TestTenants.query(c.tenant, "SELECT 1 FROM approval_step WHERE round_id = ?", round).size, "no new step")
+        assertTrue(auditEvents(c.tenant, "supplier.update").single().after!!.contains("\"restartsApproval\": false"))
+
+        c.assistant.patch("$path/$id", "{}", "\"${before + 1}\"").andExpect(jsonPath("$.version").value(before + 1))
+        c.assistant.patch("$path/$id", """{"phone":"2222-0000"}""", "\"${before + 1}\"").andExpect(jsonPath("$.version").value(before + 1))
+        assertEquals(1, auditEvents(c.tenant, "supplier.update").size)
+    }
+
+    @Test
+    fun `TC-SUP-004-03 each sensitive field restarts`() {
+        val c = Company()
+        val caller = c.idOf(c.assistant)
+        val changes =
+            listOf(
+                """"nit":"${nextNit()}"""",
+                """"bankName":"Banrural"""",
+                """"bankAccountType":"AHORRO"""",
+                """"bankAccountNumber":"9-9"""",
+                """"beneficiary":"Otro"""",
+                """"paymentMethod":"ACH"""",
+                """"creditLimit":100""",
+                """"creditDays":15""",
+            )
+        changes.forEach { change ->
+            val id = c.active()
+            c.assistant
+                .patch("$path/$id", "{$change}", "\"${c.version(id)}\"")
+                .andExpect(status().isOk)
+                .andExpect(jsonPath("$.status").value("PENDIENTE_VALIDACION"))
+                .andExpect(jsonPath("$.round.number").value(2))
+                .andExpect(jsonPath("$.round.status").value("OPEN"))
+                .andExpect(jsonPath("$.round.submittedBy").value(caller))
+            val rounds =
+                TestTenants.query(
+                    c.tenant,
+                    "SELECT number, status FROM approval_round WHERE subject_id = ? ORDER BY number",
+                    UUID.fromString(id),
+                )
+            assertEquals(listOf("APPROVED", "OPEN"), rounds.map { it["status"] }, change)
+        }
+        assertTrue(auditEvents(c.tenant, "supplier.update").all { it.after!!.contains("\"restartsApproval\": true") })
+    }
+
+    @Test
+    fun `TC-SUP-004-04 marks cleared`() {
+        val c = Company()
+        val id = c.active(""""bankVerified":true""")
+        c.assistant
+            .patch(
+                "$path/$id",
+                """{"bankName":"Banrural"}""",
+                "\"${c.version(id)}\"",
+            ).andExpect(jsonPath("$.bankVerified").value(false))
+        c.assistant
+            .patch(
+                "$path/$id",
+                """{"nit":"${nextNit()}"}""",
+                "\"${c.version(id)}\"",
+            ).andExpect(jsonPath("$.fiscalVerified").value(false))
+        c.assistant
+            .patch(
+                "$path/$id",
+                """{"fiscalVerified":true}""",
+                "\"${c.version(id)}\"",
+            ).andExpect(jsonPath("$.fiscalVerified").value(true))
+        c.assistant
+            .patch("$path/$id", """{"nit":"${nextNit()}","fiscalVerified":true}""", "\"${c.version(id)}\"")
+            .andExpect(jsonPath("$.fiscalVerified").value(true))
+    }
+
+    @Test
+    fun `TC-SUP-004-05 edit during a round binds the editor`() {
+        val c = Company()
+        val editor = signedIn(c.tenant, READ, UPDATE, REVIEW)
+        val id = c.request()
+        val round = roundId(c.tenant, id)
+        editor
+            .patch(
+                "$path/$id",
+                """{"phone":"5555-0000"}""",
+                "\"${c.version(id)}\"",
+            ).andExpect(jsonPath("$.status").value("PENDIENTE_VALIDACION"))
+        assertEquals(round, roundId(c.tenant, id))
+        c
+            .validate(id, by = editor)
+            .expectError(422, "APR_SEGREGATION_OF_DUTIES")
+            .andExpect(jsonPath("$.params.role").value("EDITOR"))
+            .andExpect(jsonPath("$.params.step").value("VALIDATE"))
+        assertEquals(
+            listOf("SUBMIT", "EDIT"),
+            TestTenants
+                .query(
+                    c.tenant,
+                    "SELECT kind FROM approval_step WHERE round_id = ? ORDER BY occurred_at, id",
+                    round,
+                ).map { it["kind"] },
+        )
+    }
+
+    @Test
+    fun `TC-SUP-004-06 sensitive change during a round, TC-SUP-004-07 rejected supplier resubmitted`() {
+        val c = Company()
+        val id = c.request()
+        c.validate(id).andExpect(status().isOk)
+        c.assistant
+            .patch("$path/$id", """{"creditDays":10}""", "\"${c.version(id)}\"")
+            .andExpect(jsonPath("$.status").value("PENDIENTE_VALIDACION"))
+            .andExpect(jsonPath("$.round.number").value(2))
+        assertEquals(
+            listOf("SUPERSEDED", "OPEN"),
+            TestTenants.query(c.tenant, "SELECT status FROM approval_round WHERE subject_id = ? ORDER BY number", UUID.fromString(id)).map {
+                it["status"]
+            },
+        )
+        c.validate(id).andExpect(status().isOk) // the round 1 validator did not submit round 2
+
+        val rejected = c.request()
+        c.reviewer.post("$path/$rejected/reject", """{"reason":"Falta RTU"}""", ifMatch(c.version(rejected))).andExpect(status().isOk)
+        c.assistant
+            .patch("$path/$rejected", """{"description":"Corregido"}""", "\"${c.version(rejected)}\"")
+            .andExpect(jsonPath("$.status").value("PENDIENTE_VALIDACION"))
+            .andExpect(jsonPath("$.round.number").value(2))
+        assertTrue(auditEvents(c.tenant, "supplier.update").last().after!!.contains("\"restartsApproval\": true"))
+    }
+
+    @Test
+    fun `TC-SUP-004-08 stale and missing If-Match, TC-SUP-004-10 not found, code and status refused`() {
+        val a = Company()
+        val id = a.request()
+        a.assistant.patch("$path/$id", """{"phone":"1"}""", "\"1\"").andExpect(status().isOk)
+        a.assistant
+            .patch(
+                "$path/$id",
+                """{"phone":"2"}""",
+                "\"1\"",
+            ).expectError(412, "VERSION_CONFLICT")
+            .andExpect(jsonPath("$.params.current").value(2))
+        a.assistant.patch("$path/$id", """{"phone":"2"}""").expectError(428, "VERSION_REQUIRED")
+        assertEquals(1, auditEvents(a.tenant, "supplier.update").size)
+        val b = Company()
+        b.assistant.patch("$path/$id", """{"phone":"3"}""", "\"2\"").expectError(404, "RESOURCE_NOT_FOUND")
+        val refused =
+            a.assistant
+                .patch(
+                    "$path/$id",
+                    """{"code":"PRV-2026-000009","status":"ACTIVO"}""",
+                    "\"2\"",
+                ).expectError(400, "VALIDATION_FAILED")
+        assertEquals(listOf("UNKNOWN_FIELD", "UNKNOWN_FIELD"), refused.fieldCodes())
+    }
+
+    // UC-SUP-005
+
+    @Test
+    fun `TC-SUP-005-02 validated, TC-SUP-005-05 wrong status`() {
+        val c = Company()
+        val id = c.request()
+        val reviewer = c.idOf(c.reviewer)
+        c
+            .validate(id)
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.status").value("PENDIENTE_APROBACION"))
+            .andExpect(jsonPath("$.round.validatedBy").value(reviewer))
+            .andExpect(jsonPath("$.version").value(2))
+        assertEquals(1, auditEvents(c.tenant, "supplier.validate").size)
+        val active = c.active()
+        c.validate(active).expectError(409, "SUP_STATUS_INVALID").andExpect(jsonPath("$.params.status").value("ACTIVO"))
+    }
+
+    @Test
+    fun `TC-SUP-005-03 not qualified`() {
+        val c = Company()
+        val id =
+            create(c.assistant, """{"legalName":"Sin requisitos","nit":"${nextNit()}","usualPurchaseType":"GASTO"}""")
+                .andExpect(status().isCreated)
+                .read<String>("$.id")
+        c.validate(id).expectError(422, "SUP_NOT_QUALIFIED").andExpect(
+            jsonPath("$.params.missing").value(
+                org.hamcrest.Matchers.contains(
+                    "FISCAL_VERIFIED",
+                    "LEGAL_DOCS",
+                    "DUE_DILIGENCE",
+                    "CONFLICT_OF_INTEREST",
+                    "BANK_VERIFIED",
+                    "DEBIT_ACCOUNT",
+                ),
+            ),
+        )
+        c.assistant
+            .patch(
+                "$path/$id",
+                """{"paymentMethod":"CHEQUE","usualPurchaseType":"INVENTARIO"}""",
+                "\"${c.version(id)}\"",
+            ).andExpect(status().isOk)
+        c.validate(id).expectError(422, "SUP_NOT_QUALIFIED").andExpect(jsonPath("$.params.missing.length()").value(4))
+    }
+
+    @Test
+    fun `TC-SUP-005-04 submitter cannot validate, TC-SUP-005-06 stale version, no permission, not found`() {
+        val c = Company()
+        val own = c.request(by = c.admin)
+        c.validate(own, by = c.admin).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("SUBMITTER"))
+        c.assistant.get("$path/$own").andExpect(jsonPath("$.status").value("PENDIENTE_VALIDACION"))
+        val id = c.request()
+        c.reviewer.post("$path/$id/validate", null, ifMatch("0")).expectError(412, "VERSION_CONFLICT")
+        c.assistant
+            .post(
+                "$path/$id/validate",
+                null,
+                ifMatch("1"),
+            ).expectError(403, "AUTH_FORBIDDEN")
+            .andExpect(jsonPath("$.params.permission").value(REVIEW))
+        Company().reviewer.post("$path/$id/validate", null, ifMatch("1")).expectError(404, "RESOURCE_NOT_FOUND")
+    }
+
+    @Test
+    fun `TC-SUP-005-07 the database keeps the order and the segregation`() {
+        val c = Company()
+        val id = c.request()
+        val round = roundId(c.tenant, id)
+        val submitter = UUID.fromString(c.idOf(c.assistant))
+        val other = UUID.fromString(c.idOf(c.reviewer))
+        val check = "23514"
+
+        fun step(
+            kind: String,
+            actor: UUID,
+            roundId: UUID = round,
+        ) = owner(
+            c.tenant,
+            "INSERT INTO approval_step (tenant_id, round_id, kind, actor_id, occurred_at, reason) VALUES " +
+                "('${c.tenant}', '$roundId', '$kind', '$actor', now(), ${if (kind == "REJECT") "'x'" else "NULL"})",
+        )
+        assertEquals(check, step("VALIDATE", submitter), "the submitter validates")
+        assertEquals(check, step("APPROVE", other), "approval before validation")
+        assertEquals(check, step("SUBMIT", other), "a second submission")
+        assertEquals(null, step("VALIDATE", other))
+        assertEquals(check, step("VALIDATE", UUID.randomUUID()), "a second validation")
+        assertEquals(check, step("APPROVE", other), "the validator approves")
+        assertEquals(null, step("REJECT", UUID.randomUUID()))
+        assertEquals("REJECTED", TestTenants.query(c.tenant, "SELECT status FROM approval_round WHERE id = ?", round).single()["status"])
+        assertEquals(check, step("EDIT", UUID.randomUUID()), "a step on a closed round")
+        assertEquals(check, owner(c.tenant, "DELETE FROM approval_step WHERE round_id = '$round'"), "append-only")
+        assertEquals(
+            check,
+            owner(c.tenant, "UPDATE approval_round SET status = 'APPROVED' WHERE id = '$round'"),
+            "a closed round stays closed",
+        )
+        assertTrue(owner(c.tenant, "DELETE FROM approval_round WHERE id = '$round'") != null, "rounds are never deleted")
+
+        // A round superseded with no newer one, and a new supplier on a validated round.
+        val next = c.request()
+        val open = roundId(c.tenant, next)
+        assertEquals(check, owner(c.tenant, "UPDATE approval_round SET status = 'SUPERSEDED', closed_at = now() WHERE id = '$open'"))
+        c.validate(next).andExpect(status().isOk)
+        assertEquals(
+            check,
+            owner(
+                c.tenant,
+                "INSERT INTO supplier (tenant_id, code, status, current_round_id, legal_name, nit, isr_regime, vat_regime, " +
+                    "isr_withholding_mode, usual_purchase_type, currency, payment_method, bank_account_type) " +
+                    "VALUES ('${c.tenant}', 'PRV-2026-000098', 'PENDIENTE_VALIDACION', '$open', 'x', '98', 'UTILIDADES', " +
+                    "'GENERAL_12', 'NO_APLICA', 'INVENTARIO', 'GTQ', 'CHEQUE', 'MONETARIA')",
+            ),
+            "a new supplier on a round already validated (and another's)",
+        )
+    }
+
+    // UC-SUP-006
+
+    @Test
+    fun `TC-SUP-006-02 approved, TC-SUP-006-04 wrong status, TC-SUP-006-05 stale version, no permission`() {
+        val c = Company()
+        val id = c.request()
+        c.approve(id).expectError(409, "SUP_STATUS_INVALID")
+        c.validate(id).andExpect(status().isOk)
+        c.manager.post("$path/$id/approve", null, ifMatch("0")).expectError(412, "VERSION_CONFLICT")
+        c.reviewer
+            .post("$path/$id/approve", null, ifMatch(c.version(id)))
+            .expectError(403, "AUTH_FORBIDDEN")
+            .andExpect(jsonPath("$.params.permission").value(APPROVE))
+        c
+            .approve(
+                id,
+            ).andExpect(status().isOk)
+            .andExpect(jsonPath("$.status").value("ACTIVO"))
+            .andExpect(jsonPath("$.round.status").value("APPROVED"))
+        assertTrue(
+            TestTenants.query(c.tenant, "SELECT closed_at FROM approval_round WHERE id = ?", roundId(c.tenant, id)).single()["closed_at"] !=
+                null,
+        )
+        assertEquals(1, auditEvents(c.tenant, "supplier.approve").size)
+    }
+
+    @Test
+    fun `TC-SUP-006-03 three people`() {
+        val c = Company()
+        val byAdmin = c.request(by = c.admin)
+        c.validate(byAdmin).andExpect(status().isOk)
+        c
+            .approve(
+                byAdmin,
+                by = c.admin,
+            ).expectError(422, "APR_SEGREGATION_OF_DUTIES")
+            .andExpect(jsonPath("$.params.role").value("SUBMITTER"))
+
+        val validatedByAdmin = c.request()
+        c.validate(validatedByAdmin, by = c.admin).andExpect(status().isOk)
+        c
+            .approve(
+                validatedByAdmin,
+                by = c.admin,
+            ).expectError(422, "APR_SEGREGATION_OF_DUTIES")
+            .andExpect(jsonPath("$.params.role").value("VALIDATOR"))
+
+        val edited = c.request()
+        c.validate(edited).andExpect(status().isOk)
+        c.admin
+            .patch(
+                "$path/$edited",
+                """{"phone":"1"}""",
+                "\"${c.version(edited)}\"",
+            ).andExpect(jsonPath("$.status").value("PENDIENTE_APROBACION"))
+        c.approve(edited, by = c.admin).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("EDITOR"))
+        c.approve(edited).andExpect(status().isOk)
+    }
+
+    // UC-SUP-007
+
+    @Test
+    fun `TC-SUP-007-02 rejected at review, TC-SUP-007-03 rejected at approval`() {
+        val c = Company()
+        val id = c.request()
+        c.reviewer
+            .post("$path/$id/reject", """{"reason":"Falta la constancia del RTU."}""", ifMatch(c.version(id)))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.status").value("RECHAZADO"))
+            .andExpect(jsonPath("$.round.status").value("REJECTED"))
+        assertEquals(
+            "Falta la constancia del RTU.",
+            TestTenants.query(c.tenant, "SELECT reason FROM approval_step WHERE kind = 'REJECT'").single()["reason"],
+        )
+        val event = auditEvents(c.tenant, "supplier.reject").single()
+        assertEquals("WARNING", event.severity)
+        assertTrue(event.after!!.contains("RTU"))
+
+        val later = c.request()
+        c.validate(later).andExpect(status().isOk)
+        c.manager
+            .post(
+                "$path/$later/reject",
+                """{"reason":"No conviene"}""",
+                ifMatch(c.version(later)),
+            ).andExpect(jsonPath("$.status").value("RECHAZADO"))
+    }
+
+    @Test
+    fun `TC-SUP-007-04 permission by status, TC-SUP-007-05 no reason, own request, TC-SUP-007-06 wrong status, stale version`() {
+        val c = Company()
+        val review = c.request()
+        c.manager
+            .post("$path/$review/reject", """{"reason":"x"}""", ifMatch(c.version(review)))
+            .expectError(403, "AUTH_FORBIDDEN")
+            .andExpect(jsonPath("$.params.permission").value(REVIEW))
+        val approval = c.request()
+        c.validate(approval).andExpect(status().isOk)
+        c.reviewer
+            .post("$path/$approval/reject", """{"reason":"x"}""", ifMatch(c.version(approval)))
+            .expectError(403, "AUTH_FORBIDDEN")
+            .andExpect(jsonPath("$.params.permission").value(APPROVE))
+
+        c.reviewer
+            .post("$path/$review/reject", "{}", ifMatch(c.version(review)))
+            .expectError(400, "VALIDATION_FAILED")
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("REQUIRED"))
+        c.reviewer.post("$path/$review/reject", """{"reason":"  "}""", ifMatch(c.version(review))).expectError(400, "VALIDATION_FAILED")
+        val ownReviewer = signedIn(c.tenant, READ, CREATE, REVIEW)
+        val own = c.request(by = ownReviewer)
+        ownReviewer.post("$path/$own/reject", """{"reason":"x"}""", ifMatch(c.version(own))).expectError(422, "APR_SEGREGATION_OF_DUTIES")
+
+        val active = c.active()
+        c.reviewer.post("$path/$active/reject", """{"reason":"x"}""", ifMatch(c.version(active))).expectError(409, "SUP_STATUS_INVALID")
+        c.reviewer.post("$path/$review/reject", """{"reason":"x"}""", ifMatch("0")).expectError(412, "VERSION_CONFLICT")
+    }
+
+    // UC-SUP-008
+
+    @Test
+    fun `TC-SUP-008-02 stopped, TC-SUP-008-03 invalid body and status, TC-SUP-008-04 stale version, no permission, not found`() {
+        val c = Company()
+        val manager = c.idOf(c.manager)
+        val inactive = c.active()
+        c.manager
+            .post("$path/$inactive/deactivate", """{"status":"INACTIVO","reason":"Sin compras"}""", ifMatch(c.version(inactive)))
+            .andExpect(jsonPath("$.status").value("INACTIVO"))
+            .andExpect(jsonPath("$.stopReason").value("Sin compras"))
+            .andExpect(jsonPath("$.stoppedBy").value(manager))
+        val blocked = c.active()
+        c.manager
+            .post("$path/$blocked/deactivate", """{"status":"BLOQUEADO","reason":"Reclamo"}""", ifMatch(c.version(blocked)))
+            .andExpect(jsonPath("$.status").value("BLOQUEADO"))
+        val events = auditEvents(c.tenant, "supplier.deactivate")
+        assertEquals(listOf("WARNING", "WARNING"), events.map { it.severity })
+        assertTrue(events.last().after!!.contains("BLOQUEADO") && events.last().after!!.contains("Reclamo"))
+
+        val active = c.active()
+        val refused =
+            c.manager
+                .post(
+                    "$path/$active/deactivate",
+                    """{"status":"BAJA"}""",
+                    ifMatch(c.version(active)),
+                ).expectError(400, "VALIDATION_FAILED")
+        assertEquals(setOf("reason" to "REQUIRED", "status" to "NOT_ALLOWED_VALUE"), refused.fieldNames().zip(refused.fieldCodes()).toSet())
+        val pending = c.request()
+        c.manager
+            .post(
+                "$path/$pending/deactivate",
+                """{"status":"INACTIVO","reason":"x"}""",
+                ifMatch(c.version(pending)),
+            ).expectError(409, "SUP_STATUS_INVALID")
+        c.manager
+            .post(
+                "$path/$active/deactivate",
+                """{"status":"INACTIVO","reason":"x"}""",
+                ifMatch("0"),
+            ).expectError(412, "VERSION_CONFLICT")
+        c.reviewer
+            .post(
+                "$path/$active/deactivate",
+                """{"status":"INACTIVO","reason":"x"}""",
+                ifMatch(c.version(active)),
+            ).expectError(403, "AUTH_FORBIDDEN")
+            .andExpect(jsonPath("$.params.permission").value(BLOCK))
+        Company()
+            .manager
+            .post(
+                "$path/$active/deactivate",
+                """{"status":"INACTIVO","reason":"x"}""",
+                ifMatch("3"),
+            ).expectError(404, "RESOURCE_NOT_FOUND")
+    }
+
+    // UC-SUP-009
+
+    @Test
+    fun `TC-SUP-009-02 from INACTIVO at once, TC-SUP-009-03 from BLOQUEADO through approval`() {
+        val c = Company()
+        val inactive = c.active()
+        c.manager
+            .post(
+                "$path/$inactive/deactivate",
+                """{"status":"INACTIVO","reason":"x"}""",
+                ifMatch(c.version(inactive)),
+            ).andExpect(status().isOk)
+        val round = roundId(c.tenant, inactive)
+        c.manager
+            .post("$path/$inactive/reactivate", null, ifMatch(c.version(inactive)))
+            .andExpect(jsonPath("$.status").value("ACTIVO"))
+            .andExpect(jsonPath("$.stopReason").isEmpty)
+        assertEquals(round, roundId(c.tenant, inactive))
+        assertEquals(1, auditEvents(c.tenant, "supplier.reactivate").size)
+
+        val blocked = c.active()
+        c.manager
+            .post(
+                "$path/$blocked/deactivate",
+                """{"status":"BLOQUEADO","reason":"x"}""",
+                ifMatch(c.version(blocked)),
+            ).andExpect(status().isOk)
+        val manager = c.idOf(c.manager)
+        c.manager
+            .post("$path/$blocked/reactivate", null, ifMatch(c.version(blocked)))
+            .andExpect(jsonPath("$.status").value("PENDIENTE_VALIDACION"))
+            .andExpect(jsonPath("$.round.number").value(2))
+            .andExpect(jsonPath("$.round.submittedBy").value(manager))
+        val reviewingManager = c.admin
+        c.validate(blocked, by = reviewingManager).andExpect(status().isOk)
+        assertEquals(
+            listOf("APPROVED", "OPEN"),
+            TestTenants
+                .query(
+                    c.tenant,
+                    "SELECT status FROM approval_round WHERE subject_id = ? ORDER BY number",
+                    UUID.fromString(blocked),
+                ).map {
+                    it["status"]
+                },
+        )
+    }
+
+    @Test
+    fun `TC-SUP-009-04 wrong status, TC-SUP-009-05 stale version, no permission, not found`() {
+        val c = Company()
+        val pending = c.request()
+        val rejected = c.request()
+        c.reviewer.post("$path/$rejected/reject", """{"reason":"x"}""", ifMatch(c.version(rejected))).andExpect(status().isOk)
+        val active = c.active()
+        listOf(pending, rejected, active).forEach {
+            c.manager.post("$path/$it/reactivate", null, ifMatch(c.version(it))).expectError(409, "SUP_STATUS_INVALID")
+        }
+        c.manager
+            .post(
+                "$path/$active/deactivate",
+                """{"status":"INACTIVO","reason":"x"}""",
+                ifMatch(c.version(active)),
+            ).andExpect(status().isOk)
+        c.manager.post("$path/$active/reactivate", null, ifMatch("0")).expectError(412, "VERSION_CONFLICT")
+        c.assistant.post("$path/$active/reactivate", null, ifMatch(c.version(active))).expectError(403, "AUTH_FORBIDDEN")
+        Company().manager.post("$path/$active/reactivate", null, ifMatch("1")).expectError(404, "RESOURCE_NOT_FOUND")
+    }
+
+    private companion object {
+        const val READ = "supplier.read"
+        const val CREATE = "supplier.create"
+        const val UPDATE = "supplier.update"
+        const val REVIEW = "supplier.review"
+        const val APPROVE = "supplier.approve"
+        const val BLOCK = "supplier.block"
+    }
+}

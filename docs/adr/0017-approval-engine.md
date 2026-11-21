@@ -46,8 +46,8 @@ Option 1 in each case.
   - a validator who submitted or edited in the round;
   - an approver who submitted, edited or validated.
 
-  The same trigger closes the round as `APPROVED` or `REJECTED`. Actors are user ids.
-- **The state-change guard is the subject's.** The subject's table keeps its status, the id of its current round, and a trigger with its allowed transitions. For suppliers, `ACTIVO` is reached only when the current round is `APPROVED` (from `PENDIENTE_APROBACION`) or from `INACTIVO` (BR-SUP-005). A status that starts a round names a round that is `OPEN`.
+  The same trigger closes the round as `APPROVED` or `REJECTED`. Actors are user ids. Unique indexes allow one submission, one validation and one approval or rejection per round, whatever the isolation level; a round is superseded only by a newer one (checked at commit); rounds and steps are never deleted.
+- **The state-change guard is the subject's.** The subject's table keeps its status, the id of its current round, and a trigger with its allowed transitions. For suppliers, `ACTIVO` is reached only when the current round is `APPROVED` (from `PENDIENTE_APROBACION`) or from `INACTIVO` (BR-SUP-005). A status that starts a round names a round that is `OPEN`. A change of the supplier's data during a round must be by a person the round records (its submitter or an editor), so the database keeps the editor part of BR-APR-002 too. Which changes start a new round (BR-SUP-001) stays the application's.
 - **Lock order:** the subject's row (with its `If-Match` version), then the round. Every action on a subject carries `If-Match`.
 - **Permissions stay with the subject.** `supplier.review` validates, `supplier.approve` approves, and a rejection needs the permission of the step it replaces. The engine checks only order and segregation.
 - **Not built now:** plan tables, amount tiers, per-company options (the PERIOD plan of conflict #8), approval of manual entries (BR-JRN-006, the user's answer c-05), the plans screen. They come with their first user, as UC-APR.
