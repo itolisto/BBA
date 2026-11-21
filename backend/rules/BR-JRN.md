@@ -56,11 +56,11 @@ Seeded from prototype V52. The winning `crearPartida` is the override at L2848-2
 | Field | Value |
 |---|---|
 | Statement | A journal entry is CONTABILIZADA on creation and can later become ANULADA; there is no draft state. |
-| Source | Prototype `crearPartida` L2853 (overrides L750) |
-| Status | Draft |
+| Source | Prototype `crearPartida` L2853 (overrides L750). Confirmed by the user on 2026-11-20 (question c-05, option a: posted on save, for now) |
+| Status | Confirmed |
 | Enforced by | UC-JRN-001 (main flow: posted on creation), UC-JRN-004 |
-| Related / Conflicts | BR-APR-001 lists JOURNAL as approvable (capture, review, approval) but the prototype never enforces it (L2848 has no permission or approval check): decision for the user whether drafts and approval precede posting Default on 2026-11-17 (user answered "continue" to the plan): an entry is posted when it is created, with `journal.post`; drafts and the capture-review-approval plan wait for UC-APR. `journal.create`, `journal.review` and `journal.approve` stay unused until then; adding approval later adds a draft state without changing what a posted entry is. |
-| Last reviewed | 2026-11-17 |
+| Related / Conflicts | BR-APR-001 lists JOURNAL as approvable (capture, review, approval), but the user chose on 2026-11-20 that a manual entry posts when it is saved, with `journal.post` (c-05). Approval of entries can be added later as a draft state before posting, without changing what a posted entry is; `journal.create`, `journal.review` and `journal.approve` stay unused until then. |
+| Last reviewed | 2026-11-20 |
 
 ### BR-JRN-007: Amounts are non-negative integer cents
 | Field | Value |

@@ -4,11 +4,11 @@
 | Field | Value |
 |---|---|
 | Statement | Changing a supplier's NIT, bank account or credit terms sends it back to the start of the approval flow. |
-| Source | Prototype sensitive-only logic L6206-6218; it is dead for the live form (L7623-7624 resets on any save) |
-| Status | Draft |
+| Source | Prototype sensitive-only logic L6206-6218; it is dead for the live form (L7623-7624 resets on any save). Chosen by the user over BR-SUP-004 on 2026-11-20 (question c-01, conflict #5) |
+| Status | Draft (decided by the user 2026-11-20; Confirmed once UC-SUP enforces it, increment 4) |
 | Enforced by | none yet |
-| Related / Conflicts | BR-APR-001, BR-SUP-004 (conflict #5) |
-| Last reviewed | 2026-11-09 |
+| Related / Conflicts | BR-APR-001; supersedes BR-SUP-004 (conflict #5, decided 2026-11-20) |
+| Last reviewed | 2026-11-20 |
 
 ### BR-SUP-002: No deactivation with open payables
 | Field | Value |
@@ -35,20 +35,20 @@
 |---|---|
 | Statement | Saving an existing supplier resets its status to PENDIENTE_VALIDACION and clears its validator and approver. |
 | Source | Prototype live form `bba37SupplierForm` L7629 via `saveSupplier` L7616, reset at L7623-7624 |
-| Status | Draft |
-| Enforced by | none yet |
-| Related / Conflicts | BR-SUP-001 (conflict #5): only sensitive fields restart approval there |
-| Last reviewed | 2026-11-09 |
+| Status | Superseded by BR-SUP-001 |
+| Enforced by | none |
+| Related / Conflicts | BR-SUP-001 (conflict #5, decided 2026-11-20: only the NIT, the bank account and the credit terms restart approval) |
+| Last reviewed | 2026-11-20 |
 
-### BR-SUP-005: Reactivation needs no new approval
+### BR-SUP-005: Reactivation depends on why the supplier was stopped
 | Field | Value |
 |---|---|
-| Statement | Reactivating an INACTIVO or BLOQUEADO supplier to ACTIVO takes effect at once, without a new approval. |
-| Source | Prototype L5929 |
-| Status | Draft |
+| Statement | Reactivating an INACTIVO supplier makes it ACTIVO at once; reactivating a BLOQUEADO supplier sends it back through validation and approval. |
+| Source | Prototype L5929 reactivates either at once; the user chose otherwise on 2026-11-20 (question c-04, option c): a block is a concern about the supplier, so it is reviewed again |
+| Status | Draft (decided by the user 2026-11-20; Confirmed once UC-SUP enforces it, increment 4) |
 | Enforced by | none yet |
-| Related / Conflicts | BR-APR-001 and BR-SUP-001: a supplier blocked for a fraud concern can return without review. Decision for the user |
-| Last reviewed | 2026-11-09 |
+| Related / Conflicts | BR-APR-001, BR-SUP-001, BR-SUP-003 |
+| Last reviewed | 2026-11-20 |
 
 ### BR-SUP-006: Qualification before validation
 | Field | Value |
