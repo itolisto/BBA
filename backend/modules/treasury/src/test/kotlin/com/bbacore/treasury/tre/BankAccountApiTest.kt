@@ -227,6 +227,16 @@ class BankAccountApiTest : AbstractApiTest() {
                 .expectError(400, "VALIDATION_FAILED")
                 .fieldCodes(),
         )
+        // An inactive account's new ledger account is still checked: a field error, never an internal one.
+        val closed = c.created("111020104", "77")
+        c.admin.patch("$path/$closed", """{"active":false}""", "\"1\"").andExpect(status().isOk)
+        assertEquals(
+            listOf("REFERENCE_NOT_ALLOWED"),
+            c.admin
+                .patch("$path/$closed", """{"ledgerAccountId":"${c.accounts.getValue("211010101")}"}""", "\"2\"")
+                .expectError(400, "VALIDATION_FAILED")
+                .fieldCodes(),
+        )
         assertEquals(
             listOf("UNKNOWN_FIELD"),
             c.admin

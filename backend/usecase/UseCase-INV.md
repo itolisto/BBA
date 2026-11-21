@@ -239,7 +239,7 @@ The list adds `basePrice`, `quantity`, `lowBranches`, `averageCost`, `value` (UC
 
 #### API Endpoint
 
-`GET /api/v1/products`: synchronous. **Offset pagination** (`page`, `size` up to 200; a company has hundreds to a few thousand products). Filter whitelist: `q` (at most 50 characters), `kind` (repeatable), `active` (`true` or `false`), `low` (`true`). Sortable fields: `code`, `name`; default `code` ascending, the id last. `code` is served by the unique `(tenant_id, code)`; `name` has no index of its own, a recorded exception to `backend/CLAUDE.md`, "Lists always have a sort": the tenant's products are sorted in memory.
+`GET /api/v1/products`: synchronous. **Offset pagination** (`page`, `size` up to 200; a company has hundreds to a few thousand products). Filter whitelist: `q` (at most 50 characters), `kind` (repeatable), `active` (`true` or `false`), `low` (`true`). Sortable fields: `code`, `name`; default `code` ascending, the id last. `code` is served by the unique `(tenant_id, code)`; `name` by `(tenant_id, name, id)` (migration `inv_sort_indexes`).
 
 Item: the product's shape plus `basePrice` (cents, the tier from 0), `quantity` (the total of the branches, thousandths; `null` for a SERVICIO), `lowBranches` (how many branches it is low at; 0 for a SERVICIO) and, with `stock_cost.read`, `averageCost` (cents per unit, the company's total value over its total quantity, rounded half away from zero; `null` when the quantity is 0) and `value` (the company's total, cents); both `null` without it and for a SERVICIO.
 
@@ -882,7 +882,7 @@ The answer also carries `branches` `[{ id, code, name, active }]`: every branch 
 
 #### API Endpoint
 
-`GET /api/v1/stock-transfers`: synchronous. **Offset pagination** (`page`, `size` up to 200). Filter whitelist: `q` (at most 50 characters), `status` (repeatable). Sortable fields: `number`, `requestedOn`; default `number` descending, the id last (`number` is unique per tenant, `(tenant_id, number)`; `requestedOn` is sorted in memory over the tenant's transfers, a recorded exception to `backend/CLAUDE.md`, "Lists always have a sort").
+`GET /api/v1/stock-transfers`: synchronous. **Offset pagination** (`page`, `size` up to 200). Filter whitelist: `q` (at most 50 characters), `status` (repeatable). Sortable fields: `number`, `requestedOn`; default `number` descending, the id last (`number` is unique per tenant, `(tenant_id, number)`; `requestedOn` by `(tenant_id, requested_on, id)`, migration `inv_sort_indexes`).
 
 Item: `id`, `number`, `requestedOn`, `origin` `{ id, code, name, active }`, `destination`, `product` `{ id, code, name, unit }`, `quantity`, `status`, `value` (cents; `null` without `stock_cost.read` and while pending), `requestedBy` `{ id, name }`, `decidedBy` `{ id, name }` (null while pending), `decidedAt`, `rejectionReason` (null unless rejected), `completedOn`, `version`, `createdAt`, `updatedAt` (the screen tells the requester, who may not act, by `requestedBy.id`).
 

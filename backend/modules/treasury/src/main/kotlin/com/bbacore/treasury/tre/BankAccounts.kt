@@ -295,19 +295,15 @@ internal class BankAccountService(
         val active = values.active ?: row.active
         val reactivated = active && !row.active
         val ledger = values.ledgerAccountId ?: row.ledgerAccountId
+        // A new ledger account is always checked (it exists, is a posting asset account, is active); whether another account holds
+        // it, and the number, only matter for an account that stays or becomes active (db-reviewer 2026-11-21, W3).
         val errors =
-            if (!active) {
-                emptyList()
-            } else {
-                listOfNotNull(
-                    if (ledger != row.ledgerAccountId || reactivated) ledgerError(ledger, except = id) else null,
-                    numberError(
-                        bank,
-                        number,
-                        except = id,
-                    ).takeIf { reactivated || values.bankName != null || values.accountNumber != null },
-                )
-            }
+            listOfNotNull(
+                if (ledger != row.ledgerAccountId || reactivated) ledgerError(ledger, except = id, checkTaken = active) else null,
+                numberError(bank, number, except = id).takeIf {
+                    active && (reactivated || values.bankName != null || values.accountNumber != null)
+                },
+            )
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
         try {
             val updated =
@@ -364,6 +360,7 @@ internal class BankAccountService(
     private fun ledgerError(
         id: UUID,
         except: UUID?,
+        checkTaken: Boolean = true,
     ): FieldError? {
         val account: AccountRef? = accounts.find(listOf(id), forShare = true)[id]
         val code =
@@ -371,7 +368,7 @@ internal class BankAccountService(
                 account == null -> FieldErrorCode.REFERENCE_NOT_FOUND
                 account.role != "POSTING" || account.family != "ASSET" -> FieldErrorCode.REFERENCE_NOT_ALLOWED
                 account.status != "ACTIVE" -> FieldErrorCode.REFERENCE_INACTIVE
-                taken("active AND ledger_account_id = :value", id, except) -> FieldErrorCode.NOT_UNIQUE
+                checkTaken && taken("active AND ledger_account_id = :value", id, except) -> FieldErrorCode.NOT_UNIQUE
                 else -> null
             }
         return code?.let { FieldError(LEDGER_ACCOUNT_ID, it) }
