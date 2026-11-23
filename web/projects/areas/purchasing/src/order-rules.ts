@@ -21,7 +21,9 @@ export const ORDER_TONE: Readonly<Record<OrderStatus, StatusTone>> = {
   PENDIENTE_AUTORIZACION: 'warning',
   APROBADA: 'success',
   RECHAZADA: 'danger',
-  CANCELADA: 'neutral'
+  CANCELADA: 'neutral',
+  FACTURADA_PARCIAL: 'info',
+  FACTURADA: 'neutral'
 };
 
 /** BR-PUR-006: the three kinds of line, the inventory one first (the form's default). */

@@ -7,8 +7,8 @@ import org.springframework.stereotype.Component
 
 /**
  * Registry: PERMISSIONS.md, "PUR". [PurPermissions] holds the same codes as constants, which is what `@RequiresPermission` takes.
- * The `supplier_invoice.*` codes are the supplier invoices' (increment 6c): declared with the module, as the registry asks, and
- * checked by no endpoint yet.
+ * The `supplier_invoice.*` codes are the supplier invoices' (UC-PAY-001..004, `purchasing.pay`) and UC-PUR-010's;
+ * `supplier_invoice.review` and `supplier_invoice.approve` are checked by no endpoint (PERMISSIONS.md).
  */
 internal enum class PurPermission(
     override val code: String,
@@ -20,10 +20,10 @@ internal enum class PurPermission(
     PURCHASE_ORDER_READ(PurPermissions.PURCHASE_ORDER_READ),
     PURCHASE_ORDER_REVIEW(PurPermissions.PURCHASE_ORDER_REVIEW),
     SUPPLIER_INVOICE_APPROVE("supplier_invoice.approve"),
-    SUPPLIER_INVOICE_POST("supplier_invoice.post"),
-    SUPPLIER_INVOICE_READ("supplier_invoice.read"),
+    SUPPLIER_INVOICE_POST(PurPermissions.SUPPLIER_INVOICE_POST),
+    SUPPLIER_INVOICE_READ(PurPermissions.SUPPLIER_INVOICE_READ),
     SUPPLIER_INVOICE_REVIEW("supplier_invoice.review"),
-    SUPPLIER_INVOICE_VOID("supplier_invoice.void"),
+    SUPPLIER_INVOICE_VOID(PurPermissions.SUPPLIER_INVOICE_VOID),
 }
 
 internal object PurPermissions {
@@ -33,6 +33,9 @@ internal object PurPermissions {
     const val PURCHASE_ORDER_CREATE = "purchase_order.create"
     const val PURCHASE_ORDER_READ = "purchase_order.read"
     const val PURCHASE_ORDER_REVIEW = "purchase_order.review"
+    const val SUPPLIER_INVOICE_POST = "supplier_invoice.post"
+    const val SUPPLIER_INVOICE_READ = "supplier_invoice.read"
+    const val SUPPLIER_INVOICE_VOID = "supplier_invoice.void"
 }
 
 @Component

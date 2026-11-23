@@ -140,7 +140,8 @@
       "AJ": "Ajuste (reversión)",
       "IN": "Ingresos",
       "EG": "Egresos",
-      "TB": "Traslado bancario"
+      "TB": "Traslado bancario",
+      "CO": "Compras"
     },
     "family": {
       "ALL": "Catálogo",
@@ -308,10 +309,12 @@
     "entryOrigin": {
       "MANUAL": "Manual",
       "REVERSAL": "Reversión",
-      "TREASURY": "Tesorería"
+      "TREASURY": "Tesorería",
+      "PURCHASING": "Compras"
     },
     "documentType": {
-      "BANK_MOVEMENT": "Movimiento bancario"
+      "BANK_MOVEMENT": "Movimiento bancario",
+      "SUPPLIER_INVOICE": "Factura de proveedor"
     }
   }
 }

@@ -1,0 +1,257 @@
+package com.bbacore.purchasing.pay
+
+import com.bbacore.purchasing.pur.LineKind
+import io.swagger.v3.oas.annotations.media.Schema
+import java.math.BigInteger
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+
+/** BR-PAY-011 (glossary): a recorded invoice is CONTABILIZADA, a voided one ANULADA (terminal). */
+internal enum class InvoiceStatus { CONTABILIZADA, ANULADA }
+
+@Schema(description = "The invoice's supplier")
+internal data class InvoiceSupplierRef(
+    val id: UUID,
+    val code: String,
+    val legalName: String,
+    val nit: String,
+    @field:Schema(description = "BR-SUP-003") val status: String,
+)
+
+@Schema(description = "A branch, cost centre, business line or project the invoice names")
+internal data class InvoiceDimensionRef(
+    val id: UUID,
+    val code: String,
+    val name: String,
+    val active: Boolean,
+)
+
+@Schema(description = "The purchase order the invoice bills")
+internal data class InvoiceOrderRef(
+    val id: UUID,
+    val number: String,
+    @field:Schema(description = "BR-PUR-002") val status: String,
+)
+
+@Schema(description = "The invoice's journal entry")
+internal data class InvoiceEntryRef(
+    val id: UUID,
+    val number: String,
+    @field:Schema(allowableValues = ["POSTED", "VOIDED"]) val status: String,
+)
+
+@Schema(description = "The reversal of the invoice's entry, once voided")
+internal data class InvoiceReversalRef(
+    val id: UUID,
+    val number: String,
+)
+
+@Schema(description = "A person, with their name when known")
+internal data class InvoicePerson(
+    val id: UUID,
+    val name: String?,
+)
+
+@Schema(description = "A line's product")
+internal data class InvoiceProductRef(
+    val id: UUID,
+    val code: String,
+    val name: String,
+    val unit: String,
+    val active: Boolean,
+)
+
+@Schema(description = "The account a line's entry line debits")
+internal data class InvoiceAccountRef(
+    val id: UUID,
+    val code: String,
+    val name: String,
+)
+
+@Schema(description = "A line of the invoice (UC-PAY-002)")
+internal data class InvoiceLineView(
+    val lineNo: Int,
+    val kind: LineKind,
+    @field:Schema(description = "The order line it bills; null on a direct invoice") val orderLineNo: Int?,
+    val product: InvoiceProductRef?,
+    val description: String?,
+    @field:Schema(description = "An INVENTARIO line's is the INVENTORY role's at the time of posting") val account: InvoiceAccountRef?,
+    @field:Schema(description = "Thousandths") val quantity: Long,
+    @field:Schema(description = "Cents, IVA included") val unitPrice: Long,
+    @field:Schema(description = "Cents: quantity x unit price / 1000, rounded half up") val amount: Long,
+    @field:Schema(description = "Cents: the amount without IVA when it is credited, the whole amount otherwise") val base: Long,
+    @field:Schema(description = "Cents") val vat: Long,
+)
+
+@Schema(description = "A supplier invoice (UC-PAY-001..004). `lines` only in the answers about one invoice")
+internal data class SupplierInvoiceResponse(
+    val id: UUID,
+    @field:Schema(description = "`CMP-YYYY-NNNNNN`") val number: String,
+    val status: InvoiceStatus,
+    val supplier: InvoiceSupplierRef,
+    val dteSeries: String,
+    val dteNumber: String,
+    val dteAuthorization: UUID?,
+    val invoiceDate: LocalDate,
+    @field:Schema(description = "The invoice date plus the supplier's credit days at recording (BR-PAY-007)") val dueDate: LocalDate,
+    @field:Schema(description = "The business date of the recording, the date of its stock (BR-INV-011)") val stockDate: LocalDate,
+    val branch: InvoiceDimensionRef,
+    val costCenter: InvoiceDimensionRef?,
+    val businessLine: InvoiceDimensionRef?,
+    val project: InvoiceDimensionRef?,
+    val purchaseOrder: InvoiceOrderRef?,
+    val vatCredit: Boolean,
+    @field:Schema(description = "Basis points: 1200 is 12 %") val vatRate: Int,
+    @field:Schema(allowableValues = ["GTQ"]) val currency: String,
+    @field:Schema(description = "Cents, IVA included") val total: Long,
+    @field:Schema(description = "Cents") val base: Long,
+    @field:Schema(description = "Cents") val vat: Long,
+    @field:Schema(description = "Cents: the total less the payments; 0 once voided") val balance: Long,
+    val lineCount: Int,
+    val notes: String?,
+    val entry: InvoiceEntryRef,
+    val reversal: InvoiceReversalRef?,
+    val recordedBy: InvoicePerson,
+    val voidReason: String?,
+    val voidedAt: Instant?,
+    val voidedBy: InvoicePerson?,
+    val version: Long,
+    val createdAt: Instant,
+    val createdBy: UUID,
+    val updatedAt: Instant,
+    val updatedBy: UUID?,
+    val lines: List<InvoiceLineView>? = null,
+)
+
+@Schema(description = "A line of the record's body")
+internal data class SupplierInvoiceLineRequest(
+    val kind: LineKind,
+    @field:Schema(description = "Required on an order's invoice, refused on a direct one") val orderLineNo: Int?,
+    @field:Schema(description = "Required for `INVENTARIO`, refused otherwise") val productId: UUID?,
+    @field:Schema(maxLength = 200, description = "Required for `ACTIVO_FIJO` and `GASTO`") val description: String?,
+    @field:Schema(description = "Required for `ACTIVO_FIJO` and `GASTO`, refused for `INVENTARIO`") val accountId: UUID?,
+    @field:Schema(description = "Thousandths, 1 to 1 000 000 000") val quantity: Long,
+    @field:Schema(description = "Cents, IVA included, 1 to 1 000 000 000 000") val unitPrice: Long,
+)
+
+@Schema(description = "The body of UC-PAY-003")
+internal data class SupplierInvoiceRequest(
+    val supplierId: UUID,
+    @field:Schema(maxLength = 20, pattern = "^[A-Za-z0-9-]+$") val dteSeries: String,
+    @field:Schema(maxLength = 20, pattern = "^[A-Za-z0-9-]+$") val dteNumber: String,
+    val dteAuthorization: UUID?,
+    @field:Schema(description = "Not after today in Guatemala, not before 2026-01-01") val invoiceDate: LocalDate,
+    val branchId: UUID,
+    val costCenterId: UUID?,
+    val businessLineId: UUID?,
+    val projectId: UUID?,
+    val purchaseOrderId: UUID?,
+    val vatCredit: Boolean,
+    @field:Schema(allowableValues = ["GTQ"]) val currency: String?,
+    @field:Schema(maxLength = 500) val notes: String?,
+    @field:Schema(minLength = 1, maxLength = 50) val lines: List<SupplierInvoiceLineRequest>,
+)
+
+@Schema(description = "The body of UC-PAY-004")
+internal data class VoidSupplierInvoiceRequest(
+    @field:Schema(maxLength = 500) val reason: String,
+)
+
+/** A valid line of the record's body. */
+internal data class InvoiceLineCommand(
+    val kind: LineKind,
+    val orderLineNo: Int?,
+    val productId: UUID?,
+    val description: String?,
+    val accountId: UUID?,
+    val quantity: Long,
+    val unitPrice: Long,
+) {
+    val amount: Long get() = invoiceAmountOf(quantity, unitPrice)
+}
+
+/** A valid body of UC-PAY-003. */
+internal class InvoiceCommand(
+    val supplierId: UUID,
+    val dteSeries: String,
+    val dteNumber: String,
+    val dteAuthorization: UUID?,
+    val invoiceDate: LocalDate,
+    val branchId: UUID,
+    val costCenterId: UUID?,
+    val businessLineId: UUID?,
+    val projectId: UUID?,
+    val purchaseOrderId: UUID?,
+    val vatCredit: Boolean,
+    val notes: String?,
+    val lines: List<InvoiceLineCommand>,
+)
+
+/** The filters of UC-PAY-001, already checked by the controller. */
+internal class InvoiceFilter(
+    val supplierId: UUID?,
+    val statuses: List<InvoiceStatus>,
+    val from: LocalDate?,
+    val to: LocalDate?,
+    val purchaseOrderId: UUID?,
+    val q: String?,
+    val open: Boolean?,
+)
+
+@Schema(description = "The amounts of a payables row or of the totals (UC-PAY-005), cents")
+internal data class PayablesAmounts(
+    val invoiceCount: Long,
+    val total: Long,
+    @field:Schema(description = "Not yet due at `asOf`") val current: Long,
+    val due1To30: Long,
+    val due31To60: Long,
+    val due61To90: Long,
+    val dueOver90: Long,
+)
+
+@Schema(description = "One supplier's payables at `asOf`")
+internal data class PayablesItem(
+    val supplier: InvoiceSupplierRef,
+    val invoiceCount: Long,
+    val total: Long,
+    val current: Long,
+    val due1To30: Long,
+    val due31To60: Long,
+    val due61To90: Long,
+    val dueOver90: Long,
+)
+
+@Schema(description = "The payables aged by supplier (UC-PAY-005)")
+internal data class PayablesResponse(
+    val asOf: LocalDate,
+    val items: List<PayablesItem>,
+    @field:Schema(description = "The same sums over every row, not only the page") val totals: PayablesAmounts,
+    val page: com.bbacore.platform.api.list.PageInfo,
+)
+
+/**
+ * BR-PAY-009: quantity (thousandths) x unit price (cents) / 1000, rounded half up, exactly; a result past a Long is answered as
+ * [Long.MAX_VALUE] (over the line's limit anyway).
+ */
+internal fun invoiceAmountOf(
+    quantity: Long,
+    unitPrice: Long,
+): Long {
+    val exact = (BigInteger.valueOf(quantity) * BigInteger.valueOf(unitPrice) + HALF) / THOUSAND
+    return if (exact.bitLength() < Long.SIZE_BITS) exact.toLong() else Long.MAX_VALUE
+}
+
+/** BR-PAY-008: the base of [amount] cents at [rateBp] basis points, rounded half up: amount x 10 000 / (10 000 + rate). */
+internal fun baseOf(
+    amount: Long,
+    rateBp: Int,
+): Long {
+    val divisor = BigInteger.valueOf(BASIS + rateBp)
+    return ((BigInteger.valueOf(amount) * BigInteger.valueOf(2 * BASIS) + divisor) / (divisor * TWO)).toLong()
+}
+
+private const val BASIS = 10_000L
+private val HALF = BigInteger.valueOf(500)
+private val THOUSAND = BigInteger.valueOf(1000)
+private val TWO = BigInteger.valueOf(2)

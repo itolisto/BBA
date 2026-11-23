@@ -124,7 +124,8 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Purchase order | `APROBADA` | success | Aprobada (UC-PUR-001) |
 | Purchase order | `RECHAZADA` (terminal, BR-PUR-002) | danger | Rechazada (UC-PUR-001) |
 | Purchase order | `CANCELADA` (its number kept, BR-NUM-002) | neutral | Cancelada (UC-PUR-009) |
-| Purchase order | `FACTURADA_PARCIAL` | info | Facturada parcialmente |
+| Purchase order | `FACTURADA_PARCIAL` | info | Facturada parcialmente (UC-PAY-003) |
+| Purchase order | `FACTURADA` (fully billed, closed) | neutral | Facturada (UC-PAY-003) |
 | Supplier, user | `ACTIVO` | success | Activo |
 | Supplier, user | inactive | neutral | Inactivo |
 | Supplier | `PENDIENTE_VALIDACION` | warning | Pendiente de revisión (UC-SUP-001) |

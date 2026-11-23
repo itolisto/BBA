@@ -11,8 +11,11 @@ internal enum class ProductKind { PRODUCTO, SERVICIO }
 /** BR-INV-005. */
 internal enum class TransferStatus { PENDIENTE, COMPLETADO, RECHAZADO }
 
-/** The kinds of stock movement written so far (APERTURA by the demo seeds only, until increment 6). */
-internal enum class MovementKind { APERTURA, TRASPASO_SALIDA, TRASPASO_ENTRADA }
+/**
+ * The kinds of stock movement written so far (APERTURA by the demo seeds only, until increment 6); COMPRA and ANULACION_COMPRA
+ * are a supplier invoice's and its void's (BR-INV-011, BR-INV-012), written through `inventory.api.StockEntries`.
+ */
+internal enum class MovementKind { APERTURA, TRASPASO_SALIDA, TRASPASO_ENTRADA, COMPRA, ANULACION_COMPRA }
 
 @Schema(description = "A branch as inventory shows it")
 internal data class BranchRef(

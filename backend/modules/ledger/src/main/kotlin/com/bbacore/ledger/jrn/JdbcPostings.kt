@@ -3,6 +3,7 @@ package com.bbacore.ledger.jrn
 import com.bbacore.ledger.api.DocumentRef
 import com.bbacore.ledger.api.EntryState
 import com.bbacore.ledger.api.PostedEntry
+import com.bbacore.ledger.api.PostedLine
 import com.bbacore.ledger.api.PostingCommand
 import com.bbacore.ledger.api.Postings
 import com.bbacore.ledger.api.VoidedEntry
@@ -77,4 +78,15 @@ internal class JdbcPostings(
             }.list()
             .associateBy { it.id }
     }
+
+    override fun lines(entryId: UUID): List<PostedLine> =
+        jdbc
+            .sql(
+                "SELECT line_no, account_id, debit, credit FROM journal_entry_line WHERE tenant_id = :tenant AND entry_id = :entry " +
+                    "ORDER BY line_no",
+            ).param("tenant", TenantContext.require())
+            .param("entry", entryId)
+            .query { rs, _ ->
+                PostedLine(rs.getInt("line_no"), rs.getObject("account_id", UUID::class.java), rs.getLong("debit"), rs.getLong("credit"))
+            }.list()
 }

@@ -12,7 +12,9 @@
 -- dimension.read for ADMIN, CONTADOR, FIN_GER and AUDITOR, the write codes for ADMIN only. The inventory and bank-account codes
 -- (user decision 2026-11-21, increment 5), the bank-movement codes (2026-11-22, increment 6a) and the purchase-order codes
 -- (2026-11-23, increment 6b: read also for CONTADOR, FIN_GER and AUDITOR; approve_unlimited for ADMIN; cancel for ADMIN,
--- COMPRAS_REV and LOG_GER) follow PERMISSIONS.md.
+-- COMPRAS_REV and LOG_GER) follow PERMISSIONS.md. The supplier-invoice and payables codes (2026-11-23, increment 6c-1):
+-- supplier_invoice.read also for TESORERIA, FIN_GER and AUDITOR; supplier_invoice.void for ADMIN and FIN_GER; payment.read also
+-- for CONTADOR.
 -- The profile names are working names for the demo; the prototype shows only the codes.
 --
 -- When PERMISSIONS.md changes, change this file with it. A code no backend module declares yet is stored
@@ -103,6 +105,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'supplier_invoice.post'),
   ('ADMIN', 'supplier_invoice.read'),
   ('ADMIN', 'supplier_invoice.review'),
+  ('ADMIN', 'supplier_invoice.void'),
   -- Users and profiles (UC-AUTH-005..009, UC-AUTH-014), ADMIN only (user decision 2026-11-20).
   ('ADMIN', 'profile.read'),
   ('ADMIN', 'user.create'),
@@ -158,6 +161,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('CONTADOR', 'stock_cost.read'),
   ('CONTADOR', 'stock_transfer.read'),
   ('CONTADOR', 'numbering.read'),
+  ('CONTADOR', 'payment.read'),
   ('CONTADOR', 'dimension.read'),
   ('CONTADOR', 'account.read'),
   ('CONTADOR', 'journal.create'),
@@ -183,6 +187,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('TESORERIA', 'payment.read'),
   ('TESORERIA', 'report.read'),
   ('TESORERIA', 'supplier.read'),
+  ('TESORERIA', 'supplier_invoice.read'),
   -- FIN_GER
   ('FIN_GER', 'product.read'),
   ('FIN_GER', 'stock.read'),
@@ -211,6 +216,8 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('FIN_GER', 'report.read'),
   ('FIN_GER', 'sat.approve'),
   ('FIN_GER', 'sat.read'),
+  ('FIN_GER', 'supplier_invoice.read'),
+  ('FIN_GER', 'supplier_invoice.void'),
   -- AUDITOR
   ('AUDITOR', 'product.read'),
   ('AUDITOR', 'stock.read'),
@@ -227,7 +234,8 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('AUDITOR', 'purchase_order.read'),
   ('AUDITOR', 'report.read'),
   ('AUDITOR', 'sat.read'),
-  ('AUDITOR', 'supplier.read');
+  ('AUDITOR', 'supplier.read'),
+  ('AUDITOR', 'supplier_invoice.read');
 
 -- RLS is forced, so each tenant's rows are written with that tenant bound.
 DO $$

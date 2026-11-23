@@ -821,7 +821,7 @@ none.
 |---|---|---|
 | 1 | User | "Inactivar o bloquear" opens a dialog: "Inactivo · no permite nuevas compras" or "Bloqueado · revisión o riesgo", and "Motivo" (required); confirms with "Inactivar" or "Bloquear" |
 | 2 | Web | Sends `POST /api/v1/suppliers/{id}/deactivate` with `{ "status": "INACTIVO" or "BLOQUEADO", "reason": "…" }` and `If-Match` |
-| 3 | System | Validates the body; locks the supplier where the id and the version match; checks it is ACTIVO; from increment 6c-1, asks `SupplierHolds` for its payables balance (E5) |
+| 3 | System | Validates the body; locks the supplier where the id and the version match; checks it is ACTIVO; asks `SupplierHolds` for its payables balance (E5, increment 6c-1) |
 | 4 | System | In one transaction: sets the status and the stop fields, inserts the `audit_event` |
 | 5 | System | Answers `200` with the supplier and the new `ETag` |
 | 6 | Web | Shows "Se inactivó el proveedor." or "Se bloqueó el proveedor." |
@@ -852,7 +852,7 @@ none.
 |---|---|---|
 | 1 | System | `412` with `params.current`; `428`; `404` |
 
-**E5: Open payables** (at Step 3) `SUP_HAS_BALANCE` (BR-SUP-002), designed with increment 6c-1
+**E5: Open payables** (at Step 3) `SUP_HAS_BALANCE` (BR-SUP-002), increment 6c-1
 
 | Step | Actor/System | Action |
 |---|---|---|
@@ -981,7 +981,7 @@ Built 2026-11-21: backend `partners.sup` and `approval` (ADR-0017), migrations `
 | UC-SUP-005 | Implemented (backend and web) |
 | UC-SUP-006 | Implemented (backend and web) |
 | UC-SUP-007 | Implemented (backend and web) |
-| UC-SUP-008 | Implemented (backend and web); E5 (open payables, `SUP_HAS_BALANCE`) designed with increment 6c-1 |
+| UC-SUP-008 | Implemented (backend and web); E5 (open payables, `SUP_HAS_BALANCE`): backend implemented with increment 6c-1 (`partners.api.SupplierHolds`, implemented by `purchasing`), web to follow |
 | UC-SUP-009 | Implemented (backend and web) |
 
 ## Error Codes Used

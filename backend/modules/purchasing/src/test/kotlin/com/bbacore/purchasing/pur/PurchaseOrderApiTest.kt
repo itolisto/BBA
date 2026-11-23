@@ -111,7 +111,7 @@ class PurchaseOrderApiTest : AbstractApiTest() {
     fun `TC-PUR-001-05 invalid parameters`() {
         val c = company()
         listOf(
-            "status" to "FACTURADA",
+            "status" to "ANULADA",
             "supplierId" to "abc",
             "branchId" to "abc",
             "from" to "2026-13-01",

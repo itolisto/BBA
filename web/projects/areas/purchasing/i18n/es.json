@@ -33,7 +33,9 @@
       "PENDIENTE_AUTORIZACION": "Pendiente de autorización",
       "APROBADA": "Aprobada",
       "RECHAZADA": "Rechazada",
-      "CANCELADA": "Cancelada"
+      "CANCELADA": "Cancelada",
+      "FACTURADA_PARCIAL": "Facturada parcialmente",
+      "FACTURADA": "Facturada"
     },
     "kind": {
       "INVENTARIO": "Inventario",

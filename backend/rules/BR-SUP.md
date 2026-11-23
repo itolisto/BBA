@@ -16,7 +16,7 @@
 | Statement | A supplier with an outstanding payables balance cannot be made INACTIVO or BLOQUEADO, and a reason is required to do either. |
 | Source | Prototype live guard: wrapper `bba19ToggleSupplier` L6388, inner guard L5923, reason and status select L5927 (the earlier cite L6368 is the menu constant) |
 | Status | Draft |
-| Enforced by | UC-SUP-008 (E2: the reason; E5, designed with increment 6c-1: a supplier with a payables balance answers `SUP_HAS_BALANCE`, asked of `partners.api.SupplierHolds`, implemented by `purchasing` from the stored `supplier_balance`, the pattern of `ledger.api.AccountHolds`; TC-PAY-003-25) |
+| Enforced by | UC-SUP-008 (E2: the reason; E5, increment 6c-1: a supplier with a payables balance answers `SUP_HAS_BALANCE`, asked of `partners.api.SupplierHolds`, implemented by `purchasing` from the stored `supplier_balance`, the pattern of `ledger.api.AccountHolds`; TC-PAY-003-25) |
 | Related / Conflicts | BR-PAY-001 (an invoice and a stop of one supplier take the same supplier lock, so they serialise), BR-PAY-003 (the same balance) |
 | Last reviewed | 2026-11-23 |
 

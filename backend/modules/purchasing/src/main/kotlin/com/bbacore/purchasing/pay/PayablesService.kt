@@ -1,0 +1,123 @@
+package com.bbacore.purchasing.pay
+
+import com.bbacore.platform.api.list.ListRequest
+import com.bbacore.platform.api.list.PageInfo
+import com.bbacore.platform.api.tenant.TenantContext
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import java.sql.ResultSet
+import java.time.LocalDate
+import java.util.UUID
+
+/**
+ * UC-PAY-005: the payables aged by supplier at a date (BR-PAY-007). Aggregated from `supplier_invoice` at each request: an invoice
+ * counts at `asOf` when it is dated on or before it and not voided on or before it (the void's business date, Guatemala); its
+ * balance is its total (no payments until increment 6c-2); it is aged by `asOf - dueDate` days. The stored `supplier_balance`
+ * is today's figure and cannot follow `asOf`, so it is not read here.
+ */
+@Service
+internal class PayablesService(
+    private val jdbc: JdbcClient,
+) {
+    @Transactional(readOnly = true)
+    fun aging(
+        request: ListRequest,
+        asOf: LocalDate,
+        supplierId: UUID?,
+    ): PayablesResponse {
+        val aggregate = AGGREGATE_TEMPLATE.replace("SUPPLIER_FILTER", if (supplierId != null) "AND i.supplier_id = :supplier" else "")
+        val params =
+            mapOf(
+                "tenant" to TenantContext.require(),
+                "asOf" to asOf,
+                "supplier" to supplierId,
+                "limit" to request.size + 1,
+                "offset" to request.offset,
+            )
+        val order =
+            request.sort.joinToString(", ") { key ->
+                val direction = if (key.descending) " DESC" else " ASC"
+                when (key.field) {
+                    "total" -> "a.total$direction"
+                    "name" -> "s.legal_name$direction"
+                    else -> error("not a sortable field: ${key.field}")
+                }
+            } + ", s.code, s.id"
+        val rows =
+            jdbc
+                .sql(
+                    "$aggregate SELECT s.id, s.code, s.legal_name, s.nit, s.status, a.invoice_count, a.total, a.current_, a.d30, a.d60, " +
+                        "a.d90, a.over90 FROM agg a JOIN supplier s ON s.tenant_id = :tenant AND s.id = a.supplier_id " +
+                        "ORDER BY $order LIMIT :limit OFFSET :offset",
+                ).params(params)
+                .query { rs, _ -> item(rs) }
+                .list()
+        val totals =
+            jdbc
+                .sql(
+                    "$aggregate SELECT count(*) AS suppliers, coalesce(sum(a.invoice_count), 0) AS invoice_count, " +
+                        "coalesce(sum(a.total), 0) AS total, coalesce(sum(a.current_), 0) AS current_, coalesce(sum(a.d30), 0) AS d30, " +
+                        "coalesce(sum(a.d60), 0) AS d60, coalesce(sum(a.d90), 0) AS d90, coalesce(sum(a.over90), 0) AS over90 FROM agg a",
+                ).params(params)
+                .query { rs, _ ->
+                    rs.getLong("suppliers") to
+                        PayablesAmounts(
+                            invoiceCount = rs.getLong("invoice_count"),
+                            total = rs.getLong("total"),
+                            current = rs.getLong("current_"),
+                            due1To30 = rs.getLong("d30"),
+                            due31To60 = rs.getLong("d60"),
+                            due61To90 = rs.getLong("d90"),
+                            dueOver90 = rs.getLong("over90"),
+                        )
+                }.single()
+        return PayablesResponse(
+            asOf = asOf,
+            items = rows.take(request.size),
+            totals = totals.second,
+            page = PageInfo(size = request.size, hasNext = rows.size > request.size, total = totals.first),
+        )
+    }
+
+    private fun item(rs: ResultSet) =
+        PayablesItem(
+            supplier =
+                InvoiceSupplierRef(
+                    rs.getObject("id", UUID::class.java),
+                    rs.getString("code"),
+                    rs.getString("legal_name"),
+                    rs.getString("nit"),
+                    rs.getString("status"),
+                ),
+            invoiceCount = rs.getLong("invoice_count"),
+            total = rs.getLong("total"),
+            current = rs.getLong("current_"),
+            due1To30 = rs.getLong("d30"),
+            due31To60 = rs.getLong("d60"),
+            due61To90 = rs.getLong("d90"),
+            dueOver90 = rs.getLong("over90"),
+        )
+
+    private companion object {
+        /**
+         * The suppliers with a balance at `:asOf`, one row each: their open invoices summed by bucket of days past due (0 or less:
+         * current). `:supplier` null means every supplier.
+         */
+        const val AGGREGATE_TEMPLATE =
+            "WITH open AS (" +
+                "SELECT i.supplier_id, i.total, :asOf - i.due_date AS days FROM supplier_invoice i " +
+                "WHERE i.tenant_id = :tenant AND i.invoice_date <= :asOf " +
+                "AND (i.status = 'CONTABILIZADA' OR (i.voided_at AT TIME ZONE 'America/Guatemala')::date > :asOf) " +
+                "SUPPLIER_FILTER" +
+                "), agg AS (" +
+                "SELECT supplier_id, count(*) AS invoice_count, sum(total) AS total, " +
+                "coalesce(sum(total) FILTER (WHERE days <= 0), 0) AS current_, " +
+                "coalesce(sum(total) FILTER (WHERE days BETWEEN 1 AND 30), 0) AS d30, " +
+                "coalesce(sum(total) FILTER (WHERE days BETWEEN 31 AND 60), 0) AS d60, " +
+                "coalesce(sum(total) FILTER (WHERE days BETWEEN 61 AND 90), 0) AS d90, " +
+                "coalesce(sum(total) FILTER (WHERE days > 90), 0) AS over90 " +
+                "FROM open GROUP BY supplier_id HAVING sum(total) > 0" +
+                ") "
+    }
+}

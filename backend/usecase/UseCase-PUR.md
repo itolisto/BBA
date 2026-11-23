@@ -1144,7 +1144,7 @@ The screen path is TC-PAY-003-02 (billing part of an order, then the rest).
 
 Designed 2026-11-23 (roadmap increment 6b, approved by the user: "continue"). Backend built 2026-11-23: module `purchasing` (`pur`: `PurchaseOrderController`, `PurchaseOrderService`, `PurCodes`), the migrations `V20261123120000__apr_round_step_count` (ADR-0017, amendment 2) and `V20261123120100__pur_purchase_order`, `partners.api.Suppliers` and `inventory.api.Products` for the order's references, the permissions in the seeded profiles (`db/seeds/020_demo_profiles.sql`), and the `api` tests `PurchaseOrderApiTest` and `PurchaseOrderApprovalApiTest`. Web built 2026-11-23: the area `purchasing` (`web/projects/areas/purchasing`: the list `/compras/ordenes`, the new-order and edit page `/compras/ordenes/nueva` and `/compras/ordenes/:id/editar`, the order's page `/compras/ordenes/:id`; the pure rules in `order-rules.ts` with their unit spec), the `ui` pieces it needed (`bba-button-toggle-group` for the status chips, `bba-stepper` for the timeline, the quantity helpers moved from the inventory area), the audit log's labels for the seven events, and the e2e specs `web/e2e/pur.purchase-orders.spec.ts` (TC-PUR-001-01, 002-01, 002-05, 003-01, 004-01, 005-01, 006-01, 007-01, 007-02, 008-01, 009-01). No demo orders are seeded.
 
-Increment 6c-1 designed 2026-11-23 (approved by the user): UC-PUR-010, the invoiced statuses in UC-PUR-001, the order's invoices and invoiced quantities in UC-PUR-002, the refusal of an invoiced order in UC-PUR-009 and the status guard's L1 and L2 ("Entities"), built with the supplier invoices of `UseCase-PAY.md`; their test cases are under UC-PAY-003 and UC-PAY-004, and TC-PUR-001-05 takes `status=ANULADA` as its invalid value from then on.
+Increment 6c-1 designed 2026-11-23 (approved by the user) and its backend built the same day (`PurchaseOrderService.openForInvoice`, the order's `invoices` and `invoicedQuantity`, the guard's rewrite in `V20261123140200__pay_supplier_invoice`; tests in `purchasing.pay`): UC-PUR-010, the invoiced statuses in UC-PUR-001, the order's invoices and invoiced quantities in UC-PUR-002, the refusal of an invoiced order in UC-PUR-009 and the status guard's L1 and L2 ("Entities"), built with the supplier invoices of `UseCase-PAY.md`; their test cases are under UC-PAY-003 and UC-PAY-004, and TC-PUR-001-05 takes `status=ANULADA` as its invalid value from then on.
 
 What the web leaves out or does differently, on purpose:
 
@@ -1157,16 +1157,16 @@ What the web leaves out or does differently, on purpose:
 
 | UC | Status |
 |---|---|
-| UC-PUR-001 | Implemented (backend and web); the statuses `FACTURADA_PARCIAL` and `FACTURADA` in the filter designed with increment 6c-1 |
-| UC-PUR-002 | Implemented (backend and web); the order's invoices and invoiced quantities designed with increment 6c-1 |
+| UC-PUR-001 | Implemented (backend and web); the statuses `FACTURADA_PARCIAL` and `FACTURADA` in the filter: backend implemented with increment 6c-1, web to follow |
+| UC-PUR-002 | Implemented (backend and web); the order's invoices and invoiced quantities: backend implemented with increment 6c-1, web to follow |
 | UC-PUR-003 | Implemented (backend and web) |
 | UC-PUR-004 | Implemented (backend and web) |
 | UC-PUR-005 | Implemented (backend and web) |
 | UC-PUR-006 | Implemented (backend and web) |
 | UC-PUR-007 | Implemented (backend and web) |
 | UC-PUR-008 | Implemented (backend and web) |
-| UC-PUR-009 | Implemented (backend and web); the refusal of an invoiced order designed with increment 6c-1 |
-| UC-PUR-010 | Designed (increment 6c-1) |
+| UC-PUR-009 | Implemented (backend and web); the refusal of an invoiced order: backend implemented with increment 6c-1 (status guard included) |
+| UC-PUR-010 | Backend implemented (increment 6c-1) |
 
 ## Error Codes Used
 

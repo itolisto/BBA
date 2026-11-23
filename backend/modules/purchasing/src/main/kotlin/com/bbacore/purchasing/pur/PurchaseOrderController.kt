@@ -110,6 +110,22 @@ internal class PurchaseOrderController(
         return orders.list(list, OrderFilter(statuses, supplier, branch, from, to, q))
     }
 
+    @RequiresPermission(PurPermissions.SUPPLIER_INVOICE_POST)
+    @GetMapping("/open-for-invoice")
+    @Operation(operationId = "listOrdersOpenForInvoice", summary = "UC-PUR-010: List a supplier's orders open for invoicing")
+    @Parameter(name = SUPPLIER_ID, `in` = ParameterIn.QUERY, required = true, schema = Schema(type = "string", format = "uuid"))
+    fun openForInvoice(request: HttpServletRequest): ListResponse<OpenOrderView> {
+        // E2: a fixed order and no paging, so `supplierId` is the only parameter.
+        request.parameterMap.keys
+            .sorted()
+            .firstOrNull { it != SUPPLIER_ID }
+            ?.let { throw invalid(it) }
+        val values = request.parameterMap[SUPPLIER_ID]
+        if (values == null || values.size != 1) throw invalid(SUPPLIER_ID)
+        val supplier = JsonBody.parseUuid(values[0]) ?: throw invalid(SUPPLIER_ID)
+        return ListResponse.ofAll(orders.openForInvoice(supplier))
+    }
+
     @RequiresPermission(PurPermissions.PURCHASE_ORDER_READ)
     @GetMapping("/{id}")
     @Operation(operationId = "getPurchaseOrder", summary = "UC-PUR-002: See a purchase order and its approval")

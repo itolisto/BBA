@@ -1,6 +1,7 @@
 package com.bbacore.partners.sup
 
 import com.bbacore.partners.api.SupplierRef
+import com.bbacore.partners.api.SupplierTerms
 import com.bbacore.partners.api.Suppliers
 import com.bbacore.platform.api.tenant.TenantContext
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -36,4 +37,34 @@ internal class JdbcSuppliers(
             }.list()
             .associateBy { it.id }
     }
+
+    override fun lock(id: UUID): SupplierTerms? =
+        jdbc
+            .sql(
+                "SELECT id, code, legal_name, nit, status, vat_regime, isr_regime, isr_withholding_mode, isr_paid_directly, " +
+                    "credit_limit, credit_days, suggested_cost_center_id, debit_account_id, vat_credit_account_id, payables_account_id " +
+                    "FROM supplier " +
+                    "WHERE tenant_id = :tenant AND id = :id FOR NO KEY UPDATE",
+            ).param("tenant", TenantContext.require())
+            .param("id", id)
+            .query { rs, _ ->
+                SupplierTerms(
+                    id = rs.getObject("id", UUID::class.java),
+                    code = rs.getString("code"),
+                    legalName = rs.getString("legal_name"),
+                    nit = rs.getString("nit"),
+                    status = rs.getString("status"),
+                    vatRegime = rs.getString("vat_regime"),
+                    isrRegime = rs.getString("isr_regime"),
+                    isrWithholdingMode = rs.getString("isr_withholding_mode"),
+                    isrPaidDirectly = rs.getBoolean("isr_paid_directly"),
+                    creditLimit = rs.getLong("credit_limit"),
+                    creditDays = rs.getInt("credit_days"),
+                    suggestedCostCenterId = rs.getObject("suggested_cost_center_id", UUID::class.java),
+                    debitAccountId = rs.getObject("debit_account_id", UUID::class.java),
+                    vatCreditAccountId = rs.getObject("vat_credit_account_id", UUID::class.java),
+                    payablesAccountId = rs.getObject("payables_account_id", UUID::class.java),
+                )
+            }.optional()
+            .orElse(null)
 }

@@ -14,6 +14,7 @@ import com.bbacore.ledger.api.Accounts
 import com.bbacore.numbering.api.NumberSequences
 import com.bbacore.org.api.DimensionKind
 import com.bbacore.org.api.Dimensions
+import com.bbacore.partners.api.SupplierHolds
 import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
@@ -60,6 +61,7 @@ internal class SupplierService(
     private val actors: ActorDirectory,
     private val audit: AuditWriter,
     private val clock: Clock,
+    private val holds: List<SupplierHolds>,
 ) {
     private class Row(
         val id: UUID,
@@ -351,6 +353,9 @@ internal class SupplierService(
         require(status in STOPPED)
         val row = locked(id, expectedVersion)
         requireStatus(row, SupplierStatus.ACTIVO) // E3
+        // E5 (BR-SUP-002): the payables an upper module holds, read while the supplier's row is locked (an invoice locks it too).
+        val balance = holds.sumOf { it.balance(id) }
+        if (balance > 0) throw ApiException(SupErrorCode.SUP_HAS_BALANCE, mapOf("balance" to balance))
         write(
             row,
             listOf("status = :status", "stop_reason = :reason", "stopped_at = :now", "stopped_by = :user"),

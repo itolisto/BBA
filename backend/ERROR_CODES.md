@@ -93,7 +93,7 @@ The codes of UC-INV-001..011.
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
 | `INV_INSUFFICIENT_STOCK` | 422 | The stock of the product at the branch is below the quantity asked | `product` (code), `branch` (code), `available`, `requested` (thousandths) | BR-INV-002 | UC-INV-009, UC-INV-010 |
-| `INV_MOVEMENT_BEFORE_LAST` | 409 | A stock movement would be dated before the last movement of its product and branch (one dated later exists); answered by `inventory.api.StockEntries` under the product's lock, never by the trigger | `product` (code), `lastDate` (ISO date) | BR-INV-009 | UC-PAY-003 (designed, increment 6c-1) |
+| `INV_MOVEMENT_BEFORE_LAST` | 409 | A stock movement would be dated before the last movement of its product and branch (one dated later exists); answered by `inventory.api.StockEntries` under the product's lock, never by the trigger | `product` (code), `lastDate` (ISO date) | BR-INV-009 | UC-PAY-003, UC-PAY-004 |
 | `INV_TRANSFER_STATUS_INVALID` | 409 | The action is not allowed in the stock transfer's status | `status` | BR-INV-005 | UC-INV-010, UC-INV-011 |
 
 ### JRN
@@ -103,7 +103,7 @@ The codes of UC-INV-001..011.
 | `JRN_ACCOUNT_INACTIVE` | 422 | Line uses an inactive account | `account` (code) | BR-JRN-011 | UC-JRN-001 |
 | `JRN_ACCOUNT_NOT_POSTING` | 422 | Line uses a grouping account | `account` (code) | BR-JRN-003 | UC-JRN-001 |
 | `JRN_ACCOUNT_REQUIRES_DIMENSION` | 422 | Retired 2026-11-20, never reused: a line used an account that required a dimension, which a line could not carry yet; replaced by `JRN_LINE_DIMENSION_REQUIRED` | `account` (code) | BR-JRN-009 (superseded) | none |
-| `JRN_ENTRY_BELONGS_TO_DOCUMENT` | 409 | The entry was posted for a document and is voided only from it | `documentType` (`BANK_MOVEMENT`; `SUPPLIER_INVOICE` designed with increment 6c-1), `documentId` | BR-JRN-014 | UC-JRN-004 |
+| `JRN_ENTRY_BELONGS_TO_DOCUMENT` | 409 | The entry was posted for a document and is voided only from it | `documentType` (`BANK_MOVEMENT`, `SUPPLIER_INVOICE`), `documentId` | BR-JRN-014 | UC-JRN-004 |
 | `JRN_ENTRY_IS_REVERSAL` | 422 | A reversal entry cannot be voided | none | BR-JRN-008 | UC-JRN-004 |
 | `JRN_ENTRY_NOT_POSTED` | 409 | The entry is not in state POSTED (already voided) | none | BR-JRN-008 | UC-JRN-004 |
 | `JRN_ENTRY_UNBALANCED` | 422 | Debits and credits differ | `debit`, `credit` (cents) | BR-JRN-001 | UC-JRN-001 |
@@ -117,7 +117,7 @@ The codes of UC-INV-001..011.
 
 ### PAY
 
-The codes of the designed use cases UC-PAY-001..005 (supplier invoices and payables, increment 6c-1; module `purchasing`, package `purchasing.pay`). A body that names an unknown, inactive or unusable branch, cost centre, product, account or order answers the generic field codes (`REFERENCE_NOT_FOUND`, `REFERENCE_INACTIVE`, `REFERENCE_NOT_ALLOWED`, ...); the supplier's own state is checked under its lock and answers the codes below. A supplier invoice also answers the ledger's codes of the posting it makes (`JRN_PERIOD_MISSING`, `JRN_PERIOD_CLOSED`, `JRN_ACCOUNT_INACTIVE`, `JRN_LINE_DIMENSION_REQUIRED`, `JRN_LINE_DIMENSION_INACTIVE`) and the inventory's `INV_MOVEMENT_BEFORE_LAST`.
+The codes of UC-PAY-001..005 (supplier invoices and payables, increment 6c-1; module `purchasing`, package `purchasing.pay`). A body that names an unknown, inactive or unusable branch, cost centre, product, account or order answers the generic field codes (`REFERENCE_NOT_FOUND`, `REFERENCE_INACTIVE`, `REFERENCE_NOT_ALLOWED`, ...); the supplier's own state is checked under its lock and answers the codes below. A supplier invoice also answers the ledger's codes of the posting it makes (`JRN_PERIOD_MISSING`, `JRN_PERIOD_CLOSED`, `JRN_ACCOUNT_INACTIVE`, `JRN_LINE_DIMENSION_REQUIRED`, `JRN_LINE_DIMENSION_INACTIVE`) and the inventory's `INV_MOVEMENT_BEFORE_LAST`.
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
@@ -161,7 +161,7 @@ The codes of UC-SUP-001..009.
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
-| `SUP_HAS_BALANCE` | 409 | The supplier has a payables balance, so it cannot be made `INACTIVO` or `BLOQUEADO`; asked of `partners.api.SupplierHolds` (implemented by `purchasing`) | `balance` (cents) | BR-SUP-002 | UC-SUP-008 (E5, designed with increment 6c-1) |
+| `SUP_HAS_BALANCE` | 409 | The supplier has a payables balance, so it cannot be made `INACTIVO` or `BLOQUEADO`; asked of `partners.api.SupplierHolds` (implemented by `purchasing`) | `balance` (cents) | BR-SUP-002 | UC-SUP-008 (E5) |
 | `SUP_NOT_QUALIFIED` | 422 | The supplier lacks what validation needs | `missing` (list of `FISCAL_VERIFIED`, `LEGAL_DOCS`, `DUE_DILIGENCE`, `CONFLICT_OF_INTEREST`, `BANK_VERIFIED`, `DEBIT_ACCOUNT`) | BR-SUP-006 | UC-SUP-005 |
 | `SUP_STATUS_INVALID` | 409 | The action is not allowed in the supplier's status | `status` | BR-SUP-003 | UC-SUP-005..009 |
 

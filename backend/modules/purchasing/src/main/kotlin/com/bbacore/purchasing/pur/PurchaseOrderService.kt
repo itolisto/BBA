@@ -779,6 +779,7 @@ internal class PurchaseOrderService(
         val stored = lines(listOf(row.id)).getValue(row.id)
         val found = products.find(stored.mapNotNull { it.productId }.distinct())
         val history = approvals.history(Subject(SubjectType.PURCHASE_ORDER, row.id))
+        val billed = billed(listOf(row.id)).getValue(row.id)
         val names = actors.namesOf(history.flatMap { round -> round.steps.map { it.actorId } }.toSet())
         return responses(listOf(row)).single().copy(
             lines =
@@ -797,8 +798,10 @@ internal class PurchaseOrderService(
                         quantity = line.quantity,
                         unitPrice = line.unitPrice,
                         amount = line.amount,
+                        invoicedQuantity = billed[line.lineNo] ?: 0,
                     )
                 },
+            invoices = invoicesOf(row.id),
             rounds =
                 history.map { round ->
                     OrderRoundView(
@@ -820,6 +823,109 @@ internal class PurchaseOrderService(
                 },
         )
     }
+
+    /** UC-PUR-010: the supplier's orders open for invoicing, oldest first, each with its lines that have a pending quantity. */
+    @Transactional(readOnly = true)
+    fun openForInvoice(supplierId: UUID): List<OpenOrderView> {
+        val rows =
+            jdbc
+                .sql(
+                    "SELECT $COLUMNS FROM purchase_order WHERE tenant_id = :tenant AND supplier_id = :supplier " +
+                        "AND status IN ('APROBADA', 'FACTURADA_PARCIAL') ORDER BY order_date, number, id",
+                ).param("tenant", TenantContext.require())
+                .param("supplier", supplierId)
+                .query { rs, _ -> row(rs) }
+                .list()
+        if (rows.isEmpty()) return emptyList()
+        val stored = lines(rows.map { it.id })
+        val billed = billed(rows.map { it.id })
+        val found =
+            products.find(
+                stored.values
+                    .flatten()
+                    .mapNotNull { it.productId }
+                    .distinct(),
+            )
+        val branches = dimensions.find(DimensionKind.BRANCH, rows.map { it.branchId }.distinct())
+        return rows.mapNotNull { row ->
+            val open =
+                stored.getValue(row.id).mapNotNull { line ->
+                    val invoiced = billed.getValue(row.id)[line.lineNo] ?: 0
+                    val pending = line.quantity - invoiced
+                    if (pending <= 0) return@mapNotNull null
+                    OpenOrderLineView(
+                        lineNo = line.lineNo,
+                        kind = line.kind,
+                        product =
+                            line.productId
+                                ?.let {
+                                    found.getValue(
+                                        it,
+                                    )
+                                }?.let { OrderProductRef(it.id, it.code, it.name, it.unit, it.active) },
+                        description = line.description,
+                        quantity = line.quantity,
+                        invoicedQuantity = invoiced,
+                        pendingQuantity = pending,
+                        unitPrice = line.unitPrice,
+                        pendingAmount = amountOf(pending, line.unitPrice),
+                    )
+                }
+            if (open.isEmpty()) return@mapNotNull null
+            val branch = branches.getValue(row.branchId)
+            OpenOrderView(
+                id = row.id,
+                number = row.number,
+                orderDate = row.orderDate,
+                status = row.status,
+                branch = OrderDimensionRef(branch.id, branch.code, branch.name, branch.active),
+                total = row.total,
+                pendingAmount = open.sumOf { it.pendingAmount },
+                lines = open,
+            )
+        }
+    }
+
+    /** BR-PUR-004: what the live supplier invoices bill of each line of [orderIds] (thousandths), summed, never stored. */
+    private fun billed(orderIds: List<UUID>): Map<UUID, Map<Int, Long>> {
+        val rows =
+            jdbc
+                .sql(
+                    "SELECT l.purchase_order_id, l.order_line_no, sum(l.quantity) AS billed FROM supplier_invoice_line l " +
+                        "JOIN supplier_invoice i ON i.tenant_id = l.tenant_id AND i.id = l.invoice_id AND i.status = 'CONTABILIZADA' " +
+                        "WHERE l.tenant_id = :tenant AND l.purchase_order_id IN (:ids) GROUP BY l.purchase_order_id, l.order_line_no " +
+                        "ORDER BY l.purchase_order_id, l.order_line_no",
+                ).param("tenant", TenantContext.require())
+                .param("ids", orderIds.toSet())
+                .query {
+                    rs,
+                    _,
+                    ->
+                    Triple(rs.getObject("purchase_order_id", UUID::class.java), rs.getInt("order_line_no"), rs.getLong("billed"))
+                }.list()
+                .groupBy({ it.first }, { it.second to it.third })
+        return orderIds.associateWith { rows[it]?.toMap() ?: emptyMap() }
+    }
+
+    /** UC-PUR-002: the supplier invoices that bill [orderId], voided ones included, newest first. */
+    private fun invoicesOf(orderId: UUID): List<OrderInvoiceView> =
+        jdbc
+            .sql(
+                "SELECT id, number, invoice_date, dte_series, dte_number, total, status FROM supplier_invoice WHERE tenant_id = :tenant " +
+                    "AND purchase_order_id = :order ORDER BY invoice_date DESC, number DESC, id DESC",
+            ).param("tenant", TenantContext.require())
+            .param("order", orderId)
+            .query { rs, _ ->
+                OrderInvoiceView(
+                    rs.getObject("id", UUID::class.java),
+                    rs.getString("number"),
+                    rs.getObject("invoice_date", LocalDate::class.java),
+                    rs.getString("dte_series"),
+                    rs.getString("dte_number"),
+                    rs.getLong("total"),
+                    rs.getString("status"),
+                )
+            }.list()
 
     /** The answers of [rows], with what they name read in one call per kind of reference. */
     private fun responses(rows: List<Row>): List<PurchaseOrderResponse> {

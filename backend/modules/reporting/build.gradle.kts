@@ -14,4 +14,7 @@ dependencies {
     testImplementation(project(":modules:test-support"))
     // The reports are tested on entries posted through the API, so the ledger runs in the test application.
     testImplementation(project(":modules:ledger"))
+    // The inventory book counts a supplier invoice's stock at its stock date (UC-INV-007, TC-PAY-003-27): the invoice is recorded
+    // and voided through purchasing's API.
+    testImplementation(project(":modules:purchasing"))
 }

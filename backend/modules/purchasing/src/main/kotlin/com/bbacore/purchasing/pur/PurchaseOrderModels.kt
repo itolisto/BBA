@@ -6,8 +6,17 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
-/** BR-PUR-002 (glossary). FACTURADA_PARCIAL and FACTURADA come with the supplier invoices (increment 6c). */
-internal enum class OrderStatus { BORRADOR, PENDIENTE_REVISION, PENDIENTE_AUTORIZACION, APROBADA, RECHAZADA, CANCELADA }
+/** BR-PUR-002 (glossary). FACTURADA_PARCIAL and FACTURADA are set by the supplier invoices (BR-PUR-004, UC-PAY-003, UC-PAY-004). */
+internal enum class OrderStatus {
+    BORRADOR,
+    PENDIENTE_REVISION,
+    PENDIENTE_AUTORIZACION,
+    APROBADA,
+    RECHAZADA,
+    CANCELADA,
+    FACTURADA_PARCIAL,
+    FACTURADA,
+}
 
 /** What a line buys (BR-PUR-006). */
 internal enum class LineKind { INVENTARIO, ACTIVO_FIJO, GASTO }
@@ -64,6 +73,43 @@ internal data class OrderLineView(
     @field:Schema(description = "Thousandths") val quantity: Long,
     @field:Schema(description = "Cents, IVA included") val unitPrice: Long,
     @field:Schema(description = "Cents: quantity x unit price / 1000, rounded half up") val amount: Long,
+    @field:Schema(description = "Thousandths billed by the live supplier invoices (BR-PUR-004)") val invoicedQuantity: Long,
+)
+
+@Schema(description = "A supplier invoice that bills the order (UC-PUR-002)")
+internal data class OrderInvoiceView(
+    val id: UUID,
+    @field:Schema(description = "`CMP-YYYY-NNNNNN`") val number: String,
+    val invoiceDate: LocalDate,
+    val dteSeries: String,
+    val dteNumber: String,
+    @field:Schema(description = "Cents") val total: Long,
+    @field:Schema(allowableValues = ["CONTABILIZADA", "ANULADA"]) val status: String,
+)
+
+@Schema(description = "A line of an order open for invoicing, with what is still pending (UC-PUR-010)")
+internal data class OpenOrderLineView(
+    val lineNo: Int,
+    val kind: LineKind,
+    val product: OrderProductRef?,
+    val description: String?,
+    @field:Schema(description = "Thousandths") val quantity: Long,
+    @field:Schema(description = "Thousandths billed by the live supplier invoices") val invoicedQuantity: Long,
+    @field:Schema(description = "Thousandths: quantity less invoiced, above 0") val pendingQuantity: Long,
+    @field:Schema(description = "Cents, IVA included") val unitPrice: Long,
+    @field:Schema(description = "Cents: pending quantity x unit price / 1000, rounded half up") val pendingAmount: Long,
+)
+
+@Schema(description = "An order of the supplier open for invoicing (UC-PUR-010)")
+internal data class OpenOrderView(
+    val id: UUID,
+    val number: String,
+    val orderDate: LocalDate,
+    @field:Schema(allowableValues = ["APROBADA", "FACTURADA_PARCIAL"]) val status: OrderStatus,
+    val branch: OrderDimensionRef,
+    @field:Schema(description = "Cents") val total: Long,
+    @field:Schema(description = "Cents: the sum of the lines' pending amounts") val pendingAmount: Long,
+    val lines: List<OpenOrderLineView>,
 )
 
 @Schema(description = "A step of an approval round")
@@ -111,6 +157,8 @@ internal data class PurchaseOrderResponse(
     val updatedAt: Instant,
     val updatedBy: UUID?,
     val lines: List<OrderLineView>? = null,
+    @field:Schema(description = "The supplier invoices that bill it, voided ones included, newest first") val invoices:
+        List<OrderInvoiceView>? = null,
     @field:Schema(description = "Newest first; `[]` for a draft") val rounds: List<OrderRoundView>? = null,
 )
 

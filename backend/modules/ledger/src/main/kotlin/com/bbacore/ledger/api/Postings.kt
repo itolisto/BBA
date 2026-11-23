@@ -6,6 +6,7 @@ import java.util.UUID
 /** The module that posts an entry (ADR-0016). Each module that posts joins this list with its first posting. */
 enum class PostingOrigin {
     TREASURY,
+    PURCHASING,
 }
 
 /** The kind of document an entry belongs to, and the origin that posts it. */
@@ -13,6 +14,7 @@ enum class DocumentType(
     val origin: PostingOrigin,
 ) {
     BANK_MOVEMENT(PostingOrigin.TREASURY),
+    SUPPLIER_INVOICE(PostingOrigin.PURCHASING),
 }
 
 /** Why a document posts an entry: one document may post more than one (a sale and its cost). One live entry per purpose. */
@@ -42,7 +44,7 @@ data class PostingLine(
 )
 
 /**
- * A module's posting. [type] is the entry type from the catalogue (BR-NUM-001: `IN`, `EG`, `TB` for treasury), [reference] what
+ * A module's posting. [type] is the entry type from the catalogue (BR-NUM-001: `IN`, `EG`, `TB` for treasury, `CO` for purchasing), [reference] what
  * the books show beside the number (the document's number, or the bank's reference), [actor] the user the entry is recorded for.
  */
 data class PostingCommand(
@@ -70,6 +72,14 @@ data class EntryState(
     val status: String,
     val reversalId: UUID?,
     val reversalNumber: String?,
+)
+
+/** One line of a posted entry: its number (1-based, the order the poster sent), its account and its amounts. */
+data class PostedLine(
+    val lineNo: Int,
+    val accountId: UUID,
+    val debit: Long,
+    val credit: Long,
 )
 
 /** A document's entry once voided, with its reversal. */
@@ -107,4 +117,7 @@ interface Postings {
 
     /** The entries among [ids] with their reversals, in one read; an id that is not an entry of the tenant is missing. */
     fun states(ids: Collection<UUID>): Map<UUID, EntryState>
+
+    /** The lines of the entry [entryId] in line order (what a document's page shows of the accounts its entry used); empty when it is not an entry of the tenant. */
+    fun lines(entryId: UUID): List<PostedLine>
 }
