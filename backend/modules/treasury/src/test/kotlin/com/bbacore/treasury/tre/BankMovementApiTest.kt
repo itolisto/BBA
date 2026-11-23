@@ -375,6 +375,26 @@ class BankMovementApiTest : AbstractApiTest() {
                     "WHERE id = '$entry'",
             )
         assertTrue(alone.contains("BR-TRE-006"), alone)
+
+        // An entry inserted with a bank movement's document that is not that movement's entry is refused at commit (security
+        // review 2026-11-23, L1): here a movement that does not exist.
+        fun stray(document: String): String {
+            val orphan = UUID.randomUUID()
+            return refused(
+                "UPDATE number_sequence SET last_value = last_value + 1 WHERE type = 'IN' AND year = $YEAR; " +
+                    "INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, status, currency, total, " +
+                    "line_count, reference, created_at, created_by, updated_at, updated_by, document_type, document_id, " +
+                    "document_purpose) SELECT '$orphan', tenant_id, 'IN-$YEAR-000003', 'IN', 'TREASURY', entry_date, period_id, " +
+                    "'POSTED', 'GTQ', total, line_count, reference, now(), '$user', now(), '$user', 'BANK_MOVEMENT', " +
+                    "'$document', 'MAIN' FROM journal_entry WHERE id = '$entry'; " +
+                    "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit) SELECT tenant_id, " +
+                    "'$orphan', line_no, account_id, debit, credit FROM journal_entry_line WHERE entry_id = '$entry'",
+            )
+        }
+        stray(UUID.randomUUID().toString()).let { assertTrue(it.contains("BR-TRE-006"), it) }
+        // A voided movement no longer holds the one live entry of its document; a new entry naming it is still refused.
+        c.void(other).andExpect(status().isOk)
+        stray(other).let { assertTrue(it.contains("is that movement's entry"), it) }
         assertEquals("POSTED", c.entryOf(id)["status"])
         assertEquals(entry, c.entryOf(id)["id"])
         assertTrue(
@@ -656,6 +676,12 @@ class BankMovementApiTest : AbstractApiTest() {
         assertThrows(SQLException::class.java) {
             c.owner("UPDATE bank_account SET has_movements = false, version = version + 1 WHERE id = '${c.bi}'")
         }
+        // An inactive bank account without movements cannot take it either (security review 2026-11-23, L2).
+        val closed = c.bankAccount("111020103", "Cerrada", "Otro", "000-3", active = false)
+        c.manager
+            .patch("/api/v1/bank-accounts/$closed", """{"ledgerAccountId":"${c.account("111020101")}"}""", "\"1\"")
+            .expectError(400, "VALIDATION_FAILED")
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("NOT_UNIQUE"))
     }
 
     // ---- the journal's side (UC-JRN-002..004) ----------------------------------------------------------------------------

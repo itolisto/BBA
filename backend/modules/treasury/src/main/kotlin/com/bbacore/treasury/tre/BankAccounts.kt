@@ -323,7 +323,7 @@ internal class BankAccountService(
         // it, and the number, only matter for an account that stays or becomes active (db-reviewer 2026-11-21, W3).
         val errors =
             listOfNotNull(
-                if (ledger != row.ledgerAccountId || reactivated) ledgerError(ledger, except = id, checkTaken = active) else null,
+                if (ledger != row.ledgerAccountId || reactivated) ledgerError(ledger, except = id, active = active) else null,
                 numberError(bank, number, except = id).takeIf {
                     active && (reactivated || values.bankName != null || values.accountNumber != null)
                 },
@@ -380,11 +380,14 @@ internal class BankAccountService(
         return get(id)
     }
 
-    /** BR-TRE-002: a posting, active asset account that no other bank account names while active or with movements. */
+    /**
+     * BR-TRE-002: a posting, active asset account that no other bank account names while active or with movements. An inactive
+     * account ([active] false) may share it with another inactive one without movements, never with one that has movements.
+     */
     private fun ledgerError(
         id: UUID,
         except: UUID?,
-        checkTaken: Boolean = true,
+        active: Boolean = true,
     ): FieldError? {
         val account: AccountRef? = accounts.find(listOf(id), forShare = true)[id]
         val code =
@@ -392,7 +395,7 @@ internal class BankAccountService(
                 account == null -> FieldErrorCode.REFERENCE_NOT_FOUND
                 account.role != "POSTING" || account.family != "ASSET" -> FieldErrorCode.REFERENCE_NOT_ALLOWED
                 account.status != "ACTIVE" -> FieldErrorCode.REFERENCE_INACTIVE
-                checkTaken && taken("(active OR has_movements) AND ledger_account_id = :value", id, except) -> FieldErrorCode.NOT_UNIQUE
+                taken(if (active) TAKEN_BY_ACTIVE_OR_USED else TAKEN_BY_USED, id, except) -> FieldErrorCode.NOT_UNIQUE
                 else -> null
             }
         return code?.let { FieldError(LEDGER_ACCOUNT_ID, it) }
@@ -494,6 +497,8 @@ internal class BankAccountService(
         const val ENTITY = "bank_account"
         const val LEDGER_ACCOUNT_ID = "ledgerAccountId"
         const val ACCOUNT_NUMBER = "accountNumber"
+        private const val TAKEN_BY_ACTIVE_OR_USED = "(active OR has_movements) AND ledger_account_id = :value"
+        private const val TAKEN_BY_USED = "has_movements AND ledger_account_id = :value"
         private const val COLUMNS =
             "id, name, bank_name, account_type, account_number, currency, ledger_account_id, active, has_movements, version, created_at, " +
                 "created_by, " +

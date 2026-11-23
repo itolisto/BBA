@@ -392,7 +392,7 @@ none.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | As UC-TRE-003 E2 to E4 for the fields that can change; `currency` gives `UNKNOWN_FIELD`; a field that is `null` gives `REQUIRED`; keeping the same ledger account is not a clash with itself |
+| 1 | System | As UC-TRE-003 E2 to E4 for the fields that can change; `currency` gives `UNKNOWN_FIELD`; a field that is `null` gives `REQUIRED`; keeping the same ledger account is not a clash with itself; an inactive account's new ledger account may be shared with another inactive account without movements, never with one that has movements (`NOT_UNIQUE`) |
 
 **E4: Not found** (at Step 3) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
 
@@ -451,7 +451,7 @@ none.
 | TC-TRE-004-02 | Change and audit | A bank account | `{ "name": "…", "accountNumber": "…" }` | `200`, `version` +1 | One `audit_event` `bank_account.update` with before and after of the changed fields; `{}` and the stored values again give `200` at the same `version` and no event | api |
 | TC-TRE-004-03 | Stale and missing `If-Match` | A bank account at version 2 | `If-Match: "1"`; no header | `412 VERSION_CONFLICT` with `params.current` 2; `428 VERSION_REQUIRED` | Account unchanged; no audit event | api |
 | TC-TRE-004-04 | Deactivate | An active bank account | `{ "active": false }` | `200`, inactive | Still listed and returned by id; a new account may take its ledger account, and then reactivating it is refused with `NOT_UNIQUE` on both fields; there is no endpoint that deletes it; not found for another tenant's id (`404`), no permission `403` with `bank_account.update` | api |
-| TC-TRE-004-06 | A bank account with movements | A bank account with a recorded deposit, then deactivated | Change its `ledgerAccountId`; a new bank account on its ledger account | `409 TRE_BANK_ACCOUNT_HAS_MOVEMENTS`; `400 VALIDATION_FAILED` with `NOT_UNIQUE` on `ledgerAccountId` | Its other fields still change; as the owner role, the database refuses the change of ledger account | api |
+| TC-TRE-004-06 | A bank account with movements | A bank account with a recorded deposit, then deactivated | Change its `ledgerAccountId`; a new bank account on its ledger account; an inactive bank account without movements changed to its ledger account | `409 TRE_BANK_ACCOUNT_HAS_MOVEMENTS`; `400 VALIDATION_FAILED` with `NOT_UNIQUE` on `ledgerAccountId` (both) | Its other fields still change; as the owner role, the database refuses the change of ledger account | api |
 | TC-TRE-004-05 | Validation | Two bank accounts; a grouping account | `currency`; `"accountNumber": null`; the other account's number at the same bank; the other account's ledger account; the grouping account | `400 VALIDATION_FAILED` for each | `UNKNOWN_FIELD`, `REQUIRED`, `NOT_UNIQUE` on `accountNumber`, `NOT_UNIQUE` on `ledgerAccountId`, `REFERENCE_NOT_ALLOWED`; the account unchanged | api |
 
 **The bank movement's shape** (`BankMovementResponse`), in every answer of UC-TRE-005 to UC-TRE-008:
@@ -749,7 +749,7 @@ none.
 | TC-TRE-007-07 | The ledger refuses | A closed period; a month with no period; an expense account that requires a cost centre; an inactive cost centre | A movement on each | `409 JRN_PERIOD_CLOSED`, `409 JRN_PERIOD_MISSING`, `422 JRN_LINE_DIMENSION_REQUIRED` with `line` 2, `422 JRN_LINE_DIMENSION_INACTIVE` | No movement, no entry, no number taken (the next movement takes the number the refused one would have) | api |
 | TC-TRE-007-08 | Idempotent replay | none | The same key and body twice; the same key with another body | The stored `201` twice; then `422 IDEMPOTENCY_KEY_REUSED` | One movement and one entry | api |
 | TC-TRE-007-09 | Tenant isolation and no permission | Tenants A and B | As B, a movement on A's bank account and against A's account; as a user with `bank.read` only | `400` with `REFERENCE_NOT_FOUND` on both fields; `403 AUTH_FORBIDDEN` with `bank_movement.create` | Nothing saved in A | api |
-| TC-TRE-007-10 | The database keeps the movement and its entry together | A recorded deposit | As the owner role: a movement whose entry does not exist or names another document; a movement `ANULADO` whose entry is `POSTED`; a change of the amount, the kind or the bank account; a delete; the movement's entry voided alone by SQL, with a proper reversal | The database refuses each at commit or at once | The deferred checks (the movement's and the journal's side) and the guard name the failure; the entry stays `POSTED`; no delete grant for the application role | api |
+| TC-TRE-007-10 | The database keeps the movement and its entry together | A recorded deposit | As the owner role: a movement whose entry does not exist or names another document; a movement `ANULADO` whose entry is `POSTED`; a change of the amount, the kind or the bank account; a delete; the movement's entry voided alone by SQL, with a proper reversal; an entry inserted with the document of a movement that does not exist, or of a voided movement whose entry it is not | The database refuses each at commit or at once | The deferred checks (the movement's and the journal's side) and the guard name the failure; the entry stays `POSTED`; no delete grant for the application role | api |
 
 ### UC-TRE-008: Void a bank movement
 
