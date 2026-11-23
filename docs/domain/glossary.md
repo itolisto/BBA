@@ -36,7 +36,7 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Banco / tipo de cuenta / número de cuenta / beneficiario | `bankName` / `bankAccountType` / `bankAccountNumber` / `beneficiary` | Account type `MONETARIA`, `AHORRO`. With the payment method, the supplier's bank details (BR-SUP-001) |
 | Cuentas contables del proveedor | `debitAccount`, `vatCreditAccount`, `payablesAccount`, `isrWithheldAccount`, `paymentAccount` | "DEBE · Cuenta principal", "DEBE · IVA crédito", "HABER · Proveedores", "HABER · ISR retenido", "PAGO · Cuenta bancaria"; empty means the system account of the role (BR-SUP-006) |
 | Datos bancarios verificados | `bankVerified` | Cleared when the bank details or the payment method change (BR-SUP-009) |
-| Ronda de aprobación | `approvalRound` | One pass of an object through submission, validation and final approval; a sensitive change starts a new one (ADR-0017) |
+| Ronda de aprobación | `approvalRound`; its number of steps is `stepCount` | One pass of an object through submission, validation and final approval; a sensitive change starts a new one (ADR-0017). `stepCount` is 2 (validation, then approval) or 1 (approval straight after the submission), fixed by the database when the round opens (ADR-0017, amendment 2) |
 | Validar (revisar) / aprobar / rechazar | `validate` / `approve` / `reject` | The steps of a round; "Revisión" in the UI for validation |
 | Inactivar (dar de baja) / bloquear / reactivar | `deactivate` / `block` / `reactivate` | A supplier stopped for no new purchases (`INACTIVO`) or for a concern (`BLOQUEADO`) (BR-SUP-005) |
 | Cliente | `customer` | |

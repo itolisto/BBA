@@ -10,7 +10,9 @@
 -- CONTADOR, FIN_GER and COMPRAS_AUX (read only, user decisions 2026-11-16, 2026-11-18 and 2026-11-21). The period and journal codes of the
 -- first ledger slice follow PERMISSIONS.md as confirmed on 2026-11-18. The dimension codes (user decision 2026-11-20):
 -- dimension.read for ADMIN, CONTADOR, FIN_GER and AUDITOR, the write codes for ADMIN only. The inventory and bank-account codes
--- (user decision 2026-11-21, increment 5) and the bank-movement codes (2026-11-22, increment 6a) follow PERMISSIONS.md.
+-- (user decision 2026-11-21, increment 5), the bank-movement codes (2026-11-22, increment 6a) and the purchase-order codes
+-- (2026-11-23, increment 6b: read also for CONTADOR, FIN_GER and AUDITOR; approve_unlimited for ADMIN; cancel for ADMIN,
+-- COMPRAS_REV and LOG_GER) follow PERMISSIONS.md.
 -- The profile names are working names for the demo; the prototype shows only the codes.
 --
 -- When PERMISSIONS.md changes, change this file with it. A code no backend module declares yet is stored
@@ -76,6 +78,8 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'period.read'),
   ('ADMIN', 'period.reopen'),
   ('ADMIN', 'purchase_order.approve'),
+  ('ADMIN', 'purchase_order.approve_unlimited'),
+  ('ADMIN', 'purchase_order.cancel'),
   ('ADMIN', 'purchase_order.create'),
   ('ADMIN', 'purchase_order.read'),
   ('ADMIN', 'purchase_order.review'),
@@ -121,6 +125,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   -- COMPRAS_REV
   ('COMPRAS_REV', 'product.read'),
   ('COMPRAS_REV', 'stock.read'),
+  ('COMPRAS_REV', 'purchase_order.cancel'),
   ('COMPRAS_REV', 'purchase_order.read'),
   ('COMPRAS_REV', 'purchase_order.review'),
   ('COMPRAS_REV', 'sat.import'),
@@ -140,6 +145,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('LOG_GER', 'stock_transfer.create'),
   ('LOG_GER', 'stock_transfer.read'),
   ('LOG_GER', 'purchase_order.approve'),
+  ('LOG_GER', 'purchase_order.cancel'),
   ('LOG_GER', 'purchase_order.read'),
   ('LOG_GER', 'supplier.approve'),
   ('LOG_GER', 'supplier.block'),
@@ -158,6 +164,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('CONTADOR', 'journal.post'),
   ('CONTADOR', 'journal.read'),
   ('CONTADOR', 'period.read'),
+  ('CONTADOR', 'purchase_order.read'),
   ('CONTADOR', 'report.read'),
   ('CONTADOR', 'sat.import'),
   ('CONTADOR', 'sat.post'),
@@ -200,6 +207,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('FIN_GER', 'period.open'),
   ('FIN_GER', 'period.read'),
   ('FIN_GER', 'period.reopen'),
+  ('FIN_GER', 'purchase_order.read'),
   ('FIN_GER', 'report.read'),
   ('FIN_GER', 'sat.approve'),
   ('FIN_GER', 'sat.read'),
@@ -216,6 +224,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('AUDITOR', 'journal.read'),
   ('AUDITOR', 'payment.read'),
   ('AUDITOR', 'period.read'),
+  ('AUDITOR', 'purchase_order.read'),
   ('AUDITOR', 'report.read'),
   ('AUDITOR', 'sat.read'),
   ('AUDITOR', 'supplier.read');

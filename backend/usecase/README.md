@@ -79,7 +79,7 @@ Tenant isolation (ADR-0004): every module needs an `api` test case "id of anothe
 | UC-SUP | Suppliers and their approval | `VISTAS.proveedores` L7648, `bba37SupplierForm` L7629, `bba21Validate` L6828 | UC-SUP-001..009 implemented (backend and web, 2026-11-21) |
 | UC-CLI | Clients | L6943, L8520 | Not started |
 | UC-APR | Approval plans | `PLANS27` L6788, L6239 | Not started |
-| UC-PUR | Purchasing (POs, supplier invoices) | `orders()` L7313, `bba34NewPO` L7315, `bba34POReview` L7317, `bba34POApprove` L7318, `bba34POReject` L7319, `approvalRule` L7285; invoices L7709 | UC-PUR-001..009 designed (2026-11-23, increment 6b): purchase orders, their approval by level (ADR-0017, amendment 2) and cancellation; supplier invoices and the match to an order are increment 6c |
+| UC-PUR | Purchasing (POs, supplier invoices) | `orders()` L7313, `bba34NewPO` L7315, `bba34POReview` L7317, `bba34POApprove` L7318, `bba34POReject` L7319, `approvalRule` L7285; invoices L7709 | UC-PUR-001..009 backend implemented (2026-11-23, increment 6b): purchase orders, their approval by level (ADR-0017, amendment 2) and cancellation, web pending; supplier invoices and the match to an order are increment 6c |
 | UC-PAY | Payables, ISR withholding | Cuentas por Pagar, Retenciones ISR | Not started |
 | UC-SAL | Sales, FEL invoicing, notes | Facturación y Ventas | Not started |
 | UC-BIL | Batch billing | L8510/L8748 | Not started |

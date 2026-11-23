@@ -1797,6 +1797,21 @@
         "required" : [ "items", "page" ],
         "type" : "object"
       },
+      "ListResponsePurchaseOrderResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PurchaseOrderResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
       "ListResponseSupplierResponse" : {
         "properties" : {
           "items" : {
@@ -2068,6 +2083,216 @@
           }
         },
         "required" : [ "closingCredit", "closingDebit", "openingCredit", "openingDebit" ],
+        "type" : "object"
+      },
+      "OrderDimensionRef" : {
+        "description" : "A branch or cost centre the order names",
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "active", "code", "id", "name" ],
+        "type" : "object"
+      },
+      "OrderLineView" : {
+        "description" : "A line of the order (UC-PUR-002)",
+        "properties" : {
+          "amount" : {
+            "description" : "Cents: quantity x unit price / 1000, rounded half up",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "description" : {
+            "type" : [ "string", "null" ]
+          },
+          "kind" : {
+            "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO" ],
+            "type" : "string"
+          },
+          "lineNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "product" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/OrderProductRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "quantity" : {
+            "description" : "Thousandths",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "unitPrice" : {
+            "description" : "Cents, IVA included",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amount", "kind", "lineNo", "quantity", "unitPrice" ],
+        "type" : "object"
+      },
+      "OrderPerson" : {
+        "description" : "A person, with their name when known",
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "id" ],
+        "type" : "object"
+      },
+      "OrderProductRef" : {
+        "description" : "A line's product",
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "unit" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "active", "code", "id", "name", "unit" ],
+        "type" : "object"
+      },
+      "OrderRoundSummary" : {
+        "description" : "The order's current approval round; null for a draft",
+        "properties" : {
+          "closedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "number" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rejectionReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "enum" : [ "OPEN", "APPROVED", "REJECTED", "SUPERSEDED" ],
+            "type" : "string"
+          },
+          "stepCount" : {
+            "description" : "1 for a level-1 order, 2 above (ADR-0017, amendment 2)",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "submittedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "validatedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "number", "status", "stepCount" ],
+        "type" : "object"
+      },
+      "OrderRoundView" : {
+        "description" : "An approval round with its steps (UC-PUR-002)",
+        "properties" : {
+          "closedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "number" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "openedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "OPEN", "APPROVED", "REJECTED", "SUPERSEDED" ],
+            "type" : "string"
+          },
+          "stepCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "steps" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrderStepView"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "number", "openedAt", "status", "stepCount", "steps" ],
+        "type" : "object"
+      },
+      "OrderStepView" : {
+        "description" : "A step of an approval round",
+        "properties" : {
+          "actor" : {
+            "$ref" : "#/components/schemas/OrderPerson"
+          },
+          "kind" : {
+            "enum" : [ "SUBMIT", "EDIT", "VALIDATE", "APPROVE", "REJECT" ],
+            "type" : "string"
+          },
+          "occurredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "actor", "kind", "occurredAt" ],
+        "type" : "object"
+      },
+      "OrderSupplierRef" : {
+        "description" : "The order's supplier",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "legalName" : {
+            "type" : "string"
+          },
+          "nit" : {
+            "type" : "string"
+          },
+          "status" : {
+            "description" : "BR-SUP-003; only `ACTIVO` can be used (BR-PUR-007)",
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "legalName", "nit", "status" ],
         "type" : "object"
       },
       "PageInfo" : {
@@ -2474,6 +2699,219 @@
           }
         },
         "required" : [ "code", "id", "name" ],
+        "type" : "object"
+      },
+      "PurchaseOrderLineRequest" : {
+        "description" : "A line of the draft's body",
+        "properties" : {
+          "description" : {
+            "description" : "Required for `ACTIVO_FIJO` and `GASTO`",
+            "maxLength" : 200,
+            "type" : [ "string", "null" ]
+          },
+          "kind" : {
+            "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO" ],
+            "type" : "string"
+          },
+          "productId" : {
+            "description" : "Required for `INVENTARIO`, refused otherwise",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "quantity" : {
+            "description" : "Thousandths, 1 to 1 000 000 000",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "unitPrice" : {
+            "description" : "Cents, IVA included, 1 to 1 000 000 000 000",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "kind", "quantity", "unitPrice" ],
+        "type" : "object"
+      },
+      "PurchaseOrderReasonRequest" : {
+        "description" : "The body of UC-PUR-008 and UC-PUR-009",
+        "properties" : {
+          "reason" : {
+            "maxLength" : 500,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "PurchaseOrderRequest" : {
+        "description" : "The draft's body (UC-PUR-003, UC-PUR-004)",
+        "properties" : {
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "costCenterId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "currency" : {
+            "enum" : [ "GTQ" ],
+            "type" : [ "string", "null" ]
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PurchaseOrderLineRequest"
+            },
+            "maxLength" : 50,
+            "minLength" : 1,
+            "type" : "array"
+          },
+          "notes" : {
+            "maxLength" : 500,
+            "type" : [ "string", "null" ]
+          },
+          "orderDate" : {
+            "description" : "Not after today in Guatemala",
+            "format" : "date",
+            "type" : "string"
+          },
+          "quoteReference" : {
+            "maxLength" : 60,
+            "type" : [ "string", "null" ]
+          },
+          "requiredDate" : {
+            "description" : "Not before orderDate",
+            "format" : "date",
+            "type" : "string"
+          },
+          "supplierId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "branchId", "lines", "orderDate", "requiredDate", "supplierId" ],
+        "type" : "object"
+      },
+      "PurchaseOrderResponse" : {
+        "description" : "A purchase order (UC-PUR-001..009). `lines` and `rounds` only in the answers about one order",
+        "properties" : {
+          "approvalLevel" : {
+            "description" : "BR-PUR-001: 1 up to Q5,000.00, 2 up to Q25,000.00, 3 above",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "branch" : {
+            "$ref" : "#/components/schemas/OrderDimensionRef"
+          },
+          "cancelReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "cancelledAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "cancelledBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/OrderPerson"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "costCenter" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/OrderDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "creator" : {
+            "$ref" : "#/components/schemas/OrderPerson",
+            "description" : "Who created the draft: only they may change, submit or cancel it"
+          },
+          "currency" : {
+            "enum" : [ "GTQ" ],
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lineCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrderLineView"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "notes" : {
+            "type" : [ "string", "null" ]
+          },
+          "number" : {
+            "description" : "`OC-YYYY-NNNNNN`",
+            "type" : "string"
+          },
+          "orderDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "quoteReference" : {
+            "type" : [ "string", "null" ]
+          },
+          "requiredDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "round" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/OrderRoundSummary"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "rounds" : {
+            "description" : "Newest first; `[]` for a draft",
+            "items" : {
+              "$ref" : "#/components/schemas/OrderRoundView"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "status" : {
+            "enum" : [ "BORRADOR", "PENDIENTE_REVISION", "PENDIENTE_AUTORIZACION", "APROBADA", "RECHAZADA", "CANCELADA" ],
+            "type" : "string"
+          },
+          "supplier" : {
+            "$ref" : "#/components/schemas/OrderSupplierRef"
+          },
+          "total" : {
+            "description" : "Cents, IVA included: the sum of the lines' amounts",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "approvalLevel", "branch", "createdAt", "createdBy", "creator", "currency", "id", "lineCount", "number", "orderDate", "requiredDate", "status", "supplier", "total", "updatedAt", "version" ],
         "type" : "object"
       },
       "RejectRequest" : {
@@ -5402,6 +5840,420 @@
         },
         "summary" : "UC-AUTH-014: List the profiles and what they grant",
         "tags" : [ "AUTH" ]
+      }
+    },
+    "/api/v1/purchase-orders" : {
+      "get" : {
+        "operationId" : "listPurchaseOrders",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "BORRADOR", "PENDIENTE_REVISION", "PENDIENTE_AUTORIZACION", "APROBADA", "RECHAZADA", "CANCELADA" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "supplierId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Order date, inclusive",
+          "in" : "query",
+          "name" : "from",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Order date, inclusive",
+          "in" : "query",
+          "name" : "to",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Part of the number, any case",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 50,
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`orderDate`, `number`, `total`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponsePurchaseOrderResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PUR-001: List purchase orders",
+        "tags" : [ "PUR" ]
+      },
+      "post" : {
+        "operationId" : "createPurchaseOrder",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PurchaseOrderRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PurchaseOrderResponse"
+                }
+              }
+            },
+            "description" : "The new draft",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PUR-003: Create a purchase order as a draft",
+        "tags" : [ "PUR" ]
+      }
+    },
+    "/api/v1/purchase-orders/{id}" : {
+      "get" : {
+        "operationId" : "getPurchaseOrder",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PurchaseOrderResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PUR-002: See a purchase order and its approval",
+        "tags" : [ "PUR" ]
+      },
+      "put" : {
+        "operationId" : "updatePurchaseOrder",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PurchaseOrderRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PurchaseOrderResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PUR-004: Change a draft",
+        "tags" : [ "PUR" ]
+      }
+    },
+    "/api/v1/purchase-orders/{id}/approve" : {
+      "post" : {
+        "operationId" : "approvePurchaseOrder",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PurchaseOrderResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PUR-007: Authorise a purchase order",
+        "tags" : [ "PUR" ]
+      }
+    },
+    "/api/v1/purchase-orders/{id}/cancel" : {
+      "post" : {
+        "operationId" : "cancelPurchaseOrder",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PurchaseOrderReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PurchaseOrderResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PUR-009: Cancel a purchase order",
+        "tags" : [ "PUR" ]
+      }
+    },
+    "/api/v1/purchase-orders/{id}/reject" : {
+      "post" : {
+        "operationId" : "rejectPurchaseOrder",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PurchaseOrderReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PurchaseOrderResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PUR-008: Reject a purchase order",
+        "tags" : [ "PUR" ]
+      }
+    },
+    "/api/v1/purchase-orders/{id}/review" : {
+      "post" : {
+        "operationId" : "reviewPurchaseOrder",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PurchaseOrderResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PUR-006: Review a purchase order",
+        "tags" : [ "PUR" ]
+      }
+    },
+    "/api/v1/purchase-orders/{id}/submit" : {
+      "post" : {
+        "operationId" : "submitPurchaseOrder",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PurchaseOrderResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PUR-005: Submit a draft for approval",
+        "tags" : [ "PUR" ]
       }
     },
     "/api/v1/reports/balance-sheet" : {

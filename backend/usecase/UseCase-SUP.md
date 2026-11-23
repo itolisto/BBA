@@ -8,7 +8,7 @@ Written 2026-11-21 (roadmap increment 4, approved by the user: "go with recommen
 
 Not written yet, with where each belongs:
 
-- The supplier's balance, invoices, payments and ISR withholdings (the detail's tables and the list's "Saldo CxP"): UC-PUR and UC-PAY (increment 6). Until then nothing refuses to deactivate a supplier with open payables (BR-SUP-002 has no enforcer: no payables exist).
+- The supplier's balance, invoices, payments and ISR withholdings (the detail's tables and the list's "Saldo CxP"): UC-PUR (supplier invoices) and UC-PAY (increment 6c). Until then nothing refuses to deactivate a supplier with open payables (BR-SUP-002 has no enforcer: no payables exist).
 - Approval plans, amount tiers and per-company options: UC-APR, with a second user of the engine (ADR-0017).
 - Customers (UC-CLI) share the approval engine in increment 7.
 

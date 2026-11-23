@@ -11,7 +11,7 @@ Written 2026-11-21 (roadmap increment 5, approved by the user: "continue with re
 Not written yet, with where each belongs:
 
 - Opening stock, manual adjustments (in and out), physical counts and the valuation postings of ADR-0016: increment 6, use cases of this module. Until then the only movement kinds are `APERTURA` (written by the demo seeds only, no endpoint) and the two kinds of a transfer; the prototype has no screen for the first three either.
-- Stock coming in from purchases and supplier invoices, going out with sales, point-of-sale tickets and credit notes, and customer returns (BR-INV-007): UC-PUR, UC-SAL, UC-POS (increments 6 and 7). They will call `inventory.api`.
+- Stock coming in from purchases and supplier invoices, going out with sales, point-of-sale tickets and credit notes, and customer returns (BR-INV-007): UC-PUR (supplier invoices, increment 6c), UC-SAL, UC-POS (increment 7). They will call `inventory.api`.
 - Reading the volume prices to price a sale: UC-SAL (increment 7); this module only stores the tiers (UC-INV-004, UC-INV-005). Branch price tables (`preciosSucursal`, read at L904 and never written) are not ported.
 - Stock alerts across the company and their notification: UC-REP; the low flag itself is here (BR-INV-004).
 - Cancelling or editing a pending transfer: not in the prototype and not asked for; a wrong request is rejected (UC-INV-011) and asked again.

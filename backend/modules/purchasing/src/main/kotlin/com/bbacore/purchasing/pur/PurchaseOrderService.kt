@@ -1,0 +1,906 @@
+package com.bbacore.purchasing.pur
+
+import com.bbacore.approval.api.Approvals
+import com.bbacore.approval.api.RoundRole
+import com.bbacore.approval.api.RoundSummary
+import com.bbacore.approval.api.StepKind
+import com.bbacore.approval.api.Subject
+import com.bbacore.approval.api.SubjectType
+import com.bbacore.approval.api.segregationOfDuties
+import com.bbacore.audit.api.ActorDirectory
+import com.bbacore.audit.api.AuditActor
+import com.bbacore.audit.api.AuditEvent
+import com.bbacore.audit.api.AuditSeverity
+import com.bbacore.audit.api.AuditWriter
+import com.bbacore.inventory.api.ProductRef
+import com.bbacore.inventory.api.Products
+import com.bbacore.kernel.UuidV7
+import com.bbacore.numbering.api.NumberSequences
+import com.bbacore.org.api.DimensionKind
+import com.bbacore.org.api.DimensionRef
+import com.bbacore.org.api.Dimensions
+import com.bbacore.partners.api.SupplierRef
+import com.bbacore.partners.api.Suppliers
+import com.bbacore.platform.api.error.AccessErrorCode
+import com.bbacore.platform.api.error.ApiException
+import com.bbacore.platform.api.error.FieldError
+import com.bbacore.platform.api.error.FieldErrorCode
+import com.bbacore.platform.api.error.GenericErrorCode
+import com.bbacore.platform.api.list.ListRequest
+import com.bbacore.platform.api.list.ListResponse
+import com.bbacore.platform.api.list.PageInfo
+import com.bbacore.platform.api.persistence.instantOrNull
+import com.bbacore.platform.api.persistence.toSqlTimestamp
+import com.bbacore.platform.api.security.CurrentSession
+import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.platform.api.time.BusinessDate
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import java.sql.ResultSet
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+
+/**
+ * UC-PUR-001..009: purchase orders. Plain SQL with a lock and a conditional update for every write, as the other guarded documents
+ * (backend/CLAUDE.md, "Persistence"); the database keeps the same rules (migration `pur_purchase_order`). An order posts nothing
+ * and moves no stock.
+ *
+ * Lock order (UseCase-PUR.md, "Lock order"). Create: the supplier, branch, cost centre and products `FOR SHARE`, then the `OC`
+ * counter, then the insert. Every action: the order's row `FOR NO KEY UPDATE`, then the supplier `FOR SHARE` (and the branch,
+ * cost centre and products when they are checked), then the round through `Approvals`. So two actions on one order queue on its
+ * row and never deadlock.
+ */
+@Service
+internal class PurchaseOrderService(
+    private val jdbc: JdbcClient,
+    private val suppliers: Suppliers,
+    private val products: Products,
+    private val dimensions: Dimensions,
+    private val numbers: NumberSequences,
+    private val approvals: Approvals,
+    private val actors: ActorDirectory,
+    private val audit: AuditWriter,
+    private val clock: Clock,
+) {
+    private class Row(
+        val id: UUID,
+        val number: String,
+        val status: OrderStatus,
+        val orderDate: LocalDate,
+        val requiredDate: LocalDate,
+        val supplierId: UUID,
+        val branchId: UUID,
+        val costCenterId: UUID?,
+        val quoteReference: String?,
+        val notes: String?,
+        val currency: String,
+        val total: Long,
+        val lineCount: Int,
+        val approvalLevel: Int,
+        val roundId: UUID?,
+        val cancelReason: String?,
+        val cancelledAt: Instant?,
+        val cancelledBy: UUID?,
+        val version: Long,
+        val createdAt: Instant,
+        val createdBy: UUID,
+        val updatedAt: Instant,
+        val updatedBy: UUID?,
+    )
+
+    /** UC-PUR-001. */
+    @Transactional(readOnly = true)
+    fun list(
+        request: ListRequest,
+        filter: OrderFilter,
+    ): ListResponse<PurchaseOrderResponse> {
+        val conditions = mutableListOf("tenant_id = :tenant")
+        val params = mutableMapOf<String, Any?>("tenant" to TenantContext.require())
+        filter.statuses.distinct().takeIf { it.isNotEmpty() }?.let {
+            conditions += "status IN (:statuses)"
+            params["statuses"] = it.map { s -> s.name }
+        }
+        filter.supplierId?.let {
+            conditions += "supplier_id = :supplier"
+            params["supplier"] = it
+        }
+        filter.branchId?.let {
+            conditions += "branch_id = :branch"
+            params["branch"] = it
+        }
+        filter.from?.let {
+            conditions += "order_date >= :from"
+            params["from"] = it
+        }
+        filter.to?.let {
+            conditions += "order_date <= :to"
+            params["to"] = it
+        }
+        filter.q?.let {
+            conditions += "number ILIKE :q ESCAPE '\\'"
+            params["q"] = "%" + it.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        }
+        val order =
+            request.sort.joinToString(", ") { key ->
+                val direction = if (key.descending) " DESC" else " ASC"
+                when (key.field) {
+                    "orderDate" -> "order_date$direction, number$direction"
+                    "number" -> "number$direction"
+                    "total" -> "total$direction"
+                    else -> error("not a sortable field: ${key.field}")
+                }
+            } + ", id" + if (request.sort.first().descending) " DESC" else " ASC"
+        val rows =
+            jdbc
+                .sql(
+                    "SELECT $COLUMNS FROM purchase_order WHERE ${conditions.joinToString(" AND ")} " +
+                        "ORDER BY $order LIMIT :limit OFFSET :offset",
+                ).params(params + mapOf("limit" to request.size + 1, "offset" to request.offset))
+                .query { rs, _ -> row(rs) }
+                .list()
+        return ListResponse(responses(rows.take(request.size)), PageInfo(size = request.size, hasNext = rows.size > request.size))
+    }
+
+    /** UC-PUR-002. */
+    @Transactional(readOnly = true)
+    fun get(id: UUID): PurchaseOrderResponse = detail(find(id, lock = false) ?: throw notFound())
+
+    /** UC-PUR-003. Runs in the transaction of the idempotent request. */
+    @Transactional
+    fun create(
+        command: DraftCommand,
+        session: CurrentSession,
+    ): PurchaseOrderResponse {
+        val refs = references(command) // E3
+        if (refs.errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = refs.errors)
+        val number = numbers.next(SERIES, command.orderDate.year)
+        val now = clock.instant()
+        val id = UuidV7.generate(now)
+        val total = command.total
+        jdbc
+            .sql(
+                "INSERT INTO purchase_order (id, tenant_id, number, order_date, required_date, supplier_id, branch_id, cost_center_id, " +
+                    "quote_reference, notes, total, line_count, created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, " +
+                    ":number, :orderDate, :requiredDate, :supplier, :branch, :costCenter, :quote, :notes, :total, :lineCount, :now, " +
+                    ":user, :now, :user)",
+            ).params(header(command) + mapOf("id" to id, "tenant" to TenantContext.require(), "number" to number))
+            .param("now", now.toSqlTimestamp())
+            .param("user", session.userId)
+            .update()
+        insertLines(id, command.lines)
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "purchase_order.create",
+                entityType = ENTITY,
+                entityId = id,
+                after =
+                    mapOf(
+                        "number" to number,
+                        "supplier" to refs.supplier?.code,
+                        "branch" to refs.branch?.code,
+                        "total" to total,
+                        "approvalLevel" to approvalLevelOf(total),
+                        "lineCount" to command.lines.size,
+                    ),
+            ),
+        )
+        return get(id)
+    }
+
+    /** UC-PUR-004: the header and the lines replaced as a whole. */
+    @Transactional
+    fun update(
+        id: UUID,
+        expectedVersion: Long,
+        command: DraftCommand,
+        session: CurrentSession,
+    ): PurchaseOrderResponse {
+        val row = locked(id, expectedVersion) // E6
+        requireStatus(row, OrderStatus.BORRADOR) // E4
+        requireCreator(row, session) // E5
+        // E3: the number never changes, so the order date stays in its year, and not after today.
+        val year = row.number.substring(YEAR_START, YEAR_END).toInt()
+        if (command.orderDate.year != year) {
+            val today = BusinessDate.today(clock)
+            val last = LocalDate.of(year, 12, 31).let { if (it.isAfter(today)) today else it }
+            throw ApiException(
+                GenericErrorCode.VALIDATION_FAILED,
+                fieldErrors =
+                    listOf(
+                        FieldError(
+                            ORDER_DATE,
+                            FieldErrorCode.OUT_OF_RANGE,
+                            mapOf("min" to LocalDate.of(year, 1, 1).toString(), "max" to last.toString()),
+                        ),
+                    ),
+            )
+        }
+        val stored = lines(listOf(id)).getValue(id)
+        if (same(row, command, stored)) return detail(row) // A1: nothing changes
+        val refs = references(command) // E2
+        if (refs.errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = refs.errors)
+
+        jdbc
+            .sql("DELETE FROM purchase_order_line WHERE tenant_id = :tenant AND order_id = :id")
+            .param("tenant", TenantContext.require())
+            .param("id", id)
+            .update()
+        insertLines(id, command.lines)
+        val updated =
+            jdbc
+                .sql(
+                    "UPDATE purchase_order SET order_date = :orderDate, required_date = :requiredDate, supplier_id = :supplier, " +
+                        "branch_id = :branch, cost_center_id = :costCenter, quote_reference = :quote, notes = :notes, total = :total, " +
+                        "line_count = :lineCount, updated_at = :now, updated_by = :user, version = version + 1 " +
+                        "WHERE tenant_id = :tenant AND id = :id AND version = :version AND status = 'BORRADOR'",
+                ).params(header(command) + standard(row, session))
+                .update()
+        check(updated == 1) { "the order was locked, so the conditional update must find it" }
+        val before = summary(row)
+        val after = summary(command)
+        val changed = after.keys.filter { before[it] != after[it] || it in ALWAYS_AUDITED }
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "purchase_order.update",
+                entityType = ENTITY,
+                entityId = id,
+                before = mapOf("number" to row.number) + changed.associateWith { before[it] },
+                after = mapOf("number" to row.number) + changed.associateWith { after[it] },
+            ),
+        )
+        return get(id)
+    }
+
+    /** UC-PUR-005. */
+    @Transactional
+    fun submit(
+        id: UUID,
+        expectedVersion: Long,
+        session: CurrentSession,
+    ): PurchaseOrderResponse {
+        val row = locked(id, expectedVersion) // E7
+        requireStatus(row, OrderStatus.BORRADOR) // E2
+        requireCreator(row, session) // E3
+        requireActiveSupplier(row) // E4
+        // E5: the branch, the cost centre and the products, read shared, still active.
+        val stored = lines(listOf(id)).getValue(id)
+        val branch = dimensions.find(DimensionKind.BRANCH, listOf(row.branchId), forShare = true)[row.branchId]
+        val center =
+            row.costCenterId?.let { dimensions.find(DimensionKind.COST_CENTER, listOf(it), forShare = true)[it] }
+        val found = products.find(stored.mapNotNull { it.productId }, forShare = true)
+        val inactive =
+            listOfNotNull(
+                BRANCH_ID.takeIf { branch?.active != true },
+                COST_CENTER_ID.takeIf {
+                    row.costCenterId != null &&
+                        center?.active != true
+                },
+            ) +
+                stored.filter { it.productId != null && found[it.productId]?.active != true }.map { "lines[${it.lineNo - 1}].productId" }
+        if (inactive.isNotEmpty()) throw ApiException(PurErrorCode.PUR_REFERENCE_INACTIVE, mapOf("fields" to inactive))
+        // E6 (BR-PUR-003).
+        if (row.total > LEVEL_1_LIMIT && row.quoteReference == null) {
+            throw ApiException(PurErrorCode.PUR_QUOTE_REFERENCE_REQUIRED, mapOf("threshold" to LEVEL_1_LIMIT, "total" to row.total))
+        }
+        val round = approvals.submit(Subject(SubjectType.PURCHASE_ORDER, id), session.userId)
+        transition(row, OrderStatus.PENDIENTE_REVISION, session, roundId = round.id)
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "purchase_order.submit",
+                entityType = ENTITY,
+                entityId = id,
+                before = mapOf("number" to row.number, "status" to row.status.name),
+                after =
+                    mapOf(
+                        "number" to row.number,
+                        "status" to OrderStatus.PENDIENTE_REVISION.name,
+                        "total" to row.total,
+                        "approvalLevel" to row.approvalLevel,
+                        "stepCount" to round.stepCount,
+                    ),
+            ),
+        )
+        return get(id)
+    }
+
+    /** UC-PUR-006: at level 1 the review approves; above, it validates. */
+    @Transactional
+    fun review(
+        id: UUID,
+        expectedVersion: Long,
+        session: CurrentSession,
+    ): PurchaseOrderResponse {
+        val row = locked(id, expectedVersion) // E5
+        requireStatus(row, OrderStatus.PENDIENTE_REVISION) // E2
+        requireActiveSupplier(row) // E4
+        val roundId = checkNotNull(row.roundId)
+        val round = checkNotNull(approvals.summaries(listOf(roundId))[roundId])
+        // E3: the engine refuses the submitter.
+        val status =
+            if (round.stepCount == 1) {
+                approvals.approve(roundId, session.userId)
+                OrderStatus.APROBADA
+            } else {
+                approvals.validate(roundId, session.userId)
+                OrderStatus.PENDIENTE_AUTORIZACION
+            }
+        transition(row, status, session)
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "purchase_order.review",
+                entityType = ENTITY,
+                entityId = id,
+                before = mapOf("number" to row.number, "status" to row.status.name),
+                after = mapOf("number" to row.number, "approvalLevel" to row.approvalLevel, "status" to status.name),
+            ),
+        )
+        return get(id)
+    }
+
+    /** UC-PUR-007. */
+    @Transactional
+    fun approve(
+        id: UUID,
+        expectedVersion: Long,
+        session: CurrentSession,
+    ): PurchaseOrderResponse {
+        val row = locked(id, expectedVersion) // E6
+        requireStatus(row, OrderStatus.PENDIENTE_AUTORIZACION) // E4
+        if (row.approvalLevel == 3) requirePermission(session, PurPermissions.PURCHASE_ORDER_APPROVE_UNLIMITED) // E2
+        requireActiveSupplier(row) // E5
+        approvals.approve(checkNotNull(row.roundId), session.userId) // E3
+        transition(row, OrderStatus.APROBADA, session)
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "purchase_order.approve",
+                entityType = ENTITY,
+                entityId = id,
+                before = mapOf("number" to row.number, "status" to row.status.name),
+                after =
+                    mapOf(
+                        "number" to row.number,
+                        "status" to OrderStatus.APROBADA.name,
+                        "total" to row.total,
+                        "approvalLevel" to row.approvalLevel,
+                    ),
+            ),
+        )
+        return get(id)
+    }
+
+    /** UC-PUR-008 E1, first: neither permission learns nothing about the order. */
+    fun checkMayReject(session: CurrentSession) {
+        if (PurPermissions.PURCHASE_ORDER_REVIEW !in session.permissions &&
+            PurPermissions.PURCHASE_ORDER_APPROVE !in session.permissions
+        ) {
+            throw forbidden(PurPermissions.PURCHASE_ORDER_REVIEW)
+        }
+    }
+
+    /** UC-PUR-008. The permission follows the status and the level (E1). */
+    @Transactional
+    fun reject(
+        id: UUID,
+        expectedVersion: Long,
+        reason: String,
+        session: CurrentSession,
+    ): PurchaseOrderResponse {
+        checkMayReject(session)
+        val row = find(id, lock = true) ?: throw notFound()
+        if (row.status != OrderStatus.PENDIENTE_REVISION && row.status != OrderStatus.PENDIENTE_AUTORIZACION) {
+            throw statusInvalid(row) // E4
+        }
+        if (row.status == OrderStatus.PENDIENTE_REVISION) {
+            requirePermission(session, PurPermissions.PURCHASE_ORDER_REVIEW)
+        } else {
+            requirePermission(session, PurPermissions.PURCHASE_ORDER_APPROVE)
+            if (row.approvalLevel == 3) requirePermission(session, PurPermissions.PURCHASE_ORDER_APPROVE_UNLIMITED)
+        }
+        requireVersion(row, expectedVersion) // E5
+        val roundId = checkNotNull(row.roundId)
+        // E3: at authorisation the reviewer may not reject (BR-PUR-002); the engine refuses the submitter.
+        if (row.status == OrderStatus.PENDIENTE_AUTORIZACION &&
+            approvals.summaries(listOf(roundId))[roundId]?.validatedBy == session.userId
+        ) {
+            throw segregationOfDuties(StepKind.REJECT, RoundRole.VALIDATOR)
+        }
+        approvals.reject(roundId, session.userId, reason)
+        transition(row, OrderStatus.RECHAZADA, session)
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "purchase_order.reject",
+                entityType = ENTITY,
+                entityId = id,
+                before = mapOf("number" to row.number, "status" to row.status.name),
+                after =
+                    mapOf(
+                        "number" to row.number,
+                        "status" to OrderStatus.RECHAZADA.name,
+                        "fromStatus" to row.status.name,
+                        "reason" to reason,
+                    ),
+                severity = AuditSeverity.WARNING,
+            ),
+        )
+        return get(id)
+    }
+
+    /** UC-PUR-009 E1, first: neither permission learns nothing about the order. */
+    fun checkMayCancel(session: CurrentSession) {
+        if (PurPermissions.PURCHASE_ORDER_CREATE !in session.permissions &&
+            PurPermissions.PURCHASE_ORDER_CANCEL !in session.permissions
+        ) {
+            throw forbidden(PurPermissions.PURCHASE_ORDER_CANCEL)
+        }
+    }
+
+    /** UC-PUR-009. A draft by its creator, an approved order with `purchase_order.cancel`. */
+    @Transactional
+    fun cancel(
+        id: UUID,
+        expectedVersion: Long,
+        reason: String,
+        session: CurrentSession,
+    ): PurchaseOrderResponse {
+        checkMayCancel(session)
+        val row = find(id, lock = true) ?: throw notFound()
+        when (row.status) {
+            OrderStatus.BORRADOR -> {
+                requirePermission(session, PurPermissions.PURCHASE_ORDER_CREATE)
+                requireCreator(row, session) // E2
+            }
+            OrderStatus.APROBADA -> requirePermission(session, PurPermissions.PURCHASE_ORDER_CANCEL)
+            else -> throw statusInvalid(row) // E3
+        }
+        requireVersion(row, expectedVersion) // E5
+        val updated =
+            jdbc
+                .sql(
+                    "UPDATE purchase_order SET status = 'CANCELADA', cancel_reason = :reason, cancelled_at = :now, cancelled_by = :user, " +
+                        "updated_at = :now, updated_by = :user, version = version + 1 " +
+                        "WHERE tenant_id = :tenant AND id = :id AND version = :version AND status = :status",
+                ).params(standard(row, session) + mapOf("status" to row.status.name, "reason" to reason))
+                .update()
+        check(updated == 1) { "the order was locked, so the conditional update must find it" }
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "purchase_order.cancel",
+                entityType = ENTITY,
+                entityId = id,
+                before = mapOf("number" to row.number, "status" to row.status.name),
+                after =
+                    mapOf(
+                        "number" to row.number,
+                        "status" to OrderStatus.CANCELADA.name,
+                        "fromStatus" to row.status.name,
+                        "reason" to reason,
+                    ),
+                severity = AuditSeverity.WARNING,
+            ),
+        )
+        return get(id)
+    }
+
+    // ---- helpers ----------------------------------------------------------------------------------------------------------------
+
+    private class References(
+        val supplier: SupplierRef?,
+        val branch: DimensionRef?,
+        val errors: List<FieldError>,
+    )
+
+    /**
+     * UC-PUR-003 E3, UC-PUR-004 E2: the supplier, branch, cost centre and products of the body, read shared in that order, so a
+     * change of their status waits for this transaction (BR-PUR-007, BR-SUP-003, BR-DIM-001, BR-INV-003, BR-PUR-006).
+     */
+    private fun references(command: DraftCommand): References {
+        val errors = mutableListOf<FieldError>()
+        val supplier = suppliers.find(listOf(command.supplierId), forShare = true)[command.supplierId]
+        when {
+            supplier == null -> errors += FieldError(SUPPLIER_ID, FieldErrorCode.REFERENCE_NOT_FOUND)
+            supplier.status != SUPPLIER_ACTIVE -> errors += FieldError(SUPPLIER_ID, FieldErrorCode.REFERENCE_INACTIVE)
+        }
+        val branch = dimensions.find(DimensionKind.BRANCH, listOf(command.branchId), forShare = true)[command.branchId]
+        dimensionError(branch)?.let { errors += FieldError(BRANCH_ID, it) }
+        command.costCenterId?.let { id ->
+            dimensionError(dimensions.find(DimensionKind.COST_CENTER, listOf(id), forShare = true)[id])?.let {
+                errors += FieldError(COST_CENTER_ID, it)
+            }
+        }
+        val found: Map<UUID, ProductRef> = products.find(command.lines.mapNotNull { it.productId }.distinct(), forShare = true)
+        command.lines.forEachIndexed { index, line ->
+            val productId = line.productId ?: return@forEachIndexed
+            val product = found[productId]
+            val code =
+                when {
+                    product == null -> FieldErrorCode.REFERENCE_NOT_FOUND
+                    product.kind != PRODUCT_KIND -> FieldErrorCode.REFERENCE_NOT_ALLOWED
+                    !product.active -> FieldErrorCode.REFERENCE_INACTIVE
+                    else -> null
+                }
+            code?.let { errors += FieldError("lines[$index].productId", it) }
+        }
+        return References(supplier, branch, errors)
+    }
+
+    private fun dimensionError(value: DimensionRef?): FieldErrorCode? =
+        when {
+            value == null -> FieldErrorCode.REFERENCE_NOT_FOUND
+            !value.active -> FieldErrorCode.REFERENCE_INACTIVE
+            else -> null
+        }
+
+    /** BR-PUR-007 on an action: the supplier, read shared, is still ACTIVO. */
+    private fun requireActiveSupplier(row: Row) {
+        val supplier = checkNotNull(suppliers.find(listOf(row.supplierId), forShare = true)[row.supplierId]) { "a foreign key" }
+        if (supplier.status != SUPPLIER_ACTIVE) {
+            throw ApiException(PurErrorCode.PUR_SUPPLIER_NOT_ACTIVE, mapOf("supplier" to supplier.code, "status" to supplier.status))
+        }
+    }
+
+    private fun header(command: DraftCommand): Map<String, Any?> =
+        mapOf(
+            "orderDate" to command.orderDate,
+            "requiredDate" to command.requiredDate,
+            "supplier" to command.supplierId,
+            "branch" to command.branchId,
+            "costCenter" to command.costCenterId,
+            "quote" to command.quoteReference,
+            "notes" to command.notes,
+            "total" to command.total,
+            "lineCount" to command.lines.size,
+        )
+
+    private fun standard(
+        row: Row,
+        session: CurrentSession,
+    ): Map<String, Any?> =
+        mapOf(
+            "now" to clock.instant().toSqlTimestamp(),
+            "user" to session.userId,
+            "tenant" to TenantContext.require(),
+            "id" to row.id,
+            "version" to row.version,
+        )
+
+    private fun insertLines(
+        orderId: UUID,
+        lines: List<DraftLine>,
+    ) {
+        val tenant = TenantContext.require()
+        lines.forEachIndexed { index, line ->
+            jdbc
+                .sql(
+                    "INSERT INTO purchase_order_line (tenant_id, order_id, line_no, kind, product_id, description, quantity, unit_price) " +
+                        "VALUES (:tenant, :order, :lineNo, :kind, :product, :description, :quantity, :unitPrice)",
+                ).param("tenant", tenant)
+                .param("order", orderId)
+                .param("lineNo", index + 1)
+                .param("kind", line.kind.name)
+                .param("product", line.productId)
+                .param("description", line.description)
+                .param("quantity", line.quantity)
+                .param("unitPrice", line.unitPrice)
+                .update()
+        }
+    }
+
+    /** A status change with the version up by one; at the submission it names the round. */
+    private fun transition(
+        row: Row,
+        status: OrderStatus,
+        session: CurrentSession,
+        roundId: UUID? = row.roundId,
+    ) {
+        val updated =
+            jdbc
+                .sql(
+                    "UPDATE purchase_order SET status = :status, current_round_id = :round, updated_at = :now, updated_by = :user, " +
+                        "version = version + 1 WHERE tenant_id = :tenant AND id = :id AND version = :version AND status = :from",
+                ).params(standard(row, session) + mapOf("status" to status.name, "round" to roundId, "from" to row.status.name))
+                .update()
+        check(updated == 1) { "the order was locked, so the conditional update must find it" }
+    }
+
+    private class StoredLine(
+        val lineNo: Int,
+        val kind: LineKind,
+        val productId: UUID?,
+        val description: String?,
+        val quantity: Long,
+        val unitPrice: Long,
+        val amount: Long,
+    )
+
+    /** The lines of [orderIds] in line order. */
+    private fun lines(orderIds: List<UUID>): Map<UUID, List<StoredLine>> {
+        if (orderIds.isEmpty()) return emptyMap()
+        val rows =
+            jdbc
+                .sql(
+                    "SELECT order_id, line_no, kind, product_id, description, quantity, unit_price, amount FROM purchase_order_line " +
+                        "WHERE tenant_id = :tenant AND order_id IN (:ids) ORDER BY order_id, line_no",
+                ).param("tenant", TenantContext.require())
+                .param("ids", orderIds.toSet())
+                .query { rs, _ ->
+                    rs.getObject("order_id", UUID::class.java) to
+                        StoredLine(
+                            rs.getInt("line_no"),
+                            LineKind.valueOf(rs.getString("kind")),
+                            rs.getObject("product_id", UUID::class.java),
+                            rs.getString("description"),
+                            rs.getLong("quantity"),
+                            rs.getLong("unit_price"),
+                            rs.getLong("amount"),
+                        )
+                }.list()
+                .groupBy({ it.first }, { it.second })
+        return orderIds.associateWith { rows[it] ?: emptyList() }
+    }
+
+    /** UC-PUR-004 A1: the body repeats what is stored. */
+    private fun same(
+        row: Row,
+        command: DraftCommand,
+        stored: List<StoredLine>,
+    ): Boolean =
+        row.orderDate == command.orderDate &&
+            row.requiredDate == command.requiredDate &&
+            row.supplierId == command.supplierId &&
+            row.branchId == command.branchId &&
+            row.costCenterId == command.costCenterId &&
+            row.quoteReference == command.quoteReference &&
+            row.notes == command.notes &&
+            stored.map { DraftLine(it.kind, it.productId, it.description, it.quantity, it.unitPrice) } == command.lines
+
+    /** The header and totals an update audits, before and after (the lines summarised, never copied). */
+    private fun summary(row: Row): Map<String, Any?> =
+        mapOf(
+            "orderDate" to row.orderDate.toString(),
+            "requiredDate" to row.requiredDate.toString(),
+            "supplierId" to row.supplierId.toString(),
+            "branchId" to row.branchId.toString(),
+            "costCenterId" to row.costCenterId?.toString(),
+            "quoteReference" to row.quoteReference,
+            "notes" to row.notes,
+            "total" to row.total,
+            "approvalLevel" to row.approvalLevel,
+            "lineCount" to row.lineCount,
+        )
+
+    private fun summary(command: DraftCommand): Map<String, Any?> =
+        mapOf(
+            "orderDate" to command.orderDate.toString(),
+            "requiredDate" to command.requiredDate.toString(),
+            "supplierId" to command.supplierId.toString(),
+            "branchId" to command.branchId.toString(),
+            "costCenterId" to command.costCenterId?.toString(),
+            "quoteReference" to command.quoteReference,
+            "notes" to command.notes,
+            "total" to command.total,
+            "approvalLevel" to approvalLevelOf(command.total),
+            "lineCount" to command.lines.size,
+        )
+
+    private fun locked(
+        id: UUID,
+        expectedVersion: Long,
+    ): Row {
+        val row = find(id, lock = true) ?: throw notFound()
+        requireVersion(row, expectedVersion)
+        return row
+    }
+
+    private fun requireVersion(
+        row: Row,
+        expectedVersion: Long,
+    ) {
+        if (row.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version))
+    }
+
+    private fun requireStatus(
+        row: Row,
+        status: OrderStatus,
+    ) {
+        if (row.status != status) throw statusInvalid(row)
+    }
+
+    private fun requireCreator(
+        row: Row,
+        session: CurrentSession,
+    ) {
+        if (row.createdBy != session.userId) throw ApiException(PurErrorCode.PUR_NOT_DRAFT_CREATOR)
+    }
+
+    private fun requirePermission(
+        session: CurrentSession,
+        permission: String,
+    ) {
+        if (permission !in session.permissions) throw forbidden(permission)
+    }
+
+    private fun forbidden(permission: String) = ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to permission))
+
+    private fun statusInvalid(row: Row) = ApiException(PurErrorCode.PUR_ORDER_STATUS_INVALID, mapOf("status" to row.status.name))
+
+    private fun notFound() = ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
+
+    private fun find(
+        id: UUID,
+        lock: Boolean,
+    ): Row? =
+        jdbc
+            .sql("SELECT $COLUMNS FROM purchase_order WHERE tenant_id = :tenant AND id = :id" + if (lock) " FOR NO KEY UPDATE" else "")
+            .param("tenant", TenantContext.require())
+            .param("id", id)
+            .query { rs, _ -> row(rs) }
+            .optional()
+            .orElse(null)
+
+    private fun row(rs: ResultSet): Row =
+        Row(
+            id = rs.getObject("id", UUID::class.java),
+            number = rs.getString("number"),
+            status = OrderStatus.valueOf(rs.getString("status")),
+            orderDate = rs.getObject("order_date", LocalDate::class.java),
+            requiredDate = rs.getObject("required_date", LocalDate::class.java),
+            supplierId = rs.getObject("supplier_id", UUID::class.java),
+            branchId = rs.getObject("branch_id", UUID::class.java),
+            costCenterId = rs.getObject("cost_center_id", UUID::class.java),
+            quoteReference = rs.getString("quote_reference"),
+            notes = rs.getString("notes"),
+            currency = rs.getString("currency"),
+            total = rs.getLong("total"),
+            lineCount = rs.getInt("line_count"),
+            approvalLevel = rs.getInt("approval_level"),
+            roundId = rs.getObject("current_round_id", UUID::class.java),
+            cancelReason = rs.getString("cancel_reason"),
+            cancelledAt = rs.instantOrNull("cancelled_at"),
+            cancelledBy = rs.getObject("cancelled_by", UUID::class.java),
+            version = rs.getLong("version"),
+            createdAt = checkNotNull(rs.instantOrNull("created_at")),
+            createdBy = rs.getObject("created_by", UUID::class.java),
+            updatedAt = checkNotNull(rs.instantOrNull("updated_at")),
+            updatedBy = rs.getObject("updated_by", UUID::class.java),
+        )
+
+    /** One order with its lines and its rounds (UC-PUR-002; also the answer of every write). */
+    private fun detail(row: Row): PurchaseOrderResponse {
+        val stored = lines(listOf(row.id)).getValue(row.id)
+        val found = products.find(stored.mapNotNull { it.productId }.distinct())
+        val history = approvals.history(Subject(SubjectType.PURCHASE_ORDER, row.id))
+        val names = actors.namesOf(history.flatMap { round -> round.steps.map { it.actorId } }.toSet())
+        return responses(listOf(row)).single().copy(
+            lines =
+                stored.map { line ->
+                    OrderLineView(
+                        lineNo = line.lineNo,
+                        kind = line.kind,
+                        product =
+                            line.productId
+                                ?.let {
+                                    found.getValue(
+                                        it,
+                                    )
+                                }?.let { OrderProductRef(it.id, it.code, it.name, it.unit, it.active) },
+                        description = line.description,
+                        quantity = line.quantity,
+                        unitPrice = line.unitPrice,
+                        amount = line.amount,
+                    )
+                },
+            rounds =
+                history.map { round ->
+                    OrderRoundView(
+                        number = round.number,
+                        status = round.status.name,
+                        stepCount = round.stepCount,
+                        openedAt = round.openedAt,
+                        closedAt = round.closedAt,
+                        steps =
+                            round.steps.map {
+                                OrderStepView(
+                                    it.kind.name,
+                                    OrderPerson(it.actorId, names[it.actorId]),
+                                    it.occurredAt,
+                                    it.reason,
+                                )
+                            },
+                    )
+                },
+        )
+    }
+
+    /** The answers of [rows], with what they name read in one call per kind of reference. */
+    private fun responses(rows: List<Row>): List<PurchaseOrderResponse> {
+        if (rows.isEmpty()) return emptyList()
+        val supplierMap = suppliers.find(rows.map { it.supplierId }.distinct())
+        val values =
+            dimensions.findAll(
+                mapOf(
+                    DimensionKind.BRANCH to rows.map { it.branchId }.distinct(),
+                    DimensionKind.COST_CENTER to rows.mapNotNull { it.costCenterId }.distinct(),
+                ),
+            )
+        val rounds: Map<UUID, RoundSummary> = approvals.summaries(rows.mapNotNull { it.roundId })
+        val people = actors.namesOf((rows.map { it.createdBy } + rows.mapNotNull { it.cancelledBy }).toSet())
+
+        fun dimension(
+            kind: DimensionKind,
+            id: UUID,
+        ) = values.getValue(kind).getValue(id).let { OrderDimensionRef(it.id, it.code, it.name, it.active) }
+
+        return rows.map { row ->
+            val supplier = supplierMap.getValue(row.supplierId)
+            PurchaseOrderResponse(
+                id = row.id,
+                number = row.number,
+                status = row.status,
+                orderDate = row.orderDate,
+                requiredDate = row.requiredDate,
+                supplier = OrderSupplierRef(supplier.id, supplier.code, supplier.legalName, supplier.nit, supplier.status),
+                branch = dimension(DimensionKind.BRANCH, row.branchId),
+                costCenter = row.costCenterId?.let { dimension(DimensionKind.COST_CENTER, it) },
+                quoteReference = row.quoteReference,
+                notes = row.notes,
+                currency = row.currency,
+                total = row.total,
+                lineCount = row.lineCount,
+                approvalLevel = row.approvalLevel,
+                creator = OrderPerson(row.createdBy, people[row.createdBy]),
+                round =
+                    row.roundId?.let { rounds.getValue(it) }?.let {
+                        OrderRoundSummary(
+                            number = it.number,
+                            status = it.status.name,
+                            stepCount = it.stepCount,
+                            submittedBy = it.submittedBy,
+                            validatedBy = it.validatedBy,
+                            closedBy = it.closedBy,
+                            rejectionReason = it.reason,
+                        )
+                    },
+                cancelReason = row.cancelReason,
+                cancelledAt = row.cancelledAt,
+                cancelledBy = row.cancelledBy?.let { OrderPerson(it, people[it]) },
+                version = row.version,
+                createdAt = row.createdAt,
+                createdBy = row.createdBy,
+                updatedAt = row.updatedAt,
+                updatedBy = row.updatedBy,
+            )
+        }
+    }
+
+    companion object {
+        const val ENTITY = "purchase_order"
+        const val SERIES = "OC"
+        const val ORDER_DATE = "orderDate"
+        const val SUPPLIER_ID = "supplierId"
+        const val BRANCH_ID = "branchId"
+        const val COST_CENTER_ID = "costCenterId"
+        private const val SUPPLIER_ACTIVE = "ACTIVO"
+        private const val PRODUCT_KIND = "PRODUCTO"
+
+        /** `OC-YYYY-NNNNNN`: the year's characters. */
+        private const val YEAR_START = 3
+        private const val YEAR_END = 7
+
+        /** An update's audit event always carries the total, the level and the number of lines, before and after (UC-PUR-004). */
+        private val ALWAYS_AUDITED = setOf("total", "approvalLevel", "lineCount")
+        private const val COLUMNS =
+            "id, number, status, order_date, required_date, supplier_id, branch_id, cost_center_id, quote_reference, notes, currency, " +
+                "total, line_count, approval_level, current_round_id, cancel_reason, cancelled_at, cancelled_by, version, created_at, " +
+                "created_by, updated_at, updated_by"
+    }
+}

@@ -1,0 +1,203 @@
+package com.bbacore.purchasing.pur
+
+import io.swagger.v3.oas.annotations.media.Schema
+import java.math.BigInteger
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+
+/** BR-PUR-002 (glossary). FACTURADA_PARCIAL and FACTURADA come with the supplier invoices (increment 6c). */
+internal enum class OrderStatus { BORRADOR, PENDIENTE_REVISION, PENDIENTE_AUTORIZACION, APROBADA, RECHAZADA, CANCELADA }
+
+/** What a line buys (BR-PUR-006). */
+internal enum class LineKind { INVENTARIO, ACTIVO_FIJO, GASTO }
+
+@Schema(description = "The order's supplier")
+internal data class OrderSupplierRef(
+    val id: UUID,
+    val code: String,
+    val legalName: String,
+    val nit: String,
+    @field:Schema(description = "BR-SUP-003; only `ACTIVO` can be used (BR-PUR-007)") val status: String,
+)
+
+@Schema(description = "A branch or cost centre the order names")
+internal data class OrderDimensionRef(
+    val id: UUID,
+    val code: String,
+    val name: String,
+    val active: Boolean,
+)
+
+@Schema(description = "A person, with their name when known")
+internal data class OrderPerson(
+    val id: UUID,
+    val name: String?,
+)
+
+@Schema(description = "The order's current approval round; null for a draft")
+internal data class OrderRoundSummary(
+    val number: Int,
+    @field:Schema(allowableValues = ["OPEN", "APPROVED", "REJECTED", "SUPERSEDED"]) val status: String,
+    @field:Schema(description = "1 for a level-1 order, 2 above (ADR-0017, amendment 2)") val stepCount: Int,
+    val submittedBy: UUID?,
+    val validatedBy: UUID?,
+    val closedBy: UUID?,
+    val rejectionReason: String?,
+)
+
+@Schema(description = "A line's product")
+internal data class OrderProductRef(
+    val id: UUID,
+    val code: String,
+    val name: String,
+    val unit: String,
+    val active: Boolean,
+)
+
+@Schema(description = "A line of the order (UC-PUR-002)")
+internal data class OrderLineView(
+    val lineNo: Int,
+    val kind: LineKind,
+    val product: OrderProductRef?,
+    val description: String?,
+    @field:Schema(description = "Thousandths") val quantity: Long,
+    @field:Schema(description = "Cents, IVA included") val unitPrice: Long,
+    @field:Schema(description = "Cents: quantity x unit price / 1000, rounded half up") val amount: Long,
+)
+
+@Schema(description = "A step of an approval round")
+internal data class OrderStepView(
+    @field:Schema(allowableValues = ["SUBMIT", "EDIT", "VALIDATE", "APPROVE", "REJECT"]) val kind: String,
+    val actor: OrderPerson,
+    val occurredAt: Instant,
+    val reason: String?,
+)
+
+@Schema(description = "An approval round with its steps (UC-PUR-002)")
+internal data class OrderRoundView(
+    val number: Int,
+    @field:Schema(allowableValues = ["OPEN", "APPROVED", "REJECTED", "SUPERSEDED"]) val status: String,
+    val stepCount: Int,
+    val openedAt: Instant,
+    val closedAt: Instant?,
+    val steps: List<OrderStepView>,
+)
+
+@Schema(description = "A purchase order (UC-PUR-001..009). `lines` and `rounds` only in the answers about one order")
+internal data class PurchaseOrderResponse(
+    val id: UUID,
+    @field:Schema(description = "`OC-YYYY-NNNNNN`") val number: String,
+    val status: OrderStatus,
+    val orderDate: LocalDate,
+    val requiredDate: LocalDate,
+    val supplier: OrderSupplierRef,
+    val branch: OrderDimensionRef,
+    val costCenter: OrderDimensionRef?,
+    val quoteReference: String?,
+    val notes: String?,
+    @field:Schema(allowableValues = ["GTQ"]) val currency: String,
+    @field:Schema(description = "Cents, IVA included: the sum of the lines' amounts") val total: Long,
+    val lineCount: Int,
+    @field:Schema(description = "BR-PUR-001: 1 up to Q5,000.00, 2 up to Q25,000.00, 3 above") val approvalLevel: Int,
+    @field:Schema(description = "Who created the draft: only they may change, submit or cancel it") val creator: OrderPerson,
+    val round: OrderRoundSummary?,
+    val cancelReason: String?,
+    val cancelledAt: Instant?,
+    val cancelledBy: OrderPerson?,
+    val version: Long,
+    val createdAt: Instant,
+    val createdBy: UUID,
+    val updatedAt: Instant,
+    val updatedBy: UUID?,
+    val lines: List<OrderLineView>? = null,
+    @field:Schema(description = "Newest first; `[]` for a draft") val rounds: List<OrderRoundView>? = null,
+)
+
+@Schema(description = "A line of the draft's body")
+internal data class PurchaseOrderLineRequest(
+    val kind: LineKind,
+    @field:Schema(description = "Required for `INVENTARIO`, refused otherwise") val productId: UUID?,
+    @field:Schema(maxLength = 200, description = "Required for `ACTIVO_FIJO` and `GASTO`") val description: String?,
+    @field:Schema(description = "Thousandths, 1 to 1 000 000 000") val quantity: Long,
+    @field:Schema(description = "Cents, IVA included, 1 to 1 000 000 000 000") val unitPrice: Long,
+)
+
+@Schema(description = "The draft's body (UC-PUR-003, UC-PUR-004)")
+internal data class PurchaseOrderRequest(
+    @field:Schema(description = "Not after today in Guatemala") val orderDate: LocalDate,
+    @field:Schema(description = "Not before orderDate") val requiredDate: LocalDate,
+    val supplierId: UUID,
+    val branchId: UUID,
+    val costCenterId: UUID?,
+    @field:Schema(maxLength = 60) val quoteReference: String?,
+    @field:Schema(maxLength = 500) val notes: String?,
+    @field:Schema(allowableValues = ["GTQ"]) val currency: String?,
+    @field:Schema(minLength = 1, maxLength = 50) val lines: List<PurchaseOrderLineRequest>,
+)
+
+@Schema(description = "The body of UC-PUR-008 and UC-PUR-009")
+internal data class PurchaseOrderReasonRequest(
+    @field:Schema(maxLength = 500) val reason: String,
+)
+
+/** A valid line of the draft's body. */
+internal data class DraftLine(
+    val kind: LineKind,
+    val productId: UUID?,
+    val description: String?,
+    val quantity: Long,
+    val unitPrice: Long,
+) {
+    val amount: Long get() = amountOf(quantity, unitPrice)
+}
+
+/** A valid draft's body (UC-PUR-003, UC-PUR-004). */
+internal data class DraftCommand(
+    val orderDate: LocalDate,
+    val requiredDate: LocalDate,
+    val supplierId: UUID,
+    val branchId: UUID,
+    val costCenterId: UUID?,
+    val quoteReference: String?,
+    val notes: String?,
+    val lines: List<DraftLine>,
+) {
+    val total: Long get() = lines.sumOf { it.amount }
+}
+
+/** The filters of UC-PUR-001, already checked by the controller. */
+internal class OrderFilter(
+    val statuses: List<OrderStatus>,
+    val supplierId: UUID?,
+    val branchId: UUID?,
+    val from: LocalDate?,
+    val to: LocalDate?,
+    val q: String?,
+)
+
+/**
+ * BR-PUR-006: quantity (thousandths) x unit price (cents) / 1000, rounded half up, exactly. The product reaches 1e21, past a Long,
+ * so it is computed as a BigInteger; a result past a Long is answered as [Long.MAX_VALUE] (over the line's limit anyway).
+ */
+internal fun amountOf(
+    quantity: Long,
+    unitPrice: Long,
+): Long {
+    val exact = (BigInteger.valueOf(quantity) * BigInteger.valueOf(unitPrice) + HALF) / THOUSAND
+    return if (exact.bitLength() < Long.SIZE_BITS) exact.toLong() else Long.MAX_VALUE
+}
+
+/** BR-PUR-001: Q5,000.00 and Q25,000.00, IVA included. */
+internal fun approvalLevelOf(total: Long): Int =
+    when {
+        total <= LEVEL_1_LIMIT -> 1
+        total <= LEVEL_2_LIMIT -> 2
+        else -> 3
+    }
+
+internal const val LEVEL_1_LIMIT = 500_000L
+internal const val LEVEL_2_LIMIT = 2_500_000L
+
+private val HALF = BigInteger.valueOf(500)
+private val THOUSAND = BigInteger.valueOf(1000)

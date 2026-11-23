@@ -1,18 +1,23 @@
 package com.bbacore.approval.api
 
+import com.bbacore.kernel.ErrorCode
+import com.bbacore.platform.api.error.ApiException
 import java.time.Instant
 import java.util.UUID
 
 /**
- * The kinds of object that go through approval (ADR-0017). A new one is added with its first use case, and with its row in the
- * database's `approval_subject_steps()`, which decides the count: [steps] only mirrors it. Two steps: a validation, then the final
- * approval. One step: the approval (or the rejection) follows the submission directly (ADR-0017, amendment of 2026-11-21).
+ * The kinds of object that go through approval (ADR-0017). A new one is added with its first use case, and with its branch in the
+ * database's `approval_round_step_count_ck`, which decides the counts a round of the type may have: [stepCounts] only mirrors it.
+ * Two steps: a validation, then the final approval. One step: the approval (or the rejection) follows the submission directly.
+ * Each round keeps its own count, set by the database when it opens, never by a caller (ADR-0017, amendment 2 of 2026-11-23): a
+ * purchase order's from its approval level (BR-PUR-001).
  */
 enum class SubjectType(
-    val steps: Int,
+    val stepCounts: Set<Int>,
 ) {
-    SUPPLIER(2),
-    STOCK_TRANSFER(1),
+    SUPPLIER(setOf(2)),
+    STOCK_TRANSFER(setOf(1)),
+    PURCHASE_ORDER(setOf(1, 2)),
 }
 
 /** One object under approval. */
@@ -26,13 +31,14 @@ enum class RoundStatus { OPEN, APPROVED, REJECTED, SUPERSEDED }
 enum class StepKind { SUBMIT, EDIT, VALIDATE, APPROVE, REJECT }
 
 /**
- * A round as the subject's answers show it: who submitted it and who validated it (null while not done), and the step that closed
- * it as APPROVED or REJECTED: who, when, and a rejection's reason.
+ * A round as the subject's answers show it: its step count (1 or 2, the database's), who submitted it and who validated it (null
+ * while not done), and the step that closed it as APPROVED or REJECTED: who, when, and a rejection's reason.
  */
 data class RoundSummary(
     val id: UUID,
     val number: Int,
     val status: RoundStatus,
+    val stepCount: Int,
     val submittedBy: UUID?,
     val validatedBy: UUID?,
     val closedBy: UUID? = null,
@@ -51,6 +57,7 @@ data class ApprovalRound(
     val id: UUID,
     val number: Int,
     val status: RoundStatus,
+    val stepCount: Int,
     val openedAt: Instant,
     val closedAt: Instant?,
     val steps: List<ApprovalStep>,
@@ -62,10 +69,14 @@ data class ApprovalRound(
  * and segregation of duties (BR-APR-002), which the database checks again.
  *
  * A step refused for segregation throws `ApiException(APR_SEGREGATION_OF_DUTIES)` with `params.step` and `params.role`
- * (`SUBMITTER`, `EDITOR`, `VALIDATOR`). A step out of order is a programming error and throws [IllegalStateException].
+ * (`SUBMITTER`, `EDITOR`, `VALIDATOR`), built by [segregationOfDuties]. A step out of order is a programming error and throws
+ * [IllegalStateException].
  */
 interface Approvals {
-    /** Opens the next round of [subject] with [actor]'s submission, closing an open one as SUPERSEDED. */
+    /**
+     * Opens the next round of [subject] with [actor]'s submission, closing an open one as SUPERSEDED. The round's step count is
+     * the database's (ADR-0017, amendment 2), read back into the answer.
+     */
     fun submit(
         subject: Subject,
         actor: UUID,
@@ -100,4 +111,27 @@ interface Approvals {
 
     /** Every round of [subject], newest first, each with its steps in the order they happened. */
     fun history(subject: Subject): List<ApprovalRound>
+}
+
+/** Who a person is in a round, the reason segregation bars them (`params.role` of `APR_SEGREGATION_OF_DUTIES`). */
+enum class RoundRole { SUBMITTER, EDITOR, VALIDATOR }
+
+/**
+ * The refusal of BR-APR-002, for a subject module that bars someone the engine does not (a purchase order's validator may not
+ * reject it at authorisation, BR-PUR-002): the same code and params the engine answers.
+ */
+fun segregationOfDuties(
+    step: StepKind,
+    role: RoundRole,
+): ApiException = ApiException(AprErrorCode.APR_SEGREGATION_OF_DUTIES, mapOf("step" to step.name, "role" to role.name))
+
+/** Registry: ERROR_CODES.md, "APR". */
+internal enum class AprErrorCode(
+    override val httpStatus: Int,
+) : ErrorCode {
+    /** BR-APR-002: the person submitted, edited or validated the round. */
+    APR_SEGREGATION_OF_DUTIES(422),
+    ;
+
+    override val code: String get() = name
 }

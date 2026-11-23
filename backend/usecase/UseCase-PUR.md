@@ -33,7 +33,7 @@ Not written yet, with where each belongs:
 
 **Lock order.** At creation: the supplier, branch, cost centre and products read `FOR SHARE`, then the `OC` counter (`NumberSequences.next("OC", year)`), then the insert. Every action: the order's row first (`FOR NO KEY UPDATE` where the id and the `If-Match` version match), then the supplier `FOR SHARE` when its status is checked, then the round (through `Approvals`). The same order for every writer, so two actions on one order wait for each other and never deadlock.
 
-Indexes (all start with `tenant_id`, ADR-0004), named by the query they serve: `purchase_order_number_key (tenant_id, number)` unique serves the `number` sort and the number search; `purchase_order_date_idx (tenant_id, order_date, number)` the default sort and the date range; `purchase_order_status_idx (tenant_id, status, order_date, number)` the status filter (the review and authorisation trays); `purchase_order_supplier_idx (tenant_id, supplier_id, order_date)` and `purchase_order_branch_idx (tenant_id, branch_id, order_date)` their filters and foreign keys; `purchase_order_total_idx (tenant_id, total, id)` the `total` sort; `purchase_order_cost_center_idx (tenant_id, cost_center_id) WHERE cost_center_id IS NOT NULL` and `purchase_order_round_idx (tenant_id, current_round_id) WHERE current_round_id IS NOT NULL` the foreign keys; `purchase_order_line` by its primary key `(tenant_id, order_id, line_no)` and `purchase_order_line_product_idx (tenant_id, product_id) WHERE product_id IS NOT NULL` for the product's foreign key (and the invoice match of 6c). A company issues hundreds to a few thousand orders a year. EXPLAIN evidence: the migration `pur_purchase_order`.
+Indexes (all start with `tenant_id`, ADR-0004), named by the query they serve: `purchase_order_number_key (tenant_id, number)` unique serves the `number` sort (the number search `q` is a scan of the tenant's rows, about 1 ms at 5 000 orders per tenant: a contains match is not indexable); `purchase_order_date_idx (tenant_id, order_date, number)` the default sort and the date range; `purchase_order_status_idx (tenant_id, status, order_date, number)` the status filter (the review and authorisation trays); `purchase_order_supplier_idx (tenant_id, supplier_id, order_date)` and `purchase_order_branch_idx (tenant_id, branch_id, order_date)` their filters and foreign keys; `purchase_order_total_idx (tenant_id, total, id)` the `total` sort; `purchase_order_cost_center_idx (tenant_id, cost_center_id) WHERE cost_center_id IS NOT NULL` and `purchase_order_round_idx (tenant_id, current_round_id) WHERE current_round_id IS NOT NULL` the foreign keys; `purchase_order_line` by its primary key `(tenant_id, order_id, line_no)` and `purchase_order_line_product_idx (tenant_id, product_id) WHERE product_id IS NOT NULL` for the product's foreign key (and the invoice match of 6c). A company issues hundreds to a few thousand orders a year. EXPLAIN evidence: the migration `pur_purchase_order`.
 
 Read by other modules, later, through `purchasing.api` (the supplier invoices of 6c, the fixed assets of UC-AST).
 
@@ -222,7 +222,7 @@ The list's items carry this shape. The detail (UC-PUR-002) adds `lines` `[{ line
 
 #### API Endpoint
 
-`GET /api/v1/purchase-orders`: synchronous. **Offset pagination** (`page`, `size`; default 50, at most 200). Filter whitelist: `status` (repeatable), `supplierId`, `branchId`, `from` and `to` (order date, no default: all dates), `q` (at most 50 characters). Sortable fields: `orderDate`, `number`, `total`; default `-orderDate` (order date descending, then number descending, then `id`). `orderDate` is served by `purchase_order_date_idx`, the status filter by `purchase_order_status_idx`, `number` by `purchase_order_number_key`, `total` by `purchase_order_total_idx`; the supplier and branch filters by their indexes. `q` scans the tenant's numbers through `purchase_order_number_key` (thousands of rows a year).
+`GET /api/v1/purchase-orders`: synchronous. **Offset pagination** (`page`, `size`; default 50, at most 200). Filter whitelist: `status` (repeatable), `supplierId`, `branchId`, `from` and `to` (order date, no default: all dates), `q` (at most 50 characters). Sortable fields: `orderDate`, `number`, `total`; default `-orderDate` (order date descending, then number descending, then `id`). `orderDate` is served by `purchase_order_date_idx`, the status filter by `purchase_order_status_idx`, `number` by `purchase_order_number_key`, `total` by `purchase_order_total_idx`; the supplier and branch filters by their indexes. `q` scans the tenant's rows (thousands a year; about 1 ms at 5 000 orders per tenant, plans in the migration `pur_purchase_order`).
 
 **Sample Response** `200`, shortened to one item
 
@@ -877,7 +877,7 @@ none.
 |---|---|---|
 | 1 | User | Clicks "Rechazar"; a dialog asks for "Motivo del rechazo" (required, up to 500 characters); confirms |
 | 2 | Web | Sends `POST /api/v1/purchase-orders/{id}/reject` with `{ "reason": "…" }` and `If-Match` |
-| 3 | System | Refuses a caller with neither `purchase_order.review` nor `purchase_order.approve` before reading the order; validates the reason; locks the order where the id and the version match; checks the status and the permission of that status and level; at `PENDIENTE_AUTORIZACION`, checks the caller is not the round's validator |
+| 3 | System | Refuses a caller with neither `purchase_order.review` nor `purchase_order.approve` before reading the order; validates the reason; locks the order by its id; checks the status, then the permission of that status and level, then the version (the permission depends on the status, so the status is read first); at `PENDIENTE_AUTORIZACION`, checks the caller is not the round's validator |
 | 4 | System | In one transaction: adds the `REJECT` step with the reason (`Approvals.reject`, which applies BR-APR-002 and closes the round `REJECTED`); sets `RECHAZADA`; inserts the `audit_event` |
 | 5 | System | Answers `200` with the order and the new `ETag` |
 | 6 | Web | Shows "Se rechazó la orden."; the page shows the reason |
@@ -970,7 +970,7 @@ none.
 |---|---|---|
 | 1 | User | Clicks "Cancelar orden"; a dialog asks for "Motivo de la cancelación" (required, up to 500 characters) and says the number is kept; confirms |
 | 2 | Web | Sends `POST /api/v1/purchase-orders/{id}/cancel` with `{ "reason": "…" }` and `If-Match` |
-| 3 | System | Refuses a caller with neither `purchase_order.create` nor `purchase_order.cancel` before reading the order; validates the reason; locks the order where the id and the version match; checks the status and the permission of that status (a draft: `purchase_order.create` and its creator; an approved order: `purchase_order.cancel`) |
+| 3 | System | Refuses a caller with neither `purchase_order.create` nor `purchase_order.cancel` before reading the order; validates the reason; locks the order by its id; checks the status, then the permission of that status (a draft: `purchase_order.create` and its creator; an approved order: `purchase_order.cancel`), then the version |
 | 4 | System | In one transaction: sets `CANCELADA` with the reason, the time and the caller; inserts the `audit_event` |
 | 5 | System | Answers `200` with the order and the new `ETag` |
 | 6 | Web | Shows "Se canceló la orden."; the page shows the reason |
@@ -1048,19 +1048,19 @@ none.
 
 ## Implementation Status
 
-Designed 2026-11-23 (roadmap increment 6b, approved by the user: "continue"). To build: module `purchasing` (`pur`), the migrations `apr_round_step_count` (ADR-0017, amendment 2) and `pur_purchase_order`, the permissions in the seeded profiles (`db/seeds/020_demo_profiles.sql`), the web area `purchasing` with `/compras/ordenes`, `/compras/ordenes/nueva`, `/compras/ordenes/:id` and `/compras/ordenes/:id/editar`, and the e2e specs `web/e2e/purchasing.orders.spec.ts`. No demo orders are seeded.
+Designed 2026-11-23 (roadmap increment 6b, approved by the user: "continue"). Backend built 2026-11-23: module `purchasing` (`pur`: `PurchaseOrderController`, `PurchaseOrderService`, `PurCodes`), the migrations `V20261123120000__apr_round_step_count` (ADR-0017, amendment 2) and `V20261123120100__pur_purchase_order`, `partners.api.Suppliers` and `inventory.api.Products` for the order's references, the permissions in the seeded profiles (`db/seeds/020_demo_profiles.sql`), and the `api` tests `PurchaseOrderApiTest` and `PurchaseOrderApprovalApiTest`. To build: the web area `purchasing` with `/compras/ordenes`, `/compras/ordenes/nueva`, `/compras/ordenes/:id` and `/compras/ordenes/:id/editar`, and the e2e specs `web/e2e/purchasing.orders.spec.ts`. No demo orders are seeded.
 
 | UC | Status |
 |---|---|
-| UC-PUR-001 | Designed |
-| UC-PUR-002 | Designed |
-| UC-PUR-003 | Designed |
-| UC-PUR-004 | Designed |
-| UC-PUR-005 | Designed |
-| UC-PUR-006 | Designed |
-| UC-PUR-007 | Designed |
-| UC-PUR-008 | Designed |
-| UC-PUR-009 | Designed |
+| UC-PUR-001 | Backend implemented (2026-11-23) |
+| UC-PUR-002 | Backend implemented (2026-11-23) |
+| UC-PUR-003 | Backend implemented (2026-11-23) |
+| UC-PUR-004 | Backend implemented (2026-11-23) |
+| UC-PUR-005 | Backend implemented (2026-11-23) |
+| UC-PUR-006 | Backend implemented (2026-11-23) |
+| UC-PUR-007 | Backend implemented (2026-11-23) |
+| UC-PUR-008 | Backend implemented (2026-11-23) |
+| UC-PUR-009 | Backend implemented (2026-11-23) |
 
 ## Error Codes Used
 

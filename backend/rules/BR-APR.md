@@ -3,7 +3,7 @@
 ### BR-APR-001: Three-step approval plans
 | Field | Value |
 |---|---|
-| Statement | Approvable objects (SUPPLIER, PO, PAY, JOURNAL, SAT, PAYROLL, ASSET, PERIOD) go through capture, then review, then approval. |
+| Statement | Approvable objects (SUPPLIER, PO, PAY, JOURNAL, SAT, PAYROLL, ASSET, PERIOD) go through capture, then review, then approval. The number of steps after capture is the database's for each subject type, never the caller's (ADR-0017 amendments): a supplier has review and approval; a stock transfer one approval; a purchase order one step (the review approves it) up to Q5,000.00 and two above (BR-PUR-001). |
 | Source | Prototype `PLANS27` L6788 |
 | Status | Draft |
 | Enforced by | UC-PUR-005 (the round's step count, ADR-0017 amendment 2); database: the step guard of `approval_step` and the purchasing trigger on `approval_round` (TC-PUR-005-08, TC-PUR-007-08) |

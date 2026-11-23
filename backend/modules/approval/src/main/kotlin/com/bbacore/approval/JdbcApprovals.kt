@@ -3,14 +3,13 @@ package com.bbacore.approval
 import com.bbacore.approval.api.ApprovalRound
 import com.bbacore.approval.api.ApprovalStep
 import com.bbacore.approval.api.Approvals
+import com.bbacore.approval.api.RoundRole
 import com.bbacore.approval.api.RoundStatus
 import com.bbacore.approval.api.RoundSummary
 import com.bbacore.approval.api.StepKind
 import com.bbacore.approval.api.Subject
-import com.bbacore.approval.api.SubjectType
-import com.bbacore.kernel.ErrorCode
+import com.bbacore.approval.api.segregationOfDuties
 import com.bbacore.kernel.UuidV7
-import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.persistence.instantOrNull
 import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.tenant.TenantContext
@@ -20,20 +19,6 @@ import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.util.UUID
-
-/** Registry: ERROR_CODES.md, "APR". */
-internal enum class AprErrorCode(
-    override val httpStatus: Int,
-) : ErrorCode {
-    /** BR-APR-002: the person submitted, edited or validated the round. */
-    APR_SEGREGATION_OF_DUTIES(422),
-    ;
-
-    override val code: String get() = name
-}
-
-/** Who a person is in a round, the reason segregation bars them. */
-internal enum class RoundRole { SUBMITTER, EDITOR, VALIDATOR }
 
 /**
  * ADR-0017 in plain SQL: two small tables, a lock on the round before each step, and the checks of the step trigger made first
@@ -72,19 +57,23 @@ internal class JdbcApprovals(
                 .query(Int::class.java)
                 .single()
         val id = UuidV7.generate(now)
-        jdbc
-            .sql(
-                "INSERT INTO approval_round (id, tenant_id, subject_type, subject_id, number, opened_at) " +
-                    "VALUES (:id, :tenant, :type, :subject, :number, :now)",
-            ).param("id", id)
-            .param("tenant", tenant)
-            .param("type", subject.type.name)
-            .param("subject", subject.id)
-            .param("number", number)
-            .param("now", now.toSqlTimestamp())
-            .update()
+        // The step count is the database's (ADR-0017, amendment 2): the caller cannot send it, so it is read back.
+        val steps =
+            jdbc
+                .sql(
+                    "INSERT INTO approval_round (id, tenant_id, subject_type, subject_id, number, opened_at) " +
+                        "VALUES (:id, :tenant, :type, :subject, :number, :now) RETURNING step_count",
+                ).param("id", id)
+                .param("tenant", tenant)
+                .param("type", subject.type.name)
+                .param("subject", subject.id)
+                .param("number", number)
+                .param("now", now.toSqlTimestamp())
+                .query(Int::class.java)
+                .single()
+        check(steps in subject.type.stepCounts) { "a ${subject.type} round of $steps steps" }
         insertStep(id, StepKind.SUBMIT, actor, null)
-        return RoundSummary(id, number, RoundStatus.OPEN, actor, null)
+        return RoundSummary(id, number, RoundStatus.OPEN, steps, actor, null)
     }
 
     override fun recordEdit(
@@ -100,7 +89,7 @@ internal class JdbcApprovals(
         actor: UUID,
     ): RoundSummary {
         val round = open(roundId)
-        check(round.type.steps == 2) { "a ${round.type} round has no validation" }
+        check(round.steps == 2) { "a one-step round has no validation" }
         check(round.validator == null) { "round $roundId is already validated" }
         round.roleOf(actor)?.let { throw segregation(StepKind.VALIDATE, it) }
         insertStep(roundId, StepKind.VALIDATE, actor, null)
@@ -112,7 +101,7 @@ internal class JdbcApprovals(
         actor: UUID,
     ): RoundSummary {
         val round = open(roundId)
-        check(round.type.steps == 1 || round.validator != null) { "round $roundId is not validated" }
+        check(round.steps == 1 || round.validator != null) { "round $roundId is not validated" }
         round.roleOf(actor, validatorBarred = true)?.let { throw segregation(StepKind.APPROVE, it) }
         insertStep(roundId, StepKind.APPROVE, actor, null)
         return checkNotNull(summaries(listOf(roundId))[roundId])
@@ -134,7 +123,7 @@ internal class JdbcApprovals(
         if (ids.isEmpty()) return emptyMap()
         return jdbc
             .sql(
-                "SELECT r.id, r.number, r.status, " +
+                "SELECT r.id, r.number, r.status, r.step_count, " +
                     "(SELECT s.actor_id FROM approval_step s " +
                     "WHERE s.tenant_id = r.tenant_id AND s.round_id = r.id AND s.kind = 'SUBMIT') AS submitted_by, " +
                     "(SELECT s.actor_id FROM approval_step s " +
@@ -150,6 +139,7 @@ internal class JdbcApprovals(
                     rs.getObject("id", UUID::class.java),
                     rs.getInt("number"),
                     RoundStatus.valueOf(rs.getString("status")),
+                    rs.getInt("step_count"),
                     rs.getObject("submitted_by", UUID::class.java),
                     rs.getObject("validated_by", UUID::class.java),
                     rs.getObject("closed_by", UUID::class.java),
@@ -184,7 +174,7 @@ internal class JdbcApprovals(
                 .groupBy({ it.first }, { it.second })
         return jdbc
             .sql(
-                "SELECT id, number, status, opened_at, closed_at FROM approval_round " +
+                "SELECT id, number, status, step_count, opened_at, closed_at FROM approval_round " +
                     "WHERE tenant_id = :tenant AND subject_type = :type AND subject_id = :subject ORDER BY number DESC",
             ).param("tenant", tenant)
             .param("type", subject.type.name)
@@ -195,6 +185,7 @@ internal class JdbcApprovals(
                     id,
                     rs.getInt("number"),
                     RoundStatus.valueOf(rs.getString("status")),
+                    rs.getInt("step_count"),
                     checkNotNull(rs.instantOrNull("opened_at")),
                     rs.instantOrNull("closed_at"),
                     steps[id] ?: emptyList(),
@@ -205,12 +196,12 @@ internal class JdbcApprovals(
     /** The open round [roundId], locked, with the people of its steps. */
     private fun open(roundId: UUID): OpenRound {
         val tenant = TenantContext.require()
-        val (status, type) =
+        val (status, stepCount) =
             jdbc
-                .sql("SELECT status, subject_type FROM approval_round WHERE tenant_id = :tenant AND id = :id FOR UPDATE")
+                .sql("SELECT status, step_count FROM approval_round WHERE tenant_id = :tenant AND id = :id FOR UPDATE")
                 .param("tenant", tenant)
                 .param("id", roundId)
-                .query { rs, _ -> rs.getString("status") to SubjectType.valueOf(rs.getString("subject_type")) }
+                .query { rs, _ -> rs.getString("status") to rs.getInt("step_count") }
                 .optional()
                 .orElseThrow { IllegalStateException("no round $roundId") }
         check(status == RoundStatus.OPEN.name) { "round $roundId is $status" }
@@ -222,7 +213,7 @@ internal class JdbcApprovals(
                 .query { rs, _ -> StepKind.valueOf(rs.getString("kind")) to rs.getObject("actor_id", UUID::class.java) }
                 .list()
         return OpenRound(
-            type = type,
+            steps = stepCount,
             submitter = steps.firstOrNull { it.first == StepKind.SUBMIT }?.second,
             editors = steps.filter { it.first == StepKind.EDIT }.map { it.second }.toSet(),
             validator = steps.firstOrNull { it.first == StepKind.VALIDATE }?.second,
@@ -253,10 +244,10 @@ internal class JdbcApprovals(
     private fun segregation(
         step: StepKind,
         role: RoundRole,
-    ) = ApiException(AprErrorCode.APR_SEGREGATION_OF_DUTIES, mapOf("step" to step.name, "role" to role.name))
+    ) = segregationOfDuties(step, role)
 
     private class OpenRound(
-        val type: SubjectType,
+        val steps: Int,
         val submitter: UUID?,
         val editors: Set<UUID>,
         val validator: UUID?,
