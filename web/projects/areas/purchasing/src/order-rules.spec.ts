@@ -103,7 +103,7 @@ describe('orderListQuery (UC-PUR-001)', () => {
     expect(
       orderListQuery(
         {
-          estado: 'APROBADA,BORRADOR,FACTURADA',
+          estado: 'APROBADA,BORRADOR,FACTURADA,ANULADA',
           proveedor: 'abc',
           desde: '2026-11-30',
           hasta: '2026-11-01',
@@ -113,7 +113,7 @@ describe('orderListQuery (UC-PUR-001)', () => {
         },
         50
       )
-    ).toEqual({ status: ['BORRADOR', 'APROBADA'], from: '2026-11-30', q: '000012', sort: '-orderDate', page: 1, size: 50 });
+    ).toEqual({ status: ['BORRADOR', 'APROBADA', 'FACTURADA'], from: '2026-11-30', q: '000012', sort: '-orderDate', page: 1, size: 50 });
   });
 
   it('keeps at most 50 characters of the search', () => {

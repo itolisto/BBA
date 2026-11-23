@@ -1,0 +1,123 @@
+@use 'breakpoints' as bp;
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.header .form-row {
+  flex-wrap: wrap;
+}
+.header .supplier {
+  flex: 1 1 24rem;
+}
+.header .date {
+  flex: 0 0 11rem;
+  @include bp.down(xs) {
+    flex: 1 1 100%;
+  }
+}
+.header .dte {
+  flex: 1 1 10rem;
+}
+.header .authorization {
+  flex: 2 1 20rem;
+}
+.header .dimension {
+  flex: 1 1 13rem;
+}
+.header .order {
+  flex: 2 1 22rem;
+}
+.header .vat {
+  flex: 1 1 16rem;
+}
+// A phone stacks the row (`.form-row` is a column there), where a flex basis would become a height.
+.header .form-row > * {
+  @include bp.down(xs) {
+    flex: 0 0 auto;
+  }
+}
+.lines td {
+  vertical-align: top;
+}
+.lines {
+  // Fixed columns: the inputs share the width instead of pushing the table wider than the page; narrow screens scroll the table itself.
+  table-layout: fixed;
+  min-width: 76rem;
+}
+.lines .col-no {
+  width: 3rem;
+}
+.lines .col-kind {
+  width: 13%;
+}
+.lines .col-item {
+  width: 25%;
+}
+.lines .col-quantity {
+  width: 10%;
+}
+.lines .col-price {
+  width: 14%;
+}
+.lines .col-figure {
+  width: 9%;
+}
+.lines .col-actions {
+  width: 4rem;
+}
+.item-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.pending {
+  margin: 0;
+  font-size: var(--font-size-caption);
+}
+.line-no,
+.figure {
+  padding-top: var(--space-4);
+}
+.figure {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.totals th,
+.totals td {
+  font-weight: var(--font-weight-semibold);
+  background: var(--bg-sunken);
+}
+.below {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+.note {
+  margin: 0;
+}
+.preview {
+  margin-bottom: var(--space-2);
+}
+.form-error {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.link {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+.submit {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

@@ -36,6 +36,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       flex-direction: column;
       align-items: flex-start;
       gap: var(--space-1);
+      box-sizing: border-box;
       width: 100%;
       height: 100%;
       padding: var(--space-4);

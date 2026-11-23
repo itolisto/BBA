@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DEFAULT_OPTIONS, MatDialog } from '@angular/material/dialog';
-import { provideTranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { ConfirmDialogService, type ConfirmOptions } from './confirm-dialog';
 
 const options: ConfirmOptions = { title: 'x.title', message: 'x.message', confirmLabel: 'x.confirm', tone: 'warn' };
@@ -87,5 +87,27 @@ describe('ConfirmDialogService (destructive-actions.md)', () => {
     button('ui.confirm.cancel').click();
     await settle();
     expect(answer).toBe(false);
+  });
+
+  it("says a refusal with the API's params, or the screen's", async () => {
+    TestBed.inject(TranslateService).setTranslation('es', { core: { errors: { PAY_STOCK_MOVED: 'Línea {{line}}: {{product}}' } } });
+    TestBed.inject(TranslateService).use('es');
+    const refusal = () =>
+      Promise.reject(
+        new HttpErrorResponse({ status: 409, error: { code: 'PAY_STOCK_MOVED', params: { line: 2, product: 'AB-001' }, traceId: 't' } })
+      );
+    open({ ...options, action: refusal });
+    await settle();
+    button('x.confirm').click();
+    await settle();
+    expect(document.querySelector('mat-dialog-content [role="alert"]')?.textContent).toContain('Línea 2: AB-001');
+    button('ui.confirm.cancel').click();
+    await settle();
+
+    open({ ...options, action: refusal, errorParams: (error) => ({ ...error.params, product: 'Agua' }) });
+    await settle();
+    button('x.confirm').click();
+    await settle();
+    expect(document.querySelector('mat-dialog-content [role="alert"]')?.textContent).toContain('Línea 2: Agua');
   });
 });

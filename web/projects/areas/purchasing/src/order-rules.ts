@@ -4,15 +4,20 @@ import { type StatusTone, parseQuantity } from '@bba/ui';
 export type OrderStatus = PurchaseOrderResponse['status'];
 export type LineKind = PurchaseOrderLineRequest['kind'];
 
-/** BR-PUR-002, in the order of the list's chips. */
+/** BR-PUR-002 and BR-PUR-004 (the invoiced statuses, set by the supplier invoices), in the order of the list's chips. */
 export const ORDER_STATUSES: readonly OrderStatus[] = [
   'BORRADOR',
   'PENDIENTE_REVISION',
   'PENDIENTE_AUTORIZACION',
   'APROBADA',
+  'FACTURADA_PARCIAL',
+  'FACTURADA',
   'RECHAZADA',
   'CANCELADA'
 ];
+
+/** UC-PAY-003 A1: the statuses an invoice may bill (BR-PUR-005). */
+export const INVOICEABLE: readonly OrderStatus[] = ['APROBADA', 'FACTURADA_PARCIAL'];
 
 /** The status tones of components.md, "Status tone table". */
 export const ORDER_TONE: Readonly<Record<OrderStatus, StatusTone>> = {

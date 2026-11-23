@@ -3,7 +3,7 @@ import { MAT_DIALOG_DATA, MatDialog, MatDialogActions, MatDialogContent, MatDial
 import { FormControl, Validators } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatIcon } from '@angular/material/icon';
-import { errorKey, toApiError } from '@bba/core';
+import { type ApiError, errorKey, toApiError } from '@bba/core';
 import { TranslatePipe } from '@ngx-translate/core';
 import { Observable, firstValueFrom, from, isObservable, map } from 'rxjs';
 import { ButtonComponent } from './button';
@@ -38,6 +38,11 @@ export interface ConfirmOptions {
    * the reason is handed to `action`.
    */
   readonly reason?: { readonly label: string; readonly maxLength: number };
+  /**
+   * The params a refusal's text is translated with; by default the API's own `params`. A screen formats here what the text shows
+   * as money or a date (the API sends cents and ISO dates).
+   */
+  readonly errorParams?: (error: ApiError) => Record<string, unknown>;
 }
 
 @Component({
@@ -61,10 +66,10 @@ export interface ConfirmOptions {
           [autofocus]="true"
         />
       }
-      @if (failure(); as key) {
+      @if (failure(); as failed) {
         <div class="form-error" role="alert">
           <mat-icon aria-hidden="true">error</mat-icon>
-          <span>{{ key | translate }}</span>
+          <span>{{ failed.key | translate: failed.params }}</span>
         </div>
       }
     </mat-dialog-content>
@@ -100,7 +105,7 @@ export class ConfirmDialogComponent {
   protected readonly data = inject<ConfirmOptions>(MAT_DIALOG_DATA);
   private readonly ref = inject<MatDialogRef<ConfirmDialogComponent, boolean>>(MatDialogRef);
   protected readonly running = signal(false);
-  protected readonly failure = signal<string | null>(null);
+  protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
   protected readonly reasonControl = new FormControl('', {
     nonNullable: true,
     validators: [Validators.maxLength(this.data.reason?.maxLength ?? 0)]
@@ -126,7 +131,9 @@ export class ConfirmDialogComponent {
       await firstValueFrom(isObservable(result) ? result : from(result), { defaultValue: undefined });
       this.ref.close(true);
     } catch (error) {
-      this.failure.set(errorKey(toApiError(error).code));
+      // The code's text with the API's params (the line and product of a refused void), shaped by the screen when it asks to.
+      const failure = toApiError(error);
+      this.failure.set({ key: errorKey(failure.code), params: this.data.errorParams?.(failure) ?? { ...failure.params } });
       this.running.set(false);
       this.ref.disableClose = false;
     }

@@ -27,6 +27,8 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'suppliers',
       'supplier-approvals',
       'purchase-orders',
+      'supplier-invoices',
+      'payables',
       'bank-accounts',
       'bank-movements',
       'products',

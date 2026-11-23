@@ -6,7 +6,15 @@ import { productByCode } from './inventory';
 export interface OrderJson {
   id: string;
   number: string;
-  status: 'BORRADOR' | 'PENDIENTE_REVISION' | 'PENDIENTE_AUTORIZACION' | 'APROBADA' | 'RECHAZADA' | 'CANCELADA';
+  status:
+    | 'BORRADOR'
+    | 'PENDIENTE_REVISION'
+    | 'PENDIENTE_AUTORIZACION'
+    | 'APROBADA'
+    | 'RECHAZADA'
+    | 'CANCELADA'
+    | 'FACTURADA_PARCIAL'
+    | 'FACTURADA';
   approvalLevel: number;
   total: number;
   version: number;

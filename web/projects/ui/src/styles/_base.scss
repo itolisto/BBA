@@ -154,6 +154,10 @@ p {
   align-items: flex-start;
   color: var(--danger);
 }
+// The icon keeps its size when a long message wraps beside it.
+.form-error > mat-icon {
+  flex-shrink: 0;
+}
 
 // Data tables (components.md, "Data tables"): a plain table in a wrapper that scrolls on its own, so the page never does.
 .table-wrap {

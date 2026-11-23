@@ -116,6 +116,10 @@
         "review": "Orden de compra revisada",
         "submit": "Orden de compra enviada a revisión",
         "update": "Borrador de orden de compra modificado"
+      },
+      "supplier_invoice": {
+        "record": "Factura de proveedor contabilizada",
+        "void": "Factura de proveedor anulada"
       }
     },
     "entity": {
@@ -137,7 +141,8 @@
       "report": "Reporte",
       "stock_transfer": "Traslado",
       "supplier": "Proveedor",
-      "system_account": "Cuenta del sistema"
+      "system_account": "Cuenta del sistema",
+      "supplier_invoice": "Factura de proveedor"
     },
     "record": {
       "accountCode": "Cuenta {{code}}",
@@ -168,7 +173,8 @@
       },
       "transferNumber": "Traslado {{number}}",
       "userName": "Usuario {{name}}",
-      "yearNumber": "Ejercicio {{year}}"
+      "yearNumber": "Ejercicio {{year}}",
+      "supplierInvoiceNumber": "Factura de proveedor {{number}}"
     },
     "field": {
       "account": "Cuenta",

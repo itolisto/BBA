@@ -1154,11 +1154,12 @@ What the web leaves out or does differently, on purpose:
 - A submission refused with `PUR_REFERENCE_INACTIVE` (UC-PUR-005 E5) is said in words (the confirmation on the order's page, or the notice on the order's page after "Guardar y enviar a revisión"); the fields named in `params.fields` are not marked until the creator opens "Editar" and saves, when the API names them under their fields.
 - Enter in a field of the order's page saves a draft ("Guardar borrador"), never submits it.
 - The order's page title is the order's number, with "Orden de compra a {proveedor}, del {fecha}" under it.
+- Increment 6c-1 (web built 2026-11-23): the order's page shows "Facturado" per line once the order is `APROBADA` or later (or has invoices), the card "Facturas de la orden" (number, date, DTE, total, status; the number a link for who holds `supplier_invoice.read`) and "Registrar factura" (filled, above the approval actions) on an `APROBADA` or `FACTURADA_PARCIAL` order for who holds `supplier_invoice.post`, which opens `/compras/facturas/nueva?proveedor=&oc=` with the order chosen. UC-PUR-010 has no screen of its own: "Facturar una OC" on the invoice's record page lists the supplier's open orders as "OC · fecha · sucursal · pendiente Q…" and picking one fills its pending lines (the order's lines with their pending quantities in the e2e spec TC-PAY-003-02, `web/e2e/pay.supplier-invoices.spec.ts`).
 
 | UC | Status |
 |---|---|
-| UC-PUR-001 | Implemented (backend and web); the statuses `FACTURADA_PARCIAL` and `FACTURADA` in the filter: backend implemented with increment 6c-1, web to follow |
-| UC-PUR-002 | Implemented (backend and web); the order's invoices and invoiced quantities: backend implemented with increment 6c-1, web to follow |
+| UC-PUR-001 | Implemented (backend and web); the statuses `FACTURADA_PARCIAL` and `FACTURADA` in the filter and the chips: backend and web with increment 6c-1 |
+| UC-PUR-002 | Implemented (backend and web); the order's invoices, invoiced quantities and "Registrar factura": backend and web with increment 6c-1 |
 | UC-PUR-003 | Implemented (backend and web) |
 | UC-PUR-004 | Implemented (backend and web) |
 | UC-PUR-005 | Implemented (backend and web) |
@@ -1166,7 +1167,7 @@ What the web leaves out or does differently, on purpose:
 | UC-PUR-007 | Implemented (backend and web) |
 | UC-PUR-008 | Implemented (backend and web) |
 | UC-PUR-009 | Implemented (backend and web); the refusal of an invoiced order: backend implemented with increment 6c-1 (status guard included) |
-| UC-PUR-010 | Backend implemented (increment 6c-1) |
+| UC-PUR-010 | Implemented (backend and web, increment 6c-1) |
 
 ## Error Codes Used
 

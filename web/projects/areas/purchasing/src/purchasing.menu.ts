@@ -12,6 +12,20 @@ export const PURCHASING_MENU: MenuGroup = {
       icon: 'shopping_cart',
       route: '/compras/ordenes',
       permission: 'purchase_order.read'
+    },
+    {
+      id: 'supplier-invoices',
+      label: 'purchasing.menu.supplierInvoices',
+      icon: 'receipt',
+      route: '/compras/facturas',
+      permission: 'supplier_invoice.read'
+    },
+    {
+      id: 'payables',
+      label: 'purchasing.menu.payables',
+      icon: 'request_quote',
+      route: '/compras/cuentas-por-pagar',
+      permission: 'payment.read'
     }
   ]
 };

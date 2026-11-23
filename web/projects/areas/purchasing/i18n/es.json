@@ -2,7 +2,9 @@
   "purchasing": {
     "menu": {
       "group": "Compras",
-      "purchaseOrders": "Órdenes de compra"
+      "purchaseOrders": "Órdenes de compra",
+      "supplierInvoices": "Facturas de proveedor",
+      "payables": "Cuentas por pagar"
     },
     "list": {
       "title": "Órdenes de compra",
@@ -24,6 +26,8 @@
       "PENDIENTE_REVISION": "Por revisar",
       "PENDIENTE_AUTORIZACION": "Por autorizar",
       "APROBADA": "Aprobadas",
+      "FACTURADA_PARCIAL": "Facturadas parcialmente",
+      "FACTURADA": "Facturadas",
       "RECHAZADA": "Rechazadas",
       "CANCELADA": "Canceladas"
     },
@@ -70,7 +74,8 @@
       "item": "Artículo o descripción",
       "quantity": "Cantidad",
       "unitPrice": "Precio unitario (IVA incluido)",
-      "amount": "Importe"
+      "amount": "Importe",
+      "invoiced": "Facturado"
     },
     "level": {
       "label": "Nivel {{level}}:",
@@ -116,7 +121,9 @@
       "trail": "Preparada por {{name}} el {{created}}.",
       "stepBy": "{{name}} · {{when}}",
       "unknownUser": "Usuario desconocido",
-      "subtitle": "Orden de compra a {{supplier}}, del {{date}}"
+      "subtitle": "Orden de compra a {{supplier}}, del {{date}}",
+      "recordInvoice": "Registrar factura",
+      "invoices": "Facturas de la orden"
     },
     "confirm": {
       "submit": {
@@ -183,6 +190,178 @@
       "supplierInfo": "NIT {{nit}} · {{days}} días de crédito · límite {{limit}} · pago por {{method}}",
       "invalid": "Revise los campos marcados.",
       "quantityInvalid": "Escriba una cantidad mayor que cero, con hasta tres decimales."
+    },
+    "invoices": {
+      "title": "Facturas de proveedor",
+      "subtitle": "Facturas registradas y contabilizadas, directas o de órdenes de compra",
+      "new": "Registrar factura",
+      "status": "Estado de la factura",
+      "search": "Número CMP o DTE",
+      "supplier": "Proveedor",
+      "balance": "Saldo",
+      "anyBalance": "Todas",
+      "open": "Con saldo",
+      "closed": "Sin saldo",
+      "from": "Desde",
+      "to": "Hasta",
+      "orderFilter": "Se muestran las facturas de una orden de compra. «Limpiar filtros» muestra todas.",
+      "loading": "Cargando las facturas de proveedor…",
+      "emptyTitle": "Aún no hay facturas de proveedor",
+      "emptyBody": "Registre la primera con «Registrar factura»: se contabiliza al confirmarla.",
+      "emptyBodyReader": "Las facturas que registre contabilidad aparecerán aquí."
+    },
+    "invoiceChip": {
+      "CONTABILIZADA": "Contabilizadas",
+      "ANULADA": "Anuladas"
+    },
+    "invoiceStatus": {
+      "CONTABILIZADA": "Contabilizada",
+      "ANULADA": "Anulada"
+    },
+    "entryStatus": {
+      "POSTED": "Contabilizada",
+      "VOIDED": "Anulada"
+    },
+    "invoice": {
+      "number": "Número",
+      "date": "Fecha",
+      "supplier": "Proveedor",
+      "dte": "Factura (serie-número)",
+      "authorization": "Número de autorización",
+      "order": "Orden de compra",
+      "direct": "Directa",
+      "total": "Total",
+      "balance": "Saldo",
+      "dueDate": "Vence",
+      "stockDate": "Ingreso a inventario",
+      "status": "Estado",
+      "entry": "Partida",
+      "branch": "Sucursal",
+      "costCenter": "Centro de costo",
+      "businessLine": "Línea de negocio",
+      "project": "Proyecto",
+      "vatCredit": "Crédito fiscal IVA"
+    },
+    "invoiceLine": {
+      "account": "Cuenta",
+      "base": "Base",
+      "vat": "IVA",
+      "orderLine": "Línea {{line}} de la orden"
+    },
+    "invoicePage": {
+      "loading": "Cargando la factura…",
+      "back": "Volver a las facturas",
+      "subtitle": "Factura {{dte}} de {{supplier}}",
+      "void": "Anular factura",
+      "voided": "Anulada el {{date}} por {{name}}. Motivo: {{reason}}",
+      "data": "Datos de la factura",
+      "accounting": "Partida y saldo",
+      "reversal": "Reversión",
+      "lines": "Líneas de la factura",
+      "totals": "Totales (IVA incluido)",
+      "trail": "Registrada por {{name}} el {{created}}.",
+      "vatYes": "Sí, tasa {{rate}} %",
+      "vatNo": "No",
+      "voidedToast": "Se anuló la factura.",
+      "confirm": {
+        "title": "¿Anular la factura {{number}}?",
+        "message": "Se reversará su partida {{entry}} y se sacará del inventario lo que ingresó. La factura seguirá visible como anulada, con su número.",
+        "messageOrder": "Se reversará su partida {{entry}}, se sacará del inventario lo que ingresó y la orden {{order}} recuperará las cantidades facturadas. La factura seguirá visible como anulada, con su número.",
+        "warning": "La anulación no se puede deshacer; si la factura era correcta, tendrá que registrarse de nuevo.",
+        "reason": "Motivo de la anulación",
+        "confirm": "Anular factura"
+      }
+    },
+    "invoiceForm": {
+      "title": "Registrar factura de proveedor",
+      "subtitle": "Los precios son los del DTE del proveedor, con IVA incluido",
+      "back": "Volver",
+      "loading": "Cargando proveedores, artículos, cuentas y dimensiones…",
+      "header": "Encabezado de la factura",
+      "date": "Fecha de la factura",
+      "series": "Serie del DTE",
+      "number": "Número del DTE",
+      "authorization": "Número de autorización",
+      "authorizationHint": "Opcional: el UUID que certificó la SAT",
+      "order": "Facturar una OC",
+      "orderNoSupplier": "Elija primero el proveedor",
+      "orderLoading": "Buscando las órdenes abiertas del proveedor…",
+      "orderNone": "El proveedor no tiene órdenes aprobadas pendientes de facturar: la factura es directa",
+      "orderHint": "Opcional: sin orden, la factura es directa",
+      "orderOption": "{{date}} · {{branch}} · pendiente Q {{pending}}",
+      "vatHint": "Base e IVA a la tasa de {{rate}} % de la fecha de la factura",
+      "vatNotAllowed": "El régimen de IVA del proveedor no da derecho a crédito fiscal",
+      "itemAccount": "Artículo, o descripción y cuenta",
+      "orderLinesNote": "Las líneas son las de la orden: puede bajar la cantidad, cambiar el precio o quitar una línea.",
+      "post": "Contabilizar",
+      "supplierInfo": "NIT {{nit}} · {{days}} días de crédito · límite {{limit}} · IVA {{regime}}",
+      "noLimit": "sin límite",
+      "pending": "Línea {{line}} de la orden · pendiente {{pending}}",
+      "dteInvalid": "Use solo letras, números y guiones.",
+      "authorizationInvalid": "Escriba el número de autorización completo (formato UUID) o déjelo vacío.",
+      "dateTooEarly": "La fecha no puede ser anterior al {{date}}.",
+      "abovePending": "Supera lo pendiente de la orden: {{pending}}.",
+      "seeDuplicate": "Ver la factura registrada",
+      "systemAccounts": "Ir a Cuentas del sistema",
+      "done": "Se contabilizó la factura {{number}} con la partida {{entry}}.",
+      "confirm": {
+        "title": "¿Contabilizar la factura {{dte}}?",
+        "message": "{{supplier}}, total Q {{total}} (IVA incluido). La factura se contabiliza al confirmar y queda en cuentas por pagar; después solo se corrige anulándola.",
+        "stock": "Sus líneas de inventario ingresan hoy a la existencia de la sucursal.",
+        "noStock": "No tiene líneas de inventario: no mueve existencias.",
+        "confirm": "Contabilizar"
+      }
+    },
+    "vatRegime": {
+      "GENERAL_12": "general 12 %",
+      "PEQUENO": "pequeño contribuyente",
+      "EXENTO": "exento"
+    },
+    "role": {
+      "INVENTORY": "Inventario",
+      "VAT_CREDIT": "IVA crédito fiscal",
+      "SUPPLIERS": "Proveedores"
+    },
+    "supplierStatus": {
+      "PENDIENTE_VALIDACION": "pendiente de revisión",
+      "PENDIENTE_APROBACION": "pendiente de aprobación",
+      "ACTIVO": "activo",
+      "RECHAZADO": "rechazado",
+      "INACTIVO": "inactivo",
+      "BLOQUEADO": "bloqueado"
+    },
+    "preview": {
+      "title": "Vista previa de la partida",
+      "empty": "La partida aparece aquí cuando una línea tiene cantidad y precio.",
+      "account": "Cuenta",
+      "description": "Descripción",
+      "debit": "Debe",
+      "credit": "Haber",
+      "noAccount": "Sin cuenta",
+      "vat": "IVA crédito fiscal",
+      "payables": "Cuentas por pagar al proveedor",
+      "note": "Es una vista previa: la partida la arma el sistema al contabilizar, con las cuentas del sistema o las del proveedor."
+    },
+    "payables": {
+      "title": "Cuentas por pagar",
+      "subtitle": "Saldos por proveedor y antigüedad al {{date}}",
+      "asOf": "Fecha de corte",
+      "loading": "Cargando las cuentas por pagar…",
+      "total": "Total por pagar",
+      "invoiceCount": "Facturas: {{count}}",
+      "bucket": {
+        "current": "Corriente",
+        "due1To30": "1–30 días",
+        "due31To60": "31–60 días",
+        "due61To90": "61–90 días",
+        "dueOver90": "Más de 90 días"
+      },
+      "emptyTitle": "Sin saldos por pagar",
+      "emptyBody": "A esa fecha ningún proveedor tiene facturas pendientes de pago.",
+      "nit": "NIT",
+      "invoices": "Facturas",
+      "balance": "Saldo",
+      "totals": "Total · proveedores: {{count}}"
     }
   }
 }

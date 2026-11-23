@@ -19,7 +19,9 @@
     "movementKind": {
       "APERTURA": "Apertura",
       "TRASPASO_SALIDA": "Traslado (salida)",
-      "TRASPASO_ENTRADA": "Traslado (entrada)"
+      "TRASPASO_ENTRADA": "Traslado (entrada)",
+      "COMPRA": "Compra",
+      "ANULACION_COMPRA": "Anulación de compra"
     },
     "transferStatus": {
       "PENDIENTE": "Pendiente",

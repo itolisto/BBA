@@ -4,7 +4,7 @@ import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatD
 import { MatIcon } from '@angular/material/icon';
 import { SupApi, type SupplierResponse } from '@bba/api';
 import { errorKey, toApiError } from '@bba/core';
-import { ButtonComponent, FieldComponent, type SelectOption, SelectComponent } from '@bba/ui';
+import { ButtonComponent, FieldComponent, type SelectOption, SelectComponent, formatMoney } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 
@@ -120,7 +120,12 @@ export class DeactivateDialog {
       this.ref.close(saved);
     } catch (error) {
       const failure = toApiError(error);
-      this.failure.set({ key: errorKey(failure.code), params: failure.params });
+      // UC-SUP-008 E5: the balance that holds the supplier comes in cents.
+      const balance = failure.params['balance'];
+      this.failure.set({
+        key: errorKey(failure.code),
+        params: typeof balance === 'number' ? { ...failure.params, balance: formatMoney(balance) } : failure.params
+      });
       this.saving.set(false);
       this.ref.disableClose = false;
     }

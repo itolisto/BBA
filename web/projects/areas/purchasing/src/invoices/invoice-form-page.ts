@@ -1,0 +1,716 @@
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, signal } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import {
+  type AbstractControl,
+  FormArray,
+  FormControl,
+  FormGroup,
+  ReactiveFormsModule,
+  type ValidationErrors,
+  Validators
+} from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+import {
+  type AccountResponse,
+  CoaApi,
+  DimApi,
+  InvApi,
+  type OpenOrderView,
+  PayApi,
+  PurApi,
+  SupApi,
+  type SupplierResponse,
+  TreApi
+} from '@bba/api';
+import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import {
+  ButtonComponent,
+  CardComponent,
+  type ComboOption,
+  ComboboxComponent,
+  ConfirmDialogService,
+  DateInputComponent,
+  ErrorStateComponent,
+  FieldComponent,
+  MoneyInputComponent,
+  PageHeaderComponent,
+  type SelectOption,
+  SelectComponent,
+  SpinnerComponent,
+  SwitchComponent,
+  ToastService,
+  formatDate,
+  formatMoney,
+  formatQuantity,
+  parseQuantity,
+  todayInGuatemala
+} from '@bba/ui';
+import { loadDimensionOptions } from '@bba/widgets';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { firstValueFrom, startWith } from 'rxjs';
+import {
+  DTE_LENGTH,
+  DTE_PATTERN,
+  FIRST_INVOICE_DATE,
+  INVOICE_DESCRIPTION_LENGTH,
+  INVOICE_NOTES_LENGTH,
+  type InvoiceDraftLine,
+  type InvoiceLineKind,
+  MAX_INVOICE_LINES,
+  type PreviewLine,
+  type RoleAccount,
+  authorizationValid,
+  draftInvoiceTotals,
+  invoiceBody,
+  lineAccountOptions,
+  orderLines,
+  previewEntry,
+  vatCreditAllowed,
+  vatRateOn
+} from '../invoice-rules';
+import { LINE_KINDS, MAX_LINE_QUANTITY, MAX_UNIT_PRICE, fieldPath } from '../order-rules';
+import { branchOptions, loadBranches, loadProducts, loadSuppliers, productOptions, supplierOptions } from '../orders/order-choices';
+
+const PAGE_SIZE = 200;
+
+interface Choices {
+  readonly suppliers: readonly SupplierResponse[];
+  readonly supplierOptions: ComboOption[];
+  readonly branchOptions: ComboOption[];
+  readonly productOptions: ComboOption[];
+  readonly costCenterOptions: ComboOption[];
+  readonly businessLineOptions: ComboOption[];
+  readonly projectOptions: ComboOption[];
+  readonly accountOptions: ComboOption[];
+  /** Every account by id, for the preview's codes. */
+  readonly accounts: ReadonlyMap<string, RoleAccount>;
+  /** The account each system role names (UC-COA-006), for the preview. */
+  readonly roles: ReadonlyMap<string, RoleAccount>;
+}
+
+type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; choices: Choices };
+
+/** A failure said above the submit button, with an optional link (a duplicate's invoice, the system accounts). */
+interface Failure {
+  readonly key: string;
+  readonly params: Record<string, unknown>;
+  readonly link?: { readonly route: string[]; readonly query: Record<string, string>; readonly label: string };
+}
+
+const serverError = (key: string, params: Record<string, unknown> = {}): ValidationErrors => ({ server: { key, params } });
+
+/** A quantity above zero and within the limit, typed with at most three decimals (UC-PAY-003 E2). */
+function lineQuantity(control: AbstractControl<string>): ValidationErrors | null {
+  const text = control.value ?? '';
+  if (text.trim() === '') return null;
+  const value = parseQuantity(text);
+  return value === null || value < 1 || value > MAX_LINE_QUANTITY ? serverError('purchasing.form.quantityInvalid') : null;
+}
+
+/** A DTE series or number: letters, digits and dashes (UC-PAY-003 E2). */
+function dteText(control: AbstractControl<string>): ValidationErrors | null {
+  const text = (control.value ?? '').trim();
+  return text === '' || DTE_PATTERN.test(text) ? null : serverError('purchasing.invoiceForm.dteInvalid');
+}
+
+function authorization(control: AbstractControl<string>): ValidationErrors | null {
+  return authorizationValid(control.value ?? '') ? null : serverError('purchasing.invoiceForm.authorizationInvalid');
+}
+
+/** The invoice date: on or after 2026-01-01, when the IVA rate on record starts (UC-PAY-003 E2). */
+function invoiceDate(control: AbstractControl<string>): ValidationErrors | null {
+  const value = control.value ?? '';
+  return value !== '' && value < FIRST_INVOICE_DATE
+    ? serverError('purchasing.invoiceForm.dateTooEarly', { date: formatDate(FIRST_INVOICE_DATE) })
+    : null;
+}
+
+function newLine(kind: InvoiceLineKind = 'INVENTARIO') {
+  const inventory = kind === 'INVENTARIO';
+  return new FormGroup({
+    kind: new FormControl<string | null>(kind),
+    orderLineNo: new FormControl<number | null>(null),
+    /** The order line's pending quantity (thousandths), said under the line; not sent. */
+    pending: new FormControl<number | null>(null),
+    productId: new FormControl<string | null>(null, inventory ? Validators.required : null),
+    description: new FormControl('', {
+      nonNullable: true,
+      validators: inventory ? [] : [Validators.required, Validators.maxLength(INVOICE_DESCRIPTION_LENGTH)]
+    }),
+    accountId: new FormControl<string | null>(null, inventory ? null : Validators.required),
+    quantity: new FormControl('', { nonNullable: true, validators: [Validators.required, lineQuantity] }),
+    unitPrice: new FormControl<number | null>(null, [Validators.required, Validators.min(1), Validators.max(MAX_UNIT_PRICE)])
+  });
+}
+
+type Line = ReturnType<typeof newLine>;
+
+/**
+ * "Registrar factura" (UC-PAY-003, `/compras/facturas/nueva`): the supplier with its info line, the DTE's series, number and
+ * authorisation, the invoice date, the branch, the cost centre (the supplier's suggested one), the business line and the project,
+ * "Crédito fiscal IVA" (on for a `GENERAL_12` supplier, off and disabled otherwise), "Facturar una OC" (the supplier's open orders,
+ * UC-PUR-010; `?proveedor=&oc=` comes from an order's "Registrar factura") and the lines: kind, product or description and
+ * account, quantity, unit price with IVA, amount, base and IVA at the rate of the invoice date; the totals and the entry's preview.
+ * "Contabilizar" asks first, then posts with one `Idempotency-Key` per invoice (kept on a refusal, renewed after a success); the
+ * API's field errors go under their fields and lines, its refusals are said above the button with their figures.
+ */
+@Component({
+  selector: 'bba-invoice-form-page',
+  imports: [
+    ReactiveFormsModule,
+    RouterLink,
+    PageHeaderComponent,
+    ButtonComponent,
+    CardComponent,
+    FieldComponent,
+    DateInputComponent,
+    MoneyInputComponent,
+    ComboboxComponent,
+    SelectComponent,
+    SwitchComponent,
+    SpinnerComponent,
+    ErrorStateComponent,
+    TranslatePipe
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './invoice-form-page.html',
+  styleUrl: './invoice-form-page.scss'
+})
+export class InvoiceFormPage implements OnInit {
+  /** The supplier and the order to bill, from an order's "Registrar factura" (UC-PAY-003 A1). */
+  readonly proveedor = input<string | undefined>();
+  readonly oc = input<string | undefined>();
+
+  private readonly api = inject(PayApi);
+  private readonly purchasing = inject(PurApi);
+  private readonly suppliersApi = inject(SupApi);
+  private readonly inventory = inject(InvApi);
+  private readonly dimensions = inject(DimApi);
+  private readonly coa = inject(CoaApi);
+  private readonly treasury = inject(TreApi);
+  protected readonly session = inject(SessionStore);
+  private readonly router = inject(Router);
+  private readonly confirm = inject(ConfirmDialogService);
+  private readonly toast = inject(ToastService);
+  private readonly translate = inject(TranslateService);
+  private readonly destroy = inject(DestroyRef);
+
+  protected readonly today = todayInGuatemala();
+  protected readonly firstDate = FIRST_INVOICE_DATE;
+  protected readonly load = signal<Load>({ state: 'loading' });
+  protected readonly openOrders = signal<readonly OpenOrderView[]>([]);
+  protected readonly ordersLoading = signal(false);
+  protected readonly saving = signal(false);
+  protected readonly failure = signal<Failure | null>(null);
+  private readonly key = new IdempotencyKey();
+
+  protected readonly supplierId = new FormControl<string | null>(null, Validators.required);
+  protected readonly dteSeries = new FormControl('', {
+    nonNullable: true,
+    validators: [Validators.required, Validators.maxLength(DTE_LENGTH), dteText]
+  });
+  protected readonly dteNumber = new FormControl('', {
+    nonNullable: true,
+    validators: [Validators.required, Validators.maxLength(DTE_LENGTH), dteText]
+  });
+  protected readonly dteAuthorization = new FormControl('', { nonNullable: true, validators: authorization });
+  protected readonly invoiceDate = new FormControl(this.today, { nonNullable: true, validators: [Validators.required, invoiceDate] });
+  protected readonly branchId = new FormControl<string | null>(null, Validators.required);
+  protected readonly costCenterId = new FormControl<string | null>(null);
+  protected readonly businessLineId = new FormControl<string | null>(null);
+  protected readonly projectId = new FormControl<string | null>(null);
+  protected readonly purchaseOrderId = new FormControl<string | null>(null);
+  protected readonly vatCredit = new FormControl(false, { nonNullable: true });
+  protected readonly notes = new FormControl('', { nonNullable: true, validators: Validators.maxLength(INVOICE_NOTES_LENGTH) });
+  protected readonly lines = new FormArray<Line>([]);
+  protected readonly form = new FormGroup({
+    supplierId: this.supplierId,
+    dteSeries: this.dteSeries,
+    dteNumber: this.dteNumber,
+    dteAuthorization: this.dteAuthorization,
+    invoiceDate: this.invoiceDate,
+    branchId: this.branchId,
+    costCenterId: this.costCenterId,
+    businessLineId: this.businessLineId,
+    projectId: this.projectId,
+    purchaseOrderId: this.purchaseOrderId,
+    vatCredit: this.vatCredit,
+    notes: this.notes,
+    lines: this.lines
+  });
+
+  protected readonly kindOptions: SelectOption[] = LINE_KINDS.map((kind) => ({ value: kind, label: this.t(`kind.${kind}`) }));
+  protected readonly maxLines = MAX_INVOICE_LINES;
+  protected readonly dteLength = DTE_LENGTH;
+  protected readonly notesLength = INVOICE_NOTES_LENGTH;
+  protected readonly descriptionLength = INVOICE_DESCRIPTION_LENGTH;
+  protected readonly formatMoney = formatMoney;
+
+  private readonly formChanges = toSignal(this.form.valueChanges.pipe(startWith(null)));
+  private readonly supplierChanges = toSignal(this.supplierId.valueChanges.pipe(startWith(null)));
+
+  protected readonly choices = computed(() => {
+    const load = this.load();
+    return load.state === 'ready' ? load.choices : null;
+  });
+
+  protected readonly supplier = computed(() => {
+    this.supplierChanges();
+    const id = this.supplierId.value;
+    return this.choices()?.suppliers.find((item) => item.id === id) ?? null;
+  });
+
+  /** UC-PAY-003 step 1: the supplier's NIT, credit days, limit and IVA regime. */
+  protected readonly supplierInfo = computed(() => {
+    const supplier = this.supplier();
+    if (!supplier) return null;
+    return this.t('invoiceForm.supplierInfo', {
+      nit: supplier.nit,
+      days: supplier.creditDays,
+      limit: supplier.creditLimit > 0 ? `Q ${formatMoney(supplier.creditLimit)}` : this.t('invoiceForm.noLimit'),
+      regime: this.t(`vatRegime.${supplier.vatRegime}`)
+    });
+  });
+
+  protected readonly billing = computed(() => {
+    this.formChanges();
+    return this.purchaseOrderId.value !== null;
+  });
+
+  protected readonly orderChoices = computed<ComboOption[]>(() =>
+    this.openOrders().map((order) => ({
+      value: order.id,
+      code: order.number,
+      label: this.t('invoiceForm.orderOption', {
+        date: formatDate(order.orderDate),
+        branch: order.branch.name,
+        pending: formatMoney(order.pendingAmount)
+      })
+    }))
+  );
+
+  /** The rate of the invoice date (BR-TAX-001), the lines' figures and the totals, and the entry's preview. */
+  protected readonly summary = computed(() => {
+    this.formChanges();
+    const rate = vatRateOn(this.invoiceDate.value);
+    const draft = this.draftLines();
+    const totals = draftInvoiceTotals(draft, this.vatCredit.value, rate);
+    const choices = this.choices();
+    const supplier = this.supplier();
+    const ref = (id: string | null | undefined) => (id ? (choices?.accounts.get(id) ?? null) : null);
+    const preview: PreviewLine[] = previewEntry(
+      draft.map((line) => ({
+        kind: line.kind,
+        description: line.kind === 'INVENTARIO' ? this.productName(line.productId) : line.description.trim() || null,
+        account: ref(line.accountId)
+      })),
+      totals.lines,
+      {
+        inventory: choices?.roles.get('INVENTORY') ?? null,
+        vat: ref(supplier?.vatCreditAccount?.id) ?? choices?.roles.get('VAT_CREDIT') ?? null,
+        payables: ref(supplier?.payablesAccount?.id) ?? choices?.roles.get('SUPPLIERS') ?? null
+      }
+    );
+    return { rate, ...totals, preview };
+  });
+
+  ngOnInit(): void {
+    // The IVA credit follows the supplier's regime (BR-PAY-008): off and disabled until one is chosen.
+    this.vatCredit.disable({ emitEvent: false });
+    this.supplierId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.supplierChanged());
+    this.purchaseOrderId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((id) => this.orderChanged(id));
+    void this.start();
+  }
+
+  /** Loads the choices; a page opened from an order then picks its supplier and the order. */
+  protected async start(): Promise<void> {
+    this.load.set({ state: 'loading' });
+    try {
+      const canDimensions = this.session.can('dimension.read');
+      const [suppliers, branches, products, dimensions, accounts, roles, bankLedger] = await Promise.all([
+        loadSuppliers(this.suppliersApi, 'ACTIVO'),
+        loadBranches(this.inventory),
+        loadProducts(this.inventory),
+        canDimensions ? loadDimensionOptions(this.dimensions) : Promise.resolve(null),
+        this.allAccounts(),
+        firstValueFrom(this.coa.listSystemAccounts()),
+        this.bankLedgerIds()
+      ]);
+      const roleAccounts = new Map<string, RoleAccount>();
+      for (const item of roles.items) {
+        if (item.account) roleAccounts.set(item.role, { id: item.account.id, code: item.account.code, name: item.account.name });
+      }
+      const subledger = new Set(['RECEIVABLES', 'SUPPLIERS', 'INVENTORY'].map((role) => roleAccounts.get(role)?.id ?? ''));
+      this.load.set({
+        state: 'ready',
+        choices: {
+          suppliers,
+          supplierOptions: supplierOptions(suppliers),
+          branchOptions: branchOptions(branches.filter((branch) => branch.active)),
+          productOptions: productOptions(products),
+          costCenterOptions: [...(dimensions?.['cost-centers'] ?? [])],
+          businessLineOptions: [...(dimensions?.['business-lines'] ?? [])],
+          projectOptions: [...(dimensions?.projects ?? [])],
+          accountOptions: lineAccountOptions(
+            accounts,
+            new Set([...roleAccounts.values()].map((account) => account.id)),
+            subledger,
+            bankLedger
+          ),
+          accounts: new Map(accounts.map((account) => [account.id, { id: account.id, code: account.code, name: account.name }])),
+          roles: roleAccounts
+        }
+      });
+      if (this.lines.length === 0) this.addLine();
+      const supplier = this.proveedor();
+      if (supplier && suppliers.some((item) => item.id === supplier)) {
+        this.supplierId.setValue(supplier);
+        await this.loadOpenOrders();
+        const order = this.oc();
+        if (order && this.openOrders().some((item) => item.id === order)) this.purchaseOrderId.setValue(order);
+      }
+    } catch (error) {
+      this.load.set({ state: 'error', error: toApiError(error) });
+    }
+  }
+
+  private async allAccounts(): Promise<AccountResponse[]> {
+    const items: AccountResponse[] = [];
+    for (let page = 1; ; page++) {
+      const answer = await firstValueFrom(this.coa.listAccounts({ query: { page, size: PAGE_SIZE } }));
+      items.push(...answer.items);
+      if (!answer.page.hasNext) return items;
+    }
+  }
+
+  /** The bank accounts' ledger accounts, for who may list them (`bank.read`); the API refuses the others by name (BR-PAY-009). */
+  private async bankLedgerIds(): Promise<Set<string>> {
+    if (!this.session.can('bank.read')) return new Set();
+    const ids = new Set<string>();
+    try {
+      for (let page = 1; ; page++) {
+        const answer = await firstValueFrom(this.treasury.listBankAccounts({ query: { page, size: PAGE_SIZE } }));
+        for (const bank of answer.items) ids.add(bank.ledgerAccount.id);
+        if (!answer.page.hasNext) return ids;
+      }
+    } catch {
+      return ids;
+    }
+  }
+
+  /**
+   * A new supplier re-syncs what depends on it (the prototype's re-sync, UC-PAY-003): the IVA credit (on for `GENERAL_12`, off and
+   * disabled otherwise, BR-PAY-008), the cost centre it suggests, the default account of the asset and expense lines without one,
+   * and the open orders; an order of the previous supplier is dropped with its lines.
+   */
+  private supplierChanged(): void {
+    const supplier = this.supplier();
+    const choices = this.choices();
+    if (vatCreditAllowed(supplier)) {
+      this.vatCredit.setValue(true);
+      this.vatCredit.enable();
+    } else {
+      this.vatCredit.setValue(false);
+      this.vatCredit.disable();
+    }
+    const suggested = supplier?.suggestedCostCenter?.id;
+    if (suggested && choices?.costCenterOptions.some((option) => option.value === suggested)) this.costCenterId.setValue(suggested);
+    if (this.purchaseOrderId.value !== null) {
+      // The previous supplier's order goes with the lines it filled.
+      this.purchaseOrderId.setValue(null, { emitEvent: false });
+      this.lines.clear();
+      this.addLine();
+    }
+    const account = this.defaultAccount();
+    for (const row of this.lines.controls) {
+      if (row.controls.kind.value !== 'INVENTARIO' && !row.controls.accountId.value) row.controls.accountId.setValue(account);
+    }
+    this.openOrders.set([]);
+    if (supplier) void this.loadOpenOrders();
+  }
+
+  /** UC-PUR-010: the supplier's orders open for invoicing; a failure leaves "Facturar una OC" empty (the invoice is direct). */
+  protected async loadOpenOrders(): Promise<void> {
+    const supplier = this.supplierId.value;
+    if (!supplier) return;
+    this.ordersLoading.set(true);
+    try {
+      const answer = await firstValueFrom(this.purchasing.listOrdersOpenForInvoice({ query: { supplierId: supplier } }));
+      if (this.supplierId.value === supplier) this.openOrders.set(answer.items);
+    } catch {
+      this.openOrders.set([]);
+    } finally {
+      this.ordersLoading.set(false);
+    }
+  }
+
+  /**
+   * UC-PAY-003 A1: picking an order fills one line per order line with a pending quantity (its kind and product fixed, its price
+   * editable, the quantity to bill typed by the user) and takes the order's branch; dropping it makes the lines direct again.
+   */
+  private orderChanged(id: string | null): void {
+    const order = id ? (this.openOrders().find((item) => item.id === id) ?? null) : null;
+    if (order) {
+      this.lines.clear();
+      const account = this.defaultAccount();
+      orderLines(order, account).forEach((line, index) => {
+        const row = this.addLine(line.kind);
+        row.patchValue({
+          orderLineNo: line.orderLineNo,
+          pending: order.lines[index].pendingQuantity,
+          productId: line.productId,
+          description: line.description,
+          accountId: line.accountId,
+          quantity: line.quantity,
+          unitPrice: line.unitPrice
+        });
+        row.controls.kind.disable({ emitEvent: false });
+        row.controls.productId.disable({ emitEvent: false });
+      });
+      if (this.choices()?.branchOptions.some((option) => option.value === order.branch.id)) this.branchId.setValue(order.branch.id);
+      return;
+    }
+    for (const row of this.lines.controls) {
+      if (row.controls.orderLineNo.value === null) continue;
+      row.patchValue({ orderLineNo: null, pending: null }, { emitEvent: false });
+      row.controls.kind.enable({ emitEvent: false });
+      row.controls.productId.enable({ emitEvent: false });
+    }
+    this.lines.updateValueAndValidity();
+  }
+
+  /** The supplier's debit account, when the picker offers it (BR-PAY-009 still applies; UC-PAY-003 A3). */
+  private defaultAccount(): string | null {
+    const id = this.supplier()?.debitAccount?.id ?? null;
+    return id && this.choices()?.accountOptions.some((option) => option.value === id) ? id : null;
+  }
+
+  protected addLine(kind: InvoiceLineKind = 'INVENTARIO'): Line {
+    const row = newLine(kind);
+    // UC-PAY-003 A4: changing the kind clears the product, the description and the account, and swaps which are required.
+    row.controls.kind.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => {
+      const inventory = value === 'INVENTARIO';
+      row.controls.productId.setValue(null);
+      row.controls.description.setValue('');
+      row.controls.accountId.setValue(inventory ? null : this.defaultAccount());
+      row.controls.productId.setValidators(inventory ? Validators.required : null);
+      row.controls.description.setValidators(inventory ? [] : [Validators.required, Validators.maxLength(INVOICE_DESCRIPTION_LENGTH)]);
+      row.controls.accountId.setValidators(inventory ? null : Validators.required);
+      row.controls.productId.updateValueAndValidity();
+      row.controls.description.updateValueAndValidity();
+      row.controls.accountId.updateValueAndValidity();
+    });
+    if (kind !== 'INVENTARIO') row.controls.accountId.setValue(this.defaultAccount());
+    if (this.lines.length < MAX_INVOICE_LINES) this.lines.push(row);
+    return row;
+  }
+
+  protected removeLine(index: number): void {
+    if (this.lines.length > 1) this.lines.removeAt(index);
+  }
+
+  protected kindOf(row: Line): string | null {
+    return row.controls.kind.value;
+  }
+
+  protected pendingText(row: Line): string | null {
+    const pending = row.controls.pending.value;
+    const line = row.controls.orderLineNo.value;
+    return line === null || pending === null ? null : this.t('invoiceForm.pending', { line, pending: formatQuantity(pending) });
+  }
+
+  protected figure(index: number, field: 'amount' | 'base' | 'vat'): string {
+    const figure = this.summary().lines[index];
+    return figure ? formatMoney(figure[field]) : '—';
+  }
+
+  protected choiceList(
+    name:
+      | 'supplierOptions'
+      | 'branchOptions'
+      | 'productOptions'
+      | 'costCenterOptions'
+      | 'businessLineOptions'
+      | 'projectOptions'
+      | 'accountOptions'
+  ): ComboOption[] {
+    return this.choices()?.[name] ?? [];
+  }
+
+  protected canDimensions(): boolean {
+    return this.session.can('dimension.read');
+  }
+
+  protected rateText(): string {
+    const rate = this.summary().rate;
+    return rate === null ? '' : formatQuantity(rate * 10);
+  }
+
+  protected back(): void {
+    void this.router.navigate(['/compras/facturas']);
+  }
+
+  private productName(id: string | null): string | null {
+    if (!id) return null;
+    return this.choices()?.productOptions.find((option) => option.value === id)?.label ?? null;
+  }
+
+  private draftLines(): InvoiceDraftLine[] {
+    return this.lines.controls.map((row) => {
+      const value = row.getRawValue();
+      return {
+        kind: (value.kind ?? 'INVENTARIO') as InvoiceLineKind,
+        orderLineNo: value.orderLineNo,
+        productId: value.productId,
+        description: value.description,
+        accountId: value.accountId,
+        quantity: value.quantity,
+        unitPrice: value.unitPrice
+      };
+    });
+  }
+
+  /** "Contabilizar": checks the form, asks (the invoice posts at once), then records it. */
+  protected async save(): Promise<void> {
+    if (this.saving()) return;
+    this.failure.set(null);
+    // An API field error stays on its control until that control changes; every control is checked again before sending.
+    for (const control of [...Object.values(this.form.controls), ...this.lines.controls.flatMap((row) => Object.values(row.controls))]) {
+      if (control !== this.lines) control.updateValueAndValidity({ emitEvent: false });
+    }
+    this.form.updateValueAndValidity({ emitEvent: false });
+    this.form.markAllAsTouched();
+    if (this.form.invalid || this.summary().rate === null) {
+      this.failure.set({ key: 'purchasing.form.invalid', params: {} });
+      return;
+    }
+    const supplier = this.supplier();
+    const summary = this.summary();
+    const stock = this.draftLines().some((line) => line.kind === 'INVENTARIO');
+    this.saving.set(true);
+    const confirmed = await firstValueFrom(
+      this.confirm.confirm({
+        title: 'purchasing.invoiceForm.confirm.title',
+        message: 'purchasing.invoiceForm.confirm.message',
+        warning: stock ? 'purchasing.invoiceForm.confirm.stock' : 'purchasing.invoiceForm.confirm.noStock',
+        params: {
+          dte: `${this.dteSeries.value.trim()}-${this.dteNumber.value.trim()}`,
+          supplier: supplier?.legalName ?? '',
+          total: formatMoney(summary.total)
+        },
+        confirmLabel: 'purchasing.invoiceForm.confirm.confirm',
+        icon: 'task_alt'
+      })
+    );
+    if (!confirmed) {
+      this.saving.set(false);
+      return;
+    }
+    const value = this.form.getRawValue();
+    const body = invoiceBody(
+      {
+        supplierId: value.supplierId!,
+        dteSeries: value.dteSeries,
+        dteNumber: value.dteNumber,
+        dteAuthorization: value.dteAuthorization,
+        invoiceDate: value.invoiceDate,
+        branchId: value.branchId!,
+        costCenterId: value.costCenterId,
+        businessLineId: value.businessLineId,
+        projectId: value.projectId,
+        purchaseOrderId: value.purchaseOrderId,
+        vatCredit: value.vatCredit,
+        notes: value.notes
+      },
+      this.draftLines()
+    );
+    try {
+      const saved = await firstValueFrom(this.api.recordSupplierInvoice({ header: { 'Idempotency-Key': this.key.current() } }, body));
+      this.key.renew();
+      this.toast.success('purchasing.invoiceForm.done', { number: saved.number, entry: saved.entry.number });
+      void this.router.navigate(['/compras/facturas', saved.id]);
+    } catch (error) {
+      await this.refused(toApiError(error));
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  /** A refused record: field errors under their fields and lines; the refusals with their figures and, where useful, a link. */
+  private async refused(error: ApiError): Promise<void> {
+    for (const item of error.fieldErrors) {
+      const control = this.controlOf(item.field);
+      if (control) {
+        control.setErrors(serverError(fieldErrorKey(item.code), item.params));
+        control.markAsTouched();
+      }
+    }
+    const params = { ...error.params } as Record<string, unknown>;
+    const money = (name: string) => (typeof params[name] === 'number' ? formatMoney(params[name] as number) : params[name]);
+    switch (error.code) {
+      case 'PAY_QUANTITY_ABOVE_PENDING': {
+        const pending = typeof params['pending'] === 'number' ? formatQuantity(params['pending'] as number) : '';
+        const row = this.lines.at(Number(params['line']) - 1);
+        if (row) {
+          row.controls.quantity.setErrors(serverError('purchasing.invoiceForm.abovePending', { pending }));
+          row.controls.quantity.markAsTouched();
+        }
+        this.failure.set({ key: errorKey(error.code), params: { ...params, pending } });
+        return;
+      }
+      case 'PAY_CREDIT_LIMIT_EXCEEDED':
+        this.failure.set({
+          key: errorKey(error.code),
+          params: { limit: money('limit'), balance: money('balance'), total: money('total') }
+        });
+        return;
+      case 'PAY_DUPLICATE_INVOICE':
+        this.failure.set({
+          key: errorKey(error.code),
+          params,
+          link: {
+            route: ['/compras/facturas'],
+            query: { q: String(params['invoice'] ?? '') },
+            label: 'purchasing.invoiceForm.seeDuplicate'
+          }
+        });
+        return;
+      case 'PAY_SYSTEM_ACCOUNT_MISSING':
+        this.failure.set({
+          key: errorKey(error.code),
+          params: { role: this.t(`role.${String(params['role'])}`) },
+          ...(this.session.can('account.update')
+            ? { link: { route: ['/contabilidad/cuentas-del-sistema'], query: {}, label: 'purchasing.invoiceForm.systemAccounts' } }
+            : {})
+        });
+        return;
+      case 'PAY_SUPPLIER_NOT_ACTIVE':
+        this.failure.set({
+          key: errorKey(error.code),
+          params: { ...params, status: this.t(`supplierStatus.${String(params['status'])}`) }
+        });
+        return;
+      case 'PAY_ORDER_NOT_OPEN':
+        // UC-PAY-003 E7: the order changed meanwhile; the supplier's open orders are read again.
+        this.failure.set({ key: errorKey(error.code), params });
+        await this.loadOpenOrders();
+        if (!this.openOrders().some((order) => order.id === this.purchaseOrderId.value)) this.purchaseOrderId.setValue(null);
+        return;
+      default:
+        this.failure.set({ key: errorKey(error.code), params });
+    }
+  }
+
+  /** The control an API field error names (`dteSeries`, `lines[1].accountId`); a whole line's error goes on its price. */
+  private controlOf(path: string): AbstractControl | null {
+    const { line, field } = fieldPath(path);
+    if (line === null) return path === 'lines' ? null : this.form.get(field);
+    const row = this.lines.at(line);
+    if (!row) return null;
+    return row.get(field === '' ? 'unitPrice' : field);
+  }
+
+  private t(key: string, params?: Record<string, unknown>): string {
+    return this.translate.instant(`purchasing.${key}`, params) as string;
+  }
+}

@@ -1,6 +1,6 @@
 import { Location } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { PurApi, type PurchaseOrderResponse } from '@bba/api';
 import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
@@ -25,7 +25,8 @@ import {
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { type Observable, firstValueFrom } from 'rxjs';
-import { type ActionState, ORDER_TONE, REASON_LENGTH, actionsOf, quoteNeeded, timelineOf } from '../order-rules';
+import { INVOICE_TONE } from '../invoice-rules';
+import { type ActionState, INVOICEABLE, ORDER_TONE, REASON_LENGTH, actionsOf, quoteNeeded, timelineOf } from '../order-rules';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; order: PurchaseOrderResponse };
 
@@ -48,6 +49,7 @@ export interface SubmitRefusal {
 @Component({
   selector: 'bba-order-page',
   imports: [
+    RouterLink,
     PageHeaderComponent,
     ButtonComponent,
     CardComponent,
@@ -103,6 +105,18 @@ export interface SubmitRefusal {
               'purchasing.page.cancelled'
                 | translate: { date: instant(o.cancelledAt ?? ''), name: o.cancelledBy?.name ?? '', reason: o.cancelReason ?? '' }
             }}</bba-banner>
+          }
+
+          @if (canInvoice()) {
+            <div class="actions">
+              <bba-button
+                variant="filled"
+                icon="receipt"
+                data-testid="record-invoice"
+                [label]="'purchasing.page.recordInvoice' | translate"
+                (clicked)="recordInvoice(o)"
+              />
+            </div>
           }
 
           @if (anyAction()) {
@@ -197,6 +211,9 @@ export interface SubmitRefusal {
                   <th scope="col" class="num">{{ 'purchasing.line.quantity' | translate }}</th>
                   <th scope="col" class="num">{{ 'purchasing.line.unitPrice' | translate }}</th>
                   <th scope="col" class="num">{{ 'purchasing.line.amount' | translate }}</th>
+                  @if (invoiced()) {
+                    <th scope="col" class="num">{{ 'purchasing.line.invoiced' | translate }}</th>
+                  }
                 </tr>
               </thead>
               <tbody>
@@ -218,6 +235,9 @@ export interface SubmitRefusal {
                     <td class="num cell-nowrap">{{ quantity(line.quantity) }} {{ line.product?.unit ?? '' }}</td>
                     <td class="num cell-nowrap">{{ money(line.unitPrice) }}</td>
                     <td class="num cell-nowrap" data-testid="line-amount">{{ money(line.amount) }}</td>
+                    @if (invoiced()) {
+                      <td class="num cell-nowrap" data-testid="line-invoiced">{{ quantity(line.invoicedQuantity) }}</td>
+                    }
                   </tr>
                 }
               </tbody>
@@ -225,10 +245,54 @@ export interface SubmitRefusal {
                 <tr class="totals">
                   <th scope="row" colspan="5">{{ 'purchasing.page.totalIva' | translate }}</th>
                   <td class="num cell-nowrap" data-testid="order-total">Q {{ money(o.total) }}</td>
+                  @if (invoiced()) {
+                    <td></td>
+                  }
                 </tr>
               </tfoot>
             </bba-table>
           </bba-card>
+
+          @if (o.invoices?.length) {
+            <bba-card [heading]="'purchasing.page.invoices' | translate">
+              <bba-table data-testid="order-invoices" [label]="'purchasing.page.invoices' | translate">
+                <thead>
+                  <tr>
+                    <th scope="col">{{ 'purchasing.invoice.number' | translate }}</th>
+                    <th scope="col">{{ 'purchasing.invoice.date' | translate }}</th>
+                    <th scope="col">{{ 'purchasing.invoice.dte' | translate }}</th>
+                    <th scope="col" class="num">{{ 'purchasing.invoice.total' | translate }}</th>
+                    <th scope="col">{{ 'purchasing.invoice.status' | translate }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (invoice of o.invoices; track invoice.id) {
+                    <tr [attr.data-number]="invoice.number">
+                      <th scope="row" class="cell-nowrap">
+                        @if (canInvoices) {
+                          <a class="mono link" data-testid="invoice-link" [routerLink]="['/compras/facturas', invoice.id]">{{
+                            invoice.number
+                          }}</a>
+                        } @else {
+                          <span class="mono">{{ invoice.number }}</span>
+                        }
+                      </th>
+                      <td class="cell-nowrap">{{ date(invoice.invoiceDate) }}</td>
+                      <td class="mono cell-nowrap">{{ invoice.dteSeries }}-{{ invoice.dteNumber }}</td>
+                      <td class="num cell-nowrap">{{ money(invoice.total) }}</td>
+                      <td>
+                        <bba-status-tag
+                          data-testid="invoice-status"
+                          [tone]="invoiceTone(invoice.status)"
+                          [label]="invoiceStatusLabel(invoice.status)"
+                        />
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </bba-table>
+            </bba-card>
+          }
 
           <p class="text-secondary text-caption trail" data-testid="trail">
             {{ 'purchasing.page.trail' | translate: { name: o.creator.name ?? '', created: instant(o.createdAt) } }}
@@ -275,6 +339,10 @@ export interface SubmitRefusal {
     .description {
       display: block;
     }
+    .link {
+      color: var(--text-primary);
+      font-weight: var(--font-weight-semibold);
+    }
     .totals th,
     .totals td {
       font-weight: var(--font-weight-semibold);
@@ -305,6 +373,17 @@ export class OrderPage {
   });
   private readonly me = computed(() => this.session.me()?.user.id ?? null);
   protected readonly actions = computed(() => actionsOf(this.order()!, this.me(), (permission) => this.session.can(permission)));
+  protected readonly canInvoices = this.session.can('supplier_invoice.read');
+  /** UC-PUR-002, UC-PAY-003 A1: "Registrar factura" on an order an invoice may bill, for who records invoices. */
+  protected readonly canInvoice = computed(() => {
+    const o = this.order();
+    return !!o && INVOICEABLE.includes(o.status) && this.session.can('supplier_invoice.post');
+  });
+  /** "Facturado" per line once the order is past its approval (BR-PUR-004). */
+  protected readonly invoiced = computed(() => {
+    const o = this.order();
+    return !!o && (INVOICEABLE.includes(o.status) || o.status === 'FACTURADA' || (o.invoices?.length ?? 0) > 0);
+  });
   protected readonly anyAction = computed(() => Object.values(this.actions()).some((action) => action.show));
   /** The first reason the user is barred from an action the page shows, said once under the actions. */
   protected readonly barredNote = computed(() => {
@@ -385,6 +464,19 @@ export class OrderPage {
 
   protected back(): void {
     void this.router.navigate(['/compras/ordenes']);
+  }
+
+  protected invoiceTone(status: 'CONTABILIZADA' | 'ANULADA') {
+    return INVOICE_TONE[status] ?? 'neutral';
+  }
+
+  protected invoiceStatusLabel(status: string): string {
+    return this.label(`invoiceStatus.${status}`, status);
+  }
+
+  /** Opens the record page with the order chosen (UC-PAY-003 A1). */
+  protected recordInvoice(o: PurchaseOrderResponse): void {
+    void this.router.navigate(['/compras/facturas/nueva'], { queryParams: { proveedor: o.supplier.id, oc: o.id } });
   }
 
   protected edit(o: PurchaseOrderResponse): void {

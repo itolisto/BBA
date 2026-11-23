@@ -981,7 +981,7 @@ Built 2026-11-21: backend `partners.sup` and `approval` (ADR-0017), migrations `
 | UC-SUP-005 | Implemented (backend and web) |
 | UC-SUP-006 | Implemented (backend and web) |
 | UC-SUP-007 | Implemented (backend and web) |
-| UC-SUP-008 | Implemented (backend and web); E5 (open payables, `SUP_HAS_BALANCE`): backend implemented with increment 6c-1 (`partners.api.SupplierHolds`, implemented by `purchasing`), web to follow |
+| UC-SUP-008 | Implemented (backend and web); E5 (open payables, `SUP_HAS_BALANCE`): backend and web with increment 6c-1 (`partners.api.SupplierHolds`, implemented by `purchasing`; the deactivation dialog says the refusal with the balance formatted) |
 | UC-SUP-009 | Implemented (backend and web) |
 
 ## Error Codes Used

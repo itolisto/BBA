@@ -27,7 +27,7 @@ Built on 2026-11-14 for the first slice (sign-in and the chart of accounts), in 
 | `bba-sidenav` | company name, permission-filtered groups from each area's menu file, active item with the gold rule and filled icon, `[footer]` | collapsing to icons, menu search |
 | `bba-tabs` (2026-11-20, users and profiles) | navigation tabs, one route each (`TabLink`: id, label, route), so the chosen tab is in the URL; Material's tab nav bar with its indicator and `aria-current`; the content projected into the tab panel | tabs inside one page without routes, counts on a tab |
 | `bba-filters-bar` (2026-11-20, the audit log and the users list) | `role="search"` row of the screen's own filters, wrapping at narrow widths; "Limpiar filtros" while `[active]`, emitting `clear`; `[actions]` at the end | applied filters as removable tags |
-| `ConfirmDialogService`, `dialogSize()` (also `reason`: a required written reason, a void or a reopen) | the contract of `destructive-actions.md`: title, message, optional warning, `tone`, confirm label, icon, optional `action` (progress, blocked Escape, inline error code, answers `true` only after success); size `sm` is 400 px and the sizes are capped to the viewport; the safe button (Cancelar) takes the focus first; Material's dialog theme reads our tokens (`_material.scss`) and tightens at xs | a dedicated dialog with input (`bba-dialog`), `[dialogClose]` on `bba-button`. The first form dialog, "Nueva subcuenta" (`web/projects/areas/ledger/src/chart/sub-account-dialog.ts`), follows the anatomy of `dialogs.md` with Material's dialog directives; its `<form [formGroup]>` wraps content and actions with `display: contents`, because `bba-button` has no `form` attribute. Without `[formGroup]` (or `ngForm`) the browser submits the form itself and reloads the page |
+| `ConfirmDialogService`, `dialogSize()` (also `reason`: a required written reason, a void or a reopen) | the contract of `destructive-actions.md`: title, message, optional warning, `tone`, confirm label, icon, optional `action` (progress, blocked Escape, inline error code translated with the API's `params`, or with what `errorParams` makes of them when the text shows money or dates (2026-11-23, the supplier invoice's void), answers `true` only after success); size `sm` is 400 px and the sizes are capped to the viewport; the safe button (Cancelar) takes the focus first; Material's dialog theme reads our tokens (`_material.scss`) and tightens at xs | a dedicated dialog with input (`bba-dialog`), `[dialogClose]` on `bba-button`. The first form dialog, "Nueva subcuenta" (`web/projects/areas/ledger/src/chart/sub-account-dialog.ts`), follows the anatomy of `dialogs.md` with Material's dialog directives; its `<form [formGroup]>` wraps content and actions with `display: contents`, because `bba-button` has no `form` attribute. Without `[formGroup]` (or `ngForm`) the browser submits the form itself and reloads the page |
 | `ToastService` | success 5 s, error 8 s, with Close | |
 | `ThemeService` | body class from `prefers-color-scheme`, then the remembered choice; light while a page prints | |
 | `formatCount`, `formatMoney`, `formatQuantity`, `formatDate`, `formatInstant`, `todayInGuatemala` (`format.ts`) | whole numbers, integer cents as `1,234.56` (integer arithmetic, no `toFixed`), integer thousandths as `1,250` or `12.5` (only the decimals it has, at most three), ISO date as `DD/MM/YYYY` by splitting the text, an instant in Guatemala time, today's date in the Guatemala calendar | `bba-amount` |
@@ -126,6 +126,8 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Purchase order | `CANCELADA` (its number kept, BR-NUM-002) | neutral | Cancelada (UC-PUR-009) |
 | Purchase order | `FACTURADA_PARCIAL` | info | Facturada parcialmente (UC-PAY-003) |
 | Purchase order | `FACTURADA` (fully billed, closed) | neutral | Facturada (UC-PAY-003) |
+| Supplier invoice | `CONTABILIZADA` (posted with its entry, UC-PAY-003) | success | Contabilizada (UC-PAY-001) |
+| Supplier invoice | `ANULADA` (its entry reversed and its stock taken out, BR-PAY-011) | neutral | Anulada (UC-PAY-004) |
 | Supplier, user | `ACTIVO` | success | Activo |
 | Supplier, user | inactive | neutral | Inactivo |
 | Supplier | `PENDIENTE_VALIDACION` | warning | Pendiente de revisión (UC-SUP-001) |
@@ -241,6 +243,7 @@ One set: Material Symbols Outlined, weight 400, `FILL=1` only on the active navi
 | Bank movements | `payments` | | Purchase orders | `shopping_cart` |
 | Submit for review | `send` | | Review (revisar) | `fact_check` |
 | Authorise (autorizar) | `verified` | | Waiting step (stepper) | `schedule` |
+| Supplier invoices, record an invoice | `receipt` | | Payables (cuentas por pagar) | `request_quote` |
 
 ## Specialised
 
