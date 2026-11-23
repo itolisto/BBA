@@ -1,5 +1,6 @@
 package com.bbacore.partners.sup
 
+import com.bbacore.partners.api.SupplierAccount
 import com.fasterxml.jackson.annotation.JsonInclude
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
@@ -26,6 +27,8 @@ internal enum class SupplierField(
     val sensitive: Boolean = false,
     /** A change of it clears "datos bancarios verificados" (BR-SUP-009). */
     val bankDetail: Boolean = false,
+    /** The account stands in for this system role's account at posting, so BR-SUP-010 applies to it. */
+    val supplierAccount: SupplierAccount? = null,
 ) {
     LEGAL_NAME("legalName", "legal_name", FieldKind.TEXT, max = 200, required = true),
     TRADE_NAME("tradeName", "trade_name", FieldKind.TEXT, max = 200),
@@ -47,16 +50,25 @@ internal enum class SupplierField(
         FieldKind.CODE,
         allowed = listOf("UTILIDADES", "OPCIONAL_SIMPLIFICADO", "PEQUENO", "EXENTO", "NO_RESIDENTE", "OTRO"),
         default = "UTILIDADES",
+        sensitive = true,
     ),
-    VAT_REGIME("vatRegime", "vat_regime", FieldKind.CODE, allowed = listOf("GENERAL_12", "PEQUENO", "EXENTO"), default = "GENERAL_12"),
+    VAT_REGIME(
+        "vatRegime",
+        "vat_regime",
+        FieldKind.CODE,
+        allowed = listOf("GENERAL_12", "PEQUENO", "EXENTO"),
+        default = "GENERAL_12",
+        sensitive = true,
+    ),
     ISR_WITHHOLDING_MODE(
         "isrWithholdingMode",
         "isr_withholding_mode",
         FieldKind.CODE,
         allowed = listOf("NO_APLICA", "AUTO", "MANUAL"),
         default = "NO_APLICA",
+        sensitive = true,
     ),
-    ISR_PAID_DIRECTLY("isrPaidDirectly", "isr_paid_directly", FieldKind.BOOLEAN, default = false),
+    ISR_PAID_DIRECTLY("isrPaidDirectly", "isr_paid_directly", FieldKind.BOOLEAN, default = false, sensitive = true),
     USUAL_PURCHASE_TYPE(
         "usualPurchaseType",
         "usual_purchase_type",
@@ -66,8 +78,20 @@ internal enum class SupplierField(
     ),
     SUGGESTED_COST_CENTER("suggestedCostCenterId", "suggested_cost_center_id", FieldKind.COST_CENTER),
     DEBIT_ACCOUNT("debitAccountId", "debit_account_id", FieldKind.ACCOUNT),
-    VAT_CREDIT_ACCOUNT("vatCreditAccountId", "vat_credit_account_id", FieldKind.ACCOUNT),
-    PAYABLES_ACCOUNT("payablesAccountId", "payables_account_id", FieldKind.ACCOUNT),
+    VAT_CREDIT_ACCOUNT(
+        "vatCreditAccountId",
+        "vat_credit_account_id",
+        FieldKind.ACCOUNT,
+        sensitive = true,
+        supplierAccount = SupplierAccount.VAT_CREDIT,
+    ),
+    PAYABLES_ACCOUNT(
+        "payablesAccountId",
+        "payables_account_id",
+        FieldKind.ACCOUNT,
+        sensitive = true,
+        supplierAccount = SupplierAccount.PAYABLES,
+    ),
     ISR_WITHHELD_ACCOUNT("isrWithheldAccountId", "isr_withheld_account_id", FieldKind.ACCOUNT),
     PAYMENT_ACCOUNT("paymentAccountId", "payment_account_id", FieldKind.ACCOUNT),
     CREDIT_LIMIT("creditLimit", "credit_limit", FieldKind.MONEY, default = 0L, sensitive = true),

@@ -163,7 +163,7 @@
       "nitHint": "Sin guiones ni espacios se guarda igual: 1234567K",
       "marks": "Verificaciones",
       "creditLimitHint": "0 si no tiene límite",
-      "stoppedWarning": "Para cambiar el NIT, los datos bancarios, el método de pago o el crédito de un proveedor inactivo o bloqueado, primero reactívelo."
+      "stoppedWarning": "Para cambiar el NIT, los datos bancarios, el método de pago, el crédito, los regímenes de ISR e IVA o las cuentas por pagar e IVA crédito de un proveedor inactivo o bloqueado, primero reactívelo."
     },
     "deactivate": {
       "title": "Inactivar o bloquear a {{name}}",

@@ -87,7 +87,7 @@
 | Source | Prototype `invoiceWorkspace20` L6049 ("hasta 50 líneas"), `postInvoice20` L6054-6058, `validateLine20` L6052. Revised with increment 6c: user, 2026-11-23 (approved the 6c list): the line account's test is the bank-movement counterpart test (BR-TRE-005) with cash refused too; the date floor follows the IVA rate on record (BR-TAX-001); business line and project added by the user, 2026-11-23 (the header names them, optional, as the cost centre, and they reach every entry line) |
 | Status | Draft |
 | Enforced by | UC-PAY-003 (E2, E3, E12) |
-| Related / Conflicts | BR-JRN-004 (open period), BR-TRE-005 (the same account test for a bank movement's other side), BR-PUR-006 (the content of a purchase order), BR-INV-003, BR-NUM-002 (the number's year), BR-TAX-001 |
+| Related / Conflicts | BR-JRN-004 (open period), BR-TRE-005 (the same account test for a bank movement's other side), BR-PUR-006 (the content of a purchase order), BR-INV-003, BR-NUM-002 (the number's year), BR-TAX-001, BR-SUP-010 (the same stance for the supplier's own payables and IVA accounts) |
 | Last reviewed | 2026-11-23 |
 
 ### BR-PAY-010: No invoice of a supplier whose ISR must be withheld
@@ -103,10 +103,10 @@
 ### BR-PAY-011: Voiding a supplier invoice
 | Field | Value |
 |---|---|
-| Statement | A recorded supplier invoice is voided, with a reason of 1 to 500 characters, by a person with `supplier_invoice.void`, only while nothing is paid on it (its balance equals its total) and, for each of its inventory lines, no movement of another document follows its stock entry of that product at that branch. The void reverses its journal entry on the entry's date (a closed period refuses it, BR-JRN-005), takes its stock out at exactly the quantity and value it put in (BR-INV-012), gives its order's lines back the quantity they invoiced (the order returns to FACTURADA_PARCIAL or APROBADA, BR-PUR-004), lowers the supplier's balance by its total, and leaves the invoice listed as ANULADA, which is terminal. |
-| Source | Not in the prototype (no purchase document is voided there, inventory section 8; the UI text "No se borra; se reversa" L5796). Designed with increment 6c: user, 2026-11-23 (approved the 6c list: "voids with limits") |
+| Statement | A recorded supplier invoice is voided, with a reason of 1 to 500 characters, by a person with `supplier_invoice.void`, only while nothing is paid on it (its balance equals its total) and, for each of its inventory lines, no movement of another document follows its stock entry of that product at that branch (a supplier invoice whose stock there is all taken out does not count, BR-INV-012). The void reverses its journal entry on the entry's date (a closed period refuses it, BR-JRN-005), takes its stock out at exactly the quantity and value it put in (BR-INV-012), gives its order's lines back the quantity they invoiced (the order returns to FACTURADA_PARCIAL or APROBADA, BR-PUR-004), lowers the supplier's balance by its total, and leaves the invoice listed as ANULADA, which is terminal. |
+| Source | Not in the prototype (no purchase document is voided there, inventory section 8; the UI text "No se borra; se reversa" L5796). Designed with increment 6c: user, 2026-11-23 (approved the 6c list: "voids with limits"); the undone purchase excepted by the user the same day (BR-INV-012 revised) |
 | Status | Draft |
-| Enforced by | UC-PAY-004 (E3, E4, E5, E6) |
+| Enforced by | UC-PAY-004 (E3, E4, E5, E6; TC-PAY-004-11) |
 | Related / Conflicts | BR-JRN-014 (a document's entry is voided from the document), BR-INV-012, BR-PUR-004, BR-PAY-002 (a voided invoice's DTE can be recorded again), BR-TRE-006 (the same stance for a bank movement) |
 | Last reviewed | 2026-11-23 |
 
@@ -116,6 +116,6 @@
 | Statement | Recording a supplier invoice posts one journal entry of type CO in the same transaction, dated the invoice date: one debit line per invoice line for its base (an INVENTARIO line on the account of the INVENTORY role, an ACTIVO_FIJO or GASTO line on its own account), one debit line for the invoice's IVA (when above zero) on the supplier's own IVA credit account or, when it has none, the account of the VAT_CREDIT role, and one credit line for the total on the supplier's own payables account or, when it has none, the account of the SUPPLIERS role; lines of the same account are not merged. A role the posting needs that names no account refuses the invoice. |
 | Source | Prototype `postInvoice20` L6060-6066 (debit per account of the line base, IVA to `p.ctaIVA` or `CTA.IVA_CREDITO`, credit `p.ctaCXP` or `CTA.PROVEEDORES`); the prototype groups lines by account, not ported (one journal line per invoice line keeps the audit trail line by line). Designed with increment 6c: user, 2026-11-23 (approved the 6c list; the supplier's own accounts per BR-SUP-006 as written) |
 | Status | Draft |
-| Enforced by | UC-PAY-003 (step 9, E11) |
-| Related / Conflicts | BR-COA-007 (refines it: a supplier's own payables or IVA account, when set, is posted instead of the role's; empty means the role's at posting time), BR-SUP-006 (the supplier's accounts are optional), BR-NUM-001 (type CO), BR-JRN-014 |
+| Enforced by | UC-PAY-003 (step 9, E11, E16) |
+| Related / Conflicts | BR-COA-007 (refines it: a supplier's own payables or IVA account, when set, is posted instead of the role's; empty means the role's at posting time), BR-SUP-006 (the supplier's accounts are optional), BR-SUP-010 (which own accounts may be posted: beside the role's), BR-NUM-001 (type CO), BR-JRN-014 |
 | Last reviewed | 2026-11-23 |

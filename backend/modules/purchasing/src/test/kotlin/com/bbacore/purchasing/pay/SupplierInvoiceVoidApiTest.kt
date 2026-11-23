@@ -125,6 +125,36 @@ class SupplierInvoiceVoidApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PAY-004-11 a later purchase undone first no longer blocks`() {
+        // BR-INV-012 as revised by the user on 2026-11-23.
+        val c = company()
+        val a = c.recorded(c.body(listOf(c.inventory(c.p1, 1000, 1120))))
+        val b = c.recorded(c.body(listOf(c.inventory(c.p1, 2000, 2240))))
+        // B is live: it still blocks A.
+        val refused = c.void(a).refused(409, "PAY_STOCK_MOVED")
+        assertEquals(1, refused.read<Int>("$.params.line"))
+        assertEquals(1, c.movements(a).size, "no exit")
+        // B undone first, then A.
+        c.voided(b)
+        c.voided(a)
+        assertEquals(0L to 0L, c.stockOf(c.p1))
+        assertEquals(listOf("COMPRA", "ANULACION_COMPRA"), c.movements(a).map { it["kind"] })
+        // An undone purchase in between, then a transfer out: the transfer blocks.
+        val a2 = c.recorded(c.body(listOf(c.inventory(c.p1, 1000, 1120))))
+        c.voided(c.recorded(c.body(listOf(c.inventory(c.p1, 2000, 2240)))))
+        approveTransfer(c.transfer(c.p1, 500), c.approver()).andExpect(status().isOk)
+        c.void(a2).refused(409, "PAY_STOCK_MOVED")
+        assertEquals(1, c.movements(a2).size, "no exit")
+        assertEquals("CONTABILIZADA", c.reader.get("$INVOICES/$a2").read<String>("$.status"))
+        // An opening after the purchase still blocks, as a code and not a 500 (it has no document type).
+        val q = c.product()
+        val a3 = c.recorded(c.body(listOf(c.inventory(q, 1000, 1120))))
+        c.opening(q, quantity = 1000, value = 1000, date = c.today())
+        c.void(a3).refused(409, "PAY_STOCK_MOVED")
+        assertEquals(1, c.movements(a3).size, "no exit")
+    }
+
+    @Test
     fun `TC-PAY-004-05 closed period, already voided, two at once`() {
         val c = company()
         val inClosed = c.recorded()

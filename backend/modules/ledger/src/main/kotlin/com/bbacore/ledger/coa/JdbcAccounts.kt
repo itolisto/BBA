@@ -21,7 +21,7 @@ internal class JdbcAccounts(
         if (ids.isEmpty()) return emptyMap()
         return jdbc
             .sql(
-                "SELECT a.id, a.code, a.name, a.role, a.status, a.family, ARRAY(SELECT s.role FROM system_account s " +
+                "SELECT a.id, a.code, a.name, a.role, a.status, a.family, a.parent_id, ARRAY(SELECT s.role FROM system_account s " +
                     "WHERE s.tenant_id = a.tenant_id AND s.account_id = a.id ORDER BY s.role) AS system_roles, " +
                     "EXISTS (SELECT 1 FROM system_account s JOIN account r ON r.tenant_id = s.tenant_id AND r.id = s.account_id " +
                     "WHERE s.tenant_id = a.tenant_id AND s.role IN ('RECEIVABLES', 'SUPPLIERS', 'INVENTORY') " +
@@ -40,6 +40,7 @@ internal class JdbcAccounts(
                     rs.getString("family"),
                     (rs.getArray("system_roles").array as Array<*>).map { it as String }.toSet(),
                     rs.getBoolean("subledger_group"),
+                    rs.getObject("parent_id", UUID::class.java),
                 )
             }.list()
             .associateBy { it.id }

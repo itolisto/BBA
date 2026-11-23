@@ -74,26 +74,22 @@ export async function voidInvoice(page: Page, id: string | null): Promise<void> 
   if (!answer.ok()) throw new Error(`voiding ${invoice.number} answered ${answer.status()}: ${await answer.text()}`);
 }
 
-/** Voids invoices newest first: an older inventory invoice cannot be voided while a later one moved its product (BR-PAY-011). */
+/**
+ * Voids invoices newest first: an older inventory invoice cannot be voided while a later purchase of its product at its branch is
+ * still recorded; once that one is voided it no longer blocks (BR-INV-012, BR-PAY-011).
+ */
 export async function voidAll(page: Page, ids: readonly (string | null)[]): Promise<void> {
   for (const id of [...ids].reverse()) await voidInvoice(page, id);
 }
 
 /**
- * Creates a level-2 order as [page]'s user (the purchasing assistant) for the branch where inventory invoices go: 12 units of the
- * stock product at Q450.00 and a fumigation service of Q1,500.00 (the use case's sample figures). With [serviceFirst], line 1 is two fumigations and
- * line 2 the goods: an order billed by two invoices then has its stock in the last one only, so both can be voided. An inventory
- * invoice cannot be voided once another purchase of its product at its branch followed it, even a voided one (BR-PAY-011).
+ * Creates a level-2 order as [page]'s user (the purchasing assistant) for the branch where inventory invoices go: line 1, 12 units
+ * of the stock product at Q450.00, and line 2, a fumigation service of Q1,500.00 (the use case's sample figures).
  */
-export async function createStockOrder(page: Page, serviceFirst = false): Promise<{ id: string; number: string }> {
+export async function createStockOrder(page: Page): Promise<{ id: string; number: string }> {
   const product = await productByCode(page, STOCK_PRODUCT_CODE);
   const goods = { kind: 'INVENTARIO', productId: product.id, quantity: 12_000, unitPrice: 45_000 };
-  const service = {
-    kind: 'GASTO',
-    description: 'Servicio de fumigación de bodega',
-    quantity: serviceFirst ? 2_000 : 1_000,
-    unitPrice: 150_000
-  };
+  const service = { kind: 'GASTO', description: 'Servicio de fumigación de bodega', quantity: 1_000, unitPrice: 150_000 };
   const answer = await page.request.post('/api/v1/purchase-orders', {
     data: {
       orderDate: todayGT(),
@@ -102,7 +98,7 @@ export async function createStockOrder(page: Page, serviceFirst = false): Promis
       branchId: await branchId(page, STOCK_BRANCH_CODE),
       quoteReference: 'COT-E2E',
       notes: 'Orden de prueba e2e para facturar',
-      lines: serviceFirst ? [service, goods] : [goods, service]
+      lines: [goods, service]
     },
     headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
   });

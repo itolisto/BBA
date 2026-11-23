@@ -19,7 +19,8 @@ import { personPage } from './support/suppliers';
 // The invoices are recorded in the first demo company by its accountant (contador@), from the seeded supplier "Distribuidora La
 // Económica" (UTILIDADES, GENERAL_12, no ISR withholding, 30 credit days, limit Q25,000.00), and voided in `finally` by its finance
 // manager (finanzas@): an invoice is never deleted, and a void gives the stock, the order and the supplier's balance back. Several
-// invoices are voided newest first (support/supplier-invoices.ts, `voidAll`). An order the specs bill is created by the purchasing
+// invoices are voided newest first (support/supplier-invoices.ts, `voidAll`): a later purchase still recorded blocks an earlier
+// one's void, a voided one no longer does (BR-INV-012). An order the specs bill is created by the purchasing
 // assistant, reviewed and authorised by the reviewer and the logistics manager, and cancelled in `finally` once its invoices are voided.
 
 /** Cents as the screens write them (`1,120.00`). */
@@ -40,17 +41,14 @@ interface Team {
   readonly logistics: Page;
 }
 
-/**
- * An approved order of two lines (12 units of the stock product at its branch and a fumigation service; the service first with
- * [serviceFirst]), and the people who approved it.
- */
-async function approvedOrder(browser: Browser, serviceFirst = false): Promise<{ team: Team; id: string; number: string }> {
+/** An approved order of two lines (12 units of the stock product at its branch and a fumigation service), and the people who approved it. */
+async function approvedOrder(browser: Browser): Promise<{ team: Team; id: string; number: string }> {
   const team: Team = {
     purchasing: await personPage(browser, USERS.purchasing),
     reviewer: await personPage(browser, USERS.reviewer),
     logistics: await personPage(browser, USERS.logistics)
   };
-  const order = await createStockOrder(team.purchasing, serviceFirst);
+  const order = await createStockOrder(team.purchasing);
   await act(team.purchasing, order.id, 'submit');
   await act(team.reviewer, order.id, 'review');
   await act(team.logistics, order.id, 'approve');
@@ -209,8 +207,9 @@ test.describe('UC-PAY-003 Record a supplier invoice', () => {
   test('TC-PAY-003-02 bill part of an order, then the rest, on screen', async ({ page, browser }) => {
     await signIn(page, USERS.contador);
     const finance = await personPage(browser, USERS.finance);
-    // Line 1 is the service (2) and line 2 the goods (12): the first invoice moves no stock, so both invoices can be voided.
-    const { team, id: orderId, number: orderNumber } = await approvedOrder(browser, true);
+    // Line 1 is the goods (12) and line 2 the service (1): both invoices bring stock in, and voiding the second first lets the
+    // first be voided after it (BR-INV-012).
+    const { team, id: orderId, number: orderNumber } = await approvedOrder(browser);
     const ids: string[] = [];
     try {
       // From the order's page: half of line 1, without line 2.
@@ -219,13 +218,12 @@ test.describe('UC-PAY-003 Record a supplier invoice', () => {
       await expect(page).toHaveURL(new RegExp(`/compras/facturas/nueva\\?.*oc=${orderId}`));
       const lines = page.getByTestId('form-lines').locator('tbody tr');
       await expect(lines).toHaveCount(2);
-      await expect(lines.nth(0).getByTestId('line-pending')).toContainText('pendiente 2');
-      await expect(lines.nth(1).getByTestId('line-pending')).toContainText('pendiente 12');
+      await expect(lines.nth(0).getByTestId('line-pending')).toContainText('pendiente 12');
+      await expect(lines.nth(1).getByTestId('line-pending')).toContainText('pendiente 1');
       await expect(page.getByTestId('add-line').getByRole('button')).toBeDisabled();
       await lines.nth(1).getByTestId('remove-line').click();
       await expect(lines).toHaveCount(1);
-      await lines.nth(0).getByTestId('line-quantity').getByRole('textbox').fill('1');
-      await pick(page, lines.nth(0), 'Cuenta', EXPENSE_ACCOUNT);
+      await lines.nth(0).getByTestId('line-quantity').getByRole('textbox').fill('6');
       await page.getByTestId('dte-series').getByRole('textbox').fill('C');
       await page.getByTestId('dte-number').getByRole('textbox').fill(freshDte());
       await page.getByTestId('post-invoice').click();
@@ -238,7 +236,7 @@ test.describe('UC-PAY-003 Record a supplier invoice', () => {
       await expect(page.getByTestId('order-status')).toHaveText('Facturada parcialmente');
       await expect(page.getByTestId('order-invoices').locator('tbody tr')).toHaveCount(1);
       await expect(page.getByTestId('order-invoices')).toContainText(first.number);
-      await expect(page.getByTestId('order-lines').locator('tr[data-line="1"]').getByTestId('line-invoiced')).toHaveText('1');
+      await expect(page.getByTestId('order-lines').locator('tr[data-line="1"]').getByTestId('line-invoiced')).toHaveText('6');
       await expect(page.getByTestId('order-lines').locator('tr[data-line="2"]').getByTestId('line-invoiced')).toHaveText('0');
 
       // From "Facturar una OC": the rest of both lines, which come with their pending quantities only.
@@ -246,9 +244,9 @@ test.describe('UC-PAY-003 Record a supplier invoice', () => {
       await pick(page, page, 'Proveedor', SUPPLIER);
       await pick(page, page, 'Facturar una OC', orderNumber);
       await expect(lines).toHaveCount(2);
-      await expect(lines.nth(0).getByTestId('line-quantity').getByRole('textbox')).toHaveValue('1');
-      await expect(lines.nth(1).getByTestId('line-quantity').getByRole('textbox')).toHaveValue('12');
-      await pick(page, lines.nth(0), 'Cuenta', EXPENSE_ACCOUNT);
+      await expect(lines.nth(0).getByTestId('line-quantity').getByRole('textbox')).toHaveValue('6');
+      await expect(lines.nth(1).getByTestId('line-quantity').getByRole('textbox')).toHaveValue('1');
+      await pick(page, lines.nth(1), 'Cuenta', EXPENSE_ACCOUNT);
       await page.getByTestId('dte-series').getByRole('textbox').fill('C');
       await page.getByTestId('dte-number').getByRole('textbox').fill(freshDte());
       await page.getByTestId('post-invoice').click();
@@ -259,8 +257,8 @@ test.describe('UC-PAY-003 Record a supplier invoice', () => {
       await page.goto(`/compras/ordenes/${orderId}`);
       await expect(page.getByTestId('order-status')).toHaveText('Facturada');
       await expect(page.getByTestId('order-invoices').locator('tbody tr')).toHaveCount(2);
-      await expect(page.getByTestId('order-lines').locator('tr[data-line="1"]').getByTestId('line-invoiced')).toHaveText('2');
-      await expect(page.getByTestId('order-lines').locator('tr[data-line="2"]').getByTestId('line-invoiced')).toHaveText('12');
+      await expect(page.getByTestId('order-lines').locator('tr[data-line="1"]').getByTestId('line-invoiced')).toHaveText('12');
+      await expect(page.getByTestId('order-lines').locator('tr[data-line="2"]').getByTestId('line-invoiced')).toHaveText('1');
       await expect(page.getByTestId('record-invoice')).toHaveCount(0);
     } finally {
       await voidAll(finance, ids);

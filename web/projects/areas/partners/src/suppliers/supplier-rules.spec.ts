@@ -36,6 +36,11 @@ describe('supplier rules', () => {
     expect(restartsApproval('ACTIVO', ['phone', 'products'])).toBe(false);
     expect(restartsApproval('ACTIVO', ['phone', 'bankAccountNumber'])).toBe(true);
     expect(restartsApproval('PENDIENTE_APROBACION', ['creditDays'])).toBe(true);
+    for (const field of ['isrRegime', 'isrWithholdingMode', 'isrPaidDirectly', 'vatRegime', 'payablesAccountId', 'vatCreditAccountId']) {
+      expect(restartsApproval('ACTIVO', [field])).toBe(true);
+    }
+    expect(restartsApproval('ACTIVO', ['debitAccountId', 'suggestedCostCenterId'])).toBe(false);
+    expect(stoppedSensitive('INACTIVO', ['vatRegime'])).toBe(true);
     expect(restartsApproval('RECHAZADO', ['description'])).toBe(true);
     expect(restartsApproval('RECHAZADO', [])).toBe(false);
     expect(restartsApproval(null, ['nit'])).toBe(false);

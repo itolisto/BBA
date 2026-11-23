@@ -3,12 +3,12 @@
 ### BR-SUP-001: Sensitive changes restart approval
 | Field | Value |
 |---|---|
-| Statement | Changing a supplier's NIT, bank details (bank, account type, account number, beneficiary), payment method, credit limit or credit days starts a new approval round: the supplier goes to PENDIENTE_VALIDACION, so an ACTIVO supplier leaves ACTIVO until it is approved again, and a change during a round restarts it. An INACTIVO or BLOQUEADO supplier is reactivated first (BR-SUP-005); until then such a change is refused. Any other change is saved in place, except on a RECHAZADO supplier, where every save resubmits it. |
-| Source | Prototype sensitive-only logic L6206-6218; it is dead for the live form (L7623-7624 resets on any save). Chosen by the user over BR-SUP-004 on 2026-11-20 (question c-01, conflict #5); the list of fields, the payment method among them, and leaving ACTIVO approved by the user on 2026-11-21 (increment 4 proposal) |
-| Status | Confirmed (user, 2026-11-20 and 2026-11-21) |
-| Enforced by | UC-SUP-004 (main flow, A2, E6) |
-| Related / Conflicts | BR-APR-001, BR-APR-002, BR-SUP-003, BR-SUP-009; supersedes BR-SUP-004 (conflict #5, decided 2026-11-20) |
-| Last reviewed | 2026-11-21 |
+| Statement | Changing a supplier's NIT, bank details (bank, account type, account number, beneficiary), payment method, credit limit, credit days, ISR regime, ISR withholding mode, "ISR pagado directamente", IVA regime, payables account or IVA credit account starts a new approval round: the supplier goes to PENDIENTE_VALIDACION, so an ACTIVO supplier leaves ACTIVO until it is approved again, and a change during a round restarts it. An INACTIVO or BLOQUEADO supplier is reactivated first (BR-SUP-005); until then such a change is refused. Any other change is saved in place, except on a RECHAZADO supplier, where every save resubmits it. |
+| Source | Prototype sensitive-only logic L6206-6218; it is dead for the live form (L7623-7624 resets on any save). Chosen by the user over BR-SUP-004 on 2026-11-20 (question c-01, conflict #5); the list of fields, the payment method among them, and leaving ACTIVO approved by the user on 2026-11-21 (increment 4 proposal); tax fields and the two accounts added by the user 2026-11-23 (security review of 6c-1, M2: each decides what an invoice posts, BR-PAY-008, BR-PAY-010, BR-PAY-012) |
+| Status | Confirmed (user, 2026-11-20, 2026-11-21 and 2026-11-23) |
+| Enforced by | UC-SUP-004 (main flow, A2, E6; TC-SUP-004-03, TC-SUP-004-12) |
+| Related / Conflicts | BR-APR-001, BR-APR-002, BR-SUP-003, BR-SUP-009, BR-SUP-010; supersedes BR-SUP-004 (conflict #5, decided 2026-11-20) |
+| Last reviewed | 2026-11-23 |
 
 ### BR-SUP-002: No deactivation with open payables
 | Field | Value |
@@ -57,7 +57,7 @@
 | Source | Prototype `qualify27` L6825 (overrides `qualify` L6193), which also required the debit, payables and IVA accounts, each prefilled from `CTA` (L7611). Revised 2026-11-21, approved by the user with the increment 4 proposal: the accounts the system accounts cover are optional, so a change of a system account reaches every supplier that names none |
 | Status | Draft |
 | Enforced by | UC-SUP-005 E2; UC-SUP-003 E4 (the accounts named are active posting accounts); UC-PAY-003 (step 9: an invoice posts to the supplier's own payables and IVA credit accounts when set, else to the role's at posting time; the debit account is only the record page's default for an ACTIVO_FIJO or GASTO line, BR-PAY-012) |
-| Related / Conflicts | BR-APR-002, BR-COA-007, BR-SUP-009, BR-PAY-012. Whether due diligence has an anti-money-laundering basis is not researched |
+| Related / Conflicts | BR-APR-002, BR-COA-007, BR-SUP-009, BR-PAY-012, BR-SUP-010 (refines it: which payables and IVA credit accounts a supplier may name). Whether due diligence has an anti-money-laundering basis is not researched |
 | Last reviewed | 2026-11-23 |
 
 ### BR-SUP-007: NIT required and unique
@@ -89,3 +89,13 @@
 | Enforced by | UC-SUP-004 (main flow) |
 | Related / Conflicts | BR-SUP-001, BR-SUP-006 |
 | Last reviewed | 2026-11-21 |
+
+### BR-SUP-010: A supplier's payables and IVA credit accounts stand beside their role's
+| Field | Value |
+|---|---|
+| Statement | Refines BR-SUP-006. A supplier's own payables account is the account the system role `SUPPLIERS` names or a posting account with the same parent (in the V41 chart, group 2110101), and its own IVA credit account is the account the role `VAT_CREDIT` names or a posting account with the same parent (group 1120201); neither is named by a system role other than its own, and neither is a bank account's ledger account, active or not. While the role names no account, no supplier account of that kind is allowed (there is nothing to be beside). Checked when the supplier is saved, and again on the account an invoice posts to, since a supplier saved before this rule may name another. |
+| Source | Security review of increment 6c-1, 2026-11-23 (finding M1: a supplier's own account replaces the role's account at posting, BR-PAY-012, so without this `supplier.create` and `supplier_invoice.post` together would post the payables or the IVA to any account, past the subledgers, without `journal.post`); user decision 2026-11-23 |
+| Status | Draft |
+| Enforced by | UC-SUP-003 (E4: `REFERENCE_NOT_ALLOWED` on `payablesAccountId` or `vatCreditAccountId`; TC-SUP-003-10), UC-SUP-004 (validates as UC-SUP-003; TC-SUP-003-10), UC-PAY-003 (E16: `PAY_SUPPLIER_ACCOUNT_NOT_ALLOWED` for an account the posting uses; TC-PAY-003-31, which also covers the bank accounts at save, since `treasury` is reachable only from `purchasing`'s tests); one implementation, `partners.api.SupplierAccounts` |
+| Related / Conflicts | BR-SUP-006 (refined), BR-PAY-012 (the posting it guards), BR-TRE-007 (the same stance for a bank account's ledger account), BR-PAY-009 (the same stance for an invoice line's account), BR-COA-007, BR-SUP-001 (the two accounts are sensitive). The ISR withheld account (`isr_withheld_account_id`) is not checked yet: nothing posts to it until withholding is built (BR-PAY-004, BR-PAY-010); it needs the same test, beside the role `ISR_WITHHELD`, when withholding posts to it |
+| Last reviewed | 2026-11-23 |

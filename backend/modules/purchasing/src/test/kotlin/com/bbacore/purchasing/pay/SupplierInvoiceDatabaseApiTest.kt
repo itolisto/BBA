@@ -11,7 +11,8 @@ import java.util.UUID
 
 /**
  * TC-PAY-003-23: the database keeps an invoice, its lines, its entry, its stock and its order together, and the order's status
- * guard (L1, L2), for every writer: each break below is written as the owner role and refused (migration `pay_supplier_invoice`).
+ * guard (L1, L2), for every writer: each break below is written as the owner role and refused (migrations `pay_supplier_invoice`,
+ * `inv_purchase_void_undone` and `pay_invoice_order_supplier`).
  */
 class SupplierInvoiceDatabaseApiTest : AbstractApiTest() {
     @Test
@@ -55,7 +56,9 @@ class SupplierInvoiceDatabaseApiTest : AbstractApiTest() {
                     "stock_date, " +
                     "branch_id, purchase_order_id, vat_credit, vat_rate_bp, total, base_total, vat_total, line_count, entry_id, " +
                     "created_by) " +
-                    "SELECT '$id', tenant_id, 'CMP-$year-9${(10_000..99_999).random()}', supplier_id, dte_series, 'F${id.toString().take(
+                    "SELECT '$id', tenant_id, 'CMP-$year-9${(10_000..99_999).random()}', ${h(
+                        "supplier_id",
+                    )}, dte_series, 'F${id.toString().take(
                         8,
                     )}', " +
                     "invoice_date, due_date, stock_date, branch_id, purchase_order_id, ${h("vat_credit")}, vat_rate_bp, ${h("total")}, " +
@@ -164,12 +167,20 @@ class SupplierInvoiceDatabaseApiTest : AbstractApiTest() {
             movement("ANULACION_COMPRA", 2000),
             expect = "the stock moved since the purchase",
         )
+        // BR-INV-012 as revised (user, 2026-11-23): a later purchase whose stock is all taken out no longer blocks the trigger (the
+        // write is refused at commit by the purchasing check instead, since the invoice is not voided); a live one still does.
+        c.voided(c.recorded(c.body(listOf(c.inventory(c.p1, 1000, 1120)))))
+        refused(movement("ANULACION_COMPRA", 2000), expect = "has its COMPRA")
+        c.recorded(c.body(listOf(c.inventory(c.p1, 1000, 1120))))
+        refused(movement("ANULACION_COMPRA", 2000), expect = "the stock moved since the purchase")
         // The order and its invoices.
         refused(
             "UPDATE purchase_order SET status = 'APROBADA', version = version + 1 WHERE id = '$order'",
             expect = "while its live invoices make it",
         )
         refused(*forge(billing), expect = "billed above its quantity")
+        // L1 of the review of 6c-1 (BR-PUR-005): an invoice of one supplier billing another's order.
+        refused(*forge(billing, header = mapOf("supplier_id" to "'${c.supplier()}'")), expect = "its order is not its supplier's")
         refused(
             "UPDATE purchase_order SET status = 'CANCELADA', cancel_reason = 'x', cancelled_at = now(), cancelled_by = '$user', " +
                 "version = version + 1 WHERE id = '$order'",

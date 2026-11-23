@@ -14,6 +14,7 @@ import com.bbacore.ledger.api.Accounts
 import com.bbacore.numbering.api.NumberSequences
 import com.bbacore.org.api.DimensionKind
 import com.bbacore.org.api.Dimensions
+import com.bbacore.partners.api.SupplierAccounts
 import com.bbacore.partners.api.SupplierHolds
 import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
@@ -62,6 +63,7 @@ internal class SupplierService(
     private val audit: AuditWriter,
     private val clock: Clock,
     private val holds: List<SupplierHolds>,
+    private val supplierAccounts: SupplierAccounts,
 ) {
     private class Row(
         val id: UUID,
@@ -500,7 +502,8 @@ internal class SupplierService(
 
     /**
      * The accounts and the cost centre among [values] that are set: each must exist in the company and be usable, read shared so a
-     * change of its status waits for this transaction (BR-SUP-006).
+     * change of its status waits for this transaction (BR-SUP-006); the payables and IVA credit accounts must also stand beside their
+     * role's account (BR-SUP-010).
      */
     private fun checkReferences(values: SupplierValues): List<FieldError> {
         val accountFields = values.filter { it.key.kind == FieldKind.ACCOUNT && it.value != null }
@@ -512,6 +515,8 @@ internal class SupplierService(
                     account == null -> FieldError(field.json, FieldErrorCode.REFERENCE_NOT_FOUND)
                     account.role != "POSTING" -> FieldError(field.json, FieldErrorCode.REFERENCE_NOT_ALLOWED)
                     account.status != "ACTIVE" -> FieldError(field.json, FieldErrorCode.REFERENCE_INACTIVE)
+                    field.supplierAccount?.let { !supplierAccounts.allowed(it, value) } == true ->
+                        FieldError(field.json, FieldErrorCode.REFERENCE_NOT_ALLOWED)
                     else -> null
                 }
             }

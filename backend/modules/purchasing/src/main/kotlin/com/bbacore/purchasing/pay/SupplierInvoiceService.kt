@@ -23,6 +23,8 @@ import com.bbacore.numbering.api.NumberSequences
 import com.bbacore.org.api.DimensionKind
 import com.bbacore.org.api.DimensionRef
 import com.bbacore.org.api.Dimensions
+import com.bbacore.partners.api.SupplierAccount
+import com.bbacore.partners.api.SupplierAccounts
 import com.bbacore.partners.api.SupplierTerms
 import com.bbacore.partners.api.Suppliers
 import com.bbacore.platform.api.error.ApiException
@@ -66,6 +68,7 @@ import java.util.UUID
 internal class SupplierInvoiceService(
     private val jdbc: JdbcClient,
     private val suppliers: Suppliers,
+    private val supplierAccounts: SupplierAccounts,
     private val products: Products,
     private val accounts: Accounts,
     private val systemAccounts: SystemAccounts,
@@ -316,6 +319,18 @@ internal class SupplierInvoiceService(
         val inventoryAccount = if (command.lines.any { it.kind == LineKind.INVENTARIO }) roleAccount(ROLE_INVENTORY) else null
         val vatAccount = if (vatTotal > 0) supplier.vatCreditAccountId ?: roleAccount(ROLE_VAT_CREDIT) else null
         val payablesAccount = supplier.payablesAccountId ?: roleAccount(ROLE_SUPPLIERS)
+        // E16 (BR-SUP-010): the supplier's own accounts the posting uses, tested again here, since a supplier saved before the rule
+        // may name one that is not beside its role's account.
+        listOfNotNull(
+            supplier.vatCreditAccountId?.takeIf { vatTotal > 0 }?.let { SupplierAccount.VAT_CREDIT to it },
+            supplier.payablesAccountId?.let { SupplierAccount.PAYABLES to it },
+        ).firstOrNull { (kind, account) -> !supplierAccounts.allowed(kind, account) }
+            ?.let { (kind, account) ->
+                throw ApiException(
+                    PayErrorCode.PAY_SUPPLIER_ACCOUNT_NOT_ALLOWED,
+                    mapOf("field" to kind.field, "account" to accounts.find(listOf(account)).getValue(account).code),
+                )
+            }
 
         // Step 9: the number, then the entry.
         val number = numbers.next(SERIES, command.invoiceDate.year)

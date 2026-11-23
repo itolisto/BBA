@@ -7,7 +7,8 @@ import java.util.UUID
  * `ASSET`, `LIABILITY`, `EQUITY`, `INCOME`, `COST` or `EXPENSE` (BR-COA-005). [systemRoles] are the system roles that name it
  * (BR-COA-007: `CASH`, `BANK`, `RECEIVABLES`...), empty for most accounts. [subledgerGroup] is true when the account sits in the
  * group (same parent) of an account the role `RECEIVABLES`, `SUPPLIERS` or `INVENTORY` names: its movements belong to the
- * documents of the modules that keep those subledgers (BR-TRE-005).
+ * documents of the modules that keep those subledgers (BR-TRE-005). [parentId] is the account's parent (null for a family's top
+ * account), so a caller can tell the accounts beside another (BR-SUP-010).
  */
 data class AccountRef(
     val id: UUID,
@@ -18,6 +19,7 @@ data class AccountRef(
     val family: String,
     val systemRoles: Set<String> = emptySet(),
     val subledgerGroup: Boolean = false,
+    val parentId: UUID? = null,
 ) {
     /** An account a document may name for its postings (BR-COA-002, BR-COA-003). */
     val usable: Boolean get() = role == "POSTING" && status == "ACTIVE"

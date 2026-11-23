@@ -82,16 +82,23 @@ internal class JdbcStockEntries(
                 }.list()
         if (entries.isEmpty()) return emptyList()
         val codes = lock(entries.map { it.productId })
-        // BR-INV-012: no movement of another document after the document's first entry of the product at its branch.
+        // BR-INV-012: no movement of another document after the document's first entry of the product at its branch, but those of
+        // a supplier invoice whose entries there are all taken out (as many ANULACION_COMPRA as COMPRA). The same definition as the
+        // trigger's (V20261123150000__inv_purchase_void_undone); IS NOT DISTINCT FROM, since an opening has no document type and
+        // still blocks.
         val moved =
             entries
                 .groupBy { it.productId to it.branchId }
                 .filter { (key, group) ->
                     jdbc
                         .sql(
-                            "SELECT EXISTS (SELECT 1 FROM stock_movement WHERE tenant_id = :tenant AND product_id = :product " +
-                                "AND branch_id = :branch AND sequence > :first AND (document_type IS DISTINCT FROM :type " +
-                                "OR document_id IS DISTINCT FROM :id))",
+                            "SELECT EXISTS (SELECT 1 FROM stock_movement m WHERE m.tenant_id = :tenant AND m.product_id = :product " +
+                                "AND m.branch_id = :branch AND m.sequence > :first AND (m.document_type IS DISTINCT FROM :type " +
+                                "OR m.document_id IS DISTINCT FROM :id) " +
+                                "AND NOT (m.document_type IS NOT DISTINCT FROM '$SUPPLIER_INVOICE' AND " +
+                                "(SELECT count(*) FILTER (WHERE x.kind = '$KIND_IN') = count(*) FILTER (WHERE x.kind = '$KIND_OUT') " +
+                                "FROM stock_movement x WHERE x.tenant_id = m.tenant_id AND x.document_type = '$SUPPLIER_INVOICE' " +
+                                "AND x.document_id = m.document_id AND x.product_id = m.product_id AND x.branch_id = m.branch_id)))",
                         ).param("tenant", tenant)
                         .param("product", key.first)
                         .param("branch", key.second)

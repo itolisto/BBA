@@ -51,8 +51,9 @@ interface StockEntries {
     /**
      * BR-INV-012: takes the stock of [document]'s `COMPRA` movements out with `ANULACION_COMPRA` movements dated [date], each of its
      * `COMPRA`'s quantity and value, in product id order and, for one product, newest entry first. Refused, writing nothing, when
-     * a movement of another document follows the document's first `COMPRA` of a product at its branch: the answer is then those
-     * products, in id order; empty when the stock went out.
+     * a movement of another document follows the document's first `COMPRA` of a product at its branch, other than one of a supplier
+     * invoice whose `COMPRA` movements there are all taken out: the answer is then those products, in id order; empty when the
+     * stock went out.
      */
     fun purchaseVoid(
         document: StockDocument,

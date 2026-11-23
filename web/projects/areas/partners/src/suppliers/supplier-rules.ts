@@ -30,7 +30,7 @@ export const STATUSES: readonly SupplierStatus[] = [
   'BLOQUEADO'
 ];
 
-/** BR-SUP-001: a change of any of these starts a new approval round. */
+/** BR-SUP-001: a change of any of these starts a new approval round (the tax fields and the two accounts since 2026-11-23). */
 export const SENSITIVE_FIELDS = [
   'nit',
   'bankName',
@@ -39,7 +39,13 @@ export const SENSITIVE_FIELDS = [
   'beneficiary',
   'paymentMethod',
   'creditLimit',
-  'creditDays'
+  'creditDays',
+  'isrRegime',
+  'isrWithholdingMode',
+  'isrPaidDirectly',
+  'vatRegime',
+  'payablesAccountId',
+  'vatCreditAccountId'
 ] as const;
 
 /** Whether saving [changed] fields sends the supplier back to review (BR-SUP-001, BR-SUP-003). */

@@ -69,5 +69,5 @@ The prototype's bank reconciliation is a static mock-up (fixed 98 % and 94 % mat
 | Source | Security review of increments 5 and 6a, 2026-11-23 (finding M1); user, 2026-11-23 ("continue" after the recommendation: option a) |
 | Status | Draft |
 | Enforced by | UC-TRE-003 (E3), UC-TRE-004 (E3), UC-COA-007 (E6); database: `bank_account_guard` and `system_account_bank_guard` |
-| Related / Conflicts | BR-TRE-002 (refined), BR-TRE-005, BR-COA-007 |
+| Related / Conflicts | BR-TRE-002 (refined), BR-TRE-005, BR-COA-007, BR-SUP-010 (a supplier's payables or IVA credit account is not a bank account's ledger account either) |
 | Last reviewed | 2026-11-23 |

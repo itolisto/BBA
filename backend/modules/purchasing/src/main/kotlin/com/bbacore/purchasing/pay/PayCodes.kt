@@ -49,8 +49,17 @@ internal enum class PayErrorCode(
     /** BR-PUR-004: a line bills more than its order line has pending; `params.line` (1-based), `params.pending` (thousandths). */
     PAY_QUANTITY_ABOVE_PENDING(422),
 
-    /** BR-PAY-011, BR-INV-012: another document moved the product since; `params.line` (1-based), `params.product` (code). */
+    /**
+     * BR-PAY-011, BR-INV-012: another document moved the product since (a supplier invoice whose stock there is all taken out does
+     * not count); `params.line` (1-based), `params.product` (code).
+     */
     PAY_STOCK_MOVED(409),
+
+    /**
+     * BR-SUP-010: the supplier's own payables or IVA credit account is not beside its role's account; `params.field`
+     * (`payablesAccountId`, `vatCreditAccountId`), `params.account` (code).
+     */
+    PAY_SUPPLIER_ACCOUNT_NOT_ALLOWED(422),
 
     /** BR-PAY-001: the supplier is not ACTIVO; `params.supplier` (code), `params.status`. */
     PAY_SUPPLIER_NOT_ACTIVE(422),

@@ -673,6 +673,61 @@ class SupplierInvoiceRecordApiTest : AbstractApiTest() {
         assertTrue(TestTenants.query(a.tenant, "SELECT id FROM supplier_invoice").isEmpty())
     }
 
+    @Test
+    fun `TC-PAY-003-31 the supplier's own accounts stand beside their role's`() {
+        val c = company()
+        // A bank account on an account of the IVA credit group (BR-TRE-007 keeps banks out of the subledger groups only), one closed.
+        c.bankAccount("112020106", "BI IVA", true)
+        c.bankAccount("112020107", "BAC IVA", false)
+        // At save (UC-SUP-003, partners): a bank account's ledger account, active or not, is refused.
+        val buyer = signedIn(c.tenant, "supplier.read", "supplier.create")
+        listOf("112020106", "112020107").forEachIndexed { index, code ->
+            val refused =
+                buyer
+                    .post(
+                        "/api/v1/suppliers",
+                        """{"legalName":"Banco al lado","nit":"7710${index}0$index","paymentMethod":"CHEQUE",""" +
+                            """"vatCreditAccountId":"${c.account(code)}"}""",
+                        key(),
+                    ).invalid()
+            assertEquals(listOf("vatCreditAccountId" to "REFERENCE_NOT_ALLOWED"), refused.fieldErrors(), code)
+        }
+
+        // At posting: suppliers saved before the rule, as the owner role.
+        fun refused(
+            supplier: UUID,
+            field: String,
+            code: String,
+            vatCredit: Boolean = true,
+        ) = c
+            .record(c.body(listOf(c.inventory(c.p1)), supplier = supplier, vatCredit = vatCredit))
+            .refused(
+                422,
+                "PAY_SUPPLIER_ACCOUNT_NOT_ALLOWED",
+            ).also {
+                assertEquals(field, it.read<String>("$.params.field"))
+                assertEquals(code, it.read<String>("$.params.account"))
+            }
+        val expensePayables = c.supplier(payables = Codes.EXPENSE)
+        refused(expensePayables, "payablesAccountId", Codes.EXPENSE)
+        val bankVat = c.supplier(vat = "112020106", payables = Codes.EXPENSE)
+        refused(bankVat, "vatCreditAccountId", "112020106")
+        c.role("ISR_WITHHELD", "112020104")
+        val otherRole = c.supplier(vat = "112020104")
+        refused(otherRole, "vatCreditAccountId", "112020104")
+        // An IVA account the invoice does not use is not tested.
+        val unusedVat = c.supplier(vat = "112020106")
+        c.record(c.body(listOf(c.inventory(c.p1)), supplier = unusedVat, vatCredit = false)).created()
+        // No role to be beside.
+        val own = c.supplier(payables = Codes.OTHER_PAYABLES)
+        c.role("SUPPLIERS", null)
+        refused(own, "payablesAccountId", Codes.OTHER_PAYABLES)
+        c.role("SUPPLIERS", Codes.SUPPLIERS)
+        assertEquals(1, c.query("SELECT id FROM supplier_invoice").size, "only the unused-IVA invoice")
+        assertEquals(1, c.counter("CMP"), "no number taken by a refusal")
+        c.record(c.body(listOf(c.inventory(c.p1)), supplier = own)).created()
+    }
+
     private companion object {
         val ORDER_ACTIONS = listOf("create", "update", "submit", "review", "approve", "reject", "cancel").map { "purchase_order.$it" }
     }

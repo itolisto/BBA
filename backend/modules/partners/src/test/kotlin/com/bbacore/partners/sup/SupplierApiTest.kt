@@ -110,6 +110,28 @@ class SupplierApiTest : AbstractApiTest() {
             .exceptionOrNull()
             ?.let { (it as SQLException).sqlState }
 
+    /** The V41 chart in [tenant] with [roles] naming accounts by code, as the owner role; the ids by code. */
+    private fun chartWithRoles(
+        tenant: UUID,
+        vararg roles: Pair<String, String>,
+    ): Map<String, UUID> {
+        val chart = LedgerSeed.chart(tenant)
+        roles.forEach { (role, code) -> role(tenant, chart, role, code) }
+        return chart
+    }
+
+    /** [role] names the account [code] of [chart] in [tenant], as the owner role. */
+    private fun role(
+        tenant: UUID,
+        chart: Map<String, UUID>,
+        role: String,
+        code: String,
+    ) = TestTenants.asOwner(tenant) {
+        it.createStatement().executeUpdate(
+            "INSERT INTO system_account (tenant_id, role, account_id) VALUES ('$tenant', '$role', '${chart.getValue(code)}')",
+        )
+    }
+
     private fun roundId(
         tenant: UUID,
         supplier: String,
@@ -319,7 +341,7 @@ class SupplierApiTest : AbstractApiTest() {
     @Test
     fun `TC-SUP-003-06 accounts and cost centre`() {
         val c = Company()
-        val chart = LedgerSeed.chart(c.tenant)
+        val chart = chartWithRoles(c.tenant, "SUPPLIERS" to "211010101")
         TestTenants.asOwner(
             c.tenant,
         ) { it.createStatement().executeUpdate("UPDATE account SET status = 'INACTIVE' WHERE code = '111010102'") }
@@ -405,6 +427,53 @@ class SupplierApiTest : AbstractApiTest() {
         )
     }
 
+    @Test
+    fun `TC-SUP-003-10 the payables and IVA credit accounts stand beside their role's`() {
+        val c = Company()
+        val chart = LedgerSeed.chart(c.tenant)
+
+        fun ref(code: String) = chart.getValue(code)
+
+        fun refused(
+            field: String,
+            code: String,
+        ) = create(c.assistant, body(nextNit(), """"$field":"${ref(code)}"""")).expectError(400, "VALIDATION_FAILED").also {
+            assertEquals(listOf(field to "REFERENCE_NOT_ALLOWED"), it.fieldNames().zip(it.fieldCodes()), "$field $code")
+        }
+        // No role set: nothing to be beside.
+        refused("payablesAccountId", "211010101")
+        refused("vatCreditAccountId", "112020101")
+        role(c.tenant, chart, "SUPPLIERS", "211010101")
+        role(c.tenant, chart, "VAT_CREDIT", "112020101")
+        role(c.tenant, chart, "ISR_WITHHELD", "112020104")
+        role(c.tenant, chart, "VAT_DEBIT", "211010103")
+        // Outside the group; beside it but named by another role; the other role's group.
+        refused("payablesAccountId", "612010109")
+        refused("payablesAccountId", "211010103")
+        refused("payablesAccountId", "112020105")
+        refused("vatCreditAccountId", "112020104")
+        refused("vatCreditAccountId", "211010104")
+        // The role's own account and one beside it.
+        val ok =
+            c.request(fields = """"payablesAccountId":"${ref("211010101")}","vatCreditAccountId":"${ref("112020105")}"""")
+        c.assistant
+            .get("$path/$ok")
+            .andExpect(jsonPath("$.payablesAccount.code").value("211010101"))
+            .andExpect(jsonPath("$.vatCreditAccount.code").value("112020105"))
+        // A change (UC-SUP-004) is checked the same way, and nothing is saved.
+        val version = c.version(ok)
+        val changed =
+            c.assistant
+                .patch("$path/$ok", """{"payablesAccountId":"${ref("612010109")}"}""", "\"$version\"")
+                .expectError(400, "VALIDATION_FAILED")
+        assertEquals(listOf("payablesAccountId" to "REFERENCE_NOT_ALLOWED"), changed.fieldNames().zip(changed.fieldCodes()))
+        assertEquals(version, c.version(ok))
+        c.assistant
+            .patch("$path/$ok", """{"payablesAccountId":"${ref("211010105")}"}""", "\"$version\"")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.payablesAccount.code").value("211010105"))
+    }
+
     // UC-SUP-004
 
     @Test
@@ -427,21 +496,12 @@ class SupplierApiTest : AbstractApiTest() {
         assertEquals(1, auditEvents(c.tenant, "supplier.update").size)
     }
 
-    @Test
-    fun `TC-SUP-004-03 each sensitive field restarts`() {
-        val c = Company()
+    /** Each of [changes] alone on a new ACTIVO supplier of [c] starts round 2 with the editor as submitter (BR-SUP-001). */
+    private fun assertEachRestarts(
+        c: Company,
+        changes: List<String>,
+    ) {
         val caller = c.idOf(c.assistant)
-        val changes =
-            listOf(
-                """"nit":"${nextNit()}"""",
-                """"bankName":"Banrural"""",
-                """"bankAccountType":"AHORRO"""",
-                """"bankAccountNumber":"9-9"""",
-                """"beneficiary":"Otro"""",
-                """"paymentMethod":"ACH"""",
-                """"creditLimit":100""",
-                """"creditDays":15""",
-            )
         changes.forEach { change ->
             val id = c.active()
             c.assistant
@@ -459,7 +519,51 @@ class SupplierApiTest : AbstractApiTest() {
                 )
             assertEquals(listOf("APPROVED", "OPEN"), rounds.map { it["status"] }, change)
         }
-        assertTrue(auditEvents(c.tenant, "supplier.update").all { it.after!!.contains("\"restartsApproval\": true") })
+        val events = auditEvents(c.tenant, "supplier.update")
+        assertEquals(changes.size, events.size)
+        assertTrue(events.all { it.after!!.contains("\"restartsApproval\": true") })
+    }
+
+    @Test
+    fun `TC-SUP-004-03 each sensitive field restarts`() {
+        val c = Company()
+        assertEachRestarts(
+            c,
+            listOf(
+                """"nit":"${nextNit()}"""",
+                """"bankName":"Banrural"""",
+                """"bankAccountType":"AHORRO"""",
+                """"bankAccountNumber":"9-9"""",
+                """"beneficiary":"Otro"""",
+                """"paymentMethod":"ACH"""",
+                """"creditLimit":100""",
+                """"creditDays":15""",
+            ),
+        )
+    }
+
+    @Test
+    fun `TC-SUP-004-12 each tax field and account restarts`() {
+        // The tax fields and the two accounts added to BR-SUP-001 by the user on 2026-11-23 (security review of 6c-1, M2).
+        val c = Company()
+        val chart = chartWithRoles(c.tenant, "SUPPLIERS" to "211010101", "VAT_CREDIT" to "112020101")
+        assertEachRestarts(
+            c,
+            listOf(
+                """"isrRegime":"OTRO"""",
+                """"vatRegime":"PEQUENO"""",
+                """"isrWithholdingMode":"MANUAL"""",
+                """"isrPaidDirectly":true""",
+                """"payablesAccountId":"${chart.getValue("211010104")}"""",
+                """"vatCreditAccountId":"${chart.getValue("112020105")}"""",
+            ),
+        )
+        // The debit account is not one of them: saved in place.
+        val id = c.active()
+        c.assistant
+            .patch("$path/$id", """{"debitAccountId":"${chart.getValue("612010109")}"}""", "\"${c.version(id)}\"")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.status").value("ACTIVO"))
     }
 
     @Test
