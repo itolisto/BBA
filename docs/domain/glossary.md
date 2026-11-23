@@ -41,7 +41,17 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Inactivar (dar de baja) / bloquear / reactivar | `deactivate` / `block` / `reactivate` | A supplier stopped for no new purchases (`INACTIVO`) or for a concern (`BLOQUEADO`) (BR-SUP-005) |
 | Cliente | `customer` | |
 | Socio de negocio | `businessPartner` | |
-| Orden de compra (OC) | `purchaseOrder` | |
+| Orden de compra (OC) | `purchaseOrder` | An order to an active supplier, approved before it is used; number `OC-YYYY-NNNNNN`; table `purchase_order` (UC-PUR) |
+| Estado de la orden de compra: Borrador / Pendiente de revisión / Pendiente de autorización / Aprobada / Rechazada / Cancelada | `BORRADOR` / `PENDIENTE_REVISION` / `PENDIENTE_AUTORIZACION` / `APROBADA` / `RECHAZADA` / `CANCELADA` | Purchase order `status` (BR-PUR-002); `FACTURADA_PARCIAL` and `FACTURADA` come with supplier invoices (increment 6c). Rechazada: turned down by the reviewer or the authoriser, terminal. Cancelada: closed by its creator while a draft, or once approved and not invoiced; keeps its number |
+| Revisar / autorizar (una orden de compra) | `review` / `approve` | The two steps of an order's approval: the review approves a level-1 order and validates the others, the authorisation is the final approval of level 2 and 3 (BR-PUR-001) |
+| Cancelar (una orden de compra) / motivo de la cancelación | `cancel` / `cancelReason` | Not a void (`void` reverses a posted document); an order posts nothing (UC-PUR-009) |
+| Nivel de aprobación | `approvalLevel` | 1, 2 or 3, from the order's total with IVA (BR-PUR-001); it fixes how many steps its round has |
+| Referencia de cotización | `quoteReference` | The supplier's quote, as text (up to 60 characters); required to submit an order above Q5,000.00 (BR-PUR-003) |
+| Fecha de la orden / fecha requerida | `orderDate` / `requiredDate` | The order's date (its year is the number's) and when the goods or service are needed |
+| Observaciones / condiciones | `notes` | Free text of a purchase order, up to 500 characters |
+| Línea (de una orden de compra) | `purchaseOrderLine`; in the API `lines`, numbered `lineNo` | One item of an order: kind, product or description, quantity, unit price and amount (BR-PUR-006) |
+| Tipo de línea: Inventario / Activo fijo / Gasto o servicio | `kind`: `INVENTARIO` / `ACTIVO_FIJO` / `GASTO` | An order line's kind; `INVENTARIO` names a product. Not the supplier's `usualPurchaseType`, whose fixed-asset value is `ACTIVO`: the line spells it `ACTIVO_FIJO`, as the prototype's line type |
+| Precio unitario (IVA incluido) / importe | `unitPrice` / `amount` | An order line's price as the supplier quotes it, IVA included (c-11 option (a), BR-PUR-001), and quantity times price rounded half up; the order's sum is `total` |
 | Factura de proveedor | `supplierInvoice` | |
 | Cuentas por pagar / por cobrar | `accountsPayable` / `accountsReceivable` | Cartera = receivables portfolio |
 | Retención ISR | `isrWithholding` | |

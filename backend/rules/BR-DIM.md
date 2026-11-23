@@ -6,7 +6,7 @@
 | Statement | A dimension master (region, branch, cost centre, business line, project) that has movements cannot be deleted, only inactivated; a region with branches pointing at it cannot be deleted either. |
 | Source | Prototype `del35` L10273, button state `canDelete` L10257 (overrides L10073); message "No puede eliminarse porque ya tiene movimientos. Inactívelo para conservar trazabilidad." |
 | Status | Draft |
-| Enforced by | UC-DIM-001 (step 5: the usage, and delete offered only at none), UC-DIM-004 (E1, E2); database: the foreign keys of `journal_entry_line` and `branch` refuse the delete |
+| Enforced by | UC-DIM-001 (step 5: the usage, and delete offered only at none), UC-DIM-004 (E1, E2), UC-PUR-003 (a branch or cost centre a purchase order names cannot be deleted); database: the foreign keys of `journal_entry_line`, `branch` and `purchase_order` refuse the delete |
 | Related / Conflicts | BR-DIM-002 (a value set as an account's default cannot be deleted either) |
 | Last reviewed | 2026-11-20 |
 

@@ -8,7 +8,7 @@ Written 2026-11-21 (roadmap increment 5, approved by the user: "continue with re
 
 Not written yet, with where each belongs:
 
-- Withdrawals, cheques and payments (to suppliers, the ISR to SAT): UC-PAY (increment 6b); they post to the bank account's ledger account and so show in its balance and its general ledger, not in this module's movement list.
+- Withdrawals, cheques and payments (to suppliers, the ISR to SAT): UC-PAY (increment 6c); they post to the bank account's ledger account and so show in its balance and its general ledger, not in this module's movement list.
 - A bank fee's IVA: a debit note posts its whole amount to the account picked; whether the IVA on bank fees is credited is a question for the accountant, and such a fee can be recorded as a supplier expense with 6b.
 - Bank reconciliation (statement import, matching) and the cash-flow statement: later use cases of this module and UC-REP; the prototype's reconciliation is a static mock-up (`BR-TRE.md`, introduction).
 - Foreign-currency accounts (USD): increment 10, with the exchange-rate lookup; until then a bank account is in quetzales only (BR-TRE-002).

@@ -1,34 +1,34 @@
 # BR-PUR: Purchasing
 
-### BR-PUR-001: PO final approver by amount
+### BR-PUR-001: PO approval level by amount
 | Field | Value |
 |---|---|
-| Statement | PO subtotal up to Q5,000: final approver COMPRAS_REV; up to Q25,000: LOG_GER; above Q25,000: ADMIN. |
-| Source | Prototype `approvalRule` L7285 (single definition), thresholds 500000 and 2500000 cents |
+| Statement | A purchase order's approval level comes from its total, IVA included (each unit price is entered as the supplier quotes it, IVA included): level 1 up to Q5,000.00 (500 000 cents), where the review approves the order; level 2 from Q5,000.01 to Q25,000.00 (2 500 000 cents), authorised after the review by a holder of `purchase_order.approve`; level 3 above Q25,000.00, authorised after the review by a holder of both `purchase_order.approve` and `purchase_order.approve_unlimited`. Who reviews and authorises is decided by permissions, not by profile names, and a rejection at authorisation needs the permission of the authorisation of the order's level. |
+| Source | Prototype `approvalRule` L7285 (single definition), thresholds 500000 and 2500000 cents; final approvers COMPRAS_REV, LOG_GER and ADMIN there (`bba34POApprove` L7318 checks the ADMIN profile for the top tier). Revised with increment 6b: user, 2026-11-23 (approved the 6b list, 'continue'). **The IVA basis rests on c-11 option (a), which is not yet answered on the answer page**: this rule stays Draft until c-11 is answered there, and a different answer changes the basis, not the levels |
 | Status | Draft |
-| Enforced by | none yet |
-| Related / Conflicts | BR-APR-001, BR-APR-002. The code uses the subtotal (quantity times unit price, no IVA term; L7283, L7308-7309), but the same unit value is read as IVA-inclusive on the invoice (L6036, L6038): the IVA basis stays a decision. Seeded demo POs give the middle tier to COMPRAS_REV (L8006), contradicting the function |
-| Last reviewed | 2026-11-09 |
+| Enforced by | UC-PUR-002 (the level and the steps it needs), UC-PUR-005 (the round's step count from the level), UC-PUR-006 (level 1: the review approves; else it validates), UC-PUR-007 (E2: level 3 needs `purchase_order.approve_unlimited`), UC-PUR-008 (E1: the permission of the level); database: the generated `approval_level` and the purchasing trigger on `approval_round` (TC-PUR-005-08; ADR-0017, amendment 2) |
+| Related / Conflicts | BR-APR-001, BR-APR-002, BR-PUR-003 (same threshold, same basis). The prototype's code uses the subtotal with no IVA term (quantity times "Precio estimado", L7283, L7308-7309) but reads the same unit value as IVA-inclusive on the invoice (L6036, L6038): c-11 (a) aligns the order with the invoice. Seeded demo POs give the middle tier to COMPRAS_REV (`ensurePO` L8006), contradicting `approvalRule`: not ported (no demo orders are seeded) |
+| Last reviewed | 2026-11-23 |
 
 ### BR-PUR-002: PO status lifecycle
 | Field | Value |
 |---|---|
-| Statement | BORRADOR → PENDIENTE_REVISION → PENDIENTE_AUTORIZACION or APROBADA → FACTURADA_PARCIAL → FACTURADA; any review step may end in RECHAZADA. |
-| Source | Prototype `statusText` L7287, `currentStep` L7288, review L7317, authorise L7318, reject L7319, `normalizeOrder` L7727 (the earlier cites L7267 and L7709 are script tags) |
+| Statement | A purchase order is created as BORRADOR; submitting it makes it PENDIENTE_REVISION; the review makes a level-1 order APROBADA and a level-2 or level-3 order PENDIENTE_AUTORIZACION, whose authorisation makes it APROBADA (BR-PUR-001); either pending status may end in RECHAZADA, with a reason, by anyone but the submitter and, at authorisation, the reviewer; a BORRADOR or an APROBADA order with nothing invoiced may end in CANCELADA, with a reason, keeping its number. A draft is changed, submitted and cancelled only by its creator; a pending order is neither changed nor cancelled, only rejected; once submitted, its content never changes; RECHAZADA and CANCELADA are terminal (a new order is created instead). FACTURADA_PARCIAL and FACTURADA follow APROBADA with the supplier invoices (BR-PUR-004, increment 6c). |
+| Source | Prototype `statusText` L7287, `currentStep` L7288, review L7317, authorise L7318, reject L7319, `normalizeOrder` L7727 (the earlier cites L7267 and L7709 are script tags); the prototype's draft is a dead end (L7312) and its transitions check no status (inventory 14.5). Revised with increment 6b: user, 2026-11-23 (approved the 6b list, 'continue'): drafts editable, submittable and cancellable by their creator, cancel of an approved order added, the reviewer barred from rejecting at authorisation |
 | Status | Draft |
-| Enforced by | none yet |
-| Related / Conflicts | BR-PUR-001. The code lets RECHAZADA be set from any status (L7319), wider than "any review step": not ported |
-| Last reviewed | 2026-11-09 |
+| Enforced by | UC-PUR-001 (the status filter), UC-PUR-003 (a draft, its creator), UC-PUR-004 (E4, E5), UC-PUR-005 (E2, E3), UC-PUR-006 (E2), UC-PUR-007 (E4), UC-PUR-008 (E2, E3: the reviewer at authorisation, E4), UC-PUR-009 (E2, E3, E4); database: the status guard on `purchase_order` and the guard on its lines (TC-PUR-005-08, TC-PUR-007-08) |
+| Related / Conflicts | BR-PUR-001, BR-PUR-004, BR-APR-002 (the engine bars the submitter and editors from a rejection; barring the reviewer at authorisation is this rule's, checked by purchasing, ADR-0017 amendment 2). The prototype lets RECHAZADA be set from any status (L7319), wider than "either pending status": not ported |
+| Last reviewed | 2026-11-23 |
 
 ### BR-PUR-003: Quote reference above Q5,000
 | Field | Value |
 |---|---|
-| Statement | A PO whose subtotal exceeds Q5,000 needs a quote reference or a support file name before it can be saved. |
-| Source | Prototype validation L7308 (strictly greater than 500000 cents) |
+| Statement | A purchase order whose total, IVA included, exceeds Q5,000.00 (500 000 cents) cannot be submitted for approval without a quote reference (text, up to 60 characters); a draft may be saved without it. |
+| Source | Prototype validation L7308 (strictly greater than 500000 cents, "adjunte o indique la referencia de la cotización / soporte", checked at save). Revised with increment 6b: user, 2026-11-23 (approved the 6b list, 'continue'): checked at submission, a text reference only (no file storage yet; the file name the prototype accepted instead is not ported until files are stored) |
 | Status | Draft |
-| Enforced by | none yet |
-| Related / Conflicts | BR-PUR-001 (same threshold, same basis question) |
-| Last reviewed | 2026-11-09 |
+| Enforced by | UC-PUR-005 (E6) |
+| Related / Conflicts | BR-PUR-001 (same threshold, same basis: c-11 option (a)) |
+| Last reviewed | 2026-11-23 |
 
 ### BR-PUR-004: Partial invoicing
 | Field | Value |
@@ -49,3 +49,23 @@
 | Enforced by | none yet |
 | Related / Conflicts | BR-PUR-004 |
 | Last reviewed | 2026-11-09 |
+
+### BR-PUR-006: Content of a purchase order
+| Field | Value |
+|---|---|
+| Statement | A purchase order is in quetzales (GTQ) and has a branch that is active, an optional cost centre that is active, an order date not after today whose year is the year of its number, a required date not before the order date, and 1 to 50 lines; each line is INVENTARIO (naming an active product of kind PRODUCTO), ACTIVO_FIJO or GASTO (each with a description), with a quantity and a unit price above zero, and its amount is quantity times unit price rounded half up to the cent, from 1 cent to Q10,000,000,000.00; the order's total is the sum of its lines' amounts. The branch, cost centre and products are checked when the draft is saved and again when it is submitted. |
+| Source | Prototype form `bba34NewPO` L7315 and `validate` L7308 (kinds, product for Inventario, description otherwise, quantity and price above zero), `productOptions` L7290 (PRODUCTO only), `cents` L7283 (floating point, not ported: ADR-0005). Designed with increment 6b: user, 2026-11-23 (approved the 6b list, 'continue'): GTQ only, the active checks, the dates, the 50-line and amount bounds |
+| Status | Draft |
+| Enforced by | UC-PUR-003 (E2, E3), UC-PUR-004 (E2, E3: the date stays in the number's year), UC-PUR-005 (E5); database: the line checks, the generated amount and the totals check at commit (TC-PUR-005-08) |
+| Related / Conflicts | BR-INV-003 (an INVENTARIO line names a PRODUCTO, never a SERVICIO), BR-INV-010 (it bars an inactive product from new transfers; this rule adds the same refusal for purchase orders), BR-NUM-002 (the number's year), BR-DIM-001, BR-PUR-001 |
+| Last reviewed | 2026-11-23 |
+
+### BR-PUR-007: Only active suppliers on purchase orders
+| Field | Value |
+|---|---|
+| Statement | A purchase order names a supplier whose status is ACTIVO when it is created, changed, submitted, reviewed and authorised; a supplier in any other status refuses the action. |
+| Source | Prototype: the form offers active suppliers only (L7277), `validate` checks only that the supplier exists (L7308), and no transition checks it (L7317-7318). Designed with increment 6b: user, 2026-11-23 (approved the 6b list, 'continue') |
+| Status | Draft |
+| Enforced by | UC-PUR-003 (E3), UC-PUR-004 (E2), UC-PUR-005 (E4), UC-PUR-006 (E4), UC-PUR-007 (E5) |
+| Related / Conflicts | BR-SUP-003 (only ACTIVO suppliers can be used by purchases), BR-PAY-001 (its sibling for supplier invoices) |
+| Last reviewed | 2026-11-23 |

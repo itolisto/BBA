@@ -28,8 +28,8 @@ Quantities are integer thousandths and money is integer cents (ADR-0005).
 | Statement | A product of type SERVICIO never moves stock and has zero inventory value. |
 | Source | Prototype `moverInventario` L846-848 |
 | Status | Draft |
-| Enforced by | UC-INV-004 (E2: a service has no minimum), UC-INV-006 (only products of kind PRODUCTO appear), UC-INV-009 (E3: a service is not transferable, `REFERENCE_NOT_ALLOWED`), UC-INV-010 (the movement is refused whoever sends it); database: the trigger on `stock_movement` (TC-INV-010-06) |
-| Related / Conflicts | none |
+| Enforced by | UC-INV-004 (E2: a service has no minimum), UC-INV-006 (only products of kind PRODUCTO appear), UC-INV-009 (E3: a service is not transferable, `REFERENCE_NOT_ALLOWED`), UC-INV-010 (the movement is refused whoever sends it), UC-PUR-003 (E3), UC-PUR-004 (E2) (an INVENTARIO line of a purchase order names a PRODUCTO, `REFERENCE_NOT_ALLOWED` for a service); database: the trigger on `stock_movement` (TC-INV-010-06) |
+| Related / Conflicts | BR-PUR-006 (an INVENTARIO line of a purchase order names a PRODUCTO) |
 | Last reviewed | 2026-11-21 |
 
 ### BR-INV-004: Low-stock flag
@@ -99,5 +99,5 @@ Quantities are integer thousandths and money is integer cents (ADR-0005).
 | Source | Designed 2026-11-21 and approved with increment 5: the prototype has no product maintenance at all, and a kardex that names a product must keep resolving it |
 | Status | Confirmed (user, 2026-11-22: "go with recommendation") |
 | Enforced by | UC-INV-001 (an inactive product is listed), UC-INV-004 (E3: the code is unique among all products, active or not), UC-INV-005 (E3: `code` and `kind` are refused; A2: deactivate), UC-INV-009 (E3: `REFERENCE_INACTIVE`); database: no delete grant on `product`, and a trigger refusing a change of `code` or `kind` |
-| Related / Conflicts | BR-INV-003 (the kind decides whether stock exists), BR-TRE-003 (the same stance for bank accounts) |
+| Related / Conflicts | BR-INV-003 (the kind decides whether stock exists), BR-TRE-003 (the same stance for bank accounts), BR-PUR-006 (a purchase order's line refuses an inactive product too) |
 | Last reviewed | 2026-11-22 |

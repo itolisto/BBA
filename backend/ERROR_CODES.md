@@ -39,7 +39,7 @@ The codes of the approval engine (ADR-0017), raised in the subject's use cases.
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
-| `APR_SEGREGATION_OF_DUTIES` | 422 | The person submitted, edited or validated the round, so cannot take this step | `step` (`VALIDATE`, `APPROVE`, `REJECT`), `role` (`SUBMITTER`, `EDITOR`, `VALIDATOR`) | BR-APR-002 | UC-SUP-005..007, UC-INV-010, UC-INV-011 |
+| `APR_SEGREGATION_OF_DUTIES` | 422 | The person submitted, edited or validated the round, so cannot take this step | `step` (`VALIDATE`, `APPROVE`, `REJECT`), `role` (`SUBMITTER`, `EDITOR`, `VALIDATOR`) | BR-APR-002; BR-PUR-002 for `REJECT` by the `VALIDATOR` of a purchase order | UC-SUP-005..007, UC-INV-010, UC-INV-011, UC-PUR-006..008 |
 
 ### AUTH
 
@@ -123,6 +123,18 @@ The codes of the designed use cases UC-PER-001..004.
 | `PER_ALREADY_CLOSED` | 409 | The period is already closed | none | BR-PER-002 | UC-PER-003 |
 | `PER_ALREADY_OPEN` | 409 | The period is already open | none | BR-PER-003 | UC-PER-004 |
 | `PER_YEAR_EXISTS` | 409 | The fiscal year has already been opened | `year` | BR-PER-004 | UC-PER-002 |
+
+### PUR
+
+The codes of the designed use cases UC-PUR-001..009 (purchase orders, increment 6b). A body that names a supplier that is not `ACTIVO`, or an inactive branch, cost centre or product, answers the field code `REFERENCE_INACTIVE` (UC-PUR-003, UC-PUR-004); the two codes below of the same meaning are for the bodyless submission and steps.
+
+| Code | HTTP | Meaning | Params | Rule | Raised by |
+|---|---|---|---|---|---|
+| `PUR_NOT_DRAFT_CREATOR` | 403 | Only the person who created a draft purchase order may change, submit or cancel it | none | BR-PUR-002 | UC-PUR-004, UC-PUR-005, UC-PUR-009 |
+| `PUR_ORDER_STATUS_INVALID` | 409 | The action is not allowed in the purchase order's status | `status` | BR-PUR-002 | UC-PUR-004..009 |
+| `PUR_QUOTE_REFERENCE_REQUIRED` | 422 | The order's total is above the quote threshold and it has no quote reference | `threshold`, `total` (cents) | BR-PUR-003 | UC-PUR-005 |
+| `PUR_REFERENCE_INACTIVE` | 422 | The draft's branch, cost centre or a line's product was made inactive since it was saved | `fields` (paths of the draft's body: `branchId`, `costCenterId`, `lines[n].productId`) | BR-PUR-006 | UC-PUR-005 |
+| `PUR_SUPPLIER_NOT_ACTIVE` | 422 | The order's supplier is not `ACTIVO` | `supplier` (code), `status` | BR-PUR-007 | UC-PUR-005..007 |
 
 ### SUP
 

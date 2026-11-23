@@ -7,7 +7,7 @@ Status: the code names below are **confirmed** by the user (2026-11-16; renamed 
 ## Naming
 
 - `<resource>.<action>`, lowercase. The resource is the English glossary identifier in `snake_case` (`docs/domain/glossary.md`); add the term there first.
-- Action vocabulary: `read`, `create`, `update`, `delete`, `submit`, `review`, `approve`, `post`, `void`, `close`, `import`, `export`, plus the specific verbs the prototype uses: `block`, `prepare`, `reconcile`. A new verb needs a reason here.
+- Action vocabulary: `read`, `create`, `update`, `delete`, `submit`, `review`, `approve`, `post`, `void`, `close`, `import`, `export`, plus the specific verbs the prototype uses: `block`, `prepare`, `reconcile`. A new verb needs a reason here. `cancel` (increment 6b, `purchase_order.cancel`): closes for good a document that will not be used and posted nothing, keeping its number; it is not `void`, which reverses a posted document. `approve_unlimited` (increment 6b, `purchase_order.approve_unlimited`): `approve` above the amount a plain `approve` reaches, a level of BR-PUR-001; it is held together with `approve`, never alone.
 - One action endpoint maps to one permission (`API_CONVENTIONS.md`, section 4). Segregation of duties (BR-APR-002) is a separate check on top of the permission: holding `journal.approve` never lets the creator approve their own entry.
 - `*` is not a permission code. See "Not ported".
 
@@ -140,14 +140,16 @@ New with UC-INV (increment 5, 2026-11-21); the prototype has no inventory permis
 
 ### PUR
 
-Supplier invoices are shared with UC-PAY.
+Supplier invoices are shared with UC-PAY. `purchase_order.approve_unlimited` and `purchase_order.cancel` are new with UC-PUR (increment 6b, 2026-11-23); the prototype checks the ADMIN profile for the top tier and cannot cancel an order.
 
 | Code | Meaning |
 |---|---|
-| `purchase_order.approve` | Approve a purchase order |
-| `purchase_order.create` | Create a purchase order |
-| `purchase_order.read` | Read purchase orders |
-| `purchase_order.review` | Review a purchase order |
+| `purchase_order.approve` | Authorise a reviewed purchase order of level 2 (BR-PUR-001), or reject it then (UC-PUR-007, UC-PUR-008) |
+| `purchase_order.approve_unlimited` | With `purchase_order.approve`, authorise or reject a reviewed purchase order of level 3, above Q25,000.00 (UC-PUR-007, UC-PUR-008) |
+| `purchase_order.cancel` | Cancel an approved purchase order (UC-PUR-009); a draft is cancelled by its creator with `purchase_order.create` |
+| `purchase_order.create` | Create a purchase order as a draft, and change, submit or cancel one's own draft (UC-PUR-003, UC-PUR-004, UC-PUR-005, UC-PUR-009) |
+| `purchase_order.read` | Read purchase orders and their approval (UC-PUR-001, UC-PUR-002) |
+| `purchase_order.review` | Review a submitted purchase order, which approves one of level 1, or reject it then (UC-PUR-006, UC-PUR-008) |
 | `supplier_invoice.approve` | Approve a supplier invoice |
 | `supplier_invoice.post` | Post a supplier invoice |
 | `supplier_invoice.read` | Read supplier invoices |
@@ -205,12 +207,12 @@ Defaults created for every new tenant. A company assigns these profiles to its u
 |---|---|
 | `ADMIN` | Every code in this registry, granted explicitly (see "Not ported") |
 | `COMPRAS_AUX` | `supplier.read`, `supplier.create`, `supplier.update`, `purchase_order.read`, `purchase_order.create`, `supplier_invoice.read`, `sat.read`, `sat.import`, `product.read`, `stock.read`, `stock_transfer.read`, `stock_transfer.create` |
-| `COMPRAS_REV` | `supplier.read`, `supplier.review`, `purchase_order.read`, `purchase_order.review`, `supplier_invoice.read`, `supplier_invoice.review`, `sat.read`, `sat.import`, `sat.review`, `product.read`, `stock.read` |
-| `LOG_GER` | `supplier.read`, `supplier.approve`, `supplier.block`, `purchase_order.read`, `purchase_order.approve`, `supplier_invoice.read`, `supplier_invoice.approve`, `product.read`, `product.create`, `product.update`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `stock_transfer.create`, `stock_transfer.approve` |
-| `CONTADOR` | `journal.read`, `journal.create`, `journal.post`, `supplier.read`, `supplier_invoice.read`, `supplier_invoice.post`, `sat.read`, `sat.import`, `sat.review`, `sat.post`, `report.read`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read` |
+| `COMPRAS_REV` | `supplier.read`, `supplier.review`, `purchase_order.read`, `purchase_order.review`, `purchase_order.cancel`, `supplier_invoice.read`, `supplier_invoice.review`, `sat.read`, `sat.import`, `sat.review`, `product.read`, `stock.read` |
+| `LOG_GER` | `supplier.read`, `supplier.approve`, `supplier.block`, `purchase_order.read`, `purchase_order.approve`, `purchase_order.cancel`, `supplier_invoice.read`, `supplier_invoice.approve`, `product.read`, `product.create`, `product.update`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `stock_transfer.create`, `stock_transfer.approve` |
+| `CONTADOR` | `journal.read`, `journal.create`, `journal.post`, `supplier.read`, `purchase_order.read`, `supplier_invoice.read`, `supplier_invoice.post`, `sat.read`, `sat.import`, `sat.review`, `sat.post`, `report.read`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read` |
 | `TESORERIA` | `payment.read`, `payment.prepare`, `bank.read`, `bank.reconcile`, `bank_movement.create`, `account.read`, `dimension.read`, `supplier.read`, `report.read` |
-| `FIN_GER` | `payment.read`, `payment.approve`, `journal.read`, `journal.review`, `journal.approve`, `bank.read`, `bank.approve`, `period.close`, `report.read`, `sat.read`, `sat.approve`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `bank_account.create`, `bank_account.update`, `bank_movement.create`, `bank_movement.void` |
-| `AUDITOR` | `supplier.read`, `journal.read`, `payment.read`, `bank.read`, `report.read`, `audit.read`, `sat.read`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read` |
+| `FIN_GER` | `payment.read`, `payment.approve`, `journal.read`, `journal.review`, `journal.approve`, `bank.read`, `bank.approve`, `period.close`, `report.read`, `sat.read`, `sat.approve`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `bank_account.create`, `bank_account.update`, `bank_movement.create`, `bank_movement.void`, `purchase_order.read` |
+| `AUDITOR` | `supplier.read`, `purchase_order.read`, `journal.read`, `payment.read`, `bank.read`, `report.read`, `audit.read`, `sat.read`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read` |
 
 Added by a later prototype patch (V52 L6957-6960) and not in BR-APR-005's list of eight, so **to confirm** before they are seeded:
 
@@ -236,6 +238,8 @@ The `dimension.*` codes (UC-DIM, user decision 2026-11-20 with increment 2): `di
 The inventory codes (UC-INV, user decision 2026-11-21 with increment 5): `product.read` and `stock.read` go to `ADMIN`, `LOG_GER`, `COMPRAS_AUX`, `COMPRAS_REV`, `CONTADOR`, `FIN_GER` and `AUDITOR`; `stock_cost.read` (average cost and value) to `ADMIN`, `LOG_GER`, `CONTADOR`, `FIN_GER` and `AUDITOR`, not to the purchasing profiles; `stock_transfer.read` to the same but `COMPRAS_REV`; `stock_transfer.create` to `ADMIN`, `LOG_GER` and `COMPRAS_AUX`; `product.create`, `product.update` and `stock_transfer.approve` to `ADMIN` and `LOG_GER`. The inventory book needs `report.read`. Seeded. The segregation of duties of BR-APR-002 still binds: a `LOG_GER` or `ADMIN` user who requested a transfer cannot authorise it.
 
 `bank_account.create` and `bank_account.update` (UC-TRE, user decision 2026-11-21 with increment 5) go to `ADMIN` and `FIN_GER`; `bank.read` already reaches `TESORERIA`, `FIN_GER`, `AUDITOR` and `ADMIN`. Seeded. `bank_movement.create` (UC-TRE-007, user decision 2026-11-22 with increment 6a) goes to `ADMIN`, `TESORERIA` and `FIN_GER`, and `bank_movement.void` (UC-TRE-008) to `ADMIN` and `FIN_GER`, so a treasurer's movement is voided by someone else; `TESORERIA` gains `account.read` and `dimension.read` for the movement's form (the other account and its dimensions). Seeded.
+
+The purchase-order codes (UC-PUR, user decision 2026-11-23 with increment 6b): `purchase_order.read` goes to `ADMIN`, `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER` (as in the prototype) and now also `CONTADOR`, `FIN_GER` and `AUDITOR`; `purchase_order.create` stays with `COMPRAS_AUX`, `purchase_order.review` with `COMPRAS_REV`, `purchase_order.approve` with `LOG_GER`; the new `purchase_order.approve_unlimited` (level 3, above Q25,000.00, BR-PUR-001) goes to `ADMIN` only, where the prototype checked the ADMIN profile; the new `purchase_order.cancel` goes to `ADMIN`, `COMPRAS_REV` and `LOG_GER`. `ADMIN` holds every code. Seeded with the build of increment 6b (`db/seeds/020_demo_profiles.sql` is updated then). The segregation of duties of BR-APR-002 still binds: an `ADMIN` who submitted an order cannot review, authorise or reject it, and a reviewer cannot authorise or reject at authorisation what they reviewed (BR-PUR-002).
 
 `numbering.read` (UC-NUM-001, user decision 2026-11-18) goes to `ADMIN`, `CONTADOR`, `FIN_GER` and `AUDITOR`, and is seeded.
 

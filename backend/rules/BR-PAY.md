@@ -7,7 +7,7 @@
 | Source | Prototype `postInvoice20` L6055 (chain `invoiceWorkspace` L6049, `bba20PostInvoice` L6070) |
 | Status | Draft |
 | Enforced by | none yet |
-| Related / Conflicts | BR-SUP-003 |
+| Related / Conflicts | BR-SUP-003, BR-PUR-007 (its sibling for purchase orders, increment 6b) |
 | Last reviewed | 2026-11-09 |
 
 ### BR-PAY-002: Duplicate supplier invoices are rejected
