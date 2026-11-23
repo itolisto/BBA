@@ -12,6 +12,9 @@ internal enum class InvErrorCode(
     /** BR-INV-002: the origin holds less than the transfer moves; `params`: product, branch, available, requested. */
     INV_INSUFFICIENT_STOCK(422),
 
+    /** BR-INV-009: a movement would be dated before the last one of its product and branch; `params.product`, `params.lastDate`. */
+    INV_MOVEMENT_BEFORE_LAST(409),
+
     /** BR-INV-005: the transfer is no longer pending; `params.status`. */
     INV_TRANSFER_STATUS_INVALID(409),
     ;

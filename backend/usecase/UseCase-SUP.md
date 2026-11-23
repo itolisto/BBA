@@ -8,7 +8,7 @@ Written 2026-11-21 (roadmap increment 4, approved by the user: "go with recommen
 
 Not written yet, with where each belongs:
 
-- The supplier's balance, invoices, payments and ISR withholdings (the detail's tables and the list's "Saldo CxP"): UC-PUR (supplier invoices) and UC-PAY (increment 6c). Until then nothing refuses to deactivate a supplier with open payables (BR-SUP-002 has no enforcer: no payables exist).
+- The supplier's balance, invoices, payments and ISR withholdings on its page and the list's "Saldo CxP": UC-PAY (the invoices and the payables are designed with increment 6c-1, the payments with 6c-2, the withholdings later). The refusal to stop a supplier with open payables (BR-SUP-002) is UC-SUP-008 E5, designed with increment 6c-1.
 - Approval plans, amount tiers and per-company options: UC-APR, with a second user of the engine (ADR-0017).
 - Customers (UC-CLI) share the approval engine in increment 7.
 
@@ -42,7 +42,7 @@ From the prototype inventory of 2026-11-20 and 2026-11-21 (`prototype-scout`: di
 | Prototype (element and line) | Here | Status |
 |---|---|---|
 | Directory title "Directorio de proveedores", crumb "Socios de Negocio > Proveedores" (L7648) | UC-SUP-001 | deliberate: the design system's page header, title "Proveedores" |
-| Header buttons "Configuración de proveedores", "Facturas de proveedor", "Aprobaciones"; toolbar "+ Alta proveedor" (L7648) | UC-SUP-001, UC-SUP-003 | deliberate: "Aprobaciones" opens the approval tray, "Nuevo proveedor" the request; "Facturas de proveedor" deferred: UC-PUR; "Configuración" not ported (row below) |
+| Header buttons "Configuración de proveedores", "Facturas de proveedor", "Aprobaciones"; toolbar "+ Alta proveedor" (L7648) | UC-SUP-001, UC-SUP-003 | deliberate: "Aprobaciones" opens the approval tray, "Nuevo proveedor" the request; "Facturas de proveedor" deferred: UC-PAY (UC-PAY-001, increment 6c-1, opened from the menu "Compras"); "Configuración" not ported (row below) |
 | KPI cards "Proveedores" with "N activos", "Saldo CxP", "Pendientes de revisión" (PENDIENTE_VALIDACION only), "Bloqueados / inactivos" (L7648) | UC-SUP-001 (`total` by status) | deliberate: tiles total, active, awaiting review, awaiting approval (the prototype counts neither in one tile), stopped; "Saldo CxP" deferred: UC-PAY |
 | Columns Código, Proveedor (razón social and comercial), NIT, Productos / servicios, Saldo CxP, Estado, and a last column with no header holding "Editar" (L7648); hero "SOCIOS DE NEGOCIO · PROVEEDORES" and the note that the fiscal, accounting, bank and credit settings are on a separate screen; KPI captions "Obligaciones abiertas", "Flujo de autorización", "Con historia preservada" | UC-SUP-001 | same columns but "Saldo CxP" (deferred: UC-PAY); deliberate: the row opens the supplier's page, where "Editar" is; the settings are on that page, not a separate screen; no captions under the tiles |
 | Search "Buscar proveedor" over code, names, NIT and products, in the browser (L7647-7648) | UC-SUP-001 (`q`) | same fields; deliberate: on the server, accents ignored; a status filter added (the tray uses it) |
@@ -56,8 +56,8 @@ From the prototype inventory of 2026-11-20 and 2026-11-21 (`prototype-scout`: di
 | Crédito y pagos: límite (Q), días (30), moneda (GTQ, USD), método (TRANSFERENCIA, ACH, CHEQUE, ELECTRONICO), banco, tipo de cuenta (MONETARIA, AHORRO), cuenta, beneficiario, "Datos bancarios verificados" (L7629) | UC-SUP-003 | same fields and defaults |
 | Code `PRV` + 5 digits from the largest id (L7622); `SAT` + 4 for imports (L7994) | UC-SUP-003, BR-NUM-002 | deliberate: `PRV-YYYY-NNNNNN` from the company's series, gap-free (user's decision 2026-11-18) |
 | Every save returns the supplier to PENDIENTE_VALIDACION and clears validator and approver (L7623-7624); log PROVEEDOR_SOLICITUD_ALTA / PROVEEDOR_REENVIADO | UC-SUP-004, BR-SUP-001 | deliberate: only a sensitive change (NIT, bank details, payment method, credit terms) or a save of a rejected supplier starts a new round (user's answer c-01) |
-| Detail screen: identification, fiscal profile, accounts, credit and payments, invoices, ISR withholdings, "Alta, baja y trazabilidad" (L5916) | UC-SUP-002 | same sections but the money ones; deliberate: the trace is the list of approval rounds with who and when; invoices, payments, withholdings, "Utilizado" deferred: UC-PUR, UC-PAY |
-| Detail buttons "Editar maestro", "+ Factura proveedor" (disabled unless ACTIVO), "Dar de baja" / "Reactivar", "Registrar pago" (disabled with no open invoice), "Ir a CxP", "Conciliación bancaria", "Centro de Retenciones"; "Dar de baja" disabled with "Baja bloqueada · saldo Q…" while the balance is open (L5916, L6385) | UC-SUP-002 | deliberate: "Editar" and "Inactivar o bloquear" (the dialog offers both stops, so "baja" alone would mislead); "Reactivar" same; the money buttons and the balance block deferred: UC-PUR, UC-PAY, and bank reconciliation (increment 10; the treasury use cases so far cover only the bank-account master) |
+| Detail screen: identification, fiscal profile, accounts, credit and payments, invoices, ISR withholdings, "Alta, baja y trazabilidad" (L5916) | UC-SUP-002 | same sections but the money ones; deliberate: the trace is the list of approval rounds with who and when; invoices, payments, withholdings, "Utilizado" deferred: UC-PAY (invoices and balance designed with increment 6c-1, payments with 6c-2) |
+| Detail buttons "Editar maestro", "+ Factura proveedor" (disabled unless ACTIVO), "Dar de baja" / "Reactivar", "Registrar pago" (disabled with no open invoice), "Ir a CxP", "Conciliación bancaria", "Centro de Retenciones"; "Dar de baja" disabled with "Baja bloqueada · saldo Q…" while the balance is open (L5916, L6385) | UC-SUP-002 | deliberate: "Editar" and "Inactivar o bloquear" (the dialog offers both stops, so "baja" alone would mislead); "Reactivar" same; the money buttons deferred: UC-PAY ("+ Factura proveedor" and "Ir a CxP" with 6c-1, "Registrar pago" with 6c-2), and bank reconciliation (increment 10; the treasury use cases so far cover only the bank-account master) |
 | The detail is reached only from the tray and an older list; its back button goes to that older list (L6387, L5936) | UC-SUP-002 | deliberate: reached from the list and the tray, back to the list |
 | Legacy list "Maestro de proveedores y parametrización contable" with regime filter, account columns, PDF and a disabled CSV (L5915) | none | deliberate: the winning directory replaces it in the menu; its print and CSV deferred: UC-REP |
 | "Configuración de Proveedores": a second table of the same suppliers with "Editar" and "Baja" (L6519, L6261-6264) | none | deliberate: it configures nothing and nothing reads it; the list and the supplier's page do the same |
@@ -66,7 +66,7 @@ From the prototype inventory of 2026-11-20 and 2026-11-21 (`prototype-scout`: di
 | Validation needs `supplier.review`, PENDIENTE_VALIDACION, `qualify27` (NIT, RTU, legal documents, due diligence, conflict of interest, three accounts, bank verified for transfers); "No puede validarse: faltan requisitos de documentación, fiscal, contabilidad o verificación bancaria.", "El proveedor no está pendiente de revisión."; a profile without the permission: "Su perfil (…) no tiene permiso para …" (L6828, L6825, L6826) | UC-SUP-005, BR-SUP-006 | same; deliberate: the accounts a system account covers are optional; the refusal lists what is missing |
 | "Segregación de funciones: quien creó el proveedor no puede revisarlo." / "…la aprobación final debe realizarla una tercera persona distinta." by display name, creator only (L6828-6829, `actor27` L6824) | UC-SUP-005 E3, UC-SUP-006 E3, BR-APR-002 | deliberate: by user id, over the round's submitter, its editors and the validator (ADR-0017) |
 | Reject with a required reason, "Indique el motivo del rechazo.", at review (`supplier.review`) or approval (`supplier.approve`); log PROVEEDOR_RECHAZADO, severity ALERTA (L6830-6832) | UC-SUP-007 | same; audit `supplier.reject` WARNING |
-| "Dar de baja" for ACTIVO only: modal "Dar de baja / inactivar proveedor", "Motivo de baja *", "Tipo de bloqueo" (INACTIVO "no permite nuevas compras", BLOQUEADO "revisión / riesgo"), refused with open payables (L5919-5927, L6388) | UC-SUP-008, BR-SUP-002 | same choices and reason; the payables check deferred: UC-PAY (none exist) |
+| "Dar de baja" for ACTIVO only: modal "Dar de baja / inactivar proveedor", "Motivo de baja *", "Tipo de bloqueo" (INACTIVO "no permite nuevas compras", BLOQUEADO "revisión / riesgo"), refused with open payables (L5919-5927, L6388) | UC-SUP-008, BR-SUP-002 | same choices and reason; the payables check is UC-SUP-008 E5 (`SUP_HAS_BALANCE`), designed with increment 6c-1, when payables exist; the balance block of the button is said by the refusal, not shown in advance |
 | The detail's "Alta, baja y trazabilidad" (Estado, Alta with date and user, Última actualización, Baja / bloqueo or "No aplica") and its "Principio de auditoría" text; fiscal "ISR retenido pendiente SAT", "Cuenta retención", "Regla por defecto"; credit "Sin límite parametrizado", the beneficiary falling back to the name (L5916) | UC-SUP-002 | deliberate: the approval history (who and when, every round) and the stop banner; the record's own times are in the audit log (UC-AUD); ISR withheld pending deferred: UC-PAY; an empty beneficiary shows "—" |
 | "Reactivar" from any other status to ACTIVO at once, no reason (L5928-5929) | UC-SUP-009, BR-SUP-005 | deliberate: from INACTIVO at once; from BLOQUEADO through a new round (user's answer c-04); not offered for a pending or rejected supplier |
 | No permission check on save, baja or reactivation (L7616, L5919) | `supplier.create`, `supplier.update`, `supplier.block` | deliberate: BR-APR-005 |
@@ -800,7 +800,7 @@ none.
 
 **Goal:** The logistics manager stops a supplier from being used: for no further purchases (INACTIVO) or because of a concern (BLOQUEADO).
 
-**Description:** Moves an ACTIVO supplier to INACTIVO or BLOQUEADO with a required reason; the supplier keeps its data and history. BR-SUP-002 (no stop with open payables) takes effect with UC-PAY: no payables exist yet, so nothing is checked now.
+**Description:** Moves an ACTIVO supplier to INACTIVO or BLOQUEADO with a required reason; the supplier keeps its data and history. A supplier with an outstanding payables balance cannot be stopped (BR-SUP-002): designed with increment 6c-1 (E5), when supplier invoices exist (UC-PAY-003). `partners` cannot read the payables (they are `purchasing`'s, a module above it), so it declares `partners.api.SupplierHolds` and `purchasing` implements it from its stored `supplier_balance`, the pattern of `ledger.api.AccountHolds` (BR-TRE-007). The stop locks the supplier's row, as an invoice does (UC-PAY-003), so the two never cross.
 
 | Field | Value |
 |---|---|
@@ -821,7 +821,7 @@ none.
 |---|---|---|
 | 1 | User | "Inactivar o bloquear" opens a dialog: "Inactivo · no permite nuevas compras" or "Bloqueado · revisión o riesgo", and "Motivo" (required); confirms with "Inactivar" or "Bloquear" |
 | 2 | Web | Sends `POST /api/v1/suppliers/{id}/deactivate` with `{ "status": "INACTIVO" or "BLOQUEADO", "reason": "…" }` and `If-Match` |
-| 3 | System | Validates the body; locks the supplier where the id and the version match; checks it is ACTIVO |
+| 3 | System | Validates the body; locks the supplier where the id and the version match; checks it is ACTIVO; from increment 6c-1, asks `SupplierHolds` for its payables balance (E5) |
 | 4 | System | In one transaction: sets the status and the stop fields, inserts the `audit_event` |
 | 5 | System | Answers `200` with the supplier and the new `ETag` |
 | 6 | Web | Shows "Se inactivó el proveedor." or "Se bloqueó el proveedor." |
@@ -852,6 +852,15 @@ none.
 |---|---|---|
 | 1 | System | `412` with `params.current`; `428`; `404` |
 
+**E5: Open payables** (at Step 3) `SUP_HAS_BALANCE` (BR-SUP-002), designed with increment 6c-1
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The supplier's payables balance (`partners.api.SupplierHolds`, implemented by `purchasing` from `supplier_balance`) is above 0, read while the supplier's row is locked. Answers `409` with `params.balance` (cents); nothing changes and no `audit_event` is written |
+| 2 | Web | Says the supplier cannot be stopped while it has a balance in Cuentas por pagar, with the balance formatted |
+
+Its test case is TC-PAY-003-25, written under UC-PAY-003: the test lives in `purchasing`, which implements `SupplierHolds` (a `partners` test cannot reach a module above it).
+
 #### Alternative Flows
 
 none.
@@ -870,9 +879,11 @@ none.
 
 **Sample Response** `200`, `ETag: "4"`: the supplier with `status` `BLOQUEADO`, `stopReason` the reason, `stoppedBy` the caller.
 
-**Error codes:** `VALIDATION_FAILED` (400), `SUP_STATUS_INVALID` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `VALIDATION_FAILED` (400), `SUP_STATUS_INVALID` (409), `SUP_HAS_BALANCE` (409, increment 6c-1), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
+
+E5 is tested by TC-PAY-003-25 (`UseCase-PAY.md`).
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
@@ -970,7 +981,7 @@ Built 2026-11-21: backend `partners.sup` and `approval` (ADR-0017), migrations `
 | UC-SUP-005 | Implemented (backend and web) |
 | UC-SUP-006 | Implemented (backend and web) |
 | UC-SUP-007 | Implemented (backend and web) |
-| UC-SUP-008 | Implemented (backend and web) |
+| UC-SUP-008 | Implemented (backend and web); E5 (open payables, `SUP_HAS_BALANCE`) designed with increment 6c-1 |
 | UC-SUP-009 | Implemented (backend and web) |
 
 ## Error Codes Used
@@ -988,6 +999,7 @@ Built 2026-11-21: backend `partners.sup` and `approval` (ADR-0017), migrations `
 | `RESOURCE_NOT_FOUND` | 404 | UC-SUP-002..009 |
 | `SERVICE_UNAVAILABLE` | 503 | UC-SUP-003 |
 | `SORT_FIELD_INVALID` | 400 | UC-SUP-001 |
+| `SUP_HAS_BALANCE` | 409 | UC-SUP-008 |
 | `SUP_NOT_QUALIFIED` | 422 | UC-SUP-005 |
 | `SUP_STATUS_INVALID` | 409 | UC-SUP-004..009 |
 | `VALIDATION_FAILED` | 400 | UC-SUP-003, UC-SUP-004, UC-SUP-007, UC-SUP-008 |

@@ -10,8 +10,9 @@ Written 2026-11-23 (roadmap increment 6b, approved by the user: "continue", with
 
 Not written yet, with where each belongs:
 
-- Supplier invoices, the match of an invoice to an order and its lines (BR-PUR-004, BR-PUR-005), the statuses `FACTURADA_PARCIAL` and `FACTURADA`, and the check that refuses to cancel an order with an invoice: increment 6c, use cases of this module. Until then an approved order is never invoiced, so UC-PUR-009 cancels any `APROBADA` order.
-- Payables, payments, ISR withholding and expenses: UC-PAY (increment 6c).
+- Payments, ISR withholding and expenses: UC-PAY (payments with increment 6c-2, the others later).
+
+**Supplier invoices (increment 6c-1, designed 2026-11-23).** Supplier invoices, the match of an invoice to an order and its lines (BR-PUR-004, BR-PUR-005) and the payables are UC-PAY-001..005 (`UseCase-PAY.md`, the same module, package `purchasing.pay`). They change this file: the statuses `FACTURADA_PARCIAL` and `FACTURADA` (set by UC-PAY-003 and UC-PAY-004, never by an action of this file), the order's invoices and invoiced quantities on its page (UC-PUR-002), the status filter (UC-PUR-001), the cancel refused once anything is invoiced (UC-PUR-009), the orders open for invoicing (UC-PUR-010, new), and two checks added to the status guard (L1, L2, "Entities"). The test cases of the changes to built use cases are written under UC-PAY-003 (its "Test Cases" says which), so the built ones keep their status until 6c-1 is built.
 - Attaching the quote's file: when files are stored (`API_CONVENTIONS.md`, section 10); until then the quote is a text reference (BR-PUR-003).
 - Receiving goods against an order: not in the prototype (only text, L6075, L7313) and not asked for.
 
@@ -19,13 +20,13 @@ Not written yet, with where each belongs:
 
 | Table | Scope | Holds |
 |---|---|---|
-| `purchase_order` | tenant, RLS (owner `purchasing`) | `number` (`OC-YYYY-NNNNNN`, BR-NUM-002, unique per tenant, never changes), `order_date`, `required_date` (not before `order_date`), `supplier_id` (a composite foreign key to `supplier`), `branch_id` (a composite foreign key to `branch`), `cost_center_id` (nullable, a composite foreign key to `cost_center`), `quote_reference` (null or 1 to 60, trimmed), `notes` (null or 1 to 500), `currency` (`GTQ`, by a check), `status` (`BORRADOR`, `PENDIENTE_REVISION`, `PENDIENTE_AUTORIZACION`, `APROBADA`, `RECHAZADA`, `CANCELADA`), `total` (cents, the sum of the lines' amounts), `line_count` (1 to 50), `approval_level` (smallint, a generated column: 1 when `total` ≤ 500 000, 2 when ≤ 2 500 000, else 3), `current_round_id` (nullable while a draft, a composite foreign key to `approval_round`), `cancel_reason`, `cancelled_at`, `cancelled_by`; standard columns |
+| `purchase_order` | tenant, RLS (owner `purchasing`) | `number` (`OC-YYYY-NNNNNN`, BR-NUM-002, unique per tenant, never changes), `order_date`, `required_date` (not before `order_date`), `supplier_id` (a composite foreign key to `supplier`), `branch_id` (a composite foreign key to `branch`), `cost_center_id` (nullable, a composite foreign key to `cost_center`), `quote_reference` (null or 1 to 60, trimmed), `notes` (null or 1 to 500), `currency` (`GTQ`, by a check), `status` (`BORRADOR`, `PENDIENTE_REVISION`, `PENDIENTE_AUTORIZACION`, `APROBADA`, `RECHAZADA`, `CANCELADA`; `FACTURADA_PARCIAL` and `FACTURADA` with increment 6c-1), `total` (cents, the sum of the lines' amounts), `line_count` (1 to 50), `approval_level` (smallint, a generated column: 1 when `total` ≤ 500 000, 2 when ≤ 2 500 000, else 3), `current_round_id` (nullable while a draft, a composite foreign key to `approval_round`), `cancel_reason`, `cancelled_at`, `cancelled_by`; standard columns |
 | `purchase_order_line` | tenant, RLS (owner `purchasing`) | `order_id`, `line_no` (1 to 50), `kind` (`INVENTARIO`, `ACTIVO_FIJO`, `GASTO`), `product_id` (an `INVENTARIO` line's only, a composite foreign key to `product`), `description` (null or 1 to 200; required unless `INVENTARIO`), `quantity` (thousandths, 1 to 1 000 000 000), `unit_price` (cents, 1 to 1 000 000 000 000), `amount` (cents, a generated column: quantity × unit price / 1000 rounded half up, computed in `numeric`; from 1 to 1 000 000 000 000 by a check); primary key `(tenant_id, order_id, line_no)` |
 | `approval_round`, `approval_step` | tenant, RLS (owner `approval`) | As in `UseCase-SUP.md`, with `subject_type` `PURCHASE_ORDER` and the round's `step_count` (ADR-0017, amendment 2): 1 for a level-1 order (`SUBMIT`, then `APPROVE` or `REJECT`), 2 for level 2 and 3 (`SUBMIT`, `VALIDATE`, then `APPROVE`; `REJECT` after either) |
 
 **Triggers and checks (the database keeps the invariants, and TC-PUR-005-08 and TC-PUR-007-08 break each one as the owner role).**
 
-- **Status guard** on `purchase_order` (`BEFORE INSERT OR UPDATE`, the pattern of `supplier` and `stock_transfer`, ADR-0017): an insert is `BORRADOR` with no round; the allowed transitions are `BORRADOR` → `PENDIENTE_REVISION` (the current round is `OPEN`, of this order, with no step but its `SUBMIT`), `PENDIENTE_REVISION` → `PENDIENTE_AUTORIZACION` (the round `OPEN` and validated), `PENDIENTE_REVISION` or `PENDIENTE_AUTORIZACION` → `APROBADA` (the round `APPROVED`) or `RECHAZADA` (the round `REJECTED`), `BORRADOR` or `APROBADA` → `CANCELADA` (with `cancel_reason`, `cancelled_at`, `cancelled_by`); `RECHAZADA` and `CANCELADA` are terminal. Once the order is not `BORRADOR`, every column but `status`, `current_round_id` (set only at the submission), the cancel columns and the standard columns is frozen; `number` and `created_by` never change. A change to a draft's content must be made by its creator (`updated_by` = `created_by`), so the creator part of BR-PUR-002 holds without the application.
+- **Status guard** on `purchase_order` (`BEFORE INSERT OR UPDATE`, the pattern of `supplier` and `stock_transfer`, ADR-0017): an insert is `BORRADOR` with no round; the allowed transitions are `BORRADOR` → `PENDIENTE_REVISION` (the current round is `OPEN`, of this order, with no step but its `SUBMIT`), `PENDIENTE_REVISION` → `PENDIENTE_AUTORIZACION` (the round `OPEN` and validated), `PENDIENTE_REVISION` or `PENDIENTE_AUTORIZACION` → `APROBADA` (the round `APPROVED`) or `RECHAZADA` (the round `REJECTED`), `BORRADOR` or `APROBADA` → `CANCELADA` (with `cancel_reason`, `cancelled_at`, `cancelled_by`); `RECHAZADA` and `CANCELADA` are terminal. Once the order is not `BORRADOR`, every column but `status`, `current_round_id` (set only at the submission), the cancel columns and the standard columns is frozen; `number` and `created_by` never change. A change to a draft's content must be made by its creator (`updated_by` = `created_by`), so the creator part of BR-PUR-002 holds without the application. **Designed with increment 6c-1** (the guard's rewrite in the migration `pay_supplier_invoice`, `UseCase-PAY.md`, "Entities"): `APROBADA`, `FACTURADA_PARCIAL` and `FACTURADA` move among themselves as the order's live invoices bill it (a deferred check at commit makes the status agree with the billed quantities, BR-PUR-004); `CANCELADA` only from `BORRADOR` or from `APROBADA` with no live invoice line naming the order; **L1**, `RECHAZADA` from `PENDIENTE_AUTORIZACION` is refused when the round's `REJECT` step is by the round's validator (BR-PUR-002, until now the application's check only); **L2**, `PENDIENTE_REVISION` is refused when the total is above 500 000 cents and `quote_reference` is empty (BR-PUR-003, until now UC-PUR-005 E6 only). TC-PAY-003-23 breaks each one.
 - **Lines** (`BEFORE INSERT OR UPDATE OR DELETE` on `purchase_order_line`): only while the order is `BORRADOR` (the trigger reads the order's status in the same statement); a line is never updated, a change replaces the lines as a whole (delete and insert). The application role has the delete grant on lines only; this trigger refuses it for any order that is not a draft. No delete grant on `purchase_order`.
 - **Totals** (a deferred constraint trigger on both tables, checked at commit): the order's `total` is the sum of its lines' `amount` and `line_count` their number, from 1 to 50, numbered 1 to `line_count`. The application writes `total` and `line_count`; the check makes a wrong one fail the commit.
 - **Line shape** (checks): `product_id` set exactly when `kind` is `INVENTARIO`; `description` set unless `kind` is `INVENTARIO`; quantity, unit price and amount within their bounds. That an `INVENTARIO` line's product is an active `PRODUCTO` is the application's (BR-PUR-006, read shared at save and at submission); the foreign key keeps it a product of the company.
@@ -33,9 +34,9 @@ Not written yet, with where each belongs:
 
 **Lock order.** At creation: the supplier, branch, cost centre and products read `FOR SHARE`, then the `OC` counter (`NumberSequences.next("OC", year)`), then the insert. Every action: the order's row first (`FOR NO KEY UPDATE` where the id and the `If-Match` version match), then the supplier `FOR SHARE` when its status is checked, then the round (through `Approvals`). The same order for every writer, so two actions on one order wait for each other and never deadlock.
 
-Indexes (all start with `tenant_id`, ADR-0004), named by the query they serve: `purchase_order_number_key (tenant_id, number)` unique serves the `number` sort (the number search `q` is a scan of the tenant's rows, about 1 ms at 5 000 orders per tenant: a contains match is not indexable); `purchase_order_date_idx (tenant_id, order_date, number)` the default sort and the date range; `purchase_order_status_idx (tenant_id, status, order_date, number)` the status filter (the review and authorisation trays); `purchase_order_supplier_idx (tenant_id, supplier_id, order_date)` and `purchase_order_branch_idx (tenant_id, branch_id, order_date)` their filters and foreign keys; `purchase_order_total_idx (tenant_id, total, id)` the `total` sort; `purchase_order_cost_center_idx (tenant_id, cost_center_id) WHERE cost_center_id IS NOT NULL` and `purchase_order_round_idx (tenant_id, current_round_id) WHERE current_round_id IS NOT NULL` the foreign keys; `purchase_order_line` by its primary key `(tenant_id, order_id, line_no)` and `purchase_order_line_product_idx (tenant_id, product_id) WHERE product_id IS NOT NULL` for the product's foreign key (and the invoice match of 6c). A company issues hundreds to a few thousand orders a year. EXPLAIN evidence: the migration `pur_purchase_order`.
+Indexes (all start with `tenant_id`, ADR-0004), named by the query they serve: `purchase_order_number_key (tenant_id, number)` unique serves the `number` sort (the number search `q` is a scan of the tenant's rows, about 1 ms at 5 000 orders per tenant: a contains match is not indexable); `purchase_order_date_idx (tenant_id, order_date, number)` the default sort and the date range; `purchase_order_status_idx (tenant_id, status, order_date, number)` the status filter (the review and authorisation trays); `purchase_order_supplier_idx (tenant_id, supplier_id, order_date)` and `purchase_order_branch_idx (tenant_id, branch_id, order_date)` their filters and foreign keys; `purchase_order_total_idx (tenant_id, total, id)` the `total` sort; `purchase_order_cost_center_idx (tenant_id, cost_center_id) WHERE cost_center_id IS NOT NULL` and `purchase_order_round_idx (tenant_id, current_round_id) WHERE current_round_id IS NOT NULL` the foreign keys; `purchase_order_line` by its primary key `(tenant_id, order_id, line_no)` and `purchase_order_line_product_idx (tenant_id, product_id) WHERE product_id IS NOT NULL` for the product's foreign key. The invoiced quantity of a line is not stored: it is summed from the live supplier invoice lines that name it (`supplier_invoice_line (tenant_id, purchase_order_id, order_line_no)`, UseCase-PAY "Entities"). A company issues hundreds to a few thousand orders a year. EXPLAIN evidence: the migration `pur_purchase_order`.
 
-Read by other modules, later, through `purchasing.api` (the supplier invoices of 6c, the fixed assets of UC-AST).
+Read by the supplier invoices of the same module (`purchasing.pay`, UC-PAY-003, UC-PAY-004, which lock the order and set its invoiced statuses), and later by other modules through `purchasing.api` (the fixed assets of UC-AST).
 
 ## Actors
 
@@ -45,6 +46,7 @@ Read by other modules, later, through `purchasing.api` (the supplier invoices of
 | Purchasing reviewer | Reviews or rejects a submitted order, cancels an approved one (`purchase_order.review`, `purchase_order.cancel`); profile `COMPRAS_REV` |
 | Logistics manager | Authorises or rejects a reviewed order up to Q25,000.00, cancels an approved one (`purchase_order.approve`, `purchase_order.cancel`); profile `LOG_GER` |
 | Management | Authorises or rejects a reviewed order above Q25,000.00 (`purchase_order.approve` and `purchase_order.approve_unlimited`); profile `ADMIN` |
+| Accountant | Lists a supplier's orders open for invoicing, to bill them (`supplier_invoice.post`, UC-PUR-010); profile `CONTADOR` |
 | Reader | Sees purchase orders (`purchase_order.read`): the profiles above and `CONTADOR`, `FIN_GER`, `AUDITOR` |
 
 The administrator holds every permission and is bound by segregation of duties like anyone: an administrator who submitted an order cannot review, authorise or reject it (BR-APR-002).
@@ -55,7 +57,7 @@ From the prototype inventory of 2026-11-23 (`prototype-scout`, increment 6b, sec
 
 | Prototype (element and line) | Here | Status |
 |---|---|---|
-| Menu group "Compras" with "Órdenes de Compra" (L6372) | UC-PUR-001 | same: "Compras" › "Órdenes de compra"; the group's other entries (supplier invoices, CxP, withholdings, expenses) deferred: UC-PAY (increment 6c) |
+| Menu group "Compras" with "Órdenes de Compra" (L6372) | UC-PUR-001 | same: "Compras" › "Órdenes de compra"; supplier invoices and CxP are UC-PAY-001..005 (increment 6c-1, `UseCase-PAY.md`); the group's withholdings and expenses deferred: UC-PAY (later increments) |
 | `approvalRule` (L7285): up to Q5,000 "Hasta Q5,000", final approver COMPRAS_REV (Supervisor / Revisor de Compras), no manager; up to Q25,000 "Q5,000.01 a Q25,000", LOG_GER (Gerente de Logística); above, "Más de Q25,000", ADMIN (Dirección / Administrador ERP) | UC-PUR-005..008, BR-PUR-001 | same thresholds and steps; deliberate: by permission (`purchase_order.review`, `purchase_order.approve`, `purchase_order.approve_unlimited`), not by profile, and on the total with IVA (c-11 option (a)) |
 | `bba34POReview` never checks that the reviewer's profile is the tier's final approver (14.5) | UC-PUR-006 | deliberate: the review needs `purchase_order.review` at every level; at level 1 that permission is the final approval (BR-PUR-001) |
 | List header text "Plan de autorización configurado: …" and button "+ Nueva orden" (L7313) | UC-PUR-001, UC-PUR-003 | deliberate: the design system's page header "Órdenes de compra" with "Nueva orden" (only with `purchase_order.create`); the levels are told on the new-order page and on each order's page, not as a banner |
@@ -90,9 +92,9 @@ From the prototype inventory of 2026-11-23 (`prototype-scout`, increment 6b, sec
 | "Autorizar" with `po.approve`, or the ADMIN profile above Q25,000: "Esta orden excede Q25,000 y requiere autorización de Dirección.", "Su perfil no tiene permiso para autorizar esta orden.", "Segregación de funciones: el autorizador debe ser distinto del creador y del revisor." (L7318, L7312) | UC-PUR-007, BR-PUR-001, BR-APR-002 | same tiers and segregation; deliberate: level 3 needs `purchase_order.approve_unlimited` (a permission, not a profile name); the status is checked (14.5) |
 | "Rechazar" from either pending status, shown for `po.review`, `po.approve` or ADMIN; prompt "Motivo del rechazo:" (empty cancels); no permission or segregation check inside the function; RECHAZADA terminal (L7319, L7312) | UC-PUR-008, BR-PUR-002, BR-APR-002 | same statuses and terminal end; deliberate: the permission of the step it replaces is checked on the server, the submitter (and the reviewer, at authorisation) cannot reject, the reason is required up to 500 characters (14.5) |
 | Status texts BORRADOR, PENDIENTE_REVISION, PENDIENTE_AUTORIZACION, APROBADA, RECHAZADA (L7287) | UC-PUR-001, BR-PUR-002 | same codes; deliberate: CANCELADA added (UC-PUR-009) |
-| FACTURADA_PARCIAL, FACTURADA; "Convertir a factura" / "Facturar saldo pendiente" (`bba20ConvertPO` L7755, guards "La OC debe estar APROBADA o FACTURADA PARCIALMENTE.", "La orden ya está facturada completamente."); text "Facturada completamente" | none | deferred: UC-PUR (increment 6c, supplier invoices; BR-PUR-004, BR-PUR-005) |
+| FACTURADA_PARCIAL, FACTURADA; "Convertir a factura" / "Facturar saldo pendiente" (`bba20ConvertPO` L7755, guards "La OC debe estar APROBADA o FACTURADA PARCIALMENTE.", "La orden ya está facturada completamente."); text "Facturada completamente" | UC-PUR-001, UC-PUR-002, UC-PUR-010, UC-PAY-003 | same statuses (set by the invoices, BR-PUR-004), designed with increment 6c-1; "Registrar factura" on an `APROBADA` or `FACTURADA_PARCIAL` order's page opens the record page with the order (UC-PAY-003 A1); the guards are `PAY_ORDER_NOT_OPEN` (BR-PUR-005); a `FACTURADA` order shows "Facturada" and no action |
 | Status EMITIDA from the superseded `bba20SavePO` L6081 (shown as a draft); `orders20` L6075, `poWorkspace20` L6077, `renderPO20` L6079, the guard L7320 | none | deliberate: dead code, not reachable from the winning screens; not ported |
-| Audit kept on the order (`o.audit`: BORRADOR_CREADO, ENVIADO_REVISION, REVISADA, APROBADA_POR_LIMITE, AUTORIZADA, RECHAZADA), no `log()` call | audit `purchase_order.create`, `.update`, `.submit`, `.review`, `.approve`, `.reject`, `.cancel` | deliberate: the audit log (ADR-0010) and the round's steps; FACTURADA_* deferred with 6c |
+| Audit kept on the order (`o.audit`: BORRADOR_CREADO, ENVIADO_REVISION, REVISADA, APROBADA_POR_LIMITE, AUTORIZADA, RECHAZADA), no `log()` call | audit `purchase_order.create`, `.update`, `.submit`, `.review`, `.approve`, `.reject`, `.cancel` | deliberate: the audit log (ADR-0010) and the round's steps; FACTURADA_COMPLETA and FACTURADA_PARCIAL are part of the invoice's event `supplier_invoice.record` or `supplier_invoice.void` (UC-PAY-003, UC-PAY-004, increment 6c-1), not an order event |
 | `can` falls back to "allowed" when `bba27Can` is missing; `profile()` falls back to ADMIN (L7272-7273) | every endpoint | deliberate: the server decides, and no profile means no permissions (BR-APR-005, BR-APR-006) |
 | `PROFILES27`: COMPRAS_AUX `po.view`, `po.create`; COMPRAS_REV `po.view`, `po.review`; LOG_GER `po.view`, `po.approve`; ADMIN `*` (L6768-6775) | `purchase_order.*` | same grants renamed (`PERMISSIONS.md`); deliberate: `purchase_order.approve_unlimited` for level 3 and `purchase_order.cancel` are new, and the accounting and audit profiles read orders |
 | Demo seeds `ensurePO` (L7999-8007) create OC-SAT-0001 orders APROBADA, giving the middle tier to COMPRAS_REV (14.6) | none | deliberate: no demo orders are seeded (the e2e specs create theirs); the seed's tier contradicts `approvalRule` and is not ported (BR-PUR-001) |
@@ -125,6 +127,12 @@ From the prototype inventory of 2026-11-23 (`prototype-scout`, increment 6b, sec
 |---|---|---|---|---|
 | UC-PUR-007 | Authorise a purchase order | `POST /api/v1/purchase-orders/{id}/approve` | `purchase_order.approve`, and `purchase_order.approve_unlimited` at level 3 | BR-PUR-001, BR-PUR-002, BR-PUR-007, BR-SUP-003, BR-APR-002, BR-APR-005 |
 
+### Accountant Use Cases
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-PUR-010 | List a supplier's orders open for invoicing | `GET /api/v1/purchase-orders/open-for-invoice` | `supplier_invoice.post` | BR-PUR-004, BR-PUR-005, BR-APR-005 |
+
 ### Reader Use Cases
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
@@ -148,7 +156,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 |---|---|
 | `id`, `version`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy` | As in `API_CONVENTIONS.md`, section 3 |
 | `number` | `OC-YYYY-NNNNNN` |
-| `status` | `BORRADOR`, `PENDIENTE_REVISION`, `PENDIENTE_AUTORIZACION`, `APROBADA`, `RECHAZADA`, `CANCELADA` |
+| `status` | `BORRADOR`, `PENDIENTE_REVISION`, `PENDIENTE_AUTORIZACION`, `APROBADA`, `RECHAZADA`, `CANCELADA`; `FACTURADA_PARCIAL`, `FACTURADA` (increment 6c-1, set by the supplier invoices, BR-PUR-004) |
 | `orderDate`, `requiredDate` | ISO dates |
 | `supplier` | `{ id, code, legalName, nit, status }` |
 | `branch`, `costCenter` | `{ id, code, name, active }`; `costCenter` `null` when not set |
@@ -159,7 +167,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | `round` | `null` for a draft; else `{ number, status, stepCount, submittedBy, validatedBy, closedBy, rejectionReason }` (user ids, `null` while not done), so the screen can say who may act |
 | `cancelReason`, `cancelledAt`, `cancelledBy` | `cancelledBy` `{ id, name }`; all `null` unless `CANCELADA` |
 
-The list's items carry this shape. The detail (UC-PUR-002) adds `lines` `[{ lineNo, kind, product: { id, code, name, unit, active } | null, description, quantity, unitPrice, amount }]` in `lineNo` order and `rounds` (the history).
+The list's items carry this shape. The detail (UC-PUR-002) adds `lines` `[{ lineNo, kind, product: { id, code, name, unit, active } | null, description, quantity, unitPrice, amount, invoicedQuantity }]` in `lineNo` order (`invoicedQuantity` with increment 6c-1: the thousandths billed by live supplier invoices, BR-PUR-004), `rounds` (the history) and, with increment 6c-1, `invoices` `[{ id, number, invoiceDate, dteSeries, dteNumber, total, status }]` (the supplier invoices that bill the order, voided ones included, newest first).
 
 **The draft's body** (UC-PUR-003, UC-PUR-004): `orderDate` (required; not after today in Guatemala, nor before 2000-01-01, the first year of the number series), `requiredDate` (required; not before `orderDate`), `supplierId` (required), `branchId` (required), `costCenterId` (optional), `quoteReference` (optional, up to 60 characters after trimming), `notes` (optional, up to 500), `currency` (optional, `GTQ` only), `lines` (1 to 50, each `{ kind, productId, description, quantity, unitPrice }`; `productId` required for `INVENTARIO` and refused otherwise; `description` required for `ACTIVO_FIJO` and `GASTO`, up to 200; `quantity` 1 to 1 000 000 000 thousandths; `unitPrice` 1 to 1 000 000 000 000 cents; the line's amount from 1 to 1 000 000 000 000 cents). The order date's year is the year of the order's number, so a change keeps it in that year (BR-PUR-006). The lines are numbered by their order in the array.
 
@@ -169,7 +177,7 @@ The list's items carry this shape. The detail (UC-PUR-002) adds `lines` `[{ line
 
 **Goal:** The user finds a purchase order, or the orders waiting for them.
 
-**Description:** Returns the company's purchase orders, newest order date first, with filters by status, supplier, branch, dates and number. The screen "Órdenes de compra" shows status chips; "Por revisar" (`status=PENDIENTE_REVISION`) and "Por autorizar" (`status=PENDIENTE_AUTORIZACION`) are the reviewer's and the authoriser's trays.
+**Description:** Returns the company's purchase orders, newest order date first, with filters by status, supplier, branch, dates and number. The screen "Órdenes de compra" shows status chips; "Por revisar" (`status=PENDIENTE_REVISION`) and "Por autorizar" (`status=PENDIENTE_AUTORIZACION`) are the reviewer's and the authoriser's trays. With increment 6c-1 the status filter takes `FACTURADA_PARCIAL` and `FACTURADA` too, and the chips gain "Facturadas parcialmente" and "Facturadas" (tested by TC-PAY-003-07).
 
 | Field | Value |
 |---|---|
@@ -209,7 +217,7 @@ The list's items carry this shape. The detail (UC-PUR-002) adds `lines` `[{ line
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | An unknown parameter, a `status` outside the six (BR-PUR-002), a `supplierId` or `branchId` that is not a UUID, a `from` or `to` that is not a date, `from` after `to`, `q` over 50 characters: `400 QUERY_PARAM_INVALID` with `params.param`. A sort field outside the whitelist: `400 SORT_FIELD_INVALID`. A `size` above 200: `400 PAGE_SIZE_INVALID` |
+| 1 | System | An unknown parameter, a `status` outside the eight (BR-PUR-002; six until increment 6c-1), a `supplierId` or `branchId` that is not a UUID, a `from` or `to` that is not a date, `from` after `to`, `q` over 50 characters: `400 QUERY_PARAM_INVALID` with `params.param`. A sort field outside the whitelist: `400 SORT_FIELD_INVALID`. A `size` above 200: `400 PAGE_SIZE_INVALID` |
 
 #### Alternative Flows
 
@@ -249,14 +257,14 @@ The list's items carry this shape. The detail (UC-PUR-002) adds `lines` `[{ line
 | TC-PUR-001-02 | Body and default order | Three orders: two dated today (numbers 000002 and 000003), one yesterday | `GET /purchase-orders` | `200`; 000003, 000002, then yesterday's | Every field of the shape; `round` `null` for a draft; `page.hasNext` false and no `total` | api |
 | TC-PUR-001-03 | Sort and invalid sort | Orders with different totals, two with the same total | `sort=total`; `sort=-number`; `sort=orderDate`; `sort=supplier` | Totals ascending with the id as tie break; numbers descending; dates ascending; `400 SORT_FIELD_INVALID` with `params.allowed` | | api |
 | TC-PUR-001-04 | Filters | Orders in four statuses, two suppliers, two branches, three dates | `status=PENDIENTE_REVISION&status=PENDIENTE_AUTORIZACION`; `supplierId`; `branchId`; `from`/`to`; `q=000002`; `size=1` | The matching rows each time | `hasNext` true with `size=1` and more rows | api |
-| TC-PUR-001-05 | Invalid parameters | none | `status=FACTURADA`; `supplierId=abc`; `from=2026-13-01`; `from` after `to`; `q` of 51 characters; `size=201`; `foo=1` | `400` with the code of E2 | `params.param` names the parameter | api |
+| TC-PUR-001-05 | Invalid parameters | none | `status=ANULADA`; `supplierId=abc`; `from=2026-13-01`; `from` after `to`; `q` of 51 characters; `size=201`; `foo=1` | `400` with the code of E2 | `params.param` names the parameter | api |
 | TC-PUR-001-06 | Tenant isolation and no permission | Orders in tenants A and B; a user without `purchase_order.read` | `GET /purchase-orders` as a user of B; with A's supplier as `supplierId`; as the user without the permission | Only B's; no rows; `403 AUTH_FORBIDDEN` with `params.permission` `purchase_order.read` | A's numbers do not show | api |
 
 ### UC-PUR-002: See a purchase order and its approval
 
 **Goal:** The user reads an order, its lines, its level and who did each step of its approval.
 
-**Description:** Returns the order with its lines and every approval round with its steps (`approval.api.Approvals.history`), each step with its actor's name. An order has one round at most (a rejected order is terminal), but the history keeps the engine's shape. The order's page shows the header, the lines with their amounts, the total with IVA, the level and the steps it needs ("Nivel 2: revisión y autorización del gerente de logística" in the web's words, from the level), the timeline Carga, Revisión, Autorización with who and when, a rejection's or a cancellation's reason, and the actions the user may take in the order's status: "Editar", "Enviar a revisión", "Cancelar" (own draft); "Revisar", "Rechazar" (pending review); "Autorizar", "Rechazar" (pending authorisation); "Cancelar orden" (approved). An action the user is barred from by segregation of duties or by the level is shown disabled with the reason ("Usted envió esta orden", "Usted revisó esta orden", "Requiere autorización de Dirección").
+**Description:** Returns the order with its lines and every approval round with its steps (`approval.api.Approvals.history`), each step with its actor's name; with increment 6c-1 also the supplier invoices that bill it and, per line, the invoiced quantity (BR-PUR-004; tested by TC-PAY-003-07 and TC-PAY-004-02). The page then shows an "Facturas" section (number, date, DTE, total, status, each a link for a user with `supplier_invoice.read`), "Facturado" per line, and "Registrar factura" on an `APROBADA` or `FACTURADA_PARCIAL` order for a user with `supplier_invoice.post` (UC-PAY-003 A1). An order has one round at most (a rejected order is terminal), but the history keeps the engine's shape. The order's page shows the header, the lines with their amounts, the total with IVA, the level and the steps it needs ("Nivel 2: revisión y autorización del gerente de logística" in the web's words, from the level), the timeline Carga, Revisión, Autorización with who and when, a rejection's or a cancellation's reason, and the actions the user may take in the order's status: "Editar", "Enviar a revisión", "Cancelar" (own draft); "Revisar", "Rechazar" (pending review); "Autorizar", "Rechazar" (pending authorisation); "Cancelar orden" (approved). An action the user is barred from by segregation of duties or by the level is shown disabled with the reason ("Usted envió esta orden", "Usted revisó esta orden", "Requiere autorización de Dirección").
 
 | Field | Value |
 |---|---|
@@ -267,7 +275,7 @@ The list's items carry this shape. The detail (UC-PUR-002) adds `lines` `[{ line
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-PUR-001, BR-APR-002, BR-APR-005
+**Rules:** BR-PUR-001, BR-PUR-004, BR-APR-002, BR-APR-005
 
 **Prototype:** the row of `orders()` L7313 with `stages` L7311 and `actionButtons` L7312 (the prototype has no order page). Deliberate differences: rows of "Prototype parity".
 
@@ -279,7 +287,7 @@ The list's items carry this shape. The detail (UC-PUR-002) adds `lines` `[{ line
 |---|---|---|
 | 1 | User | Opens an order |
 | 2 | Web | Sends `GET /api/v1/purchase-orders/{id}` |
-| 3 | System | Reads the order under RLS, its lines with their products, its rounds and steps, and the names of the steps' actors |
+| 3 | System | Reads the order under RLS, its lines with their products, its rounds and steps, and the names of the steps' actors; with increment 6c-1, its supplier invoices (`supplier_invoice_order_idx`) and each line's quantity billed by the live ones |
 | 4 | System | Answers `200` with the order's shape plus `lines` and `rounds`, and `ETag` |
 | 5 | Web | Shows the page; the actions follow the status, the user's permissions, the level and the round (`creator.id`, `round.submittedBy`, `round.validatedBy` compared with the signed-in user; the API decides) |
 
@@ -308,7 +316,7 @@ The list's items carry this shape. The detail (UC-PUR-002) adds `lines` `[{ line
 
 #### API Endpoint
 
-`GET /api/v1/purchase-orders/{id}`: synchronous. Answers the order's shape plus `lines` and `rounds`: `[{ number, status, stepCount, openedAt, closedAt, steps: [{ kind, actor: { id, name }, occurredAt, reason }] }]`, rounds newest first, steps in the order they happened; `[]` for a draft. `ETag` is the version.
+`GET /api/v1/purchase-orders/{id}`: synchronous. Answers the order's shape plus `lines`, `invoices` (increment 6c-1) and `rounds`: `[{ number, status, stepCount, openedAt, closedAt, steps: [{ kind, actor: { id, name }, occurredAt, reason }] }]`, rounds newest first, steps in the order they happened; `[]` for a draft. `ETag` is the version.
 
 **Sample Response** `200`, `ETag: "4"`, the lines and rounds only
 
@@ -949,7 +957,7 @@ none.
 
 **Goal:** A draft that will not be sent, or an approved order that will not be used, is closed for good with the reason.
 
-**Description:** Moves a `BORRADOR` order (by its creator, with `purchase_order.create`) or an `APROBADA` order (with `purchase_order.cancel`) to `CANCELADA` with a reason (1 to 500 characters). The number is kept, so the series has no gap (BR-NUM-002). A pending order is not cancelled: it is rejected (UC-PUR-008). An approved order can be cancelled only while nothing is invoiced against it; there are no supplier invoices until increment 6c, which adds that check (BR-PUR-002). The round of an approved order stays `APPROVED`: the cancellation is the order's, not a step of its approval.
+**Description:** Moves a `BORRADOR` order (by its creator, with `purchase_order.create`) or an `APROBADA` order (with `purchase_order.cancel`) to `CANCELADA` with a reason (1 to 500 characters). The number is kept, so the series has no gap (BR-NUM-002). A pending order is not cancelled: it is rejected (UC-PUR-008). An approved order can be cancelled only while nothing is invoiced against it (BR-PUR-002): from increment 6c-1 an order with a live supplier invoice is `FACTURADA_PARCIAL` or `FACTURADA`, which E3 refuses, and the invoice and the cancellation lock the order's row, so they never cross; the status guard refuses it too (tested by TC-PAY-003-09). An order whose invoices are all voided is `APROBADA` again and can be cancelled. The round of an approved order stays `APPROVED`: the cancellation is the order's, not a step of its approval.
 
 | Field | Value |
 |---|---|
@@ -993,8 +1001,8 @@ none.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The order is pending, rejected or already cancelled. Answers `409` with `params.status` |
-| 2 | Web | A pending order offers "Rechazar", not "Cancelar" |
+| 1 | System | The order is pending, rejected or already cancelled, or (from increment 6c-1) invoiced: `FACTURADA_PARCIAL` or `FACTURADA`. Answers `409` with `params.status` |
+| 2 | Web | A pending order offers "Rechazar", not "Cancelar"; an invoiced order offers neither |
 
 **E4: No reason** (at Step 3) `VALIDATION_FAILED` (BR-PUR-002)
 
@@ -1044,11 +1052,99 @@ none.
 | TC-PUR-009-05 | Wrong status | Orders pending review, pending authorisation, rejected, cancelled | Cancel each with `purchase_order.cancel` | `409 PUR_ORDER_STATUS_INVALID` with `params.status` each | | api |
 | TC-PUR-009-06 | Reason, version, tenant | An approved order at version 4; an order of tenant B | `{}`; 501 characters; `If-Match: "3"`; no header; B's id as a user of A | `400` with `REQUIRED`, `TOO_LONG`; `412` with `params.current` 4; `428`; `404` | Nothing changed | api |
 
+### UC-PUR-010: List a supplier's orders open for invoicing
+
+**Goal:** The accountant finds the orders of a supplier that an invoice may bill, with what is still pending on each line.
+
+**Description:** For one supplier, returns its orders in `APROBADA` or `FACTURADA_PARCIAL` that still have a pending quantity (BR-PUR-005), oldest first, each with its lines that have a pending quantity: the ordered, invoiced and pending quantities, the unit price and the amount pending. The pending quantity is the line's quantity minus what the live supplier invoices bill (BR-PUR-004), summed when asked, never stored. The record page's "Facturar una OC" (UC-PAY-003 A1) lists them for the supplier chosen and fills the invoice's lines from the one picked. A read: nothing is locked; UC-PAY-003 checks the pending quantity again under the order's lock.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accountant |
+| Trigger | Chooses a supplier on the record page of a supplier invoice; opens "Facturar una OC" |
+
+**Preconditions:** Permission `supplier_invoice.post` (who may bill an order; `purchase_order.read` is not needed).
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-PUR-004, BR-PUR-005, BR-APR-005
+
+**Prototype:** "Órdenes de compra disponibles para convertir" of `invoicesView` L7735, `openOrdersForSupplier` L7724, `pendingQty` L7720, `pendingAmount` L7721. Deliberate differences: rows of "Prototype parity" (here and in `UseCase-PAY.md`).
+
+**Counts:** none: the list is bounded (a supplier's open orders, tens at most) and not paged.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Chooses a supplier on the record page and opens "Facturar una OC" |
+| 2 | Web | Sends `GET /api/v1/purchase-orders/open-for-invoice?supplierId=…` |
+| 3 | System | Validates the parameters; reads under RLS the supplier's orders in `APROBADA` or `FACTURADA_PARCIAL` (`purchase_order_supplier_idx`), their lines, and the quantities their live supplier invoice lines bill (`supplier_invoice_order_idx`); keeps the lines with a pending quantity above 0 and the orders with such a line; computes each line's pending amount (pending quantity × unit price / 1000, rounded half up) and the order's |
+| 4 | System | Answers `200` with the orders, oldest order date first |
+| 5 | Web | Shows each order (OC, Fecha, Sucursal, Total, Pendiente) with its lines (Tipo, Artículo or Descripción, Ordenado, Facturado, Pendiente, Precio unitario); picking one fills the invoice's lines with the pending quantities and the order's prices |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `supplier_invoice.post` |
+| 2 | Web | A user without it never reaches the record page |
+
+**E2: Invalid parameters** (at Step 3) [api] `QUERY_PARAM_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `supplierId` missing or not a UUID, or an unknown parameter (`sort`, `page` and `size` included: the order is fixed and the list is not paged): `400 QUERY_PARAM_INVALID` with `params.param` |
+
+#### Alternative Flows
+
+**A1: Nothing open** (at Step 3)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A supplier with no open order, an unknown supplier or another tenant's answers `200` with no items |
+| 2 | Web | "Facturar una OC" says the supplier has no approved orders pending invoicing; the invoice is direct |
+
+#### API Endpoint
+
+`GET /api/v1/purchase-orders/open-for-invoice`: synchronous. **Not paged** (a bounded list, at most the supplier's open orders). Parameters: `supplierId` (required). Sort: order date ascending, then number ascending, fixed (no `sort` parameter); lines by `lineNo`. Served by `purchase_order_supplier_idx (tenant_id, supplier_id, order_date)` and, for the billed sums, `supplier_invoice_order_idx` with the lines' primary key.
+
+**Sample Response** `200`
+
+```json
+{ "items": [ { "id": "…", "number": "OC-2026-000001", "orderDate": "2026-11-23", "status": "FACTURADA_PARCIAL",
+               "branch": { "id": "…", "code": "0101", "name": "Sucursal Centro", "active": true },
+               "total": 690000, "pendingAmount": 420000,
+               "lines": [ { "lineNo": 1, "kind": "INVENTARIO",
+                            "product": { "id": "…", "code": "AB-001", "name": "Agua pura 600 ml", "unit": "unidad", "active": true },
+                            "description": null, "quantity": 12000, "invoicedQuantity": 6000, "pendingQuantity": 6000,
+                            "unitPrice": 45000, "pendingAmount": 270000 },
+                          { "lineNo": 2, "kind": "GASTO", "product": null, "description": "Servicio de fumigación de bodega",
+                            "quantity": 1000, "invoicedQuantity": 0, "pendingQuantity": 1000, "unitPrice": 150000, "pendingAmount": 150000 } ] } ] }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400).
+
+#### Test Cases
+
+The screen path is TC-PAY-003-02 (billing part of an order, then the rest).
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PUR-010-01 | Open orders and their pending | Orders of supplier S: one `APROBADA`; one `FACTURADA_PARCIAL` billed 6 000 of 12 000 on line 1 by a live invoice and 1 000 more by a voided one; one `FACTURADA`; one pending review; one cancelled; an `APROBADA` order of another supplier | `GET …/open-for-invoice?supplierId=S` | `200` with the `APROBADA` and the `FACTURADA_PARCIAL` orders only | The partial order's line 1 has `invoicedQuantity` 6 000 and `pendingQuantity` 6 000 (the voided invoice does not count) and `pendingAmount` 270000; a fully billed line is left out; the order's `pendingAmount` sums its lines' | api |
+| TC-PUR-010-02 | Fixed order and no sort | Two open orders of S on two dates, two on one date | none; `sort=number`; `page=2` | Oldest date first, then number ascending; `400 QUERY_PARAM_INVALID` with `params.param` `sort`, then `page` | | api |
+| TC-PUR-010-03 | Invalid parameters | none | No `supplierId`; `supplierId=abc`; `foo=1` | `400 QUERY_PARAM_INVALID` each | `params.param` names the parameter | api |
+| TC-PUR-010-04 | Tenant isolation and no permission | An open order of a supplier of tenant A; the purchasing reviewer (no `supplier_invoice.post`) | `GET` as the accountant of B with A's supplier; as the reviewer | `200` with no items; `403 AUTH_FORBIDDEN` with `params.permission` `supplier_invoice.post` | A's order does not show | api |
+
 ---
 
 ## Implementation Status
 
 Designed 2026-11-23 (roadmap increment 6b, approved by the user: "continue"). Backend built 2026-11-23: module `purchasing` (`pur`: `PurchaseOrderController`, `PurchaseOrderService`, `PurCodes`), the migrations `V20261123120000__apr_round_step_count` (ADR-0017, amendment 2) and `V20261123120100__pur_purchase_order`, `partners.api.Suppliers` and `inventory.api.Products` for the order's references, the permissions in the seeded profiles (`db/seeds/020_demo_profiles.sql`), and the `api` tests `PurchaseOrderApiTest` and `PurchaseOrderApprovalApiTest`. Web built 2026-11-23: the area `purchasing` (`web/projects/areas/purchasing`: the list `/compras/ordenes`, the new-order and edit page `/compras/ordenes/nueva` and `/compras/ordenes/:id/editar`, the order's page `/compras/ordenes/:id`; the pure rules in `order-rules.ts` with their unit spec), the `ui` pieces it needed (`bba-button-toggle-group` for the status chips, `bba-stepper` for the timeline, the quantity helpers moved from the inventory area), the audit log's labels for the seven events, and the e2e specs `web/e2e/pur.purchase-orders.spec.ts` (TC-PUR-001-01, 002-01, 002-05, 003-01, 004-01, 005-01, 006-01, 007-01, 007-02, 008-01, 009-01). No demo orders are seeded.
+
+Increment 6c-1 designed 2026-11-23 (approved by the user): UC-PUR-010, the invoiced statuses in UC-PUR-001, the order's invoices and invoiced quantities in UC-PUR-002, the refusal of an invoiced order in UC-PUR-009 and the status guard's L1 and L2 ("Entities"), built with the supplier invoices of `UseCase-PAY.md`; their test cases are under UC-PAY-003 and UC-PAY-004, and TC-PUR-001-05 takes `status=ANULADA` as its invalid value from then on.
 
 What the web leaves out or does differently, on purpose:
 
@@ -1061,23 +1157,24 @@ What the web leaves out or does differently, on purpose:
 
 | UC | Status |
 |---|---|
-| UC-PUR-001 | Implemented (backend and web) |
-| UC-PUR-002 | Implemented (backend and web) |
+| UC-PUR-001 | Implemented (backend and web); the statuses `FACTURADA_PARCIAL` and `FACTURADA` in the filter designed with increment 6c-1 |
+| UC-PUR-002 | Implemented (backend and web); the order's invoices and invoiced quantities designed with increment 6c-1 |
 | UC-PUR-003 | Implemented (backend and web) |
 | UC-PUR-004 | Implemented (backend and web) |
 | UC-PUR-005 | Implemented (backend and web) |
 | UC-PUR-006 | Implemented (backend and web) |
 | UC-PUR-007 | Implemented (backend and web) |
 | UC-PUR-008 | Implemented (backend and web) |
-| UC-PUR-009 | Implemented (backend and web) |
+| UC-PUR-009 | Implemented (backend and web); the refusal of an invoiced order designed with increment 6c-1 |
+| UC-PUR-010 | Designed (increment 6c-1) |
 
 ## Error Codes Used
 
 | Code | HTTP | Used by |
 |---|---|---|
 | `APR_SEGREGATION_OF_DUTIES` | 422 | UC-PUR-006..008 |
-| `AUTH_FORBIDDEN` | 403 | UC-PUR-001..009 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-PUR-001..009 |
+| `AUTH_FORBIDDEN` | 403 | UC-PUR-001..010 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-PUR-001..010 |
 | `CSRF_TOKEN_INVALID` | 403 | UC-PUR-003..009 |
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-PUR-003 |
 | `IDEMPOTENCY_KEY_REUSED` | 422 | UC-PUR-003 |
@@ -1087,7 +1184,7 @@ What the web leaves out or does differently, on purpose:
 | `PUR_QUOTE_REFERENCE_REQUIRED` | 422 | UC-PUR-005 |
 | `PUR_REFERENCE_INACTIVE` | 422 | UC-PUR-005 |
 | `PUR_SUPPLIER_NOT_ACTIVE` | 422 | UC-PUR-005..007 |
-| `QUERY_PARAM_INVALID` | 400 | UC-PUR-001 |
+| `QUERY_PARAM_INVALID` | 400 | UC-PUR-001, UC-PUR-010 |
 | `RESOURCE_NOT_FOUND` | 404 | UC-PUR-002, UC-PUR-004..009 |
 | `SERVICE_UNAVAILABLE` | 503 | UC-PUR-003 |
 | `SORT_FIELD_INVALID` | 400 | UC-PUR-001 |
@@ -1107,5 +1204,6 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 | `purchase_order.approve` | UC-PUR-007, UC-PUR-008 (pending authorisation) | `ADMIN`, `LOG_GER` |
 | `purchase_order.approve_unlimited` | UC-PUR-007, UC-PUR-008 (level 3, with `purchase_order.approve`) | `ADMIN` |
 | `purchase_order.cancel` | UC-PUR-009 (approved order) | `ADMIN`, `COMPRAS_REV`, `LOG_GER` |
+| `supplier_invoice.post` | UC-PUR-010 (and UC-PAY-003) | `ADMIN`, `CONTADOR` |
 
 Audit actions written by this module: `purchase_order.create`, `purchase_order.update`, `purchase_order.submit`, `purchase_order.review`, `purchase_order.approve` (INFO), `purchase_order.reject`, `purchase_order.cancel` (WARNING), entity type `purchase_order`. Lines are summarised (total, level, number of lines), never copied whole.

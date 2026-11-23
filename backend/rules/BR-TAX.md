@@ -10,11 +10,11 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Field | Value |
 |---|---|
 | Statement | IVA is 12 % of the taxable base. |
-| Source | Prototype `IVA = 0.12` L566; `tax:12` setting L3660. Law: SAT page "Principales impuestos" states 12 % (SAT, VERIFIED); Decreto 27-92 art. 10 wording only in the 2017 TSE copy (off-list, PARTIAL) |
+| Source | Prototype `IVA = 0.12` L566; `tax:12` setting L3660. Law: SAT page "Principales impuestos" states 12 % (SAT, VERIFIED, read 2026-11-09); Decreto 27-92 art. 10 wording only in the 2017 TSE copy (off-list, PARTIAL). Increment 6c-1 (user, 2026-11-23, approved the 6c list): the rate is read through `tax.api.TaxRates.vatRateBp(date)`, a dated list in the module `tax` whose first row is 1 200 basis points from 2026-01-01, the first date the SAT page can be cited for; a date before the first row has no rate. How the dated values are kept (c-14, ADR-0012) is still pending; either answer keeps this interface |
 | Status | Draft |
-| Enforced by | none yet |
-| Related / Conflicts | BR-SAL-005 and BR-BIL-002 compute it differently (conflict #4) |
-| Last reviewed | 2026-11-09 |
+| Enforced by | UC-PAY-003 (step 5: the IVA split of a supplier invoice, BR-PAY-008; E2: an invoice date before 2026-01-01 has no rate, `OUT_OF_RANGE`) |
+| Related / Conflicts | BR-SAL-005 and BR-BIL-002 compute it differently (conflict #4), BR-PAY-008, BR-PAY-009 (the invoice date floor) |
+| Last reviewed | 2026-11-23 |
 
 ### BR-TAX-002: IGSS employee contribution
 | Field | Value |
@@ -63,8 +63,8 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Source | Prototype supplier IVA regime option `PEQUENO` L5917, L7636. Law: LIVA art. 47 as reformed by Decreto 4-2012 art. 15 (SAT, VERIFIED); Reglamento IVA art. 22 num. 5 (SAT copy 2024-05-27, PARTIAL: predates Decreto 31-2024) |
 | Status | Draft |
 | Enforced by | none yet |
-| Related / Conflicts | Qualification limit is 125 monthly non-agricultural minimum wages without the incentive bonus per calendar year (Decreto 31-2024 art. 15, SAT, VERIFIED; its effective date is not verified); the old Q150,000 figure is superseded. The electronic small-taxpayer regimes were repealed (Decreto 31-2024 art. 25). BR-TAX-016 |
-| Last reviewed | 2026-11-09 |
+| Related / Conflicts | Qualification limit is 125 monthly non-agricultural minimum wages without the incentive bonus per calendar year (Decreto 31-2024 art. 15, SAT, VERIFIED; its effective date is not verified); the old Q150,000 figure is superseded. The electronic small-taxpayer regimes were repealed (Decreto 31-2024 art. 25). BR-TAX-016, BR-PAY-008 |
+| Last reviewed | 2026-11-23 |
 
 ### BR-TAX-007: Credit/debit note registration term
 | Field | Value |
@@ -93,8 +93,8 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Source | Prototype `calcISR` L5912 and `calcISR20` L6006 apply it to each invoice base; the Q30,000 limit is hard-coded (the setting is never read). Law: LAT art. 48 (SAT consolidated, re-read 2026-11-09, VERIFIED) |
 | Status | Draft |
 | Enforced by | none yet |
-| Related / Conflicts | The text does not say whether the Q30,000 applies per invoice or per month: open question for the accountant (not decided here). Also per researcher (SAT, not re-read): no withholding below Q2,500.00 before IVA, certificate by day 5 and filing within the first ten business days of the next month (SAT-1331). BR-PAY-004, BR-PAY-005, BR-TAX-008 |
-| Last reviewed | 2026-11-09 |
+| Related / Conflicts | The text does not say whether the Q30,000 applies per invoice or per month: open question for the accountant (not decided here). Also per researcher (SAT, not re-read): no withholding below Q2,500.00 before IVA, certificate by day 5 and filing within the first ten business days of the next month (SAT-1331). BR-PAY-004, BR-PAY-005, BR-TAX-008, BR-PAY-010 (until withholding is built, the invoices of a supplier subject to it are refused) |
+| Last reviewed | 2026-11-23 |
 
 ### BR-TAX-010: Special invoice withholding
 | Field | Value |
@@ -162,9 +162,9 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Statement | IVA credit is taken only on acquisitions linked to the economic activity that are backed by an invoice in the taxpayer's name and NIT with a detailed concept and recorded in the purchases book; there is none for personal use, assets outside the business, or purchases from simplified regimes. |
 | Source | Prototype supplier-invoice option "IVA crédito" SI/NO L5812, `splitTax20` L6005. Law: LIVA art. 16 as reformed by Decreto 10-2012 art. 152 and art. 18 as reformed by Decreto 4-2012 art. 8 (SAT, VERIFIED); Reglamento IVA art. 22 (SAT copy 2024-05-27, VERIFIED) |
 | Status | Draft |
-| Enforced by | none yet |
-| Related / Conflicts | BR-TAX-006, BR-AST-003. Mixed taxpayers must apportion credit between taxable and exempt sales |
-| Last reviewed | 2026-11-09 |
+| Enforced by | UC-PAY-003 (E6: a supplier invoice claims IVA credit only from a supplier in the GENERAL_12 regime, BR-PAY-008) |
+| Related / Conflicts | BR-TAX-006, BR-AST-003, BR-PAY-008. Mixed taxpayers must apportion credit between taxable and exempt sales |
+| Last reviewed | 2026-11-23 |
 
 ### BR-TAX-017: IGSS employer contribution
 | Field | Value |

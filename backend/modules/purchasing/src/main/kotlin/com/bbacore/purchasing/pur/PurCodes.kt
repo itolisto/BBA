@@ -23,6 +23,7 @@ internal enum class PurPermission(
     SUPPLIER_INVOICE_POST("supplier_invoice.post"),
     SUPPLIER_INVOICE_READ("supplier_invoice.read"),
     SUPPLIER_INVOICE_REVIEW("supplier_invoice.review"),
+    SUPPLIER_INVOICE_VOID("supplier_invoice.void"),
 }
 
 internal object PurPermissions {

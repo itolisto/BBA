@@ -127,7 +127,7 @@ New with UC-INV (increment 5, 2026-11-21); the prototype has no inventory permis
 |---|---|
 | `payment.approve` | Approve a payment |
 | `payment.prepare` | Prepare a payment |
-| `payment.read` | Read payments |
+| `payment.read` | Read payments, and the payables aged by supplier (UC-PAY-005) |
 
 ### PER
 
@@ -140,7 +140,7 @@ New with UC-INV (increment 5, 2026-11-21); the prototype has no inventory permis
 
 ### PUR
 
-Supplier invoices are shared with UC-PAY. `purchase_order.approve_unlimited` and `purchase_order.cancel` are new with UC-PUR (increment 6b, 2026-11-23); the prototype checks the ADMIN profile for the top tier and cannot cancel an order.
+Supplier invoices are shared with UC-PAY. `purchase_order.approve_unlimited` and `purchase_order.cancel` are new with UC-PUR (increment 6b, 2026-11-23); the prototype checks the ADMIN profile for the top tier and cannot cancel an order. `supplier_invoice.void` is new with UC-PAY-004 (increment 6c-1, 2026-11-23); the prototype cannot void a supplier invoice. `supplier_invoice.review` and `supplier_invoice.approve` stay declared and unused: the prototype never checks them (an invoice posts at once, as there, with no review or approval step), and they wait for a use case that asks for one.
 
 | Code | Meaning |
 |---|---|
@@ -150,10 +150,11 @@ Supplier invoices are shared with UC-PAY. `purchase_order.approve_unlimited` and
 | `purchase_order.create` | Create a purchase order as a draft, and change, submit or cancel one's own draft (UC-PUR-003, UC-PUR-004, UC-PUR-005, UC-PUR-009) |
 | `purchase_order.read` | Read purchase orders and their approval (UC-PUR-001, UC-PUR-002) |
 | `purchase_order.review` | Review a submitted purchase order, which approves one of level 1, or reject it then (UC-PUR-006, UC-PUR-008) |
-| `supplier_invoice.approve` | Approve a supplier invoice |
-| `supplier_invoice.post` | Post a supplier invoice |
-| `supplier_invoice.read` | Read supplier invoices |
-| `supplier_invoice.review` | Review a supplier invoice |
+| `supplier_invoice.approve` | Approve a supplier invoice (unused: no use case asks for it) |
+| `supplier_invoice.post` | Record a supplier invoice, which posts its entry (UC-PAY-003), and list a supplier's orders open for invoicing (UC-PUR-010) |
+| `supplier_invoice.read` | Read supplier invoices (UC-PAY-001, UC-PAY-002) |
+| `supplier_invoice.review` | Review a supplier invoice (unused: no use case asks for it) |
+| `supplier_invoice.void` | Void a supplier invoice, which reverses its entry and its stock (UC-PAY-004) |
 
 ### REP
 
@@ -209,10 +210,10 @@ Defaults created for every new tenant. A company assigns these profiles to its u
 | `COMPRAS_AUX` | `supplier.read`, `supplier.create`, `supplier.update`, `purchase_order.read`, `purchase_order.create`, `supplier_invoice.read`, `sat.read`, `sat.import`, `product.read`, `stock.read`, `stock_transfer.read`, `stock_transfer.create` |
 | `COMPRAS_REV` | `supplier.read`, `supplier.review`, `purchase_order.read`, `purchase_order.review`, `purchase_order.cancel`, `supplier_invoice.read`, `supplier_invoice.review`, `sat.read`, `sat.import`, `sat.review`, `product.read`, `stock.read` |
 | `LOG_GER` | `supplier.read`, `supplier.approve`, `supplier.block`, `purchase_order.read`, `purchase_order.approve`, `purchase_order.cancel`, `supplier_invoice.read`, `supplier_invoice.approve`, `product.read`, `product.create`, `product.update`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `stock_transfer.create`, `stock_transfer.approve` |
-| `CONTADOR` | `journal.read`, `journal.create`, `journal.post`, `supplier.read`, `purchase_order.read`, `supplier_invoice.read`, `supplier_invoice.post`, `sat.read`, `sat.import`, `sat.review`, `sat.post`, `report.read`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read` |
-| `TESORERIA` | `payment.read`, `payment.prepare`, `bank.read`, `bank.reconcile`, `bank_movement.create`, `account.read`, `dimension.read`, `supplier.read`, `report.read` |
-| `FIN_GER` | `payment.read`, `payment.approve`, `journal.read`, `journal.review`, `journal.approve`, `bank.read`, `bank.approve`, `period.close`, `report.read`, `sat.read`, `sat.approve`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `bank_account.create`, `bank_account.update`, `bank_movement.create`, `bank_movement.void`, `purchase_order.read` |
-| `AUDITOR` | `supplier.read`, `purchase_order.read`, `journal.read`, `payment.read`, `bank.read`, `report.read`, `audit.read`, `sat.read`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read` |
+| `CONTADOR` | `journal.read`, `journal.create`, `journal.post`, `supplier.read`, `purchase_order.read`, `supplier_invoice.read`, `supplier_invoice.post`, `sat.read`, `sat.import`, `sat.review`, `sat.post`, `report.read`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `payment.read` |
+| `TESORERIA` | `payment.read`, `payment.prepare`, `bank.read`, `bank.reconcile`, `bank_movement.create`, `account.read`, `dimension.read`, `supplier.read`, `report.read`, `supplier_invoice.read` |
+| `FIN_GER` | `payment.read`, `payment.approve`, `journal.read`, `journal.review`, `journal.approve`, `bank.read`, `bank.approve`, `period.close`, `report.read`, `sat.read`, `sat.approve`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `bank_account.create`, `bank_account.update`, `bank_movement.create`, `bank_movement.void`, `purchase_order.read`, `supplier_invoice.read`, `supplier_invoice.void` |
+| `AUDITOR` | `supplier.read`, `purchase_order.read`, `journal.read`, `payment.read`, `bank.read`, `report.read`, `audit.read`, `sat.read`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `supplier_invoice.read` |
 
 Added by a later prototype patch (V52 L6957-6960) and not in BR-APR-005's list of eight, so **to confirm** before they are seeded:
 
@@ -240,6 +241,8 @@ The inventory codes (UC-INV, user decision 2026-11-21 with increment 5): `produc
 `bank_account.create` and `bank_account.update` (UC-TRE, user decision 2026-11-21 with increment 5) go to `ADMIN` and `FIN_GER`; `bank.read` already reaches `TESORERIA`, `FIN_GER`, `AUDITOR` and `ADMIN`. Seeded. `bank_movement.create` (UC-TRE-007, user decision 2026-11-22 with increment 6a) goes to `ADMIN`, `TESORERIA` and `FIN_GER`, and `bank_movement.void` (UC-TRE-008) to `ADMIN` and `FIN_GER`, so a treasurer's movement is voided by someone else; `TESORERIA` gains `account.read` and `dimension.read` for the movement's form (the other account and its dimensions). Seeded.
 
 The purchase-order codes (UC-PUR, user decision 2026-11-23 with increment 6b): `purchase_order.read` goes to `ADMIN`, `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER` (as in the prototype) and now also `CONTADOR`, `FIN_GER` and `AUDITOR`; `purchase_order.create` stays with `COMPRAS_AUX`, `purchase_order.review` with `COMPRAS_REV`, `purchase_order.approve` with `LOG_GER`; the new `purchase_order.approve_unlimited` (level 3, above Q25,000.00, BR-PUR-001) goes to `ADMIN` only, where the prototype checked the ADMIN profile; the new `purchase_order.cancel` goes to `ADMIN`, `COMPRAS_REV` and `LOG_GER`. `ADMIN` holds every code. Seeded with the build of increment 6b (`db/seeds/020_demo_profiles.sql` is updated then). The segregation of duties of BR-APR-002 still binds: an `ADMIN` who submitted an order cannot review, authorise or reject it, and a reviewer cannot authorise or reject at authorisation what they reviewed (BR-PUR-002).
+
+The supplier-invoice and payables codes (UC-PAY-001..005, UC-PUR-010; user decision 2026-11-23 with increment 6c-1): `supplier_invoice.read` reaches, besides `ADMIN`, `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER` and `CONTADOR` (as in the prototype), also `TESORERIA` (it pays the invoices in 6c-2), `FIN_GER` and `AUDITOR`; `supplier_invoice.post` stays with `CONTADOR` (and `ADMIN`); the new `supplier_invoice.void` goes to `FIN_GER` and `ADMIN`, not to `CONTADOR`, so an invoice the accountant records is voided by someone else (the stance of `bank_movement.void`); `payment.read`, which reads the payables aging, gains `CONTADOR` (it already reaches `TESORERIA`, `FIN_GER` and `AUDITOR`). Seeded with the build of increment 6c-1 (`db/seeds/020_demo_profiles.sql` is updated then). `supplier_invoice.review` and `supplier_invoice.approve` keep their prototype grants (`COMPRAS_REV`, `LOG_GER`) and grant nothing: no endpoint checks them.
 
 `numbering.read` (UC-NUM-001, user decision 2026-11-18) goes to `ADMIN`, `CONTADOR`, `FIN_GER` and `AUDITOR`, and is seeded.
 

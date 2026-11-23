@@ -11,7 +11,7 @@ Written 2026-11-21 (roadmap increment 5, approved by the user: "continue with re
 Not written yet, with where each belongs:
 
 - Opening stock, manual adjustments (in and out), physical counts and the valuation postings of ADR-0016: increment 6, use cases of this module. Until then the only movement kinds are `APERTURA` (written by the demo seeds only, no endpoint) and the two kinds of a transfer; the prototype has no screen for the first three either.
-- Stock coming in from purchases and supplier invoices, going out with sales, point-of-sale tickets and credit notes, and customer returns (BR-INV-007): UC-PUR (supplier invoices, increment 6c), UC-SAL, UC-POS (increment 7). They will call `inventory.api`.
+- Stock going out with sales, point-of-sale tickets and credit notes, and customer returns (BR-INV-007): UC-SAL, UC-POS (increment 7). They will call `inventory.api`. Stock coming in from supplier invoices, and going back out when one is voided, is designed with increment 6c-1 (UC-PAY-003, UC-PAY-004; BR-INV-011, BR-INV-012) through `inventory.api.StockEntries` ("Entities").
 - Reading the volume prices to price a sale: UC-SAL (increment 7); this module only stores the tiers (UC-INV-004, UC-INV-005). Branch price tables (`preciosSucursal`, read at L904 and never written) are not ported.
 - Stock alerts across the company and their notification: UC-REP; the low flag itself is here (BR-INV-004).
 - Cancelling or editing a pending transfer: not in the prototype and not asked for; a wrong request is rejected (UC-INV-011) and asked again.
@@ -23,20 +23,20 @@ Not written yet, with where each belongs:
 | `product` | tenant, RLS (owner `inventory`) | `code` (1 to 30 characters, `^[A-Z0-9][A-Z0-9._-]*$`, unique per tenant, immutable), `name` (1 to 200), `barcode` (null or 1 to 50, unique per tenant when set), `category` (null or 1 to 60, free text), `kind` (`PRODUCTO` or `SERVICIO`, immutable), `unit` (1 to 20, default `unidad`), `minimum` (thousandths, 0 or more; 0 means no minimum; always 0 for a `SERVICIO`), `active`; standard columns |
 | `product_price_tier` | tenant, RLS (owner `inventory`) | `product_id`, `from_quantity` (thousandths, 0 or more), `unit_price` (cents, 0 or more); primary key `(tenant_id, product_id, from_quantity)`; replaced as a whole by a change; every product has the tier from 0 (its base price); at most 10 per product |
 | `stock_balance` | tenant, RLS (owner `inventory`); **stored counter C-003** | `product_id`, `branch_id`, `quantity` (thousandths, 0 or more), `value` (cents, 0 or more; `quantity` 0 means `value` 0), `last_sequence`, `last_date`; primary key `(tenant_id, product_id, branch_id)`. The application role may only read it; the movement trigger (`SECURITY DEFINER`, like `account_period_balance`) writes it. A row exists once the product has moved at the branch and stays when the quantity returns to 0 |
-| `stock_movement` | tenant, RLS (owner `inventory`) | The kardex, append-only (no update, delete or truncate): `product_id`, `branch_id`, `sequence` (1, 2, … per product and branch, set by the trigger), `movement_date`, `kind` (`APERTURA`, `TRASPASO_SALIDA`, `TRASPASO_ENTRADA`), `quantity_in`, `quantity_out` (exactly one above 0), `value_in` (given), `value_out` (computed by the trigger), `balance_quantity`, `balance_value` (set by the trigger), `document_type` (`STOCK_TRANSFER`, or null for `APERTURA`), `document_id`, `document_number`, `created_at`, `created_by` |
+| `stock_movement` | tenant, RLS (owner `inventory`) | The kardex, append-only (no update, delete or truncate): `product_id`, `branch_id`, `sequence` (1, 2, … per product and branch, set by the trigger), `movement_date`, `kind` (`APERTURA`, `TRASPASO_SALIDA`, `TRASPASO_ENTRADA`; with increment 6c-1 `COMPRA`, an inflow, and `ANULACION_COMPRA`, an outflow), `quantity_in`, `quantity_out` (exactly one above 0), `value_in` (given), `value_out` (computed by the trigger; given for `ANULACION_COMPRA`, BR-INV-012), `balance_quantity`, `balance_value` (set by the trigger), `document_type` (`STOCK_TRANSFER`, with increment 6c-1 `SUPPLIER_INVOICE` for the two purchase kinds, or null for `APERTURA`), `document_id`, `document_number`, `created_at`, `created_by` |
 | `stock_transfer` | tenant, RLS (owner `inventory`) | `number` (`TRA-YYYY-NNNNNN`, BR-NUM-002), `requested_on` (the business date, Guatemala, of the request), `origin_branch_id`, `destination_branch_id` (different), `product_id`, `quantity` (thousandths, above 0), `status` (`PENDIENTE`, `COMPLETADO`, `RECHAZADO`), `current_round_id` (a composite foreign key to `approval_round`), `value` (cents, set when `COMPLETADO`), `completed_on`; standard columns |
 | `approval_round`, `approval_step` | tenant, RLS (owner `approval`) | As in `UseCase-SUP.md`, with `subject_type` `STOCK_TRANSFER`; a transfer's round has one number and two steps at most: `SUBMIT` and then `APPROVE` or `REJECT` (ADR-0017, amended 2026-11-21) |
 
 **Triggers and checks (the database keeps the invariants, and the tests break each one as the owner role).**
 
-- On `stock_movement` (before insert): the product must be a `PRODUCTO` (BR-INV-003); `movement_date` is not before the balance's `last_date` (BR-INV-009); an outflow is not above the balance's `quantity` (BR-INV-002); the outflow's `value_out` is the whole `value` when it empties the stock and `round(value × quantity_out / quantity)` otherwise, half away from zero (BR-INV-001); the trigger sets `sequence`, `balance_quantity`, `balance_value` and updates `stock_balance` in the same statement. Unique `(tenant_id, product_id, branch_id, sequence)`.
+- On `stock_movement` (before insert): the product must be a `PRODUCTO` (BR-INV-003); `movement_date` is not before the balance's `last_date` (BR-INV-009); an outflow is not above the balance's `quantity` (BR-INV-002); the outflow's `value_out` is the whole `value` when it empties the stock and `round(value × quantity_out / quantity)` otherwise, half away from zero (BR-INV-001), except an `ANULACION_COMPRA` (designed with increment 6c-1), which takes the value given, its purchase's, and is refused unless the stock after it equals the stock before its purchase, that is, only movements of the same invoice lie between (BR-INV-012); the trigger sets `sequence`, `balance_quantity`, `balance_value` and updates `stock_balance` in the same statement. Unique `(tenant_id, product_id, branch_id, sequence)`.
 - On `stock_transfer`: only `status`, `value`, `completed_on` and the standard columns change; `PENDIENTE` to `COMPLETADO` needs the current round `APPROVED`, to `RECHAZADO` needs it `REJECTED`; a closed transfer stays closed; an insert is `PENDIENTE` with an `OPEN` round of its own (the same guard pattern as `supplier`, ADR-0017).
 - `product`: `code` and `kind` cannot be changed (BR-INV-010); `minimum` is 0 for a `SERVICIO`. No delete grant on `product` for the application role.
 - **Lock order.** A writer of stock locks the product rows it moves `FOR NO KEY UPDATE`, in id order, before inserting movements; the trigger then locks the balance row. A transfer: its row first (with the `If-Match` version), then the product, then the two movements. The order is the same for every transfer, so two opposite transfers of one product wait for each other and never deadlock.
 
 Indexes (all start with `tenant_id`, ADR-0004): `product (tenant_id, code)` unique serves the default sort and the code search; `(tenant_id, barcode)` unique where `barcode` is not null; `stock_movement (tenant_id, product_id, branch_id, movement_date, sequence)` serves the kardex newest first and the book's last movement at a cut date (dates never go backwards within a product and branch, BR-INV-009, so date then sequence is the sequence order), and `(tenant_id, product_id, branch_id, sequence)` unique numbers them; `stock_transfer (tenant_id, number)` unique serves the default sort, `(tenant_id, status, number)` the status filter; foreign keys have their indexes. A company has hundreds to a few thousand products and a handful of branches; the lists read them through the tenant's index. EXPLAIN evidence: the migration `inv_stock`.
 
-Read by other modules, later, through `inventory.api` (purchases, sales and the point of sale read products and prices and move stock through the same trigger).
+Read by other modules through `inventory.api`: `Products` (a product by id, shared-locked on request; first caller `purchasing`); designed with increment 6c-1, **`StockEntries`**, the only way another module moves stock: `purchaseIn(document, lines)` inserts a `COMPRA` movement per line (product, branch, date, quantity, value) and `purchaseVoid(document)` takes them out with `ANULACION_COMPRA` movements of the same quantity and value, in the reverse order of their entries; both lock the products `FOR NO KEY UPDATE` in id order first (the lock order above) and answer codes, never a trigger's error: `INV_MOVEMENT_BEFORE_LAST` (BR-INV-009) for an entry dated before the last movement, and the void's refusal when a movement of another document follows (BR-INV-012, answered by the caller as `PAY_STOCK_MOVED`). The migration `inv_purchase_kinds` adds the kinds, the document type and their direction and value checks; `stock_movement_document_uq` stays scoped to transfers; the purchasing-owned deferred check on `stock_movement` for `SUPPLIER_INVOICE` (`db/CLAUDE.md`) keeps each movement with its invoice line. Sales and the point of sale will add their own entries to `StockEntries`.
 
 ## Actors
 
@@ -121,7 +121,7 @@ From the prototype inventory of 2026-11-21 (`prototype-scout`): `VISTAS.producto
 | Value out: all the value if the whole stock leaves, else `round(valor × q / cant)` | UC-INV-010, BR-INV-001 | same, rounded half away from zero (the prototype's rounding is `Math.round`) |
 | Log TRASPASO_SOLICITADO, TRASPASO_AUTORIZADO (ALERTA); no log for reject | audit `stock_transfer.create`, `stock_transfer.approve`, `stock_transfer.reject` | same events (ADR-0010); approve and reject are WARNING |
 | No journal posting | UC-INV-010 | same: nothing posts (see Module Overview) |
-| Movement creators other than transfers: COMPRA, AJUSTE_ENTRADA, DEVOLUCION_CLIENTE, VENTA, and the POS seed (L1028, L1116-1127, L3082, L7006) | none | deferred: UC-PUR, UC-SAL, UC-POS; opening stock (the prototype's POS seed `AJUSTE_ENTRADA`) is `APERTURA`, demo seeds only until UC-INV (increment 6) |
+| Movement creators other than transfers: COMPRA, AJUSTE_ENTRADA, DEVOLUCION_CLIENTE, VENTA, and the POS seed (L1028, L1116-1127, L3082, L7006) | UC-PAY-003 (COMPRA) | COMPRA: same kind, designed with increment 6c-1 (UC-PAY-003, dated the recording, BR-INV-011), with its void `ANULACION_COMPRA` (UC-PAY-004, not in the prototype); the others deferred: UC-SAL, UC-POS; opening stock (the prototype's POS seed `AJUSTE_ENTRADA`) is `APERTURA`, demo seeds only until UC-INV (increment 6) |
 | Menu: "Artículos / Productos", "Existencias", "Libro de Inventarios", "Traslados" under "Inventarios y Activos" | all | same names; deliberate: the group's Activos entries are UC-AST |
 | No inventory permission codes in `PROFILES27`; only the legacy cost and `anular` permissions | `product.*`, `stock.read`, `stock_cost.read`, `stock_transfer.*` | deliberate: BR-APR-005, new codes decided with increment 5 |
 
@@ -358,7 +358,7 @@ Item: the product's shape plus `basePrice` (cents, the tier from 0), `quantity` 
 
 **Goal:** The user follows every movement of a product at one branch with its running balance.
 
-**Description:** Returns the movements of one product at one branch, newest first by sequence, with the quantity in and out and the balance; with `stock_cost.read` also the unit cost and the values. Nothing but the kinds `APERTURA`, `TRASPASO_SALIDA` and `TRASPASO_ENTRADA` exists until increment 6.
+**Description:** Returns the movements of one product at one branch, newest first by sequence, with the quantity in and out and the balance; with `stock_cost.read` also the unit cost and the values. The kinds are `APERTURA`, `TRASPASO_SALIDA` and `TRASPASO_ENTRADA`; with increment 6c-1 also `COMPRA` and `ANULACION_COMPRA`, each with `documentType` `SUPPLIER_INVOICE` and `documentNumber` the invoice's CMP number (UC-PAY-003, UC-PAY-004; tested by TC-PAY-003-06 and TC-PAY-004-02); the web labels them "Compra" and "Anulación de compra".
 
 | Field | Value |
 |---|---|
@@ -418,7 +418,7 @@ Item: the product's shape plus `basePrice` (cents, the tier from 0), `quantity` 
 
 `GET /api/v1/products/{id}/movements`: synchronous. **Cursor pagination** (`cursor`, `size` default 50, at most 200). Parameters: `branchId` (required). Sort: date and `sequence` descending, fixed (the order of BR-INV-009, the same as the sequence's; no `sort` parameter); the sequence is unique per product and branch, so pages are stable. Served by `stock_movement (tenant_id, product_id, branch_id, movement_date, sequence)`, read backward.
 
-Item: `sequence`, `date` (ISO), `kind`, `documentType`, `documentNumber` (both `null` for `APERTURA`), `quantityIn`, `quantityOut` (thousandths, one of them 0), `balanceQuantity`, and with `stock_cost.read`: `unitCost` (the movement's value over its quantity, rounded half away from zero, for display), `valueIn`, `valueOut`, `balanceValue` (cents).
+Item: `sequence`, `date` (ISO), `kind`, `documentType` (`STOCK_TRANSFER`; `SUPPLIER_INVOICE` with increment 6c-1), `documentNumber` (both `null` for `APERTURA`), `quantityIn`, `quantityOut` (thousandths, one of them 0), `balanceQuantity`, and with `stock_cost.read`: `unitCost` (the movement's value over its quantity, rounded half away from zero, for display), `valueIn`, `valueOut`, `balanceValue` (cents).
 
 **Sample Response** `200`, shortened to one item
 
@@ -740,7 +740,7 @@ Answer: `branches` `[{ id, code, name, active }]` (every active branch of the co
 
 **Goal:** The accountant sees what the company held, valued, at a cut date, as the commercial book of inventories.
 
-**Description:** For a cut date, the last balance of each product and branch that has a non-zero quantity or value (BR-INV-008): the last movement with `movement_date` on or before the date, taking the highest sequence (BR-INV-009). Rows by product code, then branch code, with the quantity, the average cost and the value at the cut, and the total value. The same endpoint with `Accept: text/csv` answers a file; the web prints the screen through its print layout.
+**Description:** For a cut date, the last balance of each product and branch that has a non-zero quantity or value (BR-INV-008): the last movement with `movement_date` on or before the date, taking the highest sequence (BR-INV-009). From increment 6c-1 the movements of supplier invoices (`COMPRA`, `ANULACION_COMPRA`) count like any other, at their stock date, the recording's (BR-INV-011): an invoice recorded in the month after its date is in the book of the month of recording, while its entry is in the invoice's month (tested by TC-PAY-003-27, whose test lives in `reporting`). The book lists balances, not movements, so it names no kind or document; the kardex does (UC-INV-003). Rows by product code, then branch code, with the quantity, the average cost and the value at the cut, and the total value. The same endpoint with `Accept: text/csv` answers a file; the web prints the screen through its print layout.
 
 | Field | Value |
 |---|---|
@@ -1234,11 +1234,11 @@ Web built 2026-11-21: the area `inventory` (`web/projects/areas/inventory`), rou
 |---|---|
 | UC-INV-001 | Implemented (backend and web) |
 | UC-INV-002 | Implemented (backend and web) |
-| UC-INV-003 | Implemented (backend and web) |
+| UC-INV-003 | Implemented (backend and web); the kinds `COMPRA` and `ANULACION_COMPRA` designed with increment 6c-1 |
 | UC-INV-004 | Implemented (backend and web) |
 | UC-INV-005 | Implemented (backend and web) |
 | UC-INV-006 | Implemented (backend and web) |
-| UC-INV-007 | Implemented (backend and web) |
+| UC-INV-007 | Implemented (backend and web); the purchases' movements at their stock date designed with increment 6c-1 |
 | UC-INV-008 | Implemented (backend and web) |
 | UC-INV-009 | Implemented (backend and web) |
 | UC-INV-010 | Implemented (backend and web) |

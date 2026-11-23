@@ -49,7 +49,7 @@ The prototype's bank reconciliation is a static mock-up (fixed 98 % and 94 % mat
 | Source | Designed 2026-11-22 and approved with increment 6a (user, "go with recommendation"): without it, `bank_movement.create` would post to any account without `journal.post` |
 | Status | Confirmed (user, 2026-11-23: "go with recommendation", with the widening to the subledger groups) |
 | Enforced by | UC-TRE-007 (E4) |
-| Related / Conflicts | BR-COA-007, BR-TRE-004, BR-JRN-003, BR-JRN-011 |
+| Related / Conflicts | BR-COA-007, BR-TRE-004, BR-JRN-003, BR-JRN-011, BR-PAY-009 (the same account test for an asset or expense line of a supplier invoice, cash refused too) |
 | Last reviewed | 2026-11-23 (widened on 2026-11-22, before release, to the groups of the subledger roles' accounts: advisor review; confirmed with the widening) |
 
 ### BR-TRE-006: A bank movement posts at once and is voided only from itself
@@ -59,7 +59,7 @@ The prototype's bank reconciliation is a static mock-up (fixed 98 % and 94 % mat
 | Source | Designed 2026-11-22 and approved with increment 6a (user, "go with recommendation"); ADR-0016 |
 | Status | Confirmed (user, 2026-11-23: "go with recommendation") |
 | Enforced by | UC-TRE-007 (step 5), UC-TRE-008 (E3, E4); database: the deferred checks, on the movement and on its journal entry, that a movement's state agrees with its entry's and that the entry's line 1 is its bank account; UC-TRE-005, UC-TRE-006 |
-| Related / Conflicts | BR-JRN-005, BR-JRN-014, BR-NUM-001 (types `IN`, `EG`, `TB`) |
+| Related / Conflicts | BR-JRN-005, BR-JRN-014, BR-NUM-001 (types `IN`, `EG`, `TB`), BR-PAY-011 (the same stance for a supplier invoice) |
 | Last reviewed | 2026-11-23 |
 
 ### BR-TRE-007: A bank account's ledger account is not a controlled account

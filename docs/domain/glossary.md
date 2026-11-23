@@ -42,7 +42,7 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Cliente | `customer` | |
 | Socio de negocio | `businessPartner` | |
 | Orden de compra (OC) | `purchaseOrder` | An order to an active supplier, approved before it is used; number `OC-YYYY-NNNNNN`; table `purchase_order` (UC-PUR) |
-| Estado de la orden de compra: Borrador / Pendiente de revisión / Pendiente de autorización / Aprobada / Rechazada / Cancelada | `BORRADOR` / `PENDIENTE_REVISION` / `PENDIENTE_AUTORIZACION` / `APROBADA` / `RECHAZADA` / `CANCELADA` | Purchase order `status` (BR-PUR-002); `FACTURADA_PARCIAL` and `FACTURADA` come with supplier invoices (increment 6c). Rechazada: turned down by the reviewer or the authoriser, terminal. Cancelada: closed by its creator while a draft, or once approved and not invoiced; keeps its number |
+| Estado de la orden de compra: Borrador / Pendiente de revisión / Pendiente de autorización / Aprobada / Rechazada / Cancelada | `BORRADOR` / `PENDIENTE_REVISION` / `PENDIENTE_AUTORIZACION` / `APROBADA` / `RECHAZADA` / `CANCELADA` | Purchase order `status` (BR-PUR-002). Rechazada: turned down by the reviewer or the authoriser, terminal. Cancelada: closed by its creator while a draft, or once approved and not invoiced; keeps its number |
 | Revisar / autorizar (una orden de compra) | `review` / `approve` | The two steps of an order's approval: the review approves a level-1 order and validates the others, the authorisation is the final approval of level 2 and 3 (BR-PUR-001) |
 | Cancelar (una orden de compra) / motivo de la cancelación | `cancel` / `cancelReason` | Not a void (`void` reverses a posted document); an order posts nothing (UC-PUR-009) |
 | Nivel de aprobación | `approvalLevel` | 1, 2 or 3, from the order's total with IVA (BR-PUR-001); it fixes how many steps its round has |
@@ -52,8 +52,18 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Línea (de una orden de compra) | `purchaseOrderLine`; in the API `lines`, numbered `lineNo` | One item of an order: kind, product or description, quantity, unit price and amount (BR-PUR-006) |
 | Tipo de línea: Inventario / Activo fijo / Gasto o servicio | `kind`: `INVENTARIO` / `ACTIVO_FIJO` / `GASTO` | An order line's kind; `INVENTARIO` names a product. Not the supplier's `usualPurchaseType`, whose fixed-asset value is `ACTIVO`: the line spells it `ACTIVO_FIJO`, as the prototype's line type |
 | Precio unitario (IVA incluido) / importe | `unitPrice` / `amount` | An order line's price as the supplier quotes it, IVA included (c-11 option (a), BR-PUR-001), and quantity times price rounded half up; the order's sum is `total` |
-| Factura de proveedor | `supplierInvoice` | |
-| Cuentas por pagar / por cobrar | `accountsPayable` / `accountsReceivable` | Cartera = receivables portfolio |
+| Facturada parcialmente / Facturada (una orden de compra) | `FACTURADA_PARCIAL` / `FACTURADA` | Purchase order `status` set by its supplier invoices: some quantity billed and some pending, or all billed; back to `APROBADA` when its invoices are voided (BR-PUR-004) |
+| Cantidad facturada / pendiente | `invoicedQuantity` / `pendingQuantity` | Of an order line: the thousandths billed by live supplier invoices, never stored, and the rest (BR-PUR-004, UC-PUR-010) |
+| Factura de proveedor | `supplierInvoice` | The DTE a supplier issued, recorded and posted at once; number `CMP-YYYY-NNNNNN`; table `supplier_invoice` (UC-PAY). "Factura directa" is one that bills no order |
+| Estado de la factura de proveedor: Contabilizada / Anulada | `CONTABILIZADA` / `ANULADA` | Supplier invoice `status` (BR-PAY-011); paid or not is its balance, not a status |
+| DTE: serie / número / número de autorización | `dteSeries` / `dteNumber` / `dteAuthorization` | How FEL identifies a supplier's DTE; series and number required, compared ignoring case (BR-PAY-002); the authorisation is the FEL UUID |
+| Fecha de la factura / fecha de vencimiento | `invoiceDate` / `dueDate` | The DTE's date (its year is the CMP number's, its entry's date) and the date it is due: the invoice date plus the supplier's credit days at recording (BR-PAY-007) |
+| Fecha de ingreso al inventario | `stockDate` | The business date on which an invoice is recorded, the date of its stock movements (BR-INV-011, c-16 b) |
+| Crédito fiscal (IVA) | `vatCredit`; the rate used `vatRate` (basis points) | Whether an invoice's IVA is credited (only from a `GENERAL_12` supplier, BR-PAY-008); each line's `base` and `vat` |
+| Anulación de compra / anular una factura de proveedor | `ANULACION_COMPRA` / `void` | The stock movement that takes out exactly what a purchase put in, and the void of the invoice that reverses its entry (BR-PAY-011, BR-INV-012) |
+| Saldo del proveedor | `supplierBalance`; table `supplier_balance` | What the company owes a supplier on its live invoices, stored (counter C-004); the credit limit and the stop check read it (BR-PAY-003, BR-SUP-002) |
+| Cuentas por pagar / por cobrar | `accountsPayable` (the API resource `payables`, UC-PAY-005) / `accountsReceivable` | Cartera = receivables portfolio |
+| Antigüedad de saldos | `aging`; buckets `current`, `due1To30`, `due31To60`, `due61To90`, `dueOver90` | The payables of each supplier split by days past due at a date `asOf` (BR-PAY-007, UC-PAY-005) |
 | Retención ISR | `isrWithholding` | |
 | Nota de crédito / débito | `creditNote` / `debitNote` | |
 | Facturación masiva | `batchBilling` | |
@@ -126,7 +136,7 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Existencia | `stockBalance`; its `quantity` | The stock of one product at one branch, stored and kept by the movement trigger (counter C-003); "existencias" is the screen (UC-INV-006) |
 | Valor (de la existencia) | `value` | The stock's worth at average cost, in cents; a whole inventory's is `totalValue` |
 | Bajo mínimo / Bajo | `low` | The flag of BR-INV-004, per branch |
-| Movimiento de inventario | `stockMovement`; its kind `kind` | One row of the kardex: `APERTURA` (opening stock, demo seeds only until increment 6), `TRASPASO_SALIDA` and `TRASPASO_ENTRADA` (the two halves of a transfer); the kinds of purchases, sales and adjustments come with their documents |
+| Movimiento de inventario | `stockMovement`; its kind `kind` | One row of the kardex: `APERTURA` (opening stock, demo seeds only until increment 6), `TRASPASO_SALIDA` and `TRASPASO_ENTRADA` (the two halves of a transfer), `COMPRA` and `ANULACION_COMPRA` (a supplier invoice's stock and its void, increment 6c-1); the kinds of sales and adjustments come with their documents |
 | Entrada / salida | `quantityIn` / `quantityOut` | The two quantity columns of a movement; exactly one is above 0 |
 | Cuenta bancaria | `bankAccount` | A bank account of the company, tied to one ledger account (UC-TRE, BR-TRE-002); not the same as a ledger account of the bank |
 | Banco / tipo de cuenta / número de cuenta (de una cuenta bancaria) | `bankName` / `accountType` (`MONETARIA`, `AHORRO`) / `accountNumber` | As for a supplier's bank details (`bankAccountType`), here the company's own; digits, spaces and dashes |
@@ -138,8 +148,9 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Contrapartida (de un movimiento bancario) | `counterpartAccount` (`counterpartAccountId`) | The account on the other side of a deposit or a bank note (BR-TRE-005) |
 | Referencia bancaria | `bankReference` | The bank's slip, note or transfer number of a movement; required |
 | Estado del movimiento bancario: Registrado / Anulado | `REGISTRADO` / `ANULADO` | Bank movement `status` (BR-TRE-006) |
-| Documento (de una partida) | `document` (`type`, `id`, `purpose`) | The record a module posted the entry for (ADR-0016): `BANK_MOVEMENT` today; an entry with a document is voided from it (BR-JRN-014) |
+| Documento (de una partida) | `document` (`type`, `id`, `purpose`) | The record a module posted the entry for (ADR-0016): `BANK_MOVEMENT`, and `SUPPLIER_INVOICE` with increment 6c-1; an entry with a document is voided from it (BR-JRN-014) |
 | Partida de ingresos / egresos / traslado bancario | `IN` / `EG` / `TB` | Entry types posted by `treasury` (BR-NUM-001); `EG` is shared with payments |
+| Partida de compras | `CO`; origin `PURCHASING` | The entry of a supplier invoice, posted by `purchasing` (BR-NUM-001, BR-PAY-012) |
 | Depreciación | `depreciation` | Straight-line, capped by the ISR maximum rate per class (BR-TAX-013) |
 | Cartera | `receivablesPortfolio` | Receivables aging view |
 | Pre-factura / lote | `preInvoice` / `billingBatch` | Batch billing stages |

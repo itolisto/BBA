@@ -9,6 +9,9 @@ import org.springframework.stereotype.Component
 internal enum class SupErrorCode(
     override val httpStatus: Int,
 ) : ErrorCode {
+    /** BR-SUP-002: the supplier has a payables balance, so it is not deactivated or blocked; `params.balance` (cents). */
+    SUP_HAS_BALANCE(409),
+
     /** BR-SUP-006: the supplier lacks what validation needs; `params.missing` lists it. */
     SUP_NOT_QUALIFIED(422),
 

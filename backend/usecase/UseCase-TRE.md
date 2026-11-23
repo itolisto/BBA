@@ -8,11 +8,11 @@ Written 2026-11-21 (roadmap increment 5, approved by the user: "continue with re
 
 Not written yet, with where each belongs:
 
-- Withdrawals, cheques and payments (to suppliers, the ISR to SAT): UC-PAY (increment 6c); they post to the bank account's ledger account and so show in its balance and its general ledger, not in this module's movement list.
+- Withdrawals, cheques and payments (to suppliers, the ISR to SAT): UC-PAY (supplier payments with increment 6c-2, the ISR to SAT later); they post to the bank account's ledger account and so show in its balance and its general ledger, not in this module's movement list.
 - A bank fee's IVA: a debit note posts its whole amount to the account picked; whether the IVA on bank fees is credited is a question for the accountant, and such a fee can be recorded as a supplier expense with 6b.
 - Bank reconciliation (statement import, matching) and the cash-flow statement: later use cases of this module and UC-REP; the prototype's reconciliation is a static mock-up (`BR-TRE.md`, introduction).
 - Foreign-currency accounts (USD): increment 10, with the exchange-rate lookup; until then a bank account is in quetzales only (BR-TRE-002).
-- Choosing a bank account in a payment (supplier payment, ISR to SAT): UC-PAY (increment 6); the supplier's `paymentAccount` stays a ledger account until then.
+- Choosing a bank account in a payment (supplier payment, ISR to SAT): UC-PAY (increment 6c-2); the supplier's `paymentAccount` stays a ledger account until then.
 - The petty cash and the point-of-sale till: UC-POS.
 
 ## Entities
@@ -45,8 +45,8 @@ From the prototype inventory of 2026-11-21 (`prototype-scout`, treasury section)
 | No bank-account master, no screen: a bank account is a ledger account whose name matches `/banco/i` (`bankOptions` L5833) | UC-TRE-001..004 | deliberate: a master of its own (bank, type, number, name, ledger account, active) so a payment picks a bank account, not a name filter; the filter's mistakes (an investments account offered, G&T missed) are not ported |
 | The accounts the prototype's regex finds: `111020101` BI, `111020102` BAC Q, `111020103` BAC $, `111020104` G&T, `111020105` and `111020106` Internacional, `111020115` deposits in transit | UC-TRE-003 (the demo seeds) | deliberate: the demo seeds two bank accounts, Banco Industrial on `111020101` and BAC on `111020102`, both monetarias in quetzales; the company adds the others |
 | `111020103` BAC $ and `111020106` Internacional $ with `moneda` Q | UC-TRE-003 (BR-TRE-002) | deliberate: quetzales only for now, `currency` is `GTQ`; dollar accounts come with increment 10 and the exchange-rate lookup |
-| Supplier payment: PAG number, method, reference, "Cuenta bancaria" picked by name, posts D PROVEEDORES / H bank, no balance check (`s18PayBank` L5835, `S.pagosProveedores` L5837) | none | deferred: UC-PAY |
-| ISR payment to SAT picks the bank by the same filter (L5935) | none | deferred: UC-PAY |
+| Supplier payment: PAG number, method, reference, "Cuenta bancaria" picked by name, posts D PROVEEDORES / H bank, no balance check (`s18PayBank` L5835, `S.pagosProveedores` L5837) | none | deferred: UC-PAY (increment 6c-2, payments) |
+| ISR payment to SAT picks the bank by the same filter (L5935) | none | deferred: UC-PAY (ISR withholding, after 6c-2) |
 | Bank reconciliation sketch: account, period, "Cargar estado de cuenta", "Reglas de match", fixed pairs with scores (`reconciliation` L5332-5375) | none | deferred: UC-TRE (a later increment; the sketch holds no rule, `BR-TRE.md` introduction) |
 | Cash flow (`cashFlowRender` L3829, `cashBalance` L2628, legacy codes) | none | deferred: UC-REP (BR-TRE-001) |
 | Customer receipt `registrarCobro` L1049: orphaned in the winning UI | none | deferred: UC-CLI, UC-SAL |

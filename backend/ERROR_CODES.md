@@ -93,6 +93,7 @@ The codes of UC-INV-001..011.
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
 | `INV_INSUFFICIENT_STOCK` | 422 | The stock of the product at the branch is below the quantity asked | `product` (code), `branch` (code), `available`, `requested` (thousandths) | BR-INV-002 | UC-INV-009, UC-INV-010 |
+| `INV_MOVEMENT_BEFORE_LAST` | 409 | A stock movement would be dated before the last movement of its product and branch (one dated later exists); answered by `inventory.api.StockEntries` under the product's lock, never by the trigger | `product` (code), `lastDate` (ISO date) | BR-INV-009 | UC-PAY-003 (designed, increment 6c-1) |
 | `INV_TRANSFER_STATUS_INVALID` | 409 | The action is not allowed in the stock transfer's status | `status` | BR-INV-005 | UC-INV-010, UC-INV-011 |
 
 ### JRN
@@ -102,7 +103,7 @@ The codes of UC-INV-001..011.
 | `JRN_ACCOUNT_INACTIVE` | 422 | Line uses an inactive account | `account` (code) | BR-JRN-011 | UC-JRN-001 |
 | `JRN_ACCOUNT_NOT_POSTING` | 422 | Line uses a grouping account | `account` (code) | BR-JRN-003 | UC-JRN-001 |
 | `JRN_ACCOUNT_REQUIRES_DIMENSION` | 422 | Retired 2026-11-20, never reused: a line used an account that required a dimension, which a line could not carry yet; replaced by `JRN_LINE_DIMENSION_REQUIRED` | `account` (code) | BR-JRN-009 (superseded) | none |
-| `JRN_ENTRY_BELONGS_TO_DOCUMENT` | 409 | The entry was posted for a document and is voided only from it | `documentType` (`BANK_MOVEMENT`), `documentId` | BR-JRN-014 | UC-JRN-004 |
+| `JRN_ENTRY_BELONGS_TO_DOCUMENT` | 409 | The entry was posted for a document and is voided only from it | `documentType` (`BANK_MOVEMENT`; `SUPPLIER_INVOICE` designed with increment 6c-1), `documentId` | BR-JRN-014 | UC-JRN-004 |
 | `JRN_ENTRY_IS_REVERSAL` | 422 | A reversal entry cannot be voided | none | BR-JRN-008 | UC-JRN-004 |
 | `JRN_ENTRY_NOT_POSTED` | 409 | The entry is not in state POSTED (already voided) | none | BR-JRN-008 | UC-JRN-004 |
 | `JRN_ENTRY_UNBALANCED` | 422 | Debits and credits differ | `debit`, `credit` (cents) | BR-JRN-001 | UC-JRN-001 |
@@ -113,6 +114,24 @@ The codes of UC-INV-001..011.
 | `JRN_PERIOD_CLOSED` | 409 | The period of the date is closed | `year`, `month` | BR-JRN-004 | UC-JRN-001, UC-JRN-004 |
 | `JRN_PERIOD_MISSING` | 409 | No period has been opened for the date | `year`, `month` | BR-PER-004 | UC-JRN-001 |
 | `JRN_TOO_FEW_LINES` | 422 | Fewer than two lines | `minimum` | BR-JRN-002 | UC-JRN-001 |
+
+### PAY
+
+The codes of the designed use cases UC-PAY-001..005 (supplier invoices and payables, increment 6c-1; module `purchasing`, package `purchasing.pay`). A body that names an unknown, inactive or unusable branch, cost centre, product, account or order answers the generic field codes (`REFERENCE_NOT_FOUND`, `REFERENCE_INACTIVE`, `REFERENCE_NOT_ALLOWED`, ...); the supplier's own state is checked under its lock and answers the codes below. A supplier invoice also answers the ledger's codes of the posting it makes (`JRN_PERIOD_MISSING`, `JRN_PERIOD_CLOSED`, `JRN_ACCOUNT_INACTIVE`, `JRN_LINE_DIMENSION_REQUIRED`, `JRN_LINE_DIMENSION_INACTIVE`) and the inventory's `INV_MOVEMENT_BEFORE_LAST`.
+
+| Code | HTTP | Meaning | Params | Rule | Raised by |
+|---|---|---|---|---|---|
+| `PAY_CREDIT_LIMIT_EXCEEDED` | 422 | The supplier's payables balance plus the invoice's total is above its credit limit | `limit`, `balance`, `total` (cents) | BR-PAY-003 | UC-PAY-003 |
+| `PAY_DUPLICATE_INVOICE` | 409 | A live invoice of the supplier already has this DTE series and number (ignoring case) | `invoice` (its number) | BR-PAY-002 | UC-PAY-003 |
+| `PAY_INVOICE_PAID` | 409 | The invoice has payments (its balance is below its total), so it cannot be voided; reachable once payments exist (increment 6c-2) | `balance`, `total` (cents) | BR-PAY-011 | UC-PAY-004 |
+| `PAY_INVOICE_STATUS_INVALID` | 409 | The action is not allowed in the supplier invoice's status (it was voided) | `status` | BR-PAY-011 | UC-PAY-004 |
+| `PAY_ORDER_NOT_OPEN` | 409 | The purchase order is neither `APROBADA` nor `FACTURADA_PARCIAL`, so it cannot be invoiced | `status` | BR-PUR-005 | UC-PAY-003 |
+| `PAY_QUANTITY_ABOVE_PENDING` | 422 | An invoice line bills more than its order line still has pending | `line` (1-based), `pending` (thousandths) | BR-PUR-004 | UC-PAY-003 |
+| `PAY_STOCK_MOVED` | 409 | Another document moved the product at the branch after the invoice's stock entry, so the invoice cannot be voided | `line` (1-based), `product` (code) | BR-PAY-011, BR-INV-012 | UC-PAY-004 |
+| `PAY_SUPPLIER_NOT_ACTIVE` | 422 | The invoice's supplier is not `ACTIVO` | `supplier` (code), `status` | BR-PAY-001 | UC-PAY-003 |
+| `PAY_SYSTEM_ACCOUNT_MISSING` | 422 | A system role the posting needs names no account | `role` (`INVENTORY`, `VAT_CREDIT`, `SUPPLIERS`) | BR-PAY-012, BR-COA-007 | UC-PAY-003 |
+| `PAY_VAT_CREDIT_NOT_ALLOWED` | 422 | IVA credit asked for a supplier whose IVA regime is not `GENERAL_12` | `vatRegime` | BR-PAY-008 | UC-PAY-003 |
+| `PAY_WITHHOLDING_NOT_AVAILABLE` | 422 | The supplier's ISR must be withheld, which is not built yet | `mode` (`isrWithholdingMode`), `regime` (`isrRegime`) | BR-PAY-010 | UC-PAY-003 |
 
 ### PER
 
@@ -126,7 +145,7 @@ The codes of the designed use cases UC-PER-001..004.
 
 ### PUR
 
-The codes of the designed use cases UC-PUR-001..009 (purchase orders, increment 6b). A body that names a supplier that is not `ACTIVO`, or an inactive branch, cost centre or product, answers the field code `REFERENCE_INACTIVE` (UC-PUR-003, UC-PUR-004); the two codes below of the same meaning are for the bodyless submission and steps.
+The codes of the use cases UC-PUR-001..009 (purchase orders, increment 6b); UC-PUR-010 (increment 6c-1) adds none. A body that names a supplier that is not `ACTIVO`, or an inactive branch, cost centre or product, answers the field code `REFERENCE_INACTIVE` (UC-PUR-003, UC-PUR-004); the two codes below of the same meaning are for the bodyless submission and steps.
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
@@ -142,6 +161,7 @@ The codes of UC-SUP-001..009.
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
+| `SUP_HAS_BALANCE` | 409 | The supplier has a payables balance, so it cannot be made `INACTIVO` or `BLOQUEADO`; asked of `partners.api.SupplierHolds` (implemented by `purchasing`) | `balance` (cents) | BR-SUP-002 | UC-SUP-008 (E5, designed with increment 6c-1) |
 | `SUP_NOT_QUALIFIED` | 422 | The supplier lacks what validation needs | `missing` (list of `FISCAL_VERIFIED`, `LEGAL_DOCS`, `DUE_DILIGENCE`, `CONFLICT_OF_INTEREST`, `BANK_VERIFIED`, `DEBIT_ACCOUNT`) | BR-SUP-006 | UC-SUP-005 |
 | `SUP_STATUS_INVALID` | 409 | The action is not allowed in the supplier's status | `status` | BR-SUP-003 | UC-SUP-005..009 |
 
