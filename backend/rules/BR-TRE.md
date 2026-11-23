@@ -37,27 +37,27 @@ The prototype's bank reconciliation is a static mock-up (fixed 98 % and 94 % mat
 |---|---|
 | Statement | A bank movement records what already happened at the bank on an active bank account of the company: a deposit (`DEPOSITO`) or a bank credit note (`NOTA_CREDITO_BANCARIA`: interest, credits) brings money in, a bank debit note (`NOTA_DEBITO_BANCARIA`: fees, charges) takes it out, and a transfer (`TRANSFERENCIA`) moves it from one active bank account of the company to another. It carries a date, an amount above zero and at most Q10 000 000 000.00, the bank's reference (the slip or note number, required) and a concept. It has no number of its own: it is known by its journal entry's number and the bank's reference. It needs no approval: the bank has already done it. Withdrawals, cheques and payments to suppliers are payments (UC-PAY), not bank movements. |
 | Source | Designed 2026-11-22 and approved with increment 6a (user, "go with recommendation"). The prototype has no deposit, own transfer, fee, interest or bank note (scout 2026-11-22); the only bank-side postings are the supplier payment (L5837) and the customer receipt (L1049), and the till's deposit posts nothing (L10993) |
-| Status | Draft |
+| Status | Confirmed (user, 2026-11-23: "go with recommendation") |
 | Enforced by | UC-TRE-007 (E2 to E5); UC-TRE-005 |
 | Related / Conflicts | BR-TRE-002, BR-TRE-005, BR-TRE-006, BR-JRN-014; BR-POS-002 (the till's declared deposit, which is not a bank movement); BR-NUM-002 (no series added) |
-| Last reviewed | 2026-11-22 |
+| Last reviewed | 2026-11-23 |
 
 ### BR-TRE-005: What a bank movement may post against
 | Field | Value |
 |---|---|
 | Statement | The other side of a deposit or a bank note is an active posting account of the chart that is not a bank account's ledger account (money between two bank accounts is a transfer), not named by a system role other than `CASH` (BR-COA-007: receivables, suppliers, inventory, IVA, withholdings, sales, returns, cost of sales), and not in the group (same parent account) of an account the role `RECEIVABLES`, `SUPPLIERS` or `INVENTORY` names: those are kept by the documents of their modules, and a bank movement must not move them past their subledgers. The accounts beside a bank or a tax account stay allowed ("Depósitos en tránsito" sits beside the banks and is the other side of a deposit of cash sent earlier). |
 | Source | Designed 2026-11-22 and approved with increment 6a (user, "go with recommendation"): without it, `bank_movement.create` would post to any account without `journal.post` |
-| Status | Draft |
+| Status | Confirmed (user, 2026-11-23: "go with recommendation", with the widening to the subledger groups) |
 | Enforced by | UC-TRE-007 (E4) |
 | Related / Conflicts | BR-COA-007, BR-TRE-004, BR-JRN-003, BR-JRN-011 |
-| Last reviewed | 2026-11-22 (widened the same day, before release, to the groups of the subledger roles' accounts: advisor review) |
+| Last reviewed | 2026-11-23 (widened on 2026-11-22, before release, to the groups of the subledger roles' accounts: advisor review; confirmed with the widening) |
 
 ### BR-TRE-006: A bank movement posts at once and is voided only from itself
 | Field | Value |
 |---|---|
 | Statement | Recording a bank movement posts its journal entry in the same transaction: a deposit or a credit note as `IN` (debit the bank account, credit the other account), a debit note as `EG` (debit the other account, credit the bank account), a transfer as `TB` (debit the receiving bank account, credit the sending one); the first line is always the bank account the movement is recorded on. The movement is `REGISTRADO` while its entry is posted and `ANULADO` once voided: voiding it needs a reason, reverses its entry on the entry's date (a closed period refuses it) and is done by a person with `bank_movement.void`, never from the journal (BR-JRN-014). A voided movement stays listed. |
 | Source | Designed 2026-11-22 and approved with increment 6a (user, "go with recommendation"); ADR-0016 |
-| Status | Draft |
+| Status | Confirmed (user, 2026-11-23: "go with recommendation") |
 | Enforced by | UC-TRE-007 (step 5), UC-TRE-008 (E3, E4); database: the deferred checks, on the movement and on its journal entry, that a movement's state agrees with its entry's and that the entry's line 1 is its bank account; UC-TRE-005, UC-TRE-006 |
 | Related / Conflicts | BR-JRN-005, BR-JRN-014, BR-NUM-001 (types `IN`, `EG`, `TB`) |
-| Last reviewed | 2026-11-22 |
+| Last reviewed | 2026-11-23 |
