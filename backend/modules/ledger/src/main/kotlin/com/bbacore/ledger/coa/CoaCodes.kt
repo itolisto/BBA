@@ -9,6 +9,9 @@ import org.springframework.stereotype.Component
 internal enum class CoaErrorCode(
     override val httpStatus: Int,
 ) : ErrorCode {
+    /** BR-TRE-007: a system role named an account an upper module holds (a bank account's ledger account, or one beside it). */
+    COA_ACCOUNT_HELD(422),
+
     /** BR-COA-007: a system role named an inactive account. */
     COA_ACCOUNT_INACTIVE(422),
 

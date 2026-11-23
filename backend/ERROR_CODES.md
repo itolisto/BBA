@@ -61,6 +61,7 @@ The codes of the approval engine (ADR-0017), raised in the subject's use cases.
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
+| `COA_ACCOUNT_HELD` | 422 | A system role named an account another module holds: a bank account's ledger account, or one beside it for the receivables, suppliers or inventory role | `account` (code), `holder` (`BANK_ACCOUNT`) | BR-TRE-007 | UC-COA-007 |
 | `COA_ACCOUNT_INACTIVE` | 422 | A system role named an inactive account | `account` (code) | BR-COA-007 | UC-COA-007 |
 | `COA_ACCOUNT_NOT_POSTING` | 422 | Control settings sent for a grouping account, or a system role named one | none; `account` (code) for UC-COA-007 | BR-COA-004, BR-COA-007 | UC-COA-004, UC-COA-007 |
 | `COA_CODE_IN_USE` | 409 | An account has the new code, or a code that begins with it | `account` (the code found) | BR-COA-006 | UC-COA-005 |

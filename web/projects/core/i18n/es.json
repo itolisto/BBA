@@ -13,6 +13,7 @@
       "AUTH_SESSION_EXPIRED": "Su sesión terminó. Ingrese de nuevo.",
       "AUTH_UNAUTHENTICATED": "Necesita ingresar para continuar.",
       "AUTH_USER_NOT_PENDING": "Este usuario ya no tiene una invitación pendiente.",
+      "COA_ACCOUNT_HELD": "La cuenta {{account}} es la cuenta contable de una cuenta bancaria, o está junto a una: este rol no puede usarla.",
       "COA_ACCOUNT_INACTIVE": "La cuenta {{account}} está inactiva.",
       "COA_ACCOUNT_NOT_POSTING": "Esta configuración solo aplica a cuentas de movimiento.",
       "COA_CODE_IN_USE": "La cuenta {{account}} ya usa ese código o uno que empieza con él.",

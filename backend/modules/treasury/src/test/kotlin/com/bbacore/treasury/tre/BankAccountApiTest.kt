@@ -6,12 +6,14 @@ import com.bbacore.testsupport.TestClient
 import com.bbacore.testsupport.TestTenants
 import com.jayway.jsonpath.JsonPath
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.sql.SQLException
 import java.util.UUID
 
 /** UC-TRE-001..004: the company's bank accounts (BR-TRE-002, BR-TRE-003). */
@@ -114,6 +116,65 @@ class BankAccountApiTest : AbstractApiTest() {
         assertEquals(1, created.read<Int>("$.version"))
         val event = auditEvents(c.tenant, "bank_account.create").single()
         assertTrue(event.after!!.contains("111020101") && event.after!!.contains("000-123456-7"), event.after)
+    }
+
+    private fun Company.owner(sql: String) = TestTenants.asOwner(tenant) { it.createStatement().use { s -> s.execute(sql) } }
+
+    private fun Company.role(
+        role: String,
+        code: String,
+    ) = owner("INSERT INTO system_account (tenant_id, role, account_id) VALUES ('$tenant', '$role', '${accounts.getValue(code)}')")
+
+    @Test
+    fun `TC-TRE-003-06 a controlled ledger account`() {
+        val c = Company()
+        mapOf(
+            "CASH" to "111010101",
+            "BANK" to "111020101",
+            "RECEIVABLES" to "112010102",
+            "INVENTORY" to "113010201",
+            "VAT_CREDIT" to "112020101",
+        ).forEach { (role, code) -> c.role(role, code) }
+        listOf("111010101", "112010102", "112010103", "112020101").forEachIndexed { i, code ->
+            assertEquals(
+                listOf("REFERENCE_NOT_ALLOWED"),
+                c.create(code, "90$i").expectError(400, "VALIDATION_FAILED").fieldCodes(),
+                code,
+            )
+        }
+        assertEquals(0, TestTenants.query(c.tenant, "SELECT 1 FROM bank_account").size)
+        c.created("111020101")
+        val refused =
+            assertThrows(SQLException::class.java) {
+                c.owner(
+                    "INSERT INTO bank_account (tenant_id, name, bank_name, account_type, account_number, ledger_account_id) VALUES " +
+                        "('${c.tenant}', 'X', 'Y', 'MONETARIA', '1', '${c.accounts.getValue("113010201")}')",
+                )
+            }
+        assertTrue(refused.message.orEmpty().contains("BR-TRE-007"), refused.message)
+    }
+
+    @Test
+    fun `TC-COA-007-13 an account a bank account holds`() {
+        val c = Company()
+        c.created("111020102")
+        val accountant = signedIn(c.tenant, "account.read", "account.update")
+
+        fun put(
+            role: String,
+            code: String,
+        ) = accountant.put("/api/v1/system-accounts/$role", """{"accountId":"${c.accounts.getValue(code)}"}""", "\"0\"")
+        put("CASH", "111020102")
+            .expectError(422, "COA_ACCOUNT_HELD")
+            .andExpect(jsonPath("$.params.account").value("111020102"))
+            .andExpect(jsonPath("$.params.holder").value("BANK_ACCOUNT"))
+        put("RECEIVABLES", "111020103").expectError(422, "COA_ACCOUNT_HELD")
+        assertEquals(0, TestTenants.query(c.tenant, "SELECT 1 FROM system_account").size)
+        put("BANK", "111020102").andExpect(status().isOk)
+        listOf("CASH" to "111020102", "RECEIVABLES" to "111020103").forEach { (role, code) ->
+            val refused = assertThrows(SQLException::class.java) { c.role(role, code) }
+            assertTrue(refused.message.orEmpty().contains("BR-TRE-007"), refused.message)
+        }
     }
 
     @Test

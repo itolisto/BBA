@@ -4,6 +4,7 @@ import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditWriter
 import com.bbacore.kernel.UuidV7
+import com.bbacore.ledger.api.AccountHolds
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
@@ -87,6 +88,7 @@ internal class SystemAccountService(
     private val jdbc: JdbcClient,
     private val audit: AuditWriter,
     private val clock: Clock,
+    private val holds: List<AccountHolds>,
 ) {
     private class Row(
         val id: UUID,
@@ -141,6 +143,10 @@ internal class SystemAccountService(
                         )
                 if (facts.role != "POSTING") throw ApiException(CoaErrorCode.COA_ACCOUNT_NOT_POSTING, mapOf("account" to facts.code))
                 if (facts.status != "ACTIVE") throw ApiException(CoaErrorCode.COA_ACCOUNT_INACTIVE, mapOf("account" to facts.code))
+                // E6 (BR-TRE-007): an account an upper module holds against this role.
+                holds.firstNotNullOfOrNull { it.holder(role.name, facts.id) }?.let {
+                    throw ApiException(CoaErrorCode.COA_ACCOUNT_HELD, mapOf("account" to facts.code, "holder" to it))
+                }
                 facts
             }
 

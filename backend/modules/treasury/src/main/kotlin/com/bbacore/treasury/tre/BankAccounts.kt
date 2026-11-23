@@ -7,6 +7,7 @@ import com.bbacore.kernel.ErrorCode
 import com.bbacore.kernel.PermissionCode
 import com.bbacore.kernel.SortKey
 import com.bbacore.kernel.UuidV7
+import com.bbacore.ledger.api.AccountHolds
 import com.bbacore.ledger.api.AccountRef
 import com.bbacore.ledger.api.Accounts
 import com.bbacore.platform.api.error.ApiException
@@ -394,6 +395,8 @@ internal class BankAccountService(
             when {
                 account == null -> FieldErrorCode.REFERENCE_NOT_FOUND
                 account.role != "POSTING" || account.family != "ASSET" -> FieldErrorCode.REFERENCE_NOT_ALLOWED
+                // BR-TRE-007: not a controlled account (the bank's own role aside).
+                (account.systemRoles - BANK_ROLE).isNotEmpty() || account.subledgerGroup -> FieldErrorCode.REFERENCE_NOT_ALLOWED
                 account.status != "ACTIVE" -> FieldErrorCode.REFERENCE_INACTIVE
                 taken(if (active) TAKEN_BY_ACTIVE_OR_USED else TAKEN_BY_USED, id, except) -> FieldErrorCode.NOT_UNIQUE
                 else -> null
@@ -497,6 +500,7 @@ internal class BankAccountService(
         const val ENTITY = "bank_account"
         const val LEDGER_ACCOUNT_ID = "ledgerAccountId"
         const val ACCOUNT_NUMBER = "accountNumber"
+        private const val BANK_ROLE = "BANK"
         private const val TAKEN_BY_ACTIVE_OR_USED = "(active OR has_movements) AND ledger_account_id = :value"
         private const val TAKEN_BY_USED = "has_movements AND ledger_account_id = :value"
         private const val COLUMNS =
@@ -514,6 +518,39 @@ internal class BankAccountService(
 }
 
 // ---- controller -------------------------------------------------------------------------------------------------------------
+
+/**
+ * BR-TRE-007, the ledger's side (UC-COA-007 E6): a system role other than `BANK` cannot name a bank account's ledger account,
+ * active or not, and the receivables, suppliers or inventory role cannot name an account beside one.
+ */
+@Component
+internal class BankAccountHolds(
+    private val jdbc: JdbcClient,
+) : AccountHolds {
+    override fun holder(
+        role: String,
+        accountId: UUID,
+    ): String? {
+        if (role == "BANK") return null
+        val held =
+            jdbc
+                .sql(
+                    "SELECT EXISTS (SELECT 1 FROM bank_account b WHERE b.tenant_id = :tenant AND b.ledger_account_id = :id) OR " +
+                        "(:subledger AND EXISTS (SELECT 1 FROM bank_account b JOIN account l ON l.tenant_id = b.tenant_id " +
+                        "AND l.id = b.ledger_account_id JOIN account a ON a.tenant_id = l.tenant_id AND a.parent_id = l.parent_id " +
+                        "WHERE b.tenant_id = :tenant AND a.id = :id))",
+                ).param("tenant", TenantContext.require())
+                .param("id", accountId)
+                .param("subledger", role in SUBLEDGER_ROLES)
+                .query(Boolean::class.java)
+                .single()
+        return if (held) "BANK_ACCOUNT" else null
+    }
+
+    private companion object {
+        val SUBLEDGER_ROLES = setOf("RECEIVABLES", "SUPPLIERS", "INVENTORY")
+    }
+}
 
 @RestController
 @RequestMapping("/api/v1/bank-accounts")

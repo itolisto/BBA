@@ -19,7 +19,7 @@ The prototype's bank reconciliation is a static mock-up (fixed 98 % and 94 % mat
 | Source | Designed 2026-11-21 and approved with increment 5: the prototype has no bank-account master; a bank account is a ledger account picked by a name filter (`bankOptions` L5833), and the accounts called "$" carry `moneda` Q. Revised 2026-11-22 with increment 6a (user, "go with recommendation"): with movements, two bank accounts on one ledger account would share one history and the balance would stop matching either |
 | Status | Confirmed (user, 2026-11-22: "go with recommendation") |
 | Enforced by | UC-TRE-003 (E2: the currency; E3: the ledger account; E4: the number at the bank), UC-TRE-004 (E3; E6: a bank account with movements keeps its ledger account); database: the check `currency = 'GTQ'`, the unique index on the ledger account among the accounts that are active or have movements, the unique index on the bank and number among the active ones, and the guard that refuses a change of the ledger account once `has_movements` is set; UC-TRE-007 |
-| Related / Conflicts | BR-COA-007 (the system account `BANK` is the ledger account a payment posts to when no bank account is picked); BR-TRE-003, BR-TRE-004 |
+| Related / Conflicts | BR-COA-007 (the system account `BANK` is the ledger account a payment posts to when no bank account is picked); BR-TRE-003, BR-TRE-004; BR-TRE-007 (refines it) |
 | Last reviewed | 2026-11-22 |
 
 ### BR-TRE-003: Bank accounts are never deleted
@@ -60,4 +60,14 @@ The prototype's bank reconciliation is a static mock-up (fixed 98 % and 94 % mat
 | Status | Confirmed (user, 2026-11-23: "go with recommendation") |
 | Enforced by | UC-TRE-007 (step 5), UC-TRE-008 (E3, E4); database: the deferred checks, on the movement and on its journal entry, that a movement's state agrees with its entry's and that the entry's line 1 is its bank account; UC-TRE-005, UC-TRE-006 |
 | Related / Conflicts | BR-JRN-005, BR-JRN-014, BR-NUM-001 (types `IN`, `EG`, `TB`) |
+| Last reviewed | 2026-11-23 |
+
+### BR-TRE-007: A bank account's ledger account is not a controlled account
+| Field | Value |
+|---|---|
+| Statement | Refines BR-TRE-002. The ledger account of a bank account is not named by a system role other than `BANK`, and is not in the group (same parent account) of an account the role `RECEIVABLES`, `SUPPLIERS` or `INVENTORY` names; the same test as BR-TRE-005, with the bank's own role allowed instead of cash. It is checked when a bank account is created and when its ledger account changes (a bank account with movements never changes it, BR-TRE-002). In the other direction, a system role other than `BANK` cannot name an account a bank account names, active or not, and the role `RECEIVABLES`, `SUPPLIERS` or `INVENTORY` cannot name an account in the group of a bank account's ledger account. Without it, `bank_account.create` and `bank_movement.create` together would post to receivables, suppliers or inventory past their subledgers without `journal.post`. |
+| Source | Security review of increments 5 and 6a, 2026-11-23 (finding M1); user, 2026-11-23 ("continue" after the recommendation: option a) |
+| Status | Draft |
+| Enforced by | UC-TRE-003 (E3), UC-TRE-004 (E3), UC-COA-007 (E6); database: `bank_account_guard` and `system_account_bank_guard` |
+| Related / Conflicts | BR-TRE-002 (refined), BR-TRE-005, BR-COA-007 |
 | Last reviewed | 2026-11-23 |

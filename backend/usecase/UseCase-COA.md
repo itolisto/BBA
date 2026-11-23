@@ -91,7 +91,7 @@ Screen "Plan de Cuentas": `openPlan41` L11712, drawers `renderSide41` L11520, tr
 | UC-COA-004 | Update an account's control settings | `PATCH /api/v1/accounts/{id}` | `account.update` | BR-COA-004, BR-DIM-002, BR-APR-005 |
 | UC-COA-005 | Create a sub-account | `POST /api/v1/accounts` | `account.create` | BR-COA-006, BR-COA-001, BR-COA-005, BR-APR-005 |
 | UC-COA-006 | List the system accounts | `GET /api/v1/system-accounts` | `account.read` | BR-COA-007, BR-APR-005 |
-| UC-COA-007 | Change a system account | `PUT /api/v1/system-accounts/{role}` | `account.update` | BR-COA-007, BR-APR-005 |
+| UC-COA-007 | Change a system account | `PUT /api/v1/system-accounts/{role}` | `account.update` | BR-COA-007, BR-TRE-007, BR-APR-005 |
 
 ---
 
@@ -774,7 +774,7 @@ The database keeps the defaults on posting accounts too (the check of BR-COA-004
 
 **Postconditions (Success):** The role names the account, or none; `version` one higher; an `audit_event` `system_account.update` holds the role and the account's code before and after.
 
-**Rules:** BR-COA-007, BR-APR-005
+**Rules:** BR-COA-007, BR-TRE-007, BR-APR-005
 
 **Prototype:** `MAP41` L11377 is a constant; nothing changes it. Deliberate differences: a company can change it, with a permission and an audit event.
 
@@ -785,7 +785,7 @@ The database keeps the defaults on posting accounts too (the check of BR-COA-004
 | 1 | User | In the dialog of a role, picks an active posting account (code or name) or "Sin cuenta", and saves |
 | 2 | Web | Sends `PUT /api/v1/system-accounts/{role}` with `{ "accountId": ... }` and `If-Match: "<version>"` (`"0"` for a role never set) |
 | 3 | System | Validates the role (one of the catalogue) and the body (`accountId` a UUID or `null`; required) |
-| 4 | System | Reads the account under RLS: it exists, is a posting account and is active (BR-COA-007) |
+| 4 | System | Reads the account under RLS: it exists, is a posting account and is active (BR-COA-007), and no other module holds it for this role (BR-TRE-007: asked of each module that implements `ledger.api.AccountHolds`, today `treasury`) |
 | 5 | System | In one transaction: creates the role's row when its version is 0, or updates it where the version matches, raising the version; inserts the `audit_event` `system_account.update` (`before` and `after`: `role` and `account`, the code or `null`) |
 | 6 | System | Answers `200` with the role as UC-COA-006 shows it and the new `ETag` |
 | 7 | Web | Refreshes the row and shows the saved notice |
@@ -824,6 +824,12 @@ The database keeps the defaults on posting accounts too (the check of BR-COA-004
 |---|---|---|
 | 1 | System | A role outside the catalogue: `404`. A missing `accountId` gives `REQUIRED`, a value that is not a UUID `INVALID_FORMAT`, another field `UNKNOWN_FIELD`: `400`. Without `account.update`: `403` with `params.permission`. Without the XSRF header: `403` |
 
+**E6: Account held by a bank account** (at Step 4) `COA_ACCOUNT_HELD` (BR-TRE-007)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A role other than `BANK` named an account a bank account of the company names (active or not), or the role `RECEIVABLES`, `SUPPLIERS` or `INVENTORY` named an account in the group of a bank account's ledger account. Answers `422` with `params.account` (code) and `params.holder` `BANK_ACCOUNT`; nothing is written. The database refuses the same change for the owner too (`system_account_bank_guard`) |
+
 #### Alternative Flows
 
 **A1: Nothing changes** (at Step 5) [api]
@@ -846,7 +852,7 @@ The database keeps the defaults on posting accounts too (the check of BR-COA-004
 
 **Sample Response** `200`, `ETag: "1"`: the role as in UC-COA-006, with its account and `version` 1.
 
-**Error codes:** `COA_ACCOUNT_NOT_POSTING` (422), `COA_ACCOUNT_INACTIVE` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `COA_ACCOUNT_NOT_POSTING` (422), `COA_ACCOUNT_INACTIVE` (422), `COA_ACCOUNT_HELD` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -864,6 +870,7 @@ The database keeps the defaults on posting accounts too (the check of BR-COA-004
 | TC-COA-007-10 | The database keeps the rule | As the owner role | A row naming a grouping account; one naming an inactive account; a second row for the same role; a row changed to a grouping or inactive account, to another role, or without raising its version; the named account made inactive | The database refuses each | An account no role names can still be made inactive | api |
 | TC-COA-007-11 | Tenant isolation | Cash set in tenant A | `PUT CASH` in tenant B | `200` with B's own row | A's row unchanged | api |
 | TC-COA-007-12 | Two first changes at once | A role never set; another session sets it, changes it again (version 2) and has not committed | `PUT` with `"0"`, then the other session commits | The `PUT` waits, then `412 VERSION_CONFLICT` with `params.current` 2, read, not guessed | The other session's account stays | api |
+| TC-COA-007-13 | An account a bank account holds | A bank account on `111020102`; the chart | `PUT CASH` `111020102`; `PUT RECEIVABLES` `111020103` (beside it); `PUT BANK` `111020102`; as the owner, the same rows for `CASH` and `RECEIVABLES` | `422 COA_ACCOUNT_HELD` with `params.account` and `params.holder` `BANK_ACCOUNT` twice; `200` for `BANK`; the database refuses both | Nothing written by the refusals; the bank role names `111020102` | api |
 ---
 
 ## Implementation Status
@@ -890,6 +897,7 @@ UC-COA-005 (2026-11-20): backend in `ledger.coa` (`AccountService.create`), the 
 |---|---|---|
 | `AUTH_FORBIDDEN` | 403 | UC-COA-001..007 |
 | `AUTH_UNAUTHENTICATED` | 401 | UC-COA-001..007 |
+| `COA_ACCOUNT_HELD` | 422 | UC-COA-007 |
 | `COA_ACCOUNT_INACTIVE` | 422 | UC-COA-007 |
 | `COA_ACCOUNT_NOT_POSTING` | 422 | UC-COA-004, UC-COA-007 |
 | `COA_CODE_IN_USE` | 409 | UC-COA-005 |

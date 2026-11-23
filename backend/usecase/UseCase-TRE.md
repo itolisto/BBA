@@ -65,8 +65,8 @@ From the prototype inventory of 2026-11-21 (`prototype-scout`, treasury section)
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-TRE-003 | Create a bank account | `POST /api/v1/bank-accounts` | `bank_account.create` | BR-TRE-002, BR-APR-005 |
-| UC-TRE-004 | Change a bank account | `PATCH /api/v1/bank-accounts/{id}` | `bank_account.update` | BR-TRE-002, BR-TRE-003, BR-APR-005 |
+| UC-TRE-003 | Create a bank account | `POST /api/v1/bank-accounts` | `bank_account.create` | BR-TRE-002, BR-TRE-007, BR-APR-005 |
+| UC-TRE-004 | Change a bank account | `PATCH /api/v1/bank-accounts/{id}` | `bank_account.update` | BR-TRE-002, BR-TRE-003, BR-TRE-007, BR-APR-005 |
 | UC-TRE-008 | Void a bank movement | `POST /api/v1/bank-movements/{id}/void` | `bank_movement.void` | BR-TRE-006, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-APR-005 |
 
 ### Treasurer Use Cases
@@ -263,7 +263,7 @@ none.
 
 **Postconditions (Success):** A bank account; an `audit_event` `bank_account.create` with the name, the bank, the number and the ledger account's code.
 
-**Rules:** BR-TRE-002, BR-APR-005
+**Rules:** BR-TRE-002, BR-TRE-007, BR-APR-005
 
 **Prototype:** none: the prototype has no bank-account master (see "Prototype parity").
 
@@ -293,11 +293,11 @@ none.
 |---|---|---|
 | 1 | System | Every field error in one answer: `REQUIRED` (`name`, `bankName`, `accountNumber`, `ledgerAccountId`), `TOO_LONG`, `INVALID_FORMAT` (`accountNumber` with a character other than digits, spaces and dashes; a UUID), `NOT_ALLOWED_VALUE` (`accountType` outside the two; `currency` other than `GTQ`), `UNKNOWN_FIELD` (`active`, `id` or an unknown field) |
 
-**E3: Ledger account cannot be used** (at Step 3) `VALIDATION_FAILED` (BR-TRE-002)
+**E3: Ledger account cannot be used** (at Step 3) `VALIDATION_FAILED` (BR-TRE-002, BR-TRE-007)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | An id that is not an account of the company: `REFERENCE_NOT_FOUND`; a grouping account, or one that is not an asset account (not family 1): `REFERENCE_NOT_ALLOWED`; an inactive account: `REFERENCE_INACTIVE`; an account another bank account already names: `NOT_UNIQUE` on `ledgerAccountId`. All on `ledgerAccountId` |
+| 1 | System | An id that is not an account of the company: `REFERENCE_NOT_FOUND`; a grouping account, one that is not an asset account (not family 1), one named by a system role other than `BANK`, or one in the group of the receivables, suppliers or inventory account (BR-TRE-007): `REFERENCE_NOT_ALLOWED`; an inactive account: `REFERENCE_INACTIVE`; an account another bank account already names: `NOT_UNIQUE` on `ledgerAccountId`. All on `ledgerAccountId` |
 
 **E4: Number already used at the bank** (at Step 4) `VALIDATION_FAILED` (BR-TRE-002)
 
@@ -341,6 +341,7 @@ none.
 | TC-TRE-003-03 | Validation | A bank account at the same bank with number `90-123-456-7` on account `111020102`; a grouping account, an inactive account, a liability account | Number `12 AB`; `accountType` `CORRIENTE`; `currency` `USD`; `"active": false`; the same number at the same bank in other case; a ledger account that is grouping, inactive, a liability, already named, unknown | `400 VALIDATION_FAILED` for each | `INVALID_FORMAT`, `NOT_ALLOWED_VALUE` twice, `UNKNOWN_FIELD`, `NOT_UNIQUE` on `accountNumber`, then on `ledgerAccountId`, `REFERENCE_NOT_ALLOWED` twice, `REFERENCE_INACTIVE`, `REFERENCE_NOT_FOUND`; nothing saved | api |
 | TC-TRE-003-04 | Idempotent replay | none | The same key and body twice; the same key with another body | The stored `201` twice, one bank account; then `422 IDEMPOTENCY_KEY_REUSED` | One bank account | api |
 | TC-TRE-003-05 | No permission | A user with `bank.read` only | `POST /bank-accounts` | `403 AUTH_FORBIDDEN` | `params.permission` is `bank_account.create` | api |
+| TC-TRE-003-06 | A controlled ledger account | The chart with the system roles of the demo (cash `111010101`, bank `111020101`, receivables `112010102`, inventory `113010201`, IVA credit `112020101`) | Ledger account `111010101`; `112010102`; `112010103` (beside receivables); `112020101` (IVA credit); then `111020101` (the bank role) and, as the owner, an insert on `113010201` | `400 VALIDATION_FAILED` with `REFERENCE_NOT_ALLOWED` on `ledgerAccountId` for the first four; `201` for the bank role's account; the database refuses the insert | Nothing written by the refusals | api |
 
 ### UC-TRE-004: Change a bank account
 
@@ -357,7 +358,7 @@ none.
 
 **Postconditions (Success):** The bank account changed, `version` one higher; an `audit_event` `bank_account.update` with the name and the changed fields before and after.
 
-**Rules:** BR-TRE-002, BR-TRE-003, BR-APR-005
+**Rules:** BR-TRE-002, BR-TRE-003, BR-TRE-007, BR-APR-005
 
 **Prototype:** none (see "Prototype parity").
 
