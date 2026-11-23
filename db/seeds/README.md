@@ -39,6 +39,8 @@ It is written here on purpose, like the local-only database passwords in `docker
 | `compras@example.test`, `compras2@example.test` | the first, the second | `COMPRAS_AUX` | Requests and changes suppliers (UC-SUP-003, UC-SUP-004) |
 | `revisor@example.test`, `revisor2@example.test` | the first, the second | `COMPRAS_REV` | Validates or rejects a supplier under review (UC-SUP-005, UC-SUP-007) |
 | `logistica@example.test`, `logistica2@example.test` | the first, the second | `LOG_GER` | Approves, rejects, stops and reactivates suppliers (UC-SUP-006..009) |
+| `tesoreria@example.test` | Empresa Demo, S.A. | `TESORERIA` | Records bank movements (UC-TRE-007); cannot void them |
+| `finanzas@example.test` | Empresa Demo, S.A. | `FIN_GER` | Manages the bank accounts and voids bank movements (UC-TRE-003, UC-TRE-004, UC-TRE-008) |
 
 Five wrong passwords from one address, for any emails, lock sign-in from that address for 15 minutes (BR-AUTH-003); a success does not reset the count, so a few mistyped passwords while trying the users above are remembered for 15 minutes.
 

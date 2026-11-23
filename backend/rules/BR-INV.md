@@ -87,17 +87,17 @@ Quantities are integer thousandths and money is integer cents (ADR-0005).
 |---|---|
 | Statement | A stock movement is never dated before the last movement of its product and branch; the kardex and the inventory book follow the movement sequence of the product and branch. |
 | Source | Designed 2026-11-21 and approved with increment 5; the prototype's kardex is an unordered array (`S.kardex`) whose "last movement at a date" depends on array order |
-| Status | Draft |
+| Status | Confirmed (user, 2026-11-22: "go with recommendation") |
 | Enforced by | UC-INV-010 (the transfer's two movements are dated the authorisation's Guatemala date, A1), UC-INV-003 (the kardex is ordered by sequence), UC-INV-007 (the last movement at a cut date is the highest sequence); database: the trigger on `stock_movement` (TC-INV-010-06) |
 | Related / Conflicts | BR-INV-008, BR-INV-001 (the running balance and value need one order) |
-| Last reviewed | 2026-11-21 |
+| Last reviewed | 2026-11-22 |
 
 ### BR-INV-010: Products are never deleted
 | Field | Value |
 |---|---|
 | Statement | A product's code and kind never change; a product is never deleted, only deactivated; an inactive product cannot be requested in a transfer and is still listed with its stock. |
 | Source | Designed 2026-11-21 and approved with increment 5: the prototype has no product maintenance at all, and a kardex that names a product must keep resolving it |
-| Status | Draft |
+| Status | Confirmed (user, 2026-11-22: "go with recommendation") |
 | Enforced by | UC-INV-001 (an inactive product is listed), UC-INV-004 (E3: the code is unique among all products, active or not), UC-INV-005 (E3: `code` and `kind` are refused; A2: deactivate), UC-INV-009 (E3: `REFERENCE_INACTIVE`); database: no delete grant on `product`, and a trigger refusing a change of `code` or `kind` |
 | Related / Conflicts | BR-INV-003 (the kind decides whether stock exists), BR-TRE-003 (the same stance for bank accounts) |
-| Last reviewed | 2026-11-21 |
+| Last reviewed | 2026-11-22 |

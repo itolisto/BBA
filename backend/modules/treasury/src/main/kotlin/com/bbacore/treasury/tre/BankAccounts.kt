@@ -3,6 +3,7 @@ package com.bbacore.treasury.tre
 import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditWriter
+import com.bbacore.kernel.ErrorCode
 import com.bbacore.kernel.PermissionCode
 import com.bbacore.kernel.SortKey
 import com.bbacore.kernel.UuidV7
@@ -71,12 +72,30 @@ internal enum class TrePermission(
     BANK_RECONCILE("bank.reconcile"),
     BANK_ACCOUNT_CREATE(TrePermissions.BANK_ACCOUNT_CREATE),
     BANK_ACCOUNT_UPDATE(TrePermissions.BANK_ACCOUNT_UPDATE),
+    BANK_MOVEMENT_CREATE(TrePermissions.BANK_MOVEMENT_CREATE),
+    BANK_MOVEMENT_VOID(TrePermissions.BANK_MOVEMENT_VOID),
 }
 
 internal object TrePermissions {
     const val BANK_READ = "bank.read"
     const val BANK_ACCOUNT_CREATE = "bank_account.create"
     const val BANK_ACCOUNT_UPDATE = "bank_account.update"
+    const val BANK_MOVEMENT_CREATE = "bank_movement.create"
+    const val BANK_MOVEMENT_VOID = "bank_movement.void"
+}
+
+/** Registry: ERROR_CODES.md, "TRE". */
+internal enum class TreErrorCode(
+    override val httpStatus: Int,
+) : ErrorCode {
+    /** BR-TRE-002: a bank account with movements keeps its ledger account. */
+    TRE_BANK_ACCOUNT_HAS_MOVEMENTS(409),
+
+    /** BR-TRE-006: the movement is not REGISTRADO (it was voided). */
+    TRE_MOVEMENT_STATUS_INVALID(409),
+    ;
+
+    override val code: String get() = name
 }
 
 @Component
@@ -107,6 +126,7 @@ internal data class BankAccountResponse(
     @field:Schema(description = "`GTQ` only for now (BR-TRE-002)") val currency: String,
     val ledgerAccount: LedgerAccountRef,
     val active: Boolean,
+    @field:Schema(description = "Once true, the ledger account never changes (BR-TRE-002)") val hasMovements: Boolean,
     val version: Long,
     val createdAt: Instant,
     val createdBy: UUID?,
@@ -157,6 +177,7 @@ internal class BankAccountService(
         val currency: String,
         val ledgerAccountId: UUID,
         val active: Boolean,
+        val hasMovements: Boolean,
         val version: Long,
         val createdAt: Instant,
         val createdBy: UUID?,
@@ -288,6 +309,9 @@ internal class BankAccountService(
                 values.active?.takeIf { it != row.active }?.let { Triple("active", "active", it) },
             )
         if (changes.isEmpty()) return responses(listOf(row)).single() // A1
+        if (row.hasMovements && values.ledgerAccountId != null && values.ledgerAccountId != row.ledgerAccountId) {
+            throw ApiException(TreErrorCode.TRE_BANK_ACCOUNT_HAS_MOVEMENTS) // E6, BR-TRE-002
+        }
         val bank = values.bankName ?: row.bankName
         val number = values.accountNumber ?: row.accountNumber
         // An account that stays or becomes active is checked against the other active ones (BR-TRE-002); reactivating one whose
@@ -356,7 +380,7 @@ internal class BankAccountService(
         return get(id)
     }
 
-    /** BR-TRE-002: a posting, active asset account that no other active bank account names. */
+    /** BR-TRE-002: a posting, active asset account that no other bank account names while active or with movements. */
     private fun ledgerError(
         id: UUID,
         except: UUID?,
@@ -368,7 +392,7 @@ internal class BankAccountService(
                 account == null -> FieldErrorCode.REFERENCE_NOT_FOUND
                 account.role != "POSTING" || account.family != "ASSET" -> FieldErrorCode.REFERENCE_NOT_ALLOWED
                 account.status != "ACTIVE" -> FieldErrorCode.REFERENCE_INACTIVE
-                checkTaken && taken("active AND ledger_account_id = :value", id, except) -> FieldErrorCode.NOT_UNIQUE
+                checkTaken && taken("(active OR has_movements) AND ledger_account_id = :value", id, except) -> FieldErrorCode.NOT_UNIQUE
                 else -> null
             }
         return code?.let { FieldError(LEDGER_ACCOUNT_ID, it) }
@@ -433,6 +457,7 @@ internal class BankAccountService(
             currency = rs.getString("currency"),
             ledgerAccountId = rs.getObject("ledger_account_id", UUID::class.java),
             active = rs.getBoolean("active"),
+            hasMovements = rs.getBoolean("has_movements"),
             version = rs.getLong("version"),
             createdAt = checkNotNull(rs.instantOrNull("created_at")),
             createdBy = rs.getObject("created_by", UUID::class.java),
@@ -453,6 +478,7 @@ internal class BankAccountService(
                 currency = row.currency,
                 ledgerAccount = LedgerAccountRef(account.id, account.code, account.name, account.status),
                 active = row.active,
+                hasMovements = row.hasMovements,
                 version = row.version,
                 createdAt = row.createdAt,
                 createdBy = row.createdBy,
@@ -469,7 +495,8 @@ internal class BankAccountService(
         const val LEDGER_ACCOUNT_ID = "ledgerAccountId"
         const val ACCOUNT_NUMBER = "accountNumber"
         private const val COLUMNS =
-            "id, name, bank_name, account_type, account_number, currency, ledger_account_id, active, version, created_at, created_by, " +
+            "id, name, bank_name, account_type, account_number, currency, ledger_account_id, active, has_movements, version, created_at, " +
+                "created_by, " +
                 "updated_at, updated_by"
         private val ACCENTS = mapOf('á' to 'a', 'é' to 'e', 'í' to 'i', 'ó' to 'o', 'ú' to 'u', 'ü' to 'u')
 

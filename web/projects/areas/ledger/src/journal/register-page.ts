@@ -33,7 +33,7 @@ type Load =
 const SIZE = 50;
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const SORTS = ['date', '-date', 'number', '-number'] as const;
-const TYPES = ['DI', 'AJ'] as const;
+const TYPES = ['DI', 'AJ', 'IN', 'EG', 'TB'] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ACCOUNTS_PAGE = 200;
 
@@ -206,7 +206,7 @@ export class RegisterPage implements OnInit {
             ...(this.hasta() ? { to: this.hasta() } : {}),
             ...(this.q() ? { q: this.q() } : {}),
             ...(this.anuladas() === '0' ? { status: ['POSTED' as const] } : {}),
-            ...(this.typeFilter() ? { type: [this.typeFilter() as 'DI' | 'AJ'] } : {}),
+            ...(this.typeFilter() ? { type: [this.typeFilter() as (typeof TYPES)[number]] } : {}),
             ...(this.accountFilter() ? { accountId: this.accountFilter()! } : {}),
             sort: this.sort(),
             page: this.page(),

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
-import { Router } from '@angular/router';
-import { type BankAccountResponse, TreApi } from '@bba/api';
+import { Router, RouterLink } from '@angular/router';
+import { type BankAccountResponse, type BankMovementResponse, FinApi, TreApi } from '@bba/api';
 import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
@@ -14,20 +14,34 @@ import {
   PageHeaderComponent,
   SpinnerComponent,
   StatusTagComponent,
+  TableComponent,
   ToastService,
   dialogSize,
-  formatInstant
+  formatDate,
+  formatInstant,
+  formatMoney,
+  todayInGuatemala
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
+import { loadBankBalances } from '../bank-balances';
 import { bankFieldErrorKey } from '../bank-rules';
+import { MOVEMENT_TONE, type MovementStatus, bankBalance, sideOf } from '../movement-rules';
+import { MovementDialog, type MovementDialogData } from '../movements/movement-dialog';
 import { BankAccountDialog, type BankAccountDialogData } from './bank-account-dialog';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; account: BankAccountResponse };
+type Movements =
+  { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: BankMovementResponse[]; hasNext: boolean };
+
+/** The latest movements the page shows; the rest are on the list filtered by the account. */
+const RECENT = 10;
 
 /**
- * A bank account's page (UC-TRE-002): its data and the ledger account its movements are posted to, with "Ver libro mayor" for who
- * holds `report.read` (the balance and the movements are that account's general ledger, UC-FIN-003). "Editar" (UC-TRE-004) and
+ * A bank account's page (UC-TRE-002): its data and the ledger account its movements are posted to, with its balance and "Ver libro
+ * mayor" for who holds `report.read` (the balance is that account's, read from the trial balance at level 6 for this year, UC-FIN-001;
+ * its whole ledger is UC-FIN-003); its latest bank movements (UC-TRE-005 filtered by the account) with a link to the full list, and
+ * "Registrar movimiento" (UC-TRE-007) for who holds `bank_movement.create` while it is active. "Editar" (UC-TRE-004) and
  * "Desactivar" / "Activar" (UC-TRE-004 A2, BR-TRE-003) for who holds `bank_account.update`; each sends the version on screen as
  * `If-Match` itself, so it never applies to data the user did not see.
  */
@@ -42,6 +56,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     StatusTagComponent,
     SpinnerComponent,
     ErrorStateComponent,
+    TableComponent,
+    RouterLink,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -80,27 +96,46 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             <bba-banner tone="danger" data-testid="action-failure">{{ failure.key | translate: failure.params }}</bba-banner>
           }
 
-          @if (canUpdate) {
-            <div class="actions" data-testid="bank-account-actions">
-              <bba-button variant="outlined" icon="edit" data-testid="edit" [label]="'treasury.page.edit' | translate" (clicked)="edit()" />
-              @if (a.active) {
+          @if ((canRecord && a.active) || canUpdate) {
+            <div class="actions">
+              @if (canRecord && a.active) {
                 <bba-button
-                  variant="outlined"
-                  tone="warn"
-                  icon="block"
-                  data-testid="deactivate"
-                  [label]="'treasury.page.deactivate' | translate"
-                  (clicked)="deactivate()"
+                  variant="filled"
+                  icon="add"
+                  data-testid="record-movement"
+                  [label]="'treasury.movements.record' | translate"
+                  (clicked)="record()"
                 />
-              } @else {
-                <bba-button
-                  variant="outlined"
-                  icon="restart_alt"
-                  data-testid="activate"
-                  [label]="'treasury.page.activate' | translate"
-                  [loading]="activating()"
-                  (clicked)="activate()"
-                />
+              }
+              @if (canUpdate) {
+                <div class="actions group" data-testid="bank-account-actions">
+                  <bba-button
+                    variant="outlined"
+                    icon="edit"
+                    data-testid="edit"
+                    [label]="'treasury.page.edit' | translate"
+                    (clicked)="edit()"
+                  />
+                  @if (a.active) {
+                    <bba-button
+                      variant="outlined"
+                      tone="warn"
+                      icon="block"
+                      data-testid="deactivate"
+                      [label]="'treasury.page.deactivate' | translate"
+                      (clicked)="deactivate()"
+                    />
+                  } @else {
+                    <bba-button
+                      variant="outlined"
+                      icon="restart_alt"
+                      data-testid="activate"
+                      [label]="'treasury.page.activate' | translate"
+                      [loading]="activating()"
+                      (clicked)="activate()"
+                    />
+                  }
+                </div>
               }
             </div>
           }
@@ -112,6 +147,12 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             <bba-card [heading]="'treasury.page.ledger' | translate">
               <div class="ledger">
                 <bba-key-value data-testid="ledger-account" [items]="ledger()" />
+                @if (canReport) {
+                  <div class="balance" data-testid="bank-balance">
+                    <span class="text-caption text-secondary">{{ 'treasury.page.balance' | translate: { month: balanceMonth } }}</span>
+                    <span class="amount">{{ balanceText() }}</span>
+                  </div>
+                }
                 <p class="text-secondary note">{{ 'treasury.page.ledgerNote' | translate }}</p>
                 @if (canReport) {
                   <div>
@@ -128,6 +169,70 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             </bba-card>
           </div>
 
+          <bba-card [heading]="'treasury.page.movements' | translate">
+            <div class="movements">
+              @switch (movements().state) {
+                @case ('loading') {
+                  <bba-spinner [label]="'treasury.movements.loading' | translate" />
+                }
+                @case ('error') {
+                  <bba-error-state [error]="$any(movements()).error" (retry)="loadMovements()" />
+                }
+                @default {
+                  @if ($any(movements()).items.length === 0) {
+                    <p class="text-secondary note" data-testid="no-movements">{{ 'treasury.page.noMovements' | translate }}</p>
+                  } @else {
+                    <bba-table data-testid="account-movements" [label]="'treasury.page.movements' | translate">
+                      <thead>
+                        <tr>
+                          <th scope="col">{{ 'treasury.movement.date' | translate }}</th>
+                          <th scope="col" class="kind-col">{{ 'treasury.movement.kind' | translate }}</th>
+                          <th scope="col">{{ 'treasury.movement.reference' | translate }}</th>
+                          <th scope="col" class="num">{{ 'treasury.movements.in' | translate }}</th>
+                          <th scope="col" class="num">{{ 'treasury.movements.out' | translate }}</th>
+                          <th scope="col">{{ 'treasury.movement.status' | translate }}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (movement of $any(movements()).items; track movement.id) {
+                          <tr [attr.data-reference]="movement.bankReference">
+                            <th scope="row" class="cell-nowrap">{{ date(movement.date) }}</th>
+                            <td class="kind-col">{{ label('movementKind.' + movement.kind, movement.kind) }}</td>
+                            <td>
+                              <a
+                                class="mono link"
+                                data-testid="account-movement-link"
+                                [routerLink]="['/tesoreria/movimientos', movement.id]"
+                                >{{ movement.bankReference }}</a
+                              >
+                            </td>
+                            <td class="num cell-nowrap">{{ side(movement) === 'in' ? money(movement.amount) : '' }}</td>
+                            <td class="num cell-nowrap">{{ side(movement) === 'out' ? money(movement.amount) : '' }}</td>
+                            <td>
+                              <bba-status-tag
+                                [tone]="tone(movement.status)"
+                                [label]="label('movementStatus.' + movement.status, movement.status)"
+                              />
+                            </td>
+                          </tr>
+                        }
+                      </tbody>
+                    </bba-table>
+                  }
+                  <div>
+                    <a
+                      class="all-link"
+                      data-testid="all-movements"
+                      [routerLink]="['/tesoreria/movimientos']"
+                      [queryParams]="{ cuenta: a.id }"
+                      >{{ 'treasury.page.allMovements' | translate }}</a
+                    >
+                  </div>
+                }
+              }
+            </div>
+          </bba-card>
+
           <p class="text-secondary text-caption trail" data-testid="trail">
             {{ 'treasury.page.trail' | translate: { created: instant(a.createdAt), updated: instant(a.updatedAt) } }}
           </p>
@@ -136,6 +241,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     }
   `,
   styles: `
+    @use 'breakpoints' as bp;
     :host {
       display: flex;
       flex-direction: column;
@@ -145,6 +251,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       display: flex;
       flex-wrap: wrap;
       gap: var(--space-2);
+    }
+    .group {
+      display: contents;
     }
     .sections {
       display: grid;
@@ -160,12 +269,38 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     .trail {
       margin: 0;
     }
+    .balance {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-1);
+    }
+    .amount {
+      font-size: var(--font-size-title);
+      font-weight: var(--font-weight-semibold);
+      font-variant-numeric: tabular-nums;
+    }
+    .movements {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+    }
+    .link,
+    .all-link {
+      color: var(--text-primary);
+      font-weight: var(--font-weight-semibold);
+    }
+    .kind-col {
+      @include bp.down(xs) {
+        display: none;
+      }
+    }
   `
 })
 export class BankAccountPage {
   readonly id = input.required<string>();
 
   private readonly api = inject(TreApi);
+  private readonly fin = inject(FinApi);
   private readonly dialog = inject(MatDialog);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
@@ -175,7 +310,13 @@ export class BankAccountPage {
 
   protected readonly canUpdate = this.session.can('bank_account.update');
   protected readonly canReport = this.session.can('report.read');
+  protected readonly canRecord = this.session.can('bank_movement.create');
   protected readonly load = signal<Load>({ state: 'loading' });
+  protected readonly movements = signal<Movements>({ state: 'loading' });
+  /** The account's balance in cents; undefined while loading, null when the read failed. */
+  protected readonly balance = signal<number | null | undefined>(undefined);
+  /** The month the balance closes at, as the user reads it (`MM/YYYY`). */
+  protected readonly balanceMonth = formatDate(todayInGuatemala()).slice(3);
   protected readonly activating = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
   protected readonly account = computed(() => {
@@ -204,8 +345,74 @@ export class BankAccountPage {
   constructor() {
     effect(() => {
       this.id();
-      untracked(() => void this.reload());
+      untracked(() => void this.refresh());
     });
+  }
+
+  private async refresh(): Promise<void> {
+    await this.reload();
+    void this.loadMovements();
+    void this.loadBalance();
+  }
+
+  protected balanceText(): string {
+    const balance = this.balance();
+    if (balance === undefined) return '…';
+    return balance === null ? '—' : formatMoney(balance);
+  }
+
+  protected side(movement: BankMovementResponse): 'in' | 'out' {
+    return sideOf(movement, this.id());
+  }
+
+  protected tone(status: MovementStatus) {
+    return MOVEMENT_TONE[status] ?? 'neutral';
+  }
+
+  protected money(cents: number): string {
+    return formatMoney(cents);
+  }
+
+  protected date(iso: string): string {
+    return formatDate(iso);
+  }
+
+  /** UC-TRE-005 filtered by the account: the latest movements, recorded on it or transfers into it. */
+  protected async loadMovements(): Promise<void> {
+    if (this.movements().state !== 'ready') this.movements.set({ state: 'loading' });
+    try {
+      const answer = await firstValueFrom(this.api.listBankMovements({ query: { bankAccountId: this.id(), size: RECENT } }));
+      this.movements.set({ state: 'ready', items: answer.items, hasNext: answer.page.hasNext });
+    } catch (error) {
+      this.movements.set({ state: 'error', error: toApiError(error) });
+    }
+  }
+
+  /** The balance of the ledger account (UC-TRE-002); a failure only shows "—". */
+  private async loadBalance(): Promise<void> {
+    const account = this.account();
+    if (!this.canReport || !account) return;
+    try {
+      this.balance.set(bankBalance(await loadBankBalances(this.fin), account.ledgerAccount.code));
+    } catch {
+      this.balance.set(null);
+    }
+  }
+
+  /** UC-TRE-007 from the account's page: prefilled with it; the new movement opens on its page. */
+  protected async record(): Promise<void> {
+    const saved = await firstValueFrom(
+      this.dialog
+        .open<MovementDialog, MovementDialogData, BankMovementResponse>(MovementDialog, {
+          ...dialogSize('md'),
+          data: { bankAccountId: this.id() },
+          autoFocus: 'first-tabbable'
+        })
+        .afterClosed()
+    );
+    if (!saved) return;
+    this.toast.success('treasury.movementDialog.recorded', { number: saved.entry.number });
+    void this.router.navigate(['/tesoreria/movimientos', saved.id]);
   }
 
   protected instant(iso: string): string {
@@ -304,7 +511,7 @@ export class BankAccountPage {
   }
 
   /** A label of the area, or the raw code when it has none (web/CLAUDE.md, "an enum value without a label shows its raw code"). */
-  private label(key: string, raw: string): string {
+  protected label(key: string, raw: string): string {
     const full = `treasury.${key}`;
     const text = this.translate.instant(full) as string;
     return text === full ? raw : text;

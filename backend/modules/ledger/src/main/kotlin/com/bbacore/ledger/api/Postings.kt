@@ -1,0 +1,110 @@
+package com.bbacore.ledger.api
+
+import java.time.LocalDate
+import java.util.UUID
+
+/** The module that posts an entry (ADR-0016). Each module that posts joins this list with its first posting. */
+enum class PostingOrigin {
+    TREASURY,
+}
+
+/** The kind of document an entry belongs to, and the origin that posts it. */
+enum class DocumentType(
+    val origin: PostingOrigin,
+) {
+    BANK_MOVEMENT(PostingOrigin.TREASURY),
+}
+
+/** Why a document posts an entry: one document may post more than one (a sale and its cost). One live entry per purpose. */
+enum class PostingPurpose {
+    MAIN,
+}
+
+/** The document an entry belongs to. */
+data class DocumentRef(
+    val type: DocumentType,
+    val id: UUID,
+)
+
+/**
+ * One line of a module's posting. Exactly one of [debit] and [credit] is above zero (cents). The dimension values are the
+ * line's (BR-JRN-013): each line must carry what its account requires.
+ */
+data class PostingLine(
+    val accountId: UUID,
+    val debit: Long,
+    val credit: Long,
+    val description: String? = null,
+    val branchId: UUID? = null,
+    val costCenterId: UUID? = null,
+    val businessLineId: UUID? = null,
+    val projectId: UUID? = null,
+)
+
+/**
+ * A module's posting. [type] is the entry type from the catalogue (BR-NUM-001: `IN`, `EG`, `TB` for treasury), [reference] what
+ * the books show beside the number (the document's number, or the bank's reference), [actor] the user the entry is recorded for.
+ */
+data class PostingCommand(
+    val document: DocumentRef,
+    val purpose: PostingPurpose,
+    val type: String,
+    val date: LocalDate,
+    val concept: String,
+    val reference: String?,
+    val lines: List<PostingLine>,
+    val actor: UUID,
+)
+
+/** An entry as the poster sees it. [status] is `POSTED` or `VOIDED`. */
+data class PostedEntry(
+    val id: UUID,
+    val number: String,
+    val status: String,
+)
+
+/** An entry's number and state, and its reversal once voided: what a document's page shows of its entry. */
+data class EntryState(
+    val id: UUID,
+    val number: String,
+    val status: String,
+    val reversalId: UUID?,
+    val reversalNumber: String?,
+)
+
+/** A document's entry once voided, with its reversal. */
+data class VoidedEntry(
+    val id: UUID,
+    val number: String,
+    val reversalId: UUID,
+    val reversalNumber: String,
+)
+
+/**
+ * How a module posts to the ledger (ADR-0016), in the caller's transaction: the document and its entries commit or fail together.
+ * The checks and the SQL are those of a manual entry (UC-JRN-001) and a void (UC-JRN-004), and so are their failures: an
+ * `ApiException` with the ledger's codes (`JRN_PERIOD_CLOSED`, `JRN_ACCOUNT_INACTIVE`, `JRN_LINE_DIMENSION_REQUIRED`...), whose
+ * `line` is 1-based in [PostingCommand.lines].
+ */
+interface Postings {
+    /**
+     * Posts the entry. Locks, in this order: the accounts (shared, in id order), the dimension values (shared), the period of the
+     * date (shared: a close waits), the number counter. A second live entry for the same document and purpose is refused by the
+     * database (an error, not a code: the caller holds its document locked, so it never asks twice).
+     */
+    fun post(command: PostingCommand): PostedEntry
+
+    /**
+     * Voids every live entry of [document] by a reversal on its date (BR-JRN-014), locking each entry's period shared and then the
+     * entry. The caller locks its document first, so two voids of one document wait for each other. A closed period refuses it
+     * with `JRN_PERIOD_CLOSED`. Answers the entries voided, none when the document has no live entry.
+     */
+    fun voidFor(
+        document: DocumentRef,
+        reason: String,
+        actor: UUID,
+    ): List<VoidedEntry>
+
+    /** The entries among [ids] with their reversals, in one read; an id that is not an entry of the tenant is missing. */
+    fun states(ids: Collection<UUID>): Map<UUID, EntryState>
+}

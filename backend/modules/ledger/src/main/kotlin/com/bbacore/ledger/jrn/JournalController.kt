@@ -115,7 +115,7 @@ internal class JournalController(
         name = TYPE,
         `in` = ParameterIn.QUERY,
         description = "Repeatable",
-        array = ArraySchema(schema = Schema(allowableValues = ["DI", "AJ"])),
+        array = ArraySchema(schema = Schema(allowableValues = ["DI", "AJ", "IN", "EG", "TB"])),
     )
     @Parameter(
         name = ACCOUNT_ID,
@@ -278,7 +278,7 @@ internal class JournalController(
         const val MAX_SEARCH_DAYS = 365L
         const val MAX_AMOUNT = 1_000_000_000_000L
         val STATUSES = setOf("POSTED", "VOIDED")
-        val TYPES = setOf("DI", "AJ")
+        val TYPES = setOf("DI", "AJ", "IN", "EG", "TB")
         val DATE = Regex("^\\d{4}-\\d{2}-\\d{2}$")
     }
 }

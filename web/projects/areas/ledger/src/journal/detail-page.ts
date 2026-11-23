@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { type EntryResponse, JrnApi, type EntryLineResponse } from '@bba/api';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
@@ -24,7 +24,10 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
 
 const REASON_LENGTH = 500;
 
-/** One journal entry with its lines (UC-JRN-003), and the action to void it by a reversal (UC-JRN-004). */
+/**
+ * One journal entry with its lines (UC-JRN-003), and the action to void it by a reversal (UC-JRN-004). An entry a module posted for
+ * a document (a bank movement, BR-JRN-014) reads its origin with a link to the document's page, and is voided only from there.
+ */
 @Component({
   selector: 'bba-entry-detail-page',
   imports: [
@@ -35,6 +38,7 @@ const REASON_LENGTH = 500;
     ErrorStateComponent,
     StatusTagComponent,
     KeyValueComponent,
+    RouterLink,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -97,7 +101,14 @@ export class EntryDetailPage implements OnInit {
   }
 
   protected canVoid(entry: EntryResponse): boolean {
-    return entry.status === 'POSTED' && entry.origin === 'MANUAL' && this.session.can('journal.void');
+    return entry.status === 'POSTED' && entry.origin === 'MANUAL' && !entry.document && this.session.can('journal.void');
+  }
+
+  /** The page of the document the entry belongs to (UC-JRN-003 step 4), or null when the entry has none or the user cannot read it. */
+  protected documentRoute(entry: EntryResponse): string[] | null {
+    const document = entry.document;
+    if (!document) return null;
+    return document.type === 'BANK_MOVEMENT' && this.session.can('bank.read') ? ['/tesoreria/movimientos', document.id] : null;
   }
 
   protected voidEntry(entry: EntryResponse): void {

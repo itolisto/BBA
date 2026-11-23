@@ -183,7 +183,7 @@ From the patch profiles below.
 
 ### TRE
 
-`bank_account.create` and `bank_account.update` are new with UC-TRE (increment 5, 2026-11-21); the prototype has no bank-account master.
+`bank_account.create` and `bank_account.update` are new with UC-TRE (increment 5, 2026-11-21); the prototype has no bank-account master. `bank_movement.create` and `bank_movement.void` are new with increment 6a (2026-11-22); the prototype has no bank movement. Reading movements is `bank.read`.
 
 | Code | Meaning |
 |---|---|
@@ -192,6 +192,8 @@ From the patch profiles below.
 | `bank.reconcile` | Reconcile a bank account |
 | `bank_account.create` | Register a bank account of the company (UC-TRE-003) |
 | `bank_account.update` | Change a bank account or deactivate it (UC-TRE-004) |
+| `bank_movement.create` | Record a bank movement of the company, which posts its entry (UC-TRE-007) |
+| `bank_movement.void` | Void a bank movement, which reverses its entry (UC-TRE-008) |
 
 Codes the prototype never had but the contract needs (tenant settings, exports) are added with their use cases in UC-ORG and UC-REP; the users and profiles codes are under AUTH.
 
@@ -206,8 +208,8 @@ Defaults created for every new tenant. A company assigns these profiles to its u
 | `COMPRAS_REV` | `supplier.read`, `supplier.review`, `purchase_order.read`, `purchase_order.review`, `supplier_invoice.read`, `supplier_invoice.review`, `sat.read`, `sat.import`, `sat.review`, `product.read`, `stock.read` |
 | `LOG_GER` | `supplier.read`, `supplier.approve`, `supplier.block`, `purchase_order.read`, `purchase_order.approve`, `supplier_invoice.read`, `supplier_invoice.approve`, `product.read`, `product.create`, `product.update`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `stock_transfer.create`, `stock_transfer.approve` |
 | `CONTADOR` | `journal.read`, `journal.create`, `journal.post`, `supplier.read`, `supplier_invoice.read`, `supplier_invoice.post`, `sat.read`, `sat.import`, `sat.review`, `sat.post`, `report.read`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read` |
-| `TESORERIA` | `payment.read`, `payment.prepare`, `bank.read`, `bank.reconcile`, `supplier.read`, `report.read` |
-| `FIN_GER` | `payment.read`, `payment.approve`, `journal.read`, `journal.review`, `journal.approve`, `bank.read`, `bank.approve`, `period.close`, `report.read`, `sat.read`, `sat.approve`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `bank_account.create`, `bank_account.update` |
+| `TESORERIA` | `payment.read`, `payment.prepare`, `bank.read`, `bank.reconcile`, `bank_movement.create`, `account.read`, `dimension.read`, `supplier.read`, `report.read` |
+| `FIN_GER` | `payment.read`, `payment.approve`, `journal.read`, `journal.review`, `journal.approve`, `bank.read`, `bank.approve`, `period.close`, `report.read`, `sat.read`, `sat.approve`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `bank_account.create`, `bank_account.update`, `bank_movement.create`, `bank_movement.void` |
 | `AUDITOR` | `supplier.read`, `journal.read`, `payment.read`, `bank.read`, `report.read`, `audit.read`, `sat.read`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read` |
 
 Added by a later prototype patch (V52 L6957-6960) and not in BR-APR-005's list of eight, so **to confirm** before they are seeded:
@@ -233,7 +235,7 @@ The `dimension.*` codes (UC-DIM, user decision 2026-11-20 with increment 2): `di
 
 The inventory codes (UC-INV, user decision 2026-11-21 with increment 5): `product.read` and `stock.read` go to `ADMIN`, `LOG_GER`, `COMPRAS_AUX`, `COMPRAS_REV`, `CONTADOR`, `FIN_GER` and `AUDITOR`; `stock_cost.read` (average cost and value) to `ADMIN`, `LOG_GER`, `CONTADOR`, `FIN_GER` and `AUDITOR`, not to the purchasing profiles; `stock_transfer.read` to the same but `COMPRAS_REV`; `stock_transfer.create` to `ADMIN`, `LOG_GER` and `COMPRAS_AUX`; `product.create`, `product.update` and `stock_transfer.approve` to `ADMIN` and `LOG_GER`. The inventory book needs `report.read`. Seeded. The segregation of duties of BR-APR-002 still binds: a `LOG_GER` or `ADMIN` user who requested a transfer cannot authorise it.
 
-`bank_account.create` and `bank_account.update` (UC-TRE, user decision 2026-11-21 with increment 5) go to `ADMIN` and `FIN_GER`; `bank.read` already reaches `TESORERIA`, `FIN_GER`, `AUDITOR` and `ADMIN`. Seeded.
+`bank_account.create` and `bank_account.update` (UC-TRE, user decision 2026-11-21 with increment 5) go to `ADMIN` and `FIN_GER`; `bank.read` already reaches `TESORERIA`, `FIN_GER`, `AUDITOR` and `ADMIN`. Seeded. `bank_movement.create` (UC-TRE-007, user decision 2026-11-22 with increment 6a) goes to `ADMIN`, `TESORERIA` and `FIN_GER`, and `bank_movement.void` (UC-TRE-008) to `ADMIN` and `FIN_GER`, so a treasurer's movement is voided by someone else; `TESORERIA` gains `account.read` and `dimension.read` for the movement's form (the other account and its dimensions). Seeded.
 
 `numbering.read` (UC-NUM-001, user decision 2026-11-18) goes to `ADMIN`, `CONTADOR`, `FIN_GER` and `AUDITOR`, and is seeded.
 

@@ -436,6 +436,10 @@
             "description" : "`GTQ` only for now (BR-TRE-002)",
             "type" : "string"
           },
+          "hasMovements" : {
+            "description" : "Once true, the ledger account never changes (BR-TRE-002)",
+            "type" : "boolean"
+          },
           "id" : {
             "format" : "uuid",
             "type" : "string"
@@ -459,7 +463,189 @@
             "type" : "integer"
           }
         },
-        "required" : [ "accountNumber", "accountType", "active", "bankName", "createdAt", "currency", "id", "ledgerAccount", "name", "updatedAt", "version" ],
+        "required" : [ "accountNumber", "accountType", "active", "bankName", "createdAt", "currency", "hasMovements", "id", "ledgerAccount", "name", "updatedAt", "version" ],
+        "type" : "object"
+      },
+      "BankMovementRequest" : {
+        "description" : "The body of UC-TRE-007",
+        "properties" : {
+          "amount" : {
+            "description" : "Cents, 1 to 1 000 000 000 000",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "bankAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "bankReference" : {
+            "maxLength" : 30,
+            "type" : "string"
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "businessLineId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "concept" : {
+            "maxLength" : 200,
+            "type" : "string"
+          },
+          "costCenterId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "counterpartAccountId" : {
+            "description" : "A deposit's or a bank note's other side (BR-TRE-005); not sent for a transfer",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "destinationBankAccountId" : {
+            "description" : "A transfer's receiving bank account; sent for a transfer only",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "kind" : {
+            "enum" : [ "DEPOSITO", "NOTA_CREDITO_BANCARIA", "NOTA_DEBITO_BANCARIA", "TRANSFERENCIA" ],
+            "type" : "string"
+          },
+          "projectId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "amount", "bankAccountId", "bankReference", "concept", "date", "kind" ],
+        "type" : "object"
+      },
+      "BankMovementResponse" : {
+        "description" : "A bank movement of the company (UC-TRE-005..008)",
+        "properties" : {
+          "amount" : {
+            "description" : "Cents, above zero",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "bankAccount" : {
+            "$ref" : "#/components/schemas/MovementBankAccountRef"
+          },
+          "bankReference" : {
+            "type" : "string"
+          },
+          "branch" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/DimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "businessLine" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/DimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "concept" : {
+            "type" : "string"
+          },
+          "costCenter" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/DimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "counterpartAccount" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/MovementAccountRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "destinationBankAccount" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/MovementBankAccountRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "entry" : {
+            "$ref" : "#/components/schemas/MovementEntryRef"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "DEPOSITO", "NOTA_CREDITO_BANCARIA", "NOTA_DEBITO_BANCARIA", "TRANSFERENCIA" ],
+            "type" : "string"
+          },
+          "project" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/DimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "reversal" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/MovementReversalRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "status" : {
+            "enum" : [ "REGISTRADO", "ANULADO" ],
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "voidReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "voidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "voidedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "voidedByName" : {
+            "description" : "The name of the person who voided it, when known",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "amount", "bankAccount", "bankReference", "concept", "createdAt", "date", "entry", "id", "kind", "status", "updatedAt", "version" ],
         "type" : "object"
       },
       "BookBranch" : {
@@ -793,6 +979,24 @@
         "required" : [ "code", "id", "name" ],
         "type" : "object"
       },
+      "EntryDocumentResponse" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "purpose" : {
+            "enum" : [ "MAIN" ],
+            "type" : "string"
+          },
+          "type" : {
+            "enum" : [ "BANK_MOVEMENT" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "purpose", "type" ],
+        "type" : "object"
+      },
       "EntryLineResponse" : {
         "properties" : {
           "account" : {
@@ -865,6 +1069,13 @@
             "format" : "date",
             "type" : "string"
           },
+          "document" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/EntryDocumentResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "id" : {
             "format" : "uuid",
             "type" : "string"
@@ -883,7 +1094,7 @@
             "type" : "string"
           },
           "origin" : {
-            "enum" : [ "MANUAL", "REVERSAL" ],
+            "enum" : [ "MANUAL", "REVERSAL", "TREASURY" ],
             "type" : "string"
           },
           "periodId" : {
@@ -910,7 +1121,7 @@
             "type" : "integer"
           },
           "type" : {
-            "enum" : [ "DI", "AJ" ],
+            "enum" : [ "DI", "AJ", "IN", "EG", "TB" ],
             "type" : "string"
           },
           "updatedAt" : {
@@ -952,6 +1163,13 @@
             "format" : "date",
             "type" : "string"
           },
+          "document" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/EntryDocumentResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "id" : {
             "format" : "uuid",
             "type" : "string"
@@ -964,7 +1182,7 @@
             "type" : "string"
           },
           "origin" : {
-            "enum" : [ "MANUAL", "REVERSAL" ],
+            "enum" : [ "MANUAL", "REVERSAL", "TREASURY" ],
             "type" : "string"
           },
           "periodId" : {
@@ -991,7 +1209,7 @@
             "type" : "integer"
           },
           "type" : {
-            "enum" : [ "DI", "AJ" ],
+            "enum" : [ "DI", "AJ", "IN", "EG", "TB" ],
             "type" : "string"
           },
           "updatedAt" : {
@@ -1459,6 +1677,21 @@
         "required" : [ "items", "page" ],
         "type" : "object"
       },
+      "ListResponseBankMovementResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BankMovementResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
       "ListResponseDimensionValueResponse" : {
         "properties" : {
           "items" : {
@@ -1652,6 +1885,61 @@
         "required" : [ "permissions", "session", "tenant", "user" ],
         "type" : "object"
       },
+      "MovementAccountRef" : {
+        "description" : "The account on the other side of a deposit or a bank note",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name" ],
+        "type" : "object"
+      },
+      "MovementBankAccountRef" : {
+        "description" : "A bank account as a movement shows it",
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "bankName" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "active", "bankName", "id", "name" ],
+        "type" : "object"
+      },
+      "MovementEntryRef" : {
+        "description" : "The movement's journal entry",
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "POSTED", "VOIDED" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "number", "status" ],
+        "type" : "object"
+      },
       "MovementResponse" : {
         "description" : "One movement of the kardex (UC-INV-003)",
         "properties" : {
@@ -1714,6 +2002,20 @@
           }
         },
         "required" : [ "balanceQuantity", "date", "kind", "quantityIn", "quantityOut", "sequence" ],
+        "type" : "object"
+      },
+      "MovementReversalRef" : {
+        "description" : "The reversal of the movement's entry, once voided",
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "number" ],
         "type" : "object"
       },
       "NumberSeriesResponse" : {
@@ -3227,6 +3529,17 @@
         "required" : [ "email", "id", "name" ],
         "type" : "object"
       },
+      "VoidBankMovementRequest" : {
+        "description" : "The body of UC-TRE-008",
+        "properties" : {
+          "reason" : {
+            "maxLength" : 200,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
       "VoidEntryRequest" : {
         "properties" : {
           "reason" : {
@@ -3885,6 +4198,216 @@
         "tags" : [ "TRE" ]
       }
     },
+    "/api/v1/bank-movements" : {
+      "get" : {
+        "operationId" : "listBankMovements",
+        "parameters" : [ {
+          "description" : "Recorded on it, or a transfer into it",
+          "in" : "query",
+          "name" : "bankAccountId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "kind",
+          "schema" : {
+            "items" : {
+              "enum" : [ "DEPOSITO", "NOTA_CREDITO_BANCARIA", "NOTA_DEBITO_BANCARIA", "TRANSFERENCIA" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "REGISTRADO", "ANULADO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`date`, `amount`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseBankMovementResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-TRE-005: List the bank movements",
+        "tags" : [ "TRE" ]
+      },
+      "post" : {
+        "operationId" : "recordBankMovement",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BankMovementRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BankMovementResponse"
+                }
+              }
+            },
+            "description" : "The new movement",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-TRE-007: Record a bank movement, which posts its entry",
+        "tags" : [ "TRE" ]
+      }
+    },
+    "/api/v1/bank-movements/{id}" : {
+      "get" : {
+        "operationId" : "getBankMovement",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BankMovementResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-TRE-006: See a bank movement",
+        "tags" : [ "TRE" ]
+      }
+    },
+    "/api/v1/bank-movements/{id}/void" : {
+      "post" : {
+        "operationId" : "voidBankMovement",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/VoidBankMovementRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BankMovementResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-TRE-008: Void a bank movement, which reverses its entry",
+        "tags" : [ "TRE" ]
+      }
+    },
     "/api/v1/dimensions/{kind}" : {
       "get" : {
         "operationId" : "listDimensionValues",
@@ -4250,7 +4773,7 @@
           "name" : "type",
           "schema" : {
             "items" : {
-              "enum" : [ "DI", "AJ" ],
+              "enum" : [ "DI", "AJ", "IN", "EG", "TB" ],
               "type" : "string"
             },
             "type" : "array"

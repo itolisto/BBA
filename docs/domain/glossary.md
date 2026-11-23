@@ -121,6 +121,15 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Cuenta bancaria | `bankAccount` | A bank account of the company, tied to one ledger account (UC-TRE, BR-TRE-002); not the same as a ledger account of the bank |
 | Banco / tipo de cuenta / número de cuenta (de una cuenta bancaria) | `bankName` / `accountType` (`MONETARIA`, `AHORRO`) / `accountNumber` | As for a supplier's bank details (`bankAccountType`), here the company's own; digits, spaces and dashes |
 | Cuenta contable (de una cuenta bancaria) | `ledgerAccount` (`ledgerAccountId`) | The posting asset account of the chart that holds the bank account's movements |
+| Movimiento bancario | `bankMovement`; its kind `kind` | Something the bank already did on a bank account of the company, recorded and posted at once (BR-TRE-004): `DEPOSITO`, `NOTA_CREDITO_BANCARIA`, `NOTA_DEBITO_BANCARIA`, `TRANSFERENCIA`; table `bank_movement` |
+| Depósito (bancario) | `DEPOSITO` | Money paid into a bank account of the company (cash, a cheque received); not the till's declared deposit (`declaredDeposit`) |
+| Nota de crédito bancaria / nota de débito bancaria | `NOTA_CREDITO_BANCARIA` / `NOTA_DEBITO_BANCARIA` | The bank's own credit (interest, a credit it gives) or debit (a fee, a charge) on the account; not the sales notes NCV and NDV (`creditNote`, `debitNote`) |
+| Transferencia entre cuentas propias | `TRANSFERENCIA`; the receiving account `destinationBankAccount` | Money moved from one bank account of the company to another; entry type `TB` |
+| Contrapartida (de un movimiento bancario) | `counterpartAccount` (`counterpartAccountId`) | The account on the other side of a deposit or a bank note (BR-TRE-005) |
+| Referencia bancaria | `bankReference` | The bank's slip, note or transfer number of a movement; required |
+| Estado del movimiento bancario: Registrado / Anulado | `REGISTRADO` / `ANULADO` | Bank movement `status` (BR-TRE-006) |
+| Documento (de una partida) | `document` (`type`, `id`, `purpose`) | The record a module posted the entry for (ADR-0016): `BANK_MOVEMENT` today; an entry with a document is voided from it (BR-JRN-014) |
+| Partida de ingresos / egresos / traslado bancario | `IN` / `EG` / `TB` | Entry types posted by `treasury` (BR-NUM-001); `EG` is shared with payments |
 | Depreciación | `depreciation` | Straight-line, capped by the ISR maximum rate per class (BR-TAX-013) |
 | Cartera | `receivablesPortfolio` | Receivables aging view |
 | Pre-factura / lote | `preInvoice` / `billingBatch` | Batch billing stages |

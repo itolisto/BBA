@@ -101,6 +101,7 @@ The codes of UC-INV-001..011.
 | `JRN_ACCOUNT_INACTIVE` | 422 | Line uses an inactive account | `account` (code) | BR-JRN-011 | UC-JRN-001 |
 | `JRN_ACCOUNT_NOT_POSTING` | 422 | Line uses a grouping account | `account` (code) | BR-JRN-003 | UC-JRN-001 |
 | `JRN_ACCOUNT_REQUIRES_DIMENSION` | 422 | Retired 2026-11-20, never reused: a line used an account that required a dimension, which a line could not carry yet; replaced by `JRN_LINE_DIMENSION_REQUIRED` | `account` (code) | BR-JRN-009 (superseded) | none |
+| `JRN_ENTRY_BELONGS_TO_DOCUMENT` | 409 | The entry was posted for a document and is voided only from it | `documentType` (`BANK_MOVEMENT`), `documentId` | BR-JRN-014 | UC-JRN-004 |
 | `JRN_ENTRY_IS_REVERSAL` | 422 | A reversal entry cannot be voided | none | BR-JRN-008 | UC-JRN-004 |
 | `JRN_ENTRY_NOT_POSTED` | 409 | The entry is not in state POSTED (already voided) | none | BR-JRN-008 | UC-JRN-004 |
 | `JRN_ENTRY_UNBALANCED` | 422 | Debits and credits differ | `debit`, `credit` (cents) | BR-JRN-001 | UC-JRN-001 |
@@ -130,6 +131,15 @@ The codes of UC-SUP-001..009.
 |---|---|---|---|---|---|
 | `SUP_NOT_QUALIFIED` | 422 | The supplier lacks what validation needs | `missing` (list of `FISCAL_VERIFIED`, `LEGAL_DOCS`, `DUE_DILIGENCE`, `CONFLICT_OF_INTEREST`, `BANK_VERIFIED`, `DEBIT_ACCOUNT`) | BR-SUP-006 | UC-SUP-005 |
 | `SUP_STATUS_INVALID` | 409 | The action is not allowed in the supplier's status | `status` | BR-SUP-003 | UC-SUP-005..009 |
+
+### TRE
+
+The codes of UC-TRE-004..008. The bank movements also answer the ledger's codes of the posting they make (`JRN_PERIOD_MISSING`, `JRN_PERIOD_CLOSED`, `JRN_ACCOUNT_INACTIVE`, `JRN_LINE_DIMENSION_REQUIRED`, `JRN_LINE_DIMENSION_INACTIVE`), whose `line` is 1 for the bank account the movement is recorded on and 2 for the other side.
+
+| Code | HTTP | Meaning | Params | Rule | Raised by |
+|---|---|---|---|---|---|
+| `TRE_BANK_ACCOUNT_HAS_MOVEMENTS` | 409 | The bank account has movements: its ledger account never changes | none | BR-TRE-002 | UC-TRE-004 |
+| `TRE_MOVEMENT_STATUS_INVALID` | 409 | The bank movement is not `REGISTRADO` (it was voided) | `status` | BR-TRE-006 | UC-TRE-008 |
 
 ## Field error codes
 

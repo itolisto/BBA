@@ -79,6 +79,11 @@
                   @if (entry.origin === 'REVERSAL') {
                     <bba-status-tag tone="info" [label]="'ledger.detail.reversalOf' | translate: { number: entry.reference }" />
                   }
+                  @if (entry.origin === 'TREASURY') {
+                    <span class="origin text-secondary" data-testid="entry-origin">{{
+                      'ledger.entryOrigin.' + entry.origin | translate
+                    }}</span>
+                  }
                 </div>
               </td>
               <td class="num">{{ formatMoney(entry.total) }}</td>

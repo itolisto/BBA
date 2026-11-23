@@ -4,7 +4,10 @@ import java.util.UUID
 
 /**
  * One account of the chart as other modules see it. [role] is `GROUP` or `POSTING`, [status] `ACTIVE` or `INACTIVE`, [family]
- * `ASSET`, `LIABILITY`, `EQUITY`, `INCOME`, `COST` or `EXPENSE` (BR-COA-005).
+ * `ASSET`, `LIABILITY`, `EQUITY`, `INCOME`, `COST` or `EXPENSE` (BR-COA-005). [systemRoles] are the system roles that name it
+ * (BR-COA-007: `CASH`, `BANK`, `RECEIVABLES`...), empty for most accounts. [subledgerGroup] is true when the account sits in the
+ * group (same parent) of an account the role `RECEIVABLES`, `SUPPLIERS` or `INVENTORY` names: its movements belong to the
+ * documents of the modules that keep those subledgers (BR-TRE-005).
  */
 data class AccountRef(
     val id: UUID,
@@ -13,6 +16,8 @@ data class AccountRef(
     val role: String,
     val status: String,
     val family: String,
+    val systemRoles: Set<String> = emptySet(),
+    val subledgerGroup: Boolean = false,
 ) {
     /** An account a document may name for its postings (BR-COA-002, BR-COA-003). */
     val usable: Boolean get() = role == "POSTING" && status == "ACTIVE"

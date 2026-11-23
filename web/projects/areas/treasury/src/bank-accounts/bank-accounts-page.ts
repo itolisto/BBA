@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
-import { type BankAccountResponse, TreApi } from '@bba/api';
+import { type BankAccountResponse, FinApi, TreApi } from '@bba/api';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
@@ -20,10 +20,13 @@ import {
   TableComponent,
   ToastService,
   dialogSize,
-  formatCount
+  formatCount,
+  formatMoney
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
+import { loadBankBalances } from '../bank-balances';
+import { bankBalance } from '../movement-rules';
 import { DEFAULT_SORT, STATE_FILTERS, listQuery, pageOf, sortOf, stateFilterOf } from '../bank-rules';
 import { BankAccountDialog, type BankAccountDialogData } from './bank-account-dialog';
 
@@ -37,7 +40,8 @@ const SIZE = 50;
 /**
  * "Cuentas bancarias" (UC-TRE-001): search by name, bank or number, a state filter, name order by default, sortable by bank. All
  * in the URL (`?q=&estado=activas&orden=bankName&pagina=2`). An inactive account is listed with its state (BR-TRE-003). "Nueva
- * cuenta bancaria" for who may create one (UC-TRE-003); a row opens the account's page (UC-TRE-002).
+ * cuenta bancaria" for who may create one (UC-TRE-003); a row opens the account's page (UC-TRE-002). Who holds `report.read` also
+ * sees each account's balance, its ledger account's in the trial balance at level 6 for this year (UC-FIN-001), read once.
  */
 @Component({
   selector: 'bba-bank-accounts-page',
@@ -124,6 +128,9 @@ const SIZE = 50;
                 <th scope="col" class="type">{{ 'treasury.fields.accountType' | translate }}</th>
                 <th scope="col" class="number">{{ 'treasury.fields.accountNumber' | translate }}</th>
                 <th scope="col" class="ledger">{{ 'treasury.fields.ledgerAccount' | translate }}</th>
+                @if (canReport) {
+                  <th scope="col" class="num">{{ 'treasury.fields.balance' | translate }}</th>
+                }
                 <th scope="col">{{ 'treasury.fields.state' | translate }}</th>
               </tr>
             </thead>
@@ -142,6 +149,9 @@ const SIZE = 50;
                     <span class="mono">{{ account.ledgerAccount.code }}</span>
                     <span class="text-secondary ledger-name">{{ account.ledgerAccount.name }}</span>
                   </td>
+                  @if (canReport) {
+                    <td class="num cell-nowrap" data-testid="bank-account-balance">{{ balanceOf(account) }}</td>
+                  }
                   <td>
                     <bba-status-tag
                       data-testid="bank-account-state"
@@ -204,6 +214,7 @@ export class BankAccountsPage implements OnInit {
   readonly pagina = input<string | undefined>();
 
   private readonly api = inject(TreApi);
+  private readonly fin = inject(FinApi);
   private readonly dialog = inject(MatDialog);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
@@ -212,6 +223,9 @@ export class BankAccountsPage implements OnInit {
   protected readonly session = inject(SessionStore);
 
   protected readonly load = signal<Load>({ state: 'loading' });
+  protected readonly canReport = this.session.can('report.read');
+  /** The balances by ledger account code; undefined while loading, null when the read failed (UC-TRE-001). */
+  private readonly balances = signal<ReadonlyMap<string, number> | null | undefined>(undefined);
   protected readonly state = new FormControl<string | null>(null);
   protected readonly stateOptions: SelectOption[] = STATE_FILTERS.map((value) => ({
     value,
@@ -238,6 +252,22 @@ export class BankAccountsPage implements OnInit {
   ngOnInit(): void {
     this.state.setValue(this.stateFilter(), { emitEvent: false });
     this.state.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => this.navigate({ estado: value, pagina: null }));
+    if (this.canReport) void this.loadBalances();
+  }
+
+  /** The account's balance as text: "…" while it loads, "—" when the read failed. */
+  protected balanceOf(account: BankAccountResponse): string {
+    const balances = this.balances();
+    if (balances === undefined) return '…';
+    return balances === null ? '—' : formatMoney(bankBalance(balances, account.ledgerAccount.code));
+  }
+
+  private async loadBalances(): Promise<void> {
+    try {
+      this.balances.set(await loadBankBalances(this.fin));
+    } catch {
+      this.balances.set(null);
+    }
   }
 
   protected typeLabel(type: string): string {

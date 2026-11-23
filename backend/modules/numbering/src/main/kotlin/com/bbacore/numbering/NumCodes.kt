@@ -25,7 +25,7 @@ internal class NumPermissionCatalog : PermissionCatalog {
  * A module that numbers a new kind of document adds its type here first.
  */
 internal val SERIES_TYPES: List<String> =
-    listOf("AF", "AJ", "CAJ", "CMP", "DI", "GAS", "NCV", "NDV", "OC", "PAG", "PRV", "REC", "SAT", "TRA", "VTA")
+    listOf("AF", "AJ", "CAJ", "CMP", "DI", "EG", "GAS", "IN", "NCV", "NDV", "OC", "PAG", "PRV", "REC", "SAT", "TB", "TRA", "VTA")
 
 /** `TIPO-YYYY-NNNNNN` (BR-NUM-001, BR-NUM-002): six digits, seven past 999 999. A fixed locale, so the digits are ASCII. */
 internal fun formatNumber(

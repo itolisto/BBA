@@ -12,6 +12,13 @@ export const TREASURY_MENU: MenuGroup = {
       icon: 'account_balance',
       route: '/tesoreria/cuentas-bancarias',
       permission: 'bank.read'
+    },
+    {
+      id: 'bank-movements',
+      label: 'treasury.menu.bankMovements',
+      icon: 'payments',
+      route: '/tesoreria/movimientos',
+      permission: 'bank.read'
     }
   ]
 };

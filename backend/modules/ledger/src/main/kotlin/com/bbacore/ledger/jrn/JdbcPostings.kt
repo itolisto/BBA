@@ -1,0 +1,80 @@
+package com.bbacore.ledger.jrn
+
+import com.bbacore.ledger.api.DocumentRef
+import com.bbacore.ledger.api.EntryState
+import com.bbacore.ledger.api.PostedEntry
+import com.bbacore.ledger.api.PostingCommand
+import com.bbacore.ledger.api.Postings
+import com.bbacore.ledger.api.VoidedEntry
+import com.bbacore.platform.api.tenant.TenantContext
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.jdbc.support.SqlArrayValue
+import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.annotation.Transactional
+import java.util.UUID
+
+/**
+ * ADR-0016: a module's posting runs the code of a manual entry (UC-JRN-001) and a module's void the code of UC-JRN-004, in the
+ * caller's transaction. The entry carries its document; the origin follows from the document's type.
+ */
+@Component
+@Transactional(propagation = Propagation.MANDATORY)
+internal class JdbcPostings(
+    private val journal: JournalService,
+    private val jdbc: JdbcClient,
+) : Postings {
+    override fun post(command: PostingCommand): PostedEntry =
+        journal.postEntry(
+            EntrySpec(
+                type = command.type,
+                origin = command.document.type.origin.name,
+                date = command.date,
+                concept = command.concept,
+                reference = command.reference,
+                lines =
+                    command.lines.map {
+                        LineCommand(
+                            accountId = it.accountId,
+                            description = it.description,
+                            debit = it.debit,
+                            credit = it.credit,
+                            branchId = it.branchId,
+                            costCenterId = it.costCenterId,
+                            businessLineId = it.businessLineId,
+                            projectId = it.projectId,
+                        )
+                    },
+                document = command.document,
+                actor = command.actor,
+            ),
+        )
+
+    override fun voidFor(
+        document: DocumentRef,
+        reason: String,
+        actor: UUID,
+    ): List<VoidedEntry> =
+        journal.liveEntriesOf(document).map { journal.reverse(it, expectedVersion = null, reason = reason, actor = actor) }
+
+    override fun states(ids: Collection<UUID>): Map<UUID, EntryState> {
+        if (ids.isEmpty()) return emptyMap()
+        return jdbc
+            .sql(
+                "SELECT e.id, e.number, e.status, r.id AS reversal_id, r.number AS reversal_number FROM journal_entry e " +
+                    "LEFT JOIN journal_entry r ON r.tenant_id = e.tenant_id AND r.id = e.reversed_by " +
+                    "WHERE e.tenant_id = :tenant AND e.id = ANY(:ids) ORDER BY e.id",
+            ).param("tenant", TenantContext.require())
+            .param("ids", SqlArrayValue("uuid", *ids.distinct().toTypedArray()))
+            .query { rs, _ ->
+                EntryState(
+                    rs.getObject("id", UUID::class.java),
+                    rs.getString("number"),
+                    rs.getString("status"),
+                    rs.getObject("reversal_id", UUID::class.java),
+                    rs.getString("reversal_number"),
+                )
+            }.list()
+            .associateBy { it.id }
+    }
+}

@@ -19,6 +19,9 @@ internal enum class JrnErrorCode(
     @Deprecated("Retired: JRN_LINE_DIMENSION_REQUIRED replaced it (BR-JRN-013)")
     JRN_ACCOUNT_REQUIRES_DIMENSION(422),
 
+    /** BR-JRN-014: the entry was posted for a document and is voided only from it. */
+    JRN_ENTRY_BELONGS_TO_DOCUMENT(409),
+
     /** BR-JRN-008: a reversal cannot be voided. */
     JRN_ENTRY_IS_REVERSAL(422),
 

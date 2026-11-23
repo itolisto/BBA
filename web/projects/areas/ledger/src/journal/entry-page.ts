@@ -21,7 +21,7 @@ import {
 } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom, startWith } from 'rxjs';
-import { type DimensionOptions, NO_DIMENSIONS, loadDimensionOptions } from './dimension-options';
+import { type DimensionOptions, NO_DIMENSIONS, loadDimensionOptions } from '@bba/widgets';
 import { type DraftLine, type RequiredDimension, summarize } from './entry-math';
 
 type Accounts =

@@ -26,13 +26,22 @@ internal data class EntryLineResponse(
     val project: DimensionRef?,
 )
 
+/** The document a module posted the entry for (ADR-0016); null on a manual entry and on a reversal. */
+internal data class EntryDocumentResponse(
+    @field:Schema(allowableValues = ["BANK_MOVEMENT"])
+    val type: String,
+    val id: UUID,
+    @field:Schema(allowableValues = ["MAIN"])
+    val purpose: String,
+)
+
 /** One entry in the register, without its lines (UC-JRN-002). */
 internal data class EntrySummaryResponse(
     val id: UUID,
     val number: String,
-    @field:Schema(allowableValues = ["DI", "AJ"])
+    @field:Schema(allowableValues = ["DI", "AJ", "IN", "EG", "TB"])
     val type: String,
-    @field:Schema(allowableValues = ["MANUAL", "REVERSAL"])
+    @field:Schema(allowableValues = ["MANUAL", "REVERSAL", "TREASURY"])
     val origin: String,
     val date: LocalDate,
     val periodId: UUID,
@@ -46,6 +55,7 @@ internal data class EntrySummaryResponse(
     val reversalOf: UUID?,
     val reversedBy: UUID?,
     val voidReason: String?,
+    val document: EntryDocumentResponse?,
     val version: Long,
     val createdAt: Instant,
     val createdBy: UUID?,
@@ -69,6 +79,7 @@ internal data class EntrySummaryResponse(
             reversalOf,
             reversedBy,
             voidReason,
+            document,
             lines,
             version,
             createdAt,
@@ -82,9 +93,9 @@ internal data class EntrySummaryResponse(
 internal data class EntryResponse(
     val id: UUID,
     val number: String,
-    @field:Schema(allowableValues = ["DI", "AJ"])
+    @field:Schema(allowableValues = ["DI", "AJ", "IN", "EG", "TB"])
     val type: String,
-    @field:Schema(allowableValues = ["MANUAL", "REVERSAL"])
+    @field:Schema(allowableValues = ["MANUAL", "REVERSAL", "TREASURY"])
     val origin: String,
     val date: LocalDate,
     val periodId: UUID,
@@ -98,6 +109,7 @@ internal data class EntryResponse(
     val reversalOf: UUID?,
     val reversedBy: UUID?,
     val voidReason: String?,
+    val document: EntryDocumentResponse?,
     val lines: List<EntryLineResponse>,
     val version: Long,
     val createdAt: Instant,

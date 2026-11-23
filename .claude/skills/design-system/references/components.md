@@ -141,6 +141,8 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Dimension value | `active` false | neutral | Inactivo (UC-DIM-001) |
 | Bank account | `active` true | success | Activa (UC-TRE-001) |
 | Bank account | `active` false | neutral | Inactiva (UC-TRE-001) |
+| Bank movement | `REGISTRADO` | success | Registrado (UC-TRE-005) |
+| Bank movement | `ANULADO` (its entry reversed, BR-TRE-006) | neutral | Anulado (UC-TRE-005) |
 | Product | `active` true | success | Activo (UC-INV-001) |
 | Product | `active` false | neutral | Inactivo (UC-INV-001) |
 | Product | kind `SERVICIO` (a kind, not a state: beside the name) | info | Servicio (UC-INV-001) |
@@ -226,6 +228,7 @@ One set: Material Symbols Outlined, weight 400, `FILL=1` only on the active navi
 | Trial balance | `balance` | | Journal book | `menu_book` |
 | General ledger, a list | `list_alt` | | Income statement | `trending_up` |
 | Balance sheet | `data_table` | | Equity | `savings` |
+| Bank movements | `payments` | | | |
 
 ## Specialised
 

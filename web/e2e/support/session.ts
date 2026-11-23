@@ -17,7 +17,11 @@ export const USERS = {
   logistics2: 'logistica2@example.test',
   /** The first company's purchasing assistant and logistics manager: they only read there (inventory, transfers). */
   purchasing: 'compras@example.test',
-  logistics: 'logistica@example.test'
+  logistics: 'logistica@example.test',
+  /** The first company's treasurer (TESORERIA): records bank movements, cannot void them nor read the journal. */
+  treasury: 'tesoreria@example.test',
+  /** The first company's finance manager (FIN_GER): also voids bank movements and reads and voids journal entries. */
+  finance: 'finanzas@example.test'
 } as const;
 
 export const password = (): string => process.env['BBA_DEMO_PASSWORD'] ?? '';

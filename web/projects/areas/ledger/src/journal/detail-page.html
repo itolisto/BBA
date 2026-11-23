@@ -31,6 +31,20 @@
 
     <bba-key-value [items]="facts()" />
 
+    @if (entry.document; as document) {
+      <p class="link document" data-testid="entry-document">
+        <span class="text-secondary">{{ 'ledger.detail.origin' | translate }}:</span>
+        @if (documentRoute(entry); as route) {
+          <a class="document-link" data-testid="document-link" [routerLink]="route">{{
+            'ledger.documentType.' + document.type | translate
+          }}</a>
+        } @else {
+          <span>{{ 'ledger.documentType.' + document.type | translate }}</span>
+        }
+        <span class="text-secondary text-caption">{{ 'ledger.detail.voidFromDocument' | translate }}</span>
+      </p>
+    }
+
     @if (entry.reversedBy) {
       <p class="link">
         <bba-button variant="text" icon="undo" [label]="'ledger.detail.openReversal' | translate" (clicked)="goTo(entry.reversedBy)" />

@@ -44,7 +44,8 @@ function accountNumberShape(control: AbstractControl<string>): ValidationErrors 
 
 /**
  * "Nueva cuenta bancaria" (UC-TRE-003) and "Editar" (UC-TRE-004): name, bank, type, number and the ledger account, picked from the
- * active posting asset accounts of the chart (BR-TRE-002, needs `account.read`). The currency is quetzales and cannot change. A
+ * active posting asset accounts of the chart (BR-TRE-002, needs `account.read`); once the account has movements it is shown read-only
+ * (UC-TRE-004 E6). The currency is quetzales and cannot change. A
  * create carries one `Idempotency-Key` for the dialog's life; a change sends only what changed with the version it opened with as
  * `If-Match`, and a `412` reloads the account, keeps what the user typed and says so. Closes with the saved account.
  */
@@ -99,7 +100,16 @@ function accountNumberShape(control: AbstractControl<string>): ValidationErrors 
             />
             <bba-field [label]="'treasury.fields.currency' | translate" [control]="currency" name="currency" />
           </div>
-          @if (canAccounts) {
+          @if (baseline()?.hasMovements) {
+            <!-- UC-TRE-004 E6 (BR-TRE-002): a bank account with movements keeps its ledger account. -->
+            <bba-field
+              data-testid="ledger-locked"
+              [label]="'treasury.fields.ledgerAccount' | translate"
+              [control]="lockedLedger"
+              [hint]="'treasury.dialog.ledgerLocked' | translate"
+              name="ledgerAccount"
+            />
+          } @else if (canAccounts) {
             <bba-combobox
               data-field="ledgerAccountId"
               [label]="'treasury.fields.ledgerAccount' | translate"
@@ -199,6 +209,9 @@ export class BankAccountDialog implements OnInit {
     }
   );
 
+  /** The ledger account shown read-only once the bank account has movements (UC-TRE-004 E6). */
+  protected readonly lockedLedger = new FormControl({ value: '', disabled: true }, { nonNullable: true });
+
   protected readonly saving = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
   protected readonly conflict = signal<{ name: string; when: string } | null>(null);
@@ -214,7 +227,8 @@ export class BankAccountDialog implements OnInit {
         ledgerAccountId: account.ledgerAccount.id
       });
     }
-    if (this.canAccounts) void this.loadAccounts();
+    this.lockedLedger.setValue(this.baselineLedger());
+    if (this.canAccounts && !account?.hasMovements) void this.loadAccounts();
   }
 
   protected baselineLedger(): string {
@@ -279,6 +293,9 @@ export class BankAccountDialog implements OnInit {
     try {
       const fresh = await firstValueFrom(this.api.getBankAccount({ path: { id } }));
       this.baseline.set(fresh);
+      this.lockedLedger.setValue(this.baselineLedger());
+      // Movements recorded meanwhile fix the ledger account (UC-TRE-004 E6): the next save keeps it.
+      if (fresh.hasMovements) this.form.controls.ledgerAccountId.setValue(fresh.ledgerAccount.id);
       this.addCurrentLedger(fresh);
       this.conflict.set({ name: fresh.name, when: formatInstant(fresh.updatedAt) });
     } catch (error) {

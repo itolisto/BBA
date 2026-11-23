@@ -20,7 +20,9 @@
         "CAJ": "Caja",
         "CMP": "Compra",
         "DI": "Partida de diario",
+        "EG": "Partida de egresos",
         "GAS": "Gasto",
+        "IN": "Partida de ingresos",
         "NCV": "Nota de crédito de venta",
         "NDV": "Nota de débito de venta",
         "OC": "Orden de compra",
@@ -28,6 +30,7 @@
         "PRV": "Proveedor",
         "REC": "Recibo",
         "SAT": "Proveedor importado de SAT",
+        "TB": "Partida de traslado bancario",
         "TRA": "Traslado",
         "VTA": "Venta"
       }

@@ -2,7 +2,7 @@
 
 **Destinatario:** Dirección de Tecnología (CTO) y equipos de Arquitectura, Seguridad e Infraestructura
 **Objeto:** Descripción de la tecnología, arquitectura, hospedaje, seguridad, escalabilidad y tolerancia a fallos de la plataforma BBA CORE
-**Versión:** 1.6 · **Fecha:** 20 de noviembre de 2026 · **Clasificación:** Confidencial — uso interno y de cliente
+**Versión:** 1.7 · **Fecha:** 22 de noviembre de 2026 · **Clasificación:** Confidencial — uso interno y de cliente
 
 ---
 
@@ -155,6 +155,7 @@ Las reglas de las que depende la validez de los libros no se confían solo al c�
 - **Período abierto:** no se contabiliza ni se anula en un período cerrado. El cierre y la contabilización se excluyen mutuamente mediante bloqueos, por lo que una partida no puede «colarse» mientras se cierra el mes.
 - **Cuentas válidas:** una partida nueva solo puede usar cuentas de movimiento activas. La anulación de una partida anterior sí puede usar las cuentas de esta aunque se hayan desactivado después, para que anular siga siendo posible.
 - **Numeración verificada:** el número de una partida debe ser exactamente el que su correlativo acaba de entregar; los correlativos y los períodos no pueden borrarse.
+- **Partidas de documentos:** una partida que genera un módulo (hoy, un movimiento bancario) lleva el documento al que pertenece; la base de datos admite una sola partida vigente por documento, y la partida y su documento deben coincidir al confirmar la transacción: la partida solo se anula anulando el documento, nunca sola.
 - **Saldos almacenados:** el debe y el haber de cada cuenta por período los mantiene la propia base de datos en la misma transacción que escribe las líneas; la aplicación solo puede leerlos.
 
 Sobre esa base, la aplicación añade dos garantías. Una verificación semanal recalcula los saldos almacenados desde el diario y **alerta ante cualquier diferencia; nunca corrige en silencio**. Y la balanza, los libros y los estados financieros se leen sobre una única instantánea de los datos, de modo que saldo inicial, movimientos y totales concuerdan entre sí aunque se esté contabilizando al mismo tiempo.

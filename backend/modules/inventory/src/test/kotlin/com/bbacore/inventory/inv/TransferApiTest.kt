@@ -248,7 +248,9 @@ class TransferApiTest : AbstractApiTest() {
                 TestTenants.asOwner(co.tenant) {
                     it.createStatement().execute(
                         "INSERT INTO stock_movement (tenant_id, product_id, branch_id, movement_date, kind, quantity_in, value_in, " +
-                            "document_type, document_id, document_number) VALUES ('${co.tenant}', '$p', '${co.c.b2}', CURRENT_DATE, " +
+                            "document_type, document_id, document_number) VALUES ('${co.tenant}', '$p', '${co.c.b2}', " +
+                            // The transfer's own date, not CURRENT_DATE: the database's day is UTC's, a day ahead of Guatemala's after 18:00.
+                            "(SELECT completed_on FROM stock_transfer WHERE id = '$done2'), " +
                             "'TRASPASO_ENTRADA', 1000, 1, 'STOCK_TRANSFER', '$done2', 'TRA-$year-000001')",
                     )
                 }

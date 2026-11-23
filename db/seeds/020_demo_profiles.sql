@@ -10,7 +10,7 @@
 -- CONTADOR, FIN_GER and COMPRAS_AUX (read only, user decisions 2026-11-16, 2026-11-18 and 2026-11-21). The period and journal codes of the
 -- first ledger slice follow PERMISSIONS.md as confirmed on 2026-11-18. The dimension codes (user decision 2026-11-20):
 -- dimension.read for ADMIN, CONTADOR, FIN_GER and AUDITOR, the write codes for ADMIN only. The inventory and bank-account codes
--- (user decision 2026-11-21, increment 5) follow PERMISSIONS.md.
+-- (user decision 2026-11-21, increment 5) and the bank-movement codes (2026-11-22, increment 6a) follow PERMISSIONS.md.
 -- The profile names are working names for the demo; the prototype shows only the codes.
 --
 -- When PERMISSIONS.md changes, change this file with it. A code no backend module declares yet is stored
@@ -42,6 +42,8 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'bank.reconcile'),
   ('ADMIN', 'bank_account.create'),
   ('ADMIN', 'bank_account.update'),
+  ('ADMIN', 'bank_movement.create'),
+  ('ADMIN', 'bank_movement.void'),
   ('ADMIN', 'customer.approve'),
   ('ADMIN', 'customer.block'),
   ('ADMIN', 'customer.create'),
@@ -165,7 +167,10 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('CONTADOR', 'supplier_invoice.post'),
   ('CONTADOR', 'supplier_invoice.read'),
   -- TESORERIA
+  ('TESORERIA', 'account.read'),
   ('TESORERIA', 'bank.read'),
+  ('TESORERIA', 'bank_movement.create'),
+  ('TESORERIA', 'dimension.read'),
   ('TESORERIA', 'bank.reconcile'),
   ('TESORERIA', 'payment.prepare'),
   ('TESORERIA', 'payment.read'),
@@ -178,6 +183,8 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('FIN_GER', 'stock_transfer.read'),
   ('FIN_GER', 'bank_account.create'),
   ('FIN_GER', 'bank_account.update'),
+  ('FIN_GER', 'bank_movement.create'),
+  ('FIN_GER', 'bank_movement.void'),
   ('FIN_GER', 'numbering.read'),
   ('FIN_GER', 'dimension.read'),
   ('FIN_GER', 'account.read'),

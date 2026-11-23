@@ -87,7 +87,9 @@
       "branch": "Sucursal",
       "costCenter": "Centro de costo",
       "businessLine": "Línea de negocio",
-      "project": "Proyecto"
+      "project": "Proyecto",
+      "origin": "Origen",
+      "voidFromDocument": "Se anula desde el documento."
     },
     "entry": {
       "title": "Nueva partida",
@@ -135,7 +137,10 @@
     },
     "entryType": {
       "DI": "Diario",
-      "AJ": "Ajuste (reversión)"
+      "AJ": "Ajuste (reversión)",
+      "IN": "Ingresos",
+      "EG": "Egresos",
+      "TB": "Traslado bancario"
     },
     "family": {
       "ALL": "Catálogo",
@@ -299,6 +304,14 @@
           "use": "Retenciones de ISR a proveedores, por pagar a SAT"
         }
       }
+    },
+    "entryOrigin": {
+      "MANUAL": "Manual",
+      "REVERSAL": "Reversión",
+      "TREASURY": "Tesorería"
+    },
+    "documentType": {
+      "BANK_MOVEMENT": "Movimiento bancario"
     }
   }
 }

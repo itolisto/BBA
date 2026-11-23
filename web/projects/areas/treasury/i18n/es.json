@@ -2,7 +2,8 @@
   "treasury": {
     "menu": {
       "group": "Tesorería y Bancos",
-      "bankAccounts": "Cuentas bancarias"
+      "bankAccounts": "Cuentas bancarias",
+      "bankMovements": "Movimientos bancarios"
     },
     "accountType": {
       "MONETARIA": "Monetaria",
@@ -26,7 +27,8 @@
       "accountNumber": "Número de cuenta",
       "currency": "Moneda",
       "ledgerAccount": "Cuenta contable",
-      "state": "Estado"
+      "state": "Estado",
+      "balance": "Saldo"
     },
     "fieldErrors": {
       "accountNumber": {
@@ -69,7 +71,7 @@
       "ledgerCode": "Código",
       "ledgerName": "Nombre",
       "ledgerState": "Estado en el catálogo",
-      "ledgerNote": "El saldo y los movimientos de la cuenta bancaria son los de esta cuenta contable.",
+      "ledgerNote": "El saldo de la cuenta bancaria es el de esta cuenta contable, y su libro mayor muestra todo lo registrado en ella.",
       "openLedger": "Ver libro mayor",
       "inactiveNote": "Esta cuenta bancaria está inactiva: sigue en la lista, pero ya no se usa.",
       "trail": "Creada el {{created}} · Último cambio el {{updated}}",
@@ -88,7 +90,11 @@
       "done": {
         "deactivated": "Se desactivó la cuenta bancaria.",
         "activated": "Se activó la cuenta bancaria."
-      }
+      },
+      "balance": "Saldo al cierre de {{month}}",
+      "movements": "Últimos movimientos bancarios",
+      "noMovements": "Todavía no hay movimientos registrados en esta cuenta.",
+      "allMovements": "Ver todos los movimientos de la cuenta"
     },
     "dialog": {
       "newTitle": "Nueva cuenta bancaria",
@@ -106,7 +112,120 @@
       "create": "Crear",
       "save": "Guardar",
       "created": "Se creó la cuenta bancaria.",
-      "saved": "Se guardó la cuenta bancaria."
+      "saved": "Se guardó la cuenta bancaria.",
+      "ledgerLocked": "La cuenta ya tiene movimientos: su cuenta contable no se puede cambiar."
+    },
+    "movementKind": {
+      "DEPOSITO": "Depósito",
+      "NOTA_CREDITO_BANCARIA": "Nota de crédito bancaria",
+      "NOTA_DEBITO_BANCARIA": "Nota de débito bancaria",
+      "TRANSFERENCIA": "Transferencia entre cuentas propias"
+    },
+    "movementStatus": {
+      "REGISTRADO": "Registrado",
+      "ANULADO": "Anulado"
+    },
+    "entryStatus": {
+      "POSTED": "Contabilizada",
+      "VOIDED": "Anulada"
+    },
+    "movement": {
+      "date": "Fecha",
+      "bankAccount": "Cuenta bancaria",
+      "source": "Cuenta de origen",
+      "destination": "Cuenta destino",
+      "to": "hacia",
+      "kind": "Tipo",
+      "amount": "Monto",
+      "reference": "Referencia",
+      "concept": "Concepto",
+      "counterpart": "Cuenta contrapartida",
+      "status": "Estado",
+      "entry": "Partida",
+      "branch": "Sucursal",
+      "costCenter": "Centro de costo",
+      "businessLine": "Línea de negocio",
+      "project": "Proyecto"
+    },
+    "movements": {
+      "title": "Movimientos bancarios",
+      "subtitle": "Depósitos, notas del banco y transferencias entre las cuentas de la empresa",
+      "record": "Registrar movimiento",
+      "bankAccount": "Cuenta bancaria",
+      "allAccounts": "Todas",
+      "kind": "Tipo",
+      "allKinds": "Todos",
+      "status": "Estado",
+      "allStatuses": "Todos",
+      "from": "Desde",
+      "to": "Hasta",
+      "loading": "Cargando los movimientos…",
+      "emptyTitle": "Todavía no hay movimientos bancarios",
+      "emptyBody": "Registre el primero con «Registrar movimiento».",
+      "emptyBodyReader": "Cuando tesorería registre un movimiento, aparecerá aquí.",
+      "in": "Entrada",
+      "out": "Salida"
+    },
+    "movementDialog": {
+      "title": "Registrar movimiento bancario",
+      "loadFailed": "No se pudieron cargar las cuentas para el movimiento.",
+      "referenceHint": "El número de la boleta, la nota o la transferencia del banco.",
+      "destinationHint": "Otra cuenta bancaria activa de la empresa, que recibe el dinero.",
+      "counterpartHint": {
+        "DEPOSITO": "De dónde viene el dinero, por ejemplo la caja.",
+        "NOTA_CREDITO_BANCARIA": "Lo que el banco abona, por ejemplo intereses ganados.",
+        "NOTA_DEBITO_BANCARIA": "Lo que el banco cobra, por ejemplo comisiones bancarias."
+      },
+      "noAccountRead": "Elegir la cuenta contrapartida requiere permiso para ver el catálogo de cuentas.",
+      "dimensions": "Dimensiones (opcionales, salvo que la cuenta las exija)",
+      "save": "Registrar",
+      "recorded": "Se registró el movimiento {{number}}.",
+      "amountRange": "Escriba un monto mayor que cero y de hasta Q10,000,000,000.00."
+    },
+    "movementErrors": {
+      "counterpartAccountId": {
+        "REFERENCE_NOT_ALLOWED": "Esta cuenta no se puede usar en un movimiento bancario",
+        "REFERENCE_INACTIVE": "La cuenta contrapartida está inactiva."
+      },
+      "bankAccountId": {
+        "REFERENCE_INACTIVE": "La cuenta bancaria está inactiva."
+      },
+      "destinationBankAccountId": {
+        "REFERENCE_INACTIVE": "La cuenta destino está inactiva.",
+        "NOT_ALLOWED_VALUE": "La cuenta destino debe ser otra cuenta bancaria."
+      },
+      "amount": {
+        "OUT_OF_RANGE": "Escriba un monto mayor que cero y de hasta Q10,000,000,000.00."
+      }
+    },
+    "movementPage": {
+      "loading": "Cargando el movimiento…",
+      "back": "Movimientos bancarios",
+      "void": "Anular movimiento",
+      "voidedNote": "Este movimiento está anulado: su partida se revirtió y el movimiento sigue visible.",
+      "data": "Datos del movimiento",
+      "entry": "Partida contable",
+      "entryStatus": "Estado de la partida",
+      "reversal": "Partida de reversión",
+      "entryNote": {
+        "DEPOSITO": "Debe a la cuenta contable del banco, haber a la contrapartida.",
+        "NOTA_CREDITO_BANCARIA": "Debe a la cuenta contable del banco, haber a la contrapartida.",
+        "NOTA_DEBITO_BANCARIA": "Debe a la contrapartida, haber a la cuenta contable del banco.",
+        "TRANSFERENCIA": "Debe a la cuenta contable de la cuenta destino, haber a la de origen."
+      },
+      "voidHeading": "Anulación",
+      "voidReason": "Motivo",
+      "voidedAt": "Anulado el",
+      "voidedBy": "Anulado por",
+      "trail": "Registrado el {{created}}",
+      "confirm": {
+        "title": "¿Anular el movimiento {{reference}}?",
+        "message": "{{kind}} {{reference}}: se revertirá la partida {{number}} con una partida de ajuste y el movimiento seguirá visible como anulado.",
+        "warning": "Un movimiento registrado nunca se elimina. Si el período de la fecha está cerrado, hay que reabrirlo primero.",
+        "confirm": "Anular",
+        "reason": "Motivo de la anulación"
+      },
+      "voided": "Se anuló el movimiento."
     }
   }
 }

@@ -39,11 +39,12 @@ Option 1 in each case.
 - **A document's entries are voided from the document.** `Postings.voidFor(document, reason)` reverses every live entry of the document in the document's transaction. UC-JRN-004 refuses to void by hand an entry that belongs to a document, with a new code.
 - **System accounts** (a new UC-COA use case): each company maps every role to a posting account, read and changed on a tab of the chart, seeded from `MAP41`. A posting by a role with no account is refused with a code that names the role. The ISR-withheld role waits for the accountant (a-01).
 - **Entry types** join the catalogue with the module that posts them, each with its number series (BR-NUM-002 grows with it). BR-NUM-001 is revised so that the type is the caller's, from the catalogue, instead of being derived from the origin. A manual entry stays DI.
-- **When it is built.** `Postings` and the document columns are built with their first caller (inventory or purchases); the system accounts are built first, since every caller needs them.
+- **When it is built.** `Postings` and the document columns are built with their first caller (inventory or purchases); the system accounts are built first, since every caller needs them. Built 2026-11-22 with the bank movements (increment 6a, UC-TRE-007/008): accounts are named by id there (the movement's own accounts); naming a line by system role arrives with the first caller that needs it (6b).
 
 ## Consequences
 
 - `journal_entry` gains the document's type, id and purpose, nullable, with a partial unique index; the register and the entry's detail show the origin and link to the document.
 - BR-NUM-001 is revised (a Draft rule, revised 2026-11-20 with this ADR's approval). BR-JRN-014 (Draft) says an entry that belongs to a document is voided from the document; it takes effect with the first module that posts.
 - `ledger.api` becomes the one way into the books for every module; the architecture tests already keep the others from writing the ledger's tables.
+- A document and its entry agree in the database (built with the bank movements, 2026-11-22): deferred constraint triggers on the document's table and on `journal_entry`, in the document module's migration, refuse at commit a document whose entry is not its own, or an entry voided without its document (`db/CLAUDE.md`, "Tenancy and data types").
 - Hard-coded account codes are not ported: depreciation, withholdings and payroll name roles, added to the system accounts with their modules.

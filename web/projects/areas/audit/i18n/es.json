@@ -64,6 +64,8 @@
       },
       "bank_account.create": "Cuenta bancaria registrada",
       "bank_account.update": "Cuenta bancaria modificada",
+      "bank_movement.create": "Movimiento bancario registrado",
+      "bank_movement.void": "Movimiento bancario anulado",
       "dimension": {
         "create": "Dimensión creada",
         "delete": "Dimensión eliminada",
@@ -113,6 +115,7 @@
       "app_user": "Usuario",
       "auth_session": "Sesión",
       "bank_account": "Cuenta bancaria",
+      "bank_movement": "Movimiento bancario",
       "branch": "Sucursal",
       "business_line": "Línea de negocio",
       "cost_center": "Centro de costo",
@@ -129,6 +132,7 @@
     "record": {
       "accountCode": "Cuenta {{code}}",
       "bankAccountName": "Cuenta bancaria {{name}}",
+      "bankMovementEntry": "Movimiento bancario {{number}}",
       "branch": "Sucursal {{code}} {{name}}",
       "business_line": "Línea de negocio {{code}} {{name}}",
       "cost_center": "Centro de costo {{code}} {{name}}",

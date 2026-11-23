@@ -5,6 +5,10 @@ import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditWriter
 import com.bbacore.kernel.SortKey
 import com.bbacore.kernel.UuidV7
+import com.bbacore.ledger.api.DocumentRef
+import com.bbacore.ledger.api.PostedEntry
+import com.bbacore.ledger.api.PostingPurpose
+import com.bbacore.ledger.api.VoidedEntry
 import com.bbacore.numbering.api.NumberSequences
 import com.bbacore.org.api.DimensionKind
 import com.bbacore.org.api.DimensionRef
@@ -37,6 +41,18 @@ internal data class RegisterFilter(
     val types: List<String>,
     val accountId: UUID?,
     val text: String?,
+)
+
+/** What [JournalService.postEntry] posts: a manual entry (no document) or a module's (ADR-0016). */
+internal data class EntrySpec(
+    val type: String,
+    val origin: String,
+    val date: LocalDate,
+    val concept: String?,
+    val reference: String?,
+    val lines: List<LineCommand>,
+    val document: DocumentRef?,
+    val actor: UUID,
 )
 
 /**
@@ -74,58 +90,86 @@ internal class JournalService(
         command: PostEntryCommand,
         session: CurrentSession,
     ): EntryResponse {
+        val posted =
+            postEntry(
+                EntrySpec(
+                    type = TYPE_MANUAL,
+                    origin = ORIGIN_MANUAL,
+                    date = command.date,
+                    concept = command.concept ?: command.lines.firstNotNullOfOrNull { it.description },
+                    reference = command.reference,
+                    lines = command.lines,
+                    document = null,
+                    actor = session.userId,
+                ),
+            )
+        return read(posted.id)
+    }
+
+    /**
+     * Steps 4 to 8 of UC-JRN-001, shared by a manual entry and a module's posting (ADR-0016, [JdbcPostings]): the checks, the
+     * period under a shared lock, the number, the entry and its lines, the audit event. Runs in the caller's transaction.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun postEntry(spec: EntrySpec): PostedEntry {
         // Steps 4 and 5: the amounts of each line, then the number of lines.
-        command.lines.forEachIndexed { index, line ->
+        spec.lines.forEachIndexed { index, line ->
             if (line.debit > 0 && line.credit > 0) throw ApiException(JrnErrorCode.JRN_LINE_BOTH_SIDES, mapOf("line" to index + 1))
             if (line.debit == 0L && line.credit == 0L) throw ApiException(JrnErrorCode.JRN_LINE_NO_AMOUNT, mapOf("line" to index + 1))
         }
-        if (command.lines.size < MIN_LINES) throw ApiException(JrnErrorCode.JRN_TOO_FEW_LINES, mapOf("minimum" to MIN_LINES))
+        if (spec.lines.size < MIN_LINES) throw ApiException(JrnErrorCode.JRN_TOO_FEW_LINES, mapOf("minimum" to MIN_LINES))
 
         // Step 6: the accounts, in one query; then the dimension values, one query per kind.
-        val accounts = checkAccounts(command.lines)
-        checkDimensions(command.lines, accounts)
+        val accounts = checkAccounts(spec.lines)
+        checkDimensions(spec.lines, accounts)
 
         // Step 7.
-        val debit = command.lines.sumOf { it.debit }
-        val credit = command.lines.sumOf { it.credit }
+        val debit = spec.lines.sumOf { it.debit }
+        val credit = spec.lines.sumOf { it.credit }
         if (debit != credit) throw ApiException(JrnErrorCode.JRN_ENTRY_UNBALANCED, mapOf("debit" to debit, "credit" to credit))
 
         // Step 8: the period under a shared lock, the number, the entry and its lines, the audit event.
-        val period = lockPeriod(command.date.year, command.date.monthValue)
-        val number = numbers.next(TYPE_MANUAL, command.date.year)
-        val concept = command.concept ?: command.lines.firstNotNullOfOrNull { it.description }
+        val period = lockPeriod(spec.date.year, spec.date.monthValue)
+        val number = numbers.next(spec.type, spec.date.year)
         val id =
             insertEntry(
                 number = number,
-                type = TYPE_MANUAL,
-                origin = ORIGIN_MANUAL,
-                date = command.date,
+                type = spec.type,
+                origin = spec.origin,
+                date = spec.date,
                 periodId = period.id,
-                concept = concept,
+                concept = spec.concept,
                 total = debit,
-                lineCount = command.lines.size,
-                reference = command.reference,
+                lineCount = spec.lines.size,
+                reference = spec.reference,
                 reversalOf = null,
-                session = session,
+                document = spec.document,
+                actor = spec.actor,
             )
-        insertLines(id, command.lines)
+        insertLines(id, spec.lines)
+        val after =
+            linkedMapOf<String, Any?>(
+                "number" to number,
+                "date" to spec.date.toString(),
+                "total" to debit,
+                "lineCount" to spec.lines.size,
+                "reference" to spec.reference,
+            )
+        spec.document?.let {
+            after["origin"] = spec.origin
+            after["documentType"] = it.type.name
+            after["documentId"] = it.id.toString()
+        }
         audit.write(
             AuditEvent(
-                actor = AuditActor.User(session.userId),
+                actor = AuditActor.User(spec.actor),
                 action = "journal_entry.post",
                 entityType = "journal_entry",
                 entityId = id,
-                after =
-                    mapOf(
-                        "number" to number,
-                        "date" to command.date.toString(),
-                        "total" to debit,
-                        "lineCount" to command.lines.size,
-                        "reference" to command.reference,
-                    ),
+                after = after,
             ),
         )
-        return read(id)
+        return PostedEntry(id, number, STATUS_POSTED)
     }
 
     /** UC-JRN-002. */
@@ -174,11 +218,7 @@ internal class JournalService(
     @Transactional(readOnly = true)
     fun get(id: UUID): EntryResponse = read(id)
 
-    /**
-     * UC-JRN-004. Locks, in this order, the period (shared), then the original (exclusive): a close of the period waits for
-     * this void, and a second void of the same entry waits here and then finds it voided. The reversal is inserted before the
-     * original is marked, because the mark points at it (the database checks that the pair mirrors each other).
-     */
+    /** UC-JRN-004: the checks of steps 3 and 4, then [reverse]. */
     @Transactional
     fun void(
         id: UUID,
@@ -189,11 +229,53 @@ internal class JournalService(
         val first = findSummary(id) ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
         if (first.origin == ORIGIN_REVERSAL) throw ApiException(JrnErrorCode.JRN_ENTRY_IS_REVERSAL) // E5
         if (first.status != STATUS_POSTED) throw ApiException(JrnErrorCode.JRN_ENTRY_NOT_POSTED) // E4
+        first.document?.let {
+            // E10, BR-JRN-014: voided from its document
+            throw ApiException(
+                JrnErrorCode.JRN_ENTRY_BELONGS_TO_DOCUMENT,
+                mapOf("documentType" to it.type, "documentId" to it.id.toString()),
+            )
+        }
+        reverse(first, expectedVersion, reason, session.userId)
+        return read(id)
+    }
 
+    /**
+     * The live entries of a document (ADR-0016), in number order: the lookup of `Postings.voidFor`, served by
+     * `journal_entry_document_uq`. Not locked: [reverse] locks each one after its period.
+     */
+    fun liveEntriesOf(document: DocumentRef): List<EntrySummaryResponse> =
+        jdbc
+            .sql(
+                "$SELECT WHERE e.tenant_id = :tenant AND e.document_type = :type AND e.document_id = :id AND e.status = 'POSTED' " +
+                    "ORDER BY e.number",
+            ).param("tenant", TenantContext.require())
+            .param("type", document.type.name)
+            .param("id", document.id)
+            .query { row, _ -> row.toSummary() }
+            .list()
+
+    /**
+     * Step 5 of UC-JRN-004, shared with `Postings.voidFor`. Locks, in this order, the period (shared), then the original
+     * (exclusive): a close of the period waits for this void, and a second void of the same entry waits here and then finds it
+     * voided. The reversal is inserted before the original is marked, because the mark points at it (the database checks that the
+     * pair mirrors each other). [expectedVersion] is the client's `If-Match`, or null for a document's void, which its document's
+     * lock guards instead.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun reverse(
+        first: EntrySummaryResponse,
+        expectedVersion: Long?,
+        reason: String,
+        actor: UUID,
+    ): VoidedEntry {
+        val id = first.id
         val period = lockPeriod(first.date.year, first.date.monthValue) // E3
         val original = lockEntry(id)
         if (original.status != STATUS_POSTED) throw ApiException(JrnErrorCode.JRN_ENTRY_NOT_POSTED) // E4, a second void got here first
-        if (original.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to original.version))
+        if (expectedVersion != null && original.version != expectedVersion) {
+            throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to original.version))
+        }
 
         val number = numbers.next(TYPE_REVERSAL, original.date.year)
         val reversalId =
@@ -208,7 +290,8 @@ internal class JournalService(
                 lineCount = original.lineCount,
                 reference = original.number,
                 reversalOf = id,
-                session = session,
+                document = null,
+                actor = actor,
             )
         // The same accounts in the same order, debit and credit swapped, descriptions and dimension values copied whatever the
         // values' state now (BR-JRN-013): the database exempts a reversal's lines from the line guard and checks the mirror.
@@ -232,7 +315,7 @@ internal class JournalService(
                 ).param("reason", reason)
                 .param("reversal", reversalId)
                 .param("now", clock.instant().toSqlTimestamp())
-                .param("user", session.userId)
+                .param("user", actor)
                 .param("id", id)
                 .param("tenant", TenantContext.require())
                 .param("version", original.version)
@@ -241,7 +324,7 @@ internal class JournalService(
 
         audit.write(
             AuditEvent(
-                actor = AuditActor.User(session.userId),
+                actor = AuditActor.User(actor),
                 action = "journal_entry.void",
                 entityType = "journal_entry",
                 entityId = id,
@@ -251,7 +334,7 @@ internal class JournalService(
         )
         audit.write(
             AuditEvent(
-                actor = AuditActor.User(session.userId),
+                actor = AuditActor.User(actor),
                 action = "journal_entry.post",
                 entityType = "journal_entry",
                 entityId = reversalId,
@@ -264,7 +347,7 @@ internal class JournalService(
                     ),
             ),
         )
-        return read(id)
+        return VoidedEntry(id, original.number, reversalId, number)
     }
 
     // ---- reads ---------------------------------------------------------------------------------------------------
@@ -485,16 +568,18 @@ internal class JournalService(
         lineCount: Int,
         reference: String?,
         reversalOf: UUID?,
-        session: CurrentSession,
+        document: DocumentRef?,
+        actor: UUID,
     ): UUID {
         val id = UuidV7.generate(clock.instant())
         val now = clock.instant().toSqlTimestamp()
         jdbc
             .sql(
                 "INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, concept, status, currency, " +
-                    "total, line_count, reference, reversal_of, created_at, created_by, updated_at, updated_by) " +
+                    "total, line_count, reference, reversal_of, document_type, document_id, document_purpose, created_at, created_by, " +
+                    "updated_at, updated_by) " +
                     "VALUES (:id, :tenant, :number, :type, :origin, :date, :period, :concept, 'POSTED', 'GTQ', :total, :lines, " +
-                    ":reference, :reversalOf, :now, :user, :now, :user)",
+                    ":reference, :reversalOf, :documentType, :documentId, :purpose, :now, :user, :now, :user)",
             ).param("id", id)
             .param("tenant", TenantContext.require())
             .param("number", number)
@@ -507,8 +592,11 @@ internal class JournalService(
             .param("lines", lineCount)
             .param("reference", reference)
             .param("reversalOf", reversalOf)
+            .param("documentType", document?.type?.name)
+            .param("documentId", document?.id)
+            .param("purpose", document?.let { PostingPurpose.MAIN.name })
             .param("now", now)
-            .param("user", session.userId)
+            .param("user", actor)
             .update()
         return id
     }
@@ -561,6 +649,10 @@ internal class JournalService(
             reversalOf = getObject("reversal_of", UUID::class.java),
             reversedBy = getObject("reversed_by", UUID::class.java),
             voidReason = getString("void_reason"),
+            document =
+                getString("document_type")?.let {
+                    EntryDocumentResponse(it, getObject("document_id", UUID::class.java), getString("document_purpose"))
+                },
             version = getLong("version"),
             createdAt = instant("created_at"),
             createdBy = getObject("created_by", UUID::class.java),
@@ -595,7 +687,8 @@ internal class JournalService(
             )
         const val SELECT =
             "SELECT e.id, e.number, e.type, e.origin, e.entry_date, e.period_id, e.concept, e.status, e.currency, e.total, " +
-                "e.line_count, e.reference, e.reversal_of, e.reversed_by, e.void_reason, e.version, e.created_at, e.created_by, " +
+                "e.line_count, e.reference, e.reversal_of, e.reversed_by, e.void_reason, e.document_type, e.document_id, " +
+                "e.document_purpose, e.version, e.created_at, e.created_by, " +
                 "e.updated_at, e.updated_by FROM journal_entry e"
     }
 }

@@ -13,6 +13,16 @@
 .link {
   margin: 0;
 }
+.document {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+}
+.document-link {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
 .totals th,
 .totals td {
   font-weight: var(--font-weight-semibold);

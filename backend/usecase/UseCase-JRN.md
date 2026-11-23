@@ -6,7 +6,7 @@ The journal of a tenant: entries (partidas) posted by hand, listed and read, and
 
 Written so far (first ledger slice, designed 2026-11-17): UC-JRN-001..004. Since 2026-11-20 (roadmap increment 2, approved by the user) lines carry a branch, a cost centre, a business line and a project (ADR-0015, BR-JRN-013). The decisions below are defaults taken when the user answered "continue" to the plan, and are listed in "Open points" to confirm.
 
-**Posting for other modules.** Purchasing, sales, payroll and the others will post their entries through the same code as UC-JRN-001 (an in-process call to `ledger.api`, in the caller's transaction: ADR-0013, rule 3), with their own origin and type. Those use cases are written with their modules, since a use case needs an endpoint. UC-JRN-001 is the only posting path that has one.
+**Posting for other modules.** Treasury, purchasing, sales, payroll and the others post their entries through the same code as UC-JRN-001: `ledger.api.Postings` (ADR-0016), an in-process call in the caller's transaction (ADR-0013, rule 3), with their own origin and type and the document the entry belongs to. `Postings.voidFor` reverses a document's live entries the way UC-JRN-004 does, from the document's own void. Those use cases are written with their modules, since a use case needs an endpoint: the first is the bank movement (UC-TRE-007, UC-TRE-008, increment 6a). The checks, the codes and the SQL are those of UC-JRN-001 and UC-JRN-004; the codes' `line` is the line of the posting the module built, which its use case describes.
 
 Not written yet, with where each belongs:
 
@@ -22,7 +22,7 @@ Not written yet, with where each belongs:
 - **Post on save.** The prototype posts when the entry is created (BR-JRN-006); the registry already separates `journal.create` from `journal.post`. The default is one action guarded by `journal.post`; when UC-APR exists, a profile that needs approval gets a draft state instead. Default taken; to confirm.
 - **Voiding.** The prototype has no manual void (BR-JRN-008). The default: a reason is required, the permission is `journal.void`, a reversal cannot be voided, and a closed period refuses the reversal (the user reopens the period with a motive, UC-PER-004). Default taken; to confirm.
 - **Inactive accounts.** The prototype does not check the status of an account when posting. The design refuses an inactive account (BR-JRN-011). The V41 chart has inactive grouping accounts only, so this changes nothing today. Confirmed by the user on 2026-11-18.
-- **Entry types.** Two types in this slice: `DI` for a manual entry and `AJ` for a reversal (BR-NUM-001). `LEDGER_DOCS` L2773 lists more, and the codes the prototype uses differ from it; they are settled with the modules that post them.
+- **Entry types.** `DI` for a manual entry and `AJ` for a reversal (BR-NUM-001); since increment 6a `IN`, `EG` and `TB`, posted by `treasury` (`EG` also by the payments of increment 6b). `LEDGER_DOCS` L2773 lists more, and the codes the prototype uses differ from it; they are settled with the modules that post them.
 - **The account picker** loads the chart through UC-COA-002 (all accounts, two pages today) and filters posting, active accounts in the browser, as the chart screen already searches. A server-side lookup arrives if charts grow to thousands of accounts.
 - **New components for the entry screen** (design system, `components.md`): a money input, a date input and an account combobox are catalogued but not built; the web stage builds them first.
 - **Concept text of a reversal.** The reversal's concept is empty and its `reference` is the voided entry's number; the web writes "Reversión de DI-2026-000001". The API never stores generated display text (`backend/CLAUDE.md`, "Errors are codes, not text").
@@ -32,7 +32,7 @@ Not written yet, with where each belongs:
 
 | Table | Scope | Holds |
 |---|---|---|
-| `journal_entry` | tenant, RLS | `number` (`TIPO-YYYY-NNNNNN`, unique per tenant), `type` (`DI`, `AJ`), `origin` (`MANUAL`, `REVERSAL`), `entry_date`, `period_id` (the period of the date, a foreign key to `accounting_period`), `concept` (nullable), `status` (`POSTED` / `VOIDED`), `reference` (on a manual entry, the document behind it, optional; on a reversal, the number of the voided entry), `reversal_of` (on a reversal) and `reversed_by` (on a voided entry), `void_reason`, `total` (cents, the sum of the debits), `line_count`, `currency` (`GTQ`), `posting_seq` (the order of posting, set by the database on insert, never shown; the books' order inside a day, UC-FIN-002), standard columns |
+| `journal_entry` | tenant, RLS | `number` (`TIPO-YYYY-NNNNNN`, unique per tenant), `type` (`DI`, `AJ`, `IN`, `EG`, `TB`), `origin` (`MANUAL`, `REVERSAL`, `TREASURY`), `document_type`, `document_id` and `document_purpose` (the document a module posted the entry for, ADR-0016: all three set on a module's entry, all three empty on a manual entry and on a reversal; `BANK_MOVEMENT` and `MAIN` today), `entry_date`, `period_id` (the period of the date, a foreign key to `accounting_period`), `concept` (nullable), `status` (`POSTED` / `VOIDED`), `reference` (on a manual entry, the document behind it, optional; on a reversal, the number of the voided entry), `reversal_of` (on a reversal) and `reversed_by` (on a voided entry), `void_reason`, `total` (cents, the sum of the debits), `line_count`, `currency` (`GTQ`), `posting_seq` (the order of posting, set by the database on insert, never shown; the books' order inside a day, UC-FIN-002), standard columns |
 | `journal_entry_line` | tenant, RLS | `entry_id`, `line_no` (1-based), `account_id`, `description` (nullable), `debit` and `credit` (cents, one of them zero); `branch_id`, `cost_center_id`, `business_line_id`, `project_id` (nullable, composite foreign keys to the tables of `org`, written once with the line; the region follows from the branch, ADR-0015); `entry_date`, `period_id`, `entry_number` and `posting_seq`, copies of its entry's date, period, number and posting order that a trigger writes whatever the caller sent (they let the lines of an account be read in date and posting order without the entry: the register's account filter, the stored balances, the general ledger of UC-FIN-003); no `version`: a line is never updated |
 | `number_sequence` | tenant, RLS (module `numbering`) | `type`, `year`, `last_value`: the counter row of BR-NUM-001 |
 
@@ -40,7 +40,7 @@ Not written yet, with where each belongs:
 
 Immutability is a property of the database, not only of the code (ADR-0010 for the same reason on `audit_event`): the application role may `INSERT` and `SELECT` lines and never `UPDATE` or `DELETE` them; on `journal_entry` it may update only the columns a void changes, and a trigger lets `status` move from `POSTED` to `VOIDED` and nothing else.
 
-Indexes, each for a named query: unique `(tenant_id, number)` serves the lookup by number and the register sorted by number; `(tenant_id, entry_date DESC, number DESC)` serves the register's default sort and its date range; `journal_entry_line_account_book_idx (tenant_id, account_id, entry_date, posting_seq, line_no)`, with the entry id included, serves the filter by account and the general ledger of an account (UC-FIN-003); it replaced `(tenant_id, account_id, entry_id)`, then `(tenant_id, account_id, entry_date DESC, entry_id)`, then the same columns with `entry_number` in place of `posting_seq` (migrations `V20261118100300`, `V20261119110000`, `V20261120110000`). Unique `journal_entry_book_uq (tenant_id, entry_date, posting_seq)` serves the journal book (UC-FIN-002). Each dimension column has a partial index `(tenant_id, x_id) WHERE x_id IS NOT NULL`, for its foreign key (a delete of the value, UC-DIM-004) and for the bounded count of lines per value (UC-DIM-001); no index serves a report by dimension until one is written (ADR-0015). EXPLAIN evidence at the projected 12-month volume goes at the end of the migration (`db/CLAUDE.md`, "Indexes").
+Indexes, each for a named query: unique `(tenant_id, number)` serves the lookup by number and the register sorted by number; `(tenant_id, entry_date DESC, number DESC)` serves the register's default sort and its date range; `journal_entry_line_account_book_idx (tenant_id, account_id, entry_date, posting_seq, line_no)`, with the entry id included, serves the filter by account and the general ledger of an account (UC-FIN-003); it replaced `(tenant_id, account_id, entry_id)`, then `(tenant_id, account_id, entry_date DESC, entry_id)`, then the same columns with `entry_number` in place of `posting_seq` (migrations `V20261118100300`, `V20261119110000`, `V20261120110000`). Unique `journal_entry_book_uq (tenant_id, entry_date, posting_seq)` serves the journal book (UC-FIN-002). Unique `journal_entry_document_uq (tenant_id, document_type, document_id, document_purpose) WHERE status = 'POSTED' AND document_type IS NOT NULL` refuses a second live entry for one document and purpose (ADR-0016) and serves `Postings.voidFor`'s lookup of a document's entries; a voided entry leaves it, and a reversal never carries a document. Each dimension column has a partial index `(tenant_id, x_id) WHERE x_id IS NOT NULL`, for its foreign key (a delete of the value, UC-DIM-004) and for the bounded count of lines per value (UC-DIM-001); no index serves a report by dimension until one is written (ADR-0015). EXPLAIN evidence at the projected 12-month volume goes at the end of the migration (`db/CLAUDE.md`, "Indexes").
 
 ## Actors
 
@@ -78,11 +78,11 @@ Entry form opened by the menu: the overlay `open18` L9016 (save `save18` L9008; 
 | No log from the overlay; `PARTIDA_CONTABILIZADA`, INFO, from the page form (L7457) | `journal_entry.post`, INFO | deliberate: always audited |
 | After saving: a message with the number, the form cleared except date, company and branch | UC-JRN-001 | deliberate: a banner with the number, "Ver la partida" and "Nueva partida" |
 | No currency: GTQ | UC-JRN-001 | same |
-| List: filter "Todos los orígenes"; columns Número, Fecha, Concepto, Origen (Manual / Automática), Importe, Estado, Ver; newest first; no pages (L2157-2194) | UC-JRN-002 | deliberate: date, state, type and account filters, a search, pages; the number of lines instead of the origin while every entry is manual |
+| List: filter "Todos los orígenes"; columns Número, Fecha, Concepto, Origen (Manual / Automática), Importe, Estado, Ver; newest first; no pages (L2157-2194) | UC-JRN-002 | deliberate: date, state, type and account filters, a search, pages; the number of lines instead of an origin column; since increment 6a a module's entry reads its origin ("Tesorería") beside its type, and the type filter tells IN, EG and TB from manual entries |
 | Detail: number, date, concept, origin, state, "Anulada: … · Reversión …", "Esta es la reversión de …", lines (Cuenta, Debe, Haber) and totals; only "Cerrar" (L2196-2220) | UC-JRN-003 | same; deliberate: links to the counterpart and the void action; each line shows its dimensions (the prototype stores them and shows them nowhere) |
 | Void only from a sale's void: a reversal on the same date with the sides swapped, the original `ANULADA` with its motive (L758-774) | UC-JRN-004 | same mechanics; deliberate: a manual void with a reason and its own permission, a reversal cannot be voided, atomic |
 | No permission on creating, listing or voiding | `journal.post`, `journal.read`, `journal.void` | deliberate: BR-APR-005 |
-| Automatic entries of sales, purchases, collections, expenses, assets, payroll, SAT (their own origins and types) | none | deferred: increment 3 (how a module posts to the ledger) |
+| Automatic entries of sales, purchases, collections, expenses, assets, payroll, SAT (their own origins and types) | `ledger.api.Postings` (ADR-0016); the first caller is UC-TRE-007 | deliberate: the entry knows its document and is voided from it (BR-JRN-014); deferred: each module's postings with its module |
 
 ---
 
@@ -95,7 +95,7 @@ Entry form opened by the menu: the overlay `open18` L9016 (save `save18` L9008; 
 | UC-JRN-001 | Post a manual journal entry | `POST /api/v1/journal-entries` | `journal.post` | BR-JRN-001, BR-JRN-002, BR-JRN-003, BR-JRN-004, BR-JRN-006, BR-JRN-007, BR-JRN-010, BR-JRN-011, BR-JRN-013, BR-DIM-002, BR-PER-004, BR-NUM-001, BR-APR-005 |
 | UC-JRN-002 | List journal entries | `GET /api/v1/journal-entries` | `journal.read` | BR-FIN-001, BR-APR-005 |
 | UC-JRN-003 | Get one journal entry | `GET /api/v1/journal-entries/{id}` | `journal.read` | BR-APR-005 |
-| UC-JRN-004 | Void a journal entry | `POST /api/v1/journal-entries/{id}/void` | `journal.void` | BR-JRN-004, BR-JRN-005, BR-JRN-006, BR-JRN-008, BR-JRN-013, BR-NUM-001, BR-APR-005 |
+| UC-JRN-004 | Void a journal entry | `POST /api/v1/journal-entries/{id}/void` | `journal.void` | BR-JRN-004, BR-JRN-005, BR-JRN-006, BR-JRN-008, BR-JRN-013, BR-JRN-014, BR-NUM-001, BR-APR-005 |
 
 ---
 
@@ -395,7 +395,7 @@ The checks run in the order of the steps: when an entry has several faults, the 
 
 **Rules:** BR-FIN-001, BR-APR-005
 
-**Prototype:** `VISTAS.partidas` L2157-2175 and `tablaPartidas` L2177-2194 (filter by origin only; columns Número, Fecha, Concepto, Origen, Importe, Estado; newest first; no search, no pages). Deliberate differences: date range, state, type and account filters, a text search, pages, and the sort the use case documents; the number of lines instead of a "Manual or Automática" origin.
+**Prototype:** `VISTAS.partidas` L2157-2175 and `tablaPartidas` L2177-2194 (filter by origin only; columns Número, Fecha, Concepto, Origen, Importe, Estado; newest first; no search, no pages). Deliberate differences: date range, state, type and account filters, a text search, pages, and the sort the use case documents; the number of lines instead of a "Manual or Automática" origin column (a module's entry reads its origin beside its type, increment 6a).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -405,7 +405,7 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | 2 | Web | Sends `GET /api/v1/journal-entries?from=2026-01-01&to=2026-12-31` |
 | 3 | System | Selects the tenant's entries with `entry_date` in the range and the other filters, ordered by the sort, and takes `size + 1` rows |
 | 4 | System | Answers `200` with the page |
-| 5 | Web | Shows number, date, concept ("—" when empty), type, state as a tag ("Contabilizada" or "Anulada"; a reversal also reads "Reversión de ..."), the total and the number of lines. A row opens the detail (UC-JRN-003) |
+| 5 | Web | Shows number, date, concept ("—" when empty), type, state as a tag ("Contabilizada" or "Anulada"; a reversal also reads "Reversión de ..."), the total and the number of lines. A row opens the detail (UC-JRN-003). An entry with a document carries it (`document`), which the detail links to |
 
 #### Error Flows
 
@@ -432,7 +432,7 @@ The checks run in the order of the steps: when an entry has several faults, the 
 
 #### API Endpoint
 
-`GET /api/v1/journal-entries`: synchronous. Pagination mode **offset** (`page`, `size`; default 50, at most 200): a register is bounded by the date range and browsed by a person. Filter whitelist: `from` and `to` (dates, default 1 January and 31 December of the current year in `America/Guatemala`), `status` (repeatable, `POSTED` or `VOIDED`), `type` (repeatable, `DI` or `AJ` today), `accountId` (entries with a line on that account), `q` (number or concept, at most 100 characters). Default sort `-date` (date descending, then number descending, then `id`); sortable fields: `date`, `number`.
+`GET /api/v1/journal-entries`: synchronous. Pagination mode **offset** (`page`, `size`; default 50, at most 200): a register is bounded by the date range and browsed by a person. Filter whitelist: `from` and `to` (dates, default 1 January and 31 December of the current year in `America/Guatemala`), `status` (repeatable, `POSTED` or `VOIDED`), `type` (repeatable, `DI`, `AJ`, `IN`, `EG` or `TB`), `accountId` (entries with a line on that account), `q` (number or concept, at most 100 characters). Default sort `-date` (date descending, then number descending, then `id`); sortable fields: `date`, `number`.
 
 **Counts:** none (`hasNext`). The screen never shows a total it does not have.
 
@@ -444,9 +444,13 @@ The checks run in the order of the steps: when an entry has several faults, the 
     { "id": "0193b2a4-5c00-7d20-8e02-000000000101", "number": "DI-2026-000001", "type": "DI", "origin": "MANUAL",
       "date": "2026-11-12", "periodId": "0193b1d0-3a00-7a10-8c01-00000000000b", "concept": "Pago en efectivo a proveedor local",
       "status": "POSTED", "currency": "GTQ", "total": 12500, "lineCount": 2,
-      "reference": null, "reversalOf": null, "reversedBy": null, "voidReason": null,
+      "reference": null, "reversalOf": null, "reversedBy": null, "voidReason": null, "document": null,
       "version": 1, "createdAt": "2026-11-12T16:20:00Z", "createdBy": "0193a5c2-7d10-7c3a-9f41-2b6e8d0c1a11",
-      "updatedAt": "2026-11-12T16:20:00Z", "updatedBy": "0193a5c2-7d10-7c3a-9f41-2b6e8d0c1a11" }
+      "updatedAt": "2026-11-12T16:20:00Z", "updatedBy": "0193a5c2-7d10-7c3a-9f41-2b6e8d0c1a11" },
+    { "id": "0193b2a4-5c00-7d20-8e02-000000000102", "number": "IN-2026-000001", "type": "IN", "origin": "TREASURY",
+      "date": "2026-11-12", "concept": "Depósito de efectivo", "status": "POSTED", "total": 500000, "lineCount": 2,
+      "reference": "BOL-778812", "document": { "type": "BANK_MOVEMENT", "id": "0193d0b1-2c00-7a10-8c01-000000000m01", "purpose": "MAIN" },
+      "…": "the other fields as above" }
   ],
   "page": { "size": 50, "hasNext": false }
 }
@@ -471,6 +475,7 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | TC-JRN-002-11 | Invalid parameters | none | `from=2026-13-01`; `from` after `to`; `status=OTHER`; `sort=concept`; an unknown parameter; `q` of 101 characters | `400` for each | `QUERY_PARAM_INVALID` with `params.param`, `SORT_FIELD_INVALID` with `params.allowed` `["date","number"]` | api |
 | TC-JRN-002-12 | No permission | User without `journal.read` | `GET` | `403 AUTH_FORBIDDEN` | `params.permission` is `journal.read` | api |
 | TC-JRN-002-13 | Tenant isolation | Entries in tenants A and B | `GET` as a user of B, also with `accountId` of A's account | Only B's entries, none for A's account | No id of A appears | api |
+| TC-JRN-002-15 | A module's entry in the register | A bank deposit (UC-TRE-007) | `GET`; `type=IN` | The deposit's entry with `origin` `TREASURY`, `type` `IN`, `reference` the bank's reference and `document` `{ type: BANK_MOVEMENT, id, purpose: MAIN }`; a manual entry has `document` null | `type=TB` gives only transfers | api |
 | TC-JRN-002-14 | Filters and sort on screen | A voided entry of today and its reversal | Choose type "Ajuste", then an account, then click the Número header twice | Only reversals; the account narrows the list; the header reads ascending, then descending | Type, account and sort are in the URL | e2e |
 
 ### UC-JRN-003: Get one journal entry
@@ -499,7 +504,7 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | 1 | Web | Sends `GET /api/v1/journal-entries/{id}` |
 | 2 | System | Reads the entry and its lines under RLS, lines ordered by `line_no` |
 | 3 | System | Answers `200` with the entry and `ETag: "<version>"` |
-| 4 | Web | Shows number, date, concept, type, state, the lines with account code and name and the dimension values each carries (branch, cost centre, business line and project as code and name; a kind the line does not carry is left out), the total, and for a voided entry its reason and a link to the reversal; for a reversal a link to the original. "Anular partida" is offered to a user with `journal.void` on a posted entry that is not a reversal |
+| 4 | Web | Shows number, date, concept, type, state, the lines with account code and name and the dimension values each carries (branch, cost centre, business line and project as code and name; a kind the line does not carry is left out), the total, and for a voided entry its reason and a link to the reversal; for a reversal a link to the original. An entry with a document reads its origin ("Movimiento bancario") with a link to the document's page (UC-TRE-006). "Anular partida" is offered to a user with `journal.void` on a posted entry that is not a reversal and has no document (BR-JRN-014) |
 
 #### Error Flows
 
@@ -533,6 +538,8 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | TC-JRN-003-04 | Tenant isolation | Entry of tenant A | `GET` as a user of B | `404 RESOURCE_NOT_FOUND` | Same body as TC-JRN-003-03 | api |
 | TC-JRN-003-05 | Id is not a UUID | none | `/journal-entries/abc` | `404 RESOURCE_NOT_FOUND` | | api |
 | TC-JRN-003-06 | No permission | User without `journal.read` | Existing id | `403 AUTH_FORBIDDEN` | Same answer for a random id | api |
+| TC-JRN-003-07 | A module's entry | A bank deposit's entry, then its void | `GET` the entry and its reversal | The entry has `document` and `origin` `TREASURY`; the reversal has `document` null, `origin` `REVERSAL` and `reference` the entry's number | The lines are the movement's (line 1 the bank account) | api |
+| TC-JRN-003-08 | A module's entry on screen | A bank deposit recorded by the spec | Open its entry from the movement's page | The entry reads "Movimiento bancario" with a link back to the movement; no "Anular partida" | The link opens the movement | e2e |
 
 ### UC-JRN-004: Void a journal entry
 
@@ -545,7 +552,7 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | Primary Actor | Accounting user |
 | Trigger | Clicks "Anular partida" on the detail of a posted entry, writes the reason and confirms |
 
-**Preconditions:** Permission `journal.void`. The entry is posted and is not a reversal. The period of its date is open.
+**Preconditions:** Permission `journal.void`. The entry is posted, is not a reversal and belongs to no document (BR-JRN-014). The period of its date is open.
 
 **Postconditions (Success):** The original is `VOIDED` with `void_reason` and `reversed_by`, its `version` one higher; a reversal exists with status `POSTED`, type `AJ`, origin `REVERSAL`, `reversal_of` and `reference` pointing at the original, the lines swapped, and the next `AJ` number; two audit events exist (`journal_entry.void`, `journal_entry.post`).
 
@@ -560,7 +567,7 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | 1 | User | Clicks "Anular partida"; a dialog shows the number, says that a reversal will be created and the original stays visible as annulled, and asks for the reason. The user writes it and confirms |
 | 2 | Web | Sends `POST /api/v1/journal-entries/{id}/void` with `{ "reason": "..." }`, `If-Match: "<version>"` and `X-XSRF-TOKEN` |
 | 3 | System | Runs the checks of "Every authenticated request", validates the body (`reason` 1 to 500 characters after trimming) and reads the entry under RLS |
-| 4 | System | Checks that the entry is `POSTED` and not a reversal (BR-JRN-008) |
+| 4 | System | Checks that the entry is `POSTED`, not a reversal (BR-JRN-008) and not a module's entry (BR-JRN-014) |
 | 5 | System | In one transaction: takes a shared lock on the original's period and checks that it is open (BR-JRN-004); takes the next `AJ` number of the entry's year (BR-NUM-001); locks the original; inserts the reversal and its lines (the same accounts in the same order, each debit and credit swapped, descriptions and dimension values copied, whatever the values' state now: BR-JRN-013); then updates the original where the id and the version match and the status is `POSTED`, setting `VOIDED`, the reason and `reversed_by` (the reversal comes first because `reversed_by` points at it, and the database checks that the pair mirrors each other), and raising the version |
 | 6 | System | Inserts the `audit_event` `journal_entry.void` on the original (`after` holds the reason and the reversal's number) and `journal_entry.post` on the reversal (`after` holds its number and `origin` `REVERSAL`) |
 | 7 | System | Answers `200` with the original (now `VOIDED`, `reversedBy` set, with its lines) and the new `ETag` |
@@ -598,6 +605,13 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | The entry is a reversal. Answers `422`; nothing changes. The web does not offer the action on a reversal |
+
+**E10: The entry belongs to a document** (at Step 4) `JRN_ENTRY_BELONGS_TO_DOCUMENT` (BR-JRN-014)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The entry was posted by a module for a document (a bank movement). Answers `409` with `params.documentType` and `params.documentId`; nothing changes |
+| 2 | Web | The detail does not offer "Anular partida" on such an entry; it links to the document, which is voided there (UC-TRE-008) |
 
 **E6: No reason** (at Step 3) [api] `VALIDATION_FAILED` (BR-JRN-008)
 
@@ -653,7 +667,7 @@ The checks run in the order of the steps: when an entry has several faults, the 
 
 **Sample Response** `200`, `ETag: "2"`: the entry of UC-JRN-001 with `"status": "VOIDED"`, `"voidReason": "Registrada contra la cuenta equivocada"`, `"reversedBy": "<id of the reversal>"` and `"version": 2`. The reversal is read with UC-JRN-003: `"number": "AJ-2026-000001"`, `"type": "AJ"`, `"origin": "REVERSAL"`, `"reversalOf"` the original's id, `"reference": "DI-2026-000001"`, `"concept": null`, the same lines with debit and credit swapped.
 
-**Error codes:** `JRN_PERIOD_CLOSED` (409), `JRN_ENTRY_NOT_POSTED` (409), `JRN_ENTRY_IS_REVERSAL` (422), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `JRN_PERIOD_CLOSED` (409), `JRN_ENTRY_NOT_POSTED` (409), `JRN_ENTRY_BELONGS_TO_DOCUMENT` (409), `JRN_ENTRY_IS_REVERSAL` (422), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -679,6 +693,8 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | TC-JRN-004-18 | Tenant isolation | Entry of tenant A | `POST` as a user of B with `journal.void` | `404 RESOURCE_NOT_FOUND` | A's entry unchanged | api |
 | TC-JRN-004-19 | A reversal keeps the dimensions | An entry with all four values on its lines; then each value made inactive and the account's "exigir" flags turned on | Void it | `200` | The reversal's lines carry exactly the original's values; the void is not refused by the inactive values | api |
 | TC-JRN-004-20 | The database mirrors the dimensions | A posted entry with a cost centre on line 1 | As the owner role, a reversal whose line 1 carries another cost centre, then the void's update | The database refuses the update | `journal_entry_void_only` compares the four columns | api |
+| TC-JRN-004-21 | A module's entry is voided from its document | A bank deposit's entry (UC-TRE-007) | `POST` its void with `journal.void` | `409 JRN_ENTRY_BELONGS_TO_DOCUMENT` with `documentType` `BANK_MOVEMENT` and `documentId` | The entry stays `POSTED`, no reversal, no `AJ` number taken | api |
+| TC-JRN-004-22 | The database keeps one live entry per document | A bank deposit's entry | As the owner role: a second `POSTED` entry for the same document and purpose; a module's entry with a document type and no id; a module's entry with no document; a change of a posted entry's document | The database refuses each | `journal_entry_document_uq`, `journal_entry_document_ck` and the immutability guard name the failure | api |
 
 ---
 
@@ -689,7 +705,7 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | UC-JRN-001 | Implemented (backend and web) |
 | UC-JRN-002 | Implemented (backend and web) |
 | UC-JRN-003 | Implemented (backend and web) |
-| UC-JRN-004 | Implemented (backend and web) |
+| UC-JRN-004 | Implemented (backend and web); E10, the `document` of a module's entry and the types `IN`, `EG`, `TB` added 2026-11-22 (increment 6a) |
 
 The web (2026-11-18, completed 2026-11-19): the register (`/contabilidad/partidas`) with date, type, account, text and voided filters, the entry screen (`/contabilidad/nueva-partida`) and the entry detail with the void action. The date field takes typed dates and a calendar. The account picker and the register's account filter need `account.read`: without it the entry screen shows the error state of the 403 and the register does not offer the filter.
 
@@ -705,6 +721,7 @@ The web (2026-11-18, completed 2026-11-19): the register (`/contabilidad/partida
 | `JRN_ACCOUNT_INACTIVE` | 422 | UC-JRN-001 |
 | `JRN_ACCOUNT_NOT_POSTING` | 422 | UC-JRN-001 |
 | `JRN_ACCOUNT_REQUIRES_DIMENSION` | 422 | UC-JRN-001 |
+| `JRN_ENTRY_BELONGS_TO_DOCUMENT` | 409 | UC-JRN-004 |
 | `JRN_ENTRY_IS_REVERSAL` | 422 | UC-JRN-004 |
 | `JRN_ENTRY_NOT_POSTED` | 409 | UC-JRN-004 |
 | `JRN_ENTRY_UNBALANCED` | 422 | UC-JRN-001 |

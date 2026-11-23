@@ -5,7 +5,7 @@ import { firstValueFrom } from 'rxjs';
 /** The four kinds a journal line carries (ADR-0015), as the API names them. */
 export type LineDimension = 'branches' | 'cost-centers' | 'business-lines' | 'projects';
 
-/** The active values of each kind, for the pickers of the entry screen and the account card (UC-DIM-001 A3). */
+/** The active values of each kind, for the pickers of the entry screen, the account card and the bank movement (UC-DIM-001 A3). */
 export type DimensionOptions = Readonly<Record<LineDimension, readonly ComboOption[]>>;
 
 const KINDS: readonly LineDimension[] = ['branches', 'cost-centers', 'business-lines', 'projects'];

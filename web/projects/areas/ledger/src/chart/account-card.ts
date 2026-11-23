@@ -19,7 +19,7 @@ import {
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { type DimensionOptions, NO_DIMENSIONS, loadDimensionOptions } from '../journal/dimension-options';
+import { type DimensionOptions, NO_DIMENSIONS, loadDimensionOptions } from '@bba/widgets';
 import type { Account } from './chart-tree';
 
 /** The four control settings (UC-COA-004, BR-COA-004). */

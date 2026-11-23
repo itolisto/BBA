@@ -21,8 +21,13 @@ internal class JdbcAccounts(
         if (ids.isEmpty()) return emptyMap()
         return jdbc
             .sql(
-                "SELECT id, code, name, role, status, family FROM account WHERE tenant_id = :tenant AND id IN (:ids) ORDER BY id" +
-                    if (forShare) " FOR SHARE" else "",
+                "SELECT a.id, a.code, a.name, a.role, a.status, a.family, ARRAY(SELECT s.role FROM system_account s " +
+                    "WHERE s.tenant_id = a.tenant_id AND s.account_id = a.id ORDER BY s.role) AS system_roles, " +
+                    "EXISTS (SELECT 1 FROM system_account s JOIN account r ON r.tenant_id = s.tenant_id AND r.id = s.account_id " +
+                    "WHERE s.tenant_id = a.tenant_id AND s.role IN ('RECEIVABLES', 'SUPPLIERS', 'INVENTORY') " +
+                    "AND r.parent_id = a.parent_id) AS subledger_group " +
+                    "FROM account a WHERE a.tenant_id = :tenant AND a.id IN (:ids) ORDER BY a.id" +
+                    if (forShare) " FOR SHARE OF a" else "",
             ).param("tenant", TenantContext.require())
             .param("ids", ids.toSet())
             .query { rs, _ ->
@@ -33,6 +38,8 @@ internal class JdbcAccounts(
                     rs.getString("role"),
                     rs.getString("status"),
                     rs.getString("family"),
+                    (rs.getArray("system_roles").array as Array<*>).map { it as String }.toSet(),
+                    rs.getBoolean("subledger_group"),
                 )
             }.list()
             .associateBy { it.id }

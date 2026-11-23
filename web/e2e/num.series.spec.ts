@@ -15,6 +15,8 @@ test.describe('UC-NUM-001 List the number series of a year', () => {
     await expect(journal).toContainText(entry.number);
     // A type no document has used yet reads "—".
     await expect(page.locator('tr[data-type="VTA"]')).toContainText('—');
-    await expect(page.locator('tbody tr')).toHaveCount(15);
+    // Every type of the catalogue (BR-NUM-001), the treasury's IN, EG and TB included since increment 6a.
+    await expect(page.locator('tbody tr')).toHaveCount(18);
+    await expect(page.locator('tr[data-type="TB"]')).toContainText('Partida de traslado bancario');
   });
 });
