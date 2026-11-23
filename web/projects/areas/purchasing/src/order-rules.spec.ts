@@ -1,0 +1,221 @@
+import type { OrderStepView, PurchaseOrderResponse } from '@bba/api';
+import {
+  actionsOf,
+  approvalLevel,
+  draftBody,
+  draftTotal,
+  fieldPath,
+  lineAmount,
+  orderListQuery,
+  quoteNeeded,
+  statusFilterOf,
+  timelineOf
+} from './order-rules';
+
+const ME = '00000000-0000-7000-8000-00000000000a';
+const OTHER = '00000000-0000-7000-8000-00000000000b';
+const THIRD = '00000000-0000-7000-8000-00000000000c';
+
+type Order = Pick<PurchaseOrderResponse, 'status' | 'approvalLevel' | 'creator' | 'round'>;
+
+function order(fields: Partial<Order> = {}): Order {
+  return { status: 'BORRADOR', approvalLevel: 1, creator: { id: ME, name: 'Yo' }, round: null, ...fields };
+}
+
+const holding =
+  (...permissions: string[]) =>
+  (permission: string) =>
+    permissions.includes(permission);
+
+describe('lineAmount (BR-PUR-006)', () => {
+  it('rounds half up once per line', () => {
+    expect(lineAmount(1500, 333)).toBe(500);
+    expect(lineAmount(12000, 45000)).toBe(540000);
+    expect(lineAmount(1, 1)).toBe(0);
+    expect(lineAmount(1000, 1)).toBe(1);
+  });
+
+  it('stays exact at the largest quantity and price', () => {
+    // The product is past 2^53; the result is not.
+    expect(lineAmount(999_999_999, 999_999_999)).toBe(999_999_998_000_000);
+    expect(lineAmount(999_999_999, 1_000_500)).toBe(1_000_499_999_000);
+  });
+});
+
+describe('approvalLevel (BR-PUR-001)', () => {
+  it('has its edges at Q5,000.00 and Q25,000.00', () => {
+    expect(approvalLevel(500_000)).toBe(1);
+    expect(approvalLevel(500_001)).toBe(2);
+    expect(approvalLevel(2_500_000)).toBe(2);
+    expect(approvalLevel(2_500_001)).toBe(3);
+  });
+
+  it('asks for the quote above level 1 only', () => {
+    expect(quoteNeeded(500_000, '')).toBe(false);
+    expect(quoteNeeded(500_001, ' ')).toBe(true);
+    expect(quoteNeeded(500_001, 'COT-1')).toBe(false);
+  });
+});
+
+describe('draftTotal and draftBody', () => {
+  it('sums the lines it can read', () => {
+    const lines = [
+      { quantity: '12', unitPrice: 45000 },
+      { quantity: '1', unitPrice: 150000 },
+      { quantity: 'abc', unitPrice: 100 },
+      { quantity: '2', unitPrice: null }
+    ];
+    expect(draftTotal(lines)).toEqual({ total: 690000, level: 2 });
+  });
+
+  it('sends a product only on an inventory line and leaves empty texts out', () => {
+    const body = draftBody(
+      {
+        supplierId: 's',
+        orderDate: '2026-11-23',
+        requiredDate: '2026-11-30',
+        branchId: 'b',
+        costCenterId: null,
+        quoteReference: '  ',
+        notes: ' Entrega en bodega. '
+      },
+      [
+        { kind: 'INVENTARIO', productId: 'p', description: '', quantity: '12', unitPrice: 45000 },
+        { kind: 'GASTO', productId: 'p', description: ' Fumigación ', quantity: '1', unitPrice: 150000 }
+      ]
+    );
+    expect(body).toEqual({
+      orderDate: '2026-11-23',
+      requiredDate: '2026-11-30',
+      supplierId: 's',
+      branchId: 'b',
+      notes: 'Entrega en bodega.',
+      lines: [
+        { kind: 'INVENTARIO', productId: 'p', quantity: 12000, unitPrice: 45000 },
+        { kind: 'GASTO', description: 'Fumigación', quantity: 1000, unitPrice: 150000 }
+      ]
+    });
+  });
+});
+
+describe('orderListQuery (UC-PUR-001)', () => {
+  it('reads the URL and drops what the API would refuse', () => {
+    expect(
+      orderListQuery(
+        {
+          estado: 'APROBADA,BORRADOR,FACTURADA',
+          proveedor: 'abc',
+          desde: '2026-11-30',
+          hasta: '2026-11-01',
+          q: '  000012 ',
+          orden: 'supplier',
+          pagina: '0'
+        },
+        50
+      )
+    ).toEqual({ status: ['BORRADOR', 'APROBADA'], from: '2026-11-30', q: '000012', sort: '-orderDate', page: 1, size: 50 });
+  });
+
+  it('keeps at most 50 characters of the search', () => {
+    expect(orderListQuery({ q: 'x'.repeat(60) }, 50).q).toHaveLength(50);
+    expect(statusFilterOf(undefined)).toEqual([]);
+  });
+});
+
+describe('fieldPath', () => {
+  it('splits a line path', () => {
+    expect(fieldPath('lines[2].productId')).toEqual({ line: 2, field: 'productId' });
+    expect(fieldPath('lines[0]')).toEqual({ line: 0, field: '' });
+    expect(fieldPath('supplierId')).toEqual({ line: null, field: 'supplierId' });
+  });
+});
+
+describe('actionsOf (UC-PUR-002 step 5)', () => {
+  const round = (submittedBy: string, validatedBy: string | null = null) => ({
+    number: 1,
+    status: 'OPEN' as const,
+    stepCount: 2,
+    submittedBy,
+    validatedBy,
+    closedBy: null,
+    rejectionReason: null
+  });
+
+  it('gives the creator of a draft edit, submit and cancel', () => {
+    const mine = actionsOf(order(), ME, holding('purchase_order.create'));
+    expect([mine.edit.show, mine.submit.show, mine.cancel.show, mine.review.show]).toEqual([true, true, true, false]);
+    const theirs = actionsOf(order({ creator: { id: OTHER } }), ME, holding('purchase_order.create', 'purchase_order.cancel'));
+    expect([theirs.edit.show, theirs.submit.show, theirs.cancel.show]).toEqual([false, false, false]);
+  });
+
+  it('bars the submitter from the review and the reviewer from the authorisation', () => {
+    const pending = order({ status: 'PENDIENTE_REVISION', round: round(ME) });
+    expect(actionsOf(pending, ME, holding('purchase_order.review')).review).toEqual({ show: true, barred: 'SUBMITTER' });
+    expect(actionsOf(pending, OTHER, holding('purchase_order.review')).reject).toEqual({ show: true, barred: null });
+    expect(actionsOf(pending, OTHER, holding('purchase_order.approve')).approve.show).toBe(false);
+
+    const reviewed = order({ status: 'PENDIENTE_AUTORIZACION', approvalLevel: 2, round: round(ME, OTHER) });
+    expect(actionsOf(reviewed, OTHER, holding('purchase_order.approve')).approve).toEqual({ show: true, barred: 'VALIDATOR' });
+    expect(actionsOf(reviewed, THIRD, holding('purchase_order.approve')).approve).toEqual({ show: true, barred: null });
+    expect(actionsOf(reviewed, THIRD, holding('purchase_order.review')).review.show).toBe(false);
+  });
+
+  it('asks for management at level 3', () => {
+    const big = order({ status: 'PENDIENTE_AUTORIZACION', approvalLevel: 3, round: round(ME, OTHER) });
+    expect(actionsOf(big, THIRD, holding('purchase_order.approve')).approve).toEqual({ show: true, barred: 'LEVEL' });
+    expect(actionsOf(big, THIRD, holding('purchase_order.approve')).reject).toEqual({ show: true, barred: 'LEVEL' });
+    expect(actionsOf(big, THIRD, holding('purchase_order.approve', 'purchase_order.approve_unlimited')).approve).toEqual({
+      show: true,
+      barred: null
+    });
+  });
+
+  it('cancels an approved order with the permission only', () => {
+    const approved = order({ status: 'APROBADA', creator: { id: OTHER } });
+    expect(actionsOf(approved, ME, holding('purchase_order.cancel')).cancel.show).toBe(true);
+    expect(actionsOf(approved, ME, holding('purchase_order.create')).cancel.show).toBe(false);
+    for (const status of ['RECHAZADA', 'CANCELADA'] as const) {
+      const actions = actionsOf(order({ status }), ME, () => true);
+      expect(Object.values(actions).some((action) => action.show)).toBe(false);
+    }
+  });
+});
+
+describe('timelineOf (UC-PUR-002)', () => {
+  const step = (kind: OrderStepView['kind']): OrderStepView => ({
+    kind,
+    actor: { id: ME, name: 'Yo' },
+    occurredAt: '2026-11-23T15:00:00Z'
+  });
+  const rounds = (...kinds: OrderStepView['kind'][]) => [
+    { number: 1, status: 'OPEN' as const, stepCount: 2, openedAt: '2026-11-23T15:00:00Z', steps: kinds.map(step) }
+  ];
+  const states = (views: ReturnType<typeof timelineOf>) => views.map((view) => `${view.stage}:${view.state}`);
+
+  it('has two stages at level 1 and three above', () => {
+    expect(states(timelineOf({ status: 'BORRADOR', approvalLevel: 1, rounds: [] }))).toEqual(['capture:current', 'review:pending']);
+    expect(states(timelineOf({ status: 'APROBADA', approvalLevel: 1, rounds: rounds('SUBMIT', 'APPROVE') }))).toEqual([
+      'capture:done',
+      'review:done'
+    ]);
+    expect(states(timelineOf({ status: 'PENDIENTE_AUTORIZACION', approvalLevel: 2, rounds: rounds('SUBMIT', 'VALIDATE') }))).toEqual([
+      'capture:done',
+      'review:done',
+      'authorisation:current'
+    ]);
+  });
+
+  it('puts a rejection where it happened', () => {
+    expect(states(timelineOf({ status: 'RECHAZADA', approvalLevel: 2, rounds: rounds('SUBMIT', 'REJECT') }))).toEqual([
+      'capture:done',
+      'review:rejected',
+      'authorisation:pending'
+    ]);
+    expect(states(timelineOf({ status: 'RECHAZADA', approvalLevel: 3, rounds: rounds('SUBMIT', 'VALIDATE', 'REJECT') }))).toEqual([
+      'capture:done',
+      'review:done',
+      'authorisation:rejected'
+    ]);
+    expect(states(timelineOf({ status: 'CANCELADA', approvalLevel: 1, rounds: [] }))).toEqual(['capture:pending', 'review:pending']);
+  });
+});

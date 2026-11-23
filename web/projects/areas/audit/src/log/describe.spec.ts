@@ -19,6 +19,11 @@ describe('the words of an audit event', () => {
       key: 'audit.record.cost_center',
       params: { code: '02', name: 'Ventas' }
     });
+    expect(recordText('purchase_order', { number: 'OC-2026-000001' })).toEqual({
+      key: 'audit.record.purchaseOrderNumber',
+      params: { number: 'OC-2026-000001' }
+    });
+    expect(actionText('purchase_order.review').key).toBe('audit.action.purchase_order.review');
     expect(recordText('otra_tabla', {}).key).toBe('otra_tabla');
   });
 

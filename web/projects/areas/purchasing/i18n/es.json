@@ -1,0 +1,186 @@
+{
+  "purchasing": {
+    "menu": {
+      "group": "Compras",
+      "purchaseOrders": "Órdenes de compra"
+    },
+    "list": {
+      "title": "Órdenes de compra",
+      "subtitle": "Pedidos a proveedores y su aprobación por monto",
+      "new": "Nueva orden",
+      "status": "Estado de la orden",
+      "search": "Número de orden",
+      "supplier": "Proveedor",
+      "branch": "Sucursal",
+      "from": "Desde",
+      "to": "Hasta",
+      "loading": "Cargando las órdenes de compra…",
+      "emptyTitle": "Aún no hay órdenes de compra",
+      "emptyBody": "Prepare la primera con «Nueva orden»: se guarda como borrador hasta que la envíe a revisión.",
+      "emptyBodyReader": "Las órdenes que prepare compras aparecerán aquí."
+    },
+    "chip": {
+      "BORRADOR": "Borrador",
+      "PENDIENTE_REVISION": "Por revisar",
+      "PENDIENTE_AUTORIZACION": "Por autorizar",
+      "APROBADA": "Aprobadas",
+      "RECHAZADA": "Rechazadas",
+      "CANCELADA": "Canceladas"
+    },
+    "status": {
+      "BORRADOR": "Borrador",
+      "PENDIENTE_REVISION": "Pendiente de revisión",
+      "PENDIENTE_AUTORIZACION": "Pendiente de autorización",
+      "APROBADA": "Aprobada",
+      "RECHAZADA": "Rechazada",
+      "CANCELADA": "Cancelada"
+    },
+    "kind": {
+      "INVENTARIO": "Inventario",
+      "ACTIVO_FIJO": "Activo fijo",
+      "GASTO": "Gasto o servicio"
+    },
+    "paymentMethod": {
+      "TRANSFERENCIA": "transferencia",
+      "ACH": "ACH",
+      "CHEQUE": "cheque",
+      "ELECTRONICO": "pago electrónico"
+    },
+    "order": {
+      "number": "OC",
+      "orderDate": "Fecha",
+      "requiredDate": "Fecha requerida",
+      "supplier": "Proveedor",
+      "branch": "Sucursal",
+      "costCenter": "Centro de costo",
+      "quoteReference": "Referencia de cotización",
+      "notes": "Observaciones",
+      "currency": "Moneda",
+      "creator": "Preparada por",
+      "lineCount": "Líneas",
+      "total": "Total",
+      "level": "Nivel",
+      "status": "Estado"
+    },
+    "line": {
+      "no": "#",
+      "kind": "Tipo",
+      "item": "Artículo o descripción",
+      "quantity": "Cantidad",
+      "unitPrice": "Precio unitario (IVA incluido)",
+      "amount": "Importe"
+    },
+    "level": {
+      "label": "Nivel {{level}}:",
+      "1": "la revisión de compras la aprueba.",
+      "2": "revisión de compras y autorización del gerente de logística.",
+      "3": "revisión de compras y autorización de Dirección."
+    },
+    "stage": {
+      "capture": "Carga",
+      "review": "Revisión",
+      "authorisation": "Autorización"
+    },
+    "waiting": {
+      "capture": "Borrador sin enviar",
+      "review": "Espera la revisión de compras",
+      "authorisation2": "Espera la autorización del gerente de logística",
+      "authorisation3": "Espera la autorización de Dirección"
+    },
+    "page": {
+      "loading": "Cargando la orden de compra…",
+      "back": "Volver a las órdenes",
+      "submitRefused": "Se guardó el borrador, pero no se pudo enviar a revisión: {{reason}}",
+      "rejected": "Rechazada. Motivo: {{reason}}",
+      "cancelled": "Cancelada el {{date}} por {{name}}. Motivo: {{reason}}",
+      "review": "Revisar",
+      "approve": "Autorizar",
+      "submit": "Enviar a revisión",
+      "edit": "Editar",
+      "reject": "Rechazar",
+      "cancel": "Cancelar",
+      "cancelApproved": "Cancelar orden",
+      "barred": {
+        "SUBMITTER": "Usted envió esta orden.",
+        "VALIDATOR": "Usted revisó esta orden.",
+        "LEVEL": "Requiere autorización de Dirección."
+      },
+      "data": "Datos de la orden",
+      "approval": "Aprobación",
+      "timeline": "Aprobación de la orden",
+      "lines": "Líneas de la orden",
+      "inactive": "Inactivo",
+      "totalIva": "Total (IVA incluido)",
+      "trail": "Preparada por {{name}} el {{created}}.",
+      "stepBy": "{{name}} · {{when}}",
+      "unknownUser": "Usuario desconocido",
+      "subtitle": "Orden de compra a {{supplier}}, del {{date}}"
+    },
+    "confirm": {
+      "submit": {
+        "title": "¿Enviar la orden {{number}} a revisión?",
+        "message": "Total Q {{total}} (IVA incluido). Nivel {{level}}: {{steps}} Una vez enviada, la orden ya no se puede cambiar.",
+        "quote": "Por su monto, la orden necesita la referencia de la cotización: sin ella no se puede enviar.",
+        "confirm": "Enviar a revisión"
+      },
+      "review": {
+        "title": "¿Revisar la orden {{number}}?",
+        "approves": "{{supplier}}, total Q {{total}} (IVA incluido). Con su revisión la orden queda aprobada.",
+        "passes": "{{supplier}}, total Q {{total}} (IVA incluido). Con su revisión la orden pasará a autorización.",
+        "confirm": "Revisar"
+      },
+      "approve": {
+        "title": "¿Autorizar la orden {{number}}?",
+        "message": "{{supplier}}, total Q {{total}} (IVA incluido), nivel {{level}}. Con su autorización la orden queda aprobada.",
+        "confirm": "Autorizar"
+      },
+      "reject": {
+        "title": "¿Rechazar la orden {{number}}?",
+        "message": "La orden quedará rechazada y no se podrá enviar de nuevo: compras tendrá que preparar otra.",
+        "reason": "Motivo del rechazo",
+        "confirm": "Rechazar"
+      },
+      "cancel": {
+        "title": "¿Cancelar la orden {{number}}?",
+        "message": "La orden quedará cancelada y conserva su número; ya no se podrá usar.",
+        "reason": "Motivo de la cancelación",
+        "confirm": "Cancelar orden",
+        "keep": "Conservar orden"
+      }
+    },
+    "done": {
+      "submitted": "Se envió la orden a revisión.",
+      "submittedNumber": "Se envió la orden {{number}} a revisión.",
+      "approvedByReview": "Se aprobó la orden.",
+      "toAuthorisation": "La orden pasó a autorización.",
+      "approved": "Se autorizó la orden.",
+      "rejected": "Se rechazó la orden.",
+      "cancelled": "Se canceló la orden.",
+      "savedDraft": "Se guardó el borrador {{number}}."
+    },
+    "form": {
+      "newTitle": "Nueva orden de compra",
+      "editTitle": "Editar la orden {{number}}",
+      "subtitle": "Los precios son los de la cotización, con IVA incluido",
+      "back": "Volver",
+      "loading": "Cargando proveedores, sucursales y artículos…",
+      "conflict": "Alguien cambió esta orden mientras usted la editaba. Se cargó la versión actual; sus cambios siguen en pantalla: revíselos y guarde de nuevo.",
+      "header": "Encabezado de la orden",
+      "orderDate": "Fecha de la orden",
+      "optional": "Opcional",
+      "quoteHint": "Obligatoria para enviar una orden de más de Q 5,000.00",
+      "product": "Artículo",
+      "description": "Descripción",
+      "price": "Precio unitario",
+      "removeLine": "Quitar la línea {{line}}",
+      "lineActions": "Acciones de la línea",
+      "addLine": "Agregar línea",
+      "quoteWarning": "El total supera Q 5,000.00: agregue la referencia de la cotización antes de enviar la orden a revisión.",
+      "saveDraft": "Guardar borrador",
+      "saveSubmit": "Guardar y enviar a revisión",
+      "supplierInfo": "NIT {{nit}} · {{days}} días de crédito · límite {{limit}} · pago por {{method}}",
+      "invalid": "Revise los campos marcados.",
+      "quantityInvalid": "Escriba una cantidad mayor que cero, con hasta tres decimales."
+    }
+  }
+}

@@ -49,6 +49,12 @@
       "minlength": "Escriba al menos {{requiredLength}} caracteres.",
       "mismatch": "Las dos contraseñas no coinciden.",
       "required": "Este campo es obligatorio."
+    },
+    "stepper": {
+      "done": "Se completó",
+      "rejected": "Se rechazó",
+      "current": "En espera",
+      "pending": "Pendiente"
     }
   }
 }

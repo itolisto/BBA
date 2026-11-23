@@ -5,6 +5,7 @@ import { INVENTORY_MENU } from '@bba/inventory/menu';
 import { LEDGER_MENU } from '@bba/ledger/menu';
 import { ORG_MENU } from '@bba/org/menu';
 import { PARTNERS_MENU } from '@bba/partners/menu';
+import { PURCHASING_MENU } from '@bba/purchasing/menu';
 import { REPORTING_MENU } from '@bba/reporting/menu';
 import { TREASURY_MENU } from '@bba/treasury/menu';
 
@@ -13,6 +14,7 @@ export const MENU: readonly MenuGroup[] = [
   LEDGER_MENU,
   REPORTING_MENU,
   PARTNERS_MENU,
+  PURCHASING_MENU,
   TREASURY_MENU,
   INVENTORY_MENU,
   ORG_MENU,

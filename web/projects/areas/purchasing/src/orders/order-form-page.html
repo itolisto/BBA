@@ -1,0 +1,219 @@
+<bba-page-header [title]="title()" [subtitle]="'purchasing.form.subtitle' | translate">
+  <div actions>
+    <bba-button variant="text" icon="arrow_back" [label]="'purchasing.form.back' | translate" (clicked)="back()" />
+  </div>
+</bba-page-header>
+
+@switch (choices().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'purchasing.form.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state [error]="$any(choices()).error" (retry)="start()" />
+  }
+  @default {
+    @if (conflict()) {
+      <bba-banner tone="warning" data-testid="conflict">{{ 'purchasing.form.conflict' | translate }}</bba-banner>
+    }
+    <form class="form-stack" [formGroup]="form" (ngSubmit)="save('draft')" novalidate>
+      <section class="header" [attr.aria-label]="'purchasing.form.header' | translate">
+        <div class="form-row">
+          <bba-combobox
+            class="supplier"
+            data-testid="order-supplier"
+            [label]="'purchasing.order.supplier' | translate"
+            [control]="supplierId"
+            [options]="choiceList('supplierOptions')"
+            [hint]="supplierInfo()"
+          />
+          <bba-date-input
+            class="date"
+            data-testid="order-date"
+            [label]="'purchasing.form.orderDate' | translate"
+            [control]="orderDate"
+            [max]="today"
+            name="orderDate"
+          />
+          <bba-date-input
+            class="date"
+            data-testid="required-date"
+            [label]="'purchasing.order.requiredDate' | translate"
+            [control]="requiredDate"
+            [min]="orderDate.value"
+            name="requiredDate"
+          />
+        </div>
+        <div class="form-row">
+          <bba-combobox
+            class="branch"
+            data-testid="order-branch"
+            [label]="'purchasing.order.branch' | translate"
+            [control]="branchId"
+            [options]="choiceList('branchOptions')"
+          />
+          @if (canCostCenter) {
+            <bba-combobox
+              class="cost-center"
+              data-testid="order-cost-center"
+              [label]="'purchasing.order.costCenter' | translate"
+              [control]="costCenterId"
+              [options]="choiceList('costCenterOptions')"
+              [hint]="'purchasing.form.optional' | translate"
+            />
+          }
+          <bba-field
+            class="quote"
+            data-testid="quote-reference"
+            [label]="'purchasing.order.quoteReference' | translate"
+            [control]="quoteReference"
+            [maxLength]="quoteLength"
+            [hint]="'purchasing.form.quoteHint' | translate"
+            name="quoteReference"
+          />
+        </div>
+        <bba-field
+          data-testid="order-notes"
+          [label]="'purchasing.order.notes' | translate"
+          [control]="notes"
+          [multiline]="true"
+          [rows]="2"
+          [maxLength]="notesLength"
+          name="notes"
+        />
+      </section>
+
+      <div class="table-wrap">
+        <table class="data-table lines" data-testid="form-lines">
+          <caption class="sr-only">
+            {{
+              'purchasing.page.lines' | translate
+            }}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col" class="num col-no">{{ 'purchasing.line.no' | translate }}</th>
+              <th scope="col" class="col-kind">{{ 'purchasing.line.kind' | translate }}</th>
+              <th scope="col" class="col-item">{{ 'purchasing.line.item' | translate }}</th>
+              <th scope="col" class="num col-quantity">{{ 'purchasing.line.quantity' | translate }}</th>
+              <th scope="col" class="num col-price">{{ 'purchasing.line.unitPrice' | translate }}</th>
+              <th scope="col" class="num col-amount">{{ 'purchasing.line.amount' | translate }}</th>
+              <th scope="col" class="actions col-actions">
+                <span class="sr-only">{{ 'purchasing.form.lineActions' | translate }}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of lines.controls; track row; let index = $index) {
+              <tr [attr.data-line]="index + 1">
+                <td class="num line-no">{{ index + 1 }}</td>
+                <td>
+                  <bba-select
+                    data-testid="line-kind"
+                    [label]="'purchasing.line.kind' | translate"
+                    [control]="row.controls.kind"
+                    [options]="kindOptions"
+                  />
+                </td>
+                <td>
+                  @if (kindOf(row) === 'INVENTARIO') {
+                    <bba-combobox
+                      data-testid="line-product"
+                      [label]="'purchasing.form.product' | translate"
+                      [control]="row.controls.productId"
+                      [options]="choiceList('productOptions')"
+                    />
+                  } @else {
+                    <bba-field
+                      data-testid="line-description"
+                      [label]="'purchasing.form.description' | translate"
+                      [control]="row.controls.description"
+                      [maxLength]="descriptionLength"
+                    />
+                  }
+                </td>
+                <td>
+                  <bba-field
+                    data-testid="line-quantity"
+                    [label]="'purchasing.line.quantity' | translate"
+                    [control]="row.controls.quantity"
+                    inputMode="decimal"
+                  />
+                </td>
+                <td>
+                  <bba-money-input
+                    data-testid="line-price"
+                    [label]="'purchasing.form.price' | translate"
+                    [control]="row.controls.unitPrice"
+                  />
+                </td>
+                <td class="num amount" data-testid="line-amount">{{ amount(index) }}</td>
+                <td class="actions">
+                  <bba-button
+                    variant="icon"
+                    icon="close"
+                    data-testid="remove-line"
+                    [ariaLabel]="'purchasing.form.removeLine' | translate: { line: index + 1 }"
+                    [disabled]="lines.length <= 1"
+                    (clicked)="removeLine(index)"
+                  />
+                </td>
+              </tr>
+            }
+          </tbody>
+          <tfoot>
+            <tr class="totals">
+              <th scope="row" colspan="5">{{ 'purchasing.page.totalIva' | translate }}</th>
+              <td class="num cell-nowrap" data-testid="form-total">Q {{ formatMoney(summary().total) }}</td>
+              <td></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      <div class="below">
+        <bba-button
+          variant="text"
+          icon="add"
+          data-testid="add-line"
+          [label]="'purchasing.form.addLine' | translate"
+          [disabled]="lines.length >= maxLines"
+          (clicked)="addLine()"
+        />
+        <div class="summary" role="status" data-testid="form-summary">
+          <p>
+            <strong>{{ 'purchasing.level.label' | translate: { level: summary().level } }}</strong>
+            {{ 'purchasing.level.' + summary().level | translate }}
+          </p>
+        </div>
+      </div>
+
+      @if (summary().quoteMissing) {
+        <bba-banner tone="warning" data-testid="quote-warning">{{ 'purchasing.form.quoteWarning' | translate }}</bba-banner>
+      }
+
+      @if (failure(); as failed) {
+        <div class="form-error" role="alert" data-testid="form-error">{{ failed.key | translate: failed.params }}</div>
+      }
+
+      <div class="submit">
+        <bba-button
+          variant="outlined"
+          type="submit"
+          data-testid="save-draft"
+          [label]="'purchasing.form.saveDraft' | translate"
+          [loading]="saving() === 'draft'"
+          [disabled]="saving() !== null"
+        />
+        <bba-button
+          variant="filled"
+          icon="send"
+          data-testid="save-submit"
+          [label]="'purchasing.form.saveSubmit' | translate"
+          [loading]="saving() === 'submit'"
+          [disabled]="saving() !== null"
+          (clicked)="save('submit')"
+        />
+      </div>
+    </form>
+  }
+}

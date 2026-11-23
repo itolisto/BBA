@@ -241,6 +241,22 @@
         }
       }
     },
+    "purchasing": {
+      "projectType": "library",
+      "root": "projects/areas/purchasing",
+      "sourceRoot": "projects/areas/purchasing/src",
+      "prefix": "bba",
+      "architect": {
+        "test": {
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "tsConfig": "projects/areas/purchasing/tsconfig.spec.json",
+            "buildTarget": "web:build:development",
+            "runnerConfig": "vitest-base.config.mts"
+          }
+        }
+      }
+    },
     "treasury": {
       "projectType": "library",
       "root": "projects/areas/treasury",

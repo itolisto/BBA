@@ -14,12 +14,13 @@ projects/
   core/       @bba/core     session, interceptors, permission guard and directive, i18n loader
   api/        @bba/api      generated client, not committed
   ui/         @bba/ui       design-system components (bba- prefix), tokens, theme
-  widgets/    @bba/widgets  domain-aware shared pieces (account, partner and dimension pickers, approval timeline)
+  widgets/    @bba/widgets  domain-aware shared pieces (account, partner and dimension pickers; the approval
+                            timeline is the generic bba-stepper of ui, fed by each area)
   areas/<area>/             ledger, partners, purchasing, sales, treasury, inventory, assets,
                             payroll, integrations, reporting, org, auth, audit
 ```
 
-Built so far: `web`, `core`, `ui`, `api`, `widgets` (the dimension options the journal, the account card and the bank movement share), and the areas `ledger` (chart, periods, journal), `org` (dimensions and number series), `reporting` (the books and statements of UC-FIN), `partners` (suppliers and their approval), `treasury` (bank accounts and bank movements), `inventory` (products, stock, the inventory book and transfers), `auth` (users and profiles) and `audit` (the audit log); the shell holds the pages of the emailed links and the password change. An area gets a folder when its first use case is written (root `CLAUDE.md`, "Phase"). Each project with specs has an `ng test <project>` target (`web`, `core`, `ui`, `ledger`, `reporting`, `auth`, `audit`, `org`, `partners`, `treasury`, `inventory`).
+Built so far: `web`, `core`, `ui`, `api`, `widgets` (the dimension options the journal, the account card, the bank movement and the purchase order share), and the areas `ledger` (chart, periods, journal), `org` (dimensions and number series), `reporting` (the books and statements of UC-FIN), `partners` (suppliers and their approval), `treasury` (bank accounts and bank movements), `purchasing` (purchase orders and their approval), `inventory` (products, stock, the inventory book and transfers), `auth` (users and profiles) and `audit` (the audit log); the shell holds the pages of the emailed links and the password change. An area gets a folder when its first use case is written (root `CLAUDE.md`, "Phase"). Each project with specs has an `ng test <project>` target (`web`, `core`, `ui`, `ledger`, `reporting`, `auth`, `audit`, `org`, `partners`, `treasury`, `inventory`, `purchasing`).
 
 - **Areas are named like the backend modules** (`backend/CLAUDE.md`, "Modules") and are lazy-loaded. `org` also holds dimensions, tax parameters and numbering series; `reporting` holds statements, books and the home dashboards; `auth` holds users, profiles and approval plans; an approval queue lives in the area of the entity it approves.
 - **Each area owns** `public-api.ts` (its `ROUTES`), `<area>.routes.ts`, `<area>.menu.ts` (data only, alias `@bba/<area>/menu`) and its translation namespace files. The shell has one `loadChildren` line and one menu import per area: adding a screen never edits a shell file.

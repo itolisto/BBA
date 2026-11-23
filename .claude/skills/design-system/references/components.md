@@ -36,6 +36,9 @@ Built on 2026-11-14 for the first slice (sign-in and the chart of accounts), in 
 | `bba-combobox` | type-ahead over `options` (`value`, `label`, optional mono `code`), filters by code and name ignoring case and accents, 50 shown, keyboard complete, model is the chosen `value` or null; `serverFilter` hands the filtering to the parent through `searchChange` (a list too big to load); a value whose option arrives later (the account of a URL while the chart loads) gets its text when the options do | |
 | `bba-select` | a choice among a few known values (`MatSelect`), `emptyLabel` for a filter's "Todos"; a dozen options at most, more is a combobox | multiple selection |
 | `bba-table`, `th[bba-sort-header]` | the data table: caption for screen readers, `.data-table` styles in a wrapper that scrolls the table and never the page, sortable headers (a button with `aria-sort` and an arrow; the sort is the API's wire form and `sortChange` asks the screen to reload), a previous/next pager (`paged`, `page`, `hasNext`); rows are the screen's own `<thead>` and `<tbody>`; helper classes `.num`, `.actions`, `.cell-nowrap`, `.hide-xs` | column chooser, row selection, sticky header, totals row as an input (a `tfoot` is projected) |
+| `bba-button-toggle-group` (2026-11-23, the purchase orders' status chips) | a wrapping row of native toggle buttons (`role="group"` with a name, `aria-pressed`, a check icon and `bg-selected` with the gold border when on); `multiple` (default) lets any number be on, none meaning "all"; single mode turns the pressed one off on a second press; model `selected` is the list of values on. Not `MatButtonToggleGroup`: a segmented group cannot wrap at 375 px | icons inside the buttons, counts |
+| `bba-stepper` (2026-11-23, the purchase order's approval) | read-only steps fed already-translated by the screen (`label`, `state` `done` / `rejected` / `current` / `pending`, `detail` for who and when, `note` for a reason); each step says its state in words (`ui.stepper.*`) beside its icon (`check_circle`, `cancel`, `schedule`); one step under the other, so it fits a half-width record card at every width; the step that waits for someone is `bg-sunken`. The supplier page still lists its rounds inline and moves to it when next touched | connector lines, a horizontal compact variant |
+| `parseQuantity`, `quantityText`, `MAX_QUANTITY` (`quantity.ts`, 2026-11-23, promoted from the inventory area for the purchase order) | text typed by a person as integer thousandths (at most three decimals, no float), and back as editable text | `bba-quantity-input` |
 | `.table-wrap` + `.data-table` (global classes, `_base.scss`) | the same look for a table that is a form (the entry screen's lines), where the inputs need their own column widths | |
 
 The shell's top bar (menu button below md, theme switch) is part of the shell layout in `web/projects/web/`, not a `bba-topbar` component yet. Sign-out asks first through `ConfirmDialogService` (user decision, 2026-11-16; UC-AUTH-003 step 1), and the "Salir" button sits at the foot of the side navigation, not in a top bar.
@@ -115,6 +118,12 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Approval step | `PENDIENTE_VALIDACION`, `PENDIENTE_REVISION`, `PENDIENTE_AUTORIZACION`, `PENDIENTE_APROBACION` | warning | Pendiente de … |
 | Approval | `APROBADA` | success | Aprobada |
 | Approval | `RECHAZADA` / `RECHAZADO` | danger | Rechazada |
+| Purchase order | `BORRADOR` | neutral | Borrador (UC-PUR-001) |
+| Purchase order | `PENDIENTE_REVISION` | warning | Pendiente de revisión (UC-PUR-001) |
+| Purchase order | `PENDIENTE_AUTORIZACION` | warning | Pendiente de autorización (UC-PUR-001) |
+| Purchase order | `APROBADA` | success | Aprobada (UC-PUR-001) |
+| Purchase order | `RECHAZADA` (terminal, BR-PUR-002) | danger | Rechazada (UC-PUR-001) |
+| Purchase order | `CANCELADA` (its number kept, BR-NUM-002) | neutral | Cancelada (UC-PUR-009) |
 | Purchase order | `FACTURADA_PARCIAL` | info | Facturada parcialmente |
 | Supplier, user | `ACTIVO` | success | Activo |
 | Supplier, user | inactive | neutral | Inactivo |
@@ -228,7 +237,9 @@ One set: Material Symbols Outlined, weight 400, `FILL=1` only on the active navi
 | Trial balance | `balance` | | Journal book | `menu_book` |
 | General ledger, a list | `list_alt` | | Income statement | `trending_up` |
 | Balance sheet | `data_table` | | Equity | `savings` |
-| Bank movements | `payments` | | | |
+| Bank movements | `payments` | | Purchase orders | `shopping_cart` |
+| Submit for review | `send` | | Review (revisar) | `fact_check` |
+| Authorise (autorizar) | `verified` | | Waiting step (stepper) | `schedule` |
 
 ## Specialised
 

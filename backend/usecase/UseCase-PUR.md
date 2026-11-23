@@ -1048,19 +1048,28 @@ none.
 
 ## Implementation Status
 
-Designed 2026-11-23 (roadmap increment 6b, approved by the user: "continue"). Backend built 2026-11-23: module `purchasing` (`pur`: `PurchaseOrderController`, `PurchaseOrderService`, `PurCodes`), the migrations `V20261123120000__apr_round_step_count` (ADR-0017, amendment 2) and `V20261123120100__pur_purchase_order`, `partners.api.Suppliers` and `inventory.api.Products` for the order's references, the permissions in the seeded profiles (`db/seeds/020_demo_profiles.sql`), and the `api` tests `PurchaseOrderApiTest` and `PurchaseOrderApprovalApiTest`. To build: the web area `purchasing` with `/compras/ordenes`, `/compras/ordenes/nueva`, `/compras/ordenes/:id` and `/compras/ordenes/:id/editar`, and the e2e specs `web/e2e/purchasing.orders.spec.ts`. No demo orders are seeded.
+Designed 2026-11-23 (roadmap increment 6b, approved by the user: "continue"). Backend built 2026-11-23: module `purchasing` (`pur`: `PurchaseOrderController`, `PurchaseOrderService`, `PurCodes`), the migrations `V20261123120000__apr_round_step_count` (ADR-0017, amendment 2) and `V20261123120100__pur_purchase_order`, `partners.api.Suppliers` and `inventory.api.Products` for the order's references, the permissions in the seeded profiles (`db/seeds/020_demo_profiles.sql`), and the `api` tests `PurchaseOrderApiTest` and `PurchaseOrderApprovalApiTest`. Web built 2026-11-23: the area `purchasing` (`web/projects/areas/purchasing`: the list `/compras/ordenes`, the new-order and edit page `/compras/ordenes/nueva` and `/compras/ordenes/:id/editar`, the order's page `/compras/ordenes/:id`; the pure rules in `order-rules.ts` with their unit spec), the `ui` pieces it needed (`bba-button-toggle-group` for the status chips, `bba-stepper` for the timeline, the quantity helpers moved from the inventory area), the audit log's labels for the seven events, and the e2e specs `web/e2e/pur.purchase-orders.spec.ts` (TC-PUR-001-01, 002-01, 002-05, 003-01, 004-01, 005-01, 006-01, 007-01, 007-02, 008-01, 009-01). No demo orders are seeded.
+
+What the web leaves out or does differently, on purpose:
+
+- An inventory line shows the product picker only; the optional description an inventory line may carry (BR-PUR-006) is not offered on the page, though one the API holds is shown on the order's page.
+- The list's supplier filter offers every supplier of the company (a stopped one keeps its orders); the new order offers the `ACTIVO` ones only (BR-PUR-007). A supplier, branch, cost centre or product a saved draft names that is no longer offered stays shown when the draft is edited, and the API names it on save or submission (UC-PUR-005 E5).
+- The confirmation of "Enviar a revisión" names the level and the steps it needs in words ("revisión de compras y autorización del gerente de logística"), not the people who will act (who acts is by permission, BR-PUR-001).
+- A submission refused with `PUR_REFERENCE_INACTIVE` (UC-PUR-005 E5) is said in words (the confirmation on the order's page, or the notice on the order's page after "Guardar y enviar a revisión"); the fields named in `params.fields` are not marked until the creator opens "Editar" and saves, when the API names them under their fields.
+- Enter in a field of the order's page saves a draft ("Guardar borrador"), never submits it.
+- The order's page title is the order's number, with "Orden de compra a {proveedor}, del {fecha}" under it.
 
 | UC | Status |
 |---|---|
-| UC-PUR-001 | Backend implemented (2026-11-23) |
-| UC-PUR-002 | Backend implemented (2026-11-23) |
-| UC-PUR-003 | Backend implemented (2026-11-23) |
-| UC-PUR-004 | Backend implemented (2026-11-23) |
-| UC-PUR-005 | Backend implemented (2026-11-23) |
-| UC-PUR-006 | Backend implemented (2026-11-23) |
-| UC-PUR-007 | Backend implemented (2026-11-23) |
-| UC-PUR-008 | Backend implemented (2026-11-23) |
-| UC-PUR-009 | Backend implemented (2026-11-23) |
+| UC-PUR-001 | Implemented (backend and web) |
+| UC-PUR-002 | Implemented (backend and web) |
+| UC-PUR-003 | Implemented (backend and web) |
+| UC-PUR-004 | Implemented (backend and web) |
+| UC-PUR-005 | Implemented (backend and web) |
+| UC-PUR-006 | Implemented (backend and web) |
+| UC-PUR-007 | Implemented (backend and web) |
+| UC-PUR-008 | Implemented (backend and web) |
+| UC-PUR-009 | Implemented (backend and web) |
 
 ## Error Codes Used
 

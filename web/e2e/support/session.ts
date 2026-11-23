@@ -15,8 +15,12 @@ export const USERS = {
   purchasing2: 'compras2@example.test',
   reviewer2: 'revisor2@example.test',
   logistics2: 'logistica2@example.test',
-  /** The first company's purchasing assistant and logistics manager: they only read there (inventory, transfers). */
+  /**
+   * The first company's purchasing assistant (COMPRAS_AUX), purchasing reviewer (COMPRAS_REV) and logistics manager (LOG_GER):
+   * the three people of a purchase order's approval (BR-PUR-001, BR-APR-002); they only read inventory and transfers there.
+   */
   purchasing: 'compras@example.test',
+  reviewer: 'revisor@example.test',
   logistics: 'logistica@example.test',
   /** The first company's treasurer (TESORERIA): records bank movements, cannot void them nor read the journal. */
   treasury: 'tesoreria@example.test',
