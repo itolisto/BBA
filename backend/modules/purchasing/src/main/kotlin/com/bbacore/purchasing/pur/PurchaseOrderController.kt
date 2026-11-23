@@ -264,6 +264,10 @@ internal class PurchaseOrderController(
         val orderDate =
             fields.date(ORDER_DATE)?.also {
                 if (it.isAfter(today)) extra += FieldError(ORDER_DATE, FieldErrorCode.OUT_OF_RANGE, mapOf("max" to today.toString()))
+                // The number series takes years 2000 to 2999 (BR-NUM-002): an earlier date is refused here, not by the database.
+                if (it.isBefore(MIN_ORDER_DATE)) {
+                    extra += FieldError(ORDER_DATE, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to MIN_ORDER_DATE.toString()))
+                }
             }
         val requiredDate =
             fields.date(REQUIRED_DATE)?.also {
@@ -379,6 +383,7 @@ internal class PurchaseOrderController(
     private fun invalid(param: String) = ApiException(GenericErrorCode.QUERY_PARAM_INVALID, mapOf("param" to param))
 
     private companion object {
+        private val MIN_ORDER_DATE: LocalDate = LocalDate.of(2000, 1, 1)
         const val PATH = "/api/v1/purchase-orders"
         const val IF_MATCH_TEXT = "The version the client read, quoted: `\"1\"`"
         const val STATUS = "status"
