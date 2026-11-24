@@ -38,6 +38,9 @@ Option 2.
 - Testcontainers runs at the version of the Spring Boot BOM, not ResidentialView's pinned 1.20.4.
 - The dir-guard hook and its tests were removed for good on 2026-11-16, so they are not in the check list; the directory policy is the global rule's (root `CLAUDE.md`, "Directory access").
 
+**Amended 2026-11-24.**
+- The `e2e` tests run on a stack of their own, never the development one: `scripts/e2e.sh` starts a second copy of the compose file (project `bba-e2e`, other ports), seeds it, starts the API and the web server on their own ports, runs the specs and removes it. The `e2e` specs write data that cannot be deleted (entries, invoices, users), and sharing the development stack had filled its database with test leftovers (found 2026-11-23). The `api` tests were already isolated (Testcontainers). `scripts/verify.sh --e2e` runs the script.
+
 ## Consequences
 - One line of each rule goes into `backend/CLAUDE.md`, `web/CLAUDE.md` and `db/CLAUDE.md`, linking here; `docs/harness.md` "Foundation" lists the CI checks.
 - Accepting this unblocks scaffolding together with ADR-0007 and ADR-0009.

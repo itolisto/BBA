@@ -7,7 +7,8 @@
 #   scripts/verify.sh --no-web      skip the web checks
 #   scripts/verify.sh --full        web: every unit test (npm test) instead of the affected ones; backend: also the volume
 #                                   tests (query plans at three years of data, about a million rows)
-#   scripts/verify.sh --e2e         also the web e2e specs (needs the local stack and BBA_DEMO_PASSWORD; web/README.md)
+#   scripts/verify.sh --e2e         also the web e2e specs, on a stack of their own that scripts/e2e.sh starts
+#                                   and removes (needs Docker and BBA_DEMO_PASSWORD; web/README.md)
 #
 # Every step runs even after a failure, so one run lists every problem; the exit code is 1 if any step failed.
 # Environment passed through: GRADLE_USER_HOME, and BBA_GRADLE_ARGS for extra Gradle arguments (for example the
@@ -73,7 +74,7 @@ if [[ $web -eq 1 ]]; then
     fi
     step "web: production build" in_web npx ng build
     if [[ $e2e -eq 1 ]]; then
-      step "web: e2e" in_web npm run -s e2e
+      step "web: e2e (own stack)" bash scripts/e2e.sh
     fi
   fi
 fi

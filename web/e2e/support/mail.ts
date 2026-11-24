@@ -1,10 +1,11 @@
 import { expect } from '@playwright/test';
+import { MAILPIT_URL } from './stack';
 
 /**
  * The local mail catcher (Mailpit, docker-compose.yml; ADR-0014): every email the API sends in development lands there. The sender
  * runs every 5 seconds, so a message is waited for.
  */
-const MAILPIT = process.env['BBA_MAILPIT_URL'] ?? 'http://127.0.0.1:18025';
+const MAILPIT = MAILPIT_URL;
 
 interface Summary {
   readonly ID: string;

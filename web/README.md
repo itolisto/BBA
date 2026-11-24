@@ -15,7 +15,7 @@ Angular frontend of BBA CORE: one application, lazy areas named like the backend
 | `npm run build`                           | production build into `dist/`                                                                            |
 | `npm test`                                | every unit spec (`ng test`); one project: `npx ng test ledger --no-watch`                                |
 | `npm run test:affected`                   | only the test projects whose inputs changed since they last passed                                       |
-| `npm run e2e`                             | the e2e specs against the local stack (below)                                                            |
+| `npm run e2e`                             | the e2e specs, on a stack that already runs on the e2e ports (normally run `../scripts/e2e.sh`, below)   |
 | `npm run api:generate`                    | regenerates `projects/api/` from `../backend/openapi.json` (also runs before start, build, test and e2e) |
 | `npm run boundaries`                      | the import rules                                                                                         |
 | `npm run i18n:check`                      | the translation catalogues against the code and `../backend/ERROR_CODES.md`                              |
@@ -24,8 +24,10 @@ Angular frontend of BBA CORE: one application, lazy areas named like the backend
 
 Before a commit request, from the repository root: `scripts/verify.sh` (add `--e2e` when the change touches a screen; it runs the checks of this table, the design-system checks and the backend's). The design-system checks on their own, from the repository root: `bash .claude/skills/design-system/scripts/design-audit.sh` and `python3 -I .claude/skills/design-system/scripts/export-css.py --check` (the token stylesheet `projects/ui/src/styles/_tokens.scss` is generated from the skill's `tokens.json`).
 
-## Running against the local stack
+## Running against the local stack (development)
 
 From the repository root: `docker compose up -d`, `docker compose run --rm migrate`, `docker compose run --rm seed`. Then the API from `backend/`: `./gradlew :app:bootRun --args='--spring.profiles.active=dev'`. Then `npm start` here and sign in with a demo user of `../db/seeds/README.md` ("Demo users").
 
-The e2e specs need the demo password in `BBA_DEMO_PASSWORD` (it is in `../db/seeds/README.md`): `BBA_DEMO_PASSWORD=... npm run e2e`. They start `ng serve` when it is not running, and they fail at once with the reason when the API is not up.
+## Running the e2e specs
+
+The specs never use the development stack: they create users, entries and invoices that cannot be deleted. From the repository root, `BBA_DEMO_PASSWORD=... scripts/e2e.sh` (the password is in `../db/seeds/README.md`) starts a stack of its own, runs the specs and removes it: a second copy of the compose file (project `bba-e2e`, PostgreSQL on 54330, Mailpit on 10260 and 18035), the API on 18080 and `ng serve` on 14200, loaded from `db/migrations` and `db/seeds`. Your development stack on 54320, 8080 and 4200 can stay up and is not touched. `scripts/e2e.sh -- e2e/journal.spec.ts` runs one spec, `--keep` leaves the stack up to look at a failure, and `--replace` removes the one an earlier `--keep` left. Run bare, `npx playwright test` aims at those same e2e ports and stops in `global-setup` when nothing is there; it refuses ports 4200 and 8080 unless `BBA_E2E_ALLOW_DEV_STACK=1`.

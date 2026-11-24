@@ -1,9 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
+import { API_URL, WEB_URL } from './e2e/support/stack';
 
-// e2e test cases of the use cases (Layer `e2e`), named by their TC id, against the real local stack (ADR-0011):
-//   docker compose up -d && docker compose run --rm migrate && docker compose run --rm seed   (repository root)
-//   ./gradlew :app:bootRun --args='--spring.profiles.active=dev'                                (backend/, port 8080)
-//   BBA_DEMO_PASSWORD=<the demo password of db/seeds/README.md> npm run e2e                     (web/; starts ng serve)
+// e2e test cases of the use cases (Layer `e2e`), named by their TC id, against a stack of their own (ADR-0011, amended):
+//   BBA_DEMO_PASSWORD=<the demo password of db/seeds/README.md> scripts/e2e.sh                   (repository root)
+// The script starts a separate PostgreSQL and Mailpit (docker project bba-e2e, seeded), the API and this web server on their own
+// ports, runs `npm run e2e` here and removes the stack, so the development stack and its data are never touched.
 // The specs share the seeded demo tenant, so they run one at a time and put back what they change.
 export default defineConfig({
   testDir: './e2e',
@@ -14,7 +15,7 @@ export default defineConfig({
   reporter: [['list']],
   globalSetup: './e2e/support/global-setup.ts',
   use: {
-    baseURL: 'http://localhost:4200',
+    baseURL: WEB_URL,
     locale: 'es-GT',
     trace: 'retain-on-failure'
   },
@@ -22,9 +23,11 @@ export default defineConfig({
   // requestAnimationFrame on macOS 27, so no element ever counts as stable (found 2026-11-14).
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], channel: 'chromium' } }],
   webServer: {
-    command: 'npm start',
-    url: 'http://localhost:4200',
-    reuseExistingServer: true,
+    // Its own server, never the development one: the proxy sends /api to the e2e API.
+    command: `npx ng serve --port ${new URL(WEB_URL).port} --proxy-config proxy.e2e.conf.mjs`,
+    url: WEB_URL,
+    env: { BBA_E2E_API_URL: API_URL },
+    reuseExistingServer: false,
     timeout: 120_000
   }
 });

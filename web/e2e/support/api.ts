@@ -1,4 +1,5 @@
 import { type Page } from '@playwright/test';
+import { WEB_URL } from './stack';
 
 /** Account fields the specs read. */
 export interface AccountJson {
@@ -35,7 +36,7 @@ export async function restoreSettings(page: Page, code: string, family: string, 
   const xsrf = (await page.context().cookies()).find((cookie) => cookie.name === 'XSRF-TOKEN')?.value ?? '';
   const answer = await page.request.patch(`/api/v1/accounts/${account.id}`, {
     data: changes,
-    headers: { 'If-Match': `"${account.version}"`, 'X-XSRF-TOKEN': xsrf, Origin: 'http://localhost:4200' }
+    headers: { 'If-Match': `"${account.version}"`, 'X-XSRF-TOKEN': xsrf, Origin: WEB_URL }
   });
   if (!answer.ok()) throw new Error(`restoring ${code} answered ${answer.status()}`);
 }
@@ -55,7 +56,7 @@ export interface PeriodJson {
 /** The headers of a write from the app: the XSRF token of the context's cookie and the app's Origin. */
 export const headers = async (page: Page, extra: Record<string, string> = {}): Promise<Record<string, string>> => ({
   'X-XSRF-TOKEN': (await page.context().cookies()).find((cookie) => cookie.name === 'XSRF-TOKEN')?.value ?? '',
-  Origin: 'http://localhost:4200',
+  Origin: WEB_URL,
   ...extra
 });
 

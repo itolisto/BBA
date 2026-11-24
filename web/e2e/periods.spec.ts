@@ -1,6 +1,7 @@
 import { type Page, expect, test } from '@playwright/test';
 import { periodsOf, postEntry, setPeriod, today } from './support/api';
 import { USERS, signIn } from './support/session';
+import { WEB_URL } from './support/stack';
 
 // December of the current demo year is the month these specs close and reopen; no other spec posts into it.
 const YEAR = 2026;
@@ -51,7 +52,7 @@ test.describe('UC-PER-001 List the periods of a fiscal year', () => {
 
     // CONTADOR reads the periods but cannot open a year (PERMISSIONS.md, confirmed 2026-11-18). A second browser, so the
     // admin's session is left alone.
-    const context = await browser.newContext({ baseURL: 'http://localhost:4200', locale: 'es-GT' });
+    const context = await browser.newContext({ baseURL: WEB_URL, locale: 'es-GT' });
     const other = await context.newPage();
     await signIn(other, USERS.contador);
     // Its menu holds exactly what its profile reads: the chart, the journal, the new entry and the periods.

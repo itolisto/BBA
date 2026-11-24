@@ -1,6 +1,7 @@
 import { type Browser, type Page, expect } from '@playwright/test';
 import { headers } from './api';
 import { linkIn, messagesTo, nextMessage } from './mail';
+import { WEB_URL } from './stack';
 
 /** A new address nobody has, so a spec's person is its own. */
 export const uniqueEmail = (tag: string): string => `e2e-${tag}-${Date.now()}-${Math.floor(Math.random() * 10_000)}@example.test`;
@@ -31,14 +32,14 @@ export async function invite(page: Page, email: string, name: string, profile = 
 
 /** Accepts an invitation through the API, from a browser of its own with no session, setting [password] (UC-AUTH-010). */
 export async function acceptWithNewPassword(browser: Browser, link: string, password = NEW_PASSWORD): Promise<void> {
-  const context = await browser.newContext({ baseURL: 'http://localhost:4200' });
+  const context = await browser.newContext({ baseURL: WEB_URL });
   try {
     await context.request.get('/api/v1/me');
     const xsrf = (await context.cookies()).find((cookie) => cookie.name === 'XSRF-TOKEN')?.value ?? '';
     const token = decodeURIComponent(link.split('#t=')[1]);
     const answer = await context.request.post('/api/v1/auth/invitations/accept', {
       data: { token, newPassword: password },
-      headers: { 'X-XSRF-TOKEN': xsrf, Origin: 'http://localhost:4200' }
+      headers: { 'X-XSRF-TOKEN': xsrf, Origin: WEB_URL }
     });
     expect(((await answer.json()) as { status: string }).status).toBe('ACCEPTED');
   } finally {
