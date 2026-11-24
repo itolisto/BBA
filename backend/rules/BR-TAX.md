@@ -43,7 +43,7 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Source | Prototype `validateConsumerFinal` L3865 blocks at `>=` the setting `consumerFinalLimit` 250000 cents (L3660), but the live sale path drops it (L7007 assigns `registrarVenta29`, no check). Law: Reglamento IVA (AG 5-2013) art. 30 num. 9, "inferiores a dos mil quinientos quetzales" (SAT copy 2024-05-27, re-read 2026-11-09, VERIFIED); FEL Reglas y Validaciones v2.1 validation 11 rejects CF at or above Q2,500.00 (SAT document, VERIFIED) |
 | Status | Draft |
 | Enforced by | none yet |
-| Related / Conflicts | Law and prototype agree at the boundary (the old wording "capped at" was imprecise). The new system must enforce it on every sale path. A reported Q500 limit for basic services is not in the text (pending) |
+| Related / Conflicts | Law and prototype agree at the boundary (the old wording "capped at" was imprecise). The new system must enforce it on every sale path. A reported Q500 limit for basic services is not in the text (pending). BR-CLI-007 (the company's consumer final customer, NIT "CF", increment 7a) |
 | Last reviewed | 2026-11-09 |
 
 ### BR-TAX-005: ISR, Utilidades regime

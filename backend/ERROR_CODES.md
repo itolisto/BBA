@@ -39,7 +39,7 @@ The codes of the approval engine (ADR-0017), raised in the subject's use cases.
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
-| `APR_SEGREGATION_OF_DUTIES` | 422 | The person submitted, edited or validated the round, so cannot take this step | `step` (`VALIDATE`, `APPROVE`, `REJECT`), `role` (`SUBMITTER`, `EDITOR`, `VALIDATOR`) | BR-APR-002; BR-PUR-002 for `REJECT` by the `VALIDATOR` of a purchase order; BR-PAY-017 for a supplier payment's preparer | UC-SUP-005..007, UC-INV-010, UC-INV-011, UC-PUR-006..008, UC-PAY-009, UC-PAY-011 |
+| `APR_SEGREGATION_OF_DUTIES` | 422 | The person submitted, edited or validated the round, so cannot take this step | `step` (`VALIDATE`, `APPROVE`, `REJECT`), `role` (`SUBMITTER`, `EDITOR`, `VALIDATOR`) | BR-APR-002; BR-PUR-002 for `REJECT` by the `VALIDATOR` of a purchase order; BR-PAY-017 for a supplier payment's preparer | UC-SUP-005..007, UC-INV-010, UC-INV-011, UC-PUR-006..008, UC-PAY-009, UC-PAY-011, UC-CLI-005..007 |
 
 ### AUTH
 
@@ -56,6 +56,17 @@ The codes of the approval engine (ADR-0017), raised in the subject's use cases.
 | `AUTH_SESSION_EXPIRED` | 401 | Refresh refused: 4 h idle or 8 h absolute limit reached, or the token family was revoked | none | ADR-0006 | UC-AUTH-002 |
 | `AUTH_UNAUTHENTICATED` | 401 | No valid session | none | | every endpoint |
 | `AUTH_USER_NOT_PENDING` | 409 | The invitation cannot be sent again: the person already accepted, or the user is inactive | `status` | BR-AUTH-007 | UC-AUTH-009 |
+
+### CLI
+
+The codes of UC-CLI-001..009 (customers, increment 7a, designed 2026-11-24; module `partners`, package `partners.cli`). A body that names an unknown, inactive or unusable account or dimension answers the generic field codes; the customer's own state answers the codes below.
+
+| Code | HTTP | Meaning | Params | Rule | Raised by |
+|---|---|---|---|---|---|
+| `CLI_FINAL_CONSUMER_FIXED` | 409 | The customer is the company's consumer final: the fields named cannot change, or it cannot be stopped | `fields` (the body's fields refused; absent for a stop) | BR-CLI-007 | UC-CLI-004 (E7), UC-CLI-008 (E6) |
+| `CLI_HAS_BALANCE` | 409 | The customer has a receivables balance, so it cannot be made `INACTIVO` or `BLOQUEADO`; asked of `partners.api.CustomerHolds` (implemented by `sales` with increment 7b) | `balance` (cents) | BR-CLI-009 | UC-CLI-008 (E5, designed with 7b) |
+| `CLI_NOT_QUALIFIED` | 422 | The customer lacks what validation needs | `missing` (list of `FISCAL_VERIFIED`, `EXEMPTION_EXPIRED`) | BR-CLI-010 | UC-CLI-005 |
+| `CLI_STATUS_INVALID` | 409 | The action is not allowed in the customer's status | `status` | BR-CLI-001 | UC-CLI-004..009 |
 
 ### COA
 

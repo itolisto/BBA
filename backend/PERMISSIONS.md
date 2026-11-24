@@ -2,7 +2,7 @@
 
 The registry of every permission code and of the seeded profiles. Rule: BR-APR-005 (fine-grained RBAC, Confirmed 2026-11-04; BR-APR-004's coarse roles are superseded). Authorization is always decided on the server; `GET /api/v1/me` returns the effective codes only so the UI can hide what the user cannot do. The `Permission` column of every use case cites a code from this file, and a new code is added here in the same change as the use case that needs it.
 
-Status: the code names below are **confirmed** by the user (2026-11-16; renamed from the prototype's `PROFILES27`, V52 L6768-6776; the `customer.*` rename was confirmed on 2026-11-11 and the `account.*` codes with UC-COA on 2026-11-12). That confirms the names, not the profile contents: those are the prototype's, unchanged apart from the renames, and the profiles marked "to confirm" below are not seeded.
+Status: the code names below are **confirmed** by the user (2026-11-16; renamed from the prototype's `PROFILES27`, V52 L6768-6776; the `customer.*` rename was confirmed on 2026-11-11 and the `account.*` codes with UC-COA on 2026-11-12). That confirms the names, not the profile contents: those are the prototype's, unchanged apart from the renames, and the three sales profiles of a later patch were confirmed with increment 7a (2026-11-24).
 
 ## Naming
 
@@ -47,16 +47,16 @@ New with the users and profiles use cases (increment 1, 2026-11-20); the prototy
 
 ### CLI
 
-From the patch profiles below.
+From the patch profiles below (`client.*`, renamed 2026-11-11); used by UC-CLI-001..009 (increment 7a, designed 2026-11-24).
 
 | Code | Meaning |
 |---|---|
-| `customer.approve` | Approve a customer |
-| `customer.block` | Block a customer |
-| `customer.create` | Create a customer |
-| `customer.read` | Read customers |
-| `customer.review` | Review a customer |
-| `customer.update` | Edit a customer |
+| `customer.approve` | Give a customer final approval, or reject it then (UC-CLI-006, UC-CLI-007) |
+| `customer.block` | Deactivate, block or reactivate a customer (UC-CLI-008, UC-CLI-009) |
+| `customer.create` | Request a new customer (UC-CLI-003) |
+| `customer.read` | Read customers and their approval history (UC-CLI-001, UC-CLI-002) |
+| `customer.review` | Validate a customer, or reject it under review (UC-CLI-005, UC-CLI-007) |
+| `customer.update` | Change a customer (UC-CLI-004) |
 
 ### COA
 
@@ -205,7 +205,7 @@ Codes the prototype never had but the contract needs (tenant settings, exports) 
 
 ## Seeded profiles
 
-Defaults created for every new tenant. A company assigns these profiles to its users and does not edit them (user decision 2026-11-20, UC-AUTH-014); editing may come later as its own use case. The demo tenants get the eight profiles of the first table from `db/seeds/020_demo_profiles.sql`, which is kept in step with this file by hand; the two "to confirm" tables below are not seeded. Source: `PROFILES27`, eight profiles, no later patch changes them.
+Defaults created for every new tenant. A company assigns these profiles to its users and does not edit them (user decision 2026-11-20, UC-AUTH-014); editing may come later as its own use case. The demo tenants get the eight profiles of the first table from `db/seeds/020_demo_profiles.sql`, which is kept in step with this file by hand, and the three sales profiles of the second table with the build of increment 7a. Source: `PROFILES27`, eight profiles, no later patch changes them; the sales profiles come from a later patch (V52 L6958-6960).
 
 | Profile | Permissions |
 |---|---|
@@ -213,18 +213,20 @@ Defaults created for every new tenant. A company assigns these profiles to its u
 | `COMPRAS_AUX` | `supplier.read`, `supplier.create`, `supplier.update`, `purchase_order.read`, `purchase_order.create`, `supplier_invoice.read`, `sat.read`, `sat.import`, `product.read`, `stock.read`, `stock_transfer.read`, `stock_transfer.create` |
 | `COMPRAS_REV` | `supplier.read`, `supplier.review`, `purchase_order.read`, `purchase_order.review`, `purchase_order.cancel`, `supplier_invoice.read`, `supplier_invoice.review`, `sat.read`, `sat.import`, `sat.review`, `product.read`, `stock.read` |
 | `LOG_GER` | `supplier.read`, `supplier.approve`, `supplier.block`, `purchase_order.read`, `purchase_order.approve`, `purchase_order.cancel`, `supplier_invoice.read`, `supplier_invoice.approve`, `product.read`, `product.create`, `product.update`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `stock_transfer.create`, `stock_transfer.approve` |
-| `CONTADOR` | `journal.read`, `journal.create`, `journal.post`, `supplier.read`, `purchase_order.read`, `supplier_invoice.read`, `supplier_invoice.post`, `sat.read`, `sat.import`, `sat.review`, `sat.post`, `report.read`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `payment.read` |
-| `TESORERIA` | `payment.read`, `payment.prepare`, `bank.read`, `bank.reconcile`, `bank_movement.create`, `account.read`, `dimension.read`, `supplier.read`, `report.read`, `supplier_invoice.read` |
+| `CONTADOR` | `journal.read`, `journal.create`, `journal.post`, `supplier.read`, `customer.read`, `purchase_order.read`, `supplier_invoice.read`, `supplier_invoice.post`, `sat.read`, `sat.import`, `sat.review`, `sat.post`, `report.read`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `payment.read` |
+| `TESORERIA` | `payment.read`, `payment.prepare`, `bank.read`, `bank.reconcile`, `bank_movement.create`, `account.read`, `dimension.read`, `supplier.read`, `customer.read`, `report.read`, `supplier_invoice.read` |
 | `FIN_GER` | `payment.read`, `payment.approve`, `payment.void`, `journal.read`, `journal.review`, `journal.approve`, `bank.read`, `bank.approve`, `period.close`, `report.read`, `sat.read`, `sat.approve`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `bank_account.create`, `bank_account.update`, `bank_movement.create`, `bank_movement.void`, `purchase_order.read`, `supplier_invoice.read`, `supplier_invoice.void` |
-| `AUDITOR` | `supplier.read`, `purchase_order.read`, `journal.read`, `payment.read`, `bank.read`, `report.read`, `audit.read`, `sat.read`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `supplier_invoice.read` |
+| `AUDITOR` | `supplier.read`, `customer.read`, `purchase_order.read`, `journal.read`, `payment.read`, `bank.read`, `report.read`, `audit.read`, `sat.read`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `supplier_invoice.read` |
 
-Added by a later prototype patch (V52 L6957-6960) and not in BR-APR-005's list of eight, so **to confirm** before they are seeded:
+Added by a later prototype patch (V52 L6958-6960) and not in BR-APR-005's list of eight; **confirmed** by the user with the increment 7a list (2026-11-24: "seeded profiles VENTAS_AUX, VENTAS_REV, COM_GER with three demo users per company"), as the prototype has them with the codes renamed, and seeded with the build of increment 7a (`db/seeds/020_demo_profiles.sql`, three sales users per demo company in `030_demo_users.sql`). The `sale.*` codes grant nothing until UC-SAL declares them (increment 7b).
 
 | Profile | Permissions |
 |---|---|
 | `VENTAS_AUX` | `customer.read`, `customer.create`, `customer.update`, `sale.create`, `sale.read` |
 | `VENTAS_REV` | `customer.read`, `customer.review`, `sale.read`, `sale.review` |
 | `COM_GER` | `customer.read`, `customer.approve`, `customer.block`, `sale.read`, `sale.approve` |
+
+The customer codes (UC-CLI-001..009, designed with increment 7a on 2026-11-24): `customer.create` and `customer.update` with `VENTAS_AUX`, `customer.review` with `VENTAS_REV`, `customer.approve` and `customer.block` with `COM_GER`, as in the prototype (and `ADMIN`); `customer.read` reaches, besides those three and `ADMIN`, `CONTADOR`, `TESORERIA` and `AUDITOR`, as `supplier.read` does (not `FIN_GER`, which `supplier.read` does not reach either). Seeded with the build of increment 7a. The segregation of duties of BR-APR-002 still binds: an `ADMIN` who requested a customer cannot validate or approve it, and whoever reactivates a blocked customer submits its new round. `VENTAS_AUX` holds neither `account.read` nor `dimension.read` (unlike `COMPRAS_AUX`, which holds `account.read` since 2026-11-21), so until the user decides otherwise a customer's own accounts and dimensions are set by the administrator; the customer dialog offers them only to who may read them.
 
 The `account.*` codes (UC-COA) reach `ADMIN` through "every code"; `account.create` (UC-COA-005) is seeded for `ADMIN` only (user decision 2026-11-20). The prototype gives no guidance for the other profiles. `AUDITOR` reads the chart (confirmed 2026-11-16, seeded: it is the demo's read-only user); `CONTADOR` and `FIN_GER` read it too (confirmed 2026-11-18, seeded):
 

@@ -1,0 +1,1064 @@
+# UseCase-CLI
+
+## Module Overview
+
+The customers of a company and their approval: a customer is requested by one person, validated by a second and approved by a third before sales may use it (BR-CLI-001, BR-APR-002). A change to its NIT, credit terms, IVA exemption, own accounts or default dimensions, or switching on "perfil fiscal verificado", sends it through approval again (BR-CLI-004). Each company has one "Consumidor Final" customer, created with the company, active without approval and never changed in what a sale relies on (BR-CLI-007). The sales side of the suppliers (`UseCase-SUP.md`): same statuses, same approval engine, same lock order. Backend module `partners`, package `partners.cli`; the rounds and steps of an approval are kept by the module `approval` (ADR-0017, amendment 4: the subject type `CUSTOMER`). Web area `partners` ("Clientes", "Aprobación de clientes").
+
+Designed 2026-11-24 (roadmap increment 7a, the use case list approved by the user as is on 2026-11-24, with the choices of the increment 7 proposal: mirror the supplier decisions).
+
+Not written yet, with where each belongs:
+
+- The customer's receivables balance on the list and its page ("Saldo", "Disponible", the tile "Cartera abierta"), its invoices, its statement and "Facturar": UC-SAL (increment 7b), which revises UC-CLI-001 and UC-CLI-002 as the supplier invoices revised UC-SUP-001 and UC-SUP-002.
+- The refusal to stop a customer with an open receivables balance (BR-CLI-009) is UC-CLI-008 E5, designed here and built with 7b: `partners` declares `partners.api.CustomerHolds`, `sales` implements it from its receivables. Until a holder exists the balance is 0 and E5 is never raised.
+- Approval plans, amount tiers and per-company options: UC-APR (ADR-0017).
+- The receivables aged by customer (`VISTAS.cartera` L1933-1948, BR-CLI-006, conflict #7), the collections (the modal `formCobro` L1904-1931 and `registrarCobro` L1049-1088) and "Rentabilidad por Cliente" (L4800, a static sketch): UC-SAL (increment 7b; the sketch is not ported).
+- The supplier's other qualification marks are not on the customer: legal documents reviewed, due diligence, conflict of interest reviewed and bank details verified (a customer is not paid, so it has no bank details). Only "perfil fiscal verificado" is kept (BR-CLI-010).
+- Not in the prototype, or waiting for an answer, so not on the customer: a price list, a salesperson, a department, the withholding-agent flag and any customer-level IVA or ISR withholding (a-09), a currency (sales are in quetzales), and a CUI or foreign id in place of the NIT (UC-SAL, with FEL).
+
+## Entities
+
+| Table | Scope | Holds |
+|---|---|---|
+| `customer` | tenant, RLS (owner `partners`) | `code` (`CLI-YYYY-NNNNNN`, unique), `status`, `current_round_id` (the open or last round, a composite foreign key to `approval_round`; `null` only for the consumer final), `final_consumer` (true for the company's one "Consumidor Final"), `legal_name`, `trade_name`, `nit` (normalised: digits and `K`, unique; `CF` only for the consumer final), `customer_type`, `contact_name`, `email`, `phone`, `address`, `fiscal_verified`; `credit_enabled`, `credit_limit` (cents), `credit_days`; `vat_exempt`, `exemption_document`, `exemption_valid_until` (date); the accounts `receivables_account_id`, `sales_account_id`, `vat_debit_account_id` (each nullable, composite foreign keys to `account`); the dimensions `default_branch_id`, `cost_center_id`, `business_line_id`, `project_id` (each nullable, composite foreign keys to their tables); `stop_reason`, `stopped_at`, `stopped_by`; standard columns |
+| `approval_round` | tenant, RLS (owner `approval`) | `subject_type` (`CUSTOMER`), `subject_id`, `number`, `status`, `step_count` (2 for `CUSTOMER`, set by the database), `opened_at`, `closed_at`; one open round per subject |
+| `approval_step` | tenant, RLS (owner `approval`) | As in `UseCase-SUP.md`; append-only |
+
+A trigger on `customer` keeps the transitions of BR-CLI-001 (ACTIVO only from PENDIENTE_APROBACION with its round `APPROVED`, or from INACTIVO; a status that starts a round names a round that is `OPEN`; a change of the customer's data during a round only by a person the round records) and keeps `code` and `nit` well formed, and the shape of the consumer final (BR-CLI-007): the one row per tenant with `final_consumer` true is inserted ACTIVO with no round, NIT `CF`, type `CONSUMIDOR_FINAL`, credit off, not exempt, no account or dimension of its own, and never changes those columns, its status, `legal_name` or `final_consumer`; no other row has NIT `CF` or type `CONSUMIDOR_FINAL`, and `final_consumer` is never set on an update. The customer's code comes from `numbering` (`NumberSequences.next("CLI", year)`, BR-NUM-002; the series type `CLI` is added to numbering's `SERIES_TYPES` with the build), gap-free. Indexes: `(tenant_id, code)` unique serves the default sort; `(tenant_id, nit)` unique refuses a second customer with the NIT; `(tenant_id, status, code)` serves the status filter and its counts; `(tenant_id) WHERE final_consumer` unique keeps one consumer final per company; the foreign keys to accounts and dimensions have partial indexes. A company has hundreds of customers (the prototype seeds 50); the search reads them through the tenant's index. EXPLAIN evidence: the migration `cli_customer`, with the build.
+
+The consumer final is created with the company by one function of the migration `cli_customer` (owner-callable, taking the tenant; it takes the first `CLI` number of its year like any customer and does nothing when the company has one), which the demo seeds (`db/seeds/`), the `partners` test fixtures that make a new company and, later, the company's creation (UC-ORG, not written) call. How a company created outside the seeds gets it is an open question of 7a until UC-ORG exists.
+
+Read by other modules, later, through `partners.api` (a sale reads an ACTIVO customer's credit terms, exemption, accounts and dimensions, and locks it, UC-SAL). `partners.api.CustomerHolds` is declared with the build of 7a and implemented by `sales` with 7b (UC-CLI-008 E5).
+
+## Actors
+
+| Actor | Description |
+|---|---|
+| Sales assistant | Requests and edits customers (`customer.create`, `customer.update`); profile `VENTAS_AUX` |
+| Sales reviewer | Validates or rejects a request (`customer.review`); profile `VENTAS_REV` |
+| Commercial manager | Gives final approval or rejects, deactivates, blocks and reactivates (`customer.approve`, `customer.block`); profile `COM_GER` |
+| Reader | Sees customers (`customer.read`): the profiles above and `CONTADOR`, `TESORERIA`, `AUDITOR` |
+
+The administrator holds every permission and is bound by segregation of duties like anyone (BR-APR-002).
+
+## Prototype parity
+
+From the prototype inventory of 2026-11-24 (`prototype-scout`, the customer layer `bba-v29-clientes-script` L6943-7017: directory `VISTAS.clientes` L6982 (overrides L1885), configuration `VISTAS.configClientes` L6983, form `bba29ClientForm` L6989 with `newClient29` L6985, `bba29RenderClientForm29` L6990-6991 and `bba29SaveClient` L6993, detail `bba29ClientDetail` L6995, deactivation `bba29DeactivateClient` L6994, tray `VISTAS.aprobacionClientes` L6996, `bba29ReviewClient` L6997, `bba29ApproveClient` L6998, `bba29RejectClient` L6999, `qualify29` L6974, `sensitive29` L6975, defaults `ensureClientDefaults29` L6964-6965, profiles L6958-6960, plan `CLIENT` L6961; mass billing `ensureClients49` L8528). Status: `same`, `deliberate: <reason>` or `deferred: <what it waits for>` (format: `README.md`, "Prototype parity").
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| Directory crumb "Ventas y Clientes › Clientes", kicker "BBA CORE · SOCIOS DE NEGOCIO", title "Clientes", subtitle "Directorio comercial conectado a crédito, …" (L6982) | UC-CLI-001 | deliberate: the design system's page header, title "Clientes", in the area `partners` beside "Proveedores"; no kicker or subtitle |
+| Header buttons "Configuración", "Aprobaciones", "+ Nuevo cliente" (with `client.create`) (L6982) | UC-CLI-001, UC-CLI-003 | same "Aprobaciones" (the tray) and "Nuevo cliente"; "Configuración" not ported (row below) |
+| KPI cards "Clientes activos", "Con crédito", "Exentos IVA", "Cartera abierta" (L6982) | UC-CLI-001 (`total` by status) | deliberate: tiles as the suppliers': total, active, awaiting review, awaiting approval, stopped (each the list's `total` with its status filter); "Con crédito" and "Exentos IVA" are columns, not tiles; "Cartera abierta" deferred: UC-SAL (the receivables are 7b's) |
+| Columns Cliente (nombre, código, comercial), NIT, Contacto (contacto, teléfono, correo), Crédito (límite, días, "Disponible …" or "Contado"), Saldo, IVA ("EXENTO" / "12% débito fiscal"), Estado, Acciones ("Ver ficha"; "Facturar" if ACTIVO) (L6982) | UC-CLI-001 | same Código, Cliente with the trade name below, NIT, Contacto, Crédito ("Q límite · N días" or "Contado"), IVA ("Exento" or "Afecto"), Estado; deliberate: the row opens the customer's page (no "Ver ficha" button); "Saldo" and "Disponible" deferred: UC-SAL; "Facturar" deferred: UC-SAL |
+| The directory hides the consumer final (`nit!=='CF'`) (L6982, L6983, L6996) | UC-CLI-001 | deliberate: the consumer final is listed, with the tag "Consumidor final", so a person can open it and see the accounts its sales use; its read-only page says why it cannot be changed (BR-CLI-007) |
+| No search, filter, sort or empty state (L6982) | UC-CLI-001 (`q`, `status`) | deliberate: search on the server over code, names and NIT, accents ignored; a status filter (the tray uses it); code order by default, sortable by name; the design system's empty states |
+| "Configuración de Clientes": a second table of the same customers (Cliente, NIT, Condición, Crédito with "Saldo", Cuenta CxC, Cuenta Ventas, Estado, "Editar", "Baja" with `client.block`, disabled with a balance) and its notes (L6983) | none | deliberate: it configures nothing the customer's page does not, as for suppliers ("Configuración de Proveedores", `UseCase-SUP.md`); "Editar" and the stop are on the customer's page |
+| Form "Alta de nuevo cliente" / "Editar cliente", crumb, kicker "FICHA MAESTRA", tabs General, Crédito, Fiscal, Contabilidad, "Agencia y dimensiones" (L6988, L6990-6991) | UC-CLI-003, UC-CLI-004 | same groups; deliberate: titles "Nuevo cliente" and "Editar {nombre}"; one dialog with the five groups as sections, as the supplier's |
+| Buttons "Cancelar", "Guardar borrador" (status BORRADOR), "Guardar y enviar a revisión" (L6991, L6993, L6985) | UC-CLI-003, UC-CLI-004 | deliberate: no BORRADOR and no draft button, as for suppliers: a request is submitted as it is saved ("Enviar a revisión"), and an edit is "Guardar" (which warns when the change restarts approval) |
+| General: razón social*, nombre comercial, NIT*, contacto principal, teléfono, correo, dirección (L6990) | UC-CLI-003 | same fields |
+| "Razón social y NIT son obligatorios."; "Ya existe otro cliente con ese NIT." (case-insensitive, punctuation kept) (L6993) | UC-CLI-003 E2, E3, BR-CLI-002 | same; deliberate: the NIT is stored normalised (digits and `K`, punctuation ignored, as the supplier's) and must look like one; `CF` only for the consumer final |
+| Crédito: "Modalidad" (de crédito, default; de contado), "Límite de crédito autorizado (Q)", "Días de crédito" (default 30); "Un cliente de crédito debe tener un límite autorizado mayor que cero." (L6990, L6985, L6993, `qualify29` L6974) | UC-CLI-003 E2, BR-CLI-003 | same fields and check, the days above zero too; deliberate: a new customer defaults to "de contado" (a credit default with a limit of 0 would be refused at once), and a cash customer keeps limit and days at 0 |
+| Fiscal: tipo de cliente (EMPRESA, FUNDACION, GOBIERNO, OTRO; CONSUMIDOR_FINAL only on CF), IVA "Afecto" / "Exento", "No. / referencia de constancia", "Vigencia constancia"; "El cliente exento requiere constancia y fecha de vigencia." (L6990, L6993, L6964) | UC-CLI-003 E2, BR-SAL-007 | same values and check |
+| No fiscal verification of the customer (the review "Valida NIT, crédito, exención y cuentas", L6996) | UC-CLI-005, BR-CLI-010, BR-CLI-011 | deliberate: a mark "Perfil fiscal verificado (RTU)" as the supplier's, required to validate and cleared when the NIT changes, so the reviewer's check is recorded; an exemption whose validity has ended cannot be validated |
+| Contabilidad: five accounts "DEBE · Cliente / CxC", "HABER · Ventas / ingresos", "HABER · IVA débito fiscal", "DEBE · Costo de ventas", "HABER · Inventario", prefilled from `CTA`, the pickers filtered by family (L6990, L6985) | UC-CLI-003, BR-CLI-012 | same first three, as the customer's own receivables, sales and IVA debit accounts; deliberate: empty by default, an empty one means the company's system account of the role at posting (BR-COA-007), and an own one must stand beside its role's (BR-CLI-012, the stance of BR-SUP-010); the cost of sales and the inventory accounts are not the customer's: a sale's cost entry is the product's and the stock's, posted by role (UC-SAL) |
+| "Agencia y dimensiones": sucursal predeterminada (default the user's or the first), línea de negocio, "Contrato / servicio principal" (text), "Centro de beneficio / Profit Center" (text), centro de costo operativo (L6990, L6985) | UC-CLI-003 | same branch, business line and cost centre, each optional and active (UC-DIM); deliberate: the branch starts empty rather than the user's or the first one (an empty one leaves the sale's branch to the sale, UC-SAL); "Contrato" is the project (UC-DIM) rather than free text, to be confirmed (open question of 7a); profit centres are not ported (ADR-0015, UC-DIM) |
+| Code `CLI` + 5 digits from the largest id (L6993) | UC-CLI-003, BR-NUM-002 | deliberate: `CLI-YYYY-NNNNNN` from the company's series, gap-free (as `PRV`, user's decision 2026-11-18) |
+| Save of an ACTIVO customer with a sensitive change (`sensitive29`: NIT, crédito, límite, días, exención and its document and validity, the five accounts, sucursal, centros, contrato, línea de negocio) returns it to PENDIENTE_VALIDACION with "El cambio afecta datos sensibles. El cliente volverá al circuito de revisión y aprobación."; any other save keeps the status (L6975, L6993) | UC-CLI-004, BR-CLI-004 | same fields (the three accounts and four dimensions kept); deliberate: also "perfil fiscal verificado" switched on; a change during a round restarts it; a stopped customer's sensitive change is refused until it is reactivated; a rejected customer is resubmitted by any change, as the supplier's |
+| "Complete crédito, condición fiscal y cuentas contables antes de enviar a revisión." (`qualify29` at submission) (L6993, L6974) | UC-CLI-003 E2 | deliberate: the same checks are field errors of every save (BR-CLI-003, BR-SAL-007), so an incomplete request is never stored; the accounts are optional (row above) |
+| Detail "FICHA DEL CLIENTE": crumb with the code; name, NIT, "Afecto/Exento de IVA", "N días de crédito"/"Contado"; KPIs "Límite crédito", "Saldo CxC", "Disponible", "Estado"; cards "Datos comerciales y fiscales" (contacto, teléfono, correo, IVA with the document, sucursal) and "Parametrización contable" (five accounts, "NO APLICA" for the IVA debit of an exempt one); buttons "Volver", "Facturar" (ACTIVO) (L6995) | UC-CLI-002 | same data by the form's groups, the effective account of each role ("Cuenta del sistema: …" for an empty one), the IVA debit shown "No aplica" for an exempt customer; deliberate: the approval history (rounds and steps) and the actions of the user in the status; "Saldo CxC" and "Disponible" deferred: UC-SAL; "Facturar" deferred: UC-SAL; no invoices or statement on the page (none in the prototype either): deferred: UC-SAL |
+| Tray "Aprobación de Clientes": crumb, "PLAN DE AUTORIZACIÓN", the three stage cards (01 Carga, 02 Supervisión, 03 Autorización), the user's profile bar, "Usuarios y Perfiles", "Configuración"; KPIs Pendiente revisión, Pendiente aprobación, Rechazados, Activos; columns Cliente, NIT, Crédito, IVA, Creado por, Revisado por, Aprobado por, Estado, Acciones ("Validar", "Rechazar", "Editar" under review; "Autorizar alta", "Rechazar" awaiting approval; "Corregir / reenviar" when rejected; "Ver ficha" otherwise); the segregation note (L6996) | UC-CLI-001 (status filter), UC-CLI-005..007 | deliberate: as the supplier tray: tabs "Por revisar" and "Por aprobar"; columns Código, Cliente, NIT, Ronda, Última actualización (who did each step is on the customer's page); the actions on the customer's page, "Aprobar" for "Autorizar alta"; no stage cards or profile bar; the links to profiles and configuration not ported (UC-AUTH, row above) |
+| Review needs `client.review`, PENDIENTE_VALIDACION, `qualify29`; "Su perfil no tiene permiso para revisar clientes.", "El cliente no está pendiente de revisión.", "Faltan requisitos de crédito, fiscal o parametrización contable." (L6997) | UC-CLI-005, BR-CLI-010 | same; deliberate: what validation needs is BR-CLI-010 (the fiscal mark, an exemption in force), the refusal lists what is missing |
+| "Segregación de funciones: quien creó el cliente no puede revisarlo." / "…la aprobación final debe realizarla una tercera persona." by display name, creator only (L6997-6998) | UC-CLI-005 E3, UC-CLI-006 E3, BR-APR-002 | deliberate: by user id, over the round's submitter, its editors and the validator (ADR-0017) |
+| Approval needs `client.approve`, PENDIENTE_APROBACION; "El cliente no está pendiente de aprobación final."; sets `altaDefinitivaFecha` (L6998) | UC-CLI-006 | same; the date is the round's `closedAt` |
+| Reject at any stage, modal "Rechazar cliente" with "Motivo *", "Indique el motivo."; no permission or segregation check (L6999) | UC-CLI-007 | deliberate: `customer.review` under review, `customer.approve` awaiting approval (the permission of the step it replaces), and the submitter or an editor cannot reject (BR-APR-002), as the supplier's |
+| "Baja": ACTIVO only, `client.block`, confirm "¿Dar de baja a …?", sets INACTIVO; refused with "No se puede dar de baja a X: mantiene saldo pendiente de Q… en Cuentas por Cobrar."; no reason (L6994, L6983) | UC-CLI-008, BR-CLI-009 | deliberate: "Inactivar o bloquear" with a required reason, INACTIVO or BLOQUEADO, as the supplier's (the prototype has `client.block` but no BLOQUEADO); the balance refusal is E5, built with 7b (UC-SAL) |
+| No reactivation (L6994) | UC-CLI-009, BR-CLI-008 | deliberate: "Reactivar" as for suppliers (c-04 option (c), approved for customers with the 7a list): an INACTIVO customer at once, a BLOQUEADO one through a new round |
+| Profiles VENTAS_AUX (client.view, create, edit), VENTAS_REV (view, review), COM_GER (view, approve, block); plan CLIENT "Captura ≠ Revisión ≠ Aprobación…" (L6958-6961) | `PERMISSIONS.md`, `customer.*` | same profiles with the codes renamed (`customer.read`, `customer.update`; 2026-11-11), seeded with the build of 7a; the plan is display text only (ADR-0017) |
+| Permission checks only in the browser (`can29`) (L6997-6998) | every endpoint | deliberate: BR-APR-005 |
+| Log events CLIENTE_GUARDADO and CLIENTE_ENVIADO_REVISION only; review, approval, rejection and baja log nothing (L6993) | audit `customer.create`, `customer.update`, `customer.validate`, `customer.approve`, `customer.reject`, `customer.stop`, `customer.reactivate` | deliberate: every write is audited (ADR-0010) |
+| Consumer final: `id 2` or NIT `CF` forced ACTIVO, CONSUMIDOR_FINAL, no credit, not exempt, the `CTA` accounts (L6964); the seed's CF record is lost and id 2 is turned into it (quirk, `seedMaster` L3589-3593) | BR-CLI-007, UC-CLI-004 E7, UC-CLI-008 E6 | deliberate: one consumer final per company, created with it, ACTIVO without approval; its NIT, type, credit, exemption, accounts and dimensions cannot change and it is never stopped; no other customer is turned into it |
+| Mass billing creates its customers ACTIVO with no approval (`ensureClients49` L8528) | none | deliberate: not ported; every customer but the consumer final goes through approval (BR-CLI-001); batch billing is UC-BIL (increment 9) |
+
+---
+
+## Use Cases by Actor
+
+### Sales assistant Use Cases
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-CLI-003 | Request a new customer | `POST /api/v1/customers` | `customer.create` | BR-CLI-001, BR-CLI-002, BR-CLI-003, BR-CLI-012, BR-SAL-007, BR-NUM-002, BR-APR-005 |
+| UC-CLI-004 | Change a customer | `PATCH /api/v1/customers/{id}` | `customer.update` | BR-CLI-001, BR-CLI-002, BR-CLI-003, BR-CLI-004, BR-CLI-007, BR-CLI-011, BR-CLI-012, BR-SAL-007, BR-APR-002, BR-APR-005 |
+
+### Sales reviewer Use Cases
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-CLI-005 | Validate a customer | `POST /api/v1/customers/{id}/validate` | `customer.review` | BR-CLI-001, BR-CLI-010, BR-APR-002, BR-APR-005 |
+| UC-CLI-007 | Reject a customer | `POST /api/v1/customers/{id}/reject` | `customer.review` (under review) or `customer.approve` (awaiting approval) | BR-CLI-001, BR-APR-002, BR-APR-005 |
+
+### Commercial manager Use Cases
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-CLI-006 | Approve a customer | `POST /api/v1/customers/{id}/approve` | `customer.approve` | BR-CLI-001, BR-APR-002, BR-APR-005 |
+| UC-CLI-008 | Deactivate or block a customer | `POST /api/v1/customers/{id}/stop` | `customer.block` | BR-CLI-001, BR-CLI-007, BR-CLI-009, BR-APR-005 |
+| UC-CLI-009 | Reactivate a customer | `POST /api/v1/customers/{id}/reactivate` | `customer.block` | BR-CLI-001, BR-CLI-008, BR-APR-005 |
+
+### Reader Use Cases
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-CLI-001 | List customers | `GET /api/v1/customers` | `customer.read` | BR-CLI-001, BR-APR-005 |
+| UC-CLI-002 | See a customer and its approval history | `GET /api/v1/customers/{id}` | `customer.read` | BR-CLI-007, BR-APR-002, BR-APR-005 |
+
+---
+
+## Use Cases
+
+Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated request". Their failures (`AUTH_UNAUTHENTICATED`, `CSRF_TOKEN_INVALID`, `AUTH_FORBIDDEN`) are listed once per use case and not described again.
+
+**The customer's shape** (`CustomerResponse`), in every answer:
+
+| Field | Holds |
+|---|---|
+| `id`, `version`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy` | As in `API_CONVENTIONS.md`, section 3 |
+| `code` | `CLI-YYYY-NNNNNN` |
+| `status` | `PENDIENTE_VALIDACION`, `PENDIENTE_APROBACION`, `ACTIVO`, `RECHAZADO`, `INACTIVO`, `BLOQUEADO` |
+| `finalConsumer` | Boolean: the company's "Consumidor Final" (BR-CLI-007) |
+| `legalName`, `tradeName`, `nit`, `contactName`, `email`, `phone`, `address` | Texts; `nit` normalised (`CF` for the consumer final); the optional ones `null` when empty |
+| `customerType` | `EMPRESA`, `FUNDACION`, `GOBIERNO`, `OTRO`; `CONSUMIDOR_FINAL` for the consumer final only |
+| `fiscalVerified` | Boolean: "Perfil fiscal verificado (RTU)" (BR-CLI-010, BR-CLI-011) |
+| `creditEnabled`, `creditLimit`, `creditDays` | Boolean; cents; days (both 0 for a cash customer, BR-CLI-003) |
+| `vatExempt`, `exemptionDocument`, `exemptionValidUntil` | Boolean; text; ISO date (`null` both when not exempt, BR-SAL-007) |
+| `receivablesAccount`, `salesAccount`, `vatDebitAccount` | `{ id, code, name, status }` or `null` (the system account of the role applies, BR-COA-007) |
+| `defaultBranch`, `costCenter`, `businessLine`, `project` | `{ id, code, name, active }` or `null` |
+| `stopReason`, `stoppedAt`, `stoppedBy` | Why, when and by whom it became INACTIVO or BLOQUEADO; `null` otherwise |
+| `round` | The current round: `{ number, status, submittedBy, validatedBy }` (user ids, `null` while not done); `null` for the consumer final, which has none |
+
+The request body of UC-CLI-003 and UC-CLI-004 holds the same fields but `code`, `status`, `finalConsumer`, `round` and the stop fields, an account or a dimension as its id (`receivablesAccountId`, `salesAccountId`, `vatDebitAccountId`, `defaultBranchId`, `costCenterId`, `businessLineId`, `projectId`). Limits: `legalName` 1 to 200 characters, `tradeName` up to 200, `contactName` up to 120, `email` up to 254 and shaped like an address, `phone` up to 30, `address` up to 300, `exemptionDocument` up to 60; `nit` after normalisation 2 to 13 characters, digits with an optional final `K` (`CF` is refused, BR-CLI-002); `customerType` one of the four (`CONSUMIDOR_FINAL` is refused); `creditLimit` 0 to 99 999 999 999 cents; `creditDays` 0 to 365; `exemptionValidUntil` an ISO date. Checked on the customer as it will be stored (the stored values with the change applied), so a PATCH that only switches credit on for a customer with a limit of 0 is refused: with `creditEnabled` true, `creditLimit` and `creditDays` above 0 (`OUT_OF_RANGE`, `min` 1); with it false both 0 (a change that switches credit off sets them to 0; a body that sends either above 0 with credit off gets `OUT_OF_RANGE`, `max` 0) (BR-CLI-003); with `vatExempt` true, `exemptionDocument` and `exemptionValidUntil` present (`REQUIRED`); with it false both `null` (a change that switches the exemption off clears them; a body that sends either with the exemption off gets `NOT_ALLOWED_VALUE`) (BR-SAL-007).
+
+### UC-CLI-001: List customers
+
+**Goal:** The user finds a customer, or sees which ones wait for them.
+
+**Description:** Returns the company's customers, the consumer final among them, by code by default, with a search and a status filter. The list screen "Clientes" shows five tiles (all, active, awaiting review, awaiting approval, stopped), each read as the `total` of the list with its status filter and `size=1`. The tray "Aprobación de clientes" is the same list with `status=PENDIENTE_VALIDACION` ("Por revisar") or `status=PENDIENTE_APROBACION` ("Por aprobar"). The receivables balance, its column and the tile "Cartera abierta" come with UC-SAL (7b).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader |
+| Trigger | Opens Socios de negocio, Clientes, or the tray; searches or filters |
+
+**Preconditions:** Permission `customer.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-CLI-001, BR-APR-005
+
+**Prototype:** `VISTAS.clientes` L6982, `VISTAS.aprobacionClientes` L6996. Deliberate differences: rows of "Prototype parity".
+
+**Counts:** `total` is a COUNT under the filters (justified as UC-SUP-001: one company's customers, hundreds, read when a person opens the screen; `db/CLAUDE.md`, "Counters", rule 5). The status filter is served by `(tenant_id, status, code)`. No counter, so no row in `db/COUNTERS.md`.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Clientes" |
+| 2 | Web | Sends `GET /api/v1/customers` and the five tile counts |
+| 3 | System | Validates the parameters; reads the tenant's customers under RLS with the filters, ordered, one page plus one row, and the count |
+| 4 | System | Answers `200` with the page and `total` |
+| 5 | Web | Shows the tiles and the table (Código, Cliente with the trade name below and the tag "Consumidor final" on that one, NIT, Contacto, Crédito, IVA, Estado); a row opens the customer's page |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `customer.read` |
+| 2 | Web | The menu entry is hidden for a user without it |
+
+**E2: Invalid parameters** (at Step 3) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`, `PAGE_SIZE_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An unknown parameter, a `status` outside the six, `q` over 50 characters: `400 QUERY_PARAM_INVALID` with `params.param`. A sort field outside the whitelist: `400 SORT_FIELD_INVALID`. A `size` above 200: `400 PAGE_SIZE_INVALID` |
+
+#### Alternative Flows
+
+**A1: Search** (at Step 2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `q` |
+| 2 | System | Keeps the customers whose code, legal name, trade name or NIT contain `q`, ignoring case and accents; a `q` that normalises to a NIT also matches the stored NIT with its punctuation removed |
+
+**A2: Status** (at Step 2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends one or more `status` (repeated); the "stopped" tile sends `INACTIVO` and `BLOQUEADO` |
+| 2 | System | Keeps the customers in any of them |
+
+#### API Endpoint
+
+`GET /api/v1/customers`: synchronous. **Offset pagination** (`page`, `size` up to 200). Filter whitelist: `q` (at most 50 characters), `status` (repeatable). Sortable fields: `code`, `legalName`; default `code` ascending, the id last. `code` is served by the unique `(tenant_id, code)`; `legalName` has no index of its own, the recorded exception of UC-SUP-001 (hundreds of rows per tenant sorted in memory). `total` is always present.
+
+**Sample Response** `200`, shortened to one item
+
+```json
+{
+  "items": [
+    { "id": "0193c1a0-2b00-7a10-8c01-000000000c01", "code": "CLI-2026-000002", "status": "ACTIVO", "finalConsumer": false,
+      "legalName": "Corporación Hotelera del Lago, S.A.", "tradeName": "Hotel del Lago", "nit": "56781234",
+      "customerType": "EMPRESA", "creditEnabled": true, "creditLimit": 5000000, "creditDays": 30, "vatExempt": false,
+      "round": { "number": 1, "status": "APPROVED", "submittedBy": "…", "validatedBy": "…" },
+      "version": 3, "…": "the other fields of the customer's shape" }
+  ],
+  "page": { "size": 50, "hasNext": false, "total": 5 }
+}
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `PAGE_SIZE_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-CLI-001-01 | List and tiles on screen | Seeded demo customers | Open "Clientes", search "lago" | The tiles count the seeded customers by status; the search leaves one row | The consumer final is listed with its tag; a row opens the customer's page | e2e |
+| TC-CLI-001-02 | Body, default order and total | A new company: its consumer final (CLI-…-000001), then CLI-…-000003 and CLI-…-000002 | `GET /customers` | `200`, codes ascending, `total` 3 | Every field of the shape present; the consumer final `finalConsumer` true, `round` `null`; accounts `null` | api |
+| TC-CLI-001-03 | Sort by name and an invalid sort | Two customers with the same legal name, one other | `sort=legalName`; `sort=-legalName`; `sort=nit` | Names ascending, then descending; `400 SORT_FIELD_INVALID` for `nit` | The tie keeps the id order | api |
+| TC-CLI-001-04 | Search and status | Customers in four statuses, one with NIT `1234567-K` | `q=LAGO`; `q=1234567k`; `q=cf`; `status=INACTIVO&status=BLOQUEADO`; `status=ACTIVO&size=1` | The matching rows (the consumer final for `cf`); `total` counts them | `total` with `size=1` is the full count | api |
+| TC-CLI-001-05 | Invalid parameters | none | `status=BORRADOR`; `q` of 51 characters; `size=201`; `foo=1` | `400` with the code of E2 | `params.param` names the parameter | api |
+| TC-CLI-001-06 | No permission | A user without `customer.read` | `GET /customers` | `403 AUTH_FORBIDDEN` | `params.permission` is `customer.read` | api |
+| TC-CLI-001-07 | Tenant isolation | Customers in tenants A and B | `GET /customers` as a user of B | Only B's (its own consumer final among them) | A's codes do not show; `total` counts B's | api |
+
+### UC-CLI-002: See a customer and its approval history
+
+**Goal:** The user reads a customer's data and who requested, validated and approved it.
+
+**Description:** Returns the customer and every approval round with its steps, the newest round first, each step with its actor's name. The customer's page shows the data by the form's five sections, the effective account of each role (the customer's own, or "Cuenta del sistema: …" for an empty one; "No aplica" for the IVA debit of an exempt customer), the history, and the actions the user may take in the customer's status: "Editar", "Validar", "Aprobar", "Rechazar", "Inactivar o bloquear", "Reactivar". An action the user is barred from by segregation of duties is shown disabled with the reason ("Usted envió esta solicitud"). The consumer final shows "Creado con la empresa" in place of a history, and only "Editar" (for its contact fields, BR-CLI-007).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader |
+| Trigger | Opens a customer from the list or the tray |
+
+**Preconditions:** Permission `customer.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-CLI-007, BR-APR-002, BR-APR-005
+
+**Prototype:** `bba29ClientDetail` L6995. Deliberate differences: rows of "Prototype parity".
+
+**Counts:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens a customer |
+| 2 | Web | Sends `GET /api/v1/customers/{id}` and, for the empty accounts, `GET /api/v1/system-accounts` when the user holds `account.read` |
+| 3 | System | Reads the customer under RLS, its rounds and steps (`approval.api.Approvals.history`) and the names of the steps' actors |
+| 4 | System | Answers `200` with the customer's shape plus `rounds`, and `ETag` |
+| 5 | Web | Shows the page |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `customer.read` |
+
+**E2: Not found** (at Step 3) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The id does not exist, belongs to another tenant, or is not a UUID. Answers `404` |
+| 2 | Web | Shows the not-found state with a link to the list |
+
+#### Alternative Flows
+
+**A1: No `account.read`** (at Step 2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | An empty account reads "Cuenta del sistema" without naming it |
+
+**A2: The consumer final** (at Step 3)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `rounds` is `[]` and `round` `null` |
+| 2 | Web | "Creado con la empresa" and the note that its fiscal, credit and accounting data are fixed |
+
+#### API Endpoint
+
+`GET /api/v1/customers/{id}`: synchronous. Answers the customer's shape plus `rounds`: `[{ number, status, openedAt, closedAt, steps: [{ kind, actor: { id, name }, occurredAt, reason }] }]`, rounds newest first, steps in the order they happened (as UC-SUP-002). `ETag` is the version.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (404).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-CLI-002-01 | Customer's page on screen | A seeded active customer with no accounts of its own | Open it from the list | Its sections; "Cuenta del sistema" with the system account for receivables; the history with three steps and their names | "Editar" shown to the administrator | e2e |
+| TC-CLI-002-02 | Body with rounds | A customer approved, then changed sensitively (round 2 open) | `GET /customers/{id}` | `200`, `ETag`, two rounds: 2 `OPEN` with SUBMIT, 1 `APPROVED` with three steps | Actor names resolved; `round.number` 2 | api |
+| TC-CLI-002-03 | Not found and tenant isolation | A customer of tenant A | `GET` it as a user of B; a random id; `abc` | `404 RESOURCE_NOT_FOUND` each time | | api |
+| TC-CLI-002-04 | No permission | A user without `customer.read` | `GET /customers/{id}` | `403 AUTH_FORBIDDEN` | | api |
+| TC-CLI-002-05 | Read only for a reader | The auditor (`customer.read` only), a customer under review | Open it | Its data and history | No "Editar", "Validar", "Aprobar", "Rechazar", "Inactivar o bloquear" or "Reactivar"; no "Nuevo cliente" on the list | e2e |
+| TC-CLI-002-06 | The consumer final | A new company | `GET` its consumer final | `200`, `finalConsumer` true, `nit` `CF`, `customerType` `CONSUMIDOR_FINAL`, `status` `ACTIVO`, credit off, not exempt, `rounds` `[]`, `round` `null` | No account or dimension of its own | api |
+
+### UC-CLI-003: Request a new customer
+
+**Goal:** The sales assistant records a new customer and sends it for review.
+
+**Description:** Creates the customer in PENDIENTE_VALIDACION with the next `CLI` code and opens its first approval round (subject type `CUSTOMER`, two steps), with the requester as submitter. Saving never makes a customer usable (BR-CLI-001).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Sales assistant |
+| Trigger | "Nuevo cliente" on the list, fills the five sections, "Enviar a revisión" |
+
+**Preconditions:** Permissions `customer.read` and `customer.create`.
+
+**Postconditions (Success):** A customer in PENDIENTE_VALIDACION with its code; round 1 `OPEN` with the `SUBMIT` step by the requester; an `audit_event` `customer.create` with the code, the legal name and the NIT.
+
+**Rules:** BR-CLI-001, BR-CLI-002, BR-CLI-003, BR-CLI-012, BR-SAL-007, BR-NUM-002, BR-APR-005
+
+**Prototype:** `bba29ClientForm` L6989, `bba29RenderClientForm29` L6990-6991, `bba29SaveClient` L6993, `newClient29` L6985. Deliberate differences: rows of "Prototype parity".
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Nuevo cliente": a dialog with the sections General, Crédito, Fiscal, Contabilidad, Sucursal y dimensiones, the defaults of BR-CLI-003 filled in; fills it and clicks "Enviar a revisión" |
+| 2 | Web | Sends `POST /api/v1/customers` with the body and an `Idempotency-Key` |
+| 3 | System | Validates the body (types, limits, codes; unknown fields refused; the credit terms and the exemption on the record as it will be stored); normalises the NIT; checks that each account given is an active posting account of the company and each dimension an active value, reading them shared, and that each account stands beside its role's account (BR-CLI-012, one test in `partners`, as `SupplierAccounts`) |
+| 4 | System | In one transaction: takes the next `CLI` number for the year of today in Guatemala, inserts the customer with status PENDIENTE_VALIDACION, opens its round (`Approvals.submit`, subject `CUSTOMER`), and inserts the `audit_event` `customer.create` |
+| 5 | System | Answers `201` with the customer, `Location` and `ETag` |
+| 6 | Web | Closes the dialog, shows "Se envió el cliente a revisión." and opens the customer's page |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `customer.create` |
+| 2 | Web | A user without it sees no "Nuevo cliente" |
+
+**E2: Invalid body** (at Step 3) `VALIDATION_FAILED` (BR-CLI-002, BR-CLI-003, BR-SAL-007)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Every field error in one answer: `REQUIRED` (`legalName`, `nit`; `exemptionDocument` and `exemptionValidUntil` of an exempt customer), `TOO_LONG`, `INVALID_FORMAT` (`nit` not shaped like a NIT, `email`, a date, a UUID), `NOT_ALLOWED_VALUE` (a code outside its list, `nit` `CF`, `customerType` `CONSUMIDOR_FINAL`, an exemption document or date with the exemption off), `OUT_OF_RANGE` (`creditLimit`, `creditDays` outside their limits, or not above 0 with credit on, or above 0 with credit off), `UNKNOWN_FIELD` (`code`, `status`, `finalConsumer` or an unknown field) |
+| 2 | Web | Shows each error under its field and opens the first section with one |
+
+**E3: NIT already used** (at Step 4) `VALIDATION_FAILED` (BR-CLI-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Another customer of the company has the same normalised NIT, in any status: field error `NOT_UNIQUE` on `nit`. Two requests at once with one NIT: the unique index refuses the second the same way. No number is taken. A supplier with the same NIT does not count (customers and suppliers are separate masters) |
+
+**E4: An account or a dimension cannot be used** (at Step 3) `VALIDATION_FAILED` (BR-CLI-012)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An id that is not an account, branch, cost centre, business line or project of the company: `REFERENCE_NOT_FOUND`; a grouping account: `REFERENCE_NOT_ALLOWED`; an inactive account or value: `REFERENCE_INACTIVE`; a receivables account that is not the `RECEIVABLES` role's account or beside it (same parent), a sales account not the `SALES` role's or beside it, an IVA debit account not the `VAT_DEBIT` role's or beside it, or any of them named by another system role or held by a bank account (active or not), or any of them while its role names no account: `REFERENCE_NOT_ALLOWED` on `receivablesAccountId`, `salesAccountId` or `vatDebitAccountId` (BR-CLI-012) |
+| 2 | Web | The three pickers offer only what BR-CLI-012 allows (the role's account and its active posting siblings, none named by another role, none a bank account's ledger account the user may list), plus the customer's current account so an edit keeps it; without the system accounts they offer every active posting account and the refusal is shown under the field (as the supplier's) |
+
+**E5: Missing, replayed or reused key** (at Step 2) [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-SUP-003 E5: no key or not a UUID `400 VALIDATION_FAILED` on `Idempotency-Key`; the same key and body answer the stored `201` again, with no second customer and no number taken; another body `422 IDEMPOTENCY_KEY_REUSED`; while the first runs `409 IDEMPOTENCY_IN_PROGRESS` |
+
+**E6: Waited too long for the number** (at Step 4) [api] `SERVICE_UNAVAILABLE`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Another request holds the `CLI` counter past the lock timeout: nothing is saved, `503` with `Retry-After: 1` (BR-NUM-002) |
+
+#### Alternative Flows
+
+**A1: Without accounts** (at Step 1)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | The Contabilidad section shows, under each empty account, the system account that will apply ("Si queda vacía: 112010102 Clientes Abarrotes"), read from UC-COA-006 when the user holds `account.read` |
+
+**A2: An exempt customer** (at Step 1)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Marks "Exento de IVA": "No. de constancia" and "Vigencia" become required, and the IVA debit account shows "No aplica" |
+
+#### API Endpoint
+
+`POST /api/v1/customers`: synchronous. **`Idempotency-Key` required** (a number is taken). Body: the fields of the customer's shape with ids for the references; absent fields take the defaults of BR-CLI-003 (`customerType` `EMPRESA`, `creditEnabled` false with `creditLimit` and `creditDays` 0, `vatExempt` false, `fiscalVerified` false, no accounts or dimensions).
+
+**Headers Required:** `Content-Type: application/json`, `Idempotency-Key`, `X-XSRF-TOKEN`.
+
+**Sample Request**
+
+```json
+{ "legalName": "Corporación Hotelera del Lago, S.A.", "tradeName": "Hotel del Lago", "nit": "5678123-4",
+  "customerType": "EMPRESA", "contactName": "Luisa Mendoza", "email": "compras@hoteldellago.example",
+  "creditEnabled": true, "creditLimit": 5000000, "creditDays": 30 }
+```
+
+**Sample Response** `201`, `Location: /api/v1/customers/{id}`, `ETag: "1"`: the customer with `code` `CLI-2026-000006`, `status` `PENDIENTE_VALIDACION`, `nit` `56781234`, `round` `{ "number": 1, "status": "OPEN", "submittedBy": "<the caller>", "validatedBy": null }`.
+
+**Error codes:** `VALIDATION_FAILED` (400), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-CLI-003-01 | Request on screen | The sales assistant of the second demo company | "Nuevo cliente", fill General and Crédito, "Enviar a revisión" | The notice; the customer's page with its `CLI` code and "Pendiente de revisión" | The history shows the request by the assistant | e2e |
+| TC-CLI-003-02 | Created with defaults | A new company (its consumer final holds CLI-…-000001) | `{ "legalName": "…", "nit": "5678123-4" }` | `201`, `Location`, `ETag: "1"` | Code `CLI-<year>-000002`; status PENDIENTE_VALIDACION; NIT normalised; the defaults of BR-CLI-003; round 1 `OPEN`, `step_count` 2, one `SUBMIT` by the caller | api |
+| TC-CLI-003-03 | Audit event | none | Create a customer | `201` | One `audit_event` `customer.create` with `code`, `legalName`, `nit` in `after` | api |
+| TC-CLI-003-04 | Invalid body | none | `{ "nit": "12-AB", "email": "x", "creditDays": 400, "customerType": "PERSONA", "status": "ACTIVO", "finalConsumer": true }`; then `nit` `CF`; then `customerType` `CONSUMIDOR_FINAL` | `400 VALIDATION_FAILED` each | `REQUIRED` on `legalName`; `INVALID_FORMAT` on `nit` and `email`; `OUT_OF_RANGE`; `NOT_ALLOWED_VALUE` on the type; `UNKNOWN_FIELD` on `status` and `finalConsumer`; then `NOT_ALLOWED_VALUE` on `nit`, then on `customerType`; no number taken | api |
+| TC-CLI-003-05 | NIT already used | A customer with NIT `56781234`; a supplier with NIT `11112222` | `nit` `5678123-4`; `nit` `11112222`; then two requests at once with a new NIT | `400` with `NOT_UNIQUE` on `nit`; `201`; of the two, one `201` and one `400` | The series' next number is not skipped | api |
+| TC-CLI-003-06 | Credit terms (BR-CLI-003) | none | `creditEnabled` true with `creditLimit` 0; true with `creditDays` 0; false with `creditLimit` 100; true with both above 0 | `400` with `OUT_OF_RANGE` on the field (`min` 1, then `max` 0); `201` | | api |
+| TC-CLI-003-07 | Exemption needs its document (BR-SAL-007) | none | `vatExempt` true alone; true with the document only; false with `exemptionValidUntil`; true with both | `400` `REQUIRED` on both, then on the date; `400` `NOT_ALLOWED_VALUE`; `201` | | api |
+| TC-CLI-003-08 | Accounts and dimensions | A grouping account, an inactive account, an inactive cost centre, an inactive branch; the `RECEIVABLES` role named | Each as the customer's | `400 VALIDATION_FAILED` | `REFERENCE_NOT_ALLOWED` on the grouping account; `REFERENCE_INACTIVE` three times; an unknown id `REFERENCE_NOT_FOUND` | api |
+| TC-CLI-003-09 | The database keeps the shape | As the owner role | Insert a customer ACTIVO with no round; with code `CLI001`; with NIT `12-3`; a second row with `final_consumer` true; a row with NIT `CF` or type `CONSUMIDOR_FINAL` and `final_consumer` false; a consumer final with credit on or with an account of its own; set `final_consumer` on an existing customer | The database refuses each | BR-CLI-001, BR-CLI-002 and BR-CLI-007 hold without the application | api |
+| TC-CLI-003-10 | The accounts stand beside their role's (BR-CLI-012) | The V41 chart with no role named; then `RECEIVABLES` on 112010102, `SALES` on 411010101, `VAT_DEBIT` on 211020201, `ISR_WITHHELD` on 211020204 | Request with receivables 112010102 (no role yet); then receivables 112010101 (beside), 111010101 (outside); sales 411010201 (another group of sales); IVA debit 211020204 (another role's), 211020202 (beside) | `400` with `REFERENCE_NOT_ALLOWED` on the field alone; `201`; `400`; `400`; `400`; `201` | A bank account's ledger account is tested with 7b (`treasury` is reachable from `sales`' tests only) | api |
+| TC-CLI-003-11 | Idempotent replay | none | The same key and body twice; the same key with another body | The stored `201` twice, one customer; then `422 IDEMPOTENCY_KEY_REUSED` | One number taken | api |
+| TC-CLI-003-12 | No permission | A user with `customer.read` only | `POST /customers` | `403 AUTH_FORBIDDEN` | `params.permission` is `customer.create` | api |
+
+### UC-CLI-004: Change a customer
+
+**Goal:** The sales assistant corrects or updates a customer; a sensitive change goes through approval again.
+
+**Description:** Changes any field of the body of UC-CLI-003. Which changes start a new round (BR-CLI-004): a change of `nit`, `creditEnabled`, `creditLimit`, `creditDays`, `vatExempt`, `exemptionDocument`, `exemptionValidUntil`, `receivablesAccountId`, `salesAccountId`, `vatDebitAccountId`, `defaultBranchId`, `costCenterId`, `businessLineId` or `projectId`, or `fiscalVerified` switched on (from `false` to `true`; switching it off is saved in place), from any status but INACTIVO and BLOQUEADO (where it is refused until the customer is reactivated, E6), and any change of a RECHAZADO customer. A new round sends the customer to PENDIENTE_VALIDACION (an ACTIVO one stops being usable by sales until it is approved again) with the editor as submitter; an open round is closed as `SUPERSEDED`. Any other change is saved in place; during an open round it is recorded as the editor's `EDIT` step, so the editor cannot validate or approve that round (BR-APR-002). A change of the NIT clears `fiscalVerified` unless the same change sets it (BR-CLI-011); the NIT is sensitive itself, so a change that sets the mark again still starts a round. The consumer final takes only `tradeName`, `contactName`, `phone`, `email` and `address`, in place (E7, BR-CLI-007). The dialog says before saving when the change will restart approval.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Sales assistant |
+| Trigger | "Editar" on the customer's page, changes, "Guardar" |
+
+**Preconditions:** Permissions `customer.read` and `customer.update`.
+
+**Postconditions (Success):** The customer changed, `version` one higher; when a round starts, status PENDIENTE_VALIDACION and a new `OPEN` round with the editor's `SUBMIT`; an `audit_event` `customer.update` with the code and the changed fields before and after, and `restartsApproval` true or false.
+
+**Rules:** BR-CLI-001, BR-CLI-002, BR-CLI-003, BR-CLI-004, BR-CLI-007, BR-CLI-011, BR-CLI-012, BR-SAL-007, BR-APR-002, BR-APR-005
+
+**Prototype:** `bba29ClientForm` L6989, `bba29SaveClient` L6993, `sensitive29` L6975. Deliberate differences: rows of "Prototype parity".
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | "Editar" opens the dialog with the five sections; changes fields; a sensitive change (the fiscal mark switched on among them) shows "Este cambio envía el cliente a revisión de nuevo"; clicks "Guardar" |
+| 2 | Web | Sends `PATCH /api/v1/customers/{id}` with the changed fields and `If-Match: "<version>"` |
+| 3 | System | Validates as UC-CLI-003 step 3, on the stored customer with the change applied |
+| 4 | System | In one transaction: locks the customer where the id and the version match; decides whether a round starts; clears the mark of BR-CLI-011; updates the customer (status PENDIENTE_VALIDACION when a round starts); calls `Approvals.submit` or, during an open round, `Approvals.recordEdit`; inserts the `audit_event` |
+| 5 | System | Answers `200` with the customer and the new `ETag` |
+| 6 | Web | Shows "Se guardó el cliente." or "Se guardó el cliente y quedó pendiente de revisión." and refreshes the page |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `customer.update` |
+| 2 | Web | A user without it sees no "Editar" |
+
+**E2: Stale version** (at Step 4) `VERSION_CONFLICT`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | No row matches the id and the version. Answers `412` with `params.current` |
+| 2 | Web | Says someone else changed the customer, reloads it and keeps the dialog's values to apply again |
+
+**E3: Invalid body, NIT used, unusable reference** (at Step 3) [api] `VALIDATION_FAILED` (BR-CLI-002, BR-CLI-003, BR-CLI-012, BR-SAL-007)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-CLI-003 E2 to E4, on the customer as it will be stored; `code`, `status` and `finalConsumer` give `UNKNOWN_FIELD`; `legalName` and `nit` cannot be `null` (`REQUIRED`); the other texts and references accept `null` |
+
+**E4: Not found** (at Step 3) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `404` for an unknown id, another tenant's, or not a UUID |
+
+**E5: Missing `If-Match`** (at Step 3) [api] `VERSION_REQUIRED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `428` |
+
+**E6: A sensitive change of a stopped customer** (at Step 4) `CLI_STATUS_INVALID` (BR-CLI-004, BR-CLI-008)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The customer is INACTIVO or BLOQUEADO and the change touches a field of BR-CLI-004. Answers `409` with `params.status`; nothing changes. A stopped customer comes back only through UC-CLI-009, with `customer.block` (as UC-SUP-004 E6). Other changes are saved in place |
+| 2 | Web | The dialog says the customer must be reactivated first |
+
+**E7: A fixed field of the consumer final** (at Step 4) `CLI_FINAL_CONSUMER_FIXED` (BR-CLI-007)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The customer is the consumer final and the change touches any field but `tradeName`, `contactName`, `phone`, `email` and `address`. Answers `409` with `params.fields` (the body's fields refused); nothing changes |
+| 2 | Web | The dialog of the consumer final offers only those five fields |
+
+#### Alternative Flows
+
+**A1: Nothing changes** (at Step 4) [api]
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The body is `{}` or repeats the stored values. Answers `200` with the customer as it is: same `version`, no round, no `EDIT` step, no `audit_event`. The `If-Match` check still applies |
+
+**A2: Resubmit a rejected customer** (at Step 4)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | On a RECHAZADO customer, "Corregir y reenviar" opens the dialog with the rejection's reason above the sections |
+| 2 | System | Any change starts round n + 1 (BR-CLI-004) |
+
+**A3: Switching credit or the exemption off** (at Step 4)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `{ "creditEnabled": false }` sets `creditLimit` and `creditDays` to 0; `{ "vatExempt": false }` clears `exemptionDocument` and `exemptionValidUntil` (BR-CLI-003, BR-SAL-007); both are sensitive changes |
+
+#### API Endpoint
+
+`PATCH /api/v1/customers/{id}`: synchronous, JSON merge patch. **`If-Match` required.** `Idempotency-Key` not used (guarded by the version).
+
+**Headers Required:** `Content-Type: application/json`, `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Request** `If-Match: "3"`
+
+```json
+{ "creditLimit": 7500000 }
+```
+
+**Sample Response** `200`, `ETag: "4"`: the customer with `status` `PENDIENTE_VALIDACION`, `round` `{ "number": 2, "status": "OPEN", "submittedBy": "<the caller>", "validatedBy": null }`.
+
+**Error codes:** `CLI_STATUS_INVALID` (409), `CLI_FINAL_CONSUMER_FIXED` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-CLI-004-01 | Sensitive change on screen | An active customer of the second demo company | Change its credit limit; the dialog warns; "Guardar" | "Pendiente de revisión"; the history shows round 2 opened by the assistant | | e2e |
+| TC-CLI-004-02 | A change in place | An active customer, round 1 approved | `{ "phone": "2222-0000", "customerType": "FUNDACION" }` | `200`, `version` +1, still ACTIVO | Round 1 unchanged, no new step; `audit_event` `customer.update` with `restartsApproval` false | api |
+| TC-CLI-004-03 | Each sensitive field restarts | An active customer per field; the three roles named | Each of the fourteen fields of BR-CLI-004 changed alone (an account beside its role's, an active dimension value) | `200`, PENDIENTE_VALIDACION, round 2 `OPEN`, round 1 still `APPROVED`, each | `restartsApproval` true; `round.submittedBy` the editor | api |
+| TC-CLI-004-04 | The fiscal mark: on restarts, off does not, the NIT clears it | Active customers with `fiscalVerified` true and false; an inactive one with it false | Off (in place); on; `nit` changed; `nit` with `"fiscalVerified": true`; on, on the inactive one | `200` still ACTIVO; `200` PENDIENTE_VALIDACION; `fiscalVerified` false and PENDIENTE_VALIDACION; `fiscalVerified` true and PENDIENTE_VALIDACION; `409 CLI_STATUS_INVALID` | BR-CLI-004, BR-CLI-011 | api |
+| TC-CLI-004-05 | Edit during a round binds the editor | A customer under review, submitted by A | B changes `phone`; then B validates (UC-CLI-005) | `200` in place, round unchanged; then `422 APR_SEGREGATION_OF_DUTIES` with `params.role` `EDITOR` | The round holds SUBMIT by A and EDIT by B | api |
+| TC-CLI-004-06 | Sensitive change during a round | A customer awaiting approval (round 1 validated) | Change `creditDays` | `200`, PENDIENTE_VALIDACION, round 1 `SUPERSEDED`, round 2 `OPEN` | | api |
+| TC-CLI-004-07 | Rejected customer resubmitted | A rejected customer | `{ "address": "Corregida" }` | `200`, PENDIENTE_VALIDACION, round 2 `OPEN` | `restartsApproval` true | api |
+| TC-CLI-004-08 | Stale and missing `If-Match` | A customer at version 2 | `If-Match: "1"`; no header | `412 VERSION_CONFLICT` with `params.current` 2; `428 VERSION_REQUIRED` | Customer unchanged; no audit event | api |
+| TC-CLI-004-09 | Nothing changes | A customer at version 1 | `{}`; the stored phone again | `200`, `version` 1 | No audit event, no step | api |
+| TC-CLI-004-10 | Not found, code, status and the flag refused | A customer of tenant A | `PATCH` as a user of B; `{ "code": "CLI-2026-000009" }`; `{ "status": "ACTIVO" }`; `{ "finalConsumer": true }` | `404`; `400` with `UNKNOWN_FIELD` three times | A's customer unchanged | api |
+| TC-CLI-004-11 | A stopped customer keeps its stop | An inactive and a blocked customer | Change `creditLimit`; change `phone` | `409 CLI_STATUS_INVALID` with `params.status`; then `200`, still stopped | Only UC-CLI-009 lifts a stop | api |
+| TC-CLI-004-12 | The merged record is checked | An active cash customer (limit 0, days 0); an exempt customer | `{ "creditEnabled": true }`; `{ "creditEnabled": true, "creditLimit": 100000, "creditDays": 15 }`; on the exempt one `{ "exemptionDocument": null }`; `{ "vatExempt": false }` | `400 OUT_OF_RANGE` on `creditLimit` and `creditDays`; `200` PENDIENTE_VALIDACION; `400 REQUIRED` on `exemptionDocument`; `200` with both exemption fields `null` | BR-CLI-003, BR-SAL-007 on PATCH | api |
+| TC-CLI-004-13 | The consumer final | The company's consumer final | `{ "phone": "2300-0000" }`; `{ "nit": "1234567" }`; `{ "creditEnabled": true, "creditLimit": 100, "creditDays": 1 }`; `{ "salesAccountId": "…", "legalName": "X" }` | `200` still ACTIVO with no round; `409 CLI_FINAL_CONSUMER_FIXED` with `params.fields` `["nit"]`, then the three credit fields, then both | Nothing changed by the refusals | api |
+
+### UC-CLI-005: Validate a customer
+
+**Goal:** The reviewer confirms that a requested customer is complete and sends it for final approval.
+
+**Description:** Moves a customer from PENDIENTE_VALIDACION to PENDIENTE_APROBACION when it is qualified (BR-CLI-010) and the reviewer neither submitted nor edited the round (BR-APR-002).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Sales reviewer |
+| Trigger | "Validar" on the customer's page, then confirms |
+
+**Preconditions:** Permissions `customer.read` and `customer.review`; the customer is PENDIENTE_VALIDACION.
+
+**Postconditions (Success):** Status PENDIENTE_APROBACION; the round's `VALIDATE` step by the reviewer; `version` one higher; an `audit_event` `customer.validate`.
+
+**Rules:** BR-CLI-001, BR-CLI-010, BR-APR-002, BR-APR-005
+
+**Prototype:** `bba29ReviewClient` L6997, `qualify29` L6974. Deliberate differences: rows of "Prototype parity".
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Clicks "Validar"; a confirmation lists the credit terms, the exemption and the accounts the customer will use; confirms |
+| 2 | Web | Sends `POST /api/v1/customers/{id}/validate` with `If-Match` |
+| 3 | System | Locks the customer where the id and the version match; checks it is PENDIENTE_VALIDACION and qualified |
+| 4 | System | In one transaction: adds the `VALIDATE` step (`Approvals.validate`, which applies BR-APR-002), sets PENDIENTE_APROBACION, inserts the `audit_event` |
+| 5 | System | Answers `200` with the customer and the new `ETag` |
+| 6 | Web | Shows "Se validó el cliente." |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `customer.review` |
+
+**E2: Not qualified** (at Step 3) `CLI_NOT_QUALIFIED` (BR-CLI-010)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `422` with `params.missing`, a list of `FISCAL_VERIFIED` (the mark is off) and `EXEMPTION_EXPIRED` (an exempt customer whose `exemptionValidUntil` is before today in Guatemala) |
+| 2 | Web | Says what is missing; the reviewer can reject it or the assistant complete it |
+
+**E3: Segregation of duties** (at Step 4) `APR_SEGREGATION_OF_DUTIES` (BR-APR-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The reviewer submitted the round or edited the customer during it. Answers `422` with `params.step` `VALIDATE` and `params.role` `SUBMITTER` or `EDITOR`; nothing changes |
+| 2 | Web | "Validar" was already disabled with the reason; the answer is shown if it was not |
+
+**E4: Wrong status** (at Step 3) `CLI_STATUS_INVALID` (BR-CLI-001)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The customer is not PENDIENTE_VALIDACION (the consumer final is ACTIVO). Answers `409` with `params.status` |
+
+**E5: Stale or missing version, not found** (at Step 3) [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `412` with `params.current`; `428`; `404` |
+| 2 | Web | On `412` reloads the customer and asks again |
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`POST /api/v1/customers/{id}/validate`: synchronous, no body. **`If-Match` required.**
+
+**Headers Required:** `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Response** `200`, `ETag: "2"`: the customer with `status` `PENDIENTE_APROBACION` and `round.validatedBy` the caller.
+
+**Error codes:** `CLI_NOT_QUALIFIED` (422), `APR_SEGREGATION_OF_DUTIES` (422), `CLI_STATUS_INVALID` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-CLI-005-01 | Validate on screen | A qualified customer of the second demo company requested by the assistant | The reviewer opens it from "Por revisar", "Validar", confirms | The notice; "Pendiente de aprobación"; the history shows the validation | The customer leaves "Por revisar" | e2e |
+| TC-CLI-005-02 | Validated | A qualified customer requested by A | B validates | `200`, PENDIENTE_APROBACION, `version` +1 | Round 1 has SUBMIT by A and VALIDATE by B; `audit_event` `customer.validate` | api |
+| TC-CLI-005-03 | Not qualified | An exempt customer without the mark whose validity ended yesterday; one with the mark, exempt until today | Validate each | `422 CLI_NOT_QUALIFIED` with `params.missing` `FISCAL_VERIFIED` and `EXEMPTION_EXPIRED`; the second `200` | The clock is moved by the test | api |
+| TC-CLI-005-04 | Submitter cannot validate | A customer requested by the administrator | The administrator validates | `422 APR_SEGREGATION_OF_DUTIES`, `params.role` `SUBMITTER` | Nothing changed | api |
+| TC-CLI-005-05 | Wrong status | An active customer; the consumer final | Validate each | `409 CLI_STATUS_INVALID`, `params.status` `ACTIVO` | | api |
+| TC-CLI-005-06 | Stale version, no permission, not found | A customer under review | `If-Match: "0"`; as the assistant; another tenant's id | `412`; `403` with `customer.review`; `404` | | api |
+| TC-CLI-005-07 | The database keeps the order, the segregation and the step count | As the owner role | A `CUSTOMER` round with `step_count` 1; a `VALIDATE` step by the submitter; an `APPROVE` before any `VALIDATE`; a step on a closed round | The database refuses each | ADR-0017, amendment 4; TC-SUP-005-07 keeps passing | api |
+
+### UC-CLI-006: Approve a customer
+
+**Goal:** The commercial manager gives final approval, so sales may use the customer.
+
+**Description:** Moves a customer from PENDIENTE_APROBACION to ACTIVO when the approver is none of the round's submitter, its editors or its validator (BR-APR-002). The round closes as `APPROVED`.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Commercial manager |
+| Trigger | "Aprobar" on the customer's page, then confirms |
+
+**Preconditions:** Permissions `customer.read` and `customer.approve`; the customer is PENDIENTE_APROBACION.
+
+**Postconditions (Success):** Status ACTIVO; the round `APPROVED` with the `APPROVE` step by the approver; `version` one higher; an `audit_event` `customer.approve`.
+
+**Rules:** BR-CLI-001, BR-APR-002, BR-APR-005
+
+**Prototype:** `bba29ApproveClient` L6998. Deliberate differences: rows of "Prototype parity".
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Clicks "Aprobar", confirms |
+| 2 | Web | Sends `POST /api/v1/customers/{id}/approve` with `If-Match` |
+| 3 | System | Locks the customer where the id and the version match; checks it is PENDIENTE_APROBACION |
+| 4 | System | In one transaction: adds the `APPROVE` step (`Approvals.approve`, which applies BR-APR-002 and closes the round), sets ACTIVO, inserts the `audit_event` |
+| 5 | System | Answers `200` with the customer and the new `ETag` |
+| 6 | Web | Shows "Se aprobó el cliente. Ya puede usarse en ventas." |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `customer.approve` |
+
+**E2: Wrong status** (at Step 3) `CLI_STATUS_INVALID` (BR-CLI-001)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Not PENDIENTE_APROBACION. Answers `409` with `params.status` |
+
+**E3: Segregation of duties** (at Step 4) `APR_SEGREGATION_OF_DUTIES` (BR-APR-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The approver submitted, edited or validated the round. Answers `422` with `params.step` `APPROVE` and `params.role` `SUBMITTER`, `EDITOR` or `VALIDATOR` |
+
+**E4: Stale or missing version, not found** (at Step 3) [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `412` with `params.current`; `428`; `404` |
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`POST /api/v1/customers/{id}/approve`: synchronous, no body. **`If-Match` required.**
+
+**Headers Required:** `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Response** `200`, `ETag: "3"`: the customer with `status` `ACTIVO` and `round.status` `APPROVED`.
+
+**Error codes:** `APR_SEGREGATION_OF_DUTIES` (422), `CLI_STATUS_INVALID` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-CLI-006-01 | Approve on screen | A customer of the second demo company requested by the assistant and validated by the reviewer | The commercial manager opens it from "Por aprobar", "Aprobar", confirms | The notice; "Activo" | The history shows three steps by three people | e2e |
+| TC-CLI-006-02 | Approved | Requested by A, validated by B | C approves | `200`, ACTIVO | Round `APPROVED`, `closedAt` set; `audit_event` `customer.approve` | api |
+| TC-CLI-006-03 | Three people | Requested by A, validated by B | A approves; B approves; an editor E of the round approves | `422 APR_SEGREGATION_OF_DUTIES` with `SUBMITTER`, `VALIDATOR`, `EDITOR` | The administrator is bound too | api |
+| TC-CLI-006-04 | Wrong status | A customer under review | Approve | `409 CLI_STATUS_INVALID` | | api |
+| TC-CLI-006-05 | Stale version, no permission | A customer awaiting approval | `If-Match: "0"`; as the reviewer | `412`; `403` with `customer.approve` | | api |
+| TC-CLI-006-06 | The database keeps ACTIVO behind approval | As the owner role | Set a customer under review to ACTIVO; set one awaiting approval to ACTIVO while its round is `OPEN` | The database refuses each | BR-CLI-001 holds without the application | api |
+
+### UC-CLI-007: Reject a customer
+
+**Goal:** The reviewer or the approver turns a request down, with the reason, so it can be corrected.
+
+**Description:** Moves a customer under review or awaiting approval to RECHAZADO with a reason, closing the round as `REJECTED`. Under review it needs `customer.review`, awaiting approval `customer.approve` (the permission of the step it replaces). The person who submitted or edited the round cannot reject it either (BR-APR-002). A rejected customer is resubmitted by changing it (UC-CLI-004 A2).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Sales reviewer or commercial manager |
+| Trigger | "Rechazar" on the customer's page, writes the reason, confirms |
+
+**Preconditions:** Permission `customer.read`, and `customer.review` or `customer.approve` by the status; the customer is PENDIENTE_VALIDACION or PENDIENTE_APROBACION.
+
+**Postconditions (Success):** Status RECHAZADO; the round `REJECTED` with the `REJECT` step and its reason; `version` one higher; an `audit_event` `customer.reject` (WARNING) with the reason.
+
+**Rules:** BR-CLI-001, BR-APR-002, BR-APR-005
+
+**Prototype:** `bba29RejectClient` L6999. Deliberate differences: rows of "Prototype parity".
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | "Rechazar" opens a dialog with "Motivo del rechazo" (required, up to 500 characters); confirms |
+| 2 | Web | Sends `POST /api/v1/customers/{id}/reject` with `{ "reason": "…" }` and `If-Match` |
+| 3 | System | Validates the reason; locks the customer where the id and the version match; checks the status and the permission of that status |
+| 4 | System | In one transaction: adds the `REJECT` step (`Approvals.reject`, which applies BR-APR-002 and closes the round), sets RECHAZADO, inserts the `audit_event` |
+| 5 | System | Answers `200` with the customer and the new `ETag` |
+| 6 | Web | Shows "Se rechazó el cliente."; the page shows the reason |
+
+#### Error Flows
+
+**E1: No permission for the step** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Neither `customer.review` nor `customer.approve`: `403` with `params.permission` `customer.review`, before the customer is read, so its existence and status do not show. Under review without `customer.review`, or awaiting approval without `customer.approve`: `403` naming the one missing. The endpoint is open to any session; this check is the use case's, since the permission depends on the status (as UC-SUP-007) |
+
+**E2: No reason** (at Step 3) `VALIDATION_FAILED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `reason` absent, blank or `null`: `REQUIRED`; over 500 characters: `TOO_LONG` |
+
+**E3: Segregation of duties** (at Step 4) `APR_SEGREGATION_OF_DUTIES` (BR-APR-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The rejecter submitted or edited the round: `422` with `params.step` `REJECT` |
+
+**E4: Wrong status** (at Step 3) `CLI_STATUS_INVALID` (BR-CLI-001)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Not under review nor awaiting approval: `409` with `params.status` |
+
+**E5: Stale or missing version, not found** (at Step 3) [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `412` with `params.current`; `428`; `404` |
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`POST /api/v1/customers/{id}/reject`: synchronous. **`If-Match` required.** Body `{ "reason": "…" }`. Access: any session, the permission checked by status (E1).
+
+**Headers Required:** `Content-Type: application/json`, `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Request** `If-Match: "2"`
+
+```json
+{ "reason": "La constancia de exención no corresponde al NIT del cliente." }
+```
+
+**Sample Response** `200`, `ETag: "3"`: the customer with `status` `RECHAZADO` and `round.status` `REJECTED`.
+
+**Error codes:** `VALIDATION_FAILED` (400), `APR_SEGREGATION_OF_DUTIES` (422), `CLI_STATUS_INVALID` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-CLI-007-01 | Reject and resubmit on screen | A customer of the second demo company under review | The reviewer rejects with a reason; the assistant opens it, "Corregir y reenviar", saves | "Rechazado" with the reason; then "Pendiente de revisión" | The history shows rounds 1 (rejected, with the reason) and 2 | e2e |
+| TC-CLI-007-02 | Rejected at review | Requested by A | B (`customer.review`) rejects with a reason | `200`, RECHAZADO | Round `REJECTED` with the reason; `audit_event` `customer.reject` WARNING with the reason | api |
+| TC-CLI-007-03 | Rejected at approval | Validated by B | C (`customer.approve`) rejects | `200`, RECHAZADO | | api |
+| TC-CLI-007-04 | Permission by status | Under review; awaiting approval; a reader with `customer.read` only | The reader rejects the first and a random id; the commercial manager (no `customer.review`) rejects the first; the reviewer (no `customer.approve`) the second | `403` for the reader both times (no `404`); then `403` with `params.permission` `customer.review`, then `customer.approve` | Nothing changed | api |
+| TC-CLI-007-05 | No reason, own request | Under review, requested by A | `{}`; `{ "reason": "  " }`; A rejects with a reason | `400 VALIDATION_FAILED` with `REQUIRED` twice; `422 APR_SEGREGATION_OF_DUTIES` | | api |
+| TC-CLI-007-06 | Wrong status, stale version | An active customer; one under review at version 1 | Reject the first; the second with `If-Match: "0"` | `409 CLI_STATUS_INVALID`; `412 VERSION_CONFLICT` | | api |
+
+### UC-CLI-008: Deactivate or block a customer
+
+**Goal:** The commercial manager stops a customer from being used: for no further sales (INACTIVO) or because of a concern (BLOQUEADO).
+
+**Description:** Moves an ACTIVO customer to INACTIVO or BLOQUEADO with a required reason; the customer keeps its data and history. The consumer final is never stopped (BR-CLI-007). A customer with an open receivables balance cannot be stopped (BR-CLI-009, E5): `partners` cannot read the receivables (they are `sales`', a module above it), so it declares `partners.api.CustomerHolds` (as `SupplierHolds`: `balance(customerId)`, cents, read with the customer's row locked) and `sales` implements it with increment 7b; `partners` adds the balances of every holder, and with no holder the balance is 0. The stop locks the customer's row `FOR NO KEY UPDATE`, as a credit sale will (UC-SAL), so the two never cross.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Commercial manager |
+| Trigger | "Inactivar o bloquear" on an active customer's page |
+
+**Preconditions:** Permissions `customer.read` and `customer.block`; the customer is ACTIVO.
+
+**Postconditions (Success):** Status INACTIVO or BLOQUEADO; `stopReason`, `stoppedAt`, `stoppedBy` set; `version` one higher; an `audit_event` `customer.stop` (WARNING) with the status and the reason.
+
+**Rules:** BR-CLI-001, BR-CLI-007, BR-CLI-009, BR-APR-005
+
+**Prototype:** `bba29DeactivateClient` L6994. Deliberate differences: rows of "Prototype parity".
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | "Inactivar o bloquear" opens a dialog: "Inactivo · no permite nuevas ventas" or "Bloqueado · revisión o riesgo", and "Motivo" (required); confirms with "Inactivar" or "Bloquear" |
+| 2 | Web | Sends `POST /api/v1/customers/{id}/stop` with `{ "status": "INACTIVO" or "BLOQUEADO", "reason": "…" }` and `If-Match` |
+| 3 | System | Validates the body; locks the customer where the id and the version match; checks it is ACTIVO and not the consumer final; asks `CustomerHolds` for its receivables balance (E5) |
+| 4 | System | In one transaction: sets the status and the stop fields, inserts the `audit_event` |
+| 5 | System | Answers `200` with the customer and the new `ETag` |
+| 6 | Web | Shows "Se inactivó el cliente." or "Se bloqueó el cliente." |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `customer.block` |
+
+**E2: Invalid body** (at Step 3) `VALIDATION_FAILED` (BR-CLI-009)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `status` missing or not INACTIVO or BLOQUEADO: `REQUIRED` or `NOT_ALLOWED_VALUE`; `reason` missing or blank: `REQUIRED`; over 500: `TOO_LONG` |
+
+**E3: Wrong status** (at Step 3) `CLI_STATUS_INVALID` (BR-CLI-001)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Not ACTIVO. Answers `409` with `params.status` |
+
+**E4: Stale or missing version, not found** (at Step 3) [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `412` with `params.current`; `428`; `404` |
+
+**E5: Open receivables** (at Step 3) `CLI_HAS_BALANCE` (BR-CLI-009), designed with 7b
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The customer's receivables balance (`partners.api.CustomerHolds`, implemented by `sales` with 7b) is above 0, read while the customer's row is locked. Answers `409` with `params.balance` (cents); nothing changes and no `audit_event` is written |
+| 2 | Web | Says the customer cannot be stopped while it has a balance in Cuentas por cobrar, with the balance formatted |
+
+Its test case is written with 7b, under the sales use case that creates a balance: the test lives in `sales`, which implements `CustomerHolds` (a `partners` test cannot reach a module above it), as TC-PAY-003-25 for suppliers.
+
+**E6: The consumer final** (at Step 3) `CLI_FINAL_CONSUMER_FIXED` (BR-CLI-007)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The customer is the consumer final. Answers `409`; nothing changes |
+| 2 | Web | Its page offers no "Inactivar o bloquear" |
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`POST /api/v1/customers/{id}/stop`: synchronous. **`If-Match` required.** Body `{ "status": "INACTIVO" | "BLOQUEADO", "reason": "…" }`. The path is `stop` (the approved 7a list), where the supplier's is `deactivate`: the one action makes a customer inactive or blocked.
+
+**Headers Required:** `Content-Type: application/json`, `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Request** `If-Match: "3"`
+
+```json
+{ "status": "BLOQUEADO", "reason": "Cheques rechazados en revisión." }
+```
+
+**Sample Response** `200`, `ETag: "4"`: the customer with `status` `BLOQUEADO`, `stopReason` the reason, `stoppedBy` the caller.
+
+**Error codes:** `VALIDATION_FAILED` (400), `CLI_STATUS_INVALID` (409), `CLI_HAS_BALANCE` (409, with 7b), `CLI_FINAL_CONSUMER_FIXED` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+E5 is tested with 7b, in `sales`.
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-CLI-008-01 | Block on screen | An active customer of the second demo company | The commercial manager blocks it with a reason | The notice; "Bloqueado" and the reason on the page | "Reactivar" offered | e2e |
+| TC-CLI-008-02 | Deactivated and blocked, no holder | Two active customers; no `CustomerHolds` implementation (`partners` alone) | `INACTIVO` with a reason; `BLOQUEADO` with a reason | `200` each (the balance is 0 with no holder) | Stop fields set; `audit_event` `customer.stop` WARNING with status and reason | api |
+| TC-CLI-008-03 | Invalid body, wrong status | An active customer; one under review | `{ "status": "BAJA" }`; `{ "status": "INACTIVO" }`; the second with a valid body | `400` with `NOT_ALLOWED_VALUE` and `REQUIRED`; `409 CLI_STATUS_INVALID` | | api |
+| TC-CLI-008-04 | Stale version, no permission, not found | An active customer | `If-Match: "0"`; as the reviewer; another tenant's id | `412`; `403` with `customer.block`; `404` | | api |
+| TC-CLI-008-05 | The consumer final is never stopped | The company's consumer final | `INACTIVO` with a reason, as the administrator; as the owner role, set its status to INACTIVO | `409 CLI_FINAL_CONSUMER_FIXED`; the database refuses | Still ACTIVO; no audit event | api |
+
+### UC-CLI-009: Reactivate a customer
+
+**Goal:** The commercial manager returns a stopped customer to use.
+
+**Description:** An INACTIVO customer becomes ACTIVO at once. A BLOQUEADO customer goes back through approval: a new round with the manager as submitter, status PENDIENTE_VALIDACION (BR-CLI-008). The stop fields are cleared either way.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Commercial manager |
+| Trigger | "Reactivar" on a stopped customer's page, then confirms |
+
+**Preconditions:** Permissions `customer.read` and `customer.block`; the customer is INACTIVO or BLOQUEADO.
+
+**Postconditions (Success):** ACTIVO (from INACTIVO) or PENDIENTE_VALIDACION with a new `OPEN` round (from BLOQUEADO); stop fields `null`; `version` one higher; an `audit_event` `customer.reactivate` with the old and new status.
+
+**Rules:** BR-CLI-001, BR-CLI-008, BR-APR-005
+
+**Prototype:** none (the prototype cannot reactivate a customer, L6994). Deliberate differences: rows of "Prototype parity".
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Clicks "Reactivar"; for a blocked customer the confirmation says it goes to review first; confirms |
+| 2 | Web | Sends `POST /api/v1/customers/{id}/reactivate` with `If-Match` |
+| 3 | System | Locks the customer where the id and the version match; checks it is INACTIVO or BLOQUEADO |
+| 4 | System | In one transaction: sets ACTIVO, or PENDIENTE_VALIDACION with `Approvals.submit`; clears the stop fields; inserts the `audit_event` |
+| 5 | System | Answers `200` with the customer and the new `ETag` |
+| 6 | Web | Shows "Se reactivó el cliente." or "El cliente quedó pendiente de revisión." |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `customer.block` |
+
+**E2: Wrong status** (at Step 3) `CLI_STATUS_INVALID` (BR-CLI-001, BR-CLI-008)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Not INACTIVO nor BLOQUEADO (a pending or rejected customer is not reactivated: it goes through its round). Answers `409` with `params.status` |
+
+**E3: Stale or missing version, not found** (at Step 3) [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `412` with `params.current`; `428`; `404` |
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`POST /api/v1/customers/{id}/reactivate`: synchronous, no body. **`If-Match` required.**
+
+**Headers Required:** `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Response** `200`, `ETag: "5"`: the customer with `status` `ACTIVO`, or `PENDIENTE_VALIDACION` with `round` `{ "number": 2, "status": "OPEN", … }`.
+
+**Error codes:** `CLI_STATUS_INVALID` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-CLI-009-01 | Reactivate a blocked customer on screen | A blocked customer of the second demo company | The commercial manager "Reactivar", confirms | "Pendiente de revisión"; the history shows a new round submitted by the manager | The stop reason no longer shows | e2e |
+| TC-CLI-009-02 | From INACTIVO at once | An inactive customer | Reactivate | `200`, ACTIVO | Stop fields `null`; no new round; `audit_event` `customer.reactivate` | api |
+| TC-CLI-009-03 | From BLOQUEADO through approval | A blocked customer | Reactivate as C; then C validates | `200`, PENDIENTE_VALIDACION, round 2 `OPEN` submitted by C; then `422 APR_SEGREGATION_OF_DUTIES` | Round 1 still `APPROVED` | api |
+| TC-CLI-009-04 | Wrong status | A customer under review; a rejected one; an active one | Reactivate each | `409 CLI_STATUS_INVALID` each | | api |
+| TC-CLI-009-05 | Stale version, no permission, not found | An inactive customer | `If-Match: "0"`; as the assistant; another tenant's id | `412`; `403` with `customer.block`; `404` | | api |
+
+---
+
+## Implementation Status
+
+Designed 2026-11-24 (roadmap increment 7a; the use case list approved by the user as is on 2026-11-24). The build adds: in `approval` the migration `apr_customer_subject` (ADR-0017, amendment 4) and `SubjectType.CUSTOMER`; in `numbering` the series type `CLI`; in `partners` the package `cli` (`CliCodes` with the codes and permissions of the registries, `CustomerController`, `CustomerService`), the migration `cli_customer` (the table, its guard with the consumer final's exception, the indexes) and the interface `partners.api.CustomerHolds`; the seeds: the three sales profiles in `db/seeds/020_demo_profiles.sql` with the grants of `PERMISSIONS.md`, three sales users per demo company in `030_demo_users.sql`, and a seed of customers (the consumer final of each company, and a few demo customers of the first in the statuses the screens show, through real approval rounds); and the web of the design (the area `partners`: `/socios/clientes`, the customer's page, the tray `/socios/clientes/aprobaciones`).
+
+| UC | Status |
+|---|---|
+| UC-CLI-001 | Designed |
+| UC-CLI-002 | Designed |
+| UC-CLI-003 | Designed |
+| UC-CLI-004 | Designed |
+| UC-CLI-005 | Designed |
+| UC-CLI-006 | Designed |
+| UC-CLI-007 | Designed |
+| UC-CLI-008 | Designed; E5 (open receivables, `CLI_HAS_BALANCE`) designed with 7b, when `sales` holds receivables |
+| UC-CLI-009 | Designed |
+
+## Error Codes Used
+
+| Code | HTTP | Used by |
+|---|---|---|
+| `APR_SEGREGATION_OF_DUTIES` | 422 | UC-CLI-005..007 |
+| `AUTH_FORBIDDEN` | 403 | UC-CLI-001..009 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-CLI-001..009 |
+| `CLI_FINAL_CONSUMER_FIXED` | 409 | UC-CLI-004, UC-CLI-008 |
+| `CLI_HAS_BALANCE` | 409 | UC-CLI-008 |
+| `CLI_NOT_QUALIFIED` | 422 | UC-CLI-005 |
+| `CLI_STATUS_INVALID` | 409 | UC-CLI-004..009 |
+| `CSRF_TOKEN_INVALID` | 403 | UC-CLI-003..009 |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-CLI-003 |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-CLI-003 |
+| `PAGE_SIZE_INVALID` | 400 | UC-CLI-001 |
+| `QUERY_PARAM_INVALID` | 400 | UC-CLI-001 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-CLI-002..009 |
+| `SERVICE_UNAVAILABLE` | 503 | UC-CLI-003 |
+| `SORT_FIELD_INVALID` | 400 | UC-CLI-001 |
+| `VALIDATION_FAILED` | 400 | UC-CLI-003, UC-CLI-004, UC-CLI-007, UC-CLI-008 |
+| `VERSION_CONFLICT` | 412 | UC-CLI-004..009 |
+| `VERSION_REQUIRED` | 428 | UC-CLI-004..009 |
+
+No field error code is added: the generic list covers every field refusal.
+
+## Permissions Summary
+
+| Permission | Use cases | Profiles |
+|---|---|---|
+| `customer.read` | UC-CLI-001, UC-CLI-002 | `ADMIN`, `VENTAS_AUX`, `VENTAS_REV`, `COM_GER`, `CONTADOR`, `TESORERIA`, `AUDITOR` |
+| `customer.create` | UC-CLI-003 | `ADMIN`, `VENTAS_AUX` |
+| `customer.update` | UC-CLI-004 | `ADMIN`, `VENTAS_AUX` |
+| `customer.review` | UC-CLI-005, UC-CLI-007 (under review) | `ADMIN`, `VENTAS_REV` |
+| `customer.approve` | UC-CLI-006, UC-CLI-007 (awaiting approval) | `ADMIN`, `COM_GER` |
+| `customer.block` | UC-CLI-008, UC-CLI-009 | `ADMIN`, `COM_GER` |
+
+Audit actions written by this module: `customer.create`, `customer.update`, `customer.validate`, `customer.approve`, `customer.reactivate` (INFO), `customer.reject`, `customer.stop` (WARNING), entity type `customer`.

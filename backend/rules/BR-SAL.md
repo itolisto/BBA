@@ -66,11 +66,11 @@ Final-consumer limit: BR-TAX-004. Legal identity of a DTE: BR-INT-001.
 | Field | Value |
 |---|---|
 | Statement | A customer exempt from IVA needs an exemption document and a validity date, and sales to it are blocked once the validity has ended. |
-| Source | Prototype `qualify29` L6974, `registrarVenta29` L7006 |
+| Source | Prototype `qualify29` L6974, `bba29SaveClient` L6993 ("El cliente exento requiere constancia y fecha de vigencia."), `registrarVenta29` L7006 |
 | Status | Draft |
-| Enforced by | none yet |
-| Related / Conflicts | BR-SAL-005. The legal basis of exemptions is not researched |
-| Last reviewed | 2026-11-09 |
+| Enforced by | UC-CLI-003 E2 (the document and the date of an exempt customer; TC-CLI-003-07), UC-CLI-004 E3 and A3 (TC-CLI-004-12), designed with increment 7a; the block of a sale after the validity: UC-SAL (7b) |
+| Related / Conflicts | BR-SAL-005. The legal basis of exemptions is not researched. BR-CLI-010 (an exemption whose validity has ended cannot be validated), BR-CLI-004 (the exemption and its document and date are sensitive) |
+| Last reviewed | 2026-11-24 |
 
 ### BR-SAL-008: Period and fiscal year
 | Field | Value |

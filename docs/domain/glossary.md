@@ -39,7 +39,14 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Ronda de aprobación | `approvalRound`; its number of steps is `stepCount` | One pass of an object through submission, validation and final approval; a sensitive change starts a new one (ADR-0017). `stepCount` is 2 (validation, then approval) or 1 (approval straight after the submission), fixed by the database when the round opens (ADR-0017, amendment 2) |
 | Validar (revisar) / aprobar / rechazar | `validate` / `approve` / `reject` | The steps of a round; "Revisión" in the UI for validation |
 | Inactivar (dar de baja) / bloquear / reactivar | `deactivate` / `block` / `reactivate` | A supplier stopped for no new purchases (`INACTIVO`) or for a concern (`BLOQUEADO`) (BR-SUP-005) |
-| Cliente | `customer` | |
+| Cliente | `customer` | A company's customer, approved before sales use it; code `CLI-YYYY-NNNNNN`; table `customer` (UC-CLI, BR-CLI-001) |
+| Tipo de cliente | `customerType` | `EMPRESA` (empresa o entidad), `FUNDACION` (fundación o entidad especial), `GOBIERNO` (entidad pública), `OTRO`; `CONSUMIDOR_FINAL` only on the consumer final (BR-CLI-007) |
+| Cliente de crédito / de contado | `creditEnabled` true / false | With credit, a limit and days above zero; on cash, both zero (BR-CLI-003) |
+| Exento de IVA / afecto a IVA | `vatExempt` true / false | An exempt customer's sales carry no IVA debit (BR-SAL-005, BR-SAL-007) |
+| Constancia de exención (número) / vigencia | `exemptionDocument` / `exemptionValidUntil` | The document that exempts a customer from IVA and the last day it is in force; required when exempt (BR-SAL-007) |
+| Cuentas contables del cliente | `receivablesAccount`, `salesAccount`, `vatDebitAccount` | "DEBE · Clientes / CxC", "HABER · Ventas", "HABER · IVA débito fiscal"; empty means the system account of the role, an own one stands beside the role's (BR-CLI-012) |
+| Sucursal predeterminada (de un cliente) | `defaultBranch` | With `costCenter`, `businessLine` and `project`, the customer's default dimensions for its sales |
+| Inactivar o bloquear (un cliente) | `stop` (endpoint `…/stop`) | A customer stopped for no new sales (`INACTIVO`) or for a concern (`BLOQUEADO`); reactivated as a supplier (BR-CLI-008) |
 | Socio de negocio | `businessPartner` | |
 | Orden de compra (OC) | `purchaseOrder` | An order to an active supplier, approved before it is used; number `OC-YYYY-NNNNNN`; table `purchase_order` (UC-PUR) |
 | Estado de la orden de compra: Borrador / Pendiente de revisión / Pendiente de autorización / Aprobada / Rechazada / Cancelada | `BORRADOR` / `PENDIENTE_REVISION` / `PENDIENTE_AUTORIZACION` / `APROBADA` / `RECHAZADA` / `CANCELADA` | Purchase order `status` (BR-PUR-002). Rechazada: turned down by the reviewer or the authoriser, terminal. Cancelada: closed by its creator while a draft, or once approved and not invoiced; keeps its number |
@@ -99,7 +106,7 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | DTE / FEL | `dte` / `fel` | Electronic tax document |
 | NIT | `nit` | Guatemalan tax id |
 | CUI / DPI | `cui` | Personal id number; accepted by SAT instead of the NIT of an individual buyer |
-| Consumidor final (CF) | `finalConsumer` | Buyer without NIT; DTE allowed only below the legal amount (BR-TAX-004) |
+| Consumidor final (CF) | `finalConsumer` | Buyer without NIT; DTE allowed only below the legal amount (BR-TAX-004). Each company has one customer "Consumidor Final", NIT `CF`, active without approval and fixed (BR-CLI-007) |
 | Certificador (FEL) | `felCertifier` | Entity authorised by SAT that signs and sends each DTE |
 | Contingencia (FEL) | `felContingency` | Issuing a DTE while the certifier is unreachable |
 | Anulación de DTE | `dteCancellation` | Cancelling an issued DTE through the certifier; not the same as a credit note |
