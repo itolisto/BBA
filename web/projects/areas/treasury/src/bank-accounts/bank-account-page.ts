@@ -41,7 +41,8 @@ const RECENT = 10;
  * A bank account's page (UC-TRE-002): its data and the ledger account its movements are posted to, with its balance and "Ver libro
  * mayor" for who holds `report.read` (the balance is that account's, read from the trial balance at level 6 for this year, UC-FIN-001;
  * its whole ledger is UC-FIN-003); its latest bank movements (UC-TRE-005 filtered by the account) with a link to the full list, and
- * "Registrar movimiento" (UC-TRE-007) for who holds `bank_movement.create` while it is active. "Editar" (UC-TRE-004) and
+ * "Registrar movimiento" (UC-TRE-007) for who holds `bank_movement.create` while it is active; "Ver pagos" to the supplier payments
+ * made from it (UC-PAY-006 filtered by the account) for who holds `payment.read`, which post to its ledger account (6c-2). "Editar" (UC-TRE-004) and
  * "Desactivar" / "Activar" (UC-TRE-004 A2, BR-TRE-003) for who holds `bank_account.update`; each sends the version on screen as
  * `If-Match` itself, so it never applies to data the user did not see.
  */
@@ -154,15 +155,27 @@ const RECENT = 10;
                   </div>
                 }
                 <p class="text-secondary note">{{ 'treasury.page.ledgerNote' | translate }}</p>
-                @if (canReport) {
-                  <div>
-                    <bba-button
-                      variant="outlined"
-                      icon="menu_book"
-                      data-testid="open-ledger"
-                      [label]="'treasury.page.openLedger' | translate"
-                      (clicked)="openLedger()"
-                    />
+                @if (canReport || canPayments) {
+                  <div class="actions">
+                    @if (canReport) {
+                      <bba-button
+                        variant="outlined"
+                        icon="menu_book"
+                        data-testid="open-ledger"
+                        [label]="'treasury.page.openLedger' | translate"
+                        (clicked)="openLedger()"
+                      />
+                    }
+                    @if (canPayments) {
+                      <!-- UC-TRE-002 (6c-2): the supplier payments made from this account (UC-PAY-006 with the bank account). -->
+                      <bba-button
+                        variant="text"
+                        icon="paid"
+                        data-testid="open-payments"
+                        [label]="'treasury.page.openPayments' | translate"
+                        (clicked)="openPayments()"
+                      />
+                    }
                   </div>
                 }
               </div>
@@ -310,6 +323,7 @@ export class BankAccountPage {
 
   protected readonly canUpdate = this.session.can('bank_account.update');
   protected readonly canReport = this.session.can('report.read');
+  protected readonly canPayments = this.session.can('payment.read');
   protected readonly canRecord = this.session.can('bank_movement.create');
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly movements = signal<Movements>({ state: 'loading' });
@@ -426,6 +440,10 @@ export class BankAccountPage {
   /** UC-FIN-003: the general ledger of the account the movements are posted to. */
   protected openLedger(): void {
     void this.router.navigate(['/reportes/libro-mayor'], { queryParams: { cuenta: this.account()!.ledgerAccount.id } });
+  }
+
+  protected openPayments(): void {
+    void this.router.navigate(['/compras/pagos'], { queryParams: { cuenta: this.account()!.id } });
   }
 
   protected async reload(): Promise<void> {

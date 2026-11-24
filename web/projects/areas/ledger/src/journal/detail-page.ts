@@ -26,7 +26,7 @@ const REASON_LENGTH = 500;
 
 /**
  * One journal entry with its lines (UC-JRN-003), and the action to void it by a reversal (UC-JRN-004). An entry a module posted for
- * a document (a bank movement, a supplier invoice; BR-JRN-014) reads its origin with a link to the document's page, and is voided
+ * a document (a bank movement, a supplier invoice, a supplier payment; BR-JRN-014) reads its origin with a link to the document's page, and is voided
  * only from there.
  */
 @Component({
@@ -111,6 +111,7 @@ export class EntryDetailPage implements OnInit {
     if (!document) return null;
     if (document.type === 'BANK_MOVEMENT') return this.session.can('bank.read') ? ['/tesoreria/movimientos', document.id] : null;
     if (document.type === 'SUPPLIER_INVOICE') return this.session.can('supplier_invoice.read') ? ['/compras/facturas', document.id] : null;
+    if (document.type === 'SUPPLIER_PAYMENT') return this.session.can('payment.read') ? ['/compras/pagos', document.id] : null;
     return null;
   }
 

@@ -23,6 +23,7 @@ import {
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { INVOICE_TONE, VOID_REASON_LENGTH } from '../invoice-rules';
+import { PAYMENT_TONE, type PaymentStatus, invoiceVoidable, isPaid } from '../payment-rules';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; invoice: SupplierInvoiceResponse };
 
@@ -30,7 +31,10 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
  * A supplier invoice's page (UC-PAY-002): the header facts (supplier, DTE, dates, branch and the other dimensions, IVA credit), the
  * lines with their amount, base and IVA, the totals, the balance and due date, its entry (a link for who holds `journal.read`) and
  * the order it bills (a link for who holds `purchase_order.read`); once voided, the reason, who and when, and the reversal.
- * "Anular factura" (UC-PAY-004) for who holds `supplier_invoice.void` while it is `CONTABILIZADA`: a confirmation with a required
+ * For who holds `payment.read` (the API answers `payments`), the section "Pagos" with each payment applied to it, a link to its page,
+ * and "En pagos pendientes" while a pending payment holds part of it (6c-2); "Pagada" beside the status once the balance is 0.
+ * "Anular factura" (UC-PAY-004) for who holds `supplier_invoice.void` while it is `CONTABILIZADA`, nothing is paid on it and no
+ * payment is pending (E4, E12; a note says why otherwise): a confirmation with a required
  * reason that sends the version on screen as `If-Match`; a refusal (`PAY_STOCK_MOVED`, a closed period, a `412`) is said in the
  * confirmation with its details, and the page then shows what is stored now.
  */
@@ -71,12 +75,15 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               'purchasing.invoicePage.subtitle' | translate: { dte: i.dteSeries + '-' + i.dteNumber, supplier: i.supplier.legalName }
             "
           >
-            <div meta>
+            <div meta class="tags">
               <bba-status-tag data-testid="invoice-status" [tone]="tone()" [label]="statusLabel(i.status)" />
+              @if (paid()) {
+                <bba-status-tag data-testid="invoice-paid" tone="info" [label]="'purchasing.invoice.paid' | translate" />
+              }
             </div>
             <div actions class="header-actions">
               <bba-button variant="text" icon="arrow_back" [label]="'purchasing.invoicePage.back' | translate" (clicked)="back()" />
-              @if (canVoid && i.status === 'CONTABILIZADA') {
+              @if (canVoid && voidable()) {
                 <bba-button
                   variant="outlined"
                   tone="warn"
@@ -88,6 +95,10 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               }
             </div>
           </bba-page-header>
+
+          @if (canVoid && i.status === 'CONTABILIZADA' && !voidable()) {
+            <p class="text-secondary note" data-testid="void-blocked">{{ 'purchasing.invoicePage.voidBlocked' | translate }}</p>
+          }
 
           @if (i.status === 'ANULADA') {
             <bba-banner tone="info" data-testid="voided-note">{{
@@ -155,6 +166,12 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   <dt class="text-caption">{{ 'purchasing.invoice.balance' | translate }}</dt>
                   <dd class="amount" data-testid="invoice-balance">Q {{ money(i.balance) }}</dd>
                 </div>
+                @if (i.pendingPayments > 0) {
+                  <div>
+                    <dt class="text-caption">{{ 'purchasing.invoice.pendingPayments' | translate }}</dt>
+                    <dd class="amount" data-testid="invoice-pending">Q {{ money(i.pendingPayments) }}</dd>
+                  </div>
+                }
               </dl>
             </bba-card>
           </div>
@@ -216,6 +233,49 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             </bba-table>
           </bba-card>
 
+          @if (i.payments; as payments) {
+            <bba-card data-testid="invoice-payments" [heading]="'purchasing.invoicePage.payments' | translate">
+              @if (payments.length === 0) {
+                <p class="text-secondary note" data-testid="no-payments">{{ 'purchasing.invoicePage.noPayments' | translate }}</p>
+              } @else {
+                <bba-table [label]="'purchasing.invoicePage.payments' | translate">
+                  <thead>
+                    <tr>
+                      <th scope="col" class="hide-xs">{{ 'purchasing.payment.date' | translate }}</th>
+                      <th scope="col">{{ 'purchasing.payment.number' | translate }}</th>
+                      <th scope="col" class="hide-xs">{{ 'purchasing.payment.method' | translate }}</th>
+                      <th scope="col" class="hide-xs">{{ 'purchasing.payment.reference' | translate }}</th>
+                      <th scope="col" class="num">{{ 'purchasing.paymentLine.amount' | translate }}</th>
+                      <th scope="col">{{ 'purchasing.payment.status' | translate }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (payment of payments; track payment.id) {
+                      <tr [attr.data-number]="payment.number">
+                        <td class="cell-nowrap hide-xs">{{ date(payment.paymentDate) }}</td>
+                        <th scope="row" class="cell-nowrap">
+                          <a class="mono link" data-testid="payment-link" [routerLink]="['/compras/pagos', payment.id]">{{
+                            payment.number
+                          }}</a>
+                        </th>
+                        <td class="hide-xs">{{ label('method.' + payment.method, payment.method) }}</td>
+                        <td class="mono hide-xs">{{ payment.reference }}</td>
+                        <td class="num cell-nowrap" data-testid="payment-amount">{{ money(payment.amount) }}</td>
+                        <td>
+                          <bba-status-tag
+                            data-testid="payment-status"
+                            [tone]="paymentTone(payment.status)"
+                            [label]="label('paymentStatus.' + payment.status, payment.status)"
+                          />
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </bba-table>
+              }
+            </bba-card>
+          }
+
           <p class="text-secondary text-caption trail" data-testid="trail">
             {{ 'purchasing.invoicePage.trail' | translate: { name: i.recordedBy.name ?? '', created: instant(i.createdAt) } }}
           </p>
@@ -270,8 +330,14 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       font-weight: var(--font-weight-semibold);
       background: var(--bg-sunken);
     }
-    .trail {
+    .trail,
+    .note {
       margin: 0;
+    }
+    .tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-1);
     }
   `
 })
@@ -296,6 +362,15 @@ export class InvoicePage {
   protected readonly tone = computed(() => {
     const i = this.invoice();
     return i ? (INVOICE_TONE[i.status] ?? 'neutral') : 'neutral';
+  });
+  protected readonly paid = computed(() => {
+    const i = this.invoice();
+    return !!i && isPaid(i);
+  });
+  /** UC-PAY-004 E4, E12: "Anular factura" only while nothing is paid on it and no payment is pending. */
+  protected readonly voidable = computed(() => {
+    const i = this.invoice();
+    return !!i && invoiceVoidable(i);
   });
 
   protected readonly data = computed<KeyValueItem[]>(() => {
@@ -330,6 +405,10 @@ export class InvoicePage {
 
   protected statusLabel(status: string): string {
     return this.label(`invoiceStatus.${status}`, status);
+  }
+
+  protected paymentTone(status: PaymentStatus) {
+    return PAYMENT_TONE[status] ?? 'neutral';
   }
 
   protected entryStatusLabel(status: string): string {
@@ -391,7 +470,7 @@ export class InvoicePage {
   }
 
   /** A label of the area, or the raw code when it has none. */
-  private label(key: string, raw: string): string {
+  protected label(key: string, raw: string): string {
     const full = `purchasing.${key}`;
     const text = this.translate.instant(full) as string;
     return text === full ? raw : text;

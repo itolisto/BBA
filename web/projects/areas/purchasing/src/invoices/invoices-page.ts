@@ -39,6 +39,7 @@ import {
   openFilterOf
 } from '../invoice-rules';
 import { dateFilterOf, idFilterOf, orderPageOf } from '../order-rules';
+import { isPaid } from '../payment-rules';
 import { loadSuppliers, supplierOptions } from '../orders/order-choices';
 
 type Load =
@@ -51,7 +52,8 @@ const SIZE = 50;
  * a search of the CMP or DTE number, the supplier, "Con saldo", the dates and the order they bill (from an order's page or a row of
  * "Cuentas por pagar"), sortable by number, date, total and due date; all in the URL
  * (`?estado=&q=&proveedor=&saldo=si|no&desde=&hasta=&oc=&orden=&pagina=`). No total: pages say only whether there is a next one.
- * A row opens the invoice; the entry's number opens the entry for who holds `journal.read`. "Registrar factura" for who holds
+ * A row opens the invoice; the entry's number opens the entry for who holds `journal.read`. "Saldo" is the total less the posted
+ * payments, and an invoice paid in full reads "Pagada" beside its status (6c-2). "Registrar factura" for who holds
  * `supplier_invoice.post` (UC-PAY-003).
  */
 @Component({
@@ -202,7 +204,12 @@ const SIZE = 50;
                   <td class="num cell-nowrap hide-xs" data-testid="invoice-balance">{{ money(invoice.balance) }}</td>
                   <td class="cell-nowrap wide-col">{{ date(invoice.dueDate) }}</td>
                   <td>
-                    <bba-status-tag data-testid="invoice-status" [tone]="tone(invoice.status)" [label]="statusLabel(invoice.status)" />
+                    <div class="tags">
+                      <bba-status-tag data-testid="invoice-status" [tone]="tone(invoice.status)" [label]="statusLabel(invoice.status)" />
+                      @if (paid(invoice)) {
+                        <bba-status-tag data-testid="invoice-paid" tone="info" [label]="'purchasing.invoice.paid' | translate" />
+                      }
+                    </div>
                   </td>
                   <td class="cell-nowrap hide-xs">
                     @if (canJournal) {
@@ -251,6 +258,11 @@ const SIZE = 50;
     }
     .order-note {
       margin: 0;
+    }
+    .tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-1);
     }
     .block {
       display: block;
@@ -374,6 +386,11 @@ export class InvoicesPage implements OnInit {
 
   protected statusLabel(status: string): string {
     return this.label(`invoiceStatus.${status}`, status);
+  }
+
+  /** UC-PAY-009 A2: "Pagada" beside the status once the balance is 0. */
+  protected paid(invoice: SupplierInvoiceResponse): boolean {
+    return isPaid(invoice);
   }
 
   protected dte(invoice: SupplierInvoiceResponse): string {

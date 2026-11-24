@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, computed, inject, input } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatError, MatFormField, MatHint, MatLabel, MatPrefix } from '@angular/material/form-field';
@@ -73,6 +73,7 @@ export class MoneyInputComponent {
   /** The input is bound to the text; the error belongs to the model, so the field shows the model's error once it was touched. */
   protected readonly matcher: ErrorStateMatcher = { isErrorState: () => this.control().invalid && this.control().touched };
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly changes = inject(ChangeDetectorRef);
 
   private readonly events = toSignal(toObservable(this.control).pipe(switchMap((control) => control.events.pipe(startWith(null)))), {
     initialValue: null
@@ -88,11 +89,14 @@ export class MoneyInputComponent {
   });
 
   constructor() {
-    // A value set from outside (a form reset, a loaded draft) shows in the field.
+    // A value set from outside (a form reset, a loaded draft, a "Pagar saldo") shows in the field; the field is checked again so
+    // its label floats above the new text instead of overlapping it (OnPush: nothing else would check it).
     toObservable(this.control)
       .pipe(switchMap((control) => control.valueChanges.pipe(startWith(control.value))))
       .subscribe((value) => {
-        if (value !== this.parsed()) this.text.setValue(value === null ? '' : formatMoney(value), { emitEvent: false });
+        if (value === this.parsed()) return;
+        this.text.setValue(value === null ? '' : formatMoney(value), { emitEvent: false });
+        this.changes.markForCheck();
       });
   }
 

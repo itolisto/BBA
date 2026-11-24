@@ -314,7 +314,8 @@
     },
     "documentType": {
       "BANK_MOVEMENT": "Movimiento bancario",
-      "SUPPLIER_INVOICE": "Factura de proveedor"
+      "SUPPLIER_INVOICE": "Factura de proveedor",
+      "SUPPLIER_PAYMENT": "Pago a proveedor"
     }
   }
 }

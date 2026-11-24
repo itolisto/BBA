@@ -1,0 +1,120 @@
+@use 'breakpoints' as bp;
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.header .form-row {
+  flex-wrap: wrap;
+}
+.header .supplier {
+  flex: 2 1 24rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.header .supplier bba-combobox {
+  align-self: stretch;
+}
+.header .beneficiary {
+  flex: 1 1 16rem;
+}
+.header .bank {
+  flex: 2 1 20rem;
+}
+.header .method {
+  flex: 1 1 14rem;
+}
+.header .reference {
+  flex: 2 1 16rem;
+}
+.header .date {
+  flex: 0 0 11rem;
+  @include bp.down(xs) {
+    flex: 1 1 100%;
+  }
+}
+// A phone stacks the row (`.form-row` is a column there), where a flex basis would become a height.
+.header .form-row > * {
+  @include bp.down(xs) {
+    flex: 0 0 auto;
+  }
+}
+.lines td {
+  vertical-align: top;
+}
+.lines {
+  // Fixed columns: the inputs share the width instead of pushing the table wider than the page. The minimum fits the content
+  // column beside the navigation at 1280 px; narrower screens scroll the table inside its frame.
+  table-layout: fixed;
+  min-width: 60rem;
+}
+.lines .col-invoice {
+  width: 16%;
+}
+.lines .col-date {
+  width: 9%;
+}
+.lines .col-figure {
+  width: 10%;
+}
+.lines .col-amount {
+  width: 26%;
+}
+.lines thead th {
+  white-space: normal;
+}
+.invoice {
+  font-weight: var(--font-weight-regular);
+}
+.strong {
+  font-weight: var(--font-weight-semibold);
+}
+.caption {
+  display: block;
+  font-size: var(--font-size-caption);
+}
+.figure {
+  padding-top: var(--space-4);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.amount {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.amount bba-money-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.totals th,
+.totals td {
+  font-weight: var(--font-weight-semibold);
+  background: var(--bg-sunken);
+}
+.note {
+  margin: 0;
+}
+.form-error {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.link {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+.submit {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

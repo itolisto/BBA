@@ -26,6 +26,13 @@ export const PURCHASING_MENU: MenuGroup = {
       icon: 'request_quote',
       route: '/compras/cuentas-por-pagar',
       permission: 'payment.read'
+    },
+    {
+      id: 'supplier-payments',
+      label: 'purchasing.menu.supplierPayments',
+      icon: 'paid',
+      route: '/compras/pagos',
+      permission: 'payment.read'
     }
   ]
 };

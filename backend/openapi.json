@@ -990,7 +990,7 @@
             "type" : "string"
           },
           "type" : {
-            "enum" : [ "BANK_MOVEMENT", "SUPPLIER_INVOICE" ],
+            "enum" : [ "BANK_MOVEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT" ],
             "type" : "string"
           }
         },

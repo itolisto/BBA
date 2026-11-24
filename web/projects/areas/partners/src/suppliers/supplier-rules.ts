@@ -1,4 +1,11 @@
-import type { AccountResponse, RoundView, SupplierInvoiceResponse, SupplierResponse, SystemAccountResponse } from '@bba/api';
+import type {
+  AccountResponse,
+  RoundView,
+  SupplierInvoiceResponse,
+  SupplierPaymentResponse,
+  SupplierResponse,
+  SystemAccountResponse
+} from '@bba/api';
 import type { ComboOption, StatusTone } from '@bba/ui';
 
 export type SupplierStatus = SupplierResponse['status'];
@@ -130,6 +137,16 @@ export type InvoiceStatus = SupplierInvoiceResponse['status'];
 export const INVOICE_TONE: Readonly<Record<InvoiceStatus, StatusTone>> = {
   CONTABILIZADA: 'success',
   ANULADA: 'neutral'
+};
+
+export type PaymentStatus = SupplierPaymentResponse['status'];
+
+/** The tone of a supplier payment's status on the supplier's page (components.md, "Status tone table"; as UC-PAY-006's list). */
+export const PAYMENT_TONE: Readonly<Record<PaymentStatus, StatusTone>> = {
+  PENDIENTE_APROBACION: 'warning',
+  CONTABILIZADO: 'success',
+  RECHAZADO: 'danger',
+  ANULADO: 'neutral'
 };
 
 /**

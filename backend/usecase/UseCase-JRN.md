@@ -704,7 +704,7 @@ The checks run in the order of the steps: when an entry has several faults, the 
 |---|---|
 | UC-JRN-001 | Implemented (backend and web) |
 | UC-JRN-002 | Implemented (backend and web) |
-| UC-JRN-003 | Implemented (backend and web) |
+| UC-JRN-003 | Implemented (backend and web); a supplier payment's entry reads "Pago a proveedor" with a link to its page for `payment.read` (increment 6c-2, web 2026-11-23) |
 | UC-JRN-004 | Implemented (backend and web); E10, the `document` of a module's entry and the types `IN`, `EG`, `TB` added 2026-11-22 (increment 6a) |
 
 The web (2026-11-18, completed 2026-11-19): the register (`/contabilidad/partidas`) with date, type, account, text and voided filters, the entry screen (`/contabilidad/nueva-partida`) and the entry detail with the void action. The date field takes typed dates and a calendar. The account picker and the register's account filter need `account.read`: without it the entry screen shows the error state of the 403 and the register does not offer the filter.

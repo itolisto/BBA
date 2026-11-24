@@ -1,0 +1,201 @@
+<bba-page-header [title]="'purchasing.paymentForm.title' | translate" [subtitle]="'purchasing.paymentForm.subtitle' | translate">
+  <div actions>
+    <bba-button variant="text" icon="arrow_back" [label]="'purchasing.paymentForm.back' | translate" (clicked)="back()" />
+  </div>
+</bba-page-header>
+
+@switch (load().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'purchasing.paymentForm.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state [error]="$any(load()).error" (retry)="start()" />
+  }
+  @default {
+    @if (choices()?.banks?.length === 0) {
+      <!-- UC-PAY-008 A4: nothing can be sent without an active bank account. -->
+      <bba-banner tone="warning" data-testid="no-bank">{{ 'purchasing.paymentForm.noBankAccount' | translate }}</bba-banner>
+    } @else {
+      <form class="form-stack" [formGroup]="form" (ngSubmit)="save()" novalidate>
+        <section class="header" [attr.aria-label]="'purchasing.paymentForm.header' | translate">
+          <div class="form-row">
+            <div class="supplier">
+              <bba-combobox
+                data-testid="payment-supplier"
+                [label]="'purchasing.payment.supplier' | translate"
+                [control]="supplierId"
+                [options]="choices()?.supplierOptions ?? []"
+                [hint]="supplierInfo()"
+              />
+              @if (supplier(); as s) {
+                <bba-status-tag
+                  data-testid="supplier-bank-verified"
+                  [tone]="s.bankVerified ? 'success' : 'warning'"
+                  [label]="(s.bankVerified ? 'purchasing.bank.verified' : 'purchasing.bank.unverified') | translate"
+                />
+              }
+            </div>
+            <bba-field
+              class="beneficiary"
+              data-testid="payment-beneficiary"
+              [label]="'purchasing.payee.beneficiary' | translate"
+              [control]="beneficiary"
+              name="beneficiary"
+            />
+          </div>
+          <div class="form-row">
+            <bba-select
+              class="bank"
+              data-testid="payment-bank"
+              [label]="'purchasing.payment.bankAccount' | translate"
+              [control]="bankAccountId"
+              [options]="choices()?.bankOptions ?? []"
+            />
+            <bba-select
+              class="method"
+              data-testid="payment-method"
+              [label]="'purchasing.payment.method' | translate"
+              [control]="method"
+              [options]="methodOptions()"
+              [hint]="supplier() && !supplier()!.bankVerified ? ('purchasing.paymentForm.methodsBarred' | translate) : null"
+            />
+          </div>
+          <div class="form-row">
+            <bba-field
+              class="reference"
+              data-testid="payment-reference"
+              [label]="(cheque() ? 'purchasing.payment.chequeNumber' : 'purchasing.paymentForm.reference') | translate"
+              [control]="reference"
+              [maxLength]="referenceLength"
+              name="reference"
+            />
+            <bba-date-input
+              class="date"
+              data-testid="payment-date"
+              [label]="'purchasing.paymentForm.date' | translate"
+              [control]="paymentDate"
+              [min]="summary().minDate"
+              [max]="today"
+              name="paymentDate"
+            />
+          </div>
+          <bba-field
+            data-testid="payment-notes"
+            [label]="'purchasing.order.notes' | translate"
+            [control]="notes"
+            [multiline]="true"
+            [rows]="2"
+            [maxLength]="notesLength"
+            name="notes"
+          />
+        </section>
+
+        @switch (supplierId.value ? invoices().state : 'idle') {
+          @case ('idle') {
+            <p class="text-secondary note" data-testid="choose-supplier">{{ 'purchasing.paymentForm.chooseSupplier' | translate }}</p>
+          }
+          @case ('loading') {
+            <bba-spinner [label]="'purchasing.paymentForm.loadingInvoices' | translate" />
+          }
+          @case ('error') {
+            <bba-error-state [compact]="true" [error]="$any(invoices()).error" (retry)="loadInvoices()" />
+          }
+          @default {
+            @if (lines.length === 0) {
+              <p class="text-secondary note" data-testid="no-open-invoices">{{ 'purchasing.paymentForm.noOpenInvoices' | translate }}</p>
+            } @else {
+              <div class="table-wrap">
+                <table class="data-table lines" data-testid="payment-invoices">
+                  <caption class="sr-only">
+                    {{
+                      'purchasing.paymentForm.invoices' | translate
+                    }}
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col" class="col-invoice">{{ 'purchasing.paymentLine.invoice' | translate }}</th>
+                      <th scope="col" class="col-date">{{ 'purchasing.invoice.date' | translate }}</th>
+                      <th scope="col" class="col-date">{{ 'purchasing.invoice.dueDate' | translate }}</th>
+                      <th scope="col" class="num col-figure">{{ 'purchasing.invoice.total' | translate }}</th>
+                      <th scope="col" class="num col-figure">{{ 'purchasing.invoice.balance' | translate }}</th>
+                      <th scope="col" class="num col-figure">{{ 'purchasing.invoice.pendingPayments' | translate }}</th>
+                      <th scope="col" class="num col-figure">{{ 'purchasing.paymentForm.available' | translate }}</th>
+                      <th scope="col" class="col-amount">{{ 'purchasing.paymentForm.amount' | translate }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (row of lines.controls; track row.controls.invoice.value.id; let index = $index) {
+                      <tr [attr.data-invoice]="row.controls.invoice.value.number">
+                        <th scope="row" class="invoice">
+                          <span class="mono strong">{{ row.controls.invoice.value.number }}</span>
+                          <span class="caption text-secondary mono"
+                            >{{ row.controls.invoice.value.dteSeries }}-{{ row.controls.invoice.value.dteNumber }}</span
+                          >
+                        </th>
+                        <td class="cell-nowrap figure">{{ date(row.controls.invoice.value.invoiceDate) }}</td>
+                        <td class="cell-nowrap figure">{{ date(row.controls.invoice.value.dueDate) }}</td>
+                        <td class="num figure">{{ formatMoney(row.controls.invoice.value.total) }}</td>
+                        <td class="num figure" data-testid="line-balance">{{ formatMoney(row.controls.invoice.value.balance) }}</td>
+                        <td class="num figure" data-testid="line-pending">
+                          {{ formatMoney(row.controls.invoice.value.pendingPayments) }}
+                        </td>
+                        <td class="num figure" data-testid="line-available">{{ formatMoney(available(row)) }}</td>
+                        <td>
+                          <div class="amount">
+                            <bba-money-input
+                              data-testid="line-amount"
+                              [label]="'purchasing.paymentForm.amountOf' | translate"
+                              [control]="row.controls.amount"
+                            />
+                            <bba-button
+                              variant="text"
+                              data-testid="pay-balance"
+                              [label]="'purchasing.paymentForm.payBalance' | translate"
+                              [disabled]="available(row) === 0"
+                              (clicked)="payBalance(row)"
+                            />
+                          </div>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                  <tfoot>
+                    <tr class="totals">
+                      <th scope="row" colspan="7">
+                        {{ 'purchasing.paymentForm.total' | translate: { count: summary().count } }}
+                      </th>
+                      <td class="num cell-nowrap" data-testid="form-total">Q {{ formatMoney(summary().total) }}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            }
+          }
+        }
+
+        @if (failure(); as failed) {
+          <div class="form-error" role="alert" data-testid="form-error">
+            <span>{{ failed.key | translate: failed.params }}</span>
+            @if (failed.link; as link) {
+              <a class="link" data-testid="failure-link" [routerLink]="link.route" [queryParams]="link.query">{{
+                link.label | translate
+              }}</a>
+            }
+          </div>
+        }
+
+        <div class="submit">
+          <bba-button
+            variant="filled"
+            type="submit"
+            icon="send"
+            data-testid="send-payment"
+            [label]="'purchasing.paymentForm.send' | translate"
+            [loading]="saving()"
+            [disabled]="saving() || lines.length === 0"
+          />
+        </div>
+      </form>
+    }
+  }
+}

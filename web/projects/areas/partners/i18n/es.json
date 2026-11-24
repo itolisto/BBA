@@ -277,6 +277,32 @@
         "CONTABILIZADA": "Contabilizada",
         "ANULADA": "Anulada"
       }
+    },
+    "payments": {
+      "title": "Pagos",
+      "record": "Registrar pago",
+      "all": "Ver todos los pagos",
+      "loading": "Cargando los pagos…",
+      "none": "Aún no hay pagos registrados.",
+      "date": "Fecha",
+      "number": "Número",
+      "method": "Método",
+      "methods": {
+        "CHEQUE": "Cheque",
+        "TRANSFERENCIA": "Transferencia",
+        "ACH": "ACH",
+        "ELECTRONICO": "Pago electrónico"
+      },
+      "reference": "Referencia",
+      "total": "Total",
+      "status": "Estado",
+      "entry": "Partida",
+      "statusLabel": {
+        "PENDIENTE_APROBACION": "Pendiente de aprobación",
+        "CONTABILIZADO": "Contabilizado",
+        "RECHAZADO": "Rechazado",
+        "ANULADO": "Anulado"
+      }
     }
   }
 }

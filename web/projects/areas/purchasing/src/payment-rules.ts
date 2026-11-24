@@ -1,0 +1,286 @@
+import type {
+  BankAccountResponse,
+  SupplierInvoiceResponse,
+  SupplierPaymentRequest,
+  SupplierPaymentResponse,
+  SupplierResponse
+} from '@bba/api';
+import type { StatusTone, StepperStep } from '@bba/ui';
+import { dateFilterOf, idFilterOf, orderPageOf } from './order-rules';
+
+export type PaymentStatus = SupplierPaymentResponse['status'];
+export type PaymentMethod = SupplierPaymentResponse['method'];
+
+/** BR-PAY-017: the four statuses, in the order of the list's chips ("Por aprobar" first). */
+export const PAYMENT_STATUSES: readonly PaymentStatus[] = ['PENDIENTE_APROBACION', 'CONTABILIZADO', 'RECHAZADO', 'ANULADO'];
+
+/** The status tones of components.md, "Status tone table". */
+export const PAYMENT_TONE: Readonly<Record<PaymentStatus, StatusTone>> = {
+  PENDIENTE_APROBACION: 'warning',
+  CONTABILIZADO: 'success',
+  RECHAZADO: 'danger',
+  ANULADO: 'neutral'
+};
+
+/** BR-PAY-006: the four methods, in the order of the prepare page's select. */
+export const PAYMENT_METHODS: readonly PaymentMethod[] = ['CHEQUE', 'TRANSFERENCIA', 'ACH', 'ELECTRONICO'];
+
+/** BR-PAY-015: the methods that need the supplier's bank details verified. */
+export const ELECTRONIC_METHODS: readonly PaymentMethod[] = ['TRANSFERENCIA', 'ACH', 'ELECTRONICO'];
+
+/** UC-PAY-006: the sortable fields; payment date descending by default. */
+export const PAYMENT_SORTS = ['-paymentDate', 'paymentDate', '-number', 'number', '-total', 'total'] as const;
+export const DEFAULT_PAYMENT_SORT = '-paymentDate';
+
+/** The limits of the preparation's body (UC-PAY-008 E2) and of a reason (UC-PAY-010, UC-PAY-011). */
+export const MAX_PAYMENT_LINES = 50;
+export const REFERENCE_LENGTH = 40;
+export const PAYMENT_NOTES_LENGTH = 500;
+export const PAYMENT_REASON_LENGTH = 500;
+export const PAYMENT_SEARCH_LENGTH = 50;
+export const MAX_PAYMENT_TOTAL = 1_000_000_000_000;
+/** No payment is dated before it (UC-PAY-008 E2). */
+export const FIRST_PAYMENT_DATE = '2026-01-01';
+
+/** A reference: letters, digits, dashes, slashes and spaces (UC-PAY-008 E2). */
+export const REFERENCE_PATTERN = /^[A-Za-z0-9/ -]+$/;
+
+/** `estado=todos` in the URL: every status, chosen on purpose (an approver lands on "Por aprobar" otherwise). */
+export const ALL_STATUSES = 'todos';
+
+/** The list's state as the URL holds it (`?estado=&proveedor=&cuenta=&desde=&hasta=&q=&orden=&pagina=`). */
+export interface PaymentListUrl {
+  readonly estado?: string;
+  readonly proveedor?: string;
+  readonly cuenta?: string;
+  readonly desde?: string;
+  readonly hasta?: string;
+  readonly q?: string;
+  readonly orden?: string;
+  readonly pagina?: string;
+}
+
+/** The query of `GET /supplier-payments`. */
+export interface PaymentQuery {
+  status?: PaymentStatus[];
+  supplierId?: string;
+  bankAccountId?: string;
+  from?: string;
+  to?: string;
+  q?: string;
+  sort: string;
+  page: number;
+  size: number;
+}
+
+/** The number or reference search: trimmed, at most 50 characters (UC-PAY-006 E2), or null. */
+export function paymentSearchOf(q: string | undefined): string | null {
+  const text = (q ?? '').trim().slice(0, PAYMENT_SEARCH_LENGTH);
+  return text === '' ? null : text;
+}
+
+export function paymentSortOf(orden: string | undefined): string {
+  return (PAYMENT_SORTS as readonly string[]).includes(orden ?? '') ? orden! : DEFAULT_PAYMENT_SORT;
+}
+
+/**
+ * The statuses the list filters by. With no `estado` in the URL, a user who approves payments lands on "Por aprobar" (UC-PAY-006
+ * step 2), unless they arrived for a supplier, a bank account, a search or dates (a supplier's or a bank account's "Ver pagos"):
+ * those show every status. `estado=todos` is every status on purpose.
+ */
+export function paymentStatusFilterOf(url: PaymentListUrl, approver: boolean): PaymentStatus[] {
+  if (url.estado === undefined || url.estado === '') {
+    const arrived = !!(idFilterOf(url.proveedor) || idFilterOf(url.cuenta) || paymentSearchOf(url.q) || url.desde || url.hasta);
+    return approver && !arrived ? ['PENDIENTE_APROBACION'] : [];
+  }
+  const asked = new Set(url.estado.split(','));
+  return PAYMENT_STATUSES.filter((status) => asked.has(status));
+}
+
+/** The query for the URL's state; a malformed value of the URL is left out (the API would refuse it). */
+export function paymentListQuery(url: PaymentListUrl, approver: boolean, size: number): PaymentQuery {
+  const status = paymentStatusFilterOf(url, approver);
+  const supplier = idFilterOf(url.proveedor);
+  const bank = idFilterOf(url.cuenta);
+  const from = dateFilterOf(url.desde);
+  const to = dateFilterOf(url.hasta);
+  const q = paymentSearchOf(url.q);
+  return {
+    ...(status.length > 0 ? { status } : {}),
+    ...(supplier ? { supplierId: supplier } : {}),
+    ...(bank ? { bankAccountId: bank } : {}),
+    ...(from ? { from } : {}),
+    // `from` after `to` is refused by the API (UC-PAY-006 E2): the end is dropped until it makes sense.
+    ...(to && !(from && from > to) ? { to } : {}),
+    ...(q ? { q } : {}),
+    sort: paymentSortOf(url.orden),
+    page: orderPageOf(url.pagina),
+    size
+  };
+}
+
+/** What can still be paid on an invoice (BR-PAY-013): its balance less what pending payments hold, never below 0. */
+export function availableOf(invoice: Pick<SupplierInvoiceResponse, 'balance' | 'pendingPayments'>): number {
+  return Math.max(0, invoice.balance - invoice.pendingPayments);
+}
+
+/** "Pagada": a recorded invoice whose balance reached 0 (UC-PAY-009 A2; no stored status, BR-PAY-013). */
+export function isPaid(invoice: Pick<SupplierInvoiceResponse, 'status' | 'balance'>): boolean {
+  return invoice.status === 'CONTABILIZADA' && invoice.balance === 0;
+}
+
+/** UC-PAY-004 E4, E12: an invoice may be voided only while nothing is paid on it and no payment is pending. */
+export function invoiceVoidable(invoice: Pick<SupplierInvoiceResponse, 'status' | 'balance' | 'total' | 'pendingPayments'>): boolean {
+  return invoice.status === 'CONTABILIZADA' && invoice.balance === invoice.total && invoice.pendingPayments === 0;
+}
+
+/** BR-PAY-015: a method the supplier may be paid by now. */
+export function methodAllowed(method: PaymentMethod, bankVerified: boolean): boolean {
+  return bankVerified || !ELECTRONIC_METHODS.includes(method);
+}
+
+/** UC-PAY-008 step 1: the supplier's own payment method when it is allowed, else a cheque. */
+export function defaultMethod(supplier: Pick<SupplierResponse, 'paymentMethod' | 'bankVerified'>): PaymentMethod {
+  return methodAllowed(supplier.paymentMethod, supplier.bankVerified) ? supplier.paymentMethod : 'CHEQUE';
+}
+
+/** The bank accounts a payment may be made from (BR-PAY-006, BR-TRE-002): active, in GTQ. */
+export function payingAccounts(accounts: readonly BankAccountResponse[]): BankAccountResponse[] {
+  return accounts.filter((account) => account.active && account.currency === 'GTQ');
+}
+
+/**
+ * UC-PAY-008 step 1: the default bank account is the active one on the supplier's "PAGO · Cuenta bancaria" (a ledger account,
+ * BR-SUP-006), or on the `BANK` system role's account when the supplier names none, as its page shows it (UC-SUP-002); none when
+ * no active bank account is on that ledger account.
+ */
+export function defaultBankAccount(
+  supplier: Pick<SupplierResponse, 'paymentAccount'>,
+  bankRoleAccountId: string | null,
+  accounts: readonly BankAccountResponse[]
+): string | null {
+  const ledger = supplier.paymentAccount?.id ?? bankRoleAccountId;
+  if (!ledger) return null;
+  return accounts.find((account) => account.ledgerAccount.id === ledger)?.id ?? null;
+}
+
+/** The earliest date the payment may take (UC-PAY-008 E3): 2026-01-01, or the latest date of the invoices it pays. */
+export function minimumPaymentDate(invoiceDates: readonly string[]): string {
+  return invoiceDates.reduce((latest, date) => (date > latest ? date : latest), FIRST_PAYMENT_DATE);
+}
+
+/** One row of the prepare page: an open invoice and the amount typed for it (cents, or null when empty). */
+export interface DraftPaymentLine {
+  readonly invoiceId: string;
+  readonly amount: number | null;
+}
+
+/** The payment's header as the page fills it, named like the API's fields. */
+export interface DraftPaymentHeader {
+  readonly supplierId: string;
+  readonly bankAccountId: string;
+  readonly method: PaymentMethod;
+  readonly reference: string;
+  readonly paymentDate: string;
+  readonly notes: string;
+}
+
+/**
+ * The body of UC-PAY-008: texts trimmed, empty notes left out, only the invoices with an amount, in the table's order. `rows` maps
+ * each sent line (the API's `lines[n]` and `params.line - 1`) back to its row on the page.
+ */
+export function paymentBody(
+  header: DraftPaymentHeader,
+  lines: readonly DraftPaymentLine[]
+): { body: SupplierPaymentRequest; rows: number[] } {
+  const rows: number[] = [];
+  const sent: SupplierPaymentRequest['lines'] = [];
+  lines.forEach((line, index) => {
+    if (line.amount === null || line.amount < 1) return;
+    rows.push(index);
+    sent.push({ invoiceId: line.invoiceId, amount: line.amount });
+  });
+  const notes = header.notes.trim();
+  return {
+    body: {
+      supplierId: header.supplierId,
+      bankAccountId: header.bankAccountId,
+      method: header.method,
+      reference: header.reference.trim(),
+      paymentDate: header.paymentDate,
+      ...(notes ? { notes } : {}),
+      lines: sent
+    },
+    rows
+  };
+}
+
+/** The sum of the typed amounts. */
+export function draftPaymentTotal(lines: readonly DraftPaymentLine[]): number {
+  return lines.reduce((total, line) => total + (line.amount !== null && line.amount > 0 ? line.amount : 0), 0);
+}
+
+/** Why the signed-in user may not approve or reject a payment the page shows (BR-APR-002); the API decides. */
+export type PaymentBarred = 'PREPARER';
+
+/** An action of the payment's page: not shown, shown, or shown disabled with the reason. */
+export type PaymentActionState = { readonly show: false } | { readonly show: true; readonly barred: PaymentBarred | null };
+
+export interface PaymentActions {
+  readonly approve: PaymentActionState;
+  readonly reject: PaymentActionState;
+  readonly void: PaymentActionState;
+}
+
+const HIDDEN: PaymentActionState = { show: false };
+
+/**
+ * UC-PAY-007 step 5: "Aprobar" and "Rechazar" on a pending payment for who holds `payment.approve`, disabled for its preparer
+ * (BR-APR-002: the round's submitter); "Anular pago" on a posted one for who holds `payment.void`.
+ */
+export function paymentActionsOf(
+  payment: Pick<SupplierPaymentResponse, 'status' | 'round' | 'preparedBy'>,
+  me: string | null,
+  can: (permission: string) => boolean
+): PaymentActions {
+  const preparer = payment.round.submittedBy ?? payment.preparedBy.id ?? null;
+  const barred: PaymentBarred | null = me !== null && me === preparer ? 'PREPARER' : null;
+  const deciding = payment.status === 'PENDIENTE_APROBACION' && can('payment.approve');
+  return {
+    approve: deciding ? { show: true, barred } : HIDDEN,
+    reject: deciding ? { show: true, barred } : HIDDEN,
+    void: payment.status === 'CONTABILIZADO' && can('payment.void') ? { show: true, barred: null } : HIDDEN
+  };
+}
+
+/** The texts the timeline needs, given by the page (translated). */
+export interface TimelineTexts {
+  readonly prepared: string;
+  readonly approval: string;
+  readonly by: (name: string | null | undefined, when: string | null | undefined) => string;
+  readonly waiting: string;
+}
+
+/**
+ * The payment's round as the page's `bba-stepper` shows it (one step, ADR-0017): "Preparación", done by the preparer, then
+ * "Aprobación", done by who approved it, rejected with the reason, or waiting. The round answers no steps, so the people and times
+ * come from the payment's `preparedBy`, `createdAt`, `decidedBy` and `decidedAt`.
+ */
+export function paymentTimeline(
+  payment: Pick<SupplierPaymentResponse, 'status' | 'round' | 'preparedBy' | 'createdAt' | 'decidedBy' | 'decidedAt'>,
+  texts: TimelineTexts
+): StepperStep[] {
+  const prepared: StepperStep = {
+    label: texts.prepared,
+    state: 'done',
+    detail: texts.by(payment.preparedBy.name, payment.createdAt)
+  };
+  const decided = texts.by(payment.decidedBy?.name, payment.decidedAt);
+  let approval: StepperStep;
+  if (payment.round.status === 'APPROVED') approval = { label: texts.approval, state: 'done', detail: decided };
+  else if (payment.round.status === 'REJECTED')
+    approval = { label: texts.approval, state: 'rejected', detail: decided, note: payment.round.rejectionReason ?? null };
+  else if (payment.status === 'PENDIENTE_APROBACION') approval = { label: texts.approval, state: 'current', detail: texts.waiting };
+  else approval = { label: texts.approval, state: 'pending', detail: null };
+  return [prepared, approval];
+}

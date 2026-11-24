@@ -1,0 +1,529 @@
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, signal } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import {
+  type AbstractControl,
+  FormArray,
+  FormControl,
+  FormGroup,
+  ReactiveFormsModule,
+  type ValidationErrors,
+  Validators
+} from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+import { type BankAccountResponse, CoaApi, PayApi, SupApi, type SupplierInvoiceResponse, type SupplierResponse, TreApi } from '@bba/api';
+import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import {
+  BannerComponent,
+  ButtonComponent,
+  type ComboOption,
+  ComboboxComponent,
+  ConfirmDialogService,
+  DateInputComponent,
+  ErrorStateComponent,
+  FieldComponent,
+  MoneyInputComponent,
+  PageHeaderComponent,
+  type SelectOption,
+  SelectComponent,
+  SpinnerComponent,
+  StatusTagComponent,
+  ToastService,
+  formatDate,
+  formatMoney,
+  todayInGuatemala
+} from '@bba/ui';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { firstValueFrom, startWith } from 'rxjs';
+import { fieldPath } from '../order-rules';
+import { loadSuppliers, supplierOptions } from '../orders/order-choices';
+import {
+  MAX_PAYMENT_LINES,
+  MAX_PAYMENT_TOTAL,
+  PAYMENT_METHODS,
+  PAYMENT_NOTES_LENGTH,
+  type PaymentMethod,
+  REFERENCE_LENGTH,
+  REFERENCE_PATTERN,
+  availableOf,
+  defaultBankAccount,
+  defaultMethod,
+  draftPaymentTotal,
+  methodAllowed,
+  minimumPaymentDate,
+  paymentBody,
+  payingAccounts
+} from '../payment-rules';
+
+const PAGE_SIZE = 200;
+
+interface Choices {
+  readonly suppliers: readonly SupplierResponse[];
+  readonly supplierOptions: ComboOption[];
+  readonly banks: readonly BankAccountResponse[];
+  readonly bankOptions: SelectOption[];
+  /** The ledger account the `BANK` system role names, the supplier's payment account when it names none (UC-SUP-002). */
+  readonly bankRoleAccountId: string | null;
+}
+
+type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; choices: Choices };
+type Invoices = { state: 'idle' } | { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready' };
+
+/** A failure said above the submit button, with an optional link (the payment that used a cheque number). */
+interface Failure {
+  readonly key: string;
+  readonly params: Record<string, unknown>;
+  readonly link?: { readonly route: string[]; readonly query: Record<string, string>; readonly label: string };
+}
+
+const serverError = (key: string, params: Record<string, unknown> = {}): ValidationErrors => ({ server: { key, params } });
+
+/** A reference: letters, digits, dashes, slashes and spaces (UC-PAY-008 E2). */
+function referenceText(control: AbstractControl<string>): ValidationErrors | null {
+  const text = (control.value ?? '').trim();
+  return text === '' || REFERENCE_PATTERN.test(text) ? null : serverError('purchasing.paymentForm.referenceInvalid');
+}
+
+/** One open invoice of the supplier and the amount typed for it. */
+function newLine(invoice: SupplierInvoiceResponse, amount: number | null = null) {
+  return new FormGroup({
+    invoice: new FormControl<SupplierInvoiceResponse>(invoice, { nonNullable: true }),
+    amount: new FormControl<number | null>(amount, [Validators.min(1), Validators.max(availableOf(invoice))])
+  });
+}
+
+type Line = ReturnType<typeof newLine>;
+
+/**
+ * "Registrar pago" (UC-PAY-008, `/compras/pagos/nuevo`, `?proveedor=` from a supplier's page or a row of "Cuentas por pagar"):
+ * the active supplier with its info line and whether its bank details are verified, its open invoices oldest due date first with
+ * their total, balance, what pending payments hold and what is available, an amount for each ("Pagar saldo" fills the available
+ * amount), the bank account (active, in GTQ; by default the one on the supplier's payment ledger account, or on the `BANK` role's
+ * when it names none), the method (the
+ * supplier's by default; the electronic ones disabled while its bank details are not verified, BR-PAY-015), the reference or
+ * cheque number, the date (today; not before the chosen invoices), the beneficiary (read-only) and notes, and the total.
+ * "Enviar a aprobación" asks first, then prepares the payment with one `Idempotency-Key` per body (a retry of the same body reuses
+ * it); the API's field errors go under their fields and invoices, its refusals are said above the button with their figures.
+ */
+@Component({
+  selector: 'bba-payment-form-page',
+  imports: [
+    ReactiveFormsModule,
+    RouterLink,
+    PageHeaderComponent,
+    ButtonComponent,
+    BannerComponent,
+    FieldComponent,
+    DateInputComponent,
+    MoneyInputComponent,
+    ComboboxComponent,
+    SelectComponent,
+    StatusTagComponent,
+    SpinnerComponent,
+    ErrorStateComponent,
+    TranslatePipe
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './payment-form-page.html',
+  styleUrl: './payment-form-page.scss'
+})
+export class PaymentFormPage implements OnInit {
+  /** The supplier chosen from its page or its row of "Cuentas por pagar" (UC-PAY-008 A1). */
+  readonly proveedor = input<string | undefined>();
+
+  private readonly api = inject(PayApi);
+  private readonly suppliersApi = inject(SupApi);
+  private readonly treasury = inject(TreApi);
+  private readonly coa = inject(CoaApi);
+  private readonly session = inject(SessionStore);
+  private readonly router = inject(Router);
+  private readonly confirm = inject(ConfirmDialogService);
+  private readonly toast = inject(ToastService);
+  private readonly translate = inject(TranslateService);
+  private readonly destroy = inject(DestroyRef);
+
+  protected readonly today = todayInGuatemala();
+  protected readonly load = signal<Load>({ state: 'loading' });
+  protected readonly invoices = signal<Invoices>({ state: 'idle' });
+  protected readonly saving = signal(false);
+  protected readonly failure = signal<Failure | null>(null);
+  private readonly key = new IdempotencyKey();
+  /** The body the key was last sent with: another body is another intention, with a new key. */
+  private sentBody: string | null = null;
+  /** Each sent line's row on the page, for the API's `lines[n]` and `params.line`. */
+  private sentRows: number[] = [];
+
+  protected readonly supplierId = new FormControl<string | null>(null, Validators.required);
+  protected readonly bankAccountId = new FormControl<string | null>(null, Validators.required);
+  protected readonly method = new FormControl<string | null>(null, Validators.required);
+  protected readonly reference = new FormControl('', {
+    nonNullable: true,
+    validators: [Validators.required, Validators.maxLength(REFERENCE_LENGTH), referenceText]
+  });
+  protected readonly paymentDate = new FormControl(this.today, { nonNullable: true, validators: Validators.required });
+  protected readonly beneficiary = new FormControl({ value: '', disabled: true }, { nonNullable: true });
+  protected readonly notes = new FormControl('', { nonNullable: true, validators: Validators.maxLength(PAYMENT_NOTES_LENGTH) });
+  protected readonly lines = new FormArray<Line>([]);
+  protected readonly form = new FormGroup({
+    supplierId: this.supplierId,
+    bankAccountId: this.bankAccountId,
+    method: this.method,
+    reference: this.reference,
+    paymentDate: this.paymentDate,
+    notes: this.notes,
+    lines: this.lines
+  });
+
+  protected readonly referenceLength = REFERENCE_LENGTH;
+  protected readonly notesLength = PAYMENT_NOTES_LENGTH;
+  protected readonly formatMoney = formatMoney;
+
+  private readonly formChanges = toSignal(this.form.valueChanges.pipe(startWith(null)));
+  private readonly supplierChanges = toSignal(this.supplierId.valueChanges.pipe(startWith(null)));
+
+  protected readonly choices = computed(() => {
+    const load = this.load();
+    return load.state === 'ready' ? load.choices : null;
+  });
+
+  protected readonly supplier = computed(() => {
+    this.supplierChanges();
+    const id = this.supplierId.value;
+    return this.choices()?.suppliers.find((item) => item.id === id) ?? null;
+  });
+
+  /** UC-PAY-008 step 1: the supplier's NIT, bank, account number and payment method. */
+  protected readonly supplierInfo = computed(() => {
+    const supplier = this.supplier();
+    if (!supplier) return null;
+    return this.t('paymentForm.supplierInfo', {
+      nit: supplier.nit,
+      bank: supplier.bankName ?? this.t('paymentForm.noBank'),
+      account: supplier.bankAccountNumber ?? '—',
+      method: this.label(`method.${supplier.paymentMethod}`, supplier.paymentMethod)
+    });
+  });
+
+  /** BR-PAY-015: the four methods, the electronic ones disabled while the supplier's bank details are not verified. */
+  protected readonly methodOptions = computed<SelectOption[]>(() => {
+    const verified = this.supplier()?.bankVerified ?? false;
+    return PAYMENT_METHODS.map((method) => ({
+      value: method,
+      label: this.label(`method.${method}`, method),
+      disabled: !methodAllowed(method, verified)
+    }));
+  });
+
+  protected readonly cheque = computed(() => {
+    this.formChanges();
+    return this.method.value === 'CHEQUE';
+  });
+
+  /** The total, the earliest date the chosen invoices allow, and how many invoices are paid. */
+  protected readonly summary = computed(() => {
+    this.formChanges();
+    const rows = this.lines.controls.map((row) => row.getRawValue());
+    const chosen = rows.filter((row) => row.amount !== null && row.amount > 0);
+    return {
+      total: draftPaymentTotal(rows.map((row) => ({ invoiceId: row.invoice.id, amount: row.amount }))),
+      count: chosen.length,
+      minDate: minimumPaymentDate(chosen.map((row) => row.invoice.invoiceDate))
+    };
+  });
+
+  ngOnInit(): void {
+    this.supplierId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.supplierChanged());
+    this.method.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.reference.updateValueAndValidity());
+    void this.start();
+  }
+
+  /** Loads the active suppliers and bank accounts; a page opened for a supplier then picks it. */
+  protected async start(): Promise<void> {
+    this.load.set({ state: 'loading' });
+    try {
+      const [suppliers, banks, bankRole] = await Promise.all([
+        loadSuppliers(this.suppliersApi, 'ACTIVO'),
+        this.payingBanks(),
+        this.bankRoleAccount()
+      ]);
+      this.load.set({
+        state: 'ready',
+        choices: {
+          suppliers,
+          supplierOptions: supplierOptions(suppliers),
+          banks,
+          bankOptions: banks.map((bank) => ({ value: bank.id, label: `${bank.name} · ${bank.bankName} ${bank.accountNumber}` })),
+          bankRoleAccountId: bankRole
+        }
+      });
+      const supplier = this.proveedor();
+      if (supplier && suppliers.some((item) => item.id === supplier)) this.supplierId.setValue(supplier);
+    } catch (error) {
+      this.load.set({ state: 'error', error: toApiError(error) });
+    }
+  }
+
+  /** Every active bank account in GTQ (BR-PAY-006); none without `bank.read`, and the page then says there is none. */
+  private async payingBanks(): Promise<BankAccountResponse[]> {
+    if (!this.session.can('bank.read')) return [];
+    const items: BankAccountResponse[] = [];
+    for (let page = 1; ; page++) {
+      const answer = await firstValueFrom(this.treasury.listBankAccounts({ query: { page, size: PAGE_SIZE, active: true } }));
+      items.push(...answer.items);
+      if (!answer.page.hasNext) return payingAccounts(items);
+    }
+  }
+
+  /** The `BANK` system role's account, for who may read the system accounts (`account.read`); a failure only loses the default. */
+  private async bankRoleAccount(): Promise<string | null> {
+    if (!this.session.can('account.read')) return null;
+    try {
+      const roles = await firstValueFrom(this.coa.listSystemAccounts());
+      return roles.items.find((item) => item.role === 'BANK')?.account?.id ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * A new supplier clears the lines and loads its open invoices (UC-PAY-008 A1), proposes its bank account and its method (a cheque
+   * when its bank details do not allow its own), and shows its beneficiary.
+   */
+  private supplierChanged(): void {
+    const supplier = this.supplier();
+    this.lines.clear();
+    this.failure.set(null);
+    this.invoices.set({ state: 'idle' });
+    if (!supplier) {
+      this.beneficiary.setValue('');
+      return;
+    }
+    this.beneficiary.setValue(supplier.beneficiary?.trim() || supplier.legalName);
+    this.method.setValue(defaultMethod(supplier));
+    const choices = this.choices();
+    const bank = defaultBankAccount(supplier, choices?.bankRoleAccountId ?? null, choices?.banks ?? []);
+    if (bank) this.bankAccountId.setValue(bank);
+    void this.loadInvoices();
+  }
+
+  /**
+   * The supplier's open invoices (UC-PAY-001 with `open=true`), oldest due date first, every page. `keep` carries the amounts typed
+   * before (E4: an invoice voided meanwhile is gone, the others keep theirs, each capped at what is available now).
+   */
+  protected async loadInvoices(keep: ReadonlyMap<string, number | null> = new Map()): Promise<void> {
+    const supplier = this.supplierId.value;
+    if (!supplier) return;
+    this.invoices.set({ state: 'loading' });
+    try {
+      const items: SupplierInvoiceResponse[] = [];
+      for (let page = 1; ; page++) {
+        const answer = await firstValueFrom(
+          this.api.listSupplierInvoices({ query: { supplierId: supplier, open: true, sort: 'dueDate', page, size: PAGE_SIZE } })
+        );
+        items.push(...answer.items);
+        if (!answer.page.hasNext) break;
+      }
+      if (this.supplierId.value !== supplier) return;
+      this.lines.clear();
+      for (const invoice of items) this.lines.push(newLine(invoice, keep.get(invoice.id) ?? null));
+      this.invoices.set({ state: 'ready' });
+    } catch (error) {
+      if (this.supplierId.value === supplier) this.invoices.set({ state: 'error', error: toApiError(error) });
+    }
+  }
+
+  /** "Pagar saldo": the amount available on the invoice. */
+  protected payBalance(row: Line): void {
+    const available = availableOf(row.controls.invoice.value);
+    row.controls.amount.setValue(available > 0 ? available : null);
+    row.controls.amount.markAsTouched();
+  }
+
+  protected available(row: Line): number {
+    return availableOf(row.controls.invoice.value);
+  }
+
+  protected date(iso: string): string {
+    return formatDate(iso);
+  }
+
+  protected back(): void {
+    void this.router.navigate(['/compras/pagos']);
+  }
+
+  /** "Enviar a aprobación": checks the form, asks (the payment goes to a finance manager), then prepares it. */
+  protected async save(): Promise<void> {
+    if (this.saving()) return;
+    this.failure.set(null);
+    // An API field error stays on its control until that control changes; every control is checked again before sending.
+    for (const control of [...Object.values(this.form.controls), ...this.lines.controls.flatMap((row) => Object.values(row.controls))]) {
+      if (control !== this.lines) control.updateValueAndValidity({ emitEvent: false });
+    }
+    this.form.updateValueAndValidity({ emitEvent: false });
+    this.form.markAllAsTouched();
+    const summary = this.summary();
+    if (this.form.invalid) {
+      this.failure.set({ key: 'purchasing.form.invalid', params: {} });
+      return;
+    }
+    if (summary.count === 0) {
+      this.failure.set({ key: 'purchasing.paymentForm.noAmount', params: {} });
+      return;
+    }
+    if (summary.count > MAX_PAYMENT_LINES) {
+      this.failure.set({ key: 'purchasing.paymentForm.tooManyLines', params: { max: MAX_PAYMENT_LINES } });
+      return;
+    }
+    if (summary.total > MAX_PAYMENT_TOTAL) {
+      this.failure.set({ key: 'purchasing.paymentForm.totalTooLarge', params: { max: formatMoney(MAX_PAYMENT_TOTAL) } });
+      return;
+    }
+    if (this.paymentDate.value < summary.minDate) {
+      this.paymentDate.setErrors(serverError('purchasing.paymentForm.dateBeforeInvoice', { date: formatDate(summary.minDate) }));
+      this.failure.set({ key: 'purchasing.form.invalid', params: {} });
+      return;
+    }
+    const supplier = this.supplier()!;
+    const bank = this.choices()?.banks.find((item) => item.id === this.bankAccountId.value);
+    this.saving.set(true);
+    const confirmed = await firstValueFrom(
+      this.confirm.confirm({
+        title: 'purchasing.paymentForm.confirm.title',
+        message: 'purchasing.paymentForm.confirm.message',
+        warning: 'purchasing.paymentForm.confirm.warning',
+        params: {
+          supplier: supplier.legalName,
+          total: formatMoney(summary.total),
+          count: summary.count,
+          bank: bank?.name ?? '',
+          method: this.label(`method.${this.method.value}`, this.method.value ?? ''),
+          reference: this.reference.value.trim()
+        },
+        confirmLabel: 'purchasing.paymentForm.confirm.confirm',
+        icon: 'send'
+      })
+    );
+    if (!confirmed) {
+      this.saving.set(false);
+      return;
+    }
+    const { body, rows } = paymentBody(
+      {
+        supplierId: supplier.id,
+        bankAccountId: this.bankAccountId.value!,
+        method: this.method.value as PaymentMethod,
+        reference: this.reference.value,
+        paymentDate: this.paymentDate.value,
+        notes: this.notes.value
+      },
+      this.lines.controls.map((row) => ({ invoiceId: row.controls.invoice.value.id, amount: row.controls.amount.value }))
+    );
+    const text = JSON.stringify(body);
+    if (this.sentBody !== null && this.sentBody !== text) this.key.renew();
+    this.sentBody = text;
+    this.sentRows = rows;
+    try {
+      const saved = await firstValueFrom(this.api.prepareSupplierPayment({ header: { 'Idempotency-Key': this.key.current() } }, body));
+      this.key.renew();
+      this.sentBody = null;
+      this.toast.success('purchasing.paymentForm.done', { number: saved.number });
+      void this.router.navigate(['/compras/pagos', saved.id]);
+    } catch (error) {
+      await this.refused(toApiError(error));
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  /** A refused preparation: field errors under their fields and invoices; the refusals with their figures and, where useful, a link. */
+  private async refused(error: ApiError): Promise<void> {
+    for (const item of error.fieldErrors) {
+      const control = this.controlOf(item.field);
+      if (control) {
+        control.setErrors(serverError(fieldErrorKey(item.code), this.fieldParams(item.params)));
+        control.markAsTouched();
+      }
+    }
+    const params = { ...error.params } as Record<string, unknown>;
+    const money = (name: string) => (typeof params[name] === 'number' ? formatMoney(params[name] as number) : params[name]);
+    switch (error.code) {
+      case 'PAY_AMOUNT_ABOVE_BALANCE': {
+        const row = this.rowOf(Number(params['line']) - 1);
+        const figures = { ...params, balance: money('balance'), pending: money('pending'), amount: money('amount') };
+        if (row) {
+          row.controls.amount.setErrors(serverError('purchasing.paymentForm.aboveAvailable', figures));
+          row.controls.amount.markAsTouched();
+        }
+        this.failure.set({ key: errorKey(error.code), params: figures });
+        return;
+      }
+      case 'PAY_INVOICE_STATUS_INVALID': {
+        // UC-PAY-008 E4: an invoice was voided meanwhile; the open invoices are read again, the other amounts kept.
+        this.failure.set({ key: 'purchasing.paymentForm.invoiceGone', params });
+        const keep = new Map(this.lines.controls.map((row) => [row.controls.invoice.value.id, row.controls.amount.value]));
+        await this.loadInvoices(keep);
+        return;
+      }
+      case 'PAY_SUPPLIER_NOT_ACTIVE':
+        this.failure.set({
+          key: 'purchasing.paymentForm.supplierNotActive',
+          params: { ...params, status: this.label(`supplierStatus.${String(params['status'])}`, String(params['status'])) }
+        });
+        return;
+      case 'PAY_BANK_NOT_VERIFIED':
+        this.failure.set({
+          key: errorKey(error.code),
+          params: { ...params, method: this.label(`method.${String(params['method'])}`, String(params['method'])) }
+        });
+        return;
+      case 'PAY_CHEQUE_DUPLICATE':
+        this.reference.setErrors(serverError('purchasing.paymentForm.chequeUsed'));
+        this.reference.markAsTouched();
+        this.failure.set(
+          params['payment']
+            ? {
+                key: errorKey(error.code),
+                params,
+                link: { route: ['/compras/pagos'], query: { q: String(params['payment']) }, label: 'purchasing.paymentForm.seeCheque' }
+              }
+            : { key: 'purchasing.paymentForm.chequeUsedNow', params: {} }
+        );
+        return;
+      default:
+        this.failure.set({ key: errorKey(error.code), params });
+    }
+  }
+
+  /** A field error's params as its text shows them: a date as DD/MM/YYYY. */
+  private fieldParams(params: Record<string, unknown> | undefined): Record<string, unknown> {
+    const shaped = { ...(params ?? {}) };
+    for (const name of ['min', 'max']) {
+      const value = shaped[name];
+      if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) shaped[name] = formatDate(value);
+    }
+    return shaped;
+  }
+
+  /** The control an API field error names (`reference`, `lines[1].amount`); a line's index is the sent line's, mapped to its row. */
+  private controlOf(path: string): AbstractControl | null {
+    const { line, field } = fieldPath(path);
+    if (line === null) return path === 'lines' ? null : this.form.get(field);
+    return this.rowOf(line)?.controls.amount ?? null;
+  }
+
+  /** The row of the page a sent line (0-based) came from, or null. */
+  private rowOf(sent: number): Line | null {
+    const index = this.sentRows[sent];
+    return index === undefined || index >= this.lines.length ? null : this.lines.at(index);
+  }
+
+  /** A label of the area, or the raw code when it has none. */
+  private label(key: string, raw: string): string {
+    const full = `purchasing.${key}`;
+    const text = this.translate.instant(full) as string;
+    return text === full ? raw : text;
+  }
+
+  private t(key: string, params?: Record<string, unknown>): string {
+    return this.translate.instant(`purchasing.${key}`, params) as string;
+  }
+}

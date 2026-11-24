@@ -6,6 +6,7 @@ import {
   PayApi,
   SupApi,
   type SupplierInvoiceResponse,
+  type SupplierPaymentResponse,
   type SupplierRef,
   type SupplierResponse,
   type SystemAccountResponse
@@ -36,6 +37,8 @@ import { SupplierDialog, type SupplierDialogData } from './supplier-dialog';
 import {
   INVOICE_TONE,
   type InvoiceStatus,
+  PAYMENT_TONE,
+  type PaymentStatus,
   ROUND_TONE,
   STATUS_TONE,
   actionsOf,
@@ -49,8 +52,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
 type Invoices =
   { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: SupplierInvoiceResponse[]; hasNext: boolean };
 
+type Payments =
+  { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: SupplierPaymentResponse[]; hasNext: boolean };
+
 /** The supplier's latest invoices on its page; the rest are a link away (UC-PAY-001). */
 const INVOICES_SHOWN = 10;
+/** The supplier's latest payments on its page; the rest are a link away (UC-PAY-006). */
+const PAYMENTS_SHOWN = 10;
 
 const REASON_LENGTH = 500;
 
@@ -61,7 +69,9 @@ const REASON_LENGTH = 500;
  * sends the version on screen as `If-Match` itself, not the newest the app has seen, so it never applies to data the user did not see.
  * For who may read the supplier invoices (the API answers `payablesBalance`), the section "Facturas / cuentas por pagar": the
  * balance, "Utilizado" against the credit limit, the latest invoices (UC-PAY-001 through the shared client; this area imports no
- * other area's code, only routes to it), "Registrar factura" and "Ver cuentas por pagar" (UC-SUP-002 A2, A3).
+ * other area's code, only routes to it), "Registrar factura" and "Ver cuentas por pagar" (UC-SUP-002 A2, A3). For who holds
+ * `payment.read`, the section "Pagos": the latest payments (UC-PAY-006 filtered by the supplier), "Ver todos los pagos", and
+ * "Registrar pago" for who holds `payment.prepare` while the supplier is ACTIVO with a balance above 0 (UC-SUP-002 A4).
  */
 @Component({
   selector: 'bba-supplier-page',
@@ -325,6 +335,91 @@ const REASON_LENGTH = 500;
             </bba-card>
           }
 
+          @if (can('payment.read')) {
+            <bba-card data-testid="payments-section" [heading]="'partners.payments.title' | translate">
+              @if (canPay()) {
+                <div class="payments-head">
+                  <bba-button
+                    variant="outlined"
+                    icon="paid"
+                    data-testid="record-payment"
+                    [label]="'partners.payments.record' | translate"
+                    (clicked)="recordPayment()"
+                  />
+                </div>
+              }
+              @switch (payments().state) {
+                @case ('loading') {
+                  <bba-spinner [label]="'partners.payments.loading' | translate" />
+                }
+                @case ('error') {
+                  <bba-error-state [compact]="true" [error]="$any(payments()).error" (retry)="loadPayments()" />
+                }
+                @default {
+                  @if ($any(payments()).items.length === 0) {
+                    <p class="text-secondary none" data-testid="no-payments">{{ 'partners.payments.none' | translate }}</p>
+                  } @else {
+                    <bba-table data-testid="supplier-payments" [label]="'partners.payments.title' | translate">
+                      <thead>
+                        <tr>
+                          <th scope="col" class="hide-xs">{{ 'partners.payments.date' | translate }}</th>
+                          <th scope="col">{{ 'partners.payments.number' | translate }}</th>
+                          <th scope="col" class="hide-xs">{{ 'partners.payments.method' | translate }}</th>
+                          <th scope="col" class="hide-xs">{{ 'partners.payments.reference' | translate }}</th>
+                          <th scope="col" class="num">{{ 'partners.payments.total' | translate }}</th>
+                          <th scope="col">{{ 'partners.payments.status' | translate }}</th>
+                          <th scope="col" class="hide-xs">{{ 'partners.payments.entry' | translate }}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (payment of $any(payments()).items; track payment.id) {
+                          <tr [attr.data-number]="payment.number">
+                            <td class="cell-nowrap hide-xs">{{ day(payment.paymentDate) }}</td>
+                            <th scope="row" class="cell-nowrap">
+                              <a class="mono link" data-testid="payment-link" [routerLink]="['/compras/pagos', payment.id]">{{
+                                payment.number
+                              }}</a>
+                            </th>
+                            <td class="hide-xs">{{ 'partners.payments.methods.' + payment.method | translate }}</td>
+                            <td class="mono hide-xs">{{ payment.reference }}</td>
+                            <td class="num cell-nowrap">{{ money(payment.total) }}</td>
+                            <td>
+                              <bba-status-tag
+                                data-testid="payment-status"
+                                [tone]="paymentTone(payment.status)"
+                                [label]="'partners.payments.statusLabel.' + payment.status | translate"
+                              />
+                            </td>
+                            <td class="cell-nowrap hide-xs">
+                              @if (payment.entry; as entry) {
+                                @if (can('journal.read')) {
+                                  <a class="mono link" [routerLink]="['/contabilidad/partidas', entry.id]">{{ entry.number }}</a>
+                                } @else {
+                                  <span class="mono">{{ entry.number }}</span>
+                                }
+                              } @else {
+                                <span class="text-secondary">—</span>
+                              }
+                            </td>
+                          </tr>
+                        }
+                      </tbody>
+                    </bba-table>
+                  }
+                  <div>
+                    <bba-button
+                      variant="text"
+                      icon="list_alt"
+                      data-testid="all-payments"
+                      [label]="'partners.payments.all' | translate"
+                      (clicked)="openPayments()"
+                    />
+                  </div>
+                }
+              }
+            </bba-card>
+          }
+
           <bba-card [heading]="'partners.page.history' | translate">
             <ol class="rounds" data-testid="history">
               @for (round of s.rounds ?? []; track round.number) {
@@ -431,6 +526,11 @@ const REASON_LENGTH = 500;
     .none {
       margin: 0;
     }
+    .payments-head {
+      display: flex;
+      justify-content: flex-end;
+      margin-bottom: var(--space-3);
+    }
     .link {
       color: var(--text-primary);
       font-weight: var(--font-weight-semibold);
@@ -452,6 +552,7 @@ export class SupplierPage {
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly invoices = signal<Invoices>({ state: 'loading' });
+  protected readonly payments = signal<Payments>({ state: 'loading' });
   private readonly systemAccounts = signal<SystemAccountResponse[] | null>(null);
   protected readonly supplier = computed(() => {
     const load = this.load();
@@ -463,6 +564,11 @@ export class SupplierPage {
     return creditUse(s.payablesBalance ?? 0, s.creditLimit, s.currency);
   });
   protected readonly actions = computed(() => actionsOf(this.supplier()!.status));
+  /** UC-SUP-002 A4: "Registrar pago" for who prepares payments, on an ACTIVO supplier with a balance above 0 (UC-PAY-008 E6). */
+  protected readonly canPay = computed(() => {
+    const s = this.supplier()!;
+    return this.can('payment.prepare') && s.status === 'ACTIVO' && (s.payablesBalance ?? 0) > 0;
+  });
   protected readonly missing = computed(() => missingQualifications(this.supplier()!));
   private readonly people = computed(() => {
     const s = this.supplier()!;
@@ -586,6 +692,32 @@ export class SupplierPage {
     void this.router.navigate(['/compras/facturas/nueva'], { queryParams: { proveedor: this.id() } });
   }
 
+  protected paymentTone(status: PaymentStatus) {
+    return PAYMENT_TONE[status] ?? 'neutral';
+  }
+
+  /** UC-SUP-002 A4: the prepare page with this supplier chosen (UC-PAY-008 A1). */
+  protected recordPayment(): void {
+    void this.router.navigate(['/compras/pagos/nuevo'], { queryParams: { proveedor: this.id() } });
+  }
+
+  /** Every payment of this supplier (UC-PAY-006 with the supplier). */
+  protected openPayments(): void {
+    void this.router.navigate(['/compras/pagos'], { queryParams: { proveedor: this.id() } });
+  }
+
+  /** The supplier's latest payments, for who may read them (UC-SUP-002 step 2, 6c-2). */
+  protected async loadPayments(): Promise<void> {
+    this.payments.set({ state: 'loading' });
+    const id = this.id();
+    try {
+      const answer = await firstValueFrom(this.pay.listSupplierPayments({ query: { supplierId: id, size: PAYMENTS_SHOWN } }));
+      if (id === this.id()) this.payments.set({ state: 'ready', items: answer.items, hasNext: answer.page.hasNext });
+    } catch (error) {
+      if (id === this.id()) this.payments.set({ state: 'error', error: toApiError(error) });
+    }
+  }
+
   /** UC-SUP-002 A3: the payables report filtered to this supplier (UC-PAY-005 A2). */
   protected openPayables(): void {
     void this.router.navigate(['/compras/cuentas-por-pagar'], { queryParams: { proveedor: this.id() } });
@@ -624,6 +756,7 @@ export class SupplierPage {
       this.load.set({ state: 'ready', supplier });
       // The API shows the balance only to who may read the invoices (UC-SUP-002 A2): then the page reads them too.
       if (supplier.payablesBalance != null && this.session.can('supplier_invoice.read')) void this.loadInvoices();
+      if (this.session.can('payment.read')) void this.loadPayments();
     } catch (error) {
       this.load.set({ state: 'error', error: toApiError(error) });
     }

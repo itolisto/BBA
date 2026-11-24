@@ -1018,7 +1018,7 @@ Changed 2026-11-23 (security review of 6c-1, user's decisions): the ISR and IVA 
 | UC | Status |
 |---|---|
 | UC-SUP-001 | Implemented (backend and web); revised 2026-11-23 with increment 6c-1: `payablesBalance` and `payablesTotal` (A3), "Saldo CxP" tile and column (TC-SUP-001-08..11; the api tests live in `purchasing`, `SupplierBalanceApiTest`, since the invoices that make a balance are `purchasing`'s) |
-| UC-SUP-002 | Implemented (backend and web); revised 2026-11-23 with increment 6c-1: `payablesBalance` (A2) and the section "Facturas / cuentas por pagar" (A3; TC-SUP-002-06 in `purchasing`'s `SupplierBalanceApiTest`, TC-SUP-002-07); the section "Pagos" and "Registrar pago" (A4) designed with increment 6c-2, web only, tested by TC-PAY-008-01 |
+| UC-SUP-002 | Implemented (backend and web); revised 2026-11-23 with increment 6c-1: `payablesBalance` (A2) and the section "Facturas / cuentas por pagar" (A3; TC-SUP-002-06 in `purchasing`'s `SupplierBalanceApiTest`, TC-SUP-002-07); the section "Pagos" and "Registrar pago" (A4) built in the web 2026-11-23 with increment 6c-2 (the latest 10 payments; "Registrar pago" needs `payablesBalance`, so also `supplier_invoice.read`), tested by TC-PAY-008-01 |
 | UC-SUP-003 | Implemented (backend and web) |
 | UC-SUP-004 | Implemented (backend and web) |
 | UC-SUP-005 | Implemented (backend and web) |

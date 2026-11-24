@@ -86,7 +86,7 @@
       "SUP_HAS_BALANCE": "El proveedor tiene un saldo de Q {{balance}} en cuentas por pagar: no se puede inactivar ni bloquear mientras lo tenga.",
       "SUP_NOT_QUALIFIED": "El proveedor no puede validarse: faltan requisitos de documentación, perfil fiscal, verificación bancaria o cuenta contable.",
       "SUP_STATUS_INVALID": "La acción no está permitida en el estado actual del proveedor.",
-      "TRE_BANK_ACCOUNT_HAS_MOVEMENTS": "La cuenta bancaria ya tiene movimientos: su cuenta contable no se puede cambiar.",
+      "TRE_BANK_ACCOUNT_HAS_MOVEMENTS": "La cuenta bancaria ya tiene movimientos o pagos a proveedores contabilizados: su cuenta contable no se puede cambiar.",
       "PUR_NOT_DRAFT_CREATOR": "Solo quien creó el borrador puede cambiarlo, enviarlo o cancelarlo.",
       "PUR_ORDER_STATUS_INVALID": "La orden de compra ya no está en un estado que permita esta acción.",
       "PUR_QUOTE_REFERENCE_REQUIRED": "Por su monto, esta orden necesita la referencia de la cotización.",

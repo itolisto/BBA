@@ -5,6 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import { PayApi, type PayablesResponse, SupApi } from '@bba/api';
 import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
+  ButtonComponent,
   type ComboOption,
   ComboboxComponent,
   DateInputComponent,
@@ -42,13 +43,16 @@ const PRINT_MAX_ROWS = 5000;
  * it is (BR-PAY-007): the tiles of the totals by bucket, then one row per supplier with an open balance, the totals row over every
  * row, balance descending by default and sortable by balance or name; the date, the supplier, the sort and the page in the URL
  * (`?fecha=&proveedor=&orden=&pagina=`). A supplier's name opens its open invoices (UC-PAY-001 with the supplier and "Con saldo").
- * "Imprimir" (A3) loads every row of the cut and prints the table on the print layout of the books, with its heading.
+ * "Imprimir" (A3) loads every row of the cut and prints the table on the print layout of the books, with its heading. "Pagar" on
+ * each row for who holds `payment.prepare` opens "Registrar pago" with the supplier chosen (UC-PAY-008 A1); the figures are net of
+ * the posted payments, as the API answers them.
  */
 @Component({
   selector: 'bba-payables-page',
   imports: [
     RouterLink,
     PrintHeaderComponent,
+    ButtonComponent,
     FiltersBarComponent,
     ComboboxComponent,
     DateInputComponent,
@@ -145,6 +149,11 @@ const PRINT_MAX_ROWS = 5000;
                   @for (bucket of buckets; track bucket) {
                     <th scope="col" class="num">{{ 'purchasing.payables.bucket.' + bucket | translate }}</th>
                   }
+                  @if (canPay) {
+                    <th scope="col" class="actions no-print">
+                      <span class="sr-only">{{ 'purchasing.payables.actions' | translate }}</span>
+                    </th>
+                  }
                 </tr>
               </thead>
               <tbody>
@@ -170,6 +179,18 @@ const PRINT_MAX_ROWS = 5000;
                     @for (bucket of buckets; track bucket) {
                       <td class="num cell-nowrap" [attr.data-bucket]="bucket">{{ money(row[bucket]) }}</td>
                     }
+                    @if (canPay) {
+                      <td class="actions no-print">
+                        <bba-button
+                          variant="text"
+                          icon="paid"
+                          data-testid="pay-supplier"
+                          [label]="'purchasing.payables.pay' | translate"
+                          [ariaLabel]="'purchasing.payables.payOf' | translate: { supplier: row.supplier.legalName }"
+                          (clicked)="pay(row.supplier.id)"
+                        />
+                      </td>
+                    }
                   </tr>
                 }
               </tbody>
@@ -181,6 +202,9 @@ const PRINT_MAX_ROWS = 5000;
                   <td class="num cell-nowrap">{{ money(a.totals.total) }}</td>
                   @for (bucket of buckets; track bucket) {
                     <td class="num cell-nowrap">{{ money(a.totals[bucket]) }}</td>
+                  }
+                  @if (canPay) {
+                    <td class="no-print"></td>
                   }
                 </tr>
               </tfoot>
@@ -257,6 +281,8 @@ export class PayablesPage implements OnInit {
   protected readonly buckets: readonly Bucket[] = BUCKETS;
   protected readonly canSuppliers = this.session.can('supplier.read');
   protected readonly canInvoices = this.session.can('supplier_invoice.read');
+  /** UC-PAY-005 (6c-2): "Pagar" on each row for who prepares payments, to UC-PAY-008 with the supplier chosen. */
+  protected readonly canPay = this.session.can('payment.prepare');
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly supplierChoices = signal<ComboOption[]>([]);
   protected readonly asOf = new FormControl('', { nonNullable: true });
@@ -329,6 +355,10 @@ export class PayablesPage implements OnInit {
 
   protected sortBy(sort: string): void {
     this.navigate({ orden: sort === DEFAULT_PAYABLE_SORT ? null : sort, pagina: null });
+  }
+
+  protected pay(supplier: string): void {
+    void this.router.navigate(['/compras/pagos/nuevo'], { queryParams: { proveedor: supplier } });
   }
 
   protected goToPage(page: number): void {

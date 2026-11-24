@@ -1,0 +1,605 @@
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { PayApi, type SupplierPaymentResponse } from '@bba/api';
+import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import {
+  BannerComponent,
+  ButtonComponent,
+  CardComponent,
+  ConfirmDialogService,
+  ErrorStateComponent,
+  type KeyValueItem,
+  KeyValueComponent,
+  PageHeaderComponent,
+  SpinnerComponent,
+  StatusTagComponent,
+  StepperComponent,
+  type StepperStep,
+  TableComponent,
+  ToastService,
+  formatDate,
+  formatInstant,
+  formatMoney
+} from '@bba/ui';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { type Observable, firstValueFrom } from 'rxjs';
+import {
+  ELECTRONIC_METHODS,
+  PAYMENT_REASON_LENGTH,
+  PAYMENT_TONE,
+  type PaymentActionState,
+  paymentActionsOf,
+  paymentTimeline
+} from '../payment-rules';
+
+type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; payment: SupplierPaymentResponse };
+
+/** Refusals of an approval whose advice the dialog cannot hold: said on the page once the dialog is closed (UC-PAY-009 E4, E8). */
+const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD_CLOSED', 'JRN_PERIOD_MISSING'];
+
+/**
+ * A supplier payment's page (UC-PAY-007): the header facts (supplier, bank account and the ledger account it credits, method,
+ * reference, date, notes, total), the payee's bank details while it is pending (only answered to who prepares or approves payments),
+ * the invoices it pays with each one's balance now, its approval (`bba-stepper`: prepared, then approved or rejected), its entry and
+ * reversal, and a rejection's or a void's reason. "Aprobar" and "Rechazar" (UC-PAY-009, UC-PAY-011) on a pending payment for who
+ * holds `payment.approve`, disabled for its preparer (BR-APR-002); "Anular pago" (UC-PAY-010) on a posted one for who holds
+ * `payment.void`. Every action sends the version on screen as `If-Match`; a refusal is said in the confirmation (with its figures
+ * formatted), the advice a closed period or a supplier back in approval needs is said on the page after it, and the page then shows
+ * what is stored now.
+ */
+@Component({
+  selector: 'bba-payment-page',
+  imports: [
+    RouterLink,
+    PageHeaderComponent,
+    ButtonComponent,
+    CardComponent,
+    KeyValueComponent,
+    BannerComponent,
+    StatusTagComponent,
+    StepperComponent,
+    TableComponent,
+    SpinnerComponent,
+    ErrorStateComponent,
+    TranslatePipe
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    @switch (load().state) {
+      @case ('loading') {
+        <bba-spinner [label]="'purchasing.paymentPage.loading' | translate" />
+      }
+      @case ('error') {
+        <bba-page-header [title]="'purchasing.payments.title' | translate">
+          <div actions>
+            <bba-button variant="text" icon="arrow_back" [label]="'purchasing.paymentPage.back' | translate" (clicked)="back()" />
+          </div>
+        </bba-page-header>
+        <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
+      }
+      @default {
+        @if (payment(); as p) {
+          <bba-page-header
+            [title]="p.number"
+            [subtitle]="'purchasing.paymentPage.subtitle' | translate: { supplier: p.supplier.legalName, date: date(p.paymentDate) }"
+          >
+            <div meta>
+              <bba-status-tag data-testid="payment-status" [tone]="tone()" [label]="statusLabel(p.status)" />
+            </div>
+            <div actions>
+              <bba-button variant="text" icon="arrow_back" [label]="'purchasing.paymentPage.back' | translate" (clicked)="back()" />
+            </div>
+          </bba-page-header>
+
+          @if (advice(); as advised) {
+            <bba-banner tone="warning" data-testid="refusal-advice">{{ advised.key | translate: advised.params }}</bba-banner>
+          }
+          @if (p.status === 'RECHAZADO') {
+            <bba-banner tone="danger" data-testid="rejection">{{
+              'purchasing.paymentPage.rejected'
+                | translate: { reason: p.round.rejectionReason ?? '', name: p.decidedBy?.name ?? '', date: instant(p.decidedAt ?? '') }
+            }}</bba-banner>
+          }
+          @if (p.status === 'ANULADO') {
+            <bba-banner tone="info" data-testid="voided-note">{{
+              'purchasing.paymentPage.voided'
+                | translate
+                  : {
+                      date: instant(p.voidedAt ?? ''),
+                      name: p.voidedBy?.name ?? '',
+                      reason: p.voidReason ?? '',
+                      reversal: p.reversal?.number ?? ''
+                    }
+            }}</bba-banner>
+          }
+          @if (unverified()) {
+            <bba-banner tone="warning" data-testid="unverified-note">{{ 'purchasing.paymentPage.unverified' | translate }}</bba-banner>
+          }
+
+          @if (anyAction()) {
+            <div class="actions" data-testid="payment-actions">
+              @if (actions().approve.show) {
+                <bba-button
+                  variant="filled"
+                  icon="check_circle"
+                  data-testid="approve"
+                  [label]="'purchasing.paymentPage.approve' | translate"
+                  [disabled]="barred(actions().approve)"
+                  (clicked)="approve(p)"
+                />
+              }
+              @if (actions().reject.show) {
+                <bba-button
+                  variant="outlined"
+                  tone="warn"
+                  icon="cancel"
+                  data-testid="reject"
+                  [label]="'purchasing.paymentPage.reject' | translate"
+                  [disabled]="barred(actions().reject)"
+                  (clicked)="reject(p)"
+                />
+              }
+              @if (actions().void.show) {
+                <bba-button
+                  variant="outlined"
+                  tone="warn"
+                  icon="block"
+                  data-testid="void-payment"
+                  [label]="'purchasing.paymentPage.void' | translate"
+                  (clicked)="voidPayment(p)"
+                />
+              }
+            </div>
+            @if (barredNote()) {
+              <p class="text-secondary barred" data-testid="barred">{{ 'purchasing.paymentPage.barred' | translate }}</p>
+            }
+          }
+
+          <div class="sections">
+            <bba-card [heading]="'purchasing.paymentPage.data' | translate">
+              <bba-key-value data-testid="payment-data" [items]="data()" />
+            </bba-card>
+            <div class="column">
+              <bba-card [heading]="'purchasing.paymentPage.approval' | translate">
+                <bba-stepper data-testid="timeline" [label]="'purchasing.paymentPage.timeline' | translate" [steps]="timeline()" />
+              </bba-card>
+              <bba-card [heading]="'purchasing.paymentPage.accounting' | translate">
+                <dl class="facts">
+                  <div>
+                    <dt class="text-caption">{{ 'purchasing.payment.entry' | translate }}</dt>
+                    <dd>
+                      @if (p.entry; as entry) {
+                        @if (canJournal) {
+                          <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', entry.id]">{{
+                            entry.number
+                          }}</a>
+                        } @else {
+                          <span class="mono" data-testid="entry-number">{{ entry.number }}</span>
+                        }
+                        <span class="text-secondary"> · {{ entryStatusLabel(entry.status) }}</span>
+                      } @else {
+                        <span class="text-secondary" data-testid="no-entry">{{ 'purchasing.paymentPage.noEntry' | translate }}</span>
+                      }
+                    </dd>
+                  </div>
+                  @if (p.reversal; as reversal) {
+                    <div>
+                      <dt class="text-caption">{{ 'purchasing.paymentPage.reversal' | translate }}</dt>
+                      <dd>
+                        @if (canJournal) {
+                          <a class="mono link" data-testid="reversal-link" [routerLink]="['/contabilidad/partidas', reversal.id]">{{
+                            reversal.number
+                          }}</a>
+                        } @else {
+                          <span class="mono" data-testid="reversal-number">{{ reversal.number }}</span>
+                        }
+                      </dd>
+                    </div>
+                  }
+                  <div>
+                    <dt class="text-caption">{{ 'purchasing.payment.total' | translate }}</dt>
+                    <dd class="amount" data-testid="payment-total">Q {{ money(p.total) }}</dd>
+                  </div>
+                </dl>
+              </bba-card>
+            </div>
+          </div>
+
+          @if (p.payee; as payee) {
+            <bba-card data-testid="payee" [heading]="'purchasing.paymentPage.payee' | translate">
+              <div class="payee">
+                <bba-status-tag
+                  data-testid="payee-verified"
+                  [tone]="payee.bankVerified ? 'success' : 'warning'"
+                  [label]="(payee.bankVerified ? 'purchasing.bank.verified' : 'purchasing.bank.unverified') | translate"
+                />
+                <bba-key-value [items]="payeeItems()" />
+              </div>
+            </bba-card>
+          }
+
+          <bba-card [heading]="'purchasing.paymentPage.lines' | translate">
+            <bba-table data-testid="payment-lines" [label]="'purchasing.paymentPage.lines' | translate">
+              <thead>
+                <tr>
+                  <th scope="col">{{ 'purchasing.paymentLine.invoice' | translate }}</th>
+                  <th scope="col" class="hide-xs">{{ 'purchasing.invoice.date' | translate }}</th>
+                  <th scope="col" class="hide-xs">{{ 'purchasing.invoice.dueDate' | translate }}</th>
+                  <th scope="col" class="num hide-xs">{{ 'purchasing.invoice.total' | translate }}</th>
+                  <th scope="col" class="num">{{ 'purchasing.paymentLine.balance' | translate }}</th>
+                  <th scope="col" class="num">{{ 'purchasing.paymentLine.amount' | translate }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (line of p.lines ?? []; track line.lineNo) {
+                  <tr [attr.data-line]="line.lineNo" [attr.data-invoice]="line.invoice.number">
+                    <th scope="row" class="invoice">
+                      @if (canInvoices) {
+                        <a class="mono link" data-testid="invoice-link" [routerLink]="['/compras/facturas', line.invoice.id]">{{
+                          line.invoice.number
+                        }}</a>
+                      } @else {
+                        <span class="mono">{{ line.invoice.number }}</span>
+                      }
+                      <span class="caption text-secondary mono">{{ line.invoice.dteSeries }}-{{ line.invoice.dteNumber }}</span>
+                      @if (line.invoice.status === 'ANULADA') {
+                        <bba-status-tag tone="neutral" [label]="'purchasing.invoiceStatus.ANULADA' | translate" />
+                      }
+                    </th>
+                    <td class="cell-nowrap hide-xs">{{ date(line.invoice.invoiceDate) }}</td>
+                    <td class="cell-nowrap hide-xs">{{ date(line.invoice.dueDate) }}</td>
+                    <td class="num cell-nowrap hide-xs">{{ money(line.invoice.total) }}</td>
+                    <td class="num cell-nowrap" data-testid="line-balance">{{ money(line.invoice.balance) }}</td>
+                    <td class="num cell-nowrap" data-testid="line-amount">{{ money(line.amount) }}</td>
+                  </tr>
+                }
+              </tbody>
+              <tfoot>
+                <tr class="totals">
+                  <th scope="row" colspan="2" class="total-label">{{ 'purchasing.payment.total' | translate }}</th>
+                  <td class="hide-xs" colspan="3"></td>
+                  <td class="num cell-nowrap" data-testid="lines-total">Q {{ money(p.total) }}</td>
+                </tr>
+              </tfoot>
+            </bba-table>
+          </bba-card>
+
+          <p class="text-secondary text-caption trail" data-testid="trail">
+            {{ 'purchasing.paymentPage.trail' | translate: { name: p.preparedBy.name ?? '', created: instant(p.createdAt) } }}
+          </p>
+        }
+      }
+    }
+  `,
+  styles: `
+    @use 'breakpoints' as bp;
+    :host {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-4);
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2);
+    }
+    .barred,
+    .trail {
+      margin: 0;
+    }
+    .sections {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(26rem, 100%), 1fr));
+      gap: var(--space-4);
+    }
+    .column {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-4);
+    }
+    .facts {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+      gap: var(--space-3) var(--space-4);
+      margin: 0;
+    }
+    dd {
+      margin: 0;
+    }
+    .amount {
+      font-variant-numeric: tabular-nums;
+      font-weight: var(--font-weight-semibold);
+    }
+    .payee {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: var(--space-3);
+    }
+    .payee bba-key-value {
+      align-self: stretch;
+    }
+    .link {
+      color: var(--text-primary);
+      font-weight: var(--font-weight-semibold);
+    }
+    .invoice {
+      font-weight: var(--font-weight-regular);
+    }
+    .invoice bba-status-tag {
+      margin-top: var(--space-1);
+    }
+    .caption {
+      display: block;
+      font-size: var(--font-size-caption);
+    }
+    .totals th,
+    .totals td {
+      font-weight: var(--font-weight-semibold);
+      background: var(--bg-sunken);
+    }
+    /* On a phone the hidden columns leave the label and the amount: the label spans what is left. */
+    .total-label {
+      text-align: left;
+    }
+  `
+})
+export class PaymentPage {
+  readonly id = input.required<string>();
+
+  private readonly api = inject(PayApi);
+  private readonly confirm = inject(ConfirmDialogService);
+  private readonly toast = inject(ToastService);
+  private readonly translate = inject(TranslateService);
+  private readonly router = inject(Router);
+  private readonly session = inject(SessionStore);
+
+  protected readonly canJournal = this.session.can('journal.read');
+  protected readonly canInvoices = this.session.can('supplier_invoice.read');
+  protected readonly load = signal<Load>({ state: 'loading' });
+  /** The advice of the last refused approval (UC-PAY-009 E4, E8), said once under the header. */
+  protected readonly advice = signal<{ key: string; params: Record<string, unknown> } | null>(null);
+  protected readonly payment = computed(() => {
+    const load = this.load();
+    return load.state === 'ready' ? load.payment : null;
+  });
+  protected readonly tone = computed(() => {
+    const p = this.payment();
+    return p ? (PAYMENT_TONE[p.status] ?? 'neutral') : 'neutral';
+  });
+  private readonly me = computed(() => this.session.me()?.user.id ?? null);
+  protected readonly actions = computed(() => paymentActionsOf(this.payment()!, this.me(), (permission) => this.session.can(permission)));
+  protected readonly anyAction = computed(() => Object.values(this.actions()).some((action) => action.show));
+  protected readonly barredNote = computed(() => {
+    const a = this.actions();
+    return [a.approve, a.reject].some((action) => action.show && action.barred !== null);
+  });
+  /** UC-PAY-007 A2: a pending electronic payment whose supplier's bank details are not verified will be refused. */
+  protected readonly unverified = computed(() => {
+    const p = this.payment();
+    return !!p && p.status === 'PENDIENTE_APROBACION' && !!p.payee && !p.payee.bankVerified && ELECTRONIC_METHODS.includes(p.method);
+  });
+
+  protected readonly data = computed<KeyValueItem[]>(() => {
+    const p = this.payment()!;
+    const bank = p.bankAccount;
+    return [
+      { label: this.t('payment.supplier'), value: `${p.supplier.code} ${p.supplier.legalName} · NIT ${p.supplier.nit}` },
+      {
+        label: this.t('payment.bankAccount'),
+        value: `${bank.name} · ${bank.bankName} ${bank.accountNumber}${bank.active ? '' : ` (${this.t('page.inactive').toLowerCase()})`}`
+      },
+      { label: this.t('payment.ledgerAccount'), value: `${p.bankLedgerAccount.code} ${p.bankLedgerAccount.name}` },
+      { label: this.t('payment.method'), value: this.methodLabel(p.method) },
+      { label: this.t(p.method === 'CHEQUE' ? 'payment.chequeNumber' : 'payment.reference'), value: p.reference, mono: true },
+      { label: this.t('payment.date'), value: formatDate(p.paymentDate) },
+      { label: this.t('order.currency'), value: p.currency },
+      { label: this.t('order.notes'), value: p.notes ?? null }
+    ];
+  });
+
+  protected readonly payeeItems = computed<KeyValueItem[]>(() => {
+    const payee = this.payment()!.payee!;
+    return [
+      { label: this.t('payee.beneficiary'), value: payee.beneficiary },
+      { label: this.t('payee.bank'), value: payee.bankName ?? null },
+      { label: this.t('payee.accountType'), value: this.label(`bankAccountType.${payee.bankAccountType}`, payee.bankAccountType) },
+      { label: this.t('payee.accountNumber'), value: payee.bankAccountNumber ?? null, mono: true },
+      { label: this.t('payee.method'), value: this.methodLabel(payee.paymentMethod) }
+    ];
+  });
+
+  protected readonly timeline = computed<StepperStep[]>(() =>
+    paymentTimeline(this.payment()!, {
+      prepared: this.t('paymentPage.stagePrepared'),
+      approval: this.t('paymentPage.stageApproval'),
+      by: (name, when) => this.t('page.stepBy', { name: name ?? this.t('page.unknownUser'), when: when ? formatInstant(when) : '' }),
+      waiting: this.t('paymentPage.waiting')
+    })
+  );
+
+  constructor() {
+    effect(() => {
+      this.id();
+      untracked(() => void this.reload());
+    });
+  }
+
+  protected barred(action: PaymentActionState): boolean {
+    return action.show && action.barred !== null;
+  }
+
+  protected statusLabel(status: string): string {
+    return this.label(`paymentStatus.${status}`, status);
+  }
+
+  protected entryStatusLabel(status: string): string {
+    return this.label(`entryStatus.${status}`, status);
+  }
+
+  private methodLabel(method: string): string {
+    return this.label(`method.${method}`, method);
+  }
+
+  protected date(iso: string): string {
+    return formatDate(iso);
+  }
+
+  protected instant(iso: string): string {
+    return iso ? formatInstant(iso) : '';
+  }
+
+  protected money(cents: number): string {
+    return formatMoney(cents);
+  }
+
+  protected back(): void {
+    void this.router.navigate(['/compras/pagos']);
+  }
+
+  protected async reload(): Promise<void> {
+    if (this.load().state !== 'ready') this.load.set({ state: 'loading' });
+    try {
+      this.load.set({ state: 'ready', payment: await firstValueFrom(this.api.getSupplierPayment({ path: { id: this.id() } })) });
+    } catch (error) {
+      this.load.set({ state: 'error', error: toApiError(error) });
+    }
+  }
+
+  /** UC-PAY-009: the confirmation names who is paid, from where and how, and says the payment posts now. */
+  protected approve(p: SupplierPaymentResponse): Promise<void> {
+    const payee = p.payee;
+    return this.run(
+      {
+        title: 'purchasing.paymentPage.confirm.approve.title',
+        message: payee ? 'purchasing.paymentPage.confirm.approve.messagePayee' : 'purchasing.paymentPage.confirm.approve.message',
+        warning: 'purchasing.paymentPage.confirm.approve.warning',
+        params: {
+          ...this.params(p),
+          beneficiary: payee?.beneficiary ?? '',
+          payeeBank: payee?.bankName ?? '',
+          payeeAccount: payee?.bankAccountNumber ?? ''
+        },
+        confirmLabel: 'purchasing.paymentPage.confirm.approve.confirm',
+        icon: 'check_circle',
+        action: () => this.api.approveSupplierPayment({ path: { id: p.id }, header: { 'If-Match': `"${p.version}"` } })
+      },
+      (saved) => ({ key: 'purchasing.paymentPage.done.approved', params: { number: saved.number, entry: saved.entry?.number ?? '' } })
+    );
+  }
+
+  /** UC-PAY-011: a required reason; what the payment held is free again. */
+  protected reject(p: SupplierPaymentResponse): Promise<void> {
+    return this.run(
+      {
+        title: 'purchasing.paymentPage.confirm.reject.title',
+        message: 'purchasing.paymentPage.confirm.reject.message',
+        params: this.params(p),
+        tone: 'warn',
+        confirmLabel: 'purchasing.paymentPage.confirm.reject.confirm',
+        icon: 'cancel',
+        reason: { label: 'purchasing.paymentPage.confirm.reject.reason', maxLength: PAYMENT_REASON_LENGTH },
+        action: (reason) =>
+          this.api.rejectSupplierPayment({ path: { id: p.id }, header: { 'If-Match': `"${p.version}"` } }, { reason: reason.trim() })
+      },
+      () => ({ key: 'purchasing.paymentPage.done.rejected', params: {} })
+    );
+  }
+
+  /** UC-PAY-010: the entry is reversed and the invoices' balances restored; the payment stays as annulled. */
+  protected voidPayment(p: SupplierPaymentResponse): Promise<void> {
+    return this.run(
+      {
+        title: 'purchasing.paymentPage.confirm.void.title',
+        message: 'purchasing.paymentPage.confirm.void.message',
+        warning: 'purchasing.paymentPage.confirm.void.warning',
+        params: { ...this.params(p), entry: p.entry?.number ?? '' },
+        tone: 'warn',
+        confirmLabel: 'purchasing.paymentPage.confirm.void.confirm',
+        icon: 'block',
+        reason: { label: 'purchasing.paymentPage.confirm.void.reason', maxLength: PAYMENT_REASON_LENGTH },
+        action: (reason) =>
+          this.api.voidSupplierPayment({ path: { id: p.id }, header: { 'If-Match': `"${p.version}"` } }, { reason: reason.trim() })
+      },
+      () => ({ key: 'purchasing.paymentPage.done.voided', params: {} })
+    );
+  }
+
+  /**
+   * Confirms and runs an action: the confirmation runs the request and says a refusal inline, its figures formatted; afterwards the
+   * page says the advice a refusal needs and shows what is stored now (after a `412` or a `409` it is the payment someone else changed).
+   */
+  private async run(
+    options: Omit<Parameters<ConfirmDialogService['confirm']>[0], 'action' | 'errorParams'> & {
+      action: (reason: string) => Observable<SupplierPaymentResponse>;
+    },
+    done: (saved: SupplierPaymentResponse) => { key: string; params: Record<string, unknown> }
+  ): Promise<void> {
+    const answer: { saved: SupplierPaymentResponse | null; refused: ApiError | null } = { saved: null, refused: null };
+    this.advice.set(null);
+    const confirmed = await firstValueFrom(
+      this.confirm.confirm({
+        ...options,
+        errorParams: (error) => this.refusalParams(error),
+        action: async (reason) => {
+          try {
+            answer.saved = await firstValueFrom(options.action(reason));
+            answer.refused = null;
+          } catch (error) {
+            answer.refused = toApiError(error);
+            throw error;
+          }
+        }
+      })
+    );
+    if (confirmed && answer.saved) {
+      const text = done(answer.saved);
+      this.toast.success(text.key, text.params);
+      this.load.set({ state: 'ready', payment: answer.saved });
+    } else if (answer.refused && ADVISED.includes(answer.refused.code)) {
+      this.advice.set({ key: `purchasing.paymentPage.advice.${answer.refused.code}`, params: this.refusalParams(answer.refused) });
+    }
+    await this.reload();
+  }
+
+  /** A refusal's params as its text shows them: statuses and methods in words, cents as money. */
+  private refusalParams(error: ApiError): Record<string, unknown> {
+    const params = { ...error.params } as Record<string, unknown>;
+    if (typeof params['status'] === 'string') {
+      const status = params['status'];
+      params['status'] =
+        error.code === 'PAY_SUPPLIER_NOT_ACTIVE' ? this.label(`supplierStatus.${status}`, status) : this.statusLabel(status);
+    }
+    if (typeof params['method'] === 'string') params['method'] = this.methodLabel(params['method']);
+    for (const name of ['balance', 'pending', 'amount', 'total']) {
+      if (typeof params[name] === 'number') params[name] = formatMoney(params[name] as number);
+    }
+    if (error.code === 'JRN_PERIOD_CLOSED' && typeof params['month'] === 'number') {
+      params['period'] = `${String(params['month']).padStart(2, '0')}/${String(params['year'] ?? '')}`;
+    }
+    return params;
+  }
+
+  private params(p: SupplierPaymentResponse): Record<string, unknown> {
+    return {
+      number: p.number,
+      supplier: p.supplier.legalName,
+      total: formatMoney(p.total),
+      bank: p.bankAccount.name,
+      method: this.methodLabel(p.method),
+      reference: p.reference,
+      date: formatDate(p.paymentDate)
+    };
+  }
+
+  /** A label of the area, or the raw code when it has none. */
+  private label(key: string, raw: string): string {
+    const full = `purchasing.${key}`;
+    const text = this.translate.instant(full) as string;
+    return text === full ? raw : text;
+  }
+
+  private t(key: string, params?: Record<string, unknown>): string {
+    return this.translate.instant(`purchasing.${key}`, params) as string;
+  }
+}

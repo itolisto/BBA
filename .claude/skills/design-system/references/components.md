@@ -34,7 +34,7 @@ Built on 2026-11-14 for the first slice (sign-in and the chart of accounts), in 
 | `bba-money-input` | integer cents in the model, text parsed by `parseMoney` (no float step), formatted on blur, right-aligned tabular, "Q" prefix; text that is not an amount puts the `format` error on the control | |
 | `bba-date-input` | a date typed as `DD/MM/YYYY` or picked in a calendar popup (`MatDatepicker`, es-GT), ISO model; typed text parsed by hand (`parseDisplayDate`), a picked day read through its local year, month and day, so no time zone moves it (e2e in UTC+14 and UTC-11); `min`/`max`; the `date` error on the control | range |
 | `bba-combobox` | type-ahead over `options` (`value`, `label`, optional mono `code`), filters by code and name ignoring case and accents, 50 shown, keyboard complete, model is the chosen `value` or null; `serverFilter` hands the filtering to the parent through `searchChange` (a list too big to load); a value whose option arrives later (the account of a URL while the chart loads) gets its text when the options do | |
-| `bba-select` | a choice among a few known values (`MatSelect`), `emptyLabel` for a filter's "Todos"; a dozen options at most, more is a combobox | multiple selection |
+| `bba-select` | a choice among a few known values (`MatSelect`), `emptyLabel` for a filter's "Todos"; a dozen options at most, more is a combobox; an option may be `disabled` (2026-11-23, the payment method, UC-PAY-008), its reason in the hint | multiple selection |
 | `bba-table`, `th[bba-sort-header]` | the data table: caption for screen readers, `.data-table` styles in a wrapper that scrolls the table and never the page, sortable headers (a button with `aria-sort` and an arrow; the sort is the API's wire form and `sortChange` asks the screen to reload), a previous/next pager (`paged`, `page`, `hasNext`); rows are the screen's own `<thead>` and `<tbody>`; helper classes `.num`, `.actions`, `.cell-nowrap`, `.hide-xs` | column chooser, row selection, sticky header, totals row as an input (a `tfoot` is projected) |
 | `bba-button-toggle-group` (2026-11-23, the purchase orders' status chips) | a wrapping row of native toggle buttons (`role="group"` with a name, `aria-pressed`, a check icon and `bg-selected` with the gold border when on); `multiple` (default) lets any number be on, none meaning "all"; single mode turns the pressed one off on a second press; model `selected` is the list of values on. Not `MatButtonToggleGroup`: a segmented group cannot wrap at 375 px | icons inside the buttons, counts |
 | `bba-stepper` (2026-11-23, the purchase order's approval) | read-only steps fed already-translated by the screen (`label`, `state` `done` / `rejected` / `current` / `pending`, `detail` for who and when, `note` for a reason); each step says its state in words (`ui.stepper.*`) beside its icon (`check_circle`, `cancel`, `schedule`); one step under the other, so it fits a half-width record card at every width; the step that waits for someone is `bg-sunken`. The supplier page still lists its rounds inline and moves to it when next touched | connector lines, a horizontal compact variant |
@@ -85,7 +85,7 @@ All fields sit in one `bba-field` wrapper: label linked to the control, a requir
 | `bba-money-input` | integer cents in the model, formatted es-GT on blur, right-aligned tabular, `inputmode="decimal"`, "Q" prefix, no spinners | `MatInput` + directive | `moneyBlur18` and per-screen amount inputs |
 | `bba-quantity-input` | integer thousandths model | same | |
 | `bba-date-input`, range | `DD/MM/YYYY` display, ISO model, es-GT, min/max (accounting period) | `MatDatepicker` | native `type=date` (53) |
-| `bba-select`, `bba-combobox` | combobox = type-ahead with server search for accounts, suppliers, products, NIT; shows code and name; keyboard complete | `MatSelect`, `MatAutocomplete` | 292 selects, `.j18-suggest`, `.p38-suggest`, `<datalist>` |
+| `bba-select`, `bba-combobox` | combobox = type-ahead with server search for accounts, suppliers, products, NIT; shows code and name; keyboard complete; a select's option may be `disabled` (still listed, not choosable), with the reason in the field's hint, never only in the option (the payment methods a supplier's unverified bank details bar, UC-PAY-008) | `MatSelect`, `MatAutocomplete` | 292 selects, `.j18-suggest`, `.p38-suggest`, `<datalist>` |
 | checkbox, radio group, `bba-switch` | checkbox = pick several; switch = a yes/no setting with its state word beside it; radio = 2–5 visible exclusive options | `MatCheckbox`, `MatRadio`, `MatSlideToggle` | six checkbox classes, `.p38-switch` |
 | `bba-search` | debounced (300 ms), clearable, `role="search"` | `MatInput` | 17 search-box classes |
 | `bba-file-upload` | drop zone and button, type/size limits, progress, error code | CDK + `MatProgressBar` | bare `type=file` |
@@ -128,6 +128,13 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Purchase order | `FACTURADA` (fully billed, closed) | neutral | Facturada (UC-PAY-003) |
 | Supplier invoice | `CONTABILIZADA` (posted with its entry, UC-PAY-003) | success | Contabilizada (UC-PAY-001) |
 | Supplier invoice | `ANULADA` (its entry reversed and its stock taken out, BR-PAY-011) | neutral | Anulada (UC-PAY-004) |
+| Supplier invoice | paid in full (`CONTABILIZADA` with balance 0; computed, no stored status, BR-PAY-013), a tag beside the status | info | Pagada (UC-PAY-001, UC-PAY-002) |
+| Supplier payment | `PENDIENTE_APROBACION` (prepared, holds its invoices' amounts, BR-PAY-013) | warning | Pendiente de aprobación (UC-PAY-006) |
+| Supplier payment | `CONTABILIZADO` (approved, its entry posted, UC-PAY-009) | success | Contabilizado (UC-PAY-006) |
+| Supplier payment | `RECHAZADO` (terminal, its number kept, BR-PAY-017) | danger | Rechazado (UC-PAY-011) |
+| Supplier payment | `ANULADO` (its entry reversed, BR-PAY-019) | neutral | Anulado (UC-PAY-010) |
+| Supplier's bank details | verified (BR-PAY-015) | success | Datos bancarios verificados (UC-PAY-007, UC-PAY-008) |
+| Supplier's bank details | not verified | warning | Sin verificar (UC-PAY-007, UC-PAY-008) |
 | Supplier, user | `ACTIVO` | success | Activo |
 | Supplier, user | inactive | neutral | Inactivo |
 | Supplier | `PENDIENTE_VALIDACION` | warning | Pendiente de revisión (UC-SUP-001) |
@@ -244,6 +251,7 @@ One set: Material Symbols Outlined, weight 400, `FILL=1` only on the active navi
 | Submit for review | `send` | | Review (revisar) | `fact_check` |
 | Authorise (autorizar) | `verified` | | Waiting step (stepper) | `schedule` |
 | Supplier invoices, record an invoice | `receipt` | | Payables (cuentas por pagar) | `request_quote` |
+| Supplier payments, pay (pagar) | `paid` | | Approve a payment | `check_circle` |
 
 ## Specialised
 

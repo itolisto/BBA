@@ -1,0 +1,178 @@
+import type { BankAccountResponse, SupplierPaymentResponse } from '@bba/api';
+import {
+  availableOf,
+  defaultBankAccount,
+  defaultMethod,
+  draftPaymentTotal,
+  invoiceVoidable,
+  isPaid,
+  methodAllowed,
+  minimumPaymentDate,
+  paymentActionsOf,
+  paymentBody,
+  paymentListQuery,
+  paymentStatusFilterOf,
+  paymentTimeline,
+  payingAccounts
+} from './payment-rules';
+
+const ID = '00000000-0000-7000-8000-000000000001';
+const BANK = '00000000-0000-7000-8000-0000000000b1';
+const LEDGER = '00000000-0000-7000-8000-0000000000c1';
+const ME = '00000000-0000-7000-8000-0000000000e1';
+const OTHER = '00000000-0000-7000-8000-0000000000e2';
+
+const bank = (id: string, ledger: string, active = true, currency = 'GTQ') =>
+  ({ id, active, currency, ledgerAccount: { id: ledger, code: '111020101', name: 'Banco' } }) as unknown as BankAccountResponse;
+
+describe('paymentStatusFilterOf', () => {
+  it('lands an approver on "Por aprobar", and nobody else', () => {
+    expect(paymentStatusFilterOf({}, true)).toEqual(['PENDIENTE_APROBACION']);
+    expect(paymentStatusFilterOf({}, false)).toEqual([]);
+  });
+
+  it('shows every status to an approver who arrived for a supplier, a bank account or a search', () => {
+    expect(paymentStatusFilterOf({ proveedor: ID }, true)).toEqual([]);
+    expect(paymentStatusFilterOf({ cuenta: ID }, true)).toEqual([]);
+    expect(paymentStatusFilterOf({ q: 'TRF' }, true)).toEqual([]);
+  });
+
+  it('reads the chips, and "todos" as every status on purpose', () => {
+    expect(paymentStatusFilterOf({ estado: 'ANULADO,CONTABILIZADO,APLICADO' }, true)).toEqual(['CONTABILIZADO', 'ANULADO']);
+    expect(paymentStatusFilterOf({ estado: 'todos' }, true)).toEqual([]);
+  });
+});
+
+describe('paymentListQuery', () => {
+  it('maps the URL to the API, leaving out what it would refuse', () => {
+    expect(
+      paymentListQuery(
+        { estado: 'RECHAZADO', proveedor: ID, cuenta: 'abc', desde: '2026-11-10', hasta: '2026-11-01', q: '  trf ', orden: 'total' },
+        false,
+        50
+      )
+    ).toEqual({ status: ['RECHAZADO'], supplierId: ID, from: '2026-11-10', q: 'trf', sort: 'total', page: 1, size: 50 });
+    expect(paymentListQuery({ orden: 'supplier', pagina: '3' }, false, 10)).toEqual({ sort: '-paymentDate', page: 3, size: 10 });
+  });
+});
+
+describe('the figures of an invoice', () => {
+  it('says what is available, paid and voidable', () => {
+    expect(availableOf({ balance: 100_000, pendingPayments: 60_000 })).toBe(40_000);
+    expect(availableOf({ balance: 100_000, pendingPayments: 120_000 })).toBe(0);
+    expect(isPaid({ status: 'CONTABILIZADA', balance: 0 })).toBe(true);
+    expect(isPaid({ status: 'ANULADA', balance: 0 })).toBe(false);
+    expect(invoiceVoidable({ status: 'CONTABILIZADA', balance: 100, total: 100, pendingPayments: 0 })).toBe(true);
+    expect(invoiceVoidable({ status: 'CONTABILIZADA', balance: 60, total: 100, pendingPayments: 0 })).toBe(false);
+    expect(invoiceVoidable({ status: 'CONTABILIZADA', balance: 100, total: 100, pendingPayments: 1 })).toBe(false);
+  });
+});
+
+describe('the defaults of the prepare page', () => {
+  it('allows an electronic method only with verified bank details', () => {
+    expect(methodAllowed('TRANSFERENCIA', false)).toBe(false);
+    expect(methodAllowed('CHEQUE', false)).toBe(true);
+    expect(defaultMethod({ paymentMethod: 'ACH', bankVerified: true })).toBe('ACH');
+    expect(defaultMethod({ paymentMethod: 'ACH', bankVerified: false })).toBe('CHEQUE');
+  });
+
+  it("offers active GTQ bank accounts and proposes the one on the supplier's payment ledger account, or the bank role's", () => {
+    const accounts = [bank(BANK, LEDGER), bank(ID, ID, false), bank(OTHER, OTHER, true, 'USD')];
+    expect(payingAccounts(accounts).map((account) => account.id)).toEqual([BANK]);
+    expect(defaultBankAccount({ paymentAccount: { id: LEDGER } as never }, null, payingAccounts(accounts))).toBe(BANK);
+    expect(defaultBankAccount({ paymentAccount: null }, LEDGER, payingAccounts(accounts))).toBe(BANK);
+    expect(defaultBankAccount({ paymentAccount: null }, null, accounts)).toBeNull();
+    expect(defaultBankAccount({ paymentAccount: { id: ID } as never }, LEDGER, payingAccounts(accounts))).toBeNull();
+  });
+
+  it('keeps the date on or after the latest invoice', () => {
+    expect(minimumPaymentDate([])).toBe('2026-01-01');
+    expect(minimumPaymentDate(['2026-11-02', '2026-11-10', '2025-12-31'])).toBe('2026-11-10');
+  });
+});
+
+describe('paymentBody', () => {
+  it('sends the invoices with an amount, and maps each sent line to its row', () => {
+    const { body, rows } = paymentBody(
+      { supplierId: ID, bankAccountId: BANK, method: 'CHEQUE', reference: ' 000123 ', paymentDate: '2026-11-23', notes: '  ' },
+      [
+        { invoiceId: 'a', amount: null },
+        { invoiceId: 'b', amount: 649_600 },
+        { invoiceId: 'c', amount: 0 },
+        { invoiceId: 'd', amount: 200_000 }
+      ]
+    );
+    expect(body).toEqual({
+      supplierId: ID,
+      bankAccountId: BANK,
+      method: 'CHEQUE',
+      reference: '000123',
+      paymentDate: '2026-11-23',
+      lines: [
+        { invoiceId: 'b', amount: 649_600 },
+        { invoiceId: 'd', amount: 200_000 }
+      ]
+    });
+    expect(rows).toEqual([1, 3]);
+    expect(
+      draftPaymentTotal([
+        { invoiceId: 'a', amount: null },
+        { invoiceId: 'b', amount: 649_600 }
+      ])
+    ).toBe(649_600);
+  });
+});
+
+const payment = (status: SupplierPaymentResponse['status'], round: Partial<SupplierPaymentResponse['round']> = {}) =>
+  ({
+    status,
+    round: { number: 1, status: 'OPEN', stepCount: 1, submittedBy: OTHER, ...round },
+    preparedBy: { id: OTHER, name: 'Tesorería Demo' },
+    createdAt: '2026-11-23T15:00:00Z',
+    decidedBy: null,
+    decidedAt: null
+  }) as unknown as SupplierPaymentResponse;
+
+describe('paymentActionsOf', () => {
+  const can = (held: string[]) => (permission: string) => held.includes(permission);
+
+  it('offers approve and reject on a pending payment, barred for its preparer', () => {
+    const actions = paymentActionsOf(payment('PENDIENTE_APROBACION'), ME, can(['payment.approve']));
+    expect(actions.approve).toEqual({ show: true, barred: null });
+    expect(actions.void).toEqual({ show: false });
+    const own = paymentActionsOf(payment('PENDIENTE_APROBACION', { submittedBy: ME }), ME, can(['payment.approve']));
+    expect(own.reject).toEqual({ show: true, barred: 'PREPARER' });
+    expect(paymentActionsOf(payment('PENDIENTE_APROBACION'), ME, can([])).approve).toEqual({ show: false });
+  });
+
+  it('offers the void on a posted payment only', () => {
+    expect(paymentActionsOf(payment('CONTABILIZADO', { status: 'APPROVED' }), ME, can(['payment.void'])).void).toEqual({
+      show: true,
+      barred: null
+    });
+    expect(paymentActionsOf(payment('ANULADO', { status: 'APPROVED' }), ME, can(['payment.void', 'payment.approve']))).toEqual({
+      approve: { show: false },
+      reject: { show: false },
+      void: { show: false }
+    });
+  });
+});
+
+describe('paymentTimeline', () => {
+  const texts = {
+    prepared: 'Preparación',
+    approval: 'Aprobación',
+    by: (name: string | null | undefined, when: string | null | undefined) => `${name ?? '?'} · ${when ?? '?'}`,
+    waiting: 'Espera'
+  };
+
+  it('shows the preparation, then the approval waiting, done or rejected with its reason', () => {
+    expect(paymentTimeline(payment('PENDIENTE_APROBACION'), texts)).toEqual([
+      { label: 'Preparación', state: 'done', detail: 'Tesorería Demo · 2026-11-23T15:00:00Z' },
+      { label: 'Aprobación', state: 'current', detail: 'Espera' }
+    ]);
+    const rejected = paymentTimeline(payment('RECHAZADO', { status: 'REJECTED', rejectionReason: 'Otra cuenta' }), texts);
+    expect(rejected[1]).toEqual({ label: 'Aprobación', state: 'rejected', detail: '? · ?', note: 'Otra cuenta' });
+    expect(paymentTimeline(payment('ANULADO', { status: 'APPROVED' }), texts)[1].state).toBe('done');
+  });
+});

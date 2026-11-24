@@ -10,6 +10,8 @@ let nextId = 0;
 export interface SelectOption {
   readonly value: string;
   readonly label: string;
+  /** Listed but not choosable; the field's hint says why (components.md, "Form controls"). */
+  readonly disabled?: boolean;
 }
 
 /**
@@ -29,7 +31,7 @@ export interface SelectOption {
           <mat-option [value]="null">{{ empty }}</mat-option>
         }
         @for (option of options(); track option.value) {
-          <mat-option [value]="option.value">{{ option.label }}</mat-option>
+          <mat-option [value]="option.value" [disabled]="option.disabled ?? false">{{ option.label }}</mat-option>
         }
       </mat-select>
       @if (hint()) {

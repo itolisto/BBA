@@ -4,7 +4,8 @@
       "group": "Compras",
       "purchaseOrders": "Órdenes de compra",
       "supplierInvoices": "Facturas de proveedor",
-      "payables": "Cuentas por pagar"
+      "payables": "Cuentas por pagar",
+      "supplierPayments": "Pagos a proveedores"
     },
     "list": {
       "title": "Órdenes de compra",
@@ -240,7 +241,9 @@
       "costCenter": "Centro de costo",
       "businessLine": "Línea de negocio",
       "project": "Proyecto",
-      "vatCredit": "Crédito fiscal IVA"
+      "vatCredit": "Crédito fiscal IVA",
+      "pendingPayments": "En pagos pendientes",
+      "paid": "Pagada"
     },
     "invoiceLine": {
       "account": "Cuenta",
@@ -270,7 +273,10 @@
         "warning": "La anulación no se puede deshacer; si la factura era correcta, tendrá que registrarse de nuevo.",
         "reason": "Motivo de la anulación",
         "confirm": "Anular factura"
-      }
+      },
+      "payments": "Pagos",
+      "noPayments": "Sin pagos.",
+      "voidBlocked": "La factura tiene pagos aplicados o pendientes de aprobación: no se puede anular mientras tanto."
     },
     "invoiceForm": {
       "title": "Registrar factura de proveedor",
@@ -362,7 +368,175 @@
       "invoices": "Facturas",
       "balance": "Saldo",
       "totals": "Total · proveedores: {{count}}",
-      "printCut": "Al {{date}}"
+      "printCut": "Al {{date}}",
+      "pay": "Pagar",
+      "payOf": "Pagar a {{supplier}}",
+      "actions": "Acciones"
+    },
+    "method": {
+      "CHEQUE": "Cheque",
+      "TRANSFERENCIA": "Transferencia",
+      "ACH": "ACH",
+      "ELECTRONICO": "Pago electrónico"
+    },
+    "bankAccountType": {
+      "MONETARIA": "Monetaria",
+      "AHORRO": "Ahorro"
+    },
+    "bank": {
+      "verified": "Datos bancarios verificados",
+      "unverified": "Sin verificar"
+    },
+    "payments": {
+      "title": "Pagos a proveedores",
+      "subtitle": "Pagos preparados por tesorería y su aprobación por gerencia financiera",
+      "new": "Registrar pago",
+      "status": "Estado del pago",
+      "search": "Número PAG o referencia",
+      "supplier": "Proveedor",
+      "bankAccount": "Cuenta bancaria",
+      "anyBank": "Todas",
+      "from": "Desde",
+      "to": "Hasta",
+      "loading": "Cargando los pagos…",
+      "emptyTitle": "Aún no hay pagos registrados",
+      "emptyBody": "Prepare el primero con «Registrar pago»: se contabiliza cuando un gerente financiero lo aprueba.",
+      "emptyBodyReader": "Los pagos que prepare tesorería aparecerán aquí."
+    },
+    "paymentChip": {
+      "PENDIENTE_APROBACION": "Por aprobar",
+      "CONTABILIZADO": "Contabilizados",
+      "RECHAZADO": "Rechazados",
+      "ANULADO": "Anulados"
+    },
+    "paymentStatus": {
+      "PENDIENTE_APROBACION": "Pendiente de aprobación",
+      "CONTABILIZADO": "Contabilizado",
+      "RECHAZADO": "Rechazado",
+      "ANULADO": "Anulado"
+    },
+    "payment": {
+      "number": "Número",
+      "date": "Fecha",
+      "supplier": "Proveedor",
+      "bankAccount": "Cuenta bancaria",
+      "ledgerAccount": "Cuenta contable",
+      "method": "Método",
+      "reference": "Referencia",
+      "chequeNumber": "Número de cheque",
+      "total": "Total",
+      "status": "Estado",
+      "entry": "Partida"
+    },
+    "paymentLine": {
+      "invoice": "Factura",
+      "balance": "Saldo actual",
+      "amount": "Monto aplicado"
+    },
+    "payee": {
+      "beneficiary": "Beneficiario",
+      "bank": "Banco",
+      "accountType": "Tipo de cuenta",
+      "accountNumber": "Número de cuenta",
+      "method": "Forma de pago del proveedor"
+    },
+    "paymentPage": {
+      "loading": "Cargando el pago…",
+      "back": "Volver a los pagos",
+      "subtitle": "Pago a {{supplier}} del {{date}}",
+      "approve": "Aprobar",
+      "reject": "Rechazar",
+      "void": "Anular pago",
+      "barred": "Usted preparó este pago.",
+      "data": "Datos del pago",
+      "approval": "Aprobación",
+      "timeline": "Aprobación del pago",
+      "accounting": "Partida y total",
+      "noEntry": "Sin partida: se contabiliza al aprobarse.",
+      "reversal": "Reversión",
+      "payee": "Beneficiario y datos bancarios",
+      "lines": "Facturas que paga",
+      "trail": "Preparado por {{name}} el {{created}}.",
+      "stagePrepared": "Preparación",
+      "stageApproval": "Aprobación",
+      "waiting": "Espera la aprobación de un gerente financiero",
+      "rejected": "Rechazado el {{date}} por {{name}}. Motivo: {{reason}}",
+      "voided": "Anulado el {{date}} por {{name}}, con la reversión {{reversal}}. Motivo: {{reason}}",
+      "unverified": "Los datos bancarios del proveedor no están verificados: la aprobación de este pago se rechazará hasta que se verifiquen.",
+      "confirm": {
+        "approve": {
+          "title": "¿Aprobar el pago {{number}}?",
+          "message": "{{supplier}}: Q {{total}} desde {{bank}}, por {{method}} {{reference}}, con fecha {{date}}.",
+          "messagePayee": "{{supplier}}: Q {{total}} desde {{bank}}, por {{method}} {{reference}}, con fecha {{date}}. Beneficiario: {{beneficiary}}, {{payeeBank}} cuenta {{payeeAccount}}.",
+          "warning": "Al aprobarlo, el pago se contabiliza ahora y baja el saldo de sus facturas.",
+          "confirm": "Aprobar"
+        },
+        "reject": {
+          "title": "¿Rechazar el pago {{number}}?",
+          "message": "{{supplier}}, Q {{total}}. No se contabiliza nada y lo que el pago reservaba en sus facturas queda libre; tesorería tendrá que preparar otro.",
+          "reason": "Motivo del rechazo",
+          "confirm": "Rechazar"
+        },
+        "void": {
+          "title": "¿Anular el pago {{number}}?",
+          "message": "Se reversará su partida {{entry}} y sus facturas recuperarán el saldo. El pago seguirá visible como anulado, con su número.",
+          "warning": "La anulación no se puede deshacer; si el pago era correcto, tendrá que prepararse de nuevo.",
+          "reason": "Motivo de la anulación",
+          "confirm": "Anular pago"
+        }
+      },
+      "done": {
+        "approved": "Se aprobó y contabilizó el pago {{number}} con la partida {{entry}}.",
+        "rejected": "Se rechazó el pago.",
+        "voided": "Se anuló el pago."
+      },
+      "advice": {
+        "PAY_SUPPLIER_NOT_ACTIVE": "El proveedor está {{status}}: debe aprobarse de nuevo antes de pagarle. El pago sigue pendiente; también puede rechazarlo.",
+        "PAY_BANK_NOT_VERIFIED": "Los datos bancarios del proveedor ya no están verificados: el pago por {{method}} se podrá aprobar cuando se verifiquen, o puede rechazarlo y preparar otro con cheque.",
+        "JRN_PERIOD_CLOSED": "El período {{period}} está cerrado: el pago se podrá aprobar cuando se abra, o puede rechazarlo y preparar otro con otra fecha.",
+        "JRN_PERIOD_MISSING": "No hay período contable abierto para la fecha del pago: se podrá aprobar cuando se abra, o puede rechazarlo y preparar otro con otra fecha."
+      }
+    },
+    "paymentForm": {
+      "title": "Registrar pago a proveedor",
+      "subtitle": "Un gerente financiero lo aprueba; se contabiliza solo entonces",
+      "back": "Volver",
+      "loading": "Cargando proveedores y cuentas bancarias…",
+      "header": "Datos del pago",
+      "supplierInfo": "NIT {{nit}} · {{bank}} {{account}} · pago por {{method}}",
+      "noBank": "sin banco",
+      "methodsBarred": "Transferencia, ACH y pago electrónico requieren los datos bancarios del proveedor verificados; puede pagarle con cheque.",
+      "reference": "Referencia bancaria",
+      "date": "Fecha del pago",
+      "chooseSupplier": "Elija el proveedor para ver sus facturas pendientes.",
+      "loadingInvoices": "Cargando las facturas pendientes del proveedor…",
+      "noOpenInvoices": "El proveedor no tiene facturas pendientes.",
+      "invoices": "Facturas pendientes del proveedor",
+      "available": "Disponible",
+      "amount": "Monto a pagar",
+      "amountOf": "Monto",
+      "payBalance": "Pagar saldo",
+      "total": "Total del pago · facturas: {{count}}",
+      "send": "Enviar a aprobación",
+      "noBankAccount": "No hay cuentas bancarias activas a las que tenga acceso: registre una en Tesorería › Cuentas bancarias para poder preparar pagos.",
+      "referenceInvalid": "Use solo letras, números, guiones, barras y espacios.",
+      "noAmount": "Escriba el monto a pagar de al menos una factura.",
+      "tooManyLines": "Un pago puede aplicarse a {{max}} facturas como máximo.",
+      "totalTooLarge": "El total del pago supera el máximo permitido (Q {{max}}).",
+      "dateBeforeInvoice": "La fecha no puede ser anterior a la de las facturas que paga ({{date}}).",
+      "aboveAvailable": "Supera lo disponible: saldo Q {{balance}}, en pagos pendientes Q {{pending}}.",
+      "invoiceGone": "La factura {{invoice}} ya no está contabilizada: se cargaron de nuevo las facturas pendientes. Revise los montos y envíe otra vez.",
+      "supplierNotActive": "El proveedor está {{status}}: no se le puede pagar hasta que se apruebe de nuevo.",
+      "chequeUsed": "Este número de cheque ya se usó en la cuenta bancaria.",
+      "chequeUsedNow": "Otro pago acaba de usar ese número de cheque en la cuenta bancaria: use otro número.",
+      "seeCheque": "Ver el pago",
+      "done": "Se envió a aprobación el pago {{number}}.",
+      "confirm": {
+        "title": "¿Enviar el pago a aprobación?",
+        "message": "{{supplier}}: Q {{total}} de {{count}} facturas, desde {{bank}} por {{method}} {{reference}}.",
+        "warning": "Un gerente financiero debe aprobarlo; se contabiliza solo cuando lo apruebe. Mientras tanto, sus montos quedan reservados en las facturas.",
+        "confirm": "Enviar a aprobación"
+      }
     },
     "common": {
       "print": "Imprimir",

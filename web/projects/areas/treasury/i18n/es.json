@@ -71,7 +71,7 @@
       "ledgerCode": "Código",
       "ledgerName": "Nombre",
       "ledgerState": "Estado en el catálogo",
-      "ledgerNote": "El saldo de la cuenta bancaria es el de esta cuenta contable, y su libro mayor muestra todo lo registrado en ella.",
+      "ledgerNote": "El saldo de la cuenta bancaria es el de esta cuenta contable, y su libro mayor muestra todo lo registrado en ella, también los pagos a proveedores.",
       "openLedger": "Ver libro mayor",
       "inactiveNote": "Esta cuenta bancaria está inactiva: sigue en la lista, pero ya no se usa.",
       "trail": "Creada el {{created}} · Último cambio el {{updated}}",
@@ -94,7 +94,8 @@
       "balance": "Saldo al cierre de {{month}}",
       "movements": "Últimos movimientos bancarios",
       "noMovements": "Todavía no hay movimientos registrados en esta cuenta.",
-      "allMovements": "Ver todos los movimientos de la cuenta"
+      "allMovements": "Ver todos los movimientos de la cuenta",
+      "openPayments": "Ver pagos a proveedores"
     },
     "dialog": {
       "newTitle": "Nueva cuenta bancaria",
@@ -113,7 +114,7 @@
       "save": "Guardar",
       "created": "Se creó la cuenta bancaria.",
       "saved": "Se guardó la cuenta bancaria.",
-      "ledgerLocked": "La cuenta ya tiene movimientos: su cuenta contable no se puede cambiar."
+      "ledgerLocked": "La cuenta ya tiene movimientos o pagos a proveedores contabilizados: su cuenta contable no se puede cambiar."
     },
     "movementKind": {
       "DEPOSITO": "Depósito",

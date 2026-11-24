@@ -120,6 +120,12 @@
       "supplier_invoice": {
         "record": "Factura de proveedor contabilizada",
         "void": "Factura de proveedor anulada"
+      },
+      "supplier_payment": {
+        "approve": "Pago a proveedor aprobado y contabilizado",
+        "prepare": "Pago a proveedor preparado y enviado a aprobación",
+        "reject": "Pago a proveedor rechazado",
+        "void": "Pago a proveedor anulado"
       }
     },
     "entity": {
@@ -142,7 +148,8 @@
       "stock_transfer": "Traslado",
       "supplier": "Proveedor",
       "system_account": "Cuenta del sistema",
-      "supplier_invoice": "Factura de proveedor"
+      "supplier_invoice": "Factura de proveedor",
+      "supplier_payment": "Pago a proveedor"
     },
     "record": {
       "accountCode": "Cuenta {{code}}",
@@ -174,7 +181,8 @@
       "transferNumber": "Traslado {{number}}",
       "userName": "Usuario {{name}}",
       "yearNumber": "Ejercicio {{year}}",
-      "supplierInvoiceNumber": "Factura de proveedor {{number}}"
+      "supplierInvoiceNumber": "Factura de proveedor {{number}}",
+      "supplierPaymentNumber": "Pago {{number}}"
     },
     "field": {
       "account": "Cuenta",
