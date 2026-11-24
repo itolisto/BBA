@@ -35,21 +35,33 @@ const round = (steps: [string, string][]): RoundView =>
 
 describe('supplier rules', () => {
   it('restarts approval on a sensitive change or any change of a rejected supplier (BR-SUP-001)', () => {
-    expect(restartsApproval('ACTIVO', ['phone', 'products'])).toBe(false);
-    expect(restartsApproval('ACTIVO', ['phone', 'bankAccountNumber'])).toBe(true);
-    expect(restartsApproval('PENDIENTE_APROBACION', ['creditDays'])).toBe(true);
+    const changes = (...fields: string[]): Record<string, unknown> => Object.fromEntries(fields.map((field) => [field, 'x']));
+    expect(restartsApproval('ACTIVO', changes('phone', 'products'))).toBe(false);
+    expect(restartsApproval('ACTIVO', changes('phone', 'bankAccountNumber'))).toBe(true);
+    expect(restartsApproval('PENDIENTE_APROBACION', changes('creditDays'))).toBe(true);
     for (const field of ['isrRegime', 'isrWithholdingMode', 'isrPaidDirectly', 'vatRegime', 'payablesAccountId', 'vatCreditAccountId']) {
-      expect(restartsApproval('ACTIVO', [field])).toBe(true);
+      expect(restartsApproval('ACTIVO', changes(field))).toBe(true);
     }
-    expect(restartsApproval('ACTIVO', ['debitAccountId', 'suggestedCostCenterId'])).toBe(false);
-    expect(stoppedSensitive('INACTIVO', ['vatRegime'])).toBe(true);
-    expect(restartsApproval('RECHAZADO', ['description'])).toBe(true);
-    expect(restartsApproval('RECHAZADO', [])).toBe(false);
-    expect(restartsApproval(null, ['nit'])).toBe(false);
-    expect(restartsApproval('BLOQUEADO', ['nit'])).toBe(false);
-    expect(stoppedSensitive('BLOQUEADO', ['nit'])).toBe(true);
-    expect(stoppedSensitive('INACTIVO', ['phone'])).toBe(false);
-    expect(stoppedSensitive('ACTIVO', ['nit'])).toBe(false);
+    expect(restartsApproval('ACTIVO', changes('debitAccountId', 'suggestedCostCenterId'))).toBe(false);
+    expect(stoppedSensitive('INACTIVO', changes('vatRegime'))).toBe(true);
+    expect(restartsApproval('RECHAZADO', changes('description'))).toBe(true);
+    expect(restartsApproval('RECHAZADO', {})).toBe(false);
+    expect(restartsApproval(null, changes('nit'))).toBe(false);
+    expect(restartsApproval('BLOQUEADO', changes('nit'))).toBe(false);
+    expect(stoppedSensitive('BLOQUEADO', changes('nit'))).toBe(true);
+    expect(stoppedSensitive('INACTIVO', changes('phone'))).toBe(false);
+    expect(stoppedSensitive('ACTIVO', changes('nit'))).toBe(false);
+  });
+
+  it('treats a verification mark switched on as sensitive, switched off as not (BR-SUP-001, 2026-11-24)', () => {
+    for (const mark of ['bankVerified', 'fiscalVerified']) {
+      expect(restartsApproval('ACTIVO', { [mark]: true })).toBe(true);
+      expect(restartsApproval('ACTIVO', { [mark]: false })).toBe(false);
+      expect(restartsApproval('PENDIENTE_VALIDACION', { [mark]: true })).toBe(true);
+      expect(stoppedSensitive('INACTIVO', { [mark]: true })).toBe(true);
+      expect(stoppedSensitive('INACTIVO', { [mark]: false })).toBe(false);
+    }
+    expect(restartsApproval('ACTIVO', { phone: '1', bankVerified: false })).toBe(false);
   });
 
   it('lists what validation needs, in the API order (BR-SUP-006)', () => {

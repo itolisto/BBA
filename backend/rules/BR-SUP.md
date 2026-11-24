@@ -3,12 +3,12 @@
 ### BR-SUP-001: Sensitive changes restart approval
 | Field | Value |
 |---|---|
-| Statement | Changing a supplier's NIT, bank details (bank, account type, account number, beneficiary), payment method, credit limit, credit days, ISR regime, ISR withholding mode, "ISR pagado directamente", IVA regime, payables account or IVA credit account starts a new approval round: the supplier goes to PENDIENTE_VALIDACION, so an ACTIVO supplier leaves ACTIVO until it is approved again, and a change during a round restarts it. An INACTIVO or BLOQUEADO supplier is reactivated first (BR-SUP-005); until then such a change is refused. Any other change is saved in place, except on a RECHAZADO supplier, where every save resubmits it. |
-| Source | Prototype sensitive-only logic L6206-6218; it is dead for the live form (L7623-7624 resets on any save). Chosen by the user over BR-SUP-004 on 2026-11-20 (question c-01, conflict #5); the list of fields, the payment method among them, and leaving ACTIVO approved by the user on 2026-11-21 (increment 4 proposal); tax fields and the two accounts added by the user 2026-11-23 (security review of 6c-1, M2: each decides what an invoice posts, BR-PAY-008, BR-PAY-010, BR-PAY-012) |
-| Status | Confirmed (user, 2026-11-20, 2026-11-21 and 2026-11-23) |
-| Enforced by | UC-SUP-004 (main flow, A2, E6; TC-SUP-004-03, TC-SUP-004-12) |
-| Related / Conflicts | BR-APR-001, BR-APR-002, BR-SUP-003, BR-SUP-009, BR-SUP-010; supersedes BR-SUP-004 (conflict #5, decided 2026-11-20); BR-PAY-014 (a supplier back in approval is not paid until approved again, increment 6c-2) |
-| Last reviewed | 2026-11-23 |
+| Statement | Changing a supplier's NIT, bank details (bank, account type, account number, beneficiary), payment method, credit limit, credit days, ISR regime, ISR withholding mode, "ISR pagado directamente", IVA regime, payables account or IVA credit account, or switching on "datos bancarios verificados" or "perfil fiscal verificado" (switching one off is saved in place), starts a new approval round: the supplier goes to PENDIENTE_VALIDACION, so an ACTIVO supplier leaves ACTIVO until it is approved again, and a change during a round restarts it. An INACTIVO or BLOQUEADO supplier is reactivated first (BR-SUP-005); until then such a change is refused. Any other change is saved in place, except on a RECHAZADO supplier, where every save resubmits it. |
+| Source | Prototype sensitive-only logic L6206-6218; it is dead for the live form (L7623-7624 resets on any save). Chosen by the user over BR-SUP-004 on 2026-11-20 (question c-01, conflict #5); the list of fields, the payment method among them, and leaving ACTIVO approved by the user on 2026-11-21 (increment 4 proposal); tax fields and the two accounts added by the user 2026-11-23 (security review of 6c-1, M2: each decides what an invoice posts, BR-PAY-008, BR-PAY-010, BR-PAY-012); verification marks switched on, added by the user 2026-11-24 (security review of 6c-2, M1) |
+| Status | Confirmed (user, 2026-11-20, 2026-11-21, 2026-11-23 and 2026-11-24) |
+| Enforced by | UC-SUP-004 (main flow, A2, E6; TC-SUP-004-03, TC-SUP-004-12, TC-SUP-004-13) |
+| Related / Conflicts | BR-APR-001, BR-APR-002, BR-SUP-003, BR-SUP-009, BR-SUP-010; supersedes BR-SUP-004 (conflict #5, decided 2026-11-20); BR-PAY-014 (a supplier back in approval is not paid until approved again, increment 6c-2), BR-PAY-020 (a payment is approved only for the payee it was prepared for) |
+| Last reviewed | 2026-11-24 |
 
 ### BR-SUP-002: No deactivation with open payables
 | Field | Value |
@@ -83,12 +83,12 @@
 ### BR-SUP-009: A verification clears when what it verified changes
 | Field | Value |
 |---|---|
-| Statement | Changing a supplier's bank details or payment method clears "datos bancarios verificados", and changing its NIT clears "perfil fiscal verificado", unless the same change marks it again. |
-| Source | Approved by the user with the increment 4 proposal, 2026-11-21. The prototype keeps both marks through any change (`saveSupplier` L7616-7628) |
-| Status | Confirmed (user, 2026-11-21) |
-| Enforced by | UC-SUP-004 (main flow) |
-| Related / Conflicts | BR-SUP-001, BR-SUP-006, BR-PAY-015 (an electronic payment needs the mark, increment 6c-2) |
-| Last reviewed | 2026-11-21 |
+| Statement | Changing a supplier's bank details or payment method clears "datos bancarios verificados", and changing its NIT, ISR regime, ISR withholding mode, "ISR pagado directamente" or IVA regime clears "perfil fiscal verificado", unless the same change marks it again. |
+| Source | Approved by the user with the increment 4 proposal, 2026-11-21. The prototype keeps both marks through any change (`saveSupplier` L7616-7628). Tax fields added by the user 2026-11-24 (security review of 6c-2) |
+| Status | Confirmed (user, 2026-11-21 and 2026-11-24) |
+| Enforced by | UC-SUP-004 (main flow; TC-SUP-004-04, TC-SUP-004-14) |
+| Related / Conflicts | BR-SUP-001 (every field that clears a mark is sensitive, and so is switching a mark on: a change that marks it again still starts a new round), BR-SUP-006, BR-PAY-015 (an electronic payment needs the mark, increment 6c-2) |
+| Last reviewed | 2026-11-24 |
 
 ### BR-SUP-010: A supplier's payables and IVA credit accounts stand beside their role's
 | Field | Value |

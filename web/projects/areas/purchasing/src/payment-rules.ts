@@ -45,6 +45,21 @@ export const FIRST_PAYMENT_DATE = '2026-01-01';
 /** A reference: letters, digits, dashes, slashes and spaces (UC-PAY-008 E2). */
 export const REFERENCE_PATTERN = /^[A-Za-z0-9/ -]+$/;
 
+/** BR-PAY-016 (2026-11-24): a cheque number is 1 to 20 digits. */
+export const CHEQUE_LENGTH = 20;
+export const CHEQUE_PATTERN = /^[0-9]{1,20}$/;
+
+/**
+ * What is wrong with [text] as the reference of a payment by [method] (UC-PAY-008 E2), or null: `format` for a character outside
+ * the reference's, `cheque` for a cheque number that is not 1 to 20 digits. An empty text is the `required` validator's.
+ */
+export function referenceFault(method: string | null, text: string): 'format' | 'cheque' | null {
+  const value = text.trim();
+  if (value === '') return null;
+  if (method === 'CHEQUE') return CHEQUE_PATTERN.test(value) ? null : 'cheque';
+  return REFERENCE_PATTERN.test(value) ? null : 'format';
+}
+
 /** `estado=todos` in the URL: every status, chosen on purpose (an approver lands on "Por aprobar" otherwise). */
 export const ALL_STATUSES = 'todos';
 

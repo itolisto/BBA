@@ -137,7 +137,7 @@
 | Source | Designed with increment 6c-2 (2026-11-23, Claude's choice 5, Draft): the sensitive list of BR-SUP-001 exists so that a changed bank account is not paid before a second person approves it. The prototype's modal does not check the supplier's status (`bba18PostPayment` L5837) |
 | Status | Draft |
 | Enforced by | UC-PAY-008 (E6), UC-PAY-009 (E4) |
-| Related / Conflicts | BR-PAY-001 (its sibling for invoices), BR-SUP-001, BR-SUP-003, BR-PUR-007 |
+| Related / Conflicts | BR-PAY-001 (its sibling for invoices), BR-SUP-001, BR-SUP-003, BR-PUR-007, BR-PAY-020 (refines it: the payee unchanged since the preparation) |
 | Last reviewed | 2026-11-23 |
 
 ### BR-PAY-015: Electronic payments need verified bank details
@@ -153,12 +153,12 @@
 ### BR-PAY-016: A cheque number is used once per bank account
 | Field | Value |
 |---|---|
-| Statement | Among the supplier payments of one bank account that are not RECHAZADO (pending, posted or voided), the reference of a CHEQUE, compared upper-cased and without spaces, is unique; the references of the other methods need not be unique. A rejected payment frees its cheque number; a voided one keeps it (the cheque was annulled, not reissued). |
-| Source | Designed with increment 6c-2 (2026-11-23, Claude's choice 8, Draft): a cheque number used twice is a mistake or a fraud. The prototype does not check the reference (scout 2026-11-23) |
+| Statement | The reference of a CHEQUE is its number, 1 to 20 digits. Among the supplier payments of one bank account that are not RECHAZADO (pending, posted or voided), a cheque number, compared without its leading zeros ("0123" is "123"), is unique; the references of the other methods keep their format (BR-PAY-006) and need not be unique. A rejected payment frees its cheque number; a voided one keeps it (the cheque was annulled, not reissued). |
+| Source | Designed with increment 6c-2 (2026-11-23, Claude's choice 8, Draft): a cheque number used twice is a mistake or a fraud. The prototype does not check the reference (scout 2026-11-23). Digits only, compared without leading zeros: user decision 2026-11-24 (security review of 6c-2, L2: letters, spaces and zeros let one cheque number be entered twice) |
 | Status | Draft |
-| Enforced by | UC-PAY-008 (E8); database: the partial unique index `supplier_payment_cheque_uq` on `(tenant_id, bank_account_id, reference_key) WHERE method = 'CHEQUE' AND status <> 'RECHAZADO'` (TC-PAY-008-07) |
+| Enforced by | UC-PAY-008 (E2, E8); database: the trigger `supplier_payment_insert_check` (digits, on insert) and the partial unique index `supplier_payment_cheque_uq` on `(tenant_id, bank_account_id, reference_key) WHERE method = 'CHEQUE' AND status <> 'RECHAZADO'`, the key the digits without leading zeros (migration `V20261124100000__pay_cheque_number_payee`; TC-PAY-008-07, TC-PAY-008-10) |
 | Related / Conflicts | BR-PAY-006 (the reference), BR-PAY-019 (a voided payment keeps its number) |
-| Last reviewed | 2026-11-23 |
+| Last reviewed | 2026-11-24 |
 
 ### BR-PAY-017: Preparing and approving a supplier payment
 | Field | Value |
@@ -173,12 +173,12 @@
 ### BR-PAY-018: Posting a supplier payment
 | Field | Value |
 |---|---|
-| Statement | Approving a supplier payment posts one journal entry of type EG in the same transaction, dated the payment date (a missing or closed period refuses the approval, and the payment stays pending): one debit line per paid invoice, in line order, for its amount, on the payables account that invoice's entry credited and carrying that credit line's branch, cost centre, business line and project, which are not refused for being inactive now (BR-JRN-015); and one credit line for the total on the bank account's ledger account, which must be the one read when the payment was prepared (a change refuses the approval). The posting lowers the supplier's stored balance by the total and marks the bank account as having movements (BR-TRE-008). |
-| Source | Prototype `bba18PostPayment` L5837 (entry EG, Debe `CTA.PROVEEDORES` "Aplicación factura X", Haber the chosen bank "<METHOD> · <ref>", reference the PAG number). Designed with increment 6c-2 (2026-11-23, Claude's choices 9, 11 and 12, Draft; the stored ledger account answered in the resolutions, R2): the payables account is read from the invoice's own entry, so a supplier whose own account changed between invoice and payment clears the right account. The copied values exempted from the active check: user, 2026-11-23 (BR-JRN-015) |
+| Statement | Approving a supplier payment posts one journal entry of type EG in the same transaction, dated the payment date (a missing or closed period refuses the approval, and the payment stays pending): one debit line per paid invoice, in line order, for its amount, on the payables account that invoice's entry credited and carrying that credit line's branch, cost centre, business line and project, which are not refused for being inactive now nor for a dimension the account requires now (BR-JRN-015); and one credit line for the total on the bank account's ledger account, which must be the one read when the payment was prepared (a change refuses the approval). The posting lowers the supplier's stored balance by the total and marks the bank account as having movements (BR-TRE-008). |
+| Source | Prototype `bba18PostPayment` L5837 (entry EG, Debe `CTA.PROVEEDORES` "Aplicación factura X", Haber the chosen bank "<METHOD> · <ref>", reference the PAG number). Designed with increment 6c-2 (2026-11-23, Claude's choices 9, 11 and 12, Draft; the stored ledger account answered in the resolutions, R2): the payables account is read from the invoice's own entry, so a supplier whose own account changed between invoice and payment clears the right account. The copied values exempted from the active check: user, 2026-11-23 (BR-JRN-015); and from the required-dimension check: user, 2026-11-24 |
 | Status | Draft |
-| Enforced by | UC-PAY-009 (step 7, E7, E8; TC-PAY-009-02, TC-PAY-009-03, TC-PAY-009-07); database: `supplier_payment_entry_agrees`, run by the payment's deferred check and by `journal_entry_supplier_payment_tg` (TC-PAY-009-09) |
-| Related / Conflicts | BR-PAY-012 (the invoice's posting, whose credit line this clears), BR-JRN-004, BR-JRN-013 (the dimensions carried; none filled in, BR-DIM-002), BR-JRN-015 (the copied account and values are not refused for being inactive now, user decision 2026-11-23), BR-JRN-014, BR-NUM-001 (type EG, shared with treasury), BR-PAY-003 (posted payments free credit), BR-TRE-008, BR-TRE-001 (an EG of origin PURCHASING is operating cash flow) |
-| Last reviewed | 2026-11-23 |
+| Enforced by | UC-PAY-009 (step 7, E7, E8; TC-PAY-009-02, TC-PAY-009-03, TC-PAY-009-07, TC-PAY-009-15); database: `supplier_payment_entry_agrees`, run by the payment's deferred check and by `journal_entry_supplier_payment_tg` (TC-PAY-009-09) |
+| Related / Conflicts | BR-PAY-012 (the invoice's posting, whose credit line this clears), BR-JRN-004, BR-JRN-013 (the dimensions carried; none filled in, BR-DIM-002), BR-JRN-015 (the copied account and values are not refused for being inactive now, user decision 2026-11-23, nor for a dimension the account requires now, 2026-11-24), BR-JRN-014, BR-NUM-001 (type EG, shared with treasury), BR-PAY-003 (posted payments free credit), BR-TRE-008, BR-TRE-001 (an EG of origin PURCHASING is operating cash flow) |
+| Last reviewed | 2026-11-24 |
 
 ### BR-PAY-019: Voiding a supplier payment
 | Field | Value |
@@ -189,3 +189,13 @@
 | Enforced by | UC-PAY-010 (E3, E4); database: `supplier_payment_guard` (`CONTABILIZADO` to `ANULADO` only, keeping the entry) and `supplier_payment_entry_agrees` (the entry `VOIDED`) (TC-PAY-009-09) |
 | Related / Conflicts | BR-JRN-005, BR-JRN-014, BR-PAY-011 (the invoice's void), BR-PAY-016, BR-TRE-006 (the same stance for a bank movement), BR-PAY-003 |
 | Last reviewed | 2026-11-23 |
+
+### BR-PAY-020: A supplier payment is approved only for the payee it was prepared for
+| Field | Value |
+|---|---|
+| Statement | A supplier payment keeps, from its preparation, a fingerprint of its payee as the payment's page shows it (the beneficiary, or the supplier's legal name when it has none; the bank; the account type; the account number), and is approved only while the supplier's current payee has the same fingerprint, read under the supplier's lock; otherwise it stays pending, to be rejected and prepared again. The approval's audit event names the payee paid, its account number masked to its last four characters. A payment prepared before the fingerprint was kept (2026-11-24) has none and is refused too, so it is rejected and prepared again. |
+| Source | Security review of 6c-2, finding L1 (2026-11-24, fix requested by the user): BR-PAY-014 stops a payment while its supplier is back in approval after a change of bank details, but once the supplier is approved again a payment prepared for the old account would be approved and sent to the new one, which neither the preparer nor the approver chose. Claude's choice (Draft): a fingerprint of the bank details rather than the supplier's version, which changes for other edits too; the legal name stands in for an empty beneficiary because the page shows it as the payee |
+| Status | Draft |
+| Enforced by | UC-PAY-008 (step 9: the fingerprint stored), UC-PAY-009 (E11; the audit event, TC-PAY-009-13, TC-PAY-009-14); database: `supplier_payment_insert_check` (a new payment has a fingerprint) and `supplier_payment_guard` (it never changes) (migration `V20261124100000__pay_cheque_number_payee`; TC-PAY-009-09) |
+| Related / Conflicts | BR-PAY-014 (refines it: an ACTIVO supplier whose payee changed since the preparation), BR-PAY-015, BR-SUP-001 (a change of bank details restarts the supplier's approval), BR-PAY-017 (a pending payment is not changed: rejected and prepared again) |
+| Last reviewed | 2026-11-24 |

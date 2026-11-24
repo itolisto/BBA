@@ -65,9 +65,11 @@ class SupplierPaymentDatabaseApiTest : AbstractApiTest() {
                         "SELECT '$t', '$ownRound', 'SUBMIT', created_by, now() FROM supplier_payment WHERE id = '$from'"
                 ).takeIf { round == null },
                 "INSERT INTO supplier_payment (id, tenant_id, number, supplier_id, bank_account_id, bank_ledger_account_id, method, " +
-                    "reference, payment_date, total, line_count, status, current_round_id, created_by) SELECT '$id', tenant_id, " +
+                    "reference, payment_date, total, line_count, status, current_round_id, payee_fingerprint, created_by) SELECT '$id', " +
+                    "tenant_id, " +
                     "'PAG-$year-9${(10_000..99_999).random()}', supplier_id, bank_account_id, $ledger, 'TRANSFERENCIA', " +
-                    "'F-$id', payment_date, $total, 1, $status, '${round ?: ownRound}', created_by FROM supplier_payment WHERE id = '$from'",
+                    "'F-$id', payment_date, $total, 1, $status, '${round ?: ownRound}', payee_fingerprint, created_by " +
+                    "FROM supplier_payment WHERE id = '$from'",
                 "INSERT INTO supplier_payment_line (tenant_id, payment_id, line_no, invoice_id, amount) " +
                     "VALUES ('$t', '$id', 1, '$lineInvoice', $lineAmount)",
             )
@@ -253,6 +255,42 @@ class SupplierPaymentDatabaseApiTest : AbstractApiTest() {
                 },
         )
         assertEquals("PENDIENTE_APROBACION", d.reader.get("$PAYMENTS/$open").read<String>("$.status"))
+
+        // BR-JRN-015 widened by the user on 2026-11-24: a copied debit line is not refused for a dimension its account requires now
+        // (migration jrn_payment_required_dimension); a debit line that is not a copy is still refused, and a manual entry's line on
+        // such an account too. The invoice below credits the SUPPLIERS role's account with no cost centre.
+        val bare = d.invoiceOf(20_000)
+        val p3 = d.prepared(d.body(listOf(bare to 10_000L)))
+        c.owner("UPDATE account SET require_cost_center = true, version = version + 1 WHERE id = '${c.account(Codes.SUPPLIERS)}'")
+        c.owner("UPDATE account SET require_cost_center = true, version = version + 1 WHERE id = '${c.account(Codes.OTHER_PAYABLES)}'")
+        val strayLine = refused(*approveBySql(p3, debitAccount = "'${c.account(Codes.OTHER_PAYABLES)}'"), expect = "copies a credit line")
+        assertTrue(!strayLine.contains("journal_entry_line: a manual line"), "the ledger's guard refused it first: $strayLine")
+        refused(
+            "INSERT INTO number_sequence (tenant_id, type, year, last_value) VALUES ('$t', 'DI', $year, 1) " +
+                "ON CONFLICT (tenant_id, type, year) DO UPDATE SET last_value = number_sequence.last_value + 1",
+            "INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, status, currency, total, line_count, " +
+                "created_at, created_by, updated_at, updated_by) SELECT '${UUID.randomUUID()}', ap.tenant_id, 'DI-$year-' || " +
+                "lpad(s.last_value::text, 6, '0'), 'DI', 'MANUAL', CURRENT_DATE, ap.id, 'POSTED', 'GTQ', 1, 2, now(), gen_random_uuid(), " +
+                "now(), gen_random_uuid() FROM accounting_period ap JOIN number_sequence s ON s.tenant_id = ap.tenant_id " +
+                "AND s.type = 'DI' AND s.year = $year WHERE ap.year = $year AND ap.month = extract(month FROM CURRENT_DATE)",
+            "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit) SELECT tenant_id, id, 1, " +
+                "'${c.account(Codes.OTHER_PAYABLES)}', 1, 0 FROM journal_entry WHERE type = 'DI' ORDER BY created_at DESC LIMIT 1",
+            expect = "dimensions its account requires",
+        )
+        assertNull(c.ownerError(*approveBySql(p3)), "the copy of a credit line with no cost centre, on an account that requires one now")
+        assertEquals("CONTABILIZADO", d.status(p3))
+
+        // BR-PAY-016, BR-PAY-020 (migration pay_cheque_number_payee): a new payment keeps its payee's fingerprint, and the
+        // fingerprint never changes after.
+        refused(
+            *forge(open).map { it.replace(", payee_fingerprint, created_by FROM", ", NULL, created_by FROM") }.toTypedArray(),
+            expect = "fingerprint of the payee",
+        )
+        refused(
+            "UPDATE supplier_payment SET payee_fingerprint = repeat('0', 64), version = version + 1 WHERE id = '$open'",
+            expect = "only the status",
+        )
+        assertEquals("42501", c.asApp("UPDATE supplier_payment SET payee_fingerprint = repeat('0', 64) WHERE id = '$open'"))
     }
 
     private fun arrayOfNotNull(vararg sql: String?): Array<String> = sql.filterNotNull().toTypedArray()

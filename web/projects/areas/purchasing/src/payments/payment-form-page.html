@@ -66,7 +66,9 @@
               data-testid="payment-reference"
               [label]="(cheque() ? 'purchasing.payment.chequeNumber' : 'purchasing.paymentForm.reference') | translate"
               [control]="reference"
-              [maxLength]="referenceLength"
+              [maxLength]="cheque() ? chequeLength : referenceLength"
+              [inputMode]="cheque() ? 'numeric' : null"
+              [hint]="cheque() ? ('purchasing.paymentForm.chequeHint' | translate) : null"
               name="reference"
             />
             <bba-date-input
@@ -145,6 +147,7 @@
                             <bba-money-input
                               data-testid="line-amount"
                               [label]="'purchasing.paymentForm.amountOf' | translate"
+                              [ariaLabel]="'purchasing.paymentForm.amountFor' | translate: { invoice: row.controls.invoice.value.number }"
                               [control]="row.controls.amount"
                             />
                             <bba-button

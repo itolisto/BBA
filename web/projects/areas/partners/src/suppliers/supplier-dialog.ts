@@ -424,7 +424,8 @@ export class SupplierDialog implements OnInit {
 
   protected readonly saving = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
-  private readonly changed = signal<string[]>([]);
+  /** The fields that differ from the stored supplier, with their values (a mark is sensitive only when switched on). */
+  private readonly changed = signal<Record<string, unknown>>({});
   protected readonly restarts = computed(() => restartsApproval(this.baseline()?.status ?? null, this.changed()));
   protected readonly stopped = computed(() => stoppedSensitive(this.baseline()?.status ?? null, this.changed()));
   protected readonly rejection = computed(() => {
@@ -438,8 +439,8 @@ export class SupplierDialog implements OnInit {
 
   ngOnInit(): void {
     if (this.baseline()) this.fill(this.baseline()!);
-    this.form.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.changed.set(Object.keys(this.diff())));
-    this.creditLimit.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.changed.set(Object.keys(this.diff())));
+    this.form.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.changed.set(this.diff()));
+    this.creditLimit.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.changed.set(this.diff()));
     if (this.canAccounts) void this.loadAccounts();
     if (this.canCostCenters) void this.loadCostCenters();
   }
@@ -504,7 +505,7 @@ export class SupplierDialog implements OnInit {
       if (failure.code === 'VERSION_CONFLICT' && current) {
         // Reload the supplier so the next save compares with what is stored now and sends its version (UC-SUP-004 E2).
         this.baseline.set(await firstValueFrom(this.api.getSupplier({ path: { id: current.id } })));
-        this.changed.set(Object.keys(this.diff()));
+        this.changed.set(this.diff());
         this.failure.set({ key: 'partners.dialog.conflict', params: {} });
       } else if (failure.fieldErrors.length > 0) {
         for (const field of failure.fieldErrors) {

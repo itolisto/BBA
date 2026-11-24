@@ -15,7 +15,8 @@ enum class DocumentType(
     /**
      * BR-JRN-015: the debit lines of this document's entry copy the account and the dimension values of another entry's credit
      * lines (a supplier payment's, its invoices'), so the ledger does not refuse them because that account or those values are
-     * inactive now; the document module's deferred check proves the copy (migration `pay_supplier_payment`).
+     * inactive now, or because the account requires a dimension now that the copied line does not carry (2026-11-24); the
+     * document module's deferred check proves the copy (migration `pay_supplier_payment`).
      */
     val copiesDebits: Boolean = false,
 ) {

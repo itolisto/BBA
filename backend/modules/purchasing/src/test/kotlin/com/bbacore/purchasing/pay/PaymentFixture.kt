@@ -17,8 +17,11 @@ internal const val PAY_VOID = "payment.void"
 
 private val referenceCounter = AtomicInteger()
 
-/** A payment reference unique to the run. */
-internal fun reference(): String = "R-${System.nanoTime() % 1_000_000_000}-${referenceCounter.incrementAndGet()}"
+/**
+ * A payment reference unique to the run: 14 digits of a fixed width, so it is a cheque number (BR-PAY-016: digits only) and two of
+ * them never differ only in leading zeros.
+ */
+internal fun reference(): String = "%09d%05d".format(System.nanoTime() % 1_000_000_000, referenceCounter.incrementAndGet() % 100_000)
 
 /**
  * The supplier payments of a [PayCompany] (UC-PAY-006..011): its people, each signed in on first use, and the bodies and calls of

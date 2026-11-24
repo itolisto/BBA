@@ -68,9 +68,9 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Preparar / aprobar / rechazar / anular (un pago) | `prepare` / `approve` / `reject` / `void` | The treasurer prepares; another person approves (posts) or rejects; a posted payment is voided (UC-PAY-008..011) |
 | Aplicación (de un pago a una factura) / monto aplicado | `supplierPaymentLine`, table `supplier_payment_line`; in the API `lines` with `amount` | The part of a payment applied to one invoice; the prototype's "Aplicación factura X" line description |
 | En pagos pendientes / disponible (de una factura) | `pendingPayments` / available | What payments pending approval hold on an invoice, and its balance less that: the most a new payment may take (BR-PAY-013) |
-| Referencia bancaria / número de cheque | `reference` | A payment's reference, entered at preparation: the cheque number for a cheque (unique per bank account, BR-PAY-016), otherwise the bank's reference of the transfer |
+| Referencia / número de cheque | `reference` | A payment's reference, entered at preparation: the cheque number for a cheque (1 to 20 digits, unique per bank account without its leading zeros, BR-PAY-016), otherwise the bank's reference of the transfer |
 | Fecha del pago | `paymentDate` | The payment's date: its entry's date and the year of its number (BR-PAY-006) |
-| Beneficiario (del pago) / datos bancarios del beneficiario | `payee` | The supplier's beneficiary (or legal name) and bank details as they are now, shown to the approver of a pending payment; not stored with it |
+| Beneficiario (del pago) / datos bancarios del beneficiario | `payee` | The supplier's beneficiary (or legal name) and bank details as they are now, shown to the approver of a pending payment; not stored with it, only its fingerprint (`payee_fingerprint`, BR-PAY-020), which the approval compares |
 | Cuentas por pagar / por cobrar | `accountsPayable` (the API resource `payables`, UC-PAY-005) / `accountsReceivable` | Cartera = receivables portfolio |
 | Antigüedad de saldos | `aging`; buckets `current`, `due1To30`, `due31To60`, `due61To90`, `dueOver90` | The payables of each supplier split by days past due at a date `asOf` (BR-PAY-007, UC-PAY-005) |
 | Retención ISR | `isrWithholding` | |

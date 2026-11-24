@@ -33,6 +33,7 @@ let nextId = 0;
         inputmode="decimal"
         autocomplete="off"
         [attr.name]="name()"
+        [attr.aria-label]="ariaLabel()"
         [formControl]="text"
         [errorStateMatcher]="matcher"
         (input)="read()"
@@ -68,6 +69,8 @@ export class MoneyInputComponent {
   readonly control = input.required<FormControl<number | null>>();
   readonly hint = input<string | null>(null);
   readonly name = input<string | null>(null);
+  /** The input's accessible name when the visible label is short and repeated (an amount per table row): it names the row. */
+  readonly ariaLabel = input<string | null>(null);
   protected readonly inputId = `bba-money-${nextId++}`;
   protected readonly text = new FormControl('', { nonNullable: true });
   /** The input is bound to the text; the error belongs to the model, so the field shows the model's error once it was touched. */

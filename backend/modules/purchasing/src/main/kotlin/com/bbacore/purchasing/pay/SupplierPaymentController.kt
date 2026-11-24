@@ -8,6 +8,7 @@ import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.http.IfMatch
 import com.bbacore.platform.api.idempotency.Created
 import com.bbacore.platform.api.idempotency.Idempotency
+import com.bbacore.platform.api.idempotency.IdempotentResponse
 import com.bbacore.platform.api.list.ListRequest
 import com.bbacore.platform.api.list.ListResponse
 import com.bbacore.platform.api.list.ListSpec
@@ -34,6 +35,8 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RestController
 import tools.jackson.databind.JsonNode
+import tools.jackson.databind.json.JsonMapper
+import tools.jackson.databind.node.ObjectNode
 import java.time.Clock
 import java.time.LocalDate
 import java.util.UUID
@@ -44,6 +47,7 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiBody
 internal class SupplierPaymentController(
     private val payments: SupplierPaymentService,
     private val idempotency: Idempotency,
+    private val json: JsonMapper,
     private val clock: Clock,
 ) {
     // UC-PAY-006: offset paging, default `-paymentDate` (then number and id, descending).
@@ -140,15 +144,23 @@ internal class SupplierPaymentController(
         @Parameter(hidden = true) session: CurrentSession,
     ): ResponseEntity<JsonNode> {
         val command = parse(body)
-        return idempotency
-            .run(key, "POST", PATH, body, session.userId) {
+        // L3 (security review of 6c-2): the payee is not stored with the replayable answer, which outlives the payment's pending
+        // state and the supplier's bank details; the first answer carries it, a replay answers `payee: null` (UC-PAY-008, A5).
+        var payee: PaymentPayee? = null
+        val answer =
+            idempotency.run(key, "POST", PATH, body, session.userId) {
                 val created = payments.prepare(command, session)
+                payee = created.payee
                 Created(
                     201,
                     mapOf(HttpHeaders.LOCATION to "$PATH/${created.id}", HttpHeaders.ETAG to IfMatch.etag(created.version)),
-                    created,
+                    created.copy(payee = null),
                 )
-            }.toResponseEntity()
+            }
+        val fresh = payee ?: return answer.toResponseEntity()
+        val withPayee = (answer.body as ObjectNode).deepCopy()
+        withPayee.set(PAYEE, json.valueToTree<JsonNode>(fresh))
+        return IdempotentResponse(answer.status, answer.headers, withPayee).toResponseEntity()
     }
 
     @RequiresPermission(PayPermissions.PAYMENT_APPROVE)
@@ -237,6 +249,10 @@ internal class SupplierPaymentController(
                 singleLine = true,
                 pattern = REFERENCE_FORMAT,
             )
+        // BR-PAY-016: a cheque number is 1 to 20 digits (user decision 2026-11-24); the other methods keep the reference's format.
+        if (method == PaymentMethod.CHEQUE && reference != null && !SupplierPaymentService.CHEQUE_NUMBER.matches(reference)) {
+            extra += FieldError(REFERENCE, FieldErrorCode.INVALID_FORMAT, mapOf("format" to CHEQUE_NUMBER_FORMAT))
+        }
         val paymentDate =
             fields.date(PAYMENT_DATE)?.also {
                 if (it.isAfter(today)) extra += FieldError(PAYMENT_DATE, FieldErrorCode.OUT_OF_RANGE, mapOf("max" to today.toString()))
@@ -334,6 +350,8 @@ internal class SupplierPaymentController(
         const val INVOICE_ID = "invoiceId"
         const val AMOUNT = "amount"
         const val REASON = "reason"
+        const val PAYEE = "payee"
+        const val CHEQUE_NUMBER_FORMAT = "chequeNumber"
         const val CURRENCY_GTQ = "GTQ"
         const val MAX_Q = 50
         const val MAX_METHOD = 30

@@ -42,8 +42,8 @@ import {
   PAYMENT_METHODS,
   PAYMENT_NOTES_LENGTH,
   type PaymentMethod,
+  CHEQUE_LENGTH,
   REFERENCE_LENGTH,
-  REFERENCE_PATTERN,
   availableOf,
   defaultBankAccount,
   defaultMethod,
@@ -51,7 +51,8 @@ import {
   methodAllowed,
   minimumPaymentDate,
   paymentBody,
-  payingAccounts
+  payingAccounts,
+  referenceFault
 } from '../payment-rules';
 
 const PAGE_SIZE = 200;
@@ -77,10 +78,18 @@ interface Failure {
 
 const serverError = (key: string, params: Record<string, unknown> = {}): ValidationErrors => ({ server: { key, params } });
 
-/** A reference: letters, digits, dashes, slashes and spaces (UC-PAY-008 E2). */
-function referenceText(control: AbstractControl<string>): ValidationErrors | null {
-  const text = (control.value ?? '').trim();
-  return text === '' || REFERENCE_PATTERN.test(text) ? null : serverError('purchasing.paymentForm.referenceInvalid');
+/** A reference: letters, digits, dashes, slashes and spaces; a cheque number digits only (UC-PAY-008 E2, BR-PAY-016). */
+function referenceText(method: () => string | null) {
+  return (control: AbstractControl<string>): ValidationErrors | null => {
+    switch (referenceFault(method(), control.value ?? '')) {
+      case 'format':
+        return serverError('purchasing.paymentForm.referenceInvalid');
+      case 'cheque':
+        return serverError('purchasing.paymentForm.chequeInvalid', { max: CHEQUE_LENGTH });
+      default:
+        return null;
+    }
+  };
 }
 
 /** One open invoice of the supplier and the amount typed for it. */
@@ -157,7 +166,7 @@ export class PaymentFormPage implements OnInit {
   protected readonly method = new FormControl<string | null>(null, Validators.required);
   protected readonly reference = new FormControl('', {
     nonNullable: true,
-    validators: [Validators.required, Validators.maxLength(REFERENCE_LENGTH), referenceText]
+    validators: [Validators.required, Validators.maxLength(REFERENCE_LENGTH), referenceText(() => this.method.value)]
   });
   protected readonly paymentDate = new FormControl(this.today, { nonNullable: true, validators: Validators.required });
   protected readonly beneficiary = new FormControl({ value: '', disabled: true }, { nonNullable: true });
@@ -174,6 +183,7 @@ export class PaymentFormPage implements OnInit {
   });
 
   protected readonly referenceLength = REFERENCE_LENGTH;
+  protected readonly chequeLength = CHEQUE_LENGTH;
   protected readonly notesLength = PAYMENT_NOTES_LENGTH;
   protected readonly formatMoney = formatMoney;
 

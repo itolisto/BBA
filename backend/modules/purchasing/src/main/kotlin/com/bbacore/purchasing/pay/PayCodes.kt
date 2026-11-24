@@ -73,6 +73,9 @@ internal enum class PayErrorCode(
     /** BR-PUR-005: the order is neither APROBADA nor FACTURADA_PARCIAL; `params.status`. */
     PAY_ORDER_NOT_OPEN(409),
 
+    /** BR-PAY-020: the supplier's bank details (the payee) changed since the payment was prepared. */
+    PAY_PAYEE_CHANGED(409),
+
     /** BR-PAY-017, BR-PAY-019: the action is not allowed in the supplier payment's status; `params.status`. */
     PAY_PAYMENT_STATUS_INVALID(409),
 

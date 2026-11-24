@@ -13,7 +13,8 @@ import {
   paymentListQuery,
   paymentStatusFilterOf,
   paymentTimeline,
-  payingAccounts
+  payingAccounts,
+  referenceFault
 } from './payment-rules';
 
 const ID = '00000000-0000-7000-8000-000000000001';
@@ -174,5 +175,21 @@ describe('paymentTimeline', () => {
     const rejected = paymentTimeline(payment('RECHAZADO', { status: 'REJECTED', rejectionReason: 'Otra cuenta' }), texts);
     expect(rejected[1]).toEqual({ label: 'Aprobación', state: 'rejected', detail: '? · ?', note: 'Otra cuenta' });
     expect(paymentTimeline(payment('ANULADO', { status: 'APPROVED' }), texts)[1].state).toBe('done');
+  });
+});
+
+describe('referenceFault', () => {
+  it('takes a cheque number of 1 to 20 digits only (BR-PAY-016, 2026-11-24)', () => {
+    expect(referenceFault('CHEQUE', '000123')).toBeNull();
+    expect(referenceFault('CHEQUE', ' 0 ')).toBeNull();
+    expect(referenceFault('CHEQUE', '9'.repeat(20))).toBeNull();
+    for (const bad of ['12A', '12 3', '123-4', '9'.repeat(21)]) expect(referenceFault('CHEQUE', bad)).toBe('cheque');
+    expect(referenceFault('CHEQUE', '')).toBeNull();
+  });
+
+  it('keeps the reference format for the other methods', () => {
+    expect(referenceFault('TRANSFERENCIA', 'TRF 000/12-A')).toBeNull();
+    expect(referenceFault('TRANSFERENCIA', 'A#1')).toBe('format');
+    expect(referenceFault(null, '12A')).toBeNull();
   });
 });

@@ -38,6 +38,7 @@ import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.security.MessageDigest
 import java.sql.ResultSet
 import java.time.Clock
 import java.time.Instant
@@ -89,6 +90,8 @@ internal class SupplierPaymentService(
         val voidReason: String?,
         val voidedAt: Instant?,
         val voidedBy: UUID?,
+        /** BR-PAY-020: the payee's fingerprint at preparation; null for a payment prepared before it was kept (2026-11-24). */
+        val payeeFingerprint: String?,
         val version: Long,
         val createdAt: Instant,
         val createdBy: UUID,
@@ -240,10 +243,9 @@ internal class SupplierPaymentService(
         // Step 7: what each invoice still has available, under its lock (E5).
         checkAvailable(command.lines.map { StoredLine(0, it.invoiceId, it.amount) }, invoices, own = null)
 
-        // Step 8: the cheque number (E8).
-        val referenceKey = keyOf(command.reference)
+        // Step 8: the cheque number, compared without leading zeros (E8).
         if (command.method == PaymentMethod.CHEQUE) {
-            chequeHolder(command.bankAccountId, referenceKey)?.let {
+            chequeHolder(command.bankAccountId, keyOf(command.method, command.reference))?.let {
                 throw ApiException(PayErrorCode.PAY_CHEQUE_DUPLICATE, mapOf("payment" to it))
             }
         }
@@ -258,9 +260,9 @@ internal class SupplierPaymentService(
             jdbc
                 .sql(
                     "INSERT INTO supplier_payment (id, tenant_id, number, supplier_id, bank_account_id, bank_ledger_account_id, method, " +
-                        "reference, payment_date, total, line_count, notes, current_round_id, created_at, created_by, updated_at, " +
-                        "updated_by) VALUES (:id, :tenant, :number, :supplier, :bank, :ledger, :method, :reference, :date, :total, " +
-                        ":lineCount, :notes, :round, :now, :user, :now, :user)",
+                        "reference, payment_date, total, line_count, notes, current_round_id, payee_fingerprint, created_at, " +
+                        "created_by, updated_at, updated_by) VALUES (:id, :tenant, :number, :supplier, :bank, :ledger, :method, " +
+                        ":reference, :date, :total, :lineCount, :notes, :round, :payee, :now, :user, :now, :user)",
                 ).params(
                     mapOf(
                         "id" to id,
@@ -276,6 +278,8 @@ internal class SupplierPaymentService(
                         "lineCount" to command.lines.size,
                         "notes" to command.notes,
                         "round" to round.id,
+                        // BR-PAY-020: the payee the preparer saw, which the approval must still find.
+                        "payee" to fingerprintOf(payeeOf(supplier)),
                         "now" to now.toSqlTimestamp(),
                         "user" to session.userId,
                     ),
@@ -340,6 +344,12 @@ internal class SupplierPaymentService(
         val invoices = lockInvoices(lines.map { it.invoiceId })
         val supplier = checkNotNull(suppliers.lock(row.supplierId)) { "a foreign key" }
         checkSupplier(supplier, row.method)
+        // BR-PAY-020: the payee is still the one the payment was prepared for (E11). A payment prepared before the fingerprint was
+        // kept has none: it is refused too (fails closed), so it is rejected and prepared again.
+        val payee = payeeOf(supplier)
+        if (row.payeeFingerprint == null || row.payeeFingerprint != fingerprintOf(payee)) {
+            throw ApiException(PayErrorCode.PAY_PAYEE_CHANGED)
+        }
         // Step 6: the bank account, marked only when still usable (E6, E7); the amounts still within the invoices (BR-PAY-013).
         val bank = checkNotNull(bankAccounts.markUsed(row.bankAccountId, row.bankLedgerAccountId, session.userId)) { "a foreign key" }
         if (!bank.active) throw ApiException(PayErrorCode.PAY_BANK_ACCOUNT_INACTIVE)
@@ -403,6 +413,13 @@ internal class SupplierPaymentService(
                         "status" to PaymentStatus.CONTABILIZADO.name,
                         "total" to row.total,
                         "entry" to entry.number,
+                        // BR-PAY-020: who was paid, the account number masked (ADR-0010: no whole sensitive data in the log).
+                        "payee" to
+                            mapOf(
+                                "beneficiary" to payee.beneficiary,
+                                "bankName" to payee.bankName,
+                                "bankAccountNumber" to masked(payee.bankAccountNumber),
+                            ),
                     ),
             ),
         )
@@ -658,6 +675,7 @@ internal class SupplierPaymentService(
             voidReason = rs.getString("void_reason"),
             voidedAt = rs.instantOrNull("voided_at"),
             voidedBy = rs.getObject("voided_by", UUID::class.java),
+            payeeFingerprint = rs.getString("payee_fingerprint"),
             version = rs.getLong("version"),
             createdAt = checkNotNull(rs.instantOrNull("created_at")),
             createdBy = rs.getObject("created_by", UUID::class.java),
@@ -675,16 +693,7 @@ internal class SupplierPaymentService(
         val paid = invoicePaid(jdbc, invoices.keys)
         val payee =
             if (row.status == PaymentStatus.PENDIENTE_APROBACION && PAYEE_READERS.any { it in permissions }) {
-                checkNotNull(suppliers.terms(row.supplierId)) { "a foreign key" }.let {
-                    PaymentPayee(
-                        beneficiary = it.beneficiary?.takeIf { b -> b.isNotBlank() } ?: it.legalName,
-                        bankName = it.bankName,
-                        bankAccountType = it.bankAccountType,
-                        bankAccountNumber = it.bankAccountNumber,
-                        bankVerified = it.bankVerified,
-                        paymentMethod = PaymentMethod.valueOf(it.paymentMethod),
-                    )
-                }
+                payeeOf(checkNotNull(suppliers.terms(row.supplierId)) { "a foreign key" })
             } else {
                 null
             }
@@ -787,12 +796,57 @@ internal class SupplierPaymentService(
         /** Who may see where the money goes (UC-PAY-007, user decision 2026-11-23). */
         private val PAYEE_READERS = setOf(PayPermissions.PAYMENT_PREPARE, PayPermissions.PAYMENT_APPROVE)
 
-        /** BR-PAY-016: the reference as the cheque index compares it, upper-cased without spaces (`reference_key`). */
-        fun keyOf(reference: String): String = reference.replace(" ", "").uppercase(Locale.ROOT)
+        /**
+         * BR-PAY-016: the reference as the cheque index compares it (`reference_key`, migration `pay_cheque_number_payee`): a cheque
+         * number of digits without its leading zeros ("0" when all are zeros); any other reference upper-cased without spaces.
+         */
+        fun keyOf(
+            method: PaymentMethod,
+            reference: String,
+        ): String =
+            if (method == PaymentMethod.CHEQUE && CHEQUE_NUMBER.matches(reference)) {
+                reference.trimStart('0').ifEmpty { "0" }
+            } else {
+                reference.replace(" ", "").uppercase(Locale.ROOT)
+            }
+
+        /** BR-PAY-016: a cheque number is 1 to 20 digits. */
+        val CHEQUE_NUMBER = Regex("^[0-9]{1,20}$")
+
+        /** UC-PAY-007: where the money goes, as the supplier's bank details stand in [terms]. */
+        fun payeeOf(terms: SupplierTerms): PaymentPayee =
+            PaymentPayee(
+                beneficiary = terms.beneficiary?.takeIf { it.isNotBlank() } ?: terms.legalName,
+                bankName = terms.bankName,
+                bankAccountType = terms.bankAccountType,
+                bankAccountNumber = terms.bankAccountNumber,
+                bankVerified = terms.bankVerified,
+                paymentMethod = PaymentMethod.valueOf(terms.paymentMethod),
+            )
+
+        /**
+         * BR-PAY-020: the SHA-256, lower-case hex, of the payee as UC-PAY-007 shows it (beneficiary or legal name, bank, account
+         * type, account number), each field length-prefixed so no two payees encode alike. The verification mark and the method are
+         * not part of it: the method is the payment's own, and the mark is checked on its own (BR-PAY-015).
+         */
+        fun fingerprintOf(payee: PaymentPayee): String {
+            val text =
+                listOf(payee.beneficiary, payee.bankName, payee.bankAccountType, payee.bankAccountNumber)
+                    .joinToString("") { field -> field?.let { "${it.length}:$it;" } ?: "-;" }
+            return MessageDigest
+                .getInstance("SHA-256")
+                .digest(text.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+        }
+
+        /** An account number for the audit log: its last four characters only. */
+        fun masked(number: String?): String? = number?.let { "****" + it.takeLast(MASK_VISIBLE) }
+
+        private const val MASK_VISIBLE = 4
 
         private const val COLUMNS =
             "id, number, status, supplier_id, bank_account_id, bank_ledger_account_id, method, reference, payment_date, currency, " +
-                "total, line_count, notes, current_round_id, entry_id, void_reason, voided_at, voided_by, version, created_at, " +
-                "created_by, updated_at, updated_by"
+                "total, line_count, notes, current_round_id, entry_id, void_reason, voided_at, voided_by, payee_fingerprint, version, " +
+                "created_at, created_by, updated_at, updated_by"
     }
 }

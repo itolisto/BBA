@@ -55,17 +55,30 @@ export const SENSITIVE_FIELDS = [
   'vatCreditAccountId'
 ] as const;
 
-/** Whether saving [changed] fields sends the supplier back to review (BR-SUP-001, BR-SUP-003). */
-export function restartsApproval(status: SupplierStatus | null, changed: readonly string[]): boolean {
-  if (status === null || changed.length === 0 || stoppedSensitive(status, changed)) return false;
-  return status === 'RECHAZADO' || changed.some((field) => (SENSITIVE_FIELDS as readonly string[]).includes(field));
+/** BR-SUP-001 (2026-11-24): a verification mark switched on is a sensitive change; switched off it is saved in place. */
+export const VERIFICATION_MARKS = ['fiscalVerified', 'bankVerified'] as const;
+
+/**
+ * Whether [changes] (the fields that differ from the stored supplier, with their new values) hold a sensitive change: a field of
+ * BR-SUP-001, or a verification mark switched on. Mirrors the API's `SupplierField.sensitiveChange`, which decides.
+ */
+export function sensitiveChange(changes: Readonly<Record<string, unknown>>): boolean {
+  return Object.entries(changes).some(
+    ([field, value]) =>
+      (SENSITIVE_FIELDS as readonly string[]).includes(field) ||
+      ((VERIFICATION_MARKS as readonly string[]).includes(field) && value === true)
+  );
+}
+
+/** Whether saving [changes] sends the supplier back to review (BR-SUP-001, BR-SUP-003). */
+export function restartsApproval(status: SupplierStatus | null, changes: Readonly<Record<string, unknown>>): boolean {
+  if (status === null || Object.keys(changes).length === 0 || stoppedSensitive(status, changes)) return false;
+  return status === 'RECHAZADO' || sensitiveChange(changes);
 }
 
 /** A sensitive change of a stopped supplier, which the API refuses until it is reactivated (UC-SUP-004 E6). */
-export function stoppedSensitive(status: SupplierStatus | null, changed: readonly string[]): boolean {
-  return (
-    (status === 'INACTIVO' || status === 'BLOQUEADO') && changed.some((field) => (SENSITIVE_FIELDS as readonly string[]).includes(field))
-  );
+export function stoppedSensitive(status: SupplierStatus | null, changes: Readonly<Record<string, unknown>>): boolean {
+  return (status === 'INACTIVO' || status === 'BLOQUEADO') && sensitiveChange(changes);
 }
 
 /** BR-SUP-006, in the API's order: what validation still needs (`SUP_NOT_QUALIFIED`'s `missing`). */

@@ -14,7 +14,8 @@ internal enum class FieldKind { TEXT, MULTILINE, EMAIL, NIT, CODE, BOOLEAN, MONE
 
 /**
  * The fields a person sets on a supplier (UC-SUP-003, UC-SUP-004), with their column, limits, default (BR-SUP-008) and whether
- * a change restarts approval (BR-SUP-001). Column names come from here, never from the client.
+ * a change restarts approval (BR-SUP-001: [sensitive], or a [verificationMark] switched on). Column names come from here, never
+ * from the client.
  */
 internal enum class SupplierField(
     val json: String,
@@ -27,12 +28,16 @@ internal enum class SupplierField(
     val sensitive: Boolean = false,
     /** A change of it clears "datos bancarios verificados" (BR-SUP-009). */
     val bankDetail: Boolean = false,
+    /** A change of it clears "perfil fiscal verificado" (BR-SUP-009; the tax fields since 2026-11-24). */
+    val fiscalDetail: Boolean = false,
+    /** A verification mark: switched on it is a sensitive change, switched off it is not (BR-SUP-001, 2026-11-24). */
+    val verificationMark: Boolean = false,
     /** The account stands in for this system role's account at posting, so BR-SUP-010 applies to it. */
     val supplierAccount: SupplierAccount? = null,
 ) {
     LEGAL_NAME("legalName", "legal_name", FieldKind.TEXT, max = 200, required = true),
     TRADE_NAME("tradeName", "trade_name", FieldKind.TEXT, max = 200),
-    NIT("nit", "nit", FieldKind.NIT, max = 20, required = true, sensitive = true),
+    NIT("nit", "nit", FieldKind.NIT, max = 20, required = true, sensitive = true, fiscalDetail = true),
     DESCRIPTION("description", "description", FieldKind.MULTILINE, max = 500),
     PRODUCTS("products", "products", FieldKind.TEXT, max = 500),
     CONTACT_NAME("contactName", "contact_name", FieldKind.TEXT, max = 120),
@@ -42,8 +47,8 @@ internal enum class SupplierField(
     LEGAL_DOCS_REVIEWED("legalDocsReviewed", "legal_docs_reviewed", FieldKind.BOOLEAN, default = false),
     DUE_DILIGENCE_DONE("dueDiligenceDone", "due_diligence_done", FieldKind.BOOLEAN, default = false),
     CONFLICT_OF_INTEREST_REVIEWED("conflictOfInterestReviewed", "conflict_of_interest_reviewed", FieldKind.BOOLEAN, default = false),
-    FISCAL_VERIFIED("fiscalVerified", "fiscal_verified", FieldKind.BOOLEAN, default = false),
-    BANK_VERIFIED("bankVerified", "bank_verified", FieldKind.BOOLEAN, default = false),
+    FISCAL_VERIFIED("fiscalVerified", "fiscal_verified", FieldKind.BOOLEAN, default = false, verificationMark = true),
+    BANK_VERIFIED("bankVerified", "bank_verified", FieldKind.BOOLEAN, default = false, verificationMark = true),
     ISR_REGIME(
         "isrRegime",
         "isr_regime",
@@ -51,6 +56,7 @@ internal enum class SupplierField(
         allowed = listOf("UTILIDADES", "OPCIONAL_SIMPLIFICADO", "PEQUENO", "EXENTO", "NO_RESIDENTE", "OTRO"),
         default = "UTILIDADES",
         sensitive = true,
+        fiscalDetail = true,
     ),
     VAT_REGIME(
         "vatRegime",
@@ -59,6 +65,7 @@ internal enum class SupplierField(
         allowed = listOf("GENERAL_12", "PEQUENO", "EXENTO"),
         default = "GENERAL_12",
         sensitive = true,
+        fiscalDetail = true,
     ),
     ISR_WITHHOLDING_MODE(
         "isrWithholdingMode",
@@ -67,8 +74,16 @@ internal enum class SupplierField(
         allowed = listOf("NO_APLICA", "AUTO", "MANUAL"),
         default = "NO_APLICA",
         sensitive = true,
+        fiscalDetail = true,
     ),
-    ISR_PAID_DIRECTLY("isrPaidDirectly", "isr_paid_directly", FieldKind.BOOLEAN, default = false, sensitive = true),
+    ISR_PAID_DIRECTLY(
+        "isrPaidDirectly",
+        "isr_paid_directly",
+        FieldKind.BOOLEAN,
+        default = false,
+        sensitive = true,
+        fiscalDetail = true,
+    ),
     USUAL_PURCHASE_TYPE(
         "usualPurchaseType",
         "usual_purchase_type",
@@ -119,6 +134,12 @@ internal enum class SupplierField(
     BANK_ACCOUNT_NUMBER("bankAccountNumber", "bank_account_number", FieldKind.TEXT, max = 40, sensitive = true, bankDetail = true),
     BENEFICIARY("beneficiary", "beneficiary", FieldKind.TEXT, max = 200, sensitive = true, bankDetail = true),
     ;
+
+    /**
+     * BR-SUP-001: whether changing this field to [value] restarts approval. A verification mark counts only when it is switched on
+     * (the caller passes only values that differ from the stored ones, so `true` here is false to true).
+     */
+    fun sensitiveChange(value: Any?): Boolean = sensitive || (verificationMark && value == true)
 
     companion object {
         val byJson: Map<String, SupplierField> = entries.associateBy { it.json }

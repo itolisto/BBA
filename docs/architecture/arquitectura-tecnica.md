@@ -2,7 +2,7 @@
 
 **Destinatario:** Dirección de Tecnología (CTO) y equipos de Arquitectura, Seguridad e Infraestructura
 **Objeto:** Descripción de la tecnología, arquitectura, hospedaje, seguridad, escalabilidad y tolerancia a fallos de la plataforma BBA CORE
-**Versión:** 1.8 · **Fecha:** 23 de noviembre de 2026 · **Clasificación:** Confidencial — uso interno y de cliente
+**Versión:** 1.9 · **Fecha:** 24 de noviembre de 2026 · **Clasificación:** Confidencial — uso interno y de cliente
 
 ---
 
@@ -153,7 +153,7 @@ Las reglas de las que depende la validez de los libros no se confían solo al c�
 - **Partida cuadrada y completa:** al confirmar la transacción, la base de datos comprueba que el debe y el haber de cada partida coinciden con su total y que tiene todas sus líneas. Una partida descuadrada no puede existir.
 - **Asientos inmutables:** una partida contabilizada no se modifica ni se elimina. Solo puede **anularse**, y la anulación es otra partida que la revierte línea por línea; ambas permanecen en los libros. Las líneas no admiten actualización ni borrado, ni siquiera por el rol de la aplicación.
 - **Período abierto:** no se contabiliza ni se anula en un período cerrado. El cierre y la contabilización se excluyen mutuamente mediante bloqueos, por lo que una partida no puede «colarse» mientras se cierra el mes.
-- **Cuentas válidas:** una partida nueva solo puede usar cuentas de movimiento activas. La anulación de una partida anterior sí puede usar las cuentas de esta aunque se hayan desactivado después, para que anular siga siendo posible. Del mismo modo, cada línea de débito de un pago a proveedor copia la cuenta por pagar y las dimensiones de la línea de crédito de la factura que paga, y no se rechaza si esa cuenta o esos valores se desactivaron después; la base de datos admite esa excepción solo en esas líneas y comprueba al confirmar que cada una sea exactamente esa copia.
+- **Cuentas válidas:** una partida nueva solo puede usar cuentas de movimiento activas. La anulación de una partida anterior sí puede usar las cuentas de esta aunque se hayan desactivado después, para que anular siga siendo posible. Del mismo modo, cada línea de débito de un pago a proveedor copia la cuenta por pagar y las dimensiones de la línea de crédito de la factura que paga, y no se rechaza si esa cuenta o esos valores se desactivaron después, ni si la cuenta exige ahora una dimensión que la línea de la factura no llevaba; la base de datos admite esa excepción solo en esas líneas y comprueba al confirmar que cada una sea exactamente esa copia.
 - **Numeración verificada:** el número de una partida debe ser exactamente el que su correlativo acaba de entregar; los correlativos y los períodos no pueden borrarse.
 - **Partidas de documentos:** una partida que genera un módulo (hoy, un movimiento bancario) lleva el documento al que pertenece; la base de datos admite una sola partida vigente por documento, y la partida y su documento deben coincidir al confirmar la transacción: la partida solo se anula anulando el documento, nunca sola.
 - **Saldos almacenados:** el debe y el haber de cada cuenta por período los mantiene la propia base de datos en la misma transacción que escribe las líneas; la aplicación solo puede leerlos.

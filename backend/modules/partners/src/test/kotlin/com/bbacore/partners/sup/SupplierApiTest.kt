@@ -688,6 +688,78 @@ class SupplierApiTest : AbstractApiTest() {
         }
     }
 
+    @Test
+    fun `TC-SUP-004-13 a verification mark switched on restarts, switched off does not`() {
+        // BR-SUP-001 as revised by the user on 2026-11-24 (security review of 6c-2, M1).
+        val c = Company()
+        val caller = c.idOf(c.assistant)
+        listOf("bankVerified", "fiscalVerified").forEach { mark ->
+            // On: an ACTIVO supplier with the mark off (switched off in place first) goes back to review.
+            val id = c.active(""""bankVerified":true""")
+            c.assistant
+                .patch("$path/$id", """{"$mark":false}""", "\"${c.version(id)}\"")
+                .andExpect(status().isOk)
+                .andExpect(jsonPath("$.status").value("ACTIVO"))
+                .andExpect(jsonPath("$.$mark").value(false))
+                .andExpect(jsonPath("$.round.number").value(1))
+            c.assistant
+                .patch("$path/$id", """{"$mark":true}""", "\"${c.version(id)}\"")
+                .andExpect(status().isOk)
+                .andExpect(jsonPath("$.status").value("PENDIENTE_VALIDACION"))
+                .andExpect(jsonPath("$.$mark").value(true))
+                .andExpect(jsonPath("$.round.number").value(2))
+                .andExpect(jsonPath("$.round.submittedBy").value(caller))
+            assertTrue(auditEvents(c.tenant, "supplier.update").last().after!!.contains("\"restartsApproval\": true"), mark)
+        }
+        // A mark switched on during a round opens a new round instead of recording an edit.
+        val pending = c.request(""""bankVerified":false""")
+        c.assistant
+            .patch("$path/$pending", """{"bankVerified":true}""", "\"${c.version(pending)}\"")
+            .andExpect(jsonPath("$.status").value("PENDIENTE_VALIDACION"))
+            .andExpect(jsonPath("$.round.number").value(2))
+        // A stopped supplier: switched on is refused until it is reactivated (E6); switched off is saved in place.
+        val stopped = c.active(""""bankVerified":true""")
+        c.manager
+            .post("$path/$stopped/deactivate", """{"status":"INACTIVO","reason":"x"}""", ifMatch(c.version(stopped)))
+            .andExpect(status().isOk)
+        c.assistant
+            .patch("$path/$stopped", """{"bankVerified":false}""", "\"${c.version(stopped)}\"")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.status").value("INACTIVO"))
+        c.assistant
+            .patch("$path/$stopped", """{"bankVerified":true}""", "\"${c.version(stopped)}\"")
+            .expectError(409, "SUP_STATUS_INVALID")
+            .andExpect(jsonPath("$.params.status").value("INACTIVO"))
+    }
+
+    @Test
+    fun `TC-SUP-004-14 a change of a tax field clears the fiscal mark`() {
+        // BR-SUP-009 as revised by the user on 2026-11-24: the tax fields, like the NIT, clear "perfil fiscal verificado".
+        val c = Company()
+        val changes =
+            listOf(""""isrRegime":"OTRO"""", """"isrWithholdingMode":"MANUAL"""", """"isrPaidDirectly":true""", """"vatRegime":"PEQUENO"""")
+        changes.forEach { change ->
+            val cleared = c.active()
+            c.assistant
+                .patch("$path/$cleared", "{$change}", "\"${c.version(cleared)}\"")
+                .andExpect(status().isOk)
+                .andExpect(jsonPath("$.fiscalVerified").value(false))
+                .andExpect(jsonPath("$.status").value("PENDIENTE_VALIDACION"))
+            // The same change marking it again keeps it (and is sensitive: a new round all the same).
+            val kept = c.active()
+            c.assistant
+                .patch("$path/$kept", """{$change,"fiscalVerified":true}""", "\"${c.version(kept)}\"")
+                .andExpect(status().isOk)
+                .andExpect(jsonPath("$.fiscalVerified").value(true))
+                .andExpect(jsonPath("$.status").value("PENDIENTE_VALIDACION"))
+        }
+        // A field that is not fiscal leaves the mark.
+        val other = c.active()
+        c.assistant
+            .patch("$path/$other", """{"creditDays":45}""", "\"${c.version(other)}\"")
+            .andExpect(jsonPath("$.fiscalVerified").value(true))
+    }
+
     // UC-SUP-005
 
     @Test

@@ -2944,7 +2944,7 @@
         "type" : "object"
       },
       "PaymentPayee" : {
-        "description" : "The supplier's bank details as they are now (UC-PAY-007): answered only while the payment is pending, and only to a session holding `payment.prepare` or `payment.approve`",
+        "description" : "The supplier's bank details as they are now (UC-PAY-007): answered only while the payment is pending, and only to a session holding `payment.prepare` or `payment.approve`; never in a replayed answer of UC-PAY-008",
         "properties" : {
           "bankAccountNumber" : {
             "type" : [ "string", "null" ]
@@ -4211,7 +4211,7 @@
             "type" : "string"
           },
           "reference" : {
-            "description" : "The cheque number or the bank's reference",
+            "description" : "The bank's reference; for CHEQUE the cheque number, 1 to 20 digits (BR-PAY-016)",
             "maxLength" : 40,
             "pattern" : "^[A-Za-z0-9/ -]+$",
             "type" : "string"

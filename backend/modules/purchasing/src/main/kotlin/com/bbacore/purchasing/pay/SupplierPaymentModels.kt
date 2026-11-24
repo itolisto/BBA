@@ -63,7 +63,7 @@ internal data class PaymentLineView(
 @Schema(
     description =
         "The supplier's bank details as they are now (UC-PAY-007): answered only while the payment is pending, and only to a " +
-            "session holding `payment.prepare` or `payment.approve`",
+            "session holding `payment.prepare` or `payment.approve`; never in a replayed answer of UC-PAY-008",
 )
 internal data class PaymentPayee(
     @field:Schema(description = "The supplier's beneficiary, or its legal name when it has none") val beneficiary: String,
@@ -118,8 +118,11 @@ internal data class SupplierPaymentRequest(
     val supplierId: UUID,
     val bankAccountId: UUID,
     val method: PaymentMethod,
-    @field:Schema(maxLength = 40, pattern = "^[A-Za-z0-9/ -]+$", description = "The cheque number or the bank's reference") val reference:
-        String,
+    @field:Schema(
+        maxLength = 40,
+        pattern = "^[A-Za-z0-9/ -]+$",
+        description = "The bank's reference; for CHEQUE the cheque number, 1 to 20 digits (BR-PAY-016)",
+    ) val reference: String,
     @field:Schema(description = "Not after today in Guatemala, not before 2026-01-01 nor its latest invoice's date") val paymentDate:
         LocalDate,
     @field:Schema(allowableValues = ["GTQ"]) val currency: String?,

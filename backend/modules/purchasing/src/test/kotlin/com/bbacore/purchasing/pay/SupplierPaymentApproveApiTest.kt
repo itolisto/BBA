@@ -383,6 +383,99 @@ class SupplierPaymentApproveApiTest : AbstractApiTest() {
             1,
             auditEvents(c.tenant, "journal_entry.post").count { it.entityId == d.entryOf(id)["id"] },
         )
+        // BR-PAY-020: the payee approved, its account number masked to its last four characters.
+        val banked = c.supplier(method = "TRANSFERENCIA", bankVerified = true)
+        val paid =
+            d.posted(d.body(listOf(d.invoiceOf(10_000, supplier = banked) to 10_000L), supplier = banked, method = "TRANSFERENCIA"))
+        val payee = checkNotNull(auditEvents(c.tenant, "supplier_payment.approve").single { it.entityId == UUID.fromString(paid) }.after)
+        val supplier = c.query("SELECT legal_name, bank_name, bank_account_number FROM supplier WHERE id = ?", banked).single()
+        val number = supplier["bank_account_number"].toString()
+        assertTrue(payee.contains("\"bankName\": \"${supplier["bank_name"]}\""), payee)
+        assertTrue(payee.contains("\"bankAccountNumber\": \"****${number.takeLast(4)}\""), payee)
+        assertTrue(payee.contains("\"beneficiary\": \"${supplier["legal_name"]}\""), payee)
+        assertFalse(payee.contains(number), payee)
+    }
+
+    @Test
+    fun `TC-PAY-009-14 the payee changed since the preparation`() {
+        // BR-PAY-020 (security review of 6c-2, L1): approval is tied to the bank details the payment was prepared for.
+        val d = desk()
+        val c = d.c
+        val moved = c.supplier(method = "TRANSFERENCIA", bankVerified = true)
+        val termsOnly = c.supplier(method = "TRANSFERENCIA", bankVerified = true)
+        val first =
+            d.prepared(d.body(listOf(d.invoiceOf(10_000, supplier = moved) to 10_000L), supplier = moved, method = "TRANSFERENCIA"))
+        val second =
+            d.prepared(
+                d.body(listOf(d.invoiceOf(10_000, supplier = termsOnly) to 10_000L), supplier = termsOnly, method = "TRANSFERENCIA"),
+            )
+        val editor = d.person("supplier.read", "supplier.update")
+        val reviewer = d.person("supplier.read", "supplier.review")
+        val approver = d.person("supplier.read", "supplier.approve")
+
+        fun reapprove(
+            supplier: UUID,
+            change: String,
+        ) {
+            val path = "/api/v1/suppliers/$supplier"
+            val version = { editor.get(path).read<Number>("$.version") }
+            editor.patch(path, change, "\"${version()}\"").andExpect(status().isOk)
+            reviewer.post("$path/validate", null, ifMatch(version())).andExpect(status().isOk)
+            approver.post("$path/approve", null, ifMatch(version())).andExpect(status().isOk)
+            assertEquals("ACTIVO", editor.get(path).read<String>("$.status"))
+        }
+        // The account number changed, verified again and the supplier approved again (BR-SUP-001, BR-SUP-009): still the old payee.
+        reapprove(moved, """{"bankAccountNumber":"999-000111-7","bankVerified":true}""")
+        // A change of the credit terms only: the payee is the same.
+        reapprove(termsOnly, """{"creditDays":45}""")
+        d.approve(first).refused(409, "PAY_PAYEE_CHANGED")
+        assertEquals("PENDIENTE_APROBACION", d.status(first))
+        assertEquals("OPEN", d.reader.get("$PAYMENTS/$first").read<String>("$.round.status"))
+        assertEquals(0L, c.appCount("SELECT count(*) FROM journal_entry WHERE document_id = '$first'"))
+        d.approved(second)
+        // The way out is a rejection and a new preparation, for the payee as it is now.
+        d.reject(first).andExpect(status().isOk)
+        val again =
+            d.prepared(d.body(listOf(d.invoiceOf(10_000, supplier = moved) to 10_000L), supplier = moved, method = "TRANSFERENCIA"))
+        d.approved(again)
+        // A payment prepared before the fingerprint was kept (none stored) is refused too: the check fails closed.
+        val legacy =
+            d.prepared(
+                d.body(listOf(d.invoiceOf(10_000, supplier = termsOnly) to 10_000L), supplier = termsOnly, method = "TRANSFERENCIA"),
+            )
+        // Such a row cannot be written any more (the insert check, and the guard freezes the column), so the owner writes it with the
+        // guard off inside one transaction: DDL is transactional, so no other session ever sees the guard disabled.
+        c.owner(
+            "BEGIN; ALTER TABLE supplier_payment DISABLE TRIGGER supplier_payment_guard_tg; " +
+                "UPDATE supplier_payment SET payee_fingerprint = NULL WHERE id = '$legacy'; SET CONSTRAINTS ALL IMMEDIATE; " +
+                "ALTER TABLE supplier_payment ENABLE TRIGGER supplier_payment_guard_tg; COMMIT",
+        )
+        assertEquals(1L, c.appCount("SELECT count(*) FROM supplier_payment WHERE id = '$legacy' AND payee_fingerprint IS NULL"))
+        d.approve(legacy).refused(409, "PAY_PAYEE_CHANGED")
+        assertEquals("PENDIENTE_APROBACION", d.status(legacy))
+    }
+
+    @Test
+    fun `TC-PAY-009-15 a payables account that requires a dimension now (BR-JRN-015)`() {
+        // BR-JRN-015 widened by the user on 2026-11-24: the copied debit is exempt from the required-dimension test too.
+        val d = desk()
+        val c = d.c
+        val invoice = d.invoiceOf(30_000)
+        val payment = d.prepared(d.body(listOf(invoice to 30_000L)))
+        val other = d.prepared(d.body(listOf(d.invoiceOf(10_000) to 10_000L), bank = c.otherBank))
+        val payables = c.account(Codes.SUPPLIERS)
+        c.owner("UPDATE account SET require_cost_center = true, version = version + 1 WHERE id = '$payables'")
+        d.approved(payment)
+        val debit = c.entryLines(d.entryOf(payment)["id"]).first()
+        assertEquals(Codes.SUPPLIERS, debit["code"])
+        assertNull(debit["cost_center_id"])
+        // The bank's credit keeps the test: a bank ledger account that requires a cost centre refuses the posting (E8).
+        c.owner("UPDATE account SET require_cost_center = true, version = version + 1 WHERE id = '${c.account(Codes.OTHER_BANK)}'")
+        d
+            .approve(other)
+            .refused(422, "JRN_LINE_DIMENSION_REQUIRED")
+            .also { assertEquals(2, it.read<Number>("$.params.line").toInt()) }
+        assertEquals("PENDIENTE_APROBACION", d.status(other))
     }
 
     private fun org.springframework.test.web.servlet.ResultActions.status(): Int = andReturn().response.status

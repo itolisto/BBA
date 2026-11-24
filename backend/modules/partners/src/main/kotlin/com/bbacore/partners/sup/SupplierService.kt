@@ -228,14 +228,16 @@ internal class SupplierService(
     ): SupplierResponse {
         val row = locked(id, expectedVersion)
         val changed = values.filter { (field, value) -> row.values[field] != value }.toMutableMap()
-        // BR-SUP-009: a verification clears when what it verified changes, unless the same change marks it again.
+        // BR-SUP-009: a verification clears when what it verified changes (the bank details and the payment method; the NIT and,
+        // since 2026-11-24, the tax fields), unless the same change marks it again. Every field that clears a mark is sensitive
+        // itself, so a change that keeps or sets a mark this way still restarts approval (BR-SUP-001).
         if (changed.keys.any { it.bankDetail } &&
             values[SupplierField.BANK_VERIFIED] != true &&
             row.values[SupplierField.BANK_VERIFIED] == true
         ) {
             changed[SupplierField.BANK_VERIFIED] = false
         }
-        if (SupplierField.NIT in changed &&
+        if (changed.keys.any { it.fiscalDetail } &&
             values[SupplierField.FISCAL_VERIFIED] != true &&
             row.values[SupplierField.FISCAL_VERIFIED] == true
         ) {
@@ -248,10 +250,12 @@ internal class SupplierService(
         val errors = refErrors + listOfNotNull(FieldError(SupplierField.NIT.json, FieldErrorCode.NOT_UNIQUE).takeIf { nitTaken })
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors) // E3
 
+        // BR-SUP-001: a sensitive field changed, or a verification mark switched on (false to true; switched off it is not).
+        val sensitive = changed.any { (field, value) -> field.sensitiveChange(value) }
         // E6: a stopped supplier comes back only through UC-SUP-009 and `supplier.block`; a sensitive change waits for that.
-        if (row.status in STOPPED && changed.keys.any { it.sensitive }) throw statusInvalid(row)
+        if (row.status in STOPPED && sensitive) throw statusInvalid(row)
         // BR-SUP-001: a sensitive change, or any change of a rejected supplier, starts a new round.
-        val restarts = row.status == SupplierStatus.RECHAZADO || changed.keys.any { it.sensitive }
+        val restarts = row.status == SupplierStatus.RECHAZADO || sensitive
         var status = row.status
         var roundId = row.roundId
         if (restarts) {

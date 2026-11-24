@@ -7,6 +7,7 @@ import com.bbacore.purchasing.pur.long
 import com.bbacore.purchasing.pur.read
 import com.bbacore.testsupport.AbstractApiTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -171,29 +172,42 @@ class SupplierPaymentPrepareApiTest : AbstractApiTest() {
 
     @Test
     fun `TC-PAY-008-07 a cheque number once per bank account`() {
+        // BR-PAY-016 as revised by the user on 2026-11-24: a cheque number is digits, compared without its leading zeros.
         val d = desk()
         val c = d.c
         val invoice = d.invoiceOf(500_000)
         val first = d.prepare(d.body(listOf(invoice to 10_000L), reference = "000123")).andExpect(status().isCreated)
         val firstId = first.read<String>("$.id")
-        d
-            .prepare(d.body(listOf(invoice to 10_000L), reference = "000 123"))
-            .refused(409, "PAY_CHEQUE_DUPLICATE")
-            .also { assertEquals(first.read<String>("$.number"), it.read<String>("$.params.payment")) }
-        d.prepare(d.body(listOf(invoice to 10_000L), reference = "000123", bank = c.otherBank)).andExpect(status().isCreated)
+        listOf("123", "0123").forEach { same ->
+            d
+                .prepare(d.body(listOf(invoice to 10_000L), reference = same))
+                .refused(409, "PAY_CHEQUE_DUPLICATE")
+                .also { assertEquals(first.read<String>("$.number"), it.read<String>("$.params.payment"), same) }
+        }
+        d.prepare(d.body(listOf(invoice to 10_000L), reference = "123", bank = c.otherBank)).andExpect(status().isCreated)
         val supplier = c.supplier(method = "TRANSFERENCIA", bankVerified = true)
         val theirs = d.invoiceOf(50_000, supplier = supplier)
         d
             .prepare(d.body(listOf(theirs to 10_000L), supplier = supplier, method = "TRANSFERENCIA", reference = "000123"))
             .andExpect(status().isCreated)
+        // A transfer's reference keeps its format and is not compared.
+        d
+            .prepare(d.body(listOf(theirs to 10_000L), supplier = supplier, method = "TRANSFERENCIA", reference = "TRF 000123"))
+            .andExpect(status().isCreated)
         d.reject(firstId).andExpect(status().isOk)
-        val again = d.prepared(d.body(listOf(invoice to 10_000L), reference = "000123"))
+        val again = d.prepared(d.body(listOf(invoice to 10_000L), reference = "123"))
         d.approved(again)
         d.void(again).andExpect(status().isOk)
-        d.prepare(d.body(listOf(invoice to 10_000L), reference = "000123")).refused(409, "PAY_CHEQUE_DUPLICATE")
-        // As the owner role, a second live cheque row with the same key on the bank account is refused by the index.
-        val forged = forgePayment(c, from = again, reference = "000 123")
+        d.prepare(d.body(listOf(invoice to 10_000L), reference = "0000123")).refused(409, "PAY_CHEQUE_DUPLICATE")
+        // All zeros: "0" and "000" are one number.
+        d.prepare(d.body(listOf(invoice to 10_000L), reference = "0")).andExpect(status().isCreated)
+        d.prepare(d.body(listOf(invoice to 10_000L), reference = "000")).refused(409, "PAY_CHEQUE_DUPLICATE")
+        // As the owner role, a second live cheque row whose number differs only in leading zeros is refused by the index, and a cheque
+        // reference that is not digits is refused at insert.
+        val forged = forgePayment(c, from = again, reference = "0123")
         assertTrue(c.ownerError(*forged)!!.contains("supplier_payment_cheque_uq"))
+        val letters = forgePayment(c, from = again, reference = "CHQ-9")
+        assertTrue(c.ownerError(*letters)!!.contains("a cheque number is 1 to 20 digits"))
     }
 
     @Test
@@ -254,6 +268,12 @@ class SupplierPaymentPrepareApiTest : AbstractApiTest() {
         refusedWith(d.body(one, method = "EFECTIVO"), "method" to "NOT_ALLOWED_VALUE")
         refusedWith(d.body(one, reference = "A#1"), "reference" to "INVALID_FORMAT")
         refusedWith(d.body(one, reference = "A".repeat(41)), "reference" to "TOO_LONG")
+        // BR-PAY-016: a cheque number is 1 to 20 digits; a transfer's reference keeps the general format.
+        listOf("12A", "12 3", "0".repeat(21), "123-4").forEach { cheque ->
+            val answer = d.prepare(d.body(one, reference = cheque)).refused(400, "VALIDATION_FAILED")
+            assertEquals(listOf("reference" to "INVALID_FORMAT"), answer.fieldErrors(), cheque)
+            assertEquals("chequeNumber", answer.read<String>("$.fieldErrors[0].params.format"))
+        }
         refusedWith(d.body(one, extra = """"notes":"${"n".repeat(501)}""""), "notes" to "TOO_LONG")
         refusedWith(d.body(one, extra = """"currency":"USD""""), "currency" to "NOT_ALLOWED_VALUE")
         refusedWith(d.body(one, extra = """"status":"CONTABILIZADO""""), "status" to "UNKNOWN_FIELD")
@@ -293,6 +313,14 @@ class SupplierPaymentPrepareApiTest : AbstractApiTest() {
         val first = d.prepare(body, key = k).andExpect(status().isCreated)
         val second = d.prepare(body, key = k).andExpect(status().isCreated)
         assertEquals(first.read<String>("$.id"), second.read<String>("$.id"))
+        assertEquals(first.read<String>("$.number"), second.read<String>("$.number"))
+        // L3 (security review of 6c-2): the first answer names the payee; the stored answer, and so the replay, does not (A5).
+        assertNotNull(first.read<Any?>("$.payee"))
+        assertNotNull(first.read<Any?>("$.payee.beneficiary"))
+        assertNull(second.read<Any?>("$.payee"))
+        val stored = c.query("SELECT response_body FROM idempotency_key WHERE key = ?::uuid", k.values.single()).single()["response_body"]
+        assertTrue(stored.toString().contains("\"payee\":null"), stored.toString())
+        assertFalse(stored.toString().contains("bankAccountNumber"), stored.toString())
         d.prepare(d.body(listOf(invoice to 2_000L)), key = k).refused(422, "IDEMPOTENCY_KEY_REUSED")
         val missing = d.prepare(body, key = emptyMap()).refused(400, "VALIDATION_FAILED")
         assertEquals("Idempotency-Key", missing.fieldErrors().single().first)
@@ -307,7 +335,7 @@ class SupplierPaymentPrepareApiTest : AbstractApiTest() {
         val c = d.c
         val first = d.invoiceOf(649_600)
         val second = d.invoiceOf(400_000)
-        val id = d.prepared(d.body(listOf(first to 649_600L, second to 200_000L), reference = "TRF-1"))
+        val id = d.prepared(d.body(listOf(first to 649_600L, second to 200_000L), reference = "88412"))
         val event = auditEvents(c.tenant, "supplier_payment.prepare").single()
         assertEquals(UUID.fromString(id), event.entityId)
         assertEquals("supplier_payment", event.entityType)
@@ -318,7 +346,7 @@ class SupplierPaymentPrepareApiTest : AbstractApiTest() {
             "\"supplier\"",
             "\"bankAccount\"",
             "\"method\"",
-            "\"reference\": \"TRF-1\"",
+            "\"reference\": \"88412\"",
             "\"paymentDate\"",
             "\"total\": 849600",
         ).forEach { assertTrue(after.contains(it), "$it in $after") }
@@ -441,9 +469,10 @@ class SupplierPaymentPrepareApiTest : AbstractApiTest() {
                 "SELECT '${c.tenant}', '$round', 'SUBMIT', created_by, now() FROM supplier_payment WHERE id = '$from'",
             "INSERT INTO supplier_payment (id, tenant_id, number, supplier_id, bank_account_id, bank_ledger_account_id, method, " +
                 "reference, " +
-                "payment_date, total, line_count, current_round_id, created_by) SELECT '$id', tenant_id, " +
+                "payment_date, total, line_count, current_round_id, payee_fingerprint, created_by) SELECT '$id', tenant_id, " +
                 "'PAG-$year-9${(10_000..99_999).random()}', " +
-                "supplier_id, bank_account_id, bank_ledger_account_id, method, '$reference', payment_date, 1, 1, '$round', created_by " +
+                "supplier_id, bank_account_id, bank_ledger_account_id, method, '$reference', payment_date, 1, 1, '$round', " +
+                "payee_fingerprint, created_by " +
                 "FROM supplier_payment WHERE id = '$from'",
         )
     }
