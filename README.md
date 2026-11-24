@@ -23,6 +23,7 @@ ASTRA (Administradora de Servicios ASTRA, security-guard services) is the launch
 | `db/` | Migrations, role bootstrap and seeds: `README.md` has the commands |
 | `web/` | Angular app (`web/README.md`) |
 | `docker-compose.yml` | Local PostgreSQL and Redis |
-| `scripts/` | `verify.sh` (the gate before each commit) and `contract-check.py` (use cases, rules, endpoints and tests agree) |
+| `docs/demo/` | `manual-demo.md`: step-by-step demo manual (actors, menu paths, what to type, scripts) |
+| `scripts/` | `verify.sh` (the gate before each commit) and `contract-check.py` (use cases, rules, endpoints and tests agree), `demo-data.py` (loads the demo story through the API, local only) |
 
 See `CLAUDE.md` for working rules.
