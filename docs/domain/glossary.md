@@ -32,7 +32,7 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Tipo de compra habitual | `usualPurchaseType` | `INVENTARIO`, `ACTIVO` (activo fijo), `GASTO` (gasto o servicio) |
 | Centro de costo sugerido | `suggestedCostCenter` | A supplier's cost centre for its purchases |
 | Límite de crédito / días de crédito | `creditLimit` / `creditDays` | Cents / days |
-| Método de pago | `paymentMethod` | `TRANSFERENCIA`, `ACH`, `CHEQUE`, `ELECTRONICO` |
+| Método de pago | `paymentMethod`; on a supplier payment `method` | `TRANSFERENCIA`, `ACH`, `CHEQUE`, `ELECTRONICO`. The supplier's is the default of its payments; the three electronic ones need verified bank details (BR-PAY-015) |
 | Banco / tipo de cuenta / número de cuenta / beneficiario | `bankName` / `bankAccountType` / `bankAccountNumber` / `beneficiary` | Account type `MONETARIA`, `AHORRO`. With the payment method, the supplier's bank details (BR-SUP-001) |
 | Cuentas contables del proveedor | `debitAccount`, `vatCreditAccount`, `payablesAccount`, `isrWithheldAccount`, `paymentAccount` | "DEBE · Cuenta principal", "DEBE · IVA crédito", "HABER · Proveedores", "HABER · ISR retenido", "PAGO · Cuenta bancaria"; empty means the system account of the role (BR-SUP-006) |
 | Datos bancarios verificados | `bankVerified` | Cleared when the bank details or the payment method change (BR-SUP-009) |
@@ -55,13 +55,22 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Facturada parcialmente / Facturada (una orden de compra) | `FACTURADA_PARCIAL` / `FACTURADA` | Purchase order `status` set by its supplier invoices: some quantity billed and some pending, or all billed; back to `APROBADA` when its invoices are voided (BR-PUR-004) |
 | Cantidad facturada / pendiente | `invoicedQuantity` / `pendingQuantity` | Of an order line: the thousandths billed by live supplier invoices, never stored, and the rest (BR-PUR-004, UC-PUR-010) |
 | Factura de proveedor | `supplierInvoice` | The DTE a supplier issued, recorded and posted at once; number `CMP-YYYY-NNNNNN`; table `supplier_invoice` (UC-PAY). "Factura directa" is one that bills no order |
-| Estado de la factura de proveedor: Contabilizada / Anulada | `CONTABILIZADA` / `ANULADA` | Supplier invoice `status` (BR-PAY-011); paid or not is its balance, not a status |
+| Estado de la factura de proveedor: Contabilizada / Anulada | `CONTABILIZADA` / `ANULADA` | Supplier invoice `status` (BR-PAY-011); paid or not is its balance, not a status ("Pagada" in the UI at balance 0, from increment 6c-2) |
 | DTE: serie / número / número de autorización | `dteSeries` / `dteNumber` / `dteAuthorization` | How FEL identifies a supplier's DTE; series and number required, compared ignoring case (BR-PAY-002); the authorisation is the FEL UUID |
 | Fecha de la factura / fecha de vencimiento | `invoiceDate` / `dueDate` | The DTE's date (its year is the CMP number's, its entry's date) and the date it is due: the invoice date plus the supplier's credit days at recording (BR-PAY-007) |
 | Fecha de ingreso al inventario | `stockDate` | The business date on which an invoice is recorded, the date of its stock movements (BR-INV-011, c-16 b) |
 | Crédito fiscal (IVA) | `vatCredit`; the rate used `vatRate` (basis points) | Whether an invoice's IVA is credited (only from a `GENERAL_12` supplier, BR-PAY-008); each line's `base` and `vat` |
 | Anulación de compra / anular una factura de proveedor | `ANULACION_COMPRA` / `void` | The stock movement that takes out exactly what a purchase put in, and the void of the invoice that reverses its entry (BR-PAY-011, BR-INV-012) |
-| Saldo del proveedor | `supplierBalance`; table `supplier_balance` | What the company owes a supplier on its live invoices, stored (counter C-004); the credit limit and the stop check read it (BR-PAY-003, BR-SUP-002) |
+| Saldo del proveedor | `supplierBalance`; table `supplier_balance` | What the company owes a supplier on its live invoices less its posted payments, stored (counter C-004); the credit limit and the stop check read it (BR-PAY-003, BR-SUP-002) |
+| Saldo de la factura / Pagada | `balance` | An invoice's total less its posted payments, computed, never stored (BR-PAY-013); "Pagada" is the UI's word for a recorded invoice whose balance is 0, not a status |
+| Pago a proveedor | `supplierPayment`; table `supplier_payment` | A payment of one or more invoices of one supplier from a bank account of the company; number `PAG-YYYY-NNNNNN`; prepared by the treasurer and approved, which posts it, by a finance manager (UC-PAY-006..011, increment 6c-2). Not a bank movement (BR-TRE-004) |
+| Estado del pago: Pendiente de aprobación / Contabilizado / Rechazado / Anulado | `PENDIENTE_APROBACION` / `CONTABILIZADO` / `RECHAZADO` / `ANULADO` | Supplier payment `status` (BR-PAY-017, BR-PAY-019). Rechazado: turned down before posting, terminal, keeps its number. Anulado: a posted payment whose entry was reversed |
+| Preparar / aprobar / rechazar / anular (un pago) | `prepare` / `approve` / `reject` / `void` | The treasurer prepares; another person approves (posts) or rejects; a posted payment is voided (UC-PAY-008..011) |
+| Aplicación (de un pago a una factura) / monto aplicado | `supplierPaymentLine`, table `supplier_payment_line`; in the API `lines` with `amount` | The part of a payment applied to one invoice; the prototype's "Aplicación factura X" line description |
+| En pagos pendientes / disponible (de una factura) | `pendingPayments` / available | What payments pending approval hold on an invoice, and its balance less that: the most a new payment may take (BR-PAY-013) |
+| Referencia bancaria / número de cheque | `reference` | A payment's reference, entered at preparation: the cheque number for a cheque (unique per bank account, BR-PAY-016), otherwise the bank's reference of the transfer |
+| Fecha del pago | `paymentDate` | The payment's date: its entry's date and the year of its number (BR-PAY-006) |
+| Beneficiario (del pago) / datos bancarios del beneficiario | `payee` | The supplier's beneficiary (or legal name) and bank details as they are now, shown to the approver of a pending payment; not stored with it |
 | Cuentas por pagar / por cobrar | `accountsPayable` (the API resource `payables`, UC-PAY-005) / `accountsReceivable` | Cartera = receivables portfolio |
 | Antigüedad de saldos | `aging`; buckets `current`, `due1To30`, `due31To60`, `due61To90`, `dueOver90` | The payables of each supplier split by days past due at a date `asOf` (BR-PAY-007, UC-PAY-005) |
 | Retención ISR | `isrWithholding` | |

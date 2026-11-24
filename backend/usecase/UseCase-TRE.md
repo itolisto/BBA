@@ -2,31 +2,31 @@
 
 ## Module Overview
 
-The company's bank accounts: the master list of the accounts the company holds at banks, each pointing to the ledger account its movements are posted to, and the bank's own movements on them (deposits, bank notes, transfers between the company's accounts), each posted to the journal when it is recorded. A bank account here is a record of its own (bank, type, number, a name people use) tied to one posting account of the chart; its balance is the balance of that account, and its whole ledger (payments included, later) is the general ledger of that account, which the page links to (UC-FIN-003). Backend module `treasury`, package `com.bbacore.treasury.tre`. Web area `treasury` ("Tesorería y Bancos"), routes `/tesoreria/...`.
+The company's bank accounts: the master list of the accounts the company holds at banks, each pointing to the ledger account its movements are posted to, and the bank's own movements on them (deposits, bank notes, transfers between the company's accounts), each posted to the journal when it is recorded. A bank account here is a record of its own (bank, type, number, a name people use) tied to one posting account of the chart; its balance is the balance of that account, and its whole ledger (the supplier payments of increment 6c-2 included) is the general ledger of that account, which the page links to (UC-FIN-003). Backend module `treasury`, package `com.bbacore.treasury.tre`. Web area `treasury` ("Tesorería y Bancos"), routes `/tesoreria/...`.
 
 Written 2026-11-21 (roadmap increment 5, approved by the user: "continue with recommended"); UC-TRE-005..008 written 2026-11-22 (increment 6a, approved by the user: "go with recommendation"), the first module that posts through `ledger.api.Postings` (ADR-0016).
 
 Not written yet, with where each belongs:
 
-- Withdrawals, cheques and payments (to suppliers, the ISR to SAT): UC-PAY (supplier payments with increment 6c-2, the ISR to SAT later); they post to the bank account's ledger account and so show in its balance and its general ledger, not in this module's movement list.
+- Withdrawals and cheques other than supplier payments, and the ISR to SAT: UC-PAY (the ISR to SAT later). Supplier payments are UC-PAY-006..011 (designed with increment 6c-2): they post to the bank account's ledger account and so show in its balance and its general ledger, not in this module's movement list (BR-TRE-004), and a posted one counts as a movement of the account for the freeze of its ledger account (BR-TRE-008). A cheque register and cheque printing come later.
 - A bank fee's IVA: a debit note posts its whole amount to the account picked; whether the IVA on bank fees is credited is a question for the accountant, and such a fee can be recorded as a supplier expense with 6b.
 - Bank reconciliation (statement import, matching) and the cash-flow statement: later use cases of this module and UC-REP; the prototype's reconciliation is a static mock-up (`BR-TRE.md`, introduction).
 - Foreign-currency accounts (USD): increment 10, with the exchange-rate lookup; until then a bank account is in quetzales only (BR-TRE-002).
-- Choosing a bank account in a payment (supplier payment, ISR to SAT): UC-PAY (increment 6c-2); the supplier's `paymentAccount` stays a ledger account until then.
+- Choosing a bank account in a payment: the supplier payment picks one of this module's bank accounts (UC-PAY-008, designed with increment 6c-2, through `treasury.api.BankAccounts`); the ISR to SAT later. The supplier's `paymentAccount` stays a ledger account, which the payment's page uses only to propose the bank account that names it.
 - The petty cash and the point-of-sale till: UC-POS.
 
 ## Entities
 
 | Table | Scope | Holds |
 |---|---|---|
-| `bank_account` | tenant, RLS (owner `treasury`) | `bank_name` (1 to 80), `account_type` (`MONETARIA` or `AHORRO`), `account_number` (1 to 30; digits, spaces and dashes), `name` (1 to 80, how people call it, e.g. "BI Monetaria principal"), `currency` (`GTQ` only, by a check), `ledger_account_id` (a composite foreign key to `account`, unique per tenant), `active`, `has_movements` (set by a trigger on its first movement, never unset; BR-TRE-002); standard columns |
+| `bank_account` | tenant, RLS (owner `treasury`) | `bank_name` (1 to 80), `account_type` (`MONETARIA` or `AHORRO`), `account_number` (1 to 30; digits, spaces and dashes), `name` (1 to 80, how people call it, e.g. "BI Monetaria principal"), `currency` (`GTQ` only, by a check), `ledger_account_id` (a composite foreign key to `account`, unique per tenant), `active`, `has_movements` (set by the application with the row locked on its first movement, never unset, BR-TRE-002; designed with increment 6c-2, also on its first posted supplier payment, BR-TRE-008); standard columns |
 | `bank_movement` | tenant, RLS (owner `treasury`) | `kind` (`DEPOSITO`, `NOTA_CREDITO_BANCARIA`, `NOTA_DEBITO_BANCARIA`, `TRANSFERENCIA`), `bank_account_id`, `destination_bank_account_id` (a transfer's only), `counterpart_account_id` (the other kinds' only; a composite foreign key to `account`), `movement_date`, `amount` (cents, 1 to 1 000 000 000 000), `bank_reference` (1 to 30), `concept` (1 to 200), `branch_id`, `cost_center_id`, `business_line_id`, `project_id` (nullable, composite foreign keys to the tables of `org`), `status` (`REGISTRADO`, `ANULADO`), `entry_id` (a composite foreign key to `journal_entry`, unique), `void_reason`, `voided_at`, `voided_by`; standard columns |
 
 Checks and indexes: `currency = 'GTQ'`; unique `(tenant_id, ledger_account_id) WHERE active OR has_movements` (BR-TRE-002: no two active bank accounts name one ledger account, and one with movements keeps its own) with a plain index for the foreign key; unique `(tenant_id, lower(bank_name), translate(account_number, ' -', '')) WHERE active` (BR-TRE-002: the number is unique per bank among the active accounts, whatever the case of the bank's name and the spaces and dashes of the number). A closed account frees both, so the e2e specs can deactivate what they create and run again; `(tenant_id, name, id)` serves the default sort and `(tenant_id, bank_name, name, id)` the other. No delete grant on `bank_account` for the application role (BR-TRE-003). A company has a handful of bank accounts. The posting-active-asset condition on the ledger account is checked by the application when the account is set (reading the account shared, as UC-SUP does for its accounts); a guard trigger checks again that it is a posting asset account, and keeps the currency and the id unchanged. EXPLAIN evidence: the migration `tre_bank_account`.
 
 `bank_movement`: the kind decides which of the two references is set (a check); the amount and the reference by checks; a guard trigger lets only the void's columns change, and only from `REGISTRADO` to `ANULADO`; a deferred constraint trigger checks at commit that a `REGISTRADO` movement's entry is `POSTED` and names the movement as its document (`BANK_MOVEMENT`, `MAIN`), that an `ANULADO` one's entry is `VOIDED`, that line 1 of the entry is the bank account's ledger account on the movement's side, and that its bank accounts have `has_movements` (set by the application, with the row locked, in the transaction of the account's first movement); a second deferred constraint trigger, on `journal_entry`, runs the same check when an entry of a bank movement changes state, so the entry cannot be voided without its movement. No delete grant. Indexes: `(tenant_id, movement_date, id)` for the default sort and the date range, `(tenant_id, amount, id)` for the amount sort, `(tenant_id, bank_account_id, movement_date, id)` and `(tenant_id, destination_bank_account_id, movement_date, id) WHERE destination_bank_account_id IS NOT NULL` for the account filter (and the foreign keys), the unique `(tenant_id, entry_id)`, and partial indexes for the foreign keys of the other account and the dimension values. EXPLAIN evidence: the migration `tre_bank_movement`.
 
-Read by other modules, later, through `treasury.api` (payments, reconciliation).
+Read by other modules through `treasury.api`: designed with increment 6c-2, `treasury.api.BankAccounts` for the supplier payments (`find(id)`, the account shared-locked with its ledger account, state, currency and name; `markUsed(id, ledgerAccountId)`, the row locked `FOR NO KEY UPDATE` and `has_movements` set only when the account is active and still names that ledger account, at the payment's approval; `UseCase-PAY.md`, "Entities"); later the reconciliation.
 
 ## Actors
 
@@ -45,7 +45,7 @@ From the prototype inventory of 2026-11-21 (`prototype-scout`, treasury section)
 | No bank-account master, no screen: a bank account is a ledger account whose name matches `/banco/i` (`bankOptions` L5833) | UC-TRE-001..004 | deliberate: a master of its own (bank, type, number, name, ledger account, active) so a payment picks a bank account, not a name filter; the filter's mistakes (an investments account offered, G&T missed) are not ported |
 | The accounts the prototype's regex finds: `111020101` BI, `111020102` BAC Q, `111020103` BAC $, `111020104` G&T, `111020105` and `111020106` Internacional, `111020115` deposits in transit | UC-TRE-003 (the demo seeds) | deliberate: the demo seeds two bank accounts, Banco Industrial on `111020101` and BAC on `111020102`, both monetarias in quetzales; the company adds the others |
 | `111020103` BAC $ and `111020106` Internacional $ with `moneda` Q | UC-TRE-003 (BR-TRE-002) | deliberate: quetzales only for now, `currency` is `GTQ`; dollar accounts come with increment 10 and the exchange-rate lookup |
-| Supplier payment: PAG number, method, reference, "Cuenta bancaria" picked by name, posts D PROVEEDORES / H bank, no balance check (`s18PayBank` L5835, `S.pagosProveedores` L5837) | none | deferred: UC-PAY (increment 6c-2, payments) |
+| Supplier payment: PAG number, method, reference, "Cuenta bancaria" picked by name, posts D PROVEEDORES / H bank, no balance check (`s18PayBank` L5835, `S.pagosProveedores` L5837) | UC-PAY-008, UC-PAY-009 | deliberate: designed with increment 6c-2: a bank account of this master, credited on its ledger account at the approval; no balance check, as the prototype (`UseCase-PAY.md`, "Prototype parity", "Payments") |
 | ISR payment to SAT picks the bank by the same filter (L5935) | none | deferred: UC-PAY (ISR withholding, after 6c-2) |
 | Bank reconciliation sketch: account, period, "Cargar estado de cuenta", "Reglas de match", fixed pairs with scores (`reconciliation` L5332-5375) | none | deferred: UC-TRE (a later increment; the sketch holds no rule, `BR-TRE.md` introduction) |
 | Cash flow (`cashFlowRender` L3829, `cashBalance` L2628, legacy codes) | none | deferred: UC-REP (BR-TRE-001) |
@@ -66,7 +66,7 @@ From the prototype inventory of 2026-11-21 (`prototype-scout`, treasury section)
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
 | UC-TRE-003 | Create a bank account | `POST /api/v1/bank-accounts` | `bank_account.create` | BR-TRE-002, BR-TRE-007, BR-APR-005 |
-| UC-TRE-004 | Change a bank account | `PATCH /api/v1/bank-accounts/{id}` | `bank_account.update` | BR-TRE-002, BR-TRE-003, BR-TRE-007, BR-APR-005 |
+| UC-TRE-004 | Change a bank account | `PATCH /api/v1/bank-accounts/{id}` | `bank_account.update` | BR-TRE-002, BR-TRE-003, BR-TRE-007, BR-TRE-008, BR-APR-005 |
 | UC-TRE-008 | Void a bank movement | `POST /api/v1/bank-movements/{id}/void` | `bank_movement.void` | BR-TRE-006, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-APR-005 |
 
 ### Treasurer Use Cases
@@ -187,7 +187,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 
 **Goal:** The user reads a bank account's data and goes to its movements.
 
-**Description:** Returns the bank account with its ledger account. The page shows the data, "Editar" for a user with `bank_account.update`, its balance and a link "Ver libro mayor" to the general ledger of its ledger account (UC-FIN-001, UC-FIN-003; for a user with `report.read`: the web decides to show them, the report checks the permission itself), the bank movements recorded on it (UC-TRE-005 filtered by the account) and "Registrar movimiento" for a user with `bank_movement.create` (UC-TRE-007).
+**Description:** Returns the bank account with its ledger account. The page shows the data, "Editar" for a user with `bank_account.update`, its balance and a link "Ver libro mayor" to the general ledger of its ledger account (UC-FIN-001, UC-FIN-003; for a user with `report.read`: the web decides to show them, the report checks the permission itself), the bank movements recorded on it (UC-TRE-005 filtered by the account) and "Registrar movimiento" for a user with `bank_movement.create` (UC-TRE-007). **6c-2 (designed 2026-11-23):** the supplier payments posted from it lower its balance and show in its general ledger (they are not bank movements, BR-TRE-004); for a user with `payment.read` the page has "Ver pagos" to the supplier payments filtered by the account (UC-PAY-006 with `bankAccountId`); `hasMovements` is also set by its first posted payment (BR-TRE-008). Tested under UC-PAY-009 (TC-PAY-009-02, TC-PAY-009-06), so this use case keeps its built status.
 
 | Field | Value |
 |---|---|
@@ -358,7 +358,7 @@ none.
 
 **Postconditions (Success):** The bank account changed, `version` one higher; an `audit_event` `bank_account.update` with the name and the changed fields before and after.
 
-**Rules:** BR-TRE-002, BR-TRE-003, BR-TRE-007, BR-APR-005
+**Rules:** BR-TRE-002, BR-TRE-003, BR-TRE-007, BR-TRE-008, BR-APR-005
 
 **Prototype:** none (see "Prototype parity").
 
@@ -411,7 +411,7 @@ none.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `ledgerAccountId` other than the stored one on a bank account with `hasMovements`: answers `409`; nothing changes; the database guard refuses it too |
+| 1 | System | `ledgerAccountId` other than the stored one on a bank account with `hasMovements`: answers `409`; nothing changes; the database guard refuses it too. **6c-2 (designed):** a posted supplier payment sets `hasMovements` too (BR-TRE-008); a bank account with only pending payments can still change its ledger account or be deactivated, and those payments' approval is then refused (UC-PAY-009 E6, E7); tested under UC-PAY-009 (TC-PAY-009-06) |
 | 2 | Web | The dialog shows the ledger account read-only on such an account |
 
 #### Alternative Flows
@@ -876,9 +876,9 @@ Web of increment 6a built 2026-11-22: "Movimientos bancarios" (list, page, the r
 | UC | Status |
 |---|---|
 | UC-TRE-001 | Implemented (backend and web) |
-| UC-TRE-002 | Implemented (backend and web) |
+| UC-TRE-002 | Implemented (backend and web); "Ver pagos" and the payments in its balance designed with increment 6c-2 (TC-PAY-009-02) |
 | UC-TRE-003 | Implemented (backend and web) |
-| UC-TRE-004 | Implemented (backend and web) |
+| UC-TRE-004 | Implemented (backend and web); `hasMovements` set by a posted supplier payment designed with increment 6c-2 (BR-TRE-008, TC-PAY-009-06) |
 | UC-TRE-005 | Implemented (backend and web) |
 | UC-TRE-006 | Implemented (backend and web) |
 | UC-TRE-007 | Implemented (backend and web) |

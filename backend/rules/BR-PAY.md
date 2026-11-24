@@ -7,7 +7,7 @@
 | Source | Prototype `postInvoice20` L6055 (chain `invoiceWorkspace` L6049, `bba20PostInvoice` L6070), the entry guard L6268 ("Proveedor no autorizado…") and the modal's guards L5938, L5939. Revised with increment 6c: user, 2026-11-23 (approved the 6c list): checked under the supplier's lock, so a deactivation and an invoice serialise (BR-SUP-002) |
 | Status | Draft |
 | Enforced by | UC-PAY-003 (E4) |
-| Related / Conflicts | BR-SUP-003, BR-PUR-007 (its sibling for purchase orders), BR-SUP-002 (the other side of the same lock) |
+| Related / Conflicts | BR-SUP-003, BR-PUR-007 (its sibling for purchase orders), BR-SUP-002 (the other side of the same lock), BR-PAY-014 (its sibling for payments) |
 | Last reviewed | 2026-11-23 |
 
 ### BR-PAY-002: Duplicate supplier invoices are rejected
@@ -23,11 +23,11 @@
 ### BR-PAY-003: Credit check on credit purchases
 | Field | Value |
 |---|---|
-| Statement | When a supplier's credit limit is above zero, an invoice is refused when the supplier's payables balance plus the invoice's total (IVA included) exceeds the limit; the balance is the stored one, read under the supplier's lock, so two invoices of one supplier are checked one after the other. A limit of zero means no limit. |
-| Source | Prototype `postInvoice20` L6059 (credit invoices only; the prototype's cash invoices are not ported, every invoice here is a payable). Revised with increment 6c: user, 2026-11-23 (approved the 6c list): the stored balance `supplier_balance` and the lock |
+| Statement | When a supplier's credit limit is above zero, an invoice is refused when the supplier's payables balance plus the invoice's total (IVA included) exceeds the limit; the balance is the stored one (its live invoices less its posted payments), read under the supplier's lock, so two invoices of one supplier are checked one after the other. A posted payment frees credit; a payment pending approval does not. A limit of zero means no limit. |
+| Source | Prototype `postInvoice20` L6059 (credit invoices only; the prototype's cash invoices are not ported, every invoice here is a payable). Revised with increment 6c: user, 2026-11-23 (approved the 6c list): the stored balance `supplier_balance` and the lock. Revised with the design of increment 6c-2 (2026-11-23): the balance is lowered by posted payments only (BR-PAY-018) |
 | Status | Draft |
 | Enforced by | UC-PAY-003 (E10) |
-| Related / Conflicts | BR-SUP-008 (the supplier's credit terms), BR-SUP-002 (the same balance) |
+| Related / Conflicts | BR-SUP-008 (the supplier's credit terms), BR-SUP-002 (the same balance), BR-PAY-018 (a posted payment lowers it), BR-PAY-019 (a voided one raises it back) |
 | Last reviewed | 2026-11-23 |
 
 ### BR-PAY-004: ISR withheld at invoice time
@@ -50,23 +50,23 @@
 | Related / Conflicts | BR-TAX-009: the prototype issues no certificate to the supplier and sets no filing deadline |
 | Last reviewed | 2026-11-09 |
 
-### BR-PAY-006: Supplier payments
+### BR-PAY-006: Content of a supplier payment
 | Field | Value |
 |---|---|
-| Statement | A supplier payment needs an amount above zero and not above the invoice balance, a reference and an open period, uses one of CHEQUE, TRANSFERENCIA, ACH or ELECTRONICO, and debits payables and credits the bank. |
-| Source | Prototype `bba18PostPayment` L5837 (wrapper L5940 only refreshes) |
+| Statement | A supplier payment pays one supplier of the company, in quetzales (GTQ): 1 to 50 of that supplier's recorded (CONTABILIZADA) invoices, each named once with an amount from 1 cent to what is available on it (BR-PAY-013); from an active bank account of the company in GTQ, whose ledger account it credits; by one of CHEQUE, TRANSFERENCIA, ACH or ELECTRONICO; with a reference of 1 to 40 letters, digits, dashes, slashes and spaces, entered when it is prepared (the cheque number for a cheque; for the other methods the bank's reference of the transfer, loaded at the bank and awaiting release); dated not after today (Guatemala), not before 2026-01-01 and not before the latest invoice date among its invoices, the year of its date being the year of its PAG number; with optional notes of up to 500 characters. It withholds nothing (no ISR or IVA). |
+| Source | Prototype `bba18PostPayment` L5837 (wrapper L5940 only refreshes), modal `bba18PayInvoice` L5835-5836 (one invoice, partial amounts, reference required). Revised with the design of increment 6c-2 (2026-11-23; the 6c list approved by the user, the fork answered "prepare, then approve"; the reference at preparation answered by the user, "At prepare"): several invoices of one supplier, a bank account of the treasury master instead of a ledger account picked by name, the reference's format and the dates (Claude's choices, Draft, to be confirmed with the slice) |
 | Status | Draft |
-| Enforced by | none yet |
-| Related / Conflicts | BR-JRN-004, BR-APR-001 (PAY plan) |
-| Last reviewed | 2026-11-09 |
+| Enforced by | UC-PAY-008 (E2, E3, E4), UC-PAY-009 (E6: the bank account still active) |
+| Related / Conflicts | BR-PAY-013 (the amounts), BR-PAY-016 (the cheque number), BR-PAY-017 (preparation and approval), BR-PAY-018 (the posting, where the open period is checked: BR-JRN-004), BR-APR-001 (the PAY plan), BR-TRE-002 (the bank account), BR-NUM-002 (the PAG number's year), BR-PAY-004 (no withholding until it is built) |
+| Last reviewed | 2026-11-23 |
 
 ### BR-PAY-007: Payables aging
 | Field | Value |
 |---|---|
-| Statement | A supplier invoice is due on its invoice date plus the supplier's credit days read when it is recorded, stored with the invoice and never recomputed (a supplier with 0 credit days is due on the invoice date); at a date `asOf`, each open invoice is aged by the days past its due date: current (not yet due, 0 days or less), 1-30, 31-60, 61-90 or over 90 days. At `asOf`, an invoice counts when it is dated on or before `asOf` and not voided on or before `asOf`, with its balance at that date. |
-| Source | Prototype `dueInfo` L3791 via `apView` L3792 (`VISTAS.cxp` L5843); supplier detail L5761-5762. Revised with increment 6c: user, 2026-11-23 (approved the 6c list): the due date frozen at recording; the prototype's default of 30 days when `diasCredito` is 0 (a supplier with 0 days aged as 30) and its fixed reference date 2026-08-18 are not ported |
+| Statement | A supplier invoice is due on its invoice date plus the supplier's credit days read when it is recorded, stored with the invoice and never recomputed (a supplier with 0 credit days is due on the invoice date); at a date `asOf`, each open invoice is aged by the days past its due date: current (not yet due, 0 days or less), 1-30, 31-60, 61-90 or over 90 days. At `asOf`, an invoice counts when it is dated on or before `asOf` and not voided on or before `asOf`, with its balance at that date: its total less the amounts of the payments applied to it that are dated on or before `asOf` and posted, and not voided on or before `asOf` (the void's business date); a payment pending approval or rejected never counts. |
+| Source | Prototype `dueInfo` L3791 via `apView` L3792 (`VISTAS.cxp` L5843); supplier detail L5761-5762. Revised with increment 6c: user, 2026-11-23 (approved the 6c list): the due date frozen at recording; the prototype's default of 30 days when `diasCredito` is 0 (a supplier with 0 days aged as 30) and its fixed reference date 2026-08-18 are not ported. Revised with the design of increment 6c-2 (2026-11-23): the payments' clause, mirroring the invoice's, so the aging at today equals the stored balance |
 | Status | Draft |
-| Enforced by | UC-PAY-003 (step 6: the due date is stored), UC-PAY-005 (main flow, A1) |
+| Enforced by | UC-PAY-003 (step 6: the due date is stored), UC-PAY-005 (main flow, A1); the payments' clause tested with increment 6c-2 under UC-PAY-010 (TC-PAY-010-08) |
 | Related / Conflicts | BR-CLI-006 ages receivables differently (conflict #7 is about receivables only) |
 | Last reviewed | 2026-11-23 |
 
@@ -103,11 +103,11 @@
 ### BR-PAY-011: Voiding a supplier invoice
 | Field | Value |
 |---|---|
-| Statement | A recorded supplier invoice is voided, with a reason of 1 to 500 characters, by a person with `supplier_invoice.void`, only while nothing is paid on it (its balance equals its total) and, for each of its inventory lines, no movement of another document follows its stock entry of that product at that branch (a supplier invoice whose stock there is all taken out does not count, BR-INV-012). The void reverses its journal entry on the entry's date (a closed period refuses it, BR-JRN-005), takes its stock out at exactly the quantity and value it put in (BR-INV-012), gives its order's lines back the quantity they invoiced (the order returns to FACTURADA_PARCIAL or APROBADA, BR-PUR-004), lowers the supplier's balance by its total, and leaves the invoice listed as ANULADA, which is terminal. |
-| Source | Not in the prototype (no purchase document is voided there, inventory section 8; the UI text "No se borra; se reversa" L5796). Designed with increment 6c: user, 2026-11-23 (approved the 6c list: "voids with limits"); the undone purchase excepted by the user the same day (BR-INV-012 revised) |
+| Statement | A recorded supplier invoice is voided, with a reason of 1 to 500 characters, by a person with `supplier_invoice.void`, only while nothing is paid on it (no posted payment applies to it: its balance equals its total), no payment pending approval applies to it, and, for each of its inventory lines, no movement of another document follows its stock entry of that product at that branch (a supplier invoice whose stock there is all taken out does not count, BR-INV-012). The void reverses its journal entry on the entry's date (a closed period refuses it, BR-JRN-005), takes its stock out at exactly the quantity and value it put in (BR-INV-012), gives its order's lines back the quantity they invoiced (the order returns to FACTURADA_PARCIAL or APROBADA, BR-PUR-004), lowers the supplier's balance by its total, and leaves the invoice listed as ANULADA, which is terminal. |
+| Source | Not in the prototype (no purchase document is voided there, inventory section 8; the UI text "No se borra; se reversa" L5796). Designed with increment 6c: user, 2026-11-23 (approved the 6c list: "voids with limits"); the undone purchase excepted by the user the same day (BR-INV-012 revised). Revised with the design of increment 6c-2 (2026-11-23; finding L2 of the security review of 6c-1): a pending payment refuses the void too, under the invoice's lock and by the database at commit |
 | Status | Draft |
-| Enforced by | UC-PAY-004 (E3, E4, E5, E6; TC-PAY-004-11) |
-| Related / Conflicts | BR-JRN-014 (a document's entry is voided from the document), BR-INV-012, BR-PUR-004, BR-PAY-002 (a voided invoice's DTE can be recorded again), BR-TRE-006 (the same stance for a bank movement) |
+| Enforced by | UC-PAY-004 (E3, E4, E5, E6, E12; TC-PAY-004-11; E4 and E12 reachable with increment 6c-2, tested under UC-PAY-008 and UC-PAY-010: TC-PAY-008-15, TC-PAY-010-03) |
+| Related / Conflicts | BR-JRN-014 (a document's entry is voided from the document), BR-INV-012, BR-PUR-004, BR-PAY-002 (a voided invoice's DTE can be recorded again), BR-TRE-006 (the same stance for a bank movement), BR-PAY-013 (what a payment holds), BR-PAY-019 (a voided payment frees the invoice) |
 | Last reviewed | 2026-11-23 |
 
 ### BR-PAY-012: Posting a supplier invoice
@@ -118,4 +118,74 @@
 | Status | Draft |
 | Enforced by | UC-PAY-003 (step 9, E11, E16) |
 | Related / Conflicts | BR-COA-007 (refines it: a supplier's own payables or IVA account, when set, is posted instead of the role's; empty means the role's at posting time), BR-SUP-006 (the supplier's accounts are optional), BR-SUP-010 (which own accounts may be posted: beside the role's), BR-NUM-001 (type CO), BR-JRN-014 |
+| Last reviewed | 2026-11-23 |
+
+### BR-PAY-013: Pending payments hold their amounts
+| Field | Value |
+|---|---|
+| Statement | The balance of a supplier invoice is its total less the amounts of its posted (CONTABILIZADO) payments, computed and never stored (a voided invoice's is 0); what a payment may take from it is that balance less the amounts of its other payments pending approval. A payment's amount for an invoice is checked against it under the invoice's lock when the payment is prepared and again when it is approved, and the database refuses at commit any invoice whose posted and pending payments together exceed its total, so two pending payments never pay one invoice twice. A rejected or voided payment holds nothing. |
+| Source | Designed with increment 6c-2 (2026-11-23, Claude's choice 4 and 15, Draft, to be confirmed with the slice). The prototype pays one invoice at once with `0 < amount <= saldo` and floors the balance at 0 (`bba18PostPayment` L5837) |
+| Status | Draft |
+| Enforced by | UC-PAY-008 (step 7, E5), UC-PAY-009 (step 6), UC-PAY-001 (`balance`, `pendingPayments`, `open`, revised with 6c-2), UC-PAY-002 (`balance`); database: the deferred check of the amounts on `supplier_payment_line` and `supplier_payment` (TC-PAY-008-03, TC-PAY-008-14, TC-PAY-009-09) |
+| Related / Conflicts | BR-PAY-006, BR-PAY-011 (an invoice with a pending or posted payment is not voided), BR-PAY-007 (the balance at a date), BR-PAY-017 |
+| Last reviewed | 2026-11-23 |
+
+### BR-PAY-014: Only an active supplier is paid
+| Field | Value |
+|---|---|
+| Statement | A supplier payment is prepared and approved only while its supplier is ACTIVO, read under the supplier's lock each time; a supplier back in approval after a sensitive change (BR-SUP-001, its bank details and tax fields among them) is not paid until it is approved again, and its pending payments wait or are rejected. |
+| Source | Designed with increment 6c-2 (2026-11-23, Claude's choice 5, Draft): the sensitive list of BR-SUP-001 exists so that a changed bank account is not paid before a second person approves it. The prototype's modal does not check the supplier's status (`bba18PostPayment` L5837) |
+| Status | Draft |
+| Enforced by | UC-PAY-008 (E6), UC-PAY-009 (E4) |
+| Related / Conflicts | BR-PAY-001 (its sibling for invoices), BR-SUP-001, BR-SUP-003, BR-PUR-007 |
+| Last reviewed | 2026-11-23 |
+
+### BR-PAY-015: Electronic payments need verified bank details
+| Field | Value |
+|---|---|
+| Statement | A supplier payment by TRANSFERENCIA, ACH or ELECTRONICO is prepared and approved only while the supplier's "datos bancarios verificados" (`bankVerified`) is set, read under the supplier's lock; a CHEQUE needs no verification. |
+| Source | Prototype: the supplier's qualification requires `verificadoBancario` for TRANSFERENCIA, ACH and ELECTRONICO (L6825, L6194-6201); the payment modal does not check it (L5835-5837). Designed with increment 6c-2 (2026-11-23, Claude's choice 6, Draft) |
+| Status | Draft |
+| Enforced by | UC-PAY-008 (E7), UC-PAY-009 (E5) |
+| Related / Conflicts | BR-SUP-006 (the qualification), BR-SUP-009 (a change of the bank details clears the mark), BR-PAY-014 |
+| Last reviewed | 2026-11-23 |
+
+### BR-PAY-016: A cheque number is used once per bank account
+| Field | Value |
+|---|---|
+| Statement | Among the supplier payments of one bank account that are not RECHAZADO (pending, posted or voided), the reference of a CHEQUE, compared upper-cased and without spaces, is unique; the references of the other methods need not be unique. A rejected payment frees its cheque number; a voided one keeps it (the cheque was annulled, not reissued). |
+| Source | Designed with increment 6c-2 (2026-11-23, Claude's choice 8, Draft): a cheque number used twice is a mistake or a fraud. The prototype does not check the reference (scout 2026-11-23) |
+| Status | Draft |
+| Enforced by | UC-PAY-008 (E8); database: the partial unique index `supplier_payment_cheque_uq` on `(tenant_id, bank_account_id, reference_key) WHERE method = 'CHEQUE' AND status <> 'RECHAZADO'` (TC-PAY-008-07) |
+| Related / Conflicts | BR-PAY-006 (the reference), BR-PAY-019 (a voided payment keeps its number) |
+| Last reviewed | 2026-11-23 |
+
+### BR-PAY-017: Preparing and approving a supplier payment
+| Field | Value |
+|---|---|
+| Statement | A supplier payment is prepared by a person with `payment.prepare`, which takes its PAG number and leaves it PENDIENTE_APROBACION with an approval round of one step (ADR-0017); a person with `payment.approve` who did not prepare it either approves it, which posts it (CONTABILIZADO, BR-PAY-018), or rejects it with a reason of 1 to 500 characters (RECHAZADO, terminal, keeping its number). A pending payment is neither changed nor withdrawn: a wrong one is rejected and prepared again. The database ties the status to the round: CONTABILIZADO needs the payment's current round APPROVED, RECHAZADO a REJECTED one. |
+| Source | Prototype: role matrix and plan only, not enforced: TESORERIA `payment.prepare` (L6774), FIN_GER `payment.approve` (L6775), plan 'PAY' "Tesorería prepara / Gerencia Financiera autoriza / Tesorería ejecuta", "Quien prepara no debe ser quien autoriza" (L6791); the live modal posts at once. The fork answered by the user with the 6c list (2026-11-23): prepare, then approve through the approval engine. One step for any amount, no edit and no withdrawal: Claude's choices 2 and 3 (Draft) |
+| Status | Draft |
+| Enforced by | UC-PAY-008 (step 9), UC-PAY-009 (E2, E3), UC-PAY-011 (E2, E3, E4); database: the status guard of `supplier_payment` and the step guard of `approval_step` (TC-PAY-009-09) |
+| Related / Conflicts | BR-APR-001 (PAYMENT has one step), BR-APR-002 (the preparer cannot approve or reject), BR-PAY-006, BR-PAY-018, BR-NUM-002 (a rejected payment keeps its number, as a cancelled order) |
+| Last reviewed | 2026-11-23 |
+
+### BR-PAY-018: Posting a supplier payment
+| Field | Value |
+|---|---|
+| Statement | Approving a supplier payment posts one journal entry of type EG in the same transaction, dated the payment date (a missing or closed period refuses the approval, and the payment stays pending): one debit line per paid invoice, in line order, for its amount, on the payables account that invoice's entry credited and carrying that credit line's branch, cost centre, business line and project; and one credit line for the total on the bank account's ledger account, which must be the one read when the payment was prepared (a change refuses the approval). The posting lowers the supplier's stored balance by the total and marks the bank account as having movements (BR-TRE-008). |
+| Source | Prototype `bba18PostPayment` L5837 (entry EG, Debe `CTA.PROVEEDORES` "Aplicación factura X", Haber the chosen bank "<METHOD> · <ref>", reference the PAG number). Designed with increment 6c-2 (2026-11-23, Claude's choices 9, 11 and 12, Draft; the stored ledger account answered in the resolutions, R2): the payables account is read from the invoice's own entry, so a supplier whose own account changed between invoice and payment clears the right account |
+| Status | Draft |
+| Enforced by | UC-PAY-009 (step 7, E7, E8); database: the deferred checks of the payment and its entry, `journal_entry_supplier_payment_tg` (TC-PAY-009-09) |
+| Related / Conflicts | BR-PAY-012 (the invoice's posting, whose credit line this clears), BR-JRN-004, BR-JRN-013 (the dimensions carried; none filled in, BR-DIM-002), BR-JRN-014, BR-NUM-001 (type EG, shared with treasury), BR-PAY-003 (posted payments free credit), BR-TRE-008, BR-TRE-001 (an EG of origin PURCHASING is operating cash flow) |
+| Last reviewed | 2026-11-23 |
+
+### BR-PAY-019: Voiding a supplier payment
+| Field | Value |
+|---|---|
+| Statement | A posted supplier payment is voided by a person with `payment.void`, with a reason of 1 to 500 characters: its entry is reversed on the entry's date (a closed period refuses it, BR-JRN-005), its invoices' balances and the supplier's stored balance rise back by its amounts, and it stays listed as ANULADO, which is terminal, keeping its number and its cheque number. Later payments of the same invoices do not limit it. A pending payment is rejected, not voided. |
+| Source | Not in the prototype (no payment is voided there; `anularPartida` L758-774 is not wired to payments). Designed with increment 6c-2 (2026-11-23, Claude's choice 13, Draft), the stance of BR-PAY-011 and BR-TRE-006 |
+| Status | Draft |
+| Enforced by | UC-PAY-010 (E3, E4) |
+| Related / Conflicts | BR-JRN-005, BR-JRN-014, BR-PAY-011 (the invoice's void), BR-PAY-016, BR-TRE-006 (the same stance for a bank movement), BR-PAY-003 |
 | Last reviewed | 2026-11-23 |

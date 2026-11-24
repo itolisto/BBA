@@ -10,7 +10,7 @@ Written 2026-11-23 (roadmap increment 6b, approved by the user: "continue", with
 
 Not written yet, with where each belongs:
 
-- Payments, ISR withholding and expenses: UC-PAY (payments with increment 6c-2, the others later).
+- Payments, ISR withholding and expenses: UC-PAY (payments UC-PAY-006..011, designed with increment 6c-2; the others later).
 
 **Supplier invoices (increment 6c-1, designed and built 2026-11-23).** Supplier invoices, the match of an invoice to an order and its lines (BR-PUR-004, BR-PUR-005) and the payables are UC-PAY-001..005 (`UseCase-PAY.md`, the same module, package `purchasing.pay`). They change this file: the statuses `FACTURADA_PARCIAL` and `FACTURADA` (set by UC-PAY-003 and UC-PAY-004, never by an action of this file), the order's invoices and invoiced quantities on its page (UC-PUR-002), the status filter (UC-PUR-001), the cancel refused once anything is invoiced (UC-PUR-009), the orders open for invoicing (UC-PUR-010, new), and two checks added to the status guard (L1, L2, "Entities"). The test cases of the changes to built use cases are written under UC-PAY-003 (its "Test Cases" says which), so the built ones kept their status while 6c-1 was designed; 6c-1 is built (backend and web, 2026-11-23).
 - Attaching the quote's file: when files are stored (`API_CONVENTIONS.md`, section 10); until then the quote is a text reference (BR-PUR-003).
@@ -57,7 +57,7 @@ From the prototype inventory of 2026-11-23 (`prototype-scout`, increment 6b, sec
 
 | Prototype (element and line) | Here | Status |
 |---|---|---|
-| Menu group "Compras" with "Órdenes de Compra" (L6372) | UC-PUR-001 | same: "Compras" › "Órdenes de compra"; supplier invoices and CxP are UC-PAY-001..005 (increment 6c-1, `UseCase-PAY.md`); the group's withholdings and expenses deferred: UC-PAY (later increments) |
+| Menu group "Compras" with "Órdenes de Compra" (L6372) | UC-PUR-001 | same: "Compras" › "Órdenes de compra"; supplier invoices and CxP are UC-PAY-001..005 (increment 6c-1, `UseCase-PAY.md`), the supplier payments "Pagos a proveedores" UC-PAY-006..011 (designed with increment 6c-2); the group's withholdings and expenses deferred: UC-PAY (later increments) |
 | `approvalRule` (L7285): up to Q5,000 "Hasta Q5,000", final approver COMPRAS_REV (Supervisor / Revisor de Compras), no manager; up to Q25,000 "Q5,000.01 a Q25,000", LOG_GER (Gerente de Logística); above, "Más de Q25,000", ADMIN (Dirección / Administrador ERP) | UC-PUR-005..008, BR-PUR-001 | same thresholds and steps; deliberate: by permission (`purchase_order.review`, `purchase_order.approve`, `purchase_order.approve_unlimited`), not by profile, and on the total with IVA (c-11 option (a)) |
 | `bba34POReview` never checks that the reviewer's profile is the tier's final approver (14.5) | UC-PUR-006 | deliberate: the review needs `purchase_order.review` at every level; at level 1 that permission is the final approval (BR-PUR-001) |
 | List header text "Plan de autorización configurado: …" and button "+ Nueva orden" (L7313) | UC-PUR-001, UC-PUR-003 | deliberate: the design system's page header "Órdenes de compra" with "Nueva orden" (only with `purchase_order.create`); the levels are told on the new-order page and on each order's page, not as a banner |

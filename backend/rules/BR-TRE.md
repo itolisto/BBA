@@ -9,7 +9,7 @@ The prototype's bank reconciliation is a static mock-up (fixed 98 % and 94 % mat
 | Source | Prototype `cashFlowRender` L3832-3836 (`VISTAS.flujo` L3900; overrides `renderCashFlow` L2685) |
 | Status | Draft |
 | Enforced by | none yet |
-| Related / Conflicts | BR-COA-002: the cash accounts are the legacy 110101-110104, not the V41 cash and bank accounts (111010101, 111020101), and `cashBalance` L2628 uses a different set (1101, 1102) |
+| Related / Conflicts | BR-COA-002: the cash accounts are the legacy 110101-110104, not the V41 cash and bank accounts (111010101, 111020101), and `cashBalance` L2628 uses a different set (1101, 1102). A supplier payment's entry (type `EG`, origin `PURCHASING`, BR-PAY-018, increment 6c-2) is operating under this rule; checked 2026-11-23, no conflict |
 | Last reviewed | 2026-11-09 |
 
 ### BR-TRE-002: Bank accounts
@@ -18,8 +18,8 @@ The prototype's bank reconciliation is a static mock-up (fixed 98 % and 94 % mat
 | Statement | A bank account is in quetzales only for now (dollar accounts come with increment 10), points to exactly one posting, active asset account (family 1) of the chart that no other active bank account names, and its number is unique within its bank among the active accounts (spaces, dashes and the case of the bank's name aside). A closed (inactive) account with no movements frees both; it is reactivated only while they are free. Once a bank account has a movement (BR-TRE-004) its ledger account never changes and stays its own, active or not: no other bank account may name it. |
 | Source | Designed 2026-11-21 and approved with increment 5: the prototype has no bank-account master; a bank account is a ledger account picked by a name filter (`bankOptions` L5833), and the accounts called "$" carry `moneda` Q. Revised 2026-11-22 with increment 6a (user, "go with recommendation"): with movements, two bank accounts on one ledger account would share one history and the balance would stop matching either |
 | Status | Confirmed (user, 2026-11-22: "go with recommendation") |
-| Enforced by | UC-TRE-003 (E2: the currency; E3: the ledger account; E4: the number at the bank), UC-TRE-004 (E3; E6: a bank account with movements keeps its ledger account); database: the check `currency = 'GTQ'`, the unique index on the ledger account among the accounts that are active or have movements, the unique index on the bank and number among the active ones, and the guard that refuses a change of the ledger account once `has_movements` is set; UC-TRE-007 |
-| Related / Conflicts | BR-COA-007 (the system account `BANK` is the ledger account a payment posts to when no bank account is picked); BR-TRE-003, BR-TRE-004; BR-TRE-007 (refines it) |
+| Enforced by | UC-TRE-003 (E2: the currency; E3: the ledger account; E4: the number at the bank), UC-TRE-004 (E3; E6: a bank account with movements keeps its ledger account); database: the check `currency = 'GTQ'`, the unique index on the ledger account among the accounts that are active or have movements, the unique index on the bank and number among the active ones, and the guard that refuses a change of the ledger account once `has_movements` is set; UC-TRE-007; UC-PAY-008 (E3: an active bank account in GTQ, designed with increment 6c-2) |
+| Related / Conflicts | BR-COA-007 (the system account `BANK`; a supplier payment always names a bank account and credits its ledger account, BR-PAY-006, so it never posts to the role's account: the note's earlier "a payment posts to it when no bank account is picked" was written before increment 6c-2 and no rule states it); BR-TRE-003, BR-TRE-004; BR-TRE-007 (refines it); BR-TRE-008 (refines it: a posted supplier payment counts as a movement, increment 6c-2) |
 | Last reviewed | 2026-11-22 |
 
 ### BR-TRE-003: Bank accounts are never deleted
@@ -39,7 +39,7 @@ The prototype's bank reconciliation is a static mock-up (fixed 98 % and 94 % mat
 | Source | Designed 2026-11-22 and approved with increment 6a (user, "go with recommendation"). The prototype has no deposit, own transfer, fee, interest or bank note (scout 2026-11-22); the only bank-side postings are the supplier payment (L5837) and the customer receipt (L1049), and the till's deposit posts nothing (L10993) |
 | Status | Confirmed (user, 2026-11-23: "go with recommendation") |
 | Enforced by | UC-TRE-007 (E2 to E5); UC-TRE-005 |
-| Related / Conflicts | BR-TRE-002, BR-TRE-005, BR-TRE-006, BR-JRN-014; BR-POS-002 (the till's declared deposit, which is not a bank movement); BR-NUM-002 (no series added) |
+| Related / Conflicts | BR-TRE-002, BR-TRE-005, BR-TRE-006, BR-JRN-014; BR-POS-002 (the till's declared deposit, which is not a bank movement); BR-NUM-002 (no series added); BR-TRE-008 (a supplier payment is not a bank movement of this rule, but counts as one for the freeze of BR-TRE-002) |
 | Last reviewed | 2026-11-23 |
 
 ### BR-TRE-005: What a bank movement may post against
@@ -70,4 +70,14 @@ The prototype's bank reconciliation is a static mock-up (fixed 98 % and 94 % mat
 | Status | Draft |
 | Enforced by | UC-TRE-003 (E3), UC-TRE-004 (E3), UC-COA-007 (E6); database: `bank_account_guard` and `system_account_bank_guard` |
 | Related / Conflicts | BR-TRE-002 (refined), BR-TRE-005, BR-COA-007, BR-SUP-010 (a supplier's payables or IVA credit account is not a bank account's ledger account either) |
+| Last reviewed | 2026-11-23 |
+
+### BR-TRE-008: A posted supplier payment counts as a movement of its bank account
+| Field | Value |
+|---|---|
+| Statement | Refines BR-TRE-002. A supplier payment posted from a bank account counts as one of that account's movements for BR-TRE-002: its approval sets the account's `has_movements` in the same transaction, so the account's ledger account never changes afterwards and stays its own. The payment is still not a bank movement of BR-TRE-004: it is not listed among the bank movements, and shows in the account's balance and general ledger. |
+| Source | Designed with increment 6c-2 (2026-11-23, resolution R2 of the design): without it, a bank account could change its ledger account after a payment was posted to the old one, and its balance would stop matching its history (the reason of BR-TRE-002, revised 2026-11-22) |
+| Status | Draft |
+| Enforced by | UC-PAY-009 (step 6: `treasury.api.BankAccounts.markUsed`, which sets the flag only on an active account still on the payment's ledger account), UC-TRE-004 (E6, revised with 6c-2: tested under UC-PAY-009, TC-PAY-009-06); database: the deferred check of a posted or voided payment, whose bank account has `has_movements` and the ledger account the payment credited |
+| Related / Conflicts | BR-TRE-002 (refined, Confirmed, unchanged), BR-TRE-004 (a payment is not a bank movement there), BR-PAY-018 |
 | Last reviewed | 2026-11-23 |

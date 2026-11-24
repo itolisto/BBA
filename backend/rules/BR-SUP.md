@@ -7,7 +7,7 @@
 | Source | Prototype sensitive-only logic L6206-6218; it is dead for the live form (L7623-7624 resets on any save). Chosen by the user over BR-SUP-004 on 2026-11-20 (question c-01, conflict #5); the list of fields, the payment method among them, and leaving ACTIVO approved by the user on 2026-11-21 (increment 4 proposal); tax fields and the two accounts added by the user 2026-11-23 (security review of 6c-1, M2: each decides what an invoice posts, BR-PAY-008, BR-PAY-010, BR-PAY-012) |
 | Status | Confirmed (user, 2026-11-20, 2026-11-21 and 2026-11-23) |
 | Enforced by | UC-SUP-004 (main flow, A2, E6; TC-SUP-004-03, TC-SUP-004-12) |
-| Related / Conflicts | BR-APR-001, BR-APR-002, BR-SUP-003, BR-SUP-009, BR-SUP-010; supersedes BR-SUP-004 (conflict #5, decided 2026-11-20) |
+| Related / Conflicts | BR-APR-001, BR-APR-002, BR-SUP-003, BR-SUP-009, BR-SUP-010; supersedes BR-SUP-004 (conflict #5, decided 2026-11-20); BR-PAY-014 (a supplier back in approval is not paid until approved again, increment 6c-2) |
 | Last reviewed | 2026-11-23 |
 
 ### BR-SUP-002: No deactivation with open payables
@@ -17,7 +17,7 @@
 | Source | Prototype live guard: wrapper `bba19ToggleSupplier` L6388, inner guard L5923, reason and status select L5927 (the earlier cite L6368 is the menu constant) |
 | Status | Draft |
 | Enforced by | UC-SUP-008 (E2: the reason; E5, increment 6c-1: a supplier with a payables balance answers `SUP_HAS_BALANCE`, asked of `partners.api.SupplierHolds`, implemented by `purchasing` from the stored `supplier_balance`, the pattern of `ledger.api.AccountHolds`; TC-PAY-003-25) |
-| Related / Conflicts | BR-PAY-001 (an invoice and a stop of one supplier take the same supplier lock, so they serialise), BR-PAY-003 (the same balance) |
+| Related / Conflicts | BR-PAY-001 (an invoice and a stop of one supplier take the same supplier lock, so they serialise), BR-PAY-003 (the same balance), BR-PAY-018 and BR-PAY-019 (a posted payment lowers the balance, its void raises it back; increment 6c-2) |
 | Last reviewed | 2026-11-23 |
 
 ### BR-SUP-003: Supplier status lifecycle
@@ -26,7 +26,7 @@
 | Statement | A new supplier is PENDIENTE_VALIDACION; validation makes it PENDIENTE_APROBACION; final approval makes it ACTIVO; either step can reject it to RECHAZADO. A sensitive change (BR-SUP-001), any save of a RECHAZADO supplier, and the reactivation of a BLOQUEADO one start a new round at PENDIENTE_VALIDACION. An ACTIVO supplier can become INACTIVO or BLOQUEADO; an INACTIVO one becomes ACTIVO again at once (BR-SUP-005). Only ACTIVO suppliers can be used by purchases, invoices and imports. A supplier is never deleted. Its code is `PRV-YYYY-NNNNNN` (BR-NUM-002). |
 | Source | Prototype statuses `statusBadge` L7645, filter L6263; transitions `bba21Validate` L6828, `bba21Approve` L6829, `reject27` L6830-6832, `saveSupplier` L7616-7628, toggle L5919-5930; readers that refuse a non-ACTIVO supplier L6268, L6053, L7836. Revised 2026-11-21 with the user's answers c-01, c-04 and the increment 4 proposal. The prototype's "Reactivar" from a pending or rejected status (L5928-5929) skipped approval and is not kept |
 | Status | Draft |
-| Enforced by | UC-SUP-001 (the status filter), UC-SUP-003 (main flow), UC-SUP-004 (a new round), UC-SUP-005 E4, UC-SUP-006 E2, UC-SUP-007 E4, UC-SUP-008 E3, UC-SUP-009 E2; UC-PUR-003 (E3), UC-PUR-004 (E2), UC-PUR-005 (E4), UC-PUR-006 (E4), UC-PUR-007 (E5) (a purchase order needs an ACTIVO supplier, BR-PUR-007); UC-PAY-003 (E4) (a supplier invoice needs an ACTIVO supplier, BR-PAY-001); database: the trigger on `supplier` (TC-SUP-003-09, TC-SUP-006-06) |
+| Enforced by | UC-SUP-001 (the status filter), UC-SUP-003 (main flow), UC-SUP-004 (a new round), UC-SUP-005 E4, UC-SUP-006 E2, UC-SUP-007 E4, UC-SUP-008 E3, UC-SUP-009 E2; UC-PUR-003 (E3), UC-PUR-004 (E2), UC-PUR-005 (E4), UC-PUR-006 (E4), UC-PUR-007 (E5) (a purchase order needs an ACTIVO supplier, BR-PUR-007); UC-PAY-003 (E4) (a supplier invoice needs an ACTIVO supplier, BR-PAY-001); UC-PAY-008 (E6), UC-PAY-009 (E4) (a supplier payment needs an ACTIVO supplier when prepared and when approved, BR-PAY-014, designed with increment 6c-2); database: the trigger on `supplier` (TC-SUP-003-09, TC-SUP-006-06) |
 | Related / Conflicts | BR-APR-001, BR-NUM-002, BR-SUP-001, BR-SUP-005, BR-PUR-007 (refines "used by purchases" for purchase orders), BR-PAY-001 (refines "used by invoices" for supplier invoices) |
 | Last reviewed | 2026-11-23 |
 
@@ -87,7 +87,7 @@
 | Source | Approved by the user with the increment 4 proposal, 2026-11-21. The prototype keeps both marks through any change (`saveSupplier` L7616-7628) |
 | Status | Confirmed (user, 2026-11-21) |
 | Enforced by | UC-SUP-004 (main flow) |
-| Related / Conflicts | BR-SUP-001, BR-SUP-006 |
+| Related / Conflicts | BR-SUP-001, BR-SUP-006, BR-PAY-015 (an electronic payment needs the mark, increment 6c-2) |
 | Last reviewed | 2026-11-21 |
 
 ### BR-SUP-010: A supplier's payables and IVA credit accounts stand beside their role's

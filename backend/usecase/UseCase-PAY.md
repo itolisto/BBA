@@ -2,17 +2,18 @@
 
 ## Module Overview
 
-The company's supplier invoices and what it owes its suppliers. The accountant records the invoice a supplier issued (its FEL DTE), directly or billing an approved purchase order, and it is in the books at once: its journal entry is posted in the same transaction through `ledger.api.Postings` (ADR-0016), its inventory lines bring their stock in through `inventory.api.StockEntries`, and the order it bills is marked FACTURADA_PARCIAL or FACTURADA (BR-PUR-004). A finance manager may void an invoice recorded by mistake while nothing is paid on it and its stock has not moved since (BR-PAY-011). The payables are aged by supplier at a date (BR-PAY-007). Backend module `purchasing`, package `com.bbacore.purchasing.pay` (the purchase orders are `purchasing.pur`, UC-PUR). Web area `purchasing` ("Compras"), routes `/compras/facturas/...` ("Facturas de proveedor") and `/compras/cuentas-por-pagar` ("Cuentas por pagar").
+The company's supplier invoices and what it owes its suppliers. The accountant records the invoice a supplier issued (its FEL DTE), directly or billing an approved purchase order, and it is in the books at once: its journal entry is posted in the same transaction through `ledger.api.Postings` (ADR-0016), its inventory lines bring their stock in through `inventory.api.StockEntries`, and the order it bills is marked FACTURADA_PARCIAL or FACTURADA (BR-PUR-004). A finance manager may void an invoice recorded by mistake while nothing is paid on it and its stock has not moved since (BR-PAY-011). The payables are aged by supplier at a date (BR-PAY-007). From increment 6c-2 (designed) the treasurer prepares a supplier payment of one or more of a supplier's invoices from one of the company's bank accounts, and a finance manager approves it, which posts it, or rejects it; a posted payment can be voided (BR-PAY-006, BR-PAY-017..019). Backend module `purchasing`, package `com.bbacore.purchasing.pay` (the purchase orders are `purchasing.pur`, UC-PUR). Web area `purchasing` ("Compras"), routes `/compras/facturas/...` ("Facturas de proveedor"), `/compras/cuentas-por-pagar` ("Cuentas por pagar") and, with 6c-2, `/compras/pagos/...` ("Pagos a proveedores").
 
-Written 2026-11-23 (roadmap increment 6c-1, approved by the user: "Approved, yes write c-16, continue"; c-16 answered (b) on the answer page: the stock of an invoice enters on the day it is recorded, BR-INV-011).
+Written 2026-11-23 (roadmap increment 6c-1, approved by the user: "Approved, yes write c-16, continue"; c-16 answered (b) on the answer page: the stock of an invoice enters on the day it is recorded, BR-INV-011). UC-PAY-006..011 written 2026-11-23 (increment 6c-2; the list approved with the 6c list, the fork answered "prepare, then approve", the reference answered "At prepare"). UC-PAY-011 (reject) is the one id added to the approved list: a use case has one endpoint, and approving and rejecting are two (as UC-SUP-006 and UC-SUP-007, UC-INV-010 and UC-INV-011, UC-PUR-007 and UC-PUR-008).
 
 **Prices include IVA**, as the DTE shows them. A line's unit price is the price on the supplier's DTE, IVA included; its amount is split into base and IVA per line when the invoice claims IVA credit, and only a supplier in the `GENERAL_12` regime gives it (BR-PAY-008, which rests on the pending answers a-04 and c-14). Quetzales only (`GTQ`), as purchase orders: a supplier whose currency is USD is still invoiced in quetzales until increment 10.
 
-**Every invoice is a payable.** The prototype's "Contado" condition (an invoice paid by the bank in its own entry) is not ported: a cash purchase is an invoice and then a payment (increment 6c-2).
+**Every invoice is a payable.** The prototype's "Contado" condition (an invoice paid by the bank in its own entry) is not ported: a cash purchase is an invoice and then a payment (UC-PAY-008, increment 6c-2).
 
 Not written yet, with where each belongs:
 
-- Supplier payments, their preparation and approval, the supplier's statement of account and the "Registrar pago" of the supplier page (BR-PAY-006): UC-PAY-006..010, designed with increment 6c-2 (see "Payments (increment 6c-2)" below). Until then an invoice's balance is its total, and `PAY_INVOICE_PAID` cannot happen.
+- The supplier's statement of account (the prototype's "Estado de cuenta" of the supplier file): a later increment; the supplier's page lists its invoices and payments (UC-SUP-002).
+- Not in increment 6c-2 (designed 2026-11-23): ISR withholding at payment and its payment to SAT (below); a cheque register and cheque printing; bank reconciliation (increment 10, the treasury module); payments in dollars (increment 10); changing or withdrawing a pending payment (a wrong one is rejected and prepared again, BR-PAY-017); scheduled or batch payments.
 - ISR withholding on suppliers, its records and its payment to SAT (BR-PAY-004, BR-PAY-005, BR-TAX-009): a later increment, after the answers a-01 and a-15..a-17. Until then an invoice of a supplier whose ISR must be withheld is refused (BR-PAY-010). When withholding posts to the supplier's own ISR withheld account (`isr_withheld_account_id`), that account needs the test of BR-SUP-010 beside the role `ISR_WITHHELD`, at save and at posting, as the payables and IVA credit accounts have now (`partners.api.SupplierAccounts` gains the kind).
 - IVA withholding (a-09, BR-TAX-011) and IDP on fuel (a-13, a-14, BR-TAX-024): later; an invoice here has no IDP line.
 - Expenses without a supplier invoice (the prototype's "Gastos", L1161) and the Libro de Compras (UC-REP): later increments.
@@ -26,7 +27,9 @@ Not written yet, with where each belongs:
 |---|---|---|
 | `supplier_invoice` | tenant, RLS (owner `purchasing`) | `number` (`CMP-YYYY-NNNNNN`, BR-NUM-002, the year of `invoice_date`, unique per tenant, never changes), `supplier_id` (a composite foreign key to `supplier`), `dte_series`, `dte_number` (1 to 20 of `[A-Za-z0-9-]`, as typed), `dte_series_key`, `dte_number_key` (stored generated columns, the two upper-cased, for BR-PAY-002's index), `dte_authorization` (nullable `uuid`), `invoice_date` (not before 2026-01-01), `due_date` (`invoice_date` plus the supplier's credit days at recording, frozen; BR-PAY-007), `stock_date` (the business date, Guatemala, of the recording; BR-INV-011), `branch_id`, `cost_center_id`, `business_line_id`, `project_id` (each nullable but the branch, each a composite foreign key to its dimension's table; the business line and the project added by the user, 2026-11-23), `purchase_order_id` (nullable, a composite foreign key to `purchase_order`), `vat_credit` (boolean), `vat_rate_bp` (the IVA rate in basis points on `invoice_date`, stored whether or not credit is claimed), `currency` (`GTQ`, by a check), `total`, `base_total`, `vat_total` (cents), `line_count` (1 to 50), `notes` (null or 1 to 500), `status` (`CONTABILIZADA`, `ANULADA`), `entry_id` (a composite foreign key to `journal_entry`, unique), `void_reason`, `voided_at`, `voided_by`; standard columns |
 | `supplier_invoice_line` | tenant, RLS (owner `purchasing`) | `invoice_id`, `line_no` (1 to 50), `kind` (`INVENTARIO`, `ACTIVO_FIJO`, `GASTO`), `purchase_order_id` and `order_line_no` (both null on a direct invoice; on an order's invoice the header's order and one of its lines, a composite foreign key to `purchase_order_line`), `product_id` (an `INVENTARIO` line's only), `description` (null or 1 to 200; required unless `INVENTARIO`), `account_id` (an `ACTIVO_FIJO` or `GASTO` line's only; an `INVENTARIO` line posts to the `INVENTORY` role's account, which the entry keeps), `quantity` (thousandths, 1 to 1 000 000 000), `unit_price` (cents, IVA included, 1 to 1 000 000 000 000), `amount` (a generated column: quantity × unit price / 1000 rounded half up, in `numeric`; 1 to 1 000 000 000 000 by a check), `base`, `vat` (cents); primary key `(tenant_id, invoice_id, line_no)`. Written once with its invoice, never updated or deleted (no grants) |
-| `supplier_balance` | tenant, RLS (owner `purchasing`); **stored counter C-004** | `supplier_id`, `balance` (cents, 0 or more); primary key `(tenant_id, supplier_id)`. The application role may only read it; a `SECURITY DEFINER` trigger on `supplier_invoice` writes it (insert: + total; `CONTABILIZADA` to `ANULADA`: − total; the payments of 6c-2 later), creating the row on a supplier's first invoice. The supplier's payables balance for the credit limit (BR-PAY-003) and the stop check (BR-SUP-002) |
+| `supplier_balance` | tenant, RLS (owner `purchasing`); **stored counter C-004** | `supplier_id`, `balance` (cents, 0 or more); primary key `(tenant_id, supplier_id)`. The application role may only read it; a `SECURITY DEFINER` trigger on `supplier_invoice` writes it (insert: + total; `CONTABILIZADA` to `ANULADA`: − total), and from increment 6c-2 the same function on `supplier_payment` (`PENDIENTE_APROBACION` to `CONTABILIZADO`: − total; `CONTABILIZADO` to `ANULADO`: + total), creating the row on a supplier's first invoice. The supplier's payables balance for the credit limit (BR-PAY-003) and the stop check (BR-SUP-002) |
+| `supplier_payment` | tenant, RLS (owner `purchasing`); designed with increment 6c-2 | `number` (`PAG-YYYY-NNNNNN`, BR-NUM-002, the year of `payment_date`, taken at preparation, unique per tenant, never changes, kept by a rejected or voided payment), `supplier_id` (a composite foreign key to `supplier`), `bank_account_id` (a composite foreign key to `bank_account`), `bank_ledger_account_id` (a composite foreign key to `account`: the bank account's ledger account read at preparation, the account the entry credits; BR-PAY-018), `method` (`CHEQUE`, `TRANSFERENCIA`, `ACH`, `ELECTRONICO`), `reference` (1 to 40 of `[A-Za-z0-9-/ ]`, trimmed), `reference_key` (a stored generated column: the reference upper-cased with its spaces removed, for BR-PAY-016's index), `payment_date` (not before 2026-01-01), `currency` (`GTQ`, by a check), `total` (cents, the sum of the lines), `line_count` (1 to 50), `notes` (null or 1 to 500), `status` (`PENDIENTE_APROBACION`, `CONTABILIZADO`, `RECHAZADO`, `ANULADO`), `current_round_id` (a composite foreign key to `approval_round`, set at the insert), `entry_id` (a composite foreign key to `journal_entry`, unique, set at the approval), `void_reason`, `voided_at`, `voided_by`; standard columns. Who approved or rejected it, when and why are its round's (as for purchase orders) |
+| `supplier_payment_line` | tenant, RLS (owner `purchasing`); designed with increment 6c-2 | `payment_id`, `line_no` (1 to 50), `invoice_id` (a composite foreign key to `supplier_invoice`, once per payment), `amount` (cents, 1 to 1 000 000 000 000); primary key `(tenant_id, payment_id, line_no)`. An "aplicación": the part of a payment applied to one invoice. Written once with its payment, never updated or deleted (no grants) |
 
 What it reads and writes in other modules, through their `api` only (`backend/CLAUDE.md`, "Modules"):
 
@@ -36,6 +39,14 @@ What it reads and writes in other modules, through their `api` only (`backend/CL
 - `partners.api.Suppliers`: the supplier with its status, regimes, withholding mode, credit limit and days, cost centre and accounts; `lock(id)` (new) takes the row `FOR NO KEY UPDATE`, so one supplier's invoices, voids and stops serialise. `partners.api.SupplierHolds` (new, declared by `partners`, implemented here from `supplier_balance`): the balance that refuses a stop (UC-SUP-008 E5, the pattern of `ledger.api.AccountHolds`).
 - `inventory.api.Products` (a product's kind and active flag), `org.api.Dimensions` (the branch, the cost centre, the business line and the project, read `FOR SHARE`), `numbering.api.NumberSequences` (`next("CMP", year)`), `tax.api.TaxRates` (new: `vatRateBp(date)`, a dated list in the module `tax` whose first row is 1 200 from 2026-01-01; no table, so either answer of c-14 fits; BR-TAX-001), `audit.api.AuditWriter`.
 - `purchasing.pur` (same module): the order and its lines, locked `FOR NO KEY UPDATE`; this use case sets the order's status (BR-PUR-004).
+
+What the payments (increment 6c-2, designed) add:
+
+- `treasury.api.BankAccounts` (new; `purchasing` → `treasury` is an edge the module table allows, declared `implementation` when the code first needs it): `find(id)` reads a bank account `FOR SHARE` (its ledger account, active flag, currency, name, bank and number) at the preparation; `markUsed(id, ledgerAccountId)` at the approval takes the row `FOR NO KEY UPDATE`, answers the same read model, and sets `has_movements` (when not set) only when the account is active and still names that ledger account; otherwise it writes nothing and the approval answers E6 or E7 (treasury writes its own table; BR-TRE-008). The checks come before the write because a closed account with no movements frees its ledger account (BR-TRE-002): setting the flag on one whose ledger account another account took since would break `bank_account_ledger_account_uq` instead of answering a code. The approval makes that one call, not `find` and then an update: two first approvals on one bank account would each hold the shared lock and wait for the other's update.
+- `ledger.api.Postings`: `post` the payment's entry (type `EG`, origin `PURCHASING`, document `SUPPLIER_PAYMENT`, purpose `MAIN`), `voidFor` its reversal, `states` for the numbers and states in the answers, and `lines` of each paid invoice's entry (its credit line: the payables account and its dimensions). The ledger's migration `jrn_payment_types` widens the journal's check (origin `PURCHASING` posts `CO` or `EG`) and adds the document type `SUPPLIER_PAYMENT` to the checks and to the `ledger.api` enums.
+- `approval.api.Approvals`: rounds of the new subject type `PAYMENT`, one step (approve or reject straight after the submission), the preparer as submitter. The approval migration `apr_payment_subject` adds `PAYMENT` with the count {1} to the closed list and to `approval_round_step_count_ck` (ADR-0017, note of 2026-11-23).
+- `partners.api.Suppliers.lock` answers also the supplier's bank details (bank, account type and number, beneficiary), its payment method and `bankVerified` (BR-PAY-015), and its payment account (the web's default bank account).
+- `numbering.api.NumberSequences` (`next("PAG", year)`), `audit.api.AuditWriter`.
 
 **Triggers and checks (the database keeps the invariants, and TC-PAY-003-23 breaks each one as the owner role).** All in the migration `pay_supplier_invoice`, but the order's supplier in the lines' check (`pay_invoice_order_supplier`, L1 of the review of 6c-1) and the undone purchase of the stock trigger (`inv_purchase_void_undone`), both of 2026-11-23.
 
@@ -51,6 +62,20 @@ What it reads and writes in other modules, through their `api` only (`backend/CL
 
 Indexes (all start with `tenant_id`, ADR-0004), named by the query they serve: `supplier_invoice_number_key (tenant_id, number)` unique, the `number` sort and the number search (`q` is a scan of the tenant's rows: a contains match is not indexable; a company records a few thousand invoices a year); `supplier_invoice_date_idx (tenant_id, invoice_date, number, id)` the default sort and the date range; `supplier_invoice_supplier_idx (tenant_id, supplier_id, invoice_date, number)` the supplier filter and its foreign key; `supplier_invoice_order_idx (tenant_id, purchase_order_id) WHERE purchase_order_id IS NOT NULL` the order filter, the order's invoices (UC-PUR-002) and the pending sums (UC-PUR-010); `supplier_invoice_open_idx (tenant_id, supplier_id) WHERE status = 'CONTABILIZADA'` a supplier's open invoices (the `open` filter with `supplierId`, the row of "Cuentas por pagar"); `supplier_invoice_total_idx (tenant_id, total, id)` and `supplier_invoice_due_idx (tenant_id, due_date, id)` their sorts; `supplier_invoice_entry_key (tenant_id, entry_id)` unique; `supplier_invoice_dte_uq` (above); `supplier_invoice_branch_idx (tenant_id, branch_id)` and partial indexes for the foreign keys of the cost centre, the business line and the project. `supplier_invoice_line` by its primary key, `(tenant_id, purchase_order_id, order_line_no) WHERE purchase_order_id IS NOT NULL` for its foreign key to the order line, and `(tenant_id, product_id) WHERE product_id IS NOT NULL`, `(tenant_id, account_id) WHERE account_id IS NOT NULL` for the others. EXPLAIN evidence: the migration `pay_supplier_invoice`.
 
+**The payments' triggers and checks** (designed with increment 6c-2, all in the purchasing migration `pay_supplier_payment`; TC-PAY-009-09 breaks each one as the owner role):
+
+- **Status guard** on `supplier_payment` (the pattern of `stock_transfer` and `purchase_order`, ADR-0017): an insert is `PENDIENTE_APROBACION`, with no entry and naming an `OPEN` round of its own (subject `PAYMENT`, this id); the allowed changes are `PENDIENTE_APROBACION` to `CONTABILIZADO` (the current round `APPROVED`, `entry_id` set) or to `RECHAZADO` (the current round `REJECTED`), and `CONTABILIZADO` to `ANULADO` (with `void_reason`, `voided_at`, `voided_by`); `RECHAZADO` and `ANULADO` are terminal; every other column is frozen. No delete grant. Checks: the void columns set exactly when `ANULADO`; `entry_id` set exactly when `CONTABILIZADO` or `ANULADO`; `payment_date >= '2026-01-01'`.
+- **Lines and totals** (a deferred constraint trigger on both tables, checked at commit): 1 to 50 lines numbered 1 to `line_count`; `total` the sum of the lines; each line's invoice is of the payment's supplier and dated on or before the payment date.
+- **The amounts hold** (BR-PAY-013; a deferred constraint trigger on `supplier_payment_line` and on the status of `supplier_payment`): for each invoice a line names, the amounts of its `PENDIENTE_APROBACION` and `CONTABILIZADO` payments do not exceed its total, and the invoice is `CONTABILIZADA`. The invoice's own check of 6c-1 is extended: an invoice set to `ANULADA` has no pending or posted payment (BR-PAY-011).
+- **The payment and its entry agree** (ADR-0016, `db/CLAUDE.md`): a deferred constraint trigger on `supplier_payment` and a purchasing-owned one on `journal_entry` (`journal_entry_supplier_payment_tg`, `AFTER INSERT OR UPDATE OF status`, `WHEN (NEW.document_type = 'SUPPLIER_PAYMENT')`), both calling one check: a `CONTABILIZADO` payment names a `POSTED` entry and an `ANULADO` one a `VOIDED` entry, each naming the payment back; a pending or rejected payment has none; the entry is of type `EG`, dated the payment date, and its credit line is `bank_ledger_account_id` for the total.
+- **The bank account** (BR-TRE-008): a `CONTABILIZADO` or `ANULADO` payment's bank account has `has_movements` and still names `bank_ledger_account_id` as its ledger account (treasury's guard keeps it once `has_movements` is set, BR-TRE-002).
+- **Cheque numbers** (BR-PAY-016): the partial unique index `supplier_payment_cheque_uq (tenant_id, bank_account_id, reference_key) WHERE method = 'CHEQUE' AND status <> 'RECHAZADO'`, behind the application's check.
+- **The supplier's balance** (C-004): `supplier_balance_write()` gains the payment's branch (`AFTER UPDATE OF status` on `supplier_payment`: to `CONTABILIZADO` − total, to `ANULADO` + total, by delta under the supplier's lock that every writer takes first); `supplier_balance_drift()` is replaced to compare the stored balance with the live invoices less the posted payments (`db/COUNTERS.md`).
+
+**The payments' lock order** (designed with 6c-2; the global order of 6c-1, invoice → order → supplier, kept): preparation: the invoices `FOR NO KEY UPDATE` in id order → the supplier (`Suppliers.lock`) → the bank account `FOR SHARE` (`BankAccounts.find`) → the `PAG` counter. Approval: the payment → its round (`Approvals.approve`) → its invoices in id order → the supplier → the bank account `FOR NO KEY UPDATE` (`BankAccounts.markUsed`, which checks before it writes) → `Postings.post` (accounts and dimensions shared, the period shared, the `EG` counter) → the payment's status. Rejection: the payment → its round. Void: the payment → its invoices in id order → the supplier → `Postings.voidFor` (the period shared, the `AJ` counter, the entry). The invoice's void (UC-PAY-004) locks the invoice first and reads its payments' lines under that lock; every writer that adds or posts an amount on an invoice locks it first, so they serialise. A bank movement (UC-TRE-007) reads its bank account shared before posting and marks it after, so a payment's approval on the same account waits for the movement's transaction (or the movement for the approval's), never the two in opposite orders.
+
+**The payments' indexes** (all start with `tenant_id`; EXPLAIN evidence with the migration `pay_supplier_payment`): `supplier_payment_number_key (tenant_id, number)` unique, the `number` sort; `supplier_payment_date_idx (tenant_id, payment_date, number, id)` the default sort and the date range; `supplier_payment_total_idx (tenant_id, total, id)` its sort; `supplier_payment_supplier_idx (tenant_id, supplier_id, payment_date, number)` the supplier filter, its foreign key and the supplier page's latest payments; `supplier_payment_bank_account_idx (tenant_id, bank_account_id, payment_date, number)` the bank account filter and its foreign key; `supplier_payment_pending_idx (tenant_id, payment_date, number, id) WHERE status = 'PENDIENTE_APROBACION'` the approver's tray (`status=PENDIENTE_APROBACION`; the other statuses read the date index, a few thousand payments a year); `supplier_payment_entry_key (tenant_id, entry_id) WHERE entry_id IS NOT NULL` unique; `supplier_payment_cheque_uq` (above); and plain indexes for the foreign keys of `bank_ledger_account_id` and `current_round_id`. `supplier_payment_line` by its primary key, the unique `(tenant_id, payment_id, invoice_id)`, and `supplier_payment_line_invoice_idx (tenant_id, invoice_id) INCLUDE (payment_id, amount)`: an invoice's balance and pending amounts (UC-PAY-001, UC-PAY-002, UC-PAY-005, the checks of preparation, approval and the invoice's void) and its foreign key. `q` scans the tenant's payments (a contains match).
+
 Read by other modules, later, through `purchasing.api` (the fixed assets of UC-AST, the SAT import of UC-INT, the Libro de Compras of UC-REP).
 
 ## Actors
@@ -58,11 +83,12 @@ Read by other modules, later, through `purchasing.api` (the fixed assets of UC-A
 | Actor | Description |
 |---|---|
 | Accountant | Records supplier invoices, directly or billing an approved order (`supplier_invoice.post`); profile `CONTADOR` (and `ADMIN`) |
-| Finance manager | Voids a supplier invoice (`supplier_invoice.void`); profile `FIN_GER` (and `ADMIN`) |
+| Treasurer | Prepares supplier payments (`payment.prepare`, increment 6c-2); profile `TESORERIA` (and `ADMIN`) |
+| Finance manager | Voids a supplier invoice (`supplier_invoice.void`); from increment 6c-2 approves or rejects a prepared payment (`payment.approve`) and voids a posted one (`payment.void`); profile `FIN_GER` (and `ADMIN`) |
 | Reader | Sees supplier invoices (`supplier_invoice.read`): `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR`, `ADMIN` |
-| Payables reader | Sees the payables aged by supplier (`payment.read`): `TESORERIA`, `FIN_GER`, `AUDITOR`, `CONTADOR`, `ADMIN` |
+| Payables reader | Sees the payables aged by supplier and, from increment 6c-2, the supplier payments (`payment.read`): `TESORERIA`, `FIN_GER`, `AUDITOR`, `CONTADOR`, `ADMIN` |
 
-The administrator holds every permission. Segregation of duties between recording and voiding is by profile: `CONTADOR` records and cannot void, `FIN_GER` voids and cannot record (user decision 2026-11-23); an `ADMIN` may do both.
+The administrator holds every permission. Segregation of duties between recording and voiding is by profile: `CONTADOR` records and cannot void, `FIN_GER` voids and cannot record (user decision 2026-11-23); an `ADMIN` may do both. A payment's preparer and its approver are two people by the approval engine, whatever their profiles (BR-APR-002): an `ADMIN` holds `payment.prepare` and `payment.approve` and still cannot approve or reject a payment it prepared.
 
 ## Prototype parity
 
@@ -84,7 +110,7 @@ From the prototype inventory of 2026-11-23 (`prototype-scout`, increment 6b, sec
 | Proveedor (active suppliers; a change re-syncs the condition, the IVA flag and the line accounts, L6039) | UC-PAY-003 | same options and re-sync of the IVA flag and the default account; deliberate: no default supplier |
 | "Factura proveedor *" one text "Serie / número DTE"; "Ingrese la serie / número de factura del proveedor." | UC-PAY-003 E2, BR-PAY-002 | deliberate: two required fields "Serie" and "Número" and the optional "Número de autorización" (UUID), as FEL identifies a DTE; `REQUIRED` on each |
 | No notes field on the invoice modal (L6049) | UC-PAY-003 | deliberate: "Observaciones" (`notes`, up to 500, optional) added, as on the purchase order, for the accountant's remark on the document |
-| Condición "Crédito · CxP" (default with credit days) or "Contado · Banco" (L6049, L6039) | none | deliberate: no contado; every invoice is a payable and a cash purchase is an invoice and a payment (deferred: UC-PAY, increment 6c-2) |
+| Condición "Crédito · CxP" (default with credit days) or "Contado · Banco" (L6049, L6039) | UC-PAY-008 | deliberate: no contado; every invoice is a payable and a cash purchase is an invoice and a payment (UC-PAY-008, designed with increment 6c-2) |
 | "Crédito fiscal IVA" Sí / No, default Sí for `GENERAL_12` (L6039) | UC-PAY-003 E6, BR-PAY-008 | same default; deliberate: Sí refused for a supplier not `GENERAL_12` (`PAY_VAT_CREDIT_NOT_ALLOWED`; the switch is disabled for one) |
 | Sucursal / almacén; Centro de costo, default the supplier's `centroCostoDefault` | UC-PAY-003, BR-PAY-009 | same; deliberate: the branch is required, active, no default; the cost centre active, default the supplier's suggested one; added: an optional business line and project, active, carried to every entry line like the branch and the cost centre, so an account that requires one can be used (the prototype asks only for sucursal and centro de costo; added by the user, 2026-11-23) |
 | Line Tipo Inventario / Activo fijo / Gasto-servicio; a change resets product, concept and account (L6043) | UC-PAY-003 | same kinds (`INVENTARIO`, `ACTIVO_FIJO`, `GASTO`) and reset |
@@ -121,24 +147,63 @@ From the prototype inventory of 2026-11-23 (`prototype-scout`, increment 6b, sec
 | SAT DTE mass import creating purchases `SAT-…` with the order not updated and no pending check (`bba41PostSelected` L8147-8150, inventory 14.4) | none | deferred: UC-INT (the import will record invoices through UC-PAY-003, so the order, duplicate and credit checks apply) |
 | CxP list `apView` (L3792-3795): KPI cards Total por pagar, Corriente, 1–30, 31–60, 61–90, +90 | UC-PAY-005 | same tiles, at the date `asOf` |
 | CxP table: Proveedor (+ code), NIT, Saldo total, Corriente, 1-30, 31-60, 61-90, +90; a row for every supplier, zero included | UC-PAY-005 | same columns; deliberate: only suppliers with an open balance at `asOf`, a totals row added, a column "Facturas" (the count of open invoices, `invoiceCount`) added, sort by balance or name |
-| CxP list: no filters; no payment action; "Ver proveedor" per row (wrapper L5843) | UC-PAY-005, UC-PAY-001 | deliberate: the date `asOf` and a supplier filter; a row opens the supplier's open invoices (UC-PAY-001 with `supplierId` and `open=true`); payments deferred: UC-PAY (increment 6c-2). The print button the screen gets from patch `bbafIr` (L4176-4180, L4295-4297): same, "Imprimir" with the print layout of the books (UC-PAY-005 A3) |
+| CxP list: no filters; no payment action; "Ver proveedor" per row (wrapper L5843) | UC-PAY-005, UC-PAY-001, UC-PAY-008 | deliberate: the date `asOf` and a supplier filter; a row opens the supplier's open invoices (UC-PAY-001 with `supplierId` and `open=true`); "Pagar" per row for `payment.prepare` opens the payment's page with the supplier chosen (UC-PAY-008 A1, designed with increment 6c-2). The print button the screen gets from patch `bbafIr` (L4176-4180, L4295-4297): same, "Imprimir" with the print layout of the books (UC-PAY-005 A3) |
 | `dueInfo` (L3791): due = fecha + (`diasCredito`, or 30 when 0), aged against the fixed `FINAL_TODAY` 2026-08-18 (L3763), buckets current (≤ 0), 1-30, 31-60, 61-90, +90 | UC-PAY-005, BR-PAY-007 | same buckets; deliberate: the due date stored at recording, 0 credit days due on the invoice date, aged at `asOf` (today by default) (inventory 11.12) |
-| Supplier file (sup19 `detail` L5916): invoice table, "Registrar pago" (`bba18PayOpen` L5834, the newest open invoice), payment modal L5835-5837, Pagos, Estado de cuenta, PAGADA at balance 0 | UC-SUP-002, UC-PAY-001 | the invoice table, the balance, "Utilizado", "+ Factura proveedor" and "Ir a CxP" are UC-SUP-002's section "Facturas / cuentas por pagar" (built 2026-11-23; `UseCase-SUP.md`, "Prototype parity"), which lists the supplier's invoices through UC-PAY-001; the payments, "Registrar pago" and the statement of account deferred: UC-PAY (increment 6c-2); the stop guard with a balance is UC-SUP-008 E5 |
+| Supplier file (sup19 `detail` L5916): invoice table, "Registrar pago" (`bba18PayOpen` L5834, the newest open invoice), payment modal L5835-5837, Pagos, Estado de cuenta, PAGADA at balance 0 | UC-SUP-002, UC-PAY-001 | the invoice table, the balance, "Utilizado", "+ Factura proveedor" and "Ir a CxP" are UC-SUP-002's section "Facturas / cuentas por pagar" (built 2026-11-23; `UseCase-SUP.md`, "Prototype parity"), which lists the supplier's invoices through UC-PAY-001; the section "Pagos" and "Registrar pago" are UC-SUP-002's, revised with increment 6c-2 (designed: the latest payments through UC-PAY-006, "Registrar pago" to UC-PAY-008); PAGADA at balance 0 is the web's "Pagada" from the computed balance (no stored status, BR-PAY-013); the statement of account deferred: UC-PAY (a later increment); the stop guard with a balance is UC-SUP-008 E5 |
 | `moverInventario` (L846-879): COMPRA among the inflows, kardex row with `costoUnitario = floor(valor*1000/cantidad)`; stock created by the invoice, never by the order; the stock moved before the document is saved, no rollback (inventory section 7) | UC-PAY-003, UC-INV-003 | same: only the invoice moves stock; deliberate: one transaction (the invoice, its entry and its stock commit or fail together); the kardex's unit cost is UC-INV-003's |
 | No void of a purchase document; `anularPartida` L758-774 only for sales; the text "Documento contabilizado: No se borra; se reversa" (L5796) (inventory section 8) | UC-PAY-004, BR-PAY-011 | deliberate: a void added, with limits (unpaid, stock not moved since), reversing the entry and the stock |
 | Retention status ANULADA filtered but never set (inventory section 8) | none | deferred: ISR withholding (later increment) |
 | `can` fails open when `bba27Can` is missing; `payment.view`, `payment.prepare` for TESORERIA, unchecked (inventory section 9) | every endpoint | deliberate: every endpoint checks on the server and denies by default (BR-APR-005); `supplier_invoice.void` new; `supplier_invoice.review` and `.approve` stay unused (`PERMISSIONS.md`) |
 | Logged events `FACTURA_PROVEEDOR_MULTILINEA`, `FACTURA_PROVEEDOR`, `COMPRA_REGISTRADA` (inventory section 10) | UC-PAY-003, UC-PAY-004 | deliberate: `supplier_invoice.record` and `supplier_invoice.void` |
-| Logged `PAGO_PROVEEDOR`, `GASTO_REGISTRADO` | none | deferred: UC-PAY (payments 6c-2; expenses later) |
+| Logged `PAGO_PROVEEDOR`, `GASTO_REGISTRADO` | UC-PAY-008..011 | deliberate: `PAGO_PROVEEDOR` is `supplier_payment.prepare`, `.approve`, `.reject`, `.void` (designed with increment 6c-2, "Payments" below); `GASTO_REGISTRADO` deferred: UC-PAY (expenses, a later increment) |
 | Account codes outside the official chart: `ISR_HOLD` 2106, fallback 2118, supplier defaults 1202 and 6109, asset 120201 (inventory 11.10, 11.11) | UC-PAY-003, BR-PAY-012 | deliberate: accounts by system role or the supplier's own, all from the official chart (BR-COA-007); the legacy codes are not ported (conflict #1) |
-| Payment bank select can be empty (11.14); expenses without IVA, supplier or CxP (11.15) | none | deferred: UC-PAY (payments 6c-2; expenses later) |
+| Payment bank select can be empty (11.14); expenses without IVA, supplier or CxP (11.15) | UC-PAY-008 | deliberate: the payment picks an active bank account of the treasury master, and the page says so when there is none ("Payments" below, designed with increment 6c-2); expenses deferred: UC-PAY (a later increment) |
 | Libro de Compras: every base under "Compras", "Servicios" always "—", Tipo Doc always FACT (11.16) | none | deferred: UC-REP |
 | Receiving and three-way match only as text (11.17); "CxP" and "SAT" text that transmits nothing (11.18) | none | deliberate: no receiving in the prototype nor asked for; transmission to SAT deferred: UC-INT |
 | Demo seeds with `COM-` numbering (11.21) | none | deliberate: no demo invoices are seeded (the e2e specs record theirs, with DTE numbers unique per run) |
 
+**Payments** (designed with increment 6c-2). From the prototype inventory of 2026-11-23 (`prototype-scout`, increment 6c-2): one live way to pay, "Registrar pago" on the supplier file L5916 through `bba18PayOpen` L5834, the modal `bba18PayInvoice` L5835-5836 and the posting `bba18PostPayment` L5837; one invoice per payment, posted at once, no approval, no void, no payments list, no bank movement, no cheque register; several payment screens are dead code.
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| "Registrar pago" on the supplier file, card "Crédito y pagos", disabled without open invoices (L5916) → `bba18PayOpen` L5834: the first invoice with a balance, newest first; "El proveedor no tiene facturas pendientes." | UC-SUP-002, UC-PAY-008 | same entry point; deliberate: shown for `payment.prepare` on an `ACTIVO` supplier with a balance above 0 (hidden otherwise, as the page's other actions); the page lists every open invoice of the supplier and the treasurer picks which and how much (BR-PAY-006), instead of paying the newest one only |
+| Dead `sup18` `detailView` L5786 ("Registrar pago" L5790, "Pagar" per invoice L5793, tab "Pagos" L5792); no "Pagos" screen or menu entry (Tesorería menu L6374) | UC-PAY-006, UC-PAY-007 | deliberate: a list "Pagos a proveedores" under "Compras" and a payment's page, which the approval needs (a tray of pending payments, approve, reject, void); the dead code is not ported |
+| Modal "Pago a proveedor": method tiles CHEQUE / TRANSFERENCIA (the default, always reset, ignoring the supplier's `metodoPago`) / ACH / ELECTRONICO (L5835-5836) | UC-PAY-008, BR-PAY-006, BR-PAY-015 | same four methods; deliberate: the default is the supplier's payment method; TRANSFERENCIA, ACH and ELECTRONICO only while the supplier's bank details are verified (the qualification requires it, L6825, L6194-6201; the modal did not check) |
+| Fecha, default today | UC-PAY-008, BR-PAY-006 | same default; deliberate: not after today, not before 2026-01-01, not before the latest date of its invoices; its year names the PAG number |
+| Monto, default the balance; partial payments `0 < amount <= saldo` | UC-PAY-008, BR-PAY-013 | same partial payments; deliberate: one amount per invoice, empty until the treasurer types it or presses "Pagar saldo" (the available amount: the balance less what pending payments hold); several invoices in one payment |
+| Cuenta bancaria from `bankOptions` L5833 (posting asset accounts whose name matches `/banco/i`); the select can be empty (11.14) | UC-PAY-008, BR-PAY-006, UC-TRE-001 | deliberate: an active bank account of the treasury master in GTQ, credited on its ledger account; the default is the bank account on the supplier's "PAGO · Cuenta bancaria" when one is active; with none the page says so and sends nothing |
+| "Referencia / número de cheque" required; "Ingrese la referencia bancaria o número de cheque." | UC-PAY-008 E2, BR-PAY-006, BR-PAY-016 | same required field (`REQUIRED` on `reference`), entered at preparation (the user's answer, "At prepare"); deliberate: 1 to 40 letters, digits, dashes, slashes and spaces; a cheque number once per bank account (`PAY_CHEQUE_DUPLICATE`) |
+| Beneficiario, read-only, the supplier's name | UC-PAY-008, UC-PAY-007 | same, read-only; deliberate: the supplier's beneficiary, or its legal name when it has none, with its bank details on the payment's page for the approver (`payee`, while pending); not stored with the payment |
+| Observación, optional | UC-PAY-008 | same: `notes`, up to 500 characters |
+| Buttons "Cancelar" / "Aplicar pago y contabilizar" | UC-PAY-008, UC-PAY-009 | deliberate: "Enviar a aprobación"; the finance manager's "Aprobar" posts it (the fork answered by the user: prepare, then approve) |
+| "La factura no tiene saldo pendiente."; "El monto debe ser mayor que cero y no puede exceder el saldo." | UC-PAY-008 E2, E5 | same: `OUT_OF_RANGE` on `lines[n].amount` below 1 cent; `PAY_AMOUNT_ABOVE_BALANCE` with the balance and what pending payments hold |
+| "Factura o proveedor no encontrado." | UC-PAY-008 E3 | same: `REFERENCE_NOT_FOUND` on the field |
+| "El período del pago no está abierto." (checked when the modal posts) | UC-PAY-009 E8 | same refusal, at the approval, which posts (`JRN_PERIOD_MISSING`, `JRN_PERIOD_CLOSED`); deliberate: the payment stays pending, to be rejected and prepared again or approved once the period opens; the preparation posts nothing and checks no period |
+| Not checked: the date against the invoice's, a repeated reference, the bank's balance, the supplier's bank verification | UC-PAY-008, BR-PAY-006, BR-PAY-015, BR-PAY-016 | deliberate: the date, a repeated cheque number and the verification are checked; the bank's balance is not (an overdraft is the bank's to refuse, and the ledger may lag the bank): same as the prototype |
+| Number `correlativo('PAGO_PROVEEDOR', 'PAG')` (L705-708) | UC-PAY-008, BR-NUM-002 | same prefix; deliberate: `PAG-YYYY-NNNNNN` of the payment date's year, taken at preparation; a rejected or voided payment keeps it |
+| Entry type EG, origin PAGOS_PROVEEDORES, `referencia` the PAG number, concept "Pago proveedor <nombre> · <factura> · <METHOD>" (`crearPartida` L2848) | UC-PAY-009, BR-PAY-018 | same type and reference; deliberate: origin `PURCHASING`, document `SUPPLIER_PAYMENT`; concept "Pago <PAG> · <razón social> · <método> <referencia>" (the invoices are its lines) |
+| Lines: Debe `CTA.PROVEEDORES` "Aplicación factura X"; Haber the chosen bank "<METHOD> · <ref>"; no ISR or IVA lines | UC-PAY-009, BR-PAY-018 | same shape; deliberate: one debit per invoice on the payables account its own entry credited (the supplier's own or the role's at the time), with that line's dimensions, description "Aplicación factura <CMP>"; the credit "<método> · <referencia>" on the bank account's ledger account |
+| Effect: the invoice's `saldo` minus the amount, floored at 0; no PAGADA status | UC-PAY-001, UC-PAY-002, BR-PAY-013 | same, no status; deliberate: the balance is computed from the posted payments and never floored (an amount never exceeds it); the web shows "Pagada" at 0 |
+| Record `S.pagosProveedores` `{numero, fecha, proveedorId, compraId, factura, monto, metodo, referencia, nota, banco, partida, status: 'APLICADO'}` | UC-PAY-007, BR-PAY-017 | deliberate: statuses `PENDIENTE_APROBACION`, `CONTABILIZADO`, `RECHAZADO`, `ANULADO`; the invoices as lines of the payment |
+| No approval in code; role matrix TESORERIA `payment.view` and `payment.prepare` (L6774), FIN_GER `payment.view` and `payment.approve` (L6775), AUDITOR `payment.view` (L6776); plan 'PAY' "Tesorería prepara / Gerencia Financiera autoriza / Tesorería ejecuta", "Quien prepara no debe ser quien autoriza" (L6791) | UC-PAY-008, UC-PAY-009, UC-PAY-011, BR-PAY-017, BR-APR-002 | deliberate: enforced, as a one-step round of the approval engine (ADR-0017): the preparer cannot approve or reject; "Tesorería ejecuta" (the release at the bank) is outside the system, its reference entered at preparation |
+| No void (the generic `anularPartida` L758-774 is not wired to payments) | UC-PAY-010, BR-PAY-019 | deliberate: a void with a reason by the finance manager (`payment.void`), reversing the entry and restoring the balances |
+| Supplier stop refused while its balance is open (L5927) | UC-SUP-008 E5 | same (increment 6c-1); a posted payment lowers the balance, so a supplier paid in full can be stopped |
+| No payments list; the supplier page computes `pays()` and never renders it; the dead "Historial de pagos" (L5794): Fecha, Pago, Factura, Método, Referencia/cheque, Monto, Partida; empty "Aún no hay pagos registrados." | UC-PAY-006, UC-SUP-002 | same columns on the list (Fecha, Número, Proveedor, Método, Referencia, Total, Estado, Partida) and on the supplier's section "Pagos"; deliberate: "Factura" on the payment's page (a payment pays several); the design system's empty state |
+| Payables `apView` L3792 sums the invoices with `saldo > 0` | UC-PAY-005 | same, with the payments posted on or before `asOf` subtracted (BR-PAY-007) |
+| Bank side: no bank movement, no reconciliation link, no cheque register, no balance check; `bbaConciliacion` L5328-5345 static ("PAGO PROVEEDOR … relacionar pago existente; no duplicar partida") | UC-PAY-009, BR-TRE-008, BR-TRE-004 | same, no bank movement: a payment is not one (BR-TRE-004) and shows in the bank account's balance and general ledger; deliberate: it counts as a movement for the freeze of the bank account's ledger account (BR-TRE-008); the cheque register, cheque printing and the reconciliation wait for later treasury increments ("Not written yet") |
+| Log `PAGO_PROVEEDOR` "<PAG> · <proveedor> · <monto> · <método>", INFO (L5837) | UC-PAY-008..011 | deliberate: `audit_event` `supplier_payment.prepare`, `.approve` (INFO), `.reject` (WARNING), `.void` (INFO) |
+| ISR: `calcISR20` L6006, ISR taken at invoice time (L5939, L6065); SAT remittance `bba19PayRetentionSAT` L5934-5935 (EG, RETENCIONES_ISR) | none | deferred: UC-PAY (ISR withholding, a later increment); a payment withholds nothing (BR-PAY-006) |
+| Cash purchase V20 L6061 credits the bank directly (dropped with 6c-1) | UC-PAY-003, UC-PAY-008 | deliberate: an invoice, then a payment |
+
 ---
 
 ## Use Cases by Actor
+
+### Treasurer Use Cases
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-PAY-008 | Prepare a supplier payment | `POST /api/v1/supplier-payments` | `payment.prepare` | BR-PAY-006, BR-PAY-013, BR-PAY-014, BR-PAY-015, BR-PAY-016, BR-PAY-017, BR-APR-001, BR-APR-005, BR-SUP-003, BR-TRE-002, BR-NUM-002 |
 
 ### Accountant Use Cases
 
@@ -151,19 +216,24 @@ From the prototype inventory of 2026-11-23 (`prototype-scout`, increment 6b, sec
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
 | UC-PAY-004 | Void a supplier invoice | `POST /api/v1/supplier-invoices/{id}/void` | `supplier_invoice.void` | BR-PAY-011, BR-PUR-004, BR-INV-009, BR-INV-012, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-APR-005 |
+| UC-PAY-009 | Approve a supplier payment, which posts it | `POST /api/v1/supplier-payments/{id}/approve` | `payment.approve` | BR-PAY-006, BR-PAY-013, BR-PAY-014, BR-PAY-015, BR-PAY-017, BR-PAY-018, BR-TRE-008, BR-APR-001, BR-APR-002, BR-APR-005, BR-SUP-003, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-NUM-001, BR-DIM-002 |
+| UC-PAY-010 | Void a supplier payment | `POST /api/v1/supplier-payments/{id}/void` | `payment.void` | BR-PAY-019, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-NUM-002, BR-APR-005 |
+| UC-PAY-011 | Reject a supplier payment | `POST /api/v1/supplier-payments/{id}/reject` | `payment.approve` | BR-PAY-017, BR-APR-002, BR-APR-005, BR-NUM-002 |
 
 ### Reader Use Cases
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-PAY-001 | List supplier invoices | `GET /api/v1/supplier-invoices` | `supplier_invoice.read` | BR-APR-005 |
-| UC-PAY-002 | See a supplier invoice | `GET /api/v1/supplier-invoices/{id}` | `supplier_invoice.read` | BR-PAY-008, BR-APR-005 |
+| UC-PAY-001 | List supplier invoices | `GET /api/v1/supplier-invoices` | `supplier_invoice.read` | BR-PAY-013, BR-APR-005 |
+| UC-PAY-002 | See a supplier invoice | `GET /api/v1/supplier-invoices/{id}` | `supplier_invoice.read` | BR-PAY-008, BR-PAY-013, BR-APR-005 |
 
 ### Payables reader Use Cases
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
 | UC-PAY-005 | See the payables aged by supplier | `GET /api/v1/payables` | `payment.read` | BR-PAY-007, BR-APR-005 |
+| UC-PAY-006 | List supplier payments | `GET /api/v1/supplier-payments` | `payment.read` | BR-APR-005 |
+| UC-PAY-007 | See a supplier payment | `GET /api/v1/supplier-payments/{id}` | `payment.read` | BR-APR-002, BR-APR-005 |
 
 ---
 
@@ -173,7 +243,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 
 **Money and quantities** are integer cents and thousandths (ADR-0005), also on the wire. A line's `amount` is `quantity × unitPrice / 1000` rounded half up (BR-PAY-009); with IVA credit its `base` is `amount × 10 000 / (10 000 + vatRate)` rounded half up and its `vat` the rest, without it `base = amount` and `vat = 0` (BR-PAY-008); the invoice's `base`, `vat` and `total` are the sums.
 
-**The balance of an invoice** is its total minus its payments; there are no payments until increment 6c-2, so in 6c-1 the balance of a `CONTABILIZADA` invoice is its total and that of an `ANULADA` one is 0. "Con saldo" (`open`) means a balance above 0.
+**The balance of an invoice** is its total minus its payments; there are no payments until increment 6c-2, so in 6c-1 the balance of a `CONTABILIZADA` invoice is its total and that of an `ANULADA` one is 0. "Con saldo" (`open`) means a balance above 0. **6c-2 (designed):** the balance is the total less the amounts of the invoice's posted (`CONTABILIZADO`) payments, computed on each read from `supplier_payment_line` and never stored (BR-PAY-013); what pending payments hold is answered beside it (`pendingPayments`); a `CONTABILIZADA` invoice with balance 0 reads "Pagada" in the web (no stored status).
 
 **The invoice's shape** (`SupplierInvoiceResponse`), in every answer:
 
@@ -189,13 +259,14 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | `purchaseOrder` | `{ id, number, status }`, `null` for a direct invoice |
 | `vatCredit`, `vatRate` | Boolean; basis points (1200) |
 | `currency` | `GTQ` |
-| `total`, `base`, `vat`, `balance` | Cents |
+| `total`, `base`, `vat`, `balance` | Cents; `balance` as above (6c-2: less its posted payments) |
+| `pendingPayments` | Cents (6c-2, designed): the amounts of the invoice's payments pending approval, which hold what can still be paid (BR-PAY-013); `0` when none |
 | `lineCount`, `notes` | 1 to 50; text or `null` |
 | `entry`, `reversal` | `{ id, number, status }` of its entry (from `Postings.states`); `{ id, number }` of the reversal, `null` until voided |
 | `recordedBy` | `{ id, name }` |
 | `voidReason`, `voidedAt`, `voidedBy` | `voidedBy` `{ id, name }`; all `null` unless `ANULADA` |
 
-The list's items carry this shape. The detail (UC-PAY-002) adds `lines` `[{ lineNo, kind, orderLineNo, product: { id, code, name, unit, active } | null, description, account: { id, code, name } | null, quantity, unitPrice, amount, base, vat }]` in `lineNo` order; an `INVENTARIO` line's `account` is the one its entry line debits (the `INVENTORY` role's at the time of posting).
+The list's items carry this shape. The detail (UC-PAY-002) adds `payments` (6c-2, designed: below) and `lines` `[{ lineNo, kind, orderLineNo, product: { id, code, name, unit, active } | null, description, account: { id, code, name } | null, quantity, unitPrice, amount, base, vat }]` in `lineNo` order; an `INVENTARIO` line's `account` is the one its entry line debits (the `INVENTORY` role's at the time of posting). `payments` (6c-2, designed) is `[{ id, number, status, paymentDate, method, reference, amount }]`, the payments applied to the invoice in any status, newest payment date first (then number), `amount` the part applied to this invoice; `null` when the session does not hold `payment.read` (the invoice's readers of purchasing do not), the pattern of `payablesBalance` in UC-SUP.
 
 **The choices of the record page** come from the readers' own endpoints, as for purchase orders: suppliers from `GET /api/v1/suppliers?status=ACTIVO` (UC-SUP-001, `supplier.read`), products from UC-INV-001 (`product.read`), branches from the stock answer (UC-INV-006, `stock.read`), cost centres, business lines and projects from UC-DIM-001 (`dimension.read`), accounts from UC-COA-002 (`account.read`), the system accounts for the preview from UC-COA-006 (`account.read`), and the supplier's open orders from UC-PUR-010. `CONTADOR` holds each of them. No new grant.
 
@@ -203,7 +274,7 @@ The list's items carry this shape. The detail (UC-PAY-002) adds `lines` `[{ line
 
 **Goal:** The user finds a supplier invoice, or the open invoices of a supplier.
 
-**Description:** Returns the company's supplier invoices, newest invoice date first, with filters by supplier, status, dates, the order they bill, a number search and "con saldo". The screen "Facturas de proveedor" shows the table; a row of "Cuentas por pagar" opens it filtered by the supplier and `open=true`; an order's page lists its invoices (UC-PUR-002).
+**Description:** Returns the company's supplier invoices, newest invoice date first, with filters by supplier, status, dates, the order they bill, a number search and "con saldo". The screen "Facturas de proveedor" shows the table; a row of "Cuentas por pagar" opens it filtered by the supplier and `open=true`; an order's page lists its invoices (UC-PUR-002). **6c-2 (designed):** each item's `balance` subtracts its posted payments and `pendingPayments` says what pending payments hold (BR-PAY-013); the payment's page (UC-PAY-008) lists a supplier's invoices with `supplierId` and `open=true`; tested under UC-PAY-009 (TC-PAY-009-02) and UC-PAY-010 (TC-PAY-010-02), so this use case keeps its built status.
 
 | Field | Value |
 |---|---|
@@ -214,7 +285,7 @@ The list's items carry this shape. The detail (UC-PAY-002) adds `lines` `[{ line
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-APR-005
+**Rules:** BR-PAY-013, BR-APR-005
 
 **Prototype:** `invoicesView` L7731-7737, table "Documentos contabilizados" L7736. Deliberate differences: rows of "Prototype parity".
 
@@ -226,7 +297,7 @@ The list's items carry this shape. The detail (UC-PAY-002) adds `lines` `[{ line
 | 2 | Web | Sends `GET /api/v1/supplier-invoices` |
 | 3 | System | Validates the parameters; reads the tenant's invoices with the filters under RLS, ordered, one page plus one row, with the suppliers' names, the orders' numbers and the entries' numbers (`Postings.states`, one call for the page) |
 | 4 | System | Answers `200` with the page |
-| 5 | Web | Shows the table (Número, Fecha, Proveedor, Factura (serie-número), OC (or "Directa"), Total, Saldo, Vence, Estado, Partida); a row opens the invoice's page; "Registrar factura" for a user with `supplier_invoice.post` |
+| 5 | Web | Shows the table (Número, Fecha, Proveedor, Factura (serie-número), OC (or "Directa"), Total, Saldo, Vence, Estado, Partida); a row opens the invoice's page; "Registrar factura" for a user with `supplier_invoice.post`. 6c-2: "Saldo" is the balance less the posted payments, and a `CONTABILIZADA` invoice with balance 0 shows the tag "Pagada" beside its status |
 
 #### Error Flows
 
@@ -250,11 +321,11 @@ The list's items carry this shape. The detail (UC-PAY-002) adds `lines` `[{ line
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | Sends any of `supplierId`, `status` (repeated), `from` and `to` (the invoice date, inclusive), `purchaseOrderId`, `q`, `open`; they are kept in the URL |
-| 2 | System | Keeps the invoices matching all of them; `q` matches the CMP number or the DTE number anywhere, ignoring case; `open=true` keeps those with a balance above 0 (in 6c-1 the `CONTABILIZADA` ones), `open=false` the others; an id of another tenant matches nothing |
+| 2 | System | Keeps the invoices matching all of them; `q` matches the CMP number or the DTE number anywhere, ignoring case; `open=true` keeps those with a balance above 0 (in 6c-1 the `CONTABILIZADA` ones; from 6c-2 the `CONTABILIZADA` ones not paid in full), `open=false` the others; an id of another tenant matches nothing |
 
 #### API Endpoint
 
-`GET /api/v1/supplier-invoices`: synchronous. **Offset pagination** (`page`, `size`; default 50, at most 200). Filter whitelist: `supplierId`, `status` (repeatable), `from` and `to` (invoice date, no default: all dates), `purchaseOrderId`, `q` (at most 50 characters), `open` (`true` or `false`). Sortable fields: `invoiceDate`, `number`, `total`, `dueDate`; default `-invoiceDate` (invoice date descending, then number descending, then `id`). `invoiceDate` is served by `supplier_invoice_date_idx`, `number` by `supplier_invoice_number_key`, `total` by `supplier_invoice_total_idx`, `dueDate` by `supplier_invoice_due_idx`; the supplier filter by `supplier_invoice_supplier_idx`, the order filter by `supplier_invoice_order_idx`, `open=true` by `supplier_invoice_open_idx`. `q` scans the tenant's rows (a few thousand a year; plans in the migration `pay_supplier_invoice`).
+`GET /api/v1/supplier-invoices`: synchronous. **Offset pagination** (`page`, `size`; default 50, at most 200). Filter whitelist: `supplierId`, `status` (repeatable), `from` and `to` (invoice date, no default: all dates), `purchaseOrderId`, `q` (at most 50 characters), `open` (`true` or `false`). Sortable fields: `invoiceDate`, `number`, `total`, `dueDate`; default `-invoiceDate` (invoice date descending, then number descending, then `id`). `invoiceDate` is served by `supplier_invoice_date_idx`, `number` by `supplier_invoice_number_key`, `total` by `supplier_invoice_total_idx`, `dueDate` by `supplier_invoice_due_idx`; the supplier filter by `supplier_invoice_supplier_idx`, the order filter by `supplier_invoice_order_idx`, `open=true` by `supplier_invoice_open_idx`. `q` scans the tenant's rows (a few thousand a year; plans in the migration `pay_supplier_invoice`). 6c-2: `balance` and `pendingPayments` are summed for the page's rows in one grouped read of `supplier_payment_line_invoice_idx` joined to the payments by their primary key; `open=true` keeps the candidates of `supplier_invoice_open_idx` (the `CONTABILIZADA` invoices, of the supplier when `supplierId` is given) whose posted amounts, read through the same index, are below their total (plans with the migration `pay_supplier_payment`).
 
 **Counts:** none (`hasNext`): the list grows with the company and its filters are free, so no total is kept (`backend/CLAUDE.md`, "Counts").
 
@@ -291,7 +362,7 @@ The list's items carry this shape. The detail (UC-PAY-002) adds `lines` `[{ line
 
 **Goal:** The user reads an invoice, its lines with the IVA split, its entry and the order it bills.
 
-**Description:** Returns the invoice with its lines, its totals, its balance and due date, the entry it posted (number and state) and, once voided, the reversal's number, the reason and who voided it. The page shows the header, the lines (Tipo, Artículo or Descripción, Cuenta, Cantidad, Precio unitario, Importe, Base, IVA), the totals (Base, IVA, Total), "Saldo", "Vence", links to the entry (for a user with `journal.read`, UC-JRN-003) and to the order (with `purchase_order.read`, UC-PUR-002), and "Anular factura" for a user with `supplier_invoice.void` while it is `CONTABILIZADA` (UC-PAY-004).
+**Description:** Returns the invoice with its lines, its totals, its balance and due date, the entry it posted (number and state) and, once voided, the reversal's number, the reason and who voided it. The page shows the header, the lines (Tipo, Artículo or Descripción, Cuenta, Cantidad, Precio unitario, Importe, Base, IVA), the totals (Base, IVA, Total), "Saldo", "Vence", links to the entry (for a user with `journal.read`, UC-JRN-003) and to the order (with `purchase_order.read`, UC-PUR-002), and "Anular factura" for a user with `supplier_invoice.void` while it is `CONTABILIZADA` (UC-PAY-004). **6c-2 (designed):** the balance subtracts the posted payments, and for a user with `payment.read` the page has a section "Pagos" (Fecha, Número, Método, Referencia, Monto aplicado, Estado, each row a link to the payment, UC-PAY-007; "Sin pagos." when none); "Anular factura" is offered only while the balance equals the total and no payment is pending (UC-PAY-004 E4, E12). Tested under UC-PAY-009 (TC-PAY-009-02), so this use case keeps its built status.
 
 | Field | Value |
 |---|---|
@@ -302,7 +373,7 @@ The list's items carry this shape. The detail (UC-PAY-002) adds `lines` `[{ line
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-PAY-008, BR-APR-005
+**Rules:** BR-PAY-008, BR-PAY-013, BR-APR-005
 
 **Prototype:** the row of "Documentos contabilizados" L7736 with its "Partida" button (the prototype has no invoice page). Deliberate differences: rows of "Prototype parity".
 
@@ -314,7 +385,7 @@ The list's items carry this shape. The detail (UC-PAY-002) adds `lines` `[{ line
 |---|---|---|
 | 1 | User | Opens an invoice |
 | 2 | Web | Sends `GET /api/v1/supplier-invoices/{id}` |
-| 3 | System | Reads the invoice under RLS with its lines, their products and accounts, the supplier, the branch, the cost centre, the business line, the project, the order, the entry's and the reversal's numbers (`Postings.states`) and the names of who recorded and voided it |
+| 3 | System | Reads the invoice under RLS with its lines, their products and accounts, the supplier, the branch, the cost centre, the business line, the project, the order, the entry's and the reversal's numbers (`Postings.states`) and the names of who recorded and voided it; 6c-2: its payments' lines through `supplier_payment_line_invoice_idx` (the balance, `pendingPayments`, and `payments` with `payment.read`) |
 | 4 | System | Answers `200` with the invoice's shape plus `lines`, and `ETag` |
 | 5 | Web | Shows the page; "Anular factura" follows the status and the user's permissions (the API decides) |
 
@@ -610,14 +681,14 @@ The test cases of the changes this increment makes to built use cases are writte
 
 **Goal:** A person other than the one who records invoices cancels one recorded by mistake, without erasing it.
 
-**Description:** Voids a `CONTABILIZADA` invoice with a reason, while nothing is paid on it and, for each of its inventory lines, no movement of another document followed its stock entry, a later supplier invoice whose stock there is all undone aside (BR-PAY-011, BR-INV-012). In one transaction: reverses its entry through `ledger.api.Postings.voidFor` (BR-JRN-014), dated like the entry, so a closed period refuses the void (BR-JRN-005); takes its stock out with `ANULACION_COMPRA` movements of exactly the quantity and value it put in, dated the void's business date (BR-INV-012, BR-INV-009); gives the order it bills its quantities back, so the order becomes `FACTURADA_PARCIAL` or `APROBADA` (BR-PUR-004); lowers the supplier's balance by its total. The invoice stays listed as `ANULADA` with its number (BR-NUM-002); its DTE can be recorded again (BR-PAY-002).
+**Description:** Voids a `CONTABILIZADA` invoice with a reason, while nothing is paid on it and, for each of its inventory lines, no movement of another document followed its stock entry, a later supplier invoice whose stock there is all undone aside (BR-PAY-011, BR-INV-012). In one transaction: reverses its entry through `ledger.api.Postings.voidFor` (BR-JRN-014), dated like the entry, so a closed period refuses the void (BR-JRN-005); takes its stock out with `ANULACION_COMPRA` movements of exactly the quantity and value it put in, dated the void's business date (BR-INV-012, BR-INV-009); gives the order it bills its quantities back, so the order becomes `FACTURADA_PARCIAL` or `APROBADA` (BR-PUR-004); lowers the supplier's balance by its total. The invoice stays listed as `ANULADA` with its number (BR-NUM-002); its DTE can be recorded again (BR-PAY-002). **6c-2 (designed; finding L2 of the security review of 6c-1):** "nothing is paid" becomes real: an invoice with a posted payment answers `PAY_INVOICE_PAID` (E4) and one with a payment pending approval `PAY_INVOICE_PAYMENT_PENDING` (E12), both read under the invoice's lock, which every payment writer takes first, and refused again by the database at commit; a payment voided first frees it (UC-PAY-010). Tested under UC-PAY-008 (TC-PAY-008-15) and UC-PAY-010 (TC-PAY-010-03), so this use case keeps its built status.
 
 | Field | Value |
 |---|---|
 | Primary Actor | Finance manager |
 | Trigger | "Anular factura" on the invoice's page, writes the reason and confirms |
 
-**Preconditions:** Permissions `supplier_invoice.read` and `supplier_invoice.void`. The invoice is `CONTABILIZADA`, unpaid, and its stock not moved since. The period of its date is open.
+**Preconditions:** Permissions `supplier_invoice.read` and `supplier_invoice.void`. The invoice is `CONTABILIZADA`, unpaid (6c-2: no posted and no pending payment applies to it), and its stock not moved since. The period of its date is open.
 
 **Postconditions (Success):** The invoice `ANULADA` with `void_reason`, `voided_at`, `voided_by`, its `version` one higher; its entry `VOIDED` with a reversal `AJ` (UC-JRN-004's postconditions); an `ANULACION_COMPRA` movement per inventory line; the order's status back (its `version` one higher); `supplier_balance` lowered by the total; an `audit_event` `supplier_invoice.void` (INFO) with the number, the reason, the reversal's number and the order's new status, and the ledger's `journal_entry.void` and `journal_entry.post`.
 
@@ -634,7 +705,7 @@ The test cases of the changes this increment makes to built use cases are writte
 | 1 | User | Clicks "Anular factura"; the dialog names the invoice and its entry, says the entry will be reversed, the stock taken out and the order's quantities given back, and that the invoice stays visible as annulled; asks for the reason (required, up to 500 characters). The user writes it and confirms |
 | 2 | Web | Sends `POST /api/v1/supplier-invoices/{id}/void` with `{ "reason": "…" }` and `If-Match: "<version>"` |
 | 3 | System | Validates the body (`reason` 1 to 500 after trimming) |
-| 4 | System | In one transaction: locks the invoice `FOR NO KEY UPDATE` where the id matches; checks it is `CONTABILIZADA`, then the version, then that its balance equals its total; when it bills an order, locks the order; locks the supplier (`Suppliers.lock`); reverses the entry through `Postings.voidFor(SUPPLIER_INVOICE, id, reason)` (the period shared and open, the next `AJ` number, the reversal on the entry's date, UC-JRN-004 step 5); takes the stock out through `StockEntries.purchaseVoid`, which locks the products in id order, checks for each product that no movement of another document follows the invoice's first `COMPRA` movement at the branch (a movement of a supplier invoice with as many `ANULACION_COMPRA` as `COMPRA` movements of the product at the branch does not count), and inserts, in the reverse order of the entries, an `ANULACION_COMPRA` per inventory line dated today's business date with the quantity and value of its `COMPRA`; sets the invoice `ANULADA` with the reason, who and when, raising its version (the balance trigger lowers `supplier_balance`); sets the order's status from the new sums (`FACTURADA_PARCIAL` when some quantity is still billed, else `APROBADA`); inserts the `audit_event` |
+| 4 | System | In one transaction: locks the invoice `FOR NO KEY UPDATE` where the id matches; checks it is `CONTABILIZADA`, then the version, then that its balance equals its total (6c-2: no posted payment applies to it, E4) and that no payment pending approval applies to it (E12), reading `supplier_payment_line` under the invoice's lock; when it bills an order, locks the order; locks the supplier (`Suppliers.lock`); reverses the entry through `Postings.voidFor(SUPPLIER_INVOICE, id, reason)` (the period shared and open, the next `AJ` number, the reversal on the entry's date, UC-JRN-004 step 5); takes the stock out through `StockEntries.purchaseVoid`, which locks the products in id order, checks for each product that no movement of another document follows the invoice's first `COMPRA` movement at the branch (a movement of a supplier invoice with as many `ANULACION_COMPRA` as `COMPRA` movements of the product at the branch does not count), and inserts, in the reverse order of the entries, an `ANULACION_COMPRA` per inventory line dated today's business date with the quantity and value of its `COMPRA`; sets the invoice `ANULADA` with the reason, who and when, raising its version (the balance trigger lowers `supplier_balance`); sets the order's status from the new sums (`FACTURADA_PARCIAL` when some quantity is still billed, else `APROBADA`); inserts the `audit_event` |
 | 5 | System | Answers `200` with the invoice and the new `ETag` |
 | 6 | Web | Shows "Se anuló la factura." and the page in its new state |
 
@@ -663,7 +734,8 @@ The test cases of the changes this increment makes to built use cases are writte
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | Its balance is below its total: a payment applies to it. Answers `409` with `params.balance` and `params.total`; nothing changes. Not reachable until payments exist (increment 6c-2, which adds its test case) |
+| 1 | System | Its balance is below its total: a posted payment applies to it. Answers `409` with `params.balance` and `params.total`; nothing changes. Reachable from increment 6c-2 (designed), tested by TC-PAY-010-03 |
+| 2 | Web | Says the invoice has payments applied, which must be voided first (UC-PAY-010); "Anular factura" is not offered while the balance is below the total |
 
 **E5: Its stock has moved since** (at Step 4) `PAY_STOCK_MOVED` (BR-PAY-011, BR-INV-012)
 
@@ -711,6 +783,13 @@ The test cases of the changes this increment makes to built use cases are writte
 |---|---|---|
 | 1 | System | No other document moved the product, but its last movement at the branch is dated after today (a data fix or a clock moved back), so today's exit would break the sequence. `StockEntries` answers under the product's lock, never the trigger: `409` with `params.product` (code) and `params.lastDate`; nothing changes |
 
+**E12: A payment pending approval applies to it** (at Step 4) [api] `PAY_INVOICE_PAYMENT_PENDING` (BR-PAY-011), designed with increment 6c-2
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A payment `PENDIENTE_APROBACION` names the invoice (it holds part of its balance, BR-PAY-013). Answers `409` with `params.payment` (the payment's number); nothing changes. The payment is rejected first (UC-PAY-011), then the invoice can be voided. Tested by TC-PAY-008-15 |
+| 2 | Web | Says which payment is pending, with a link to it for a user with `payment.read` |
+
 #### Alternative Flows
 
 **A1: The user cancels** (at Step 1)
@@ -739,7 +818,7 @@ The test cases of the changes this increment makes to built use cases are writte
 
 **Sample Response** `200`, `ETag: "2"`: the invoice with `"status": "ANULADA"`, `balance` 0, `voidReason`, `voidedAt`, `voidedBy`, `entry.status` `VOIDED` and `reversal` `{ "number": "AJ-2026-000007" }`.
 
-**Error codes:** `PAY_INVOICE_STATUS_INVALID` (409), `PAY_INVOICE_PAID` (409), `PAY_STOCK_MOVED` (409), `JRN_PERIOD_CLOSED` (409), `INV_MOVEMENT_BEFORE_LAST` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `PAY_INVOICE_STATUS_INVALID` (409), `PAY_INVOICE_PAID` (409), `PAY_INVOICE_PAYMENT_PENDING` (409, 6c-2), `PAY_STOCK_MOVED` (409), `JRN_PERIOD_CLOSED` (409), `INV_MOVEMENT_BEFORE_LAST` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -761,7 +840,7 @@ The test cases of the changes this increment makes to built use cases are writte
 
 **Goal:** The treasurer, the finance manager or the accountant sees what the company owes each supplier at a date and how overdue it is.
 
-**Description:** For a date `asOf` (today in Guatemala by default, never after today), one row per supplier with an open balance: the total and its split by days past due (current, not yet due; 1-30; 31-60; 61-90; over 90) (BR-PAY-007), and a totals row. At `asOf`, an invoice counts when it is dated on or before `asOf` and not voided on or before `asOf` (the void's business date), with its balance at that date: its total minus the payments posted on or before it (none until 6c-2, so its total). The screen "Cuentas por pagar" shows the tiles of the buckets and the table; a supplier's row opens its open invoices (UC-PAY-001 with `supplierId` and `open=true`).
+**Description:** For a date `asOf` (today in Guatemala by default, never after today), one row per supplier with an open balance: the total and its split by days past due (current, not yet due; 1-30; 31-60; 61-90; over 90) (BR-PAY-007), and a totals row. At `asOf`, an invoice counts when it is dated on or before `asOf` and not voided on or before `asOf` (the void's business date), with its balance at that date: its total minus the payments posted on or before it (none until 6c-2, so its total). **6c-2 (designed):** the payments subtracted are those applied to the invoice, dated on or before `asOf` and `CONTABILIZADO`, or `ANULADO` with a void business date after `asOf` (BR-PAY-007, mirroring the invoice's clause); a pending or rejected payment never counts, so at today the total equals the stored balances (C-004). An invoice paid in full at `asOf` is left out, and `invoiceCount` counts the invoices with a balance above 0. For a user with `payment.prepare`, each row has "Pagar" (UC-PAY-008 A1). Tested under UC-PAY-010 (TC-PAY-010-07, TC-PAY-010-08), so this use case keeps its built status. The screen "Cuentas por pagar" shows the tiles of the buckets and the table; a supplier's row opens its open invoices (UC-PAY-001 with `supplierId` and `open=true`).
 
 | Field | Value |
 |---|---|
@@ -782,9 +861,9 @@ The test cases of the changes this increment makes to built use cases are writte
 |---|---|---|
 | 1 | User | Opens "Cuentas por pagar"; the date is today |
 | 2 | Web | Sends `GET /api/v1/payables` |
-| 3 | System | Validates the parameters; reads under RLS the invoices that count at `asOf`, ages each by `asOf − dueDate` in days (0 or less: current), sums by supplier and bucket, keeps the suppliers with a balance above 0, orders them, one page plus one row, the count and the totals of all rows |
+| 3 | System | Validates the parameters; reads under RLS the invoices that count at `asOf` with their balance at `asOf` (6c-2: less the payments that count at `asOf`), ages each by `asOf − dueDate` in days (0 or less: current), sums by supplier and bucket, keeps the suppliers with a balance above 0, orders them, one page plus one row, the count and the totals of all rows |
 | 4 | System | Answers `200` with the rows, `totals`, `asOf` and `page` |
-| 5 | Web | Shows the tiles (Total por pagar, Corriente, 1–30, 31–60, 61–90, Más de 90) and the table (Proveedor with its code, NIT, Facturas, Saldo, Corriente, 1–30, 31–60, 61–90, Más de 90) with the totals row; an empty answer shows "Sin saldos por pagar"; "Imprimir" (A3) |
+| 5 | Web | Shows the tiles (Total por pagar, Corriente, 1–30, 31–60, 61–90, Más de 90) and the table (Proveedor with its code, NIT, Facturas, Saldo, Corriente, 1–30, 31–60, 61–90, Más de 90) with the totals row; an empty answer shows "Sin saldos por pagar"; "Imprimir" (A3); 6c-2: "Pagar" on each row for a user with `payment.prepare`, opening `/compras/pagos/nuevo?proveedor={id}` (UC-PAY-008 A1) |
 
 #### Error Flows
 
@@ -826,7 +905,7 @@ The test cases of the changes this increment makes to built use cases are writte
 
 #### API Endpoint
 
-`GET /api/v1/payables`: synchronous. **Offset pagination** (`page`, `size`; default 50, at most 200). Filter whitelist: `asOf` (default today in Guatemala, not after it), `supplierId`. Sortable fields: `total`, `name` (the supplier's legal name); default `-total` (balance descending, then the supplier's code, then its id). Item: `supplier` `{ id, code, legalName, nit, status }`, `invoiceCount`, `total`, `current`, `due1To30`, `due31To60`, `due61To90`, `dueOver90` (cents). `totals` carries the same sums over all rows (not only the page). The rows are aggregated from `supplier_invoice` by the supplier: the tenant's invoices are read (the clause "not voided on or before `asOf`" keeps the voided ones in play), 1.5 ms at 5 000 invoices a tenant (db-reviewer 2026-11-23); one supplier through `supplier_invoice_supplier_idx`. The supplier's stored `supplier_balance` is today's total, used by UC-PAY-003 and UC-SUP-008, not by this report, whose buckets follow `asOf`.
+`GET /api/v1/payables`: synchronous. **Offset pagination** (`page`, `size`; default 50, at most 200). Filter whitelist: `asOf` (default today in Guatemala, not after it), `supplierId`. Sortable fields: `total`, `name` (the supplier's legal name); default `-total` (balance descending, then the supplier's code, then its id). Item: `supplier` `{ id, code, legalName, nit, status }`, `invoiceCount`, `total`, `current`, `due1To30`, `due31To60`, `due61To90`, `dueOver90` (cents). `totals` carries the same sums over all rows (not only the page). The rows are aggregated from `supplier_invoice` by the supplier: the tenant's invoices are read (the clause "not voided on or before `asOf`" keeps the voided ones in play), 1.5 ms at 5 000 invoices a tenant (db-reviewer 2026-11-23); one supplier through `supplier_invoice_supplier_idx`. 6c-2: the payments that count are summed per invoice through `supplier_payment_line_invoice_idx` joined to their payments by primary key (plans with the migration `pay_supplier_payment`). The supplier's stored `supplier_balance` is today's total, used by UC-PAY-003 and UC-SUP-008, not by this report, whose buckets follow `asOf`.
 
 **Counts:** `page.total` is a COUNT of the suppliers with a balance in the same aggregate, and `totals` a SQL SUM over all of them (justified: hundreds of suppliers, a few thousand invoices a year, read when a person opens the screen; a stored figure per bucket cannot follow `asOf`). Plans in the migration `pay_supplier_invoice`.
 
@@ -854,21 +933,755 @@ The test cases of the changes this increment makes to built use cases are writte
 | TC-PAY-005-06 | Tenant isolation and no permission | Invoices in tenants A and B; the reviewer of purchases (no `payment.read`) | `GET` as a user of B; with A's supplier as `supplierId`; as the reviewer | Only B's; none; `403 AUTH_FORBIDDEN` with `params.permission` `payment.read` | `totals` count B's only | api |
 | TC-PAY-005-07 | Print | As TC-PAY-005-01 | The treasurer presses "Imprimir" | The print dialog is asked for, with the paper heading ("Cuentas por pagar", the date) and the rows on the print layout | The filters and the button are not printed | e2e |
 
----
+**Supplier payments (increment 6c-2).** Designed 2026-11-23. A payment pays one supplier: one or more of its recorded invoices, an amount for each (partial allowed), from one of the company's bank accounts, by one method with its reference (BR-PAY-006). The treasurer prepares it (UC-PAY-008), which takes its `PAG` number and holds its amounts (BR-PAY-013); a finance manager who did not prepare it approves it, which posts its entry `EG` (UC-PAY-009, BR-PAY-018), or rejects it (UC-PAY-011); a posted payment is voided by a finance manager (UC-PAY-010, BR-PAY-019). Statuses: `PENDIENTE_APROBACION` → `CONTABILIZADO` or `RECHAZADO`; `CONTABILIZADO` → `ANULADO` (BR-PAY-017). The round is the approval engine's, subject type `PAYMENT`, one step (ADR-0017). Web routes: `/compras/pagos` ("Pagos a proveedores", menu "Compras", for `payment.read`), `/compras/pagos/nuevo` (for `payment.prepare`; `?proveedor=` chooses the supplier) and `/compras/pagos/:id`.
 
-## Payments (increment 6c-2)
+**The payment's shape** (`SupplierPaymentResponse`), in every answer:
 
-Listed with the 6c list the user approved on 2026-11-23 (the proposal's 6c-2 part) and designed with increment 6c-2, not here: no section, no endpoint and no rule link until then, so the endpoints and permissions below are the proposal's, to be confirmed then. The fork decided: payments are prepared and then approved (`payment.prepare`, `payment.approve`).
-
-| UC | What (from the proposal) |
+| Field | Holds |
 |---|---|
-| UC-PAY-006 | List payments (`payment.read`) |
-| UC-PAY-007 | See a payment (`payment.read`) |
-| UC-PAY-008 | Prepare a payment: one supplier, one or more open invoices with amounts (partial allowed), a bank account, the method and the reference (`payment.prepare`) |
-| UC-PAY-009 | Approve a prepared payment, which posts it (series `EG`), or reject it (`payment.approve`) |
-| UC-PAY-010 | Void a posted payment, which restores the balances (a new `payment.void`) |
+| `id`, `version`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy` | As in `API_CONVENTIONS.md`, section 3 |
+| `number` | `PAG-YYYY-NNNNNN` |
+| `status` | `PENDIENTE_APROBACION`, `CONTABILIZADO`, `RECHAZADO`, `ANULADO` |
+| `supplier` | `{ id, code, legalName, nit, status }` |
+| `bankAccount` | `{ id, name, bankName, accountNumber, active }` |
+| `bankLedgerAccount` | `{ id, code, name }`: the account the entry credits, read at preparation |
+| `method`, `reference` | `CHEQUE`, `TRANSFERENCIA`, `ACH`, `ELECTRONICO`; the cheque number or the bank's reference |
+| `paymentDate`, `currency`, `total`, `lineCount`, `notes` | ISO date; `GTQ`; cents; 1 to 50; text or `null` |
+| `round` | `{ number, status, stepCount, submittedBy, closedBy, rejectionReason }` (user ids; `stepCount` 1; `null` while not done), so the screen can say who may act |
+| `preparedBy`, `decidedBy`, `decidedAt` | `{ id, name }` of the preparer; of who approved or rejected it and when, `null` while pending |
+| `entry`, `reversal` | `{ id, number, status }` of its entry, `null` until approved; `{ id, number }` of the reversal, `null` until voided |
+| `voidReason`, `voidedAt`, `voidedBy` | `voidedBy` `{ id, name }`; all `null` unless `ANULADO` |
 
-They make `PAY_INVOICE_PAID` (UC-PAY-004 E4) reachable, lower `supplier_balance`, and give UC-PAY-005 the payments posted on or before `asOf`.
+The detail (UC-PAY-007) adds `lines` `[{ lineNo, invoice: { id, number, dteSeries, dteNumber, invoiceDate, dueDate, total, balance, status }, amount }]` in `lineNo` order, and `payee` `{ beneficiary, bankName, bankAccountType, bankAccountNumber, bankVerified, paymentMethod }`: the supplier's bank details as they are now (read from `partners.api.Suppliers`, not stored with the payment), answered while the payment is `PENDIENTE_APROBACION` so the approver sees where the money goes, `null` otherwise. `beneficiary` is the supplier's, or its legal name when it has none.
+
+**The choices of the payment page** come from the readers' own endpoints: suppliers from `GET /api/v1/suppliers?status=ACTIVO` (UC-SUP-001, `supplier.read`), the supplier's open invoices from UC-PAY-001 (`supplierId`, `open=true`, `supplier_invoice.read`), bank accounts from UC-TRE-001 (`active=true`, `bank.read`). `TESORERIA` holds each; no new grant. The approver's page reads only UC-PAY-007: `FIN_GER` holds `payment.read` and not `supplier.read`, so the payee's bank details come with the payment.
+
+### UC-PAY-006: List supplier payments
+
+**Goal:** The user finds a payment, the payments of a supplier or of a bank account, or the payments waiting for approval.
+
+**Description:** Returns the company's supplier payments, newest payment date first, with filters by supplier, status, bank account, dates and a search of the number or the reference. The screen "Pagos a proveedores" shows the table with a status selector whose first option for a user with `payment.approve` is "Por aprobar" (`status=PENDIENTE_APROBACION`); a supplier's page lists its latest payments (UC-SUP-002, revised with 6c-2); a bank account's page links its payments (UC-TRE-002, revised with 6c-2).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Payables reader |
+| Trigger | Opens Compras, Pagos a proveedores; filters or searches; or "Ver todos los pagos" on a supplier's or a bank account's page |
+
+**Preconditions:** Permission `payment.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-APR-005
+
+**Prototype:** none: the prototype has no payments list (the dead "Historial de pagos" L5794). Deliberate differences: rows of "Prototype parity", "Payments".
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Pagos a proveedores" |
+| 2 | Web | Sends `GET /api/v1/supplier-payments` (with `status=PENDIENTE_APROBACION` for a user with `payment.approve`, who lands on "Por aprobar") |
+| 3 | System | Validates the parameters; reads the tenant's payments with the filters under RLS, ordered, one page plus one row, with the suppliers' and bank accounts' names, the rounds' summaries and the entries' numbers (`Postings.states`, one call for the page) |
+| 4 | System | Answers `200` with the page |
+| 5 | Web | Shows the table (Fecha, Número, Proveedor, Cuenta bancaria, Método, Referencia, Total, Estado, Partida); a row opens the payment's page; "Registrar pago" for a user with `payment.prepare` (UC-PAY-008); the empty state "Aún no hay pagos registrados." |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `payment.read` |
+| 2 | Web | The menu entry is hidden for a user without it |
+
+**E2: Invalid parameters** (at Step 3) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`, `PAGE_SIZE_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An unknown parameter, a `status` outside the four, a `supplierId` or `bankAccountId` that is not a UUID, a `from` or `to` that is not a date, `from` after `to`, `q` over 50 characters: `400 QUERY_PARAM_INVALID` with `params.param`. A sort field outside the whitelist: `400 SORT_FIELD_INVALID`. A `size` above 200: `400 PAGE_SIZE_INVALID` |
+
+#### Alternative Flows
+
+**A1: Filters** (at Step 2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends any of `supplierId`, `status` (repeated), `bankAccountId`, `from` and `to` (the payment date, inclusive), `q`; they are kept in the URL |
+| 2 | System | Keeps the payments matching all of them; `q` matches the PAG number or the reference anywhere, ignoring case; an id of another tenant matches nothing |
+
+#### API Endpoint
+
+`GET /api/v1/supplier-payments`: synchronous. **Offset pagination** (`page`, `size`; default 50, at most 200). Filter whitelist: `supplierId`, `status` (repeatable), `bankAccountId`, `from` and `to` (payment date, no default: all dates), `q` (at most 50 characters). Sortable fields: `paymentDate`, `number`, `total`; default `-paymentDate` (payment date descending, then number descending, then `id`). `paymentDate` is served by `supplier_payment_date_idx`, `number` by `supplier_payment_number_key`, `total` by `supplier_payment_total_idx`; the supplier filter by `supplier_payment_supplier_idx`, the bank account filter by `supplier_payment_bank_account_idx`, `status=PENDIENTE_APROBACION` by `supplier_payment_pending_idx`; another status and `q` read the tenant's payments (a few thousand a year; plans with the migration `pay_supplier_payment`).
+
+**Counts:** none (`hasNext`): the list grows with the company and its filters are free (`backend/CLAUDE.md`, "Counts"). The approver's tray has no badge yet; a count of pending payments would be a counter (`db/COUNTERS.md`, the prototype's candidate "pending approvals per profile").
+
+**Sample Response** `200`, shortened to one item
+
+```json
+{ "items": [ { "id": "0193d7b2-3c00-7a10-8c01-000000000a01", "number": "PAG-2026-000001", "status": "PENDIENTE_APROBACION",
+               "supplier": { "id": "…", "code": "PRV-2026-000001", "legalName": "Distribuidora La Económica, S.A.", "nit": "45871236", "status": "ACTIVO" },
+               "bankAccount": { "id": "…", "name": "BI Monetaria principal", "bankName": "Banco Industrial", "accountNumber": "000-123456-7", "active": true },
+               "bankLedgerAccount": { "id": "…", "code": "111020101", "name": "Banco Industrial, S.A." },
+               "method": "TRANSFERENCIA", "reference": "TRF-88412", "paymentDate": "2026-11-23", "currency": "GTQ",
+               "total": 849600, "lineCount": 2, "notes": null,
+               "round": { "number": 1, "status": "OPEN", "stepCount": 1, "submittedBy": "…", "closedBy": null, "rejectionReason": null },
+               "preparedBy": { "id": "…", "name": "Tesorería Demo" }, "decidedBy": null, "decidedAt": null,
+               "entry": null, "reversal": null, "voidReason": null, "voidedAt": null, "voidedBy": null,
+               "version": 1, "…": "the standard fields" } ],
+  "page": { "size": 50, "hasNext": false } }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `PAGE_SIZE_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PAY-006-01 | List on screen | In the first demo company, a payment the spec prepares as the treasurer (`tesoreria@example.test`) with a reference unique to the run | The finance manager (`finanzas@example.test`) opens "Pagos a proveedores"; then searches the reference | The page opens on "Por aprobar" with the row; the search finds it with its number, supplier, total and "Pendiente de aprobación" | A row opens the payment's page; the auditor sees the list and no "Registrar pago"; in `finally` the payment is rejected | e2e |
+| TC-PAY-006-02 | Body and default order | Three payments: two dated today (numbers 000002 and 000003), one yesterday | `GET /supplier-payments` | `200`; 000003, 000002, then yesterday's | Every field of the shape; `round` with `stepCount` 1; `entry` null while pending; `page.hasNext` false and no `total` | api |
+| TC-PAY-006-03 | Sort and invalid sort | Payments with different totals, two with the same total | `sort=total`; `sort=-number`; `sort=supplier` | Totals ascending with the id as tie break; numbers descending; `400 SORT_FIELD_INVALID` with `params.allowed` | | api |
+| TC-PAY-006-04 | Filters | Payments of two suppliers from two bank accounts, one pending, one posted, one rejected, one voided, on three dates | `supplierId`; `status=PENDIENTE_APROBACION`; `status=CONTABILIZADO&status=ANULADO`; `bankAccountId`; `from`/`to`; `q` with part of a reference in lower case; `q=000002`; `size=1` | The matching rows each time | `hasNext` true with `size=1` and more rows | api |
+| TC-PAY-006-05 | Invalid parameters | none | `status=APLICADO`; `supplierId=abc`; `bankAccountId=abc`; `from=2026-13-01`; `from` after `to`; `q` of 51 characters; `size=201`; `foo=1` | `400` with the code of E2 | `params.param` names the parameter | api |
+| TC-PAY-006-06 | Tenant isolation and no permission | Payments in tenants A and B; the reviewer of purchases (no `payment.read`) | `GET` as a user of B; with A's supplier as `supplierId`; as the reviewer | Only B's; no rows; `403 AUTH_FORBIDDEN` with `params.permission` `payment.read` | A's numbers do not show | api |
+
+### UC-PAY-007: See a supplier payment
+
+**Goal:** The user reads a payment, the invoices it pays, its approval and its entry; the approver sees where the money goes.
+
+**Description:** Returns the payment with its lines (each invoice with its balance now), its round, its entry and reversal, and, while it is pending, the supplier's bank details (`payee`). The page shows the header (Número, Proveedor, Cuenta bancaria and its ledger account, Método, Referencia, Fecha, Beneficiario, Observaciones, Total, Estado), the lines (Factura (CMP and serie-número, a link for a user with `supplier_invoice.read`), Fecha, Vence, Total, Saldo, Monto aplicado), the timeline (Preparado por, Aprobado or Rechazado por, with when and a rejection's reason), the entry's and the reversal's numbers as links (for a user with `journal.read`), a void's reason, who and when, and the actions the user may take in the payment's status: "Aprobar" and "Rechazar" (pending, `payment.approve`; UC-PAY-009, UC-PAY-011), "Anular pago" (posted, `payment.void`; UC-PAY-010). For the preparer, "Aprobar" and "Rechazar" are shown disabled with "Usted preparó este pago" (BR-APR-002). While pending, the payee's bank details are shown with a "Datos bancarios verificados" tag or a warning when they are not verified.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Payables reader |
+| Trigger | Opens a payment from the list, from a supplier's or an invoice's page, or from its entry (UC-JRN-003) |
+
+**Preconditions:** Permission `payment.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-APR-002, BR-APR-005
+
+**Prototype:** none: the prototype has no payment page. Deliberate differences: rows of "Prototype parity", "Payments".
+
+**Counts:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens a payment |
+| 2 | Web | Sends `GET /api/v1/supplier-payments/{id}` |
+| 3 | System | Reads the payment under RLS with its lines and their invoices (each invoice's balance through `supplier_payment_line_invoice_idx`), the supplier, the bank account and its stored ledger account, the round (`Approvals.history`), the entry's and the reversal's numbers (`Postings.states`), the names of who prepared, decided and voided it, and, while it is pending, the supplier's bank details (`Suppliers`) |
+| 4 | System | Answers `200` with the payment's shape plus `lines` and `payee`, and `ETag` |
+| 5 | Web | Shows the page; the actions follow the status, the user's permissions and the round (`round.submittedBy` compared with the signed-in user; the API decides) |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `payment.read`, whether or not the id exists |
+
+**E2: Not found** (at Step 3) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The id does not exist, belongs to another tenant, or is not a UUID. Answers `404` |
+| 2 | Web | Shows the not-found state with a link to the list |
+
+#### Alternative Flows
+
+**A1: A rejected or voided payment** (at Step 5)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Shows "Rechazado" with the reason, who and when (from the round), or "Anulado" with the reason, who and when and the reversal's number; no action is offered; `payee` is `null` |
+
+**A2: The bank details are not verified** (at Step 5) (BR-PAY-015)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | A pending electronic payment whose `payee.bankVerified` is false shows a warning that the approval will be refused until the supplier's bank details are verified (UC-PAY-009 E5) |
+
+#### API Endpoint
+
+`GET /api/v1/supplier-payments/{id}`: synchronous. Answers the payment's shape plus `lines` and `payee`. `ETag` is the version.
+
+**Sample Response** `200`, `ETag: "1"`, the lines and the payee only
+
+```json
+{ "lines": [ { "lineNo": 1, "invoice": { "id": "…", "number": "CMP-2026-000001", "dteSeries": "A1B2C3D4", "dteNumber": "1234567890",
+                                         "invoiceDate": "2026-11-02", "dueDate": "2026-12-02", "total": 649600, "balance": 649600, "status": "CONTABILIZADA" },
+               "amount": 649600 },
+             { "lineNo": 2, "invoice": { "id": "…", "number": "CMP-2026-000004", "dteSeries": "A1B2C3D4", "dteNumber": "1234567911",
+                                         "invoiceDate": "2026-11-10", "dueDate": "2026-12-10", "total": 400000, "balance": 400000, "status": "CONTABILIZADA" },
+               "amount": 200000 } ],
+  "payee": { "beneficiary": "Distribuidora La Económica, S.A.", "bankName": "Banco Industrial", "bankAccountType": "MONETARIA",
+             "bankAccountNumber": "000-654321-0", "bankVerified": true, "paymentMethod": "TRANSFERENCIA" } }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (404).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PAY-007-01 | Payment page on screen | A payment of two invoices the spec prepares as the treasurer | The treasurer opens it; then the finance manager | The header, the two lines with their balances, the payee's bank details with "Datos bancarios verificados", the timeline "Preparado por Tesorería Demo" | The treasurer sees "Aprobar" and "Rechazar" absent (no `payment.approve`); the finance manager sees both enabled; in `finally` it is rejected | e2e |
+| TC-PAY-007-02 | Body with lines, round and entry | A payment of two invoices prepared by A and approved by B | `GET /supplier-payments/{id}` | `200`, `ETag` | Lines in order with each invoice's `balance` after the payment; `round` `APPROVED`, `stepCount` 1, `submittedBy` A, `closedBy` B; `decidedBy` B's name; `entry` `{ number: EG-…, status: POSTED }`; `payee` null (not pending) | api |
+| TC-PAY-007-03 | The payee while pending | A pending payment of a supplier with bank details; then the supplier's beneficiary emptied as the owner role | `GET` it twice | `200` | `payee` with the supplier's bank details and `bankVerified`; then `beneficiary` the supplier's legal name | api |
+| TC-PAY-007-04 | Not found, tenant isolation, no permission | A payment of tenant A; the reviewer of purchases (no `payment.read`) | `GET` it as a user of B; a random id; `abc`; as the reviewer | `404 RESOURCE_NOT_FOUND` three times; `403 AUTH_FORBIDDEN` with `payment.read` | | api |
+
+### UC-PAY-008: Prepare a supplier payment
+
+**Goal:** The treasurer prepares the payment of one or more of a supplier's invoices, for a finance manager to approve.
+
+**Description:** Prepares a payment of an `ACTIVO` supplier (BR-PAY-014) from an active bank account of the company in GTQ, by a method (an electronic one only with the supplier's bank details verified, BR-PAY-015), with the reference the bank or the cheque gives (BR-PAY-006, BR-PAY-016), for 1 to 50 of the supplier's recorded invoices, each with an amount up to what is available on it: its balance less what other pending payments hold (BR-PAY-013). In one transaction it takes the next `PAG` number of the payment date's year (BR-NUM-002), saves the payment `PENDIENTE_APROBACION` with its lines and the bank account's ledger account, and opens its approval round with the treasurer as submitter (one step, ADR-0017). It posts nothing and changes no balance: the invoices' amounts are held until it is approved (UC-PAY-009) or rejected (UC-PAY-011). It cannot be changed or withdrawn (BR-PAY-017).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Treasurer |
+| Trigger | "Registrar pago" on the list, on a supplier's page (UC-SUP-002) or on a row of "Cuentas por pagar" (UC-PAY-005); fills the page; "Enviar a aprobación"; confirms |
+
+**Preconditions:** Permissions `payment.read` and `payment.prepare`; for the pickers, `supplier.read`, `supplier_invoice.read` and `bank.read` (above). The supplier is `ACTIVO` with open invoices; the company has an active bank account.
+
+**Postconditions (Success):** A payment `PENDIENTE_APROBACION` with its number (the next of `PAG` for the payment date's year), lines, total, bank account and `bank_ledger_account_id`; its round 1 `OPEN`, `step_count` 1, with the `SUBMIT` step by the treasurer; no entry; the invoices' `pendingPayments` raised by the amounts, their balances and `supplier_balance` unchanged; an `audit_event` `supplier_payment.prepare` (INFO) with the number, the supplier's code, the bank account's name, the method, the reference, the payment date, the total and the invoices' numbers with their amounts (at most 50).
+
+**Rules:** BR-PAY-006, BR-PAY-013, BR-PAY-014, BR-PAY-015, BR-PAY-016, BR-PAY-017, BR-APR-001, BR-APR-005, BR-SUP-003, BR-TRE-002, BR-NUM-002
+
+**Prototype:** "Registrar pago" L5916 through `bba18PayOpen` L5834, the modal `bba18PayInvoice` L5835-5836 and `bba18PostPayment` L5837. Deliberate differences: rows of "Prototype parity", "Payments".
+
+**Lock order:** the invoices `FOR NO KEY UPDATE` in id order → the supplier `FOR NO KEY UPDATE` → the bank account `FOR SHARE` → the `PAG` counter ("Entities", "The payments' lock order").
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Registrar pago" (`/compras/pagos/nuevo`): Proveedor (active suppliers) with its info line (NIT, bank, account number, payment method and a "Datos bancarios verificados" tag or "Sin verificar"), Cuenta bancaria (active bank accounts; default the one on the supplier's "PAGO · Cuenta bancaria" when active), Método (four options, default the supplier's payment method; TRANSFERENCIA, ACH and ELECTRONICO disabled with the reason when the bank details are not verified), "Referencia / número de cheque" (the label "Número de cheque" for a cheque), Fecha del pago (today), Beneficiario (read-only), Observaciones; the supplier's open invoices (Factura, Fecha, Vence, Total, Saldo, En pagos pendientes, Disponible, "Monto a pagar" empty, "Pagar saldo" filling the available amount); the total. Clicks "Enviar a aprobación"; the confirmation says the payment goes to a finance manager for approval and posts only then; confirms |
+| 2 | Web | Sends `POST /api/v1/supplier-payments` with the body (the invoices with an amount only) and an `Idempotency-Key` |
+| 3 | System | Validates the body (types, limits, codes; unknown fields refused; 1 to 50 lines, each invoice once; the payment date not after today in Guatemala and not before 2026-01-01; the reference's characters) |
+| 4 | System | In one transaction: locks the named invoices `FOR NO KEY UPDATE` in id order and checks each is the company's, of the supplier, and `CONTABILIZADA` |
+| 5 | System | Locks the supplier `FOR NO KEY UPDATE` (`Suppliers.lock`) and checks it is the company's and `ACTIVO` (BR-PAY-014), and for TRANSFERENCIA, ACH or ELECTRONICO that its bank details are verified (BR-PAY-015) |
+| 6 | System | Reads the bank account `FOR SHARE` (`BankAccounts.find`): the company's, active, in GTQ (BR-PAY-006, BR-TRE-002); keeps its ledger account |
+| 7 | System | For each line, reads under the invoice's lock its posted and pending payments' amounts (`supplier_payment_line_invoice_idx`) and checks the amount is not above the balance less the pending amounts (BR-PAY-013); checks the payment date is not before the latest invoice date (BR-PAY-006) |
+| 8 | System | For a CHEQUE, checks no payment of the bank account that is not `RECHAZADO` has the reference, upper-cased without spaces (BR-PAY-016) |
+| 9 | System | Takes the next `PAG` number of the payment date's year (`NumberSequences.next`, BR-NUM-002); inserts the payment `PENDIENTE_APROBACION` with its round (`Approvals.submit`, subject `PAYMENT`, the caller as submitter; the database sets one step, ADR-0017, BR-APR-001, BR-PAY-017), the stored ledger account and its lines; inserts the `audit_event` `supplier_payment.prepare` |
+| 10 | System | Answers `201` with the payment (and its `lines` and `payee`), `Location` and `ETag` |
+| 11 | Web | Shows "Se envió a aprobación el pago {número}." and opens the payment's page |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `payment.prepare` |
+| 2 | Web | A user without it sees no "Registrar pago" |
+
+**E2: Invalid body** (at Step 3) `VALIDATION_FAILED` (BR-PAY-006)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Every field error in one answer: `REQUIRED` (`supplierId`, `bankAccountId`, `method`, `reference`, `paymentDate`, `lines`; `lines[n].invoiceId`, `lines[n].amount`), `INVALID_FORMAT` (a date, a UUID, `reference` with a character outside letters, digits, dashes, slashes and spaces), `TOO_LONG` (`reference` over 40, `notes` over 500), `OUT_OF_RANGE` (`paymentDate` after today with `params.max`, or before 2026-01-01 with `params.min`; `lines` empty or over 50; a `lines[n].amount` below 1 or above 1 000 000 000 000), `NOT_ALLOWED_VALUE` (`method` outside the four; `currency` other than `GTQ`), `NOT_UNIQUE` (the second line naming an invoice already named), `UNKNOWN_FIELD` (`number`, `status`, `total`, `lineNo` or an unknown field) |
+| 2 | Web | Shows each error under its field and line |
+
+**E3: A reference cannot be used** (at Steps 4 to 7) `VALIDATION_FAILED` (BR-PAY-006, BR-TRE-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An id that is not a supplier, invoice or bank account of the company: `REFERENCE_NOT_FOUND` on its field; an invoice of another supplier: `REFERENCE_NOT_ALLOWED` on `lines[n].invoiceId`; an inactive bank account: `REFERENCE_INACTIVE` on `bankAccountId`; a bank account not in GTQ (none until increment 10): `NOT_ALLOWED_VALUE` on `bankAccountId`; a payment date before the latest date of its invoices: `OUT_OF_RANGE` on `paymentDate` with `params.min` that date. Nothing is saved |
+| 2 | Web | The pickers offer the supplier's open invoices and active bank accounts only; the date picker's minimum follows the chosen invoices |
+
+**E4: An invoice is not recorded** (at Step 4) `PAY_INVOICE_STATUS_INVALID` (BR-PAY-006)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An invoice named is `ANULADA` (voided since the page was opened), read under its lock. Answers `409` with `params.invoice` (its number) and `params.status`; nothing is saved |
+| 2 | Web | Reloads the supplier's open invoices and keeps the other amounts |
+
+**E5: An amount above what is available** (at Step 7) `PAY_AMOUNT_ABOVE_BALANCE` (BR-PAY-013)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A line's amount is above its invoice's balance less the amounts of the other payments pending approval (also when another payment took it first). Answers `422` with `params.line` (1-based), `params.invoice` (its number), `params.balance`, `params.pending` and `params.amount` (cents); nothing is saved |
+| 2 | Web | Marks the line and shows the balance and what pending payments hold, formatted |
+
+**E6: Supplier not active** (at Step 5) `PAY_SUPPLIER_NOT_ACTIVE` (BR-PAY-014, BR-SUP-003)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The supplier is not `ACTIVO` (back in approval after a sensitive change, BR-SUP-001, or rejected), read under its lock. Answers `422` with `params.supplier` (its code) and `params.status`; nothing is saved |
+| 2 | Web | Says the supplier cannot be paid until it is approved again |
+
+**E7: Bank details not verified** (at Step 5) `PAY_BANK_NOT_VERIFIED` (BR-PAY-015)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The method is TRANSFERENCIA, ACH or ELECTRONICO and the supplier's "datos bancarios verificados" is not set. Answers `422` with `params.method`; nothing is saved |
+| 2 | Web | The three methods were already disabled with the reason; a cheque is still possible |
+
+**E8: Cheque number already used** (at Step 8) `PAY_CHEQUE_DUPLICATE` (BR-PAY-016)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A payment of the bank account that is pending, posted or voided has the cheque number (ignoring case and spaces). Answers `409` with `params.payment` (its number); nothing is saved. The partial unique index refuses it too (two preparations at once), answered with the same code |
+| 2 | Web | Says which payment used the cheque number, with a link to it |
+
+**E9: Missing, replayed or reused key** (at Step 2) [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | No `Idempotency-Key` or one that is not a UUID: `400 VALIDATION_FAILED` naming the header. The same key and body answer the stored `201` again, with no second payment or number; another body `422 IDEMPOTENCY_KEY_REUSED`; while the first runs `409 IDEMPOTENCY_IN_PROGRESS` (`API_CONVENTIONS.md`, section 8) |
+
+**E10: Waited too long for a lock** (at Steps 4 to 9) [api] `SERVICE_UNAVAILABLE` (BR-NUM-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Another request holds an invoice, the supplier, the bank account or the `PAG` counter past the lock timeout: nothing is saved, `503` with `Retry-After: 1` |
+
+#### Alternative Flows
+
+**A1: From a supplier's page or a row of "Cuentas por pagar"** (at Step 1)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Presses "Registrar pago" on the supplier's page (UC-SUP-002) or "Pagar" on its row of "Cuentas por pagar" (UC-PAY-005) |
+| 2 | Web | Opens `/compras/pagos/nuevo?proveedor={id}` with the supplier chosen and its open invoices listed, oldest due date first; changing the supplier clears the lines |
+
+**A2: A cheque** (at Step 1) (BR-PAY-016)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Chooses CHEQUE: the reference is the cheque number; the bank details need not be verified |
+| 2 | System | Step 8 applies |
+
+**A3: A partial payment** (at Step 1) (BR-PAY-013)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Types an amount below an invoice's available amount |
+| 2 | System | The invoice keeps the rest as its balance once the payment is posted, and can be paid again by another payment |
+
+**A4: No active bank account or no open invoice** (at Step 1)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | With no active bank account the page says one must be registered in Tesorería (UC-TRE-003) and offers nothing to send; a supplier with no open invoice shows "El proveedor no tiene facturas pendientes." |
+
+#### API Endpoint
+
+`POST /api/v1/supplier-payments`: synchronous. **`Idempotency-Key` required** (it takes a number and holds amounts: a retry must not prepare two payments; `API_CONVENTIONS.md`, section 8, names payments). Body: `supplierId`, `bankAccountId`, `method` (`CHEQUE`, `TRANSFERENCIA`, `ACH`, `ELECTRONICO`), `reference` (1 to 40 of `[A-Za-z0-9-/ ]`, trimmed), `paymentDate`, `currency` (optional, `GTQ` only), `notes` (optional, up to 500), `lines` (1 to 50, each `{ invoiceId, amount }`). The lines are numbered by their order in the array.
+
+**Headers Required:** `Content-Type: application/json`, `Idempotency-Key`, `X-XSRF-TOKEN`.
+
+**Sample Request**
+
+```json
+{ "supplierId": "0193c1a0-2b00-7a10-8c01-000000000s01", "bankAccountId": "0193c3b0-2b00-7a10-8c01-0000000000b1",
+  "method": "TRANSFERENCIA", "reference": "TRF-88412", "paymentDate": "2026-11-23",
+  "lines": [ { "invoiceId": "0193d6a1-2b00-7a10-8c01-000000000f01", "amount": 649600 },
+             { "invoiceId": "0193d6a1-2b00-7a10-8c01-000000000f04", "amount": 200000 } ] }
+```
+
+**Sample Response** `201`, `Location: /api/v1/supplier-payments/{id}`, `ETag: "1"`: the payment with `number` `PAG-2026-000001`, `status` `PENDIENTE_APROBACION`, `total` 849600, `lineCount` 2, `round` `{ "number": 1, "status": "OPEN", "stepCount": 1, "submittedBy": "<the caller>" }`, `entry` `null`, its `lines` and `payee` (UC-PAY-007's sample).
+
+**Error codes:** `VALIDATION_FAILED` (400), `PAY_INVOICE_STATUS_INVALID` (409), `PAY_AMOUNT_ABOVE_BALANCE` (422), `PAY_SUPPLIER_NOT_ACTIVE` (422), `PAY_BANK_NOT_VERIFIED` (422), `PAY_CHEQUE_DUPLICATE` (409), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+The test cases of the changes increment 6c-2 makes to built use cases are written under the payment use case that causes them, so those use cases keep their built status while 6c-2 is designed (the precedent of 6c-1, UC-PAY-003): UC-SUP-002 (TC-PAY-008-01), UC-PAY-005's "Pagar" (TC-PAY-008-16), UC-PAY-004 E12 (TC-PAY-008-15); below, UC-PAY-001, UC-PAY-002, UC-TRE-002, UC-TRE-004 and UC-JRN (TC-PAY-009-02, 009-06, 009-11), UC-PAY-004 E4 and UC-PAY-005 (TC-PAY-010-03, 010-07, 010-08).
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PAY-008-01 | Prepare from the supplier's page on screen (UC-SUP-002) | The treasurer of the first demo company; an invoice the spec records as the accountant for a seeded active supplier with verified bank details; an active seeded bank account | The supplier's page: the section "Pagos" and "Registrar pago"; the invoice listed; "Pagar saldo"; a reference unique to the run; "Enviar a aprobación", confirm | The notice with the PAG number; the payment's page "Pendiente de aprobación" with the invoice and the amount | Back on the supplier's page, its section "Pagos" lists the payment; the invoice's page shows "En pagos pendientes" and the payment in "Pagos"; in `finally` the finance manager rejects it and the accountant's invoice is voided | e2e |
+| TC-PAY-008-02 | A payment of two invoices is prepared | A supplier with invoices of 649 600 and 400 000; an active bank account on `111020101` | The sample request | `201`, `Location`, `ETag: "1"` | Number `PAG-<year>-000001` for a new company; `PENDIENTE_APROBACION`; `total` 849600; `bankLedgerAccount` `111020101`; round 1 `OPEN`, `stepCount` 1, `SUBMIT` by the caller; no entry, no `EG` number taken; `supplier_balance` unchanged; UC-PAY-001 answers the invoices with `balance` 649600 and 400000 and `pendingPayments` 649600 and 200000 | api |
+| TC-PAY-008-03 | Pending payments hold their amounts | An invoice of 100 000; a pending payment of 60 000 on it | Prepare 40 001 on it; then 40 000; then 1 | `422 PAY_AMOUNT_ABOVE_BALANCE` with `line` 1, `invoice`, `balance` 100000, `pending` 60000, `amount` 40001; `201`; `422` with `pending` 100000 | The refused ones saved nothing and took no number | api |
+| TC-PAY-008-04 | Invoices that cannot be paid | A voided invoice of the supplier; an invoice of another supplier; a random id; an invoice named twice | Prepare a payment naming each | `409 PAY_INVOICE_STATUS_INVALID` with `invoice` and `status` `ANULADA`; `400` with `REFERENCE_NOT_ALLOWED` on `lines[0].invoiceId`; `REFERENCE_NOT_FOUND`; `NOT_UNIQUE` on `lines[1].invoiceId` | Nothing saved | api |
+| TC-PAY-008-05 | Supplier not active | A supplier with an open invoice, approved; then its bank account number changed (UC-SUP-004), so it is `PENDIENTE_VALIDACION` | Prepare a payment of its invoice | `422 PAY_SUPPLIER_NOT_ACTIVE` with `supplier` and `status` `PENDIENTE_VALIDACION` | Once the supplier is validated, with its bank details marked verified again (BR-SUP-009), and approved (UC-SUP-005, UC-SUP-006), a new request with the same body answers `201` | api |
+| TC-PAY-008-06 | Electronic methods need verified bank details | A supplier with an open invoice and `bankVerified` false | `TRANSFERENCIA`; `ACH`; `ELECTRONICO`; `CHEQUE` | `422 PAY_BANK_NOT_VERIFIED` with `method` three times; `201` | | api |
+| TC-PAY-008-07 | A cheque number once per bank account | Bank accounts A and B; a pending cheque payment `000123` from A | A cheque ` 000 123` from A; a cheque `000123` from B; a transfer with reference `000123` from A; then the first rejected (UC-PAY-011) and the cheque from A again; then that one approved and voided, and the cheque from A again | `409 PAY_CHEQUE_DUPLICATE` with `payment` the first's number; `201`; `201`; `201`; `409 PAY_CHEQUE_DUPLICATE` (a voided cheque keeps its number) | As the owner role, a second live cheque row with the same key on A is refused by `supplier_payment_cheque_uq` | api |
+| TC-PAY-008-08 | Bank accounts that cannot be used | An inactive bank account; a bank account of tenant A; a random id | Prepare from each, as a user of tenant B for the second | `400 VALIDATION_FAILED` with `REFERENCE_INACTIVE`, `REFERENCE_NOT_FOUND`, `REFERENCE_NOT_FOUND` on `bankAccountId` | Nothing saved | api |
+| TC-PAY-008-09 | Dates and numbers | The test clock moved to 2027-01-05; an invoice dated 2026-12-20 | Payment dates 2026-12-31; 2027-01-05; 2027-01-06; 2025-12-31; 2026-12-19 | `201` with `PAG-2026-…`; `201` with `PAG-2027-000001`; `400` with `OUT_OF_RANGE` on `paymentDate`: `max` 2027-01-05, `min` 2026-01-01, `min` 2026-12-20 | | api |
+| TC-PAY-008-10 | Invalid body | none | No lines; 51 lines; `amount` 0; `method` `EFECTIVO`; `reference` with `#`; `reference` of 41; `notes` of 501; `currency` `USD`; `"status": "CONTABILIZADO"`; an unknown field | `400 VALIDATION_FAILED` for each | The field codes of E2 on the paths named there; every error in one answer; nothing saved | api |
+| TC-PAY-008-11 | Idempotent replay | none | The same key and body twice; the same key with another body; no key | The stored `201` twice, one payment; `422 IDEMPOTENCY_KEY_REUSED`; `400 VALIDATION_FAILED` naming `Idempotency-Key` | One payment, one round, one `PAG` number taken | api |
+| TC-PAY-008-12 | Audit event | none | Prepare the sample | `201` | One `audit_event` `supplier_payment.prepare` INFO with `number`, `supplier`, `bankAccount`, `method`, `reference`, `paymentDate`, `total` and the invoices with their amounts in `after` | api |
+| TC-PAY-008-13 | Tenant isolation and no permission | A supplier and an invoice of tenant A; the finance manager (no `payment.prepare`); the accountant (no `payment.prepare`) | As a user of B naming A's supplier and invoice; as each of the two | `400` with `REFERENCE_NOT_FOUND` on `supplierId` and `lines[0].invoiceId`; `403 AUTH_FORBIDDEN` with `payment.prepare` twice | Nothing saved in either tenant | api |
+| TC-PAY-008-14 | Two preparations of one invoice at once | An invoice of 100 000 | Two payments of 100 000 on it at once | One `201` and one `422 PAY_AMOUNT_ABOVE_BALANCE` with `pending` 100000 | The invoice's pending amounts never exceed its total; no deadlock (the invoices are locked in id order) | api |
+| TC-PAY-008-15 | A pending payment stops the invoice's void (UC-PAY-004 E12) | An invoice with a pending payment | The finance manager voids the invoice; then the payment is rejected and the invoice voided again; then, for another invoice, its void and a preparation on it at once | `409 PAY_INVOICE_PAYMENT_PENDING` with `payment` its number; `200` `ANULADA`; at once: either the void and then `409 PAY_INVOICE_STATUS_INVALID`, or the payment and then `409 PAY_INVOICE_PAYMENT_PENDING` | As the owner role, an invoice set to `ANULADA` while a pending payment names it is refused at commit | api |
+| TC-PAY-008-16 | "Pagar" from "Cuentas por pagar" on screen (UC-PAY-005) | As TC-PAY-008-01 | The treasurer opens "Cuentas por pagar" and presses "Pagar" on the supplier's row | The payment's page with the supplier chosen and its open invoices | The auditor sees no "Pagar" | e2e |
+
+### UC-PAY-009: Approve a supplier payment
+
+**Goal:** A finance manager who did not prepare the payment approves it, and it is in the books at once.
+
+**Description:** Moves a `PENDIENTE_APROBACION` payment to `CONTABILIZADO` with the round's single `APPROVE` step (`Approvals.approve`; the preparer cannot approve, BR-APR-002), when the supplier is still `ACTIVO` (BR-PAY-014) with its bank details verified for an electronic method (BR-PAY-015), the bank account still active (BR-PAY-006) and still on the ledger account read at preparation (BR-PAY-018), and each amount still within its invoice's balance less the other pending payments (BR-PAY-013). In the same transaction it posts the entry `EG` through `ledger.api.Postings`, dated the payment date (BR-PAY-018): one debit per invoice on the payables account that invoice's entry credited, with that line's dimensions, and the credit of the total on the bank account's ledger account; marks the bank account as having movements (BR-TRE-008); and lowers the supplier's balance by the total (C-004). A closed period refuses it and the payment stays pending.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Finance manager |
+| Trigger | "Aprobar" on a pending payment's page (from "Por aprobar"), confirms |
+
+**Preconditions:** Permissions `payment.read` and `payment.approve`; the payment is `PENDIENTE_APROBACION`; an open accounting period for the payment date.
+
+**Postconditions (Success):** Status `CONTABILIZADO` with `entry_id`; the round `APPROVED` with the `APPROVE` step by the approver; `version` one higher; its entry `POSTED` with type `EG`, origin `PURCHASING`, document `SUPPLIER_PAYMENT` and purpose `MAIN`, the next number of `EG` for the payment date's year, `reference` the PAG number; each invoice's balance lower by its amount; `supplier_balance` lower by the total; the bank account's `has_movements` set; an `audit_event` `supplier_payment.approve` (INFO) with the number, the total and the entry's number, and the ledger's `journal_entry.post`.
+
+**Rules:** BR-PAY-006, BR-PAY-013, BR-PAY-014, BR-PAY-015, BR-PAY-017, BR-PAY-018, BR-TRE-008, BR-APR-001, BR-APR-002, BR-APR-005, BR-SUP-003, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-NUM-001, BR-DIM-002
+
+**Prototype:** the posting `bba18PostPayment` L5837 (there at once, from the modal); the plan 'PAY' L6791. Deliberate differences: rows of "Prototype parity", "Payments".
+
+**Lock order:** the payment → its round → its invoices in id order → the supplier → the bank account `FOR NO KEY UPDATE` → `Postings.post` → the payment's status ("Entities", "The payments' lock order").
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Clicks "Aprobar"; the confirmation shows the supplier, the payee's bank details, the bank account, the method and reference and the total, and says the payment posts now; confirms |
+| 2 | Web | Sends `POST /api/v1/supplier-payments/{id}/approve` with `If-Match` |
+| 3 | System | In one transaction: locks the payment `FOR NO KEY UPDATE` by its id; checks it is `PENDIENTE_APROBACION`, then the version |
+| 4 | System | Adds the `APPROVE` step (`Approvals.approve`, which applies BR-APR-002 and closes the one-step round `APPROVED`; BR-APR-001, BR-PAY-017) |
+| 5 | System | Locks its invoices `FOR NO KEY UPDATE` in id order; locks the supplier (`Suppliers.lock`) and checks it is `ACTIVO` (BR-PAY-014) and, for an electronic method, that its bank details are verified (BR-PAY-015) |
+| 6 | System | Locks the bank account `FOR NO KEY UPDATE` through `BankAccounts.markUsed(id, bank_ledger_account_id)`, which answers its state and, only when it is active (BR-PAY-006) and still names the payment's `bank_ledger_account_id` (BR-PAY-018), sets `has_movements` when not set (BR-TRE-008); otherwise nothing is written and E6 or E7 answers; checks under the invoices' locks that each amount is still within the invoice's balance less the other pending payments (BR-PAY-013; it holds while pending amounts hold, and the database checks it at commit) |
+| 7 | System | Reads each invoice's entry's credit line (`Postings.lines`: its payables account and dimensions); posts the entry through `Postings.post` (UC-JRN-001's checks: accounts posting and active, the dimensions each line requires and their state, the period of the payment date open under a shared lock, the next `EG` number of the year; BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-PER-004, BR-NUM-001): dated the payment date, `reference` the PAG number, `concept` "Pago {PAG} · {razón social} · {método} {referencia}" (cut at 200 characters), lines 1 to n the debits of the payment's lines in line order on each invoice's payables account with that account's line's branch, cost centre, business line and project (description "Aplicación factura {CMP}"; none filled in, BR-DIM-002), line n + 1 the credit of the total on the stored ledger account with no dimension (description "{método} · {referencia}") |
+| 8 | System | Sets `CONTABILIZADO` with the entry, raising the version (the balance trigger lowers `supplier_balance`); inserts the `audit_event` `supplier_payment.approve` |
+| 9 | System | Answers `200` with the payment and the new `ETag` |
+| 10 | Web | Shows "Se aprobó y contabilizó el pago {número} con la partida {partida}." and the page in its new state |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `payment.approve` |
+| 2 | Web | A user without it sees no "Aprobar" |
+
+**E2: Wrong status** (at Step 3) `PAY_PAYMENT_STATUS_INVALID` (BR-PAY-017)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The payment is not `PENDIENTE_APROBACION` (approved, rejected or voided, also when two approvals run at once and the other got there first). Answers `409` with `params.status`; nothing changes |
+| 2 | Web | Reloads the payment |
+
+**E3: Segregation of duties** (at Step 4) `APR_SEGREGATION_OF_DUTIES` (BR-APR-002, BR-PAY-017)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The approver prepared the payment (the administrator included; a payment has no edit, so the role is `SUBMITTER`). Answers `422` with `params.step` `APPROVE` and `params.role` `SUBMITTER`; nothing changes |
+| 2 | Web | "Aprobar" was already disabled with "Usted preparó este pago" |
+
+**E4: Supplier not active** (at Step 5) `PAY_SUPPLIER_NOT_ACTIVE` (BR-PAY-014, BR-SUP-003)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The supplier left `ACTIVO` since the preparation (a sensitive change sent it back to approval, BR-SUP-001). Answers `422` with `params.supplier` and `params.status`; nothing changes: the payment stays pending, to be approved once the supplier is approved again, or rejected |
+| 2 | Web | Says the supplier must be approved again before it is paid |
+
+**E5: Bank details not verified** (at Step 5) `PAY_BANK_NOT_VERIFIED` (BR-PAY-015)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An electronic payment whose supplier's "datos bancarios verificados" is no longer set. Answers `422` with `params.method`; nothing changes |
+
+**E6: Bank account inactive** (at Step 6) `PAY_BANK_ACCOUNT_INACTIVE` (BR-PAY-006)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The bank account was deactivated since the preparation (UC-TRE-004). Answers `422`; nothing changes |
+| 2 | Web | Says the payment must be rejected and prepared again from an active bank account |
+
+**E7: The bank account's ledger account changed** (at Step 6) `PAY_BANK_ACCOUNT_CHANGED` (BR-PAY-018)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The bank account had no movements and its ledger account was changed since the preparation (UC-TRE-004), so the account the payment would credit is not the one it was prepared with. Answers `409`; nothing changes |
+| 2 | Web | Says the payment must be rejected and prepared again |
+
+**E8: The posting is refused** (at Step 7) `JRN_PERIOD_MISSING`, `JRN_PERIOD_CLOSED`, `JRN_ACCOUNT_INACTIVE`, `JRN_LINE_DIMENSION_REQUIRED`, `JRN_LINE_DIMENSION_INACTIVE` (BR-PER-004, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-PAY-018)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The ledger's answer, unchanged: no period for the payment date (`409`), the period closed (`409`, `year` and `month`), a payables account or the bank's ledger account inactive (`422`, its code), a line's dimension inactive since the invoice was recorded or the bank's ledger account requiring a dimension (`422`, `line`: 1 to n the payment's lines, n + 1 the bank line). Nothing changes and no number is taken: the payment stays pending |
+| 2 | Web | Shows the ledger's message for the code; for a closed period, that the payment can be approved once the period is open, or rejected and prepared again with another date |
+
+**E9: Stale or missing version, not found** (at Step 3) [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The version does not match and the payment is still pending: `412` with `params.current`; no `If-Match`: `428`; an unknown id, another tenant's, or not a UUID: `404` |
+| 2 | Web | On `412` reloads the payment |
+
+**E10: Waited too long for a lock** (at Steps 3 to 8) [api] `SERVICE_UNAVAILABLE`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Another request holds an invoice, the supplier, the bank account, the `EG` counter or the period (a close) past the lock timeout: nothing is saved, `503` with `Retry-After: 1` |
+
+#### Alternative Flows
+
+**A1: The database keeps the payment, its lines, its round and its entry** (at Step 8) [api]
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Whoever writes them (the application or a data fix), the guards and deferred checks of "Entities" ("The payments' triggers and checks") refuse a status the round does not allow, a total that is not the lines', amounts above an invoice's total, an entry that does not agree with the payment, a posted payment whose bank account has no movements or another ledger account, and a second live cheque number. TC-PAY-009-09 breaks each one as the owner role |
+
+**A2: An invoice paid in full** (at Step 8) (BR-PAY-013)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An invoice whose balance reaches 0 stays `CONTABILIZADA`; UC-PAY-001 leaves it out of `open=true` and UC-PAY-005 out of the aging |
+| 2 | Web | Its page and the list show "Pagada" |
+
+#### API Endpoint
+
+`POST /api/v1/supplier-payments/{id}/approve`: synchronous, no body. **`If-Match` required.** `Idempotency-Key` not used: the version guards it (a second call finds the payment `CONTABILIZADO` and answers `409 PAY_PAYMENT_STATUS_INVALID`), as for every action on a document here.
+
+**Headers Required:** `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Response** `200`, `ETag: "2"`: the payment with `status` `CONTABILIZADO`, `round` `{ "status": "APPROVED", "closedBy": "<the caller>" }`, `decidedBy` the caller, `entry` `{ "number": "EG-2026-000012", "status": "POSTED" }`, `payee` `null`, and its `lines` with each invoice's `balance` after the payment (0 and 200000 for the sample of UC-PAY-008). The entry: line 1 debits the payables account of `CMP-2026-000001`'s entry 649600, line 2 that of `CMP-2026-000004` 200000, line 3 credits `111020101` 849600.
+
+**Error codes:** `PAY_PAYMENT_STATUS_INVALID` (409), `APR_SEGREGATION_OF_DUTIES` (422), `PAY_SUPPLIER_NOT_ACTIVE` (422), `PAY_BANK_NOT_VERIFIED` (422), `PAY_BANK_ACCOUNT_INACTIVE` (422), `PAY_BANK_ACCOUNT_CHANGED` (409), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_ACCOUNT_INACTIVE` (422), `JRN_LINE_DIMENSION_REQUIRED` (422), `JRN_LINE_DIMENSION_INACTIVE` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PAY-009-01 | Approve on screen | A payment of one invoice the spec prepares as the treasurer | The finance manager opens "Por aprobar", the payment, "Aprobar", confirms | The notice with the entry's number; the page "Contabilizado" with the entry as a link | The invoice's page shows its balance lower and the payment under "Pagos"; the bank account's page (UC-TRE-002) shows the balance lower; in `finally` the payment is voided (UC-PAY-010) and the invoice voided | e2e |
+| TC-PAY-009-02 | Approval posts the entry and lowers the balances (UC-PAY-001, UC-PAY-002, UC-TRE-002) | The payment of TC-PAY-008-02, prepared by A; invoices with the branch and a cost centre | B approves | `200`, `ETag: "2"` | `CONTABILIZADO`; the entry `EG-<year>-…` `POSTED`, origin `PURCHASING`, `document` `{ SUPPLIER_PAYMENT, id, MAIN }`, `reference` the PAG number, dated the payment date; three lines: 649600 and 200000 debited to the `SUPPLIERS` role's account with each invoice's branch and cost centre, 849600 credited to `111020101` with none; UC-PAY-001: `balance` 0 and 200000, `pendingPayments` 0, the first not in `open=true`; UC-PAY-002 `payments` with the PAG number and the amount (and `null` for a reader without `payment.read`); `supplier_balance` 849600 lower; the bank account's `hasMovements` true (UC-TRE-002); round `APPROVED`, `closedBy` B | api |
+| TC-PAY-009-03 | The payables account the invoice credited | A supplier with its own payables account P1 when an invoice was recorded; then P2 (a sensitive change, approved again) | Prepare and approve a payment of that invoice | `200` | The debit line is on P1, the account the invoice's entry credited, not P2 nor the role's | api |
+| TC-PAY-009-04 | The preparer cannot approve | A payment prepared by the administrator; one prepared by A, A given `payment.approve` | The administrator approves the first; A approves the second | `422 APR_SEGREGATION_OF_DUTIES` with `params.step` `APPROVE` and `params.role` `SUBMITTER` twice | Nothing changed: still pending, round `OPEN`, no entry, no number taken | api |
+| TC-PAY-009-05 | The supplier or its bank details changed since | A pending electronic payment whose supplier then changed its beneficiary (back to `PENDIENTE_VALIDACION`); another whose supplier's "datos bancarios verificados" was unset (UC-SUP-004) | B approves each | `422 PAY_SUPPLIER_NOT_ACTIVE` with `status` `PENDIENTE_VALIDACION`; `422 PAY_BANK_NOT_VERIFIED` with `method` | Both still pending; no entry | api |
+| TC-PAY-009-06 | The bank account changed since, and its ledger account frozen after (UC-TRE-004) | A pending payment from bank account K (no movements) whose ledger account was then changed; another from K2, then deactivated; another from K4 (no movements), then deactivated, and a new bank account created on K4's ledger account; a fourth from K3, approved | B approves the first three; then K3's ledger account is changed (UC-TRE-004) | `409 PAY_BANK_ACCOUNT_CHANGED`; `422 PAY_BANK_ACCOUNT_INACTIVE` twice (never a `500` from the ledger account's unique index); the change `409 TRE_BANK_ACCOUNT_HAS_MOVEMENTS` | The first three still pending, K, K2 and K4 still without `hasMovements`; K3 `hasMovements` true after the approval; no bank movement exists for any (UC-TRE-005 lists none: BR-TRE-004) | api |
+| TC-PAY-009-07 | The posting is refused | A pending payment dated in a closed period; one dated in a month with no period; one whose invoice's cost centre was deactivated; one whose payables account was deactivated as the owner role | B approves each | `409 JRN_PERIOD_CLOSED`; `409 JRN_PERIOD_MISSING`; `422 JRN_LINE_DIMENSION_INACTIVE` with `line` 1; `422 JRN_ACCOUNT_INACTIVE` | Each still pending, round `OPEN`, no entry, no `EG` number taken, `supplier_balance` and `hasMovements` unchanged | api |
+| TC-PAY-009-08 | Wrong status, stale and missing version, not found, no permission | An approved payment; a rejected one; a voided one; a pending one at version 1 | B approves each of the first three; `If-Match: "0"`; no header; another tenant's id; as the treasurer (no `payment.approve`) | `409 PAY_PAYMENT_STATUS_INVALID` with `params.status` three times; `412` with `params.current`; `428`; `404`; `403` with `payment.approve` | Nothing changed | api |
+| TC-PAY-009-09 | The database keeps the payment, its lines, its round and its entry | A pending, a posted and a voided payment | As the owner role: a payment inserted `CONTABILIZADO`, or with another payment's round; set to `CONTABILIZADO` while its round is `OPEN`, to `RECHAZADO` while it is `APPROVED`; an `ANULADO` payment set back; the total, the supplier, the bank account, the reference or a line changed; a line deleted; a `total` that is not the lines' sum; a line of another supplier's invoice; lines whose pending and posted amounts exceed the invoice's total; an invoice set to `ANULADA` with a posted payment; the payment's entry voided alone by SQL; an entry inserted naming the payment; a posted payment whose entry credits another account, or whose bank account has `has_movements` false; a `PAYMENT` round inserted with `step_count` 2; a `VALIDATE` step on a `PAYMENT` round | The database refuses each at commit or at once | The guards and the deferred checks name the failure; no update or delete grant for the application role on the payment lines (ADR-0017, BR-PAY-013, BR-PAY-017, BR-PAY-018, BR-TRE-008) | api |
+| TC-PAY-009-10 | Dates of the entry and the number | The test clock moved to 2027-01-05; the periods of December 2026 and January 2027 open; a payment dated 2026-12-31 prepared on 2027-01-05 | B approves it | `200` | `PAG-2026-…`; the entry in the 2026 `EG` series dated 2026-12-31; UC-PAY-005 at 2026-12-31 counts it | api |
+| TC-PAY-009-11 | The payment's entry in the journal (UC-JRN-002, UC-JRN-003, UC-JRN-004) | A posted payment | `GET /journal-entries?type=EG`; `GET` its entry; `POST /journal-entries/{id}/void` with `journal.void` | The entry listed with `origin` `PURCHASING`; `document` `{ type: SUPPLIER_PAYMENT, id, purpose: MAIN }`; `409 JRN_ENTRY_BELONGS_TO_DOCUMENT` with `documentType` `SUPPLIER_PAYMENT` and `documentId` | The entry stays `POSTED` | api |
+| TC-PAY-009-12 | Concurrency on one bank account and one supplier | Two pending payments of two suppliers from bank account K, which has no movements yet; a pending payment and a change of K2's ledger account (UC-TRE-004); two pending payments of one supplier | Both approved at once; the approval and the change at once; both approved at once | Both `200`, no deadlock; either the approval and then `409 TRE_BANK_ACCOUNT_HAS_MOVEMENTS`, or the change and then `409 PAY_BANK_ACCOUNT_CHANGED`; both `200` | `supplier_balance` lower by both totals; `has_movements` set once and never unset | api |
+| TC-PAY-009-13 | Audit events | none | Approve a payment | `200` | One `audit_event` `supplier_payment.approve` INFO with `number`, `total` and `entry` in `after`, `before` and `after` status; the ledger's `journal_entry.post` | api |
+
+### UC-PAY-010: Void a supplier payment
+
+**Goal:** A finance manager cancels a posted payment made by mistake, without erasing it.
+
+**Description:** Voids a `CONTABILIZADO` payment with a reason (BR-PAY-019). In one transaction: reverses its entry through `ledger.api.Postings.voidFor` (BR-JRN-014), dated like the entry, so a closed period refuses the void (BR-JRN-005); raises its invoices' balances and the supplier's balance back by its amounts. The payment stays listed as `ANULADO` with its number (BR-NUM-002) and its cheque number (BR-PAY-016); the bank account keeps its movements. Later payments of the same invoices do not limit it. A pending payment is rejected instead (UC-PAY-011).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Finance manager |
+| Trigger | "Anular pago" on a posted payment's page, writes the reason and confirms |
+
+**Preconditions:** Permissions `payment.read` and `payment.void`. The payment is `CONTABILIZADO`. The period of its date is open.
+
+**Postconditions (Success):** The payment `ANULADO` with `void_reason`, `voided_at`, `voided_by`, its `version` one higher; its entry `VOIDED` with a reversal `AJ` (UC-JRN-004's postconditions); each invoice's balance higher by its amount; `supplier_balance` higher by the total; an `audit_event` `supplier_payment.void` (INFO) with the number, the reason and the reversal's number, and the ledger's `journal_entry.void` and `journal_entry.post`.
+
+**Rules:** BR-PAY-019, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-NUM-002, BR-APR-005
+
+**Prototype:** none: the prototype voids no payment (`anularPartida` L758-774 is not wired to payments).
+
+**Lock order:** the payment `FOR NO KEY UPDATE` → its invoices in id order → the supplier → `Postings.voidFor` ("Entities", "The payments' lock order").
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Clicks "Anular pago"; the dialog names the payment and its entry, says the entry will be reversed and the invoices' balances restored, and that the payment stays visible as annulled; asks for the reason (required, up to 500 characters). The user writes it and confirms |
+| 2 | Web | Sends `POST /api/v1/supplier-payments/{id}/void` with `{ "reason": "…" }` and `If-Match: "<version>"` |
+| 3 | System | Validates the body (`reason` 1 to 500 after trimming) |
+| 4 | System | In one transaction: locks the payment `FOR NO KEY UPDATE` by its id; checks it is `CONTABILIZADO`, then the version; locks its invoices in id order and the supplier (`Suppliers.lock`); reverses the entry through `Postings.voidFor(SUPPLIER_PAYMENT, id, reason)` (the period shared and open, the next `AJ` number, the reversal on the entry's date, UC-JRN-004 step 5); sets the payment `ANULADO` with the reason, who and when, raising its version (the balance trigger raises `supplier_balance`); inserts the `audit_event` |
+| 5 | System | Answers `200` with the payment and the new `ETag` |
+| 6 | Web | Shows "Se anuló el pago." and the page in its new state |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `payment.void` |
+| 2 | Web | A user without it sees no "Anular pago" |
+
+**E2: Not found** (at Step 4) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `404` for an unknown id, another tenant's, or not a UUID |
+
+**E3: Not posted** (at Step 4) `PAY_PAYMENT_STATUS_INVALID` (BR-PAY-019)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The payment is pending (it is rejected instead), rejected or already voided, also when two voids run at once and the other got there first. Answers `409` with `params.status`; nothing changes |
+
+**E4: Period closed** (at Step 4) `JRN_PERIOD_CLOSED` (BR-JRN-004, BR-JRN-005, BR-PAY-019)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The period of the payment's date is closed. Answers `409` with `year` and `month`; nothing changes and no number is taken |
+| 2 | Web | Says the period is closed |
+
+**E5: No reason** (at Step 3) [api] `VALIDATION_FAILED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A missing, `null` or blank `reason`: `REQUIRED`; over 500: `TOO_LONG`; any other field: `UNKNOWN_FIELD`. Answers `400` |
+| 2 | Web | The dialog keeps the confirm button disabled until there is a reason |
+
+**E6: Stale version** (at Step 4) `VERSION_CONFLICT`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The version does not match and the payment is still `CONTABILIZADO`. Answers `412` with `params.current` |
+| 2 | Web | Reloads the payment |
+
+**E7: Missing `If-Match`** (at Step 3) [api] `VERSION_REQUIRED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `428` |
+
+**E8: Waited too long for a lock** (at Step 4) [api] `SERVICE_UNAVAILABLE`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A close of the period, or another writer of an invoice or the supplier, holds it past the lock timeout: `503` with `Retry-After: 1`; nothing changes |
+
+#### Alternative Flows
+
+**A1: The user cancels** (at Step 1)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Chooses "Cancelar". Nothing is sent |
+
+**A2: An invoice paid again since** (at Step 4) (BR-PAY-019)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A later payment of the same invoice does not stop the void: the invoice's balance rises by this payment's amount and stays at most its total, since the posted and pending amounts never exceeded it (BR-PAY-013) |
+
+#### API Endpoint
+
+`POST /api/v1/supplier-payments/{id}/void`: synchronous. **`If-Match` required.** `Idempotency-Key` not used: the version guards it (a repeat finds the payment `ANULADO`). Body `{ "reason": "…" }` (1 to 500 characters).
+
+**Headers Required:** `Content-Type: application/json`, `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Request** `If-Match: "2"`
+
+```json
+{ "reason": "Se pagó desde la cuenta bancaria equivocada; se prepara de nuevo." }
+```
+
+**Sample Response** `200`, `ETag: "3"`: the payment with `"status": "ANULADO"`, `voidReason`, `voidedAt`, `voidedBy`, `entry.status` `VOIDED`, `reversal` `{ "number": "AJ-2026-000009" }`, and its `lines` with each invoice's `balance` raised back.
+
+**Error codes:** `PAY_PAYMENT_STATUS_INVALID` (409), `JRN_PERIOD_CLOSED` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PAY-010-01 | Void on screen | A payment the spec prepares as the treasurer and approves as the administrator | The finance manager: "Anular pago", a reason, confirm | The notice; the page reads "Anulado" with the reason and the reversal's number | The invoice's balance is back to its total on its page; the treasurer sees no "Anular pago"; in `finally` the invoice is voided | e2e |
+| TC-PAY-010-02 | Void reverses everything (UC-PAY-001) | A posted payment of two invoices (849 600) | Void it | `200`, `ETag: "3"` | The entry `VOIDED` with a reversal `AJ` on its date whose lines mirror it; `ANULADO`, `voidReason`, `voidedBy`; UC-PAY-001: both invoices back to their balances before, the first in `open=true` again; `supplier_balance` 849600 higher; the bank account keeps `hasMovements` | api |
+| TC-PAY-010-03 | A posted payment stops the invoice's void, a voided one does not (UC-PAY-004 E4) | An invoice of 649 600 with a posted payment of 300 000 | The finance manager voids the invoice; voids the payment; voids the invoice again | `409 PAY_INVOICE_PAID` with `balance` 349600 and `total` 649600; `200`; `200` `ANULADA` | As the owner role, setting the invoice `ANULADA` while the payment is posted is refused at commit | api |
+| TC-PAY-010-04 | Closed period, not posted, two at once | A posted payment in a closed period; a pending one; a rejected one; a voided one; a posted one voided by two requests at once | `POST` each | `409 JRN_PERIOD_CLOSED` (no number taken); `409 PAY_PAYMENT_STATUS_INVALID` with `status` `PENDIENTE_APROBACION`, `RECHAZADO`, `ANULADO`; one `200` and one `409 PAY_PAYMENT_STATUS_INVALID` or `412` | One reversal only; `supplier_balance` raised once | api |
+| TC-PAY-010-05 | Body and versions | A posted payment at version 2 | No reason; `"   "`; 501 characters; an extra field; `If-Match: "1"`; no header | `400` (`REQUIRED`, `REQUIRED`, `TOO_LONG`, `UNKNOWN_FIELD`); `412` with `current` 2; `428` | Payment unchanged | api |
+| TC-PAY-010-06 | Tenant isolation and no permission | A posted payment of tenant A | `POST` as a user of B with `payment.void`; as the treasurer (no `payment.void`) | `404 RESOURCE_NOT_FOUND`; `403 AUTH_FORBIDDEN` with `payment.void` | Nothing changes | api |
+| TC-PAY-010-07 | The supplier's balance matches its invoices and payments (C-004, UC-PAY-005) | Three suppliers with invoices | Prepare payments across them; approve two (one in a burst with an invoice of the same supplier); reject one; void one; record one more invoice | Each `201` or `200` | After each step `supplier_balance` of each equals its live invoices' totals less its posted payments' totals; `supplier_balance_drift()` returns nothing; UC-PAY-005 at today totals each supplier at its stored balance; the application role cannot update the row | api |
+| TC-PAY-010-08 | The aging at a past date subtracts the payments that counted then (UC-PAY-005, BR-PAY-007) | The test clock at D + 20; an invoice of 100 000 due on D; a payment of 40 000 dated D + 5, posted; one of 10 000 dated D + 10, posted and voided on D + 20; one of 20 000 dated D + 3, pending; a second invoice of the supplier paid in full on D + 2 | `GET /payables?asOf=` D + 4, D + 5, D + 12, D + 20 | Balances 100 000, 60 000, 50 000, 60 000 | The pending payment never counts; the voided one counts at D + 12 (voided after it), not at D + 20; the paid invoice is not counted in `invoiceCount` from D + 2 | api |
+| TC-PAY-010-09 | Audit event | A posted payment | Void it | `200` | One `audit_event` `supplier_payment.void` INFO with `number`, the reason and the reversal's number; `before` and `after` status; the ledger's `journal_entry.void` and `journal_entry.post` | api |
+
+### UC-PAY-011: Reject a supplier payment
+
+**Goal:** A finance manager who did not prepare the payment turns it down with the reason, freeing what it held.
+
+**Description:** Moves a `PENDIENTE_APROBACION` payment to `RECHAZADO` with a reason (1 to 500 characters), closing the round `REJECTED` (`Approvals.reject`; the preparer cannot reject, BR-APR-002). Nothing is posted; the amounts it held on its invoices and its cheque number are free again (BR-PAY-013, BR-PAY-016); it keeps its `PAG` number, so the series has no gap (BR-NUM-002). A rejected payment is terminal: the treasurer prepares a new one (BR-PAY-017).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Finance manager |
+| Trigger | "Rechazar" on a pending payment's page, writes the reason, confirms |
+
+**Preconditions:** Permissions `payment.read` and `payment.approve`; the payment is `PENDIENTE_APROBACION`.
+
+**Postconditions (Success):** Status `RECHAZADO`; the round `REJECTED` with the `REJECT` step and its reason; `version` one higher; the invoices' `pendingPayments` lower by its amounts; an `audit_event` `supplier_payment.reject` (WARNING) with the number and the reason.
+
+**Rules:** BR-PAY-017, BR-APR-002, BR-APR-005, BR-NUM-002
+
+**Prototype:** none: the prototype has no approval of payments (the plan 'PAY' L6791 is text). Deliberate differences: rows of "Prototype parity", "Payments".
+
+**Lock order:** the payment `FOR NO KEY UPDATE` → its round. The invoices are not locked: a rejection only lowers what is held, and every writer that raises it locks the invoice.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Clicks "Rechazar"; a dialog asks for "Motivo del rechazo" (required, up to 500 characters); confirms |
+| 2 | Web | Sends `POST /api/v1/supplier-payments/{id}/reject` with `{ "reason": "…" }` and `If-Match` |
+| 3 | System | Validates the body; in one transaction locks the payment by its id; checks it is `PENDIENTE_APROBACION`, then the version |
+| 4 | System | Adds the `REJECT` step with the reason (`Approvals.reject`, which applies BR-APR-002 and closes the round `REJECTED`); sets `RECHAZADO`; inserts the `audit_event` |
+| 5 | System | Answers `200` with the payment and the new `ETag` |
+| 6 | Web | Shows "Se rechazó el pago."; the page shows the reason |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `payment.approve` |
+
+**E2: No reason** (at Step 3) `VALIDATION_FAILED` (BR-PAY-017)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `reason` absent, `null` or blank: `REQUIRED`; over 500 characters: `TOO_LONG`; any other field: `UNKNOWN_FIELD` |
+| 2 | Web | The dialog keeps the confirm button disabled until there is a reason |
+
+**E3: Segregation of duties** (at Step 4) `APR_SEGREGATION_OF_DUTIES` (BR-APR-002, BR-PAY-017)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The person prepared the payment: `422` with `params.step` `REJECT` and `params.role` `SUBMITTER`; nothing changes |
+| 2 | Web | "Rechazar" was already disabled with "Usted preparó este pago" |
+
+**E4: Wrong status** (at Step 3) `PAY_PAYMENT_STATUS_INVALID` (BR-PAY-017)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The payment is not pending. Answers `409` with `params.status` |
+
+**E5: Stale or missing version, not found** (at Step 3) [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `412` with `params.current`; `428`; `404` |
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`POST /api/v1/supplier-payments/{id}/reject`: synchronous. **`If-Match` required.** `Idempotency-Key` not used: the version guards it. Body `{ "reason": "…" }` (1 to 500 characters).
+
+**Headers Required:** `Content-Type: application/json`, `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Request** `If-Match: "1"`
+
+```json
+{ "reason": "El cheque se emitirá desde la cuenta de proveedores; preparar de nuevo." }
+```
+
+**Sample Response** `200`, `ETag: "2"`: the payment with `status` `RECHAZADO`, `round` `{ "status": "REJECTED", "closedBy": "<the caller>", "rejectionReason": "…" }`, `decidedBy` the caller, `entry` `null`, `payee` `null`.
+
+**Error codes:** `VALIDATION_FAILED` (400), `APR_SEGREGATION_OF_DUTIES` (422), `PAY_PAYMENT_STATUS_INVALID` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PAY-011-01 | Reject on screen | A payment the spec prepares as the treasurer | The finance manager opens it, "Rechazar", writes a reason, confirms | The notice; "Rechazado" with the reason | No action is left on the page; the treasurer's view shows the reason; the invoice is open again with nothing pending | e2e |
+| TC-PAY-011-02 | Rejected with a reason, amounts and number freed | A pending cheque payment `000777` of 60 000 on an invoice of 100 000, prepared by A | B rejects with a reason; then a payment of 100 000 on the invoice and a cheque `000777` from the same bank account | `200`, `RECHAZADO`; then `201` | Round `REJECTED` with the reason on its `REJECT` step; one `audit_event` `supplier_payment.reject` WARNING with the reason; no entry; the `PAG` series' last value unchanged by the rejection (the payment keeps its number) | api |
+| TC-PAY-011-03 | The preparer cannot, reason required, wrong status, tenant | A payment prepared by A at version 1; a posted payment; a payment of tenant B | A rejects; B rejects with `{}`, `{ "reason": "  " }` and 501 characters; B rejects the posted one; `If-Match: "0"`; no header; B's id as a user of A; as the treasurer | `422 APR_SEGREGATION_OF_DUTIES` with `params.step` `REJECT` and `params.role` `SUBMITTER`; `400` with `REQUIRED` twice and `TOO_LONG`; `409 PAY_PAYMENT_STATUS_INVALID`; `412`; `428`; `404`; `403` with `payment.approve` | The pending payment unchanged after each refusal | api |
 
 ---
 
@@ -913,44 +1726,60 @@ Parity round of 2026-11-23 (`parity-6c1`, the user's "all of it now"), web: a ne
 | UC-PAY-003 | Implemented (backend and web); quantity 1 by default and the lines table's widths revised 2026-11-23 |
 | UC-PAY-004 | Implemented (backend and web) |
 | UC-PAY-005 | Implemented (backend and web); print (A3, TC-PAY-005-07) added 2026-11-23 |
+| UC-PAY-006 | Designed 2026-11-23 (increment 6c-2) |
+| UC-PAY-007 | Designed 2026-11-23 (increment 6c-2) |
+| UC-PAY-008 | Designed 2026-11-23 (increment 6c-2) |
+| UC-PAY-009 | Designed 2026-11-23 (increment 6c-2) |
+| UC-PAY-010 | Designed 2026-11-23 (increment 6c-2) |
+| UC-PAY-011 | Designed 2026-11-23 (increment 6c-2; the reject action, its own id as every action here) |
+
+Increment 6c-2 (designed 2026-11-23) also changes four built use cases, each marked "6c-2" in its text, whose test cases live under the payments' use cases until they are built: UC-PAY-001 (`balance` less posted payments, `pendingPayments`, `open`), UC-PAY-002 (`payments`, the section "Pagos"), UC-PAY-004 (E4 reachable, E12 new: finding L2 of the security review of 6c-1) and UC-PAY-005 (the payments that count at `asOf`, "Pagar"). Outside this file: UC-SUP-002 (the section "Pagos" and "Registrar pago"), UC-TRE-002 and UC-TRE-004 (a posted payment counts as a movement of its bank account, BR-TRE-008), UC-JRN (the origin `PURCHASING` posts `EG`, the document `SUPPLIER_PAYMENT`).
 
 ## Error Codes Used
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `AUTH_FORBIDDEN` | 403 | UC-PAY-001..005 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-PAY-001..005 |
-| `CSRF_TOKEN_INVALID` | 403 | UC-PAY-003, UC-PAY-004 |
-| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-PAY-003 |
-| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-PAY-003 |
+| `APR_SEGREGATION_OF_DUTIES` | 422 | UC-PAY-009, UC-PAY-011 |
+| `AUTH_FORBIDDEN` | 403 | UC-PAY-001..011 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-PAY-001..011 |
+| `CSRF_TOKEN_INVALID` | 403 | UC-PAY-003, UC-PAY-004, UC-PAY-008..011 |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-PAY-003, UC-PAY-008 |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-PAY-003, UC-PAY-008 |
 | `INV_MOVEMENT_BEFORE_LAST` | 409 | UC-PAY-003, UC-PAY-004 |
-| `JRN_ACCOUNT_INACTIVE` | 422 | UC-PAY-003 |
-| `JRN_LINE_DIMENSION_INACTIVE` | 422 | UC-PAY-003 |
-| `JRN_LINE_DIMENSION_REQUIRED` | 422 | UC-PAY-003 |
-| `JRN_PERIOD_CLOSED` | 409 | UC-PAY-003, UC-PAY-004 |
-| `JRN_PERIOD_MISSING` | 409 | UC-PAY-003 |
-| `PAGE_SIZE_INVALID` | 400 | UC-PAY-001, UC-PAY-005 |
+| `JRN_ACCOUNT_INACTIVE` | 422 | UC-PAY-003, UC-PAY-009 |
+| `JRN_LINE_DIMENSION_INACTIVE` | 422 | UC-PAY-003, UC-PAY-009 |
+| `JRN_LINE_DIMENSION_REQUIRED` | 422 | UC-PAY-003, UC-PAY-009 |
+| `JRN_PERIOD_CLOSED` | 409 | UC-PAY-003, UC-PAY-004, UC-PAY-009, UC-PAY-010 |
+| `JRN_PERIOD_MISSING` | 409 | UC-PAY-003, UC-PAY-009 |
+| `PAGE_SIZE_INVALID` | 400 | UC-PAY-001, UC-PAY-005, UC-PAY-006 |
+| `PAY_AMOUNT_ABOVE_BALANCE` | 422 | UC-PAY-008 |
+| `PAY_BANK_ACCOUNT_CHANGED` | 409 | UC-PAY-009 |
+| `PAY_BANK_ACCOUNT_INACTIVE` | 422 | UC-PAY-009 |
+| `PAY_BANK_NOT_VERIFIED` | 422 | UC-PAY-008, UC-PAY-009 |
+| `PAY_CHEQUE_DUPLICATE` | 409 | UC-PAY-008 |
 | `PAY_CREDIT_LIMIT_EXCEEDED` | 422 | UC-PAY-003 |
 | `PAY_DUPLICATE_INVOICE` | 409 | UC-PAY-003 |
 | `PAY_INVOICE_PAID` | 409 | UC-PAY-004 |
-| `PAY_INVOICE_STATUS_INVALID` | 409 | UC-PAY-004 |
+| `PAY_INVOICE_PAYMENT_PENDING` | 409 | UC-PAY-004 |
+| `PAY_INVOICE_STATUS_INVALID` | 409 | UC-PAY-004, UC-PAY-008 |
 | `PAY_ORDER_NOT_OPEN` | 409 | UC-PAY-003 |
+| `PAY_PAYMENT_STATUS_INVALID` | 409 | UC-PAY-009, UC-PAY-010, UC-PAY-011 |
 | `PAY_QUANTITY_ABOVE_PENDING` | 422 | UC-PAY-003 |
 | `PAY_STOCK_MOVED` | 409 | UC-PAY-004 |
 | `PAY_SUPPLIER_ACCOUNT_NOT_ALLOWED` | 422 | UC-PAY-003 |
-| `PAY_SUPPLIER_NOT_ACTIVE` | 422 | UC-PAY-003 |
+| `PAY_SUPPLIER_NOT_ACTIVE` | 422 | UC-PAY-003, UC-PAY-008, UC-PAY-009 |
 | `PAY_SYSTEM_ACCOUNT_MISSING` | 422 | UC-PAY-003 |
 | `PAY_VAT_CREDIT_NOT_ALLOWED` | 422 | UC-PAY-003 |
 | `PAY_WITHHOLDING_NOT_AVAILABLE` | 422 | UC-PAY-003 |
-| `QUERY_PARAM_INVALID` | 400 | UC-PAY-001, UC-PAY-005 |
-| `RESOURCE_NOT_FOUND` | 404 | UC-PAY-002, UC-PAY-004 |
-| `SERVICE_UNAVAILABLE` | 503 | UC-PAY-003, UC-PAY-004 |
-| `SORT_FIELD_INVALID` | 400 | UC-PAY-001, UC-PAY-005 |
-| `VALIDATION_FAILED` | 400 | UC-PAY-003, UC-PAY-004 |
-| `VERSION_CONFLICT` | 412 | UC-PAY-004 |
-| `VERSION_REQUIRED` | 428 | UC-PAY-004 |
+| `QUERY_PARAM_INVALID` | 400 | UC-PAY-001, UC-PAY-005, UC-PAY-006 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-PAY-002, UC-PAY-004, UC-PAY-007, UC-PAY-009..011 |
+| `SERVICE_UNAVAILABLE` | 503 | UC-PAY-003, UC-PAY-004, UC-PAY-008..010 |
+| `SORT_FIELD_INVALID` | 400 | UC-PAY-001, UC-PAY-005, UC-PAY-006 |
+| `VALIDATION_FAILED` | 400 | UC-PAY-003, UC-PAY-004, UC-PAY-008, UC-PAY-010, UC-PAY-011 |
+| `VERSION_CONFLICT` | 412 | UC-PAY-004, UC-PAY-009..011 |
+| `VERSION_REQUIRED` | 428 | UC-PAY-004, UC-PAY-009..011 |
 
-Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`, `TOO_LONG`, `OUT_OF_RANGE`, `NOT_ALLOWED_VALUE`, `NOT_UNIQUE`, `REFERENCE_INACTIVE`, `REFERENCE_NOT_ALLOWED`, `REFERENCE_NOT_FOUND`, `UNKNOWN_FIELD`. None is added: an order of another supplier is `REFERENCE_NOT_ALLOWED` on `purchaseOrderId`, an order line named twice `NOT_UNIQUE`, a line that does not match its order line `NOT_ALLOWED_VALUE`.
+Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`, `TOO_LONG`, `OUT_OF_RANGE`, `NOT_ALLOWED_VALUE`, `NOT_UNIQUE`, `REFERENCE_INACTIVE`, `REFERENCE_NOT_ALLOWED`, `REFERENCE_NOT_FOUND`, `UNKNOWN_FIELD`. None is added: an order of another supplier is `REFERENCE_NOT_ALLOWED` on `purchaseOrderId`, an order line named twice `NOT_UNIQUE`, a line that does not match its order line `NOT_ALLOWED_VALUE`; for payments (6c-2) an invoice of another supplier `REFERENCE_NOT_ALLOWED` on `lines[n].invoiceId`, an invoice named twice `NOT_UNIQUE`, an inactive bank account `REFERENCE_INACTIVE` on `bankAccountId`, a payment date before an invoice's `OUT_OF_RANGE`. The bodyless approval answers the bank account's state with its own codes (`PAY_BANK_ACCOUNT_INACTIVE`, `PAY_BANK_ACCOUNT_CHANGED`), the precedent of `PUR_REFERENCE_INACTIVE`.
 
 ## Permissions Summary
 
@@ -959,8 +1788,11 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 | `supplier_invoice.read` | UC-PAY-001, UC-PAY-002 | `ADMIN`, `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
 | `supplier_invoice.post` | UC-PAY-003 (and UC-PUR-010) | `ADMIN`, `CONTADOR` |
 | `supplier_invoice.void` | UC-PAY-004 | `ADMIN`, `FIN_GER` |
-| `payment.read` | UC-PAY-005 | `ADMIN`, `TESORERIA`, `FIN_GER`, `AUDITOR`, `CONTADOR` |
+| `payment.read` | UC-PAY-005, UC-PAY-006, UC-PAY-007 | `ADMIN`, `TESORERIA`, `FIN_GER`, `AUDITOR`, `CONTADOR` |
+| `payment.prepare` | UC-PAY-008 | `ADMIN`, `TESORERIA` |
+| `payment.approve` | UC-PAY-009, UC-PAY-011 | `ADMIN`, `FIN_GER` |
+| `payment.void` | UC-PAY-010 (new with increment 6c-2) | `ADMIN`, `FIN_GER` |
 
 `supplier_invoice.review` and `supplier_invoice.approve` are not used: an invoice posts at once (`PERMISSIONS.md`).
 
-Audit actions written by this module for invoices: `supplier_invoice.record`, `supplier_invoice.void` (INFO), entity type `supplier_invoice`. Lines are summarised (totals, number of lines), never copied whole; the order's change of status is part of the invoice's event. The ledger writes `journal_entry.post` and `journal_entry.void` for the entries (UC-JRN).
+Audit actions written by this module for invoices: `supplier_invoice.record`, `supplier_invoice.void` (INFO), entity type `supplier_invoice`. For payments (6c-2): `supplier_payment.prepare`, `supplier_payment.approve`, `supplier_payment.void` (INFO) and `supplier_payment.reject` (WARNING), entity type `supplier_payment`; the lines are summarised (the invoices' numbers and amounts, at most 50). Lines are summarised (totals, number of lines), never copied whole; the order's change of status is part of the invoice's event. The ledger writes `journal_entry.post` and `journal_entry.void` for the entries (UC-JRN).

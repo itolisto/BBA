@@ -39,7 +39,7 @@ The codes of the approval engine (ADR-0017), raised in the subject's use cases.
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
-| `APR_SEGREGATION_OF_DUTIES` | 422 | The person submitted, edited or validated the round, so cannot take this step | `step` (`VALIDATE`, `APPROVE`, `REJECT`), `role` (`SUBMITTER`, `EDITOR`, `VALIDATOR`) | BR-APR-002; BR-PUR-002 for `REJECT` by the `VALIDATOR` of a purchase order | UC-SUP-005..007, UC-INV-010, UC-INV-011, UC-PUR-006..008 |
+| `APR_SEGREGATION_OF_DUTIES` | 422 | The person submitted, edited or validated the round, so cannot take this step | `step` (`VALIDATE`, `APPROVE`, `REJECT`), `role` (`SUBMITTER`, `EDITOR`, `VALIDATOR`) | BR-APR-002; BR-PUR-002 for `REJECT` by the `VALIDATOR` of a purchase order; BR-PAY-017 for a supplier payment's preparer | UC-SUP-005..007, UC-INV-010, UC-INV-011, UC-PUR-006..008, UC-PAY-009, UC-PAY-011 (designed with 6c-2) |
 
 ### AUTH
 
@@ -103,7 +103,7 @@ The codes of UC-INV-001..011.
 | `JRN_ACCOUNT_INACTIVE` | 422 | Line uses an inactive account | `account` (code) | BR-JRN-011 | UC-JRN-001 |
 | `JRN_ACCOUNT_NOT_POSTING` | 422 | Line uses a grouping account | `account` (code) | BR-JRN-003 | UC-JRN-001 |
 | `JRN_ACCOUNT_REQUIRES_DIMENSION` | 422 | Retired 2026-11-20, never reused: a line used an account that required a dimension, which a line could not carry yet; replaced by `JRN_LINE_DIMENSION_REQUIRED` | `account` (code) | BR-JRN-009 (superseded) | none |
-| `JRN_ENTRY_BELONGS_TO_DOCUMENT` | 409 | The entry was posted for a document and is voided only from it | `documentType` (`BANK_MOVEMENT`, `SUPPLIER_INVOICE`), `documentId` | BR-JRN-014 | UC-JRN-004 |
+| `JRN_ENTRY_BELONGS_TO_DOCUMENT` | 409 | The entry was posted for a document and is voided only from it | `documentType` (`BANK_MOVEMENT`, `SUPPLIER_INVOICE`; `SUPPLIER_PAYMENT` designed with 6c-2), `documentId` | BR-JRN-014 | UC-JRN-004 |
 | `JRN_ENTRY_IS_REVERSAL` | 422 | A reversal entry cannot be voided | none | BR-JRN-008 | UC-JRN-004 |
 | `JRN_ENTRY_NOT_POSTED` | 409 | The entry is not in state POSTED (already voided) | none | BR-JRN-008 | UC-JRN-004 |
 | `JRN_ENTRY_UNBALANCED` | 422 | Debits and credits differ | `debit`, `credit` (cents) | BR-JRN-001 | UC-JRN-001 |
@@ -117,19 +117,26 @@ The codes of UC-INV-001..011.
 
 ### PAY
 
-The codes of UC-PAY-001..005 (supplier invoices and payables, increment 6c-1; module `purchasing`, package `purchasing.pay`). A body that names an unknown, inactive or unusable branch, cost centre, product, account or order answers the generic field codes (`REFERENCE_NOT_FOUND`, `REFERENCE_INACTIVE`, `REFERENCE_NOT_ALLOWED`, ...); the supplier's own state is checked under its lock and answers the codes below. A supplier invoice also answers the ledger's codes of the posting it makes (`JRN_PERIOD_MISSING`, `JRN_PERIOD_CLOSED`, `JRN_ACCOUNT_INACTIVE`, `JRN_LINE_DIMENSION_REQUIRED`, `JRN_LINE_DIMENSION_INACTIVE`) and the inventory's `INV_MOVEMENT_BEFORE_LAST`.
+The codes of UC-PAY-001..005 (supplier invoices and payables, increment 6c-1; module `purchasing`, package `purchasing.pay`) and UC-PAY-006..011 (supplier payments, designed with increment 6c-2; declared in the module's enum before an endpoint raises them, as the registry test asks). A body that names an unknown, inactive or unusable branch, cost centre, product, account or order answers the generic field codes (`REFERENCE_NOT_FOUND`, `REFERENCE_INACTIVE`, `REFERENCE_NOT_ALLOWED`, ...); the supplier's own state is checked under its lock and answers the codes below. A supplier invoice also answers the ledger's codes of the posting it makes (`JRN_PERIOD_MISSING`, `JRN_PERIOD_CLOSED`, `JRN_ACCOUNT_INACTIVE`, `JRN_LINE_DIMENSION_REQUIRED`, `JRN_LINE_DIMENSION_INACTIVE`) and the inventory's `INV_MOVEMENT_BEFORE_LAST`; a payment's approval answers the same ledger codes (its `line` is 1 to n for the paid invoices and n + 1 for the bank), and the engine's `APR_SEGREGATION_OF_DUTIES`.
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
+| `PAY_AMOUNT_ABOVE_BALANCE` | 422 | A payment's amount for an invoice is above the invoice's balance less what its other payments pending approval hold | `line` (1-based), `invoice` (its number), `balance`, `pending`, `amount` (cents) | BR-PAY-013 | UC-PAY-008 (designed with 6c-2) |
+| `PAY_BANK_ACCOUNT_CHANGED` | 409 | The payment's bank account names another ledger account than the one read when the payment was prepared, so it cannot be posted; it is rejected and prepared again | none | BR-PAY-018 | UC-PAY-009 (designed with 6c-2) |
+| `PAY_BANK_ACCOUNT_INACTIVE` | 422 | The payment's bank account was deactivated since the payment was prepared | none | BR-PAY-006 | UC-PAY-009 (designed with 6c-2) |
+| `PAY_BANK_NOT_VERIFIED` | 422 | A payment by transfer, ACH or electronic means for a supplier whose bank details are not verified | `method` | BR-PAY-015 | UC-PAY-008, UC-PAY-009 (designed with 6c-2) |
+| `PAY_CHEQUE_DUPLICATE` | 409 | Another payment of the bank account that is not rejected has this cheque number (ignoring case and spaces) | `payment` (its number) | BR-PAY-016 | UC-PAY-008 (designed with 6c-2) |
 | `PAY_CREDIT_LIMIT_EXCEEDED` | 422 | The supplier's payables balance plus the invoice's total is above its credit limit | `limit`, `balance`, `total` (cents) | BR-PAY-003 | UC-PAY-003 |
 | `PAY_DUPLICATE_INVOICE` | 409 | A live invoice of the supplier already has this DTE series and number (ignoring case) | `invoice` (its number) | BR-PAY-002 | UC-PAY-003 |
-| `PAY_INVOICE_PAID` | 409 | The invoice has payments (its balance is below its total), so it cannot be voided; reachable once payments exist (increment 6c-2) | `balance`, `total` (cents) | BR-PAY-011 | UC-PAY-004 |
-| `PAY_INVOICE_STATUS_INVALID` | 409 | The action is not allowed in the supplier invoice's status (it was voided) | `status` | BR-PAY-011 | UC-PAY-004 |
+| `PAY_INVOICE_PAID` | 409 | A posted payment applies to the invoice (its balance is below its total), so it cannot be voided; reachable with the payments of increment 6c-2 | `balance`, `total` (cents) | BR-PAY-011 | UC-PAY-004 |
+| `PAY_INVOICE_PAYMENT_PENDING` | 409 | A payment pending approval applies to the invoice, so it cannot be voided until the payment is rejected | `payment` (its number) | BR-PAY-011 | UC-PAY-004 (E12, designed with 6c-2) |
+| `PAY_INVOICE_STATUS_INVALID` | 409 | The action is not allowed in the supplier invoice's status (it was voided): its void, or its payment | `status`; for a payment also `invoice` (its number) | BR-PAY-011; BR-PAY-006 for a payment | UC-PAY-004, UC-PAY-008 (designed with 6c-2) |
 | `PAY_ORDER_NOT_OPEN` | 409 | The purchase order is neither `APROBADA` nor `FACTURADA_PARCIAL`, so it cannot be invoiced | `status` | BR-PUR-005 | UC-PAY-003 |
+| `PAY_PAYMENT_STATUS_INVALID` | 409 | The action is not allowed in the supplier payment's status (approve or reject a payment that is not pending, void one that is not posted) | `status` | BR-PAY-017, BR-PAY-019 | UC-PAY-009, UC-PAY-010, UC-PAY-011 (designed with 6c-2) |
 | `PAY_QUANTITY_ABOVE_PENDING` | 422 | An invoice line bills more than its order line still has pending | `line` (1-based), `pending` (thousandths) | BR-PUR-004 | UC-PAY-003 |
 | `PAY_STOCK_MOVED` | 409 | Another document moved the product at the branch after the invoice's stock entry (a transfer, an opening, a later purchase still recorded; a later purchase whose stock there is all undone does not count), so the invoice cannot be voided | `line` (1-based), `product` (code) | BR-PAY-011, BR-INV-012 | UC-PAY-004 |
 | `PAY_SUPPLIER_ACCOUNT_NOT_ALLOWED` | 422 | The supplier's own payables or IVA credit account that the invoice would post to is not beside its system role's account (or another role names it, a bank account holds it, or the role names none), so it must be corrected on the supplier | `field` (`payablesAccountId`, `vatCreditAccountId`), `account` (code) | BR-SUP-010, BR-PAY-012 | UC-PAY-003 |
-| `PAY_SUPPLIER_NOT_ACTIVE` | 422 | The invoice's supplier is not `ACTIVO` | `supplier` (code), `status` | BR-PAY-001 | UC-PAY-003 |
+| `PAY_SUPPLIER_NOT_ACTIVE` | 422 | The invoice's or the payment's supplier is not `ACTIVO` | `supplier` (code), `status` | BR-PAY-001; BR-PAY-014 for a payment | UC-PAY-003; UC-PAY-008, UC-PAY-009 (designed with 6c-2) |
 | `PAY_SYSTEM_ACCOUNT_MISSING` | 422 | A system role the posting needs names no account | `role` (`INVENTORY`, `VAT_CREDIT`, `SUPPLIERS`) | BR-PAY-012, BR-COA-007 | UC-PAY-003 |
 | `PAY_VAT_CREDIT_NOT_ALLOWED` | 422 | IVA credit asked for a supplier whose IVA regime is not `GENERAL_12` | `vatRegime` | BR-PAY-008 | UC-PAY-003 |
 | `PAY_WITHHOLDING_NOT_AVAILABLE` | 422 | The supplier's ISR must be withheld, which is not built yet | `mode` (`isrWithholdingMode`), `regime` (`isrRegime`) | BR-PAY-010 | UC-PAY-003 |

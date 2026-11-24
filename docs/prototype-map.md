@@ -59,7 +59,7 @@ What a signed-in user sees after every patch: `MENU22` (L6368-6381, built by `bu
 | Socios de Negocio | Plan de Autorización (inserted L6717) | `planAutorizacionProveedores` | L6835 | UC-APR (display text only; the supplier's page shows its rounds, ADR-0017) |
 | Compras | Órdenes de Compra | `ordenesCompra` | `orders` L7313 (wrapper L7770) | **Built**: `/compras/ordenes` and an order's page (UC-PUR-001..010) |
 | Compras | Facturas de Proveedor | `facturasProveedores` | `invoicesView` L7731 (L7738) | **Built**: `/compras/facturas`, an invoice's page and `/compras/facturas/nueva` (UC-PAY-001..004) |
-| Compras | Cuentas por Pagar | `cxp` | `apView` L3792 (wrapper L5843) | **Built**: `/compras/cuentas-por-pagar` (UC-PAY-005); payments wait for 6c-2 |
+| Compras | Cuentas por Pagar | `cxp` | `apView` L3792 (wrapper L5843) | **Built**: `/compras/cuentas-por-pagar` (UC-PAY-005); supplier payments ("Registrar pago" `bba18PayOpen` L5834, modal `bba18PayInvoice` L5835-5836, posting `bba18PostPayment` L5837) designed with 6c-2: `/compras/pagos` (UC-PAY-006..011) |
 | Compras | Retenciones ISR | `retencionesProveedores` | `retentionView` L5934 (L5936) | UC-PAY |
 | Compras | Gastos y Servicios | `gastos` | `expenseView` L3881 (L3900) | UC-PAY (UseCase-PAY.md, "Not written yet") |
 | Ventas y Facturación | Facturación y Ventas | `ventas` | L3378 (wrapper L11081) | UC-SAL |

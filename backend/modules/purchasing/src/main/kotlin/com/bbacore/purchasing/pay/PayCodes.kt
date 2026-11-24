@@ -7,8 +7,9 @@ import org.springframework.stereotype.Component
 
 /**
  * Registry: PERMISSIONS.md, "PAY". [PayPermissions] holds the same codes as constants, which is what `@RequiresPermission` takes.
- * `payment.prepare` and `payment.approve` are the payments' (increment 6c-2): declared with the module, as the registry asks, and
- * checked by no endpoint yet. The supplier invoices' codes are under "PUR" (`PurPermission`).
+ * `payment.prepare`, `payment.approve` and `payment.void` are the supplier payments' (UC-PAY-008..011, increment 6c-2, designed):
+ * declared with the module, as the registry asks, and checked by no endpoint yet. The supplier invoices' codes are under "PUR"
+ * (`PurPermission`).
  */
 internal enum class PayPermission(
     override val code: String,
@@ -16,6 +17,7 @@ internal enum class PayPermission(
     PAYMENT_APPROVE("payment.approve"),
     PAYMENT_PREPARE("payment.prepare"),
     PAYMENT_READ(PayPermissions.PAYMENT_READ),
+    PAYMENT_VOID("payment.void"),
 }
 
 internal object PayPermissions {
@@ -27,24 +29,51 @@ internal class PayPermissionCatalog : PermissionCatalog {
     override val permissions = PayPermission.entries
 }
 
-/** Registry: ERROR_CODES.md, "PAY". */
+/**
+ * Registry: ERROR_CODES.md, "PAY". The codes of the supplier payments (UC-PAY-006..011, increment 6c-2, designed) are declared
+ * before an endpoint raises them, as the registry test asks.
+ */
 internal enum class PayErrorCode(
     override val httpStatus: Int,
 ) : ErrorCode {
+    /**
+     * BR-PAY-013: a payment's amount is above the invoice's balance less its other pending payments; `params.line` (1-based),
+     * `invoice` (number), `balance`, `pending`, `amount` (cents).
+     */
+    PAY_AMOUNT_ABOVE_BALANCE(422),
+
+    /** BR-PAY-018: the bank account's ledger account changed since the payment was prepared. */
+    PAY_BANK_ACCOUNT_CHANGED(409),
+
+    /** BR-PAY-006: the payment's bank account was deactivated since it was prepared. */
+    PAY_BANK_ACCOUNT_INACTIVE(422),
+
+    /** BR-PAY-015: an electronic payment for a supplier whose bank details are not verified; `params.method`. */
+    PAY_BANK_NOT_VERIFIED(422),
+
+    /** BR-PAY-016: another payment of the bank account that is not rejected has the cheque number; `params.payment` (number). */
+    PAY_CHEQUE_DUPLICATE(409),
+
     /** BR-PAY-003: the balance plus the invoice's total is above the credit limit; `params.limit`, `balance`, `total` (cents). */
     PAY_CREDIT_LIMIT_EXCEEDED(422),
 
     /** BR-PAY-002: a live invoice of the supplier has the DTE series and number; `params.invoice` (its number). */
     PAY_DUPLICATE_INVOICE(409),
 
-    /** BR-PAY-011: the invoice has payments (reachable with increment 6c-2); `params.balance`, `params.total`. */
+    /** BR-PAY-011: a posted payment applies to the invoice (reachable with increment 6c-2); `params.balance`, `params.total`. */
     PAY_INVOICE_PAID(409),
+
+    /** BR-PAY-011: a payment pending approval applies to the invoice (increment 6c-2); `params.payment` (number). */
+    PAY_INVOICE_PAYMENT_PENDING(409),
 
     /** BR-PAY-011: the action is not allowed in the invoice's status; `params.status`. */
     PAY_INVOICE_STATUS_INVALID(409),
 
     /** BR-PUR-005: the order is neither APROBADA nor FACTURADA_PARCIAL; `params.status`. */
     PAY_ORDER_NOT_OPEN(409),
+
+    /** BR-PAY-017, BR-PAY-019: the action is not allowed in the supplier payment's status; `params.status`. */
+    PAY_PAYMENT_STATUS_INVALID(409),
 
     /** BR-PUR-004: a line bills more than its order line has pending; `params.line` (1-based), `params.pending` (thousandths). */
     PAY_QUANTITY_ABOVE_PENDING(422),
