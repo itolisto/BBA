@@ -1,0 +1,348 @@
+package com.bbacore.purchasing.pay
+
+import com.bbacore.kernel.SortKey
+import com.bbacore.platform.api.error.ApiException
+import com.bbacore.platform.api.error.FieldError
+import com.bbacore.platform.api.error.FieldErrorCode
+import com.bbacore.platform.api.error.GenericErrorCode
+import com.bbacore.platform.api.http.IfMatch
+import com.bbacore.platform.api.idempotency.Created
+import com.bbacore.platform.api.idempotency.Idempotency
+import com.bbacore.platform.api.list.ListRequest
+import com.bbacore.platform.api.list.ListResponse
+import com.bbacore.platform.api.list.ListSpec
+import com.bbacore.platform.api.request.JsonBody
+import com.bbacore.platform.api.security.CurrentSession
+import com.bbacore.platform.api.security.RequiresPermission
+import com.bbacore.platform.api.time.BusinessDate
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.Parameter
+import io.swagger.v3.oas.annotations.enums.ParameterIn
+import io.swagger.v3.oas.annotations.headers.Header
+import io.swagger.v3.oas.annotations.media.ArraySchema
+import io.swagger.v3.oas.annotations.media.Content
+import io.swagger.v3.oas.annotations.media.Schema
+import io.swagger.v3.oas.annotations.responses.ApiResponse
+import io.swagger.v3.oas.annotations.tags.Tag
+import jakarta.servlet.http.HttpServletRequest
+import org.springframework.http.HttpHeaders
+import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestHeader
+import org.springframework.web.bind.annotation.RestController
+import tools.jackson.databind.JsonNode
+import java.time.Clock
+import java.time.LocalDate
+import java.util.UUID
+import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiBody
+
+@RestController
+@Tag(name = "PAY")
+internal class SupplierPaymentController(
+    private val payments: SupplierPaymentService,
+    private val idempotency: Idempotency,
+    private val clock: Clock,
+) {
+    // UC-PAY-006: offset paging, default `-paymentDate` (then number and id, descending).
+    private val listSpec =
+        ListSpec(
+            sortable = setOf("paymentDate", "number", "total"),
+            defaultSort = listOf(SortKey("paymentDate", descending = true)),
+            filters = setOf(SUPPLIER_ID, STATUS, BANK_ACCOUNT_ID, FROM, TO, Q),
+        )
+
+    @RequiresPermission(PayPermissions.PAYMENT_READ)
+    @GetMapping(PATH)
+    @Operation(operationId = "listSupplierPayments", summary = "UC-PAY-006: List supplier payments")
+    @Parameter(name = SUPPLIER_ID, `in` = ParameterIn.QUERY, schema = Schema(type = "string", format = "uuid"))
+    @Parameter(name = STATUS, `in` = ParameterIn.QUERY, array = ArraySchema(schema = Schema(implementation = PaymentStatus::class)))
+    @Parameter(name = BANK_ACCOUNT_ID, `in` = ParameterIn.QUERY, schema = Schema(type = "string", format = "uuid"))
+    @Parameter(
+        name = FROM,
+        `in` = ParameterIn.QUERY,
+        description = "Payment date, inclusive",
+        schema = Schema(type = "string", format = "date"),
+    )
+    @Parameter(
+        name = TO,
+        `in` = ParameterIn.QUERY,
+        description = "Payment date, inclusive",
+        schema = Schema(type = "string", format = "date"),
+    )
+    @Parameter(
+        name = Q,
+        `in` = ParameterIn.QUERY,
+        description = "Part of the PAG number or of the reference, any case",
+        schema = Schema(type = "string", maxLength = MAX_Q),
+    )
+    @Parameter(name = "page", `in` = ParameterIn.QUERY, schema = Schema(type = "integer", minimum = "1", defaultValue = "1"))
+    @Parameter(
+        name = "size",
+        `in` = ParameterIn.QUERY,
+        schema = Schema(type = "integer", minimum = "1", maximum = "200", defaultValue = "50"),
+    )
+    @Parameter(
+        name = "sort",
+        `in` = ParameterIn.QUERY,
+        description = "`paymentDate`, `number`, `total`, with `-` for descending",
+        schema = Schema(type = "string"),
+    )
+    fun list(request: HttpServletRequest): ListResponse<SupplierPaymentResponse> {
+        val list = listSpec.parse(request.parameterMap)
+        val supplier = single(list, SUPPLIER_ID)?.let { JsonBody.parseUuid(it) ?: throw invalid(SUPPLIER_ID) }
+        val statuses =
+            list.filter(STATUS).map { value -> PaymentStatus.entries.firstOrNull { it.name == value } ?: throw invalid(STATUS) }
+        val bank = single(list, BANK_ACCOUNT_ID)?.let { JsonBody.parseUuid(it) ?: throw invalid(BANK_ACCOUNT_ID) }
+        val from = date(list, FROM)
+        val to = date(list, TO)
+        if (from != null && to != null && from.isAfter(to)) throw invalid(FROM)
+        val q =
+            single(list, Q)?.let {
+                if (it.length > MAX_Q || JsonBody.hasControlCharacter(it)) throw invalid(Q)
+                it.trim().ifEmpty { null }
+            }
+        return payments.list(list, PaymentFilter(supplier, statuses, bank, from, to, q))
+    }
+
+    @RequiresPermission(PayPermissions.PAYMENT_READ)
+    @GetMapping("$PATH/{id}")
+    @Operation(operationId = "getSupplierPayment", summary = "UC-PAY-007: See a supplier payment")
+    fun get(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<SupplierPaymentResponse> = answer(payments.get(uuid(id), session.permissions))
+
+    @RequiresPermission(PayPermissions.PAYMENT_PREPARE)
+    @PostMapping(PATH)
+    @Operation(
+        operationId = "prepareSupplierPayment",
+        summary = "UC-PAY-008: Prepare a supplier payment, which holds its invoices' amounts until it is approved or rejected",
+        responses = [
+            ApiResponse(
+                responseCode = "201",
+                description = "The prepared payment, with its lines and payee",
+                headers = [
+                    Header(name = HttpHeaders.LOCATION, schema = Schema(type = "string")),
+                    Header(name = HttpHeaders.ETAG, schema = Schema(type = "string")),
+                ],
+                content = [Content(schema = Schema(implementation = SupplierPaymentResponse::class))],
+            ),
+        ],
+    )
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = SupplierPaymentRequest::class))])
+    fun prepare(
+        @Parameter(description = "A UUID chosen by the client for this attempt", required = true)
+        @RequestHeader(name = Idempotency.HEADER, required = false) key: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<JsonNode> {
+        val command = parse(body)
+        return idempotency
+            .run(key, "POST", PATH, body, session.userId) {
+                val created = payments.prepare(command, session)
+                Created(
+                    201,
+                    mapOf(HttpHeaders.LOCATION to "$PATH/${created.id}", HttpHeaders.ETAG to IfMatch.etag(created.version)),
+                    created,
+                )
+            }.toResponseEntity()
+    }
+
+    @RequiresPermission(PayPermissions.PAYMENT_APPROVE)
+    @PostMapping("$PATH/{id}/approve")
+    @Operation(operationId = "approveSupplierPayment", summary = "UC-PAY-009: Approve a supplier payment, which posts its entry")
+    fun approve(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(description = "The version the client read, quoted: `\"1\"`", required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<SupplierPaymentResponse> {
+        val paymentId = uuid(id)
+        val version = IfMatch.parse(ifMatch)
+        return answer(payments.approve(paymentId, version, session))
+    }
+
+    @RequiresPermission(PayPermissions.PAYMENT_APPROVE)
+    @PostMapping("$PATH/{id}/reject")
+    @Operation(operationId = "rejectSupplierPayment", summary = "UC-PAY-011: Reject a supplier payment, freeing what it held")
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = PaymentReasonRequest::class))])
+    fun reject(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(description = "The version the client read, quoted: `\"1\"`", required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<SupplierPaymentResponse> {
+        val paymentId = uuid(id)
+        val reason = reason(body)
+        val version = IfMatch.parse(ifMatch)
+        return answer(payments.reject(paymentId, version, reason, session))
+    }
+
+    @RequiresPermission(PayPermissions.PAYMENT_VOID)
+    @PostMapping("$PATH/{id}/void")
+    @Operation(operationId = "voidSupplierPayment", summary = "UC-PAY-010: Void a supplier payment, which reverses its entry")
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = PaymentReasonRequest::class))])
+    fun void(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(description = "The version the client read, quoted: `\"2\"`", required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<SupplierPaymentResponse> {
+        val paymentId = uuid(id)
+        val version = IfMatch.parse(ifMatch)
+        val reason = reason(body)
+        return answer(payments.void(paymentId, version, reason, session))
+    }
+
+    /** UC-PAY-010 E5, UC-PAY-011 E2: a reason of 1 to 500 characters, nothing else. */
+    private fun reason(body: JsonNode?): String {
+        val fields = JsonBody.of(body, REASON)
+        val reason = fields.string(REASON, required = true, maxLength = MAX_REASON, trim = true)
+        fields.validate()
+        return checkNotNull(reason)
+    }
+
+    /** UC-PAY-008 E2: every fault of the body in one answer (BR-PAY-006). */
+    private fun parse(body: JsonNode?): PaymentCommand {
+        val fields = JsonBody.of(body, SUPPLIER_ID, BANK_ACCOUNT_ID, METHOD, REFERENCE, PAYMENT_DATE, CURRENCY, NOTES, LINES)
+        val extra = mutableListOf<FieldError>()
+        val today = BusinessDate.today(clock)
+        val supplier = fields.uuid(SUPPLIER_ID)
+        val bank = fields.uuid(BANK_ACCOUNT_ID)
+        val method =
+            fields.string(METHOD, required = true, maxLength = MAX_METHOD)?.let { value ->
+                PaymentMethod.entries.firstOrNull { it.name == value }
+                    ?: null.also {
+                        extra +=
+                            FieldError(
+                                METHOD,
+                                FieldErrorCode.NOT_ALLOWED_VALUE,
+                                mapOf(
+                                    "allowed" to PaymentMethod.entries.map { m -> m.name },
+                                ),
+                            )
+                    }
+            }
+        val reference =
+            fields.string(
+                REFERENCE,
+                required = true,
+                maxLength = MAX_REFERENCE,
+                trim = true,
+                singleLine = true,
+                pattern = REFERENCE_FORMAT,
+            )
+        val paymentDate =
+            fields.date(PAYMENT_DATE)?.also {
+                if (it.isAfter(today)) extra += FieldError(PAYMENT_DATE, FieldErrorCode.OUT_OF_RANGE, mapOf("max" to today.toString()))
+                if (it.isBefore(MIN_PAYMENT_DATE)) {
+                    extra += FieldError(PAYMENT_DATE, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to MIN_PAYMENT_DATE.toString()))
+                }
+            }
+        body?.get(CURRENCY)?.takeUnless { it.isNull }?.let {
+            if (!it.isString || it.stringValue() != CURRENCY_GTQ) {
+                extra += FieldError(CURRENCY, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to listOf(CURRENCY_GTQ)))
+            }
+        }
+        val notes = fields.string(NOTES, required = false, maxLength = MAX_NOTES, trim = true)
+        // 1 to 50 lines: an empty list and one of more than 50 are both OUT_OF_RANGE on `lines`.
+        val raw = body?.get(LINES)
+        val lines =
+            if (raw != null && raw.isArray && raw.size() > MAX_LINES) {
+                extra += linesOutOfRange()
+                null
+            } else {
+                fields.objects(LINES, MAX_LINES, INVOICE_ID, AMOUNT)?.also { if (it.isEmpty()) extra += linesOutOfRange() }
+            }
+        val seen = mutableSetOf<UUID>()
+        val parsed =
+            lines?.mapIndexed { index, line ->
+                val invoice = line.uuid(INVOICE_ID)
+                val amount = line.integer(AMOUNT, 1, MAX_AMOUNT)
+                if (invoice != null && !seen.add(invoice)) extra += FieldError("$LINES[$index].$INVOICE_ID", FieldErrorCode.NOT_UNIQUE)
+                if (invoice != null && amount != null) PaymentLineCommand(invoice, amount) else null
+            }
+        // BR-JRN-012: the entry credits the bank with the total, and a journal line is at most 1 000 000 000 000 cents.
+        if ((parsed?.filterNotNull()?.sumOf { it.amount } ?: 0) > MAX_AMOUNT) {
+            extra += FieldError(LINES, FieldErrorCode.OUT_OF_RANGE, mapOf("maxTotal" to MAX_AMOUNT))
+        }
+        try {
+            fields.validate()
+        } catch (refused: ApiException) {
+            throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = refused.fieldErrors + extra)
+        }
+        if (extra.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = extra)
+        return PaymentCommand(
+            supplierId = checkNotNull(supplier),
+            bankAccountId = checkNotNull(bank),
+            method = checkNotNull(method),
+            reference = checkNotNull(reference),
+            paymentDate = checkNotNull(paymentDate),
+            notes = notes,
+            lines = checkNotNull(parsed).map { checkNotNull(it) },
+        )
+    }
+
+    private fun linesOutOfRange() = FieldError(LINES, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1, "max" to MAX_LINES))
+
+    private fun single(
+        list: ListRequest,
+        name: String,
+    ): String? =
+        list.filter(name).let {
+            if (it.size > 1) throw invalid(name)
+            it.firstOrNull()
+        }
+
+    private fun date(
+        list: ListRequest,
+        name: String,
+    ): LocalDate? =
+        single(list, name)?.let {
+            if (!DATE_FORMAT.matches(it)) throw invalid(name)
+            runCatching { LocalDate.parse(it) }.getOrNull() ?: throw invalid(name)
+        }
+
+    private fun answer(payment: SupplierPaymentResponse): ResponseEntity<SupplierPaymentResponse> =
+        ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(payment.version)).body(payment)
+
+    private fun uuid(text: String): UUID = JsonBody.parseUuid(text) ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
+
+    private fun invalid(param: String) = ApiException(GenericErrorCode.QUERY_PARAM_INVALID, mapOf("param" to param))
+
+    private companion object {
+        /** BR-PAY-006: the first date of the company's payments (the first IVA rate on record, as the invoices). */
+        val MIN_PAYMENT_DATE: LocalDate = LocalDate.of(2026, 1, 1)
+        const val PATH = "/api/v1/supplier-payments"
+        const val SUPPLIER_ID = "supplierId"
+        const val STATUS = "status"
+        const val BANK_ACCOUNT_ID = "bankAccountId"
+        const val FROM = "from"
+        const val TO = "to"
+        const val Q = "q"
+        const val METHOD = "method"
+        const val REFERENCE = "reference"
+        const val PAYMENT_DATE = "paymentDate"
+        const val CURRENCY = "currency"
+        const val NOTES = "notes"
+        const val LINES = "lines"
+        const val INVOICE_ID = "invoiceId"
+        const val AMOUNT = "amount"
+        const val REASON = "reason"
+        const val CURRENCY_GTQ = "GTQ"
+        const val MAX_Q = 50
+        const val MAX_METHOD = 30
+        const val MAX_REFERENCE = 40
+        const val MAX_NOTES = 500
+        const val MAX_REASON = 500
+        const val MAX_LINES = 50
+        const val MAX_AMOUNT = 1_000_000_000_000L
+        val REFERENCE_FORMAT = Regex("^[A-Za-z0-9/ -]+$")
+        val DATE_FORMAT = Regex("^\\d{4}-\\d{2}-\\d{2}$")
+    }
+}

@@ -17,9 +17,9 @@ dependencies {
     implementation(project(":modules:ledger"))
     implementation(project(":modules:partners"))
     implementation(project(":modules:inventory"))
+    // The supplier payments read and mark the bank account they pay from (UC-PAY-008, UC-PAY-009; treasury.api.BankAccounts), and
+    // the bank accounts' ledger accounts are refused on an invoice line through ledger.api.AccountHolds, which treasury implements.
+    implementation(project(":modules:treasury"))
 
     testImplementation(project(":modules:test-support"))
-    // The bank accounts' ledger accounts are refused on an invoice line through ledger.api.AccountHolds, which treasury implements
-    // (BR-PAY-009); the tests run it, as the application does.
-    testImplementation(project(":modules:treasury"))
 }

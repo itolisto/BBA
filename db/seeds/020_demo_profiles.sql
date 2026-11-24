@@ -14,7 +14,7 @@
 -- (2026-11-23, increment 6b: read also for CONTADOR, FIN_GER and AUDITOR; approve_unlimited for ADMIN; cancel for ADMIN,
 -- COMPRAS_REV and LOG_GER) follow PERMISSIONS.md. The supplier-invoice and payables codes (2026-11-23, increment 6c-1):
 -- supplier_invoice.read also for TESORERIA, FIN_GER and AUDITOR; supplier_invoice.void for ADMIN and FIN_GER; payment.read also
--- for CONTADOR.
+-- for CONTADOR. The supplier-payment codes (2026-11-23, increment 6c-2): payment.void for ADMIN and FIN_GER.
 -- The profile names are working names for the demo; the prototype shows only the codes.
 --
 -- When PERMISSIONS.md changes, change this file with it. A code no backend module declares yet is stored
@@ -67,6 +67,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'payment.approve'),
   ('ADMIN', 'payment.prepare'),
   ('ADMIN', 'payment.read'),
+  ('ADMIN', 'payment.void'),
   ('ADMIN', 'product.create'),
   ('ADMIN', 'product.read'),
   ('ADMIN', 'product.update'),
@@ -208,6 +209,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('FIN_GER', 'journal.void'),
   ('FIN_GER', 'payment.approve'),
   ('FIN_GER', 'payment.read'),
+  ('FIN_GER', 'payment.void'),
   ('FIN_GER', 'period.close'),
   ('FIN_GER', 'period.open'),
   ('FIN_GER', 'period.read'),

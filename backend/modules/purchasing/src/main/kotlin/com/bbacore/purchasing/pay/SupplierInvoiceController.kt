@@ -132,7 +132,8 @@ internal class SupplierInvoiceController(
     @Operation(operationId = "getSupplierInvoice", summary = "UC-PAY-002: See a supplier invoice")
     fun get(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
-    ): ResponseEntity<SupplierInvoiceResponse> = answer(invoices.get(uuid(id)))
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<SupplierInvoiceResponse> = answer(invoices.get(uuid(id), session.permissions))
 
     @RequiresPermission(PurPermissions.SUPPLIER_INVOICE_POST)
     @PostMapping(PATH)

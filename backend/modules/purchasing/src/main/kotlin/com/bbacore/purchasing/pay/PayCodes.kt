@@ -6,22 +6,23 @@ import com.bbacore.platform.api.security.PermissionCatalog
 import org.springframework.stereotype.Component
 
 /**
- * Registry: PERMISSIONS.md, "PAY". [PayPermissions] holds the same codes as constants, which is what `@RequiresPermission` takes.
- * `payment.prepare`, `payment.approve` and `payment.void` are the supplier payments' (UC-PAY-008..011, increment 6c-2, designed):
- * declared with the module, as the registry asks, and checked by no endpoint yet. The supplier invoices' codes are under "PUR"
- * (`PurPermission`).
+ * Registry: PERMISSIONS.md, "PAY". [PayPermissions] holds the same codes as constants, which is what `@RequiresPermission` takes:
+ * the payables aging and the supplier payments (UC-PAY-005..011). The supplier invoices' codes are under "PUR" (`PurPermission`).
  */
 internal enum class PayPermission(
     override val code: String,
 ) : PermissionCode {
-    PAYMENT_APPROVE("payment.approve"),
-    PAYMENT_PREPARE("payment.prepare"),
+    PAYMENT_APPROVE(PayPermissions.PAYMENT_APPROVE),
+    PAYMENT_PREPARE(PayPermissions.PAYMENT_PREPARE),
     PAYMENT_READ(PayPermissions.PAYMENT_READ),
-    PAYMENT_VOID("payment.void"),
+    PAYMENT_VOID(PayPermissions.PAYMENT_VOID),
 }
 
 internal object PayPermissions {
+    const val PAYMENT_APPROVE = "payment.approve"
+    const val PAYMENT_PREPARE = "payment.prepare"
     const val PAYMENT_READ = "payment.read"
+    const val PAYMENT_VOID = "payment.void"
 }
 
 @Component
@@ -29,10 +30,7 @@ internal class PayPermissionCatalog : PermissionCatalog {
     override val permissions = PayPermission.entries
 }
 
-/**
- * Registry: ERROR_CODES.md, "PAY". The codes of the supplier payments (UC-PAY-006..011, increment 6c-2, designed) are declared
- * before an endpoint raises them, as the registry test asks.
- */
+/** Registry: ERROR_CODES.md, "PAY": the supplier invoices' and payables' (UC-PAY-001..005) and the supplier payments' (UC-PAY-006..011). */
 internal enum class PayErrorCode(
     override val httpStatus: Int,
 ) : ErrorCode {
@@ -51,7 +49,10 @@ internal enum class PayErrorCode(
     /** BR-PAY-015: an electronic payment for a supplier whose bank details are not verified; `params.method`. */
     PAY_BANK_NOT_VERIFIED(422),
 
-    /** BR-PAY-016: another payment of the bank account that is not rejected has the cheque number; `params.payment` (number). */
+    /**
+     * BR-PAY-016: another payment of the bank account that is not rejected has the cheque number; `params.payment` (number), absent
+     * when two preparations raced and the index refused the second.
+     */
     PAY_CHEQUE_DUPLICATE(409),
 
     /** BR-PAY-003: the balance plus the invoice's total is above the credit limit; `params.limit`, `balance`, `total` (cents). */
@@ -60,13 +61,13 @@ internal enum class PayErrorCode(
     /** BR-PAY-002: a live invoice of the supplier has the DTE series and number; `params.invoice` (its number). */
     PAY_DUPLICATE_INVOICE(409),
 
-    /** BR-PAY-011: a posted payment applies to the invoice (reachable with increment 6c-2); `params.balance`, `params.total`. */
+    /** BR-PAY-011: a posted payment applies to the invoice; `params.balance`, `params.total`. */
     PAY_INVOICE_PAID(409),
 
-    /** BR-PAY-011: a payment pending approval applies to the invoice (increment 6c-2); `params.payment` (number). */
+    /** BR-PAY-011: a payment pending approval applies to the invoice; `params.payment` (number). */
     PAY_INVOICE_PAYMENT_PENDING(409),
 
-    /** BR-PAY-011: the action is not allowed in the invoice's status; `params.status`. */
+    /** BR-PAY-011, BR-PAY-006: the action is not allowed in the invoice's status; `params.status`, and for a payment `params.invoice`. */
     PAY_INVOICE_STATUS_INVALID(409),
 
     /** BR-PUR-005: the order is neither APROBADA nor FACTURADA_PARCIAL; `params.status`. */

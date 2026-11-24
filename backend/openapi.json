@@ -1580,6 +1580,41 @@
         "required" : [ "id", "number", "status" ],
         "type" : "object"
       },
+      "InvoicePaymentView" : {
+        "description" : "A payment applied to an invoice (UC-PAY-002)",
+        "properties" : {
+          "amount" : {
+            "description" : "Cents: the part of the payment applied to this invoice",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "method" : {
+            "enum" : [ "CHEQUE", "TRANSFERENCIA", "ACH", "ELECTRONICO" ],
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "`PAG-YYYY-NNNNNN`",
+            "type" : "string"
+          },
+          "paymentDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "reference" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "PENDIENTE_APROBACION", "CONTABILIZADO", "RECHAZADO", "ANULADO" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "id", "method", "number", "paymentDate", "reference", "status" ],
+        "type" : "object"
+      },
       "InvoicePerson" : {
         "description" : "A person, with their name when known",
         "properties" : {
@@ -2042,6 +2077,21 @@
           "items" : {
             "items" : {
               "$ref" : "#/components/schemas/SupplierInvoiceResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "ListResponseSupplierPaymentResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SupplierPaymentResponse"
             },
             "type" : "array"
           },
@@ -2806,6 +2856,163 @@
           }
         },
         "required" : [ "asOf", "items", "page", "totals" ],
+        "type" : "object"
+      },
+      "PaymentBankAccountRef" : {
+        "description" : "The bank account a payment is made from",
+        "properties" : {
+          "accountNumber" : {
+            "type" : "string"
+          },
+          "active" : {
+            "type" : "boolean"
+          },
+          "bankName" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "accountNumber", "active", "bankName", "id", "name" ],
+        "type" : "object"
+      },
+      "PaymentInvoiceRef" : {
+        "description" : "An invoice a payment pays, as it stands now",
+        "properties" : {
+          "balance" : {
+            "description" : "Cents: the total less its posted payments now (BR-PAY-013); 0 once voided",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "dteNumber" : {
+            "type" : "string"
+          },
+          "dteSeries" : {
+            "type" : "string"
+          },
+          "dueDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "invoiceDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "`CMP-YYYY-NNNNNN`",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "CONTABILIZADA", "ANULADA" ],
+            "type" : "string"
+          },
+          "total" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "balance", "dteNumber", "dteSeries", "dueDate", "id", "invoiceDate", "number", "status", "total" ],
+        "type" : "object"
+      },
+      "PaymentLineView" : {
+        "description" : "A line of a payment: the part applied to one invoice (UC-PAY-007)",
+        "properties" : {
+          "amount" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "invoice" : {
+            "$ref" : "#/components/schemas/PaymentInvoiceRef"
+          },
+          "lineNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amount", "invoice", "lineNo" ],
+        "type" : "object"
+      },
+      "PaymentPayee" : {
+        "description" : "The supplier's bank details as they are now (UC-PAY-007): answered only while the payment is pending, and only to a session holding `payment.prepare` or `payment.approve`",
+        "properties" : {
+          "bankAccountNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "bankAccountType" : {
+            "enum" : [ "MONETARIA", "AHORRO" ],
+            "type" : "string"
+          },
+          "bankName" : {
+            "type" : [ "string", "null" ]
+          },
+          "bankVerified" : {
+            "description" : "BR-PAY-015",
+            "type" : "boolean"
+          },
+          "beneficiary" : {
+            "description" : "The supplier's beneficiary, or its legal name when it has none",
+            "type" : "string"
+          },
+          "paymentMethod" : {
+            "enum" : [ "CHEQUE", "TRANSFERENCIA", "ACH", "ELECTRONICO" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "bankAccountType", "bankVerified", "beneficiary", "paymentMethod" ],
+        "type" : "object"
+      },
+      "PaymentReasonRequest" : {
+        "description" : "The body of UC-PAY-010 and UC-PAY-011",
+        "properties" : {
+          "reason" : {
+            "maxLength" : 500,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "PaymentRoundRef" : {
+        "description" : "The payment's approval round (ADR-0017); `stepCount` is 1",
+        "properties" : {
+          "closedBy" : {
+            "description" : "Who approved or rejected it; null while pending",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "number" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rejectionReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "enum" : [ "OPEN", "APPROVED", "REJECTED", "SUPERSEDED" ],
+            "type" : "string"
+          },
+          "stepCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "submittedBy" : {
+            "description" : "Who prepared it (the round's submitter)",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "number", "status", "stepCount" ],
         "type" : "object"
       },
       "PeriodResponse" : {
@@ -3754,10 +3961,10 @@
         "type" : "object"
       },
       "SupplierInvoiceResponse" : {
-        "description" : "A supplier invoice (UC-PAY-001..004). `lines` only in the answers about one invoice",
+        "description" : "A supplier invoice (UC-PAY-001..004). `lines` and `payments` only in the answers about one invoice",
         "properties" : {
           "balance" : {
-            "description" : "Cents: the total less the payments; 0 once voided",
+            "description" : "Cents: the total less its posted payments (BR-PAY-013); 0 once voided",
             "format" : "int64",
             "type" : "integer"
           },
@@ -3837,6 +4044,18 @@
           "number" : {
             "description" : "`CMP-YYYY-NNNNNN`",
             "type" : "string"
+          },
+          "payments" : {
+            "description" : "The payments applied to it in any status, newest first (UC-PAY-002); only in the answers about one invoice, and null for a session without `payment.read`",
+            "items" : {
+              "$ref" : "#/components/schemas/InvoicePaymentView"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "pendingPayments" : {
+            "description" : "Cents: what its payments pending approval hold (BR-PAY-013); 0 when none",
+            "format" : "int64",
+            "type" : "integer"
           },
           "project" : {
             "oneOf" : [ {
@@ -3919,7 +4138,7 @@
             } ]
           }
         },
-        "required" : [ "balance", "base", "branch", "createdAt", "createdBy", "currency", "dteNumber", "dteSeries", "dueDate", "entry", "id", "invoiceDate", "lineCount", "number", "recordedBy", "status", "stockDate", "supplier", "total", "updatedAt", "vat", "vatCredit", "vatRate", "version" ],
+        "required" : [ "balance", "base", "branch", "createdAt", "createdBy", "currency", "dteNumber", "dteSeries", "dueDate", "entry", "id", "invoiceDate", "lineCount", "number", "pendingPayments", "recordedBy", "status", "stockDate", "supplier", "total", "updatedAt", "vat", "vatCredit", "vatRate", "version" ],
         "type" : "object"
       },
       "SupplierListResponse" : {
@@ -3941,6 +4160,202 @@
           }
         },
         "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "SupplierPaymentLineRequest" : {
+        "description" : "A line of the preparation's body",
+        "properties" : {
+          "amount" : {
+            "description" : "Cents, 1 to 1 000 000 000 000",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "invoiceId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "invoiceId" ],
+        "type" : "object"
+      },
+      "SupplierPaymentRequest" : {
+        "description" : "The body of UC-PAY-008",
+        "properties" : {
+          "bankAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "currency" : {
+            "enum" : [ "GTQ" ],
+            "type" : [ "string", "null" ]
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SupplierPaymentLineRequest"
+            },
+            "maxLength" : 50,
+            "minLength" : 1,
+            "type" : "array"
+          },
+          "method" : {
+            "enum" : [ "CHEQUE", "TRANSFERENCIA", "ACH", "ELECTRONICO" ],
+            "type" : "string"
+          },
+          "notes" : {
+            "maxLength" : 500,
+            "type" : [ "string", "null" ]
+          },
+          "paymentDate" : {
+            "description" : "Not after today in Guatemala, not before 2026-01-01 nor its latest invoice's date",
+            "format" : "date",
+            "type" : "string"
+          },
+          "reference" : {
+            "description" : "The cheque number or the bank's reference",
+            "maxLength" : 40,
+            "pattern" : "^[A-Za-z0-9/ -]+$",
+            "type" : "string"
+          },
+          "supplierId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "bankAccountId", "lines", "method", "paymentDate", "reference", "supplierId" ],
+        "type" : "object"
+      },
+      "SupplierPaymentResponse" : {
+        "description" : "A supplier payment (UC-PAY-006..011). `lines` and `payee` only in the answers about one payment",
+        "properties" : {
+          "bankAccount" : {
+            "$ref" : "#/components/schemas/PaymentBankAccountRef"
+          },
+          "bankLedgerAccount" : {
+            "$ref" : "#/components/schemas/InvoiceAccountRef",
+            "description" : "The account the entry credits, read at preparation (BR-PAY-018)"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "currency" : {
+            "enum" : [ "GTQ" ],
+            "type" : "string"
+          },
+          "decidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "decidedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/InvoicePerson"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "entry" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/InvoiceEntryRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lineCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PaymentLineView"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "method" : {
+            "enum" : [ "CHEQUE", "TRANSFERENCIA", "ACH", "ELECTRONICO" ],
+            "type" : "string"
+          },
+          "notes" : {
+            "type" : [ "string", "null" ]
+          },
+          "number" : {
+            "description" : "`PAG-YYYY-NNNNNN`",
+            "type" : "string"
+          },
+          "payee" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/PaymentPayee"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "paymentDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "preparedBy" : {
+            "$ref" : "#/components/schemas/InvoicePerson"
+          },
+          "reference" : {
+            "type" : "string"
+          },
+          "reversal" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/InvoiceReversalRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "round" : {
+            "$ref" : "#/components/schemas/PaymentRoundRef"
+          },
+          "status" : {
+            "enum" : [ "PENDIENTE_APROBACION", "CONTABILIZADO", "RECHAZADO", "ANULADO" ],
+            "type" : "string"
+          },
+          "supplier" : {
+            "$ref" : "#/components/schemas/InvoiceSupplierRef"
+          },
+          "total" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "voidReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "voidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "voidedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/InvoicePerson"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "bankAccount", "bankLedgerAccount", "createdAt", "createdBy", "currency", "id", "lineCount", "method", "number", "paymentDate", "preparedBy", "reference", "round", "status", "supplier", "total", "updatedAt", "version" ],
         "type" : "object"
       },
       "SupplierRef" : {
@@ -7860,6 +8275,304 @@
           }
         },
         "summary" : "UC-PAY-004: Void a supplier invoice, which reverses its entry and its stock",
+        "tags" : [ "PAY" ]
+      }
+    },
+    "/api/v1/supplier-payments" : {
+      "get" : {
+        "operationId" : "listSupplierPayments",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "supplierId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "PENDIENTE_APROBACION", "CONTABILIZADO", "RECHAZADO", "ANULADO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "bankAccountId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Payment date, inclusive",
+          "in" : "query",
+          "name" : "from",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Payment date, inclusive",
+          "in" : "query",
+          "name" : "to",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Part of the PAG number or of the reference, any case",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 50,
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`paymentDate`, `number`, `total`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseSupplierPaymentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-006: List supplier payments",
+        "tags" : [ "PAY" ]
+      },
+      "post" : {
+        "operationId" : "prepareSupplierPayment",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SupplierPaymentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SupplierPaymentResponse"
+                }
+              }
+            },
+            "description" : "The prepared payment, with its lines and payee",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PAY-008: Prepare a supplier payment, which holds its invoices' amounts until it is approved or rejected",
+        "tags" : [ "PAY" ]
+      }
+    },
+    "/api/v1/supplier-payments/{id}" : {
+      "get" : {
+        "operationId" : "getSupplierPayment",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SupplierPaymentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-007: See a supplier payment",
+        "tags" : [ "PAY" ]
+      }
+    },
+    "/api/v1/supplier-payments/{id}/approve" : {
+      "post" : {
+        "operationId" : "approveSupplierPayment",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SupplierPaymentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-009: Approve a supplier payment, which posts its entry",
+        "tags" : [ "PAY" ]
+      }
+    },
+    "/api/v1/supplier-payments/{id}/reject" : {
+      "post" : {
+        "operationId" : "rejectSupplierPayment",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PaymentReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SupplierPaymentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-011: Reject a supplier payment, freeing what it held",
+        "tags" : [ "PAY" ]
+      }
+    },
+    "/api/v1/supplier-payments/{id}/void" : {
+      "post" : {
+        "operationId" : "voidSupplierPayment",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"2\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PaymentReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SupplierPaymentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-010: Void a supplier payment, which reverses its entry",
         "tags" : [ "PAY" ]
       }
     },

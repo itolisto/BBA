@@ -8,7 +8,7 @@ Seeded from prototype V52. The winning `crearPartida` is the override at L2848-2
 | Statement | The sum of debits equals the sum of credits, to the cent, or the entry is rejected. |
 | Source | Prototype `crearPartida` L2852 (overrides L718 L741-743) |
 | Status | Draft |
-| Enforced by | UC-JRN-001 (E13); UC-TRE-007; UC-PAY-003 (step 9); UC-PAY-009 (step 7, designed with increment 6c-2) |
+| Enforced by | UC-JRN-001 (E13); UC-TRE-007; UC-PAY-003 (step 9); UC-PAY-009 (step 7) |
 | Related / Conflicts | BR-JRN-002 |
 | Last reviewed | 2026-11-23 |
 
@@ -38,7 +38,7 @@ Seeded from prototype V52. The winning `crearPartida` is the override at L2848-2
 | Statement | An entry can only be created or posted in an accounting period whose status is open. |
 | Source | Prototype `crearPartida` L2849 (overrides L718); a second posting guard with different texts exists at L5820 |
 | Status | Draft |
-| Enforced by | UC-JRN-001 (E5), UC-JRN-004 (E3); UC-TRE-007, UC-TRE-008; UC-PAY-003 (E12), UC-PAY-004 (E6); UC-PAY-009 (E8), UC-PAY-010 (E4) (designed with increment 6c-2) |
+| Enforced by | UC-JRN-001 (E5), UC-JRN-004 (E3); UC-TRE-007, UC-TRE-008; UC-PAY-003 (E12), UC-PAY-004 (E6); UC-PAY-009 (E8), UC-PAY-010 (E4) |
 | Related / Conflicts | BR-PER-001. The prototype creates a missing monthly period already open for any year (`ledgerEnsurePeriod` L2838-2842), which defeats the control: decision for the user whether periods must be created in advance Decided by default on 2026-11-17: periods are opened in advance (BR-PER-004), so a month with no period refuses the posting. The check and the posting happen under a lock on the period row, so a close that races a posting cannot be overtaken by it. |
 | Last reviewed | 2026-11-23 |
 
@@ -48,7 +48,7 @@ Seeded from prototype V52. The winning `crearPartida` is the override at L2848-2
 | Statement | A posted entry's lines and amounts are never edited or deleted; voiding creates a reversal entry (same date, debits and credits swapped, referencing the original) and marks the original ANULADA with its motive. |
 | Source | Prototype `anularPartida` L758-774: only CONTABILIZADA entries can be voided; the reversal has type AJ and concept "ANULACIÓN de N: motivo"; L772 sets estado, motivo and reversaId on the original; the reversal goes through the same guards, so a closed period refuses it (L2848-2849). Law: Código de Comercio art. 373, entries without blanks or erasures (ICNL copy, off-list, PARTIAL) |
 | Status | Draft |
-| Enforced by | UC-JRN-004 (main flow, E1 to E6); UC-TRE-008; UC-PAY-004 (step 4, E6); UC-PAY-010 (step 4, E4, designed with increment 6c-2) |
+| Enforced by | UC-JRN-004 (main flow, E1 to E6); UC-TRE-008; UC-PAY-004 (step 4, E6); UC-PAY-010 (step 4, E4) |
 | Related / Conflicts | BR-JRN-004, BR-FIN-001. The prototype writes no audit event when voiding (L758-774); ADR-0010 requires one. The open question about reversing into a closed period is answered by the prototype (refused); to confirm Reversal type is `AJ`: the prototype's `crearPartida` takes `documentClass`, then the origin map (ANULACION gives AJ, L2850), and `anularPartida` passes no document class. BR-JRN-008 adds the reason, the permission and the closed-period refusal. |
 | Last reviewed | 2026-11-23 |
 
@@ -108,8 +108,8 @@ Seeded from prototype V52. The winning `crearPartida` is the override at L2848-2
 | Statement | Lines may only reference active posting accounts. |
 | Source | Proposal (Claude, 2026-11-17). The prototype's checks (`crearPartida` L2851) do not read the account's status, so an inactive account can be posted to; the V41 chart has inactive grouping accounts only (the card of an inactive account says "Baja"). Raised as an open question for the user |
 | Status | Confirmed (user, 2026-11-18) |
-| Enforced by | UC-JRN-001 (E11); UC-TRE-007; UC-PAY-003 (E12); UC-PAY-009 (E8, designed with increment 6c-2) |
-| Related / Conflicts | BR-JRN-003, BR-COA-001 |
+| Enforced by | UC-JRN-001 (E11); UC-TRE-007; UC-PAY-003 (E12); UC-PAY-009 (E8: the bank's ledger account; the debit lines copied from the invoices are BR-JRN-015's) |
+| Related / Conflicts | BR-JRN-003, BR-COA-001; BR-JRN-015 (refines it: a supplier payment's debit lines copied from its invoices are not refused for an account inactive now, user decision 2026-11-23) |
 | Last reviewed | 2026-11-23 |
 ### BR-JRN-012: Largest amount of a line
 | Field | Value |
@@ -126,8 +126,8 @@ Seeded from prototype V52. The winning `crearPartida` is the override at L2848-2
 | Statement | A line of a manual entry carries a cost centre, a business line and a project when its account requires them; every dimension value a line carries (branch, cost centre, business line, project) exists in the company and is active; a reversal's lines carry exactly the dimensions of the lines they reverse, whatever the values' state at the time of the void. |
 | Source | The account flags of the prototype's card ("Exigir centro de costo / línea de negocio / proyecto", L11694-11698), which the prototype stores and never reads (L11553). Proposed with ADR-0015 and approved by the user with increment 2 (2026-11-20, "go with recommendation"). It supersedes BR-JRN-009 |
 | Status | Draft |
-| Enforced by | UC-JRN-001 (E12, E18), UC-JRN-004 (step 5); database: `journal_entry_line_account_guard` (required and active, skipped for a reversal) and `journal_entry_void_only` (a reversal's lines mirror the dimensions too); UC-TRE-007; UC-PAY-003 (E12: the invoice's branch, cost centre, business line and project on every line, no default filled in); UC-PAY-009 (E8: each debit line carries its invoice's credit line's dimensions, designed with increment 6c-2) |
-| Related / Conflicts | BR-COA-004, BR-DIM-002, BR-JRN-005, BR-JRN-011 (the same "active only" rule for accounts) |
+| Enforced by | UC-JRN-001 (E12, E18), UC-JRN-004 (step 5); database: `journal_entry_line_account_guard` (required and active, skipped for a reversal) and `journal_entry_void_only` (a reversal's lines mirror the dimensions too); UC-TRE-007; UC-PAY-003 (E12: the invoice's branch, cost centre, business line and project on every line, no default filled in); UC-PAY-009 (step 7: each debit line carries its invoice's credit line's dimensions, which BR-JRN-015 does not refuse for being inactive now) |
+| Related / Conflicts | BR-COA-004, BR-DIM-002, BR-JRN-005, BR-JRN-011 (the same "active only" rule for accounts), BR-JRN-015 (refines it for a supplier payment's copied lines) |
 | Last reviewed | 2026-11-23 |
 
 ### BR-JRN-014: A document's entries are voided from the document
@@ -136,6 +136,17 @@ Seeded from prototype V52. The winning `crearPartida` is the override at L2848-2
 | Statement | An entry that belongs to a document (posted by a module for an invoice, a payment, a payroll...) is voided only by voiding the document, which reverses every live entry of the document; a person cannot void it from the journal. |
 | Source | ADR-0016 (accepted by the user with increment 3, 2026-11-20). In the prototype only a sale reverses its entries (`anularVenta` L1018 calling `anularPartida` L1036-1037); nothing stops voiding a document's entry by hand |
 | Status | Draft |
-| Enforced by | UC-JRN-004 (E6: an entry that belongs to a document is refused), `ledger.api.Postings.voidFor` (UC-TRE-008, the first document that posts, increment 6a); database: for a bank movement's entry, the deferred check `journal_entry_bank_movement_tg` (migration `tre_bank_movement`); UC-TRE-007; UC-PAY-003 (the entry names the invoice), UC-PAY-004 (step 4: `Postings.voidFor`); database, since increment 6c-1: the purchasing-owned deferred check `journal_entry_supplier_invoice_tg` on `journal_entry` for `SUPPLIER_INVOICE` (migration `V20261123140200__pay_supplier_invoice`; TC-PAY-003-23); designed with increment 6c-2: UC-PAY-009 (the entry names the payment), UC-PAY-010 (step 4: `Postings.voidFor`), and the purchasing-owned deferred check `journal_entry_supplier_payment_tg` for `SUPPLIER_PAYMENT` (migration `pay_supplier_payment`; TC-PAY-009-09, TC-PAY-009-11) |
+| Enforced by | UC-JRN-004 (E6: an entry that belongs to a document is refused), `ledger.api.Postings.voidFor` (UC-TRE-008, the first document that posts, increment 6a); database: for a bank movement's entry, the deferred check `journal_entry_bank_movement_tg` (migration `tre_bank_movement`); UC-TRE-007; UC-PAY-003 (the entry names the invoice), UC-PAY-004 (step 4: `Postings.voidFor`); database, since increment 6c-1: the purchasing-owned deferred check `journal_entry_supplier_invoice_tg` on `journal_entry` for `SUPPLIER_INVOICE` (migration `V20261123140200__pay_supplier_invoice`; TC-PAY-003-23); since increment 6c-2: UC-PAY-009 (the entry names the payment), UC-PAY-010 (step 4: `Postings.voidFor`), and the purchasing-owned deferred check `journal_entry_supplier_payment_tg` for `SUPPLIER_PAYMENT` (migration `V20261123160200__pay_supplier_payment`; TC-PAY-009-09, TC-PAY-009-11) |
 | Related / Conflicts | BR-JRN-005, BR-JRN-008, BR-PAY-011, BR-PAY-012 (a supplier invoice's entry, voided from the invoice) |
 | Last reviewed | 2026-11-23 |
+
+### BR-JRN-015: A supplier payment's debit lines copy its invoices' credit lines
+| Field | Value |
+|---|---|
+| Statement | Refines BR-JRN-011 and BR-JRN-013. A debit line of a supplier payment's entry (origin PURCHASING, type EG, document SUPPLIER_PAYMENT) carries the account and the branch, cost centre, business line and project of the credit line of the entry of the invoice it pays, for that payment line's amount; like a reversal's line, it is not refused because that account or those values are inactive now. It is still refused when its account is not a posting account or it lacks a dimension its account requires, and every other line of the entry (the credit to the bank's ledger account included) keeps every test. The database enforces the exemption only for those debit lines and refuses at commit any of them that is not such a copy. |
+| Source | User decision, 2026-11-23 (after the design of increment 6c-2): payments skip the "active" check on the values copied from the invoice, the exemption narrow and enforced by the database, not trusted from the application. Without it, a payment of an invoice whose cost centre or own payables account was deactivated since could never be posted, and the payable could not be cleared on the account it was booked on (BR-PAY-018) |
+| Status | Draft |
+| Enforced by | UC-PAY-009 (step 7, E8; TC-PAY-009-07); `ledger.api.Postings.post` (a `DocumentType` that copies its debits, `SUPPLIER_PAYMENT`); database: `journal_entry_line_account_guard` (migration `V20261123160300__jrn_payment_line_exemption`: the exemption) and purchasing's `supplier_payment_entry_agrees`, run by `journal_entry_supplier_payment_tg` and the payment's own deferred check (migration `V20261123160200__pay_supplier_payment`: the proof; TC-PAY-009-09) |
+| Related / Conflicts | BR-JRN-011 (Confirmed, refined: its statement unchanged), BR-JRN-013 (refined), BR-JRN-005 (the same stance for a reversal), BR-PAY-018 (what the payment posts), BR-PAY-012 (the invoice's credit line) |
+| Last reviewed | 2026-11-23 |
+

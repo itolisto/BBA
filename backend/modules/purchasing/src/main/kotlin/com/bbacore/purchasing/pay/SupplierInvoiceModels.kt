@@ -84,7 +84,7 @@ internal data class InvoiceLineView(
     @field:Schema(description = "Cents") val vat: Long,
 )
 
-@Schema(description = "A supplier invoice (UC-PAY-001..004). `lines` only in the answers about one invoice")
+@Schema(description = "A supplier invoice (UC-PAY-001..004). `lines` and `payments` only in the answers about one invoice")
 internal data class SupplierInvoiceResponse(
     val id: UUID,
     @field:Schema(description = "`CMP-YYYY-NNNNNN`") val number: String,
@@ -107,7 +107,8 @@ internal data class SupplierInvoiceResponse(
     @field:Schema(description = "Cents, IVA included") val total: Long,
     @field:Schema(description = "Cents") val base: Long,
     @field:Schema(description = "Cents") val vat: Long,
-    @field:Schema(description = "Cents: the total less the payments; 0 once voided") val balance: Long,
+    @field:Schema(description = "Cents: the total less its posted payments (BR-PAY-013); 0 once voided") val balance: Long,
+    @field:Schema(description = "Cents: what its payments pending approval hold (BR-PAY-013); 0 when none") val pendingPayments: Long,
     val lineCount: Int,
     val notes: String?,
     val entry: InvoiceEntryRef,
@@ -122,6 +123,12 @@ internal data class SupplierInvoiceResponse(
     val updatedAt: Instant,
     val updatedBy: UUID?,
     val lines: List<InvoiceLineView>? = null,
+    @field:Schema(
+        description =
+            "The payments applied to it in any status, newest first (UC-PAY-002); only in the answers about one invoice, and null " +
+                "for a session without `payment.read`",
+    )
+    val payments: List<InvoicePaymentView>? = null,
 )
 
 @Schema(description = "A line of the record's body")

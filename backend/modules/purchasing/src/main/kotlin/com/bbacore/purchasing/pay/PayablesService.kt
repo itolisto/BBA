@@ -13,7 +13,8 @@ import java.util.UUID
 /**
  * UC-PAY-005: the payables aged by supplier at a date (BR-PAY-007). Aggregated from `supplier_invoice` at each request: an invoice
  * counts at `asOf` when it is dated on or before it and not voided on or before it (the void's business date, Guatemala); its
- * balance is its total (no payments until increment 6c-2); it is aged by `asOf - dueDate` days. The stored `supplier_balance`
+ * balance is its total less the payments that count at `asOf` (BR-PAY-007); it is aged by `asOf - dueDate` days; an invoice paid in
+ * full at `asOf` is left out. The stored `supplier_balance`
  * is today's figure and cannot follow `asOf`, so it is not read here.
  */
 @Service
@@ -26,7 +27,10 @@ internal class PayablesService(
         asOf: LocalDate,
         supplierId: UUID?,
     ): PayablesResponse {
-        val aggregate = AGGREGATE_TEMPLATE.replace("SUPPLIER_FILTER", if (supplierId != null) "AND i.supplier_id = :supplier" else "")
+        val aggregate =
+            AGGREGATE_TEMPLATE
+                .replace("SUPPLIER_FILTER", if (supplierId != null) "AND i.supplier_id = :supplier " else "")
+                .replace("PAYMENT_FILTER", if (supplierId != null) "AND p.supplier_id = :supplier " else "")
         val params =
             mapOf(
                 "tenant" to TenantContext.require(),
@@ -101,23 +105,33 @@ internal class PayablesService(
 
     private companion object {
         /**
-         * The suppliers with a balance at `:asOf`, one row each: their open invoices summed by bucket of days past due (0 or less:
-         * current). `:supplier` null means every supplier.
+         * The suppliers with a balance at `:asOf`, one row each: their invoices with a balance at `:asOf` (the total less the
+         * payments applied to it that are dated on or before `:asOf` and posted, or voided after it; BR-PAY-007), summed by bucket of
+         * days past due (0 or less: current). `:supplier` null means every supplier.
          */
         const val AGGREGATE_TEMPLATE =
-            "WITH open AS (" +
-                "SELECT i.supplier_id, i.total, :asOf - i.due_date AS days FROM supplier_invoice i " +
+            "WITH paid AS (" +
+                "SELECT l.invoice_id, sum(l.amount) AS amount FROM supplier_payment_line l " +
+                "JOIN supplier_payment p ON p.tenant_id = l.tenant_id AND p.id = l.payment_id " +
+                "WHERE l.tenant_id = :tenant AND p.payment_date <= :asOf PAYMENT_FILTER" +
+                "AND (p.status = 'CONTABILIZADO' " +
+                "OR (p.status = 'ANULADO' AND (p.voided_at AT TIME ZONE 'America/Guatemala')::date > :asOf)) " +
+                "GROUP BY l.invoice_id" +
+                "), open AS (" +
+                "SELECT i.supplier_id, i.total - coalesce(pd.amount, 0) AS balance, :asOf - i.due_date AS days FROM supplier_invoice i " +
+                "LEFT JOIN paid pd ON pd.invoice_id = i.id " +
                 "WHERE i.tenant_id = :tenant AND i.invoice_date <= :asOf " +
                 "AND (i.status = 'CONTABILIZADA' OR (i.voided_at AT TIME ZONE 'America/Guatemala')::date > :asOf) " +
+                "AND i.total - coalesce(pd.amount, 0) > 0 " +
                 "SUPPLIER_FILTER" +
                 "), agg AS (" +
-                "SELECT supplier_id, count(*) AS invoice_count, sum(total) AS total, " +
-                "coalesce(sum(total) FILTER (WHERE days <= 0), 0) AS current_, " +
-                "coalesce(sum(total) FILTER (WHERE days BETWEEN 1 AND 30), 0) AS d30, " +
-                "coalesce(sum(total) FILTER (WHERE days BETWEEN 31 AND 60), 0) AS d60, " +
-                "coalesce(sum(total) FILTER (WHERE days BETWEEN 61 AND 90), 0) AS d90, " +
-                "coalesce(sum(total) FILTER (WHERE days > 90), 0) AS over90 " +
-                "FROM open GROUP BY supplier_id HAVING sum(total) > 0" +
+                "SELECT supplier_id, count(*) AS invoice_count, sum(balance) AS total, " +
+                "coalesce(sum(balance) FILTER (WHERE days <= 0), 0) AS current_, " +
+                "coalesce(sum(balance) FILTER (WHERE days BETWEEN 1 AND 30), 0) AS d30, " +
+                "coalesce(sum(balance) FILTER (WHERE days BETWEEN 31 AND 60), 0) AS d60, " +
+                "coalesce(sum(balance) FILTER (WHERE days BETWEEN 61 AND 90), 0) AS d90, " +
+                "coalesce(sum(balance) FILTER (WHERE days > 90), 0) AS over90 " +
+                "FROM open GROUP BY supplier_id HAVING sum(balance) > 0" +
                 ") "
     }
 }

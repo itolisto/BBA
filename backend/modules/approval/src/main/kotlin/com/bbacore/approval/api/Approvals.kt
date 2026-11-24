@@ -18,6 +18,9 @@ enum class SubjectType(
     SUPPLIER(setOf(2)),
     STOCK_TRANSFER(setOf(1)),
     PURCHASE_ORDER(setOf(1, 2)),
+
+    /** A supplier payment: approved or rejected straight after its preparation, for any amount (BR-PAY-017, amendment 3). */
+    PAYMENT(setOf(1)),
 }
 
 /** One object under approval. */

@@ -185,8 +185,8 @@ internal class SupplierInvoiceService(
             conditions += "(number ILIKE :q ESCAPE '\\' OR dte_number ILIKE :q ESCAPE '\\')"
             params["q"] = "%" + it.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         }
-        // In 6c-1 the balance of a recorded invoice is its total and that of a voided one 0 (UseCase-PAY.md, "The balance").
-        filter.open?.let { conditions += if (it) "status = 'CONTABILIZADA'" else "status = 'ANULADA'" }
+        // BR-PAY-013: open is a recorded invoice whose posted payments are below its total (UseCase-PAY.md, "The balance").
+        filter.open?.let { conditions += if (it) OPEN_CONDITION else "NOT ($OPEN_CONDITION)" }
         val order =
             request.sort.joinToString(", ") { key ->
                 val direction = if (key.descending) " DESC" else " ASC"
@@ -209,9 +209,12 @@ internal class SupplierInvoiceService(
         return ListResponse(responses(rows.take(request.size)), PageInfo(size = request.size, hasNext = rows.size > request.size))
     }
 
-    /** UC-PAY-002. */
+    /** UC-PAY-002. The invoice's payments only for [permissions] holding `payment.read`. */
     @Transactional(readOnly = true)
-    fun get(id: UUID): SupplierInvoiceResponse = detail(find(id, lock = false) ?: throw notFound())
+    fun get(
+        id: UUID,
+        permissions: Set<String>,
+    ): SupplierInvoiceResponse = detail(find(id, lock = false) ?: throw notFound(), permissions)
 
     // ---- UC-PAY-003 ---------------------------------------------------------------------------------------------------------------
 
@@ -478,7 +481,7 @@ internal class SupplierInvoiceService(
                     ),
             ),
         )
-        return get(id)
+        return get(id, session.permissions)
     }
 
     // ---- UC-PAY-004 ---------------------------------------------------------------------------------------------------------------
@@ -496,9 +499,15 @@ internal class SupplierInvoiceService(
             throw ApiException(PayErrorCode.PAY_INVOICE_STATUS_INVALID, mapOf("status" to row.status.name)) // E3
         }
         if (row.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version)) // E8
-        // E4: nothing paid. Payments come with increment 6c-2; until then the balance of a recorded invoice is its total.
-        val balance = row.total
+        // E4 and E12 (BR-PAY-011): nothing paid and nothing pending, read under the invoice's lock, which every payment writer takes
+        // first; the database refuses it again at commit (supplier_invoice_payments_hold).
+        val paid = invoicePaid(jdbc, listOf(id))[id]
+        val balance = invoiceBalance(row.status, row.total, paid)
         if (balance < row.total) throw ApiException(PayErrorCode.PAY_INVOICE_PAID, mapOf("balance" to balance, "total" to row.total))
+        if ((paid?.pending ?: 0) > 0) {
+            val pending = invoicePayments(jdbc, id).first { it.status == PaymentStatus.PENDIENTE_APROBACION }
+            throw ApiException(PayErrorCode.PAY_INVOICE_PAYMENT_PENDING, mapOf("payment" to pending.number))
+        }
         val order = row.purchaseOrderId?.let { checkNotNull(lockOrder(it)) { "a foreign key" } }
         checkNotNull(suppliers.lock(row.supplierId)) { "a foreign key" }
         val voided = postings.voidFor(DocumentRef(DocumentType.SUPPLIER_INVOICE, id), reason, session.userId) // E6
@@ -553,7 +562,7 @@ internal class SupplierInvoiceService(
                     ),
             ),
         )
-        return get(id)
+        return get(id, session.permissions)
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------------------------------
@@ -794,7 +803,10 @@ internal class SupplierInvoiceService(
         )
 
     /** One invoice with its lines (UC-PAY-002; also the answer of every write). */
-    private fun detail(row: Row): SupplierInvoiceResponse {
+    private fun detail(
+        row: Row,
+        permissions: Set<String>,
+    ): SupplierInvoiceResponse {
         val stored = lines(row.id)
         val found = products.find(stored.mapNotNull { it.productId }.distinct())
         // Each invoice line is its entry's line of the same number (BR-PAY-012), so the account an INVENTARIO line debits is there.
@@ -824,6 +836,7 @@ internal class SupplierInvoiceService(
                         vat = line.vat,
                     )
                 },
+            payments = if (PayPermissions.PAYMENT_READ in permissions) invoicePayments(jdbc, row.id) else null,
         )
     }
 
@@ -850,6 +863,7 @@ internal class SupplierInvoiceService(
                     .associateBy { it.id }
             }
         val entries = postings.states(rows.map { it.entryId })
+        val paid = invoicePaid(jdbc, rows.map { it.id })
         val people = actors.namesOf((rows.map { it.createdBy } + rows.mapNotNull { it.voidedBy }).toSet())
         return rows.map { row ->
             val supplier = supplierMap.getValue(row.supplierId)
@@ -881,7 +895,8 @@ internal class SupplierInvoiceService(
                 total = row.total,
                 base = row.baseTotal,
                 vat = row.vatTotal,
-                balance = if (row.status == InvoiceStatus.CONTABILIZADA) row.total else 0,
+                balance = invoiceBalance(row.status, row.total, paid[row.id]),
+                pendingPayments = paid[row.id]?.pending ?: 0,
                 lineCount = row.lineCount,
                 notes = row.notes,
                 entry = InvoiceEntryRef(entry.id, entry.number, entry.status),
@@ -935,6 +950,15 @@ internal class SupplierInvoiceService(
                 DimensionKind.BUSINESS_LINE to "business_line_id",
                 DimensionKind.PROJECT to "project_id",
             )
+
+        /**
+         * UC-PAY-001's `open`: a recorded invoice whose posted payments, summed through `supplier_payment_line_invoice_idx`, are below
+         * its total.
+         */
+        private const val OPEN_CONDITION =
+            "(status = 'CONTABILIZADA' AND total > (SELECT coalesce(sum(l.amount), 0) FROM supplier_payment_line l " +
+                "JOIN supplier_payment p ON p.tenant_id = l.tenant_id AND p.id = l.payment_id AND p.status = 'CONTABILIZADO' " +
+                "WHERE l.tenant_id = supplier_invoice.tenant_id AND l.invoice_id = supplier_invoice.id))"
         private const val COLUMNS =
             "id, number, status, supplier_id, dte_series, dte_number, dte_authorization, invoice_date, due_date, stock_date, branch_id, " +
                 "cost_center_id, business_line_id, project_id, purchase_order_id, vat_credit, vat_rate_bp, currency, total, base_total, " +

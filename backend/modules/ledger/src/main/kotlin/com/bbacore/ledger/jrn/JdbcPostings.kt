@@ -82,11 +82,20 @@ internal class JdbcPostings(
     override fun lines(entryId: UUID): List<PostedLine> =
         jdbc
             .sql(
-                "SELECT line_no, account_id, debit, credit FROM journal_entry_line WHERE tenant_id = :tenant AND entry_id = :entry " +
-                    "ORDER BY line_no",
+                "SELECT line_no, account_id, debit, credit, branch_id, cost_center_id, business_line_id, project_id " +
+                    "FROM journal_entry_line WHERE tenant_id = :tenant AND entry_id = :entry ORDER BY line_no",
             ).param("tenant", TenantContext.require())
             .param("entry", entryId)
             .query { rs, _ ->
-                PostedLine(rs.getInt("line_no"), rs.getObject("account_id", UUID::class.java), rs.getLong("debit"), rs.getLong("credit"))
+                PostedLine(
+                    lineNo = rs.getInt("line_no"),
+                    accountId = rs.getObject("account_id", UUID::class.java),
+                    debit = rs.getLong("debit"),
+                    credit = rs.getLong("credit"),
+                    branchId = rs.getObject("branch_id", UUID::class.java),
+                    costCenterId = rs.getObject("cost_center_id", UUID::class.java),
+                    businessLineId = rs.getObject("business_line_id", UUID::class.java),
+                    projectId = rs.getObject("project_id", UUID::class.java),
+                )
             }.list()
 }

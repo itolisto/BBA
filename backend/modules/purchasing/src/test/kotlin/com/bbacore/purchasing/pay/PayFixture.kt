@@ -79,10 +79,12 @@ internal class PayCompany(
             role("INVENTORY", Codes.INVENTORY)
             role("SUPPLIERS", Codes.SUPPLIERS)
         }
-        bankAccount(Codes.BANK, "BI Monetaria", true)
-        bankAccount(Codes.OTHER_BANK, "BAC Monetaria", true)
-        bankAccount(Codes.CLOSED_BANK, "BAC Dólares", false)
     }
+
+    /** The bank accounts: `111020101` active, `111020102` active, `111020103` inactive. */
+    val bank: UUID = bankAccount(Codes.BANK, "BI Monetaria", true)
+    val otherBank: UUID = bankAccount(Codes.OTHER_BANK, "BAC Monetaria", true)
+    val closedBank: UUID = bankAccount(Codes.CLOSED_BANK, "BAC Dólares", false)
 
     /** The purchasing company's active supplier: GENERAL_12, UTILIDADES, no withholding, 30 credit days, no limit. */
     val supplier: UUID get() = po.supplier
@@ -113,10 +115,14 @@ internal class PayCompany(
         ledger: String,
         name: String,
         active: Boolean,
-    ) = owner(
-        "INSERT INTO bank_account (id, tenant_id, name, bank_name, account_type, account_number, ledger_account_id, active) " +
-            "VALUES ('${UUID.randomUUID()}', '$tenant', '$name', 'Banco', 'MONETARIA', '${++codes}', '${account(ledger)}', $active)",
-    )
+    ): UUID {
+        val id = UUID.randomUUID()
+        owner(
+            "INSERT INTO bank_account (id, tenant_id, name, bank_name, account_type, account_number, ledger_account_id, active) " +
+                "VALUES ('$id', '$tenant', '$name', 'Banco', 'MONETARIA', '${++codes}', '${account(ledger)}', $active)",
+        )
+        return id
+    }
 
     /**
      * A supplier taken to ACTIVO through its round (or left as [status] `PENDIENTE_VALIDACION`), with the terms an invoice reads, as
@@ -133,6 +139,9 @@ internal class PayCompany(
         payables: String? = null,
         vat: String? = null,
         debit: String? = null,
+        method: String = "CHEQUE",
+        bankVerified: Boolean = false,
+        beneficiary: String? = null,
     ): UUID {
         val id = UUID.randomUUID()
         val round = UUID.randomUUID()
@@ -146,10 +155,14 @@ internal class PayCompany(
             "INSERT INTO supplier (id, tenant_id, code, status, current_round_id, legal_name, nit, isr_regime, vat_regime, " +
                 "isr_withholding_mode, isr_paid_directly, usual_purchase_type, currency, payment_method, bank_account_type, " +
                 "credit_limit, " +
-                "credit_days, payables_account_id, vat_credit_account_id, debit_account_id, created_by, updated_by) " +
+                "credit_days, payables_account_id, vat_credit_account_id, debit_account_id, bank_name, bank_account_number, " +
+                "beneficiary, bank_verified, fiscal_verified, legal_docs_reviewed, due_diligence_done, conflict_of_interest_reviewed, " +
+                "created_by, updated_by) " +
                 "VALUES ('$id', '$tenant', 'PRV-2026-${"%06d".format(n)}', 'PENDIENTE_VALIDACION', '$round', 'Proveedor $n, S.A.', " +
-                "'${2000 + n}', '$isrRegime', '$vatRegime', '$mode', $paidDirectly, 'INVENTARIO', 'GTQ', 'CHEQUE', 'MONETARIA', " +
-                "$creditLimit, $creditDays, ${ref(payables)}, ${ref(vat)}, ${ref(debit)}, '${UUID.randomUUID()}', '${UUID.randomUUID()}')",
+                "'${2000 + n}', '$isrRegime', '$vatRegime', '$mode', $paidDirectly, 'INVENTARIO', 'GTQ', '$method', 'MONETARIA', " +
+                "$creditLimit, $creditDays, ${ref(payables)}, ${ref(vat)}, ${ref(debit)}, 'Banco Industrial', '000-654321-$n', " +
+                "${beneficiary?.let { "'$it'" } ?: "NULL"}, $bankVerified, true, true, true, true, " +
+                "'${UUID.randomUUID()}', '${UUID.randomUUID()}')",
         )
         if (status != "PENDIENTE_VALIDACION") {
             owner(

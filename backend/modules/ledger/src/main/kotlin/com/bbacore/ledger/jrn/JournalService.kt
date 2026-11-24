@@ -119,9 +119,19 @@ internal class JournalService(
         }
         if (spec.lines.size < MIN_LINES) throw ApiException(JrnErrorCode.JRN_TOO_FEW_LINES, mapOf("minimum" to MIN_LINES))
 
-        // Step 6: the accounts, in one query; then the dimension values, one query per kind.
-        val accounts = checkAccounts(spec.lines)
-        checkDimensions(spec.lines, accounts)
+        // Step 6: the accounts, in one query; then the dimension values, one query per kind. BR-JRN-015: the debit lines of a
+        // document that copies them (a supplier payment's, from its invoices' entries) are not refused for an account or a value
+        // inactive now; the document's deferred check proves the copy, and the database's line guard keeps the same exemption.
+        val copied =
+            if (spec.document?.type?.copiesDebits == true) {
+                spec.lines.indices
+                    .filter { spec.lines[it].debit > 0 }
+                    .toSet()
+            } else {
+                emptySet()
+            }
+        val accounts = checkAccounts(spec.lines, copied)
+        checkDimensions(spec.lines, accounts, copied)
 
         // Step 7.
         val debit = spec.lines.sumOf { it.debit }
@@ -441,7 +451,10 @@ internal class JournalService(
 
     // ---- writes --------------------------------------------------------------------------------------------------
 
-    private fun checkAccounts(lines: List<LineCommand>): Map<UUID, AccountRow> {
+    private fun checkAccounts(
+        lines: List<LineCommand>,
+        copied: Set<Int>,
+    ): Map<UUID, AccountRow> {
         val rows =
             jdbc
                 .sql(
@@ -476,7 +489,7 @@ internal class JournalService(
                 mapOf("account" to it.code),
             )
         }
-        used.firstOrNull { it.status != "ACTIVE" }?.let {
+        used.filterIndexed { index, _ -> index !in copied }.firstOrNull { it.status != "ACTIVE" }?.let {
             throw ApiException(
                 JrnErrorCode.JRN_ACCOUNT_INACTIVE,
                 mapOf("account" to it.code),
@@ -493,6 +506,7 @@ internal class JournalService(
     private fun checkDimensions(
         lines: List<LineCommand>,
         accounts: Map<UUID, AccountRow>,
+        copied: Set<Int>,
     ) {
         val found =
             dimensions.findAll(LINE_DIMENSIONS.associate { (kind, _) -> kind to lines.mapNotNull { it.dimension(kind) } }, forShare = true)
@@ -520,6 +534,7 @@ internal class JournalService(
             }
         }
         lines.forEachIndexed { index, line ->
+            if (index in copied) return@forEachIndexed
             LINE_DIMENSIONS.forEach { (kind, _) ->
                 val value = line.dimension(kind)?.let { found.getValue(kind).getValue(it) }
                 if (value != null && !value.active) {

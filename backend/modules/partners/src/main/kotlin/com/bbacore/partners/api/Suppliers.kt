@@ -15,7 +15,7 @@ data class SupplierRef(
 )
 
 /**
- * One supplier with the terms an invoice reads (UC-PAY-003): [vatRegime] (`GENERAL_12`, `PEQUENO`, `EXENTO`), [isrRegime],
+ * One supplier with the terms an invoice and a payment read (UC-PAY-003, UC-PAY-008, UC-PAY-009): [vatRegime] (`GENERAL_12`, `PEQUENO`, `EXENTO`), [isrRegime],
  * [isrWithholdingMode] (`NO_APLICA`, `AUTO`, `MANUAL`) and [isrPaidDirectly] (BR-PAY-008, BR-PAY-010), [creditLimit] (cents, 0
  * for none) and [creditDays] (BR-PAY-003, BR-PAY-007), its suggested cost centre and its own accounts (BR-SUP-006), each null
  * when not set.
@@ -36,6 +36,17 @@ data class SupplierTerms(
     val debitAccountId: UUID?,
     val vatCreditAccountId: UUID?,
     val payablesAccountId: UUID?,
+    /** The supplier's payment method (`TRANSFERENCIA`, `ACH`, `CHEQUE`, `ELECTRONICO`), the payment page's default (UC-PAY-008). */
+    val paymentMethod: String = "CHEQUE",
+    /** The ledger account the supplier is paid from, the payment page's default bank account (UC-PAY-008). */
+    val paymentAccountId: UUID? = null,
+    /** The bank details a payment is sent to (UC-PAY-007's `payee`), each null when not set. */
+    val bankName: String? = null,
+    val bankAccountType: String = "MONETARIA",
+    val bankAccountNumber: String? = null,
+    val beneficiary: String? = null,
+    /** "Datos bancarios verificados": an electronic payment needs it (BR-PAY-015). */
+    val bankVerified: Boolean = false,
 )
 
 /**
@@ -58,4 +69,7 @@ interface Suppliers {
      * supplier (UC-SUP-008) lock this row first, so they run one after the other (BR-PAY-003, BR-SUP-002).
      */
     fun lock(id: UUID): SupplierTerms?
+
+    /** The supplier [id] with its terms, read without a lock (for a read-only answer: a payment's payee, UC-PAY-007). */
+    fun terms(id: UUID): SupplierTerms?
 }
