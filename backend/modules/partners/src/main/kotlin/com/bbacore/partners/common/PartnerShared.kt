@@ -12,7 +12,7 @@ import java.time.Instant
 import java.util.UUID
 
 // What the suppliers (`partners.sup`) and the customers (`partners.cli`) share exactly: the approval history's shape, the
-// reject body, the NIT and search text helpers, and the check that an own account stands beside its role's (BR-SUP-010,
+// reject body, the NIT and search text helpers, and the check that an own account is its role's or stands beside it (BR-SUP-010,
 // BR-CLI-012). One class each, so the OpenAPI document has one schema of each name.
 
 internal data class RoundActor(
@@ -58,8 +58,26 @@ internal data class RejectRequest(
 )
 
 internal object PartnerText {
-    /** Digits and K, upper case (BR-SUP-007, BR-CLI-002): `1234567-k` and `1234567K` are one NIT. */
-    fun normaliseNit(text: String): String = text.uppercase().filter { it.isDigit() || it == 'K' }
+    /**
+     * Digits and K, upper case, without leading zeros (BR-SUP-007, BR-CLI-002; the zeros since 2026-11-24): `1234567-k`,
+     * `1234567K` and `001234567K` are one NIT.
+     */
+    fun normaliseNit(text: String): String = nitCharacters(text).trimStart('0')
+
+    /** The characters of [text] a NIT keeps, before its leading zeros go: digits and K, upper case. */
+    fun nitCharacters(text: String): String = text.uppercase().filter { it.isDigit() || it == 'K' }
+
+    /**
+     * A NIT as stored, or null when [text] is not one: punctuation goes, any letter but K or a K that is not last is refused, and
+     * what is left without its leading zeros is 2 to 13 characters starting with a digit other than 0 (the database's check).
+     */
+    fun parseNit(text: String): String? {
+        val characters = nitCharacters(text)
+        if (characters.length != text.count { it.isLetterOrDigit() }) return null
+        return characters.trimStart('0').takeIf { NIT.matches(it) }
+    }
+
+    private val NIT = Regex("^[1-9][0-9]{0,11}[0-9K]$")
 
     /** Lower case without the accents of Spanish, as the SQL of [folded] does to a column. */
     fun fold(text: String): String = text.lowercase().map { ACCENTS[it] ?: it }.joinToString("")
@@ -79,6 +97,10 @@ internal object PartnerText {
  * accounts from `AccountHolds`. The holders are asked with the role `CASH`, as the invoice's line account is (UseCase-PAY.md,
  * "Implementation Status"): a role outside the three subledger roles, so they answer for the account itself (a bank account's
  * ledger account), not for the accounts beside one.
+ *
+ * The own IVA accounts (`VAT_DEBIT` for a customer, `VAT_CREDIT` for a supplier) may only be the account their role names, never
+ * one beside it (narrowed by the user 2026-11-24, security review of 7a, M1): [ROLE_ONLY]. Every caller (the supplier's and the
+ * customer's save, and `purchasing`'s posting through `partners.api.SupplierAccounts`) goes through here.
  */
 @Component
 @Transactional(propagation = Propagation.MANDATORY)
@@ -88,8 +110,9 @@ internal class RoleSiblingAccounts(
     private val holds: List<AccountHolds>,
 ) {
     /**
-     * A posting account that is the account [role] names or has the same parent, that no other system role names, and that is not
-     * a bank account's ledger account, active or not. False when the role names no account or the account is not the tenant's.
+     * A posting account that is the account [role] names or (for a role outside [ROLE_ONLY]) has the same parent, that no other
+     * system role names, and that is not a bank account's ledger account, active or not. False when the role names no account or the
+     * account is not the tenant's.
      */
     fun allowed(
         role: String,
@@ -98,7 +121,9 @@ internal class RoleSiblingAccounts(
         val roleAccountId = systemAccounts.accountFor(role) ?: return false
         val found = accounts.find(setOf(accountId, roleAccountId))
         val candidate = found[accountId] ?: return false
-        val beside = accountId == roleAccountId || (candidate.parentId != null && candidate.parentId == found[roleAccountId]?.parentId)
+        val beside =
+            accountId == roleAccountId ||
+                (role !in ROLE_ONLY && candidate.parentId != null && candidate.parentId == found[roleAccountId]?.parentId)
         return candidate.role == POSTING &&
             beside &&
             (candidate.systemRoles - role).isEmpty() &&
@@ -108,5 +133,8 @@ internal class RoleSiblingAccounts(
     private companion object {
         const val POSTING = "POSTING"
         const val HOLD_ROLE = "CASH"
+
+        /** BR-CLI-012, BR-SUP-010 (2026-11-24): an own account of these roles is the role's account itself. */
+        val ROLE_ONLY = setOf("VAT_DEBIT", "VAT_CREDIT")
     }
 }

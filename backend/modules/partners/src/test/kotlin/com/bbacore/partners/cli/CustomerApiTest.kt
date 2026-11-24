@@ -13,6 +13,7 @@ import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -305,6 +306,20 @@ class CustomerApiTest : CustomerTestBase() {
             setOf("nit" to "NOT_UNIQUE"),
             create(c.assistant, body("5678123-4")).expectError(400, "VALIDATION_FAILED").fieldErrors(),
         )
+        // Leading zeros are not part of the NIT (BR-CLI-002, the user 2026-11-24): the same NIT, and stored without them.
+        assertEquals(
+            setOf("nit" to "NOT_UNIQUE"),
+            create(c.assistant, body("00-5678123-4")).expectError(400, "VALIDATION_FAILED").fieldErrors(),
+        )
+        val zeros = c.request(nit = "0004455667-k")
+        c.assistant.get("$path/$zeros").andExpect(jsonPath("$.nit").value("4455667K"))
+        listOf("000", "0K", "05", "0CF").forEach { nit ->
+            assertEquals(
+                setOf("nit" to "INVALID_FORMAT"),
+                create(c.assistant, body(nit)).expectError(400, "VALIDATION_FAILED").fieldErrors(),
+                nit,
+            )
+        }
         signedIn(c.tenant, "supplier.read", "supplier.create")
             .post(
                 "/api/v1/suppliers",
@@ -331,8 +346,8 @@ class CustomerApiTest : CustomerTestBase() {
                 pool.shutdownNow()
             }
         assertEquals(listOf(201, 400), answers.sorted())
-        // The consumer final 1, then 2, 3 and the winner 4: the refusals took no number.
-        c.request().let { c.assistant.get("$path/$it").andExpect(jsonPath("$.code").value("CLI-$year-000005")) }
+        // The consumer final 1, then 2, 3, 4 and the winner 5: the refusals took no number.
+        c.request().let { c.assistant.get("$path/$it").andExpect(jsonPath("$.code").value("CLI-$year-000006")) }
     }
 
     @Test
@@ -433,7 +448,7 @@ class CustomerApiTest : CustomerTestBase() {
     }
 
     @Test
-    fun `TC-CLI-003-10 the accounts stand beside their role's`() {
+    fun `TC-CLI-003-10 the accounts stand beside their role's, the IVA debit account is its role's`() {
         val c = Company()
         val chart = c.chart()
 
@@ -458,10 +473,12 @@ class CustomerApiTest : CustomerTestBase() {
         refused("receivablesAccountId", "111010101") // outside the group
         refused("salesAccountId", "411010201") // another group of sales
         refused("vatDebitAccountId", "211020204") // beside, but another role's
-        val vat = c.request(""""vatDebitAccountId":"${chart.getValue("211020202")}","salesAccountId":"${chart.getValue("411010101")}"""")
+        // The IVA debit account is the role's account itself: one beside it is refused (narrowed by the user 2026-11-24).
+        refused("vatDebitAccountId", "211020202")
+        val vat = c.request(""""vatDebitAccountId":"${chart.getValue("211020201")}","salesAccountId":"${chart.getValue("411010101")}"""")
         c.assistant
             .get("$path/$vat")
-            .andExpect(jsonPath("$.vatDebitAccount.code").value("211020202"))
+            .andExpect(jsonPath("$.vatDebitAccount.code").value("211020201"))
             .andExpect(jsonPath("$.salesAccount.code").value("411010101"))
         // A change (UC-CLI-004) is checked the same way, and nothing is saved.
         val version = c.version(beside)
@@ -469,6 +486,13 @@ class CustomerApiTest : CustomerTestBase() {
             c.assistant.patch("$path/$beside", """{"receivablesAccountId":"${chart.getValue("111010101")}"}""", "\"$version\"")
         assertEquals(setOf("receivablesAccountId" to "REFERENCE_NOT_ALLOWED"), changed.expectError(400, "VALIDATION_FAILED").fieldErrors())
         assertEquals(version, c.version(beside))
+        val ivaBeside =
+            c.assistant.patch(
+                "$path/$vat",
+                """{"vatDebitAccountId":"${chart.getValue("211020202")}"}""",
+                "\"${c.version(vat)}\"",
+            )
+        assertEquals(setOf("vatDebitAccountId" to "REFERENCE_NOT_ALLOWED"), ivaBeside.expectError(400, "VALIDATION_FAILED").fieldErrors())
     }
 
     @Test
@@ -536,7 +560,7 @@ class CustomerApiTest : CustomerTestBase() {
                 """"exemptionValidUntil":"${today.plusYears(2)}"""",
                 """"receivablesAccountId":"${chart.getValue("112010101")}"""",
                 """"salesAccountId":"${chart.getValue("411010101")}"""",
-                """"vatDebitAccountId":"${chart.getValue("211020202")}"""",
+                """"vatDebitAccountId":"${chart.getValue("211020201")}"""",
                 """"defaultBranchId":"$branch"""",
                 """"costCenterId":"$center"""",
                 """"businessLineId":"$line"""",
@@ -590,6 +614,40 @@ class CustomerApiTest : CustomerTestBase() {
             .patch(inactive, """{"fiscalVerified":true}""")
             .expectError(409, "CLI_STATUS_INVALID")
             .andExpect(jsonPath("$.params.status").value("INACTIVO"))
+    }
+
+    @Test
+    fun `TC-CLI-004-14 a change of the legal name clears the fiscal mark in place`() {
+        // BR-CLI-011 as revised by the user on 2026-11-24: the legal name clears "perfil fiscal verificado" like the NIT; the name is
+        // not sensitive, so the customer stays ACTIVO; marking it again in the same change is switching it on, which is (BR-CLI-004).
+        val c = Company()
+        val cleared = c.active()
+        val round = c.roundId(cleared)
+        c
+            .patch(cleared, """{"legalName":"Nombre corregido, S.A."}""")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.fiscalVerified").value(false))
+            .andExpect(jsonPath("$.status").value("ACTIVO"))
+        assertEquals(round, c.roundId(cleared), "no new round")
+        assertTrue(auditEvents(c.tenant, "customer.update").single().after!!.contains("\"restartsApproval\": false"))
+        val kept = c.active()
+        c
+            .patch(kept, """{"legalName":"Otro nombre, S.A.","fiscalVerified":true}""")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.fiscalVerified").value(true))
+            .andExpect(jsonPath("$.status").value("PENDIENTE_VALIDACION"))
+            .andExpect(jsonPath("$.round.number").value(2))
+        // The trade name is not what the RTU names: the mark stays.
+        val trade = c.active()
+        c.patch(trade, """{"tradeName":"Otro comercial"}""").andExpect(jsonPath("$.fiscalVerified").value(true))
+        // A stopped customer's name changes in place too, clearing the mark.
+        val inactive = c.active()
+        c.stop(inactive, "INACTIVO").andExpect(status().isOk)
+        c
+            .patch(inactive, """{"legalName":"Inactivo renombrado, S.A."}""")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.fiscalVerified").value(false))
+            .andExpect(jsonPath("$.status").value("INACTIVO"))
     }
 
     @Test
@@ -829,6 +887,33 @@ class CustomerApiTest : CustomerTestBase() {
             .andExpect(jsonPath("$.round.status").value("APPROVED"))
         assertTrue(c.query("SELECT closed_at FROM approval_round WHERE id = ?", c.roundId(id)).single()["closed_at"] != null)
         assertEquals(1, auditEvents(c.tenant, "customer.approve").size)
+    }
+
+    @Test
+    fun `TC-CLI-006-07 final approval checks the qualification again`() {
+        // UC-CLI-006 E5 (security review of 7a, L2): the mark switched off in place during the round, or cleared by a change of the
+        // legal name, and an exemption that ended after the validation stop the approval before its step is written.
+        val c = Company()
+        listOf("""{"fiscalVerified":false}""", """{"legalName":"Nombre nuevo, S.A."}""").forEach { change ->
+            val id = c.request()
+            c.validate(id).andExpect(status().isOk)
+            c.patch(id, change).andExpect(status().isOk).andExpect(jsonPath("$.status").value("PENDIENTE_APROBACION"))
+            c.approve(id).expectError(422, "CLI_NOT_QUALIFIED").andExpect(jsonPath("$.params.missing").value(contains("FISCAL_VERIFIED")))
+            assertEquals(listOf("OPEN"), c.rounds(id))
+            assertTrue(c.query("SELECT 1 FROM approval_step WHERE round_id = ? AND kind = 'APPROVE'", c.roundId(id)).isEmpty())
+        }
+        val lastDay = c.request(""""vatExempt":true,"exemptionDocument":"EX-5","exemptionValidUntil":"$today"""")
+        c.validate(lastDay).andExpect(status().isOk)
+        // The next day the exemption has ended; the sessions of yesterday have too, so a new approver signs in.
+        clock.advance(Duration.ofDays(1))
+        val approver = signedIn(c.tenant, READ, APPROVE)
+        val version = approver.get("$path/$lastDay").read<Int>("$.version").toString()
+        approver
+            .post("$path/$lastDay/approve", null, ifMatch(version))
+            .expectError(422, "CLI_NOT_QUALIFIED")
+            .andExpect(jsonPath("$.params.missing").value(contains("EXEMPTION_EXPIRED")))
+        assertEquals(listOf("OPEN"), c.rounds(lastDay))
+        assertTrue(auditEvents(c.tenant, "customer.approve").isEmpty())
     }
 
     @Test

@@ -13,10 +13,10 @@
 ### BR-CLI-002: Customer NIT required and unique
 | Field | Value |
 |---|---|
-| Statement | A customer's NIT is required and unique among the company's customers, ignoring case and punctuation (stored as digits with an optional final `K`); "CF" is the NIT of the company's consumer final only (BR-CLI-007), never of another customer. |
-| Source | Prototype `bba29SaveClient` L6993 ("Razón social y NIT son obligatorios.", "Ya existe otro cliente con ese NIT.", case-insensitive, punctuation kept), `ensureClientDefaults29` L6964, `qualify29` L6974. Revised 2026-11-24 with the increment 7a list (approved): normalised as the supplier's (BR-SUP-007); the consumer final's part moved to BR-CLI-007 |
+| Statement | A customer's NIT is required and unique among the company's customers, ignoring case, punctuation and leading zeros (stored as digits with an optional final `K`, without leading zeros); "CF" is the NIT of the company's consumer final only (BR-CLI-007), never of another customer. |
+| Source | Prototype `bba29SaveClient` L6993 ("Razón social y NIT son obligatorios.", "Ya existe otro cliente con ese NIT.", case-insensitive, punctuation kept), `ensureClientDefaults29` L6964, `qualify29` L6974. Revised 2026-11-24 with the increment 7a list (approved): normalised as the supplier's (BR-SUP-007); the consumer final's part moved to BR-CLI-007. Leading zeros ignored, the user 2026-11-24 (the stored NITs normalised by the migration `cli_nit_leading_zeros`, which stops on two customers of a company that would then share a NIT) |
 | Status | Draft |
-| Enforced by | UC-CLI-003 E2, E3; UC-CLI-004 E3; database: the trigger on `customer` and the unique `(tenant_id, nit)` (TC-CLI-003-09) |
+| Enforced by | UC-CLI-003 E2, E3 (TC-CLI-003-04, TC-CLI-003-05, the leading zeros too); UC-CLI-004 E3; database: the check `customer_nit_ck` (no leading zero since 2026-11-24) and the unique `(tenant_id, nit)` (TC-CLI-003-09) |
 | Related / Conflicts | BR-SUP-007 (the same for suppliers; a supplier and a customer may share a NIT), BR-TAX-004 (a DTE to "CF" only below Q2,500.00), BR-CLI-007. The NIT check-digit algorithm is pending (`docs/domain/guatemala.md`); a CUI or foreign id instead of a NIT waits for UC-SAL |
 | Last reviewed | 2026-11-24 |
 
@@ -86,7 +86,7 @@
 | Statement | A customer with an open receivables balance cannot be made INACTIVO or BLOQUEADO, and a reason is required to do either. |
 | Source | Prototype `bba29DeactivateClient` L6994 ("No se puede dar de baja a X: mantiene saldo pendiente de Q… en Cuentas por Cobrar.", no reason), the disabled "Baja" of L6983. The reason and BLOQUEADO as the supplier's (BR-SUP-002), with the increment 7a list (approved 2026-11-24) |
 | Status | Draft |
-| Enforced by | UC-CLI-008 (E2: the reason; E5, designed with 7b: a customer with a balance answers `CLI_HAS_BALANCE`, asked of `partners.api.CustomerHolds`, implemented by `sales`; until a holder exists the balance is 0) |
+| Enforced by | UC-CLI-008 (E2: the reason; E5, designed and coded with 7a, its holder and test with 7b: a customer with a balance answers `CLI_HAS_BALANCE`, asked of `partners.api.CustomerHolds`, implemented by `sales`; until a holder exists the balance is 0) |
 | Related / Conflicts | BR-CLI-005 (the balance), BR-SUP-002 (the same for suppliers), BR-SAL-004 (a credit sale and a stop take the same customer lock, with 7b) |
 | Last reviewed | 2026-11-24 |
 
@@ -96,26 +96,26 @@
 | Statement | A customer can be validated only when its fiscal profile is marked verified ("perfil fiscal verificado", the NIT and name checked against the RTU) and, when it is exempt from IVA, its exemption's validity has not ended (it is today or later in Guatemala). Its receivables, sales and IVA debit accounts are optional: an empty one means the company's system account of that role (BR-COA-007) at posting time. |
 | Source | Prototype `qualify29` L6974 (name, NIT, credit terms, the exemption's document, the accounts, each prefilled) at submission and review (L6993, L6997); the tray's stage "Valida NIT, crédito, exención y cuentas" (L6996). Proposed with the increment 7a design (2026-11-24), the supplier's mark (BR-SUP-006) kept minimal; the credit and exemption checks of `qualify29` are field checks of every save instead (BR-CLI-003, BR-SAL-007). To be confirmed by the user |
 | Status | Draft |
-| Enforced by | UC-CLI-005 E2 (`CLI_NOT_QUALIFIED`; TC-CLI-005-03) |
+| Enforced by | UC-CLI-005 E2 (`CLI_NOT_QUALIFIED`; TC-CLI-005-03); checked again at final approval, UC-CLI-006 E5 (TC-CLI-006-07; security review of 7a, L2: the mark switched off or cleared during the round, an exemption ended since the validation) |
 | Related / Conflicts | BR-SUP-006 (the supplier's qualification, with more marks), BR-SAL-007 (the exemption's validity at the sale), BR-CLI-011, BR-COA-007, BR-CLI-012 |
 | Last reviewed | 2026-11-24 |
 
-### BR-CLI-011: The fiscal mark clears when the NIT changes
+### BR-CLI-011: The fiscal mark clears when the NIT or the legal name changes
 | Field | Value |
 |---|---|
-| Statement | Changing a customer's NIT clears "perfil fiscal verificado", unless the same change marks it again. |
-| Source | The supplier's rule (BR-SUP-009, Confirmed) applied to the customer's one mark with the increment 7a design (2026-11-24); the prototype has no mark |
+| Statement | Changing a customer's NIT or legal name clears "perfil fiscal verificado", unless the same change marks it again. |
+| Source | The supplier's rule (BR-SUP-009, Confirmed) applied to the customer's one mark with the increment 7a design (2026-11-24); the prototype has no mark. The legal name added by the user 2026-11-24 (the RTU names the NIT and the name; the customer stays ACTIVO, since the name itself is not sensitive) |
 | Status | Draft |
-| Enforced by | UC-CLI-004 (main flow; TC-CLI-004-04) |
-| Related / Conflicts | BR-SUP-009, BR-CLI-004 (the NIT is sensitive, and so is switching the mark on: a change that marks it again still starts a new round), BR-CLI-010 |
+| Enforced by | UC-CLI-004 (main flow; TC-CLI-004-04, TC-CLI-004-14) |
+| Related / Conflicts | BR-SUP-009, BR-CLI-004 (the NIT is sensitive, the legal name is not; switching the mark on is, and a change that marks it again is switching it back on, so it starts a new round even when only the name changed), BR-CLI-010 |
 | Last reviewed | 2026-11-24 |
 
-### BR-CLI-012: A customer's own accounts stand beside their role's
+### BR-CLI-012: A customer's own accounts are their role's or stand beside it
 | Field | Value |
 |---|---|
-| Statement | A customer's own receivables account is the account the system role `RECEIVABLES` names or a posting account with the same parent (in the V41 chart, group 1120101), its own sales account the `SALES` role's or one with the same parent (group 4110101), and its own IVA debit account the `VAT_DEBIT` role's or one with the same parent (group 2110202); none is named by a system role other than its own, and none is a bank account's ledger account, active or not. While the role names no account, no customer account of that kind is allowed. Checked when the customer is saved, and again on the account a sale posts to (UC-SAL). |
-| Source | The stance of BR-SUP-010 (security review of 6c-1, 2026-11-23: an own account replaces the role's at posting, so without it `customer.create` and a sale would post to any account, past the subledger, without `journal.post`), applied to the customer's three accounts with the increment 7a list, approved by the user as is (2026-11-24). The prototype's pickers filter by family only (L6990) |
+| Statement | A customer's own receivables account is the account the system role `RECEIVABLES` names or a posting account with the same parent (in the V41 chart, group 1120101), and its own sales account the `SALES` role's or one with the same parent (group 4110101); its own IVA debit account is only the account the role `VAT_DEBIT` names, never one beside it. None is named by a system role other than its own, and none is a bank account's ledger account, active or not. While the role names no account, no customer account of that kind is allowed. Checked when the customer is saved, and again on the account a sale posts to (UC-SAL). |
+| Source | The stance of BR-SUP-010 (security review of 6c-1, 2026-11-23: an own account replaces the role's at posting, so without it `customer.create` and a sale would post to any account, past the subledger, without `journal.post`), applied to the customer's three accounts with the increment 7a list, approved by the user as is (2026-11-24). The prototype's pickers filter by family only (L6990). Narrowed by the user 2026-11-24, security review of 7a, M1: the own IVA debit account is the role's account only (its group 2110202 also holds ISR and other taxes payable) |
 | Status | Draft |
-| Enforced by | UC-CLI-003 E4 (`REFERENCE_NOT_ALLOWED`; TC-CLI-003-10), UC-CLI-004 E3 (`partners.common.RoleSiblingAccounts`, shared with BR-SUP-010); the sale's posting with 7b. The bank-account part is tested in `purchasing` (TC-CLI-003-10, `CustomerBankLedgerApiTest`) |
-| Related / Conflicts | BR-SUP-010 (the same for suppliers), BR-TRE-007 (a bank account's ledger account), BR-COA-007. On the demo V41 chart the `SALES` group 4110101 has one posting account, so a customer's own sales account can only be the role's, and the `VAT_DEBIT` group 2110202 also holds other taxes payable (ISR, retentions): both to be confirmed with the user |
+| Enforced by | UC-CLI-003 E4 (`REFERENCE_NOT_ALLOWED`; TC-CLI-003-10), UC-CLI-004 E3 (`partners.common.RoleSiblingAccounts`, shared with BR-SUP-010, which keeps the IVA roles to their own account); the sale's posting with 7b. The bank-account part is tested in `purchasing` on the sales account (TC-CLI-003-10, `CustomerBankLedgerApiTest`) |
+| Related / Conflicts | BR-SUP-010 (the same for suppliers), BR-TRE-007 (a bank account's ledger account), BR-COA-007. On the demo V41 chart the `SALES` group 4110101 has one posting account, so a customer's own sales account can only be the role's: to be confirmed with the user |
 | Last reviewed | 2026-11-24 |

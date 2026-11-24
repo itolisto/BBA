@@ -225,20 +225,16 @@ internal class SupplierService(
         val row = locked(id, expectedVersion)
         val changed = values.filter { (field, value) -> row.values[field] != value }.toMutableMap()
         // BR-SUP-009: a verification clears when what it verified changes (the bank details and the payment method; the NIT and,
-        // since 2026-11-24, the tax fields), unless the same change marks it again. Every field that clears a mark is sensitive
-        // itself, so a change that keeps or sets a mark this way still restarts approval (BR-SUP-001).
-        if (changed.keys.any { it.bankDetail } &&
-            values[SupplierField.BANK_VERIFIED] != true &&
-            row.values[SupplierField.BANK_VERIFIED] == true
-        ) {
-            changed[SupplierField.BANK_VERIFIED] = false
-        }
-        if (changed.keys.any { it.fiscalDetail } &&
-            values[SupplierField.FISCAL_VERIFIED] != true &&
-            row.values[SupplierField.FISCAL_VERIFIED] == true
-        ) {
-            changed[SupplierField.FISCAL_VERIFIED] = false
-        }
+        // since 2026-11-24, the tax fields and the legal name), unless the same change marks it again. Marking it again is switching
+        // it back on, a sensitive change (BR-SUP-001), so it restarts approval even when the field that cleared it (the legal name)
+        // is not sensitive itself.
+        val bankTouched = changed.keys.any { it.bankDetail } && row.values[SupplierField.BANK_VERIFIED] == true
+        if (bankTouched && values[SupplierField.BANK_VERIFIED] != true) changed[SupplierField.BANK_VERIFIED] = false
+        val fiscalTouched = changed.keys.any { it.fiscalDetail } && row.values[SupplierField.FISCAL_VERIFIED] == true
+        if (fiscalTouched && values[SupplierField.FISCAL_VERIFIED] != true) changed[SupplierField.FISCAL_VERIFIED] = false
+        val remarked =
+            (bankTouched && values[SupplierField.BANK_VERIFIED] == true) ||
+                (fiscalTouched && values[SupplierField.FISCAL_VERIFIED] == true)
         if (changed.isEmpty()) return responses(listOf(row), session.permissions).single() // A1
 
         val refErrors = checkReferences(changed)
@@ -246,8 +242,9 @@ internal class SupplierService(
         val errors = refErrors + listOfNotNull(FieldError(SupplierField.NIT.json, FieldErrorCode.NOT_UNIQUE).takeIf { nitTaken })
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors) // E3
 
-        // BR-SUP-001: a sensitive field changed, or a verification mark switched on (false to true; switched off it is not).
-        val sensitive = changed.any { (field, value) -> field.sensitiveChange(value) }
+        // BR-SUP-001: a sensitive field changed, or a verification mark switched on (false to true, or marked again as it is
+        // cleared; switched off it is not).
+        val sensitive = remarked || changed.any { (field, value) -> field.sensitiveChange(value) }
         // E6: a stopped supplier comes back only through UC-SUP-009 and `supplier.block`; a sensitive change waits for that.
         if (row.status in STOPPED && sensitive) throw statusInvalid(row)
         // BR-SUP-001: a sensitive change, or any change of a rejected supplier, starts a new round.
@@ -310,8 +307,12 @@ internal class SupplierService(
         session: CurrentSession,
     ): SupplierResponse {
         val row = locked(id, expectedVersion)
-        requireStatus(row, SupplierStatus.PENDIENTE_APROBACION)
-        approvals.approve(row.roundId, session.userId)
+        requireStatus(row, SupplierStatus.PENDIENTE_APROBACION) // E2
+        // E5 (BR-SUP-006): the qualification again, before the step is written: a mark may have been switched off in place during
+        // the round.
+        val missing = missingQualifications(row.values)
+        if (missing.isNotEmpty()) throw ApiException(SupErrorCode.SUP_NOT_QUALIFIED, mapOf("missing" to missing))
+        approvals.approve(row.roundId, session.userId) // E3
         return transition(row, SupplierStatus.ACTIVO, "supplier.approve", session)
     }
 
@@ -509,8 +510,8 @@ internal class SupplierService(
 
     /**
      * The accounts and the cost centre among [values] that are set: each must exist in the company and be usable, read shared so a
-     * change of its status waits for this transaction (BR-SUP-006); the payables and IVA credit accounts must also stand beside their
-     * role's account (BR-SUP-010).
+     * change of its status waits for this transaction (BR-SUP-006); the payables account must also be its role's or stand beside
+     * it, and the IVA credit account be its role's account (BR-SUP-010).
      */
     private fun checkReferences(values: SupplierValues): List<FieldError> {
         val accountFields = values.filter { it.key.kind == FieldKind.ACCOUNT && it.value != null }

@@ -29,14 +29,14 @@ internal enum class SupplierField(
     val sensitive: Boolean = false,
     /** A change of it clears "datos bancarios verificados" (BR-SUP-009). */
     val bankDetail: Boolean = false,
-    /** A change of it clears "perfil fiscal verificado" (BR-SUP-009; the tax fields since 2026-11-24). */
+    /** A change of it clears "perfil fiscal verificado" (BR-SUP-009; the tax fields and the legal name since 2026-11-24). */
     val fiscalDetail: Boolean = false,
     /** A verification mark: switched on it is a sensitive change, switched off it is not (BR-SUP-001, 2026-11-24). */
     val verificationMark: Boolean = false,
     /** The account stands in for this system role's account at posting, so BR-SUP-010 applies to it. */
     val supplierAccount: SupplierAccount? = null,
 ) {
-    LEGAL_NAME("legalName", "legal_name", FieldKind.TEXT, max = 200, required = true),
+    LEGAL_NAME("legalName", "legal_name", FieldKind.TEXT, max = 200, required = true, fiscalDetail = true),
     TRADE_NAME("tradeName", "trade_name", FieldKind.TEXT, max = 200),
     NIT("nit", "nit", FieldKind.NIT, max = 20, required = true, sensitive = true, fiscalDetail = true),
     DESCRIPTION("description", "description", FieldKind.MULTILINE, max = 500),
@@ -252,7 +252,7 @@ internal data class SupplierListResponse(
 internal data class SupplierRequest(
     val legalName: String?,
     val tradeName: String?,
-    @field:Schema(description = "Digits, the last may be K; punctuation is removed")
+    @field:Schema(description = "Digits, the last may be K; punctuation and leading zeros are removed")
     val nit: String?,
     val description: String?,
     val products: String?,

@@ -99,7 +99,7 @@
         "EDITOR": "Usted modificó este proveedor durante la revisión: otra persona debe revisarlo.",
         "VALIDATOR": "Usted validó esta solicitud: otra persona debe aprobarla."
       },
-      "missingTitle": "Falta para validar",
+      "missingTitle": "Falta para validar o aprobar",
       "missing": {
         "FISCAL_VERIFIED": "Perfil fiscal (RTU) verificado",
         "LEGAL_DOCS": "Documentación legal revisada",
@@ -164,7 +164,9 @@
       "accountHintSystem": "Si queda vacía se usa la cuenta del sistema.",
       "noCostCenter": "Sin centro de costo",
       "conflict": "Otra persona cambió este proveedor. Se cargó la versión actual; revise sus cambios y guarde de nuevo.",
-      "nitHint": "Sin guiones ni espacios se guarda igual: 1234567K",
+      "nitHint": "Sin guiones, espacios ni ceros al inicio se guarda igual: 1234567K",
+      "nitTaken": "Ya existe otro proveedor con ese NIT.",
+      "markCleared": "Este cambio quita «{{mark}}»: vuelva a marcarla solo si verificó los datos nuevos.",
       "marks": "Verificaciones",
       "creditLimitHint": "0 si no tiene límite",
       "stoppedWarning": "Para cambiar el NIT, los datos bancarios, el método de pago, el crédito, los regímenes de ISR e IVA o las cuentas por pagar e IVA crédito de un proveedor inactivo o bloqueado, primero reactívelo."
@@ -325,7 +327,7 @@
       "type": {
         "EMPRESA": "Empresa",
         "FUNDACION": "Fundación",
-        "GOBIERNO": "Gobierno",
+        "GOBIERNO": "Entidad pública",
         "OTRO": "Otro",
         "CONSUMIDOR_FINAL": "Consumidor final"
       },
@@ -431,7 +433,9 @@
         "saved": "Se guardó el cliente.",
         "savedToReview": "Se guardó el cliente y quedó pendiente de revisión.",
         "conflict": "Otra persona cambió este cliente. Se cargó la versión actual; revise sus cambios y guarde de nuevo.",
-        "fiscalVerifiedHint": "Validar el cliente lo exige. Marcarlo en un cliente ya aprobado lo envía a revisión de nuevo.",
+        "fiscalVerifiedHint": "Validar el cliente lo exige. Cambiar el NIT o la razón social lo quita; marcarlo en un cliente ya aprobado lo envía a revisión de nuevo.",
+        "markCleared": "Cambiar el NIT o la razón social quita «Perfil fiscal verificado (RTU)»: vuelva a marcarlo solo si verificó los datos nuevos.",
+        "nitTaken": "Ya existe otro cliente con ese NIT.",
         "vatDebitNotApplicable": "No aplica mientras el cliente esté exento de IVA.",
         "dimensionHint": "Vacía: la decide cada venta.",
         "noAccountRead": "Sus permisos no incluyen ver el catálogo de cuentas: se usarán las cuentas del sistema.",

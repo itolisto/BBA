@@ -29,14 +29,16 @@ internal enum class CustomerField(
     val default: Any? = null,
     val sensitive: Boolean = false,
     val verificationMark: Boolean = false,
+    /** A change of it clears "perfil fiscal verificado" (BR-CLI-011: the NIT, and the legal name since 2026-11-24). */
+    val fiscalDetail: Boolean = false,
     val contactDetail: Boolean = false,
     /** The system role whose account this one stands in for at posting (BR-CLI-012). */
     val role: String? = null,
     val dimension: DimensionKind? = null,
 ) {
-    LEGAL_NAME("legalName", "legal_name", CustomerFieldKind.TEXT, max = 200, required = true),
+    LEGAL_NAME("legalName", "legal_name", CustomerFieldKind.TEXT, max = 200, required = true, fiscalDetail = true),
     TRADE_NAME("tradeName", "trade_name", CustomerFieldKind.TEXT, max = 200, contactDetail = true),
-    NIT("nit", "nit", CustomerFieldKind.NIT, max = 20, required = true, sensitive = true),
+    NIT("nit", "nit", CustomerFieldKind.NIT, max = 20, required = true, sensitive = true, fiscalDetail = true),
     CUSTOMER_TYPE(
         "customerType",
         "customer_type",
@@ -173,7 +175,7 @@ internal data class CustomerResponse(
 internal data class CustomerRequest(
     val legalName: String?,
     val tradeName: String?,
-    @field:Schema(description = "Digits, the last may be K; punctuation is removed")
+    @field:Schema(description = "Digits, the last may be K; punctuation and leading zeros are removed")
     val nit: String?,
     @field:Schema(allowableValues = ["EMPRESA", "FUNDACION", "GOBIERNO", "OTRO"])
     val customerType: String?,

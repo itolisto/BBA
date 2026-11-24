@@ -879,7 +879,7 @@
             "type" : [ "string", "null" ]
           },
           "nit" : {
-            "description" : "Digits, the last may be K; punctuation is removed",
+            "description" : "Digits, the last may be K; punctuation and leading zeros are removed",
             "type" : [ "string", "null" ]
           },
           "phone" : {
@@ -4795,7 +4795,7 @@
             "type" : [ "string", "null" ]
           },
           "nit" : {
-            "description" : "Digits, the last may be K; punctuation is removed",
+            "description" : "Digits, the last may be K; punctuation and leading zeros are removed",
             "type" : [ "string", "null" ]
           },
           "payablesAccountId" : {

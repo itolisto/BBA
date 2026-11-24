@@ -1,6 +1,7 @@
 import type { AccountResponse, CustomerResponse, RoundView, SystemAccountResponse } from '@bba/api';
 import type { ComboOption, StatusTone, StepState } from '@bba/ui';
 import { roleSiblingOptions } from '../common/role-siblings';
+import type { MarkRule } from '../common/verification-marks';
 
 export type CustomerStatus = CustomerResponse['status'];
 export type CustomerType = CustomerResponse['customerType'];
@@ -45,6 +46,12 @@ export const SENSITIVE_FIELDS = [
   'businessLineId',
   'projectId'
 ] as const;
+
+/**
+ * BR-CLI-011: a change of the NIT or, since 2026-11-24, of the legal name clears "perfil fiscal verificado" unless the same change
+ * marks it again (which is the mark switched on, a sensitive change).
+ */
+export const CUSTOMER_MARK_RULES: readonly MarkRule[] = [{ mark: 'fiscalVerified', clearedBy: ['nit', 'legalName'] }];
 
 /** BR-CLI-007: the only fields of the consumer final that change (UC-CLI-004 E7). */
 export const FINAL_CONSUMER_FIELDS = ['tradeName', 'contactName', 'phone', 'email', 'address'] as const;
@@ -150,7 +157,8 @@ export type GuardedRole = (typeof ACCOUNT_ROLES)[number]['role'];
 
 /**
  * The accounts a customer's receivables, sales or IVA debit picker offers (BR-CLI-012, UC-CLI-003 E4 "Web"), as the supplier's
- * (BR-SUP-010): null when the system accounts are unknown, so the caller offers every active posting account.
+ * (BR-SUP-010): null when the system accounts are unknown, so the caller offers every active posting account. The IVA debit account
+ * may only be the role's (2026-11-24), so it offers none but the customer's current one (`roleSiblingOptions`).
  */
 export function customerAccountOptions(
   accounts: readonly AccountResponse[],

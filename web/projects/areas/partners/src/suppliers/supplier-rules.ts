@@ -8,6 +8,7 @@ import type {
 } from '@bba/api';
 import type { ComboOption, StatusTone } from '@bba/ui';
 import { roleSiblingOptions } from '../common/role-siblings';
+import type { MarkRule } from '../common/verification-marks';
 
 export type SupplierStatus = SupplierResponse['status'];
 export type RoundStatus = RoundView['status'];
@@ -140,10 +141,22 @@ export function actionsOf(status: SupplierStatus): {
   };
 }
 
-/** A NIT as the API stores it: digits and K, upper case (BR-SUP-007). */
+/** A NIT as the API stores it: digits and K, upper case, without leading zeros (BR-SUP-007, BR-CLI-002; zeros since 2026-11-24). */
 export function normaliseNit(text: string): string {
-  return text.toUpperCase().replace(/[^0-9K]/g, '');
+  return text
+    .toUpperCase()
+    .replace(/[^0-9K]/g, '')
+    .replace(/^0+/, '');
 }
+
+/**
+ * BR-SUP-009: what each verification mark verified, so a change of it clears the mark unless the same change marks it again (the
+ * legal name since 2026-11-24).
+ */
+export const SUPPLIER_MARK_RULES: readonly MarkRule[] = [
+  { mark: 'fiscalVerified', clearedBy: ['nit', 'legalName', 'isrRegime', 'isrWithholdingMode', 'isrPaidDirectly', 'vatRegime'] },
+  { mark: 'bankVerified', clearedBy: ['bankName', 'bankAccountType', 'bankAccountNumber', 'beneficiary', 'paymentMethod'] }
+];
 
 export type InvoiceStatus = SupplierInvoiceResponse['status'];
 
@@ -182,9 +195,10 @@ export function creditUse(balance: number, limit: number, currency: string): Cre
 export type GuardedRole = 'SUPPLIERS' | 'VAT_CREDIT';
 
 /**
- * The accounts a supplier's payables or IVA credit picker offers (BR-SUP-010, UC-SUP-003 E4 "Web"): the role's own account and the
- * active posting accounts beside it (the same parent), leaving out any another system role names and the bank accounts' ledger
- * accounts the user can see; none while the role names no account. [current] (the supplier's own account, perhaps saved before the
+ * The accounts a supplier's payables or IVA credit picker offers (BR-SUP-010, UC-SUP-003 E4 "Web"): for the payables the role's
+ * own account and the active posting accounts beside it (the same parent), leaving out any another system role names and the bank
+ * accounts' ledger accounts the user can see; none while the role names no account. The IVA credit account may only be the role's
+ * (2026-11-24), so none is offered but the supplier's current one. [current] (the supplier's own account, perhaps saved before the
  * rule) stays offered so an edit does not blank it. Null when the system accounts are unknown: the caller offers every active
  * posting account and the API refuses what the rule does not allow.
  */

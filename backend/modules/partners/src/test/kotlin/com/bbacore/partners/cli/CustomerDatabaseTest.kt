@@ -29,6 +29,7 @@ class CustomerDatabaseTest : CustomerTestBase() {
         assertEquals(CHECK, insert("'CLI-2026-000091', 'ACTIVO', '$round', false, 'x', '91', 'EMPRESA'"), "a new customer is not ACTIVO")
         assertEquals(CHECK, owner(t, "UPDATE customer SET code = 'CLI001', version = version + 1 $where"), "the code's shape")
         assertEquals(CHECK, owner(t, "UPDATE customer SET nit = '12-3', version = version + 1 $where"), "the NIT's shape")
+        assertEquals(CHECK, owner(t, "UPDATE customer SET nit = '012345', version = version + 1 $where"), "a leading zero (2026-11-24)")
         assertEquals(CHECK, owner(t, "UPDATE customer SET credit_enabled = true, version = version + 1 $where"), "credit with a limit of 0")
         assertEquals(CHECK, owner(t, "UPDATE customer SET vat_exempt = true, version = version + 1 $where"), "exempt with no document")
         assertEquals(CHECK, owner(t, "UPDATE customer SET legal_name = 'x' $where"), "the version must go up")

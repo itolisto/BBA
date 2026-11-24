@@ -1,3 +1,4 @@
+import { roleOnly } from '../common/role-siblings';
 import type { AccountResponse, RoundView, SupplierResponse, SystemAccountResponse } from '@bba/api';
 import {
   actionsOf,
@@ -111,9 +112,24 @@ describe('supplier rules', () => {
     expect(actionsOf('RECHAZADO')).toEqual({ validate: false, approve: false, reject: false, deactivate: false, reactivate: false });
   });
 
+  it('shows the system account for the IVA roles only', () => {
+    expect(roleOnly('VAT_CREDIT')).toBe(true);
+    expect(roleOnly('VAT_DEBIT')).toBe(true);
+    expect(roleOnly('SUPPLIERS')).toBe(false);
+    expect(roleOnly('RECEIVABLES')).toBe(false);
+    expect(roleOnly('SALES')).toBe(false);
+  });
+
   it('normalises a NIT as the API does (BR-SUP-007)', () => {
     expect(normaliseNit('1234567-k')).toBe('1234567K');
     expect(normaliseNit(' 45.871.236 ')).toBe('45871236');
+  });
+
+  it('drops the leading zeros of a NIT, as the API does since 2026-11-24 (BR-SUP-007, BR-CLI-002)', () => {
+    expect(normaliseNit('0001234567-k')).toBe('1234567K');
+    expect(normaliseNit('0045871236')).toBe('45871236');
+    expect(normaliseNit('1002003')).toBe('1002003');
+    expect(normaliseNit('000')).toBe('');
   });
 
   it('says "Utilizado" against the limit, none for no limit or a limit in dollars (UC-SUP-002, BR-PAY-003)', () => {
@@ -147,7 +163,15 @@ describe('supplier rules', () => {
     it("offers the role's account and its active posting siblings, not another role's or a bank's", () => {
       const roles = system({ SUPPLIERS: 'suppliers', CASH: 'other-role', VAT_CREDIT: 'vat' });
       expect(values(supplierAccountOptions(accounts, 'SUPPLIERS', roles, new Set(['bank']), null))).toEqual(['suppliers', 'sibling']);
-      expect(values(supplierAccountOptions(accounts, 'VAT_CREDIT', roles, new Set(), null))).toEqual(['vat']);
+    });
+
+    it('offers no IVA credit account to choose, only the one a supplier was saved with (BR-SUP-010, 2026-11-24)', () => {
+      const ivaAccounts = [...accounts, account('vat-sibling', 'g112')];
+      const roles = system({ SUPPLIERS: 'suppliers', VAT_CREDIT: 'vat' });
+      // The role's account is the system account the dialog shows; a sibling of it is never offered.
+      expect(values(supplierAccountOptions(ivaAccounts, 'VAT_CREDIT', roles, new Set(), null))).toEqual([]);
+      expect(values(supplierAccountOptions(ivaAccounts, 'VAT_CREDIT', roles, new Set(), 'vat-sibling'))).toEqual(['vat-sibling']);
+      expect(values(supplierAccountOptions(ivaAccounts, 'VAT_CREDIT', null, new Set(), 'vat'))).toEqual(['vat']);
     });
 
     it("keeps the supplier's current account, offers none while the role names none, and gives up without the system accounts", () => {

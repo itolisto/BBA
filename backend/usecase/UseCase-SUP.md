@@ -15,7 +15,7 @@ Not written yet, with where each belongs:
 
 | Table | Scope | Holds |
 |---|---|---|
-| `supplier` | tenant, RLS (owner `partners`) | `code` (`PRV-YYYY-NNNNNN`, unique), `status`, `current_round_id` (the open or last round, a composite foreign key to `approval_round`), `legal_name`, `trade_name`, `nit` (normalised: digits and `K`, unique), `description`, `products`, `contact_name`, `email`, `phone`, `address`, the qualification marks `legal_docs_reviewed`, `due_diligence_done`, `conflict_of_interest_reviewed`, `fiscal_verified`, `bank_verified`; `isr_regime`, `vat_regime`, `isr_withholding_mode`, `isr_paid_directly`; `usual_purchase_type`, `suggested_cost_center_id`; the accounts `debit_account_id`, `vat_credit_account_id`, `payables_account_id`, `isr_withheld_account_id`, `payment_account_id` (each nullable, composite foreign keys to `account`); `credit_limit` (cents), `credit_days`, `currency`, `payment_method`, `bank_name`, `bank_account_type`, `bank_account_number`, `beneficiary`; `stop_reason`, `stopped_at`, `stopped_by` (why and when it became INACTIVO or BLOQUEADO); standard columns |
+| `supplier` | tenant, RLS (owner `partners`) | `code` (`PRV-YYYY-NNNNNN`, unique), `status`, `current_round_id` (the open or last round, a composite foreign key to `approval_round`), `legal_name`, `trade_name`, `nit` (normalised: digits and `K`, without leading zeros, unique), `description`, `products`, `contact_name`, `email`, `phone`, `address`, the qualification marks `legal_docs_reviewed`, `due_diligence_done`, `conflict_of_interest_reviewed`, `fiscal_verified`, `bank_verified`; `isr_regime`, `vat_regime`, `isr_withholding_mode`, `isr_paid_directly`; `usual_purchase_type`, `suggested_cost_center_id`; the accounts `debit_account_id`, `vat_credit_account_id`, `payables_account_id`, `isr_withheld_account_id`, `payment_account_id` (each nullable, composite foreign keys to `account`); `credit_limit` (cents), `credit_days`, `currency`, `payment_method`, `bank_name`, `bank_account_type`, `bank_account_number`, `beneficiary`; `stop_reason`, `stopped_at`, `stopped_by` (why and when it became INACTIVO or BLOQUEADO); standard columns |
 | `approval_round` | tenant, RLS (owner `approval`) | `subject_type` (`SUPPLIER`), `subject_id`, `number` (1, 2, … per subject), `status` (`OPEN`, `APPROVED`, `REJECTED`, `SUPERSEDED`), `opened_at`, `closed_at`; one open round per subject |
 | `approval_step` | tenant, RLS (owner `approval`) | `round_id`, `kind` (`SUBMIT`, `EDIT`, `VALIDATE`, `APPROVE`, `REJECT`), `actor_id` (a user id), `occurred_at`, `reason` (a rejection's); append-only |
 
@@ -48,9 +48,9 @@ From the prototype inventory of 2026-11-20 and 2026-11-21 (`prototype-scout`: di
 | No sort; empty "Sin proveedores." (L7648) | UC-SUP-001 | deliberate: code order by default, sortable by name; the design system's empty states |
 | Modal "Alta de proveedor · Solicitud Controlada" / "Editar proveedor · Solicitud Controlada", top bar "Socio de Negocio · Proveedor" with the code and name when editing and a "Control de Proveedores" badge, note "guardar no activa al proveedor", tabs General, Fiscal, Contabilidad, Crédito y pagos, buttons "Cancelar" and "Enviar a validación" (new) or "Guardar y reenviar" (edit) (L7629, L7631-7640, L7612) | UC-SUP-003, UC-SUP-004 | same groups and note; deliberate: titles "Nuevo proveedor" and "Editar {nombre}", no top bar; the four groups are sections of one dialog, not tabs; buttons "Cancelar", "Enviar a revisión" (new) and "Guardar" (edit, which warns when the change restarts approval, since an edit no longer always resubmits) |
 | General: razón social*, nombre comercial, NIT*, descripción, productos, contacto, correo, teléfono, dirección; "Documentación legal revisada", "Due diligence completada", "Conflicto de interés revisado" (L7629) | UC-SUP-003 | same fields; deliberate: the three marks are on the Fiscal tab with the other verifications |
-| NIT required and unique by a key without punctuation, "Ya existe un proveedor con ese NIT."; no format check (L7618-7620) | UC-SUP-003 E2, BR-SUP-007 | same; deliberate: the NIT is stored normalised (digits and `K`) and must look like one (digits, the last may be `K`); the check digit waits for its algorithm (`docs/domain/guatemala.md`) |
+| NIT required and unique by a key without punctuation, "Ya existe un proveedor con ese NIT."; no format check (L7618-7620) | UC-SUP-003 E2, BR-SUP-007 | same; the duplicate shown under the field as "Ya existe otro proveedor con ese NIT." (the web's translation of `NOT_UNIQUE` on `nit`; "otro" because an edit can hit it too); deliberate: the NIT is stored normalised (digits and `K`, without leading zeros since 2026-11-24) and must look like one (digits, the last may be `K`); the check digit waits for its algorithm (`docs/domain/guatemala.md`) |
 | Fiscal: régimen ISR (6, default UTILIDADES), régimen IVA (3, default GENERAL_12), retención ISR (NO_APLICA, AUTO, MANUAL), "Pago directo de ISR", "RTU / perfil fiscal verificado" (L7629) | UC-SUP-003, BR-SUP-008 | same values and defaults |
-| Contabilidad: tipo de compra habitual (INVENTARIO, ACTIVO, GASTO), centro de costo sugerido, five accounts prefilled from `CTA` and '2106' for the ISR withheld (L7629, L7611) | UC-SUP-003, BR-SUP-006 | same fields; deliberate: the accounts are empty by default and an empty one means the company's system account of the role at posting (UC-COA-006); the screen shows which account that is; '2106' is not ported (a-01); the payables and IVA credit accounts must stand beside their role's account (BR-SUP-010, security review of 6c-1) |
+| Contabilidad: tipo de compra habitual (INVENTARIO, ACTIVO, GASTO), centro de costo sugerido, five accounts prefilled from `CTA` and '2106' for the ISR withheld (L7629, L7611) | UC-SUP-003, BR-SUP-006 | same fields; deliberate: the accounts are empty by default and an empty one means the company's system account of the role at posting (UC-COA-006); the screen shows which account that is; '2106' is not ported (a-01); the payables account must be its role's or stand beside it, and the IVA credit account is only its role's (BR-SUP-010, security review of 6c-1, narrowed 2026-11-24), so the dialog shows "Cuenta del sistema: …" for it instead of a picker |
 | Account pickers list every account that is not a grouping one (`imputable!==false`), "code · name", whatever its status (`acctOptions` L7607) | UC-SUP-003 | deliberate: active posting accounts only (BR-SUP-006, REFERENCE_INACTIVE) |
 | Crédito y pagos: límite (Q), días (30), moneda (GTQ, USD), método (TRANSFERENCIA, ACH, CHEQUE, ELECTRONICO), banco, tipo de cuenta (MONETARIA, AHORRO), cuenta, beneficiario, "Datos bancarios verificados" (L7629) | UC-SUP-003 | same fields and defaults |
 | Code `PRV` + 5 digits from the largest id (L7622); `SAT` + 4 for imports (L7994) | UC-SUP-003, BR-NUM-002 | deliberate: `PRV-YYYY-NNNNNN` from the company's series, gap-free (user's decision 2026-11-18) |
@@ -93,7 +93,7 @@ From the prototype inventory of 2026-11-20 and 2026-11-21 (`prototype-scout`: di
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-SUP-006 | Approve a supplier | `POST /api/v1/suppliers/{id}/approve` | `supplier.approve` | BR-SUP-003, BR-APR-002, BR-APR-005 |
+| UC-SUP-006 | Approve a supplier | `POST /api/v1/suppliers/{id}/approve` | `supplier.approve` | BR-SUP-003, BR-SUP-006, BR-APR-002, BR-APR-005 |
 | UC-SUP-008 | Deactivate or block a supplier | `POST /api/v1/suppliers/{id}/deactivate` | `supplier.block` | BR-SUP-002, BR-SUP-003, BR-APR-005 |
 | UC-SUP-009 | Reactivate a supplier | `POST /api/v1/suppliers/{id}/reactivate` | `supplier.block` | BR-SUP-003, BR-SUP-005, BR-APR-005 |
 
@@ -387,14 +387,15 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | Another supplier of the company has the same normalised NIT, in any status: field error `NOT_UNIQUE` on `nit`. Two requests at once with one NIT: the unique index refuses the second the same way. No number is taken |
+| 1 | System | Another supplier of the company has the same normalised NIT (leading zeros ignored since 2026-11-24), in any status: field error `NOT_UNIQUE` on `nit`. Two requests at once with one NIT: the unique index refuses the second the same way. No number is taken |
+| 2 | Web | Shows "Ya existe otro proveedor con ese NIT." under the field (the area's translation of `NOT_UNIQUE` on `nit`) |
 
 **E4: An account or the cost centre cannot be used** (at Step 3) `VALIDATION_FAILED` (BR-SUP-006, BR-SUP-010)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | An id that is not an account or cost centre of the company: `REFERENCE_NOT_FOUND`; a grouping account: `REFERENCE_NOT_ALLOWED`; an inactive account or cost centre: `REFERENCE_INACTIVE`; a payables account that is not the `SUPPLIERS` role's account or beside it (same parent), or an IVA credit account that is not the `VAT_CREDIT` role's or beside it, or either named by another system role or held by a bank account (active or not), or either while its role names no account: `REFERENCE_NOT_ALLOWED` on `payablesAccountId` or `vatCreditAccountId` (BR-SUP-010) |
-| 2 | Web | The payables and IVA credit pickers offer only what BR-SUP-010 allows (the role's account and its active posting siblings, none named by another role, none a bank account's ledger account the user may list), plus the supplier's current account so an edit keeps it; without the system accounts they offer every active posting account and the refusal is shown under the field (added 2026-11-23) |
+| 1 | System | An id that is not an account or cost centre of the company: `REFERENCE_NOT_FOUND`; a grouping account: `REFERENCE_NOT_ALLOWED`; an inactive account or cost centre: `REFERENCE_INACTIVE`; a payables account that is not the `SUPPLIERS` role's account or beside it (same parent), or an IVA credit account that is not the `VAT_CREDIT` role's account itself (one beside it is refused since 2026-11-24), or either named by another system role or held by a bank account (active or not), or either while its role names no account: `REFERENCE_NOT_ALLOWED` on `payablesAccountId` or `vatCreditAccountId` (BR-SUP-010) |
+| 2 | Web | The payables picker offers only what BR-SUP-010 allows (the role's account and its active posting siblings, none named by another role, none a bank account's ledger account the user may list), plus the supplier's current account so an edit keeps it; without the system accounts it offers every active posting account and the refusal is shown under the field (added 2026-11-23). The IVA credit account has no picker (2026-11-24): the dialog shows "Cuenta del sistema: <code> <name>" (or that the company has none) and sends nothing; a supplier saved before with an own IVA credit account keeps a picker that offers only that account, so it can be cleared back to the system account |
 
 **E5: Missing, replayed or reused key** (at Step 2) [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
 
@@ -443,18 +444,18 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
 | TC-SUP-003-02 | Created with defaults | none | The sample request | `201`, `Location`, `ETag: "1"` | Code `PRV-<year>-000001` for a new company; status PENDIENTE_VALIDACION; NIT normalised; the defaults of BR-SUP-008; round 1 `OPEN` with one `SUBMIT` by the caller | api |
 | TC-SUP-003-03 | Audit event | none | Create a supplier | `201` | One `audit_event` `supplier.create` with `code`, `legalName`, `nit` in `after` | api |
 | TC-SUP-003-04 | Invalid body | none | `{ "nit": "12-AB", "email": "x", "creditDays": 400, "currency": "EUR", "status": "ACTIVO" }` | `400 VALIDATION_FAILED` | `REQUIRED` on `legalName`; `INVALID_FORMAT` on `nit` and `email`; `OUT_OF_RANGE`; `NOT_ALLOWED_VALUE`; `UNKNOWN_FIELD` on `status`; no number taken | api |
-| TC-SUP-003-05 | NIT already used | A supplier with NIT `45871236` | `nit` `4587123-6`; then two requests at once with a new NIT | `400` with `NOT_UNIQUE` on `nit`; of the two, one `201` and one `400` | The series' next number is not skipped | api |
+| TC-SUP-003-05 | NIT already used, leading zeros ignored | A supplier with NIT `45871236` | `nit` `4587123-6`; `0045871236`; `00-1234567-k`, then `1234567K`; `000`, `0K`, `05`; then two requests at once with a new NIT | `400` with `NOT_UNIQUE` on `nit` twice; `201` with `nit` `1234567K`, then `400`; `400 INVALID_FORMAT` each; of the two, one `201` and one `400` | The series' next number is not skipped; BR-SUP-007 as revised 2026-11-24 | api |
 | TC-SUP-003-06 | Accounts and cost centre | A grouping account, an inactive account, an inactive cost centre; the `SUPPLIERS` role named (BR-SUP-010), so its account is accepted as the payables account | Each as the supplier's | `400 VALIDATION_FAILED` | `REFERENCE_NOT_ALLOWED` on the grouping account; `REFERENCE_INACTIVE` twice; an unknown id `REFERENCE_NOT_FOUND` | api |
 | TC-SUP-003-07 | Idempotent replay | none | The same key and body twice; the same key with another body | The stored `201` twice, one supplier; then `422 IDEMPOTENCY_KEY_REUSED` | One number taken | api |
 | TC-SUP-003-08 | No permission | A user with `supplier.read` only | `POST /suppliers` | `403 AUTH_FORBIDDEN` | `params.permission` is `supplier.create` | api |
-| TC-SUP-003-09 | The database keeps the shape | As the owner role | Insert a supplier ACTIVO with no round; with code `PRV001`; with NIT `12-3` | The database refuses each | BR-SUP-003 and BR-SUP-007 hold without the application | api |
-| TC-SUP-003-10 | The payables and IVA credit accounts stand beside their role's (BR-SUP-010) | The V41 chart with no role named; then `SUPPLIERS` on 211010101, `VAT_CREDIT` on 112020101, `ISR_WITHHELD` on 112020104, `VAT_DEBIT` on 211010103 | Request with payables 211010101 and with IVA 112020101 (no role yet); then payables 612010109 (outside), 211010103 (beside but another role's), 112020105 (the other group); IVA 112020104 (another role's), 211010104 (the other group); then payables 211010101 with IVA 112020105; change its payables to 612010109, then to 211010105 (UC-SUP-004) | `400` with `REFERENCE_NOT_ALLOWED` on the field alone each time; `201`; `400`; `200` | The supplier keeps its version after the refused change; a bank account's ledger account is TC-PAY-003-31 (`treasury` is reachable from `purchasing`'s tests only) | api |
+| TC-SUP-003-09 | The database keeps the shape | As the owner role | Insert a supplier ACTIVO with no round; with code `PRV001`; with NIT `12-3` or `012345` (a leading zero, since 2026-11-24) | The database refuses each | BR-SUP-003 and BR-SUP-007 hold without the application | api |
+| TC-SUP-003-10 | The payables account stands beside its role's, the IVA credit account is its role's (BR-SUP-010) | The V41 chart with no role named; then `SUPPLIERS` on 211010101, `VAT_CREDIT` on 112020101, `ISR_WITHHELD` on 112020104, `VAT_DEBIT` on 211010103 | Request with payables 211010101 and with IVA 112020101 (no role yet); then payables 612010109 (outside), 211010103 (beside but another role's), 112020105 (the other group); IVA 112020104 (another role's), 211010104 (the other group), 112020105 (beside: refused since 2026-11-24); then payables 211010101 with IVA 112020101; change its payables to 612010109, then to 211010105, then its IVA to 112020105 (UC-SUP-004) | `400` with `REFERENCE_NOT_ALLOWED` on the field alone each time; `201`; `400`; `200`; `400` | The supplier keeps its version after the refused change; a bank account's ledger account is TC-PAY-003-31 (`treasury` is reachable from `purchasing`'s tests only) | api |
 
 ### UC-SUP-004: Change a supplier
 
 **Goal:** The purchasing assistant corrects or updates a supplier; a sensitive change goes through approval again.
 
-**Description:** Changes any field of the supplier's shape but its code and status. Which changes start a new round (BR-SUP-001): a change of `nit`, `bankName`, `bankAccountType`, `bankAccountNumber`, `beneficiary`, `paymentMethod`, `creditLimit`, `creditDays`, `isrRegime`, `isrWithholdingMode`, `isrPaidDirectly`, `vatRegime`, `payablesAccountId` or `vatCreditAccountId` (the last six added by the user on 2026-11-23, security review of 6c-1, M2), or `bankVerified` or `fiscalVerified` switched on, from `false` to `true` (added by the user on 2026-11-24, security review of 6c-2, M1: a mark is what lets a supplier be validated and paid electronically, so setting one is checked by a second person; switching one off is saved in place), from any status but INACTIVO and BLOQUEADO (where it is refused until the supplier is reactivated, E6), and any change of a RECHAZADO supplier. A new round sends the supplier to PENDIENTE_VALIDACION (an ACTIVO one stops being usable until it is approved again) with the editor as submitter; an open round is closed as `SUPERSEDED`. Any other change is saved in place; during an open round it is recorded as the editor's `EDIT` step, so the editor cannot validate or approve that round (BR-APR-002). A change of the bank details or the payment method clears `bankVerified`, a change of the NIT, `isrRegime`, `isrWithholdingMode`, `isrPaidDirectly` or `vatRegime` clears `fiscalVerified` (the tax fields since 2026-11-24), unless the same change sets the mark (BR-SUP-009); every such change is sensitive itself, so a change that sets the mark again still starts a round. The dialog says before saving when the change will restart approval.
+**Description:** Changes any field of the supplier's shape but its code and status. Which changes start a new round (BR-SUP-001): a change of `nit`, `bankName`, `bankAccountType`, `bankAccountNumber`, `beneficiary`, `paymentMethod`, `creditLimit`, `creditDays`, `isrRegime`, `isrWithholdingMode`, `isrPaidDirectly`, `vatRegime`, `payablesAccountId` or `vatCreditAccountId` (the last six added by the user on 2026-11-23, security review of 6c-1, M2), or `bankVerified` or `fiscalVerified` switched on, from `false` to `true` (added by the user on 2026-11-24, security review of 6c-2, M1: a mark is what lets a supplier be validated and paid electronically, so setting one is checked by a second person; switching one off is saved in place), from any status but INACTIVO and BLOQUEADO (where it is refused until the supplier is reactivated, E6), and any change of a RECHAZADO supplier. A new round sends the supplier to PENDIENTE_VALIDACION (an ACTIVO one stops being usable until it is approved again) with the editor as submitter; an open round is closed as `SUPERSEDED`. Any other change is saved in place; during an open round it is recorded as the editor's `EDIT` step, so the editor cannot validate or approve that round (BR-APR-002). A change of the bank details or the payment method clears `bankVerified`, a change of the NIT, `legalName`, `isrRegime`, `isrWithholdingMode`, `isrPaidDirectly` or `vatRegime` clears `fiscalVerified` (the tax fields and the legal name since 2026-11-24), unless the same change sets the mark (BR-SUP-009); setting it again in that change is switching it back on, so it starts a round, even when the field that cleared it is the legal name (a legal name change alone is saved in place, the mark cleared). The dialog switches the mark off when one of those fields changes and says why; a person who checked again switches it back on, and the warning that the change restarts approval shows. The dialog says before saving when the change will restart approval.
 
 | Field | Value |
 |---|---|
@@ -567,9 +568,10 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
 | TC-SUP-004-09 | Nothing changes | A supplier at version 1 | `{}`; the stored phone again | `200`, `version` 1 | No audit event, no step | api |
 | TC-SUP-004-10 | Not found, code and status refused | A supplier of tenant A | `PATCH` as a user of B; `{ "code": "PRV-2026-000009" }`; `{ "status": "ACTIVO" }` | `404`; `400` with `UNKNOWN_FIELD` twice | A's supplier unchanged | api |
 | TC-SUP-004-11 | A stopped supplier keeps its stop | An inactive and a blocked supplier | Change `bankAccountNumber`; change `phone` | `409 SUP_STATUS_INVALID` with `params.status`; then `200`, still stopped | Only UC-SUP-009 lifts a stop | api |
-| TC-SUP-004-12 | Each tax field and account restarts | An active supplier per field; the roles `SUPPLIERS` and `VAT_CREDIT` named | Each of `isrRegime`, `vatRegime`, `isrWithholdingMode`, `isrPaidDirectly`, `payablesAccountId` (an account beside the role's), `vatCreditAccountId` (the same) changed alone; then `debitAccountId` | `200`, PENDIENTE_VALIDACION, round 2 `OPEN`, round 1 still `APPROVED`, each; the debit account `200` still ACTIVO | `restartsApproval` true for the six; the fields added to BR-SUP-001 on 2026-11-23 | api |
+| TC-SUP-004-12 | Each tax field and account restarts | An active supplier per field; the roles `SUPPLIERS` and `VAT_CREDIT` named | Each of `isrRegime`, `vatRegime`, `isrWithholdingMode`, `isrPaidDirectly`, `payablesAccountId` (an account beside the role's), `vatCreditAccountId` (the role's own account, since 2026-11-24 the only one allowed) changed alone; then `debitAccountId` | `200`, PENDIENTE_VALIDACION, round 2 `OPEN`, round 1 still `APPROVED`, each; the debit account `200` still ACTIVO | `restartsApproval` true for the six; the fields added to BR-SUP-001 on 2026-11-23 | api |
 | TC-SUP-004-13 | A verification mark switched on restarts, switched off does not | Active suppliers with both marks; a supplier under review with `bankVerified` false; an inactive supplier with `bankVerified` true | For each mark: `false` (in place), then `true`; `"bankVerified": true` on the one under review; on the inactive one `"bankVerified": false`, then `true` | Off: `200`, still ACTIVO, round 1; on: `200`, PENDIENTE_VALIDACION, round 2 `OPEN` submitted by the editor; under review: round 2; inactive: `200` still INACTIVO, then `409 SUP_STATUS_INVALID` with `params.status` | `restartsApproval` true for each switch on; BR-SUP-001 as revised 2026-11-24 | api |
 | TC-SUP-004-14 | A tax field clears the fiscal mark | Active suppliers with `fiscalVerified` true | Each of `isrRegime`, `isrWithholdingMode`, `isrPaidDirectly`, `vatRegime` changed alone; each with `"fiscalVerified": true` in the same change; `creditDays` | `fiscalVerified` false and PENDIENTE_VALIDACION; `fiscalVerified` true and PENDIENTE_VALIDACION; `fiscalVerified` true | BR-SUP-009 as revised 2026-11-24 | api |
+| TC-SUP-004-15 | The legal name clears the fiscal mark in place | Active suppliers with `fiscalVerified` true | `legalName` changed; `legalName` with `"fiscalVerified": true`; `tradeName` changed | `200` still ACTIVO, round 1, `fiscalVerified` false, `restartsApproval` false; `200` PENDIENTE_VALIDACION, round 2, `fiscalVerified` true; `200`, `fiscalVerified` true | BR-SUP-009 as revised 2026-11-24 | api |
 
 ### UC-SUP-005: Validate a supplier
 
@@ -677,7 +679,7 @@ none.
 
 **Postconditions (Success):** Status ACTIVO; the round `APPROVED` with the `APPROVE` step by the approver; `version` one higher; an `audit_event` `supplier.approve`.
 
-**Rules:** BR-SUP-003, BR-APR-002, BR-APR-005
+**Rules:** BR-SUP-003, BR-SUP-006, BR-APR-002, BR-APR-005
 
 **Prototype:** `bba21Approve` L6829. Deliberate differences: rows of "Prototype parity".
 
@@ -687,7 +689,7 @@ none.
 |---|---|---|
 | 1 | User | Clicks "Aprobar", confirms |
 | 2 | Web | Sends `POST /api/v1/suppliers/{id}/approve` with `If-Match` |
-| 3 | System | Locks the supplier where the id and the version match; checks it is PENDIENTE_APROBACION |
+| 3 | System | Locks the supplier where the id and the version match; checks it is PENDIENTE_APROBACION and still qualified (BR-SUP-006) |
 | 4 | System | In one transaction: adds the `APPROVE` step (`Approvals.approve`, which applies BR-APR-002 and closes the round), sets ACTIVO, inserts the `audit_event` |
 | 5 | System | Answers `200` with the supplier and the new `ETag` |
 | 6 | Web | Shows "Se aprobó el proveedor. Ya puede usarse en compras." |
@@ -718,6 +720,13 @@ none.
 |---|---|---|
 | 1 | System | `412` with `params.current`; `428`; `404` |
 
+**E5: No longer qualified** (at Step 3) `SUP_NOT_QUALIFIED` (BR-SUP-006)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The supplier fails BR-SUP-006 now, though it passed at validation: a mark was switched off in place during the round, or "perfil fiscal verificado" was cleared by a change of the legal name. Answers `422` with `params.missing` as UC-SUP-005 E2, before the step is written; nothing changes and the round stays open (security review of 7a, L2) |
+| 2 | Web | Says what is missing; the approver can reject it, or the assistant correct it (switching a mark on again starts a new round) |
+
 #### Alternative Flows
 
 none.
@@ -730,7 +739,7 @@ none.
 
 **Sample Response** `200`, `ETag: "3"`: the supplier with `status` `ACTIVO` and `round.status` `APPROVED`.
 
-**Error codes:** `APR_SEGREGATION_OF_DUTIES` (422), `SUP_STATUS_INVALID` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `SUP_NOT_QUALIFIED` (422), `APR_SEGREGATION_OF_DUTIES` (422), `SUP_STATUS_INVALID` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -741,6 +750,7 @@ none.
 | TC-SUP-006-03 | Three people | Requested by A, validated by B | A approves; B approves; an editor E of the round approves | `422 APR_SEGREGATION_OF_DUTIES` with `SUBMITTER`, `VALIDATOR`, `EDITOR` | The administrator is bound too | api |
 | TC-SUP-006-04 | Wrong status | A supplier under review | Approve | `409 SUP_STATUS_INVALID` | | api |
 | TC-SUP-006-05 | Stale version, no permission | A supplier awaiting approval | `If-Match: "0"`; as the reviewer | `412`; `403` with `supplier.approve` | | api |
+| TC-SUP-006-07 | Qualification checked again | Suppliers validated by B; then the assistant switches `fiscalVerified` off, changes the legal name, or switches `dueDiligenceDone` off (each in place) | C approves each | `422 SUP_NOT_QUALIFIED` with `params.missing` starting `FISCAL_VERIFIED`, `FISCAL_VERIFIED`, `DUE_DILIGENCE` | The round stays `OPEN`, no `APPROVE` step, no `audit_event` `supplier.approve` | api |
 | TC-SUP-006-06 | The database keeps ACTIVO behind approval | As the owner role | Set a supplier under review to ACTIVO; set one awaiting approval to ACTIVO while its round is `OPEN` | The database refuses each | BR-SUP-003 holds without the application | api |
 
 ### UC-SUP-007: Reject a supplier
@@ -1018,6 +1028,8 @@ Changed 2026-11-23 (security review of 6c-1, user's decisions): the ISR and IVA 
 
 Changed 2026-11-24 (security review of 6c-2, user's decisions): switching on "datos bancarios verificados" or "perfil fiscal verificado" is sensitive (BR-SUP-001; `SupplierField.verificationMark` and `sensitiveChange`, which looks at the value, so a mark switched off is saved in place; TC-SUP-004-13), and a change of the ISR regime, the withholding mode, "ISR pagado directamente" or the IVA regime clears "perfil fiscal verificado" as the NIT does (BR-SUP-009; `SupplierField.fiscalDetail`; TC-SUP-004-14). The dialog's warning follows (`restartsApproval` and `stoppedSensitive` in `supplier-rules.ts` take the changed values, not only their names).
 
+Changed 2026-11-24 (security review of 7a and the user's decisions of the same day, with the customers): the own IVA credit account is only the `VAT_CREDIT` role's account (BR-SUP-010; `partners.common.RoleSiblingAccounts.ROLE_ONLY`, so the save and `purchasing`'s posting, UC-PAY-003 E16, both refuse one beside it; TC-SUP-003-10, TC-PAY-003-05, TC-PAY-003-31), and the dialog shows the system account instead of a picker; a change of the legal name clears "perfil fiscal verificado" in place, and marking it again in the same change restarts approval (BR-SUP-009; `SupplierField.fiscalDetail`; TC-SUP-004-15); NITs are compared and stored without leading zeros (BR-SUP-007; `PartnerText.parseNit`; the migration `sup_nit_leading_zeros` normalised the stored ones and the check refuses a leading zero; TC-SUP-003-05, TC-SUP-003-09); final approval checks BR-SUP-006 again (E5, TC-SUP-006-07). The web: the duplicate NIT says "Ya existe otro proveedor con ese NIT.", the dialog switches a verification mark off when what it verified changes (the NIT, the legal name, the tax fields; and "datos bancarios verificados" for the bank details and the payment method, which the API already did, BR-SUP-009) and says why, and the tray "Aprobación de proveedores" reads every page of the list instead of the first 200.
+
 | UC | Status |
 |---|---|
 | UC-SUP-001 | Implemented (backend and web); revised 2026-11-23 with increment 6c-1: `payablesBalance` and `payablesTotal` (A3), "Saldo CxP" tile and column (TC-SUP-001-08..11; the api tests live in `purchasing`, `SupplierBalanceApiTest`, since the invoices that make a balance are `purchasing`'s) |
@@ -1046,7 +1058,7 @@ Changed 2026-11-24 (security review of 6c-2, user's decisions): switching on "da
 | `SERVICE_UNAVAILABLE` | 503 | UC-SUP-003 |
 | `SORT_FIELD_INVALID` | 400 | UC-SUP-001 |
 | `SUP_HAS_BALANCE` | 409 | UC-SUP-008 |
-| `SUP_NOT_QUALIFIED` | 422 | UC-SUP-005 |
+| `SUP_NOT_QUALIFIED` | 422 | UC-SUP-005, UC-SUP-006 |
 | `SUP_STATUS_INVALID` | 409 | UC-SUP-004..009 |
 | `VALIDATION_FAILED` | 400 | UC-SUP-003, UC-SUP-004, UC-SUP-007, UC-SUP-008 |
 | `VERSION_CONFLICT` | 412 | UC-SUP-004..009 |

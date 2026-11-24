@@ -56,19 +56,19 @@
 | Statement | A supplier can be validated only when its fiscal profile is verified, its legal documents, due diligence and conflict-of-interest review are marked done, its bank details are verified when it is paid by TRANSFERENCIA, ACH or ELECTRONICO, and it has a debit account unless its usual purchase is inventory. Its payables, IVA credit, ISR withheld and bank accounts are optional: an empty one means the company's system account of that role (BR-COA-007) at posting time. |
 | Source | Prototype `qualify27` L6825 (overrides `qualify` L6193), which also required the debit, payables and IVA accounts, each prefilled from `CTA` (L7611). Revised 2026-11-21, approved by the user with the increment 4 proposal: the accounts the system accounts cover are optional, so a change of a system account reaches every supplier that names none |
 | Status | Draft |
-| Enforced by | UC-SUP-005 E2; UC-SUP-003 E4 (the accounts named are active posting accounts); UC-PAY-003 (step 9: an invoice posts to the supplier's own payables and IVA credit accounts when set, else to the role's at posting time; the debit account is only the record page's default for an ACTIVO_FIJO or GASTO line, BR-PAY-012) |
+| Enforced by | UC-SUP-005 E2; checked again at final approval, UC-SUP-006 E5 (TC-SUP-006-07; security review of 7a, L2: a mark switched off or cleared during the round); UC-SUP-003 E4 (the accounts named are active posting accounts); UC-PAY-003 (step 9: an invoice posts to the supplier's own payables and IVA credit accounts when set, else to the role's at posting time; the debit account is only the record page's default for an ACTIVO_FIJO or GASTO line, BR-PAY-012) |
 | Related / Conflicts | BR-APR-002, BR-COA-007, BR-SUP-009, BR-PAY-012, BR-SUP-010 (refines it: which payables and IVA credit accounts a supplier may name). Whether due diligence has an anti-money-laundering basis is not researched |
-| Last reviewed | 2026-11-23 |
+| Last reviewed | 2026-11-24 |
 
 ### BR-SUP-007: NIT required and unique
 | Field | Value |
 |---|---|
-| Statement | A supplier's NIT is required and unique among suppliers, ignoring case and punctuation. |
-| Source | Prototype L7616-7620; `normNit` L7965 keeps digits and K. No format or check-digit validation exists in the prototype |
+| Statement | A supplier's NIT is required and unique among suppliers, ignoring case, punctuation and leading zeros (stored as digits with an optional final `K`, without leading zeros). |
+| Source | Prototype L7616-7620; `normNit` L7965 keeps digits and K. No format or check-digit validation exists in the prototype. Leading zeros ignored, the user 2026-11-24 (the stored NITs normalised by the migration `sup_nit_leading_zeros`, which stops on two suppliers of a company that would then share a NIT) |
 | Status | Draft |
-| Enforced by | UC-SUP-003 E2, E3; UC-SUP-004 E3 |
+| Enforced by | UC-SUP-003 E2, E3 (TC-SUP-003-04, TC-SUP-003-05, the leading zeros too); UC-SUP-004 E3; database: the check `supplier_nit_ck` (no leading zero since 2026-11-24) and the unique `(tenant_id, nit)` (TC-SUP-003-09) |
 | Related / Conflicts | The NIT check-digit algorithm is pending (see `docs/domain/guatemala.md`). BR-PUR-005 (an order and an invoice are matched by supplier id) |
-| Last reviewed | 2026-11-23 |
+| Last reviewed | 2026-11-24 |
 
 ### BR-SUP-008: Supplier defaults and tax regimes
 | Field | Value |
@@ -83,19 +83,19 @@
 ### BR-SUP-009: A verification clears when what it verified changes
 | Field | Value |
 |---|---|
-| Statement | Changing a supplier's bank details or payment method clears "datos bancarios verificados", and changing its NIT, ISR regime, ISR withholding mode, "ISR pagado directamente" or IVA regime clears "perfil fiscal verificado", unless the same change marks it again. |
-| Source | Approved by the user with the increment 4 proposal, 2026-11-21. The prototype keeps both marks through any change (`saveSupplier` L7616-7628). Tax fields added by the user 2026-11-24 (security review of 6c-2) |
+| Statement | Changing a supplier's bank details or payment method clears "datos bancarios verificados", and changing its NIT, legal name, ISR regime, ISR withholding mode, "ISR pagado directamente" or IVA regime clears "perfil fiscal verificado", unless the same change marks it again. |
+| Source | Approved by the user with the increment 4 proposal, 2026-11-21. The prototype keeps both marks through any change (`saveSupplier` L7616-7628). Tax fields added by the user 2026-11-24 (security review of 6c-2). Legal name added by the user 2026-11-24 (the supplier stays ACTIVO: the name itself is not sensitive) |
 | Status | Confirmed (user, 2026-11-21 and 2026-11-24) |
-| Enforced by | UC-SUP-004 (main flow; TC-SUP-004-04, TC-SUP-004-14) |
-| Related / Conflicts | BR-SUP-001 (every field that clears a mark is sensitive, and so is switching a mark on: a change that marks it again still starts a new round), BR-SUP-006, BR-PAY-015 (an electronic payment needs the mark, increment 6c-2) |
+| Enforced by | UC-SUP-004 (main flow; TC-SUP-004-04, TC-SUP-004-14, TC-SUP-004-15) |
+| Related / Conflicts | BR-SUP-001 (every field that clears a mark is sensitive but the legal name; switching a mark on is too, and a change that marks it again is switching it back on, so it starts a new round even when only the name changed), BR-SUP-006, BR-PAY-015 (an electronic payment needs the mark, increment 6c-2) |
 | Last reviewed | 2026-11-24 |
 
-### BR-SUP-010: A supplier's payables and IVA credit accounts stand beside their role's
+### BR-SUP-010: A supplier's payables account stands beside its role's, its IVA credit account is the role's
 | Field | Value |
 |---|---|
-| Statement | Refines BR-SUP-006. A supplier's own payables account is the account the system role `SUPPLIERS` names or a posting account with the same parent (in the V41 chart, group 2110101), and its own IVA credit account is the account the role `VAT_CREDIT` names or a posting account with the same parent (group 1120201); neither is named by a system role other than its own, and neither is a bank account's ledger account, active or not. While the role names no account, no supplier account of that kind is allowed (there is nothing to be beside). Checked when the supplier is saved, and again on the account an invoice posts to, since a supplier saved before this rule may name another. |
-| Source | Security review of increment 6c-1, 2026-11-23 (finding M1: a supplier's own account replaces the role's account at posting, BR-PAY-012, so without this `supplier.create` and `supplier_invoice.post` together would post the payables or the IVA to any account, past the subledgers, without `journal.post`); user decision 2026-11-23 |
+| Statement | Refines BR-SUP-006. A supplier's own payables account is the account the system role `SUPPLIERS` names or a posting account with the same parent (in the V41 chart, group 2110101), and its own IVA credit account is only the account the role `VAT_CREDIT` names, never one beside it; neither is named by a system role other than its own, and neither is a bank account's ledger account, active or not. While the role names no account, no supplier account of that kind is allowed (there is nothing to be beside). Checked when the supplier is saved, and again on the account an invoice posts to, since a supplier saved before this rule may name another. |
+| Source | Security review of increment 6c-1, 2026-11-23 (finding M1: a supplier's own account replaces the role's account at posting, BR-PAY-012, so without this `supplier.create` and `supplier_invoice.post` together would post the payables or the IVA to any account, past the subledgers, without `journal.post`); user decision 2026-11-23. Narrowed by the user 2026-11-24, security review of 7a, M1: the own IVA credit account is the role's account only, so a supplier saved before with one beside it is refused at the next posting |
 | Status | Draft |
-| Enforced by | UC-SUP-003 (E4: `REFERENCE_NOT_ALLOWED` on `payablesAccountId` or `vatCreditAccountId`; TC-SUP-003-10), UC-SUP-004 (validates as UC-SUP-003; TC-SUP-003-10), UC-PAY-003 (E16: `PAY_SUPPLIER_ACCOUNT_NOT_ALLOWED` for an account the posting uses; TC-PAY-003-31, which also covers the bank accounts at save, since `treasury` is reachable only from `purchasing`'s tests); one implementation, `partners.api.SupplierAccounts` |
+| Enforced by | UC-SUP-003 (E4: `REFERENCE_NOT_ALLOWED` on `payablesAccountId` or `vatCreditAccountId`; TC-SUP-003-10), UC-SUP-004 (validates as UC-SUP-003; TC-SUP-003-10), UC-PAY-003 (E16: `PAY_SUPPLIER_ACCOUNT_NOT_ALLOWED` for an account the posting uses; TC-PAY-003-31, which also covers the bank accounts at save, since `treasury` is reachable only from `purchasing`'s tests, and an IVA credit account beside the role's saved before 2026-11-24); one implementation, `partners.api.SupplierAccounts` over `partners.common.RoleSiblingAccounts`, shared with BR-CLI-012 |
 | Related / Conflicts | BR-SUP-006 (refined), BR-PAY-012 (the posting it guards), BR-TRE-007 (the same stance for a bank account's ledger account), BR-PAY-009 (the same stance for an invoice line's account), BR-COA-007, BR-SUP-001 (the two accounts are sensitive). The ISR withheld account (`isr_withheld_account_id`) is not checked yet: nothing posts to it until withholding is built (BR-PAY-004, BR-PAY-010); it needs the same test, beside the role `ISR_WITHHELD`, when withholding posts to it |
-| Last reviewed | 2026-11-23 |
+| Last reviewed | 2026-11-24 |

@@ -64,8 +64,8 @@ The codes of UC-CLI-001..009 (customers, increment 7a, designed and built 2026-1
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
 | `CLI_FINAL_CONSUMER_FIXED` | 409 | The customer is the company's consumer final: the fields named cannot change, or it cannot be stopped | `fields` (the body's fields refused; absent for a stop) | BR-CLI-007 | UC-CLI-004 (E7), UC-CLI-008 (E6) |
-| `CLI_HAS_BALANCE` | 409 | The customer has a receivables balance, so it cannot be made `INACTIVO` or `BLOQUEADO`; asked of `partners.api.CustomerHolds` (implemented by `sales` with increment 7b) | `balance` (cents) | BR-CLI-009 | UC-CLI-008 (E5, designed with 7b) |
-| `CLI_NOT_QUALIFIED` | 422 | The customer lacks what validation needs | `missing` (list of `FISCAL_VERIFIED`, `EXEMPTION_EXPIRED`) | BR-CLI-010 | UC-CLI-005 |
+| `CLI_HAS_BALANCE` | 409 | The customer has a receivables balance, so it cannot be made `INACTIVO` or `BLOQUEADO`; asked of `partners.api.CustomerHolds` (implemented by `sales` with increment 7b) | `balance` (cents) | BR-CLI-009 | UC-CLI-008 (E5, designed and coded with 7a; its holder and test with 7b) |
+| `CLI_NOT_QUALIFIED` | 422 | The customer lacks what validation needs, at validation or again at final approval | `missing` (list of `FISCAL_VERIFIED`, `EXEMPTION_EXPIRED`) | BR-CLI-010 | UC-CLI-005, UC-CLI-006 (E5) |
 | `CLI_STATUS_INVALID` | 409 | The action is not allowed in the customer's status | `status` | BR-CLI-001 | UC-CLI-004..009 |
 
 ### COA
@@ -147,7 +147,7 @@ The codes of UC-PAY-001..005 (supplier invoices and payables, increment 6c-1; mo
 | `PAY_PAYMENT_STATUS_INVALID` | 409 | The action is not allowed in the supplier payment's status (approve or reject a payment that is not pending, void one that is not posted) | `status` | BR-PAY-017, BR-PAY-019 | UC-PAY-009, UC-PAY-010, UC-PAY-011 |
 | `PAY_QUANTITY_ABOVE_PENDING` | 422 | An invoice line bills more than its order line still has pending | `line` (1-based), `pending` (thousandths) | BR-PUR-004 | UC-PAY-003 |
 | `PAY_STOCK_MOVED` | 409 | Another document moved the product at the branch after the invoice's stock entry (a transfer, an opening, a later purchase still recorded; a later purchase whose stock there is all undone does not count), so the invoice cannot be voided | `line` (1-based), `product` (code) | BR-PAY-011, BR-INV-012 | UC-PAY-004 |
-| `PAY_SUPPLIER_ACCOUNT_NOT_ALLOWED` | 422 | The supplier's own payables or IVA credit account that the invoice would post to is not beside its system role's account (or another role names it, a bank account holds it, or the role names none), so it must be corrected on the supplier | `field` (`payablesAccountId`, `vatCreditAccountId`), `account` (code) | BR-SUP-010, BR-PAY-012 | UC-PAY-003 |
+| `PAY_SUPPLIER_ACCOUNT_NOT_ALLOWED` | 422 | The supplier's own payables or IVA credit account that the invoice would post to is not allowed by BR-SUP-010 (a payables account not its role's or beside it, an IVA credit account not its role's itself; or another role names it, a bank account holds it, or the role names none), so it must be corrected on the supplier | `field` (`payablesAccountId`, `vatCreditAccountId`), `account` (code) | BR-SUP-010, BR-PAY-012 | UC-PAY-003 |
 | `PAY_SUPPLIER_NOT_ACTIVE` | 422 | The invoice's or the payment's supplier is not `ACTIVO` | `supplier` (code), `status` | BR-PAY-001; BR-PAY-014 for a payment | UC-PAY-003; UC-PAY-008, UC-PAY-009 |
 | `PAY_SYSTEM_ACCOUNT_MISSING` | 422 | A system role the posting needs names no account | `role` (`INVENTORY`, `VAT_CREDIT`, `SUPPLIERS`) | BR-PAY-012, BR-COA-007 | UC-PAY-003 |
 | `PAY_VAT_CREDIT_NOT_ALLOWED` | 422 | IVA credit asked for a supplier whose IVA regime is not `GENERAL_12` | `vatRegime` | BR-PAY-008 | UC-PAY-003 |
@@ -182,7 +182,7 @@ The codes of UC-SUP-001..009.
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
 | `SUP_HAS_BALANCE` | 409 | The supplier has a payables balance, so it cannot be made `INACTIVO` or `BLOQUEADO`; asked of `partners.api.SupplierHolds` (implemented by `purchasing`) | `balance` (cents) | BR-SUP-002 | UC-SUP-008 (E5) |
-| `SUP_NOT_QUALIFIED` | 422 | The supplier lacks what validation needs | `missing` (list of `FISCAL_VERIFIED`, `LEGAL_DOCS`, `DUE_DILIGENCE`, `CONFLICT_OF_INTEREST`, `BANK_VERIFIED`, `DEBIT_ACCOUNT`) | BR-SUP-006 | UC-SUP-005 |
+| `SUP_NOT_QUALIFIED` | 422 | The supplier lacks what validation needs, at validation or again at final approval | `missing` (list of `FISCAL_VERIFIED`, `LEGAL_DOCS`, `DUE_DILIGENCE`, `CONFLICT_OF_INTEREST`, `BANK_VERIFIED`, `DEBIT_ACCOUNT`) | BR-SUP-006 | UC-SUP-005, UC-SUP-006 (E5) |
 | `SUP_STATUS_INVALID` | 409 | The action is not allowed in the supplier's status | `status` | BR-SUP-003 | UC-SUP-005..009 |
 
 ### TRE

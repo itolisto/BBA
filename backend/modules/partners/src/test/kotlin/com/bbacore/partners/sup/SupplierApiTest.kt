@@ -318,6 +318,18 @@ class SupplierApiTest : AbstractApiTest() {
             c.assistant,
             body("4587123-6"),
         ).expectError(400, "VALIDATION_FAILED").andExpect(jsonPath("$.fieldErrors[0].code").value("NOT_UNIQUE"))
+        // Leading zeros are not part of the NIT (BR-SUP-007, the user 2026-11-24): the same NIT, and stored without them.
+        create(c.assistant, body("0045871236"))
+            .expectError(400, "VALIDATION_FAILED")
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("NOT_UNIQUE"))
+        val zeros = c.request(nit = "00-1234567-k")
+        c.assistant.get("$path/$zeros").andExpect(jsonPath("$.nit").value("1234567K"))
+        create(c.assistant, body("1234567K")).expectError(400, "VALIDATION_FAILED")
+        listOf("000", "0K", "05").forEach { nit ->
+            create(c.assistant, body(nit))
+                .expectError(400, "VALIDATION_FAILED")
+                .andExpect(jsonPath("$.fieldErrors[0].code").value("INVALID_FORMAT"))
+        }
 
         val pool = Executors.newFixedThreadPool(2)
         val start = CountDownLatch(1)
@@ -335,7 +347,7 @@ class SupplierApiTest : AbstractApiTest() {
                 pool.shutdownNow()
             }
         assertEquals(listOf(201, 400), answers.sorted())
-        c.request().let { c.assistant.get("$path/$it").andExpect(jsonPath("$.code").value("PRV-$year-000003")) }
+        c.request().let { c.assistant.get("$path/$it").andExpect(jsonPath("$.code").value("PRV-$year-000004")) }
     }
 
     @Test
@@ -394,6 +406,7 @@ class SupplierApiTest : AbstractApiTest() {
         )
         assertEquals(check, owner(c.tenant, "UPDATE supplier SET code = 'PRV001', version = version + 1 $where"))
         assertEquals(check, owner(c.tenant, "UPDATE supplier SET nit = '12-3', version = version + 1 $where"))
+        assertEquals(check, owner(c.tenant, "UPDATE supplier SET nit = '012345', version = version + 1 $where"), "a leading zero")
         assertEquals(
             check,
             owner(c.tenant, "UPDATE supplier SET status = 'PENDIENTE_APROBACION', version = version + 1 $where"),
@@ -428,7 +441,7 @@ class SupplierApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-SUP-003-10 the payables and IVA credit accounts stand beside their role's`() {
+    fun `TC-SUP-003-10 the payables account stands beside its role's, the IVA credit account is its role's`() {
         val c = Company()
         val chart = LedgerSeed.chart(c.tenant)
 
@@ -453,13 +466,15 @@ class SupplierApiTest : AbstractApiTest() {
         refused("payablesAccountId", "112020105")
         refused("vatCreditAccountId", "112020104")
         refused("vatCreditAccountId", "211010104")
-        // The role's own account and one beside it.
+        // The IVA credit account is the role's account itself: one beside it is refused (narrowed by the user 2026-11-24).
+        refused("vatCreditAccountId", "112020105")
+        // The role's own account for each, and a payables account beside its role's.
         val ok =
-            c.request(fields = """"payablesAccountId":"${ref("211010101")}","vatCreditAccountId":"${ref("112020105")}"""")
+            c.request(fields = """"payablesAccountId":"${ref("211010101")}","vatCreditAccountId":"${ref("112020101")}"""")
         c.assistant
             .get("$path/$ok")
             .andExpect(jsonPath("$.payablesAccount.code").value("211010101"))
-            .andExpect(jsonPath("$.vatCreditAccount.code").value("112020105"))
+            .andExpect(jsonPath("$.vatCreditAccount.code").value("112020101"))
         // A change (UC-SUP-004) is checked the same way, and nothing is saved.
         val version = c.version(ok)
         val changed =
@@ -472,6 +487,11 @@ class SupplierApiTest : AbstractApiTest() {
             .patch("$path/$ok", """{"payablesAccountId":"${ref("211010105")}"}""", "\"$version\"")
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.payablesAccount.code").value("211010105"))
+        val ivaBeside =
+            c.assistant
+                .patch("$path/$ok", """{"vatCreditAccountId":"${ref("112020105")}"}""", "\"${c.version(ok)}\"")
+                .expectError(400, "VALIDATION_FAILED")
+        assertEquals(listOf("vatCreditAccountId" to "REFERENCE_NOT_ALLOWED"), ivaBeside.fieldNames().zip(ivaBeside.fieldCodes()))
     }
 
     // UC-SUP-004
@@ -555,7 +575,7 @@ class SupplierApiTest : AbstractApiTest() {
                 """"isrWithholdingMode":"MANUAL"""",
                 """"isrPaidDirectly":true""",
                 """"payablesAccountId":"${chart.getValue("211010104")}"""",
-                """"vatCreditAccountId":"${chart.getValue("112020105")}"""",
+                """"vatCreditAccountId":"${chart.getValue("112020101")}"""",
             ),
         )
         // The debit account is not one of them: saved in place.
@@ -760,6 +780,34 @@ class SupplierApiTest : AbstractApiTest() {
             .andExpect(jsonPath("$.fiscalVerified").value(true))
     }
 
+    @Test
+    fun `TC-SUP-004-15 a change of the legal name clears the fiscal mark in place`() {
+        // BR-SUP-009 as revised by the user on 2026-11-24: the legal name clears "perfil fiscal verificado"; the name itself is not
+        // sensitive, so the supplier stays ACTIVO; marking it again in the same change is switching it on, which is.
+        val c = Company()
+        val cleared = c.active()
+        val round = roundId(c.tenant, cleared)
+        c.assistant
+            .patch("$path/$cleared", """{"legalName":"Nombre corregido, S.A."}""", "\"${c.version(cleared)}\"")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.fiscalVerified").value(false))
+            .andExpect(jsonPath("$.status").value("ACTIVO"))
+        assertEquals(round, roundId(c.tenant, cleared), "no new round")
+        assertTrue(auditEvents(c.tenant, "supplier.update").single().after!!.contains("\"restartsApproval\": false"))
+        val kept = c.active()
+        c.assistant
+            .patch("$path/$kept", """{"legalName":"Otro nombre, S.A.","fiscalVerified":true}""", "\"${c.version(kept)}\"")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.fiscalVerified").value(true))
+            .andExpect(jsonPath("$.status").value("PENDIENTE_VALIDACION"))
+            .andExpect(jsonPath("$.round.number").value(2))
+        // The trade name is not what the RTU names: the mark stays.
+        val trade = c.active()
+        c.assistant
+            .patch("$path/$trade", """{"tradeName":"Otro comercial"}""", "\"${c.version(trade)}\"")
+            .andExpect(jsonPath("$.fiscalVerified").value(true))
+    }
+
     // UC-SUP-005
 
     @Test
@@ -901,6 +949,34 @@ class SupplierApiTest : AbstractApiTest() {
                 null,
         )
         assertEquals(1, auditEvents(c.tenant, "supplier.approve").size)
+    }
+
+    @Test
+    fun `TC-SUP-006-07 final approval checks the qualification again`() {
+        // UC-SUP-006 E5 (security review of 7a, L2): a mark switched off in place during the round, or cleared by a change of the
+        // legal name, stops the approval before its step is written.
+        val c = Company()
+        listOf("""{"fiscalVerified":false}""", """{"legalName":"Nombre nuevo, S.A."}""", """{"dueDiligenceDone":false}""")
+            .forEach { change ->
+                val id = c.request()
+                c.validate(id).andExpect(status().isOk)
+                c.assistant
+                    .patch("$path/$id", change, "\"${c.version(id)}\"")
+                    .andExpect(status().isOk)
+                    .andExpect(jsonPath("$.status").value("PENDIENTE_APROBACION"))
+                val missing = if (change.contains("dueDiligence")) "DUE_DILIGENCE" else "FISCAL_VERIFIED"
+                c.approve(id).expectError(422, "SUP_NOT_QUALIFIED").andExpect(jsonPath("$.params.missing[0]").value(missing))
+                val round = roundId(c.tenant, id)
+                assertEquals(
+                    "OPEN",
+                    TestTenants.query(c.tenant, "SELECT status FROM approval_round WHERE id = ?", round).single()["status"],
+                )
+                assertTrue(
+                    TestTenants.query(c.tenant, "SELECT 1 FROM approval_step WHERE round_id = ? AND kind = 'APPROVE'", round).isEmpty(),
+                )
+                c.assistant.get("$path/$id").andExpect(jsonPath("$.status").value("PENDIENTE_APROBACION"))
+            }
+        assertTrue(auditEvents(c.tenant, "supplier.approve").isEmpty())
     }
 
     @Test

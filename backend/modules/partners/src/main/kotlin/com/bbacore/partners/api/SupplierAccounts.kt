@@ -4,7 +4,8 @@ import java.util.UUID
 
 /**
  * The two accounts of a supplier that stand in for a system role's account at posting (BR-PAY-012), with the body field that names
- * each and the role each stands beside (BR-SUP-010).
+ * each and the role whose account it may be (BR-SUP-010: the payables account the role's or one beside it, the IVA credit account the
+ * role's itself).
  */
 enum class SupplierAccount(
     val field: String,
@@ -20,10 +21,10 @@ enum class SupplierAccount(
  */
 interface SupplierAccounts {
     /**
-     * Whether [accountId] may be a supplier's own [account]: a posting account that is the account [SupplierAccount.role] names or
-     * has the same parent, that no other system role names, and that is not a bank account's ledger account, active or not. False
-     * when the role names no account (there is nothing to be beside) or the account is not the tenant's. Whether it is active is
-     * the caller's to check.
+     * Whether [accountId] may be a supplier's own [account]: a posting account that is the account [SupplierAccount.role] names or,
+     * for the payables account only, has the same parent (the own IVA credit account is the role's account itself, since 2026-11-24);
+     * that no other system role names; and that is not a bank account's ledger account, active or not. False when the role names
+     * no account or the account is not the tenant's. Whether it is active is the caller's to check.
      */
     fun allowed(
         account: SupplierAccount,

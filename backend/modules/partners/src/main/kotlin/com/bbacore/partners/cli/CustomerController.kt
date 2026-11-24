@@ -285,13 +285,13 @@ internal class CustomerController(
                     CustomerFieldKind.NIT ->
                         fields.patchString(field.json, nullable = false, maxLength = field.max, trim = true, singleLine = true)?.let {
                             val text = checkNotNull(it.value)
-                            val nit = PartnerText.normaliseNit(text)
+                            val nit = PartnerText.parseNit(text)
                             when {
                                 // BR-CLI-002: CF is the consumer final's alone (BR-CLI-007).
                                 text.filter { c -> c.isLetterOrDigit() }.uppercase() == FINAL_CONSUMER_NIT ->
                                     null.also { extra += FieldError(field.json, FieldErrorCode.NOT_ALLOWED_VALUE) }
-                                // Punctuation goes; any letter but K, or a K that is not last, is not a NIT.
-                                NIT.matches(nit) && nit.length == text.count { c -> c.isLetterOrDigit() } -> Present(nit)
+                                // Punctuation and leading zeros go; any letter but K, or a K that is not last, is not a NIT.
+                                nit != null -> Present(nit)
                                 else ->
                                     null.also {
                                         extra +=
@@ -362,7 +362,6 @@ internal class CustomerController(
         const val FINAL_CONSUMER_NIT = "CF"
         const val IF_MATCH_TEXT = "The version the client read, quoted: `\"3\"`"
         val STOP_STATUSES = listOf(CustomerStatus.INACTIVO, CustomerStatus.BLOQUEADO)
-        val NIT = Regex("^[0-9]{1,12}[0-9K]$")
         val EMAIL = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
     }
 }

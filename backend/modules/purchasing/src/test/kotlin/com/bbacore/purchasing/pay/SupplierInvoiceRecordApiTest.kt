@@ -114,10 +114,12 @@ class SupplierInvoiceRecordApiTest : AbstractApiTest() {
     @Test
     fun `TC-PAY-003-05 the supplier's own accounts`() {
         val c = company()
-        val own = c.supplier(payables = Codes.OTHER_PAYABLES, vat = Codes.OTHER_VAT, debit = Codes.OTHER_EXPENSE)
+        // The own IVA credit account may only be the role's account itself (BR-SUP-010 as narrowed 2026-11-24); it is still the one
+        // the entry names, so a later change of the role does not move it.
+        val own = c.supplier(payables = Codes.OTHER_PAYABLES, vat = Codes.VAT_CREDIT, debit = Codes.OTHER_EXPENSE)
         val id = c.recorded(c.body(listOf(c.inventory(c.p1, 1000, 1120), c.expense(1120)), supplier = own))
         assertEquals(
-            listOf(Codes.INVENTORY, Codes.EXPENSE, Codes.OTHER_VAT, Codes.OTHER_PAYABLES),
+            listOf(Codes.INVENTORY, Codes.EXPENSE, Codes.VAT_CREDIT, Codes.OTHER_PAYABLES),
             c.entryLines(c.entryOf(id)["id"]).map { it["code"] },
         )
     }
@@ -679,7 +681,9 @@ class SupplierInvoiceRecordApiTest : AbstractApiTest() {
         // A bank account on an account of the IVA credit group (BR-TRE-007 keeps banks out of the subledger groups only), one closed.
         c.bankAccount("112020106", "BI IVA", true)
         c.bankAccount("112020107", "BAC IVA", false)
-        // At save (UC-SUP-003, partners): a bank account's ledger account, active or not, is refused.
+        // At save (UC-SUP-003, partners): a bank account's ledger account, active or not, is refused. Since 2026-11-24 the own IVA
+        // credit account is only the role's, so these are refused as not the role's account as well; the bank clause itself is
+        // tested on the customers' sales account (CustomerBankLedgerApiTest), the one own account with siblings a bank may sit by.
         val buyer = signedIn(c.tenant, "supplier.read", "supplier.create")
         listOf("112020106", "112020107").forEachIndexed { index, code ->
             val refused =
@@ -715,6 +719,9 @@ class SupplierInvoiceRecordApiTest : AbstractApiTest() {
         c.role("ISR_WITHHELD", "112020104")
         val otherRole = c.supplier(vat = "112020104")
         refused(otherRole, "vatCreditAccountId", "112020104")
+        // Beside the IVA credit role's account, saved before the rule was narrowed (2026-11-24): refused at posting too.
+        val siblingVat = c.supplier(vat = Codes.OTHER_VAT)
+        refused(siblingVat, "vatCreditAccountId", Codes.OTHER_VAT)
         // An IVA account the invoice does not use is not tested.
         val unusedVat = c.supplier(vat = "112020106")
         c.record(c.body(listOf(c.inventory(c.p1)), supplier = unusedVat, vatCredit = false)).created()

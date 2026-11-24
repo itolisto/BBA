@@ -13,13 +13,15 @@ import {
   type SystemAccountResponse,
   TreApi
 } from '@bba/api';
-import { IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { IdempotencyKey, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
   type ComboOption,
   ComboboxComponent,
   FieldComponent,
+  KeyValueComponent,
+  type KeyValueItem,
   MoneyInputComponent,
   type SelectOption,
   SelectComponent,
@@ -27,7 +29,17 @@ import {
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { type GuardedRole, normaliseNit, restartsApproval, stoppedSensitive, supplierAccountOptions } from './supplier-rules';
+import { partnerFieldErrorKey } from '../common/field-errors';
+import { roleOnly } from '../common/role-siblings';
+import { clearedMarks, withMarksAgain } from '../common/verification-marks';
+import {
+  type GuardedRole,
+  SUPPLIER_MARK_RULES,
+  normaliseNit,
+  restartsApproval,
+  stoppedSensitive,
+  supplierAccountOptions
+} from './supplier-rules';
 
 export interface SupplierDialogData {
   /** The supplier to change, or null to request a new one. */
@@ -100,7 +112,10 @@ const PAGE_SIZE = 200;
  * "Nuevo proveedor" (UC-SUP-003) and "Editar" (UC-SUP-004), in the prototype's four groups: General, Fiscal, Contabilidad,
  * Crédito y pagos. A request sends every field with one `Idempotency-Key` for the dialog's life; a change sends only what
  * changed, and warns first when the change sends the supplier back to review (BR-SUP-001). The accounts and the cost centre are
- * offered to who may read them (`account.read`, `dimension.read`); others see them as they are. Closes with the saved supplier.
+ * offered to who may read them (`account.read`, `dimension.read`); others see them as they are. The IVA credit account may only be
+ * the role's (BR-SUP-010, 2026-11-24), so it shows the system account instead of a picker, unless the supplier was saved with its
+ * own one (offered alone, to see and clear it). A change of what a verification mark verified switches it off, as the API does
+ * (BR-SUP-009, the legal name since 2026-11-24); switched on again it is sent and restarts approval. Closes with the saved supplier.
  */
 @Component({
   selector: 'bba-supplier-dialog',
@@ -116,6 +131,7 @@ const PAGE_SIZE = 200;
     SelectComponent,
     SwitchComponent,
     ComboboxComponent,
+    KeyValueComponent,
     MoneyInputComponent,
     TranslatePipe
   ],
@@ -217,6 +233,11 @@ const PAGE_SIZE = 200;
                 <bba-switch [attr.data-field]="field" [label]="'partners.fields.' + field | translate" [control]="flag(field)" />
               }
             </div>
+            @if (markCleared().includes('fiscalVerified')) {
+              <bba-banner tone="info" data-testid="mark-cleared-fiscalVerified">{{
+                'partners.dialog.markCleared' | translate: { mark: ('partners.fields.fiscalVerified' | translate) }
+              }}</bba-banner>
+            }
           </section>
 
           <section aria-labelledby="sup-accounting">
@@ -237,14 +258,18 @@ const PAGE_SIZE = 200;
               }
               @if (canAccounts) {
                 @for (account of accountFields; track account.field) {
-                  <bba-combobox
-                    class="wide"
-                    [attr.data-field]="account.field"
-                    [label]="'partners.fields.' + account.label | translate"
-                    [control]="ref(account.field)"
-                    [options]="optionsFor(account.field)"
-                    [hint]="hintFor(account.role)"
-                  />
+                  @if (systemOnly(account.field, account.role)) {
+                    <bba-key-value class="wide" [attr.data-field]="account.field" [items]="systemItems(account.label, account.role)" />
+                  } @else {
+                    <bba-combobox
+                      class="wide"
+                      [attr.data-field]="account.field"
+                      [label]="'partners.fields.' + account.label | translate"
+                      [control]="ref(account.field)"
+                      [options]="optionsFor(account.field)"
+                      [hint]="hintFor(account.role)"
+                    />
+                  }
                 }
               }
             </div>
@@ -299,6 +324,11 @@ const PAGE_SIZE = 200;
             <div class="switches">
               <bba-switch data-field="bankVerified" [label]="'partners.fields.bankVerified' | translate" [control]="flag('bankVerified')" />
             </div>
+            @if (markCleared().includes('bankVerified')) {
+              <bba-banner tone="info" data-testid="mark-cleared-bankVerified">{{
+                'partners.dialog.markCleared' | translate: { mark: ('partners.fields.bankVerified' | translate) }
+              }}</bba-banner>
+            }
           </section>
 
           @if (stopped()) {
@@ -388,6 +418,11 @@ export class SupplierDialog implements OnInit {
   private readonly guarded = signal<Partial<Record<RefField, ComboOption[]>>>({});
   protected readonly costCenters = signal<SelectOption[]>([]);
   private readonly systemAccounts = signal<SystemAccountResponse[]>([]);
+  /** Whether the system accounts were read (the read-only IVA line tells "not defined" from "unknown"). */
+  private readonly systemKnown = signal(false);
+  /** Marks the change clears (BR-SUP-009), switched off in the form when the change first touches what they verified. */
+  private cleared = new Set<string>();
+  protected readonly markCleared = signal<string[]>([]);
 
   protected readonly form = new FormGroup<Record<string, AbstractControl>>({
     ...Object.fromEntries(
@@ -439,8 +474,12 @@ export class SupplierDialog implements OnInit {
 
   ngOnInit(): void {
     if (this.baseline()) this.fill(this.baseline()!);
-    this.form.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.changed.set(this.diff()));
-    this.creditLimit.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.changed.set(this.diff()));
+    const refresh = (): void => {
+      this.syncMarks();
+      this.changed.set(this.diff());
+    };
+    this.form.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(refresh);
+    this.creditLimit.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(refresh);
     if (this.canAccounts) void this.loadAccounts();
     if (this.canCostCenters) void this.loadCostCenters();
   }
@@ -467,6 +506,28 @@ export class SupplierDialog implements OnInit {
 
   protected optionsFor(field: RefField): ComboOption[] {
     return this.guarded()[field] ?? this.accounts();
+  }
+
+  /**
+   * Whether [field] shows the system account instead of a picker: the IVA credit account may only be the role's (BR-SUP-010,
+   * 2026-11-24), so a supplier without an own one has nothing to choose. One saved with its own keeps the picker, to see and clear it.
+   */
+  protected systemOnly(field: RefField, role: string | null): boolean {
+    const current = this.baseline();
+    const own = current ? (this.valuesOf(current) as Record<string, unknown>)[field] : null;
+    return role !== null && roleOnly(role) && !own;
+  }
+
+  /** The read-only line of [systemOnly]: "Cuenta del sistema: 112020101 IVA por cobrar", under the field's label. */
+  protected systemItems(label: string, role: string | null): KeyValueItem[] {
+    const t = (key: string, params?: Record<string, unknown>): string => this.translate.instant(key, params) as string;
+    const account = this.systemAccounts().find((item) => item.role === role)?.account;
+    const value = !this.systemKnown()
+      ? t('partners.page.systemAccountUnnamed')
+      : account
+        ? t('partners.page.systemAccount', { code: account.code, name: account.name })
+        : t('partners.page.noSystemAccount');
+    return [{ label: t(`partners.fields.${label}`), value }];
   }
 
   /** "Si queda vacía: 211010101 Proveedores…", from the company's system accounts. */
@@ -505,16 +566,18 @@ export class SupplierDialog implements OnInit {
       if (failure.code === 'VERSION_CONFLICT' && current) {
         // Reload the supplier so the next save compares with what is stored now and sends its version (UC-SUP-004 E2).
         this.baseline.set(await firstValueFrom(this.api.getSupplier({ path: { id: current.id } })));
+        this.cleared = new Set();
+        this.syncMarks();
         this.changed.set(this.diff());
         this.failure.set({ key: 'partners.dialog.conflict', params: {} });
       } else if (failure.fieldErrors.length > 0) {
         for (const field of failure.fieldErrors) {
           const control = field.field === 'creditLimit' ? this.creditLimit : this.form.get(field.field);
-          control?.setErrors({ server: { key: fieldErrorKey(field.code), params: field.params } });
+          control?.setErrors({ server: { key: this.fieldErrorKey(field.field, field.code), params: field.params } });
           control?.markAsTouched();
         }
         const first = failure.fieldErrors[0];
-        this.failure.set({ key: fieldErrorKey(first.code), params: first.params });
+        this.failure.set({ key: this.fieldErrorKey(first.field, first.code), params: first.params });
       } else {
         this.failure.set({ key: errorKey(failure.code), params: failure.params });
       }
@@ -523,14 +586,44 @@ export class SupplierDialog implements OnInit {
     }
   }
 
+  /** A field error's text; a NIT already used reads "Ya existe otro proveedor con ese NIT." (BR-SUP-007). */
+  private fieldErrorKey(field: string, code: string): string {
+    return partnerFieldErrorKey('partners.dialog.nitTaken', field, code);
+  }
+
+  /**
+   * BR-SUP-009 in the form: when the change first touches what a mark that is on verified, its switch goes off (the API clears it);
+   * when the change no longer touches it, the switch shows the stored mark again.
+   */
+  private syncMarks(): void {
+    const current = this.baseline();
+    if (!current) return;
+    const stored = this.valuesOf(current) as Record<string, unknown>;
+    const now = new Set(clearedMarks(SUPPLIER_MARK_RULES, this.rawDiff(), stored));
+    for (const mark of now) if (!this.cleared.has(mark)) this.flag(mark as BoolField).setValue(false, { emitEvent: false });
+    for (const mark of this.cleared) if (!now.has(mark)) this.flag(mark as BoolField).setValue(stored[mark] === true, { emitEvent: false });
+    this.cleared = now;
+    this.markCleared.set([...now].filter((mark) => !this.flag(mark as BoolField).value));
+  }
+
   /** The body of a request: every field, an empty text left out (UC-SUP-003). */
   private request(): SupplierRequest {
     const value = this.values();
     return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== null && v !== '')) as SupplierRequest;
   }
 
-  /** The fields that differ from the stored supplier (UC-SUP-004): a cleared text or reference is sent as null. */
+  /**
+   * The fields that differ from the stored supplier (UC-SUP-004): a cleared text or reference is sent as null. A mark the change
+   * clears but the form holds on is sent as `true`: marked again in the same change (BR-SUP-009), which restarts approval.
+   */
   private diff(): SupplierRequest {
+    const current = this.baseline();
+    if (!current) return {} as SupplierRequest;
+    return withMarksAgain(SUPPLIER_MARK_RULES, this.rawDiff(), this.valuesOf(current), this.values()) as SupplierRequest;
+  }
+
+  /** The fields whose value differs from the stored supplier's. */
+  private rawDiff(): SupplierRequest {
     const current = this.baseline();
     if (!current) return {} as SupplierRequest;
     const stored = this.valuesOf(current);
@@ -632,6 +725,7 @@ export class SupplierDialog implements OnInit {
     try {
       system = (await firstValueFrom(this.coa.listSystemAccounts())).items;
       this.systemAccounts.set(system);
+      this.systemKnown.set(true);
     } catch {
       system = null;
     }

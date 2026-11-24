@@ -308,10 +308,9 @@ internal class SupplierController(
                             }
                     FieldKind.NIT ->
                         fields.patchString(field.json, nullable = false, maxLength = field.max, trim = true, singleLine = true)?.let {
-                            val text = checkNotNull(it.value)
-                            val nit = PartnerText.normaliseNit(text)
-                            // Punctuation goes; any letter but K, or a K that is not last, is not a NIT.
-                            if (NIT.matches(nit) && nit.length == text.count { it.isLetterOrDigit() }) {
+                            // Punctuation and leading zeros go; any letter but K, or a K that is not last, is not a NIT.
+                            val nit = PartnerText.parseNit(checkNotNull(it.value))
+                            if (nit != null) {
                                 Present(nit)
                             } else {
                                 null.also { extra += FieldError(field.json, FieldErrorCode.INVALID_FORMAT, mapOf("format" to "nit")) }
@@ -373,7 +372,6 @@ internal class SupplierController(
         const val MAX_CREDIT_DAYS = 365L
         const val IF_MATCH_TEXT = "The version the client read, quoted: `\"3\"`"
         val STOP_STATUSES = listOf(SupplierStatus.INACTIVO, SupplierStatus.BLOQUEADO)
-        val NIT = Regex("^[0-9]{1,12}[0-9K]$")
         val EMAIL = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
     }
 }

@@ -14,7 +14,7 @@ import {
   type SystemAccountResponse,
   TreApi
 } from '@bba/api';
-import { IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { IdempotencyKey, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -22,6 +22,8 @@ import {
   ComboboxComponent,
   DateInputComponent,
   FieldComponent,
+  KeyValueComponent,
+  type KeyValueItem,
   MoneyInputComponent,
   type SelectOption,
   SelectComponent,
@@ -30,10 +32,14 @@ import {
 import { type DimensionOptions, type LineDimension, NO_DIMENSIONS, loadDimensionOptions } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
+import { partnerFieldErrorKey } from '../common/field-errors';
+import { roleOnly } from '../common/role-siblings';
+import { clearedMarks, withMarksAgain } from '../common/verification-marks';
 import { normaliseNit } from '../suppliers/supplier-rules';
 import {
   ACCOUNT_ROLES,
   type AccountField,
+  CUSTOMER_MARK_RULES,
   CUSTOMER_TYPES,
   FINAL_CONSUMER_FIELDS,
   customerAccountOptions,
@@ -80,8 +86,11 @@ const PAGE_SIZE = 200;
  * (BR-CLI-003); a credit customer needs a limit and days above 0, an exempt one its constancia and validity (BR-SAL-007), and the
  * body says so (cash sends 0 and 0, not exempt sends no constancia). A request sends every field with one `Idempotency-Key` for the
  * dialog's life; a change sends only what changed and warns first when it sends the customer back to review (BR-CLI-004, the fiscal
- * mark switched on among them). The three accounts offer only what BR-CLI-012 allows. The consumer final's dialog offers only its
- * five contact fields (BR-CLI-007). Closes with the saved customer.
+ * mark switched on among them). The three accounts offer only what BR-CLI-012 allows: the IVA debit account may only be the role's,
+ * so it shows the system account instead of a picker (a picker stays, offering only the stored account, for a customer saved with an
+ * own one). A change of the NIT or the legal name switches "perfil fiscal verificado" off, as the API does (BR-CLI-011); switched on
+ * again it is sent, and the change restarts approval. The consumer final's dialog offers only its five contact fields (BR-CLI-007).
+ * Closes with the saved customer.
  */
 @Component({
   selector: 'bba-customer-dialog',
@@ -97,6 +106,7 @@ const PAGE_SIZE = 200;
     SelectComponent,
     SwitchComponent,
     ComboboxComponent,
+    KeyValueComponent,
     MoneyInputComponent,
     DateInputComponent,
     TranslatePipe
@@ -245,6 +255,9 @@ const PAGE_SIZE = 200;
                   [hint]="'partners.customers.dialog.fiscalVerifiedHint' | translate"
                 />
               </div>
+              @if (markCleared()) {
+                <bba-banner tone="info" data-testid="mark-cleared">{{ 'partners.customers.dialog.markCleared' | translate }}</bba-banner>
+              }
             </section>
 
             <section aria-labelledby="cli-accounting">
@@ -252,14 +265,22 @@ const PAGE_SIZE = 200;
               @if (canAccounts) {
                 <div class="grid">
                   @for (account of accountFields; track account.field) {
-                    <bba-combobox
-                      class="wide"
-                      [attr.data-field]="account.field"
-                      [label]="'partners.customers.fields.' + account.ref | translate"
-                      [control]="ref(account.field)"
-                      [options]="optionsFor(account.field)"
-                      [hint]="hintFor(account.field, account.role)"
-                    />
+                    @if (systemOnly(account.field, account.role)) {
+                      <bba-key-value
+                        class="wide"
+                        [attr.data-field]="account.field"
+                        [items]="systemItems(account.field, account.ref, account.role)"
+                      />
+                    } @else {
+                      <bba-combobox
+                        class="wide"
+                        [attr.data-field]="account.field"
+                        [label]="'partners.customers.fields.' + account.ref | translate"
+                        [control]="ref(account.field)"
+                        [options]="optionsFor(account.field)"
+                        [hint]="hintFor(account.field, account.role)"
+                      />
+                    }
                   }
                 </div>
               } @else {
@@ -385,6 +406,8 @@ export class CustomerDialog implements OnInit {
   /** The three accounts' own lists (BR-CLI-012); a field without one offers [accounts]. */
   private readonly guarded = signal<Partial<Record<AccountField, ComboOption[]>>>({});
   private readonly systemAccounts = signal<SystemAccountResponse[]>([]);
+  /** Whether the system accounts were read (the read-only IVA line tells "not defined" from "unknown"). */
+  private readonly systemKnown = signal(false);
   private readonly dimensions = signal<DimensionOptions>(NO_DIMENSIONS);
 
   protected readonly form = new FormGroup<Record<string, AbstractControl>>({
@@ -420,6 +443,10 @@ export class CustomerDialog implements OnInit {
   protected readonly credit = computed(() => this.mode().credit);
   protected readonly exempt = computed(() => this.mode().exempt);
 
+  /** Marks the change clears (BR-CLI-011), switched off in the form when the change first touches what they verified. */
+  private cleared = new Set<string>();
+  protected readonly markCleared = signal(false);
+
   protected readonly saving = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
   /** The fields that differ from the stored customer, with their values (the fiscal mark is sensitive only when switched on). */
@@ -436,6 +463,7 @@ export class CustomerDialog implements OnInit {
     this.syncMode();
     const refresh = (): void => {
       this.syncMode();
+      this.syncMarks();
       this.changed.set(this.diff());
     };
     for (const control of [this.form, this.creditLimit, this.validUntil, this.fiscalVerified] as AbstractControl[]) {
@@ -473,6 +501,31 @@ export class CustomerDialog implements OnInit {
     return own && !options.some((option) => option.value === own.id)
       ? [...options, { value: own.id, code: own.code, label: own.name }]
       : options;
+  }
+
+  /**
+   * Whether [field] shows the system account instead of a picker: an IVA account may only be the role's (BR-CLI-012, 2026-11-24), so
+   * a customer without an own one has nothing to choose. One saved with its own keeps the picker, to see and clear it.
+   */
+  protected systemOnly(field: AccountField, role: string): boolean {
+    const ref = ACCOUNT_ROLES.find((account) => account.field === field)!.ref;
+    return roleOnly(role) && !this.baseline()?.[ref];
+  }
+
+  /** The read-only line of [systemOnly], under the field's label. */
+  protected systemItems(field: AccountField, ref: string, role: string): KeyValueItem[] {
+    return [{ label: this.translate.instant(`partners.customers.fields.${ref}`) as string, value: this.systemLine(field, role) }];
+  }
+
+  /** "Cuenta del sistema: 211020201 IVA débito fiscal", or "No aplica" when exempt. */
+  private systemLine(field: AccountField, role: string): string {
+    if (field === 'vatDebitAccountId' && this.exempt())
+      return this.translate.instant('partners.customers.dialog.vatDebitNotApplicable') as string;
+    if (!this.systemKnown()) return this.translate.instant('partners.page.systemAccountUnnamed') as string;
+    const account = this.systemAccounts().find((item) => item.role === role)?.account;
+    return account
+      ? (this.translate.instant('partners.page.systemAccount', { code: account.code, name: account.name }) as string)
+      : (this.translate.instant('partners.page.noSystemAccount') as string);
   }
 
   /** "Si queda vacía: 112010102 Clientes…" (UC-CLI-003 A1); the IVA debit of an exempt customer "No aplica" (A2). */
@@ -514,6 +567,8 @@ export class CustomerDialog implements OnInit {
         // Reload the customer so the next save compares with what is stored now and sends its version (UC-CLI-004 E2); the
         // dialog keeps the user's values to apply again.
         this.baseline.set(await firstValueFrom(this.api.getCustomer({ path: { id: current.id } })));
+        this.cleared = new Set();
+        this.syncMarks();
         this.changed.set(this.diff());
         this.failure.set({ key: 'partners.customers.dialog.conflict', params: {} });
       } else if (failure.code === 'CLI_STATUS_INVALID' && current && (current.status === 'INACTIVO' || current.status === 'BLOQUEADO')) {
@@ -521,17 +576,37 @@ export class CustomerDialog implements OnInit {
       } else if (failure.fieldErrors.length > 0) {
         for (const field of failure.fieldErrors) {
           const control = this.controlOf(field.field);
-          control?.setErrors({ server: { key: fieldErrorKey(field.code), params: field.params } });
+          control?.setErrors({ server: { key: this.fieldErrorKey(field.field, field.code), params: field.params } });
           control?.markAsTouched();
         }
         const first = failure.fieldErrors[0];
-        this.failure.set({ key: fieldErrorKey(first.code), params: first.params });
+        this.failure.set({ key: this.fieldErrorKey(first.field, first.code), params: first.params });
       } else {
         this.failure.set({ key: errorKey(failure.code), params: failure.params });
       }
       this.saving.set(false);
       this.dialogRef.disableClose = false;
     }
+  }
+
+  /** A field error's text; a NIT already used reads "Ya existe otro cliente con ese NIT." (BR-CLI-002, the prototype's L6993). */
+  private fieldErrorKey(field: string, code: string): string {
+    return partnerFieldErrorKey('partners.customers.dialog.nitTaken', field, code);
+  }
+
+  /**
+   * BR-CLI-011 in the form: when the change first touches the NIT or the legal name of a customer whose fiscal mark is on, the
+   * switch goes off (the API clears it); when the change no longer touches them, it shows the stored mark again.
+   */
+  private syncMarks(): void {
+    const current = this.baseline();
+    if (!current || this.finalConsumer) return;
+    const stored = this.valuesOf(current);
+    const now = new Set(clearedMarks(CUSTOMER_MARK_RULES, this.rawDiff(), stored));
+    for (const mark of now) if (!this.cleared.has(mark)) this.fiscalVerified.setValue(false, { emitEvent: false });
+    for (const mark of this.cleared) if (!now.has(mark)) this.fiscalVerified.setValue(stored[mark] === true, { emitEvent: false });
+    this.cleared = now;
+    this.markCleared.set(now.size > 0 && !this.fiscalVerified.value);
   }
 
   /** The control an API field error names (`creditLimit`, `exemptionValidUntil` and the fiscal mark live outside the group). */
@@ -596,8 +671,19 @@ export class CustomerDialog implements OnInit {
     return Object.fromEntries(Object.entries(this.values()).filter(([, v]) => v !== null && v !== '')) as CustomerRequest;
   }
 
-  /** The fields that differ from the stored customer (UC-CLI-004): a cleared text or reference is sent as null. */
+  /**
+   * The fields that differ from the stored customer (UC-CLI-004): a cleared text or reference is sent as null. A fiscal mark the
+   * change clears but the form holds on is sent as `true`: marked again in the same change (BR-CLI-011), which restarts approval.
+   */
   private diff(): CustomerRequest {
+    const current = this.baseline();
+    if (!current) return {} as CustomerRequest;
+    if (this.finalConsumer) return this.rawDiff();
+    return withMarksAgain(CUSTOMER_MARK_RULES, this.rawDiff(), this.valuesOf(current), this.values()) as CustomerRequest;
+  }
+
+  /** The fields whose value differs from the stored customer's. */
+  private rawDiff(): CustomerRequest {
     const current = this.baseline();
     if (!current) return {} as CustomerRequest;
     const stored = this.valuesOf(current);
@@ -703,6 +789,7 @@ export class CustomerDialog implements OnInit {
     try {
       system = (await firstValueFrom(this.coa.listSystemAccounts())).items;
       this.systemAccounts.set(system);
+      this.systemKnown.set(true);
     } catch {
       system = null;
     }

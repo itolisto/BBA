@@ -196,4 +196,14 @@ describe('customer rules', () => {
     expect(customerAccountOptions(accounts, 'SALES', system, new Set(), '411010101')?.map((o) => o.value)).toEqual(['411010101']);
     expect(customerAccountOptions(accounts, 'RECEIVABLES', null, new Set(), null)).toBeNull();
   });
+
+  it('offers no IVA debit account to choose, only the one a customer was saved with (BR-CLI-012, 2026-11-24)', () => {
+    const account = (id: string, parentId: string): AccountResponse =>
+      ({ id, code: id, name: id, parentId, role: 'POSTING', status: 'ACTIVE' }) as AccountResponse;
+    const accounts = [account('211020201', '2110202'), account('211020202', '2110202')];
+    const system = [{ role: 'VAT_DEBIT', account: { id: '211020201' } }] as SystemAccountResponse[];
+    expect(customerAccountOptions(accounts, 'VAT_DEBIT', system, new Set(), null)).toEqual([]);
+    expect(customerAccountOptions(accounts, 'VAT_DEBIT', system, new Set(), '211020202')?.map((o) => o.value)).toEqual(['211020202']);
+    expect(customerAccountOptions(accounts, 'VAT_DEBIT', null, new Set(), null)).toEqual([]);
+  });
 });

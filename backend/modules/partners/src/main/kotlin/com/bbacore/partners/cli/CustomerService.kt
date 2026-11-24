@@ -224,14 +224,12 @@ internal class CustomerService(
         // BR-CLI-003, BR-SAL-007 on the stored customer with the change applied (A3: switching credit or the exemption off clears).
         val (applied, termErrors) = withTerms(row.values, values)
         val changed = applied.filter { (field, value) -> row.values[field] != value }.toMutableMap()
-        // BR-CLI-011: a change of the NIT clears the fiscal mark unless the same change marks it again. The NIT is sensitive itself,
-        // so a change that keeps the mark this way still restarts approval (BR-CLI-004).
-        if (CustomerField.NIT in changed &&
-            values[CustomerField.FISCAL_VERIFIED] != true &&
-            row.values[CustomerField.FISCAL_VERIFIED] == true
-        ) {
-            changed[CustomerField.FISCAL_VERIFIED] = false
-        }
+        // BR-CLI-011: a change of the NIT or (since 2026-11-24) the legal name clears the fiscal mark unless the same change marks it
+        // again. Marking it again is switching it back on, a sensitive change (BR-CLI-004), so it restarts approval even when the
+        // field that cleared it (the legal name) is not sensitive itself.
+        val fiscalTouched = changed.keys.any { it.fiscalDetail } && row.values[CustomerField.FISCAL_VERIFIED] == true
+        if (fiscalTouched && values[CustomerField.FISCAL_VERIFIED] != true) changed[CustomerField.FISCAL_VERIFIED] = false
+        val remarked = fiscalTouched && values[CustomerField.FISCAL_VERIFIED] == true
         if (changed.isEmpty() && termErrors.isEmpty()) return responses(listOf(row)).single() // A1
 
         val nitTaken = (changed[CustomerField.NIT] as String?)?.let { nitTaken(it, except = id) } == true
@@ -240,8 +238,9 @@ internal class CustomerService(
                 listOfNotNull(FieldError(CustomerField.NIT.json, FieldErrorCode.NOT_UNIQUE).takeIf { nitTaken })
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors) // E3
 
-        // BR-CLI-004: a sensitive field changed, or the fiscal mark switched on (false to true; switched off it is not).
-        val sensitive = changed.any { (field, value) -> field.sensitiveChange(value) }
+        // BR-CLI-004: a sensitive field changed, or the fiscal mark switched on (false to true, or marked again as it is cleared;
+        // switched off it is not).
+        val sensitive = remarked || changed.any { (field, value) -> field.sensitiveChange(value) }
         // E6: a stopped customer comes back only through UC-CLI-009 and `customer.block`; a sensitive change waits for that.
         if (row.status in STOPPED && sensitive) throw statusInvalid(row)
         // BR-CLI-004: a sensitive change, or any change of a rejected customer, starts a new round.
@@ -300,6 +299,10 @@ internal class CustomerService(
     ): CustomerResponse {
         val row = locked(id, expectedVersion)
         requireStatus(row, CustomerStatus.PENDIENTE_APROBACION) // E2
+        // E5 (BR-CLI-010): the qualification again, before the step is written: the mark may have been switched off in place during
+        // the round, or the exemption may have ended since the validation.
+        val missing = missingQualifications(row.values)
+        if (missing.isNotEmpty()) throw ApiException(CliErrorCode.CLI_NOT_QUALIFIED, mapOf("missing" to missing))
         approvals.approve(checkNotNull(row.roundId), session.userId) // E3
         return transition(row, CustomerStatus.ACTIVO, "customer.approve", session)
     }
@@ -518,7 +521,8 @@ internal class CustomerService(
 
     /**
      * The accounts and dimensions among [values] that are set: each must exist in the company and be usable, read shared so a
-     * change of its status waits for this transaction; each account must also stand beside its role's account (BR-CLI-012).
+     * change of its status waits for this transaction; each account must also be its role's account or, for the receivables and
+     * sales accounts, stand beside it (BR-CLI-012).
      */
     private fun checkReferences(values: CustomerValues): List<FieldError> {
         val accountFields = values.filter { it.key.kind == CustomerFieldKind.ACCOUNT && it.value != null }

@@ -188,7 +188,7 @@ const REASON_LENGTH = 500;
           @if (barredNote(); as key) {
             <p class="text-secondary barred" data-testid="barred">{{ key | translate }}</p>
           }
-          @if (actions().validate && missing().length > 0) {
+          @if ((actions().validate || actions().approve) && missing().length > 0) {
             <bba-banner tone="info" data-testid="missing">
               <strong>{{ 'partners.page.missingTitle' | translate }}:</strong>
               @for (item of missing(); track item; let last = $last) {

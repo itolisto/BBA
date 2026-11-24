@@ -15,6 +15,7 @@ import {
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
+import { allPages } from '../common/all-pages';
 import type { CustomerStatus } from './customer-rules';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: CustomerResponse[] };
@@ -153,8 +154,11 @@ export class CustomerApprovalsPage {
     const generation = ++this.generation;
     this.load.set({ state: 'loading' });
     try {
-      const answer = await firstValueFrom(this.api.listCustomers({ query: { status: [this.stage()], size: SIZE } }));
-      if (generation === this.generation) this.load.set({ state: 'ready', items: answer.items });
+      // Every page: a tray that showed only the first would hide the requests past it (`page.hasNext`).
+      const items = await allPages((page) =>
+        firstValueFrom(this.api.listCustomers({ query: { status: [this.stage()], page, size: SIZE } }))
+      );
+      if (generation === this.generation) this.load.set({ state: 'ready', items });
     } catch (error) {
       if (generation === this.generation) this.load.set({ state: 'error', error: toApiError(error) });
     }
