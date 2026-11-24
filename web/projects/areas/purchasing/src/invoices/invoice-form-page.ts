@@ -138,7 +138,8 @@ function newLine(kind: InvoiceLineKind = 'INVENTARIO') {
       validators: inventory ? [] : [Validators.required, Validators.maxLength(INVOICE_DESCRIPTION_LENGTH)]
     }),
     accountId: new FormControl<string | null>(null, inventory ? null : Validators.required),
-    quantity: new FormControl('', { nonNullable: true, validators: [Validators.required, lineQuantity] }),
+    // A direct line starts at 1, as the prototype's `newLine20` (L6036); a line from an order takes its pending quantity.
+    quantity: new FormControl('1', { nonNullable: true, validators: [Validators.required, lineQuantity] }),
     unitPrice: new FormControl<number | null>(null, [Validators.required, Validators.min(1), Validators.max(MAX_UNIT_PRICE)])
   });
 }
@@ -445,8 +446,9 @@ export class InvoiceFormPage implements OnInit {
   }
 
   /**
-   * UC-PAY-003 A1: picking an order fills one line per order line with a pending quantity (its kind and product fixed, its price
-   * editable, the quantity to bill typed by the user) and takes the order's branch; dropping it makes the lines direct again.
+   * UC-PAY-003 A1: picking an order fills one line per order line with a pending quantity (its kind and product fixed, its quantity
+   * the line's pending quantity and its price the order's, both editable down) and takes the order's branch; dropping it makes the
+   * lines direct again.
    */
   private orderChanged(id: string | null): void {
     const order = id ? (this.openOrders().find((item) => item.id === id) ?? null) : null;

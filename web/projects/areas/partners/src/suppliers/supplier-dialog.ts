@@ -3,7 +3,16 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { type AbstractControl, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
-import { CoaApi, DimApi, SupApi, type SupplierRequest, type SupplierResponse, type SystemAccountResponse } from '@bba/api';
+import {
+  type AccountResponse,
+  CoaApi,
+  DimApi,
+  SupApi,
+  type SupplierRequest,
+  type SupplierResponse,
+  type SystemAccountResponse,
+  TreApi
+} from '@bba/api';
 import { IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
@@ -18,7 +27,7 @@ import {
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { normaliseNit, restartsApproval, stoppedSensitive } from './supplier-rules';
+import { type GuardedRole, normaliseNit, restartsApproval, stoppedSensitive, supplierAccountOptions } from './supplier-rules';
 
 export interface SupplierDialogData {
   /** The supplier to change, or null to request a new one. */
@@ -233,7 +242,7 @@ const PAGE_SIZE = 200;
                     [attr.data-field]="account.field"
                     [label]="'partners.fields.' + account.label | translate"
                     [control]="ref(account.field)"
-                    [options]="accounts()"
+                    [options]="optionsFor(account.field)"
                     [hint]="hintFor(account.role)"
                   />
                 }
@@ -356,6 +365,7 @@ export class SupplierDialog implements OnInit {
   private readonly api = inject(SupApi);
   private readonly coa = inject(CoaApi);
   private readonly dim = inject(DimApi);
+  private readonly treasury = inject(TreApi);
   private readonly translate = inject(TranslateService);
   private readonly destroy = inject(DestroyRef);
   private readonly session = inject(SessionStore);
@@ -374,6 +384,8 @@ export class SupplierDialog implements OnInit {
     ])
   ) as Record<CodeField, SelectOption[]>;
   protected readonly accounts = signal<ComboOption[]>([]);
+  /** The payables and IVA credit pickers' own lists (BR-SUP-010); a field without one offers [accounts]. */
+  private readonly guarded = signal<Partial<Record<RefField, ComboOption[]>>>({});
   protected readonly costCenters = signal<SelectOption[]>([]);
   private readonly systemAccounts = signal<SystemAccountResponse[]>([]);
 
@@ -450,6 +462,10 @@ export class SupplierDialog implements OnInit {
 
   protected limit(field: keyof typeof LIMITS): number {
     return LIMITS[field];
+  }
+
+  protected optionsFor(field: RefField): ComboOption[] {
+    return this.guarded()[field] ?? this.accounts();
   }
 
   /** "Si queda vacía: 211010101 Proveedores…", from the company's system accounts. */
@@ -589,22 +605,61 @@ export class SupplierDialog implements OnInit {
     }
   }
 
-  /** The active posting accounts (BR-SUP-006) and the system accounts for the hints. */
+  /**
+   * The active posting accounts (BR-SUP-006), the system accounts for the hints, and the payables and IVA credit pickers narrowed
+   * to what BR-SUP-010 allows (UC-SUP-003 E4 "Web"). Without the system accounts those two offer every active posting account and
+   * the API refuses what the rule does not allow.
+   */
   private async loadAccounts(): Promise<void> {
+    const all: AccountResponse[] = [];
     try {
-      const options: ComboOption[] = [];
       for (let page = 1; ; page++) {
         const answer = await firstValueFrom(this.coa.listAccounts({ query: { page, size: PAGE_SIZE } }));
-        for (const account of answer.items) {
-          if (account.role === 'POSTING' && account.status === 'ACTIVE')
-            options.push({ value: account.id, code: account.code, label: account.name });
-        }
+        all.push(...answer.items);
         if (!answer.page.hasNext) break;
       }
-      this.accounts.set(options);
-      this.systemAccounts.set((await firstValueFrom(this.coa.listSystemAccounts())).items);
+      this.accounts.set(
+        all
+          .filter((account) => account.role === 'POSTING' && account.status === 'ACTIVE')
+          .map((account) => ({ value: account.id, code: account.code, label: account.name }))
+      );
     } catch {
       this.accounts.set([]);
+      return;
+    }
+    let system: SystemAccountResponse[] | null = null;
+    try {
+      system = (await firstValueFrom(this.coa.listSystemAccounts())).items;
+      this.systemAccounts.set(system);
+    } catch {
+      system = null;
+    }
+    const banks = await this.bankLedgerIds();
+    const supplier = this.baseline();
+    const guarded: [RefField, GuardedRole, string | null][] = [
+      ['payablesAccountId', 'SUPPLIERS', supplier?.payablesAccount?.id ?? null],
+      ['vatCreditAccountId', 'VAT_CREDIT', supplier?.vatCreditAccount?.id ?? null]
+    ];
+    const lists: Partial<Record<RefField, ComboOption[]>> = {};
+    for (const [field, role, current] of guarded) {
+      const options = supplierAccountOptions(all, role, system, banks, current);
+      if (options) lists[field] = options;
+    }
+    this.guarded.set(lists);
+  }
+
+  /** The bank accounts' ledger accounts, for who may list them (`bank.read`); the API refuses the others (BR-SUP-010). */
+  private async bankLedgerIds(): Promise<Set<string>> {
+    const ids = new Set<string>();
+    if (!this.session.can('bank.read')) return ids;
+    try {
+      for (let page = 1; ; page++) {
+        const answer = await firstValueFrom(this.treasury.listBankAccounts({ query: { page, size: PAGE_SIZE } }));
+        for (const bank of answer.items) ids.add(bank.ledgerAccount.id);
+        if (!answer.page.hasNext) return ids;
+      }
+    } catch {
+      return ids;
     }
   }
 

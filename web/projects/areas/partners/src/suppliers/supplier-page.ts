@@ -1,7 +1,15 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
-import { Router } from '@angular/router';
-import { CoaApi, SupApi, type SupplierRef, type SupplierResponse, type SystemAccountResponse } from '@bba/api';
+import { Router, RouterLink } from '@angular/router';
+import {
+  CoaApi,
+  PayApi,
+  SupApi,
+  type SupplierInvoiceResponse,
+  type SupplierRef,
+  type SupplierResponse,
+  type SystemAccountResponse
+} from '@bba/api';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
@@ -14,6 +22,7 @@ import {
   PageHeaderComponent,
   SpinnerComponent,
   StatusTagComponent,
+  TableComponent,
   ToastService,
   dialogSize,
   formatDate,
@@ -24,9 +33,24 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { DeactivateDialog, type DeactivateDialogData } from './deactivate-dialog';
 import { SupplierDialog, type SupplierDialogData } from './supplier-dialog';
-import { ROUND_TONE, STATUS_TONE, actionsOf, barredReason, missingQualifications, peopleOf } from './supplier-rules';
+import {
+  INVOICE_TONE,
+  type InvoiceStatus,
+  ROUND_TONE,
+  STATUS_TONE,
+  actionsOf,
+  barredReason,
+  creditUse,
+  missingQualifications,
+  peopleOf
+} from './supplier-rules';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; supplier: SupplierResponse };
+type Invoices =
+  { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: SupplierInvoiceResponse[]; hasNext: boolean };
+
+/** The supplier's latest invoices on its page; the rest are a link away (UC-PAY-001). */
+const INVOICES_SHOWN = 10;
 
 const REASON_LENGTH = 500;
 
@@ -35,12 +59,17 @@ const REASON_LENGTH = 500;
  * account), its approval rounds, and the actions its status allows to whoever holds the permission (UC-SUP-004..009). An action
  * that segregation of duties bars the user from is shown disabled with the reason (BR-APR-002); the API decides. Every action
  * sends the version on screen as `If-Match` itself, not the newest the app has seen, so it never applies to data the user did not see.
+ * For who may read the supplier invoices (the API answers `payablesBalance`), the section "Facturas / cuentas por pagar": the
+ * balance, "Utilizado" against the credit limit, the latest invoices (UC-PAY-001 through the shared client; this area imports no
+ * other area's code, only routes to it), "Registrar factura" and "Ver cuentas por pagar" (UC-SUP-002 A2, A3).
  */
 @Component({
   selector: 'bba-supplier-page',
   imports: [
+    RouterLink,
     PageHeaderComponent,
     ButtonComponent,
+    TableComponent,
     CardComponent,
     KeyValueComponent,
     BannerComponent,
@@ -173,6 +202,129 @@ const REASON_LENGTH = 500;
             </bba-card>
           </div>
 
+          @if (s.payablesBalance != null) {
+            <bba-card data-testid="payables-section" [heading]="'partners.payables.title' | translate">
+              <div class="payables-head">
+                <dl class="facts">
+                  <div class="fact">
+                    <dt class="text-caption">{{ 'partners.payables.balance' | translate }}</dt>
+                    <dd class="figure" data-testid="payables-balance">Q {{ money(s.payablesBalance) }}</dd>
+                  </div>
+                  <div class="fact">
+                    <dt class="text-caption">{{ 'partners.payables.used' | translate }}</dt>
+                    <dd data-testid="credit-used">
+                      @switch (use().kind) {
+                        @case ('unlimited') {
+                          {{ 'partners.payables.unlimited' | translate }}
+                        }
+                        @case ('foreign') {
+                          {{ 'partners.payables.foreign' | translate }}
+                        }
+                        @default {
+                          {{
+                            'partners.payables.usedValue'
+                              | translate: { balance: money(s.payablesBalance), limit: money(s.creditLimit), percent: $any(use()).percent }
+                          }}
+                          @if ($any(use()).over) {
+                            <bba-status-tag tone="danger" data-testid="over-limit" [label]="'partners.payables.over' | translate" />
+                          }
+                        }
+                      }
+                    </dd>
+                  </div>
+                </dl>
+                <div class="actions">
+                  @if (can('supplier_invoice.post') && s.status === 'ACTIVO') {
+                    <bba-button
+                      variant="outlined"
+                      icon="add"
+                      data-testid="record-invoice"
+                      [label]="'partners.payables.record' | translate"
+                      (clicked)="recordInvoice()"
+                    />
+                  }
+                  @if (can('payment.read')) {
+                    <bba-button
+                      variant="text"
+                      icon="request_quote"
+                      data-testid="open-payables"
+                      [label]="'partners.payables.openPayables' | translate"
+                      (clicked)="openPayables()"
+                    />
+                  }
+                </div>
+              </div>
+
+              @switch (can('supplier_invoice.read') ? invoices().state : 'hidden') {
+                @case ('hidden') {}
+                @case ('loading') {
+                  <bba-spinner [label]="'partners.payables.loading' | translate" />
+                }
+                @case ('error') {
+                  <bba-error-state [compact]="true" [error]="$any(invoices()).error" (retry)="loadInvoices()" />
+                }
+                @default {
+                  @if ($any(invoices()).items.length === 0) {
+                    <p class="text-secondary none" data-testid="no-invoices">{{ 'partners.payables.none' | translate }}</p>
+                  } @else {
+                    <bba-table data-testid="supplier-invoices" [label]="'partners.payables.invoices' | translate">
+                      <thead>
+                        <tr>
+                          <th scope="col">{{ 'partners.payables.number' | translate }}</th>
+                          <th scope="col" class="hide-xs">{{ 'partners.payables.date' | translate }}</th>
+                          <th scope="col" class="hide-xs">{{ 'partners.payables.dte' | translate }}</th>
+                          <th scope="col" class="num">{{ 'partners.payables.total' | translate }}</th>
+                          <th scope="col" class="num">{{ 'partners.payables.invoiceBalance' | translate }}</th>
+                          <th scope="col">{{ 'partners.payables.status' | translate }}</th>
+                          <th scope="col" class="hide-xs">{{ 'partners.payables.entry' | translate }}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (invoice of $any(invoices()).items; track invoice.id) {
+                          <tr [attr.data-number]="invoice.number">
+                            <th scope="row" class="cell-nowrap">
+                              <a class="mono link" data-testid="invoice-link" [routerLink]="['/compras/facturas', invoice.id]">{{
+                                invoice.number
+                              }}</a>
+                            </th>
+                            <td class="cell-nowrap hide-xs">{{ day(invoice.invoiceDate) }}</td>
+                            <td class="mono cell-nowrap hide-xs">{{ invoice.dteSeries }}-{{ invoice.dteNumber }}</td>
+                            <td class="num cell-nowrap">{{ money(invoice.total) }}</td>
+                            <td class="num cell-nowrap">{{ money(invoice.balance) }}</td>
+                            <td>
+                              <bba-status-tag
+                                [tone]="invoiceTone(invoice.status)"
+                                [label]="'partners.payables.invoiceStatus.' + invoice.status | translate"
+                              />
+                            </td>
+                            <td class="cell-nowrap hide-xs">
+                              @if (can('journal.read')) {
+                                <a class="mono link" [routerLink]="['/contabilidad/partidas', invoice.entry.id]">{{
+                                  invoice.entry.number
+                                }}</a>
+                              } @else {
+                                <span class="mono">{{ invoice.entry.number }}</span>
+                              }
+                            </td>
+                          </tr>
+                        }
+                      </tbody>
+                    </bba-table>
+                    <div>
+                      <bba-button
+                        variant="text"
+                        icon="receipt_long"
+                        data-testid="all-invoices"
+                        [label]="'partners.payables.all' | translate"
+                        (clicked)="openInvoices()"
+                      />
+                    </div>
+                  }
+                }
+              }
+            </bba-card>
+          }
+
           <bba-card [heading]="'partners.page.history' | translate">
             <ol class="rounds" data-testid="history">
               @for (round of s.rounds ?? []; track round.number) {
@@ -250,6 +402,39 @@ const REASON_LENGTH = 500;
       min-width: 9rem;
       color: var(--text-secondary);
     }
+    .payables-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: var(--space-3) var(--space-4);
+      margin-bottom: var(--space-3);
+    }
+    .facts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-3) var(--space-6);
+      margin: 0;
+    }
+    .fact dd {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-2);
+      margin: 0;
+    }
+    .figure {
+      font-size: var(--font-size-subheading);
+      font-weight: var(--font-weight-semibold);
+      font-variant-numeric: tabular-nums;
+    }
+    .none {
+      margin: 0;
+    }
+    .link {
+      color: var(--text-primary);
+      font-weight: var(--font-weight-semibold);
+    }
   `
 })
 export class SupplierPage {
@@ -257,6 +442,7 @@ export class SupplierPage {
 
   private readonly api = inject(SupApi);
   private readonly coa = inject(CoaApi);
+  private readonly pay = inject(PayApi);
   private readonly dialog = inject(MatDialog);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
@@ -265,12 +451,17 @@ export class SupplierPage {
   private readonly session = inject(SessionStore);
 
   protected readonly load = signal<Load>({ state: 'loading' });
+  protected readonly invoices = signal<Invoices>({ state: 'loading' });
   private readonly systemAccounts = signal<SystemAccountResponse[] | null>(null);
   protected readonly supplier = computed(() => {
     const load = this.load();
     return load.state === 'ready' ? load.supplier : null;
   });
   protected readonly statusTone = computed(() => STATUS_TONE[this.supplier()!.status]);
+  protected readonly use = computed(() => {
+    const s = this.supplier()!;
+    return creditUse(s.payablesBalance ?? 0, s.creditLimit, s.currency);
+  });
   protected readonly actions = computed(() => actionsOf(this.supplier()!.status));
   protected readonly missing = computed(() => missingQualifications(this.supplier()!));
   private readonly people = computed(() => {
@@ -378,6 +569,45 @@ export class SupplierPage {
     return formatInstant(iso);
   }
 
+  protected money(cents: number): string {
+    return formatMoney(cents);
+  }
+
+  protected day(iso: string): string {
+    return formatDate(iso);
+  }
+
+  protected invoiceTone(status: InvoiceStatus) {
+    return INVOICE_TONE[status];
+  }
+
+  /** UC-SUP-002 A3: the record page with this supplier chosen (UC-PAY-003). */
+  protected recordInvoice(): void {
+    void this.router.navigate(['/compras/facturas/nueva'], { queryParams: { proveedor: this.id() } });
+  }
+
+  /** UC-SUP-002 A3: the payables report filtered to this supplier (UC-PAY-005 A2). */
+  protected openPayables(): void {
+    void this.router.navigate(['/compras/cuentas-por-pagar'], { queryParams: { proveedor: this.id() } });
+  }
+
+  /** Every invoice of this supplier (UC-PAY-001 with the supplier). */
+  protected openInvoices(): void {
+    void this.router.navigate(['/compras/facturas'], { queryParams: { proveedor: this.id() } });
+  }
+
+  /** The supplier's latest invoices, for who may read them (UC-SUP-002 step 2). */
+  protected async loadInvoices(): Promise<void> {
+    this.invoices.set({ state: 'loading' });
+    const id = this.id();
+    try {
+      const answer = await firstValueFrom(this.pay.listSupplierInvoices({ query: { supplierId: id, size: INVOICES_SHOWN } }));
+      if (id === this.id()) this.invoices.set({ state: 'ready', items: answer.items, hasNext: answer.page.hasNext });
+    } catch (error) {
+      if (id === this.id()) this.invoices.set({ state: 'error', error: toApiError(error) });
+    }
+  }
+
   protected stoppedOn(): string {
     const at = this.supplier()?.stoppedAt;
     return at ? formatDate(at.slice(0, 10)) : '';
@@ -390,7 +620,10 @@ export class SupplierPage {
   protected async reload(): Promise<void> {
     if (this.load().state !== 'ready') this.load.set({ state: 'loading' });
     try {
-      this.load.set({ state: 'ready', supplier: await firstValueFrom(this.api.getSupplier({ path: { id: this.id() } })) });
+      const supplier = await firstValueFrom(this.api.getSupplier({ path: { id: this.id() } }));
+      this.load.set({ state: 'ready', supplier });
+      // The API shows the balance only to who may read the invoices (UC-SUP-002 A2): then the page reads them too.
+      if (supplier.payablesBalance != null && this.session.can('supplier_invoice.read')) void this.loadInvoices();
     } catch (error) {
       this.load.set({ state: 'error', error: toApiError(error) });
     }

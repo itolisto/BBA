@@ -21,7 +21,8 @@ import {
   TableComponent,
   ToastService,
   dialogSize,
-  formatCount
+  formatCount,
+  formatMoney
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
@@ -31,7 +32,7 @@ import { STATUSES, STATUS_TONE, type SupplierStatus } from './supplier-rules';
 type Load =
   | { state: 'loading' }
   | { state: 'error'; error: ApiError }
-  | { state: 'ready'; items: SupplierResponse[]; hasNext: boolean; total: number };
+  | { state: 'ready'; items: SupplierResponse[]; hasNext: boolean; total: number; payables: number | null };
 
 /** The five tiles: a key, the statuses it counts (none: every supplier). */
 const TILES: readonly { key: string; statuses: readonly SupplierStatus[] }[] = [
@@ -48,7 +49,9 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
 /**
  * "Proveedores" (UC-SUP-001): the tiles count by status and filter the list when pressed; search by code, names, NIT or products;
  * a status filter; code order by default, sortable by name. All in the URL (`?q=&estado=ACTIVO&orden=legalName&pagina=2`; the
- * "stopped" tile is `estado=STOPPED`). "Nuevo proveedor" for who may request one (UC-SUP-003); a row opens the supplier.
+ * "stopped" tile is `estado=STOPPED`). "Nuevo proveedor" for who may request one (UC-SUP-003); a row opens the supplier. "Saldo CxP"
+ * (the company's payables as a tile, each supplier's as a column) shows only when the API answers it: it decides who may see it
+ * (UC-SUP-001 A3).
  */
 @Component({
   selector: 'bba-suppliers-page',
@@ -100,6 +103,16 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
             [value]="counts()[tile.key] === undefined ? '…' : formatCount(counts()[tile.key]!)"
             [pressed]="statusFilter() === tile.key || (tile.key === 'all' && statusFilter() === null)"
             (toggled)="pickTile(tile.key)"
+          />
+        </li>
+      }
+      @if (payablesTotal() !== null) {
+        <li class="wide">
+          <bba-kpi-tile
+            data-tile="payables"
+            data-testid="payables-tile"
+            [label]="'partners.list.tile.payables' | translate"
+            [value]="'Q ' + formatMoney(payablesTotal()!)"
           />
         </li>
       }
@@ -156,6 +169,9 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
                 <th bba-sort-header="legalName" [label]="'partners.list.supplier' | translate"></th>
                 <th scope="col">{{ 'partners.list.nit' | translate }}</th>
                 <th scope="col" class="products">{{ 'partners.list.products' | translate }}</th>
+                @if (showBalances()) {
+                  <th scope="col" class="num">{{ 'partners.list.payables' | translate }}</th>
+                }
                 <th scope="col">{{ 'partners.list.status' | translate }}</th>
               </tr>
             </thead>
@@ -173,6 +189,11 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
                   </th>
                   <td class="mono">{{ supplier.nit }}</td>
                   <td class="products">{{ supplier.products ?? '—' }}</td>
+                  @if (showBalances()) {
+                    <td class="num cell-nowrap" data-testid="supplier-payables">
+                      {{ supplier.payablesBalance == null ? '—' : formatMoney(supplier.payablesBalance) }}
+                    </td>
+                  }
                   <td>
                     <bba-status-tag
                       data-testid="supplier-status"
@@ -197,11 +218,23 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
     }
     .tiles {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+      /* Three tiles a row beside the menu, all six from xl, two on a phone with the money figure across both, so it keeps to one line. */
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: var(--space-3);
       margin: 0;
       padding: 0;
       list-style: none;
+      @include bp.up(xl) {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+      }
+      @include bp.down(xs) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    .wide {
+      @include bp.down(xs) {
+        grid-column: 1 / -1;
+      }
     }
     .search {
       flex: 1 1 16rem;
@@ -257,6 +290,13 @@ export class SuppliersPage implements OnInit {
     label: this.translate.instant(`partners.status.${value}`) as string
   }));
   protected readonly formatCount = formatCount;
+  protected readonly formatMoney = formatMoney;
+  /** The company's payables (UC-SUP-001 A3): null while unknown or when the API does not show them to this user. */
+  protected readonly payablesTotal = signal<number | null>(null);
+  protected readonly showBalances = computed(() => {
+    const load = this.load();
+    return load.state === 'ready' && load.payables !== null;
+  });
   private generation = 0;
 
   protected readonly sort = computed(() => ((SORTS as readonly string[]).includes(this.orden() ?? '') ? this.orden()! : 'code'));
@@ -349,6 +389,8 @@ export class SuppliersPage implements OnInit {
             this.api.listSuppliers({ query: { ...(tile.statuses.length ? { status: [...tile.statuses] } : {}), size: 1 } })
           );
           this.counts.update((counts) => ({ ...counts, [tile.key]: answer.page.total ?? 0 }));
+          // Every answer carries the company's total, whatever its filter: the first tile's is enough.
+          if (tile.key === 'all') this.payablesTotal.set(answer.payablesTotal ?? null);
         } catch {
           // The list shows its own error state; a tile without a count shows "…".
         }
@@ -377,7 +419,8 @@ export class SuppliersPage implements OnInit {
           state: 'ready',
           items: answer.items,
           hasNext: answer.page.hasNext,
-          total: answer.page.total ?? answer.items.length
+          total: answer.page.total ?? answer.items.length,
+          payables: answer.payablesTotal ?? null
         });
     } catch (error) {
       if (generation === this.generation) this.load.set({ state: 'error', error: toApiError(error) });

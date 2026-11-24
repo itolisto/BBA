@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { PayApi, type PayablesResponse, SupApi } from '@bba/api';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   type ComboOption,
   ComboboxComponent,
@@ -12,36 +12,43 @@ import {
   ErrorStateComponent,
   FiltersBarComponent,
   KpiTileComponent,
-  PageHeaderComponent,
   SortHeaderComponent,
   SpinnerComponent,
   TableComponent,
+  ToastService,
   formatCount,
   formatDate,
   formatMoney,
   todayInGuatemala
 } from '@bba/ui';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { debounceTime, firstValueFrom } from 'rxjs';
 import { BUCKETS, type Bucket, DEFAULT_PAYABLE_SORT, asOfFilterOf, payableSortOf, payablesQuery } from '../invoice-rules';
 import { dateFilterOf, idFilterOf, orderPageOf } from '../order-rules';
 import { loadSuppliers, supplierOptions } from '../orders/order-choices';
+import { PrintHeaderComponent } from '../shared/print-header';
 
-type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; answer: PayablesResponse };
+/** `whole`: every row is on screen (loaded for print), so the pager is off. */
+type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; answer: PayablesResponse; whole: boolean };
 
 const SIZE = 50;
+/** The largest page the list answers (`PAGE_SIZE_INVALID` above it), used to load every row for print. */
+const MAX_PAGE_SIZE = 200;
+/** Past this many rows print stops loading: the print dialog would freeze the tab. */
+const PRINT_MAX_ROWS = 5000;
 
 /**
  * "Cuentas por pagar" (UC-PAY-005): what the company owes each supplier at a date (today by default, never after it) and how overdue
  * it is (BR-PAY-007): the tiles of the totals by bucket, then one row per supplier with an open balance, the totals row over every
  * row, balance descending by default and sortable by balance or name; the date, the supplier, the sort and the page in the URL
  * (`?fecha=&proveedor=&orden=&pagina=`). A supplier's name opens its open invoices (UC-PAY-001 with the supplier and "Con saldo").
+ * "Imprimir" (A3) loads every row of the cut and prints the table on the print layout of the books, with its heading.
  */
 @Component({
   selector: 'bba-payables-page',
   imports: [
     RouterLink,
-    PageHeaderComponent,
+    PrintHeaderComponent,
     FiltersBarComponent,
     ComboboxComponent,
     DateInputComponent,
@@ -55,12 +62,15 @@ const SIZE = 50;
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bba-page-header
+    <bba-purchasing-print-header
       [title]="'purchasing.payables.title' | translate"
       [subtitle]="'purchasing.payables.subtitle' | translate: { date: date(asOfShown()) }"
+      [cut]="cut()"
+      [printable]="load().state === 'ready'"
+      [prepare]="prepare"
     />
 
-    <bba-filters-bar [active]="filtered()" (clear)="clearFilters()">
+    <bba-filters-bar class="no-print" [active]="filtered()" (clear)="clearFilters()">
       <bba-date-input
         class="date"
         data-testid="as-of"
@@ -89,7 +99,7 @@ const SIZE = 50;
       }
       @default {
         @if (answer(); as a) {
-          <div class="tiles" data-testid="payables-tiles">
+          <div class="tiles no-print" data-testid="payables-tiles">
             <bba-kpi-tile
               data-testid="tile-total"
               [label]="'purchasing.payables.total' | translate"
@@ -120,7 +130,7 @@ const SIZE = 50;
               data-testid="payables"
               [label]="'purchasing.payables.title' | translate"
               [sort]="sort()"
-              [paged]="true"
+              [paged]="!whole()"
               [page]="page()"
               [hasNext]="a.page.hasNext"
               (sortChange)="sortBy($event)"
@@ -240,6 +250,8 @@ export class PayablesPage implements OnInit {
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
   private readonly session = inject(SessionStore);
+  private readonly toast = inject(ToastService);
+  private readonly translate = inject(TranslateService);
 
   protected readonly today = todayInGuatemala();
   protected readonly buckets: readonly Bucket[] = BUCKETS;
@@ -262,6 +274,22 @@ export class PayablesPage implements OnInit {
   });
   /** The date of the figures: the answer's, else the one asked. */
   protected readonly asOfShown = computed(() => this.answer()?.asOf ?? this.asOfFilter() ?? this.today);
+  protected readonly whole = computed(() => {
+    const load = this.load();
+    return load.state === 'ready' && load.whole;
+  });
+  /** The printed heading's cut: the date, and the supplier when one is chosen. */
+  protected readonly cut = computed(() => {
+    const date = this.translate.instant('purchasing.payables.printCut', { date: formatDate(this.asOfShown()) }) as string;
+    const id = this.supplierFilter();
+    if (!id) return date;
+    const name =
+      this.answer()?.items.find((row) => row.supplier.id === id)?.supplier.legalName ??
+      this.supplierChoices().find((option) => option.value === id)?.label;
+    return name ? `${date} · ${name}` : date;
+  });
+  /** Before printing: every row of the cut on screen (UC-PAY-005 A3). */
+  protected readonly prepare = (): Promise<boolean> => this.loadAll();
 
   constructor() {
     effect(() => {
@@ -336,9 +364,45 @@ export class PayablesPage implements OnInit {
         SIZE
       );
       const answer = await firstValueFrom(this.api.listPayables({ query }));
-      if (generation === this.generation) this.load.set({ state: 'ready', answer });
+      if (generation === this.generation) this.load.set({ state: 'ready', answer, whole: false });
     } catch (error) {
       if (generation === this.generation) this.load.set({ state: 'error', error: toApiError(error) });
+    }
+  }
+
+  /** Every row of the cut, with the same date, supplier and sort, or false (with a toast) when it cannot be loaded or is too long. */
+  private async loadAll(): Promise<boolean> {
+    const load = this.load();
+    if (load.state !== 'ready') return false;
+    if (load.whole) return true;
+    if (this.page() === 1 && !load.answer.page.hasNext) {
+      // Every row is already on screen: only the pager goes, so paper does not show it.
+      this.load.set({ ...load, whole: true });
+      return true;
+    }
+    const generation = ++this.generation;
+    try {
+      const url = { fecha: this.fecha(), proveedor: this.proveedor(), orden: this.orden() };
+      const first = await firstValueFrom(this.api.listPayables({ query: { ...payablesQuery(url, this.today, MAX_PAGE_SIZE), page: 1 } }));
+      const items = [...first.items];
+      let page = first.page;
+      for (let next = 2; page.hasNext; next++) {
+        if (items.length >= PRINT_MAX_ROWS) {
+          this.toast.error('purchasing.common.tooLargeToPrint');
+          return false;
+        }
+        const answer = await firstValueFrom(
+          this.api.listPayables({ query: { ...payablesQuery(url, this.today, MAX_PAGE_SIZE), page: next } })
+        );
+        items.push(...answer.items);
+        page = answer.page;
+      }
+      if (generation !== this.generation) return false;
+      this.load.set({ state: 'ready', answer: { ...first, items, page: { ...page, hasNext: false } }, whole: true });
+      return true;
+    } catch (error) {
+      this.toast.error(errorKey(toApiError(error).code));
+      return false;
     }
   }
 }

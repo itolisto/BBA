@@ -2052,21 +2052,6 @@
         "required" : [ "items", "page" ],
         "type" : "object"
       },
-      "ListResponseSupplierResponse" : {
-        "properties" : {
-          "items" : {
-            "items" : {
-              "$ref" : "#/components/schemas/SupplierResponse"
-            },
-            "type" : "array"
-          },
-          "page" : {
-            "$ref" : "#/components/schemas/PageInfo"
-          }
-        },
-        "required" : [ "items", "page" ],
-        "type" : "object"
-      },
       "ListResponseSystemAccountResponse" : {
         "properties" : {
           "items" : {
@@ -3937,6 +3922,27 @@
         "required" : [ "balance", "base", "branch", "createdAt", "createdBy", "currency", "dteNumber", "dteSeries", "dueDate", "entry", "id", "invoiceDate", "lineCount", "number", "recordedBy", "status", "stockDate", "supplier", "total", "updatedAt", "vat", "vatCredit", "vatRate", "version" ],
         "type" : "object"
       },
+      "SupplierListResponse" : {
+        "description" : "The suppliers (UC-SUP-001)",
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SupplierResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          },
+          "payablesTotal" : {
+            "description" : "Cents: what the company owes all its suppliers today, whatever `q` and `status` say; null when the session may not read the supplier invoices (`supplier_invoice.read`)",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
       "SupplierRef" : {
         "properties" : {
           "code" : {
@@ -4185,6 +4191,11 @@
             }, {
               "type" : "null"
             } ]
+          },
+          "payablesBalance" : {
+            "description" : "Cents: what the company owes the supplier today (C-004); null when the session may not read the supplier's invoices (`supplier_invoice.read`)",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
           },
           "paymentAccount" : {
             "oneOf" : [ {
@@ -7905,7 +7916,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ListResponseSupplierResponse"
+                  "$ref" : "#/components/schemas/SupplierListResponse"
                 }
               }
             },

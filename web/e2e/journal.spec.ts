@@ -158,7 +158,9 @@ test.describe('UC-JRN-002 List journal entries', () => {
     await signIn(page, USERS.admin);
     const original = await postEntry(page, unique('register'));
     const voided = await voidEntry(page, original);
-    await page.goto(`/contabilidad/partidas?desde=${today()}&hasta=${today()}`);
+    // A persistent stack can hold more than a page of entries on one day, and the register lists them by number, newest first, so
+    // the treasury's TB and IN entries of the day can push a DI off the first page: the entry is looked for among its type.
+    await page.goto(`/contabilidad/partidas?desde=${today()}&hasta=${today()}&tipo=DI`);
 
     const rows = page.getByTestId('register').locator('tbody tr');
     const originalRow = rows
@@ -169,7 +171,7 @@ test.describe('UC-JRN-002 List journal entries', () => {
     // more than a page of entries on one day, so it is looked for by its type.
     await page.goto(`/contabilidad/partidas?desde=${today()}&hasta=${today()}&tipo=AJ`);
     await expect(page.locator('tr', { hasText: `Reversión de ${original.number}` })).toHaveCount(1);
-    await page.goto(`/contabilidad/partidas?desde=${today()}&hasta=${today()}`);
+    await page.goto(`/contabilidad/partidas?desde=${today()}&hasta=${today()}&tipo=DI`);
     await expect(originalRow).toContainText('Anulada');
     const numbers = await page.locator('tbody tr').evaluateAll((trs) => trs.map((tr) => tr.getAttribute('data-number')));
     expect(numbers.indexOf(original.number)).toBeGreaterThan(-1);

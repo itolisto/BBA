@@ -1,6 +1,21 @@
-import { expect, test } from '@playwright/test';
+import { type Page, expect, test } from '@playwright/test';
+import { SUPPLIER, supplierId } from './support/purchase-orders';
 import { USERS, signIn } from './support/session';
+import { recordExpenseInvoice, voidAll } from './support/supplier-invoices';
 import { act, personPage, requestSupplier } from './support/suppliers';
+
+/** Cents as the screens write them (`1,120.00`). */
+const money = (cents: number): string =>
+  `${Math.trunc(cents / 100).toLocaleString('en-US')}.${String(Math.abs(cents) % 100).padStart(2, '0')}`;
+
+/** The figures of UC-SUP-001 as [page]'s user reads them: each supplier's balance by id, and the company's total. */
+async function payables(page: Page): Promise<{ balances: Record<string, number | null>; total: number | null }> {
+  const answer = (await (await page.request.get('/api/v1/suppliers?size=200')).json()) as {
+    items: { id: string; payablesBalance: number | null }[];
+    payablesTotal: number | null;
+  };
+  return { balances: Object.fromEntries(answer.items.map((item) => [item.id, item.payablesBalance])), total: answer.payablesTotal };
+}
 
 // Suppliers are never deleted (BR-SUP-003), so the specs that create them do it in the second demo company, which no spec
 // counts. The first company's five seeded suppliers (db/seeds/080_demo_suppliers.sql) are only read.
@@ -39,6 +54,67 @@ test.describe('UC-SUP-001 and UC-SUP-002 Suppliers and their page', () => {
     await expect(history.locator('[data-kind="VALIDATE"]')).toContainText('Revisor Demo');
     await expect(history.locator('[data-kind="APPROVE"]')).toContainText('Logística Demo');
     await expect(page.getByTestId('edit')).toBeVisible();
+  });
+
+  // The invoice is recorded in the first company by its accountant and voided in `finally` by its finance manager (as the specs of
+  // UC-PAY do); the administrator, who holds every permission, reads the figures.
+  test('TC-SUP-001-11 "Saldo CxP" on screen', async ({ page, browser }) => {
+    const accountant = await personPage(browser, USERS.contador);
+    const finance = await personPage(browser, USERS.finance);
+    let id: string | null = null;
+    try {
+      const invoice = await recordExpenseInvoice(accountant);
+      id = invoice.id;
+      await signIn(page, USERS.admin);
+      const supplier = await supplierId(page);
+      const figures = await payables(page);
+      expect(figures.balances[supplier]).toBeGreaterThanOrEqual(invoice.total);
+      await page.goto('/socios/proveedores');
+      const tile = page.getByTestId('payables-tile');
+      await expect(tile).toContainText('Saldo CxP');
+      await expect(tile).toContainText(`Q ${money(figures.total!)}`);
+      // The tile shows a figure; it filters nothing.
+      await expect(tile.getByRole('button')).toHaveCount(0);
+      const row = page.getByTestId('suppliers').locator('tbody tr').filter({ hasText: SUPPLIER });
+      await expect(row.getByTestId('supplier-payables')).toHaveText(money(figures.balances[supplier]!));
+    } finally {
+      await voidAll(finance, [id]);
+    }
+  });
+
+  test('TC-SUP-002-07 "Facturas / cuentas por pagar" on screen', async ({ page, browser }) => {
+    const accountant = await personPage(browser, USERS.contador);
+    const finance = await personPage(browser, USERS.finance);
+    let id: string | null = null;
+    try {
+      const invoice = await recordExpenseInvoice(accountant);
+      id = invoice.id;
+      await signIn(page, USERS.admin);
+      const supplier = await supplierId(page);
+      const balance = (await payables(page)).balances[supplier]!;
+      await page.goto(`/socios/proveedores/${supplier}`);
+      const section = page.getByTestId('payables-section');
+      await expect(section).toContainText('Facturas / cuentas por pagar');
+      await expect(section.getByTestId('payables-balance')).toHaveText(`Q ${money(balance)}`);
+      // The seeded supplier's limit is Q25,000.00 (db/seeds/080_demo_suppliers.sql).
+      await expect(section.getByTestId('credit-used')).toContainText(`Q ${money(balance)} de Q 25,000.00`);
+      const rows = section.getByTestId('supplier-invoices').locator('tbody tr');
+      await expect(rows.first()).toHaveAttribute('data-number', invoice.number);
+      // Every invoice shown is the supplier's: the list is filtered by it, and the seeded supplier's are the only ones named so.
+      await expect(rows.filter({ hasText: invoice.dteNumber })).toHaveCount(1);
+
+      await section.getByTestId('record-invoice').getByRole('button').click();
+      await expect(page).toHaveURL(new RegExp(`/compras/facturas/nueva\\?proveedor=${supplier}`));
+      // The supplier is chosen: its info line (NIT, credit terms) shows under the field.
+      await expect(page.getByTestId('invoice-supplier')).toContainText('45871236');
+      await page.goBack();
+      await page.getByTestId('payables-section').getByTestId('open-payables').getByRole('button').click();
+      await expect(page).toHaveURL(new RegExp(`/compras/cuentas-por-pagar\\?proveedor=${supplier}`));
+      await expect(page.getByTestId('payables').locator('tbody tr')).toHaveCount(1);
+      await expect(page.getByTestId('payables').locator('tbody tr')).toContainText(SUPPLIER);
+    } finally {
+      await voidAll(finance, [id]);
+    }
   });
 
   test('TC-SUP-002-05 read only for a reader', async ({ page }) => {

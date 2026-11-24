@@ -1,5 +1,5 @@
-import type { RoundView, SupplierResponse } from '@bba/api';
-import type { StatusTone } from '@bba/ui';
+import type { AccountResponse, RoundView, SupplierInvoiceResponse, SupplierResponse, SystemAccountResponse } from '@bba/api';
+import type { ComboOption, StatusTone } from '@bba/ui';
 
 export type SupplierStatus = SupplierResponse['status'];
 export type RoundStatus = RoundView['status'];
@@ -122,4 +122,63 @@ export function actionsOf(status: SupplierStatus): {
 /** A NIT as the API stores it: digits and K, upper case (BR-SUP-007). */
 export function normaliseNit(text: string): string {
   return text.toUpperCase().replace(/[^0-9K]/g, '');
+}
+
+export type InvoiceStatus = SupplierInvoiceResponse['status'];
+
+/** The tone of a supplier invoice's status on the supplier's page (components.md, "Status tone table"; as UC-PAY-001's list). */
+export const INVOICE_TONE: Readonly<Record<InvoiceStatus, StatusTone>> = {
+  CONTABILIZADA: 'success',
+  ANULADA: 'neutral'
+};
+
+/**
+ * "Utilizado" (UC-SUP-002): the payables balance against the credit limit. A limit of 0 is no limit (BR-PAY-003); invoices are in
+ * quetzales, so a limit in another currency is not compared. The percentage is rounded down, so 100 % means the limit is reached.
+ */
+export type CreditUse =
+  | { readonly kind: 'unlimited' }
+  | { readonly kind: 'foreign' }
+  | { readonly kind: 'used'; readonly percent: number; readonly over: boolean };
+
+export function creditUse(balance: number, limit: number, currency: string): CreditUse {
+  if (limit <= 0) return { kind: 'unlimited' };
+  if (currency !== 'GTQ') return { kind: 'foreign' };
+  return { kind: 'used', percent: Math.floor((balance * 100) / limit), over: balance > limit };
+}
+
+/** The two supplier accounts BR-SUP-010 constrains, by the system role each stands beside. */
+export type GuardedRole = 'SUPPLIERS' | 'VAT_CREDIT';
+
+/**
+ * The accounts a supplier's payables or IVA credit picker offers (BR-SUP-010, UC-SUP-003 E4 "Web"): the role's own account and the
+ * active posting accounts beside it (the same parent), leaving out any another system role names and the bank accounts' ledger
+ * accounts the user can see; none while the role names no account. [current] (the supplier's own account, perhaps saved before the
+ * rule) stays offered so an edit does not blank it. Null when the system accounts are unknown: the caller offers every active
+ * posting account and the API refuses what the rule does not allow.
+ */
+export function supplierAccountOptions(
+  accounts: readonly AccountResponse[],
+  role: GuardedRole,
+  systemAccounts: readonly SystemAccountResponse[] | null,
+  bankLedgerIds: ReadonlySet<string>,
+  current: string | null
+): ComboOption[] | null {
+  if (systemAccounts === null) return null;
+  const roleId = systemAccounts.find((item) => item.role === role)?.account?.id ?? null;
+  const roleAccount = roleId === null ? null : (accounts.find((account) => account.id === roleId) ?? null);
+  const otherRoles = new Set(systemAccounts.filter((item) => item.role !== role && item.account).map((item) => item.account!.id));
+  const parent = roleAccount?.parentId ?? null;
+  const allowed = roleAccount
+    ? accounts.filter(
+        (account) =>
+          account.role === 'POSTING' &&
+          account.status === 'ACTIVE' &&
+          (account.id === roleAccount.id || (parent !== null && account.parentId === parent)) &&
+          !otherRoles.has(account.id) &&
+          !bankLedgerIds.has(account.id)
+      )
+    : [];
+  const kept = current !== null && !allowed.some((account) => account.id === current) ? accounts.find((a) => a.id === current) : undefined;
+  return [...allowed, ...(kept ? [kept] : [])].map((account) => ({ value: account.id, code: account.code, label: account.name }));
 }

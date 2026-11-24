@@ -8,7 +8,7 @@ Written 2026-11-21 (roadmap increment 4, approved by the user: "go with recommen
 
 Not written yet, with where each belongs:
 
-- The supplier's balance, invoices, payments and ISR withholdings on its page and the list's "Saldo CxP": UC-PAY (the invoices and the payables are designed with increment 6c-1, the payments with 6c-2, the withholdings later). The refusal to stop a supplier with open payables (BR-SUP-002) is UC-SUP-008 E5, designed with increment 6c-1.
+- The supplier's payments and ISR withholdings on its page: UC-PAY (the payments with increment 6c-2, the withholdings later). The supplier's payables balance on the list ("Saldo CxP", a column and a tile) and on its page (with "Utilizado" against the credit limit and its invoices, through UC-PAY-001) are UC-SUP-001 and UC-SUP-002, built with increment 6c-1 (revised 2026-11-23, the user's "all of it now"); the refusal to stop a supplier with open payables (BR-SUP-002) is UC-SUP-008 E5, built with increment 6c-1.
 - Approval plans, amount tiers and per-company options: UC-APR, with a second user of the engine (ADR-0017).
 - Customers (UC-CLI) share the approval engine in increment 7.
 
@@ -42,9 +42,9 @@ From the prototype inventory of 2026-11-20 and 2026-11-21 (`prototype-scout`: di
 | Prototype (element and line) | Here | Status |
 |---|---|---|
 | Directory title "Directorio de proveedores", crumb "Socios de Negocio > Proveedores" (L7648) | UC-SUP-001 | deliberate: the design system's page header, title "Proveedores" |
-| Header buttons "Configuración de proveedores", "Facturas de proveedor", "Aprobaciones"; toolbar "+ Alta proveedor" (L7648) | UC-SUP-001, UC-SUP-003 | deliberate: "Aprobaciones" opens the approval tray, "Nuevo proveedor" the request; "Facturas de proveedor" deferred: UC-PAY (UC-PAY-001, increment 6c-1, opened from the menu "Compras"); "Configuración" not ported (row below) |
-| KPI cards "Proveedores" with "N activos", "Saldo CxP", "Pendientes de revisión" (PENDIENTE_VALIDACION only), "Bloqueados / inactivos" (L7648) | UC-SUP-001 (`total` by status) | deliberate: tiles total, active, awaiting review, awaiting approval (the prototype counts neither in one tile), stopped; "Saldo CxP" deferred: UC-PAY |
-| Columns Código, Proveedor (razón social and comercial), NIT, Productos / servicios, Saldo CxP, Estado, and a last column with no header holding "Editar" (L7648); hero "SOCIOS DE NEGOCIO · PROVEEDORES" and the note that the fiscal, accounting, bank and credit settings are on a separate screen; KPI captions "Obligaciones abiertas", "Flujo de autorización", "Con historia preservada" | UC-SUP-001 | same columns but "Saldo CxP" (deferred: UC-PAY); deliberate: the row opens the supplier's page, where "Editar" is; the settings are on that page, not a separate screen; no captions under the tiles |
+| Header buttons "Configuración de proveedores", "Facturas de proveedor", "Aprobaciones"; toolbar "+ Alta proveedor" (L7648) | UC-SUP-001, UC-SUP-003 | deliberate: "Aprobaciones" opens the approval tray, "Nuevo proveedor" the request; "Facturas de proveedor" not on this header: the menu "Compras" opens UC-PAY-001, and each supplier's page lists its own invoices (UC-SUP-002); "Configuración" not ported (row below) |
+| KPI cards "Proveedores" with "N activos", "Saldo CxP", "Pendientes de revisión" (PENDIENTE_VALIDACION only), "Bloqueados / inactivos" (L7648) | UC-SUP-001 (`total` by status, `payablesTotal`) | deliberate: tiles total, active, awaiting review, awaiting approval (the prototype counts neither in one tile), stopped; "Saldo CxP" same (the company's stored payables, C-004), shown only to who may read the supplier invoices (`supplier_invoice.read`), and not a filter (it presses nothing) |
+| Columns Código, Proveedor (razón social and comercial), NIT, Productos / servicios, Saldo CxP, Estado, and a last column with no header holding "Editar" (L7648); hero "SOCIOS DE NEGOCIO · PROVEEDORES" and the note that the fiscal, accounting, bank and credit settings are on a separate screen; KPI captions "Obligaciones abiertas", "Flujo de autorización", "Con historia preservada" | UC-SUP-001 | same columns; "Saldo CxP" (`payablesBalance`) only for who may read the supplier invoices; deliberate: "Saldo CxP" is not sortable (the balance is `purchasing`'s, not a column of `partners`' table, so the list cannot order by it in its query; the payables report, UC-PAY-005, sorts by balance); the row opens the supplier's page, where "Editar" is; the settings are on that page, not a separate screen; no captions under the tiles |
 | Search "Buscar proveedor" over code, names, NIT and products, in the browser (L7647-7648) | UC-SUP-001 (`q`) | same fields; deliberate: on the server, accents ignored; a status filter added (the tray uses it) |
 | No sort; empty "Sin proveedores." (L7648) | UC-SUP-001 | deliberate: code order by default, sortable by name; the design system's empty states |
 | Modal "Alta de proveedor · Solicitud Controlada" / "Editar proveedor · Solicitud Controlada", top bar "Socio de Negocio · Proveedor" with the code and name when editing and a "Control de Proveedores" badge, note "guardar no activa al proveedor", tabs General, Fiscal, Contabilidad, Crédito y pagos, buttons "Cancelar" and "Enviar a validación" (new) or "Guardar y reenviar" (edit) (L7629, L7631-7640, L7612) | UC-SUP-003, UC-SUP-004 | same groups and note; deliberate: titles "Nuevo proveedor" and "Editar {nombre}", no top bar; the four groups are sections of one dialog, not tabs; buttons "Cancelar", "Enviar a revisión" (new) and "Guardar" (edit, which warns when the change restarts approval, since an edit no longer always resubmits) |
@@ -56,8 +56,8 @@ From the prototype inventory of 2026-11-20 and 2026-11-21 (`prototype-scout`: di
 | Crédito y pagos: límite (Q), días (30), moneda (GTQ, USD), método (TRANSFERENCIA, ACH, CHEQUE, ELECTRONICO), banco, tipo de cuenta (MONETARIA, AHORRO), cuenta, beneficiario, "Datos bancarios verificados" (L7629) | UC-SUP-003 | same fields and defaults |
 | Code `PRV` + 5 digits from the largest id (L7622); `SAT` + 4 for imports (L7994) | UC-SUP-003, BR-NUM-002 | deliberate: `PRV-YYYY-NNNNNN` from the company's series, gap-free (user's decision 2026-11-18) |
 | Every save returns the supplier to PENDIENTE_VALIDACION and clears validator and approver (L7623-7624); log PROVEEDOR_SOLICITUD_ALTA / PROVEEDOR_REENVIADO | UC-SUP-004, BR-SUP-001 | deliberate: only a sensitive change (NIT, bank details, payment method, credit terms; since 2026-11-23 also the ISR and IVA regimes, the withholding mode, "ISR pagado directamente" and the payables and IVA credit accounts) or a save of a rejected supplier starts a new round (user's answer c-01; M2 of the review of 6c-1) |
-| Detail screen: identification, fiscal profile, accounts, credit and payments, invoices, ISR withholdings, "Alta, baja y trazabilidad" (L5916) | UC-SUP-002 | same sections but the money ones; deliberate: the trace is the list of approval rounds with who and when; invoices, payments, withholdings, "Utilizado" deferred: UC-PAY (invoices and balance designed with increment 6c-1, payments with 6c-2) |
-| Detail buttons "Editar maestro", "+ Factura proveedor" (disabled unless ACTIVO), "Dar de baja" / "Reactivar", "Registrar pago" (disabled with no open invoice), "Ir a CxP", "Conciliación bancaria", "Centro de Retenciones"; "Dar de baja" disabled with "Baja bloqueada · saldo Q…" while the balance is open (L5916, L6385) | UC-SUP-002 | deliberate: "Editar" and "Inactivar o bloquear" (the dialog offers both stops, so "baja" alone would mislead); "Reactivar" same; the money buttons deferred: UC-PAY ("+ Factura proveedor" and "Ir a CxP" with 6c-1, "Registrar pago" with 6c-2), and bank reconciliation (increment 10; the treasury use cases so far cover only the bank-account master) |
+| Detail screen: identification, fiscal profile, accounts, credit and payments, invoices, ISR withholdings, "Alta, baja y trazabilidad" (L5916) | UC-SUP-002 | same sections; the invoices are the section "Facturas / cuentas por pagar" (prototype columns Fecha, Factura, Clase, Total, Ret. ISR, Saldo, Partida, every invoice newest first, "Sin facturas."; "Utilizado" the open balance with its percentage of the limit when the limit is above 0, "Sin límite parametrizado" otherwise, L5907, L5910, L5916), shown only with `supplier_invoice.read`; deliberate: the latest 10 invoices through UC-PAY-001 with "Ver todas las facturas" (the supplier's whole list), columns Número, Fecha, Factura (serie-número), Total, Saldo, Estado, Partida; no "Clase" (the prototype's `clasificacion`, INVENTARIO, ACTIVO, GASTO or MIXTA, L6064: the lines' kinds are on the invoice's page); "Utilizado" as "Q saldo de Q límite (N %)", the percentage rounded down, "Sin límite de crédito" for a limit of 0 (BR-PAY-003), a "Sobre el límite" tag above it, and no percentage for a limit in dollars (invoices are in quetzales); "Ret. ISR" deferred: UC-PAY (withholdings); the trace is the list of approval rounds with who and when; payments deferred: UC-PAY (increment 6c-2) |
+| Detail buttons "Editar maestro", "+ Factura proveedor" (disabled unless ACTIVO), "Dar de baja" / "Reactivar", "Registrar pago" (disabled with no open invoice), "Ir a CxP", "Conciliación bancaria", "Centro de Retenciones"; "Dar de baja" disabled with "Baja bloqueada · saldo Q…" while the balance is open (L5916, L6385) | UC-SUP-002 | deliberate: "Editar" and "Inactivar o bloquear" (the dialog offers both stops, so "baja" alone would mislead); "Reactivar" same; "+ Factura proveedor" is "Registrar factura" (`supplier_invoice.post`, an ACTIVO supplier: hidden otherwise rather than disabled, as the page's other actions), which opens the record page with the supplier chosen (UC-PAY-003); "Ir a CxP" is "Ver cuentas por pagar" (`payment.read`), the payables report filtered to the supplier (UC-PAY-005); both in the section "Facturas / cuentas por pagar"; "Registrar pago" deferred: UC-PAY (increment 6c-2); bank reconciliation (increment 10; the treasury use cases so far cover only the bank-account master) |
 | The detail is reached only from the tray and an older list; its back button goes to that older list (L6387, L5936) | UC-SUP-002 | deliberate: reached from the list and the tray, back to the list |
 | Legacy list "Maestro de proveedores y parametrización contable" with regime filter, account columns, PDF and a disabled CSV (L5915) | none | deliberate: the winning directory replaces it in the menu; its print and CSV deferred: UC-REP |
 | "Configuración de Proveedores": a second table of the same suppliers with "Editar" and "Baja" (L6519, L6261-6264) | none | deliberate: it configures nothing and nothing reads it; the list and the supplier's page do the same |
@@ -66,7 +66,7 @@ From the prototype inventory of 2026-11-20 and 2026-11-21 (`prototype-scout`: di
 | Validation needs `supplier.review`, PENDIENTE_VALIDACION, `qualify27` (NIT, RTU, legal documents, due diligence, conflict of interest, three accounts, bank verified for transfers); "No puede validarse: faltan requisitos de documentación, fiscal, contabilidad o verificación bancaria.", "El proveedor no está pendiente de revisión."; a profile without the permission: "Su perfil (…) no tiene permiso para …" (L6828, L6825, L6826) | UC-SUP-005, BR-SUP-006 | same; deliberate: the accounts a system account covers are optional; the refusal lists what is missing |
 | "Segregación de funciones: quien creó el proveedor no puede revisarlo." / "…la aprobación final debe realizarla una tercera persona distinta." by display name, creator only (L6828-6829, `actor27` L6824) | UC-SUP-005 E3, UC-SUP-006 E3, BR-APR-002 | deliberate: by user id, over the round's submitter, its editors and the validator (ADR-0017) |
 | Reject with a required reason, "Indique el motivo del rechazo.", at review (`supplier.review`) or approval (`supplier.approve`); log PROVEEDOR_RECHAZADO, severity ALERTA (L6830-6832) | UC-SUP-007 | same; audit `supplier.reject` WARNING |
-| "Dar de baja" for ACTIVO only: modal "Dar de baja / inactivar proveedor", "Motivo de baja *", "Tipo de bloqueo" (INACTIVO "no permite nuevas compras", BLOQUEADO "revisión / riesgo"), refused with open payables (L5919-5927, L6388) | UC-SUP-008, BR-SUP-002 | same choices and reason; the payables check is UC-SUP-008 E5 (`SUP_HAS_BALANCE`), designed with increment 6c-1, when payables exist; the balance block of the button is said by the refusal, not shown in advance |
+| "Dar de baja" for ACTIVO only: modal "Dar de baja / inactivar proveedor", "Motivo de baja *", "Tipo de bloqueo" (INACTIVO "no permite nuevas compras", BLOQUEADO "revisión / riesgo"), refused with open payables (L5919-5927, L6388) | UC-SUP-008, BR-SUP-002 | same choices and reason; the payables check is UC-SUP-008 E5 (`SUP_HAS_BALANCE`), built with increment 6c-1, when payables exist; the balance block of the button is said by the refusal, not shown in advance (the page shows the balance itself to who may read the invoices, UC-SUP-002) |
 | The detail's "Alta, baja y trazabilidad" (Estado, Alta with date and user, Última actualización, Baja / bloqueo or "No aplica") and its "Principio de auditoría" text; fiscal "ISR retenido pendiente SAT", "Cuenta retención", "Regla por defecto"; credit "Sin límite parametrizado", the beneficiary falling back to the name (L5916) | UC-SUP-002 | deliberate: the approval history (who and when, every round) and the stop banner; the record's own times are in the audit log (UC-AUD); ISR withheld pending deferred: UC-PAY; an empty beneficiary shows "—" |
 | "Reactivar" from any other status to ACTIVO at once, no reason (L5928-5929) | UC-SUP-009, BR-SUP-005 | deliberate: from INACTIVO at once; from BLOQUEADO through a new round (user's answer c-04); not offered for a pending or rejected supplier |
 | No permission check on save, baja or reactivation (L7616, L5919) | `supplier.create`, `supplier.update`, `supplier.block` | deliberate: BR-APR-005 |
@@ -126,6 +126,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | `creditLimit`, `creditDays`, `currency`, `paymentMethod`, `bankName`, `bankAccountType`, `bankAccountNumber`, `beneficiary` | Cents; days; `GTQ` or `USD`; codes; texts |
 | `stopReason`, `stoppedAt`, `stoppedBy` | Why, when and by whom it became INACTIVO or BLOQUEADO; `null` otherwise |
 | `round` | The current round: `{ number, status, submittedBy, validatedBy }` (user ids, `null` while not done), so the screen can say who may act |
+| `payablesBalance` | Cents: what the company owes the supplier today, the stored C-004 figure of `purchasing` (its live invoices, less their payments from 6c-2), `0` when nothing; `null` when the session does not hold `supplier_invoice.read`. Every endpoint of this file answers it on the same terms (revision of 2026-11-23) |
 
 The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account or the cost centre as its id (`debitAccountId`, …, `suggestedCostCenterId`). Limits: `legalName` 1 to 200 characters, `tradeName` and `beneficiary` up to 200, `description` and `products` up to 500, `contactName` up to 120, `email` up to 254 and shaped like an address, `phone` up to 30, `address` up to 300, `bankName` up to 80, `bankAccountNumber` up to 40; `nit` after normalisation 2 to 13 characters, digits with an optional final `K`; `creditLimit` 0 to 99 999 999 999 cents; `creditDays` 0 to 365.
 
@@ -133,7 +134,7 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
 
 **Goal:** The user finds a supplier, or sees which ones wait for them.
 
-**Description:** Returns the company's suppliers, by code by default, with a search and a status filter. The list screen "Proveedores" shows five tiles (all, active, awaiting review, awaiting approval, stopped), each read as the `total` of the list with its status filter and `size=1`. The tray "Aprobación de proveedores" is the same list with `status=PENDIENTE_VALIDACION` ("Por revisar") or `status=PENDIENTE_APROBACION` ("Por aprobar").
+**Description:** Returns the company's suppliers, by code by default, with a search and a status filter, each with its payables balance, and the company's payables total. The list screen "Proveedores" shows five tiles (all, active, awaiting review, awaiting approval, stopped), each read as the `total` of the list with its status filter and `size=1`, and, for who may read the supplier invoices, a sixth, "Saldo CxP", the company's total (`payablesTotal`), and a column "Saldo CxP". The balances are `purchasing`'s (the supplier invoices, a module above `partners`): `partners` asks `partners.api.SupplierHolds` for the page's balances in one call and for the total, passing the session's permissions, and the implementation decides whether they are shown (`supplier_invoice.read`, the permission of the documents they sum), so `partners` never names `purchasing`'s codes. The tray "Aprobación de proveedores" is the same list with `status=PENDIENTE_VALIDACION` ("Por revisar") or `status=PENDIENTE_APROBACION` ("Por aprobar").
 
 | Field | Value |
 |---|---|
@@ -148,7 +149,7 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
 
 **Prototype:** `VISTAS.proveedores` L7648, `bba37FilterSuppliers` L7647, `VISTAS.aprobacionProveedores` L6834. Deliberate differences: rows of "Prototype parity".
 
-**Counts:** `total` is a COUNT under the filters (justified: one company's suppliers, hundreds at most, read when a person opens the screen; `db/CLAUDE.md`, "Counters", rule 5). The status filter is served by `(tenant_id, status, code)`.
+**Counts:** `total` is a COUNT under the filters (justified: one company's suppliers, hundreds at most, read when a person opens the screen; `db/CLAUDE.md`, "Counters", rule 5). The status filter is served by `(tenant_id, status, code)`. Each `payablesBalance` is the stored counter C-004 (`supplier_balance`), read for the page's suppliers in one query through its primary key `(tenant_id, supplier_id)`. `payablesTotal` sums the tenant's C-004 rows (one per supplier that ever had an invoice, hundreds at most) through the same key when a person opens the list: no counter of its own (rule 5; db-reviewer 2026-11-23). It is the company's figure, whatever `q` and `status` keep, and it is read in the same transaction as the page but by a second statement, so an invoice posted between the two may show in one and not the other.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -156,9 +157,9 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
 |---|---|---|
 | 1 | User | Opens "Proveedores" |
 | 2 | Web | Sends `GET /api/v1/suppliers` and the five tile counts |
-| 3 | System | Validates the parameters; reads the tenant's suppliers under RLS with the filters, ordered, one page plus one row, and the count |
-| 4 | System | Answers `200` with the page and `total` |
-| 5 | Web | Shows the tiles and the table (Código, Proveedor with the trade name below, NIT, Productos o servicios, Estado); a row opens the supplier's page |
+| 3 | System | Validates the parameters; reads the tenant's suppliers under RLS with the filters, ordered, one page plus one row, and the count; asks `SupplierHolds` for the page's balances and the company's total with the session's permissions |
+| 4 | System | Answers `200` with the page, `total` and `payablesTotal` |
+| 5 | Web | Shows the tiles and the table (Código, Proveedor with the trade name below, NIT, Productos o servicios, Saldo CxP, Estado); a row opens the supplier's page. The tile and the column "Saldo CxP" show when the answer carries `payablesTotal` (not `null`) |
 
 #### Error Flows
 
@@ -191,9 +192,16 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
 | 1 | Web | Sends one or more `status` (repeated); the "stopped" tile sends `INACTIVO` and `BLOQUEADO` |
 | 2 | System | Keeps the suppliers in any of them |
 
+**A3: A reader who may not read the supplier invoices** (at Step 3)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The session lacks `supplier_invoice.read`: every `payablesBalance` and `payablesTotal` are `null` (not `0`: the reader is not told that nothing is owed) |
+| 2 | Web | No "Saldo CxP" tile and no column |
+
 #### API Endpoint
 
-`GET /api/v1/suppliers`: synchronous. **Offset pagination** (`page`, `size` up to 200; a company has hundreds of suppliers). Filter whitelist: `q` (at most 50 characters), `status` (repeatable). Sortable fields: `code`, `legalName`; default `code` ascending, the id last. `code` is served by the unique `(tenant_id, code)`; `legalName` has no index of its own, a recorded exception to `backend/CLAUDE.md`, "Lists always have a sort": hundreds of rows per tenant are sorted in memory. `total` is always present.
+`GET /api/v1/suppliers`: synchronous. **Offset pagination** (`page`, `size` up to 200; a company has hundreds of suppliers). Filter whitelist: `q` (at most 50 characters), `status` (repeatable). Sortable fields: `code`, `legalName`; default `code` ascending, the id last. `code` is served by the unique `(tenant_id, code)`; `legalName` has no index of its own, a recorded exception to `backend/CLAUDE.md`, "Lists always have a sort": hundreds of rows per tenant are sorted in memory. `payablesBalance` is not sortable (it is `purchasing`'s figure, not a column of `supplier`). `total` is always present. The answer adds one field to the list shape of `API_CONVENTIONS.md`, section 5: `payablesTotal` (cents or `null`, A3), the company's payables whatever the filters, as UC-PAY-005 adds `totals`.
 
 **Sample Response** `200`, shortened to one item
 
@@ -203,9 +211,10 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
     { "id": "0193c1a0-2b00-7a10-8c01-000000000s01", "code": "PRV-2026-000001", "status": "ACTIVO",
       "legalName": "Distribuidora La Económica, S.A.", "tradeName": "La Económica", "nit": "45871236",
       "products": "Abarrotes y limpieza", "round": { "number": 1, "status": "APPROVED", "submittedBy": "…", "validatedBy": "…" },
-      "version": 3, "…": "the other fields of the supplier's shape" }
+      "payablesBalance": 1120000, "version": 3, "…": "the other fields of the supplier's shape" }
   ],
-  "page": { "size": 50, "hasNext": false, "total": 4 }
+  "page": { "size": 50, "hasNext": false, "total": 4 },
+  "payablesTotal": 2435000
 }
 ```
 
@@ -222,12 +231,16 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
 | TC-SUP-001-05 | Invalid parameters | none | `status=BAJA`; `q` of 51 characters; `size=201`; `foo=1` | `400` with the code of E2 | `params.param` names the parameter | api |
 | TC-SUP-001-06 | No permission | A user without `supplier.read` | `GET /suppliers` | `403 AUTH_FORBIDDEN` | `params.permission` is `supplier.read` | api |
 | TC-SUP-001-07 | Tenant isolation | Suppliers in tenants A and B | `GET /suppliers` as a user of B | Only B's | A's codes do not show; `total` counts B's | api |
+| TC-SUP-001-08 | Balances and the total, after an invoice and after its void | Two active suppliers; a reader with `supplier.read` and `supplier_invoice.read` | `GET /suppliers` before any invoice; after an invoice of Q 1,120.00 to one and Q 56.00 to the other; with `status=PENDIENTE_VALIDACION`; after the first invoice is voided | `0` each and total `0`; `112000` and `5600`, total `117600`; no item, total still `117600`; `0` and `5600`, total `5600` | Each balance equals the stored C-004 row; no drift | api |
+| TC-SUP-001-09 | No balance without `supplier_invoice.read` | An invoice recorded; a reader with `supplier.read` and `supplier.block` only | `GET /suppliers` | `200`; every `payablesBalance` and `payablesTotal` present and `null` | Not `0` | api |
+| TC-SUP-001-10 | Tenant isolation of the balances and the total | An invoice of Q 1,120.00 in tenant A, one of Q 56.00 in tenant B | `GET /suppliers` as a reader of B; `GET` A's supplier | Only B's supplier, balance `5600`, `payablesTotal` `5600`; `404` | A's invoice in no figure | api |
+| TC-SUP-001-11 | "Saldo CxP" on screen | Seeded demo suppliers and invoices; the administrator | Open "Proveedores" | The tile "Saldo CxP" with the company's total; the column with each supplier's balance | The tile does not filter | e2e |
 
 ### UC-SUP-002: See a supplier and its approval history
 
 **Goal:** The user reads a supplier's data and who requested, validated and approved it.
 
-**Description:** Returns the supplier and every approval round with its steps, the newest round first, each step with its actor's name. The supplier's page shows the data by the form's four sections, the effective account of each role (the supplier's own, or "Cuenta del sistema: …" for an empty one), the history, and the actions the user may take in the supplier's status: "Editar", "Validar", "Aprobar", "Rechazar", "Inactivar o bloquear", "Reactivar". An action the user is barred from by segregation of duties is shown disabled with the reason ("Usted envió esta solicitud").
+**Description:** Returns the supplier and every approval round with its steps, the newest round first, each step with its actor's name. The supplier's page shows the data by the form's four sections, the effective account of each role (the supplier's own, or "Cuenta del sistema: …" for an empty one), the history, and the actions the user may take in the supplier's status: "Editar", "Validar", "Aprobar", "Rechazar", "Inactivar o bloquear", "Reactivar". An action the user is barred from by segregation of duties is shown disabled with the reason ("Usted envió esta solicitud"). For who may read the supplier invoices (`supplier_invoice.read`) the page has the section "Facturas / cuentas por pagar": the supplier's balance (`payablesBalance`), "Utilizado" (the balance against the credit limit, computed by the web; a limit of 0 is no limit, BR-PAY-003), the supplier's latest invoices read through UC-PAY-001 (`supplierId`, newest first, one page of 10) with a link to all of them, "Registrar factura" (`supplier_invoice.post`, an ACTIVO supplier) to the record page with the supplier chosen (UC-PAY-003), and "Ver cuentas por pagar" (`payment.read`) to the payables report filtered to the supplier (UC-PAY-005).
 
 | Field | Value |
 |---|---|
@@ -249,10 +262,10 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | User | Opens a supplier |
-| 2 | Web | Sends `GET /api/v1/suppliers/{id}` and, for the empty accounts, `GET /api/v1/system-accounts` when the user holds `account.read` |
-| 3 | System | Reads the supplier under RLS, its rounds and steps (`approval.api.Approvals.history`), and the names of the steps' actors |
+| 2 | Web | Sends `GET /api/v1/suppliers/{id}` and, for the empty accounts, `GET /api/v1/system-accounts` when the user holds `account.read`; with `supplier_invoice.read`, `GET /api/v1/supplier-invoices?supplierId={id}&size=10` (UC-PAY-001) |
+| 3 | System | Reads the supplier under RLS, its rounds and steps (`approval.api.Approvals.history`), the names of the steps' actors, and its balance from `SupplierHolds` with the session's permissions |
 | 4 | System | Answers `200` with the supplier's shape plus `rounds`, and `ETag` |
-| 5 | Web | Shows the page |
+| 5 | Web | Shows the page, and the section "Facturas / cuentas por pagar" when `payablesBalance` is not `null` |
 
 #### Error Flows
 
@@ -277,9 +290,23 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
 |---|---|---|
 | 1 | Web | An empty account reads "Cuenta del sistema" without naming it |
 
+**A2: No `supplier_invoice.read`** (at Step 3)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `payablesBalance` is `null` |
+| 2 | Web | No section "Facturas / cuentas por pagar" and no invoice read |
+
+**A3: The section's actions** (at Step 5)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | "Registrar factura" only with `supplier_invoice.post` and an ACTIVO supplier (UC-PAY-003 E4 refuses the others): opens `/compras/facturas/nueva?proveedor={id}` |
+| 2 | Web | "Ver cuentas por pagar" only with `payment.read`: opens `/compras/cuentas-por-pagar?proveedor={id}`; "Ver todas las facturas" opens `/compras/facturas?proveedor={id}` |
+
 #### API Endpoint
 
-`GET /api/v1/suppliers/{id}`: synchronous. Answers the supplier's shape plus `rounds`: `[{ number, status, openedAt, closedAt, steps: [{ kind, actor: { id, name }, occurredAt, reason }] }]`, rounds newest first, steps in the order they happened. `ETag` is the version.
+`GET /api/v1/suppliers/{id}`: synchronous. Answers the supplier's shape (with `payablesBalance`, A2) plus `rounds`: `[{ number, status, openedAt, closedAt, steps: [{ kind, actor: { id, name }, occurredAt, reason }] }]`, rounds newest first, steps in the order they happened. `ETag` is the version.
 
 **Sample Response** `200`, `ETag: "3"`, the rounds only
 
@@ -301,6 +328,8 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
 | TC-SUP-002-03 | Not found and tenant isolation | A supplier of tenant A | `GET` it as a user of B; a random id; `abc` | `404 RESOURCE_NOT_FOUND` each time | | api |
 | TC-SUP-002-04 | No permission | A user without `supplier.read` | `GET /suppliers/{id}` | `403 AUTH_FORBIDDEN` | | api |
 | TC-SUP-002-05 | Read only for a reader | The auditor (`supplier.read` only), a supplier under review | Open it | Its data and history | No "Editar", "Validar", "Aprobar", "Rechazar", "Inactivar o bloquear" or "Reactivar"; no "Nuevo proveedor" on the list | e2e |
+| TC-SUP-002-06 | The balance on the page | Two invoices of one supplier (Q 1,120.00 and Q 112.00); a supplier with none | `GET` the first as a reader with `supplier_invoice.read`; as one without; `GET` the second | `123200`; `null` (the field present); `0` | | api |
+| TC-SUP-002-07 | "Facturas / cuentas por pagar" on screen | A seeded active supplier; the administrator | Open it; press "Registrar factura"; back; press "Ver cuentas por pagar" | The balance, "Utilizado" and the supplier's invoices; the record page with the supplier chosen; the payables report filtered to it | The section's invoices are the supplier's only | e2e |
 
 ### UC-SUP-003: Request a new supplier
 
@@ -359,6 +388,7 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | An id that is not an account or cost centre of the company: `REFERENCE_NOT_FOUND`; a grouping account: `REFERENCE_NOT_ALLOWED`; an inactive account or cost centre: `REFERENCE_INACTIVE`; a payables account that is not the `SUPPLIERS` role's account or beside it (same parent), or an IVA credit account that is not the `VAT_CREDIT` role's or beside it, or either named by another system role or held by a bank account (active or not), or either while its role names no account: `REFERENCE_NOT_ALLOWED` on `payablesAccountId` or `vatCreditAccountId` (BR-SUP-010) |
+| 2 | Web | The payables and IVA credit pickers offer only what BR-SUP-010 allows (the role's account and its active posting siblings, none named by another role, none a bank account's ledger account the user may list), plus the supplier's current account so an edit keeps it; without the system accounts they offer every active posting account and the refusal is shown under the field (added 2026-11-23) |
 
 **E5: Missing, replayed or reused key** (at Step 2) [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
 
@@ -802,7 +832,7 @@ none.
 
 **Goal:** The logistics manager stops a supplier from being used: for no further purchases (INACTIVO) or because of a concern (BLOQUEADO).
 
-**Description:** Moves an ACTIVO supplier to INACTIVO or BLOQUEADO with a required reason; the supplier keeps its data and history. A supplier with an outstanding payables balance cannot be stopped (BR-SUP-002): designed with increment 6c-1 (E5), when supplier invoices exist (UC-PAY-003). `partners` cannot read the payables (they are `purchasing`'s, a module above it), so it declares `partners.api.SupplierHolds` and `purchasing` implements it from its stored `supplier_balance`, the pattern of `ledger.api.AccountHolds` (BR-TRE-007). The stop locks the supplier's row, as an invoice does (UC-PAY-003), so the two never cross.
+**Description:** Moves an ACTIVO supplier to INACTIVO or BLOQUEADO with a required reason; the supplier keeps its data and history. A supplier with an outstanding payables balance cannot be stopped (BR-SUP-002): built with increment 6c-1 (E5), when supplier invoices exist (UC-PAY-003). `partners` cannot read the payables (they are `purchasing`'s, a module above it), so it declares `partners.api.SupplierHolds` and `purchasing` implements it from its stored `supplier_balance`, the pattern of `ledger.api.AccountHolds` (BR-TRE-007). The stop locks the supplier's row, as an invoice does (UC-PAY-003), so the two never cross.
 
 | Field | Value |
 |---|---|
@@ -974,12 +1004,14 @@ none.
 
 Built 2026-11-21: backend `partners.sup` and `approval` (ADR-0017), migrations `apr_approval_round` and `sup_supplier`, demo suppliers `db/seeds/080_demo_suppliers.sql`; web area `partners` (`/socios/proveedores`, its page, the tray at `/socios/proveedores/aprobaciones`). The form is one dialog with the four groups as sections, not tabs. The accounts and the cost centre are offered only to who may read them (`account.read`, `dimension.read`). `COMPRAS_AUX` holds `account.read` (user decision 2026-11-21), so the buyer sets a supplier's accounts; it has no `dimension.read`, so the cost centre is set by the administrator. Whoever reactivates a blocked supplier submits its new round and cannot approve it (BR-APR-002): a company with one logistics manager has the administrator approve it (user decision 2026-11-21: kept as the segregation rule working).
 
+Changed 2026-11-23 (the money parts, user's "all of it now"): `partners.api.SupplierHolds` gained `balances(ids, permissions)` and `total(permissions)`, implemented by `purchasing` (`SupplierInvoiceHolds`) from C-004; the implementation answers `null` unless the permissions hold `supplier_invoice.read`, so `partners` never names `purchasing`'s codes. `partners` adds the parts of every holder and answers `null` when there is none or one of them hides its part (a partial sum would read as the whole). Every answer of UC-SUP-001..009 carries `payablesBalance` on the same terms. The list's answer is `SupplierListResponse` (the list shape plus `payablesTotal`). The web: the tile and column "Saldo CxP" on the list, and on the supplier's page the section "Facturas / cuentas por pagar" (UC-PAY-001 with `supplierId`), "Utilizado", "Registrar factura" and "Ver cuentas por pagar". The supplier dialog's payables and IVA credit pickers offer only the accounts BR-SUP-010 allows (the role's account and its posting siblings, not named by another role, not a bank account's ledger account the user can see), keeping a supplier's current account listed; without the system accounts they fall back to every active posting account and the API refuses.
+
 Changed 2026-11-23 (security review of 6c-1, user's decisions): the ISR and IVA regimes, the withholding mode, "ISR pagado directamente" and the payables and IVA credit accounts are sensitive (BR-SUP-001, `SupplierField`; TC-SUP-004-12), so changing one on an ACTIVO supplier restarts its approval, and on a stopped one is refused until it is reactivated (E6); the web's warning follows (`SENSITIVE_FIELDS` in `supplier-rules.ts`). The payables and IVA credit accounts must stand beside their role's account (BR-SUP-010, E4; TC-SUP-003-10), one test in `partners.api.SupplierAccounts` that the invoice's posting asks again (UC-PAY-003 E16). The account pickers of the supplier dialog still offer every active posting account; an account outside the group is refused under its field.
 
 | UC | Status |
 |---|---|
-| UC-SUP-001 | Implemented (backend and web) |
-| UC-SUP-002 | Implemented (backend and web) |
+| UC-SUP-001 | Implemented (backend and web); revised 2026-11-23 with increment 6c-1: `payablesBalance` and `payablesTotal` (A3), "Saldo CxP" tile and column (TC-SUP-001-08..11; the api tests live in `purchasing`, `SupplierBalanceApiTest`, since the invoices that make a balance are `purchasing`'s) |
+| UC-SUP-002 | Implemented (backend and web); revised 2026-11-23 with increment 6c-1: `payablesBalance` (A2) and the section "Facturas / cuentas por pagar" (A3; TC-SUP-002-06 in `purchasing`'s `SupplierBalanceApiTest`, TC-SUP-002-07) |
 | UC-SUP-003 | Implemented (backend and web) |
 | UC-SUP-004 | Implemented (backend and web) |
 | UC-SUP-005 | Implemented (backend and web) |

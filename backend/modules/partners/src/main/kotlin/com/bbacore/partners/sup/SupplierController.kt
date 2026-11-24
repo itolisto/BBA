@@ -8,7 +8,6 @@ import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.http.IfMatch
 import com.bbacore.platform.api.idempotency.Created
 import com.bbacore.platform.api.idempotency.Idempotency
-import com.bbacore.platform.api.list.ListResponse
 import com.bbacore.platform.api.list.ListSpec
 import com.bbacore.platform.api.request.JsonBody
 import com.bbacore.platform.api.security.AuthenticatedOnly
@@ -81,7 +80,10 @@ internal class SupplierController(
         description = "`code`, `legalName`, with `-` for descending",
         schema = Schema(type = "string"),
     )
-    fun list(request: HttpServletRequest): ListResponse<SupplierResponse> {
+    fun list(
+        request: HttpServletRequest,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): SupplierListResponse {
         val list = listSpec.parse(request.parameterMap)
         val q = list.filter(Q)
         if (q.size > 1) throw invalid(Q)
@@ -95,7 +97,7 @@ internal class SupplierController(
                 .map { value ->
                     SupplierStatus.entries.firstOrNull { it.name == value } ?: throw invalid(STATUS)
                 }.toSet()
-        return suppliers.list(list, SupplierFilter(text, statuses))
+        return suppliers.list(list, SupplierFilter(text, statuses), session.permissions)
     }
 
     @RequiresPermission(SupPermissions.SUPPLIER_READ)
@@ -103,8 +105,9 @@ internal class SupplierController(
     @Operation(operationId = "getSupplier", summary = "UC-SUP-002: See a supplier and its approval history")
     fun get(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(hidden = true) session: CurrentSession,
     ): ResponseEntity<SupplierResponse> {
-        val supplier = suppliers.get(uuid(id))
+        val supplier = suppliers.get(uuid(id), session.permissions)
         return ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(supplier.version)).body(supplier)
     }
 

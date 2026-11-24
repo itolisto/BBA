@@ -35,7 +35,8 @@
   flex: 2 1 22rem;
 }
 .header .vat {
-  flex: 1 1 16rem;
+  // A fixed width (its hint wraps): the switch's state word stays near its label instead of at the far end of the row.
+  flex: 0 1 14rem;
 }
 // A phone stacks the row (`.form-row` is a column there), where a flex basis would become a height.
 .header .form-row > * {
@@ -47,30 +48,35 @@
   vertical-align: top;
 }
 .lines {
-  // Fixed columns: the inputs share the width instead of pushing the table wider than the page; narrow screens scroll the table itself.
+  // Fixed columns: the inputs share the width instead of pushing the table wider than the page. The minimum fits the content
+  // column beside the navigation at 1280 px; narrower screens scroll the table inside its frame.
   table-layout: fixed;
-  min-width: 76rem;
+  min-width: 60rem;
 }
 .lines .col-no {
-  width: 3rem;
+  width: 2.5rem;
 }
 .lines .col-kind {
   width: 13%;
 }
 .lines .col-item {
-  width: 25%;
+  width: 18.5%;
 }
 .lines .col-quantity {
   width: 10%;
 }
 .lines .col-price {
-  width: 14%;
+  width: 15%;
 }
 .lines .col-figure {
-  width: 9%;
+  width: 10%;
+}
+// The long headers ("Precio unitario (IVA incluido)") wrap inside their column instead of running into the next one.
+.lines thead th {
+  white-space: normal;
 }
 .lines .col-actions {
-  width: 4rem;
+  width: 3rem;
 }
 .item-stack {
   display: flex;

@@ -32,7 +32,7 @@ The prototype has no design system (72 style blocks, 1,910 hex colours). What it
 
 ## Final menu (located 2026-11-20)
 
-What a signed-in user sees after every patch: `MENU22` (L6368-6381, built by `buildMenu22` L6383) plus the links later patches insert. 60 links to 55 screens; Reportería repeats the five books and statements of Finanzas (`diario`, `mayor`, `balance`, `resultados`, `comprobacion`). The menu is the same for every profile: `buildMenu22` keeps an entry when its view function exists and checks no permission; some screens check inside. "Ventas y Clientes" is renamed "Ventas y Facturación" in the page (L11096). Three more screens are reached from buttons only: Facturación Masiva (L8553), Configuración de Clientes (L6983), Aprobación de Clientes (L6996). Status: 13 of 55 built (users and profiles, and the audit log, added 2026-11-20; dimensions and the organisation overview, 2026-11-20) (review: `docs/reviews/2026-11-20-prototype-coverage.md`); "to design" marks a sketch with no working logic behind it, which is designed rather than ported.
+What a signed-in user sees after every patch: `MENU22` (L6368-6381, built by `buildMenu22` L6383) plus the links later patches insert. 60 links to 55 screens; Reportería repeats the five books and statements of Finanzas (`diario`, `mayor`, `balance`, `resultados`, `comprobacion`). The menu is the same for every profile: `buildMenu22` keeps an entry when its view function exists and checks no permission; some screens check inside. "Ventas y Clientes" is renamed "Ventas y Facturación" in the page (L11096). Three more screens are reached from buttons only: Facturación Masiva (L8553), Configuración de Clientes (L6983), Aprobación de Clientes (L6996). Status: 22 of 55 built (users and profiles, and the audit log, added 2026-11-20; dimensions and the organisation overview, 2026-11-20; suppliers and their approval, 2026-11-21; the inventory screens, 2026-11-21; purchase orders, supplier invoices and payables, 2026-11-23) (review: `docs/reviews/2026-11-20-prototype-coverage.md`); "to design" marks a sketch with no working logic behind it, which is designed rather than ported.
 
 | Group | Entry | View | Winning definition | Here |
 |---|---|---|---|---|
@@ -57,11 +57,11 @@ What a signed-in user sees after every patch: `MENU22` (L6368-6381, built by `bu
 | Socios de Negocio | Configuración de Proveedores | `configProveedores` | L6519 | Not ported: a second table of the same suppliers that configures nothing (UseCase-SUP.md, parity) |
 | Socios de Negocio | Aprobación de Proveedores | `aprobacionProveedores` | L6834 | **Built**: `/socios/proveedores/aprobaciones` (UC-SUP-001, UC-SUP-005..007) |
 | Socios de Negocio | Plan de Autorización (inserted L6717) | `planAutorizacionProveedores` | L6835 | UC-APR (display text only; the supplier's page shows its rounds, ADR-0017) |
-| Compras | Órdenes de Compra | `ordenesCompra` | `orders` L7313 (wrapper L7770) | UC-PUR |
-| Compras | Facturas de Proveedor | `facturasProveedores` | `invoicesView` L7731 (L7738) | UC-PUR |
-| Compras | Cuentas por Pagar | `cxp` | `apView` L3792 (wrapper L5843) | UC-PAY |
+| Compras | Órdenes de Compra | `ordenesCompra` | `orders` L7313 (wrapper L7770) | **Built**: `/compras/ordenes` and an order's page (UC-PUR-001..010) |
+| Compras | Facturas de Proveedor | `facturasProveedores` | `invoicesView` L7731 (L7738) | **Built**: `/compras/facturas`, an invoice's page and `/compras/facturas/nueva` (UC-PAY-001..004) |
+| Compras | Cuentas por Pagar | `cxp` | `apView` L3792 (wrapper L5843) | **Built**: `/compras/cuentas-por-pagar` (UC-PAY-005); payments wait for 6c-2 |
 | Compras | Retenciones ISR | `retencionesProveedores` | `retentionView` L5934 (L5936) | UC-PAY |
-| Compras | Gastos y Servicios | `gastos` | `expenseView` L3881 (L3900) | UC-PUR |
+| Compras | Gastos y Servicios | `gastos` | `expenseView` L3881 (L3900) | UC-PAY (UseCase-PAY.md, "Not written yet") |
 | Ventas y Facturación | Facturación y Ventas | `ventas` | L3378 (wrapper L11081) | UC-SAL |
 | Ventas y Facturación | Facturación Tienda · POS (inserted L11106) | `pos38` | `openPOS39` L11060 | UC-POS |
 | Ventas y Facturación | Cotizaciones | `cotizaciones` | L2688 | UC-SAL |

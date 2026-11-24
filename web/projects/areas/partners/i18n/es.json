@@ -54,8 +54,10 @@
         "ACTIVO": "Activos",
         "PENDIENTE_VALIDACION": "Por revisar",
         "PENDIENTE_APROBACION": "Por aprobar",
-        "STOPPED": "Inactivos o bloqueados"
-      }
+        "STOPPED": "Inactivos o bloqueados",
+        "payables": "Saldo CxP"
+      },
+      "payables": "Saldo CxP"
     },
     "tray": {
       "title": "Aprobación de proveedores",
@@ -248,6 +250,32 @@
       "bankAccountType": {
         "MONETARIA": "Monetaria",
         "AHORRO": "Ahorro"
+      }
+    },
+    "payables": {
+      "title": "Facturas / cuentas por pagar",
+      "balance": "Saldo por pagar",
+      "used": "Utilizado",
+      "usedValue": "Q {{balance}} de Q {{limit}} ({{percent}} %)",
+      "unlimited": "Sin límite de crédito",
+      "foreign": "El límite está en dólares; las facturas, en quetzales",
+      "over": "Sobre el límite",
+      "record": "Registrar factura",
+      "openPayables": "Ver cuentas por pagar",
+      "all": "Ver todas las facturas",
+      "loading": "Cargando las facturas…",
+      "none": "Este proveedor no tiene facturas registradas.",
+      "invoices": "Facturas del proveedor",
+      "number": "Número",
+      "date": "Fecha",
+      "dte": "Factura (serie-número)",
+      "total": "Total",
+      "invoiceBalance": "Saldo",
+      "status": "Estado",
+      "entry": "Partida",
+      "invoiceStatus": {
+        "CONTABILIZADA": "Contabilizada",
+        "ANULADA": "Anulada"
       }
     }
   }

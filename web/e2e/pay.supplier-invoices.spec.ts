@@ -360,4 +360,34 @@ test.describe('UC-PAY-005 See the payables aged by supplier', () => {
       await voidAll(finance, [id]);
     }
   });
+  test('TC-PAY-005-07 print', async ({ page, browser }) => {
+    await signIn(page, USERS.contador);
+    const finance = await personPage(browser, USERS.finance);
+    let id: string | null = null;
+    try {
+      const invoice = await recordExpenseInvoice(page);
+      id = invoice.id;
+      const treasury = await personPage(browser, USERS.treasury);
+      // Counts the calls to the browser's print dialog instead of opening it (a headless browser has none to show).
+      await treasury.addInitScript(() => {
+        (window as unknown as { printed: number }).printed = 0;
+        window.print = () => {
+          (window as unknown as { printed: number }).printed++;
+        };
+      });
+      await treasury.goto('/compras/cuentas-por-pagar');
+      await expect(treasury.getByTestId('payables').locator('tbody tr').filter({ hasText: SUPPLIER })).toHaveCount(1);
+      await treasury.getByTestId('print').getByRole('button').click();
+      await expect.poll(() => treasury.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
+      await treasury.emulateMedia({ media: 'print' });
+      await expect(treasury.getByTestId('print-head')).toContainText('Empresa Demo, S.A.');
+      await expect(treasury.getByTestId('print-head')).toContainText('Cuentas por pagar');
+      await expect(treasury.getByTestId('print-head')).toContainText(`Al ${todayGT().split('-').reverse().join('/')}`);
+      await expect(treasury.getByTestId('totals-row')).toBeVisible();
+      await expect(treasury.getByTestId('print')).toBeHidden();
+      await expect(treasury.getByTestId('as-of')).toBeHidden();
+    } finally {
+      await voidAll(finance, [id]);
+    }
+  });
 });

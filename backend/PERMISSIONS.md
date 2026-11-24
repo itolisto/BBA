@@ -152,7 +152,7 @@ Supplier invoices are shared with UC-PAY. `purchase_order.approve_unlimited` and
 | `purchase_order.review` | Review a submitted purchase order, which approves one of level 1, or reject it then (UC-PUR-006, UC-PUR-008) |
 | `supplier_invoice.approve` | Approve a supplier invoice (unused: no use case asks for it) |
 | `supplier_invoice.post` | Record a supplier invoice, which posts its entry (UC-PAY-003), and list a supplier's orders open for invoicing (UC-PUR-010) |
-| `supplier_invoice.read` | Read supplier invoices (UC-PAY-001, UC-PAY-002) |
+| `supplier_invoice.read` | Read supplier invoices (UC-PAY-001, UC-PAY-002), and the payables balances on the supplier list and page (UC-SUP-001, UC-SUP-002) |
 | `supplier_invoice.review` | Review a supplier invoice (unused: no use case asks for it) |
 | `supplier_invoice.void` | Void a supplier invoice, which reverses its entry and its stock (UC-PAY-004) |
 

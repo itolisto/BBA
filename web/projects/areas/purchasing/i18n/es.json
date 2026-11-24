@@ -361,7 +361,12 @@
       "nit": "NIT",
       "invoices": "Facturas",
       "balance": "Saldo",
-      "totals": "Total · proveedores: {{count}}"
+      "totals": "Total · proveedores: {{count}}",
+      "printCut": "Al {{date}}"
+    },
+    "common": {
+      "print": "Imprimir",
+      "tooLargeToPrint": "Hay demasiadas filas para imprimir desde aquí. Use los filtros para reducirlas."
     }
   }
 }

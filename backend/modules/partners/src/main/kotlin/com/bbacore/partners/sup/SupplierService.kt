@@ -22,7 +22,6 @@ import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
 import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.list.ListRequest
-import com.bbacore.platform.api.list.ListResponse
 import com.bbacore.platform.api.list.PageInfo
 import com.bbacore.platform.api.persistence.instantOrNull
 import com.bbacore.platform.api.persistence.toSqlTimestamp
@@ -86,7 +85,8 @@ internal class SupplierService(
     fun list(
         request: ListRequest,
         filter: SupplierFilter,
-    ): ListResponse<SupplierResponse> {
+        permissions: Set<String>,
+    ): SupplierListResponse {
         val conditions = mutableListOf("s.tenant_id = :tenant")
         val params = mutableMapOf<String, Any>("tenant" to TenantContext.require())
         if (filter.statuses.isNotEmpty()) {
@@ -132,12 +132,19 @@ internal class SupplierService(
                 .query(Long::class.java)
                 .single()
         val page = rows.take(request.size)
-        return ListResponse(responses(page), PageInfo(size = request.size, hasNext = rows.size > request.size, total = total))
+        return SupplierListResponse(
+            responses(page, permissions),
+            PageInfo(size = request.size, hasNext = rows.size > request.size, total = total),
+            payablesTotal(permissions),
+        )
     }
 
     /** UC-SUP-002. */
     @Transactional(readOnly = true)
-    fun get(id: UUID): SupplierResponse {
+    fun get(
+        id: UUID,
+        permissions: Set<String>,
+    ): SupplierResponse {
         val row = find(id, lock = false) ?: throw notFound()
         val history = approvals.history(Subject(SubjectType.SUPPLIER, row.id))
         val names = actors.namesOf(history.flatMap { round -> round.steps.map { it.actorId } }.toSet())
@@ -151,7 +158,7 @@ internal class SupplierService(
                     round.steps.map { RoundStepView(it.kind.name, RoundActor(it.actorId, names[it.actorId]), it.occurredAt, it.reason) },
                 )
             }
-        return responses(listOf(row)).single().copy(rounds = rounds)
+        return responses(listOf(row), permissions).single().copy(rounds = rounds)
     }
 
     /** UC-SUP-003. [values] holds every field. */
@@ -208,7 +215,7 @@ internal class SupplierService(
                 after = mapOf("code" to code, "legalName" to values[SupplierField.LEGAL_NAME], "nit" to nit),
             ),
         )
-        return responses(listOf(checkNotNull(find(id, lock = false)))).single()
+        return responses(listOf(checkNotNull(find(id, lock = false))), session.permissions).single()
     }
 
     /** UC-SUP-004. [values] holds the fields the body sent. */
@@ -234,7 +241,7 @@ internal class SupplierService(
         ) {
             changed[SupplierField.FISCAL_VERIFIED] = false
         }
-        if (changed.isEmpty()) return responses(listOf(row)).single() // A1
+        if (changed.isEmpty()) return responses(listOf(row), session.permissions).single() // A1
 
         val refErrors = checkReferences(changed)
         val nitTaken = (changed[SupplierField.NIT] as String?)?.let { nitTaken(it, except = id) } == true
@@ -277,7 +284,7 @@ internal class SupplierService(
                         changed.entries.associate { (field, value) -> field.json to display(field, value, names) },
             ),
         )
-        return responses(listOf(checkNotNull(find(id, lock = false)))).single()
+        return responses(listOf(checkNotNull(find(id, lock = false))), session.permissions).single()
     }
 
     /** UC-SUP-005. */
@@ -375,7 +382,7 @@ internal class SupplierService(
                 severity = AuditSeverity.WARNING,
             ),
         )
-        return responses(listOf(checkNotNull(find(id, lock = false)))).single()
+        return responses(listOf(checkNotNull(find(id, lock = false))), session.permissions).single()
     }
 
     /** UC-SUP-009: INACTIVO comes back at once, BLOQUEADO through a new round (BR-SUP-005). */
@@ -409,7 +416,7 @@ internal class SupplierService(
                 after = mapOf("code" to row.code, "status" to status.name),
             ),
         )
-        return responses(listOf(checkNotNull(find(id, lock = false)))).single()
+        return responses(listOf(checkNotNull(find(id, lock = false))), session.permissions).single()
     }
 
     /** A status change after the engine's step: the supplier follows the round (ADR-0017). */
@@ -433,7 +440,7 @@ internal class SupplierService(
                 severity = severity,
             ),
         )
-        return responses(listOf(checkNotNull(find(row.id, lock = false)))).single()
+        return responses(listOf(checkNotNull(find(row.id, lock = false))), session.permissions).single()
     }
 
     /** The row is locked, so the conditional update finds it; the version check stays as a second line. */
@@ -584,8 +591,14 @@ internal class SupplierService(
             else -> rs.getString(field.column)
         }
 
-    /** The answers of [rows], with their accounts, cost centres and rounds read in one call each. */
-    private fun responses(rows: List<Row>): List<SupplierResponse> {
+    /**
+     * The answers of [rows], with their accounts, cost centres, rounds and payables balances read in one call each. Every answer of
+     * UC-SUP-001..009 comes through here, so the balance is shown, or null, by the same [permissions] on every endpoint.
+     */
+    private fun responses(
+        rows: List<Row>,
+        permissions: Set<String>,
+    ): List<SupplierResponse> {
         val accountIds =
             rows.flatMap { row ->
                 row.values
@@ -597,6 +610,7 @@ internal class SupplierService(
         val centerIds = rows.mapNotNull { it.values[SupplierField.SUGGESTED_COST_CENTER] as UUID? }
         val centers = dimensions.find(DimensionKind.COST_CENTER, centerIds)
         val rounds = approvals.summaries(rows.map { it.roundId })
+        val balances = payablesBalances(rows.map { it.id }, permissions)
 
         fun account(
             row: Row,
@@ -650,6 +664,7 @@ internal class SupplierService(
                 stoppedAt = row.stoppedAt,
                 stoppedBy = row.stoppedBy,
                 round = SupplierRound(round.number, round.status.name, round.submittedBy, round.validatedBy),
+                payablesBalance = balances?.get(row.id),
                 version = row.version,
                 createdAt = row.createdAt,
                 createdBy = row.createdBy,
@@ -657,6 +672,25 @@ internal class SupplierService(
                 updatedBy = row.updatedBy,
             )
         }
+    }
+
+    /**
+     * UC-SUP-001, UC-SUP-002: each supplier's payables, summed over the modules that hold them, or null when no module holds any
+     * or one of them does not show its part to [permissions] (a partial sum would read as the whole).
+     */
+    private fun payablesBalances(
+        ids: List<UUID>,
+        permissions: Set<String>,
+    ): Map<UUID, Long>? {
+        if (holds.isEmpty()) return null
+        val parts = holds.map { it.balances(ids, permissions) ?: return null }
+        return ids.associateWith { id -> parts.sumOf { it[id] ?: 0L } }
+    }
+
+    /** UC-SUP-001: the company's payables, on the same terms as [payablesBalances]. */
+    private fun payablesTotal(permissions: Set<String>): Long? {
+        if (holds.isEmpty()) return null
+        return holds.sumOf { it.total(permissions) ?: return null }
     }
 
     /** The codes of the accounts and the cost centre among [values], for the audit event (a code reads better than an id). */

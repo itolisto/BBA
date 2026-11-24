@@ -220,6 +220,12 @@ internal data class SupplierResponse(
     val stoppedAt: Instant?,
     val stoppedBy: UUID?,
     val round: SupplierRound,
+    @field:Schema(
+        description =
+            "Cents: what the company owes the supplier today (C-004); null when the session may not read the supplier's invoices " +
+                "(`supplier_invoice.read`)",
+    )
+    val payablesBalance: Long?,
     @field:Schema(description = "UC-SUP-002 only: every round, newest first")
     @field:JsonInclude(JsonInclude.Include.NON_NULL)
     val rounds: List<RoundView>? = null,
@@ -228,6 +234,19 @@ internal data class SupplierResponse(
     val createdBy: UUID?,
     val updatedAt: Instant,
     val updatedBy: UUID?,
+)
+
+/** UC-SUP-001: the list shape (`API_CONVENTIONS.md`, section 5) and the company's payables total. */
+@Schema(description = "The suppliers (UC-SUP-001)")
+internal data class SupplierListResponse(
+    val items: List<SupplierResponse>,
+    val page: com.bbacore.platform.api.list.PageInfo,
+    @field:Schema(
+        description =
+            "Cents: what the company owes all its suppliers today, whatever `q` and `status` say; null when the session may not " +
+                "read the supplier invoices (`supplier_invoice.read`)",
+    )
+    val payablesTotal: Long?,
 )
 
 /** The body of UC-SUP-003 and UC-SUP-004, for the OpenAPI document (the endpoints read it field by field). */

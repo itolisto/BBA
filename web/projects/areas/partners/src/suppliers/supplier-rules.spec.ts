@@ -1,7 +1,9 @@
-import type { RoundView, SupplierResponse } from '@bba/api';
+import type { AccountResponse, RoundView, SupplierResponse, SystemAccountResponse } from '@bba/api';
 import {
   actionsOf,
   barredReason,
+  creditUse,
+  supplierAccountOptions,
   missingQualifications,
   normaliseNit,
   peopleOf,
@@ -100,5 +102,51 @@ describe('supplier rules', () => {
   it('normalises a NIT as the API does (BR-SUP-007)', () => {
     expect(normaliseNit('1234567-k')).toBe('1234567K');
     expect(normaliseNit(' 45.871.236 ')).toBe('45871236');
+  });
+
+  it('says "Utilizado" against the limit, none for no limit or a limit in dollars (UC-SUP-002, BR-PAY-003)', () => {
+    expect(creditUse(500_00, 0, 'GTQ')).toEqual({ kind: 'unlimited' });
+    expect(creditUse(500_00, 1000_00, 'USD')).toEqual({ kind: 'foreign' });
+    expect(creditUse(0, 1000_00, 'GTQ')).toEqual({ kind: 'used', percent: 0, over: false });
+    expect(creditUse(999_99, 1000_00, 'GTQ')).toEqual({ kind: 'used', percent: 99, over: false });
+    expect(creditUse(1000_00, 1000_00, 'GTQ')).toEqual({ kind: 'used', percent: 100, over: false });
+    expect(creditUse(1500_00, 1000_00, 'GTQ')).toEqual({ kind: 'used', percent: 150, over: true });
+  });
+
+  describe('the payables and IVA credit pickers (BR-SUP-010)', () => {
+    const account = (id: string, parentId: string | null, fields: Partial<AccountResponse> = {}): AccountResponse =>
+      ({ id, code: id, name: `Cuenta ${id}`, parentId, role: 'POSTING', status: 'ACTIVE', ...fields }) as AccountResponse;
+    const accounts = [
+      account('suppliers', 'g211'),
+      account('sibling', 'g211'),
+      account('inactive', 'g211', { status: 'INACTIVE' }),
+      account('grouping', 'g211', { role: 'GROUP' }),
+      account('other-role', 'g211'),
+      account('bank', 'g211'),
+      account('elsewhere', 'g612'),
+      account('vat', 'g112')
+    ];
+    const system = (roles: Record<string, string | null>): SystemAccountResponse[] =>
+      Object.entries(roles).map(
+        ([role, id]) => ({ role, account: id ? { id, code: id, name: id } : null }) as unknown as SystemAccountResponse
+      );
+    const values = (options: { value: string }[] | null) => options?.map((option) => option.value) ?? null;
+
+    it("offers the role's account and its active posting siblings, not another role's or a bank's", () => {
+      const roles = system({ SUPPLIERS: 'suppliers', CASH: 'other-role', VAT_CREDIT: 'vat' });
+      expect(values(supplierAccountOptions(accounts, 'SUPPLIERS', roles, new Set(['bank']), null))).toEqual(['suppliers', 'sibling']);
+      expect(values(supplierAccountOptions(accounts, 'VAT_CREDIT', roles, new Set(), null))).toEqual(['vat']);
+    });
+
+    it("keeps the supplier's current account, offers none while the role names none, and gives up without the system accounts", () => {
+      const roles = system({ SUPPLIERS: 'suppliers', CASH: 'other-role' });
+      expect(values(supplierAccountOptions(accounts, 'SUPPLIERS', roles, new Set(['bank']), 'elsewhere'))).toEqual([
+        'suppliers',
+        'sibling',
+        'elsewhere'
+      ]);
+      expect(values(supplierAccountOptions(accounts, 'VAT_CREDIT', roles, new Set(), null))).toEqual([]);
+      expect(supplierAccountOptions(accounts, 'SUPPLIERS', null, new Set(), null)).toBeNull();
+    });
   });
 });
