@@ -17,7 +17,7 @@
 | Source | Prototype `cerrarPeriodo` L2337-2341 (log L2340), button `ledgerPeriods` L2913 |
 | Status | Confirmed (user, 2026-11-18) |
 | Enforced by | UC-PER-003 |
-| Related / Conflicts | BR-APR-001: conflict #8, decided 2026-11-18: one action now; when UC-APR exists a tenant can require the PERIOD approval plan, so BR-APR-001 wins where a tenant turns it on. BR-AUD-002 |
+| Related / Conflicts | BR-APR-001: conflict #8, decided 2026-11-18: one action now; when UC-APR exists a tenant can require the PERIOD approval plan, so BR-APR-001 wins where a tenant turns it on. BR-AUD-002; BR-PER-005 refines it (increment 7b-1: no close while a sale of the period waits for the certifier) |
 | Last reviewed | 2026-11-18 |
 ### BR-PER-003: Reopening a period
 | Field | Value |
@@ -35,6 +35,16 @@
 | Statement | A fiscal year is opened by one action that creates its twelve monthly periods, all open; a year can be opened once, from 2000 to the year after the current one; and an entry can only be posted into a period that has been opened this way. |
 | Source | Proposal (Claude, 2026-11-17), accepted by default when the user answered "continue" to the plan: BR-JRN-004's note asked whether periods must be created in advance. The prototype creates a month on demand when something is posted (`ledgerEnsurePeriod` L2838-2842), and `ledgerAddYear` L2914 takes any typed year with no range check (the year 2026 is hard-coded elsewhere, L567). The range is also a proposal |
 | Status | Draft |
-| Enforced by | UC-PER-002 (main flow, E2, E3), UC-JRN-001 (E4); UC-TRE-007; UC-PAY-003 (E12); UC-PAY-009 (E8) |
+| Enforced by | UC-PER-002 (main flow, E2, E3), UC-JRN-001 (E4); UC-TRE-007; UC-PAY-003 (E12); UC-PAY-009 (E8); UC-SAL-003 (E12, increment 7b-1) |
 | Related / Conflicts | BR-PER-001, BR-JRN-004, BR-TAX-014 |
-| Last reviewed | 2026-11-23 |
+| Last reviewed | 2026-11-24 |
+
+### BR-PER-005: A period does not close while a document of it waits for an outside party
+| Field | Value |
+|---|---|
+| Statement | Refines BR-PER-002. A period cannot be closed while a document dated in it waits for an outside party to settle what its entries must become: from increment 7b-1, a sale pending certification or with its cancellation pending (BR-SAL-010). The close asks each module that holds such documents after it holds the period's row, so a document posted or voided in the period meanwhile is counted. |
+| Source | ADR-0018, "Period close" (accepted by the user 2026-11-24): every rejection of a pending sale can then be reversed in its own period, since the ledger refuses a reversal dated in a closed period. A pending cancellation is added by the design of increment 7b-1 (2026-11-24), beyond the ADR's text, for the same reason: the reversal after the certifier's cancellation is dated the sale's date; to confirm with the user |
+| Status | Draft |
+| Enforced by | UC-PER-003 (E7 `PER_DOCUMENTS_PENDING`, increment 7b-1, through `ledger.api.PeriodHolds`; TC-SAL-003-18, TC-SAL-004-05), UC-SAL-003 (A2: the reversal of a rejection fits in its period), UC-SAL-004 (A2) |
+| Related / Conflicts | BR-PER-002 (Confirmed, refined; its statement unchanged), BR-JRN-005, BR-SAL-012, BR-SAL-013 |
+| Last reviewed | 2026-11-24 |

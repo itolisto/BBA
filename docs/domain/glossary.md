@@ -47,6 +47,21 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Cuentas contables del cliente | `receivablesAccount`, `salesAccount`, `vatDebitAccount` | "DEBE · Clientes / CxC", "HABER · Ventas", "HABER · IVA débito fiscal"; empty means the system account of the role, an own one stands beside the role's (BR-CLI-012) |
 | Sucursal predeterminada (de un cliente) | `defaultBranch` | With `costCenter`, `businessLine` and `project`, the customer's default dimensions for its sales |
 | Inactivar o bloquear (un cliente) | `stop` (endpoint `…/stop`) | A customer stopped for no new sales (`INACTIVO`) or for a concern (`BLOQUEADO`); reactivated as a supplier (BR-CLI-008) |
+| Venta / factura de venta | `sale`; table `sale` | A sale invoice (DTE type FACT) issued to a customer or the consumer final, posted at once; number `VTA-YYYY-NNNNNN` (UC-SAL, increment 7b-1) |
+| Estado de la venta: Emitida / Anulada | `status`: `EMITIDA` / `ANULADA` | Whether the sale stands in the books; the FEL state says why it was annulled (BR-SAL-010) |
+| Estado FEL: Pendiente de certificar / Certificada / Rechazada / Anulación pendiente / Anulada | `felStatus`: `PENDIENTE` / `CERTIFICADO` / `RECHAZADO` / `ANULACION_PENDIENTE` / `ANULADO` | The sale's standing with the certifier (BR-SAL-010, BR-SAL-011, ADR-0018); "Pendiente de certificar" is a sale committed and sent, still without a DTE |
+| Certificación / anulación del DTE | `certify` / `cancel` (`sales.api.FelCertifier`), `find` | The certifier's authorisation of a DTE and its cancellation; `find` asks whether the certifier already holds a DTE for the sale's reference (ADR-0018) |
+| Bandeja de certificación | `saleFelOutbox`, table `sale_fel_outbox` | The pending requests to the certifier (certify, cancel), retried by the worker `SaleFelWorker` |
+| Receptor (del DTE) | `receiver` (`nit`, `name`) | Who the DTE names, as issued: the customer's NIT and legal name, or `CF` and "Consumidor Final" |
+| Condición de la venta: Contado / Crédito | `condition`: `CONTADO` / `CREDITO` | Only a credit sale is a receivable (user, 2026-11-24) |
+| Recibido en: Caja / cuenta bancaria | `receivedIn` (`CASH`, `BANK_ACCOUNT`) | Where a cash sale's money is debited: the `CASH` system account or a bank account's ledger account (BR-SAL-014) |
+| Precio de lista / precio unitario | `listPrice` / `unitPrice` | The product's tier price for the quantity (BR-INV-006) and the price the seller charged, IVA included |
+| Descuento (de la venta) | `discount` | One amount for the whole sale, shared among its lines before IVA (BR-SAL-006) |
+| Partida de venta / partida de costo | entry purposes `MAIN` / `COST` (type `VE`) | A sale's two entries (BR-SAL-014, BR-SAL-015) |
+| Costo de venta (de una línea) | `cost` | The value a product line's stock exit took at the average cost (BR-SAL-015) |
+| Venta / Anulación de venta (movimiento de inventario) | `VENTA` / `ANULACION_VENTA` | A sale's stock exit and its exact return at a void or rejection (BR-INV-013) |
+| Saldo por cobrar / cartera abierta / disponible | `receivablesBalance` / `receivablesTotal` / available | A customer's balance on its credit sales (C-005, BR-CLI-005), the company's total, and the credit limit less the balance |
+| Libro de ventas | `salesBook` | The month's DTEs issued, with base and IVA and the monthly summary (UC-SAL-005, BR-REP-002) |
 | Socio de negocio | `businessPartner` | |
 | Orden de compra (OC) | `purchaseOrder` | An order to an active supplier, approved before it is used; number `OC-YYYY-NNNNNN`; table `purchase_order` (UC-PUR) |
 | Estado de la orden de compra: Borrador / Pendiente de revisión / Pendiente de autorización / Aprobada / Rechazada / Cancelada | `BORRADOR` / `PENDIENTE_REVISION` / `PENDIENTE_AUTORIZACION` / `APROBADA` / `RECHAZADA` / `CANCELADA` | Purchase order `status` (BR-PUR-002). Rechazada: turned down by the reviewer or the authoriser, terminal. Cancelada: closed by its creator while a draft, or once approved and not invoiced; keeps its number |

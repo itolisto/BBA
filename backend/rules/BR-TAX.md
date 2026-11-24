@@ -12,9 +12,9 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Statement | IVA is 12 % of the taxable base. |
 | Source | Prototype `IVA = 0.12` L566; `tax:12` setting L3660. Law: SAT page "Principales impuestos" states 12 % (SAT, VERIFIED, read 2026-11-09); Decreto 27-92 art. 10 wording only in the 2017 TSE copy (off-list, PARTIAL). Increment 6c-1 (user, 2026-11-23, approved the 6c list): the rate is read through `tax.api.TaxRates.vatRateBp(date)`, a dated list in the module `tax` whose first row is 1 200 basis points from 2026-01-01, the first date the SAT page can be cited for; a date before the first row has no rate. How the dated values are kept (c-14, ADR-0012) is still pending; either answer keeps this interface |
 | Status | Draft |
-| Enforced by | UC-PAY-003 (step 5: the IVA split of a supplier invoice, BR-PAY-008; E2: an invoice date before 2026-01-01 has no rate, `OUT_OF_RANGE`) |
+| Enforced by | UC-PAY-003 (step 5: the IVA split of a supplier invoice, BR-PAY-008; E2: an invoice date before 2026-01-01 has no rate, `OUT_OF_RANGE`); UC-SAL-003 (step 5: a sale's lines at the rate of the sale date, increment 7b-1) |
 | Related / Conflicts | BR-SAL-005 and BR-BIL-002 compute it differently (conflict #4), BR-PAY-008, BR-PAY-009 (the invoice date floor) |
-| Last reviewed | 2026-11-23 |
+| Last reviewed | 2026-11-24 |
 
 ### BR-TAX-002: IGSS employee contribution
 | Field | Value |
@@ -42,9 +42,9 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Statement | A DTE that names "CF" instead of a NIT, CUI or foreign id may be issued only for a total below Q2,500.00; from Q2,500.00 up the receiver must be identified. |
 | Source | Prototype `validateConsumerFinal` L3865 blocks at `>=` the setting `consumerFinalLimit` 250000 cents (L3660), but the live sale path drops it (L7007 assigns `registrarVenta29`, no check). Law: Reglamento IVA (AG 5-2013) art. 30 num. 9, "inferiores a dos mil quinientos quetzales" (SAT copy 2024-05-27, re-read 2026-11-09, VERIFIED); FEL Reglas y Validaciones v2.1 validation 11 rejects CF at or above Q2,500.00 (SAT document, VERIFIED) |
 | Status | Draft |
-| Enforced by | none yet |
+| Enforced by | UC-SAL-003 (E9 `SAL_FINAL_CONSUMER_LIMIT`, on every sale to the consumer final, the limit read from `tax.api.SalesParameters.finalConsumerLimit` as a dated parameter; TC-SAL-003-12), designed with increment 7b-1 |
 | Related / Conflicts | Law and prototype agree at the boundary (the old wording "capped at" was imprecise). The new system must enforce it on every sale path. A reported Q500 limit for basic services is not in the text (pending). BR-CLI-007 (the company's consumer final customer, NIT "CF", increment 7a) |
-| Last reviewed | 2026-11-09 |
+| Last reviewed | 2026-11-24 |
 
 ### BR-TAX-005: ISR, Utilidades regime
 | Field | Value |

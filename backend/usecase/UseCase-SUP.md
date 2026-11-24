@@ -1042,6 +1042,13 @@ Changed 2026-11-24 (security review of 7a and the user's decisions of the same d
 | UC-SUP-008 | Implemented (backend and web); E5 (open payables, `SUP_HAS_BALANCE`): backend and web with increment 6c-1 (`partners.api.SupplierHolds`, implemented by `purchasing`; the deactivation dialog says the refusal with the balance formatted) |
 | UC-SUP-009 | Implemented (backend and web) |
 
+Note of increment 7b-1 (2026-11-24, the carry-over of 7a: "decide the suppliers' two locks"): a supplier has two locks.
+
+- `partners.sup.SupplierService` locks it `FOR UPDATE`, for its own changes. That is the lock an `UPDATE` of its NIT, a column of a unique index, takes anyway.
+- `partners.api.Suppliers.lock` locks it `FOR NO KEY UPDATE`, for the writers of its invoices and payments.
+
+The two conflict, so a stop and an invoice of one supplier run one after the other. They stay as built: the rule written with the sales design ("Partners' rows are locked before anything that references them", `UseCase-SAL.md`, "Entities") already holds for suppliers. Every invoice and payment writer takes `Suppliers.lock` before it inserts a row with a foreign key to the supplier, and before the balance trigger creates its `supplier_balance` row (UC-PAY-003, UC-PAY-008 and UC-PAY-009, "Lock order"). No behaviour or test changes.
+
 ## Error Codes Used
 
 | Code | HTTP | Used by |

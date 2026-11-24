@@ -64,7 +64,7 @@ The codes of UC-CLI-001..009 (customers, increment 7a, designed and built 2026-1
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
 | `CLI_FINAL_CONSUMER_FIXED` | 409 | The customer is the company's consumer final: the fields named cannot change, or it cannot be stopped | `fields` (the body's fields refused; absent for a stop) | BR-CLI-007 | UC-CLI-004 (E7), UC-CLI-008 (E6) |
-| `CLI_HAS_BALANCE` | 409 | The customer has a receivables balance, so it cannot be made `INACTIVO` or `BLOQUEADO`; asked of `partners.api.CustomerHolds` (implemented by `sales` with increment 7b) | `balance` (cents) | BR-CLI-009 | UC-CLI-008 (E5, designed and coded with 7a; its holder and test with 7b) |
+| `CLI_HAS_BALANCE` | 409 | The customer has a receivables balance, so it cannot be made `INACTIVO` or `BLOQUEADO`; asked of `partners.api.CustomerHolds` (implemented by `sales` from `customer_balance`, increment 7b-1) | `balance` (cents) | BR-CLI-009 | UC-CLI-008 (E5, designed and coded with 7a; live with 7b-1, tested under UC-SAL-003) |
 | `CLI_NOT_QUALIFIED` | 422 | The customer lacks what validation needs, at validation or again at final approval | `missing` (list of `FISCAL_VERIFIED`, `EXEMPTION_EXPIRED`) | BR-CLI-010 | UC-CLI-005, UC-CLI-006 (E5) |
 | `CLI_STATUS_INVALID` | 409 | The action is not allowed in the customer's status | `status` | BR-CLI-001 | UC-CLI-004..009 |
 
@@ -103,8 +103,8 @@ The codes of UC-INV-001..011.
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
-| `INV_INSUFFICIENT_STOCK` | 422 | The stock of the product at the branch is below the quantity asked | `product` (code), `branch` (code), `available`, `requested` (thousandths) | BR-INV-002 | UC-INV-009, UC-INV-010 |
-| `INV_MOVEMENT_BEFORE_LAST` | 409 | A stock movement would be dated before the last movement of its product and branch (one dated later exists); answered by `inventory.api.StockEntries` under the product's lock, never by the trigger | `product` (code), `lastDate` (ISO date) | BR-INV-009 | UC-PAY-003, UC-PAY-004 |
+| `INV_INSUFFICIENT_STOCK` | 422 | The stock of the product at the branch is below the quantity asked | `product` (code), `branch` (code), `available`, `requested` (thousandths) | BR-INV-002 | UC-INV-009, UC-INV-010; UC-SAL-003 (through `inventory.api.StockEntries.saleOut`, increment 7b-1) |
+| `INV_MOVEMENT_BEFORE_LAST` | 409 | A stock movement would be dated before the last movement of its product and branch (one dated later exists); answered by `inventory.api.StockEntries` under the product's lock, never by the trigger | `product` (code), `lastDate` (ISO date) | BR-INV-009 | UC-PAY-003, UC-PAY-004; UC-SAL-003, UC-SAL-004 (increment 7b-1) |
 | `INV_TRANSFER_STATUS_INVALID` | 409 | The action is not allowed in the stock transfer's status | `status` | BR-INV-005 | UC-INV-010, UC-INV-011 |
 
 ### JRN
@@ -114,7 +114,7 @@ The codes of UC-INV-001..011.
 | `JRN_ACCOUNT_INACTIVE` | 422 | Line uses an inactive account | `account` (code) | BR-JRN-011 | UC-JRN-001 |
 | `JRN_ACCOUNT_NOT_POSTING` | 422 | Line uses a grouping account | `account` (code) | BR-JRN-003 | UC-JRN-001 |
 | `JRN_ACCOUNT_REQUIRES_DIMENSION` | 422 | Retired 2026-11-20, never reused: a line used an account that required a dimension, which a line could not carry yet; replaced by `JRN_LINE_DIMENSION_REQUIRED` | `account` (code) | BR-JRN-009 (superseded) | none |
-| `JRN_ENTRY_BELONGS_TO_DOCUMENT` | 409 | The entry was posted for a document and is voided only from it | `documentType` (`BANK_MOVEMENT`, `SUPPLIER_INVOICE`, `SUPPLIER_PAYMENT`), `documentId` | BR-JRN-014 | UC-JRN-004 |
+| `JRN_ENTRY_BELONGS_TO_DOCUMENT` | 409 | The entry was posted for a document and is voided only from it | `documentType` (`BANK_MOVEMENT`, `SUPPLIER_INVOICE`, `SUPPLIER_PAYMENT`; `SALE` with increment 7b-1), `documentId` | BR-JRN-014 | UC-JRN-004 |
 | `JRN_ENTRY_IS_REVERSAL` | 422 | A reversal entry cannot be voided | none | BR-JRN-008 | UC-JRN-004 |
 | `JRN_ENTRY_NOT_POSTED` | 409 | The entry is not in state POSTED (already voided) | none | BR-JRN-008 | UC-JRN-004 |
 | `JRN_ENTRY_UNBALANCED` | 422 | Debits and credits differ | `debit`, `credit` (cents) | BR-JRN-001 | UC-JRN-001 |
@@ -155,12 +155,13 @@ The codes of UC-PAY-001..005 (supplier invoices and payables, increment 6c-1; mo
 
 ### PER
 
-The codes of the designed use cases UC-PER-001..004.
+The codes of the designed use cases UC-PER-001..004; `PER_DOCUMENTS_PENDING` with increment 7b-1 (UC-PER-003 E7).
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
 | `PER_ALREADY_CLOSED` | 409 | The period is already closed | none | BR-PER-002 | UC-PER-003 |
 | `PER_ALREADY_OPEN` | 409 | The period is already open | none | BR-PER-003 | UC-PER-004 |
+| `PER_DOCUMENTS_PENDING` | 409 | A document dated in the period waits for an outside party (from increment 7b-1: a sale pending certification or with its cancellation pending), so the period cannot be closed; asked of `ledger.api.PeriodHolds` | `holder` (`SALE`), `count` | BR-PER-005 | UC-PER-003 (E7, increment 7b-1) |
 | `PER_YEAR_EXISTS` | 409 | The fiscal year has already been opened | `year` | BR-PER-004 | UC-PER-002 |
 
 ### PUR
@@ -174,6 +175,26 @@ The codes of the use cases UC-PUR-001..009 (purchase orders, increment 6b); UC-P
 | `PUR_QUOTE_REFERENCE_REQUIRED` | 422 | The order's total is above the quote threshold and it has no quote reference | `threshold`, `total` (cents) | BR-PUR-003 | UC-PUR-005 |
 | `PUR_REFERENCE_INACTIVE` | 422 | The draft's branch, cost centre or a line's product was made inactive since it was saved | `fields` (paths of the draft's body: `branchId`, `costCenterId`, `lines[n].productId`) | BR-PUR-006 | UC-PUR-005 |
 | `PUR_SUPPLIER_NOT_ACTIVE` | 422 | The order's supplier is not `ACTIVO` | `supplier` (code), `status` | BR-PUR-007 | UC-PUR-005..007 |
+
+### SAL
+
+The codes of UC-SAL-001..005 (sale invoices, increment 7b-1, designed 2026-11-24; module `sales`, package `sales.sal`). A body that names an unknown, inactive or unusable customer, branch, dimension, product or bank account answers the generic field codes (`REFERENCE_NOT_FOUND`, `REFERENCE_INACTIVE`, `REFERENCE_NOT_ALLOWED`); the customer's own state is checked under its lock and answers the codes below. A sale also answers the ledger's codes of the postings it makes (`JRN_PERIOD_MISSING`, `JRN_PERIOD_CLOSED`, `JRN_ACCOUNT_INACTIVE`, `JRN_LINE_DIMENSION_REQUIRED`, `JRN_LINE_DIMENSION_INACTIVE`) and the inventory's `INV_INSUFFICIENT_STOCK` and `INV_MOVEMENT_BEFORE_LAST`; the sales book answers `FIN_EXPORT_TOO_LARGE` (`reporting`).
+
+| Code | HTTP | Meaning | Params | Rule | Raised by |
+|---|---|---|---|---|---|
+| `SAL_CERTIFIER_NOT_CONFIGURED` | 503 | No FEL certifier is configured, so no sale can be issued or voided; the simulated certifier is never used in its place | none | BR-INT-006 | UC-SAL-003, UC-SAL-004 |
+| `SAL_CREDIT_LIMIT_EXCEEDED` | 422 | The customer's receivables balance plus the sale's total is above its credit limit | `limit`, `balance`, `total` (cents) | BR-SAL-004 | UC-SAL-003 |
+| `SAL_CREDIT_NOT_ALLOWED` | 422 | A credit sale to a customer without credit enabled (the consumer final among them) | `customer` (code) | BR-SAL-004 | UC-SAL-003 |
+| `SAL_CUSTOMER_ACCOUNT_NOT_ALLOWED` | 422 | The customer's own receivables, sales or IVA debit account that the sale would post to is not allowed by BR-CLI-012, so it must be corrected on the customer | `field` (`receivablesAccountId`, `salesAccountId`, `vatDebitAccountId`), `account` (code) | BR-CLI-012, BR-SAL-014 | UC-SAL-003 |
+| `SAL_CUSTOMER_NOT_ACTIVE` | 422 | The sale's customer is not `ACTIVO` | `customer` (code), `status` | BR-CLI-001 | UC-SAL-003 |
+| `SAL_EXEMPTION_EXPIRED` | 422 | The customer is exempt from IVA and its exemption's validity ended before the sale's date | `validUntil` (ISO date) | BR-SAL-007 | UC-SAL-003 |
+| `SAL_FEL_CANCEL_REFUSED` | 422 | The certifier refused to cancel the sale's DTE; the sale stays certified | `felCode` (the certifier's code) | BR-SAL-001, BR-SAL-012 | UC-SAL-004 |
+| `SAL_FEL_PENDING` | 409 | The sale is still pending certification and the certifier holds no DTE for it yet, so it cannot be voided | none | BR-SAL-012 | UC-SAL-004 |
+| `SAL_FINAL_CONSUMER_LIMIT` | 422 | A sale to the consumer final (`CF`) at or above the limit in force on its date | `limit`, `total` (cents) | BR-TAX-004 | UC-SAL-003 |
+| `SAL_HAS_COLLECTIONS` | 409 | Collections are applied to the sale (its balance is below its total), so it cannot be voided until they are voided | `balance`, `total` (cents) | BR-SAL-009 | UC-SAL-004 (designed with 7b-1, reachable from 7b-2) |
+| `SAL_STATUS_INVALID` | 409 | The action is not allowed in the sale's state (it is annulled, or its void is already pending) | `status`, `felStatus` | BR-SAL-010 | UC-SAL-004 |
+| `SAL_SYSTEM_ACCOUNT_MISSING` | 422 | A system role the sale's postings need names no account | `role` (`RECEIVABLES`, `CASH`, `SALES`, `VAT_DEBIT`, `COST_OF_SALES`, `INVENTORY`) | BR-SAL-014, BR-SAL-015, BR-COA-007 | UC-SAL-003 |
+| `SAL_VOID_WINDOW_CLOSED` | 422 | Today is after the sale's DTE cancellation deadline, so it cannot be voided (a credit note is the route) | `until` (ISO date) | BR-SAL-001 | UC-SAL-004 |
 
 ### SUP
 

@@ -94,6 +94,8 @@ SAT files are addressed by the numeric id in the path; if a title segment change
 - Decreto 31-2024: publication and effective dates; whether the Reglamento IVA small-taxpayer articles were updated.
 - Current full text of Decreto 27-92 from a SAT or Congress host.
 - A reported Q500 limit for final-consumer invoices of basic services; the final-consumer branch of the FEL cancellation rule (§3.22.6).
+- The FEL cancellation deadline as a date: the due date of the sale month's IVA return (BR-SAL-001). Increment 7b-1 uses a placeholder (the last day of the following month) in `tax.api.SalesParameters`, not verified (ADR-0018).
+- How many days before its certification a DTE's emission date may be (BR-SAL-008). Increment 7b-1 uses a placeholder of 5 days, not verified; to read in the Reglas y Validaciones or ask the chosen certifier (a-11, ADR-0018).
 - Código de Comercio current text, electronic accounting books, folio rules and the stamp tariff per folio (Q0.50 against a reported Q0.20).
 - NIT check-digit algorithm; the accounting framework in force (NIIF); tax-accepted inventory valuation methods; withholding on non-residents; the rate for general accounting remeasurement.
 - Whether ASTRA is a contribuyente especial (an IVA withholding agent): a client fact.

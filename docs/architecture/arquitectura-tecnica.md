@@ -2,7 +2,7 @@
 
 **Destinatario:** Dirección de Tecnología (CTO) y equipos de Arquitectura, Seguridad e Infraestructura
 **Objeto:** Descripción de la tecnología, arquitectura, hospedaje, seguridad, escalabilidad y tolerancia a fallos de la plataforma BBA CORE
-**Versión:** 1.9 · **Fecha:** 24 de noviembre de 2026 · **Clasificación:** Confidencial — uso interno y de cliente
+**Versión:** 1.10 · **Fecha:** 24 de noviembre de 2026 · **Clasificación:** Confidencial — uso interno y de cliente
 
 ---
 
@@ -132,6 +132,19 @@ La plataforma envía correo para las invitaciones a una empresa y los enlaces de
 - **Bandeja de salida transaccional:** cada mensaje se registra en la misma transacción que el cambio que lo origina, de modo que una operación que se deshace no envía nada. Un proceso de la plataforma lo entrega después y reintenta durante unas dos horas si el servidor de correo no responde. Al enviarse o descartarse, el texto del mensaje se borra, porque el enlace que contiene es una credencial.
 - **Sin correo real fuera de producción:** en desarrollo y pruebas, un capturador local (Mailpit) recibe todos los mensajes.
 - **Sin revelar quién está registrado:** solicitar un restablecimiento responde igual exista o no el correo, y las solicitudes tienen límites por dirección de red y por persona.
+
+### 3.4.2 Facturación electrónica (FEL)
+
+Una factura de venta es documento legal (DTE) solo cuando un certificador autorizado por SAT la certifica. El certificador es un servicio externo, y su llamada no puede formar parte de la transacción de la base de datos (ADR-0018):
+
+- **Primero se registra, después se certifica:** la venta, sus partidas contables y su salida de inventario se confirman juntas en una transacción, con la venta *pendiente de certificar* y una solicitud en una bandeja de salida. Tras confirmar, la misma petición llama al certificador. Un proceso programado reintenta con espera creciente lo que quede pendiente, y recorre cada empresa en su propia transacción, de modo que RLS sigue aplicando.
+- **Sin duplicados:** cada llamada lleva el identificador de la venta como referencia del emisor. Ante una respuesta que no llegó (tiempo agotado), el sistema pregunta primero al certificador si ya existe un DTE para esa referencia y solo después vuelve a enviar. Una venta nunca obtiene dos DTE.
+- **Rechazo:** si el certificador rechaza la venta, el sistema la anula de inmediato: revierte sus partidas en su propia fecha, devuelve el inventario y deja el código del certificador en la bitácora.
+- **Anulación:** primero se verifican localmente el estado, el plazo, los cobros y el período. Después se registra la anulación como pendiente, se pide al certificador cancelar el DTE, y solo entonces se revierten las partidas y el inventario. Una cancelación ante SAT no se deshace, por eso nunca se pide antes de que las verificaciones locales pasen.
+- **Cierre contable:** un período no puede cerrarse mientras una venta fechada en él espere la certificación o la cancelación, de modo que toda reversión cabe en su propio período.
+- **Producción falla cerrada:** fuera de producción opera un certificador simulado, que permite probar el éxito, el rechazo, la indisponibilidad y el tiempo agotado tras un éxito. En producción, sin un certificador real configurado, el sistema rehúsa emitir y nunca recurre al simulado.
+
+La contingencia de SAT (emitir con número de acceso mientras el certificador no responde) se diseñará con el certificador elegido. Hasta entonces, una venta hecha durante una caída queda pendiente de certificar, con su inventario ya descontado.
 
 ### 3.5 Modelo multi-inquilino
 

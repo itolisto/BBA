@@ -167,14 +167,15 @@ Supplier invoices are shared with UC-PAY. `purchase_order.approve_unlimited` and
 
 ### SAL
 
-From the patch profiles below.
+From the patch profiles below; used by UC-SAL-001..005 (sale invoices, increment 7b-1, designed 2026-11-24). `sale.void` is new with UC-SAL-004 (the prototype's sale annulment checks no permission and is unreachable). `sale.review` and `sale.approve` stay declared and unused: a sale needs no approval to be issued (the user's decision, 2026-11-24), and they wait for a use case that asks for one.
 
 | Code | Meaning |
 |---|---|
-| `sale.approve` | Approve a sale |
-| `sale.create` | Create a sale |
-| `sale.read` | Read sales |
-| `sale.review` | Review a sale |
+| `sale.approve` | Approve a sale (unused: no use case asks for it) |
+| `sale.create` | Issue a sale invoice, which posts its entries, moves its stock and is sent to the certifier (UC-SAL-003) |
+| `sale.read` | Read sales (UC-SAL-001, UC-SAL-002), and the receivables balances on the customer list and page (UC-CLI-001, UC-CLI-002, increment 7b-1) |
+| `sale.review` | Review a sale (unused: no use case asks for it) |
+| `sale.void` | Void a certified sale: its DTE is cancelled through the certifier and its entries and stock reversed (UC-SAL-004) |
 
 ### SUP
 
@@ -213,12 +214,12 @@ Defaults created for every new tenant. A company assigns these profiles to its u
 | `COMPRAS_AUX` | `supplier.read`, `supplier.create`, `supplier.update`, `purchase_order.read`, `purchase_order.create`, `supplier_invoice.read`, `sat.read`, `sat.import`, `product.read`, `stock.read`, `stock_transfer.read`, `stock_transfer.create` |
 | `COMPRAS_REV` | `supplier.read`, `supplier.review`, `purchase_order.read`, `purchase_order.review`, `purchase_order.cancel`, `supplier_invoice.read`, `supplier_invoice.review`, `sat.read`, `sat.import`, `sat.review`, `product.read`, `stock.read` |
 | `LOG_GER` | `supplier.read`, `supplier.approve`, `supplier.block`, `purchase_order.read`, `purchase_order.approve`, `purchase_order.cancel`, `supplier_invoice.read`, `supplier_invoice.approve`, `product.read`, `product.create`, `product.update`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `stock_transfer.create`, `stock_transfer.approve` |
-| `CONTADOR` | `journal.read`, `journal.create`, `journal.post`, `supplier.read`, `customer.read`, `purchase_order.read`, `supplier_invoice.read`, `supplier_invoice.post`, `sat.read`, `sat.import`, `sat.review`, `sat.post`, `report.read`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `payment.read` |
-| `TESORERIA` | `payment.read`, `payment.prepare`, `bank.read`, `bank.reconcile`, `bank_movement.create`, `account.read`, `dimension.read`, `supplier.read`, `customer.read`, `report.read`, `supplier_invoice.read` |
-| `FIN_GER` | `payment.read`, `payment.approve`, `payment.void`, `journal.read`, `journal.review`, `journal.approve`, `bank.read`, `bank.approve`, `period.close`, `report.read`, `sat.read`, `sat.approve`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `bank_account.create`, `bank_account.update`, `bank_movement.create`, `bank_movement.void`, `purchase_order.read`, `supplier_invoice.read`, `supplier_invoice.void` |
-| `AUDITOR` | `supplier.read`, `customer.read`, `purchase_order.read`, `journal.read`, `payment.read`, `bank.read`, `report.read`, `audit.read`, `sat.read`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `supplier_invoice.read` |
+| `CONTADOR` | `journal.read`, `journal.create`, `journal.post`, `supplier.read`, `customer.read`, `purchase_order.read`, `supplier_invoice.read`, `supplier_invoice.post`, `sat.read`, `sat.import`, `sat.review`, `sat.post`, `report.read`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `payment.read`, `sale.read`, `sale.create` |
+| `TESORERIA` | `payment.read`, `payment.prepare`, `bank.read`, `bank.reconcile`, `bank_movement.create`, `account.read`, `dimension.read`, `supplier.read`, `customer.read`, `report.read`, `supplier_invoice.read`, `sale.read` |
+| `FIN_GER` | `payment.read`, `payment.approve`, `payment.void`, `journal.read`, `journal.review`, `journal.approve`, `bank.read`, `bank.approve`, `period.close`, `report.read`, `sat.read`, `sat.approve`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `bank_account.create`, `bank_account.update`, `bank_movement.create`, `bank_movement.void`, `purchase_order.read`, `supplier_invoice.read`, `supplier_invoice.void`, `sale.read`, `sale.void` |
+| `AUDITOR` | `supplier.read`, `customer.read`, `purchase_order.read`, `journal.read`, `payment.read`, `bank.read`, `report.read`, `audit.read`, `sat.read`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `supplier_invoice.read`, `sale.read` |
 
-Added by a later prototype patch (V52 L6958-6960), and in BR-APR-005's list since the user widened it on 2026-11-24; **confirmed** by the user with the increment 7a list (2026-11-24: "seeded profiles VENTAS_AUX, VENTAS_REV, COM_GER with three demo users per company"), as the prototype has them with the codes renamed, and seeded with the build of increment 7a (`db/seeds/020_demo_profiles.sql`, three sales users per demo company in `030_demo_users.sql`). The `sale.*` codes grant nothing until UC-SAL declares them (increment 7b).
+Added by a later prototype patch (V52 L6958-6960), and in BR-APR-005's list since the user widened it on 2026-11-24; **confirmed** by the user with the increment 7a list (2026-11-24: "seeded profiles VENTAS_AUX, VENTAS_REV, COM_GER with three demo users per company"), as the prototype has them with the codes renamed, and seeded with the build of increment 7a (`db/seeds/020_demo_profiles.sql`, three sales users per demo company in `030_demo_users.sql`). The `sale.*` codes grant nothing until the `sales` module declares them (the build of increment 7b-1).
 
 | Profile | Permissions |
 |---|---|
@@ -251,6 +252,10 @@ The purchase-order codes (UC-PUR, user decision 2026-11-23 with increment 6b): `
 The supplier-invoice and payables codes (UC-PAY-001..005, UC-PUR-010; user decision 2026-11-23 with increment 6c-1): `supplier_invoice.read` reaches, besides `ADMIN`, `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER` and `CONTADOR` (as in the prototype), also `TESORERIA` (it pays the invoices in 6c-2), `FIN_GER` and `AUDITOR`; `supplier_invoice.post` stays with `CONTADOR` (and `ADMIN`); the new `supplier_invoice.void` goes to `FIN_GER` and `ADMIN`, not to `CONTADOR`, so an invoice the accountant records is voided by someone else (the stance of `bank_movement.void`); `payment.read`, which reads the payables aging, gains `CONTADOR` (it already reaches `TESORERIA`, `FIN_GER` and `AUDITOR`). Seeded with the build of increment 6c-1 (`db/seeds/020_demo_profiles.sql`). `supplier_invoice.review` and `supplier_invoice.approve` keep their prototype grants (`COMPRAS_REV`, `LOG_GER`) and grant nothing: no endpoint checks them.
 
 The supplier-payment codes (UC-PAY-006..011, designed with increment 6c-2 on 2026-11-23, built the same day): `payment.prepare` stays with `TESORERIA` and `payment.approve` with `FIN_GER`, as in the prototype (and `ADMIN`); the new `payment.void` goes to `FIN_GER` and `ADMIN`, not to `TESORERIA`, so a payment the treasurer prepared is voided by someone else (the stance of `bank_movement.void` and `supplier_invoice.void`); `payment.read` keeps its five profiles. `ADMIN` holds both `payment.prepare` and `payment.approve`; the engine's segregation still bars it from approving or rejecting a payment it prepared (BR-APR-002). No other grant is needed: the payment's page reads suppliers, invoices and bank accounts with `supplier.read`, `supplier_invoice.read` and `bank.read`, which `TESORERIA` holds. Seeded with the build of increment 6c-2 (`db/seeds/020_demo_profiles.sql`).
+
+The sale codes (UC-SAL-001..005, user decision 2026-11-24 with the 7b proposal, designed with increment 7b-1): `sale.create` stays with `VENTAS_AUX` and gains `CONTADOR` (and `ADMIN`); the new `sale.void` goes to `FIN_GER` and `ADMIN`, not to the issuers, so a sale is voided by someone else (the stance of `supplier_invoice.void`); `sale.read` keeps `VENTAS_AUX`, `VENTAS_REV` and `COM_GER` and gains `CONTADOR`, `TESORERIA`, `FIN_GER` and `AUDITOR`. The sales book is read with `report.read`. Seeded with the build of 7b-1 (`db/seeds/020_demo_profiles.sql`). `sale.review` and `sale.approve` keep their prototype grants (`VENTAS_REV`, `COM_GER`) and grant nothing.
+
+**Proposed with the design of 7b-1, not yet confirmed by the user** (so not in the tables above): the issue page's pickers read the readers' own endpoints (UC-SAL-003). `VENTAS_AUX` would gain `product.read` (the products and their tiers; without it the seller cannot pick a product) and `stock.read` (the stock per branch as a hint). For a cash sale received on a bank account, `bank.read` reaches only `TESORERIA`, `FIN_GER`, `AUDITOR` and `ADMIN`. Two options: grant `bank.read` to `VENTAS_AUX` and `CONTADOR` (it also reads the bank movements), or leave them "Caja" only, with the treasurer moving the cash to the bank by a bank movement. The design recommends the second.
 
 `numbering.read` (UC-NUM-001, user decision 2026-11-18) goes to `ADMIN`, `CONTADOR`, `FIN_GER` and `AUDITOR`, and is seeded.
 

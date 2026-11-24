@@ -6,9 +6,9 @@
 | Statement | A sales document is valid as a DTE only once the certifier returns its authorisation number, serie and number and SAT accepts it; the internal document number is not the legal number. |
 | Source | Prototype: FEL runs in DEMO mode, every POS receipt is stamped felEstado DEMO_SIN_CERTIFICACION with no UUID (L10980), provider label INFILE (L11455). Law: AD 13-2018 (reformed by AD 26-2019 and AD 15-2020) arts. 5-7 on the certifier's authorisation and SAT's acceptance (SAT, VERIFIED); Reglamento IVA art. 30 on serie and número (SAT copy 2024-05-27) |
 | Status | Draft |
-| Enforced by | none yet |
-| Related / Conflicts | BR-NUM-002, BR-SAL-001, BR-TAX-004. The prototype has no certified states |
-| Last reviewed | 2026-11-09 |
+| Enforced by | UC-SAL-003 (a sale is `PENDIENTE` until the certifier authorises it, BR-SAL-010), UC-SAL-005 (only sales with a DTE are in the book), designed with increment 7b-1 |
+| Related / Conflicts | BR-NUM-002, BR-SAL-001, BR-TAX-004. The prototype has no certified states. BR-INT-006 (only a configured certifier, increment 7b-1), BR-SAL-010, BR-SAL-011 |
+| Last reviewed | 2026-11-24 |
 
 ### BR-INT-002: Contingency
 | Field | Value |
@@ -49,3 +49,13 @@
 | Enforced by | none yet |
 | Related / Conflicts | BR-JRN-001, BR-JRN-002. The pre-entry shows IDP account 6109 but posts to 6115 (BR-TAX-024) |
 | Last reviewed | 2026-11-09 |
+
+### BR-INT-006: Sales are certified only by a configured certifier
+| Field | Value |
+|---|---|
+| Statement | A sale is issued or voided only through the company's configured FEL certifier; with none configured the system refuses to issue or void and never falls back to the simulated certifier, which runs only in the development and test environments and stops the application from starting in production. |
+| Source | ADR-0018, "Simulated certifier" and "Production fails closed" (accepted by the user 2026-11-24; the user decided on 2026-11-24 to build sales against a certifier interface with a simulated certifier outside production, while question a-11 waits). Designed with increment 7b-1 (2026-11-24) |
+| Status | Draft |
+| Enforced by | UC-SAL-003 (E4 `SAL_CERTIFIER_NOT_CONFIGURED`; TC-SAL-003-20), UC-SAL-004 (E13) |
+| Related / Conflicts | BR-INT-001, BR-INT-002 (contingency, deferred until a certifier is chosen) |
+| Last reviewed | 2026-11-24 |
