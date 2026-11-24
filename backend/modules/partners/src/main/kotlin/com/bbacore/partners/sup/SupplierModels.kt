@@ -1,6 +1,7 @@
 package com.bbacore.partners.sup
 
 import com.bbacore.partners.api.SupplierAccount
+import com.bbacore.partners.common.RoundView
 import com.fasterxml.jackson.annotation.JsonInclude
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
@@ -167,29 +168,6 @@ internal data class SupplierRound(
     val validatedBy: UUID?,
 )
 
-internal data class RoundActor(
-    val id: UUID,
-    @field:Schema(description = "Null when the user no longer exists in the company")
-    val name: String?,
-)
-
-internal data class RoundStepView(
-    @field:Schema(allowableValues = ["SUBMIT", "EDIT", "VALIDATE", "APPROVE", "REJECT"])
-    val kind: String,
-    val actor: RoundActor,
-    val occurredAt: Instant,
-    val reason: String?,
-)
-
-internal data class RoundView(
-    val number: Int,
-    @field:Schema(allowableValues = ["OPEN", "APPROVED", "REJECTED", "SUPERSEDED"])
-    val status: String,
-    val openedAt: Instant,
-    val closedAt: Instant?,
-    val steps: List<RoundStepView>,
-)
-
 /** UC-SUP-001..009: the supplier's shape. `rounds` only in UC-SUP-002. */
 internal data class SupplierResponse(
     val id: UUID,
@@ -314,10 +292,6 @@ internal data class SupplierRequest(
     val bankAccountType: String?,
     val bankAccountNumber: String?,
     val beneficiary: String?,
-)
-
-internal data class RejectRequest(
-    val reason: String,
 )
 
 internal data class DeactivateRequest(

@@ -59,7 +59,7 @@ The codes of the approval engine (ADR-0017), raised in the subject's use cases.
 
 ### CLI
 
-The codes of UC-CLI-001..009 (customers, increment 7a, designed 2026-11-24; module `partners`, package `partners.cli`). A body that names an unknown, inactive or unusable account or dimension answers the generic field codes; the customer's own state answers the codes below.
+The codes of UC-CLI-001..009 (customers, increment 7a, designed and built 2026-11-24; module `partners`, package `partners.cli`, enum `CliErrorCode`). A body that names an unknown, inactive or unusable account or dimension answers the generic field codes; the customer's own state answers the codes below.
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|

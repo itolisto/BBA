@@ -16,6 +16,11 @@ import com.bbacore.org.api.DimensionKind
 import com.bbacore.org.api.Dimensions
 import com.bbacore.partners.api.SupplierAccounts
 import com.bbacore.partners.api.SupplierHolds
+import com.bbacore.partners.common.PartnerText.fold
+import com.bbacore.partners.common.PartnerText.folded
+import com.bbacore.partners.common.PartnerText.like
+import com.bbacore.partners.common.PartnerText.normaliseNit
+import com.bbacore.partners.common.roundViews
 import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
@@ -148,16 +153,7 @@ internal class SupplierService(
         val row = find(id, lock = false) ?: throw notFound()
         val history = approvals.history(Subject(SubjectType.SUPPLIER, row.id))
         val names = actors.namesOf(history.flatMap { round -> round.steps.map { it.actorId } }.toSet())
-        val rounds =
-            history.map { round ->
-                RoundView(
-                    round.number,
-                    round.status.name,
-                    round.openedAt,
-                    round.closedAt,
-                    round.steps.map { RoundStepView(it.kind.name, RoundActor(it.actorId, names[it.actorId]), it.occurredAt, it.reason) },
-                )
-            }
+        val rounds = roundViews(history, names)
         return responses(listOf(row), permissions).single().copy(rounds = rounds)
     }
 
@@ -737,19 +733,5 @@ internal class SupplierService(
                 listOf("id", "code", "status", "current_round_id") + SupplierField.entries.map { it.column } +
                     listOf("stop_reason", "stopped_at", "stopped_by", "version", "created_at", "created_by", "updated_at", "updated_by")
             ).joinToString { "s.$it" }
-
-        /** Digits and K, upper case (BR-SUP-007): `1234567-k` and `1234567K` are one NIT. */
-        fun normaliseNit(text: String): String = text.uppercase().filter { it.isDigit() || it == 'K' }
-
-        /** Lower case without the accents of Spanish, as the SQL of [fold] does to a column. */
-        fun fold(text: String): String = text.lowercase().map { ACCENTS[it] ?: it }.joinToString("")
-
-        private val ACCENTS = mapOf('á' to 'a', 'é' to 'e', 'í' to 'i', 'ó' to 'o', 'ú' to 'u', 'ü' to 'u')
-
-        /** `%text%` with the wildcards of the text escaped. */
-        private fun like(text: String) = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-
-        /** [column] in lower case without the accents of Spanish, in SQL; [fold] does the same to the search text. */
-        private fun folded(column: String) = "translate(lower(coalesce($column, '')), 'áéíóúü', 'aeiouu')"
     }
 }

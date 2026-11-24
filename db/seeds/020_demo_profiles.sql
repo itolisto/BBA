@@ -1,11 +1,11 @@
 \ir 000_guard.sql
 
 -- The profiles every tenant starts with and the permissions each one grants: backend/PERMISSIONS.md,
--- "Seeded profiles", the eight confirmed profiles. Idempotent.
+-- "Seeded profiles": the eight confirmed profiles and, since increment 7a (user decision 2026-11-24), the three sales
+-- profiles VENTAS_AUX, VENTAS_REV and COM_GER. Idempotent.
 --
 -- ADMIN lists every code of the registry one by one; there is no wildcard (PERMISSIONS.md, "Not ported").
--- Not seeded, because PERMISSIONS.md still marks them "to confirm": the profiles VENTAS_AUX, VENTAS_REV and
--- COM_GER, and account.update and account.create for CONTADOR. The chart of accounts opens for ADMIN (read, edit and
+-- Not seeded, because PERMISSIONS.md keeps them with ADMIN: account.update and account.create for CONTADOR. The chart of accounts opens for ADMIN (read, edit and
 -- create sub-accounts, the last decided 2026-11-20) and for AUDITOR,
 -- CONTADOR, FIN_GER and COMPRAS_AUX (read only, user decisions 2026-11-16, 2026-11-18 and 2026-11-21). The period and journal codes of the
 -- first ledger slice follow PERMISSIONS.md as confirmed on 2026-11-18. The dimension codes (user decision 2026-11-20):
@@ -15,6 +15,9 @@
 -- COMPRAS_REV and LOG_GER) follow PERMISSIONS.md. The supplier-invoice and payables codes (2026-11-23, increment 6c-1):
 -- supplier_invoice.read also for TESORERIA, FIN_GER and AUDITOR; supplier_invoice.void for ADMIN and FIN_GER; payment.read also
 -- for CONTADOR. The supplier-payment codes (2026-11-23, increment 6c-2): payment.void for ADMIN and FIN_GER.
+-- The customer codes (2026-11-24, increment 7a): customer.read also for CONTADOR, TESORERIA and AUDITOR; the sales profiles
+-- as in the prototype, with account.read and dimension.read for VENTAS_AUX (user decision 2026-11-24). The sale.* codes grant
+-- nothing until UC-SAL declares them (increment 7b).
 -- The profile names are working names for the demo; the prototype shows only the codes.
 --
 -- When PERMISSIONS.md changes, change this file with it. A code no backend module declares yet is stored
@@ -31,7 +34,10 @@ INSERT INTO seed_profile (code, name) VALUES
   ('CONTADOR', 'Contador'),
   ('TESORERIA', 'Tesorería'),
   ('FIN_GER', 'Gerente financiero'),
-  ('AUDITOR', 'Auditor');
+  ('AUDITOR', 'Auditor'),
+  ('VENTAS_AUX', 'Auxiliar de ventas'),
+  ('VENTAS_REV', 'Revisor de ventas'),
+  ('COM_GER', 'Gerente comercial');
 
 CREATE TEMP TABLE seed_profile_permission (profile_code text NOT NULL, permission text NOT NULL) ON COMMIT DROP;
 INSERT INTO seed_profile_permission (profile_code, permission) VALUES
@@ -165,6 +171,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('CONTADOR', 'payment.read'),
   ('CONTADOR', 'dimension.read'),
   ('CONTADOR', 'account.read'),
+  ('CONTADOR', 'customer.read'),
   ('CONTADOR', 'journal.create'),
   ('CONTADOR', 'journal.post'),
   ('CONTADOR', 'journal.read'),
@@ -181,6 +188,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   -- TESORERIA
   ('TESORERIA', 'account.read'),
   ('TESORERIA', 'bank.read'),
+  ('TESORERIA', 'customer.read'),
   ('TESORERIA', 'bank_movement.create'),
   ('TESORERIA', 'dimension.read'),
   ('TESORERIA', 'bank.reconcile'),
@@ -230,6 +238,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('AUDITOR', 'account.read'),
   ('AUDITOR', 'audit.read'),
   ('AUDITOR', 'bank.read'),
+  ('AUDITOR', 'customer.read'),
   ('AUDITOR', 'journal.read'),
   ('AUDITOR', 'payment.read'),
   ('AUDITOR', 'period.read'),
@@ -237,7 +246,26 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('AUDITOR', 'report.read'),
   ('AUDITOR', 'sat.read'),
   ('AUDITOR', 'supplier.read'),
-  ('AUDITOR', 'supplier_invoice.read');
+  ('AUDITOR', 'supplier_invoice.read'),
+  -- VENTAS_AUX
+  ('VENTAS_AUX', 'account.read'),
+  ('VENTAS_AUX', 'customer.create'),
+  ('VENTAS_AUX', 'customer.read'),
+  ('VENTAS_AUX', 'customer.update'),
+  ('VENTAS_AUX', 'dimension.read'),
+  ('VENTAS_AUX', 'sale.create'),
+  ('VENTAS_AUX', 'sale.read'),
+  -- VENTAS_REV
+  ('VENTAS_REV', 'customer.read'),
+  ('VENTAS_REV', 'customer.review'),
+  ('VENTAS_REV', 'sale.read'),
+  ('VENTAS_REV', 'sale.review'),
+  -- COM_GER
+  ('COM_GER', 'customer.approve'),
+  ('COM_GER', 'customer.block'),
+  ('COM_GER', 'customer.read'),
+  ('COM_GER', 'sale.approve'),
+  ('COM_GER', 'sale.read');
 
 -- RLS is forced, so each tenant's rows are written with that tenant bound.
 DO $$

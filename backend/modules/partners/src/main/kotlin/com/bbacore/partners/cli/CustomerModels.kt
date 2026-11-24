@@ -1,0 +1,205 @@
+package com.bbacore.partners.cli
+
+import com.bbacore.org.api.DimensionKind
+import com.bbacore.partners.common.RoundView
+import com.fasterxml.jackson.annotation.JsonInclude
+import io.swagger.v3.oas.annotations.media.Schema
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+
+/** BR-CLI-001. */
+internal enum class CustomerStatus { PENDIENTE_VALIDACION, PENDIENTE_APROBACION, ACTIVO, RECHAZADO, INACTIVO, BLOQUEADO }
+
+/** How a field is read from a body and from a row. */
+internal enum class CustomerFieldKind { TEXT, EMAIL, NIT, CODE, BOOLEAN, MONEY, DAYS, DATE, ACCOUNT, DIMENSION }
+
+/**
+ * The fields a person sets on a customer (UC-CLI-003, UC-CLI-004), with their column, limits, default (BR-CLI-003) and whether a
+ * change restarts approval (BR-CLI-004: [sensitive], or the [verificationMark] switched on). Column names come from here, never
+ * from the client. [contactDetail] marks the five fields the consumer final may change (BR-CLI-007).
+ */
+internal enum class CustomerField(
+    val json: String,
+    val column: String,
+    val kind: CustomerFieldKind,
+    val max: Int = 0,
+    val required: Boolean = false,
+    val allowed: List<String> = emptyList(),
+    val default: Any? = null,
+    val sensitive: Boolean = false,
+    val verificationMark: Boolean = false,
+    val contactDetail: Boolean = false,
+    /** The system role whose account this one stands in for at posting (BR-CLI-012). */
+    val role: String? = null,
+    val dimension: DimensionKind? = null,
+) {
+    LEGAL_NAME("legalName", "legal_name", CustomerFieldKind.TEXT, max = 200, required = true),
+    TRADE_NAME("tradeName", "trade_name", CustomerFieldKind.TEXT, max = 200, contactDetail = true),
+    NIT("nit", "nit", CustomerFieldKind.NIT, max = 20, required = true, sensitive = true),
+    CUSTOMER_TYPE(
+        "customerType",
+        "customer_type",
+        CustomerFieldKind.CODE,
+        allowed = listOf("EMPRESA", "FUNDACION", "GOBIERNO", "OTRO"),
+        default = "EMPRESA",
+    ),
+    CONTACT_NAME("contactName", "contact_name", CustomerFieldKind.TEXT, max = 120, contactDetail = true),
+    EMAIL("email", "email", CustomerFieldKind.EMAIL, max = 254, contactDetail = true),
+    PHONE("phone", "phone", CustomerFieldKind.TEXT, max = 30, contactDetail = true),
+    ADDRESS("address", "address", CustomerFieldKind.TEXT, max = 300, contactDetail = true),
+    FISCAL_VERIFIED("fiscalVerified", "fiscal_verified", CustomerFieldKind.BOOLEAN, default = false, verificationMark = true),
+    CREDIT_ENABLED("creditEnabled", "credit_enabled", CustomerFieldKind.BOOLEAN, default = false, sensitive = true),
+    CREDIT_LIMIT("creditLimit", "credit_limit", CustomerFieldKind.MONEY, default = 0L, sensitive = true),
+    CREDIT_DAYS("creditDays", "credit_days", CustomerFieldKind.DAYS, default = 0L, sensitive = true),
+    VAT_EXEMPT("vatExempt", "vat_exempt", CustomerFieldKind.BOOLEAN, default = false, sensitive = true),
+    EXEMPTION_DOCUMENT("exemptionDocument", "exemption_document", CustomerFieldKind.TEXT, max = 60, sensitive = true),
+    EXEMPTION_VALID_UNTIL("exemptionValidUntil", "exemption_valid_until", CustomerFieldKind.DATE, sensitive = true),
+    RECEIVABLES_ACCOUNT(
+        "receivablesAccountId",
+        "receivables_account_id",
+        CustomerFieldKind.ACCOUNT,
+        sensitive = true,
+        role = "RECEIVABLES",
+    ),
+    SALES_ACCOUNT("salesAccountId", "sales_account_id", CustomerFieldKind.ACCOUNT, sensitive = true, role = "SALES"),
+    VAT_DEBIT_ACCOUNT("vatDebitAccountId", "vat_debit_account_id", CustomerFieldKind.ACCOUNT, sensitive = true, role = "VAT_DEBIT"),
+    DEFAULT_BRANCH(
+        "defaultBranchId",
+        "default_branch_id",
+        CustomerFieldKind.DIMENSION,
+        sensitive = true,
+        dimension = DimensionKind.BRANCH,
+    ),
+    COST_CENTER(
+        "costCenterId",
+        "cost_center_id",
+        CustomerFieldKind.DIMENSION,
+        sensitive = true,
+        dimension = DimensionKind.COST_CENTER,
+    ),
+    BUSINESS_LINE(
+        "businessLineId",
+        "business_line_id",
+        CustomerFieldKind.DIMENSION,
+        sensitive = true,
+        dimension = DimensionKind.BUSINESS_LINE,
+    ),
+    PROJECT("projectId", "project_id", CustomerFieldKind.DIMENSION, sensitive = true, dimension = DimensionKind.PROJECT),
+    ;
+
+    /**
+     * BR-CLI-004: whether changing this field to [value] restarts approval. The mark counts only when it is switched on (the caller
+     * passes only values that differ from the stored ones, so `true` here is false to true).
+     */
+    fun sensitiveChange(value: Any?): Boolean = sensitive || (verificationMark && value == true)
+}
+
+/** An account as a customer's answer names it. [status] is `ACTIVE` or `INACTIVE`. */
+internal data class CustomerAccountRef(
+    val id: UUID,
+    val code: String,
+    val name: String,
+    @field:Schema(allowableValues = ["ACTIVE", "INACTIVE"])
+    val status: String,
+)
+
+/** A dimension value (branch, cost centre, business line, project) as a customer's answer names it. */
+internal data class CustomerDimensionRef(
+    val id: UUID,
+    val code: String,
+    val name: String,
+    val active: Boolean,
+)
+
+/** The customer's current round (ADR-0017), so a screen can tell who may act. */
+internal data class CustomerRound(
+    val number: Int,
+    @field:Schema(allowableValues = ["OPEN", "APPROVED", "REJECTED", "SUPERSEDED"])
+    val status: String,
+    val submittedBy: UUID?,
+    val validatedBy: UUID?,
+)
+
+/** UC-CLI-001..009: the customer's shape. `rounds` only in UC-CLI-002. */
+internal data class CustomerResponse(
+    val id: UUID,
+    val code: String,
+    val status: CustomerStatus,
+    @field:Schema(description = "The company's \"Consumidor Final\" (BR-CLI-007)")
+    val finalConsumer: Boolean,
+    val legalName: String,
+    val tradeName: String?,
+    @field:Schema(description = "Digits, the last may be K; `CF` for the consumer final")
+    val nit: String,
+    @field:Schema(allowableValues = ["EMPRESA", "FUNDACION", "GOBIERNO", "OTRO", "CONSUMIDOR_FINAL"])
+    val customerType: String,
+    val contactName: String?,
+    val email: String?,
+    val phone: String?,
+    val address: String?,
+    val fiscalVerified: Boolean,
+    val creditEnabled: Boolean,
+    @field:Schema(description = "Cents; 0 for a cash customer")
+    val creditLimit: Long,
+    val creditDays: Int,
+    val vatExempt: Boolean,
+    val exemptionDocument: String?,
+    val exemptionValidUntil: LocalDate?,
+    @field:Schema(description = "Null: the system account of the role applies")
+    val receivablesAccount: CustomerAccountRef?,
+    val salesAccount: CustomerAccountRef?,
+    val vatDebitAccount: CustomerAccountRef?,
+    val defaultBranch: CustomerDimensionRef?,
+    val costCenter: CustomerDimensionRef?,
+    val businessLine: CustomerDimensionRef?,
+    val project: CustomerDimensionRef?,
+    val stopReason: String?,
+    val stoppedAt: Instant?,
+    val stoppedBy: UUID?,
+    @field:Schema(description = "Null for the consumer final, which has no round")
+    val round: CustomerRound?,
+    @field:Schema(description = "UC-CLI-002 only: every round, newest first")
+    @field:JsonInclude(JsonInclude.Include.NON_NULL)
+    val rounds: List<RoundView>? = null,
+    val version: Long,
+    val createdAt: Instant,
+    val createdBy: UUID?,
+    val updatedAt: Instant,
+    val updatedBy: UUID?,
+)
+
+/** The body of UC-CLI-003 and UC-CLI-004, for the OpenAPI document (the endpoints read it field by field). */
+internal data class CustomerRequest(
+    val legalName: String?,
+    val tradeName: String?,
+    @field:Schema(description = "Digits, the last may be K; punctuation is removed")
+    val nit: String?,
+    @field:Schema(allowableValues = ["EMPRESA", "FUNDACION", "GOBIERNO", "OTRO"])
+    val customerType: String?,
+    val contactName: String?,
+    val email: String?,
+    val phone: String?,
+    val address: String?,
+    val fiscalVerified: Boolean?,
+    val creditEnabled: Boolean?,
+    @field:Schema(description = "Cents")
+    val creditLimit: Long?,
+    val creditDays: Int?,
+    val vatExempt: Boolean?,
+    val exemptionDocument: String?,
+    val exemptionValidUntil: LocalDate?,
+    val receivablesAccountId: UUID?,
+    val salesAccountId: UUID?,
+    val vatDebitAccountId: UUID?,
+    val defaultBranchId: UUID?,
+    val costCenterId: UUID?,
+    val businessLineId: UUID?,
+    val projectId: UUID?,
+)
+
+internal data class CustomerStopRequest(
+    @field:Schema(allowableValues = ["INACTIVO", "BLOQUEADO"])
+    val status: String,
+    val reason: String,
+)

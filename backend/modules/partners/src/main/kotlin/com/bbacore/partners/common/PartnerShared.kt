@@ -1,0 +1,112 @@
+package com.bbacore.partners.common
+
+import com.bbacore.approval.api.ApprovalRound
+import com.bbacore.ledger.api.AccountHolds
+import com.bbacore.ledger.api.Accounts
+import com.bbacore.ledger.api.SystemAccounts
+import io.swagger.v3.oas.annotations.media.Schema
+import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.annotation.Transactional
+import java.time.Instant
+import java.util.UUID
+
+// What the suppliers (`partners.sup`) and the customers (`partners.cli`) share exactly: the approval history's shape, the
+// reject body, the NIT and search text helpers, and the check that an own account stands beside its role's (BR-SUP-010,
+// BR-CLI-012). One class each, so the OpenAPI document has one schema of each name.
+
+internal data class RoundActor(
+    val id: UUID,
+    @field:Schema(description = "Null when the user no longer exists in the company")
+    val name: String?,
+)
+
+internal data class RoundStepView(
+    @field:Schema(allowableValues = ["SUBMIT", "EDIT", "VALIDATE", "APPROVE", "REJECT"])
+    val kind: String,
+    val actor: RoundActor,
+    val occurredAt: Instant,
+    val reason: String?,
+)
+
+internal data class RoundView(
+    val number: Int,
+    @field:Schema(allowableValues = ["OPEN", "APPROVED", "REJECTED", "SUPERSEDED"])
+    val status: String,
+    val openedAt: Instant,
+    val closedAt: Instant?,
+    val steps: List<RoundStepView>,
+)
+
+/** [history] (newest first) as the subject's page shows it, each step with its actor's name from [names]. */
+internal fun roundViews(
+    history: List<ApprovalRound>,
+    names: Map<UUID, String>,
+): List<RoundView> =
+    history.map { round ->
+        RoundView(
+            round.number,
+            round.status.name,
+            round.openedAt,
+            round.closedAt,
+            round.steps.map { RoundStepView(it.kind.name, RoundActor(it.actorId, names[it.actorId]), it.occurredAt, it.reason) },
+        )
+    }
+
+internal data class RejectRequest(
+    val reason: String,
+)
+
+internal object PartnerText {
+    /** Digits and K, upper case (BR-SUP-007, BR-CLI-002): `1234567-k` and `1234567K` are one NIT. */
+    fun normaliseNit(text: String): String = text.uppercase().filter { it.isDigit() || it == 'K' }
+
+    /** Lower case without the accents of Spanish, as the SQL of [folded] does to a column. */
+    fun fold(text: String): String = text.lowercase().map { ACCENTS[it] ?: it }.joinToString("")
+
+    /** `%text%` with the wildcards of the text escaped. */
+    fun like(text: String) = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+    /** [column] in lower case without the accents of Spanish, in SQL; [fold] does the same to the search text. */
+    fun folded(column: String) = "translate(lower(coalesce($column, '')), 'áéíóúü', 'aeiouu')"
+
+    private val ACCENTS = mapOf('á' to 'a', 'é' to 'e', 'í' to 'i', 'ó' to 'o', 'ú' to 'u', 'ü' to 'u')
+}
+
+/**
+ * Whether an account may be a partner's own account for a system [role] (BR-SUP-010, BR-CLI-012), over `ledger.api`: the role's
+ * account and the candidate read through `Accounts` (their parents), the other roles from the candidate's `systemRoles`, the bank
+ * accounts from `AccountHolds`. The holders are asked with the role `CASH`, as the invoice's line account is (UseCase-PAY.md,
+ * "Implementation Status"): a role outside the three subledger roles, so they answer for the account itself (a bank account's
+ * ledger account), not for the accounts beside one.
+ */
+@Component
+@Transactional(propagation = Propagation.MANDATORY)
+internal class RoleSiblingAccounts(
+    private val accounts: Accounts,
+    private val systemAccounts: SystemAccounts,
+    private val holds: List<AccountHolds>,
+) {
+    /**
+     * A posting account that is the account [role] names or has the same parent, that no other system role names, and that is not
+     * a bank account's ledger account, active or not. False when the role names no account or the account is not the tenant's.
+     */
+    fun allowed(
+        role: String,
+        accountId: UUID,
+    ): Boolean {
+        val roleAccountId = systemAccounts.accountFor(role) ?: return false
+        val found = accounts.find(setOf(accountId, roleAccountId))
+        val candidate = found[accountId] ?: return false
+        val beside = accountId == roleAccountId || (candidate.parentId != null && candidate.parentId == found[roleAccountId]?.parentId)
+        return candidate.role == POSTING &&
+            beside &&
+            (candidate.systemRoles - role).isEmpty() &&
+            holds.none { it.holder(HOLD_ROLE, accountId) != null }
+    }
+
+    private companion object {
+        const val POSTING = "POSTING"
+        const val HOLD_ROLE = "CASH"
+    }
+}

@@ -1,0 +1,744 @@
+package com.bbacore.partners.cli
+
+import com.bbacore.approval.api.Approvals
+import com.bbacore.approval.api.Subject
+import com.bbacore.approval.api.SubjectType
+import com.bbacore.audit.api.ActorDirectory
+import com.bbacore.audit.api.AuditActor
+import com.bbacore.audit.api.AuditEvent
+import com.bbacore.audit.api.AuditSeverity
+import com.bbacore.audit.api.AuditWriter
+import com.bbacore.kernel.UuidV7
+import com.bbacore.ledger.api.Accounts
+import com.bbacore.numbering.api.NumberSequences
+import com.bbacore.org.api.Dimensions
+import com.bbacore.partners.api.CustomerHolds
+import com.bbacore.partners.common.PartnerText.fold
+import com.bbacore.partners.common.PartnerText.folded
+import com.bbacore.partners.common.PartnerText.like
+import com.bbacore.partners.common.PartnerText.normaliseNit
+import com.bbacore.partners.common.RoleSiblingAccounts
+import com.bbacore.partners.common.roundViews
+import com.bbacore.platform.api.error.AccessErrorCode
+import com.bbacore.platform.api.error.ApiException
+import com.bbacore.platform.api.error.FieldError
+import com.bbacore.platform.api.error.FieldErrorCode
+import com.bbacore.platform.api.error.GenericErrorCode
+import com.bbacore.platform.api.list.ListRequest
+import com.bbacore.platform.api.list.ListResponse
+import com.bbacore.platform.api.list.PageInfo
+import com.bbacore.platform.api.persistence.instantOrNull
+import com.bbacore.platform.api.persistence.toSqlTimestamp
+import com.bbacore.platform.api.security.CurrentSession
+import com.bbacore.platform.api.tenant.TenantContext
+import org.springframework.dao.DuplicateKeyException
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import java.sql.ResultSet
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.UUID
+
+/** The values a body gives, by field: every field on a create (defaults filled in), only the sent ones on a change. */
+internal typealias CustomerValues = Map<CustomerField, Any?>
+
+/** UC-CLI-001 filters. */
+internal class CustomerFilter(
+    val text: String?,
+    val statuses: Set<CustomerStatus>,
+)
+
+/**
+ * UC-CLI-001..009, the supplier's service (`partners.sup`) for the sales side. Plain SQL: one table of hundreds of rows per
+ * company, writes that lock the customer `FOR UPDATE` and then its round (ADR-0017), and columns named by [CustomerField]. `FOR UPDATE`
+ * rather than `FOR NO KEY UPDATE` (db-reviewer 2026-11-24, INFO-1): a change of the NIT, a column of a unique index, is a key
+ * update, so a row that references the customer (a sale, 7b) waits for the whole change instead of deadlocking with it; it still
+ * conflicts with the `FOR NO KEY UPDATE` a credit sale will take, so a stop and a sale run one after the other (BR-CLI-009).
+ * The consumer final (BR-CLI-007) has no round and takes only its contact details.
+ */
+@Service
+internal class CustomerService(
+    private val jdbc: JdbcClient,
+    private val approvals: Approvals,
+    private val accounts: Accounts,
+    private val dimensions: Dimensions,
+    private val numbers: NumberSequences,
+    private val actors: ActorDirectory,
+    private val audit: AuditWriter,
+    private val clock: Clock,
+    private val holds: List<CustomerHolds>,
+    private val siblings: RoleSiblingAccounts,
+) {
+    private class Row(
+        val id: UUID,
+        val code: String,
+        val status: CustomerStatus,
+        val finalConsumer: Boolean,
+        val roundId: UUID?,
+        val values: CustomerValues,
+        val stopReason: String?,
+        val stoppedAt: Instant?,
+        val stoppedBy: UUID?,
+        val version: Long,
+        val createdAt: Instant,
+        val createdBy: UUID?,
+        val updatedAt: Instant,
+        val updatedBy: UUID?,
+    )
+
+    /** UC-CLI-001. */
+    @Transactional(readOnly = true)
+    fun list(
+        request: ListRequest,
+        filter: CustomerFilter,
+    ): ListResponse<CustomerResponse> {
+        val conditions = mutableListOf("c.tenant_id = :tenant")
+        val params = mutableMapOf<String, Any>("tenant" to TenantContext.require())
+        if (filter.statuses.isNotEmpty()) {
+            conditions += "c.status IN (:statuses)"
+            params["statuses"] = filter.statuses.map { it.name }
+        }
+        filter.text?.let { text ->
+            val searched = listOf("c.code", "c.legal_name", "c.trade_name", "c.nit").map { "${folded(it)} LIKE :q ESCAPE '\\'" }
+            val nit = normaliseNit(text)
+            conditions +=
+                "(" + (searched + listOfNotNull("c.nit LIKE :nit ESCAPE '\\'".takeIf { nit.isNotEmpty() })).joinToString(" OR ") + ")"
+            params["q"] = like(fold(text))
+            if (nit.isNotEmpty()) params["nit"] = like(nit)
+        }
+        val where = conditions.joinToString(" AND ")
+        val order =
+            request.sort.joinToString(", ") { key ->
+                val column =
+                    when (key.field) {
+                        "legalName" -> "c.legal_name"
+                        "code" -> "c.code"
+                        else -> error("not a sortable field: ${key.field}") // ListSpec's whitelist comes first
+                    }
+                column + if (key.descending) " DESC" else " ASC"
+            } + ", c.id"
+        val rows =
+            jdbc
+                .sql("SELECT $COLUMNS FROM customer c WHERE $where ORDER BY $order LIMIT :limit OFFSET :offset")
+                .params(params + mapOf("limit" to request.size + 1, "offset" to request.offset))
+                .query { rs, _ -> row(rs) }
+                .list()
+        val total =
+            jdbc
+                .sql("SELECT count(*) FROM customer c WHERE $where")
+                .params(params)
+                .query(Long::class.java)
+                .single()
+        return ListResponse(
+            responses(rows.take(request.size)),
+            PageInfo(size = request.size, hasNext = rows.size > request.size, total = total),
+        )
+    }
+
+    /** UC-CLI-002. The consumer final has no round, so its history is empty (A2). */
+    @Transactional(readOnly = true)
+    fun get(id: UUID): CustomerResponse {
+        val row = find(id, lock = false) ?: throw notFound()
+        val history = if (row.roundId == null) emptyList() else approvals.history(Subject(SubjectType.CUSTOMER, row.id))
+        val names = actors.namesOf(history.flatMap { round -> round.steps.map { it.actorId } }.toSet())
+        return responses(listOf(row)).single().copy(rounds = roundViews(history, names))
+    }
+
+    /** UC-CLI-003. [values] holds every field. */
+    @Transactional
+    fun create(
+        values: CustomerValues,
+        session: CurrentSession,
+    ): CustomerResponse {
+        val (complete, termErrors) = withTerms(values, values) // E2 on the record as it will be stored
+        val nit = complete.getValue(CustomerField.NIT) as String
+        val errors =
+            termErrors + checkReferences(complete) + // E4
+                listOfNotNull(FieldError(CustomerField.NIT.json, FieldErrorCode.NOT_UNIQUE).takeIf { nitTaken(nit, except = null) }) // E3
+        if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
+
+        val now = clock.instant()
+        val id = UuidV7.generate(now)
+        val round = approvals.submit(Subject(SubjectType.CUSTOMER, id), session.userId)
+        val code = numbers.next(SERIES, today().year)
+        val fields = CustomerField.entries
+        val columns =
+            listOf("id", "tenant_id", "code", "status", "current_round_id") + fields.map { it.column } +
+                listOf("created_at", "created_by", "updated_at", "updated_by")
+        val params =
+            mutableMapOf<String, Any?>(
+                "id" to id,
+                "tenant_id" to TenantContext.require(),
+                "code" to code,
+                "status" to CustomerStatus.PENDIENTE_VALIDACION.name,
+                "current_round_id" to round.id,
+                "created_at" to now.toSqlTimestamp(),
+                "created_by" to session.userId,
+                "updated_at" to now.toSqlTimestamp(),
+                "updated_by" to session.userId,
+            )
+        fields.forEach { params[it.column] = complete[it] }
+        try {
+            jdbc
+                .sql("INSERT INTO customer (${columns.joinToString()}) VALUES (${columns.joinToString { ":$it" }})")
+                .params(params)
+                .update()
+        } catch (_: DuplicateKeyException) {
+            // Two requests at once with one NIT: the unique index decides (E3); the number goes back with the rollback.
+            throw nitNotUnique()
+        }
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "customer.create",
+                entityType = ENTITY,
+                entityId = id,
+                after = mapOf("code" to code, "legalName" to complete[CustomerField.LEGAL_NAME], "nit" to nit),
+            ),
+        )
+        return responses(listOf(checkNotNull(find(id, lock = false)))).single()
+    }
+
+    /** UC-CLI-004. [values] holds the fields the body sent. */
+    @Transactional
+    fun update(
+        id: UUID,
+        expectedVersion: Long,
+        values: CustomerValues,
+        session: CurrentSession,
+    ): CustomerResponse {
+        val row = locked(id, expectedVersion)
+        // E7 (BR-CLI-007): the consumer final takes only its trade name and contact details; nothing else it is sent may differ.
+        if (row.finalConsumer) {
+            val fixed = values.filter { (field, value) -> !field.contactDetail && row.values[field] != value }.keys
+            if (fixed.isNotEmpty()) {
+                throw ApiException(
+                    CliErrorCode.CLI_FINAL_CONSUMER_FIXED,
+                    mapOf("fields" to CustomerField.entries.filter { it in fixed }.map { it.json }),
+                )
+            }
+        }
+        // BR-CLI-003, BR-SAL-007 on the stored customer with the change applied (A3: switching credit or the exemption off clears).
+        val (applied, termErrors) = withTerms(row.values, values)
+        val changed = applied.filter { (field, value) -> row.values[field] != value }.toMutableMap()
+        // BR-CLI-011: a change of the NIT clears the fiscal mark unless the same change marks it again. The NIT is sensitive itself,
+        // so a change that keeps the mark this way still restarts approval (BR-CLI-004).
+        if (CustomerField.NIT in changed &&
+            values[CustomerField.FISCAL_VERIFIED] != true &&
+            row.values[CustomerField.FISCAL_VERIFIED] == true
+        ) {
+            changed[CustomerField.FISCAL_VERIFIED] = false
+        }
+        if (changed.isEmpty() && termErrors.isEmpty()) return responses(listOf(row)).single() // A1
+
+        val nitTaken = (changed[CustomerField.NIT] as String?)?.let { nitTaken(it, except = id) } == true
+        val errors =
+            termErrors + checkReferences(changed) +
+                listOfNotNull(FieldError(CustomerField.NIT.json, FieldErrorCode.NOT_UNIQUE).takeIf { nitTaken })
+        if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors) // E3
+
+        // BR-CLI-004: a sensitive field changed, or the fiscal mark switched on (false to true; switched off it is not).
+        val sensitive = changed.any { (field, value) -> field.sensitiveChange(value) }
+        // E6: a stopped customer comes back only through UC-CLI-009 and `customer.block`; a sensitive change waits for that.
+        if (row.status in STOPPED && sensitive) throw statusInvalid(row)
+        // BR-CLI-004: a sensitive change, or any change of a rejected customer, starts a new round.
+        val restarts = row.status == CustomerStatus.RECHAZADO || sensitive
+        val sets = changed.keys.map { "${it.column} = :${it.column}" }.toMutableList()
+        val params = changed.mapKeys { it.key.column }.toMutableMap<String, Any?>()
+        if (restarts) {
+            val round = approvals.submit(Subject(SubjectType.CUSTOMER, id), session.userId)
+            sets += listOf("status = :status", "current_round_id = :round")
+            params += mapOf("status" to CustomerStatus.PENDIENTE_VALIDACION.name, "round" to round.id)
+        } else if (row.status in UNDER_REVIEW) {
+            approvals.recordEdit(checkNotNull(row.roundId), session.userId) // BR-APR-002: the editor may not validate or approve it
+        }
+        try {
+            write(row, sets, params, session)
+        } catch (_: DuplicateKeyException) {
+            throw nitNotUnique()
+        }
+        val names = referenceCodes(row.values + changed)
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "customer.update",
+                entityType = ENTITY,
+                entityId = id,
+                before = mapOf("code" to row.code) + changed.keys.associate { it.json to display(it, row.values[it], names) },
+                after =
+                    mapOf("code" to row.code, "restartsApproval" to restarts) +
+                        changed.entries.associate { (field, value) -> field.json to display(field, value, names) },
+            ),
+        )
+        return responses(listOf(checkNotNull(find(id, lock = false)))).single()
+    }
+
+    /** UC-CLI-005. */
+    @Transactional
+    fun validate(
+        id: UUID,
+        expectedVersion: Long,
+        session: CurrentSession,
+    ): CustomerResponse {
+        val row = locked(id, expectedVersion)
+        requireStatus(row, CustomerStatus.PENDIENTE_VALIDACION) // E4
+        val missing = missingQualifications(row.values)
+        if (missing.isNotEmpty()) throw ApiException(CliErrorCode.CLI_NOT_QUALIFIED, mapOf("missing" to missing)) // E2
+        approvals.validate(checkNotNull(row.roundId), session.userId) // E3
+        return transition(row, CustomerStatus.PENDIENTE_APROBACION, "customer.validate", session)
+    }
+
+    /** UC-CLI-006. */
+    @Transactional
+    fun approve(
+        id: UUID,
+        expectedVersion: Long,
+        session: CurrentSession,
+    ): CustomerResponse {
+        val row = locked(id, expectedVersion)
+        requireStatus(row, CustomerStatus.PENDIENTE_APROBACION) // E2
+        approvals.approve(checkNotNull(row.roundId), session.userId) // E3
+        return transition(row, CustomerStatus.ACTIVO, "customer.approve", session)
+    }
+
+    /** UC-CLI-007. The permission depends on the status: review or approval (E1). */
+    @Transactional
+    fun reject(
+        id: UUID,
+        expectedVersion: Long,
+        reason: String,
+        session: CurrentSession,
+    ): CustomerResponse {
+        // E1 first: a session with neither permission learns nothing about the customer and locks nothing.
+        if (CliPermissions.CUSTOMER_REVIEW !in session.permissions && CliPermissions.CUSTOMER_APPROVE !in session.permissions) {
+            throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to CliPermissions.CUSTOMER_REVIEW))
+        }
+        val row = find(id, lock = true) ?: throw notFound()
+        if (row.status !in UNDER_REVIEW) throw statusInvalid(row) // E4
+        val needed =
+            if (row.status == CustomerStatus.PENDIENTE_VALIDACION) CliPermissions.CUSTOMER_REVIEW else CliPermissions.CUSTOMER_APPROVE
+        if (needed !in session.permissions) throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to needed))
+        if (row.version != expectedVersion) throw versionConflict(row.version)
+        approvals.reject(checkNotNull(row.roundId), session.userId, reason) // E3
+        return transition(
+            row,
+            CustomerStatus.RECHAZADO,
+            "customer.reject",
+            session,
+            extra = mapOf("reason" to reason),
+            severity = AuditSeverity.WARNING,
+        )
+    }
+
+    /** UC-CLI-008. [status] is INACTIVO or BLOQUEADO. */
+    @Transactional
+    fun stop(
+        id: UUID,
+        expectedVersion: Long,
+        status: CustomerStatus,
+        reason: String,
+        session: CurrentSession,
+    ): CustomerResponse {
+        require(status in STOPPED)
+        val row = locked(id, expectedVersion)
+        if (row.finalConsumer) throw ApiException(CliErrorCode.CLI_FINAL_CONSUMER_FIXED) // E6 (BR-CLI-007)
+        requireStatus(row, CustomerStatus.ACTIVO) // E3
+        // E5 (BR-CLI-009): the receivables an upper module holds, read while the customer's row is locked (a credit sale locks it
+        // too, UC-SAL); with no holder the balance is 0.
+        val balance = holds.sumOf { it.balance(id) }
+        if (balance > 0) throw ApiException(CliErrorCode.CLI_HAS_BALANCE, mapOf("balance" to balance))
+        write(
+            row,
+            listOf("status = :status", "stop_reason = :reason", "stopped_at = :now", "stopped_by = :user"),
+            mapOf("status" to status.name, "reason" to reason, "now" to clock.instant().toSqlTimestamp(), "user" to session.userId),
+            session,
+        )
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "customer.stop",
+                entityType = ENTITY,
+                entityId = id,
+                before = mapOf("code" to row.code, "status" to row.status.name),
+                after = mapOf("code" to row.code, "status" to status.name, "reason" to reason),
+                severity = AuditSeverity.WARNING,
+            ),
+        )
+        return responses(listOf(checkNotNull(find(id, lock = false)))).single()
+    }
+
+    /** UC-CLI-009: INACTIVO comes back at once, BLOQUEADO through a new round (BR-CLI-008). */
+    @Transactional
+    fun reactivate(
+        id: UUID,
+        expectedVersion: Long,
+        session: CurrentSession,
+    ): CustomerResponse {
+        val row = locked(id, expectedVersion)
+        if (row.status !in STOPPED) throw statusInvalid(row) // E2
+        val (status, roundId) =
+            if (row.status == CustomerStatus.INACTIVO) {
+                CustomerStatus.ACTIVO to checkNotNull(row.roundId)
+            } else {
+                CustomerStatus.PENDIENTE_VALIDACION to approvals.submit(Subject(SubjectType.CUSTOMER, id), session.userId).id
+            }
+        write(
+            row,
+            listOf("status = :status", "current_round_id = :round") + STOP_CLEARED,
+            mapOf("status" to status.name, "round" to roundId),
+            session,
+        )
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "customer.reactivate",
+                entityType = ENTITY,
+                entityId = id,
+                before = mapOf("code" to row.code, "status" to row.status.name),
+                after = mapOf("code" to row.code, "status" to status.name),
+            ),
+        )
+        return responses(listOf(checkNotNull(find(id, lock = false)))).single()
+    }
+
+    /** A status change after the engine's step: the customer follows the round (ADR-0017). */
+    private fun transition(
+        row: Row,
+        status: CustomerStatus,
+        action: String,
+        session: CurrentSession,
+        extra: Map<String, Any?> = emptyMap(),
+        severity: AuditSeverity = AuditSeverity.INFO,
+    ): CustomerResponse {
+        write(row, listOf("status = :status"), mapOf("status" to status.name), session)
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = action,
+                entityType = ENTITY,
+                entityId = row.id,
+                before = mapOf("code" to row.code, "status" to row.status.name),
+                after = mapOf("code" to row.code, "status" to status.name) + extra,
+                severity = severity,
+            ),
+        )
+        return responses(listOf(checkNotNull(find(row.id, lock = false)))).single()
+    }
+
+    /** The row is locked, so the conditional update finds it; the version check stays as a second line. */
+    private fun write(
+        row: Row,
+        sets: List<String>,
+        params: Map<String, Any?>,
+        session: CurrentSession,
+    ) {
+        val all = sets + listOf("updated_at = :updatedAt", "updated_by = :updatedBy", "version = version + 1")
+        val updated =
+            jdbc
+                .sql("UPDATE customer SET ${all.joinToString()} WHERE tenant_id = :tenant AND id = :id AND version = :version")
+                .params(
+                    params +
+                        mapOf(
+                            "updatedAt" to clock.instant().toSqlTimestamp(),
+                            "updatedBy" to session.userId,
+                            "tenant" to TenantContext.require(),
+                            "id" to row.id,
+                            "version" to row.version,
+                        ),
+                ).update()
+        check(updated == 1) { "the customer was locked, so the conditional update must find it" }
+    }
+
+    private fun locked(
+        id: UUID,
+        expectedVersion: Long,
+    ): Row {
+        val row = find(id, lock = true) ?: throw notFound()
+        if (row.version != expectedVersion) throw versionConflict(row.version)
+        return row
+    }
+
+    private fun requireStatus(
+        row: Row,
+        status: CustomerStatus,
+    ) {
+        if (row.status != status) throw statusInvalid(row)
+    }
+
+    /** BR-CLI-010, in the order of `params.missing`. */
+    private fun missingQualifications(values: CustomerValues): List<String> =
+        listOfNotNull(
+            "FISCAL_VERIFIED".takeUnless { values[CustomerField.FISCAL_VERIFIED] == true },
+            "EXEMPTION_EXPIRED".takeIf {
+                values[CustomerField.VAT_EXEMPT] == true &&
+                    (values[CustomerField.EXEMPTION_VALID_UNTIL] as LocalDate?)?.isBefore(today()) == true
+            },
+        )
+
+    /**
+     * [sent] applied to [stored] with the credit terms (BR-CLI-003) and the exemption (BR-SAL-007) checked on the result: the
+     * values to store (credit off zeroes the limit and the days, the exemption off clears its document and date, A3) and the
+     * field errors. On a create both are the whole record.
+     */
+    private fun withTerms(
+        stored: CustomerValues,
+        sent: CustomerValues,
+    ): Pair<CustomerValues, List<FieldError>> {
+        val out = sent.toMutableMap()
+        val errors = mutableListOf<FieldError>()
+
+        fun merged(field: CustomerField): Any? = if (field in out) out[field] else stored[field]
+        val terms = listOf(CustomerField.CREDIT_LIMIT, CustomerField.CREDIT_DAYS)
+        if (merged(CustomerField.CREDIT_ENABLED) == true) {
+            terms.forEach { field ->
+                if ((merged(field) as Long) < 1) errors += FieldError(field.json, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1))
+            }
+        } else {
+            terms.forEach { field ->
+                if (((sent[field] as Long?) ?: 0L) > 0) {
+                    errors += FieldError(field.json, FieldErrorCode.OUT_OF_RANGE, mapOf("max" to 0))
+                } else {
+                    out[field] = 0L
+                }
+            }
+        }
+        val exemption = listOf(CustomerField.EXEMPTION_DOCUMENT, CustomerField.EXEMPTION_VALID_UNTIL)
+        if (merged(CustomerField.VAT_EXEMPT) == true) {
+            exemption.forEach { field -> if (merged(field) == null) errors += FieldError(field.json, FieldErrorCode.REQUIRED) }
+        } else {
+            exemption.forEach { field ->
+                if (sent[field] != null) errors += FieldError(field.json, FieldErrorCode.NOT_ALLOWED_VALUE) else out[field] = null
+            }
+        }
+        return out to errors
+    }
+
+    /**
+     * The accounts and dimensions among [values] that are set: each must exist in the company and be usable, read shared so a
+     * change of its status waits for this transaction; each account must also stand beside its role's account (BR-CLI-012).
+     */
+    private fun checkReferences(values: CustomerValues): List<FieldError> {
+        val accountFields = values.filter { it.key.kind == CustomerFieldKind.ACCOUNT && it.value != null }
+        val found = accounts.find(accountFields.values.map { it as UUID }, forShare = true)
+        val accountErrors =
+            accountFields.mapNotNull { (field, value) ->
+                val account = found[value as UUID]
+                when {
+                    account == null -> FieldError(field.json, FieldErrorCode.REFERENCE_NOT_FOUND)
+                    account.role != "POSTING" -> FieldError(field.json, FieldErrorCode.REFERENCE_NOT_ALLOWED)
+                    account.status != "ACTIVE" -> FieldError(field.json, FieldErrorCode.REFERENCE_INACTIVE)
+                    !siblings.allowed(checkNotNull(field.role), value) -> FieldError(field.json, FieldErrorCode.REFERENCE_NOT_ALLOWED)
+                    else -> null
+                }
+            }
+        val dimensionFields = values.filter { it.key.kind == CustomerFieldKind.DIMENSION && it.value != null }
+        if (dimensionFields.isEmpty()) return accountErrors
+        val foundDimensions =
+            dimensions.findAll(
+                dimensionFields.entries.groupBy({ checkNotNull(it.key.dimension) }, { it.value as UUID }),
+                forShare = true,
+            )
+        return accountErrors +
+            dimensionFields.mapNotNull { (field, value) ->
+                val dimension = foundDimensions[field.dimension]?.get(value as UUID)
+                when {
+                    dimension == null -> FieldError(field.json, FieldErrorCode.REFERENCE_NOT_FOUND)
+                    !dimension.active -> FieldError(field.json, FieldErrorCode.REFERENCE_INACTIVE)
+                    else -> null
+                }
+            }
+    }
+
+    private fun nitTaken(
+        nit: String,
+        except: UUID?,
+    ): Boolean =
+        jdbc
+            .sql("SELECT count(*) FROM customer WHERE tenant_id = :tenant AND nit = :nit AND id IS DISTINCT FROM :except")
+            .param("tenant", TenantContext.require())
+            .param("nit", nit)
+            .param("except", except)
+            .query(Long::class.java)
+            .single() > 0
+
+    private fun find(
+        id: UUID,
+        lock: Boolean,
+    ): Row? =
+        jdbc
+            .sql("SELECT $COLUMNS FROM customer c WHERE c.tenant_id = :tenant AND c.id = :id" + if (lock) " FOR UPDATE" else "")
+            .param("tenant", TenantContext.require())
+            .param("id", id)
+            .query { rs, _ -> row(rs) }
+            .optional()
+            .orElse(null)
+
+    private fun row(rs: ResultSet): Row =
+        Row(
+            id = rs.getObject("id", UUID::class.java),
+            code = rs.getString("code"),
+            status = CustomerStatus.valueOf(rs.getString("status")),
+            finalConsumer = rs.getBoolean("final_consumer"),
+            roundId = rs.getObject("current_round_id", UUID::class.java),
+            values = CustomerField.entries.associateWith { read(rs, it) },
+            stopReason = rs.getString("stop_reason"),
+            stoppedAt = rs.instantOrNull("stopped_at"),
+            stoppedBy = rs.getObject("stopped_by", UUID::class.java),
+            version = rs.getLong("version"),
+            createdAt = checkNotNull(rs.instantOrNull("created_at")),
+            createdBy = rs.getObject("created_by", UUID::class.java),
+            updatedAt = checkNotNull(rs.instantOrNull("updated_at")),
+            updatedBy = rs.getObject("updated_by", UUID::class.java),
+        )
+
+    private fun read(
+        rs: ResultSet,
+        field: CustomerField,
+    ): Any? =
+        when (field.kind) {
+            CustomerFieldKind.BOOLEAN -> rs.getBoolean(field.column)
+            CustomerFieldKind.MONEY, CustomerFieldKind.DAYS -> rs.getLong(field.column)
+            CustomerFieldKind.DATE -> rs.getObject(field.column, LocalDate::class.java)
+            CustomerFieldKind.ACCOUNT, CustomerFieldKind.DIMENSION -> rs.getObject(field.column, UUID::class.java)
+            else -> rs.getString(field.column)
+        }
+
+    /** The answers of [rows], with their accounts, dimensions and rounds read in one call each. */
+    private fun responses(rows: List<Row>): List<CustomerResponse> {
+        val accountIds =
+            rows.flatMap { row ->
+                row.values
+                    .filter { it.key.kind == CustomerFieldKind.ACCOUNT }
+                    .values
+                    .filterIsInstance<UUID>()
+            }
+        val found = accounts.find(accountIds)
+        val dimensionIds =
+            rows
+                .flatMap { row -> row.values.filter { it.key.kind == CustomerFieldKind.DIMENSION && it.value != null }.entries }
+                .groupBy({ checkNotNull(it.key.dimension) }, { it.value as UUID })
+        val values = if (dimensionIds.isEmpty()) emptyMap() else dimensions.findAll(dimensionIds)
+        val rounds = approvals.summaries(rows.mapNotNull { it.roundId })
+
+        fun account(
+            row: Row,
+            field: CustomerField,
+        ): CustomerAccountRef? =
+            (row.values[field] as UUID?)?.let { found[it] }?.let { CustomerAccountRef(it.id, it.code, it.name, it.status) }
+
+        fun dimension(
+            row: Row,
+            field: CustomerField,
+        ): CustomerDimensionRef? =
+            (row.values[field] as UUID?)?.let { values[field.dimension]?.get(it) }?.let {
+                CustomerDimensionRef(it.id, it.code, it.name, it.active)
+            }
+
+        return rows.map { row ->
+            val v = row.values
+            CustomerResponse(
+                id = row.id,
+                code = row.code,
+                status = row.status,
+                finalConsumer = row.finalConsumer,
+                legalName = v[CustomerField.LEGAL_NAME] as String,
+                tradeName = v[CustomerField.TRADE_NAME] as String?,
+                nit = v[CustomerField.NIT] as String,
+                customerType = v[CustomerField.CUSTOMER_TYPE] as String,
+                contactName = v[CustomerField.CONTACT_NAME] as String?,
+                email = v[CustomerField.EMAIL] as String?,
+                phone = v[CustomerField.PHONE] as String?,
+                address = v[CustomerField.ADDRESS] as String?,
+                fiscalVerified = v[CustomerField.FISCAL_VERIFIED] as Boolean,
+                creditEnabled = v[CustomerField.CREDIT_ENABLED] as Boolean,
+                creditLimit = v[CustomerField.CREDIT_LIMIT] as Long,
+                creditDays = (v[CustomerField.CREDIT_DAYS] as Long).toInt(),
+                vatExempt = v[CustomerField.VAT_EXEMPT] as Boolean,
+                exemptionDocument = v[CustomerField.EXEMPTION_DOCUMENT] as String?,
+                exemptionValidUntil = v[CustomerField.EXEMPTION_VALID_UNTIL] as LocalDate?,
+                receivablesAccount = account(row, CustomerField.RECEIVABLES_ACCOUNT),
+                salesAccount = account(row, CustomerField.SALES_ACCOUNT),
+                vatDebitAccount = account(row, CustomerField.VAT_DEBIT_ACCOUNT),
+                defaultBranch = dimension(row, CustomerField.DEFAULT_BRANCH),
+                costCenter = dimension(row, CustomerField.COST_CENTER),
+                businessLine = dimension(row, CustomerField.BUSINESS_LINE),
+                project = dimension(row, CustomerField.PROJECT),
+                stopReason = row.stopReason,
+                stoppedAt = row.stoppedAt,
+                stoppedBy = row.stoppedBy,
+                round =
+                    row.roundId?.let { roundId ->
+                        checkNotNull(rounds[roundId]).let { CustomerRound(it.number, it.status.name, it.submittedBy, it.validatedBy) }
+                    },
+                version = row.version,
+                createdAt = row.createdAt,
+                createdBy = row.createdBy,
+                updatedAt = row.updatedAt,
+                updatedBy = row.updatedBy,
+            )
+        }
+    }
+
+    /** The codes of the accounts and dimensions among [values], for the audit event (a code reads better than an id). */
+    private fun referenceCodes(values: CustomerValues): Map<UUID, String> {
+        val ids = values.filter { it.key.kind == CustomerFieldKind.ACCOUNT }.values.filterIsInstance<UUID>()
+        val dimensionIds =
+            values.entries
+                .filter { it.key.kind == CustomerFieldKind.DIMENSION && it.value != null }
+                .groupBy({ checkNotNull(it.key.dimension) }, { it.value as UUID })
+        val dimensionCodes =
+            if (dimensionIds.isEmpty()) {
+                emptyMap()
+            } else {
+                dimensions.findAll(dimensionIds).values.flatMap { it.values }.associate {
+                    it.id to
+                        it.code
+                }
+            }
+        return accounts.find(ids).mapValues { it.value.code } + dimensionCodes
+    }
+
+    private fun display(
+        field: CustomerField,
+        value: Any?,
+        codes: Map<UUID, String>,
+    ): Any? =
+        when (value) {
+            is UUID -> codes[value] ?: value.toString()
+            is LocalDate -> value.toString()
+            else -> value
+        }
+
+    /** Today's business date (Guatemala), from the application's clock whatever zone the clock carries. */
+    private fun today(): LocalDate = clock.instant().atZone(GUATEMALA).toLocalDate()
+
+    private fun notFound() = ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
+
+    private fun nitNotUnique() =
+        ApiException(
+            GenericErrorCode.VALIDATION_FAILED,
+            fieldErrors = listOf(FieldError(CustomerField.NIT.json, FieldErrorCode.NOT_UNIQUE)),
+        )
+
+    private fun versionConflict(current: Long) = ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to current))
+
+    private fun statusInvalid(row: Row) = ApiException(CliErrorCode.CLI_STATUS_INVALID, mapOf("status" to row.status.name))
+
+    companion object {
+        const val SERIES = "CLI"
+        const val ENTITY = "customer"
+        private val GUATEMALA: ZoneId = ZoneId.of("America/Guatemala")
+        private val UNDER_REVIEW = setOf(CustomerStatus.PENDIENTE_VALIDACION, CustomerStatus.PENDIENTE_APROBACION)
+        private val STOPPED = setOf(CustomerStatus.INACTIVO, CustomerStatus.BLOQUEADO)
+        private val STOP_CLEARED = listOf("stop_reason = NULL", "stopped_at = NULL", "stopped_by = NULL")
+
+        private val COLUMNS =
+            (
+                listOf("id", "code", "status", "final_consumer", "current_round_id") + CustomerField.entries.map { it.column } +
+                    listOf("stop_reason", "stopped_at", "stopped_by", "version", "created_at", "created_by", "updated_at", "updated_by")
+            ).joinToString { "c.$it" }
+    }
+}

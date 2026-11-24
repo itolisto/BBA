@@ -8,8 +8,8 @@ Files run in name order and are idempotent. They only add: a row removed from a 
 |---|---|
 | `000_guard.sql` | Nothing; refuses to continue outside a local or test database |
 | `010_demo_tenants.sql` | Two demo tenants (the second one for a person with users in two companies, BR-AUTH-005) |
-| `020_demo_profiles.sql` | The eight confirmed profiles of `backend/PERMISSIONS.md` with their permissions, in both tenants. Kept in step with that file by hand |
-| `030_demo_users.sql` | Seven demo people and their users (below) |
+| `020_demo_profiles.sql` | The eight confirmed profiles of `backend/PERMISSIONS.md` and, since increment 7a, the three sales profiles, with their permissions, in both tenants. Kept in step with that file by hand |
+| `030_demo_users.sql` | The demo people and their users (below) |
 | `040_demo_chart.sql` | The V41 chart of accounts in both tenants, from `data/chart_of_accounts_v41.csv`. Run from this directory: it reads the file by a relative path |
 | `050_demo_periods.sql` | The fiscal year 2026 opened (twelve open periods) in both tenants |
 | `060_demo_dimensions.sql` | The prototype's regions, branches, cost centres and business lines, and the default dimensions of six accounts (below), in both tenants |
@@ -17,6 +17,7 @@ Files run in name order and are idempotent. They only add: a row removed from a 
 | `080_demo_suppliers.sql` | Five suppliers of the first company, in the statuses the screens show: two active, one under review, one awaiting approval, one blocked; each through real approval rounds by the three purchasing users |
 | `090_demo_inventory.sql` | Eight products of the first company (seven goods, one service) with opening stock at three branches and one pending transfer; three products of the second company with the stock its browser tests move |
 | `100_demo_bank_accounts.sql` | Two bank accounts of the first company, on the V41 accounts 111020101 and 111020102 |
+| `110_demo_customers.sql` | The consumer final of each company, and six customers of the first company in the statuses the screens show (below) |
 | `data/chart_of_accounts_v41.csv` | The official V41 chart of accounts, as data. Also read by the backend's `ledger` tests |
 
 ## Demo users
@@ -41,6 +42,9 @@ It is written here on purpose, like the local-only database passwords in `docker
 | `logistica@example.test`, `logistica2@example.test` | the first, the second | `LOG_GER` | Approves, rejects, stops and reactivates suppliers (UC-SUP-006..009); authorises purchase orders up to Q25,000.00, rejects and cancels them (UC-PUR-007..009) |
 | `tesoreria@example.test` | Empresa Demo, S.A. | `TESORERIA` | Records bank movements (UC-TRE-007); cannot void them |
 | `finanzas@example.test` | Empresa Demo, S.A. | `FIN_GER` | Manages the bank accounts and voids bank movements (UC-TRE-003, UC-TRE-004, UC-TRE-008) |
+| `ventas@example.test`, `ventas2@example.test` | the first, the second | `VENTAS_AUX` | Requests and changes customers (UC-CLI-003, UC-CLI-004), with their own accounts and dimensions |
+| `revisorventas@example.test`, `revisorventas2@example.test` | the first, the second | `VENTAS_REV` | Validates or rejects a customer under review (UC-CLI-005, UC-CLI-007) |
+| `comercial@example.test`, `comercial2@example.test` | the first, the second | `COM_GER` | Approves, rejects, stops and reactivates customers (UC-CLI-006..009) |
 
 Five wrong passwords from one address, for any emails, lock sign-in from that address for 15 minutes (BR-AUTH-003); a success does not reset the count, so a few mistyped passwords while trying the users above are remembered for 15 minutes.
 
@@ -84,6 +88,10 @@ Not carried over from the prototype, on purpose:
 ## Suppliers
 
 `080_demo_suppliers.sql` gives the first company five synthetic suppliers (made-up names and NITs, not the prototype's), so the list, the tray and the supplier's page have something in each status. Each is requested by `compras@`, validated by `revisor@` and approved by `logistica@`, as segregation of duties needs (BR-APR-002); the codes come from the company's `PRV` series. The second company has none: its browser tests create their own suppliers there, since a supplier is never deleted.
+
+## Customers
+
+`110_demo_customers.sql` first gives each company its consumer final ("Consumidor Final", NIT `CF`, BR-CLI-007) through the migration's own function `customer_final_consumer_create`, as the company's creation will (UC-ORG, later); it takes number 1 of the company's `CLI` series. Then the first company gets six synthetic customers (made-up names and NITs, not the prototype's): three active (one on credit, one on cash, one exempt from IVA with a constancia valid to the end of next year), one under review, one awaiting approval and one blocked. Each is requested by `ventas@`, validated by `revisorventas@` and approved by `comercial@`, as segregation of duties needs (BR-APR-002). The second company has only its consumer final: its browser tests create their own customers there, since a customer is never deleted.
 
 ## Inventory
 

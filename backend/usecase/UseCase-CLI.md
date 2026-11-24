@@ -427,7 +427,7 @@ The request body of UC-CLI-003 and UC-CLI-004 holds the same fields but `code`, 
 | TC-CLI-003-07 | Exemption needs its document (BR-SAL-007) | none | `vatExempt` true alone; true with the document only; false with `exemptionValidUntil`; true with both | `400` `REQUIRED` on both, then on the date; `400` `NOT_ALLOWED_VALUE`; `201` | | api |
 | TC-CLI-003-08 | Accounts and dimensions | A grouping account, an inactive account, an inactive cost centre, an inactive branch; the `RECEIVABLES` role named | Each as the customer's | `400 VALIDATION_FAILED` | `REFERENCE_NOT_ALLOWED` on the grouping account; `REFERENCE_INACTIVE` three times; an unknown id `REFERENCE_NOT_FOUND` | api |
 | TC-CLI-003-09 | The database keeps the shape | As the owner role | Insert a customer ACTIVO with no round; with code `CLI001`; with NIT `12-3`; a second row with `final_consumer` true; a row with NIT `CF` or type `CONSUMIDOR_FINAL` and `final_consumer` false; a consumer final with credit on or with an account of its own; set `final_consumer` on an existing customer | The database refuses each | BR-CLI-001, BR-CLI-002 and BR-CLI-007 hold without the application | api |
-| TC-CLI-003-10 | The accounts stand beside their role's (BR-CLI-012) | The V41 chart with no role named; then `RECEIVABLES` on 112010102, `SALES` on 411010101, `VAT_DEBIT` on 211020201, `ISR_WITHHELD` on 211020204 | Request with receivables 112010102 (no role yet); then receivables 112010101 (beside), 111010101 (outside); sales 411010201 (another group of sales); IVA debit 211020204 (another role's), 211020202 (beside) | `400` with `REFERENCE_NOT_ALLOWED` on the field alone; `201`; `400`; `400`; `400`; `201` | A bank account's ledger account is tested with 7b (`treasury` is reachable from `sales`' tests only) | api |
+| TC-CLI-003-10 | The accounts stand beside their role's (BR-CLI-012) | The V41 chart with no role named; then `RECEIVABLES` on 112010102, `SALES` on 411010101, `VAT_DEBIT` on 211020201, `ISR_WITHHELD` on 211020204 | Request with receivables 112010102 (no role yet); then receivables 112010101 (beside), 111010101 (outside); sales 411010201 (another group of sales); IVA debit 211020204 (another role's), 211020202 (beside) | `400` with `REFERENCE_NOT_ALLOWED` on the field alone; `201`; `400`; `400`; `400`; `201` | A bank account's ledger account, active or closed, beside the role's account is refused too: tested in `purchasing` (`CustomerBankLedgerApiTest`, the role named on an asset account, since `treasury` is not reachable from `partners`' tests, as TC-PAY-003-31) | api |
 | TC-CLI-003-11 | Idempotent replay | none | The same key and body twice; the same key with another body | The stored `201` twice, one customer; then `422 IDEMPOTENCY_KEY_REUSED` | One number taken | api |
 | TC-CLI-003-12 | No permission | A user with `customer.read` only | `POST /customers` | `403 AUTH_FORBIDDEN` | `params.permission` is `customer.create` | api |
 
@@ -833,7 +833,7 @@ none.
 
 **Goal:** The commercial manager stops a customer from being used: for no further sales (INACTIVO) or because of a concern (BLOQUEADO).
 
-**Description:** Moves an ACTIVO customer to INACTIVO or BLOQUEADO with a required reason; the customer keeps its data and history. The consumer final is never stopped (BR-CLI-007). A customer with an open receivables balance cannot be stopped (BR-CLI-009, E5): `partners` cannot read the receivables (they are `sales`', a module above it), so it declares `partners.api.CustomerHolds` (as `SupplierHolds`: `balance(customerId)`, cents, read with the customer's row locked) and `sales` implements it with increment 7b; `partners` adds the balances of every holder, and with no holder the balance is 0. The stop locks the customer's row `FOR NO KEY UPDATE`, as a credit sale will (UC-SAL), so the two never cross.
+**Description:** Moves an ACTIVO customer to INACTIVO or BLOQUEADO with a required reason; the customer keeps its data and history. The consumer final is never stopped (BR-CLI-007). A customer with an open receivables balance cannot be stopped (BR-CLI-009, E5): `partners` cannot read the receivables (they are `sales`', a module above it), so it declares `partners.api.CustomerHolds` (as `SupplierHolds`: `balance(customerId)`, cents, read with the customer's row locked) and `sales` implements it with increment 7b; `partners` adds the balances of every holder, and with no holder the balance is 0. The stop locks the customer's row (`FOR UPDATE`, as every write of `partners.cli`), which a credit sale's `FOR NO KEY UPDATE` waits for (UC-SAL), so the two never cross.
 
 | Field | Value |
 |---|---|
@@ -1011,19 +1011,26 @@ none.
 
 ## Implementation Status
 
-Designed 2026-11-24 (roadmap increment 7a; the use case list approved by the user as is on 2026-11-24). The build adds: in `approval` the migration `apr_customer_subject` (ADR-0017, amendment 4) and `SubjectType.CUSTOMER`; in `numbering` the series type `CLI`; in `partners` the package `cli` (`CliCodes` with the codes and permissions of the registries, `CustomerController`, `CustomerService`), the migration `cli_customer` (the table, its guard with the consumer final's exception, the indexes) and the interface `partners.api.CustomerHolds`; the seeds: the three sales profiles in `db/seeds/020_demo_profiles.sql` with the grants of `PERMISSIONS.md`, three sales users per demo company in `030_demo_users.sql`, and a seed of customers (the consumer final of each company, and a few demo customers of the first in the statuses the screens show, through real approval rounds); and the web of the design (the area `partners`: `/socios/clientes`, the customer's page, the tray `/socios/clientes/aprobaciones`).
+Designed 2026-11-24 (roadmap increment 7a; the use case list approved by the user as is on 2026-11-24). Backend built 2026-11-24, with the user's decisions after the design: `VENTAS_AUX` holds `account.read` and `dimension.read`; the consumer final's exception to the state-change guard is accepted (ADR-0017, amendment 4); BR-NUM-002 and BR-APR-005 name `CLI` and the sales profiles.
+
+- `approval`: the migration `apr_customer_subject` (`V20261124120000`, ADR-0017 amendment 4) and `SubjectType.CUSTOMER`. `numbering`: the series type `CLI` in `SERIES_TYPES` (no migration: `number_sequence.type` already admits it).
+- `partners.cli`: `CliCodes` (the codes and permissions of the registries), `CustomerController`, `CustomerService` (plain SQL as the suppliers': the customer row locked `FOR UPDATE`, then its round; db-reviewer 2026-11-24: a change of the NIT is a key update, so with `FOR NO KEY UPDATE` an edit and a credit sale that inserts a row referencing the customer before locking it could deadlock. For 7b: the sale locks the customer before it inserts anything that references it), `CustomerModels`; `partners.api.CustomerHolds` with `balance(customerId)` only, and no implementation yet (the stop adds every holder's balance; none is 0). The check of BR-CLI-012 is the one the suppliers use, moved to `partners.common.RoleSiblingAccounts` (with the round views, the reject body and the NIT and search helpers both share); it is internal: `sales` will need it published in `partners.api` with 7b, as `SupplierAccounts`.
+- The migration `cli_customer` (`V20261124120100`): the table, its guard with the consumer final's exception (table checks for its shape, the trigger for the columns that never change), the indexes with their plans, no counter, and the owner-only function `customer_final_consumer_create(tenant)` that the seeds and the `partners` test fixtures call. The application role has no grant on `final_consumer` and cannot call the function.
+- Seeds: the three sales profiles and `customer.read` for `CONTADOR`, `TESORERIA` and `AUDITOR` (`020`), three sales users per demo company (`030`), and `110_demo_customers.sql`: each company's consumer final and six customers of the first company.
+- Tests: `partners` `CustomerApiTest` and `CustomerDatabaseTest` (the guards broken as the owner role, the grants as the application role).
+- Departures, for the user: the bank-account part of TC-CLI-003-10 (BR-CLI-012) lives in `purchasing` (`CustomerBankLedgerApiTest`): `treasury`'s `AccountHolds` is not reachable from `partners`' tests, and the design had left it for 7b; it names the IVA debit role on an asset account so that a bank account can stand beside it (nothing ties a role to a family). UC-CLI-004 E1 has no test case of its own; TC-CLI-004-08 checks it. TC-CLI-005-03 does not move the clock: it takes "today" from the application's clock the way the service does (the test clock carries UTC whatever zone it is given). Not yet: the web (`/socios/clientes`), so the `e2e` cases wait.
 
 | UC | Status |
 |---|---|
-| UC-CLI-001 | Designed |
-| UC-CLI-002 | Designed |
-| UC-CLI-003 | Designed |
-| UC-CLI-004 | Designed |
-| UC-CLI-005 | Designed |
-| UC-CLI-006 | Designed |
-| UC-CLI-007 | Designed |
-| UC-CLI-008 | Designed; E5 (open receivables, `CLI_HAS_BALANCE`) designed with 7b, when `sales` holds receivables |
-| UC-CLI-009 | Designed |
+| UC-CLI-001 | Backend implemented (2026-11-24) |
+| UC-CLI-002 | Backend implemented (2026-11-24) |
+| UC-CLI-003 | Backend implemented (2026-11-24) |
+| UC-CLI-004 | Backend implemented (2026-11-24) |
+| UC-CLI-005 | Backend implemented (2026-11-24) |
+| UC-CLI-006 | Backend implemented (2026-11-24) |
+| UC-CLI-007 | Backend implemented (2026-11-24) |
+| UC-CLI-008 | Backend implemented (2026-11-24); E5 (open receivables, `CLI_HAS_BALANCE`) is in the code with no holder, tested with 7b, when `sales` holds receivables |
+| UC-CLI-009 | Backend implemented (2026-11-24) |
 
 ## Error Codes Used
 

@@ -1,6 +1,8 @@
 package com.bbacore.partners.sup
 
 import com.bbacore.kernel.SortKey
+import com.bbacore.partners.common.PartnerText
+import com.bbacore.partners.common.RejectRequest
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
@@ -307,7 +309,7 @@ internal class SupplierController(
                     FieldKind.NIT ->
                         fields.patchString(field.json, nullable = false, maxLength = field.max, trim = true, singleLine = true)?.let {
                             val text = checkNotNull(it.value)
-                            val nit = SupplierService.normaliseNit(text)
+                            val nit = PartnerText.normaliseNit(text)
                             // Punctuation goes; any letter but K, or a K that is not last, is not a NIT.
                             if (NIT.matches(nit) && nit.length == text.count { it.isLetterOrDigit() }) {
                                 Present(nit)

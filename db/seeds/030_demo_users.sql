@@ -28,7 +28,13 @@ FROM (VALUES
   ('revisor2@example.test'),
   ('logistica2@example.test'),
   ('tesoreria@example.test'),
-  ('finanzas@example.test')) AS person (email)
+  ('finanzas@example.test'),
+  ('ventas@example.test'),
+  ('revisorventas@example.test'),
+  ('comercial@example.test'),
+  ('ventas2@example.test'),
+  ('revisorventas2@example.test'),
+  ('comercial2@example.test')) AS person (email)
 ON CONFLICT (email) DO NOTHING;
 
 -- The users: a person inside one company, with a profile there (BR-AUTH-005).
@@ -36,6 +42,8 @@ ON CONFLICT (email) DO NOTHING;
 --   sinperfil@example.test has no profile, so no permissions (BR-APR-006).
 --   compras, revisor and logistica (and their twins in the second company) are the three people a supplier's approval
 --   needs (BR-APR-002, UC-SUP).
+--   ventas, revisorventas and comercial (and their twins in the second company) are the three people a customer's approval
+--   needs (BR-APR-002, UC-CLI).
 --   tesoreria and finanzas record and void the bank movements (UC-TRE-007, UC-TRE-008: the treasurer records, the finance
 --   manager voids).
 --   inactivo@example.test is inactive: sign-in refuses it like a wrong password (BR-AUTH-004).
@@ -58,7 +66,13 @@ INSERT INTO seed_user (tenant_id, email, name, profile_code, active) VALUES
   ('0193a5c2-7d10-7001-8a00-000000000002', 'revisor2@example.test',  'Revisor Otra',        'COMPRAS_REV', true),
   ('0193a5c2-7d10-7001-8a00-000000000002', 'logistica2@example.test', 'Logística Otra',     'LOG_GER',  true),
   ('0193a5c2-7d10-7001-8a00-000000000001', 'tesoreria@example.test', 'Tesorería Demo',      'TESORERIA', true),
-  ('0193a5c2-7d10-7001-8a00-000000000001', 'finanzas@example.test',  'Finanzas Demo',       'FIN_GER',  true);
+  ('0193a5c2-7d10-7001-8a00-000000000001', 'finanzas@example.test',  'Finanzas Demo',       'FIN_GER',  true),
+  ('0193a5c2-7d10-7001-8a00-000000000001', 'ventas@example.test',    'Ventas Demo',         'VENTAS_AUX', true),
+  ('0193a5c2-7d10-7001-8a00-000000000001', 'revisorventas@example.test', 'Revisor Ventas Demo', 'VENTAS_REV', true),
+  ('0193a5c2-7d10-7001-8a00-000000000001', 'comercial@example.test', 'Comercial Demo',      'COM_GER',  true),
+  ('0193a5c2-7d10-7001-8a00-000000000002', 'ventas2@example.test',   'Ventas Otra',         'VENTAS_AUX', true),
+  ('0193a5c2-7d10-7001-8a00-000000000002', 'revisorventas2@example.test', 'Revisor Ventas Otra', 'VENTAS_REV', true),
+  ('0193a5c2-7d10-7001-8a00-000000000002', 'comercial2@example.test', 'Comercial Otra',     'COM_GER',  true);
 
 -- RLS is forced, so each tenant's users are written with that tenant bound. The trigger on app_user fills
 -- the platform-level list of who is a user where.

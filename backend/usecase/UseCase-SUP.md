@@ -10,7 +10,6 @@ Not written yet, with where each belongs:
 
 - The supplier's ISR withholdings on its page: UC-PAY (a later increment). Its payments and "Registrar pago" are UC-SUP-002's section "Pagos", revised with increment 6c-2 (built 2026-11-23; the payments are UC-PAY-006..011). The supplier's payables balance on the list ("Saldo CxP", a column and a tile) and on its page (with "Utilizado" against the credit limit and its invoices, through UC-PAY-001) are UC-SUP-001 and UC-SUP-002, built with increment 6c-1 (revised 2026-11-23, the user's "all of it now"); the refusal to stop a supplier with open payables (BR-SUP-002) is UC-SUP-008 E5, built with increment 6c-1.
 - Approval plans, amount tiers and per-company options: UC-APR, with a second user of the engine (ADR-0017).
-- Customers (UC-CLI) share the approval engine in increment 7.
 
 ## Entities
 

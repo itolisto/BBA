@@ -49,7 +49,7 @@ From the prototype inventory of 2026-11-21 (`prototype-scout`, treasury section)
 | ISR payment to SAT picks the bank by the same filter (L5935) | none | deferred: UC-PAY (ISR withholding, after 6c-2) |
 | Bank reconciliation sketch: account, period, "Cargar estado de cuenta", "Reglas de match", fixed pairs with scores (`reconciliation` L5332-5375) | none | deferred: UC-TRE (a later increment; the sketch holds no rule, `BR-TRE.md` introduction) |
 | Cash flow (`cashFlowRender` L3829, `cashBalance` L2628, legacy codes) | none | deferred: UC-REP (BR-TRE-001) |
-| Customer receipt `registrarCobro` L1049: orphaned in the winning UI | none | deferred: UC-CLI, UC-SAL |
+| Customer receipt `registrarCobro` L1049: orphaned in the winning UI | none | deferred: UC-SAL (collections, increment 7b) |
 | POS till `S.caja` L1976 and shifts L10990-10994 (deposits with no entry); petty cash: no module | none | deferred: UC-POS |
 | Currency: GTQ only; FX table and Banguat fetch L7195-7212 (sales only) | UC-TRE-003 | deliberate: quetzales only (BR-TRE-002); exchange rates are UC-INT and increment 10 |
 | Permissions `PROFILES27` `bank.view`, `bank.approve`, `bank.reconcile`, `payment.*`; no screen checks them | `bank.read`, `bank_account.create`, `bank_account.update`, `bank_movement.create`, `bank_movement.void` | deliberate: BR-APR-005; `bank.read` renamed from `bank.view`; `bank.approve` and `bank.reconcile` wait for the reconciliation; a movement needs no approval (BR-TRE-004) |

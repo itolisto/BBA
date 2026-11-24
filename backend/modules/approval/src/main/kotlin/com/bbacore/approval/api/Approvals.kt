@@ -21,6 +21,9 @@ enum class SubjectType(
 
     /** A supplier payment: approved or rejected straight after its preparation, for any amount (BR-PAY-017, amendment 3). */
     PAYMENT(setOf(1)),
+
+    /** A customer: validated, then approved, as a supplier (BR-CLI-001, amendment 4). */
+    CUSTOMER(setOf(2)),
 }
 
 /** One object under approval. */

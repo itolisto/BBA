@@ -1,0 +1,52 @@
+package com.bbacore.partners.cli
+
+import com.bbacore.kernel.ErrorCode
+import com.bbacore.kernel.PermissionCode
+import com.bbacore.platform.api.security.PermissionCatalog
+import org.springframework.stereotype.Component
+
+/** Registry: ERROR_CODES.md, "CLI". */
+internal enum class CliErrorCode(
+    override val httpStatus: Int,
+) : ErrorCode {
+    /** BR-CLI-007: the consumer final's fields named in `params.fields` cannot change, or it cannot be stopped. */
+    CLI_FINAL_CONSUMER_FIXED(409),
+
+    /** BR-CLI-009: the customer has a receivables balance, so it is not deactivated or blocked; `params.balance` (cents). */
+    CLI_HAS_BALANCE(409),
+
+    /** BR-CLI-010: the customer lacks what validation needs; `params.missing` lists it. */
+    CLI_NOT_QUALIFIED(422),
+
+    /** BR-CLI-001: the action is not allowed in the customer's status. */
+    CLI_STATUS_INVALID(409),
+    ;
+
+    override val code: String get() = name
+}
+
+/** Registry: PERMISSIONS.md, "CLI". [CliPermissions] holds the same codes as constants, which is what `@RequiresPermission` takes. */
+internal enum class CliPermission(
+    override val code: String,
+) : PermissionCode {
+    CUSTOMER_APPROVE(CliPermissions.CUSTOMER_APPROVE),
+    CUSTOMER_BLOCK(CliPermissions.CUSTOMER_BLOCK),
+    CUSTOMER_CREATE(CliPermissions.CUSTOMER_CREATE),
+    CUSTOMER_READ(CliPermissions.CUSTOMER_READ),
+    CUSTOMER_REVIEW(CliPermissions.CUSTOMER_REVIEW),
+    CUSTOMER_UPDATE(CliPermissions.CUSTOMER_UPDATE),
+}
+
+internal object CliPermissions {
+    const val CUSTOMER_APPROVE = "customer.approve"
+    const val CUSTOMER_BLOCK = "customer.block"
+    const val CUSTOMER_CREATE = "customer.create"
+    const val CUSTOMER_READ = "customer.read"
+    const val CUSTOMER_REVIEW = "customer.review"
+    const val CUSTOMER_UPDATE = "customer.update"
+}
+
+@Component
+internal class CliPermissionCatalog : PermissionCatalog {
+    override val permissions = CliPermission.entries
+}
