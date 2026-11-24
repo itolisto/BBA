@@ -37,7 +37,7 @@ Built on 2026-11-14 for the first slice (sign-in and the chart of accounts), in 
 | `bba-select` | a choice among a few known values (`MatSelect`), `emptyLabel` for a filter's "Todos"; a dozen options at most, more is a combobox; an option may be `disabled` (2026-11-23, the payment method, UC-PAY-008), its reason in the hint | multiple selection |
 | `bba-table`, `th[bba-sort-header]` | the data table: caption for screen readers, `.data-table` styles in a wrapper that scrolls the table and never the page, sortable headers (a button with `aria-sort` and an arrow; the sort is the API's wire form and `sortChange` asks the screen to reload), a previous/next pager (`paged`, `page`, `hasNext`); rows are the screen's own `<thead>` and `<tbody>`; helper classes `.num`, `.actions`, `.cell-nowrap`, `.hide-xs` | column chooser, row selection, sticky header, totals row as an input (a `tfoot` is projected) |
 | `bba-button-toggle-group` (2026-11-23, the purchase orders' status chips) | a wrapping row of native toggle buttons (`role="group"` with a name, `aria-pressed`, a check icon and `bg-selected` with the gold border when on); `multiple` (default) lets any number be on, none meaning "all"; single mode turns the pressed one off on a second press; model `selected` is the list of values on. Not `MatButtonToggleGroup`: a segmented group cannot wrap at 375 px | icons inside the buttons, counts |
-| `bba-stepper` (2026-11-23, the purchase order's approval) | read-only steps fed already-translated by the screen (`label`, `state` `done` / `rejected` / `current` / `pending`, `detail` for who and when, `note` for a reason); each step says its state in words (`ui.stepper.*`) beside its icon (`check_circle`, `cancel`, `schedule`); one step under the other, so it fits a half-width record card at every width; the step that waits for someone is `bg-sunken`. The supplier page still lists its rounds inline and moves to it when next touched | connector lines, a horizontal compact variant |
+| `bba-stepper` (2026-11-23, the purchase order's approval) | read-only steps fed already-translated by the screen (`label`, `state` `done` / `rejected` / `current` / `pending`, `detail` for who and when, `note` for a reason); each step says its state in words (`ui.stepper.*`) beside its icon (`check_circle`, `cancel`, `schedule`); one step under the other, so it fits a half-width record card at every width; the step that waits for someone is `bg-sunken`. The customer page (2026-11-24, UC-CLI-002) shows one per approval round, newest first, each under its "Ronda N" heading and round tag; the supplier page still lists its rounds inline and moves to it when next touched | connector lines, a horizontal compact variant |
 | `parseQuantity`, `quantityText`, `MAX_QUANTITY` (`quantity.ts`, 2026-11-23, promoted from the inventory area for the purchase order) | text typed by a person as integer thousandths (at most three decimals, no float), and back as editable text | `bba-quantity-input` |
 | `.table-wrap` + `.data-table` (global classes, `_base.scss`) | the same look for a table that is a form (the entry screen's lines), where the inputs need their own column widths | |
 
@@ -142,6 +142,13 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Supplier | `RECHAZADO` | danger | Rechazado (UC-SUP-001) |
 | Supplier | `INACTIVO` | neutral | Inactivo (UC-SUP-001) |
 | Supplier | `BLOQUEADO` | danger | Bloqueado (UC-SUP-001) |
+| Customer | `ACTIVO` | success | Activo (UC-CLI-001) |
+| Customer | `PENDIENTE_VALIDACION` | warning | Pendiente de revisión (UC-CLI-001) |
+| Customer | `PENDIENTE_APROBACION` | warning | Pendiente de aprobación (UC-CLI-001) |
+| Customer | `RECHAZADO` | danger | Rechazado (UC-CLI-001) |
+| Customer | `INACTIVO` | neutral | Inactivo (UC-CLI-001) |
+| Customer | `BLOQUEADO` | danger | Bloqueado (UC-CLI-001) |
+| Customer | the company's consumer final (`finalConsumer`, BR-CLI-007), a tag beside the name and the status | info | Consumidor final (UC-CLI-001, UC-CLI-002) |
 | Approval round | `OPEN` | warning | En curso (UC-SUP-002) |
 | Approval round | `APPROVED` | success | Aprobada (UC-SUP-002) |
 | Approval round | `REJECTED` | danger | Rechazada (UC-SUP-002) |
@@ -252,6 +259,7 @@ One set: Material Symbols Outlined, weight 400, `FILL=1` only on the active navi
 | Authorise (autorizar) | `verified` | | Waiting step (stepper) | `schedule` |
 | Supplier invoices, record an invoice | `receipt` | | Payables (cuentas por pagar) | `request_quote` |
 | Supplier payments, pay (pagar) | `paid` | | Approve a payment | `check_circle` |
+| Customers (clientes) | `badge` | | | |
 
 ## Specialised
 

@@ -25,7 +25,18 @@ export const USERS = {
   /** The first company's treasurer (TESORERIA): records bank movements, cannot void them nor read the journal. */
   treasury: 'tesoreria@example.test',
   /** The first company's finance manager (FIN_GER): also voids bank movements and reads and voids journal entries. */
-  finance: 'finanzas@example.test'
+  finance: 'finanzas@example.test',
+  /**
+   * The three people a customer's approval needs (BR-APR-002): the sales assistant (VENTAS_AUX), the sales reviewer (VENTAS_REV)
+   * and the commercial manager (COM_GER) of the first company, who requested, validated and approved its seeded customers.
+   */
+  sales: 'ventas@example.test',
+  salesReviewer: 'revisorventas@example.test',
+  commercial: 'comercial@example.test',
+  /** Their twins in the second demo company, where specs create customers (a customer is never deleted). */
+  sales2: 'ventas2@example.test',
+  salesReviewer2: 'revisorventas2@example.test',
+  commercial2: 'comercial2@example.test'
 } as const;
 
 export const password = (): string => process.env['BBA_DEMO_PASSWORD'] ?? '';

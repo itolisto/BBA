@@ -1,0 +1,236 @@
+import { type Locator, type Page, expect, test } from '@playwright/test';
+import { actOnCustomer, requestCustomer } from './support/customers';
+import { USERS, signIn } from './support/session';
+import { freshNit, personPage } from './support/suppliers';
+
+// Customers are never deleted (BR-CLI-001), so the specs that create them do it in the second demo company, which holds only its
+// consumer final and which no spec counts. The first company's consumer final and six seeded customers
+// (db/seeds/110_demo_customers.sql) are only read.
+
+/** Step [n] (from 1) of round [round] of the customer's history: a `bba-stepper` per round. */
+const step = (page: Page, round: number, n: number): Locator =>
+  page.getByTestId('history').locator(`[data-round="${round}"] li[data-step="${n}"]`);
+
+/** Who did a step: the stepper's detail starts with the actor's name ("Ventas Otra · 24/11/2026 10:00"). */
+const by = (name: string): RegExp => new RegExp(`^${name} · `);
+
+test.describe('UC-CLI-001 and UC-CLI-002 Customers and their page', () => {
+  test('TC-CLI-001-01 list and tiles on screen', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    await page.locator('[data-menu="customers"]').click();
+    await expect(page.getByRole('heading', { name: 'Clientes', level: 1 })).toBeVisible();
+    // The consumer final and six customers: four active (the consumer final among them), one under review, one awaiting approval,
+    // one blocked.
+    const tiles = page.getByTestId('customer-tiles');
+    await expect(tiles.locator('[data-tile="all"]')).toContainText('7');
+    await expect(tiles.locator('[data-tile="ACTIVO"]')).toContainText('4');
+    await expect(tiles.locator('[data-tile="PENDIENTE_VALIDACION"]')).toContainText('1');
+    await expect(tiles.locator('[data-tile="PENDIENTE_APROBACION"]')).toContainText('1');
+    await expect(tiles.locator('[data-tile="STOPPED"]')).toContainText('1');
+
+    const rows = page.getByTestId('customers').locator('tbody tr');
+    await expect(rows).toHaveCount(7);
+    const final = rows.filter({ has: page.getByTestId('final-consumer') });
+    await expect(final).toHaveCount(1);
+    await expect(final).toContainText('Consumidor Final');
+    await expect(final.getByTestId('final-consumer')).toHaveText('Consumidor final');
+
+    await tiles.locator('[data-tile="STOPPED"] button').click();
+    await expect(rows).toHaveCount(1);
+    await expect(page).toHaveURL(/estado=STOPPED/);
+    await tiles.locator('[data-tile="all"] button').click();
+    await expect(rows).toHaveCount(7);
+    await page.getByLabel('Buscar cliente').fill('lago');
+    await expect(page).toHaveURL(/q=lago/);
+    await expect(rows).toHaveCount(1);
+    await expect(rows.getByTestId('customer-credit')).toHaveText('Q 50,000.00 · 30 días');
+    await page.getByTestId('customer-link').click();
+    await expect(page.getByRole('heading', { name: 'Corporación Hotelera del Lago, S.A.', level: 1 })).toBeVisible();
+  });
+
+  test("TC-CLI-002-01 customer's page on screen", async ({ page }) => {
+    await signIn(page, USERS.admin);
+    await page.goto('/socios/clientes?q=lago');
+    await page.getByTestId('customer-link').click();
+    await expect(page.getByTestId('customer-status')).toHaveText('Activo');
+    // The seeded customer has no accounts of its own: the system account of each role applies (db/seeds/070).
+    await expect(page.getByTestId('accounts')).toContainText('Cuenta del sistema: 112010102');
+    await expect(page.getByTestId('accounts')).toContainText('Cuenta del sistema: 411010101');
+    await expect(page.getByTestId('history').locator('[data-round]')).toHaveCount(1);
+    await expect(page.getByTestId('history').locator('[data-round="1"] li[data-step]')).toHaveCount(3);
+    await expect(step(page, 1, 1).locator('.detail')).toHaveText(by('Ventas Demo'));
+    await expect(step(page, 1, 2).locator('.detail')).toHaveText(by('Revisor Ventas Demo'));
+    await expect(step(page, 1, 3).locator('.detail')).toHaveText(by('Comercial Demo'));
+    await expect(page.getByTestId('edit')).toBeVisible();
+  });
+
+  test('TC-CLI-002-05 read only for a reader', async ({ page }) => {
+    await signIn(page, USERS.auditor);
+    await page.goto('/socios/clientes');
+    await expect(page.getByTestId('customers').locator('tbody tr')).toHaveCount(7);
+    await expect(page.getByTestId('new-customer')).toHaveCount(0);
+    await page.goto('/socios/clientes?q=altiplano');
+    await page.getByTestId('customer-link').click();
+    await expect(page.getByTestId('customer-status')).toHaveText('Pendiente de revisión');
+    await expect(step(page, 1, 1).locator('.detail')).toHaveText(by('Ventas Demo'));
+    await expect(step(page, 1, 2)).toHaveAttribute('data-state', 'current');
+    await expect(page.getByTestId('customer-actions').locator('bba-button')).toHaveCount(0);
+  });
+});
+
+test.describe('UC-CLI-003..009 Request, change and approve customers', () => {
+  test('TC-CLI-003-01 request on screen', async ({ page }) => {
+    await signIn(page, USERS.sales2);
+    await page.locator('[data-menu="customers"]').click();
+    await page.getByTestId('new-customer').click();
+    const dialog = page.locator('mat-dialog-container');
+    const name = `Cliente e2e ${Date.now()}`;
+    await dialog.getByLabel('Razón social').fill(name);
+    await dialog.getByLabel('NIT').fill(freshNit());
+    await dialog.getByLabel('Contacto principal').fill('Luisa Mendoza');
+    // A new customer is "de contado" (BR-CLI-003); on credit it needs a limit and days.
+    await dialog.locator('[data-field="creditEnabled"]').click();
+    await page.getByRole('option', { name: 'De crédito' }).click();
+    await dialog.getByLabel('Límite de crédito autorizado').fill('15000');
+    await dialog.getByLabel('Días de crédito').fill('45');
+    // The assistant holds account.read and dimension.read (user decision 2026-11-24) and sets them.
+    await expect(dialog.locator('[data-field="receivablesAccountId"]')).toBeVisible();
+    await expect(dialog.locator('[data-field="defaultBranchId"]')).toBeVisible();
+    await dialog.getByTestId('save-customer').click();
+    await expect(page.getByText('Se envió el cliente a revisión.')).toBeVisible();
+    await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
+    await expect(page.getByText(/^CLI-\d{4}-\d{6} · NIT /)).toBeVisible();
+    await expect(page.getByTestId('customer-status')).toHaveText('Pendiente de revisión');
+    await expect(page.getByTestId('credit')).toContainText('Q 15,000.00');
+    await expect(step(page, 1, 1).locator('.detail')).toHaveText(by('Ventas Otra'));
+  });
+
+  test('TC-CLI-004-01 sensitive change on screen', async ({ page, browser }) => {
+    await signIn(page, USERS.sales2);
+    const customer = await requestCustomer(page, `Cambio sensible ${Date.now()}`, {
+      creditEnabled: true,
+      creditLimit: 1_000_000,
+      creditDays: 30
+    });
+    await actOnCustomer(await personPage(browser, USERS.salesReviewer2), customer.id, 'validate');
+    await actOnCustomer(await personPage(browser, USERS.commercial2), customer.id, 'approve');
+
+    await page.goto(`/socios/clientes/${customer.id}`);
+    await expect(page.getByTestId('customer-status')).toHaveText('Activo');
+    await page.getByTestId('edit').click();
+    const dialog = page.locator('mat-dialog-container');
+    await expect(dialog.getByTestId('restart-warning')).toHaveCount(0);
+    await dialog.getByLabel('Límite de crédito autorizado').fill('20000');
+    await expect(dialog.getByTestId('restart-warning')).toBeVisible();
+    await dialog.getByTestId('save-customer').click();
+    await expect(page.getByText('Se guardó el cliente y quedó pendiente de revisión.')).toBeVisible();
+    await expect(page.getByTestId('customer-status')).toHaveText('Pendiente de revisión');
+    await expect(page.getByTestId('credit')).toContainText('Q 20,000.00');
+    await expect(page.getByTestId('history').locator('[data-round]')).toHaveCount(2);
+    await expect(step(page, 2, 1).locator('.detail')).toHaveText(by('Ventas Otra'));
+  });
+
+  test('TC-CLI-005-01 validate on screen', async ({ page, browser }) => {
+    const customer = await requestCustomer(await personPage(browser, USERS.sales2), `Por validar ${Date.now()}`);
+    await signIn(page, USERS.salesReviewer2);
+    await page.locator('[data-menu="customer-approvals"]').click();
+    await expect(page.getByRole('heading', { name: 'Aprobación de clientes', level: 1 })).toBeVisible();
+    await expect(page.getByTestId('tab-review')).toHaveClass(/mdc-tab--active/);
+    await page.getByTestId('tray').locator(`tr[data-code="${customer.code}"]`).getByTestId('customer-link').click();
+    await page.getByTestId('validate').click();
+    const confirm = page.locator('mat-dialog-container');
+    // The confirmation lists the credit terms, the exemption and the accounts the customer will use (UC-CLI-005 step 1).
+    await expect(confirm).toContainText('Crédito: Contado');
+    // The reviewer cannot read the chart (VENTAS_REV), so an empty account reads "Cuenta del sistema" without naming it (UC-CLI-002 A1).
+    await expect(confirm).toContainText(
+      'Cuentas: por cobrar Cuenta del sistema; ventas Cuenta del sistema; IVA débito Cuenta del sistema.'
+    );
+    await confirm.getByRole('button', { name: 'Validar' }).click();
+    await expect(page.getByText('Se validó el cliente.')).toBeVisible();
+    await expect(page.getByTestId('customer-status')).toHaveText('Pendiente de aprobación');
+    await expect(step(page, 1, 2).locator('.detail')).toHaveText(by('Revisor Ventas Otra'));
+    await page.goto('/socios/clientes/aprobaciones/por-revisar');
+    await expect(page.getByRole('heading', { name: 'Aprobación de clientes', level: 1 })).toBeVisible();
+    await expect(page.locator(`tr[data-code="${customer.code}"]`)).toHaveCount(0);
+  });
+
+  test('TC-CLI-006-01 approve on screen', async ({ page, browser }) => {
+    const customer = await requestCustomer(await personPage(browser, USERS.sales2), `Por aprobar ${Date.now()}`);
+    await actOnCustomer(await personPage(browser, USERS.salesReviewer2), customer.id, 'validate');
+    await signIn(page, USERS.commercial2);
+    await page.goto('/socios/clientes/aprobaciones/por-aprobar');
+    await page.getByTestId('tray').locator(`tr[data-code="${customer.code}"]`).getByTestId('customer-link').click();
+    await page.getByTestId('approve').click();
+    await page.locator('mat-dialog-container').getByRole('button', { name: 'Aprobar' }).click();
+    await expect(page.getByText('Se aprobó el cliente. Ya puede usarse en ventas.')).toBeVisible();
+    await expect(page.getByTestId('customer-status')).toHaveText('Activo');
+    await expect(page.getByTestId('history').locator('[data-round="1"] li[data-step]')).toHaveCount(3);
+    await expect(page.getByTestId('history').locator('[data-round="1"] li[data-state="done"]')).toHaveCount(3);
+    await expect(step(page, 1, 1).locator('.detail')).toHaveText(by('Ventas Otra'));
+    await expect(step(page, 1, 2).locator('.detail')).toHaveText(by('Revisor Ventas Otra'));
+    await expect(step(page, 1, 3).locator('.detail')).toHaveText(by('Comercial Otra'));
+  });
+
+  test('TC-CLI-007-01 reject and resubmit on screen', async ({ page, browser }) => {
+    const assistant = await personPage(browser, USERS.sales2);
+    const customer = await requestCustomer(assistant, `Por rechazar ${Date.now()}`);
+    await signIn(page, USERS.salesReviewer2);
+    await page.goto(`/socios/clientes/${customer.id}`);
+    await page.getByTestId('reject').click();
+    const dialog = page.locator('mat-dialog-container');
+    await dialog.getByLabel('Motivo del rechazo').fill('La constancia no corresponde al NIT.');
+    await dialog.getByRole('button', { name: 'Rechazar' }).click();
+    await expect(page.getByText('Se rechazó el cliente.')).toBeVisible();
+    await expect(page.getByTestId('customer-status')).toHaveText('Rechazado');
+    await expect(page.getByTestId('rejection')).toContainText('La constancia no corresponde al NIT.');
+
+    await assistant.goto(`/socios/clientes/${customer.id}`);
+    await assistant.getByRole('button', { name: 'Corregir y reenviar' }).click();
+    const edit = assistant.locator('mat-dialog-container');
+    await expect(edit.getByTestId('rejected-reason')).toContainText('La constancia no corresponde al NIT.');
+    await edit.getByLabel('Dirección').fill('Zona 10, Ciudad de Guatemala');
+    await expect(edit.getByTestId('restart-warning')).toBeVisible();
+    await edit.getByTestId('save-customer').click();
+    await expect(assistant.getByTestId('customer-status')).toHaveText('Pendiente de revisión');
+    await expect(assistant.getByTestId('history').locator('[data-round]')).toHaveCount(2);
+    await expect(assistant.getByTestId('history').locator('[data-round="1"]')).toContainText('Rechazada');
+    await expect(step(assistant, 1, 2)).toContainText('La constancia no corresponde al NIT.');
+    await expect(step(assistant, 2, 1).locator('.detail')).toHaveText(by('Ventas Otra'));
+  });
+
+  test('TC-CLI-008-01 block on screen', async ({ page, browser }) => {
+    const customer = await requestCustomer(await personPage(browser, USERS.sales2), `Por bloquear ${Date.now()}`);
+    await actOnCustomer(await personPage(browser, USERS.salesReviewer2), customer.id, 'validate');
+    await signIn(page, USERS.commercial2);
+    await actOnCustomer(page, customer.id, 'approve');
+    await page.goto(`/socios/clientes/${customer.id}`);
+    await page.getByTestId('stop').click();
+    const dialog = page.locator('mat-dialog-container');
+    await dialog.locator('bba-select').click();
+    await page.getByRole('option', { name: 'Bloqueado · revisión o riesgo' }).click();
+    await dialog.getByLabel('Motivo').fill('Cheques rechazados en revisión.');
+    await dialog.getByTestId('confirm-stop').click();
+    await expect(page.getByText('Se bloqueó el cliente.')).toBeVisible();
+    await expect(page.getByTestId('customer-status')).toHaveText('Bloqueado');
+    await expect(page.getByTestId('stop-reason')).toContainText('Cheques rechazados en revisión.');
+    await expect(page.getByTestId('reactivate')).toBeVisible();
+  });
+
+  test('TC-CLI-009-01 reactivate a blocked customer on screen', async ({ page, browser }) => {
+    const customer = await requestCustomer(await personPage(browser, USERS.sales2), `Por reactivar ${Date.now()}`);
+    await actOnCustomer(await personPage(browser, USERS.salesReviewer2), customer.id, 'validate');
+    await signIn(page, USERS.commercial2);
+    await actOnCustomer(page, customer.id, 'approve');
+    await actOnCustomer(page, customer.id, 'stop', { status: 'BLOQUEADO', reason: 'Revisión de riesgo' });
+    await page.goto(`/socios/clientes/${customer.id}`);
+    await expect(page.getByTestId('stop-reason')).toBeVisible();
+    await page.getByTestId('reactivate').click();
+    const confirm = page.locator('mat-dialog-container');
+    await expect(confirm).toContainText('Un cliente bloqueado pasa primero por revisión y aprobación.');
+    await confirm.getByRole('button', { name: 'Reactivar' }).click();
+    await expect(page.getByText('El cliente quedó pendiente de revisión.')).toBeVisible();
+    await expect(page.getByTestId('customer-status')).toHaveText('Pendiente de revisión');
+    await expect(page.getByTestId('stop-reason')).toHaveCount(0);
+    await expect(step(page, 2, 1).locator('.detail')).toHaveText(by('Comercial Otra'));
+  });
+});

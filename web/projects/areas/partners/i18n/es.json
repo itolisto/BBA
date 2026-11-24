@@ -3,7 +3,9 @@
     "menu": {
       "group": "Socios de negocio",
       "suppliers": "Proveedores",
-      "approvals": "Aprobación de proveedores"
+      "approvals": "Aprobación de proveedores",
+      "customers": "Clientes",
+      "customerApprovals": "Aprobación de clientes"
     },
     "status": {
       "PENDIENTE_VALIDACION": "Pendiente de revisión",
@@ -302,6 +304,146 @@
         "CONTABILIZADO": "Contabilizado",
         "RECHAZADO": "Rechazado",
         "ANULADO": "Anulado"
+      }
+    },
+    "customers": {
+      "finalConsumer": "Consumidor final",
+      "cash": "Contado",
+      "creditValue": "Q {{amount}} · {{days}} días",
+      "vat": {
+        "exempt": "Exento",
+        "subject": "Afecto"
+      },
+      "creditMode": {
+        "CASH": "De contado",
+        "CREDIT": "De crédito"
+      },
+      "vatMode": {
+        "SUBJECT": "Afecto al IVA (12 % débito fiscal)",
+        "EXEMPT": "Exento de IVA"
+      },
+      "type": {
+        "EMPRESA": "Empresa",
+        "FUNDACION": "Fundación",
+        "GOBIERNO": "Gobierno",
+        "OTRO": "Otro",
+        "CONSUMIDOR_FINAL": "Consumidor final"
+      },
+      "sections": {
+        "credit": "Crédito",
+        "dimensions": "Sucursal y dimensiones"
+      },
+      "fields": {
+        "creditMode": "Modalidad",
+        "creditLimit": "Límite de crédito autorizado",
+        "customerType": "Tipo de cliente",
+        "vatCondition": "Condición de IVA",
+        "exemptionDocument": "No. de constancia de exención",
+        "exemptionValidUntil": "Vigencia de la constancia",
+        "fiscalVerified": "Perfil fiscal verificado (RTU)",
+        "receivablesAccount": "DEBE · Clientes / cuentas por cobrar",
+        "salesAccount": "HABER · Ventas / ingresos",
+        "vatDebitAccount": "HABER · IVA débito fiscal",
+        "defaultBranch": "Sucursal predeterminada",
+        "costCenter": "Centro de costo",
+        "businessLine": "Línea de negocio",
+        "project": "Contrato o proyecto"
+      },
+      "list": {
+        "title": "Clientes",
+        "subtitle": "Directorio de clientes y su aprobación",
+        "search": "Buscar cliente",
+        "new": "Nuevo cliente",
+        "approvals": "Aprobaciones",
+        "loading": "Cargando clientes…",
+        "emptyTitle": "Todavía no hay clientes",
+        "emptyBody": "Registre el primero con «Nuevo cliente».",
+        "count": "{{count}} clientes",
+        "customer": "Cliente",
+        "contact": "Contacto",
+        "credit": "Crédito",
+        "vat": "IVA",
+        "tiles": "Clientes por estado",
+        "tile": {
+          "all": "Clientes",
+          "ACTIVO": "Activos",
+          "PENDIENTE_VALIDACION": "Por revisar",
+          "PENDIENTE_APROBACION": "Por aprobar",
+          "STOPPED": "Inactivos o bloqueados"
+        }
+      },
+      "tray": {
+        "title": "Aprobación de clientes",
+        "subtitle": "Solicitudes que esperan revisión o aprobación final",
+        "emptyBody": "Las solicitudes nuevas y los cambios sensibles de clientes aparecen aquí.",
+        "toList": "Clientes"
+      },
+      "page": {
+        "back": "Clientes",
+        "loading": "Cargando el cliente…",
+        "notApplicable": "No aplica: el cliente está exento de IVA",
+        "createdWithCompany": "Creado con la empresa: el Consumidor Final no pasa por aprobación.",
+        "finalConsumerNote": "Es el Consumidor Final de la empresa: sus datos fiscales, de crédito y contables son fijos y nunca se inactiva ni se bloquea. Solo cambian el nombre comercial y los datos de contacto."
+      },
+      "timeline": {
+        "SUBMIT": "Solicitud enviada a revisión",
+        "EDIT": "Modificación durante la revisión",
+        "VALIDATE": "Revisión",
+        "APPROVE": "Aprobación final",
+        "REJECT": "Rechazo",
+        "by": "{{name}} · {{when}}"
+      },
+      "barred": {
+        "SUBMITTER": "Usted envió esta solicitud: otra persona debe revisarla.",
+        "EDITOR": "Usted modificó este cliente durante la revisión: otra persona debe revisarlo.",
+        "VALIDATOR": "Usted validó esta solicitud: otra persona debe aprobarla."
+      },
+      "missing": {
+        "FISCAL_VERIFIED": "Perfil fiscal (RTU) verificado",
+        "EXEMPTION_EXPIRED": "Constancia de exención vigente"
+      },
+      "confirm": {
+        "validate": "La solicitud pasa a aprobación final, que debe dar otra persona. Crédito: {{credit}}. IVA: {{vat}}. Cuentas: por cobrar {{receivables}}; ventas {{sales}}; IVA débito {{vatDebit}}.",
+        "approve": "El cliente queda activo y puede usarse en ventas.",
+        "exempt": "Exento, constancia {{document}} vigente hasta el {{until}}",
+        "reactivate": {
+          "INACTIVO": "El cliente vuelve a estar activo de inmediato.",
+          "BLOQUEADO": "Un cliente bloqueado pasa primero por revisión y aprobación."
+        }
+      },
+      "done": {
+        "validated": "Se validó el cliente.",
+        "approved": "Se aprobó el cliente. Ya puede usarse en ventas.",
+        "rejected": "Se rechazó el cliente.",
+        "reactivated": "Se reactivó el cliente.",
+        "toReview": "El cliente quedó pendiente de revisión.",
+        "INACTIVO": "Se inactivó el cliente.",
+        "BLOQUEADO": "Se bloqueó el cliente."
+      },
+      "dialog": {
+        "newTitle": "Nuevo cliente",
+        "editTitle": "Editar {{name}}",
+        "note": "Guardar no activa al cliente: pasa por revisión y aprobación de otras dos personas.",
+        "finalConsumerNote": "Del Consumidor Final solo cambian el nombre comercial y los datos de contacto.",
+        "restartWarning": "Este cambio envía el cliente a revisión de nuevo: no podrá usarse en ventas hasta que se apruebe.",
+        "stoppedWarning": "Para cambiar el NIT, el crédito, la exención de IVA, las cuentas, la sucursal o las dimensiones de un cliente inactivo o bloqueado, o para marcar su perfil fiscal como verificado, primero reactívelo.",
+        "created": "Se envió el cliente a revisión.",
+        "saved": "Se guardó el cliente.",
+        "savedToReview": "Se guardó el cliente y quedó pendiente de revisión.",
+        "conflict": "Otra persona cambió este cliente. Se cargó la versión actual; revise sus cambios y guarde de nuevo.",
+        "fiscalVerifiedHint": "Validar el cliente lo exige. Marcarlo en un cliente ya aprobado lo envía a revisión de nuevo.",
+        "vatDebitNotApplicable": "No aplica mientras el cliente esté exento de IVA.",
+        "dimensionHint": "Vacía: la decide cada venta.",
+        "noAccountRead": "Sus permisos no incluyen ver el catálogo de cuentas: se usarán las cuentas del sistema.",
+        "noDimensionRead": "Sus permisos no incluyen ver las dimensiones.",
+        "limitAboveZero": "Un cliente de crédito necesita un límite mayor que cero.",
+        "daysRange": "Escriba de 1 a {{max}} días."
+      },
+      "stop": {
+        "title": "Inactivar o bloquear a {{name}}",
+        "INACTIVO": "Inactivo · no permite nuevas ventas",
+        "BLOQUEADO": "Bloqueado · revisión o riesgo",
+        "note": "El cliente conserva sus datos y su historial. Un cliente bloqueado vuelve solo con una nueva aprobación."
       }
     }
   }

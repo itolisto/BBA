@@ -19,6 +19,20 @@ export const PARTNERS_MENU: MenuGroup = {
       icon: 'fact_check',
       route: '/socios/proveedores/aprobaciones',
       permission: 'supplier.read'
+    },
+    {
+      id: 'customers',
+      label: 'partners.menu.customers',
+      icon: 'badge',
+      route: '/socios/clientes',
+      permission: 'customer.read'
+    },
+    {
+      id: 'customer-approvals',
+      label: 'partners.menu.customerApprovals',
+      icon: 'fact_check',
+      route: '/socios/clientes/aprobaciones',
+      permission: 'customer.read'
     }
   ]
 };

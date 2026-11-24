@@ -7,6 +7,7 @@ import type {
   SystemAccountResponse
 } from '@bba/api';
 import type { ComboOption, StatusTone } from '@bba/ui';
+import { roleSiblingOptions } from '../common/role-siblings';
 
 export type SupplierStatus = SupplierResponse['status'];
 export type RoundStatus = RoundView['status'];
@@ -194,21 +195,5 @@ export function supplierAccountOptions(
   bankLedgerIds: ReadonlySet<string>,
   current: string | null
 ): ComboOption[] | null {
-  if (systemAccounts === null) return null;
-  const roleId = systemAccounts.find((item) => item.role === role)?.account?.id ?? null;
-  const roleAccount = roleId === null ? null : (accounts.find((account) => account.id === roleId) ?? null);
-  const otherRoles = new Set(systemAccounts.filter((item) => item.role !== role && item.account).map((item) => item.account!.id));
-  const parent = roleAccount?.parentId ?? null;
-  const allowed = roleAccount
-    ? accounts.filter(
-        (account) =>
-          account.role === 'POSTING' &&
-          account.status === 'ACTIVE' &&
-          (account.id === roleAccount.id || (parent !== null && account.parentId === parent)) &&
-          !otherRoles.has(account.id) &&
-          !bankLedgerIds.has(account.id)
-      )
-    : [];
-  const kept = current !== null && !allowed.some((account) => account.id === current) ? accounts.find((a) => a.id === current) : undefined;
-  return [...allowed, ...(kept ? [kept] : [])].map((account) => ({ value: account.id, code: account.code, label: account.name }));
+  return roleSiblingOptions(accounts, role, systemAccounts, bankLedgerIds, current);
 }

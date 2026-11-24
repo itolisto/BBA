@@ -1018,19 +1018,20 @@ Designed 2026-11-24 (roadmap increment 7a; the use case list approved by the use
 - The migration `cli_customer` (`V20261124120100`): the table, its guard with the consumer final's exception (table checks for its shape, the trigger for the columns that never change), the indexes with their plans, no counter, and the owner-only function `customer_final_consumer_create(tenant)` that the seeds and the `partners` test fixtures call. The application role has no grant on `final_consumer` and cannot call the function.
 - Seeds: the three sales profiles and `customer.read` for `CONTADOR`, `TESORERIA` and `AUDITOR` (`020`), three sales users per demo company (`030`), and `110_demo_customers.sql`: each company's consumer final and six customers of the first company.
 - Tests: `partners` `CustomerApiTest` and `CustomerDatabaseTest` (the guards broken as the owner role, the grants as the application role).
-- Departures, for the user: the bank-account part of TC-CLI-003-10 (BR-CLI-012) lives in `purchasing` (`CustomerBankLedgerApiTest`): `treasury`'s `AccountHolds` is not reachable from `partners`' tests, and the design had left it for 7b; it names the IVA debit role on an asset account so that a bank account can stand beside it (nothing ties a role to a family). UC-CLI-004 E1 has no test case of its own; TC-CLI-004-08 checks it. TC-CLI-005-03 does not move the clock: it takes "today" from the application's clock the way the service does (the test clock carries UTC whatever zone it is given). Not yet: the web (`/socios/clientes`), so the `e2e` cases wait.
+- Departures, for the user: the bank-account part of TC-CLI-003-10 (BR-CLI-012) lives in `purchasing` (`CustomerBankLedgerApiTest`): `treasury`'s `AccountHolds` is not reachable from `partners`' tests, and the design had left it for 7b; it names the IVA debit role on an asset account so that a bank account can stand beside it (nothing ties a role to a family). UC-CLI-004 E1 has no test case of its own; TC-CLI-004-08 checks it. TC-CLI-005-03 does not move the clock: it takes "today" from the application's clock the way the service does (the test clock carries UTC whatever zone it is given). The web was built the same day (below).
+- Web (2026-11-24, area `partners`, `web/projects/areas/partners/src/customers/`): "Clientes" (`/socios/clientes`, menu entry under "Socios de negocio" with `customer.read`), the customer's page (`/socios/clientes/{id}`), the request and change dialog, "Inactivar o bloquear", "Reactivar" and the tray "Aprobación de clientes" (`/socios/clientes/aprobaciones/por-revisar`, `/por-aprobar`), parallel to the suppliers'. The pure rules (`customer-rules.ts`, with its spec) mirror BR-CLI-004 (with the fiscal mark switched on), BR-CLI-007, BR-CLI-010 and BR-CLI-012; the account pickers' rule is shared with the suppliers' (`partners/src/common/role-siblings.ts`, the web side of `partners.common.RoleSiblingAccounts`). Each approval round is a `bba-stepper` (an open round also shows the stage it waits for), where the supplier page still lists its rounds inline. The e2e cases are `web/e2e/partners.customers.spec.ts` (the first company's seeds read only; the second company's sales users create the customers they change). Departures, for the user: the new customer's dialog shows the credit limit and days only when "Modalidad" is "De crédito", and the constancia and its validity only when "Condición de IVA" is "Exento de IVA" (a hidden field is sent as 0 or `null`, as BR-CLI-003 and BR-SAL-007 need); "Contrato o proyecto" is the project picker (the open question of 7a stands); the validation's confirmation lists the credit terms, the exemption and the three effective accounts in one sentence; the "missing" note under "Validar" compares the exemption's validity with today in Guatemala as the browser computes it (the API decides). Left out until UC-SAL (7b): the balance columns, "Cartera abierta", "Facturar" and the customer's invoices; UC-CLI-008 E5 is never raised until then (the stop dialog already shows its `params.balance` formatted).
 
 | UC | Status |
 |---|---|
-| UC-CLI-001 | Backend implemented (2026-11-24) |
-| UC-CLI-002 | Backend implemented (2026-11-24) |
-| UC-CLI-003 | Backend implemented (2026-11-24) |
-| UC-CLI-004 | Backend implemented (2026-11-24) |
-| UC-CLI-005 | Backend implemented (2026-11-24) |
-| UC-CLI-006 | Backend implemented (2026-11-24) |
-| UC-CLI-007 | Backend implemented (2026-11-24) |
-| UC-CLI-008 | Backend implemented (2026-11-24); E5 (open receivables, `CLI_HAS_BALANCE`) is in the code with no holder, tested with 7b, when `sales` holds receivables |
-| UC-CLI-009 | Backend implemented (2026-11-24) |
+| UC-CLI-001 | Implemented (backend and web, 2026-11-24) |
+| UC-CLI-002 | Implemented (backend and web, 2026-11-24) |
+| UC-CLI-003 | Implemented (backend and web, 2026-11-24) |
+| UC-CLI-004 | Implemented (backend and web, 2026-11-24) |
+| UC-CLI-005 | Implemented (backend and web, 2026-11-24) |
+| UC-CLI-006 | Implemented (backend and web, 2026-11-24) |
+| UC-CLI-007 | Implemented (backend and web, 2026-11-24) |
+| UC-CLI-008 | Implemented (backend and web, 2026-11-24); E5 (open receivables, `CLI_HAS_BALANCE`) is in the code with no holder, tested with 7b, when `sales` holds receivables |
+| UC-CLI-009 | Implemented (backend and web, 2026-11-24) |
 
 ## Error Codes Used
 
