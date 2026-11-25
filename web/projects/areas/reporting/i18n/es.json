@@ -7,7 +7,8 @@
       "generalLedger": "Libro mayor",
       "incomeStatement": "Estado de resultados",
       "balanceSheet": "Balance general",
-      "equityChanges": "Cambios en el patrimonio"
+      "equityChanges": "Cambios en el patrimonio",
+      "salesBook": "Libro de ventas"
     },
     "month": {
       "1": "Enero",
@@ -134,6 +135,31 @@
       "CURRENT_LIABILITIES": "Pasivo corriente",
       "NON_CURRENT_LIABILITIES": "Pasivo no corriente",
       "EQUITY": "Patrimonio"
+    },
+    "salesBook": {
+      "title": "Libro de ventas",
+      "subtitle": "Los DTE emitidos en el mes, con su base, IVA y el resumen mensual",
+      "period": "REGISTRO DE VENTAS · OPERACIÓN DEL MES · {{from}} AL {{to}}",
+      "month": "Mes",
+      "date": "Fecha",
+      "dteType": "Tipo Doc.",
+      "series": "Serie",
+      "number": "Número",
+      "internal": "Interno",
+      "nit": "NIT",
+      "receiver": "Cliente",
+      "goods": "Bienes",
+      "services": "Servicios",
+      "exempt": "Exentas",
+      "exports": "Exportación",
+      "vat": "IVA",
+      "total": "Total",
+      "valid": "Vigentes",
+      "cancelled": "Anuladas",
+      "cancelledRow": "Anulada",
+      "footer": "TOTALES · {{valid}} VIGENTES · {{cancelled}} ANULADAS",
+      "emptyTitle": "Sin ventas en el período.",
+      "emptyBody": "No hay facturas de venta con DTE en este mes; el resumen está en cero."
     }
   }
 }

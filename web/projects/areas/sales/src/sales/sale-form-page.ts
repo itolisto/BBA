@@ -1,0 +1,680 @@
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, signal } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import {
+  type AbstractControl,
+  FormArray,
+  FormControl,
+  FormGroup,
+  ReactiveFormsModule,
+  type ValidationErrors,
+  Validators
+} from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+import {
+  type AccountResponse,
+  type BankAccountResponse,
+  CliApi,
+  CoaApi,
+  type CustomerResponse,
+  DimApi,
+  InvApi,
+  type ProductResponse,
+  SalApi,
+  type SaleResponse,
+  TreApi
+} from '@bba/api';
+import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import {
+  BannerComponent,
+  ButtonComponent,
+  CardComponent,
+  type ComboOption,
+  ComboboxComponent,
+  ConfirmDialogService,
+  DateInputComponent,
+  ErrorStateComponent,
+  FieldComponent,
+  MoneyInputComponent,
+  PageHeaderComponent,
+  type SelectOption,
+  SelectComponent,
+  SpinnerComponent,
+  ToastService,
+  formatDate,
+  formatMoney,
+  formatQuantity,
+  parseQuantity,
+  todayInGuatemala
+} from '@bba/ui';
+import { NO_DIMENSIONS, loadDimensionOptions } from '@bba/widgets';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { firstValueFrom, startWith } from 'rxjs';
+import {
+  type DimensionField,
+  type DraftLine,
+  FINAL_CONSUMER_LIMIT,
+  FIRST_SALE_DATE,
+  MAX_LINE_QUANTITY,
+  MAX_SALE_LINES,
+  MAX_UNIT_PRICE,
+  type PreviewAccount,
+  type PreviewLine,
+  SALE_DESCRIPTION_LENGTH,
+  SALE_NOTES_LENGTH,
+  type SaleCondition,
+  availableCredit,
+  dimensionField,
+  fieldPath,
+  idFilterOf,
+  previewEntry,
+  requiredDimensions,
+  saleBody,
+  saleTotals,
+  tierPrice,
+  vatRateOn
+} from '../sale-rules';
+import { loadAccounts, loadBankAccounts, loadCustomers, loadProducts } from './sale-choices';
+
+/** "Recibido en" for a cash sale received in the cash account (BR-SAL-014). */
+const CASH = 'CASH';
+
+interface Choices {
+  readonly customers: readonly CustomerResponse[];
+  readonly customerOptions: ComboOption[];
+  readonly products: ReadonlyMap<string, ProductResponse>;
+  readonly productOptions: ComboOption[];
+  readonly branchOptions: ComboOption[];
+  readonly costCenterOptions: ComboOption[];
+  readonly businessLineOptions: ComboOption[];
+  readonly projectOptions: ComboOption[];
+  readonly bankAccounts: readonly BankAccountResponse[];
+  /** Every account by id, for the preview's names and the dimensions each requires; empty without `account.read`. */
+  readonly accounts: ReadonlyMap<string, AccountResponse>;
+  /** The account each system role names (UC-COA-006). */
+  readonly roles: ReadonlyMap<string, PreviewAccount>;
+}
+
+type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; choices: Choices };
+
+/** A failure said above the submit button, with an optional link (the customer's page, the system accounts). */
+interface Failure {
+  readonly key: string;
+  readonly params: Record<string, unknown>;
+  readonly link?: { readonly route: string[]; readonly label: string };
+}
+
+const serverError = (key: string, params: Record<string, unknown> = {}): ValidationErrors => ({ server: { key, params } });
+
+/** A quantity above zero and within the limit, typed with at most three decimals (UC-SAL-003 E2). */
+function lineQuantity(control: AbstractControl<string>): ValidationErrors | null {
+  const text = control.value ?? '';
+  if (text.trim() === '') return null;
+  const value = parseQuantity(text);
+  return value === null || value < 1 || value > MAX_LINE_QUANTITY ? serverError('sales.form.quantityInvalid') : null;
+}
+
+function newLine() {
+  return new FormGroup({
+    productId: new FormControl<string | null>(null, Validators.required),
+    description: new FormControl('', { nonNullable: true, validators: Validators.maxLength(SALE_DESCRIPTION_LENGTH) }),
+    quantity: new FormControl('1', { nonNullable: true, validators: [Validators.required, lineQuantity] }),
+    unitPrice: new FormControl<number | null>(null, [Validators.required, Validators.min(1), Validators.max(MAX_UNIT_PRICE)]),
+    /** The tier price the page last proposed; while the price equals it, a new quantity proposes again. Not sent. */
+    proposed: new FormControl<number | null>(null)
+  });
+}
+
+type Line = ReturnType<typeof newLine>;
+
+/**
+ * "Nueva factura" (UC-SAL-003, `/ventas/nueva`, `?cliente=<id>` from a customer's "Facturar"): the customer (the consumer final by
+ * default) with its info line, the date, the branch (the customer's default), the condition (credit when the customer has it, else
+ * cash; "Crédito" disabled without it), "Recibido en" for cash ("Caja", or an active bank account only for `bank.read`), the cost
+ * centre, business line and project (the customer's defaults), and the lines: product, description, quantity, unit price with IVA
+ * (the tier price of the quantity, editable), amount, discount, base and IVA; the header discount, the notes, the totals and the
+ * preview of the sale entry. "Emitir factura" asks first, then issues with one `Idempotency-Key` (kept on a refusal, renewed after a
+ * sale); the API's field errors go under their fields and lines, its refusals are said above the button with their figures. The
+ * answer's FEL state chooses the notice: certified, pending (the worker retries) or rejected (the system voided it).
+ */
+@Component({
+  selector: 'bba-sale-form-page',
+  imports: [
+    ReactiveFormsModule,
+    RouterLink,
+    PageHeaderComponent,
+    ButtonComponent,
+    CardComponent,
+    BannerComponent,
+    FieldComponent,
+    DateInputComponent,
+    MoneyInputComponent,
+    ComboboxComponent,
+    SelectComponent,
+    SpinnerComponent,
+    ErrorStateComponent,
+    TranslatePipe
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './sale-form-page.html',
+  styleUrl: './sale-form-page.scss'
+})
+export class SaleFormPage implements OnInit {
+  /** The customer chosen by a customer's "Facturar" (UC-CLI-002 A3). */
+  readonly cliente = input<string | undefined>();
+
+  private readonly api = inject(SalApi);
+  private readonly customersApi = inject(CliApi);
+  private readonly inventory = inject(InvApi);
+  private readonly dimensions = inject(DimApi);
+  private readonly coa = inject(CoaApi);
+  private readonly treasury = inject(TreApi);
+  protected readonly session = inject(SessionStore);
+  private readonly router = inject(Router);
+  private readonly confirm = inject(ConfirmDialogService);
+  private readonly toast = inject(ToastService);
+  private readonly translate = inject(TranslateService);
+  private readonly destroy = inject(DestroyRef);
+
+  protected readonly today = todayInGuatemala();
+  protected readonly firstDate = FIRST_SALE_DATE;
+  protected readonly load = signal<Load>({ state: 'loading' });
+  protected readonly saving = signal(false);
+  protected readonly failure = signal<Failure | null>(null);
+  /** Each product's detail (its tiers and its stock per branch), read once when a line first names it. */
+  private readonly details = signal<ReadonlyMap<string, ProductResponse>>(new Map());
+  private readonly key = new IdempotencyKey();
+
+  protected readonly customerId = new FormControl<string | null>(null, Validators.required);
+  protected readonly saleDate = new FormControl(this.today, { nonNullable: true, validators: Validators.required });
+  protected readonly branchId = new FormControl<string | null>(null, Validators.required);
+  protected readonly costCenterId = new FormControl<string | null>(null);
+  protected readonly businessLineId = new FormControl<string | null>(null);
+  protected readonly projectId = new FormControl<string | null>(null);
+  protected readonly condition = new FormControl<string | null>('CONTADO', Validators.required);
+  protected readonly receivedIn = new FormControl<string | null>(CASH, Validators.required);
+  protected readonly discount = new FormControl<number | null>(null, [Validators.min(0), Validators.max(MAX_UNIT_PRICE)]);
+  protected readonly notes = new FormControl('', { nonNullable: true, validators: Validators.maxLength(SALE_NOTES_LENGTH) });
+  protected readonly lines = new FormArray<Line>([]);
+  protected readonly form = new FormGroup({
+    customerId: this.customerId,
+    saleDate: this.saleDate,
+    branchId: this.branchId,
+    costCenterId: this.costCenterId,
+    businessLineId: this.businessLineId,
+    projectId: this.projectId,
+    condition: this.condition,
+    receivedIn: this.receivedIn,
+    discount: this.discount,
+    notes: this.notes,
+    lines: this.lines
+  });
+
+  protected readonly maxLines = MAX_SALE_LINES;
+  protected readonly notesLength = SALE_NOTES_LENGTH;
+  protected readonly descriptionLength = SALE_DESCRIPTION_LENGTH;
+  protected readonly formatMoney = formatMoney;
+  protected readonly limitText = formatMoney(FINAL_CONSUMER_LIMIT);
+
+  private readonly formChanges = toSignal(this.form.valueChanges.pipe(startWith(null)));
+
+  protected readonly choices = computed(() => {
+    const load = this.load();
+    return load.state === 'ready' ? load.choices : null;
+  });
+
+  protected readonly customer = computed(() => {
+    this.formChanges();
+    const id = this.customerId.value;
+    return this.choices()?.customers.find((item) => item.id === id) ?? null;
+  });
+
+  /** UC-SAL-003 step 1: the customer's NIT, credit terms with balance and available, and its exemption. */
+  protected readonly customerInfo = computed(() => {
+    const c = this.customer();
+    if (!c) return null;
+    const parts = [`NIT ${c.nit}`];
+    if (c.creditEnabled) {
+      const available = availableCredit(c);
+      parts.push(
+        this.t('form.creditInfo', { days: c.creditDays, limit: formatMoney(c.creditLimit) }),
+        ...(c.receivablesBalance !== null && c.receivablesBalance !== undefined
+          ? [this.t('form.balanceInfo', { balance: formatMoney(c.receivablesBalance), available: formatMoney(available ?? 0) })]
+          : [])
+      );
+    } else {
+      parts.push(this.t('condition.CONTADO'));
+    }
+    if (c.vatExempt) {
+      parts.push(
+        this.t('form.exemptInfo', {
+          document: c.exemptionDocument ?? '—',
+          until: c.exemptionValidUntil ? formatDate(c.exemptionValidUntil) : '—'
+        })
+      );
+    }
+    return parts.join(' · ');
+  });
+
+  protected readonly conditionOptions = computed<SelectOption[]>(() => {
+    const credit = this.customer()?.creditEnabled ?? false;
+    return [
+      { value: 'CONTADO', label: this.t('condition.CONTADO') },
+      { value: 'CREDITO', label: this.t('condition.CREDITO'), disabled: !credit }
+    ];
+  });
+
+  /** "Caja", and the active bank accounts in GTQ for who may read them (UC-SAL-003 E17). */
+  protected readonly receivedOptions = computed<SelectOption[]>(() => [
+    { value: CASH, label: this.t('receivedIn.CASH') },
+    ...(this.choices()?.bankAccounts ?? []).map((account) => ({ value: account.id, label: `${account.name} · ${account.bankName}` }))
+  ]);
+
+  protected readonly cash = computed(() => {
+    this.formChanges();
+    return this.condition.value !== 'CREDITO';
+  });
+
+  /** The figures, the accounts the postings use, the dimensions they require and the sale entry's preview. */
+  protected readonly summary = computed(() => {
+    this.formChanges();
+    const choices = this.choices();
+    const customer = this.customer();
+    const rate = vatRateOn(this.saleDate.value);
+    const exempt = customer?.vatExempt ?? false;
+    const draft: DraftLine[] = this.lines.controls.map((row) => ({
+      kind: this.product(row.controls.productId.value)?.kind ?? null,
+      quantity: row.controls.quantity.value,
+      unitPrice: row.controls.unitPrice.value
+    }));
+    const totals = saleTotals(draft, this.discount.value ?? 0, exempt, rate);
+    const credit = this.condition.value === 'CREDITO';
+    const role = (name: string) => choices?.roles.get(name) ?? null;
+    const named = (ref: { id: string; code: string; name: string } | null | undefined): PreviewAccount | null =>
+      ref ? { id: ref.id, code: ref.code, name: ref.name } : null;
+    const bank = !credit ? (choices?.bankAccounts.find((account) => account.id === this.receivedIn.value) ?? null) : null;
+    const debit = credit ? (named(customer?.receivablesAccount) ?? role('RECEIVABLES')) : bank ? named(bank.ledgerAccount) : role('CASH');
+    const sales = named(customer?.salesAccount) ?? role('SALES');
+    const vat = named(customer?.vatDebitAccount) ?? role('VAT_DEBIT');
+    const goods = draft.some((line) => line.kind === 'PRODUCTO');
+    const posted = [debit, sales, totals.vat > 0 ? vat : null, goods ? role('COST_OF_SALES') : null, goods ? role('INVENTORY') : null];
+    const required = requiredDimensions(posted.map((account) => (account ? (choices?.accounts.get(account.id) ?? null) : null)));
+    const preview: PreviewLine[] = previewEntry(
+      this.lines.controls.map((row) => ({ name: this.product(row.controls.productId.value)?.name ?? null })),
+      totals,
+      { debit, sales, vat },
+      credit ? 'CREDITO' : 'CONTADO'
+    );
+    return { rate, exempt, totals, preview, required, goods };
+  });
+
+  protected readonly finalConsumer = computed(() => this.customer()?.finalConsumer ?? false);
+  protected readonly overLimit = computed(() => this.finalConsumer() && this.summary().totals.total >= FINAL_CONSUMER_LIMIT);
+  protected readonly discountTooHigh = computed(() => {
+    this.formChanges();
+    return (this.discount.value ?? 0) > this.summary().totals.subtotal;
+  });
+
+  ngOnInit(): void {
+    this.customerId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.customerChanged());
+    this.condition.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => {
+      if (value === 'CREDITO') this.receivedIn.setValue(CASH, { emitEvent: false });
+    });
+    void this.start();
+  }
+
+  /** Loads the choices; the customer of `?cliente=` when it is active, else the consumer final (UC-SAL-003 step 1). */
+  protected async start(): Promise<void> {
+    this.load.set({ state: 'loading' });
+    try {
+      const canAccounts = this.session.can('account.read');
+      const canBanks = this.session.can('bank.read');
+      const [customers, products, dimensions, accounts, roles, banks] = await Promise.all([
+        loadCustomers(this.customersApi, 'ACTIVO'),
+        this.session.can('product.read') ? loadProducts(this.inventory) : Promise.resolve([]),
+        this.session.can('dimension.read') ? loadDimensionOptions(this.dimensions) : Promise.resolve(NO_DIMENSIONS),
+        canAccounts ? loadAccounts(this.coa) : Promise.resolve([]),
+        canAccounts ? firstValueFrom(this.coa.listSystemAccounts()) : Promise.resolve({ items: [] }),
+        canBanks ? loadBankAccounts(this.treasury).catch(() => []) : Promise.resolve([])
+      ]);
+      const roleAccounts = new Map<string, PreviewAccount>();
+      for (const item of roles.items) {
+        if (item.account) roleAccounts.set(item.role, { id: item.account.id, code: item.account.code, name: item.account.name });
+      }
+      this.load.set({
+        state: 'ready',
+        choices: {
+          customers,
+          customerOptions: customers.map((c) => ({ value: c.id, code: c.code, label: c.legalName })),
+          products: new Map(products.map((product) => [product.id, product])),
+          productOptions: products.map((product) => ({
+            value: product.id,
+            code: product.code,
+            label: `${product.name} (${product.unit})`
+          })),
+          branchOptions: [...dimensions.branches],
+          costCenterOptions: [...dimensions['cost-centers']],
+          businessLineOptions: [...dimensions['business-lines']],
+          projectOptions: [...dimensions.projects],
+          bankAccounts: banks,
+          accounts: new Map(accounts.map((account) => [account.id, account])),
+          roles: roleAccounts
+        }
+      });
+      if (this.lines.length === 0) this.addLine();
+      const asked = idFilterOf(this.cliente());
+      const chosen = customers.find((c) => c.id === asked) ?? customers.find((c) => c.finalConsumer) ?? null;
+      if (chosen) this.customerId.setValue(chosen.id);
+    } catch (error) {
+      this.load.set({ state: 'error', error: toApiError(error) });
+    }
+  }
+
+  /**
+   * A new customer re-syncs what depends on it (UC-SAL-003 step 1, BR-SAL-016, BR-CLI-007): the condition (credit when it has it,
+   * else cash), the branch it names by default, and its default cost centre, business line and project, each when the pickers
+   * offer it.
+   */
+  private customerChanged(): void {
+    // Read by id: the form's own change (which the `customer` signal follows) is emitted after this control's.
+    const choices = this.choices();
+    const c = choices?.customers.find((item) => item.id === this.customerId.value) ?? null;
+    if (!c || !choices) return;
+    this.condition.setValue(c.creditEnabled ? 'CREDITO' : 'CONTADO');
+    const offer = (control: FormControl<string | null>, options: readonly ComboOption[], id: string | null | undefined) => {
+      if (id && options.some((option) => option.value === id)) control.setValue(id);
+    };
+    offer(this.branchId, choices.branchOptions, c.defaultBranch?.id);
+    offer(this.costCenterId, choices.costCenterOptions, c.costCenter?.id);
+    offer(this.businessLineId, choices.businessLineOptions, c.businessLine?.id);
+    offer(this.projectId, choices.projectOptions, c.project?.id);
+  }
+
+  protected addLine(): Line {
+    const row = newLine();
+    row.controls.productId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((id) => void this.productChanged(row, id));
+    row.controls.quantity.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.propose(row));
+    if (this.lines.length < MAX_SALE_LINES) this.lines.push(row);
+    return row;
+  }
+
+  protected removeLine(index: number): void {
+    if (this.lines.length > 1) this.lines.removeAt(index);
+  }
+
+  /** A product chosen: its detail is read once (tiers, stock per branch), then its tier price replaces the line's price. */
+  private async productChanged(row: Line, id: string | null): Promise<void> {
+    if (!id) return;
+    if (!this.details().has(id)) {
+      try {
+        const detail = await firstValueFrom(this.inventory.getProduct({ path: { id } }));
+        this.details.update((map) => new Map(map).set(id, detail));
+      } catch {
+        // Without the detail the list's base price is proposed; the server takes the tier price anyway (A9).
+      }
+    }
+    if (row.controls.productId.value === id) this.propose(row, true);
+  }
+
+  /**
+   * BR-INV-006: the tier price of the quantity. A new product always takes its own price ([force]); a new quantity changes the price
+   * only while the user has not typed one of their own.
+   */
+  private propose(row: Line, force = false): void {
+    const id = row.controls.productId.value;
+    if (!id) return;
+    const detail = this.details().get(id);
+    const price = tierPrice(detail?.priceTiers, parseQuantity(row.controls.quantity.value)) ?? this.product(id)?.basePrice ?? null;
+    const current = row.controls.unitPrice.value;
+    if (price !== null && (force || current === null || current === row.controls.proposed.value)) {
+      row.patchValue({ unitPrice: price, proposed: price });
+    }
+  }
+
+  private product(id: string | null): ProductResponse | null {
+    return id ? (this.choices()?.products.get(id) ?? null) : null;
+  }
+
+  /** "Existencia en 0101: 120 unidad", for a good at the chosen branch when the user may read the stock (a hint; the server decides). */
+  protected stockHint(row: Line): string | null {
+    this.formChanges();
+    const id = row.controls.productId.value;
+    const branch = this.branchId.value;
+    const detail = id ? this.details().get(id) : undefined;
+    if (!detail || detail.kind !== 'PRODUCTO' || !branch || !detail.stock) return null;
+    const stock = detail.stock.find((item) => item.branch.id === branch);
+    return this.t('form.stock', {
+      branch: stock?.branch.code ?? this.choices()?.branchOptions.find((option) => option.value === branch)?.code ?? '',
+      quantity: formatQuantity(stock?.quantity ?? 0),
+      unit: detail.unit
+    });
+  }
+
+  protected isService(row: Line): boolean {
+    this.formChanges();
+    return this.product(row.controls.productId.value)?.kind === 'SERVICIO';
+  }
+
+  protected figure(index: number, field: 'amount' | 'discount' | 'base' | 'vat'): string {
+    const figure = this.summary().totals.lines[index];
+    return figure ? formatMoney(figure[field]) : '—';
+  }
+
+  protected choiceList(
+    name: 'customerOptions' | 'productOptions' | 'branchOptions' | 'costCenterOptions' | 'businessLineOptions' | 'projectOptions'
+  ): ComboOption[] {
+    return this.choices()?.[name] ?? [];
+  }
+
+  protected dimensionHint(field: DimensionField): string {
+    return this.t(this.summary().required.has(field) ? 'form.dimensionRequiredHint' : 'form.optional');
+  }
+
+  protected rateText(): string {
+    const rate = this.summary().rate;
+    return rate === null ? '' : formatQuantity(rate * 10);
+  }
+
+  protected back(): void {
+    void this.router.navigate(['/ventas']);
+  }
+
+  /** "Emitir factura": checks the form, asks (the sale posts at once and goes to the certifier), then issues it. */
+  protected async save(): Promise<void> {
+    if (this.saving()) return;
+    this.failure.set(null);
+    // An API field error stays on its control until that control changes; every control is checked again before sending.
+    for (const control of [...Object.values(this.form.controls), ...this.lines.controls.flatMap((row) => Object.values(row.controls))]) {
+      if (control !== this.lines) control.updateValueAndValidity({ emitEvent: false });
+    }
+    this.form.updateValueAndValidity({ emitEvent: false });
+    this.form.markAllAsTouched();
+    const summary = this.summary();
+    for (const field of summary.required) {
+      const control = this.form.controls[field];
+      if (!control.value) control.setErrors(serverError('sales.form.dimensionRequired'));
+    }
+    if (this.discountTooHigh()) {
+      this.discount.setErrors(serverError('sales.form.discountAbove', { max: formatMoney(summary.totals.subtotal) }));
+    }
+    if (this.form.invalid || summary.rate === null || summary.totals.total <= 0) {
+      this.failure.set({ key: summary.totals.total <= 0 && this.form.valid ? 'sales.form.zeroTotal' : 'sales.form.invalid', params: {} });
+      return;
+    }
+    const customer = this.customer()!;
+    const credit = this.condition.value === 'CREDITO';
+    this.saving.set(true);
+    const confirmed = await firstValueFrom(
+      this.confirm.confirm({
+        title: 'sales.form.confirm.title',
+        message: credit ? 'sales.form.confirm.messageCredit' : 'sales.form.confirm.messageCash',
+        warning: 'sales.form.confirm.warning',
+        params: { total: formatMoney(summary.totals.total), customer: customer.legalName, received: this.receivedText() },
+        confirmLabel: 'sales.form.confirm.confirm',
+        icon: 'task_alt'
+      })
+    );
+    if (!confirmed) {
+      this.saving.set(false);
+      return;
+    }
+    const value = this.form.getRawValue();
+    const body = saleBody(
+      {
+        customerId: value.customerId!,
+        saleDate: value.saleDate,
+        branchId: value.branchId!,
+        costCenterId: value.costCenterId,
+        businessLineId: value.businessLineId,
+        projectId: value.projectId,
+        condition: (value.condition ?? 'CONTADO') as SaleCondition,
+        bankAccountId: value.receivedIn && value.receivedIn !== CASH ? value.receivedIn : null,
+        discount: value.discount ?? 0,
+        notes: value.notes
+      },
+      value.lines.map((line) => ({
+        productId: line.productId!,
+        description: line.description,
+        quantity: line.quantity,
+        unitPrice: line.unitPrice ?? 0
+      }))
+    );
+    try {
+      const sale = await firstValueFrom(this.api.issueSale({ header: { 'Idempotency-Key': this.key.current() } }, body));
+      this.key.renew();
+      this.announce(sale);
+      void this.router.navigate(['/ventas', sale.id]);
+    } catch (error) {
+      this.refused(toApiError(error));
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  /** UC-SAL-003 steps 15, A1 and A2: the notice follows the FEL state the answer carries. */
+  private announce(sale: SaleResponse): void {
+    switch (sale.felStatus) {
+      case 'CERTIFICADO':
+        this.toast.success('sales.form.done.CERTIFICADO', { number: sale.number });
+        return;
+      case 'RECHAZADO':
+        this.toast.error('sales.form.done.RECHAZADO', { number: sale.number, code: sale.fel.rejectCode ?? '—' });
+        return;
+      default:
+        this.toast.success('sales.form.done.PENDIENTE', { number: sale.number });
+    }
+  }
+
+  private receivedText(): string {
+    if (this.condition.value === 'CREDITO') return this.t('form.receivedCredit');
+    return this.receivedOptions().find((option) => option.value === this.receivedIn.value)?.label ?? this.t('receivedIn.CASH');
+  }
+
+  /** A refused issue: field errors under their fields and lines; the refusals with their figures and, where useful, a link. */
+  private refused(error: ApiError): void {
+    for (const item of error.fieldErrors) {
+      const control = this.controlOf(item.field);
+      if (!control) continue;
+      const params = item.params as Record<string, unknown>;
+      if (item.field === 'saleDate' && item.code === 'OUT_OF_RANGE') {
+        const bound = typeof params['min'] === 'string' ? params['min'] : params['max'];
+        control.setErrors(
+          serverError(typeof params['min'] === 'string' ? 'sales.form.dateTooEarly' : 'sales.form.dateTooLate', {
+            date: typeof bound === 'string' ? formatDate(bound) : ''
+          })
+        );
+      } else {
+        control.setErrors(serverError(fieldErrorKey(item.code), params));
+      }
+      control.markAsTouched();
+    }
+    const params = { ...error.params } as Record<string, unknown>;
+    const money = (name: string) => (typeof params[name] === 'number' ? formatMoney(params[name] as number) : params[name]);
+    const customerLink =
+      this.session.can('customer.read') && this.customerId.value
+        ? { route: ['/socios/clientes', this.customerId.value], label: 'sales.form.openCustomer' }
+        : undefined;
+    switch (error.code) {
+      case 'SAL_CREDIT_LIMIT_EXCEEDED':
+        this.failure.set({
+          key: errorKey(error.code),
+          params: { limit: money('limit'), balance: money('balance'), total: money('total') }
+        });
+        return;
+      case 'SAL_FINAL_CONSUMER_LIMIT':
+        // E9: the receiver must be identified: pick the customer above, or request it where customers are requested.
+        this.failure.set({
+          key: errorKey(error.code),
+          params: { limit: money('limit'), total: money('total') },
+          ...(this.session.can('customer.create') ? { link: { route: ['/socios/clientes'], label: 'sales.form.requestCustomer' } } : {})
+        });
+        return;
+      case 'SAL_EXEMPTION_EXPIRED':
+        this.failure.set({
+          key: errorKey(error.code),
+          params: { validUntil: typeof params['validUntil'] === 'string' ? formatDate(params['validUntil']) : '' },
+          ...(customerLink ? { link: customerLink } : {})
+        });
+        return;
+      case 'SAL_CUSTOMER_ACCOUNT_NOT_ALLOWED':
+        this.failure.set({ key: errorKey(error.code), params, ...(customerLink ? { link: customerLink } : {}) });
+        return;
+      case 'SAL_CUSTOMER_NOT_ACTIVE':
+        this.failure.set({ key: errorKey(error.code), params });
+        return;
+      case 'SAL_SYSTEM_ACCOUNT_MISSING':
+        this.failure.set({
+          key: errorKey(error.code),
+          params: { role: this.label(`role.${String(params['role'])}`, String(params['role'])) },
+          ...(this.session.can('account.update')
+            ? { link: { route: ['/contabilidad/cuentas-del-sistema'], label: 'sales.form.systemAccounts' } }
+            : {})
+        });
+        return;
+      case 'INV_INSUFFICIENT_STOCK': {
+        const available = typeof params['available'] === 'number' ? formatQuantity(params['available'] as number) : '';
+        for (const row of this.lines.controls) {
+          if (this.product(row.controls.productId.value)?.code === params['product']) {
+            row.controls.quantity.setErrors(serverError('sales.form.available', { available }));
+            row.controls.quantity.markAsTouched();
+          }
+        }
+        this.failure.set({ key: errorKey(error.code), params });
+        return;
+      }
+      case 'JRN_LINE_DIMENSION_REQUIRED':
+      case 'JRN_LINE_DIMENSION_INACTIVE': {
+        const field = dimensionField(params['dimension']);
+        if (field) {
+          this.form.controls[field].setErrors(
+            serverError(error.code === 'JRN_LINE_DIMENSION_REQUIRED' ? 'sales.form.dimensionRequired' : 'sales.form.dimensionInactive')
+          );
+          this.form.controls[field].markAsTouched();
+        }
+        this.failure.set({ key: errorKey(error.code), params });
+        return;
+      }
+      default:
+        this.failure.set({ key: errorKey(error.code), params });
+    }
+  }
+
+  /** The control an API field error names (`saleDate`, `receivedIn.bankAccountId`, `lines[1].unitPrice`); a whole line's on its price. */
+  private controlOf(path: string): AbstractControl | null {
+    const { line, field } = fieldPath(path);
+    if (line === null) return path === 'lines' ? null : this.form.get(field);
+    const row = this.lines.at(line);
+    if (!row) return null;
+    return row.get(field === '' ? 'unitPrice' : field);
+  }
+
+  /** A label of the area, or the raw code when it has none. */
+  private label(key: string, raw: string): string {
+    const full = `sales.${key}`;
+    const text = this.translate.instant(full) as string;
+    return text === full ? raw : text;
+  }
+
+  protected t(key: string, params?: Record<string, unknown>): string {
+    return this.translate.instant(`sales.${key}`, params) as string;
+  }
+}

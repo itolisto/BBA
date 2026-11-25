@@ -1,5 +1,6 @@
 import { type Locator, type Page, expect, test } from '@playwright/test';
 import { actOnCustomer, requestCustomer } from './support/customers';
+import { CREDIT_CUSTOMER, SALE_PRODUCT, customerByName, issueSale, money, voidSales } from './support/sales';
 import { USERS, signIn } from './support/session';
 import { freshNit, personPage } from './support/suppliers';
 
@@ -232,5 +233,58 @@ test.describe('UC-CLI-003..009 Request, change and approve customers', () => {
     await expect(page.getByTestId('customer-status')).toHaveText('Pendiente de revisión');
     await expect(page.getByTestId('stop-reason')).toHaveCount(0);
     await expect(step(page, 2, 1).locator('.detail')).toHaveText(by('Comercial Otra'));
+  });
+});
+
+test.describe('UC-CLI-001 and UC-CLI-002 with the sales (7b-1)', () => {
+  test('TC-SAL-003-23 customer balance and "Facturar" on screen', async ({ page, browser }) => {
+    await signIn(page, USERS.admin);
+    const seller = await personPage(browser, USERS.sales);
+    const finance = await personPage(browser, USERS.finance);
+    let id: string | null = null;
+    try {
+      const customer = await customerByName(seller, CREDIT_CUSTOMER);
+      const sale = await issueSale(seller, { customerId: customer.id, condition: 'CREDITO', lines: [{ code: SALE_PRODUCT, units: 2 }] });
+      id = sale.id;
+      const now = await customerByName(page, CREDIT_CUSTOMER);
+      expect(now.receivablesBalance).toBe((customer.receivablesBalance ?? 0) + sale.total);
+
+      // The list: the tile "Cartera abierta" and the column "Saldo" for who reads the sales (UC-CLI-001 A3).
+      await page.locator('[data-menu="customers"]').click();
+      await expect(page.getByTestId('customer-tiles').locator('[data-tile="receivables"]')).toContainText('Cartera abierta');
+      const row = page.locator(`tr[data-code="${now.code}"]`);
+      await expect(row.getByTestId('customer-balance')).toHaveText(money(now.receivablesBalance!));
+      await expect(row.getByTestId('customer-available')).toContainText(money(now.creditLimit - now.receivablesBalance!));
+      // "Facturar" only on an ACTIVO customer: not on the seeded blocked one.
+      const blocked = page.locator('tbody tr', { has: page.getByTestId('customer-status').filter({ hasText: 'Bloqueado' }) });
+      await expect(blocked).toHaveCount(1);
+      await expect(blocked.getByTestId('invoice-customer')).toHaveCount(0);
+
+      // The page: "Saldo CxC", "Disponible" and its latest sales (UC-CLI-002 A3).
+      await row.getByTestId('customer-link').click();
+      await expect(page.getByRole('heading', { name: CREDIT_CUSTOMER, level: 1 })).toBeVisible();
+      await expect(page.getByTestId('receivables-balance')).toHaveText(`Q ${money(now.receivablesBalance!)}`);
+      await expect(page.getByTestId('receivables-available')).toHaveText(`Q ${money(now.creditLimit - now.receivablesBalance!)}`);
+      await expect(page.getByTestId('latest-sales').locator(`tr[data-number="${sale.number}"]`)).toBeVisible();
+
+      // "Facturar" opens the issue page with the customer chosen.
+      await page.getByTestId('invoice-customer').getByRole('button').click();
+      await expect(page).toHaveURL(new RegExp(`/ventas/nueva\\?cliente=${now.id}$`));
+      await expect(page.getByRole('combobox', { name: 'Cliente' })).toHaveValue(
+        new RegExp(CREDIT_CUSTOMER.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+      );
+      await expect(page.getByTestId('sale-condition')).toContainText('Crédito');
+
+      // The auditor reads the customers and the sales but issues none: no "Facturar".
+      const auditor = await personPage(browser, USERS.auditor);
+      await auditor.goto('/socios/clientes');
+      await expect(auditor.locator(`tr[data-code="${now.code}"]`).getByTestId('customer-balance')).toBeVisible();
+      await expect(auditor.getByTestId('invoice-customer')).toHaveCount(0);
+      await auditor.goto(`/socios/clientes/${now.id}`);
+      await expect(auditor.getByTestId('receivables-balance')).toBeVisible();
+      await expect(auditor.getByTestId('invoice-customer')).toHaveCount(0);
+    } finally {
+      await voidSales(finance, [id]);
+    }
   });
 });

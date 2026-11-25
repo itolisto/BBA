@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import {
   CliApi,
   CoaApi,
@@ -8,6 +8,8 @@ import {
   type CustomerDimensionRef,
   type CustomerResponse,
   type RoundView,
+  SalApi,
+  type SaleResponse,
   type SystemAccountResponse
 } from '@bba/api';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
@@ -24,7 +26,9 @@ import {
   StatusTagComponent,
   StepperComponent,
   type StepperStep,
+  TableComponent,
   ToastService,
+  type StatusTone,
   dialogSize,
   formatDate,
   formatInstant,
@@ -39,6 +43,19 @@ import { ACCOUNT_ROLES, STATUS_TONE, actionsOf, currentRound, missingQualificati
 import { StopDialog, type StopDialogData } from './stop-dialog';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; customer: CustomerResponse };
+type Sales = { state: 'loading' } | { state: 'error' } | { state: 'ready'; items: SaleResponse[]; more: boolean };
+
+/** The FEL states' tones of components.md, "Status tone table" (Sale invoice). */
+const FEL_TONE: Readonly<Record<SaleResponse['felStatus'], StatusTone>> = {
+  PENDIENTE: 'warning',
+  CERTIFICADO: 'success',
+  RECHAZADO: 'danger',
+  ANULACION_PENDIENTE: 'warning',
+  ANULADO: 'neutral'
+};
+
+/** The customer's latest sales on its page (UC-CLI-002 A3). */
+const LATEST_SALES = 10;
 type Step = 'VALIDATE' | 'APPROVE' | 'REJECT';
 
 const REASON_LENGTH = 500;
@@ -49,11 +66,14 @@ const REASON_LENGTH = 500;
  * `bba-stepper`, the newest first), and the actions its status allows to whoever holds the permission (UC-CLI-004..009). An action
  * segregation of duties bars the user from is shown disabled with the reason (BR-APR-002); the API decides. Every action sends the
  * version on screen as `If-Match`. The consumer final has no history ("Creado con la empresa") and only "Editar" (BR-CLI-007).
- * The receivables, invoices and "Facturar" come with UC-SAL (7b).
+ * 7b-1 (UC-CLI-002 A3): when the API sends the receivables (`sale.read`), the section "Ventas y cuentas por cobrar" with "Saldo CxC",
+ * "Disponible" (a credit customer) and its latest 10 sales, each a link to its page; "Facturar" for `sale.create` on an ACTIVO
+ * customer opens the issue page with it chosen. Both are routes of the sales area, never its code.
  */
 @Component({
   selector: 'bba-customer-page',
   imports: [
+    RouterLink,
     PageHeaderComponent,
     ButtonComponent,
     CardComponent,
@@ -61,6 +81,7 @@ const REASON_LENGTH = 500;
     BannerComponent,
     StatusTagComponent,
     StepperComponent,
+    TableComponent,
     SpinnerComponent,
     ErrorStateComponent,
     TranslatePipe
@@ -110,6 +131,15 @@ const REASON_LENGTH = 500;
           }
 
           <div class="actions" data-testid="customer-actions">
+            @if (c.status === 'ACTIVO' && can('sale.create')) {
+              <bba-button
+                variant="filled"
+                icon="sell"
+                data-testid="invoice-customer"
+                [label]="'partners.customers.invoice' | translate"
+                (clicked)="invoice()"
+              />
+            }
             @if (can('customer.update')) {
               <bba-button
                 variant="outlined"
@@ -182,6 +212,77 @@ const REASON_LENGTH = 500;
             </bba-banner>
           }
 
+          @if (c.receivablesBalance !== null && c.receivablesBalance !== undefined) {
+            <bba-card data-testid="customer-sales" [heading]="'partners.customers.sales.title' | translate">
+              <dl class="facts">
+                <div>
+                  <dt class="text-caption">{{ 'partners.customers.sales.balance' | translate }}</dt>
+                  <dd class="amount" data-testid="receivables-balance">Q {{ money(c.receivablesBalance) }}</dd>
+                </div>
+                @if (c.creditEnabled) {
+                  <div>
+                    <dt class="text-caption">{{ 'partners.customers.sales.available' | translate }}</dt>
+                    <dd class="amount" data-testid="receivables-available">Q {{ money(availableCredit(c)) }}</dd>
+                  </div>
+                  <div>
+                    <dt class="text-caption">{{ 'partners.customers.fields.creditLimit' | translate }}</dt>
+                    <dd class="amount">Q {{ money(c.creditLimit) }}</dd>
+                  </div>
+                }
+              </dl>
+              @if (can('sale.read')) {
+                @switch (sales().state) {
+                  @case ('loading') {
+                    <p class="text-secondary none">{{ 'partners.customers.sales.loading' | translate }}</p>
+                  }
+                  @case ('error') {
+                    <p class="text-secondary none" data-testid="sales-error">{{ 'partners.customers.sales.error' | translate }}</p>
+                  }
+                  @default {
+                    @if ($any(sales()).items.length === 0) {
+                      <p class="text-secondary none" data-testid="no-sales">{{ 'partners.customers.sales.none' | translate }}</p>
+                    } @else {
+                      <bba-table data-testid="latest-sales" [label]="'partners.customers.sales.latest' | translate">
+                        <thead>
+                          <tr>
+                            <th scope="col">{{ 'partners.customers.sales.number' | translate }}</th>
+                            <th scope="col" class="hide-xs">{{ 'partners.customers.sales.date' | translate }}</th>
+                            <th scope="col" class="hide-xs">{{ 'partners.customers.sales.condition' | translate }}</th>
+                            <th scope="col" class="num">{{ 'partners.customers.sales.total' | translate }}</th>
+                            <th scope="col" class="num hide-xs">{{ 'partners.customers.sales.saleBalance' | translate }}</th>
+                            <th scope="col">{{ 'partners.customers.sales.felStatus' | translate }}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          @for (sale of $any(sales()).items; track sale.id) {
+                            <tr [attr.data-number]="sale.number">
+                              <th scope="row" class="cell-nowrap">
+                                <a class="mono link" data-testid="sale-link" [routerLink]="['/ventas', sale.id]">{{ sale.number }}</a>
+                              </th>
+                              <td class="cell-nowrap hide-xs">{{ date(sale.saleDate) }}</td>
+                              <td class="hide-xs">{{ label('customers.sales.conditionValue.' + sale.condition, sale.condition) }}</td>
+                              <td class="num cell-nowrap">{{ money(sale.total) }}</td>
+                              <td class="num cell-nowrap hide-xs">{{ money(sale.balance) }}</td>
+                              <td>
+                                <bba-status-tag
+                                  [tone]="felTone(sale.felStatus)"
+                                  [label]="label('customers.sales.fel.' + sale.felStatus, sale.felStatus)"
+                                />
+                              </td>
+                            </tr>
+                          }
+                        </tbody>
+                      </bba-table>
+                    }
+                    <a class="link all-sales" data-testid="all-sales" [routerLink]="['/ventas']" [queryParams]="{ cliente: c.id }">{{
+                      'partners.customers.sales.all' | translate
+                    }}</a>
+                  }
+                }
+              }
+            </bba-card>
+          }
+
           <div class="sections">
             <bba-card [heading]="'partners.page.general' | translate">
               <bba-key-value data-testid="general" [items]="general()" />
@@ -246,6 +347,27 @@ const REASON_LENGTH = 500;
       grid-template-columns: repeat(auto-fill, minmax(min(22rem, 100%), 1fr));
       gap: var(--space-4);
     }
+    .facts {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+      gap: var(--space-3) var(--space-4);
+      margin: 0 0 var(--space-4);
+    }
+    dd {
+      margin: 0;
+    }
+    .amount {
+      font-variant-numeric: tabular-nums;
+      font-weight: var(--font-weight-semibold);
+    }
+    .link {
+      color: var(--text-primary);
+      font-weight: var(--font-weight-semibold);
+    }
+    .all-sales {
+      display: inline-block;
+      margin-top: var(--space-3);
+    }
     .rounds {
       list-style: none;
       margin: 0;
@@ -267,6 +389,7 @@ export class CustomerPage {
   readonly id = input.required<string>();
 
   private readonly api = inject(CliApi);
+  private readonly salesApi = inject(SalApi);
   private readonly coa = inject(CoaApi);
   private readonly dialog = inject(MatDialog);
   private readonly confirm = inject(ConfirmDialogService);
@@ -276,6 +399,7 @@ export class CustomerPage {
   private readonly session = inject(SessionStore);
 
   protected readonly load = signal<Load>({ state: 'loading' });
+  protected readonly sales = signal<Sales>({ state: 'loading' });
   private readonly systemAccounts = signal<SystemAccountResponse[] | null>(null);
   protected readonly customer = computed(() => {
     const load = this.load();
@@ -386,6 +510,39 @@ export class CustomerPage {
     if (this.session.can('account.read')) void this.loadSystemAccounts();
   }
 
+  protected money(cents: number): string {
+    return formatMoney(cents);
+  }
+
+  protected date(iso: string): string {
+    return formatDate(iso);
+  }
+
+  protected felTone(status: SaleResponse['felStatus']): StatusTone {
+    return FEL_TONE[status] ?? 'neutral';
+  }
+
+  /** A credit customer's limit less its balance, never below 0 (UC-CLI-002 A3). */
+  protected availableCredit(c: CustomerResponse): number {
+    return Math.max(0, c.creditLimit - (c.receivablesBalance ?? 0));
+  }
+
+  /** UC-SAL-003 trigger: the issue page with this customer chosen. */
+  protected invoice(): void {
+    void this.router.navigate(['/ventas/nueva'], { queryParams: { cliente: this.id() } });
+  }
+
+  /** The customer's latest sales through UC-SAL-001 (`sale.read`); a failure says so in the section and leaves the rest. */
+  private async loadSales(): Promise<void> {
+    if (!this.session.can('sale.read')) return;
+    try {
+      const answer = await firstValueFrom(this.salesApi.listSales({ query: { customerId: this.id(), size: LATEST_SALES } }));
+      this.sales.set({ state: 'ready', items: answer.items, more: answer.page.hasNext });
+    } catch {
+      this.sales.set({ state: 'error' });
+    }
+  }
+
   protected can(permission: string): boolean {
     return this.session.can(permission);
   }
@@ -412,6 +569,7 @@ export class CustomerPage {
     try {
       const customer = await firstValueFrom(this.api.getCustomer({ path: { id: this.id() } }));
       this.load.set({ state: 'ready', customer });
+      void this.loadSales();
     } catch (error) {
       this.load.set({ state: 'error', error: toApiError(error) });
     }
@@ -568,7 +726,7 @@ export class CustomerPage {
   }
 
   /** A label, or the raw code when the catalogue has none (web/CLAUDE.md, "an enum value without a label shows its raw code"). */
-  private label(key: string, raw: string): string {
+  protected label(key: string, raw: string): string {
     const text = this.t(key);
     return text === `partners.${key}` ? raw : text;
   }

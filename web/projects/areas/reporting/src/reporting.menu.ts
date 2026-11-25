@@ -41,6 +41,13 @@ export const REPORTING_MENU: MenuGroup = {
       icon: 'savings',
       route: '/reportes/cambios-en-el-patrimonio',
       permission: 'report.read'
+    },
+    {
+      id: 'sales-book',
+      label: 'reporting.menu.salesBook',
+      icon: 'library_books',
+      route: '/reportes/libro-de-ventas',
+      permission: 'report.read'
     }
   ]
 };

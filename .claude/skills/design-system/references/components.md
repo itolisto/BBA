@@ -149,6 +149,12 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Customer | `INACTIVO` | neutral | Inactivo (UC-CLI-001) |
 | Customer | `BLOQUEADO` | danger | Bloqueado (UC-CLI-001) |
 | Customer | the company's consumer final (`finalConsumer`, BR-CLI-007), a tag beside the name and the status | info | Consumidor final (UC-CLI-001, UC-CLI-002) |
+| Sale invoice | `felStatus` `PENDIENTE` (committed, in the books and the stock, sent to the certifier; no DTE yet, BR-SAL-011) | warning | Pendiente de certificar (UC-SAL-001, UC-SAL-002) |
+| Sale invoice | `felStatus` `CERTIFICADO` (a DTE with its authorisation) | success | Certificada (UC-SAL-001, UC-SAL-002) |
+| Sale invoice | `felStatus` `RECHAZADO` (the certifier refused it and the system voided it, BR-SAL-013; the certifier's code beside it) | danger | Rechazada (UC-SAL-001, UC-SAL-002) |
+| Sale invoice | `felStatus` `ANULACION_PENDIENTE` (a void asked, the DTE not cancelled yet, BR-SAL-012) | warning | Anulación pendiente (UC-SAL-001, UC-SAL-002) |
+| Sale invoice | `felStatus` `ANULADO` (the DTE cancelled and the sale reversed) | neutral | Anulada (UC-SAL-001, UC-SAL-002) |
+| Sales book row | a cancelled DTE (`cancelled`), its amounts as dashes | neutral | Anulada (UC-SAL-005) |
 | Approval round | `OPEN` | warning | En curso (UC-SUP-002) |
 | Approval round | `APPROVED` | success | Aprobada (UC-SUP-002) |
 | Approval round | `REJECTED` | danger | Rechazada (UC-SUP-002) |
@@ -259,7 +265,8 @@ One set: Material Symbols Outlined, weight 400, `FILL=1` only on the active navi
 | Authorise (autorizar) | `verified` | | Waiting step (stepper) | `schedule` |
 | Supplier invoices, record an invoice | `receipt` | | Payables (cuentas por pagar) | `request_quote` |
 | Supplier payments, pay (pagar) | `paid` | | Approve a payment | `check_circle` |
-| Customers (clientes) | `badge` | | | |
+| Customers (clientes) | `badge` | | Sale invoices, invoice a customer (facturar) | `sell` |
+| Sales book (libro de ventas) | `library_books` | | | |
 
 ## Specialised
 

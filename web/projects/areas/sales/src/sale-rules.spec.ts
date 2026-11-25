@@ -1,0 +1,264 @@
+import {
+  availableCredit,
+  dimensionField,
+  fieldPath,
+  lineAmount,
+  previewEntry,
+  requiredDimensions,
+  saleBody,
+  saleListQuery,
+  saleTotals,
+  shareDiscount,
+  splitNet,
+  tierPrice,
+  vatRateOn,
+  voidable
+} from './sale-rules';
+
+const ID = '00000000-0000-7000-8000-000000000001';
+const BRANCH = '00000000-0000-7000-8000-00000000000b';
+
+describe('vatRateOn (BR-TAX-001)', () => {
+  it('is 12 % from 2026-01-01 and unknown before', () => {
+    expect(vatRateOn('2026-11-24')).toBe(1200);
+    expect(vatRateOn('2025-12-31')).toBeNull();
+  });
+});
+
+describe('lineAmount', () => {
+  it('is quantity × price / 1000 rounded half up', () => {
+    expect(lineAmount(120_000, 5_000)).toBe(600_000);
+    expect(lineAmount(1_500, 333)).toBe(500); // 499.5 → 500
+    expect(lineAmount(1, 1)).toBe(0);
+  });
+});
+
+describe('shareDiscount (BR-SAL-006, TC-SAL-003-04)', () => {
+  it('shares 50 over 100, 1 and 99 999 as 0, 0, 50', () => {
+    expect(shareDiscount([100, 1, 99_999], 50)).toEqual([0, 0, 50]);
+  });
+
+  it('shares the sample discount as 10 714 and 9 286', () => {
+    expect(shareDiscount([600_000, 520_000], 20_000)).toEqual([10_714, 9_286]);
+  });
+
+  it('puts the remainder on the largest line, the first of equals', () => {
+    expect(shareDiscount([100, 100, 100], 100)).toEqual([34, 33, 33]);
+  });
+
+  it('shares nothing without a discount', () => {
+    expect(shareDiscount([100, 200], 0)).toEqual([0, 0]);
+  });
+
+  it('never goes above a line amount', () => {
+    expect(shareDiscount([1, 1], 2)).toEqual([1, 1]);
+  });
+});
+
+describe('splitNet (BR-SAL-005, BR-SAL-007)', () => {
+  it('splits the sample lines', () => {
+    expect(splitNet(589_286, false, 1200)).toEqual({ base: 526_148, vat: 63_138 });
+    expect(splitNet(510_714, false, 1200)).toEqual({ base: 455_995, vat: 54_719 });
+  });
+
+  it('gives an exempt customer no IVA', () => {
+    expect(splitNet(99_949, true, 1200)).toEqual({ base: 99_949, vat: 0 });
+  });
+
+  it('holds the largest amount exactly', () => {
+    expect(splitNet(1_000_000_000_000, false, 1200).base).toBe(892_857_142_857);
+  });
+});
+
+describe('saleTotals', () => {
+  it('computes the sample sale (UC-SAL-003)', () => {
+    const totals = saleTotals(
+      [
+        { kind: 'PRODUCTO', quantity: '120', unitPrice: 5_000 },
+        { kind: 'SERVICIO', quantity: '1', unitPrice: 520_000 }
+      ],
+      20_000,
+      false,
+      1200
+    );
+    expect(totals).toMatchObject({
+      subtotal: 1_120_000,
+      discount: 20_000,
+      total: 1_100_000,
+      base: 982_143,
+      vat: 117_857,
+      goodsBase: 526_148,
+      servicesBase: 455_995
+    });
+    expect(totals.lines[1]).toEqual({ amount: 520_000, discount: 9_286, base: 455_995, vat: 54_719 });
+  });
+
+  it('leaves out a line it cannot read and caps the discount at the subtotal', () => {
+    const totals = saleTotals(
+      [
+        { kind: 'PRODUCTO', quantity: '', unitPrice: 100 },
+        { kind: 'PRODUCTO', quantity: '2', unitPrice: 100 }
+      ],
+      500,
+      true,
+      1200
+    );
+    expect(totals.lines[0]).toBeNull();
+    expect(totals).toMatchObject({ subtotal: 200, discount: 200, total: 0, vat: 0 });
+  });
+});
+
+describe('tierPrice (BR-INV-006)', () => {
+  const tiers = [
+    { fromQuantity: 24_000, unitPrice: 400 },
+    { fromQuantity: 0, unitPrice: 450 }
+  ];
+  it('takes the last tier the quantity reaches', () => {
+    expect(tierPrice(tiers, 1_000)).toBe(450);
+    expect(tierPrice(tiers, 24_000)).toBe(400);
+    expect(tierPrice(tiers, 100_000)).toBe(400);
+  });
+  it('is null without tiers', () => {
+    expect(tierPrice(null, 1_000)).toBeNull();
+  });
+});
+
+describe('saleBody (UC-SAL-003)', () => {
+  const header = {
+    customerId: ID,
+    saleDate: '2026-11-24',
+    branchId: BRANCH,
+    costCenterId: null,
+    businessLineId: ID,
+    projectId: null,
+    condition: 'CONTADO' as const,
+    bankAccountId: null,
+    discount: 0,
+    notes: '  '
+  };
+  const lines = [{ productId: ID, description: ' Puesto 3 ', quantity: '1.5', unitPrice: 2_500 }];
+
+  it('sends "Caja" for a cash sale and leaves empty optionals out', () => {
+    expect(saleBody(header, lines)).toEqual({
+      customerId: ID,
+      saleDate: '2026-11-24',
+      branchId: BRANCH,
+      businessLineId: ID,
+      condition: 'CONTADO',
+      receivedIn: { kind: 'CASH' },
+      lines: [{ productId: ID, description: 'Puesto 3', quantity: 1_500, unitPrice: 2_500 }]
+    });
+  });
+
+  it('sends the bank account of a cash sale, and no receivedIn on credit', () => {
+    expect(saleBody({ ...header, bankAccountId: BRANCH }, lines).receivedIn).toEqual({ kind: 'BANK_ACCOUNT', bankAccountId: BRANCH });
+    const credit = saleBody({ ...header, condition: 'CREDITO', bankAccountId: BRANCH, discount: 50, notes: 'Nota' }, lines);
+    expect(credit.receivedIn).toBeUndefined();
+    expect(credit).toMatchObject({ discount: 50, notes: 'Nota' });
+  });
+});
+
+describe('previewEntry (BR-SAL-014)', () => {
+  const account = (code: string) => ({ id: code, code, name: code });
+  it('debits the total, credits each base and the IVA', () => {
+    const totals = saleTotals(
+      [
+        { kind: 'PRODUCTO', quantity: '120', unitPrice: 5_000 },
+        { kind: 'SERVICIO', quantity: '1', unitPrice: 520_000 }
+      ],
+      20_000,
+      false,
+      1200
+    );
+    const preview = previewEntry(
+      [{ name: 'Agua' }, { name: 'Servicio' }],
+      totals,
+      { debit: account('112010102'), sales: account('411010101'), vat: account('211020201') },
+      'CREDITO'
+    );
+    expect(preview.map((line) => [line.account?.code, line.debit, line.credit])).toEqual([
+      ['112010102', 1_100_000, 0],
+      ['411010101', 0, 526_148],
+      ['411010101', 0, 455_995],
+      ['211020201', 0, 117_857]
+    ]);
+    expect(preview[0].text).toBe('sales.preview.receivables');
+  });
+
+  it('is empty while no line can be read', () => {
+    const totals = saleTotals([{ kind: null, quantity: '', unitPrice: null }], 0, false, 1200);
+    expect(previewEntry([{ name: null }], totals, { debit: null, sales: null, vat: null }, 'CONTADO')).toEqual([]);
+  });
+});
+
+describe('requiredDimensions and dimensionField (BR-JRN-013)', () => {
+  it('collects what any account requires', () => {
+    const none = { requireCostCenter: false, requireBusinessLine: false, requireProject: false };
+    expect([...requiredDimensions([none, { ...none, requireCostCenter: true, requireBusinessLine: true }, null])]).toEqual([
+      'costCenterId',
+      'businessLineId'
+    ]);
+  });
+  it('maps the ledger dimension to its picker', () => {
+    expect(dimensionField('BUSINESS_LINE')).toBe('businessLineId');
+    expect(dimensionField('OTHER')).toBeNull();
+  });
+});
+
+describe('availableCredit and voidable', () => {
+  it('is the limit less the balance for a credit customer', () => {
+    expect(availableCredit({ creditEnabled: true, creditLimit: 5_000_000, receivablesBalance: 1_100_000 })).toBe(3_900_000);
+    expect(availableCredit({ creditEnabled: true, creditLimit: 100, receivablesBalance: 200 })).toBe(0);
+    expect(availableCredit({ creditEnabled: false, creditLimit: 0, receivablesBalance: 0 })).toBeNull();
+    expect(availableCredit({ creditEnabled: true, creditLimit: 100, receivablesBalance: null })).toBeNull();
+  });
+  it('offers the void only while certified and within the window', () => {
+    const sale = { status: 'EMITIDA' as const, felStatus: 'CERTIFICADO' as const, voidableUntil: '2026-12-31' };
+    expect(voidable(sale, '2026-12-31')).toBe(true);
+    expect(voidable(sale, '2027-01-01')).toBe(false);
+    expect(voidable({ ...sale, felStatus: 'PENDIENTE' }, '2026-11-24')).toBe(false);
+  });
+});
+
+describe('saleListQuery (UC-SAL-001)', () => {
+  it('reads the URL and drops what the API would refuse', () => {
+    expect(
+      saleListQuery(
+        {
+          fel: 'PENDIENTE,DEMO,ANULADO',
+          estado: 'PAGADA',
+          condicion: 'CREDITO',
+          cliente: ID,
+          sucursal: 'abc',
+          desde: '2026-11-30',
+          hasta: '2026-11-01',
+          q: ' VTA ',
+          orden: '-total',
+          pagina: '2'
+        },
+        50
+      )
+    ).toEqual({
+      felStatus: ['PENDIENTE', 'ANULADO'],
+      condition: 'CREDITO',
+      customerId: ID,
+      from: '2026-11-30',
+      q: 'VTA',
+      sort: '-total',
+      page: 2,
+      size: 50
+    });
+  });
+
+  it('defaults to the sale date descending, page 1', () => {
+    expect(saleListQuery({ orden: 'customer', desde: '2026-02-30' }, 50)).toEqual({ sort: '-saleDate', page: 1, size: 50 });
+  });
+});
+
+describe('fieldPath', () => {
+  it('reads a line field and a nested header field', () => {
+    expect(fieldPath('lines[2].quantity')).toEqual({ line: 2, field: 'quantity' });
+    expect(fieldPath('lines[0]')).toEqual({ line: 0, field: '' });
+    expect(fieldPath('receivedIn.bankAccountId')).toEqual({ line: null, field: 'receivedIn' });
+  });
+});

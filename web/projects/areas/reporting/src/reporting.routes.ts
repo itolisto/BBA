@@ -5,6 +5,7 @@ import { EquityChangesPage } from './equity-changes/equity-changes-page';
 import { GeneralLedgerPage } from './general-ledger/general-ledger-page';
 import { IncomeStatementPage } from './income-statement/income-statement-page';
 import { JournalBookPage } from './journal-book/journal-book-page';
+import { SalesBookPage } from './sales-book/sales-book-page';
 import { TrialBalancePage } from './trial-balance/trial-balance-page';
 
 const canRead = [requirePermission('report.read')];
@@ -16,5 +17,6 @@ export const REPORTING_ROUTES: Routes = [
   { path: 'libro-mayor', component: GeneralLedgerPage, canActivate: canRead },
   { path: 'estado-de-resultados', component: IncomeStatementPage, canActivate: canRead },
   { path: 'balance-general', component: BalanceSheetPage, canActivate: canRead },
-  { path: 'cambios-en-el-patrimonio', component: EquityChangesPage, canActivate: canRead }
+  { path: 'cambios-en-el-patrimonio', component: EquityChangesPage, canActivate: canRead },
+  { path: 'libro-de-ventas', component: SalesBookPage, canActivate: canRead }
 ];

@@ -1,0 +1,219 @@
+{
+  "sales": {
+    "menu": {
+      "group": "Ventas",
+      "saleInvoices": "Facturas de venta"
+    },
+    "felStatus": {
+      "PENDIENTE": "Pendiente de certificar",
+      "CERTIFICADO": "Certificada",
+      "RECHAZADO": "Rechazada",
+      "ANULACION_PENDIENTE": "Anulación pendiente",
+      "ANULADO": "Anulada"
+    },
+    "felChip": {
+      "PENDIENTE": "Pendientes de certificar",
+      "CERTIFICADO": "Certificadas",
+      "RECHAZADO": "Rechazadas",
+      "ANULACION_PENDIENTE": "Anulación pendiente",
+      "ANULADO": "Anuladas"
+    },
+    "saleStatus": {
+      "EMITIDA": "Emitidas",
+      "ANULADA": "Anuladas"
+    },
+    "condition": {
+      "CONTADO": "Contado",
+      "CREDITO": "Crédito"
+    },
+    "receivedIn": {
+      "CASH": "Caja"
+    },
+    "entryStatus": {
+      "POSTED": "Contabilizada",
+      "VOIDED": "Anulada"
+    },
+    "role": {
+      "RECEIVABLES": "Cuentas por cobrar",
+      "CASH": "Caja",
+      "SALES": "Ventas",
+      "VAT_DEBIT": "IVA débito fiscal",
+      "COST_OF_SALES": "Costo de ventas",
+      "INVENTORY": "Inventario"
+    },
+    "list": {
+      "title": "Facturas de venta",
+      "subtitle": "Facturas emitidas y su estado ante el certificador FEL",
+      "new": "Nueva factura",
+      "felStatus": "Estado FEL",
+      "search": "Buscar por número, DTE, cliente o NIT",
+      "record": "Registro",
+      "anyRecord": "Todas",
+      "anyCondition": "Contado y crédito",
+      "from": "Desde",
+      "to": "Hasta",
+      "loading": "Cargando las facturas de venta…",
+      "emptyTitle": "Sin facturas de venta",
+      "emptyBody": "Emita la primera con «Nueva factura».",
+      "emptyBodyReader": "Todavía no se ha emitido ninguna factura de venta."
+    },
+    "sale": {
+      "number": "Número",
+      "date": "Fecha",
+      "customer": "Cliente",
+      "receiver": "Receptor del DTE",
+      "nit": "NIT {{nit}}",
+      "dte": "DTE",
+      "condition": "Condición",
+      "receivedIn": "Recibido en",
+      "total": "Total",
+      "balance": "Saldo",
+      "dueDate": "Vence",
+      "stockDate": "Fecha del inventario",
+      "felStatus": "Estado",
+      "branch": "Sucursal",
+      "costCenter": "Centro de costo",
+      "businessLine": "Línea de negocio",
+      "project": "Proyecto",
+      "vat": "IVA",
+      "currency": "Moneda",
+      "notes": "Observaciones",
+      "entry": "Partida de venta",
+      "costEntry": "Partida de costo"
+    },
+    "line": {
+      "no": "No.",
+      "product": "Producto",
+      "quantity": "Cantidad",
+      "unitPrice": "Precio unitario",
+      "amount": "Importe",
+      "discount": "Descuento",
+      "base": "Base",
+      "vat": "IVA",
+      "cost": "Costo",
+      "service": "Servicio",
+      "listPrice": "Precio de lista Q {{price}}"
+    },
+    "totals": {
+      "subtotal": "Subtotal",
+      "discount": "Descuento",
+      "base": "Base imponible",
+      "goods": "Bienes",
+      "services": "Servicios",
+      "vat": "IVA {{rate}} %",
+      "vatExempt": "IVA · Cliente exento",
+      "total": "Total"
+    },
+    "dte": {
+      "type": "Tipo de DTE",
+      "uuid": "Número de autorización",
+      "series": "Serie",
+      "number": "Número del DTE",
+      "certifiedAt": "Fecha de certificación",
+      "rejectCode": "Código del certificador",
+      "cancelledAt": "Anulado ante la SAT",
+      "voidableUntil": "Se puede anular hasta"
+    },
+    "page": {
+      "loading": "Cargando la factura…",
+      "back": "Volver a las facturas",
+      "subtitle": "{{receiver}} · {{date}}",
+      "void": "Anular venta",
+      "dte": "Documento tributario (DTE)",
+      "data": "Datos de la venta",
+      "accounting": "Partidas y saldo",
+      "openCustomer": "Ver el cliente {{code}}",
+      "reversal": "Reversión de la venta",
+      "costReversal": "Reversión del costo",
+      "lines": "Líneas de la factura",
+      "inactive": "inactivo",
+      "vatExempt": "Exento (constancia {{document}})",
+      "vatRate": "Afecto, tasa {{rate}} %",
+      "trail": "Emitida por {{name}} el {{created}}.",
+      "voidTrail": "Anulación pedida por {{name}} el {{when}}.",
+      "windowClosed": "El plazo para anular el DTE venció el {{date}}: corresponde una nota de crédito.",
+      "voidedToast": "Se anuló la factura {{number}} y se canceló su DTE.",
+      "voidPendingToast": "La anulación de {{number}} quedó pendiente del certificador; se completará automáticamente.",
+      "note": {
+        "PENDIENTE": "Pendiente de certificar: la factura se envió al certificador y se reintentará automáticamente. Ya está contabilizada y descontada del inventario.",
+        "RECHAZADO": "El certificador rechazó la factura (código {{code}}). El sistema la anuló y reversó sus partidas e inventario; corrija los datos y emita una nueva.",
+        "ANULACION_PENDIENTE": "Anulación pendiente: se pidió al certificador cancelar el DTE y se completará automáticamente. Motivo: {{reason}}",
+        "ANULADO": "Anulada el {{date}} por {{name}}: el DTE se canceló ante la SAT y se reversaron las partidas y el inventario. Motivo: {{reason}}",
+        "cancelRefused": "El certificador rechazó la última anulación (código {{code}}). La factura sigue vigente; corresponde una nota de crédito."
+      },
+      "confirm": {
+        "title": "¿Anular la venta {{number}}?",
+        "message": "Se cancelará el DTE {{dte}} ante la SAT por medio del certificador, se reversará la partida {{entry}} y la factura seguirá visible como anulada, con su número.",
+        "messageCost": "Se cancelará el DTE {{dte}} ante la SAT por medio del certificador, se reversarán las partidas {{entry}} y {{cost}} y la mercadería regresará al inventario. La factura seguirá visible como anulada, con su número.",
+        "warning": "La cancelación del DTE no se puede deshacer. Plazo para anular: hasta el {{until}}.",
+        "reason": "Motivo de la anulación",
+        "confirm": "Anular venta"
+      }
+    },
+    "form": {
+      "title": "Nueva factura",
+      "subtitle": "Los precios incluyen IVA, como los muestra el DTE",
+      "back": "Volver",
+      "loading": "Cargando clientes, productos y dimensiones…",
+      "header": "Encabezado de la factura",
+      "date": "Fecha de la factura",
+      "finalConsumerNote": "Consumidor Final: únicamente para montos menores a Q {{limit}}. En Q {{limit}} o más identifique al receptor.",
+      "noCredit": "El cliente no tiene crédito habilitado: la venta es de contado",
+      "cashOnly": "Sin permiso para ver las cuentas bancarias, el contado se recibe en Caja",
+      "receivedCredit": "Crédito",
+      "creditInfo": "{{days}} días de crédito, límite Q {{limit}}",
+      "balanceInfo": "saldo Q {{balance}}, disponible Q {{available}}",
+      "exemptInfo": "Exento de IVA (constancia {{document}}, vigente hasta {{until}})",
+      "optional": "Opcional",
+      "dimensionRequiredHint": "Obligatorio: la cuenta contable de la venta lo exige",
+      "dimensionRequired": "La cuenta contable de la venta exige este valor.",
+      "dimensionInactive": "El valor elegido está inactivo.",
+      "unitPrice": "Precio unitario (IVA incluido)",
+      "description": "Descripción adicional",
+      "serviceNoStock": "Servicio: no mueve inventario",
+      "stock": "Existencia en {{branch}}: {{quantity}} {{unit}}",
+      "available": "Disponible: {{available}}",
+      "lineActions": "Acciones de la línea",
+      "removeLine": "Quitar la línea {{line}}",
+      "addLine": "Agregar línea",
+      "discount": "Descuento (Q)",
+      "discountHint": "Opcional: se reparte entre las líneas antes del IVA",
+      "discountAbove": "El descuento no puede pasar del subtotal (Q {{max}}).",
+      "quantityInvalid": "Escriba una cantidad mayor que cero, con hasta tres decimales.",
+      "dateTooEarly": "La fecha no puede ser anterior al {{date}}.",
+      "dateTooLate": "La fecha no puede ser posterior al {{date}}.",
+      "invalid": "Revise los campos marcados.",
+      "zeroTotal": "El total de la factura debe ser mayor que cero.",
+      "issue": "Emitir factura",
+      "openCustomer": "Abrir la ficha del cliente",
+      "systemAccounts": "Ir a Cuentas del sistema",
+      "confirm": {
+        "title": "¿Emitir la factura?",
+        "messageCredit": "Se emitirá una factura al crédito de Q {{total}} a {{customer}}: se contabiliza de inmediato, descarga el inventario y sube el saldo del cliente.",
+        "messageCash": "Se emitirá una factura de contado de Q {{total}} a {{customer}}, recibida en {{received}}: se contabiliza de inmediato y descarga el inventario.",
+        "warning": "Luego se envía al certificador FEL. Una factura emitida no se borra: solo se anula.",
+        "confirm": "Emitir factura"
+      },
+      "done": {
+        "CERTIFICADO": "Se emitió la factura {{number}}: certificada.",
+        "PENDIENTE": "Se emitió la factura {{number}}. Pendiente de certificar: se reintentará automáticamente.",
+        "RECHAZADO": "El certificador rechazó la factura {{number}} ({{code}}). Se anuló automáticamente; corrija los datos y emita una nueva."
+      },
+      "requestCustomer": "Elija al cliente arriba, o solicite su alta en Clientes"
+    },
+    "preview": {
+      "title": "Vista previa de la partida de venta",
+      "empty": "La partida aparece aquí cuando una línea tiene producto, cantidad y precio.",
+      "account": "Cuenta",
+      "description": "Descripción",
+      "debit": "Debe",
+      "credit": "Haber",
+      "noAccount": "Sin cuenta",
+      "receivables": "Cuenta por cobrar al cliente",
+      "cash": "Cobro de contado",
+      "vat": "IVA débito fiscal",
+      "note": "Es una vista previa: la partida la arma el sistema al emitir, con las cuentas del sistema o las del cliente.",
+      "noteCost": "Es una vista previa: la partida la arma el sistema al emitir, con las cuentas del sistema o las del cliente. Los productos contabilizan además la partida de costo de venta, al costo promedio del inventario."
+    }
+  }
+}

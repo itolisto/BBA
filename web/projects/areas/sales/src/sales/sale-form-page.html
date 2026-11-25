@@ -1,0 +1,311 @@
+<bba-page-header [title]="'sales.form.title' | translate" [subtitle]="'sales.form.subtitle' | translate">
+  <div actions>
+    <bba-button variant="text" icon="arrow_back" [label]="'sales.form.back' | translate" (clicked)="back()" />
+  </div>
+</bba-page-header>
+
+@switch (load().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'sales.form.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state [error]="$any(load()).error" (retry)="start()" />
+  }
+  @default {
+    <form class="form-stack" [formGroup]="form" (ngSubmit)="save()" novalidate>
+      <section class="header" [attr.aria-label]="'sales.form.header' | translate">
+        <div class="form-row">
+          <bba-combobox
+            class="customer"
+            data-testid="sale-customer"
+            [label]="'sales.sale.customer' | translate"
+            [control]="customerId"
+            [options]="choiceList('customerOptions')"
+            [hint]="customerInfo()"
+          />
+          <bba-date-input
+            class="date"
+            data-testid="sale-date"
+            [label]="'sales.form.date' | translate"
+            [control]="saleDate"
+            [min]="firstDate"
+            [max]="today"
+            name="saleDate"
+          />
+        </div>
+        @if (finalConsumer()) {
+          <bba-banner [tone]="overLimit() ? 'warning' : 'info'" data-testid="final-consumer-note">{{
+            'sales.form.finalConsumerNote' | translate: { limit: limitText }
+          }}</bba-banner>
+        }
+        <div class="form-row">
+          <bba-select
+            class="condition"
+            data-testid="sale-condition"
+            [label]="'sales.sale.condition' | translate"
+            [control]="condition"
+            [options]="conditionOptions()"
+            [hint]="customer()?.creditEnabled ? null : ('sales.form.noCredit' | translate)"
+          />
+          @if (cash()) {
+            <bba-select
+              class="received"
+              data-testid="sale-received-in"
+              [label]="'sales.sale.receivedIn' | translate"
+              [control]="receivedIn"
+              [options]="receivedOptions()"
+              [hint]="session.can('bank.read') ? null : ('sales.form.cashOnly' | translate)"
+            />
+          }
+          <bba-combobox
+            class="dimension"
+            data-testid="sale-branch"
+            [label]="'sales.sale.branch' | translate"
+            [control]="branchId"
+            [options]="choiceList('branchOptions')"
+          />
+        </div>
+        <div class="form-row">
+          <bba-combobox
+            class="dimension"
+            data-testid="sale-cost-center"
+            [label]="'sales.sale.costCenter' | translate"
+            [control]="costCenterId"
+            [options]="choiceList('costCenterOptions')"
+            [hint]="dimensionHint('costCenterId')"
+          />
+          <bba-combobox
+            class="dimension"
+            data-testid="sale-business-line"
+            [label]="'sales.sale.businessLine' | translate"
+            [control]="businessLineId"
+            [options]="choiceList('businessLineOptions')"
+            [hint]="dimensionHint('businessLineId')"
+          />
+          <bba-combobox
+            class="dimension"
+            data-testid="sale-project"
+            [label]="'sales.sale.project' | translate"
+            [control]="projectId"
+            [options]="choiceList('projectOptions')"
+            [hint]="dimensionHint('projectId')"
+          />
+        </div>
+      </section>
+
+      <div class="table-wrap">
+        <table class="data-table lines" data-testid="form-lines">
+          <caption class="sr-only">
+            {{
+              'sales.page.lines' | translate
+            }}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col" class="num col-no">{{ 'sales.line.no' | translate }}</th>
+              <th scope="col" class="col-item">{{ 'sales.line.product' | translate }}</th>
+              <th scope="col" class="num col-quantity">{{ 'sales.line.quantity' | translate }}</th>
+              <th scope="col" class="num col-price">{{ 'sales.form.unitPrice' | translate }}</th>
+              <th scope="col" class="num col-figure">{{ 'sales.line.amount' | translate }}</th>
+              <th scope="col" class="num col-figure">{{ 'sales.line.discount' | translate }}</th>
+              <th scope="col" class="num col-figure">{{ 'sales.line.base' | translate }}</th>
+              <th scope="col" class="num col-figure">{{ 'sales.line.vat' | translate }}</th>
+              <th scope="col" class="actions col-actions">
+                <span class="sr-only">{{ 'sales.form.lineActions' | translate }}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of lines.controls; track row; let index = $index) {
+              <tr [attr.data-line]="index + 1">
+                <td class="num line-no">{{ index + 1 }}</td>
+                <td>
+                  <div class="item-stack">
+                    <bba-combobox
+                      data-testid="line-product"
+                      [label]="'sales.line.product' | translate"
+                      [control]="row.controls.productId"
+                      [options]="choiceList('productOptions')"
+                    />
+                    <bba-field
+                      data-testid="line-description"
+                      [label]="'sales.form.description' | translate"
+                      [control]="row.controls.description"
+                      [maxLength]="descriptionLength"
+                    />
+                    @if (stockHint(row); as stock) {
+                      <p class="hint text-secondary" data-testid="line-stock">{{ stock }}</p>
+                    } @else if (isService(row)) {
+                      <p class="hint text-secondary" data-testid="line-service">{{ 'sales.form.serviceNoStock' | translate }}</p>
+                    }
+                  </div>
+                </td>
+                <td>
+                  <bba-field
+                    data-testid="line-quantity"
+                    [label]="'sales.line.quantity' | translate"
+                    [control]="row.controls.quantity"
+                    inputMode="decimal"
+                  />
+                </td>
+                <td>
+                  <bba-money-input
+                    data-testid="line-price"
+                    [label]="'sales.line.unitPrice' | translate"
+                    [control]="row.controls.unitPrice"
+                  />
+                </td>
+                <td class="num figure" data-testid="line-amount">{{ figure(index, 'amount') }}</td>
+                <td class="num figure" data-testid="line-discount">{{ figure(index, 'discount') }}</td>
+                <td class="num figure" data-testid="line-base">{{ figure(index, 'base') }}</td>
+                <td class="num figure" data-testid="line-vat">{{ figure(index, 'vat') }}</td>
+                <td class="actions">
+                  <bba-button
+                    variant="icon"
+                    icon="close"
+                    data-testid="remove-line"
+                    [ariaLabel]="'sales.form.removeLine' | translate: { line: index + 1 }"
+                    [disabled]="lines.length <= 1"
+                    (clicked)="removeLine(index)"
+                  />
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <div class="below">
+        <bba-button
+          variant="text"
+          icon="add"
+          data-testid="add-line"
+          [label]="'sales.form.addLine' | translate"
+          [disabled]="lines.length >= maxLines"
+          (clicked)="addLine()"
+        />
+      </div>
+
+      <div class="closing">
+        <div class="closing-fields">
+          <bba-money-input
+            class="discount"
+            data-testid="sale-discount"
+            [label]="'sales.form.discount' | translate"
+            [control]="discount"
+            [hint]="'sales.form.discountHint' | translate"
+          />
+          @if (discountTooHigh()) {
+            <p class="form-error" role="alert" data-testid="discount-too-high">
+              {{ 'sales.form.discountAbove' | translate: { max: formatMoney(summary().totals.subtotal) } }}
+            </p>
+          }
+          <bba-field
+            data-testid="sale-notes"
+            [label]="'sales.sale.notes' | translate"
+            [control]="notes"
+            [multiline]="true"
+            [rows]="2"
+            [maxLength]="notesLength"
+            [hint]="'sales.form.optional' | translate"
+            name="notes"
+          />
+        </div>
+        <dl class="totals" data-testid="form-totals">
+          <div>
+            <dt>{{ 'sales.totals.subtotal' | translate }}</dt>
+            <dd data-testid="form-subtotal">Q {{ formatMoney(summary().totals.subtotal) }}</dd>
+          </div>
+          <div>
+            <dt>{{ 'sales.totals.discount' | translate }}</dt>
+            <dd data-testid="form-discount">Q {{ formatMoney(summary().totals.discount) }}</dd>
+          </div>
+          <div>
+            <dt>{{ 'sales.totals.base' | translate }}</dt>
+            <dd data-testid="form-base">Q {{ formatMoney(summary().totals.base) }}</dd>
+          </div>
+          <div class="sub">
+            <dt>{{ 'sales.totals.goods' | translate }}</dt>
+            <dd>Q {{ formatMoney(summary().totals.goodsBase) }}</dd>
+          </div>
+          <div class="sub">
+            <dt>{{ 'sales.totals.services' | translate }}</dt>
+            <dd>Q {{ formatMoney(summary().totals.servicesBase) }}</dd>
+          </div>
+          <div>
+            <dt>{{ (summary().exempt ? 'sales.totals.vatExempt' : 'sales.totals.vat') | translate: { rate: rateText() } }}</dt>
+            <dd data-testid="form-vat">Q {{ formatMoney(summary().totals.vat) }}</dd>
+          </div>
+          <div class="grand">
+            <dt>{{ 'sales.totals.total' | translate }}</dt>
+            <dd data-testid="form-total">Q {{ formatMoney(summary().totals.total) }}</dd>
+          </div>
+        </dl>
+      </div>
+
+      <bba-card [heading]="'sales.preview.title' | translate">
+        @if (summary().preview.length === 0) {
+          <p class="text-secondary note" data-testid="preview-empty">{{ 'sales.preview.empty' | translate }}</p>
+        } @else {
+          <div class="table-wrap">
+            <table class="data-table preview" data-testid="entry-preview">
+              <caption class="sr-only">
+                {{
+                  'sales.preview.title' | translate
+                }}
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">{{ 'sales.preview.account' | translate }}</th>
+                  <th scope="col">{{ 'sales.preview.description' | translate }}</th>
+                  <th scope="col" class="num">{{ 'sales.preview.debit' | translate }}</th>
+                  <th scope="col" class="num">{{ 'sales.preview.credit' | translate }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (line of summary().preview; track $index) {
+                  <tr [attr.data-preview]="$index + 1">
+                    <td>
+                      @if (line.account; as account) {
+                        <span class="mono">{{ account.code }}</span> {{ account.name }}
+                      } @else {
+                        <span class="text-secondary">{{ 'sales.preview.noAccount' | translate }}</span>
+                      }
+                    </td>
+                    <td>{{ line.text ? (line.text | translate) : (line.description ?? '') }}</td>
+                    <td class="num cell-nowrap">{{ line.debit ? formatMoney(line.debit) : '' }}</td>
+                    <td class="num cell-nowrap">{{ line.credit ? formatMoney(line.credit) : '' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <p class="text-secondary text-caption note">
+            {{ (summary().goods ? 'sales.preview.noteCost' : 'sales.preview.note') | translate }}
+          </p>
+        }
+      </bba-card>
+
+      @if (failure(); as failed) {
+        <div class="form-error" role="alert" data-testid="form-error">
+          <span>{{ failed.key | translate: failed.params }}</span>
+          @if (failed.link; as link) {
+            <a class="link" data-testid="failure-link" [routerLink]="link.route">{{ link.label | translate }}</a>
+          }
+        </div>
+      }
+
+      <div class="submit">
+        <bba-button
+          variant="filled"
+          type="submit"
+          icon="task_alt"
+          data-testid="issue-sale"
+          [label]="'sales.form.issue' | translate"
+          [loading]="saving()"
+          [disabled]="saving()"
+        />
+      </div>
+    </form>
+  }
+}

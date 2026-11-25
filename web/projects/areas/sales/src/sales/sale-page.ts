@@ -1,0 +1,574 @@
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { SalApi, type SaleDimensionRef, type SaleResponse } from '@bba/api';
+import { type ApiError, IdempotencyKey, SessionStore, toApiError } from '@bba/core';
+import {
+  BannerComponent,
+  ButtonComponent,
+  CardComponent,
+  ConfirmDialogService,
+  ErrorStateComponent,
+  type KeyValueItem,
+  KeyValueComponent,
+  PageHeaderComponent,
+  SpinnerComponent,
+  StatusTagComponent,
+  TableComponent,
+  ToastService,
+  formatDate,
+  formatInstant,
+  formatMoney,
+  formatQuantity,
+  todayInGuatemala
+} from '@bba/ui';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { firstValueFrom } from 'rxjs';
+import { FEL_TONE, VOID_REASON_LENGTH, dteOf, voidable } from '../sale-rules';
+
+type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; sale: SaleResponse };
+
+/**
+ * A sale's page (UC-SAL-002): its FEL state with the note of each state, the DTE (authorisation, series, number, certification date),
+ * the sale's data (customer and receiver, dates, condition and where a cash sale was received, branch and dimensions, IVA), its
+ * entries (links for who holds `journal.read`) and, once reversed, the reversals; the lines with discount, base, IVA and, for who
+ * holds `stock_cost.read`, the cost; the totals, the balance and the due date. "Anular venta" (UC-SAL-004) for who holds `sale.void`
+ * while the sale is certified and today is within its cancellation window: a confirmation with a required reason that sends the
+ * version on screen as `If-Match` and one `Idempotency-Key` per confirmation; the API decides, and a refusal is said in the dialog.
+ */
+@Component({
+  selector: 'bba-sale-page',
+  imports: [
+    RouterLink,
+    PageHeaderComponent,
+    ButtonComponent,
+    CardComponent,
+    KeyValueComponent,
+    BannerComponent,
+    StatusTagComponent,
+    TableComponent,
+    SpinnerComponent,
+    ErrorStateComponent,
+    TranslatePipe
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    @switch (load().state) {
+      @case ('loading') {
+        <bba-spinner [label]="'sales.page.loading' | translate" />
+      }
+      @case ('error') {
+        <bba-page-header [title]="'sales.list.title' | translate">
+          <div actions>
+            <bba-button variant="text" icon="arrow_back" [label]="'sales.page.back' | translate" (clicked)="back()" />
+          </div>
+        </bba-page-header>
+        <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
+      }
+      @default {
+        @if (sale(); as s) {
+          <bba-page-header
+            [title]="s.number"
+            [subtitle]="'sales.page.subtitle' | translate: { receiver: s.receiver.name, date: date(s.saleDate) }"
+          >
+            <div meta>
+              <bba-status-tag data-testid="sale-status" [tone]="tone()" [label]="label('felStatus.' + s.felStatus, s.felStatus)" />
+            </div>
+            <div actions class="header-actions">
+              <bba-button variant="text" icon="arrow_back" [label]="'sales.page.back' | translate" (clicked)="back()" />
+              @if (canVoid && voidableNow()) {
+                <bba-button
+                  variant="outlined"
+                  tone="warn"
+                  icon="block"
+                  data-testid="void-sale"
+                  [label]="'sales.page.void' | translate"
+                  (clicked)="voidSale(s)"
+                />
+              }
+            </div>
+          </bba-page-header>
+
+          @switch (s.felStatus) {
+            @case ('PENDIENTE') {
+              <bba-banner tone="warning" data-testid="state-note">{{ 'sales.page.note.PENDIENTE' | translate }}</bba-banner>
+            }
+            @case ('RECHAZADO') {
+              <bba-banner tone="danger" data-testid="state-note">{{
+                'sales.page.note.RECHAZADO' | translate: { code: s.fel.rejectCode ?? '—' }
+              }}</bba-banner>
+            }
+            @case ('ANULACION_PENDIENTE') {
+              <bba-banner tone="warning" data-testid="state-note">{{
+                'sales.page.note.ANULACION_PENDIENTE' | translate: { reason: s.voidReason ?? '' }
+              }}</bba-banner>
+            }
+            @case ('ANULADO') {
+              <bba-banner tone="info" data-testid="state-note">{{
+                'sales.page.note.ANULADO'
+                  | translate: { date: instant(s.voidedAt), name: s.voidedBy?.name ?? '—', reason: s.voidReason ?? '' }
+              }}</bba-banner>
+            }
+            @case ('CERTIFICADO') {
+              @if (s.fel.cancelRefusalCode) {
+                <bba-banner tone="warning" data-testid="refusal-note">{{
+                  'sales.page.note.cancelRefused' | translate: { code: s.fel.cancelRefusalCode }
+                }}</bba-banner>
+              }
+              @if (canVoid && !voidableNow() && s.voidableUntil) {
+                <p class="text-secondary note" data-testid="window-closed">
+                  {{ 'sales.page.windowClosed' | translate: { date: date(s.voidableUntil) } }}
+                </p>
+              }
+            }
+          }
+
+          <div class="sections">
+            <bba-card [heading]="'sales.page.dte' | translate">
+              <bba-key-value data-testid="sale-dte" [items]="dteFacts()" />
+            </bba-card>
+            <bba-card [heading]="'sales.page.data' | translate">
+              <bba-key-value data-testid="sale-data" [items]="data()" />
+              @if (canCustomers) {
+                <a class="link customer-link" data-testid="customer-link" [routerLink]="['/socios/clientes', s.customer.id]">{{
+                  'sales.page.openCustomer' | translate: { code: s.customer.code }
+                }}</a>
+              }
+            </bba-card>
+            <bba-card [heading]="'sales.page.accounting' | translate">
+              <dl class="facts">
+                <div>
+                  <dt class="text-caption">{{ 'sales.sale.entry' | translate }}</dt>
+                  <dd>
+                    @if (canJournal) {
+                      <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', s.entry.id]">{{
+                        s.entry.number
+                      }}</a>
+                    } @else {
+                      <span class="mono" data-testid="entry-number">{{ s.entry.number }}</span>
+                    }
+                    <span class="text-secondary"> · {{ label('entryStatus.' + s.entry.status, s.entry.status) }}</span>
+                  </dd>
+                </div>
+                @if (s.costEntry; as cost) {
+                  <div>
+                    <dt class="text-caption">{{ 'sales.sale.costEntry' | translate }}</dt>
+                    <dd>
+                      @if (canJournal) {
+                        <a class="mono link" data-testid="cost-entry-link" [routerLink]="['/contabilidad/partidas', cost.id]">{{
+                          cost.number
+                        }}</a>
+                      } @else {
+                        <span class="mono" data-testid="cost-entry-number">{{ cost.number }}</span>
+                      }
+                      <span class="text-secondary"> · {{ label('entryStatus.' + cost.status, cost.status) }}</span>
+                    </dd>
+                  </div>
+                }
+                @for (reversal of reversals(); track reversal.id) {
+                  <div>
+                    <dt class="text-caption">{{ 'sales.page.' + reversal.kind | translate }}</dt>
+                    <dd>
+                      @if (canJournal) {
+                        <a class="mono link" data-testid="reversal-link" [routerLink]="['/contabilidad/partidas', reversal.id]">{{
+                          reversal.number
+                        }}</a>
+                      } @else {
+                        <span class="mono" data-testid="reversal-number">{{ reversal.number }}</span>
+                      }
+                    </dd>
+                  </div>
+                }
+                <div>
+                  <dt class="text-caption">{{ 'sales.sale.total' | translate }}</dt>
+                  <dd class="amount" data-testid="sale-total">Q {{ money(s.total) }}</dd>
+                </div>
+                @if (s.condition === 'CREDITO') {
+                  <div>
+                    <dt class="text-caption">{{ 'sales.sale.balance' | translate }}</dt>
+                    <dd class="amount" data-testid="sale-balance">Q {{ money(s.balance) }}</dd>
+                  </div>
+                  <div>
+                    <dt class="text-caption">{{ 'sales.sale.dueDate' | translate }}</dt>
+                    <dd data-testid="due-date">{{ date(s.dueDate) }}</dd>
+                  </div>
+                }
+              </dl>
+            </bba-card>
+          </div>
+
+          <bba-card [heading]="'sales.page.lines' | translate">
+            <bba-table data-testid="sale-lines" [label]="'sales.page.lines' | translate">
+              <thead>
+                <tr>
+                  <th scope="col" class="num">{{ 'sales.line.no' | translate }}</th>
+                  <th scope="col" class="item">{{ 'sales.line.product' | translate }}</th>
+                  <th scope="col" class="num">{{ 'sales.line.quantity' | translate }}</th>
+                  <th scope="col" class="num">{{ 'sales.line.unitPrice' | translate }}</th>
+                  <th scope="col" class="num">{{ 'sales.line.amount' | translate }}</th>
+                  <th scope="col" class="num">{{ 'sales.line.discount' | translate }}</th>
+                  <th scope="col" class="num">{{ 'sales.line.base' | translate }}</th>
+                  <th scope="col" class="num">{{ 'sales.line.vat' | translate }}</th>
+                  @if (showCost()) {
+                    <th scope="col" class="num">{{ 'sales.line.cost' | translate }}</th>
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                @for (line of s.lines ?? []; track line.lineNo) {
+                  <tr [attr.data-line]="line.lineNo">
+                    <td class="num">{{ line.lineNo }}</td>
+                    <th scope="row" class="item">
+                      <span class="mono">{{ line.product.code }}</span> {{ line.product.name }}
+                      @if (line.product.kind === 'SERVICIO') {
+                        <bba-status-tag class="kind" tone="info" [label]="'sales.line.service' | translate" />
+                      }
+                      @if (line.description) {
+                        <span class="description text-secondary">{{ line.description }}</span>
+                      }
+                      @if (line.unitPrice !== line.listPrice) {
+                        <span class="description text-secondary text-caption" data-testid="list-price">{{
+                          'sales.line.listPrice' | translate: { price: money(line.listPrice) }
+                        }}</span>
+                      }
+                    </th>
+                    <td class="num cell-nowrap">{{ quantity(line.quantity) }} {{ line.product.unit }}</td>
+                    <td class="num cell-nowrap">{{ money(line.unitPrice) }}</td>
+                    <td class="num cell-nowrap" data-testid="line-amount">{{ money(line.amount) }}</td>
+                    <td class="num cell-nowrap" data-testid="line-discount">{{ money(line.discount) }}</td>
+                    <td class="num cell-nowrap" data-testid="line-base">{{ money(line.base) }}</td>
+                    <td class="num cell-nowrap" data-testid="line-vat">{{ money(line.vat) }}</td>
+                    @if (showCost()) {
+                      <td class="num cell-nowrap" data-testid="line-cost">
+                        {{ line.cost === null || line.cost === undefined ? '—' : money(line.cost) }}
+                      </td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </bba-table>
+            <dl class="totals" data-testid="sale-totals">
+              <div>
+                <dt>{{ 'sales.totals.subtotal' | translate }}</dt>
+                <dd data-testid="total-subtotal">Q {{ money(s.subtotal) }}</dd>
+              </div>
+              <div>
+                <dt>{{ 'sales.totals.discount' | translate }}</dt>
+                <dd data-testid="total-discount">Q {{ money(s.discount) }}</dd>
+              </div>
+              <div>
+                <dt>{{ 'sales.totals.base' | translate }}</dt>
+                <dd data-testid="total-base">Q {{ money(s.base) }}</dd>
+              </div>
+              <div class="sub">
+                <dt>{{ 'sales.totals.goods' | translate }}</dt>
+                <dd data-testid="total-goods">Q {{ money(s.goodsBase) }}</dd>
+              </div>
+              <div class="sub">
+                <dt>{{ 'sales.totals.services' | translate }}</dt>
+                <dd data-testid="total-services">Q {{ money(s.servicesBase) }}</dd>
+              </div>
+              <div>
+                <dt>{{ (s.vatExempt ? 'sales.totals.vatExempt' : 'sales.totals.vat') | translate: { rate: rate(s.vatRate) } }}</dt>
+                <dd data-testid="total-vat">Q {{ money(s.vat) }}</dd>
+              </div>
+              <div class="grand">
+                <dt>{{ 'sales.totals.total' | translate }}</dt>
+                <dd data-testid="total-total">Q {{ money(s.total) }}</dd>
+              </div>
+            </dl>
+          </bba-card>
+
+          <p class="text-secondary text-caption trail" data-testid="trail">
+            {{ 'sales.page.trail' | translate: { name: s.issuedBy.name ?? '—', created: instant(s.createdAt) } }}
+            @if (s.voidRequestedAt) {
+              {{ 'sales.page.voidTrail' | translate: { name: s.voidRequestedBy?.name ?? '—', when: instant(s.voidRequestedAt) } }}
+            }
+          </p>
+        }
+      }
+    }
+  `,
+  styles: `
+    @use 'breakpoints' as bp;
+    :host {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-4);
+    }
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2);
+    }
+    .sections {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(24rem, 100%), 1fr));
+      gap: var(--space-4);
+    }
+    .facts {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+      gap: var(--space-3) var(--space-4);
+      margin: 0;
+    }
+    dd {
+      margin: 0;
+    }
+    .amount {
+      font-variant-numeric: tabular-nums;
+      font-weight: var(--font-weight-semibold);
+    }
+    .link {
+      color: var(--text-primary);
+      font-weight: var(--font-weight-semibold);
+    }
+    .customer-link {
+      display: inline-block;
+      margin-top: var(--space-3);
+    }
+    .item {
+      min-width: 14rem;
+    }
+    tbody .item {
+      font-weight: var(--font-weight-regular);
+    }
+    .kind {
+      display: inline-block;
+      margin-left: var(--space-1);
+    }
+    .description {
+      display: block;
+    }
+    .totals {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      row-gap: var(--space-1);
+      max-width: 24rem;
+      margin: var(--space-4) 0 0 auto;
+      @include bp.down(xs) {
+        max-width: none;
+      }
+    }
+    .totals div {
+      display: contents;
+    }
+    .totals dt {
+      color: var(--text-secondary);
+    }
+    .totals dd {
+      padding-left: var(--space-4);
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-primary);
+    }
+    .totals .sub dt {
+      padding-left: var(--space-4);
+      font-size: var(--font-size-caption);
+    }
+    .totals .sub dd {
+      font-size: var(--font-size-caption);
+      color: var(--text-secondary);
+    }
+    .totals .grand dt,
+    .totals .grand dd {
+      font-weight: var(--font-weight-semibold);
+      color: var(--text-primary);
+      border-top: 2px solid var(--text-primary);
+      padding-top: var(--space-1);
+    }
+    .trail,
+    .note {
+      margin: 0;
+    }
+  `
+})
+export class SalePage {
+  readonly id = input.required<string>();
+
+  private readonly api = inject(SalApi);
+  private readonly confirm = inject(ConfirmDialogService);
+  private readonly toast = inject(ToastService);
+  private readonly translate = inject(TranslateService);
+  private readonly router = inject(Router);
+  private readonly session = inject(SessionStore);
+
+  protected readonly canVoid = this.session.can('sale.void');
+  protected readonly canJournal = this.session.can('journal.read');
+  protected readonly canCustomers = this.session.can('customer.read');
+  protected readonly load = signal<Load>({ state: 'loading' });
+  protected readonly sale = computed(() => {
+    const load = this.load();
+    return load.state === 'ready' ? load.sale : null;
+  });
+  protected readonly tone = computed(() => {
+    const s = this.sale();
+    return s ? (FEL_TONE[s.felStatus] ?? 'neutral') : 'neutral';
+  });
+  protected readonly voidableNow = computed(() => {
+    const s = this.sale();
+    return !!s && voidable(s, todayInGuatemala());
+  });
+  /** The cost column only when the API sends a cost (`stock_cost.read`) on some line. */
+  protected readonly showCost = computed(() => (this.sale()?.lines ?? []).some((line) => line.cost !== null && line.cost !== undefined));
+  protected readonly reversals = computed(() => {
+    const s = this.sale();
+    if (!s) return [];
+    return [
+      ...(s.reversal ? [{ ...s.reversal, kind: 'reversal' }] : []),
+      ...(s.costReversal ? [{ ...s.costReversal, kind: 'costReversal' }] : [])
+    ];
+  });
+
+  protected readonly dteFacts = computed<KeyValueItem[]>(() => {
+    const s = this.sale()!;
+    return [
+      { label: this.t('dte.type'), value: 'FACT', mono: true },
+      { label: this.t('dte.uuid'), value: s.fel.uuid ?? null, mono: true },
+      { label: this.t('dte.series'), value: s.fel.series ?? null, mono: true },
+      { label: this.t('dte.number'), value: s.fel.number ?? null, mono: true },
+      { label: this.t('dte.certifiedAt'), value: s.fel.certifiedAt ? formatInstant(s.fel.certifiedAt) : null },
+      ...(s.fel.rejectCode ? [{ label: this.t('dte.rejectCode'), value: s.fel.rejectCode, mono: true }] : []),
+      ...(s.fel.cancelledAt ? [{ label: this.t('dte.cancelledAt'), value: formatInstant(s.fel.cancelledAt) }] : []),
+      ...(s.voidableUntil ? [{ label: this.t('dte.voidableUntil'), value: formatDate(s.voidableUntil) }] : [])
+    ];
+  });
+
+  protected readonly data = computed<KeyValueItem[]>(() => {
+    const s = this.sale()!;
+    const ref = (value: SaleDimensionRef | null | undefined) =>
+      value ? `${value.code} ${value.name}${value.active ? '' : ` (${this.t('page.inactive')})`}` : null;
+    return [
+      { label: this.t('sale.customer'), value: `${s.customer.code} ${s.customer.legalName}` },
+      { label: this.t('sale.receiver'), value: `${s.receiver.name} · NIT ${s.receiver.nit}` },
+      { label: this.t('sale.date'), value: formatDate(s.saleDate) },
+      { label: this.t('sale.stockDate'), value: formatDate(s.stockDate) },
+      { label: this.t('sale.condition'), value: this.label(`condition.${s.condition}`, s.condition) },
+      ...(s.receivedIn
+        ? [
+            {
+              label: this.t('sale.receivedIn'),
+              value: s.receivedIn.bankAccount
+                ? `${s.receivedIn.bankAccount.name} · ${s.receivedIn.bankAccount.bankName}`
+                : this.t('receivedIn.CASH')
+            }
+          ]
+        : []),
+      { label: this.t('sale.branch'), value: ref(s.branch) },
+      { label: this.t('sale.costCenter'), value: ref(s.costCenter) },
+      { label: this.t('sale.businessLine'), value: ref(s.businessLine) },
+      { label: this.t('sale.project'), value: ref(s.project) },
+      {
+        label: this.t('sale.vat'),
+        value: s.vatExempt
+          ? this.t('page.vatExempt', { document: s.exemptionDocument ?? '—' })
+          : this.t('page.vatRate', { rate: this.rate(s.vatRate) })
+      },
+      { label: this.t('sale.currency'), value: s.currency },
+      { label: this.t('sale.notes'), value: s.notes ?? null }
+    ];
+  });
+
+  constructor() {
+    effect(() => {
+      this.id();
+      untracked(() => void this.reload());
+    });
+  }
+
+  protected date(iso: string): string {
+    return formatDate(iso);
+  }
+
+  protected instant(iso: string | null | undefined): string {
+    return iso ? formatInstant(iso) : '';
+  }
+
+  protected money(cents: number): string {
+    return formatMoney(cents);
+  }
+
+  protected quantity(thousandths: number): string {
+    return formatQuantity(thousandths);
+  }
+
+  /** Basis points as a percentage (1200 → "12"). */
+  protected rate(bp: number): string {
+    return formatQuantity(bp * 10);
+  }
+
+  protected back(): void {
+    void this.router.navigate(['/ventas']);
+  }
+
+  protected async reload(): Promise<void> {
+    if (this.load().state !== 'ready') this.load.set({ state: 'loading' });
+    try {
+      this.load.set({ state: 'ready', sale: await firstValueFrom(this.api.getSale({ path: { id: this.id() } })) });
+    } catch (error) {
+      this.load.set({ state: 'error', error: toApiError(error) });
+    }
+  }
+
+  /**
+   * UC-SAL-004: the DTE is cancelled at SAT through the certifier, then the entries are reversed and the stock comes back; the sale
+   * stays as annulled. One key per confirmation, reused if the user confirms again after a failure shown in the dialog.
+   */
+  protected async voidSale(s: SaleResponse): Promise<void> {
+    const key = new IdempotencyKey();
+    const done = await firstValueFrom(
+      this.confirm.confirm({
+        title: 'sales.page.confirm.title',
+        message: s.costEntry ? 'sales.page.confirm.messageCost' : 'sales.page.confirm.message',
+        warning: 'sales.page.confirm.warning',
+        params: {
+          number: s.number,
+          dte: dteOf(s) ?? '—',
+          entry: s.entry.number,
+          cost: s.costEntry?.number ?? '',
+          until: s.voidableUntil ? formatDate(s.voidableUntil) : '—'
+        },
+        tone: 'warn',
+        confirmLabel: 'sales.page.confirm.confirm',
+        icon: 'block',
+        reason: { label: 'sales.page.confirm.reason', maxLength: VOID_REASON_LENGTH },
+        errorParams: (error) => ({
+          ...error.params,
+          ...(typeof error.params['until'] === 'string' ? { until: formatDate(error.params['until'] as string) } : {})
+        }),
+        action: async (reason) => {
+          try {
+            await firstValueFrom(
+              this.api.voidSale(
+                { path: { id: s.id }, header: { 'If-Match': `"${s.version}"`, 'Idempotency-Key': key.current() } },
+                { reason }
+              )
+            );
+          } catch (error) {
+            // A refused cancellation committed the void's first step under this key (E12): the key's stored answer is that step's
+            // (`ANULACION_PENDIENTE`, E11), so a second confirmation must be a new request, never its replay.
+            if (toApiError(error).code === 'SAL_FEL_CANCEL_REFUSED') key.renew();
+            throw error;
+          }
+        }
+      })
+    );
+    // A refusal was said in the dialog (a 412, a refused cancellation, a closed period): the page shows what is stored now, and the
+    // notice follows the sale as it is now, not the answer, which may be a replay of the void's first step.
+    await this.reload();
+    const now = this.sale();
+    if (!done || !now) return;
+    if (now.felStatus === 'ANULADO') this.toast.success('sales.page.voidedToast', { number: now.number });
+    else if (now.felStatus === 'ANULACION_PENDIENTE') this.toast.success('sales.page.voidPendingToast', { number: now.number });
+  }
+
+  /** A label of the area, or the raw code when it has none. */
+  protected label(key: string, raw: string): string {
+    const full = `sales.${key}`;
+    const text = this.translate.instant(full) as string;
+    return text === full ? raw : text;
+  }
+
+  private t(key: string, params?: Record<string, unknown>): string {
+    return this.translate.instant(`sales.${key}`, params) as string;
+  }
+}

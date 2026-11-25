@@ -1185,19 +1185,33 @@ As built, beside the design:
 - **`voidableUntil`** is in every answer, `null` in the list's items; `lines` only on a single sale.
 - **TC-SAL-003-05:** a bank account in another currency cannot exist (`bank_account_currency_ck` is `GTQ` only), so the `REFERENCE_NOT_ALLOWED` of E3 for a currency is coded and not testable; the test covers an unknown and an inactive account instead.
 
-The web area `sales` with the list, the page, the issue page and the book, and the customer screens' changes, is not built (the web of 7b-1).
+**Web implemented 2026-11-25** (not committed until the user's review):
+
+- The area `sales` (`web/projects/areas/sales/`, menu group "Ventas", entry "Facturas de venta" with `sale.read`): the list `/ventas` (UC-SAL-001; the FEL state chips, the record, the condition, the customer, the branch, the dates and the search, all in the URL), the sale's page `/ventas/{id}` (UC-SAL-002, with "Anular venta", UC-SAL-004: a confirmation with the reason, `If-Match` and one `Idempotency-Key` per confirmation; the notice follows the answer's FEL state) and the issue page `/ventas/nueva` (UC-SAL-003, `?cliente=` from a customer's "Facturar"; the notice follows the answer's FEL state: certified, pending or rejected). The money rules the page shows before sending (the line amount, the discount's sharing, the IVA split, the tier price, the body and the sale entry's preview) are in `sale-rules.ts`, with its spec on the use case's figures.
+- The sales book (UC-SAL-005) in the area `reporting` (`web/projects/areas/reporting/src/sales-book/`), `/reportes/libro-de-ventas`, menu entry "Libro de ventas" under "Reportes" with `report.read`, with the other books' CSV and print.
+- The customer screens (area `partners`): UC-CLI-001 A3 and UC-CLI-002 A3 (below and `UseCase-CLI.md`).
+- The FEL states have their rows in the design system's tone table; the icons `sell` and `library_books` were added to the subset.
+- e2e: `web/e2e/sales.invoices.spec.ts` (TC-SAL-001-01, TC-SAL-002-01, TC-SAL-003-01, TC-SAL-003-02, TC-SAL-004-01), `web/e2e/partners.customers.spec.ts` (TC-SAL-003-23) and `web/e2e/reporting.sales-book.spec.ts` (TC-SAL-005-01). The e2e stack's simulated certifier certifies by default and has no HTTP control, so the pending, rejected and void-pending states are covered by the api tests only (TC-SAL-003-16, -17, -19, TC-SAL-004-04..06); the screens show them, checked by hand with intercepted answers.
+
+Departures of the web, for the user:
+
+- **The sales book's route and menu:** `/reportes/libro-de-ventas` under "Reportes", with the other books and served by `reporting`, instead of `/ventas/libro-de-ventas` under "Ventas" (Module Overview, UC-SAL-005 trigger). Open question for the user: keep it with the books, or move it to the sales area as the inventory book sits in `inventory`.
+- **Dimensions the accounts require:** the demo's sales and cost-of-sales accounts require a cost centre and a business line (BR-JRN-013), and the server fills none in (BR-DIM-002). For who may read the chart (`account.read`), the page marks those pickers "Obligatorio" and refuses to send without them; it proposes only the customer's defaults, never the account's. Open question: whether the issue page should also propose the sales account's default dimensions, as the entry screen does (BR-DIM-002).
+- **The preview** shows the sale entry only; the cost entry's value is the average cost the stock exit takes at posting, so a note says it is posted too.
+- **The sale date** is limited on the page to 2026-01-01 to today; the certifier's tolerance (a Draft parameter, BR-SAL-008) is the server's, and its `OUT_OF_RANGE` is shown under the date with the date it names.
+- **The list** adds a "Registro" filter (issued or annulled) beside the FEL chips; the DTE and the due date show from 1600 px, the DTE under the receiver below that.
 
 | UC | Status |
 |---|---|
-| UC-SAL-001 | Backend implemented 2026-11-25 (7b-1) |
-| UC-SAL-002 | Backend implemented 2026-11-25 (7b-1) |
-| UC-SAL-003 | Backend implemented 2026-11-25 (7b-1) |
-| UC-SAL-004 | Backend implemented 2026-11-25 (7b-1) |
-| UC-SAL-005 | Backend implemented 2026-11-25 (7b-1) |
+| UC-SAL-001 | Implemented (backend and web, 2026-11-25, 7b-1) |
+| UC-SAL-002 | Implemented (backend and web, 2026-11-25, 7b-1) |
+| UC-SAL-003 | Implemented (backend and web, 2026-11-25, 7b-1); the user's default branch waits for UC-POS (BR-SAL-016) |
+| UC-SAL-004 | Implemented (backend and web, 2026-11-25, 7b-1) |
+| UC-SAL-005 | Implemented (backend and web, 2026-11-25, 7b-1); the screen at `/reportes/libro-de-ventas` (departure above) |
 
 Increment 7b-1 also changes built use cases, each marked "7b-1" in its text, whose test cases live here (UC-SAL-003, "Test Cases"), backend built with it:
 
-- UC-CLI-001 and UC-CLI-002: the receivables balance (`receivablesBalance`, `receivablesTotal`); the screens' "Cartera abierta", "Disponible", the customer's latest sales and "Facturar" wait for the web.
+- UC-CLI-001 and UC-CLI-002: the receivables balance (`receivablesBalance`, `receivablesTotal`); the screens' "Cartera abierta", "Saldo", "Disponible", the customer's latest sales and "Facturar", built with the web of 7b-1 (TC-SAL-003-23).
 - UC-CLI-008: E5 live.
 - UC-PER-003: E7, the close refused while a sale of the period waits for the certifier.
 - UC-INV-003 and UC-INV-007: the kinds `VENTA` and `ANULACION_VENTA`.

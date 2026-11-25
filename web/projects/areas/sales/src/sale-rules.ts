@@ -1,0 +1,432 @@
+import type { PriceTier, SaleRequest, SaleResponse } from '@bba/api';
+import { type StatusTone, parseQuantity } from '@bba/ui';
+
+export type FelStatus = SaleResponse['felStatus'];
+export type SaleStatus = SaleResponse['status'];
+export type SaleCondition = SaleResponse['condition'];
+
+/** BR-SAL-010: the five FEL states, in the order of the list's chips. */
+export const FEL_STATUSES: readonly FelStatus[] = ['PENDIENTE', 'CERTIFICADO', 'RECHAZADO', 'ANULACION_PENDIENTE', 'ANULADO'];
+export const SALE_STATUSES: readonly SaleStatus[] = ['EMITIDA', 'ANULADA'];
+export const CONDITIONS: readonly SaleCondition[] = ['CONTADO', 'CREDITO'];
+
+/** The status tones of components.md, "Status tone table" (Sale invoice). */
+export const FEL_TONE: Readonly<Record<FelStatus, StatusTone>> = {
+  PENDIENTE: 'warning',
+  CERTIFICADO: 'success',
+  RECHAZADO: 'danger',
+  ANULACION_PENDIENTE: 'warning',
+  ANULADO: 'neutral'
+};
+
+/** UC-SAL-001: the sortable fields; sale date descending by default. */
+export const SALE_SORTS = ['-saleDate', 'saleDate', '-number', 'number', '-total', 'total', '-dueDate', 'dueDate'] as const;
+export const DEFAULT_SALE_SORT = '-saleDate';
+
+/** The limits of the issue's body (UC-SAL-003 E2) and of a void's reason (UC-SAL-004 E8). */
+export const MAX_SALE_LINES = 50;
+export const SALE_NOTES_LENGTH = 500;
+export const SALE_DESCRIPTION_LENGTH = 200;
+export const VOID_REASON_LENGTH = 500;
+export const SALE_SEARCH_LENGTH = 50;
+export const MAX_LINE_QUANTITY = 1_000_000_000;
+export const MAX_UNIT_PRICE = 1_000_000_000_000;
+/** No IVA rate is on record before it, so no sale is dated before it (BR-SAL-008). */
+export const FIRST_SALE_DATE = '2026-01-01';
+/**
+ * The consumer-final limit in cents from 2026-01-01 (BR-TAX-004, verified law): the page says it before sending; the server reads the
+ * dated value (`tax.api.SalesParameters`) and decides.
+ */
+export const FINAL_CONSUMER_LIMIT = 250_000;
+
+/** The IVA rate in basis points by the date it starts (BR-TAX-001), newest last; the server's answer is the one that counts. */
+export const VAT_RATES: readonly { readonly from: string; readonly rate: number }[] = [{ from: FIRST_SALE_DATE, rate: 1200 }];
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ISO = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** The IVA rate in force on an ISO date, or null before the first one. */
+export function vatRateOn(date: string): number | null {
+  let rate: number | null = null;
+  for (const entry of VAT_RATES) if (date >= entry.from) rate = entry.rate;
+  return rate;
+}
+
+/** a × b / c rounded half up, for non-negative integers (BigInt: amounts reach 10^12 cents). */
+function mulDivHalfUp(a: number, b: number, c: number): number {
+  if (c === 0) return 0;
+  const product = BigInt(a) * BigInt(b);
+  const divisor = BigInt(c);
+  return Number((product * 2n + divisor) / (2n * divisor));
+}
+
+/** A line's amount (UseCase-SAL.md, "Money and quantities", 1): quantity × unit price / 1000, rounded half up. */
+export function lineAmount(quantity: number, unitPrice: number): number {
+  return mulDivHalfUp(quantity, unitPrice, 1000);
+}
+
+/**
+ * The header discount shared among the lines (BR-SAL-006, "Money and quantities", 3): each share is round half up(discount × amount /
+ * subtotal); the difference between their sum and the discount goes on the line with the largest amount (the first of equals); no
+ * share goes above its line's amount.
+ */
+export function shareDiscount(amounts: readonly number[], discount: number): number[] {
+  const subtotal = amounts.reduce((sum, amount) => sum + amount, 0);
+  if (subtotal === 0 || discount <= 0) return amounts.map(() => 0);
+  const shares = amounts.map((amount) => Math.min(amount, mulDivHalfUp(discount, amount, subtotal)));
+  let largest = 0;
+  amounts.forEach((amount, index) => {
+    if (amount > amounts[largest]) largest = index;
+  });
+  const rest = discount - shares.reduce((sum, share) => sum + share, 0);
+  shares[largest] = Math.max(0, Math.min(amounts[largest], shares[largest] + rest));
+  return shares;
+}
+
+/** A line's base and IVA from its net (BR-SAL-005, BR-SAL-007): base = round half up(net × 10 000 / (10 000 + rate)); exempt: no IVA. */
+export function splitNet(net: number, exempt: boolean, rate: number): { base: number; vat: number } {
+  if (exempt) return { base: net, vat: 0 };
+  const base = mulDivHalfUp(net, 10_000, 10_000 + rate);
+  return { base, vat: net - base };
+}
+
+/** One line of the issue page as the page reads it: the quantity as typed, the price in cents, the product's kind once chosen. */
+export interface DraftLine {
+  readonly kind: 'PRODUCTO' | 'SERVICIO' | null;
+  readonly quantity: string;
+  readonly unitPrice: number | null;
+}
+
+export interface LineFigures {
+  readonly amount: number;
+  readonly discount: number;
+  readonly base: number;
+  readonly vat: number;
+}
+
+export interface SaleTotals {
+  /** Per line, null while its quantity or price cannot be read. */
+  readonly lines: (LineFigures | null)[];
+  readonly subtotal: number;
+  readonly discount: number;
+  readonly total: number;
+  readonly base: number;
+  readonly vat: number;
+  readonly goodsBase: number;
+  readonly servicesBase: number;
+}
+
+/**
+ * The figures the page shows before sending (UseCase-SAL.md, "Money and quantities"), from the lines it can read; the server
+ * computes them again and its answer is the sale. A discount above the subtotal is shared as if it were the subtotal (the page refuses
+ * it before sending, UC-SAL-003 E2).
+ */
+export function saleTotals(lines: readonly DraftLine[], discount: number, exempt: boolean, rate: number | null): SaleTotals {
+  const amounts = lines.map((line) => {
+    const quantity = parseQuantity(line.quantity);
+    if (quantity === null || quantity < 1 || line.unitPrice === null || line.unitPrice < 1) return null;
+    return lineAmount(quantity, line.unitPrice);
+  });
+  const known = amounts.map((amount) => amount ?? 0);
+  const subtotal = known.reduce((sum, amount) => sum + amount, 0);
+  const header = Math.max(0, Math.min(discount, subtotal));
+  const shares = shareDiscount(known, header);
+  const figures = amounts.map((amount, index) => {
+    if (amount === null) return null;
+    const share = shares[index];
+    return { amount, discount: share, ...splitNet(amount - share, exempt || rate === null, rate ?? 0) };
+  });
+  const sum = (pick: (figure: LineFigures, index: number) => number) =>
+    figures.reduce((total, figure, index) => total + (figure ? pick(figure, index) : 0), 0);
+  return {
+    lines: figures,
+    subtotal,
+    discount: header,
+    total: subtotal - header,
+    base: sum((figure) => figure.base),
+    vat: sum((figure) => figure.vat),
+    goodsBase: sum((figure, index) => (lines[index].kind === 'SERVICIO' ? 0 : figure.base)),
+    servicesBase: sum((figure, index) => (lines[index].kind === 'SERVICIO' ? figure.base : 0))
+  };
+}
+
+/**
+ * The tier price of a quantity (BR-INV-006): the price of the last tier the quantity reaches; below the first tier, the first tier's
+ * price. Null without tiers.
+ */
+export function tierPrice(tiers: readonly PriceTier[] | null | undefined, quantity: number | null): number | null {
+  if (!tiers || tiers.length === 0) return null;
+  const ordered = [...tiers].sort((one, other) => one.fromQuantity - other.fromQuantity);
+  let price = ordered[0].unitPrice;
+  for (const tier of ordered) if ((quantity ?? 0) >= tier.fromQuantity) price = tier.unitPrice;
+  return price;
+}
+
+/** The header of the issue page, named like the API's fields. */
+export interface SaleDraftHeader {
+  readonly customerId: string;
+  readonly saleDate: string;
+  readonly branchId: string;
+  readonly costCenterId: string | null;
+  readonly businessLineId: string | null;
+  readonly projectId: string | null;
+  readonly condition: SaleCondition;
+  /** For a cash sale: null is "Caja", else the bank account. */
+  readonly bankAccountId: string | null;
+  readonly discount: number;
+  readonly notes: string;
+}
+
+export interface SaleDraftLine {
+  readonly productId: string;
+  readonly description: string;
+  readonly quantity: string;
+  readonly unitPrice: number;
+}
+
+/**
+ * The body of UC-SAL-003: texts trimmed, an empty optional left out; `receivedIn` only on a cash sale (`NOT_ALLOWED_VALUE` on
+ * credit); the page always sends the price it shows (A9).
+ */
+export function saleBody(header: SaleDraftHeader, lines: readonly SaleDraftLine[]): SaleRequest {
+  const notes = header.notes.trim();
+  return {
+    customerId: header.customerId,
+    saleDate: header.saleDate,
+    branchId: header.branchId,
+    ...(header.costCenterId ? { costCenterId: header.costCenterId } : {}),
+    ...(header.businessLineId ? { businessLineId: header.businessLineId } : {}),
+    ...(header.projectId ? { projectId: header.projectId } : {}),
+    condition: header.condition,
+    ...(header.condition === 'CONTADO'
+      ? {
+          receivedIn: header.bankAccountId
+            ? { kind: 'BANK_ACCOUNT' as const, bankAccountId: header.bankAccountId }
+            : { kind: 'CASH' as const }
+        }
+      : {}),
+    ...(header.discount > 0 ? { discount: header.discount } : {}),
+    ...(notes ? { notes } : {}),
+    lines: lines.map((line) => {
+      const description = line.description.trim();
+      return {
+        productId: line.productId,
+        ...(description ? { description } : {}),
+        quantity: parseQuantity(line.quantity) ?? 0,
+        unitPrice: line.unitPrice
+      };
+    })
+  };
+}
+
+/** An account as the preview names it. */
+export interface PreviewAccount {
+  readonly id: string;
+  readonly code: string;
+  readonly name: string;
+}
+
+/** One line of the sale entry's preview (UC-SAL-003 step 9). */
+export interface PreviewLine {
+  readonly account: PreviewAccount | null;
+  /** Translation key of the line's text when it is not a product's name. */
+  readonly text: string | null;
+  readonly description: string | null;
+  readonly debit: number;
+  readonly credit: number;
+}
+
+/**
+ * The sale entry the sale will post (BR-SAL-014, UC-SAL-003 step 9): the debit of the total on the debit account, then a credit of
+ * each line's base above 0 on the sales account, in line order, then the IVA credit when above 0. A line that cannot be read is left
+ * out. The cost entry is not previewed: its value is the average cost the stock exit takes at posting (BR-SAL-015).
+ */
+export function previewEntry(
+  lines: readonly { readonly name: string | null }[],
+  totals: SaleTotals,
+  accounts: { readonly debit: PreviewAccount | null; readonly sales: PreviewAccount | null; readonly vat: PreviewAccount | null },
+  condition: SaleCondition
+): PreviewLine[] {
+  if (totals.lines.every((figure) => figure === null)) return [];
+  const preview: PreviewLine[] = [
+    {
+      account: accounts.debit,
+      text: condition === 'CREDITO' ? 'sales.preview.receivables' : 'sales.preview.cash',
+      description: null,
+      debit: totals.total,
+      credit: 0
+    }
+  ];
+  totals.lines.forEach((figure, index) => {
+    if (!figure || figure.base <= 0) return;
+    preview.push({ account: accounts.sales, text: null, description: lines[index]?.name ?? null, debit: 0, credit: figure.base });
+  });
+  if (totals.vat > 0) preview.push({ account: accounts.vat, text: 'sales.preview.vat', description: null, debit: 0, credit: totals.vat });
+  return preview;
+}
+
+export type DimensionField = 'costCenterId' | 'businessLineId' | 'projectId';
+
+/** An account's dimension flags (UC-COA-004), as the chart's answer carries them. */
+export interface DimensionFlags {
+  readonly requireCostCenter: boolean;
+  readonly requireBusinessLine: boolean;
+  readonly requireProject: boolean;
+}
+
+/**
+ * The dimensions the sale must name for its entries to post (BR-JRN-013): every one an account of the postings requires. The server
+ * fills none in (BR-DIM-002), so the page asks for them before sending; the ledger decides.
+ */
+export function requiredDimensions(accounts: readonly (DimensionFlags | null | undefined)[]): Set<DimensionField> {
+  const required = new Set<DimensionField>();
+  for (const account of accounts) {
+    if (!account) continue;
+    if (account.requireCostCenter) required.add('costCenterId');
+    if (account.requireBusinessLine) required.add('businessLineId');
+    if (account.requireProject) required.add('projectId');
+  }
+  return required;
+}
+
+/** The picker a ledger's dimension refusal names (`params.dimension` of `JRN_LINE_DIMENSION_*`). */
+export function dimensionField(dimension: unknown): DimensionField | 'branchId' | null {
+  switch (dimension) {
+    case 'COST_CENTER':
+      return 'costCenterId';
+    case 'BUSINESS_LINE':
+      return 'businessLineId';
+    case 'PROJECT':
+      return 'projectId';
+    case 'BRANCH':
+      return 'branchId';
+    default:
+      return null;
+  }
+}
+
+/** A customer's available credit: its limit less its balance, never below 0 (UC-CLI-001 A3); null when the balance is not known. */
+export function availableCredit(customer: {
+  readonly creditEnabled: boolean;
+  readonly creditLimit: number;
+  readonly receivablesBalance?: number | null;
+}): number | null {
+  if (!customer.creditEnabled || customer.receivablesBalance === null || customer.receivablesBalance === undefined) return null;
+  return Math.max(0, customer.creditLimit - customer.receivablesBalance);
+}
+
+/**
+ * UC-SAL-002 step 5, UC-SAL-004: "Anular venta" is offered while the sale is certified and today is on or before its cancellation
+ * deadline (`voidableUntil`); the API decides.
+ */
+export function voidable(sale: Pick<SaleResponse, 'status' | 'felStatus' | 'voidableUntil'>, today: string): boolean {
+  return sale.status === 'EMITIDA' && sale.felStatus === 'CERTIFICADO' && !!sale.voidableUntil && today <= sale.voidableUntil;
+}
+
+/** The DTE's series and number, or null before the certifier authorised it. */
+export function dteOf(sale: Pick<SaleResponse, 'fel'>): string | null {
+  return sale.fel.series && sale.fel.number ? `${sale.fel.series}-${sale.fel.number}` : null;
+}
+
+/** The list's state as the URL holds it (`?fel=&estado=&condicion=&cliente=&sucursal=&desde=&hasta=&q=&orden=&pagina=`). */
+export interface SaleListUrl {
+  readonly fel?: string;
+  readonly estado?: string;
+  readonly condicion?: string;
+  readonly cliente?: string;
+  readonly sucursal?: string;
+  readonly desde?: string;
+  readonly hasta?: string;
+  readonly q?: string;
+  readonly orden?: string;
+  readonly pagina?: string;
+}
+
+/** The query of `GET /sales`. */
+export interface SaleQuery {
+  felStatus?: FelStatus[];
+  status?: SaleStatus[];
+  condition?: SaleCondition;
+  customerId?: string;
+  branchId?: string;
+  from?: string;
+  to?: string;
+  q?: string;
+  sort: string;
+  page: number;
+  size: number;
+}
+
+export function felFilterOf(fel: string | undefined): FelStatus[] {
+  const asked = new Set((fel ?? '').split(','));
+  return FEL_STATUSES.filter((status) => asked.has(status));
+}
+
+export function statusFilterOf(estado: string | undefined): SaleStatus | null {
+  return (SALE_STATUSES as readonly string[]).includes(estado ?? '') ? (estado as SaleStatus) : null;
+}
+
+export function conditionFilterOf(condicion: string | undefined): SaleCondition | null {
+  return (CONDITIONS as readonly string[]).includes(condicion ?? '') ? (condicion as SaleCondition) : null;
+}
+
+export function idFilterOf(id: string | undefined): string | null {
+  return id && UUID.test(id) ? id : null;
+}
+
+/** A complete, real ISO date, or null. */
+export function dateFilterOf(text: string | undefined): string | null {
+  const match = text?.match(ISO);
+  if (!match) return null;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? text! : null;
+}
+
+/** The search: trimmed, at most 50 characters (UC-SAL-001 E2), or null. */
+export function searchOf(q: string | undefined): string | null {
+  const text = (q ?? '').trim().slice(0, SALE_SEARCH_LENGTH);
+  return text === '' ? null : text;
+}
+
+export function saleSortOf(orden: string | undefined): string {
+  return (SALE_SORTS as readonly string[]).includes(orden ?? '') ? orden! : DEFAULT_SALE_SORT;
+}
+
+export function pageOf(pagina: string | undefined): number {
+  const page = Number(pagina);
+  return Number.isInteger(page) && page > 1 ? page : 1;
+}
+
+/** The query for the URL's state; a malformed value of the URL is left out (the API would refuse it). */
+export function saleListQuery(url: SaleListUrl, size: number): SaleQuery {
+  const fel = felFilterOf(url.fel);
+  const status = statusFilterOf(url.estado);
+  const condition = conditionFilterOf(url.condicion);
+  const customer = idFilterOf(url.cliente);
+  const branch = idFilterOf(url.sucursal);
+  const from = dateFilterOf(url.desde);
+  const to = dateFilterOf(url.hasta);
+  const q = searchOf(url.q);
+  return {
+    ...(fel.length > 0 ? { felStatus: fel } : {}),
+    ...(status ? { status: [status] } : {}),
+    ...(condition ? { condition } : {}),
+    ...(customer ? { customerId: customer } : {}),
+    ...(branch ? { branchId: branch } : {}),
+    ...(from ? { from } : {}),
+    // `from` after `to` is refused by the API (UC-SAL-001 E2): the end is dropped until it makes sense.
+    ...(to && !(from && from > to) ? { to } : {}),
+    ...(q ? { q } : {}),
+    sort: saleSortOf(url.orden),
+    page: pageOf(url.pagina),
+    size
+  };
+}
+
+/** An API field path (`lines[2].quantity`, `receivedIn.bankAccountId`) as the line it names (0-based) and the field. */
+export function fieldPath(path: string): { line: number | null; field: string } {
+  const match = path.match(/^lines\[(\d+)\](?:\.(.+))?$/);
+  if (match) return { line: Number(match[1]), field: match[2] ?? '' };
+  return { line: null, field: path.split('.')[0] };
+}

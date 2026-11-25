@@ -32,7 +32,7 @@ import { type CustomerStatus, STATUSES, STATUS_TONE } from './customer-rules';
 type Load =
   | { state: 'loading' }
   | { state: 'error'; error: ApiError }
-  | { state: 'ready'; items: CustomerResponse[]; hasNext: boolean; total: number };
+  | { state: 'ready'; items: CustomerResponse[]; hasNext: boolean; total: number; receivablesTotal: number | null };
 
 /** The five tiles: a key, the statuses it counts (none: every customer). */
 const TILES: readonly { key: string; statuses: readonly CustomerStatus[] }[] = [
@@ -50,7 +50,9 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
  * "Clientes" (UC-CLI-001), parallel to "Proveedores": the tiles count by status and filter the list when pressed; search by code,
  * names or NIT; a status filter; code order by default, sortable by name. All in the URL (`?q=&estado=ACTIVO&orden=legalName&pagina=2`;
  * the "stopped" tile is `estado=STOPPED`). The consumer final is listed with its tag. "Nuevo cliente" for who may request one
- * (UC-CLI-003); a row opens the customer. The receivables balance comes with UC-SAL (7b).
+ * (UC-CLI-003); a row opens the customer. 7b-1 (UC-CLI-001 A3): when the API sends the receivables (`sale.read`), the tile "Cartera
+ * abierta" (the company's total, not a filter), the column "Saldo" and the available credit under "Crédito"; "Facturar" on an
+ * ACTIVO row for `sale.create` opens the issue page with the customer chosen (a route of the sales area, never its code).
  */
 @Component({
   selector: 'bba-customers-page',
@@ -93,7 +95,12 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
       </div>
     </bba-page-header>
 
-    <ul class="tiles" data-testid="customer-tiles" [attr.aria-label]="'partners.customers.list.tiles' | translate">
+    <ul
+      class="tiles"
+      [class.six]="receivablesTotal() !== null"
+      data-testid="customer-tiles"
+      [attr.aria-label]="'partners.customers.list.tiles' | translate"
+    >
       @for (tile of tiles; track tile.key) {
         <li [class.wide]="tile.key === 'all'">
           <bba-kpi-tile
@@ -102,6 +109,15 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
             [value]="counts()[tile.key] === undefined ? '…' : formatCount(counts()[tile.key]!)"
             [pressed]="statusFilter() === tile.key || (tile.key === 'all' && statusFilter() === null)"
             (toggled)="pickTile(tile.key)"
+          />
+        </li>
+      }
+      @if (receivablesTotal() !== null) {
+        <li>
+          <bba-kpi-tile
+            data-tile="receivables"
+            [label]="'partners.customers.list.tile.receivables' | translate"
+            [value]="'Q ' + money(receivablesTotal()!)"
           />
         </li>
       }
@@ -163,10 +179,18 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
                 <th bba-sort-header="code" [label]="'partners.list.code' | translate"></th>
                 <th bba-sort-header="legalName" [label]="'partners.customers.list.customer' | translate"></th>
                 <th scope="col">{{ 'partners.list.nit' | translate }}</th>
-                <th scope="col" class="hide-sm">{{ 'partners.customers.list.contact' | translate }}</th>
+                <th scope="col" class="wide-col">{{ 'partners.customers.list.contact' | translate }}</th>
                 <th scope="col" class="hide-xs">{{ 'partners.customers.list.credit' | translate }}</th>
+                @if (showBalance()) {
+                  <th scope="col" class="num hide-xs">{{ 'partners.customers.list.balance' | translate }}</th>
+                }
                 <th scope="col" class="hide-sm">{{ 'partners.customers.list.vat' | translate }}</th>
                 <th scope="col">{{ 'partners.list.status' | translate }}</th>
+                @if (canInvoice) {
+                  <th scope="col">
+                    <span class="sr-only">{{ 'partners.customers.list.actions' | translate }}</span>
+                  </th>
+                }
               </tr>
             </thead>
             <tbody>
@@ -190,7 +214,7 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
                     }
                   </th>
                   <td class="mono">{{ customer.nit }}</td>
-                  <td class="hide-sm">
+                  <td class="wide-col">
                     @if (customer.contactName || customer.phone || customer.email) {
                       @if (customer.contactName) {
                         <span class="line">{{ customer.contactName }}</span>
@@ -205,7 +229,15 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
                       <span class="text-secondary">—</span>
                     }
                   </td>
-                  <td class="hide-xs cell-nowrap" data-testid="customer-credit">{{ credit(customer) }}</td>
+                  <td class="hide-xs cell-nowrap">
+                    <span class="line" data-testid="customer-credit">{{ credit(customer) }}</span>
+                    @if (available(customer); as text) {
+                      <span class="sub text-secondary" data-testid="customer-available">{{ text }}</span>
+                    }
+                  </td>
+                  @if (showBalance()) {
+                    <td class="num hide-xs cell-nowrap" data-testid="customer-balance">{{ money(customer.receivablesBalance ?? 0) }}</td>
+                  }
                   <td class="hide-sm">
                     {{ (customer.vatExempt ? 'partners.customers.vat.exempt' : 'partners.customers.vat.subject') | translate }}
                   </td>
@@ -216,6 +248,20 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
                       [label]="'partners.status.' + customer.status | translate"
                     />
                   </td>
+                  @if (canInvoice) {
+                    <td class="cell-nowrap">
+                      @if (customer.status === 'ACTIVO') {
+                        <bba-button
+                          variant="text"
+                          size="sm"
+                          icon="sell"
+                          data-testid="invoice-customer"
+                          [label]="'partners.customers.invoice' | translate"
+                          (clicked)="invoice(customer)"
+                        />
+                      }
+                    </td>
+                  }
                 </tr>
               }
             </tbody>
@@ -241,6 +287,11 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
       list-style: none;
       @include bp.up(xl) {
         grid-template-columns: repeat(5, minmax(0, 1fr));
+      }
+      &.six {
+        @include bp.up(xl) {
+          grid-template-columns: repeat(6, minmax(0, 1fr));
+        }
       }
       @include bp.down(xs) {
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -287,6 +338,13 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
         display: none;
       }
     }
+    /* Below xl the contact is on the customer's page: the balance and "Facturar" (7b-1) need the width. */
+    .wide-col {
+      display: none;
+      @include bp.up(xl) {
+        display: table-cell;
+      }
+    }
     .count {
       margin: 0;
     }
@@ -315,7 +373,15 @@ export class CustomersPage implements OnInit {
     label: this.translate.instant(`partners.status.${value}`) as string
   }));
   protected readonly formatCount = formatCount;
+  protected readonly canInvoice = this.session.can('sale.create');
   private generation = 0;
+
+  /** 7b-1, UC-CLI-001 A3: the receivables, only when the API sends them (`sale.read`); never shown as 0 when it does not. */
+  protected readonly receivablesTotal = computed(() => {
+    const load = this.load();
+    return load.state === 'ready' ? load.receivablesTotal : null;
+  });
+  protected readonly showBalance = computed(() => this.receivablesTotal() !== null);
 
   protected readonly sort = computed(() => ((SORTS as readonly string[]).includes(this.orden() ?? '') ? this.orden()! : 'code'));
   protected readonly page = computed(() => Math.max(1, Number(this.pagina()) || 1));
@@ -353,6 +419,23 @@ export class CustomersPage implements OnInit {
           days: customer.creditDays
         }) as string)
       : (this.translate.instant('partners.customers.cash') as string);
+  }
+
+  protected money(cents: number): string {
+    return formatMoney(cents);
+  }
+
+  /** "Disponible Q 39,000.00" for a credit customer whose balance the API sends. */
+  protected available(customer: CustomerResponse): string | null {
+    if (!customer.creditEnabled || customer.receivablesBalance === null || customer.receivablesBalance === undefined) return null;
+    return this.translate.instant('partners.customers.available', {
+      amount: formatMoney(Math.max(0, customer.creditLimit - customer.receivablesBalance))
+    }) as string;
+  }
+
+  /** UC-SAL-003 trigger: the issue page with this customer chosen. */
+  protected invoice(customer: CustomerResponse): void {
+    void this.router.navigate(['/ventas/nueva'], { queryParams: { cliente: customer.id } });
   }
 
   protected pickTile(key: string): void {
@@ -445,7 +528,8 @@ export class CustomersPage implements OnInit {
           state: 'ready',
           items: answer.items,
           hasNext: answer.page.hasNext,
-          total: answer.page.total ?? answer.items.length
+          total: answer.page.total ?? answer.items.length,
+          receivablesTotal: answer.receivablesTotal ?? null
         });
     } catch (error) {
       if (generation === this.generation) this.load.set({ state: 'error', error: toApiError(error) });

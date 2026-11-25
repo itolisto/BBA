@@ -1,0 +1,279 @@
+import { type Page, expect, test } from '@playwright/test';
+import { stockByBranch } from './support/inventory';
+import { confirmDialog, pick } from './support/purchase-orders';
+import {
+  BUSINESS_LINE,
+  COST_CENTER,
+  CREDIT_CUSTOMER,
+  SALE_BRANCH,
+  SALE_PRODUCT,
+  SALE_SERVICE,
+  customerByName,
+  finalConsumerId,
+  issueSale,
+  money,
+  saleOf,
+  voidSales
+} from './support/sales';
+import { USERS, signIn } from './support/session';
+import { personPage } from './support/suppliers';
+
+// The sales are issued in the first demo company by its seller (ventas@, VENTAS_AUX) or its accountant (contador@), and voided in
+// `finally` by its finance manager (finanzas@, FIN_GER): a sale is never deleted, and its void cancels the DTE, reverses its
+// entries and gives the stock and the customer's balance back (support/sales.ts). The e2e stack runs the simulated certifier, which
+// certifies by default; its other modes (reject, unreachable, timeout) have no HTTP control, so the pending, rejected and
+// void-pending paths are covered by the api tests only (UseCase-SAL.md, TC-SAL-003-16/17/19, TC-SAL-004-05/06).
+
+const status = (page: Page) => page.getByTestId('sale-status');
+
+/** Fills the header of "Nueva factura" for a credit sale to the seeded credit customer, at 0101 with the required dimensions. */
+async function creditHeader(page: Page): Promise<void> {
+  await pick(page, page, 'Cliente', CREDIT_CUSTOMER);
+  await expect(page.getByTestId('sale-condition')).toContainText('Crédito');
+  await pick(page, page, 'Sucursal', SALE_BRANCH);
+  await pick(page, page, 'Centro de costo', COST_CENTER.name);
+  await pick(page, page, 'Línea de negocio', BUSINESS_LINE.name);
+}
+
+/** Fills line [n] (1-based) with a product and a quantity; the tier price is proposed. */
+async function fillLine(page: Page, n: number, code: string, units: string): Promise<void> {
+  const row = page.getByTestId('form-lines').locator(`tr[data-line="${n}"]`);
+  await pick(page, row, 'Producto', code);
+  await row.getByTestId('line-quantity').locator('input').fill(units);
+  await expect(row.getByTestId('line-amount')).not.toHaveText('—');
+}
+
+test.describe('UC-SAL-001 List sales', () => {
+  test('TC-SAL-001-01 list on screen', async ({ page, browser }) => {
+    await signIn(page, USERS.sales);
+    const finance = await personPage(browser, USERS.finance);
+    let id: string | null = null;
+    try {
+      const sale = await issueSale(page, {
+        customerId: await finalConsumerId(page),
+        condition: 'CONTADO',
+        lines: [{ code: SALE_PRODUCT, units: 1 }]
+      });
+      id = sale.id;
+      expect(sale.felStatus).toBe('CERTIFICADO');
+
+      await page.locator('[data-menu="sale-invoices"]').click();
+      await expect(page.getByRole('heading', { name: 'Facturas de venta', level: 1 })).toBeVisible();
+      await page.getByTestId('sale-search').getByRole('searchbox').fill(sale.number);
+      await expect(page).toHaveURL(new RegExp(`q=${sale.number}`));
+      const rows = page.getByTestId('sales').locator('tbody tr');
+      await expect(rows).toHaveCount(1);
+      const row = rows.first();
+      await expect(row).toHaveAttribute('data-number', sale.number);
+      await expect(row.getByTestId('sale-receiver')).toContainText('Consumidor Final');
+      await expect(row.getByTestId('sale-total')).toHaveText(money(sale.total));
+      await expect(row.getByTestId('sale-status')).toHaveText('Certificada');
+      await expect(page.getByTestId('new-sale')).toBeVisible();
+
+      await row.getByTestId('sale-link').click();
+      await expect(page).toHaveURL(new RegExp(`/ventas/${sale.id}$`));
+      await expect(page.getByRole('heading', { name: sale.number, level: 1 })).toBeVisible();
+
+      // The auditor reads the sales (sale.read) but may not issue one.
+      const auditor = await personPage(browser, USERS.auditor);
+      await auditor.goto(`/ventas?q=${sale.number}`);
+      await expect(auditor.getByRole('heading', { name: 'Facturas de venta', level: 1 })).toBeVisible();
+      await expect(auditor.getByTestId('sales').locator(`tbody tr[data-number="${sale.number}"]`)).toHaveCount(1);
+      await expect(auditor.getByTestId('new-sale')).toHaveCount(0);
+    } finally {
+      await voidSales(finance, [id]);
+    }
+  });
+});
+
+test.describe('UC-SAL-002 See a sale', () => {
+  test('TC-SAL-002-01 sale page on screen', async ({ page, browser }) => {
+    await signIn(page, USERS.sales);
+    const finance = await personPage(browser, USERS.finance);
+    let id: string | null = null;
+    try {
+      const customer = await customerByName(page, CREDIT_CUSTOMER);
+      const issued = await issueSale(page, {
+        customerId: customer.id,
+        condition: 'CREDITO',
+        discount: 350,
+        lines: [
+          { code: SALE_PRODUCT, units: 2 },
+          { code: SALE_SERVICE, units: 1 }
+        ]
+      });
+      id = issued.id;
+      const sale = await saleOf(page, issued.id);
+      expect(sale.felStatus).toBe('CERTIFICADO');
+
+      await page.goto(`/ventas?q=${sale.number}`);
+      await page.getByTestId('sales').getByTestId('sale-link').click();
+      await expect(page.getByRole('heading', { name: sale.number, level: 1 })).toBeVisible();
+      await expect(status(page)).toHaveText('Certificada');
+      const dte = page.getByTestId('sale-dte');
+      await expect(dte).toContainText(sale.fel.uuid!);
+      await expect(dte).toContainText(sale.fel.series!);
+      await expect(dte).toContainText(sale.fel.number!);
+      await expect(page.getByTestId('sale-data')).toContainText(CREDIT_CUSTOMER);
+
+      // Each line shows the discount share, base and IVA the API computed (BR-SAL-005, BR-SAL-006).
+      for (const line of sale.lines ?? []) {
+        const row = page.getByTestId('sale-lines').locator(`tr[data-line="${line.lineNo}"]`);
+        await expect(row.getByTestId('line-amount')).toHaveText(money(line.amount));
+        await expect(row.getByTestId('line-discount')).toHaveText(money(line.discount));
+        await expect(row.getByTestId('line-base')).toHaveText(money(line.base));
+        await expect(row.getByTestId('line-vat')).toHaveText(money(line.vat));
+      }
+      await expect(page.getByTestId('total-base')).toHaveText(`Q ${money(sale.base)}`);
+      await expect(page.getByTestId('total-vat')).toHaveText(`Q ${money(sale.vat)}`);
+      await expect(page.getByTestId('total-total')).toHaveText(`Q ${money(sale.total)}`);
+      await expect(page.getByTestId('sale-balance')).toHaveText(`Q ${money(sale.total)}`);
+      await expect(page.getByTestId('due-date')).toHaveText(/\d{2}\/\d{2}\/\d{4}/);
+      await expect(page.getByText(sale.entry.number)).toBeVisible();
+      await expect(page.getByText(sale.costEntry!.number)).toBeVisible();
+      // The seller issues and does not void (UC-SAL-004, segregation by profile); the finance manager does.
+      await expect(page.getByTestId('void-sale')).toHaveCount(0);
+
+      await finance.goto(`/ventas/${sale.id}`);
+      await expect(finance.getByRole('heading', { name: sale.number, level: 1 })).toBeVisible();
+      await expect(finance.getByTestId('void-sale')).toBeVisible();
+    } finally {
+      await voidSales(finance, [id]);
+    }
+  });
+});
+
+test.describe('UC-SAL-003 Issue a sale invoice', () => {
+  test('TC-SAL-003-01 issue a credit sale on screen', async ({ page, browser }) => {
+    await signIn(page, USERS.sales);
+    const finance = await personPage(browser, USERS.finance);
+    let id: string | null = null;
+    try {
+      await page.goto('/ventas');
+      await page.getByTestId('new-sale').getByRole('button').click();
+      await expect(page.getByRole('heading', { name: 'Nueva factura', level: 1 })).toBeVisible();
+      await creditHeader(page);
+      await fillLine(page, 1, SALE_PRODUCT, '2');
+      await expect(page.getByTestId('form-lines').locator('tr[data-line="1"]').getByTestId('line-stock')).toContainText('0101');
+      await page.getByTestId('add-line').getByRole('button').click();
+      await fillLine(page, 2, SALE_SERVICE, '1');
+      await page.getByTestId('sale-discount').locator('input').fill('1.00');
+      await page.getByTestId('sale-discount').locator('input').blur();
+      await expect(page.getByTestId('form-discount')).toHaveText('Q 1.00');
+      await expect(page.getByTestId('form-total')).toHaveText('Q 34.00');
+
+      // The preview shows the receivables debit, the sales credits and the IVA before posting (BR-SAL-014).
+      const preview = page.getByTestId('entry-preview');
+      await expect(preview.locator('tr[data-preview="1"]')).toContainText('112010102');
+      await expect(preview.locator('tr[data-preview="1"]')).toContainText('34.00');
+      await expect(preview.locator('tr[data-preview="2"]')).toContainText('411010101');
+      await expect(preview.locator('tr[data-preview="3"]')).toContainText('411010101');
+      await expect(preview.locator('tr[data-preview="4"]')).toContainText('211020201');
+
+      const answer = page.waitForResponse((response) => response.url().endsWith('/api/v1/sales') && response.request().method() === 'POST');
+      await page.getByTestId('issue-sale').getByRole('button').click();
+      await confirmDialog(page, 'Emitir factura');
+      const created = await answer;
+      expect(created.status()).toBe(201);
+      const sale = (await created.json()) as Awaited<ReturnType<typeof saleOf>>;
+      id = sale.id;
+      await expect(page.getByText(`Se emitió la factura ${sale.number}: certificada.`)).toBeVisible();
+      await expect(page).toHaveURL(new RegExp(`/ventas/${sale.id}$`));
+      await expect(status(page)).toHaveText('Certificada');
+      await expect(page.getByTestId('sale-dte')).toContainText(sale.fel.number!);
+      await expect(page.getByTestId('total-base')).toHaveText(`Q ${money(sale.base)}`);
+      await expect(page.getByTestId('total-vat')).toHaveText(`Q ${money(sale.vat)}`);
+      await expect(page.getByTestId('total-total')).toHaveText('Q 34.00');
+    } finally {
+      await voidSales(finance, [id]);
+    }
+  });
+
+  test('TC-SAL-003-02 issue a cash sale to the consumer final on screen', async ({ page, browser }) => {
+    await signIn(page, USERS.contador);
+    const finance = await personPage(browser, USERS.finance);
+    let id: string | null = null;
+    try {
+      await page.goto('/ventas/nueva');
+      await expect(page.getByRole('heading', { name: 'Nueva factura', level: 1 })).toBeVisible();
+      // The consumer final is the default customer, with the notice of the limit; "Crédito" is not choosable for it.
+      await expect(page.getByRole('combobox', { name: 'Cliente' })).toHaveValue(/Consumidor Final/);
+      await expect(page.getByTestId('final-consumer-note')).toContainText('Q 2,500.00');
+      await page.getByRole('combobox', { name: 'Condición' }).click();
+      await expect(page.getByRole('option', { name: 'Crédito', exact: true })).toHaveAttribute('aria-disabled', 'true');
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('listbox')).toHaveCount(0);
+      // The accountant holds no bank.read: a cash sale is received in "Caja" (UC-SAL-003 E17).
+      await expect(page.getByTestId('sale-received-in')).toContainText('Caja');
+      await pick(page, page, 'Sucursal', SALE_BRANCH);
+      await pick(page, page, 'Centro de costo', COST_CENTER.name);
+      await pick(page, page, 'Línea de negocio', BUSINESS_LINE.name);
+      await fillLine(page, 1, SALE_PRODUCT, '2');
+      await expect(page.getByTestId('form-total')).toHaveText('Q 10.00');
+
+      const first = page.waitForResponse((response) => response.url().endsWith('/api/v1/sales') && response.request().method() === 'POST');
+      await page.getByTestId('issue-sale').getByRole('button').click();
+      await confirmDialog(page, 'Emitir factura');
+      const sale = (await (await first).json()) as Awaited<ReturnType<typeof saleOf>>;
+      id = sale.id;
+      await expect(page.getByText(`Se emitió la factura ${sale.number}: certificada.`)).toBeVisible();
+      await expect(status(page)).toHaveText('Certificada');
+
+      // A second sale of Q2,500.00 to the consumer final is refused (BR-TAX-004): nothing is issued.
+      await page.goto('/ventas/nueva');
+      await pick(page, page, 'Sucursal', SALE_BRANCH);
+      await pick(page, page, 'Centro de costo', COST_CENTER.name);
+      await pick(page, page, 'Línea de negocio', BUSINESS_LINE.name);
+      await fillLine(page, 1, SALE_SERVICE, '100');
+      await expect(page.getByTestId('form-total')).toHaveText('Q 2,500.00');
+      const second = page.waitForResponse((response) => response.url().endsWith('/api/v1/sales') && response.request().method() === 'POST');
+      await page.getByTestId('issue-sale').getByRole('button').click();
+      await confirmDialog(page, 'Emitir factura');
+      expect((await second).status()).toBe(422);
+      await expect(page.getByTestId('form-error')).toContainText('Consumidor Final solo se permite en montos menores a Q 2,500.00');
+      await expect(page).toHaveURL(/\/ventas\/nueva$/);
+    } finally {
+      await voidSales(finance, [id]);
+    }
+  });
+});
+
+test.describe('UC-SAL-004 Void a sale', () => {
+  test('TC-SAL-004-01 void on screen', async ({ page, browser }) => {
+    const seller = await personPage(browser, USERS.sales);
+    await signIn(page, USERS.finance);
+    let id: string | null = null;
+    try {
+      const customer = await customerByName(seller, CREDIT_CUSTOMER);
+      const stockBefore = (await stockByBranch(seller, SALE_PRODUCT))[SALE_BRANCH];
+      const sale = await issueSale(seller, { customerId: customer.id, condition: 'CREDITO', lines: [{ code: SALE_PRODUCT, units: 3 }] });
+      id = sale.id;
+      expect((await customerByName(seller, CREDIT_CUSTOMER)).receivablesBalance).toBe((customer.receivablesBalance ?? 0) + sale.total);
+      expect((await stockByBranch(seller, SALE_PRODUCT))[SALE_BRANCH]).toBe(stockBefore - 3000);
+
+      // The seller does not void.
+      await seller.goto(`/ventas/${sale.id}`);
+      await expect(seller.getByRole('heading', { name: sale.number, level: 1 })).toBeVisible();
+      await expect(seller.getByTestId('void-sale')).toHaveCount(0);
+
+      await page.goto(`/ventas/${sale.id}`);
+      await page.getByTestId('void-sale').getByRole('button').click();
+      await expect(page.getByRole('dialog')).toContainText(sale.fel.number!);
+      await confirmDialog(page, 'Anular venta', 'Se facturó al cliente equivocado; se emite de nuevo.');
+      await expect(page.getByText(`Se anuló la factura ${sale.number} y se canceló su DTE.`)).toBeVisible();
+      await expect(status(page)).toHaveText('Anulada');
+      await expect(page.getByTestId('state-note')).toContainText('Se facturó al cliente equivocado');
+      const voided = await saleOf(page, sale.id);
+      expect(voided.felStatus).toBe('ANULADO');
+      await expect(page.getByTestId('reversal-link').first()).toHaveText(voided.reversal!.number);
+      await expect(page.getByTestId('reversal-link').nth(1)).toHaveText(voided.costReversal!.number);
+      await expect(page.getByTestId('void-sale')).toHaveCount(0);
+
+      // The customer's balance and the product's stock are back.
+      expect((await customerByName(seller, CREDIT_CUSTOMER)).receivablesBalance).toBe(customer.receivablesBalance);
+      expect((await stockByBranch(seller, SALE_PRODUCT))[SALE_BRANCH]).toBe(stockBefore);
+    } finally {
+      await voidSales(page, [id]);
+    }
+  });
+});

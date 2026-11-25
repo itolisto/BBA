@@ -1,0 +1,130 @@
+<bba-report-header
+  [title]="'reporting.salesBook.title' | translate"
+  [subtitle]="'reporting.salesBook.subtitle' | translate"
+  [range]="periodText()"
+  [csv]="csv()"
+  [prepare]="prepare"
+/>
+
+<div class="filters no-print" role="search">
+  <bba-select class="year" data-testid="year" [label]="'reporting.common.year' | translate" [control]="year" [options]="years()" />
+  <bba-select class="month" data-testid="month" [label]="'reporting.salesBook.month' | translate" [control]="month" [options]="months()" />
+</div>
+
+@switch (loader.load().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'reporting.common.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state [error]="$any(loader.load()).error" (retry)="reload()" />
+  }
+  @case ('ready') {
+    @if (book(); as book) {
+      @let summary = book.answer.summary;
+      <dl class="summary" data-testid="book-summary">
+        <div>
+          <dt>{{ 'reporting.salesBook.valid' | translate }}</dt>
+          <dd data-testid="valid-count">{{ formatCount(summary.validCount) }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'reporting.salesBook.cancelled' | translate }}</dt>
+          <dd data-testid="cancelled-count">{{ formatCount(summary.cancelledCount) }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'reporting.salesBook.vat' | translate }}</dt>
+          <dd>{{ formatMoney(summary.vat) }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'reporting.salesBook.total' | translate }}</dt>
+          <dd data-testid="summary-total">{{ formatMoney(summary.total) }}</dd>
+        </div>
+      </dl>
+      @if (book.answer.items.length === 0 && page() === 1) {
+        <bba-empty-state
+          data-testid="book-empty"
+          icon="library_books"
+          [title]="'reporting.salesBook.emptyTitle' | translate"
+          [body]="'reporting.salesBook.emptyBody' | translate"
+        />
+      } @else {
+        <bba-table
+          data-testid="sales-book"
+          [label]="('reporting.salesBook.title' | translate) + ', ' + periodText()"
+          [paged]="!book.whole"
+          [page]="page()"
+          [hasNext]="book.answer.page.hasNext"
+          (pageChange)="goToPage($event)"
+        >
+          <thead>
+            <tr>
+              <th scope="col">{{ 'reporting.salesBook.date' | translate }}</th>
+              <th scope="col">{{ 'reporting.salesBook.dteType' | translate }}</th>
+              <th scope="col">{{ 'reporting.salesBook.series' | translate }}</th>
+              <th scope="col">{{ 'reporting.salesBook.number' | translate }}</th>
+              <th scope="col">{{ 'reporting.salesBook.internal' | translate }}</th>
+              <th scope="col">{{ 'reporting.salesBook.nit' | translate }}</th>
+              <th scope="col" class="receiver">{{ 'reporting.salesBook.receiver' | translate }}</th>
+              <th scope="col" class="num">{{ 'reporting.salesBook.goods' | translate }}</th>
+              <th scope="col" class="num">{{ 'reporting.salesBook.services' | translate }}</th>
+              <th scope="col" class="num">{{ 'reporting.salesBook.exempt' | translate }}</th>
+              <th scope="col" class="num">{{ 'reporting.salesBook.exports' | translate }}</th>
+              <th scope="col" class="num">{{ 'reporting.salesBook.vat' | translate }}</th>
+              <th scope="col" class="num">{{ 'reporting.salesBook.total' | translate }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of book.answer.items; track row.saleId) {
+              <tr [attr.data-number]="row.number" [attr.data-cancelled]="row.cancelled">
+                <td class="cell-nowrap">{{ formatDate(row.saleDate) }}</td>
+                <td class="mono">{{ row.dteType }}</td>
+                <td class="mono cell-nowrap" data-testid="row-series">{{ row.dteSeries }}</td>
+                <td class="mono cell-nowrap" data-testid="row-dte">{{ row.dteNumber }}</td>
+                <td class="mono cell-nowrap">
+                  @if (canSales) {
+                    <a class="link" data-testid="sale-link" [routerLink]="['/ventas', row.saleId]">{{ row.number }}</a>
+                  } @else {
+                    {{ row.number }}
+                  }
+                </td>
+                <td class="mono cell-nowrap">{{ row.receiverNit }}</td>
+                <th scope="row" class="receiver">
+                  {{ row.receiverName }}
+                  @if (row.cancelled) {
+                    <bba-status-tag
+                      class="tag"
+                      data-testid="row-cancelled"
+                      tone="neutral"
+                      [label]="'reporting.salesBook.cancelledRow' | translate"
+                    />
+                  }
+                </th>
+                <td class="num cell-nowrap">{{ amount(row.goodsBase) }}</td>
+                <td class="num cell-nowrap">{{ amount(row.servicesBase) }}</td>
+                <td class="num cell-nowrap">{{ amount(row.exempt) }}</td>
+                <td class="num cell-nowrap">{{ amount(row.exports) }}</td>
+                <td class="num cell-nowrap">{{ amount(row.vat) }}</td>
+                <td class="num cell-nowrap" data-testid="row-total">{{ amount(row.total) }}</td>
+              </tr>
+            }
+          </tbody>
+          <tfoot>
+            <tr class="footer" data-testid="book-footer">
+              <th scope="row" colspan="7">
+                {{
+                  'reporting.salesBook.footer'
+                    | translate: { valid: formatCount(summary.validCount), cancelled: formatCount(summary.cancelledCount) }
+                }}
+              </th>
+              <td class="num cell-nowrap">{{ formatMoney(summary.goodsBase) }}</td>
+              <td class="num cell-nowrap">{{ formatMoney(summary.servicesBase) }}</td>
+              <td class="num cell-nowrap">{{ formatMoney(summary.exempt) }}</td>
+              <td class="num cell-nowrap">{{ formatMoney(summary.exports) }}</td>
+              <td class="num cell-nowrap">{{ formatMoney(summary.vat) }}</td>
+              <td class="num cell-nowrap" data-testid="footer-total">{{ formatMoney(summary.total) }}</td>
+            </tr>
+          </tfoot>
+        </bba-table>
+      }
+    }
+  }
+}

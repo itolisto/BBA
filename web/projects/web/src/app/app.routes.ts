@@ -39,6 +39,10 @@ export const routes: Routes = [
         loadChildren: withNamespace('areas/purchasing', () => import('@bba/purchasing').then((area) => area.PURCHASING_ROUTES))
       },
       {
+        path: 'ventas',
+        loadChildren: withNamespace('areas/sales', () => import('@bba/sales').then((area) => area.SALES_ROUTES))
+      },
+      {
         path: 'tesoreria',
         loadChildren: withNamespace('areas/treasury', () => import('@bba/treasury').then((area) => area.TREASURY_ROUTES))
       },

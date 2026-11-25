@@ -371,8 +371,11 @@
           "ACTIVO": "Activos",
           "PENDIENTE_VALIDACION": "Por revisar",
           "PENDIENTE_APROBACION": "Por aprobar",
-          "STOPPED": "Inactivos o bloqueados"
-        }
+          "STOPPED": "Inactivos o bloqueados",
+          "receivables": "Cartera abierta"
+        },
+        "balance": "Saldo",
+        "actions": "Acciones"
       },
       "tray": {
         "title": "Aprobación de clientes",
@@ -448,6 +451,35 @@
         "INACTIVO": "Inactivo · no permite nuevas ventas",
         "BLOQUEADO": "Bloqueado · revisión o riesgo",
         "note": "El cliente conserva sus datos y su historial. Un cliente bloqueado vuelve solo con una nueva aprobación."
+      },
+      "invoice": "Facturar",
+      "available": "Disponible Q {{amount}}",
+      "sales": {
+        "title": "Ventas y cuentas por cobrar",
+        "balance": "Saldo CxC",
+        "available": "Disponible",
+        "loading": "Cargando sus ventas…",
+        "error": "No se pudieron cargar sus ventas. Recargue la página para intentarlo de nuevo.",
+        "none": "Sin ventas.",
+        "latest": "Últimas ventas del cliente",
+        "number": "Número",
+        "date": "Fecha",
+        "condition": "Condición",
+        "total": "Total",
+        "saleBalance": "Saldo",
+        "felStatus": "Estado FEL",
+        "all": "Ver todas las facturas",
+        "conditionValue": {
+          "CONTADO": "Contado",
+          "CREDITO": "Crédito"
+        },
+        "fel": {
+          "PENDIENTE": "Pendiente de certificar",
+          "CERTIFICADO": "Certificada",
+          "RECHAZADO": "Rechazada",
+          "ANULACION_PENDIENTE": "Anulación pendiente",
+          "ANULADO": "Anulada"
+        }
       }
     }
   }
