@@ -876,9 +876,9 @@ Web of increment 6a built 2026-11-22: "Movimientos bancarios" (list, page, the r
 | UC | Status |
 |---|---|
 | UC-TRE-001 | Implemented (backend and web) |
-| UC-TRE-002 | Implemented (backend and web); the payments in its balance and `hasMovements` from a posted payment built with increment 6c-2 (TC-PAY-009-02), and "Ver pagos a proveedores" (`/compras/pagos?cuenta=`, for `payment.read`) in the web 2026-11-23; the cash sales received on it (in its balance, and `hasMovements`) designed with increment 7b-1; a cash sale on a bank account sets `hasMovements`: backend built 2026-11-25 (TC-SAL-003-05); a receipt into it, in its balance and setting `hasMovements`, designed with increment 7b-2 (2026-11-25) |
+| UC-TRE-002 | Implemented (backend and web); the payments in its balance and `hasMovements` from a posted payment built with increment 6c-2 (TC-PAY-009-02), and "Ver pagos a proveedores" (`/compras/pagos?cuenta=`, for `payment.read`) in the web 2026-11-23; the cash sales received on it (in its balance, and `hasMovements`) designed with increment 7b-1; a cash sale on a bank account sets `hasMovements`: backend built 2026-11-25 (TC-SAL-003-05); a receipt into it, in its balance and setting `hasMovements`, designed with increment 7b-2 (2026-11-25), backend built 2026-11-25 (TC-SAL-009-03) |
 | UC-TRE-003 | Implemented (backend and web) |
-| UC-TRE-004 | Implemented (backend and web); `hasMovements` set by a posted supplier payment, built with increment 6c-2 (BR-TRE-008, TC-PAY-009-06); E6's texts name the posted payments (web, 2026-11-23); a cash sale sets `hasMovements` too, designed with increment 7b-1 (E6); a cash sale's `hasMovements` backend built 2026-11-25 (TC-SAL-003-05); a receipt's, designed with increment 7b-2 (2026-11-25, TC-SAL-009-03) |
+| UC-TRE-004 | Implemented (backend and web); `hasMovements` set by a posted supplier payment, built with increment 6c-2 (BR-TRE-008, TC-PAY-009-06); E6's texts name the posted payments (web, 2026-11-23); a cash sale sets `hasMovements` too, designed with increment 7b-1 (E6); a cash sale's `hasMovements` backend built 2026-11-25 (TC-SAL-003-05); a receipt's, designed with increment 7b-2 (2026-11-25, TC-SAL-009-03), backend built 2026-11-25 |
 | UC-TRE-005 | Implemented (backend and web) |
 | UC-TRE-006 | Implemented (backend and web) |
 | UC-TRE-007 | Implemented (backend and web) |

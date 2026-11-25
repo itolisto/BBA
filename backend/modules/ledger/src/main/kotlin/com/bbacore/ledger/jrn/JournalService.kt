@@ -123,16 +123,15 @@ internal class JournalService(
 
         // Step 6: the accounts, in one query; then the dimension values, one query per kind. BR-JRN-015: the debit lines of a
         // document that copies them (a supplier payment's, from its invoices' entries) are not refused for an account or a value
-        // inactive now, nor for a dimension their account requires now (since 2026-11-24); the document's deferred check proves the
+        // inactive now, nor for a dimension their account requires now (since 2026-11-24); BR-JRN-016: nor are the credit lines of a
+        // document that copies those (a receipt's, from its sales' entries, 2026-11-25). The document's deferred check proves the
         // copy, and the database's line guard keeps the same exemption.
+        val type = spec.document?.type
         val copied =
-            if (spec.document?.type?.copiesDebits == true) {
-                spec.lines.indices
-                    .filter { spec.lines[it].debit > 0 }
-                    .toSet()
-            } else {
-                emptySet()
-            }
+            spec.lines.indices
+                .filter {
+                    (type?.copiesDebits == true && spec.lines[it].debit > 0) || (type?.copiesCredits == true && spec.lines[it].credit > 0)
+                }.toSet()
         val accounts = checkAccounts(spec.lines, copied)
         checkDimensions(spec.lines, accounts, copied)
 

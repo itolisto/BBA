@@ -1,0 +1,69 @@
+package com.bbacore.sales.sal
+
+import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.sales.rec.ReceiptForm
+import com.bbacore.sales.rec.ReceiptStatus
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.jdbc.support.SqlArrayValue
+import org.springframework.stereotype.Component
+import java.time.LocalDate
+import java.util.UUID
+
+/**
+ * BR-SAL-017: what the posted (CONTABILIZADO) receipts of a sale have collected from it, and the receipts applied to it. Never stored:
+ * summed on each read through `receipt_application_sale_idx` joined to the receipts by primary key (increment 7b-2). Joins the
+ * caller's transaction; under a sale's lock (every receipt writer takes it first) the figure is exact.
+ */
+@Component
+internal class SaleCollections(
+    private val jdbc: JdbcClient,
+) {
+    /** The cents collected from each of [saleIds] by its posted receipts; a sale with none is missing. */
+    fun collected(saleIds: Collection<UUID>): Map<UUID, Long> {
+        if (saleIds.isEmpty()) return emptyMap()
+        return jdbc
+            .sql(
+                "SELECT x.sale_id, sum(x.amount) AS amount FROM receipt_application x " +
+                    "JOIN receipt r ON r.tenant_id = x.tenant_id AND r.id = x.receipt_id " +
+                    "WHERE x.tenant_id = :tenant AND x.sale_id = ANY(:ids) AND r.status = 'CONTABILIZADO' " +
+                    "GROUP BY x.sale_id ORDER BY x.sale_id",
+            ).param("tenant", TenantContext.require())
+            .param("ids", SqlArrayValue("uuid", *saleIds.distinct().toTypedArray()))
+            .query { rs, _ -> rs.getObject("sale_id", UUID::class.java) to rs.getLong("amount") }
+            .list()
+            .toMap()
+    }
+
+    /** UC-SAL-002 (7b-2): the receipts applied to [saleId] in any status, newest receipt date first, then number and id. */
+    fun receiptsOf(saleId: UUID): List<SaleReceiptRef> =
+        jdbc
+            .sql(
+                "SELECT r.id, r.number, r.status, r.receipt_date, r.form, r.reference, x.amount FROM receipt_application x " +
+                    "JOIN receipt r ON r.tenant_id = x.tenant_id AND r.id = x.receipt_id " +
+                    "WHERE x.tenant_id = :tenant AND x.sale_id = :sale ORDER BY r.receipt_date DESC, r.number DESC, r.id DESC",
+            ).param("tenant", TenantContext.require())
+            .param("sale", saleId)
+            .query { rs, _ ->
+                SaleReceiptRef(
+                    id = rs.getObject("id", UUID::class.java),
+                    number = rs.getString("number"),
+                    status = ReceiptStatus.valueOf(rs.getString("status")),
+                    receiptDate = rs.getObject("receipt_date", LocalDate::class.java),
+                    form = ReceiptForm.valueOf(rs.getString("form")),
+                    reference = rs.getString("reference"),
+                    amount = rs.getLong("amount"),
+                )
+            }.list()
+
+    companion object {
+        /**
+         * UC-SAL-001 A2 (`open`): a live credit sale whose posted receipts have not collected its total. The literal `condition =
+         * 'CREDITO'` lets the planner prove `sale_credit_customer_idx` (a partial index needs its predicate in the text), which serves
+         * `customerId` with `sort=dueDate`. It names `sale.tenant_id` and `sale.id`: the list's query never aliases `sale`.
+         */
+        const val OPEN =
+            "(condition = 'CREDITO' AND status = 'EMITIDA' AND total > coalesce((SELECT sum(x.amount) FROM receipt_application x " +
+                "JOIN receipt r ON r.tenant_id = x.tenant_id AND r.id = x.receipt_id WHERE x.tenant_id = sale.tenant_id " +
+                "AND x.sale_id = sale.id AND r.status = 'CONTABILIZADO'), 0))"
+    }
+}

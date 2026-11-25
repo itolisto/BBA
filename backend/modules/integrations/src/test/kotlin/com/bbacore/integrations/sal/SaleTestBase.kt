@@ -38,6 +38,9 @@ abstract class SaleTestBase : AbstractApiTest() {
         return if (years == null) SalesCompany(clock, signer, roles) else SalesCompany(clock, signer, roles, years)
     }
 
+    /** The receipts of [company] (UC-SAL-006..010): its collectors, finance manager and reader, each signed in on first use. */
+    internal fun desk(company: SalesCompany): ReceiptDesk = ReceiptDesk(company) { permissions -> signedIn(company.tenant, *permissions) }
+
     internal fun mode(mode: SimulatedMode) {
         certifier.mode = mode
     }

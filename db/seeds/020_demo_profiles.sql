@@ -20,6 +20,9 @@
 -- with the 7b proposal, increment 7b-1): sale.create also for CONTADOR; sale.void for ADMIN and FIN_GER; sale.read also for
 -- CONTADOR, TESORERIA, FIN_GER and AUDITOR; and (user decision 2026-11-25) product.read and stock.read for VENTAS_AUX, the issue
 -- page's pickers. VENTAS_AUX and CONTADOR hold no bank.read, so their cash sales go to the cash account only (UC-SAL-003 E17).
+-- The receipt codes (user decision 2026-11-25 with the 7b-2 list, increment 7b-2): receipt.read for ADMIN, TESORERIA,
+-- CONTADOR, FIN_GER and AUDITOR; receipt.create for ADMIN, TESORERIA and CONTADOR (CONTADOR in cash only, no bank.read,
+-- UC-SAL-009 E4); receipt.void for ADMIN and FIN_GER. The sales profiles get none.
 -- The profile names are working names for the demo; the prototype shows only the codes.
 --
 -- When PERMISSIONS.md changes, change this file with it. A code no backend module declares yet is stored
@@ -94,6 +97,9 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'purchase_order.create'),
   ('ADMIN', 'purchase_order.read'),
   ('ADMIN', 'purchase_order.review'),
+  ('ADMIN', 'receipt.create'),
+  ('ADMIN', 'receipt.read'),
+  ('ADMIN', 'receipt.void'),
   ('ADMIN', 'report.read'),
   ('ADMIN', 'sale.approve'),
   ('ADMIN', 'sale.create'),
@@ -180,6 +186,8 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('CONTADOR', 'journal.read'),
   ('CONTADOR', 'period.read'),
   ('CONTADOR', 'purchase_order.read'),
+  ('CONTADOR', 'receipt.create'),
+  ('CONTADOR', 'receipt.read'),
   ('CONTADOR', 'report.read'),
   ('CONTADOR', 'sale.create'),
   ('CONTADOR', 'sale.read'),
@@ -199,6 +207,8 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('TESORERIA', 'bank.reconcile'),
   ('TESORERIA', 'payment.prepare'),
   ('TESORERIA', 'payment.read'),
+  ('TESORERIA', 'receipt.create'),
+  ('TESORERIA', 'receipt.read'),
   ('TESORERIA', 'report.read'),
   ('TESORERIA', 'sale.read'),
   ('TESORERIA', 'supplier.read'),
@@ -229,6 +239,8 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('FIN_GER', 'period.read'),
   ('FIN_GER', 'period.reopen'),
   ('FIN_GER', 'purchase_order.read'),
+  ('FIN_GER', 'receipt.read'),
+  ('FIN_GER', 'receipt.void'),
   ('FIN_GER', 'report.read'),
   ('FIN_GER', 'sale.read'),
   ('FIN_GER', 'sale.void'),
@@ -251,6 +263,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('AUDITOR', 'payment.read'),
   ('AUDITOR', 'period.read'),
   ('AUDITOR', 'purchase_order.read'),
+  ('AUDITOR', 'receipt.read'),
   ('AUDITOR', 'report.read'),
   ('AUDITOR', 'sale.read'),
   ('AUDITOR', 'sat.read'),

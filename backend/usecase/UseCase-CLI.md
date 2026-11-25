@@ -1060,18 +1060,18 @@ Designed 2026-11-24 (roadmap increment 7a; the use case list approved by the use
 | UC | Status |
 |---|---|
 | UC-CLI-001 | Implemented (backend and web, 2026-11-24); 7b-1 A3 (`receivablesBalance`, `receivablesTotal`): backend built 2026-11-25 (TC-SAL-003-21), web built 2026-11-25 (the tile "Cartera abierta", the column "Saldo", "Disponible" and "Facturar" on an ACTIVO row; TC-SAL-003-23) |
-| UC-CLI-002 | Implemented (backend and web, 2026-11-24); 7b-1 A3 (`receivablesBalance`): backend built 2026-11-25 (TC-SAL-003-21), web built 2026-11-25 (the section "Ventas y cuentas por cobrar" and "Facturar"; TC-SAL-003-23); 7b-2 A3 (the customer's receipts, "Registrar cobro", "Antigüedad") designed 2026-11-25 (TC-SAL-009-01) |
+| UC-CLI-002 | Implemented (backend and web, 2026-11-24); 7b-1 A3 (`receivablesBalance`): backend built 2026-11-25 (TC-SAL-003-21), web built 2026-11-25 (the section "Ventas y cuentas por cobrar" and "Facturar"; TC-SAL-003-23); 7b-2 A3 (the customer's receipts, "Registrar cobro", "Antigüedad") designed 2026-11-25 (TC-SAL-009-01): its backend is UC-SAL-007's, built 2026-11-25; the section with the web of 7b-2 |
 | UC-CLI-003 | Implemented (backend and web, 2026-11-24) |
 | UC-CLI-004 | Implemented (backend and web, 2026-11-24) |
 | UC-CLI-005 | Implemented (backend and web, 2026-11-24) |
 | UC-CLI-006 | Implemented (backend and web, 2026-11-24) |
 | UC-CLI-007 | Implemented (backend and web, 2026-11-24) |
-| UC-CLI-008 | Implemented (backend and web, 2026-11-24); E5 (open receivables, `CLI_HAS_BALANCE`) live since 2026-11-25: `sales` implements `partners.api.CustomerHolds` from C-005 (TC-SAL-003-22); the balance lowered by receipts designed with increment 7b-2 (2026-11-25, TC-SAL-009-20) |
+| UC-CLI-008 | Implemented (backend and web, 2026-11-24); E5 (open receivables, `CLI_HAS_BALANCE`) live since 2026-11-25: `sales` implements `partners.api.CustomerHolds` from C-005 (TC-SAL-003-22); the balance lowered by receipts designed with increment 7b-2 (2026-11-25, TC-SAL-009-20), backend built 2026-11-25 |
 | UC-CLI-009 | Implemented (backend and web, 2026-11-24) |
 
 Increment 7b-1 (designed 2026-11-24 with UC-SAL, built 2026-11-25, backend and web) changes three of these, each marked "7b-1" in its text, with their test cases under UC-SAL-003: UC-CLI-001 (A3, `receivablesBalance` and `receivablesTotal`, "Saldo", "Cartera abierta", "Facturar"), UC-CLI-002 (A3, the section "Ventas y cuentas por cobrar" and "Facturar") and UC-CLI-008 (E5 live, `sales` implementing `CustomerHolds`). `partners` gains `partners.api.Customers` and `partners.api.CustomerAccounts` (`UseCase-SAL.md`, "Entities").
 
-Increment 7b-2 (designed 2026-11-25 with UC-SAL-006..010, not built) changes two of these, each marked "7b-2" in its text, with their test cases under UC-SAL-009: UC-CLI-002 (A3: the customer's receipts, "Registrar cobro", "Antigüedad") and UC-CLI-008 (E5: the balance lowered by receipts). `partners` gains nothing: the receipt locks the customer through `Customers.lock`, which exists.
+Increment 7b-2 (designed 2026-11-25 with UC-SAL-006..010, backend built 2026-11-25) changes two of these, each marked "7b-2" in its text, with their test cases under UC-SAL-009: UC-CLI-002 (A3: the customer's receipts, "Registrar cobro", "Antigüedad") and UC-CLI-008 (E5: the balance lowered by receipts). `partners` gains nothing: the receipt locks the customer through `Customers.lock`, which exists.
 
 ## Error Codes Used
 

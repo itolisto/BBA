@@ -55,7 +55,7 @@ internal class SaleController(
         ListSpec(
             sortable = setOf("saleDate", "number", "total", "dueDate"),
             defaultSort = listOf(SortKey("saleDate", descending = true)),
-            filters = setOf(CUSTOMER_ID, STATUS, FEL_STATUS, CONDITION, BRANCH_ID, FROM, TO, Q),
+            filters = setOf(CUSTOMER_ID, STATUS, FEL_STATUS, CONDITION, BRANCH_ID, FROM, TO, Q, OPEN),
         )
 
     @RequiresPermission(SalPermissions.SALE_READ)
@@ -78,6 +78,12 @@ internal class SaleController(
         `in` = ParameterIn.QUERY,
         description = "Part of the VTA number, the DTE's number, the receiver's name (any case and accents) or NIT",
         schema = Schema(type = "string", maxLength = MAX_Q),
+    )
+    @Parameter(
+        name = OPEN,
+        `in` = ParameterIn.QUERY,
+        description = "`true`: the live credit sales with a balance above 0 (\"Con saldo\"); `false`: the others",
+        schema = Schema(type = "boolean"),
     )
     @Parameter(name = "page", `in` = ParameterIn.QUERY, schema = Schema(type = "integer", minimum = "1", defaultValue = "1"))
     @Parameter(
@@ -111,7 +117,15 @@ internal class SaleController(
                 if (it.length > MAX_Q || JsonBody.hasControlCharacter(it)) throw invalid(Q)
                 it.trim().ifEmpty { null }
             }
-        return sales.list(list, SaleFilter(customer, statuses, felStatuses, condition, branch, from, to, q), session.permissions)
+        val open =
+            single(list, OPEN)?.let {
+                when (it) {
+                    "true" -> true
+                    "false" -> false
+                    else -> throw invalid(OPEN)
+                }
+            }
+        return sales.list(list, SaleFilter(customer, statuses, felStatuses, condition, branch, from, to, q, open), session.permissions)
     }
 
     @RequiresPermission(SalPermissions.SALE_READ)
@@ -450,6 +464,7 @@ internal class SaleController(
         const val FROM = "from"
         const val TO = "to"
         const val Q = "q"
+        const val OPEN = "open"
         const val SALE_DATE = "saleDate"
         const val COST_CENTER_ID = "costCenterId"
         const val BUSINESS_LINE_ID = "businessLineId"

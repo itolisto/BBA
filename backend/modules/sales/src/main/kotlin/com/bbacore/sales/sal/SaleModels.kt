@@ -1,5 +1,7 @@
 package com.bbacore.sales.sal
 
+import com.bbacore.sales.rec.ReceiptForm
+import com.bbacore.sales.rec.ReceiptStatus
 import com.fasterxml.jackson.annotation.JsonInclude
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
@@ -25,6 +27,8 @@ internal class SaleFilter(
     val from: LocalDate?,
     val to: LocalDate?,
     val q: String?,
+    /** A2 (7b-2): `true` keeps the live credit sales with a balance above 0, `false` the others; null both. */
+    val open: Boolean? = null,
 )
 
 /** Where a cash sale was received (BR-SAL-014): the CASH role's account, or one of the company's bank accounts. */
@@ -122,6 +126,17 @@ internal data class SaleReversalRef(
     val number: String,
 )
 
+@Schema(description = "A receipt applied to the sale (UC-SAL-002, 7b-2); `amount` the part applied to this sale, in cents")
+internal data class SaleReceiptRef(
+    val id: UUID,
+    val number: String,
+    val status: ReceiptStatus,
+    val receiptDate: LocalDate,
+    val form: ReceiptForm,
+    val reference: String?,
+    val amount: Long,
+)
+
 internal data class SalePerson(
     val id: UUID,
     @field:Schema(description = "Null when the user no longer exists in the company")
@@ -182,7 +197,9 @@ internal data class SaleResponse(
     @field:Schema(description = "Cents") val vat: Long,
     @field:Schema(description = "Cents: the bases of the PRODUCTO lines") val goodsBase: Long,
     @field:Schema(description = "Cents: the bases of the SERVICIO lines") val servicesBase: Long,
-    @field:Schema(description = "Cents: the total of a live credit sale (no collections yet, 7b-2); 0 for cash or annulled")
+    @field:Schema(
+        description = "Cents: a live credit sale's total less what its posted receipts collected (BR-SAL-017); 0 for cash or annulled",
+    )
     val balance: Long,
     val lineCount: Int,
     val notes: String?,
@@ -205,6 +222,12 @@ internal data class SaleResponse(
         description = "The cancellation deadline (BR-SAL-001) on UC-SAL-002 and the writes; null unless CERTIFICADO, and null in the list",
     )
     val voidableUntil: LocalDate? = null,
+    @field:Schema(
+        description =
+            "UC-SAL-002 and the writes (7b-2): the receipts applied to the sale in any status, newest first; null for a session " +
+                "without `receipt.read`, and null in the list",
+    )
+    val receipts: List<SaleReceiptRef>? = null,
     val version: Long,
     val createdAt: Instant,
     val createdBy: UUID,

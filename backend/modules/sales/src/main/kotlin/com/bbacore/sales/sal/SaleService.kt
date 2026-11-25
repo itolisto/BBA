@@ -74,6 +74,7 @@ internal class SaleService(
     private val taxRates: TaxRates,
     private val parameters: SalesParameters,
     private val outbox: SaleFelOutbox,
+    private val collections: SaleCollections,
     private val audit: AuditWriter,
     private val clock: Clock,
 ) {
@@ -117,6 +118,10 @@ internal class SaleService(
         filter.to?.let {
             conditions += "sale_date <= :to"
             params["to"] = it
+        }
+        filter.open?.let {
+            // A2 (7b-2): the balance read per sale through receipt_application_sale_idx.
+            conditions += if (it) SaleCollections.OPEN else "NOT ${SaleCollections.OPEN}"
         }
         filter.q?.let { text ->
             // The VTA number, the DTE's number or the receiver's name anywhere, ignoring case and accents; the NIT when the text
@@ -572,7 +577,11 @@ internal class SaleService(
         if (now.atZone(BusinessDate.ZONE).toLocalDate().isAfter(until)) {
             throw ApiException(SalErrorCode.SAL_VOID_WINDOW_CLOSED, mapOf("until" to until.toString())) // E5
         }
-        // E6 (BR-SAL-009): no collection applies to a sale before increment 7b-2, so a sale's balance is its total and nothing refuses.
+        // E6 (BR-SAL-009, 7b-2): no posted receipt applies to it, read under the sale's lock, which every receipt writer takes first.
+        val collected = collections.collected(listOf(id))[id] ?: 0
+        if (collected > 0) {
+            throw ApiException(SalErrorCode.SAL_HAS_COLLECTIONS, mapOf("balance" to row.balance(collected), "total" to row.total))
+        }
         postings.checkVoid(DocumentRef(DocumentType.SALE, id)) // E7, the period held shared to the end of this transaction
         val updated =
             jdbc

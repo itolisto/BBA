@@ -66,8 +66,11 @@ internal class SaleRow(
     val updatedAt: Instant,
     val updatedBy: UUID?,
 ) {
-    /** "The balance of a sale" (UseCase-SAL.md): before collections exist (7b-2), a live credit sale's total, else 0. */
-    val balance: Long get() = if (status == SaleStatus.EMITIDA && condition == SaleCondition.CREDITO) total else 0
+    /**
+     * "The balance of a sale" (UseCase-SAL.md, BR-SAL-017): a live credit sale's total less what its posted receipts [collected]
+     * (`SaleCollections`), else 0.
+     */
+    fun balance(collected: Long): Long = if (status == SaleStatus.EMITIDA && condition == SaleCondition.CREDITO) total - collected else 0
 }
 
 /** One stored line. */
@@ -100,6 +103,7 @@ internal class SaleReads(
     private val postings: Postings,
     private val actors: ActorDirectory,
     private val parameters: SalesParameters,
+    private val collections: SaleCollections,
 ) {
     fun find(
         id: UUID,
@@ -164,6 +168,8 @@ internal class SaleReads(
                     )
                 },
             voidableUntil = if (row.felStatus == FelStatus.CERTIFICADO) parameters.dteCancellationDeadline(row.saleDate) else null,
+            // 7b-2: the receipts for who handles the money (receipt.read); the sales profiles see the balance only.
+            receipts = if (SalPermissions.RECEIPT_READ in permissions) collections.receiptsOf(row.id) else null,
         )
     }
 
@@ -181,6 +187,7 @@ internal class SaleReads(
         val values = dimensions.findAll(DIMENSION_COLUMN.keys.associateWith { kind -> rows.mapNotNull { it.dimensions[kind] }.distinct() })
         val banks = if (namesBanks) bankAccounts.find(rows.mapNotNull { it.bankAccountId }.distinct()) else emptyMap()
         val entries = postings.states(rows.map { it.entryId } + rows.mapNotNull { it.costEntryId })
+        val collected = collections.collected(rows.filter { it.condition == SaleCondition.CREDITO }.map { it.id })
         val people =
             actors.namesOf((rows.map { it.createdBy } + rows.mapNotNull { it.voidRequestedBy } + rows.mapNotNull { it.voidedBy }).toSet())
         return rows.map { row ->
@@ -233,7 +240,7 @@ internal class SaleReads(
                 vat = row.vatTotal,
                 goodsBase = row.goodsBase,
                 servicesBase = row.servicesBase,
-                balance = row.balance,
+                balance = row.balance(collected[row.id] ?: 0),
                 lineCount = row.lineCount,
                 notes = row.notes,
                 fel =

@@ -198,12 +198,12 @@ What they read and write in other modules, through their `api` only. Nothing her
 - `receipt_number_key (tenant_id, number)` unique: the `number` sort.
 - `receipt_date_idx (tenant_id, receipt_date, number, id)`: the default sort and the date range.
 - `receipt_amount_idx (tenant_id, amount, id)`: its sort.
-- `receipt_customer_idx (tenant_id, customer_id, receipt_date, number)`: the customer filter, its foreign key and the customer page's latest receipts (UC-CLI-002).
-- `receipt_bank_account_idx (tenant_id, bank_account_id, receipt_date, number) WHERE bank_account_id IS NOT NULL`: the bank account filter and its foreign key.
+- `receipt_customer_idx (tenant_id, customer_id, receipt_date, number, id)` (as built, the id added, db-reviewer 2026-11-25): the customer filter, its foreign key and the customer page's latest receipts (UC-CLI-002).
+- `receipt_bank_account_idx (tenant_id, bank_account_id, receipt_date, number, id) WHERE bank_account_id IS NOT NULL` (the id added as built): the bank account filter and its foreign key.
 - `receipt_entry_key (tenant_id, entry_id)` unique; `receipt_debit_account_idx (tenant_id, debit_account_id)`: its foreign key.
 - `receipt_application`: its primary key; the unique `(tenant_id, receipt_id, sale_id)`; `receipt_application_sale_idx (tenant_id, sale_id) INCLUDE (receipt_id, amount)`: a sale's balance and receipts (UC-SAL-001, UC-SAL-002, UC-SAL-006, the checks of the record and of a sale's void) and its foreign key.
 - `q` and the other status and form filters read the tenant's receipts (a few thousand a year).
-- On `sale` (the sales migration `sal_receipt` adds it): `sale_credit_customer_idx (tenant_id, customer_id, due_date, id) WHERE condition = 'CREDITO'`: the aging's read of the credit sales and the `open` filter (UC-SAL-006, UC-SAL-001).
+- On `sale` (the sales migration `sal_receipt` adds it): `sale_credit_customer_idx (tenant_id, customer_id, due_date, id) WHERE condition = 'CREDITO'`: as measured (db-reviewer 2026-11-25), the `open` filter with `customerId` and `sort=dueDate` only (UC-SAL-001, the receipt page's read, UC-SAL-009), 0.24 ms against 0.83 ms for the busiest customer; the aging plans the same with or without it.
 
 ## Actors
 
@@ -538,7 +538,7 @@ The list's items carry this shape. The detail (UC-SAL-002) adds `lines`, `[{ lin
 `GET /api/v1/sales`: synchronous. **Offset pagination** (`page`, `size`; default 50, at most 200).
 
 - **Filter whitelist:** `customerId`, `status` (repeatable), `felStatus` (repeatable), `condition`, `branchId`, `from` and `to` (sale date; no default: all dates), `q` (at most 50 characters); 7b-2: `open` (`true` or `false`).
-- **7b-2:** `balance` is computed per row of the page through `receipt_application_sale_idx`; `open` with `customerId` reads `sale_credit_customer_idx` (plans with the migration `sal_receipt`), alone a scan of the tenant's credit sales.
+- **7b-2:** `balance` is computed per row of the page through `receipt_application_sale_idx`; `open` with `customerId` and `sort=dueDate` reads `sale_credit_customer_idx` (with the default sort, `sale_customer_idx`), alone a scan of the tenant's sales by date (plans with the migration `sal_receipt`).
 - **Sortable fields:** `saleDate`, `number`, `total`, `dueDate`; default `-saleDate` (sale date descending, then number descending, then `id`).
 - **Indexes:** `saleDate` is served by `sale_date_idx`, `number` by `sale_number_key`, `total` by `sale_total_idx`, `dueDate` by `sale_due_idx`. The customer filter uses `sale_customer_idx`, the branch filter `sale_branch_idx`, and `felStatus=PENDIENTE` or `ANULACION_PENDIENTE` alone `sale_fel_open_idx`. `q` scans the tenant's rows (plans with the migration `sal_sale`).
 
@@ -1401,10 +1401,10 @@ The detail (UC-SAL-008) adds `applications` `[{ lineNo, sale: { id, number, dteS
 - **Filter whitelist:** `asOf` (default today in Guatemala, not after it, not before 2026-01-01), `customerId`.
 - **Sortable fields:** `total`, `name` (the customer's legal name); default `-total` (balance descending, then the customer's code, then its id).
 - **Item:** `customer` `{ id, code, legalName, nit, status }`, `saleCount`, `total`, `current`, `due1To30`, `due31To60`, `due61To90`, `dueOver90` (cents). `totals` carries the same sums over all rows (not only the page).
-- **Reads:** the tenant's credit sales through `sale_credit_customer_idx` (the clause "not annulled on or before `asOf`" keeps the annulled ones in play), each with the applications that count through `receipt_application_sale_idx` joined to their receipts by primary key; one customer through the same index. The customer's stored `customer_balance` is today's total, used by UC-SAL-003 and UC-CLI-008, not by this report, whose buckets follow `asOf`. Plans with the migration `sal_receipt`.
+- **Reads:** the tenant's credit sales (the clause "not annulled on or before `asOf`" keeps the annulled ones in play; as measured a scan of the tenant's sales, `sale_customer_idx` for one customer), each with the applications that count through `receipt_application_sale_idx` joined to their receipts by primary key; one customer through the same index. The customer's stored `customer_balance` is today's total, used by UC-SAL-003 and UC-CLI-008, not by this report, whose buckets follow `asOf`. Plans with the migration `sal_receipt`.
 - `Accept: text/csv` answers the file of A4.
 
-**Counts:** `page.total` is a COUNT of the customers with a balance in the same aggregate, and `totals` a SQL SUM over all of them (justified: hundreds of customers and a few thousand credit sales a year, read when a person opens the screen; a stored figure per bucket cannot follow `asOf`; `db/CLAUDE.md`, "Counters", rule 5), as UC-PAY-005.
+**Counts:** `page.total` is a COUNT of the customers with a balance in the same aggregate, and `totals` a SQL SUM over all of them (justified: rule 2 of `db/CLAUDE.md`, "Counters": the `asOf` filter is free, and a stored figure per bucket cannot follow it; measured 9 ms per aggregate with 6 500 live credit sales of one company, two aggregates per request, below rule 3's 12 ms; revisit at about 9 000 live credit sales of one company; db-reviewer 2026-11-25), as UC-PAY-005.
 
 **Sample Response** `200`
 
@@ -2031,11 +2031,11 @@ Departures of the web, for the user:
 | UC-SAL-003 | Implemented (backend and web, 2026-11-25, 7b-1); the user's default branch waits for UC-POS (BR-SAL-016) |
 | UC-SAL-004 | Implemented (backend and web, 2026-11-25, 7b-1) |
 | UC-SAL-005 | Implemented (backend and web, 2026-11-25, 7b-1); the screen at `/reportes/libro-de-ventas` (departure above) |
-| UC-SAL-006 | Designed (2026-11-25, increment 7b-2) |
-| UC-SAL-007 | Designed (2026-11-25, increment 7b-2) |
-| UC-SAL-008 | Designed (2026-11-25, increment 7b-2) |
-| UC-SAL-009 | Designed (2026-11-25, increment 7b-2) |
-| UC-SAL-010 | Designed (2026-11-25, increment 7b-2) |
+| UC-SAL-006 | Backend implemented (2026-11-25, increment 7b-2); web pending (a later stage) |
+| UC-SAL-007 | Backend implemented (2026-11-25, increment 7b-2); web pending (a later stage) |
+| UC-SAL-008 | Backend implemented (2026-11-25, increment 7b-2); web pending (a later stage) |
+| UC-SAL-009 | Backend implemented (2026-11-25, increment 7b-2); web pending (a later stage) |
+| UC-SAL-010 | Backend implemented (2026-11-25, increment 7b-2); web pending (a later stage) |
 
 Increment 7b-1 also changes built use cases, each marked "7b-1" in its text, whose test cases live here (UC-SAL-003, "Test Cases"), backend built with it:
 
@@ -2047,15 +2047,30 @@ Increment 7b-1 also changes built use cases, each marked "7b-1" in its text, who
 - UC-PAY-004: BR-INV-012 widened (TC-PAY-004-12, in `integrations`).
 - UC-SUP (the note on the two locks, no behaviour change).
 
-**Increment 7b-2** (receivables and receipts, UC-SAL-006..010): designed 2026-11-25, the list approved by the user that day; nothing built. It also changes built use cases, each marked "7b-2" in its text, whose test cases live under UC-SAL-009 and UC-SAL-010 (UC-SAL-009, "Description"):
+**Increment 7b-2** (receivables and receipts, UC-SAL-006..010): designed 2026-11-25, the list approved by the user that day. **Backend implemented 2026-11-25**; the web is a later stage. It also changes built use cases, each marked "7b-2" in its text, whose test cases live under UC-SAL-009 and UC-SAL-010 (UC-SAL-009, "Description"), backend built with it:
 
 - UC-SAL-001 (`balance` less the receipts, the filter `open`, "Pagada") and UC-SAL-002 (`receipts`, "Cobros", "Registrar cobro", "Anular venta" disabled with receipts).
-- UC-SAL-004: E6 (`SAL_HAS_COLLECTIONS`) live. Today (7b-1 as built) it is a comment in `SaleService.requestVoid` and a sale's balance is its total (`SaleReads`), so nothing refuses.
+- UC-SAL-004: E6 (`SAL_HAS_COLLECTIONS`) live: `SaleService.requestVoid` reads the sale's posted receipts under its lock.
 - UC-CLI-002 (the customer's receipts and "Registrar cobro") and UC-CLI-008 (C-005 lowered by receipts), in `UseCase-CLI.md`.
 - UC-JRN-001 and UC-JRN-003: the origin `SALES` posting `IN` for the document `RECEIPT` (`UseCase-JRN.md`).
 - UC-TRE-002 and UC-TRE-004: a receipt into a bank account is in its balance and sets `hasMovements` (BR-TRE-008, `UseCase-TRE.md`).
 
-For the build (no code with this design): the `sales` module's error enum gains `SAL_RECEIPT_ABOVE_BALANCE`, `SAL_RECEIPT_STATUS_INVALID`, `SAL_RECEIPT_UNAPPLIED` and `SAL_SALE_NOT_COLLECTABLE`, and its permission enum `receipt.create`, `receipt.read` and `receipt.void`, which `ERROR_CODES.md` and `PERMISSIONS.md` list from now; until then the registry tests of `app` (`ErrorCodeRegistryTest`, `PermissionRegistryTest`: "every registry code of a module that has code is implemented") fail. The migrations `jrn_receipt_types` (ledger), `sal_receipt` (sales) and `jrn_receipt_line_exemption` (ledger, after `sal_receipt`); the seeds' grants (`db/seeds/020_demo_profiles.sql`); `db/CLAUDE.md` (no new definer: `customer_balance_write()` follows `receipt` too) and `db/COUNTERS.md` (C-005 maintained by `receipt`, its drift redefined) with the migration.
+Built:
+
+- in `sales`: the package `rec` (`ReceiptController`, `ReceiptService`, `ReceivablesService` with the aging's CSV, `ReceiptModels`); in `sal`, `SaleCollections` (a sale's collected amount and its receipts, never stored), the balance of `SaleReads`, the filter `open`, `receipts` on the detail, and E6 of `requestVoid`; the codes stay in `SalCodes` (one enum per module, as the registry tests read it);
+- in `ledger`: `DocumentType.RECEIPT` with `copiesCredits` (BR-JRN-016), its credit lines exempt in `JournalService.postEntry` as `copiesDebits` exempts a supplier payment's debit lines;
+- the migrations `V20261125120000__jrn_receipt_types` (ledger: `SALES` posts `VE` or `IN`, `IN` only for `RECEIPT`/`MAIN`), `V20261125120100__sal_receipt` (sales: the two tables, their guards, the deferred checks, `journal_entry_receipt_tg`, `sale_guard`, `customer_balance_write()` and `customer_balance_drift()` replaced, `sale_credit_customer_idx`) and `V20261125120200__jrn_receipt_line_exemption` (ledger: the line guard's exemption of the copied credit lines);
+- the seeds' grants (`db/seeds/020_demo_profiles.sql`).
+
+As built, beside the design:
+
+- **The api tests** live in `integrations` (`integrations.sal`: `ReceiptRecordApiTest`, `ReceiptSaleApiTest`, `ReceiptDatabaseApiTest`, `ReceiptVoidApiTest`, `ReceiptReadApiTest`, `ReceivablesApiTest`), as designed.
+- **E3 in one answer:** an unknown customer, sale or bank account are each named on their field in one `400`: the bank account is read plainly before the first refusal (and locked afterwards, in the lock order), so TC-SAL-009-15 gets the three at once. A sale that is not the customer's or is for cash answers `REFERENCE_NOT_ALLOWED` before E6 (its state), and the receipt date's minimum (E3) after E6.
+- **E5 before the locks:** the amount against the applications' sum is checked at step 3, after E4, so an unapplied receipt takes no lock.
+- **The receipt's bank account** is named in every answer to `receipt.read` (the design's shape), without a `bank.read` check, as a supplier payment's; the sale's `receivedIn.bankAccount` stays gated (TC-SAL-002-05). Open for the user.
+- **`receipts`** on the sale is in every answer, `null` in the list's items, as `voidableUntil`.
+- **The aging** reads one snapshot (repeatable read) for its page, count and totals; its CSV sorts as the screen and lists every row; the `report.export` event's `after` holds `report` (`RECEIVABLES_AGING`), `format`, `asOf` and `customerId`.
+- **The deferred checks fire in event order:** a receipt written by hand runs the journal's side (`journal_entry_receipt_tg`, queued by the entry's insert) before the receipt's own; both call `receipt_entry_agrees`. TC-SAL-009-18 sets the receipt's two check triggers `IMMEDIATE` before its commit, so each break names its own cause.
 
 ## Error Codes Used
 

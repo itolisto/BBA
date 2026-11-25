@@ -220,6 +220,21 @@
         "required" : [ "code", "fieldErrors", "params", "traceId" ],
         "type" : "object"
       },
+      "ApplicationRequest" : {
+        "properties" : {
+          "amount" : {
+            "description" : "Cents, up to the sale's balance",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "saleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "saleId" ],
+        "type" : "object"
+      },
       "AuditEventDetailResponse" : {
         "properties" : {
           "action" : {
@@ -1340,7 +1355,7 @@
             "type" : "string"
           },
           "type" : {
-            "enum" : [ "BANK_MOVEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE" ],
+            "enum" : [ "BANK_MOVEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT" ],
             "type" : "string"
           }
         },
@@ -2412,6 +2427,21 @@
           "items" : {
             "items" : {
               "$ref" : "#/components/schemas/PurchaseOrderResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "ListResponseReceiptResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ReceiptResponse"
             },
             "type" : "array"
           },
@@ -3946,6 +3976,452 @@
         "required" : [ "approvalLevel", "branch", "createdAt", "createdBy", "creator", "currency", "id", "lineCount", "number", "orderDate", "requiredDate", "status", "supplier", "total", "updatedAt", "version" ],
         "type" : "object"
       },
+      "ReceiptAccountRef" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name" ],
+        "type" : "object"
+      },
+      "ReceiptApplicationView" : {
+        "description" : "The part of a receipt applied to one sale",
+        "properties" : {
+          "amount" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "lineNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "sale" : {
+            "$ref" : "#/components/schemas/ReceiptSaleRef"
+          }
+        },
+        "required" : [ "amount", "lineNo", "sale" ],
+        "type" : "object"
+      },
+      "ReceiptBankAccountRef" : {
+        "properties" : {
+          "accountNumber" : {
+            "type" : "string"
+          },
+          "active" : {
+            "type" : "boolean"
+          },
+          "bankName" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "accountNumber", "active", "bankName", "id", "name" ],
+        "type" : "object"
+      },
+      "ReceiptCustomerRef" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "legalName" : {
+            "type" : "string"
+          },
+          "nit" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "legalName", "nit", "status" ],
+        "type" : "object"
+      },
+      "ReceiptEntryRef" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "POSTED", "VOIDED" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "number", "status" ],
+        "type" : "object"
+      },
+      "ReceiptPerson" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "description" : "Null when the user no longer exists in the company",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "id" ],
+        "type" : "object"
+      },
+      "ReceiptRequest" : {
+        "properties" : {
+          "amount" : {
+            "description" : "Cents: the amount received, equal to the sum of the applications",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "applications" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ApplicationRequest"
+            },
+            "type" : "array"
+          },
+          "bankAccountId" : {
+            "description" : "Required for TRANSFERENCIA, DEPOSITO and CHEQUE; refused for EFECTIVO",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "currency" : {
+            "enum" : [ "GTQ" ],
+            "type" : [ "string", "null" ]
+          },
+          "customerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "form" : {
+            "enum" : [ "EFECTIVO", "TRANSFERENCIA", "DEPOSITO", "CHEQUE" ],
+            "type" : "string"
+          },
+          "notes" : {
+            "maxLength" : 500,
+            "type" : [ "string", "null" ]
+          },
+          "receiptDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "reference" : {
+            "description" : "Letters, digits, dashes, slashes and spaces; required for a bank form, optional for EFECTIVO",
+            "maxLength" : 40,
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "amount", "applications", "customerId", "form", "receiptDate" ],
+        "type" : "object"
+      },
+      "ReceiptResponse" : {
+        "properties" : {
+          "amount" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "applicationCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "applications" : {
+            "description" : "UC-SAL-008 and the writes only: the applications in order; null in the list",
+            "items" : {
+              "$ref" : "#/components/schemas/ReceiptApplicationView"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "bankAccount" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/ReceiptBankAccountRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "customer" : {
+            "$ref" : "#/components/schemas/ReceiptCustomerRef"
+          },
+          "debitAccount" : {
+            "$ref" : "#/components/schemas/ReceiptAccountRef",
+            "description" : "The account the entry debits, read at recording: the CASH role's, or the bank account's ledger account"
+          },
+          "entry" : {
+            "$ref" : "#/components/schemas/ReceiptEntryRef"
+          },
+          "form" : {
+            "enum" : [ "EFECTIVO", "TRANSFERENCIA", "DEPOSITO", "CHEQUE" ],
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "notes" : {
+            "type" : [ "string", "null" ]
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "receiptDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "recordedBy" : {
+            "$ref" : "#/components/schemas/ReceiptPerson"
+          },
+          "reference" : {
+            "type" : [ "string", "null" ]
+          },
+          "reversal" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/ReceiptReversalRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "status" : {
+            "enum" : [ "CONTABILIZADO", "ANULADO" ],
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "voidReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "voidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "voidedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/ReceiptPerson"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "amount", "applicationCount", "createdAt", "createdBy", "currency", "customer", "debitAccount", "entry", "form", "id", "number", "receiptDate", "recordedBy", "status", "updatedAt", "version" ],
+        "type" : "object"
+      },
+      "ReceiptReversalRef" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "number" ],
+        "type" : "object"
+      },
+      "ReceiptSaleRef" : {
+        "description" : "The sale an application collects, with its balance now (UC-SAL-008)",
+        "properties" : {
+          "balance" : {
+            "description" : "Cents: its total less what its posted receipts collected, now (BR-SAL-017)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "dteNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "dteSeries" : {
+            "type" : [ "string", "null" ]
+          },
+          "dueDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "felStatus" : {
+            "enum" : [ "PENDIENTE", "CERTIFICADO", "RECHAZADO", "ANULACION_PENDIENTE", "ANULADO" ],
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "saleDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "EMITIDA", "ANULADA" ],
+            "type" : "string"
+          },
+          "total" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "balance", "dueDate", "felStatus", "id", "number", "saleDate", "status", "total" ],
+        "type" : "object"
+      },
+      "ReceivablesAmounts" : {
+        "description" : "The same sums over every row, not only the page",
+        "properties" : {
+          "current" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "due1To30" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "due31To60" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "due61To90" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "dueOver90" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "saleCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "current", "due1To30", "due31To60", "due61To90", "dueOver90", "saleCount", "total" ],
+        "type" : "object"
+      },
+      "ReceivablesCustomerRef" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "legalName" : {
+            "type" : "string"
+          },
+          "nit" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "legalName", "nit", "status" ],
+        "type" : "object"
+      },
+      "ReceivablesItem" : {
+        "description" : "A customer's open credit sales at `asOf`, by days past each due date (cents; BR-SAL-021)",
+        "properties" : {
+          "current" : {
+            "description" : "Not yet due (0 days or less)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "customer" : {
+            "$ref" : "#/components/schemas/ReceivablesCustomerRef"
+          },
+          "due1To30" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "due31To60" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "due61To90" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "dueOver90" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "saleCount" : {
+            "description" : "The open sales counted",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "current", "customer", "due1To30", "due31To60", "due61To90", "dueOver90", "saleCount", "total" ],
+        "type" : "object"
+      },
+      "ReceivablesResponse" : {
+        "properties" : {
+          "asOf" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ReceivablesItem"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/ReceivablesAmounts"
+          }
+        },
+        "required" : [ "asOf", "items", "page", "totals" ],
+        "type" : "object"
+      },
       "ReceivedInRequest" : {
         "properties" : {
           "bankAccountId" : {
@@ -4267,6 +4743,39 @@
         "required" : [ "active", "code", "id", "kind", "name", "unit" ],
         "type" : "object"
       },
+      "SaleReceiptRef" : {
+        "description" : "A receipt applied to the sale (UC-SAL-002, 7b-2); `amount` the part applied to this sale, in cents",
+        "properties" : {
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "form" : {
+            "enum" : [ "EFECTIVO", "TRANSFERENCIA", "DEPOSITO", "CHEQUE" ],
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "receiptDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "reference" : {
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "enum" : [ "CONTABILIZADO", "ANULADO" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "form", "id", "number", "receiptDate", "status" ],
+        "type" : "object"
+      },
       "SaleReceivedIn" : {
         "description" : "Where a cash sale was received; null on credit. `bankAccount` names the account of a BANK_ACCOUNT sale only for a holder of bank.read, and is absent otherwise",
         "properties" : {
@@ -4360,7 +4869,7 @@
       "SaleResponse" : {
         "properties" : {
           "balance" : {
-            "description" : "Cents: the total of a live credit sale (no collections yet, 7b-2); 0 for cash or annulled",
+            "description" : "Cents: a live credit sale's total less what its posted receipts collected (BR-SAL-017); 0 for cash or annulled",
             "format" : "int64",
             "type" : "integer"
           },
@@ -4475,6 +4984,13 @@
             }, {
               "type" : "null"
             } ]
+          },
+          "receipts" : {
+            "description" : "UC-SAL-002 and the writes (7b-2): the receipts applied to the sale in any status, newest first; null for a session without `receipt.read`, and null in the list",
+            "items" : {
+              "$ref" : "#/components/schemas/SaleReceiptRef"
+            },
+            "type" : [ "array", "null" ]
           },
           "receivedIn" : {
             "oneOf" : [ {
@@ -6216,6 +6732,15 @@
         "type" : "object"
       },
       "VoidEntryRequest" : {
+        "properties" : {
+          "reason" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "VoidReceiptRequest" : {
         "properties" : {
           "reason" : {
             "type" : "string"
@@ -8986,6 +9511,291 @@
         "tags" : [ "PUR" ]
       }
     },
+    "/api/v1/receipts" : {
+      "get" : {
+        "operationId" : "listReceipts",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "customerId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "CONTABILIZADO", "ANULADO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "form",
+          "schema" : {
+            "items" : {
+              "enum" : [ "EFECTIVO", "TRANSFERENCIA", "DEPOSITO", "CHEQUE" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "bankAccountId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Receipt date, inclusive",
+          "in" : "query",
+          "name" : "from",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Receipt date, inclusive",
+          "in" : "query",
+          "name" : "to",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Part of the REC number or of the reference, any case",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 50,
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`receiptDate`, `number`, `amount`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseReceiptResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-007: List receipts",
+        "tags" : [ "SAL" ]
+      },
+      "post" : {
+        "operationId" : "recordReceipt",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReceiptRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReceiptResponse"
+                }
+              }
+            },
+            "description" : "The receipt with its applications",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-SAL-009: Record a receipt of a customer, applied to its certified credit sales, which posts its entry",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/receipts/{id}" : {
+      "get" : {
+        "operationId" : "getReceipt",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReceiptResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-008: See a receipt",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/receipts/{id}/void" : {
+      "post" : {
+        "operationId" : "voidReceipt",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/VoidReceiptRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReceiptResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-010: Void a receipt, which reverses its entry and restores the balances",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/receivables" : {
+      "get" : {
+        "operationId" : "listReceivables",
+        "parameters" : [ {
+          "description" : "Default today in Guatemala; not after it, not before 2026-01-01",
+          "in" : "query",
+          "name" : "asOf",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "customerId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`total`, `name`, with `-` for descending; default `-total`",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReceivablesResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-006: See the receivables aged by customer",
+        "tags" : [ "SAL" ]
+      }
+    },
     "/api/v1/reports/balance-sheet" : {
       "get" : {
         "operationId" : "getBalanceSheet",
@@ -9373,6 +10183,13 @@
           "schema" : {
             "maxLength" : 50,
             "type" : "string"
+          }
+        }, {
+          "description" : "`true`: the live credit sales with a balance above 0 (\"Con saldo\"); `false`: the others",
+          "in" : "query",
+          "name" : "open",
+          "schema" : {
+            "type" : "boolean"
           }
         }, {
           "in" : "query",

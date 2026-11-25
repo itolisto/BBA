@@ -20,6 +20,12 @@ enum class DocumentType(
      * document module's deferred check proves the copy (migration `pay_supplier_payment`).
      */
     val copiesDebits: Boolean = false,
+    /**
+     * BR-JRN-016: the credit lines of this document's entry copy the account and the dimension values of another entry's debit
+     * line (a receipt's, line 1 of the entry of each sale it collects), exempt as [copiesDebits]'s lines are; the document module's
+     * deferred check proves the copy (migration `sal_receipt`).
+     */
+    val copiesCredits: Boolean = false,
 ) {
     BANK_MOVEMENT(PostingOrigin.TREASURY),
     SUPPLIER_INVOICE(PostingOrigin.PURCHASING),
@@ -27,6 +33,9 @@ enum class DocumentType(
 
     /** A sale invoice (UC-SAL-003): its sale entry ([PostingPurpose.MAIN]) and its cost entry ([PostingPurpose.COST]). */
     SALE(PostingOrigin.SALES),
+
+    /** A customer's receipt (UC-SAL-009): its entry `IN` credits the receivables each collected sale debited (BR-SAL-019). */
+    RECEIPT(PostingOrigin.SALES, copiesCredits = true),
 }
 
 /** Why a document posts an entry: one document may post more than one (a sale and its cost). One live entry per purpose. */
@@ -59,7 +68,7 @@ data class PostingLine(
 )
 
 /**
- * A module's posting. [type] is the entry type from the catalogue (BR-NUM-001: `IN`, `EG`, `TB` for treasury, `CO` and `EG` for purchasing, `VE` for sales), [reference] what
+ * A module's posting. [type] is the entry type from the catalogue (BR-NUM-001: `IN`, `EG`, `TB` for treasury, `CO` and `EG` for purchasing, `VE` and `IN` for sales), [reference] what
  * the books show beside the number (the document's number, or the bank's reference), [actor] the user the entry is recorded for.
  */
 data class PostingCommand(
