@@ -28,6 +28,7 @@ backend/.gradle-user-home/
 backend/build/
 backend/**/build/
 backend/.kotlin/
+backend/**/.fel-simulator/
 *.class
 
 # IDE

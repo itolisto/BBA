@@ -145,9 +145,9 @@ class SaleFelApiTest : SaleTestBase() {
         // The simulated certifier refuses to exist under prod, or under no development or test profile: the application does not start.
         listOf(arrayOf("prod"), arrayOf("prod", "test"), emptyArray()).forEach { profiles ->
             val environment = MockEnvironment().apply { setActiveProfiles(*profiles) }
-            assertThrows(IllegalStateException::class.java) { SimulatedFelCertifier(environment, Clock.systemUTC()) }
+            assertThrows(IllegalStateException::class.java) { SimulatedFelCertifier(environment, Clock.systemUTC(), "") }
         }
-        SimulatedFelCertifier(MockEnvironment().apply { setActiveProfiles("test") }, Clock.systemUTC())
+        SimulatedFelCertifier(MockEnvironment().apply { setActiveProfiles("test") }, Clock.systemUTC(), "")
         // With no certifier configured an issue is refused: SaleNoCertifierApiTest in `sales`, whose tests have none.
     }
 

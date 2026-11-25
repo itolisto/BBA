@@ -10,11 +10,17 @@ import com.bbacore.sales.api.FelDocument
 import com.bbacore.sales.api.FelLookup
 import com.bbacore.sales.api.FelTimeoutException
 import com.bbacore.sales.api.FelUnreachableException
+import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.core.env.Environment
 import org.springframework.core.env.Profiles
 import org.springframework.stereotype.Component
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardOpenOption
 import java.time.Clock
+import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -25,12 +31,18 @@ import java.util.concurrent.atomic.AtomicLong
  * `bba.fel.certifier: simulated`, and only in the development and test profiles: the application does not start when it is set
  * under `prod` (or under no profile of those two). It keeps its DTEs in memory by the issuer's reference (the sale's id), so
  * `find` answers what it holds, one DTE per reference whatever the retries. Tests set [mode] and read the call counts.
+ *
+ * With `bba.fel.simulated.store` set (the development profile only; tests leave it unset and start empty), it also appends each
+ * certification and cancellation to that file and reads it back at start, so a restart keeps the DTEs as a real certifier would
+ * (user decision 2026-11-25). Append-only, one line per event, because the e2e stack runs the same profile and may write the
+ * same file: two processes appending never lose each other's lines, where rewriting the whole file would.
  */
 @Component
 @ConditionalOnProperty(prefix = "bba.fel", name = ["certifier"], havingValue = "simulated")
 internal class SimulatedFelCertifier(
     environment: Environment,
     private val clock: Clock,
+    @Value("\${bba.fel.simulated.store:}") store: String,
 ) : FelCertifier,
     SimulatedCertifier {
     init {
@@ -47,6 +59,50 @@ internal class SimulatedFelCertifier(
 
     private val held = ConcurrentHashMap<UUID, Held>()
     private val sequence = AtomicLong(1_000_000_000)
+    private val log = LoggerFactory.getLogger(SimulatedFelCertifier::class.java)
+    private val file: Path? = store.takeIf { it.isNotBlank() }?.let { Path.of(it).toAbsolutePath() }
+
+    init {
+        file?.let(::load)
+    }
+
+    /** Replays the store: `C ref uuid series number certifiedAt` for a DTE, `X ref cancelledAt` for its cancellation. */
+    private fun load(path: Path) {
+        if (!Files.exists(path)) return
+        Files.readAllLines(path).forEach { line ->
+            val f = line.split('\t')
+            try {
+                when (f.firstOrNull()) {
+                    "C" -> {
+                        val reference = UUID.fromString(f[1])
+                        held.putIfAbsent(
+                            reference,
+                            Held(FelAuthorization(UUID.fromString(f[2]), f[3], f[4], Instant.parse(f[5]))),
+                        )
+                        f[4].toLongOrNull()?.let { n -> sequence.accumulateAndGet(n) { a, b -> maxOf(a, b) } }
+                    }
+                    "X" -> held[UUID.fromString(f[1])]?.let { if (it.cancelledAt == null) it.cancelledAt = Instant.parse(f[2]) }
+                }
+            } catch (failure: RuntimeException) {
+                log.warn("simulated FEL store: line skipped ({})", failure.javaClass.simpleName)
+            }
+        }
+        log.info("simulated FEL store: {} DTEs read from {}", held.size, path)
+    }
+
+    private fun append(vararg fields: String) {
+        val path = file ?: return
+        synchronized(this) {
+            Files.createDirectories(path.parent)
+            Files.writeString(
+                path,
+                fields.joinToString("\t") + "\n",
+                StandardOpenOption.CREATE,
+                StandardOpenOption.WRITE,
+                StandardOpenOption.APPEND,
+            )
+        }
+    }
 
     @Volatile
     override var mode: SimulatedMode = SimulatedMode.SUCCEED
@@ -98,7 +154,11 @@ internal class SimulatedFelCertifier(
             SimulatedMode.REFUSE_CANCEL -> FelCancellation.Refused(refuseCode)
             else -> {
                 val dte = held[reference] ?: return FelCancellation.Refused("NO_DTE")
-                val at = dte.cancelledAt ?: clock.instant().also { dte.cancelledAt = it }
+                val at =
+                    dte.cancelledAt ?: clock.instant().also {
+                        dte.cancelledAt = it
+                        append("X", reference.toString(), it.toString())
+                    }
                 if (mode == SimulatedMode.TIMEOUT_AFTER_SUCCESS) throw FelTimeoutException("simulated: no answer after the cancellation")
                 FelCancellation.Cancelled(at)
             }
@@ -120,6 +180,8 @@ internal class SimulatedFelCertifier(
                 series = "SIM" + reference.toString().take(4).uppercase(),
                 number = sequence.incrementAndGet().toString(),
                 certifiedAt = clock.instant(),
-            ).let { Held(it) }
+            ).also { a ->
+                append("C", reference.toString(), a.uuid.toString(), a.series, a.number, a.certifiedAt.toString())
+            }.let { Held(it) }
         }
 }
