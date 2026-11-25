@@ -19,12 +19,13 @@ Built on 2026-11-14 for the first slice (sign-in and the chart of accounts), in 
 | `bba-key-value` | label/value grid, "—" when empty, mono values | |
 | `bba-kpi-tile` (2026-11-21, the supplier list) | label, a formatted value, an optional caption; with `pressed` a toggle button (`aria-pressed`, the selection colour and a gold border when on) that filters what it counts | delta, tone, loading skeleton, `bba-amount` values; the dimensions overview still draws its own tiles and moves to it when next touched |
 | `bba-status-tag` | the six tones | |
+| `bba-print-header` (2026-11-25, the receivables aging; promoted from the purchasing area's copy, which the payables aging now uses) | the page header of a screen that prints, with "Imprimir" after the screen's own `[actions]` (a CSV download), `prepare` to load every row before the print dialog, and the `.print-only` heading (company, document, cut) | the reports' `bba-report-header` (`reporting`) and the inventory's document header keep their own copies and move to it when next touched |
 | `bba-banner` | four tones, `role` from the tone, `[action]` slot | |
 | `bba-spinner`, `bba-error-state`, `bba-empty-state` | as in "Loading, empty, error"; the error state hides Retry for `AUTH_FORBIDDEN` and `RESOURCE_NOT_FOUND` | `bba-skeleton`, `bba-progress` |
 | `bba-filter-rail` | toggle buttons with counts and a check mark when pressed; a column from xl, a row below | |
 | `bba-tree-table` | flat ARIA tree: levels, expand and collapse, one tab stop, Up, Down, Left, Right, Home, End, Enter, Space; row content from a `bbaTreeCell` template | |
 | `bba-workspace` | rail, main and record zones; three columns from xl, the rail above below xl, one column below md | the record card as a `bba-drawer` below md (it follows the tree), focus mode |
-| `bba-sidenav` | company name, permission-filtered groups from each area's menu file, active item with the gold rule and filled icon, `[footer]` | collapsing to icons, menu search |
+| `bba-sidenav` | company name, permission-filtered groups from each area's menu file, one active item with the gold rule and filled icon (the entry with the longest route the path is under, since 2026-11-25: `/ventas/cobros` lights "Cobros" only, not also "Facturas de venta" at `/ventas`), `[footer]` | collapsing to icons, menu search |
 | `bba-tabs` (2026-11-20, users and profiles) | navigation tabs, one route each (`TabLink`: id, label, route), so the chosen tab is in the URL; Material's tab nav bar with its indicator and `aria-current`; the content projected into the tab panel | tabs inside one page without routes, counts on a tab |
 | `bba-filters-bar` (2026-11-20, the audit log and the users list) | `role="search"` row of the screen's own filters, wrapping at narrow widths; "Limpiar filtros" while `[active]`, emitting `clear`; `[actions]` at the end | applied filters as removable tags |
 | `ConfirmDialogService`, `dialogSize()` (also `reason`: a required written reason, a void or a reopen) | the contract of `destructive-actions.md`: title, message, optional warning, `tone`, confirm label, icon, optional `action` (progress, blocked Escape, inline error code translated with the API's `params`, or with what `errorParams` makes of them when the text shows money or dates (2026-11-23, the supplier invoice's void), answers `true` only after success); size `sm` is 400 px and the sizes are capped to the viewport; the safe button (Cancelar) takes the focus first; Material's dialog theme reads our tokens (`_material.scss`) and tightens at xs | a dedicated dialog with input (`bba-dialog`), `[dialogClose]` on `bba-button`. The first form dialog, "Nueva subcuenta" (`web/projects/areas/ledger/src/chart/sub-account-dialog.ts`), follows the anatomy of `dialogs.md` with Material's dialog directives; its `<form [formGroup]>` wraps content and actions with `display: contents`, because `bba-button` has no `form` attribute. Without `[formGroup]` (or `ngForm`) the browser submits the form itself and reloads the page |
@@ -133,6 +134,8 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Supplier payment | `CONTABILIZADO` (approved, its entry posted, UC-PAY-009) | success | Contabilizado (UC-PAY-006) |
 | Supplier payment | `RECHAZADO` (terminal, its number kept, BR-PAY-017) | danger | Rechazado (UC-PAY-011) |
 | Supplier payment | `ANULADO` (its entry reversed, BR-PAY-019) | neutral | Anulado (UC-PAY-010) |
+| Receipt (cobro) | `CONTABILIZADO` (its entry `IN` posted at once, BR-SAL-019) | success | Contabilizado (UC-SAL-007, UC-SAL-008) |
+| Receipt (cobro) | `ANULADO` (its entry reversed, the sales' balances restored, BR-SAL-020) | neutral | Anulado (UC-SAL-010) |
 | Supplier's bank details | verified (BR-PAY-015) | success | Datos bancarios verificados (UC-PAY-007, UC-PAY-008) |
 | Supplier's bank details | not verified | warning | Sin verificar (UC-PAY-007, UC-PAY-008) |
 | Supplier, user | `ACTIVO` | success | Activo |
@@ -154,6 +157,7 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Sale invoice | `felStatus` `RECHAZADO` (the certifier refused it and the system voided it, BR-SAL-013; the certifier's code beside it) | danger | Rechazada (UC-SAL-001, UC-SAL-002) |
 | Sale invoice | `felStatus` `ANULACION_PENDIENTE` (a void asked, the DTE not cancelled yet, BR-SAL-012) | warning | Anulación pendiente (UC-SAL-001, UC-SAL-002) |
 | Sale invoice | `felStatus` `ANULADO` (the DTE cancelled and the sale reversed) | neutral | Anulada (UC-SAL-001, UC-SAL-002) |
+| Sale invoice | collected in full (a live `CREDITO` sale with balance 0; computed, no stored status, BR-SAL-017), a tag beside the FEL state | info | Pagada (UC-SAL-001, UC-SAL-002) |
 | Sales book row | a cancelled DTE (`cancelled`), its amounts as dashes | neutral | Anulada (UC-SAL-005) |
 | Approval round | `OPEN` | warning | En curso (UC-SUP-002) |
 | Approval round | `APPROVED` | success | Aprobada (UC-SUP-002) |
@@ -263,8 +267,8 @@ One set: Material Symbols Outlined, weight 400, `FILL=1` only on the active navi
 | Bank movements | `payments` | | Purchase orders | `shopping_cart` |
 | Submit for review | `send` | | Review (revisar) | `fact_check` |
 | Authorise (autorizar) | `verified` | | Waiting step (stepper) | `schedule` |
-| Supplier invoices, record an invoice | `receipt` | | Payables (cuentas por pagar) | `request_quote` |
-| Supplier payments, pay (pagar) | `paid` | | Approve a payment | `check_circle` |
+| Supplier invoices, record an invoice | `receipt` | | Payables (cuentas por pagar); receivables (cuentas por cobrar) | `request_quote` |
+| Supplier payments, pay (pagar); receipts, collect (cobrar) | `paid` | | Approve a payment | `check_circle` |
 | Customers (clientes) | `badge` | | Sale invoices, invoice a customer (facturar) | `sell` |
 | Sales book (libro de ventas) | `library_books` | | | |
 

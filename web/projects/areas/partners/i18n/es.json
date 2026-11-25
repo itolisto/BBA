@@ -479,6 +479,33 @@
           "RECHAZADO": "Rechazada",
           "ANULACION_PENDIENTE": "Anulación pendiente",
           "ANULADO": "Anulada"
+        },
+        "collect": "Registrar cobro",
+        "aging": "Antigüedad",
+        "paid": "Pagada"
+      },
+      "receipts": {
+        "title": "Cobros",
+        "loading": "Cargando sus cobros…",
+        "error": "No se pudieron cargar sus cobros. Recargue la página para intentarlo de nuevo.",
+        "none": "Sin cobros.",
+        "latest": "Últimos cobros del cliente",
+        "number": "Número",
+        "date": "Fecha",
+        "form": "Forma",
+        "reference": "Referencia",
+        "amount": "Monto",
+        "status": "Estado",
+        "all": "Ver todos los cobros",
+        "formValue": {
+          "EFECTIVO": "Efectivo",
+          "TRANSFERENCIA": "Transferencia",
+          "DEPOSITO": "Depósito",
+          "CHEQUE": "Cheque"
+        },
+        "statusValue": {
+          "CONTABILIZADO": "Contabilizado",
+          "ANULADO": "Anulado"
         }
       }
     }

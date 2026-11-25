@@ -86,12 +86,20 @@ export interface SaleLineSpec {
 }
 
 /**
- * Issues a sale through the API as [page]'s user (the seller or the accountant) with a fresh `Idempotency-Key`: dated today, at
- * 0101 with the cost centre and business line the sales account requires; on credit to [customerId], or cash in "Caja".
+ * Issues a sale through the API as [page]'s user (the seller or the accountant) with a fresh `Idempotency-Key`: dated today (or
+ * [options.saleDate]), at 0101 with the cost centre and business line the sales account requires; on credit to [customerId], or
+ * cash in "Caja".
  */
 export async function issueSale(
   page: Page,
-  options: { customerId: string; condition: 'CREDITO' | 'CONTADO'; lines: readonly SaleLineSpec[]; discount?: number }
+  options: {
+    customerId: string;
+    condition: 'CREDITO' | 'CONTADO';
+    lines: readonly SaleLineSpec[];
+    discount?: number;
+    /** The sale date, today by default; an earlier one gives an earlier due date (the receipts' "oldest first", UC-SAL-009). */
+    saleDate?: string;
+  }
 ): Promise<SaleJson> {
   const lines = [];
   for (const line of options.lines) {
@@ -101,7 +109,7 @@ export async function issueSale(
   const answer = await page.request.post('/api/v1/sales', {
     data: {
       customerId: options.customerId,
-      saleDate: today(),
+      saleDate: options.saleDate ?? today(),
       branchId: await branchId(page, SALE_BRANCH),
       costCenterId: await dimensionId(page, 'cost-centers', COST_CENTER.code),
       businessLineId: await dimensionId(page, 'business-lines', BUSINESS_LINE.code),

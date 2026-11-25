@@ -34,6 +34,8 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'payables',
       'supplier-payments',
       'sale-invoices',
+      'receivables',
+      'receipts',
       'bank-accounts',
       'bank-movements',
       'products',

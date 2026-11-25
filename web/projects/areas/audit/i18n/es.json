@@ -93,6 +93,10 @@
       },
       "product.create": "Artículo creado",
       "product.update": "Artículo modificado",
+      "receipt": {
+        "record": "Cobro registrado y contabilizado",
+        "void": "Cobro anulado"
+      },
       "report": {
         "export": "Reporte exportado"
       },
@@ -161,6 +165,7 @@
       "product": "Artículo",
       "project": "Proyecto",
       "purchase_order": "Orden de compra",
+      "receipt": "Cobro",
       "region": "Región",
       "report": "Reporte",
       "sale": "Factura de venta",
@@ -186,6 +191,7 @@
       "supplierCode": "Proveedor {{code}}",
       "customerCode": "Cliente {{code}}",
       "saleNumber": "Factura de venta {{number}}",
+      "receiptNumber": "Cobro {{number}}",
       "systemAccount": {
         "CASH": "Cuenta del sistema: Caja",
         "BANK": "Cuenta del sistema: Banco",

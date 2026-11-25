@@ -113,6 +113,7 @@ export class EntryDetailPage implements OnInit {
     if (document.type === 'SUPPLIER_INVOICE') return this.session.can('supplier_invoice.read') ? ['/compras/facturas', document.id] : null;
     if (document.type === 'SUPPLIER_PAYMENT') return this.session.can('payment.read') ? ['/compras/pagos', document.id] : null;
     if (document.type === 'SALE') return this.session.can('sale.read') ? ['/ventas', document.id] : null;
+    if (document.type === 'RECEIPT') return this.session.can('receipt.read') ? ['/ventas/cobros', document.id] : null;
     return null;
   }
 

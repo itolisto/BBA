@@ -319,7 +319,8 @@
       "SUPPLIER_INVOICE": "Factura de proveedor",
       "SUPPLIER_PAYMENT": "Pago a proveedor",
       "SALE": "Venta",
-      "SALE_COST": "Costo de venta"
+      "SALE_COST": "Costo de venta",
+      "RECEIPT": "Cobro"
     }
   }
 }

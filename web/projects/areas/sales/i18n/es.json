@@ -2,7 +2,9 @@
   "sales": {
     "menu": {
       "group": "Ventas",
-      "saleInvoices": "Facturas de venta"
+      "saleInvoices": "Facturas de venta",
+      "receivables": "Cuentas por cobrar",
+      "receipts": "Cobros"
     },
     "felStatus": {
       "PENDIENTE": "Pendiente de certificar",
@@ -56,7 +58,11 @@
       "loading": "Cargando las facturas de venta…",
       "emptyTitle": "Sin facturas de venta",
       "emptyBody": "Emita la primera con «Nueva factura».",
-      "emptyBodyReader": "Todavía no se ha emitido ninguna factura de venta."
+      "emptyBodyReader": "Todavía no se ha emitido ninguna factura de venta.",
+      "balance": "Saldo",
+      "anyBalance": "Todas",
+      "open": "Con saldo",
+      "closed": "Sin saldo"
     },
     "sale": {
       "number": "Número",
@@ -150,7 +156,12 @@
         "warning": "La cancelación del DTE no se puede deshacer. Plazo para anular: hasta el {{until}}.",
         "reason": "Motivo de la anulación",
         "confirm": "Anular venta"
-      }
+      },
+      "receipts": "Cobros",
+      "noReceipts": "Sin cobros.",
+      "collect": "Registrar cobro",
+      "hasCollections": "Tiene cobros aplicados: anúlelos primero.",
+      "receiptsCaption": "Cobros aplicados a la factura"
     },
     "form": {
       "title": "Nueva factura",
@@ -214,6 +225,190 @@
       "noAccount": "Sin cuenta",
       "note": "Es una vista previa: la partida la arma el sistema al emitir, con las cuentas del sistema o las del cliente.",
       "noteCost": "Es una vista previa: la partida la arma el sistema al emitir, con las cuentas del sistema o las del cliente. Los productos contabilizan además la partida de costo de venta, al costo promedio del inventario."
+    },
+    "paid": "Pagada",
+    "receiptStatus": {
+      "CONTABILIZADO": "Contabilizado",
+      "ANULADO": "Anulado"
+    },
+    "receiptForm": {
+      "EFECTIVO": "Efectivo",
+      "TRANSFERENCIA": "Transferencia",
+      "DEPOSITO": "Depósito",
+      "CHEQUE": "Cheque"
+    },
+    "receipt": {
+      "number": "Número",
+      "date": "Fecha",
+      "customer": "Cliente",
+      "form": "Forma",
+      "account": "Cuenta",
+      "cash": "Caja",
+      "bank": "Banco",
+      "reference": "Referencia",
+      "amount": "Monto",
+      "applied": "Monto aplicado",
+      "status": "Estado",
+      "entry": "Partida",
+      "ledgerAccount": "Cuenta contable",
+      "notes": "Observaciones",
+      "currency": "Moneda",
+      "reversal": "Reversión"
+    },
+    "receipts": {
+      "title": "Cobros",
+      "subtitle": "Dinero recibido de los clientes, aplicado a sus facturas al crédito",
+      "new": "Registrar cobro",
+      "search": "Buscar por número o referencia",
+      "anyStatus": "Todos",
+      "anyForm": "Todas",
+      "bankAccount": "Cuenta bancaria",
+      "loading": "Cargando los cobros…",
+      "emptyTitle": "Sin cobros",
+      "emptyBody": "Aún no hay cobros registrados."
+    },
+    "receiptPage": {
+      "loading": "Cargando el cobro…",
+      "back": "Volver a los cobros",
+      "subtitle": "{{customer}} · {{date}}",
+      "data": "Datos del cobro",
+      "accounting": "Partida y monto",
+      "applications": "Facturas cobradas",
+      "invoice": "Factura",
+      "saleDate": "Fecha",
+      "dueDate": "Vence",
+      "saleTotal": "Total",
+      "saleBalance": "Saldo",
+      "total": "Total del cobro",
+      "void": "Anular cobro",
+      "voided": "Anulado el {{date}} por {{name}}: se reversó la partida con {{reversal}} y los saldos de las facturas se restituyeron. Motivo: {{reason}}",
+      "trail": "Registrado por {{name}} el {{created}}.",
+      "openCustomer": "Ver el cliente {{code}}",
+      "voidedToast": "Se anuló el cobro {{number}}.",
+      "periodClosed": "El período {{period}} está cerrado: el cobro no se puede anular mientras no se reabra.",
+      "confirm": {
+        "title": "¿Anular el cobro {{number}}?",
+        "message": "Se reversará la partida {{entry}} y los saldos de las facturas de {{customer}} volverán a subir en Q {{amount}}. El cobro seguirá visible como anulado, con su número.",
+        "messageStopped": "Se reversará la partida {{entry}} y los saldos de las facturas de {{customer}} volverán a subir en Q {{amount}}. El cliente está {{status}}: volverá a mostrar saldo. El cobro seguirá visible como anulado, con su número.",
+        "warning": "La anulación no se puede deshacer.",
+        "reason": "Motivo de la anulación",
+        "confirm": "Anular cobro"
+      }
+    },
+    "collect": {
+      "title": "Registrar cobro",
+      "subtitle": "Lo que pagó un cliente, aplicado a sus facturas al crédito certificadas",
+      "back": "Volver a los cobros",
+      "loading": "Cargando los clientes y las cuentas bancarias…",
+      "header": "Datos del cobro",
+      "customer": "Cliente",
+      "customerInfo": "NIT {{nit}} · {{status}} · Saldo CxC Q {{balance}}",
+      "customerInfoNoBalance": "NIT {{nit}} · {{status}}",
+      "date": "Fecha del cobro",
+      "form": "Forma de cobro",
+      "cashOnly": "Sin permiso para ver las cuentas bancarias, solo se registra efectivo",
+      "bankAccount": "Cuenta bancaria",
+      "noBankAccount": "No hay cuentas bancarias activas en GTQ: registre el cobro en efectivo o pida a Tesorería que active una.",
+      "reference": {
+        "EFECTIVO": "Referencia (opcional)",
+        "TRANSFERENCIA": "Número de transferencia",
+        "DEPOSITO": "Número de boleta de depósito",
+        "CHEQUE": "Número de cheque del cliente"
+      },
+      "referenceInvalid": "Use solo letras, números, guiones, diagonales y espacios.",
+      "amount": "Monto recibido",
+      "notes": "Observaciones",
+      "sales": "Facturas con saldo",
+      "chooseCustomer": "Elija al cliente para ver sus facturas con saldo.",
+      "loadingSales": "Cargando las facturas con saldo…",
+      "noOpenSales": "El cliente no tiene facturas al crédito con saldo.",
+      "invoice": "Factura",
+      "saleDate": "Fecha",
+      "dueDate": "Vence",
+      "daysOverdue": "Días vencida",
+      "total": "Total",
+      "balance": "Saldo",
+      "applyAmount": "Monto a aplicar",
+      "amountOf": "Monto",
+      "amountFor": "Monto a aplicar a {{sale}}",
+      "spread": "Aplicar a las más antiguas",
+      "applied": "Aplicado",
+      "unapplied": "Por aplicar",
+      "notCollectable": "No se puede cobrar todavía",
+      "unappliedLeft": "El monto recibido debe aplicarse completo: faltan Q {{amount}} por aplicar.",
+      "overApplied": "Se aplica más de lo recibido: sobran Q {{amount}}. Ajuste los montos o el monto recibido.",
+      "noAmount": "Escriba el monto recibido y aplíquelo a una factura.",
+      "tooMany": "Un cobro se aplica a {{max}} facturas como máximo.",
+      "tooLarge": "El cobro no puede pasar de Q {{max}}.",
+      "aboveBalance": "Supera el saldo de la factura (Q {{balance}}).",
+      "aboveBalanceNow": "El saldo de la factura ahora es Q {{balance}}.",
+      "dateBeforeSale": "La fecha no puede ser anterior al {{date}}, la de la factura más reciente que se cobra.",
+      "invalid": "Revise los campos marcados.",
+      "saleGone": "La factura {{sale}} ya no se puede cobrar ({{state}}): se leyeron de nuevo las facturas con saldo y se conservaron los demás montos.",
+      "cashMissing": "Falta configurar la cuenta del sistema «Caja»: el cobro en efectivo no se puede contabilizar.",
+      "systemAccounts": "Ir a Cuentas del sistema",
+      "periodClosed": "El período {{period}} está cerrado: feche el cobro en un período abierto.",
+      "send": "Registrar cobro",
+      "confirm": {
+        "title": "¿Registrar el cobro?",
+        "messageCash": "Se registrará un cobro en efectivo de Q {{amount}} de {{customer}}, a Caja, aplicado a {{count}} factura(s).",
+        "messageBank": "Se registrará un cobro por {{form}} de Q {{amount}} de {{customer}}, a la cuenta {{account}}, aplicado a {{count}} factura(s).",
+        "warning": "El cobro se contabiliza de inmediato y baja el saldo de las facturas. Después solo se puede anular.",
+        "confirm": "Registrar cobro"
+      },
+      "done": "Se registró el cobro {{number}} por Q {{amount}} con la partida {{entry}}.",
+      "amountPositive": "Escriba un monto mayor que cero."
+    },
+    "receivables": {
+      "title": "Cuentas por cobrar",
+      "subtitle": "Saldos por cliente y antigüedad al {{date}}",
+      "printTitle": "Antigüedad de saldos",
+      "printCut": "Al {{date}}",
+      "asOf": "Fecha de corte",
+      "customer": "Cliente",
+      "loading": "Cargando las cuentas por cobrar…",
+      "total": "Total por cobrar",
+      "saleCount": "Facturas: {{count}}",
+      "bucket": {
+        "current": "Corriente",
+        "due1To30": "1–30 días",
+        "due31To60": "31–60 días",
+        "due61To90": "61–90 días",
+        "dueOver90": "Más de 90 días"
+      },
+      "column": {
+        "current": "Corriente",
+        "due1To30": "1–30",
+        "due31To60": "31–60",
+        "due61To90": "61–90",
+        "dueOver90": "+90"
+      },
+      "nit": "NIT",
+      "invoices": "Facturas",
+      "balance": "Saldo",
+      "totals": "Total ({{count}} clientes)",
+      "openSales": "Ver las facturas con saldo de {{customer}}",
+      "openCustomer": "Ficha",
+      "openCustomerOf": "Abrir la ficha de {{customer}}",
+      "collect": "Cobrar",
+      "collectOf": "Registrar cobro de {{customer}}",
+      "actions": "Acciones",
+      "csv": "Descargar CSV",
+      "tooLargeToPrint": "Hay demasiadas filas para imprimir desde aquí. Filtre por cliente.",
+      "emptyTitle": "Sin saldos pendientes",
+      "emptyBody": "No hay ventas al crédito por cobrar."
+    },
+    "customerStatus": {
+      "ACTIVO": "Activo",
+      "PENDIENTE_VALIDACION": "Pendiente de revisión",
+      "PENDIENTE_APROBACION": "Pendiente de aprobación",
+      "RECHAZADO": "Rechazado",
+      "INACTIVO": "Inactivo",
+      "BLOQUEADO": "Bloqueado"
+    },
+    "customerStatusLower": {
+      "INACTIVO": "inactivo",
+      "BLOQUEADO": "bloqueado"
     }
   }
 }

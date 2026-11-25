@@ -1,0 +1,194 @@
+import {
+  applicationPath,
+  applicationSummary,
+  asOfFilterOf,
+  daysOverdue,
+  isBankForm,
+  minimumReceiptDate,
+  receiptBody,
+  receiptListQuery,
+  receivablesQuery,
+  receivedInOf,
+  referenceValid,
+  spreadOldestFirst
+} from './receipt-rules';
+import { collectable, collected, isPaid, saleListQuery } from './sale-rules';
+
+const ID = '0193c1a0-2b00-7a10-8c01-000000000c02';
+
+describe('spreadOldestFirst (UC-SAL-009 step 1, BR-SAL-017)', () => {
+  it('fills the oldest due date first, each up to its balance, the second in part (TC-SAL-009-01)', () => {
+    const sales = [
+      { id: 'a', balance: 1_100_000, collectable: true },
+      { id: 'b', balance: 550_000, collectable: true }
+    ];
+    expect(spreadOldestFirst(1_400_000, sales)).toEqual([1_100_000, 300_000]);
+    expect(spreadOldestFirst(500_000, sales)).toEqual([500_000, null]);
+    expect(spreadOldestFirst(1_650_000, sales)).toEqual([1_100_000, 550_000]);
+  });
+
+  it('leaves what does not fit unapplied and skips a sale that cannot be collected now', () => {
+    const sales = [
+      { id: 'pending', balance: 100_000, collectable: false },
+      { id: 'a', balance: 100_000, collectable: true }
+    ];
+    expect(spreadOldestFirst(150_000, sales)).toEqual([null, 100_000]);
+    expect(spreadOldestFirst(0, sales)).toEqual([null, null]);
+  });
+});
+
+describe('applicationSummary (UC-SAL-009 E5)', () => {
+  it('says what is applied, what is not and how many sales take an amount', () => {
+    expect(applicationSummary(1_400_000, [1_100_000, 300_000, null])).toEqual({ applied: 1_400_000, unapplied: 0, count: 2 });
+    expect(applicationSummary(50_000, [40_000])).toEqual({ applied: 40_000, unapplied: 10_000, count: 1 });
+    expect(applicationSummary(30_000, [40_000])).toEqual({ applied: 40_000, unapplied: -10_000, count: 1 });
+    expect(applicationSummary(null, [])).toEqual({ applied: 0, unapplied: 0, count: 0 });
+  });
+});
+
+describe('receiptBody (UC-SAL-009)', () => {
+  const header = {
+    customerId: ID,
+    receiptDate: '2026-11-25',
+    form: 'TRANSFERENCIA' as const,
+    bankAccountId: 'bank',
+    reference: '  TRF-551203 ',
+    amount: 1_400_000,
+    notes: ' '
+  };
+
+  it('sends the sales with an amount in order, the reference trimmed, no empty notes, and maps each back to its row', () => {
+    const { body, rows } = receiptBody(header, [
+      { saleId: 's1', amount: 1_100_000 },
+      { saleId: 's2', amount: null },
+      { saleId: 's3', amount: 300_000 }
+    ]);
+    expect(body).toEqual({
+      customerId: ID,
+      receiptDate: '2026-11-25',
+      form: 'TRANSFERENCIA',
+      bankAccountId: 'bank',
+      reference: 'TRF-551203',
+      amount: 1_400_000,
+      applications: [
+        { saleId: 's1', amount: 1_100_000 },
+        { saleId: 's3', amount: 300_000 }
+      ]
+    });
+    expect(rows).toEqual([0, 2]);
+  });
+
+  it('never sends a bank account on cash, and leaves an empty cash reference out', () => {
+    const { body } = receiptBody({ ...header, form: 'EFECTIVO', reference: '', notes: 'Pagó en ventanilla' }, [
+      { saleId: 's1', amount: 10 }
+    ]);
+    expect(body).toEqual({
+      customerId: ID,
+      receiptDate: '2026-11-25',
+      form: 'EFECTIVO',
+      amount: 1_400_000,
+      notes: 'Pagó en ventanilla',
+      applications: [{ saleId: 's1', amount: 10 }]
+    });
+  });
+});
+
+describe('receipt helpers', () => {
+  it('knows the bank forms and the reference characters', () => {
+    expect(['EFECTIVO', 'TRANSFERENCIA', 'DEPOSITO', 'CHEQUE'].map(isBankForm)).toEqual([false, true, true, true]);
+    expect(referenceValid('TRF-551203 / 2')).toBe(true);
+    expect(referenceValid('')).toBe(true);
+    expect(referenceValid('TRF#1')).toBe(false);
+  });
+
+  it('names where the money went, also when the API withholds the bank account (2026-11-25)', () => {
+    expect(receivedInOf({ form: 'EFECTIVO', bankAccount: null })).toEqual({ kind: 'CASH', name: null });
+    expect(
+      receivedInOf({ form: 'CHEQUE', bankAccount: { id: 'b', name: 'BI Monetaria', bankName: 'BI', accountNumber: '1', active: true } })
+    ).toEqual({
+      kind: 'BANK',
+      name: 'BI Monetaria'
+    });
+    expect(receivedInOf({ form: 'TRANSFERENCIA' })).toEqual({ kind: 'BANK', name: null });
+  });
+
+  it('dates a receipt no earlier than its latest sale (E3) and counts the days overdue', () => {
+    expect(minimumReceiptDate([])).toBe('2026-01-01');
+    expect(minimumReceiptDate(['2026-10-20', '2026-11-10'])).toBe('2026-11-10');
+    expect(daysOverdue('2026-11-19', '2026-11-25')).toBe(6);
+    expect(daysOverdue('2026-12-10', '2026-11-25')).toBe(0);
+    expect(daysOverdue('2026-11-25', '2026-11-25')).toBe(0);
+    expect(daysOverdue('2026-02-25', '2026-03-01')).toBe(4);
+  });
+
+  it('reads the API field path of an application', () => {
+    expect(applicationPath('applications[1].amount')).toEqual({ line: 1, field: 'amount' });
+    expect(applicationPath('applications')).toEqual({ line: null, field: 'applications' });
+    expect(applicationPath('bankAccountId')).toEqual({ line: null, field: 'bankAccountId' });
+  });
+});
+
+describe('receiptListQuery (UC-SAL-007)', () => {
+  it('keeps the valid filters and drops the malformed ones', () => {
+    expect(receiptListQuery({}, 50)).toEqual({ sort: '-receiptDate', page: 1, size: 50 });
+    expect(
+      receiptListQuery(
+        {
+          cliente: ID,
+          estado: 'ANULADO',
+          forma: 'CHEQUE',
+          cuenta: 'abc',
+          desde: '2026-11-30',
+          hasta: '2026-11-01',
+          q: ' trf ',
+          orden: 'amount',
+          pagina: '2'
+        },
+        50
+      )
+    ).toEqual({ customerId: ID, status: ['ANULADO'], form: ['CHEQUE'], from: '2026-11-30', q: 'trf', sort: 'amount', page: 2, size: 50 });
+    expect(receiptListQuery({ estado: 'APLICADO', forma: 'TARJETA', orden: 'customer' }, 50)).toEqual({
+      sort: '-receiptDate',
+      page: 1,
+      size: 50
+    });
+  });
+});
+
+describe('receivablesQuery (UC-SAL-006)', () => {
+  it('sends a past date only, and the customer', () => {
+    expect(asOfFilterOf('2026-11-24', '2026-11-25')).toBe('2026-11-24');
+    expect(asOfFilterOf('2026-11-26', '2026-11-25')).toBeNull();
+    expect(asOfFilterOf('2025-12-31', '2026-11-25')).toBeNull();
+    expect(receivablesQuery({ fecha: '2026-11-20', cliente: ID, orden: 'name', pagina: '3' }, '2026-11-25', 50)).toEqual({
+      asOf: '2026-11-20',
+      customerId: ID,
+      sort: 'name',
+      page: 3,
+      size: 50
+    });
+    expect(receivablesQuery({ orden: 'nit' }, '2026-11-25', 50)).toEqual({ sort: '-total', page: 1, size: 50 });
+  });
+});
+
+describe('the sale and its receipts (7b-2, UC-SAL-001, UC-SAL-002, UC-SAL-004 E6)', () => {
+  const sale = { status: 'EMITIDA' as const, felStatus: 'CERTIFICADO' as const, condition: 'CREDITO' as const, total: 649_600 };
+
+  it('reads "Pagada", collectable and collected from the balance', () => {
+    expect(isPaid({ ...sale, balance: 0 })).toBe(true);
+    expect(isPaid({ ...sale, balance: 1 })).toBe(false);
+    expect(isPaid({ ...sale, condition: 'CONTADO', balance: 0 })).toBe(false);
+    expect(isPaid({ ...sale, status: 'ANULADA', balance: 0 })).toBe(false);
+    expect(collectable({ ...sale, balance: 349_600 })).toBe(true);
+    expect(collectable({ ...sale, balance: 0 })).toBe(false);
+    expect(collectable({ ...sale, felStatus: 'PENDIENTE', balance: 649_600 })).toBe(false);
+    expect(collected({ ...sale, balance: 349_600 })).toBe(true);
+    expect(collected({ ...sale, balance: 649_600 })).toBe(false);
+  });
+
+  it('sends "Con saldo" to the sales list', () => {
+    expect(saleListQuery({ cliente: ID, saldo: 'si' }, 50)).toEqual({ customerId: ID, open: true, sort: '-saleDate', page: 1, size: 50 });
+    expect(saleListQuery({ saldo: 'no' }, 50)).toEqual({ open: false, sort: '-saleDate', page: 1, size: 50 });
+    expect(saleListQuery({ saldo: 'x' }, 50)).toEqual({ sort: '-saleDate', page: 1, size: 50 });
+  });
+});

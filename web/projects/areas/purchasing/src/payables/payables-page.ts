@@ -13,6 +13,7 @@ import {
   ErrorStateComponent,
   FiltersBarComponent,
   KpiTileComponent,
+  PrintHeaderComponent,
   SortHeaderComponent,
   SpinnerComponent,
   TableComponent,
@@ -27,7 +28,6 @@ import { debounceTime, firstValueFrom } from 'rxjs';
 import { BUCKETS, type Bucket, DEFAULT_PAYABLE_SORT, asOfFilterOf, payableSortOf, payablesQuery } from '../invoice-rules';
 import { dateFilterOf, idFilterOf, orderPageOf } from '../order-rules';
 import { loadSuppliers, supplierOptions } from '../orders/order-choices';
-import { PrintHeaderComponent } from '../shared/print-header';
 
 /** `whole`: every row is on screen (loaded for print), so the pager is off. */
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; answer: PayablesResponse; whole: boolean };
@@ -66,7 +66,7 @@ const PRINT_MAX_ROWS = 5000;
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bba-purchasing-print-header
+    <bba-print-header
       [title]="'purchasing.payables.title' | translate"
       [subtitle]="'purchasing.payables.subtitle' | translate: { date: date(asOfShown()) }"
       [cut]="cut()"

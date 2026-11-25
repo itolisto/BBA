@@ -1,0 +1,582 @@
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, signal } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import {
+  type AbstractControl,
+  FormArray,
+  FormControl,
+  FormGroup,
+  ReactiveFormsModule,
+  type ValidationErrors,
+  Validators
+} from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+import { type BankAccountResponse, CliApi, type CustomerResponse, SalApi, type SaleResponse, TreApi } from '@bba/api';
+import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import {
+  BannerComponent,
+  ButtonComponent,
+  type ComboOption,
+  ComboboxComponent,
+  ConfirmDialogService,
+  DateInputComponent,
+  ErrorStateComponent,
+  FieldComponent,
+  MoneyInputComponent,
+  PageHeaderComponent,
+  type SelectOption,
+  SelectComponent,
+  SpinnerComponent,
+  StatusTagComponent,
+  ToastService,
+  formatDate,
+  formatMoney,
+  todayInGuatemala
+} from '@bba/ui';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { firstValueFrom, startWith } from 'rxjs';
+import {
+  MAX_APPLICATIONS,
+  MAX_RECEIPT_AMOUNT,
+  RECEIPT_FORMS,
+  RECEIPT_NOTES_LENGTH,
+  RECEIPT_REFERENCE_LENGTH,
+  type ReceiptForm,
+  applicationPath,
+  applicationSummary,
+  collectableNow,
+  daysOverdue,
+  isBankForm,
+  minimumReceiptDate,
+  receiptBody,
+  referenceValid,
+  spreadOldestFirst
+} from '../receipt-rules';
+import { FEL_TONE, dteOf } from '../sale-rules';
+import { loadBankAccounts, loadCustomers } from '../sales/sale-choices';
+
+const PAGE_SIZE = 200;
+
+interface Choices {
+  readonly customers: readonly CustomerResponse[];
+  readonly customerOptions: ComboOption[];
+  readonly banks: readonly BankAccountResponse[];
+  readonly bankOptions: SelectOption[];
+}
+
+type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; choices: Choices };
+type Sales = { state: 'idle' } | { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready' };
+
+/** A failure said above the submit button, with an optional link (the system accounts for a missing cash account). */
+interface Failure {
+  readonly key: string;
+  readonly params: Record<string, unknown>;
+  readonly link?: { readonly route: string[]; readonly label: string };
+}
+
+const serverError = (key: string, params: Record<string, unknown> = {}): ValidationErrors => ({ server: { key, params } });
+
+/** A reference: letters, digits, dashes, slashes and spaces (UC-SAL-009 E2, BR-SAL-018). */
+function referenceText(control: AbstractControl<string>): ValidationErrors | null {
+  return referenceValid(control.value ?? '') ? null : serverError('sales.collect.referenceInvalid');
+}
+
+/** An amount above 0 when typed (an empty one is left out, or is the `required` validator's). */
+function positive(control: AbstractControl<number | null>): ValidationErrors | null {
+  return control.value !== null && control.value < 1 ? serverError('sales.collect.amountPositive') : null;
+}
+
+/** An application never above its sale's balance (BR-SAL-017, UC-SAL-009 E7), said with the balance. */
+function withinBalance(balance: number) {
+  return (control: AbstractControl<number | null>): ValidationErrors | null =>
+    control.value !== null && control.value > balance ? serverError('sales.collect.aboveBalance', { balance: formatMoney(balance) }) : null;
+}
+
+/** One open sale of the customer and the amount typed for it; a sale that cannot be collected now has no amount (UC-SAL-009 E6). */
+function newLine(sale: SaleResponse, amount: number | null = null) {
+  const collectable = collectableNow(sale);
+  return new FormGroup({
+    sale: new FormControl<SaleResponse>(sale, { nonNullable: true }),
+    amount: new FormControl<number | null>(
+      { value: collectable ? amount : null, disabled: !collectable },
+      { validators: [positive, withinBalance(sale.balance)] }
+    )
+  });
+}
+
+type Line = ReturnType<typeof newLine>;
+
+/**
+ * "Registrar cobro" (UC-SAL-009, `/ventas/cobros/nuevo`; `?cliente=` from a customer's page, a sale's page or a row of "Cuentas por
+ * cobrar", and `&venta=` from a sale's page, which fills that sale's balance as its amount and as the amount received): the customer
+ * in any status (BR-SAL-017) with its info line, the date (today; not before the chosen sales), the form (Efectivo only without
+ * `bank.read`, E4), the bank account for a bank form (active, in GTQ), the reference named by the form, the amount received, notes;
+ * below, the customer's open credit sales oldest due date first, a pending one disabled with its state. Typing the amount spreads it
+ * oldest due first ("Aplicar a las más antiguas" again on demand); every amount can be changed; "Aplicado" and "Por aplicar" must
+ * meet before sending. "Registrar cobro" asks first, then records with one `Idempotency-Key` per body (a retry of the same body reuses
+ * it); the API's field errors go under their fields and lines, its refusals are said above the button with their figures.
+ */
+@Component({
+  selector: 'bba-receipt-form-page',
+  imports: [
+    ReactiveFormsModule,
+    RouterLink,
+    PageHeaderComponent,
+    ButtonComponent,
+    BannerComponent,
+    FieldComponent,
+    DateInputComponent,
+    MoneyInputComponent,
+    ComboboxComponent,
+    SelectComponent,
+    StatusTagComponent,
+    SpinnerComponent,
+    ErrorStateComponent,
+    TranslatePipe
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './receipt-form-page.html',
+  styleUrl: './receipt-form-page.scss'
+})
+export class ReceiptFormPage implements OnInit {
+  /** The customer chosen from its page, a sale's page or its row of "Cuentas por cobrar" (UC-SAL-009 A1). */
+  readonly cliente = input<string | undefined>();
+  /** The sale whose page opened this one: its balance is filled as its amount and as the amount received (A1). */
+  readonly venta = input<string | undefined>();
+
+  private readonly api = inject(SalApi);
+  private readonly customersApi = inject(CliApi);
+  private readonly treasury = inject(TreApi);
+  private readonly session = inject(SessionStore);
+  private readonly router = inject(Router);
+  private readonly confirm = inject(ConfirmDialogService);
+  private readonly toast = inject(ToastService);
+  private readonly translate = inject(TranslateService);
+  private readonly destroy = inject(DestroyRef);
+
+  protected readonly today = todayInGuatemala();
+  /** UC-SAL-009 E4: a bank form needs `bank.read`; without it the page offers cash only and never reads the bank accounts. */
+  protected readonly canBanks = this.session.can('bank.read');
+  protected readonly load = signal<Load>({ state: 'loading' });
+  protected readonly sales = signal<Sales>({ state: 'idle' });
+  protected readonly saving = signal(false);
+  protected readonly failure = signal<Failure | null>(null);
+  private readonly key = new IdempotencyKey();
+  /** The body the key was last sent with: another body is another intention, with a new key. */
+  private sentBody: string | null = null;
+  /** Each sent application's row on the page, for the API's `applications[n]` and `params.line`. */
+  private sentRows: number[] = [];
+  /** The sale of `?venta=`, prefilled once its customer's open sales are read. */
+  private prefillSale: string | null = null;
+  /** While `&venta=` sets the amount received, it is not spread over the oldest sales. */
+  private prefilling = false;
+
+  protected readonly customerId = new FormControl<string | null>(null, Validators.required);
+  protected readonly receiptDate = new FormControl(this.today, { nonNullable: true, validators: Validators.required });
+  protected readonly form = new FormControl<string | null>('EFECTIVO', Validators.required);
+  protected readonly bankAccountId = new FormControl<string | null>(null);
+  protected readonly reference = new FormControl('', {
+    nonNullable: true,
+    validators: [Validators.maxLength(RECEIPT_REFERENCE_LENGTH), referenceText]
+  });
+  protected readonly amount = new FormControl<number | null>(null, [Validators.required, positive]);
+  protected readonly notes = new FormControl('', { nonNullable: true, validators: Validators.maxLength(RECEIPT_NOTES_LENGTH) });
+  protected readonly lines = new FormArray<Line>([]);
+  protected readonly group = new FormGroup({
+    customerId: this.customerId,
+    receiptDate: this.receiptDate,
+    form: this.form,
+    bankAccountId: this.bankAccountId,
+    reference: this.reference,
+    amount: this.amount,
+    notes: this.notes,
+    applications: this.lines
+  });
+
+  protected readonly referenceLength = RECEIPT_REFERENCE_LENGTH;
+  protected readonly notesLength = RECEIPT_NOTES_LENGTH;
+  protected readonly formatMoney = formatMoney;
+
+  private readonly groupChanges = toSignal(this.group.valueChanges.pipe(startWith(null)));
+  private readonly customerChanges = toSignal(this.customerId.valueChanges.pipe(startWith(null)));
+
+  protected readonly choices = computed(() => {
+    const load = this.load();
+    return load.state === 'ready' ? load.choices : null;
+  });
+
+  protected readonly customer = computed(() => {
+    this.customerChanges();
+    const id = this.customerId.value;
+    return this.choices()?.customers.find((item) => item.id === id) ?? null;
+  });
+
+  /** UC-SAL-009 step 1: the customer's NIT, status and "Saldo CxC" (the API sends the balance with `sale.read`). */
+  protected readonly customerInfo = computed(() => {
+    const c = this.customer();
+    if (!c) return null;
+    const status = this.label(`customerStatus.${c.status}`, c.status);
+    return c.receivablesBalance === null || c.receivablesBalance === undefined
+      ? this.t('collect.customerInfoNoBalance', { nit: c.nit, status })
+      : this.t('collect.customerInfo', { nit: c.nit, status, balance: formatMoney(c.receivablesBalance) });
+  });
+
+  /** BR-SAL-018: the four forms for who holds `bank.read`, cash only otherwise (E4). */
+  protected readonly formOptions: SelectOption[] = RECEIPT_FORMS.filter((form) => this.canBanks || form === 'EFECTIVO').map((form) => ({
+    value: form,
+    label: this.label(`receiptForm.${form}`, form)
+  }));
+
+  protected readonly bankForm = computed(() => {
+    this.groupChanges();
+    return isBankForm(this.form.value);
+  });
+
+  /** "Referencia", named by the form: the transfer's, the deposit slip's or the customer's cheque number; optional for cash. */
+  protected readonly referenceLabel = computed(() => {
+    this.groupChanges();
+    return `sales.collect.reference.${this.form.value ?? 'EFECTIVO'}`;
+  });
+
+  /** What is applied, what is left, how many sales take an amount, and the earliest date the chosen sales allow. */
+  protected readonly summary = computed(() => {
+    this.groupChanges();
+    const rows = this.lines.controls.map((row) => row.getRawValue());
+    const chosen = rows.filter((row) => row.amount !== null && row.amount > 0);
+    return {
+      ...applicationSummary(
+        this.amount.value,
+        rows.map((row) => row.amount)
+      ),
+      minDate: minimumReceiptDate(chosen.map((row) => row.sale.saleDate))
+    };
+  });
+
+  ngOnInit(): void {
+    this.customerId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.customerChanged());
+    this.form.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.formChanged());
+    // Typing the amount received spreads it oldest due date first (UC-SAL-009 step 1); the user may change each amount after.
+    this.amount.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => {
+      if (!this.prefilling) this.spread();
+    });
+    this.formChanged();
+    void this.start();
+  }
+
+  /** Loads the customers (every status: a customer sent back to approval still owes, BR-SAL-017) and, with `bank.read`, the banks. */
+  protected async start(): Promise<void> {
+    this.load.set({ state: 'loading' });
+    try {
+      const [customers, banks] = await Promise.all([
+        loadCustomers(this.customersApi),
+        this.canBanks ? loadBankAccounts(this.treasury) : Promise.resolve([] as BankAccountResponse[])
+      ]);
+      this.load.set({
+        state: 'ready',
+        choices: {
+          customers,
+          customerOptions: customers.map((customer) => ({ value: customer.id, code: customer.code, label: customer.legalName })),
+          banks,
+          bankOptions: banks.map((bank) => ({ value: bank.id, label: `${bank.name} · ${bank.bankName} ${bank.accountNumber}` }))
+        }
+      });
+      const customer = this.cliente();
+      if (customer && customers.some((item) => item.id === customer)) {
+        this.prefillSale = this.venta() ?? null;
+        this.customerId.setValue(customer);
+      }
+    } catch (error) {
+      this.load.set({ state: 'error', error: toApiError(error) });
+    }
+  }
+
+  /** A bank form asks for its bank account and its reference (UC-SAL-009 E2); cash for neither. */
+  private formChanged(): void {
+    const bank = isBankForm(this.form.value);
+    this.bankAccountId.setValidators(bank ? Validators.required : null);
+    if (!bank) this.bankAccountId.setValue(null, { emitEvent: false });
+    else if (!this.bankAccountId.value && this.choices()?.banks.length === 1) this.bankAccountId.setValue(this.choices()!.banks[0].id);
+    this.reference.setValidators([...(bank ? [Validators.required] : []), Validators.maxLength(RECEIPT_REFERENCE_LENGTH), referenceText]);
+    this.bankAccountId.updateValueAndValidity({ emitEvent: false });
+    this.reference.updateValueAndValidity({ emitEvent: false });
+  }
+
+  /** A new customer clears the lines and loads its open sales (UC-SAL-009 A1). */
+  private customerChanged(): void {
+    this.lines.clear();
+    this.failure.set(null);
+    this.sales.set({ state: 'idle' });
+    if (this.customerId.value) void this.loadSales();
+  }
+
+  /**
+   * The customer's open credit sales (UC-SAL-001 with `open=true`, `sort=dueDate`), every page. `keep` carries the amounts typed before
+   * (E6: a sale that cannot be collected any more is shown as it is now, the others keep theirs, each capped at its balance now).
+   */
+  protected async loadSales(keep: ReadonlyMap<string, number | null> | null = null): Promise<void> {
+    const customer = this.customerId.value;
+    if (!customer) return;
+    this.sales.set({ state: 'loading' });
+    try {
+      const items: SaleResponse[] = [];
+      for (let page = 1; ; page++) {
+        const answer = await firstValueFrom(
+          this.api.listSales({ query: { customerId: customer, open: true, sort: 'dueDate', page, size: PAGE_SIZE } })
+        );
+        items.push(...answer.items);
+        if (!answer.page.hasNext) break;
+      }
+      if (this.customerId.value !== customer) return;
+      this.lines.clear();
+      for (const sale of items) {
+        const kept = keep?.get(sale.id) ?? null;
+        this.lines.push(newLine(sale, kept === null ? null : Math.min(kept, sale.balance)));
+      }
+      if (keep === null) this.prefill();
+      this.sales.set({ state: 'ready' });
+    } catch (error) {
+      if (this.customerId.value === customer) this.sales.set({ state: 'error', error: toApiError(error) });
+    }
+  }
+
+  /** `&venta=` (A1): that sale's balance as its amount and as the amount received; otherwise the amount typed is spread again. */
+  private prefill(): void {
+    const id = this.prefillSale;
+    this.prefillSale = null;
+    const row = id ? this.lines.controls.find((line) => line.controls.sale.value.id === id && line.controls.amount.enabled) : undefined;
+    if (row) {
+      // The amount received is that sale's balance, shown in its field; only that sale takes it (not the oldest first).
+      const balance = row.controls.sale.value.balance;
+      this.prefilling = true;
+      this.amount.setValue(balance);
+      this.prefilling = false;
+      for (const line of this.lines.controls) {
+        if (line.controls.amount.enabled) line.controls.amount.setValue(line === row ? balance : null);
+      }
+      return;
+    }
+    this.spread();
+  }
+
+  /** "Aplicar a las más antiguas": the amount received over the open sales in their order (oldest due date first). */
+  protected spread(): void {
+    const amounts = spreadOldestFirst(
+      this.amount.value ?? 0,
+      this.lines.controls.map((row) => ({
+        id: row.controls.sale.value.id,
+        balance: row.controls.sale.value.balance,
+        collectable: row.controls.amount.enabled
+      }))
+    );
+    this.lines.controls.forEach((row, index) => {
+      // Emitted, so each amount input shows its new figure.
+      if (row.controls.amount.enabled) row.controls.amount.setValue(amounts[index]);
+    });
+  }
+
+  protected dte(sale: SaleResponse): string | null {
+    return dteOf(sale);
+  }
+
+  protected overdue(sale: SaleResponse): number {
+    return daysOverdue(sale.dueDate, this.today);
+  }
+
+  protected felTone(status: SaleResponse['felStatus']) {
+    return FEL_TONE[status] ?? 'neutral';
+  }
+
+  protected felLabel(status: string): string {
+    return this.label(`felStatus.${status}`, status);
+  }
+
+  protected date(iso: string): string {
+    return formatDate(iso);
+  }
+
+  protected back(): void {
+    void this.router.navigate(['/ventas/cobros']);
+  }
+
+  /** "Registrar cobro": checks the page, asks (the receipt posts at once), then records it. */
+  protected async save(): Promise<void> {
+    if (this.saving()) return;
+    this.failure.set(null);
+    // An API field error stays on its control until that control changes; every control is checked again before sending.
+    for (const control of [...Object.values(this.group.controls), ...this.lines.controls.flatMap((row) => Object.values(row.controls))]) {
+      if (control !== this.lines) control.updateValueAndValidity({ emitEvent: false });
+    }
+    this.group.updateValueAndValidity({ emitEvent: false });
+    this.group.markAllAsTouched();
+    const summary = this.summary();
+    if (this.group.invalid) {
+      this.failure.set({ key: 'sales.collect.invalid', params: {} });
+      return;
+    }
+    if (summary.count === 0) {
+      this.failure.set({ key: 'sales.collect.noAmount', params: {} });
+      return;
+    }
+    if (summary.count > MAX_APPLICATIONS) {
+      this.failure.set({ key: 'sales.collect.tooMany', params: { max: MAX_APPLICATIONS } });
+      return;
+    }
+    if (summary.applied > MAX_RECEIPT_AMOUNT) {
+      this.failure.set({ key: 'sales.collect.tooLarge', params: { max: formatMoney(MAX_RECEIPT_AMOUNT) } });
+      return;
+    }
+    // BR-SAL-017, E5: no advance and no more applied than received; the server refuses it too.
+    if (summary.unapplied !== 0) {
+      this.failure.set({
+        key: summary.unapplied > 0 ? 'sales.collect.unappliedLeft' : 'sales.collect.overApplied',
+        params: { amount: formatMoney(Math.abs(summary.unapplied)) }
+      });
+      return;
+    }
+    if (this.receiptDate.value < summary.minDate) {
+      this.receiptDate.setErrors(serverError('sales.collect.dateBeforeSale', { date: formatDate(summary.minDate) }));
+      this.failure.set({ key: 'sales.collect.invalid', params: {} });
+      return;
+    }
+    const customer = this.customer()!;
+    const form = this.form.value as ReceiptForm;
+    const bank = this.choices()?.banks.find((item) => item.id === this.bankAccountId.value);
+    this.saving.set(true);
+    const confirmed = await firstValueFrom(
+      this.confirm.confirm({
+        title: 'sales.collect.confirm.title',
+        message: isBankForm(form) ? 'sales.collect.confirm.messageBank' : 'sales.collect.confirm.messageCash',
+        warning: 'sales.collect.confirm.warning',
+        params: {
+          customer: customer.legalName,
+          amount: formatMoney(this.amount.value ?? 0),
+          form: this.label(`receiptForm.${form}`, form).toLowerCase(),
+          account: bank ? `${bank.name} (${bank.bankName})` : '',
+          count: summary.count
+        },
+        confirmLabel: 'sales.collect.confirm.confirm',
+        icon: 'paid'
+      })
+    );
+    if (!confirmed) {
+      this.saving.set(false);
+      return;
+    }
+    const { body, rows } = receiptBody(
+      {
+        customerId: customer.id,
+        receiptDate: this.receiptDate.value,
+        form,
+        bankAccountId: this.bankAccountId.value,
+        reference: this.reference.value,
+        amount: this.amount.value ?? 0,
+        notes: this.notes.value
+      },
+      this.lines.controls.map((row) => ({ saleId: row.controls.sale.value.id, amount: row.controls.amount.value }))
+    );
+    const text = JSON.stringify(body);
+    if (this.sentBody !== null && this.sentBody !== text) this.key.renew();
+    this.sentBody = text;
+    this.sentRows = rows;
+    try {
+      const saved = await firstValueFrom(this.api.recordReceipt({ header: { 'Idempotency-Key': this.key.current() } }, body));
+      this.key.renew();
+      this.sentBody = null;
+      this.toast.success('sales.collect.done', { number: saved.number, amount: formatMoney(saved.amount), entry: saved.entry.number });
+      void this.router.navigate(['/ventas/cobros', saved.id]);
+    } catch (error) {
+      await this.refused(toApiError(error));
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  /** A refused record: field errors under their fields and lines; the refusals with their figures and, where useful, a link. */
+  private async refused(error: ApiError): Promise<void> {
+    for (const item of error.fieldErrors) {
+      const control = this.controlOf(item.field);
+      if (control) {
+        control.setErrors(serverError(fieldErrorKey(item.code), this.fieldParams(item.params)));
+        control.markAsTouched();
+      }
+    }
+    const params = { ...error.params } as Record<string, unknown>;
+    const money = (name: string) => (typeof params[name] === 'number' ? formatMoney(params[name] as number) : params[name]);
+    switch (error.code) {
+      case 'SAL_RECEIPT_ABOVE_BALANCE': {
+        // E7: the line is marked with the balance now (another receipt may have taken part of it).
+        const row = this.rowOf(Number(params['line']) - 1);
+        const figures = { ...params, balance: money('balance'), amount: money('amount') };
+        if (row) {
+          row.controls.amount.setErrors(serverError('sales.collect.aboveBalanceNow', figures));
+          row.controls.amount.markAsTouched();
+        }
+        this.failure.set({ key: errorKey(error.code), params: figures });
+        return;
+      }
+      case 'SAL_SALE_NOT_COLLECTABLE': {
+        // E6: a sale was voided or is pending again; the open sales are read again, the other amounts kept.
+        const state = this.felLabel(String(params['felStatus'] ?? ''));
+        this.failure.set({ key: 'sales.collect.saleGone', params: { ...params, state } });
+        const keep = new Map(this.lines.controls.map((row) => [row.controls.sale.value.id, row.controls.amount.value]));
+        await this.loadSales(keep);
+        return;
+      }
+      case 'SAL_RECEIPT_UNAPPLIED':
+        this.failure.set({ key: errorKey(error.code), params: { amount: money('amount'), applied: money('applied') } });
+        return;
+      case 'SAL_SYSTEM_ACCOUNT_MISSING':
+        // E8: the CASH role names no account; who may set it is pointed to "Cuentas del sistema" (UC-COA-007).
+        this.failure.set({
+          key: 'sales.collect.cashMissing',
+          params,
+          ...(this.session.can('account.update')
+            ? { link: { route: ['/contabilidad/cuentas-del-sistema'], label: 'sales.collect.systemAccounts' } }
+            : {})
+        });
+        return;
+      case 'JRN_PERIOD_CLOSED':
+        this.receiptDate.setErrors(serverError(errorKey(error.code), params));
+        this.failure.set({
+          key: 'sales.collect.periodClosed',
+          params: { period: `${String(params['month'] ?? '').padStart(2, '0')}/${String(params['year'] ?? '')}` }
+        });
+        return;
+      default:
+        this.failure.set({ key: errorKey(error.code), params });
+    }
+  }
+
+  /** A field error's params as its text shows them: a date as DD/MM/YYYY. */
+  private fieldParams(params: Record<string, unknown> | undefined): Record<string, unknown> {
+    const shaped = { ...(params ?? {}) };
+    for (const name of ['min', 'max']) {
+      const value = shaped[name];
+      if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) shaped[name] = formatDate(value);
+    }
+    return shaped;
+  }
+
+  /** The control an API field error names (`reference`, `applications[1].amount`); an application's index maps to its row. */
+  private controlOf(path: string): AbstractControl | null {
+    const { line, field } = applicationPath(path);
+    if (line === null) return field === 'applications' ? null : this.group.get(field);
+    return this.rowOf(line)?.controls.amount ?? null;
+  }
+
+  /** The row of the page a sent application (0-based) came from, or null. */
+  private rowOf(sent: number): Line | null {
+    const index = this.sentRows[sent];
+    return index === undefined || index >= this.lines.length ? null : this.lines.at(index);
+  }
+
+  /** A label of the area, or the raw code when it has none. */
+  protected label(key: string, raw: string): string {
+    const full = `sales.${key}`;
+    const text = this.translate.instant(full) as string;
+    return text === full ? raw : text;
+  }
+
+  private t(key: string, params?: Record<string, unknown>): string {
+    return this.translate.instant(`sales.${key}`, params) as string;
+  }
+}

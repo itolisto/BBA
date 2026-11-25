@@ -360,17 +360,38 @@ export function voidable(sale: Pick<SaleResponse, 'status' | 'felStatus' | 'void
   return sale.status === 'EMITIDA' && sale.felStatus === 'CERTIFICADO' && !!sale.voidableUntil && today <= sale.voidableUntil;
 }
 
+/**
+ * 7b-2, UC-SAL-002 / UC-SAL-004 E6: a live credit sale a posted receipt applies to (its balance below its total, BR-SAL-017) cannot
+ * be voided until its receipts are; read from the balance, which every `sale.read` holder sees (the receipts only `receipt.read`).
+ */
+export function collected(sale: Pick<SaleResponse, 'status' | 'condition' | 'balance' | 'total'>): boolean {
+  return sale.status === 'EMITIDA' && sale.condition === 'CREDITO' && sale.balance < sale.total;
+}
+
+/** "Pagada" (UC-SAL-001, UC-SAL-002, 7b-2): a live credit sale collected in full; no stored status (BR-SAL-017). */
+export function isPaid(sale: Pick<SaleResponse, 'status' | 'condition' | 'balance'>): boolean {
+  return sale.status === 'EMITIDA' && sale.condition === 'CREDITO' && sale.balance === 0;
+}
+
+/**
+ * UC-SAL-002 (7b-2): "Registrar cobro" for a certified credit sale with a balance, for who holds `receipt.create`; the API decides.
+ */
+export function collectable(sale: Pick<SaleResponse, 'status' | 'felStatus' | 'condition' | 'balance'>): boolean {
+  return sale.status === 'EMITIDA' && sale.felStatus === 'CERTIFICADO' && sale.condition === 'CREDITO' && sale.balance > 0;
+}
+
 /** The DTE's series and number, or null before the certifier authorised it. */
 export function dteOf(sale: Pick<SaleResponse, 'fel'>): string | null {
   return sale.fel.series && sale.fel.number ? `${sale.fel.series}-${sale.fel.number}` : null;
 }
 
-/** The list's state as the URL holds it (`?fel=&estado=&condicion=&cliente=&sucursal=&desde=&hasta=&q=&orden=&pagina=`). */
+/** The list's state as the URL holds it (`?fel=&estado=&condicion=&cliente=&saldo=si|no&sucursal=&desde=&hasta=&q=&orden=&pagina=`). */
 export interface SaleListUrl {
   readonly fel?: string;
   readonly estado?: string;
   readonly condicion?: string;
   readonly cliente?: string;
+  readonly saldo?: string;
   readonly sucursal?: string;
   readonly desde?: string;
   readonly hasta?: string;
@@ -385,6 +406,7 @@ export interface SaleQuery {
   status?: SaleStatus[];
   condition?: SaleCondition;
   customerId?: string;
+  open?: boolean;
   branchId?: string;
   from?: string;
   to?: string;
@@ -392,6 +414,11 @@ export interface SaleQuery {
   sort: string;
   page: number;
   size: number;
+}
+
+/** 7b-2: "Con saldo" (`si`: a live credit sale with a balance), "Sin saldo" (`no`), or no filter (UC-SAL-001 A2). */
+export function openFilterOf(saldo: string | undefined): boolean | null {
+  return saldo === 'si' ? true : saldo === 'no' ? false : null;
 }
 
 export function felFilterOf(fel: string | undefined): FelStatus[] {
@@ -441,6 +468,7 @@ export function saleListQuery(url: SaleListUrl, size: number): SaleQuery {
   const status = statusFilterOf(url.estado);
   const condition = conditionFilterOf(url.condicion);
   const customer = idFilterOf(url.cliente);
+  const open = openFilterOf(url.saldo);
   const branch = idFilterOf(url.sucursal);
   const from = dateFilterOf(url.desde);
   const to = dateFilterOf(url.hasta);
@@ -450,6 +478,7 @@ export function saleListQuery(url: SaleListUrl, size: number): SaleQuery {
     ...(status ? { status: [status] } : {}),
     ...(condition ? { condition } : {}),
     ...(customer ? { customerId: customer } : {}),
+    ...(open !== null ? { open } : {}),
     ...(branch ? { branchId: branch } : {}),
     ...(from ? { from } : {}),
     // `from` after `to` is refused by the API (UC-SAL-001 E2): the end is dropped until it makes sense.

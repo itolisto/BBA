@@ -19,6 +19,7 @@ export * from './lib/kpi-tile';
 export * from './lib/money';
 export * from './lib/money-input';
 export * from './lib/page-header';
+export * from './lib/print-header';
 export * from './lib/quantity';
 export * from './lib/search';
 export * from './lib/select';

@@ -223,4 +223,29 @@ class ReceiptReadApiTest : SaleTestBase() {
             assertEquals(RECEIPT_READ, it.read<String>("$.params.permission"))
         }
     }
+
+    @Test
+    fun `TC-SAL-008-05 the bank account of a receipt only for bank-read`() {
+        val c = company()
+        val d = desk(c)
+        val id = d.recorded(d.body(listOf(d.sale(100_000) to 100_000L), form = "TRANSFERENCIA", bank = c.bank))
+        // The treasurer holds bank.read: the account is named, on the page and in the list.
+        val named = d.treasurer.get("$RECEIPTS/$id").andExpect(status().isOk)
+        assertEquals("TRANSFERENCIA", named.read("$.form"))
+        assertEquals(c.bank.toString(), named.read("$.bankAccount.id"))
+        assertEquals("BI Monetaria", named.read("$.bankAccount.name"))
+        assertEquals(listOf(c.bank.toString()), d.treasurer.get(RECEIPTS).read<List<String>>("$.items[*].bankAccount.id"))
+        // The accountant holds receipt.read without bank.read: the form stays, the bankAccount key is absent, in both.
+        val page = d.contador.get("$RECEIPTS/$id").andExpect(status().isOk)
+        assertEquals("TRANSFERENCIA", page.read("$.form"))
+        assertFalse(page.read<Map<String, Any?>>("$").containsKey("bankAccount"))
+        val list = d.contador.get(RECEIPTS).andExpect(status().isOk)
+        assertEquals(listOf("TRANSFERENCIA"), list.read<List<String>>("$.items[*].form"))
+        assertFalse(list.read<Map<String, Any?>>("$.items[0]").containsKey("bankAccount"))
+        // A cash receipt still answers bankAccount null to the accountant (the key is there).
+        val cash = d.recorded(d.body(listOf(d.sale(50_000) to 50_000L)))
+        val cashPage = d.contador.get("$RECEIPTS/$cash").andExpect(status().isOk)
+        assertTrue(cashPage.read<Map<String, Any?>>("$").containsKey("bankAccount"))
+        assertNull(cashPage.read<Any?>("$.bankAccount"))
+    }
 }

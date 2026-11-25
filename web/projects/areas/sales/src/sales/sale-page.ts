@@ -23,7 +23,8 @@ import {
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { FEL_TONE, VOID_REASON_LENGTH, dteOf, voidable } from '../sale-rules';
+import { RECEIPT_TONE } from '../receipt-rules';
+import { FEL_TONE, VOID_REASON_LENGTH, collectable, collected, dteOf, isPaid, voidable } from '../sale-rules';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; sale: SaleResponse };
 
@@ -34,6 +35,10 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
  * holds `stock_cost.read`, the cost; the totals, the balance and the due date. "Anular venta" (UC-SAL-004) for who holds `sale.void`
  * while the sale is certified and today is within its cancellation window: a confirmation with a required reason that sends the
  * version on screen as `If-Match` and one `Idempotency-Key` per confirmation; the API decides, and a refusal is said in the dialog.
+ * 7b-2: the balance is the total less the posted receipts, "Pagada" at 0; for who holds `receipt.read` the section "Cobros" lists
+ * the receipts applied to the sale (links to UC-SAL-008); "Registrar cobro" for `receipt.create` on a certified credit sale with a
+ * balance opens UC-SAL-009 with the customer and this sale filled; "Anular venta" is disabled, with the reason said beside it, while a
+ * posted receipt applies (UC-SAL-004 E6), read from the balance so it holds for who cannot see the receipts.
  */
 @Component({
   selector: 'bba-sale-page',
@@ -70,11 +75,23 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             [title]="s.number"
             [subtitle]="'sales.page.subtitle' | translate: { receiver: s.receiver.name, date: date(s.saleDate) }"
           >
-            <div meta>
+            <div meta class="tags">
               <bba-status-tag data-testid="sale-status" [tone]="tone()" [label]="label('felStatus.' + s.felStatus, s.felStatus)" />
+              @if (paid()) {
+                <bba-status-tag data-testid="sale-paid" tone="info" [label]="'sales.paid' | translate" />
+              }
             </div>
             <div actions class="header-actions">
               <bba-button variant="text" icon="arrow_back" [label]="'sales.page.back' | translate" (clicked)="back()" />
+              @if (canCollect && collectableNow()) {
+                <bba-button
+                  variant="filled"
+                  icon="paid"
+                  data-testid="collect-sale"
+                  [label]="'sales.page.collect' | translate"
+                  (clicked)="collect(s)"
+                />
+              }
               @if (canVoid && voidableNow()) {
                 <bba-button
                   variant="outlined"
@@ -82,11 +99,16 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="block"
                   data-testid="void-sale"
                   [label]="'sales.page.void' | translate"
+                  [disabled]="hasCollections()"
                   (clicked)="voidSale(s)"
                 />
               }
             </div>
           </bba-page-header>
+          @if (canVoid && voidableNow() && hasCollections()) {
+            <!-- UC-SAL-004 E6 (7b-2): a posted receipt applies; the reason is said in words, never only in a tooltip. -->
+            <p class="text-secondary note" data-testid="void-blocked">{{ 'sales.page.hasCollections' | translate }}</p>
+          }
 
           @switch (s.felStatus) {
             @case ('PENDIENTE') {
@@ -185,7 +207,12 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 @if (s.condition === 'CREDITO') {
                   <div>
                     <dt class="text-caption">{{ 'sales.sale.balance' | translate }}</dt>
-                    <dd class="amount" data-testid="sale-balance">Q {{ money(s.balance) }}</dd>
+                    <dd class="amount" data-testid="sale-balance">
+                      Q {{ money(s.balance) }}
+                      @if (paid()) {
+                        <span class="text-secondary paid-word"> · {{ 'sales.paid' | translate }}</span>
+                      }
+                    </dd>
                   </div>
                   <div>
                     <dt class="text-caption">{{ 'sales.sale.dueDate' | translate }}</dt>
@@ -195,6 +222,50 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               </dl>
             </bba-card>
           </div>
+
+          @if (s.receipts; as receipts) {
+            <!-- 7b-2: the receipts applied to the sale, for who holds receipt.read (the API sends null otherwise). -->
+            <bba-card data-testid="sale-receipts" [heading]="'sales.page.receipts' | translate">
+              @if (receipts.length === 0) {
+                <p class="text-secondary note" data-testid="no-receipts">{{ 'sales.page.noReceipts' | translate }}</p>
+              } @else {
+                <bba-table [label]="'sales.page.receiptsCaption' | translate">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'sales.receipt.number' | translate }}</th>
+                      <th scope="col" class="hide-xs">{{ 'sales.receipt.date' | translate }}</th>
+                      <th scope="col" class="hide-xs">{{ 'sales.receipt.form' | translate }}</th>
+                      <th scope="col" class="hide-xs">{{ 'sales.receipt.reference' | translate }}</th>
+                      <th scope="col" class="num">{{ 'sales.receipt.applied' | translate }}</th>
+                      <th scope="col">{{ 'sales.receipt.status' | translate }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (receipt of receipts; track receipt.id) {
+                      <tr [attr.data-number]="receipt.number">
+                        <th scope="row" class="cell-nowrap receipt">
+                          <a class="mono link" data-testid="receipt-link" [routerLink]="['/ventas/cobros', receipt.id]">{{
+                            receipt.number
+                          }}</a>
+                        </th>
+                        <td class="cell-nowrap hide-xs">{{ date(receipt.receiptDate) }}</td>
+                        <td class="hide-xs">{{ label('receiptForm.' + receipt.form, receipt.form) }}</td>
+                        <td class="mono hide-xs">{{ receipt.reference ?? '—' }}</td>
+                        <td class="num cell-nowrap" data-testid="receipt-amount">{{ money(receipt.amount) }}</td>
+                        <td>
+                          <bba-status-tag
+                            data-testid="receipt-status"
+                            [tone]="receiptTone(receipt.status)"
+                            [label]="label('receiptStatus.' + receipt.status, receipt.status)"
+                          />
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </bba-table>
+              }
+            </bba-card>
+          }
 
           <bba-card [heading]="'sales.page.lines' | translate">
             <bba-table data-testid="sale-lines" [label]="'sales.page.lines' | translate">
@@ -294,6 +365,17 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       display: flex;
       flex-direction: column;
       gap: var(--space-4);
+    }
+    .tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-1);
+    }
+    .receipt {
+      font-weight: var(--font-weight-regular);
+    }
+    .paid-word {
+      font-weight: var(--font-weight-regular);
     }
     .header-actions {
       display: flex;
@@ -395,6 +477,7 @@ export class SalePage {
   protected readonly canVoid = this.session.can('sale.void');
   protected readonly canJournal = this.session.can('journal.read');
   protected readonly canCustomers = this.session.can('customer.read');
+  protected readonly canCollect = this.session.can('receipt.create');
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly sale = computed(() => {
     const load = this.load();
@@ -407,6 +490,20 @@ export class SalePage {
   protected readonly voidableNow = computed(() => {
     const s = this.sale();
     return !!s && voidable(s, todayInGuatemala());
+  });
+  /** 7b-2: "Pagada" (a live credit sale collected in full), and a sale a posted receipt applies to cannot be voided (UC-SAL-004 E6). */
+  protected readonly paid = computed(() => {
+    const s = this.sale();
+    return !!s && isPaid(s);
+  });
+  protected readonly hasCollections = computed(() => {
+    const s = this.sale();
+    return !!s && collected(s);
+  });
+  /** UC-SAL-002 (7b-2): "Registrar cobro" on a certified credit sale with a balance. */
+  protected readonly collectableNow = computed(() => {
+    const s = this.sale();
+    return !!s && collectable(s);
   });
   /** The cost column only when the API sends a cost (`stock_cost.read`) on some line. */
   protected readonly showCost = computed(() => (this.sale()?.lines ?? []).some((line) => line.cost !== null && line.cost !== undefined));
@@ -499,6 +596,15 @@ export class SalePage {
 
   protected back(): void {
     void this.router.navigate(['/ventas']);
+  }
+
+  protected receiptTone(status: keyof typeof RECEIPT_TONE) {
+    return RECEIPT_TONE[status] ?? 'neutral';
+  }
+
+  /** UC-SAL-009 A1: the receipt page with the customer chosen and this sale's balance filled. */
+  protected collect(s: SaleResponse): void {
+    void this.router.navigate(['/ventas/cobros/nuevo'], { queryParams: { cliente: s.customer.id, venta: s.id } });
   }
 
   protected async reload(): Promise<void> {

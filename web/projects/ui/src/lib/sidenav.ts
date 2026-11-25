@@ -1,8 +1,10 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { MatIcon } from '@angular/material/icon';
-import { RouterLink, RouterLinkActive } from '@angular/router';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import type { MenuGroup } from '@bba/core';
 import { TranslatePipe } from '@ngx-translate/core';
+import { filter, map } from 'rxjs';
 
 /**
  * The side navigation (components.md, "Navigation"): the tenant's company name in the header, the groups the user may open, one
@@ -35,12 +37,11 @@ import { TranslatePipe } from '@ngx-translate/core';
           <a
             class="item"
             [routerLink]="entry.route"
-            routerLinkActive="active"
-            ariaCurrentWhenActive="page"
+            [class.active]="entry.route === active()"
+            [attr.aria-current]="entry.route === active() ? 'page' : null"
             [attr.data-menu]="entry.id"
-            #link="routerLinkActive"
           >
-            <mat-icon aria-hidden="true" [class.icon-filled]="link.isActive">{{ entry.icon }}</mat-icon>
+            <mat-icon aria-hidden="true" [class.icon-filled]="entry.route === active()">{{ entry.icon }}</mat-icon>
             <span>{{ entry.label | translate }}</span>
           </a>
         }
@@ -130,4 +131,29 @@ import { TranslatePipe } from '@ngx-translate/core';
 export class SidenavComponent {
   readonly company = input.required<string>();
   readonly groups = input.required<readonly MenuGroup[]>();
+
+  private readonly router = inject(Router);
+  private readonly path = toSignal(
+    this.router.events.pipe(
+      filter((event) => event instanceof NavigationEnd),
+      map(() => this.router.url)
+    ),
+    { initialValue: this.router.url }
+  );
+
+  /**
+   * The one active entry: the longest route the current path is, or is under (`/ventas/cobros/…` is "Cobros", not also "Facturas de
+   * venta", whose route `/ventas` it starts with too); the query and the fragment do not count.
+   */
+  protected readonly active = computed(() => {
+    const path = this.path().split(/[?#]/)[0];
+    let best: string | null = null;
+    for (const group of this.groups()) {
+      for (const entry of group.entries) {
+        const under = path === entry.route || path.startsWith(`${entry.route}/`);
+        if (under && (best === null || entry.route.length > best.length)) best = entry.route;
+      }
+    }
+    return best;
+  });
 }

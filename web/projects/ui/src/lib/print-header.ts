@@ -1,28 +1,29 @@
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
 import { SessionStore } from '@bba/core';
-import { ButtonComponent, PageHeaderComponent } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';
+import { ButtonComponent } from './button';
+import { PageHeaderComponent } from './page-header';
 
 /**
- * The head of a purchasing report that prints (UC-PAY-005 A3): the page header with "Imprimir", and the heading only paper shows
- * (company, document, cut). Printing is the browser's, from the print layout of `@bba/ui` (`.no-print`, `.print-only`; patterns.md,
- * "Print"); `prepare` loads what is not on screen yet. The same shape as the reports' header of `reporting` and the inventory's
- * document header, which this area may not import (web/CLAUDE.md, "Areas never import each other"); a third copy, so the next
- * screen that prints promotes it to `@bba/ui`.
+ * The head of a screen that prints (patterns.md, "Print"): the page header with "Imprimir" (and the screen's own actions before it,
+ * projected as `[actions]`, such as "Descargar CSV"), and the heading only paper shows (company, document, cut). Printing is the
+ * browser's, from the print layout (`.no-print`, `.print-only`); `prepare` loads what is not on screen yet. Promoted on 2026-11-25
+ * from the purchasing area's copy, when the receivables aging became the third screen of an area that prints (components.md).
  */
 @Component({
-  selector: 'bba-purchasing-print-header',
+  selector: 'bba-print-header',
   imports: [PageHeaderComponent, ButtonComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <bba-page-header class="no-print" [title]="title()" [subtitle]="subtitle()">
-      <div actions>
+      <div actions class="actions">
+        <ng-content select="[actions]" />
         <bba-button
           variant="outlined"
           icon="print"
           data-testid="print"
-          [label]="'purchasing.common.print' | translate"
+          [label]="'ui.print.print' | translate"
           [loading]="preparing()"
           [disabled]="!printable()"
           (clicked)="print()"
@@ -40,6 +41,11 @@ import { TranslatePipe } from '@ngx-translate/core';
   styles: `
     :host {
       display: block;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2);
     }
     .print-only {
       margin-bottom: var(--space-4);

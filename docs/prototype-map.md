@@ -66,7 +66,7 @@ What a signed-in user sees after every patch: `MENU22` (L6368-6381, built by `bu
 | Ventas y Facturación | Facturación Tienda · POS (inserted L11106) | `pos38` | `openPOS39` L11060 | UC-POS |
 | Ventas y Facturación | Cotizaciones | `cotizaciones` | L2688 | UC-SAL |
 | Ventas y Facturación | Clientes | `clientes` | L6982 | **Built**: `/socios/clientes` and a customer's page (UC-CLI-001..009, 2026-11-24), in the area `partners` beside the suppliers |
-| Ventas y Facturación | Cuentas por Cobrar | `cartera` | L1933 | UC-SAL (increment 7b): the receivables and their aging are the sales' (UseCase-CLI.md, "Not written yet") |
+| Ventas y Facturación | Cuentas por Cobrar | `cartera` | L1933 | **Built**: `/ventas/cuentas-por-cobrar` (UC-SAL-006, 2026-11-25); the receipts ("Registrar cobro" `formCobro` L1904-1931, `registrarCobro` L1049-1087, unreachable in the prototype) **Built**: `/ventas/cobros`, a receipt's page and `/ventas/cobros/nuevo` (UC-SAL-007..010, 2026-11-25) |
 | (button of Clientes) | Configuración de Clientes | `configClientes` | L6983 | Not ported: a second table of the same customers that configures nothing (UseCase-CLI.md, parity) |
 | (button of Clientes) | Aprobación de Clientes | `aprobacionClientes` | L6996 | **Built**: `/socios/clientes/aprobaciones/por-revisar` and `/por-aprobar` (UC-CLI-001, UC-CLI-005..007, 2026-11-24) |
 | Ventas y Facturación | Notas de Crédito / Débito | `notasSocios` | `notesView` L3786 (L3900) | UC-SAL |

@@ -1,0 +1,204 @@
+<bba-page-header [title]="'sales.collect.title' | translate" [subtitle]="'sales.collect.subtitle' | translate">
+  <div actions>
+    <bba-button variant="text" icon="arrow_back" [label]="'sales.collect.back' | translate" (clicked)="back()" />
+  </div>
+</bba-page-header>
+
+@switch (load().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'sales.collect.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state [error]="$any(load()).error" (retry)="start()" />
+  }
+  @default {
+    <form class="form-stack" [formGroup]="group" (ngSubmit)="save()" novalidate>
+      <section class="header" [attr.aria-label]="'sales.collect.header' | translate">
+        <div class="form-row">
+          <bba-combobox
+            class="customer"
+            data-testid="receipt-customer"
+            [label]="'sales.collect.customer' | translate"
+            [control]="customerId"
+            [options]="choices()?.customerOptions ?? []"
+            [hint]="customerInfo()"
+          />
+          <bba-date-input
+            class="date"
+            data-testid="receipt-date"
+            [label]="'sales.collect.date' | translate"
+            [control]="receiptDate"
+            [min]="summary().minDate"
+            [max]="today"
+            name="receiptDate"
+          />
+        </div>
+        <div class="form-row">
+          <bba-select
+            class="form"
+            data-testid="receipt-form"
+            [label]="'sales.collect.form' | translate"
+            [control]="form"
+            [options]="formOptions"
+            [hint]="canBanks ? null : ('sales.collect.cashOnly' | translate)"
+          />
+          @if (bankForm()) {
+            <bba-select
+              class="bank"
+              data-testid="receipt-bank"
+              [label]="'sales.collect.bankAccount' | translate"
+              [control]="bankAccountId"
+              [options]="choices()?.bankOptions ?? []"
+            />
+          }
+          <bba-field
+            class="reference"
+            data-testid="receipt-reference"
+            [label]="referenceLabel() | translate"
+            [control]="reference"
+            [maxLength]="referenceLength"
+            name="reference"
+          />
+        </div>
+        @if (bankForm() && (choices()?.banks?.length ?? 0) === 0) {
+          <bba-banner tone="warning" data-testid="no-bank">{{ 'sales.collect.noBankAccount' | translate }}</bba-banner>
+        }
+        <div class="form-row">
+          <bba-money-input
+            class="amount"
+            data-testid="receipt-amount"
+            [label]="'sales.collect.amount' | translate"
+            [control]="amount"
+            name="amount"
+          />
+          <bba-field
+            class="notes"
+            data-testid="receipt-notes"
+            [label]="'sales.collect.notes' | translate"
+            [control]="notes"
+            [maxLength]="notesLength"
+            name="notes"
+          />
+        </div>
+      </section>
+
+      <section class="sales" [attr.aria-label]="'sales.collect.sales' | translate">
+        <div class="sales-head">
+          <h2 class="text-card-heading">{{ 'sales.collect.sales' | translate }}</h2>
+          @if (lines.length > 0) {
+            <bba-button
+              variant="text"
+              data-testid="spread"
+              [label]="'sales.collect.spread' | translate"
+              [disabled]="!amount.value"
+              (clicked)="spread()"
+            />
+          }
+        </div>
+        @switch (customerId.value ? sales().state : 'idle') {
+          @case ('idle') {
+            <p class="text-secondary note" data-testid="choose-customer">{{ 'sales.collect.chooseCustomer' | translate }}</p>
+          }
+          @case ('loading') {
+            <bba-spinner [label]="'sales.collect.loadingSales' | translate" />
+          }
+          @case ('error') {
+            <bba-error-state [compact]="true" [error]="$any(sales()).error" (retry)="loadSales()" />
+          }
+          @default {
+            @if (lines.length === 0) {
+              <p class="text-secondary note" data-testid="no-open-sales">{{ 'sales.collect.noOpenSales' | translate }}</p>
+            } @else {
+              <div class="table-wrap">
+                <table class="data-table lines" data-testid="receipt-sales">
+                  <caption class="sr-only">
+                    {{
+                      'sales.collect.sales' | translate
+                    }}
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col" class="col-invoice">{{ 'sales.collect.invoice' | translate }}</th>
+                      <th scope="col" class="col-date">{{ 'sales.collect.saleDate' | translate }}</th>
+                      <th scope="col" class="col-date">{{ 'sales.collect.dueDate' | translate }}</th>
+                      <th scope="col" class="num col-days">{{ 'sales.collect.daysOverdue' | translate }}</th>
+                      <th scope="col" class="num col-figure">{{ 'sales.collect.total' | translate }}</th>
+                      <th scope="col" class="num col-figure">{{ 'sales.collect.balance' | translate }}</th>
+                      <th scope="col" class="col-amount">{{ 'sales.collect.applyAmount' | translate }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (row of lines.controls; track row.controls.sale.value.id) {
+                      <tr [attr.data-sale]="row.controls.sale.value.number" [class.disabled-row]="row.controls.amount.disabled">
+                        <th scope="row" class="invoice">
+                          <span class="mono strong">{{ row.controls.sale.value.number }}</span>
+                          @if (dte(row.controls.sale.value); as number) {
+                            <span class="caption text-secondary mono">{{ number }}</span>
+                          }
+                        </th>
+                        <td class="cell-nowrap figure">{{ date(row.controls.sale.value.saleDate) }}</td>
+                        <td class="cell-nowrap figure">{{ date(row.controls.sale.value.dueDate) }}</td>
+                        <td class="num figure" data-testid="line-overdue">{{ overdue(row.controls.sale.value) }}</td>
+                        <td class="num figure">{{ formatMoney(row.controls.sale.value.total) }}</td>
+                        <td class="num figure" data-testid="line-balance">{{ formatMoney(row.controls.sale.value.balance) }}</td>
+                        <td>
+                          @if (row.controls.amount.enabled) {
+                            <bba-money-input
+                              data-testid="line-amount"
+                              [label]="'sales.collect.amountOf' | translate"
+                              [ariaLabel]="'sales.collect.amountFor' | translate: { sale: row.controls.sale.value.number }"
+                              [control]="row.controls.amount"
+                            />
+                          } @else {
+                            <div class="blocked" data-testid="line-blocked">
+                              <bba-status-tag
+                                [tone]="felTone(row.controls.sale.value.felStatus)"
+                                [label]="felLabel(row.controls.sale.value.felStatus)"
+                              />
+                              <span class="caption text-secondary">{{ 'sales.collect.notCollectable' | translate }}</span>
+                            </div>
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                  <tfoot>
+                    <tr class="totals">
+                      <th scope="row" colspan="6">{{ 'sales.collect.applied' | translate }}</th>
+                      <td class="num cell-nowrap" data-testid="applied-total">Q {{ formatMoney(summary().applied) }}</td>
+                    </tr>
+                    <tr class="totals">
+                      <th scope="row" colspan="6">{{ 'sales.collect.unapplied' | translate }}</th>
+                      <td class="num cell-nowrap" data-testid="unapplied-total">Q {{ formatMoney(summary().unapplied) }}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            }
+          }
+        }
+      </section>
+
+      @if (failure(); as failed) {
+        <div class="form-error" role="alert" data-testid="form-error">
+          <span>{{ failed.key | translate: failed.params }}</span>
+          @if (failed.link; as link) {
+            <a class="link" data-testid="failure-link" [routerLink]="link.route">{{ link.label | translate }}</a>
+          }
+        </div>
+      }
+
+      <div class="submit">
+        <bba-button
+          variant="filled"
+          type="submit"
+          icon="paid"
+          data-testid="send-receipt"
+          [label]="'sales.collect.send' | translate"
+          [loading]="saving()"
+          [disabled]="saving() || lines.length === 0"
+        />
+      </div>
+    </form>
+  }
+}

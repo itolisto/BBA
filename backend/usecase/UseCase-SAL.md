@@ -1308,7 +1308,7 @@ The api tests live in `reporting`, which serves the book.
 | `customer` | `{ id, code, legalName, nit, status }` |
 | `receiptDate`, `currency` | ISO date; `GTQ` |
 | `form` | `EFECTIVO`, `TRANSFERENCIA`, `DEPOSITO`, `CHEQUE` |
-| `bankAccount` | `{ id, name, bankName, accountNumber, active }` for a bank form; `null` for `EFECTIVO` |
+| `bankAccount` | `{ id, name, bankName, accountNumber, active }` for a bank form; `null` for `EFECTIVO`. Named only for a session holding `bank.read` (the user's decision 2026-11-25, as the sale's `receivedIn.bankAccount`): without it a bank form's answer keeps its `form` and has no `bankAccount` key, and the web shows the form without the account (TC-SAL-008-05) |
 | `debitAccount` | `{ id, code, name }`: the account the entry debits, read at recording (the `CASH` role's, or the bank account's ledger account) |
 | `reference` | The bank's reference, the deposit slip's number or the customer's cheque number; for `EFECTIVO` text or `null` |
 | `amount`, `applicationCount`, `notes` | Cents; 1 to 50; text or `null` |
@@ -1457,9 +1457,9 @@ The detail (UC-SAL-008) adds `applications` `[{ lineNo, sale: { id, number, dteS
 |---|---|---|
 | 1 | User | Opens "Cobros" |
 | 2 | Web | Sends `GET /api/v1/receipts` |
-| 3 | System | Validates the parameters; reads the tenant's receipts with the filters under RLS, ordered, one page plus one row, with the customers' codes and names (`Customers.find`), the bank accounts' names (`BankAccounts.find`) and the entries' numbers (`Postings.states`, one call for the page) |
+| 3 | System | Validates the parameters; reads the tenant's receipts with the filters under RLS, ordered, one page plus one row, with the customers' codes and names (`Customers.find`), the bank accounts' names (`BankAccounts.find`, only for a session holding `bank.read`) and the entries' numbers (`Postings.states`, one call for the page) |
 | 4 | System | Answers `200` with the page |
-| 5 | Web | Shows the table (Fecha, Número, Cliente, Forma, Cuenta (Caja or the bank account's name), Referencia, Monto, Estado, Partida); a row opens the receipt's page; "Registrar cobro" for a user with `receipt.create` (UC-SAL-009); the empty state "Aún no hay cobros registrados." |
+| 5 | Web | Shows the table (Fecha, Número, Cliente, Forma, Cuenta (Caja, the bank account's name, or "Banco" without `bank.read`), Referencia, Monto, Estado, Partida); a row opens the receipt's page; "Registrar cobro" for a user with `receipt.create` (UC-SAL-009); the empty state "Aún no hay cobros registrados." |
 
 #### Error Flows
 
@@ -1492,7 +1492,7 @@ The detail (UC-SAL-008) adds `applications` `[{ lineNo, sale: { id, number, dteS
 - **Filter whitelist:** `customerId`, `status` (repeatable), `form` (repeatable), `bankAccountId`, `from` and `to` (receipt date, no default: all dates), `q` (at most 50 characters).
 - **Sortable fields:** `receiptDate`, `number`, `amount`; default `-receiptDate` (receipt date descending, then number descending, then `id`).
 - **Indexes:** `receiptDate` is served by `receipt_date_idx`, `number` by `receipt_number_key`, `amount` by `receipt_amount_idx`; the customer filter by `receipt_customer_idx`, the bank account filter by `receipt_bank_account_idx`; the status and form filters and `q` read the tenant's receipts (a few thousand a year; plans with the migration `sal_receipt`).
-- Items carry the receipt's shape (no `applications`).
+- Items carry the receipt's shape (no `applications`); `bankAccount` only for `bank.read` (the shape, above).
 
 **Counts:** none (`hasNext`): the list grows with the company and its filters are free (`backend/CLAUDE.md`, "Counts").
 
@@ -1551,7 +1551,7 @@ The detail (UC-SAL-008) adds `applications` `[{ lineNo, sale: { id, number, dteS
 |---|---|---|
 | 1 | User | Opens a receipt |
 | 2 | Web | Sends `GET /api/v1/receipts/{id}` |
-| 3 | System | Reads the receipt under RLS with its applications and their sales (each sale's balance through `receipt_application_sale_idx`), the customer, the bank account, the debit account, the entry's and the reversal's numbers (`Postings.states`), and the names of who recorded and voided it |
+| 3 | System | Reads the receipt under RLS with its applications and their sales (each sale's balance through `receipt_application_sale_idx`), the customer, the bank account (only for `bank.read`), the debit account, the entry's and the reversal's numbers (`Postings.states`), and the names of who recorded and voided it |
 | 4 | System | Answers `200` with the receipt's shape plus `applications`, and `ETag` |
 | 5 | Web | Shows the page; "Anular cobro" follows the status and the user's permissions (the API decides) |
 
@@ -1580,7 +1580,7 @@ The detail (UC-SAL-008) adds `applications` `[{ lineNo, sale: { id, number, dteS
 
 #### API Endpoint
 
-`GET /api/v1/receipts/{id}`: synchronous. Answers the receipt's shape plus `applications`. `ETag` is the version.
+`GET /api/v1/receipts/{id}`: synchronous. Answers the receipt's shape plus `applications`; `bankAccount` only for `bank.read` (the shape, above). `ETag` is the version.
 
 **Sample Response** `200`, `ETag: "1"`, the applications only
 
@@ -1605,6 +1605,7 @@ The detail (UC-SAL-008) adds `applications` `[{ lineNo, sale: { id, number, dteS
 | TC-SAL-008-02 | Body with applications and entry | A cash receipt of two sales, the second in part | `GET /receipts/{id}` | `200`, `ETag` | Applications in order with each sale's `balance` after the receipt (0 and the rest); `entry` `{ number: IN-…, status: POSTED }`; `bankAccount` `null`; `recordedBy` the recorder's name | api |
 | TC-SAL-008-03 | A voided receipt | A receipt voided by the finance manager | `GET` it | `200` | `ANULADO` with `voidReason`, `voidedAt`, `voidedBy`; `entry.status` `VOIDED`; `reversal` with its `AJ` number; each sale's `balance` back | api |
 | TC-SAL-008-04 | Not found, tenant isolation, no permission | A receipt of tenant A; the seller (no `receipt.read`) | `GET` it as a user of B; a random id; `abc`; as the seller | `404 RESOURCE_NOT_FOUND` three times; `403 AUTH_FORBIDDEN` with `receipt.read` | | api |
+| TC-SAL-008-05 | The bank account only for `bank.read` (2026-11-25) | A receipt by transfer into a bank account and a cash receipt; the treasurer (`bank.read`) and the accountant (`receipt.read` without `bank.read`) | `GET /receipts/{id}` and `GET /receipts` as each | `200` each | The treasurer's answers name `bankAccount` (id and name), the accountant's keep `form` `TRANSFERENCIA` and carry no `bankAccount` key, on the page and in the list; the cash receipt answers `bankAccount` `null` to the accountant | api |
 
 ### UC-SAL-009: Record a receipt
 
@@ -2031,11 +2032,11 @@ Departures of the web, for the user:
 | UC-SAL-003 | Implemented (backend and web, 2026-11-25, 7b-1); the user's default branch waits for UC-POS (BR-SAL-016) |
 | UC-SAL-004 | Implemented (backend and web, 2026-11-25, 7b-1) |
 | UC-SAL-005 | Implemented (backend and web, 2026-11-25, 7b-1); the screen at `/reportes/libro-de-ventas` (departure above) |
-| UC-SAL-006 | Backend implemented (2026-11-25, increment 7b-2); web pending (a later stage) |
-| UC-SAL-007 | Backend implemented (2026-11-25, increment 7b-2); web pending (a later stage) |
-| UC-SAL-008 | Backend implemented (2026-11-25, increment 7b-2); web pending (a later stage) |
-| UC-SAL-009 | Backend implemented (2026-11-25, increment 7b-2); web pending (a later stage) |
-| UC-SAL-010 | Backend implemented (2026-11-25, increment 7b-2); web pending (a later stage) |
+| UC-SAL-006 | Implemented (backend and web, 2026-11-25, increment 7b-2) |
+| UC-SAL-007 | Implemented (backend and web, 2026-11-25, increment 7b-2) |
+| UC-SAL-008 | Implemented (backend and web, 2026-11-25, increment 7b-2) |
+| UC-SAL-009 | Implemented (backend and web, 2026-11-25, increment 7b-2) |
+| UC-SAL-010 | Implemented (backend and web, 2026-11-25, increment 7b-2) |
 
 Increment 7b-1 also changes built use cases, each marked "7b-1" in its text, whose test cases live here (UC-SAL-003, "Test Cases"), backend built with it:
 
@@ -2047,7 +2048,7 @@ Increment 7b-1 also changes built use cases, each marked "7b-1" in its text, who
 - UC-PAY-004: BR-INV-012 widened (TC-PAY-004-12, in `integrations`).
 - UC-SUP (the note on the two locks, no behaviour change).
 
-**Increment 7b-2** (receivables and receipts, UC-SAL-006..010): designed 2026-11-25, the list approved by the user that day. **Backend implemented 2026-11-25**; the web is a later stage. It also changes built use cases, each marked "7b-2" in its text, whose test cases live under UC-SAL-009 and UC-SAL-010 (UC-SAL-009, "Description"), backend built with it:
+**Increment 7b-2** (receivables and receipts, UC-SAL-006..010): designed 2026-11-25, the list approved by the user that day. **Backend implemented 2026-11-25**, **web implemented 2026-11-25** (below). It also changes built use cases, each marked "7b-2" in its text, whose test cases live under UC-SAL-009 and UC-SAL-010 (UC-SAL-009, "Description"), backend built with it:
 
 - UC-SAL-001 (`balance` less the receipts, the filter `open`, "Pagada") and UC-SAL-002 (`receipts`, "Cobros", "Registrar cobro", "Anular venta" disabled with receipts).
 - UC-SAL-004: E6 (`SAL_HAS_COLLECTIONS`) live: `SaleService.requestVoid` reads the sale's posted receipts under its lock.
@@ -2067,10 +2068,25 @@ As built, beside the design:
 - **The api tests** live in `integrations` (`integrations.sal`: `ReceiptRecordApiTest`, `ReceiptSaleApiTest`, `ReceiptDatabaseApiTest`, `ReceiptVoidApiTest`, `ReceiptReadApiTest`, `ReceivablesApiTest`), as designed.
 - **E3 in one answer:** an unknown customer, sale or bank account are each named on their field in one `400`: the bank account is read plainly before the first refusal (and locked afterwards, in the lock order), so TC-SAL-009-15 gets the three at once. A sale that is not the customer's or is for cash answers `REFERENCE_NOT_ALLOWED` before E6 (its state), and the receipt date's minimum (E3) after E6.
 - **E5 before the locks:** the amount against the applications' sum is checked at step 3, after E4, so an unapplied receipt takes no lock.
-- **The receipt's bank account** is named in every answer to `receipt.read` (the design's shape), without a `bank.read` check, as a supplier payment's; the sale's `receivedIn.bankAccount` stays gated (TC-SAL-002-05). Open for the user.
+- **The receipt's bank account** is named only for `bank.read` (the user's decision 2026-11-25, applied to receipts as to the sale's `receivedIn.bankAccount`, TC-SAL-002-05): without it the `form` stays and the `bankAccount` key is absent, in the list, the page and the writes' answers (TC-SAL-008-05). `debitAccount` (the bank's ledger account when a bank form) is still named to every `receipt.read` holder, and the list's `bankAccountId` filter is accepted from them.
 - **`receipts`** on the sale is in every answer, `null` in the list's items, as `voidableUntil`.
 - **The aging** reads one snapshot (repeatable read) for its page, count and totals; its CSV sorts as the screen and lists every row; the `report.export` event's `after` holds `report` (`RECEIVABLES_AGING`), `format`, `asOf` and `customerId`.
 - **The deferred checks fire in event order:** a receipt written by hand runs the journal's side (`journal_entry_receipt_tg`, queued by the entry's insert) before the receipt's own; both call `receipt_entry_agrees`. TC-SAL-009-18 sets the receipt's two check triggers `IMMEDIATE` before its commit, so each break names its own cause.
+
+**Web implemented 2026-11-25** (not committed until the user's review):
+
+- In the area `sales`: "Cuentas por cobrar" `/ventas/cuentas-por-cobrar` (UC-SAL-006; menu "Ventas" for `sale.read`; the tiles, the table with the totals row, 61–90 in the warning tone and +90 in the error tone, the date and the customer in the URL, "Imprimir" on the print layout with the heading "Cuentas por cobrar · Antigüedad de saldos · Al <date>", "Descargar CSV"); "Cobros" `/ventas/cobros` (UC-SAL-007; menu "Ventas" for `receipt.read`; the customer, status, form, bank account (for `bank.read`), dates and the search in the URL); a receipt's page `/ventas/cobros/{id}` (UC-SAL-008, with "Anular cobro", UC-SAL-010: a confirmation in the warn tone with the reason and `If-Match`; A3's sentence for a stopped customer); "Registrar cobro" `/ventas/cobros/nuevo` (UC-SAL-009, `?cliente=` and `&venta=`). The rules the page applies before sending (the oldest-first spread, "Aplicado" and "Por aplicar", the body, the date's minimum, the reference's characters, the list and aging queries) are in `receipt-rules.ts`, with its spec on the use case's figures.
+- The sale screens (UC-SAL-001, UC-SAL-002): the balance net of the receipts, "Pagada" beside the FEL state, the filter "Saldo" (`saldo=si|no`, the API's `open`); on a sale's page "Cobros" for `receipt.read`, "Registrar cobro" for `receipt.create` on a certified credit sale with a balance, and "Anular venta" disabled with "Tiene cobros aplicados: anúlelos primero." under the header while a posted receipt applies (read from the balance, so it holds for a user without `receipt.read`).
+- The customer's page (UC-CLI-002 A3, area `partners`), the journal entry's page (UC-JRN-003: "Cobro" and its link for `receipt.read`) and the audit log (`receipt.record`, `receipt.void`, "Cobro REC-…").
+- The design system: the receipt's two statuses and the sale's "Pagada" in the tone table; `bba-print-header` promoted to `@bba/ui` from the purchasing area's copy (the payables aging uses it too); `bba-sidenav` lights one entry, the longest route the path is under (`/ventas/cobros` lit "Facturas de venta" as well, as `/socios/clientes/aprobaciones` lit "Clientes").
+- e2e: `web/e2e/sales.receipts.spec.ts` (TC-SAL-006-01, TC-SAL-006-07, TC-SAL-007-01, TC-SAL-008-01, TC-SAL-009-01, TC-SAL-010-01), with `web/e2e/support/receipts.ts`.
+
+Departures of the web, for the user:
+
+- **The aging's customer:** its legal name opens "Facturas de venta" filtered by the customer and "Con saldo", as step 5 and TC-SAL-006-01 say; the customer's page is a separate "Ficha" link on the row for `customer.read`.
+- **Where a bank receipt went without `bank.read`:** the list's "Cuenta" and the page's "Cuenta" read "Banco" (the form says it was a bank form, the API names no account). The page's "Cuenta contable" still names the debit account, which the API sends to every `receipt.read` holder (open for the user).
+- **The amount received spreads again whenever it changes:** typing it refills "Monto a aplicar" oldest first and replaces amounts typed by hand; "Aplicar a las más antiguas" does the same on demand. The page refuses to send while "Por aplicar" is not 0 and says by how much.
+- **E6 and E8 on the page:** a sale that cannot be collected any more reloads the open sales and keeps the other amounts (each capped at its balance now); a missing cash account links to "Cuentas del sistema" for `account.update`.
 
 ## Error Codes Used
 

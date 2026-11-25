@@ -40,6 +40,8 @@ import {
   dteOf,
   felFilterOf,
   idFilterOf,
+  isPaid,
+  openFilterOf,
   pageOf,
   saleListQuery,
   saleSortOf,
@@ -54,9 +56,11 @@ const SIZE = 50;
 
 /**
  * "Facturas de venta" (UC-SAL-001): the company's sales, newest sale date first, filtered by the FEL state chips, the record (issued
- * or annulled), the condition, the customer, the branch, the dates and a search of the VTA or DTE number, the receiver's name or
- * NIT; sortable by number, date, total and due date; all in the URL (`?fel=&estado=&condicion=&cliente=&sucursal=&desde=&hasta=&q=
- * &orden=&pagina=`). No total: pages say only whether there is a next one. `fel=PENDIENTE` lists what still waits for the certifier.
+ * or annulled), the condition, the customer, the balance (7b-2: "Con saldo" or "Sin saldo"), the branch, the dates and a search of
+ * the VTA or DTE number, the receiver's name or NIT; sortable by number, date, total and due date; all in the URL (`?fel=&estado=
+ * &condicion=&cliente=&saldo=si|no&sucursal=&desde=&hasta=&q=&orden=&pagina=`). No total: pages say only whether there is a next
+ * one. `fel=PENDIENTE` lists what still waits for the certifier. "Saldo" is the total less the posted receipts, and a credit sale
+ * collected in full reads "Pagada" beside its FEL state (7b-2).
  * A row opens the sale's page; "Nueva factura" for who holds `sale.create` (UC-SAL-003).
  */
 @Component({
@@ -135,6 +139,14 @@ const SIZE = 50;
       />
       <bba-select
         class="narrow"
+        data-testid="open-filter"
+        [label]="'sales.list.balance' | translate"
+        [control]="open"
+        [options]="openOptions"
+        [emptyLabel]="'sales.list.anyBalance' | translate"
+      />
+      <bba-select
+        class="narrow"
         data-testid="condition-filter"
         [label]="'sales.sale.condition' | translate"
         [control]="condition"
@@ -208,7 +220,12 @@ const SIZE = 50;
                   <td class="num cell-nowrap hide-xs" data-testid="sale-balance">{{ money(sale.balance) }}</td>
                   <td class="cell-nowrap wide-col">{{ date(sale.dueDate) }}</td>
                   <td>
-                    <bba-status-tag data-testid="sale-status" [tone]="tone(sale.felStatus)" [label]="felLabel(sale.felStatus)" />
+                    <div class="tags">
+                      <bba-status-tag data-testid="sale-status" [tone]="tone(sale.felStatus)" [label]="felLabel(sale.felStatus)" />
+                      @if (paid(sale)) {
+                        <bba-status-tag data-testid="sale-paid" tone="info" [label]="'sales.paid' | translate" />
+                      }
+                    </div>
                   </td>
                 </tr>
               }
@@ -246,6 +263,11 @@ const SIZE = 50;
     .block,
     .caption {
       display: block;
+    }
+    .tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-1);
     }
     .caption {
       font-size: var(--font-size-caption);
@@ -285,6 +307,7 @@ export class SalesPage implements OnInit {
   readonly estado = input<string | undefined>();
   readonly condicion = input<string | undefined>();
   readonly cliente = input<string | undefined>();
+  readonly saldo = input<string | undefined>();
   readonly sucursal = input<string | undefined>();
   readonly desde = input<string | undefined>();
   readonly hasta = input<string | undefined>();
@@ -310,6 +333,7 @@ export class SalesPage implements OnInit {
   protected readonly branch = new FormControl<string | null>(null);
   protected readonly status = new FormControl<string | null>(null);
   protected readonly condition = new FormControl<string | null>(null);
+  protected readonly open = new FormControl<string | null>(null);
   protected readonly from = new FormControl('', { nonNullable: true });
   protected readonly to = new FormControl('', { nonNullable: true });
   protected readonly searchKey = signal(0);
@@ -322,12 +346,18 @@ export class SalesPage implements OnInit {
     value,
     label: this.label(`condition.${value}`, value)
   }));
+  /** 7b-2: "Con saldo" (a live credit sale with a balance) and "Sin saldo" (UC-SAL-001 A2). */
+  protected readonly openOptions: SelectOption[] = [
+    { value: 'si', label: this.label('list.open', 'si') },
+    { value: 'no', label: this.label('list.closed', 'no') }
+  ];
   private generation = 0;
 
   protected readonly felFilter = computed(() => felFilterOf(this.fel()));
   protected readonly statusFilter = computed(() => statusFilterOf(this.estado()));
   protected readonly conditionFilter = computed(() => conditionFilterOf(this.condicion()));
   protected readonly customerFilter = computed(() => idFilterOf(this.cliente()));
+  protected readonly openFilter = computed(() => openFilterOf(this.saldo()));
   protected readonly branchFilter = computed(() => idFilterOf(this.sucursal()));
   protected readonly fromFilter = computed(() => dateFilterOf(this.desde()));
   protected readonly toFilter = computed(() => dateFilterOf(this.hasta()));
@@ -341,6 +371,7 @@ export class SalesPage implements OnInit {
         this.statusFilter() ||
         this.conditionFilter() ||
         this.customerFilter() ||
+        this.openFilter() !== null ||
         this.branchFilter() ||
         this.fromFilter() ||
         this.toFilter() ||
@@ -354,6 +385,7 @@ export class SalesPage implements OnInit {
       this.statusFilter();
       this.conditionFilter();
       this.customerFilter();
+      this.openFilter();
       this.branchFilter();
       this.fromFilter();
       this.toFilter();
@@ -369,6 +401,9 @@ export class SalesPage implements OnInit {
     this.branch.setValue(this.branchFilter(), { emitEvent: false });
     this.status.setValue(this.statusFilter(), { emitEvent: false });
     this.condition.setValue(this.conditionFilter(), { emitEvent: false });
+    const open = this.openFilter();
+    this.open.setValue(open === null ? null : open ? 'si' : 'no', { emitEvent: false });
+    this.open.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => this.navigate({ saldo: value, pagina: null }));
     this.from.setValue(this.fromFilter() ?? '', { emitEvent: false });
     this.to.setValue(this.toFilter() ?? '', { emitEvent: false });
     this.customer.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => this.navigate({ cliente: value, pagina: null }));
@@ -389,6 +424,10 @@ export class SalesPage implements OnInit {
 
   protected felLabel(status: string): string {
     return this.label(`felStatus.${status}`, status);
+  }
+
+  protected paid(sale: SaleResponse): boolean {
+    return isPaid(sale);
   }
 
   protected dte(sale: SaleResponse): string | null {
@@ -426,7 +465,8 @@ export class SalesPage implements OnInit {
   }
 
   protected clearFilters(): void {
-    for (const control of [this.customer, this.branch, this.status, this.condition]) control.setValue(null, { emitEvent: false });
+    for (const control of [this.customer, this.branch, this.status, this.condition, this.open])
+      control.setValue(null, { emitEvent: false });
     this.from.setValue('', { emitEvent: false });
     this.to.setValue('', { emitEvent: false });
     this.searchKey.update((key) => key + 1);
@@ -435,6 +475,7 @@ export class SalesPage implements OnInit {
       estado: null,
       condicion: null,
       cliente: null,
+      saldo: null,
       sucursal: null,
       desde: null,
       hasta: null,
@@ -479,6 +520,7 @@ export class SalesPage implements OnInit {
           estado: this.estado(),
           condicion: this.condicion(),
           cliente: this.cliente(),
+          saldo: this.saldo(),
           sucursal: this.sucursal(),
           desde: this.desde(),
           hasta: this.hasta(),

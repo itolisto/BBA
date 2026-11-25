@@ -1060,7 +1060,7 @@ Designed 2026-11-24 (roadmap increment 7a; the use case list approved by the use
 | UC | Status |
 |---|---|
 | UC-CLI-001 | Implemented (backend and web, 2026-11-24); 7b-1 A3 (`receivablesBalance`, `receivablesTotal`): backend built 2026-11-25 (TC-SAL-003-21), web built 2026-11-25 (the tile "Cartera abierta", the column "Saldo", "Disponible" and "Facturar" on an ACTIVO row; TC-SAL-003-23) |
-| UC-CLI-002 | Implemented (backend and web, 2026-11-24); 7b-1 A3 (`receivablesBalance`): backend built 2026-11-25 (TC-SAL-003-21), web built 2026-11-25 (the section "Ventas y cuentas por cobrar" and "Facturar"; TC-SAL-003-23); 7b-2 A3 (the customer's receipts, "Registrar cobro", "Antigüedad") designed 2026-11-25 (TC-SAL-009-01): its backend is UC-SAL-007's, built 2026-11-25; the section with the web of 7b-2 |
+| UC-CLI-002 | Implemented (backend and web, 2026-11-24); 7b-1 A3 (`receivablesBalance`): backend built 2026-11-25 (TC-SAL-003-21), web built 2026-11-25 (the section "Ventas y cuentas por cobrar" and "Facturar"; TC-SAL-003-23); 7b-2 A3 (the customer's receipts, "Registrar cobro", "Antigüedad") designed 2026-11-25 (TC-SAL-009-01): its backend is UC-SAL-007's, built 2026-11-25; web built 2026-11-25 (the latest 10 receipts, "Ver todos los cobros", "Registrar cobro", "Antigüedad" and "Pagada" on the latest sales) |
 | UC-CLI-003 | Implemented (backend and web, 2026-11-24) |
 | UC-CLI-004 | Implemented (backend and web, 2026-11-24) |
 | UC-CLI-005 | Implemented (backend and web, 2026-11-24) |

@@ -151,7 +151,10 @@ internal class ReceiptController(
         description = "`receiptDate`, `number`, `amount`, with `-` for descending",
         schema = Schema(type = "string"),
     )
-    fun list(request: HttpServletRequest): ListResponse<ReceiptResponse> {
+    fun list(
+        request: HttpServletRequest,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ListResponse<ReceiptResponse> {
         val list = listSpec.parse(request.parameterMap)
         val customer = single(list, CUSTOMER_ID)?.let { JsonBody.parseUuid(it) ?: throw invalid(CUSTOMER_ID) }
         val statuses =
@@ -166,7 +169,7 @@ internal class ReceiptController(
                 if (it.length > MAX_Q || JsonBody.hasControlCharacter(it)) throw invalid(Q)
                 it.trim().ifEmpty { null }
             }
-        return receipts.list(list, ReceiptFilter(customer, statuses, forms, bank, from, to, q))
+        return receipts.list(list, ReceiptFilter(customer, statuses, forms, bank, from, to, q), session.permissions)
     }
 
     @RequiresPermission(SalPermissions.RECEIPT_READ)
@@ -174,7 +177,8 @@ internal class ReceiptController(
     @Operation(operationId = "getReceipt", summary = "UC-SAL-008: See a receipt")
     fun get(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
-    ): ResponseEntity<ReceiptResponse> = answer(receipts.get(uuid(id)))
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<ReceiptResponse> = answer(receipts.get(uuid(id), session.permissions))
 
     // ---- UC-SAL-009 -------------------------------------------------------------------------------------------------------------
 

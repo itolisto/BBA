@@ -542,7 +542,6 @@
       }
     },
     "common": {
-      "print": "Imprimir",
       "tooLargeToPrint": "Hay demasiadas filas para imprimir desde aquí. Use los filtros para reducirlas."
     }
   }

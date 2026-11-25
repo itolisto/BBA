@@ -1,0 +1,278 @@
+import type { ReceiptRequest, ReceiptResponse, ReceivablesResponse, SaleResponse } from '@bba/api';
+import type { StatusTone } from '@bba/ui';
+import { dateFilterOf, idFilterOf, pageOf } from './sale-rules';
+
+export type ReceiptStatus = ReceiptResponse['status'];
+export type ReceiptForm = ReceiptResponse['form'];
+
+/** BR-SAL-020: a receipt posts at once and is voided, never deleted. */
+export const RECEIPT_STATUSES: readonly ReceiptStatus[] = ['CONTABILIZADO', 'ANULADO'];
+
+/** The status tones of components.md, "Status tone table" (Receipt). */
+export const RECEIPT_TONE: Readonly<Record<ReceiptStatus, StatusTone>> = {
+  CONTABILIZADO: 'success',
+  ANULADO: 'neutral'
+};
+
+/** BR-SAL-018: cash, then the three bank forms, in the order of the page's select. */
+export const RECEIPT_FORMS: readonly ReceiptForm[] = ['EFECTIVO', 'TRANSFERENCIA', 'DEPOSITO', 'CHEQUE'];
+
+/** A bank form names a bank account and its reference, and needs `bank.read` (UC-SAL-009 E4). */
+export function isBankForm(form: ReceiptForm | string | null | undefined): boolean {
+  return form === 'TRANSFERENCIA' || form === 'DEPOSITO' || form === 'CHEQUE';
+}
+
+/** UC-SAL-007: the sortable fields; receipt date descending by default. */
+export const RECEIPT_SORTS = ['-receiptDate', 'receiptDate', '-number', 'number', '-amount', 'amount'] as const;
+export const DEFAULT_RECEIPT_SORT = '-receiptDate';
+
+/** The limits of the record's body (UC-SAL-009 E2) and of a void's reason (UC-SAL-010 E5). */
+export const MAX_APPLICATIONS = 50;
+export const RECEIPT_REFERENCE_LENGTH = 40;
+export const RECEIPT_NOTES_LENGTH = 500;
+export const RECEIPT_REASON_LENGTH = 500;
+export const RECEIPT_SEARCH_LENGTH = 50;
+export const MAX_RECEIPT_AMOUNT = 1_000_000_000_000;
+/** No receipt is dated before it (UC-SAL-009 E2). */
+export const FIRST_RECEIPT_DATE = '2026-01-01';
+
+/** A reference: letters, digits, dashes, slashes and spaces (UC-SAL-009 E2, BR-SAL-018). */
+export const RECEIPT_REFERENCE_PATTERN = /^[A-Za-z0-9/ -]+$/;
+
+/** Whether [text] is a valid reference once trimmed; an empty text is the `required` validator's (or allowed for cash). */
+export function referenceValid(text: string): boolean {
+  const value = text.trim();
+  return value === '' || RECEIPT_REFERENCE_PATTERN.test(value);
+}
+
+/** The list's state as the URL holds it (`?cliente=&estado=&forma=&cuenta=&desde=&hasta=&q=&orden=&pagina=`). */
+export interface ReceiptListUrl {
+  readonly cliente?: string;
+  readonly estado?: string;
+  readonly forma?: string;
+  readonly cuenta?: string;
+  readonly desde?: string;
+  readonly hasta?: string;
+  readonly q?: string;
+  readonly orden?: string;
+  readonly pagina?: string;
+}
+
+/** The query of `GET /receipts`. */
+export interface ReceiptQuery {
+  customerId?: string;
+  status?: ReceiptStatus[];
+  form?: ReceiptForm[];
+  bankAccountId?: string;
+  from?: string;
+  to?: string;
+  q?: string;
+  sort: string;
+  page: number;
+  size: number;
+}
+
+export function receiptStatusFilterOf(estado: string | undefined): ReceiptStatus | null {
+  return (RECEIPT_STATUSES as readonly string[]).includes(estado ?? '') ? (estado as ReceiptStatus) : null;
+}
+
+export function receiptFormFilterOf(forma: string | undefined): ReceiptForm | null {
+  return (RECEIPT_FORMS as readonly string[]).includes(forma ?? '') ? (forma as ReceiptForm) : null;
+}
+
+/** The number or reference search: trimmed, at most 50 characters (UC-SAL-007 E2), or null. */
+export function receiptSearchOf(q: string | undefined): string | null {
+  const text = (q ?? '').trim().slice(0, RECEIPT_SEARCH_LENGTH);
+  return text === '' ? null : text;
+}
+
+export function receiptSortOf(orden: string | undefined): string {
+  return (RECEIPT_SORTS as readonly string[]).includes(orden ?? '') ? orden! : DEFAULT_RECEIPT_SORT;
+}
+
+/** The query for the URL's state; a malformed value of the URL is left out (the API would refuse it). */
+export function receiptListQuery(url: ReceiptListUrl, size: number): ReceiptQuery {
+  const customer = idFilterOf(url.cliente);
+  const status = receiptStatusFilterOf(url.estado);
+  const form = receiptFormFilterOf(url.forma);
+  const bank = idFilterOf(url.cuenta);
+  const from = dateFilterOf(url.desde);
+  const to = dateFilterOf(url.hasta);
+  const q = receiptSearchOf(url.q);
+  return {
+    ...(customer ? { customerId: customer } : {}),
+    ...(status ? { status: [status] } : {}),
+    ...(form ? { form: [form] } : {}),
+    ...(bank ? { bankAccountId: bank } : {}),
+    ...(from ? { from } : {}),
+    // `from` after `to` is refused by the API (UC-SAL-007 E2): the end is dropped until it makes sense.
+    ...(to && !(from && from > to) ? { to } : {}),
+    ...(q ? { q } : {}),
+    sort: receiptSortOf(url.orden),
+    page: pageOf(url.pagina),
+    size
+  };
+}
+
+/**
+ * Where the money went, as the list's "Cuenta" and the page show it (UC-SAL-007 step 5): `CASH` for cash; the bank account's name
+ * when the API names it; `BANK` for a bank form whose account the API withholds from a session without `bank.read` (2026-11-25).
+ */
+export function receivedInOf(receipt: Pick<ReceiptResponse, 'form' | 'bankAccount'>): { kind: 'CASH' | 'BANK'; name: string | null } {
+  if (!isBankForm(receipt.form)) return { kind: 'CASH', name: null };
+  return { kind: 'BANK', name: receipt.bankAccount?.name ?? null };
+}
+
+/** UC-SAL-009 step 1: a sale the receipt may collect now (certified, live); a pending one is shown disabled with its state. */
+export function collectableNow(sale: Pick<SaleResponse, 'status' | 'felStatus'>): boolean {
+  return sale.status === 'EMITIDA' && sale.felStatus === 'CERTIFICADO';
+}
+
+/** One open sale on the record page: its balance and whether it can be collected now. */
+export interface OpenSale {
+  readonly id: string;
+  readonly balance: number;
+  readonly collectable: boolean;
+}
+
+/**
+ * "Aplicar a las más antiguas" (UC-SAL-009 step 1): [amount] spread over [sales] in their order (oldest due date first), each up to
+ * its balance; a sale that cannot be collected now gets nothing. What does not fit stays unapplied, and the page refuses to send it.
+ */
+export function spreadOldestFirst(amount: number, sales: readonly OpenSale[]): (number | null)[] {
+  let rest = Math.max(0, Math.trunc(amount));
+  return sales.map((sale) => {
+    if (!sale.collectable || rest <= 0 || sale.balance <= 0) return null;
+    const applied = Math.min(rest, sale.balance);
+    rest -= applied;
+    return applied;
+  });
+}
+
+/** "Aplicado", "Por aplicar" and how many sales take an amount; "Por aplicar" must be 0 to send (BR-SAL-017, UC-SAL-009 E5). */
+export function applicationSummary(
+  amount: number | null,
+  applied: readonly (number | null)[]
+): { applied: number; unapplied: number; count: number } {
+  const chosen = applied.filter((value): value is number => value !== null && value > 0);
+  const total = chosen.reduce((sum, value) => sum + value, 0);
+  return { applied: total, unapplied: (amount ?? 0) - total, count: chosen.length };
+}
+
+/** The earliest date the receipt may take (UC-SAL-009 E3): 2026-01-01, or the latest date of the sales it collects. */
+export function minimumReceiptDate(saleDates: readonly string[]): string {
+  return saleDates.reduce((latest, date) => (date > latest ? date : latest), FIRST_RECEIPT_DATE);
+}
+
+/** "Días vencida": whole days from the due date to [today] (ISO dates), 0 when not yet due. */
+export function daysOverdue(dueDate: string, today: string): number {
+  const days = (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${dueDate}T00:00:00Z`)) / 86_400_000;
+  return Number.isFinite(days) && days > 0 ? Math.round(days) : 0;
+}
+
+/** The receipt's header as the page fills it, named like the API's fields. */
+export interface ReceiptDraftHeader {
+  readonly customerId: string;
+  readonly receiptDate: string;
+  readonly form: ReceiptForm;
+  /** Only for a bank form. */
+  readonly bankAccountId: string | null;
+  readonly reference: string;
+  readonly amount: number;
+  readonly notes: string;
+}
+
+/** One sale of the page and the amount typed for it (cents, or null when empty). */
+export interface ReceiptDraftLine {
+  readonly saleId: string;
+  readonly amount: number | null;
+}
+
+/**
+ * The body of UC-SAL-009: texts trimmed, an empty optional left out, the bank account only on a bank form (`NOT_ALLOWED_VALUE` on
+ * cash), only the sales with an amount, in the table's order. `rows` maps each sent application (the API's `applications[n]` and
+ * `params.line - 1`) back to its row on the page.
+ */
+export function receiptBody(header: ReceiptDraftHeader, lines: readonly ReceiptDraftLine[]): { body: ReceiptRequest; rows: number[] } {
+  const rows: number[] = [];
+  const applications: ReceiptRequest['applications'] = [];
+  lines.forEach((line, index) => {
+    if (line.amount === null || line.amount < 1) return;
+    rows.push(index);
+    applications.push({ saleId: line.saleId, amount: line.amount });
+  });
+  const reference = header.reference.trim();
+  const notes = header.notes.trim();
+  const bank = isBankForm(header.form);
+  return {
+    body: {
+      customerId: header.customerId,
+      receiptDate: header.receiptDate,
+      form: header.form,
+      ...(bank && header.bankAccountId ? { bankAccountId: header.bankAccountId } : {}),
+      ...(reference ? { reference } : {}),
+      amount: header.amount,
+      ...(notes ? { notes } : {}),
+      applications
+    },
+    rows
+  };
+}
+
+/** An API field path (`applications[2].amount`) as the application it names (0-based) and the field. */
+export function applicationPath(path: string): { line: number | null; field: string } {
+  const match = path.match(/^applications\[(\d+)\](?:\.(.+))?$/);
+  if (match) return { line: Number(match[1]), field: match[2] ?? '' };
+  return { line: null, field: path.split('.')[0] };
+}
+
+// ---- UC-SAL-006: the receivables aged by customer -----------------------------------------------------------------------------
+
+/** The buckets of BR-SAL-021, in the order of the tiles and the columns. */
+export const BUCKETS = ['current', 'due1To30', 'due31To60', 'due61To90', 'dueOver90'] as const;
+export type Bucket = (typeof BUCKETS)[number];
+export type ReceivablesTotals = ReceivablesResponse['totals'];
+
+/** UC-SAL-006 step 5: 61–90 in the warning tone and +90 in the error tone; the others plain. */
+export const BUCKET_TONE: Readonly<Partial<Record<Bucket, 'warning' | 'danger'>>> = { due61To90: 'warning', dueOver90: 'danger' };
+
+/** UC-SAL-006: the sortable fields; balance descending by default. */
+export const RECEIVABLE_SORTS = ['-total', 'total', 'name', '-name'] as const;
+export const DEFAULT_RECEIVABLE_SORT = '-total';
+
+export interface ReceivablesUrl {
+  readonly fecha?: string;
+  readonly cliente?: string;
+  readonly orden?: string;
+  readonly pagina?: string;
+}
+
+export interface ReceivablesQuery {
+  asOf?: string;
+  customerId?: string;
+  sort: string;
+  page: number;
+  size: number;
+}
+
+export function receivableSortOf(orden: string | undefined): string {
+  return (RECEIVABLE_SORTS as readonly string[]).includes(orden ?? '') ? orden! : DEFAULT_RECEIVABLE_SORT;
+}
+
+/** A date the report may take: complete, real, not before 2026-01-01 and not after today; else null (the API's default, today). */
+export function asOfFilterOf(fecha: string | undefined, today: string): string | null {
+  const date = dateFilterOf(fecha);
+  return date && date <= today && date >= FIRST_RECEIPT_DATE ? date : null;
+}
+
+export function receivablesQuery(url: ReceivablesUrl, today: string, size: number): ReceivablesQuery {
+  const asOf = asOfFilterOf(url.fecha, today);
+  const customer = idFilterOf(url.cliente);
+  return {
+    ...(asOf ? { asOf } : {}),
+    ...(customer ? { customerId: customer } : {}),
+    sort: receivableSortOf(url.orden),
+    page: pageOf(url.pagina),
+    size
+  };
+}

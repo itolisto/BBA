@@ -33,6 +33,11 @@ describe('the words of an audit event', () => {
       params: { code: 'CLI-2026-000001' }
     });
     expect(actionText('sale.void_request').key).toBe('audit.action.sale.void_request');
+    expect(recordText('receipt', { number: 'REC-2026-000001' })).toEqual({
+      key: 'audit.record.receiptNumber',
+      params: { number: 'REC-2026-000001' }
+    });
+    expect(actionText('receipt.void').key).toBe('audit.action.receipt.void');
     expect(actionText('customer.stop').key).toBe('audit.action.customer.stop');
     expect(recordText('otra_tabla', {}).key).toBe('otra_tabla');
   });

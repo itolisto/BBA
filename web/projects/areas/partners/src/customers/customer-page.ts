@@ -5,6 +5,7 @@ import {
   CliApi,
   CoaApi,
   type CustomerAccountRef,
+  type ReceiptResponse,
   type CustomerDimensionRef,
   type CustomerResponse,
   type RoundView,
@@ -44,6 +45,10 @@ import { StopDialog, type StopDialogData } from './stop-dialog';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; customer: CustomerResponse };
 type Sales = { state: 'loading' } | { state: 'error' } | { state: 'ready'; items: SaleResponse[]; more: boolean };
+type Receipts = { state: 'loading' } | { state: 'error' } | { state: 'ready'; items: ReceiptResponse[] };
+
+/** The receipts' tones of components.md, "Status tone table" (Receipt). */
+const RECEIPT_TONE: Readonly<Record<ReceiptResponse['status'], StatusTone>> = { CONTABILIZADO: 'success', ANULADO: 'neutral' };
 
 /** The FEL states' tones of components.md, "Status tone table" (Sale invoice). */
 const FEL_TONE: Readonly<Record<SaleResponse['felStatus'], StatusTone>> = {
@@ -54,8 +59,9 @@ const FEL_TONE: Readonly<Record<SaleResponse['felStatus'], StatusTone>> = {
   ANULADO: 'neutral'
 };
 
-/** The customer's latest sales on its page (UC-CLI-002 A3). */
+/** The customer's latest sales, and from 7b-2 its latest receipts, on its page (UC-CLI-002 A3). */
 const LATEST_SALES = 10;
+const LATEST_RECEIPTS = 10;
 type Step = 'VALIDATE' | 'APPROVE' | 'REJECT';
 
 const REASON_LENGTH = 500;
@@ -68,7 +74,9 @@ const REASON_LENGTH = 500;
  * version on screen as `If-Match`. The consumer final has no history ("Creado con la empresa") and only "Editar" (BR-CLI-007).
  * 7b-1 (UC-CLI-002 A3): when the API sends the receivables (`sale.read`), the section "Ventas y cuentas por cobrar" with "Saldo CxC",
  * "Disponible" (a credit customer) and its latest 10 sales, each a link to its page; "Facturar" for `sale.create` on an ACTIVO
- * customer opens the issue page with it chosen. Both are routes of the sales area, never its code.
+ * customer opens the issue page with it chosen. Both are routes of the sales area, never its code. 7b-2: a sale's "Saldo" is net of
+ * its receipts, "Pagada" at 0; "Registrar cobro" for `receipt.create` while the customer owes, in any status (BR-SAL-017), and
+ * "Antigüedad" (the aging filtered by the customer); for `receipt.read` its latest 10 receipts and "Ver todos los cobros".
  */
 @Component({
   selector: 'bba-customer-page',
@@ -230,6 +238,29 @@ const REASON_LENGTH = 500;
                   </div>
                 }
               </dl>
+              @if (can('receipt.create') || can('sale.read')) {
+                <!-- 7b-2 (UC-CLI-002 A3): routes of the sales area, never its code. -->
+                <div class="section-actions">
+                  @if (can('receipt.create') && c.receivablesBalance > 0) {
+                    <bba-button
+                      variant="outlined"
+                      icon="paid"
+                      data-testid="collect-customer"
+                      [label]="'partners.customers.sales.collect' | translate"
+                      (clicked)="collect()"
+                    />
+                  }
+                  @if (can('sale.read')) {
+                    <a
+                      class="link"
+                      data-testid="customer-aging"
+                      [routerLink]="['/ventas/cuentas-por-cobrar']"
+                      [queryParams]="{ cliente: c.id }"
+                      >{{ 'partners.customers.sales.aging' | translate }}</a
+                    >
+                  }
+                </div>
+              }
               @if (can('sale.read')) {
                 @switch (sales().state) {
                   @case ('loading') {
@@ -262,12 +293,21 @@ const REASON_LENGTH = 500;
                               <td class="cell-nowrap hide-xs">{{ date(sale.saleDate) }}</td>
                               <td class="hide-xs">{{ label('customers.sales.conditionValue.' + sale.condition, sale.condition) }}</td>
                               <td class="num cell-nowrap">{{ money(sale.total) }}</td>
-                              <td class="num cell-nowrap hide-xs">{{ money(sale.balance) }}</td>
+                              <td class="num cell-nowrap hide-xs" data-testid="sale-balance">{{ money(sale.balance) }}</td>
                               <td>
-                                <bba-status-tag
-                                  [tone]="felTone(sale.felStatus)"
-                                  [label]="label('customers.sales.fel.' + sale.felStatus, sale.felStatus)"
-                                />
+                                <div class="tags">
+                                  <bba-status-tag
+                                    [tone]="felTone(sale.felStatus)"
+                                    [label]="label('customers.sales.fel.' + sale.felStatus, sale.felStatus)"
+                                  />
+                                  @if (paid(sale)) {
+                                    <bba-status-tag
+                                      data-testid="sale-paid"
+                                      tone="info"
+                                      [label]="'partners.customers.sales.paid' | translate"
+                                    />
+                                  }
+                                </div>
                               </td>
                             </tr>
                           }
@@ -277,6 +317,63 @@ const REASON_LENGTH = 500;
                     <a class="link all-sales" data-testid="all-sales" [routerLink]="['/ventas']" [queryParams]="{ cliente: c.id }">{{
                       'partners.customers.sales.all' | translate
                     }}</a>
+                  }
+                }
+              }
+              @if (can('receipt.read')) {
+                <h3 class="text-card-heading receipts-heading">{{ 'partners.customers.receipts.title' | translate }}</h3>
+                @switch (receipts().state) {
+                  @case ('loading') {
+                    <p class="text-secondary none">{{ 'partners.customers.receipts.loading' | translate }}</p>
+                  }
+                  @case ('error') {
+                    <p class="text-secondary none" data-testid="receipts-error">{{ 'partners.customers.receipts.error' | translate }}</p>
+                  }
+                  @default {
+                    @if ($any(receipts()).items.length === 0) {
+                      <p class="text-secondary none" data-testid="no-receipts">{{ 'partners.customers.receipts.none' | translate }}</p>
+                    } @else {
+                      <bba-table data-testid="latest-receipts" [label]="'partners.customers.receipts.latest' | translate">
+                        <thead>
+                          <tr>
+                            <th scope="col">{{ 'partners.customers.receipts.number' | translate }}</th>
+                            <th scope="col" class="hide-xs">{{ 'partners.customers.receipts.date' | translate }}</th>
+                            <th scope="col" class="hide-xs">{{ 'partners.customers.receipts.form' | translate }}</th>
+                            <th scope="col" class="hide-xs">{{ 'partners.customers.receipts.reference' | translate }}</th>
+                            <th scope="col" class="num">{{ 'partners.customers.receipts.amount' | translate }}</th>
+                            <th scope="col">{{ 'partners.customers.receipts.status' | translate }}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          @for (receipt of $any(receipts()).items; track receipt.id) {
+                            <tr [attr.data-number]="receipt.number">
+                              <th scope="row" class="cell-nowrap">
+                                <a class="mono link" data-testid="receipt-link" [routerLink]="['/ventas/cobros', receipt.id]">{{
+                                  receipt.number
+                                }}</a>
+                              </th>
+                              <td class="cell-nowrap hide-xs">{{ date(receipt.receiptDate) }}</td>
+                              <td class="hide-xs">{{ label('customers.receipts.formValue.' + receipt.form, receipt.form) }}</td>
+                              <td class="mono hide-xs">{{ receipt.reference ?? '—' }}</td>
+                              <td class="num cell-nowrap">{{ money(receipt.amount) }}</td>
+                              <td>
+                                <bba-status-tag
+                                  [tone]="receiptTone(receipt.status)"
+                                  [label]="label('customers.receipts.statusValue.' + receipt.status, receipt.status)"
+                                />
+                              </td>
+                            </tr>
+                          }
+                        </tbody>
+                      </bba-table>
+                    }
+                    <a
+                      class="link all-sales"
+                      data-testid="all-receipts"
+                      [routerLink]="['/ventas/cobros']"
+                      [queryParams]="{ cliente: c.id }"
+                      >{{ 'partners.customers.receipts.all' | translate }}</a
+                    >
                   }
                 }
               }
@@ -368,6 +465,21 @@ const REASON_LENGTH = 500;
       display: inline-block;
       margin-top: var(--space-3);
     }
+    .section-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-3);
+      margin-bottom: var(--space-4);
+    }
+    .receipts-heading {
+      margin: var(--space-5) 0 var(--space-2);
+    }
+    .tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-1);
+    }
     .rounds {
       list-style: none;
       margin: 0;
@@ -400,6 +512,7 @@ export class CustomerPage {
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly sales = signal<Sales>({ state: 'loading' });
+  protected readonly receipts = signal<Receipts>({ state: 'loading' });
   private readonly systemAccounts = signal<SystemAccountResponse[] | null>(null);
   protected readonly customer = computed(() => {
     const load = this.load();
@@ -522,6 +635,20 @@ export class CustomerPage {
     return FEL_TONE[status] ?? 'neutral';
   }
 
+  protected receiptTone(status: ReceiptResponse['status']): StatusTone {
+    return RECEIPT_TONE[status] ?? 'neutral';
+  }
+
+  /** "Pagada" (7b-2): a live credit sale collected in full (BR-SAL-017). */
+  protected paid(sale: SaleResponse): boolean {
+    return sale.status === 'EMITIDA' && sale.condition === 'CREDITO' && sale.balance === 0;
+  }
+
+  /** UC-SAL-009 A1 (7b-2): the receipt page with this customer chosen. */
+  protected collect(): void {
+    void this.router.navigate(['/ventas/cobros/nuevo'], { queryParams: { cliente: this.id() } });
+  }
+
   /** A credit customer's limit less its balance, never below 0 (UC-CLI-002 A3). */
   protected availableCredit(c: CustomerResponse): number {
     return Math.max(0, c.creditLimit - (c.receivablesBalance ?? 0));
@@ -540,6 +667,17 @@ export class CustomerPage {
       this.sales.set({ state: 'ready', items: answer.items, more: answer.page.hasNext });
     } catch {
       this.sales.set({ state: 'error' });
+    }
+  }
+
+  /** The customer's latest receipts through UC-SAL-007 (`receipt.read`, 7b-2); a failure says so in the section. */
+  private async loadReceipts(): Promise<void> {
+    if (!this.session.can('receipt.read')) return;
+    try {
+      const answer = await firstValueFrom(this.salesApi.listReceipts({ query: { customerId: this.id(), size: LATEST_RECEIPTS } }));
+      this.receipts.set({ state: 'ready', items: answer.items });
+    } catch {
+      this.receipts.set({ state: 'error' });
     }
   }
 
@@ -570,6 +708,7 @@ export class CustomerPage {
       const customer = await firstValueFrom(this.api.getCustomer({ path: { id: this.id() } }));
       this.load.set({ state: 'ready', customer });
       void this.loadSales();
+      void this.loadReceipts();
     } catch (error) {
       this.load.set({ state: 'error', error: toApiError(error) });
     }

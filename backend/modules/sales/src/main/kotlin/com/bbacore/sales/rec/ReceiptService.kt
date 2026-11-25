@@ -133,6 +133,7 @@ internal class ReceiptService(
     fun list(
         request: ListRequest,
         filter: ReceiptFilter,
+        permissions: Set<String>,
     ): ListResponse<ReceiptResponse> {
         val conditions = mutableListOf("tenant_id = :tenant")
         val params = mutableMapOf<String, Any?>("tenant" to TenantContext.require())
@@ -182,12 +183,22 @@ internal class ReceiptService(
                 ).params(params + mapOf("limit" to request.size + 1, "offset" to request.offset))
                 .query { rs, _ -> row(rs) }
                 .list()
-        return ListResponse(responses(rows.take(request.size)), PageInfo(size = request.size, hasNext = rows.size > request.size))
+        return ListResponse(
+            responses(rows.take(request.size), permissions),
+            PageInfo(
+                size = request.size,
+                hasNext =
+                    rows.size > request.size,
+            ),
+        )
     }
 
     /** UC-SAL-008. */
     @Transactional(readOnly = true)
-    fun get(id: UUID): ReceiptResponse = detail(find(id, lock = false) ?: throw notFound())
+    fun get(
+        id: UUID,
+        permissions: Set<String>,
+    ): ReceiptResponse = detail(find(id, lock = false) ?: throw notFound(), permissions)
 
     // ---- UC-SAL-009 ---------------------------------------------------------------------------------------------------------------
 
@@ -389,7 +400,7 @@ internal class ReceiptService(
                     ),
             ),
         )
-        return detail(checkNotNull(find(id, lock = false)))
+        return detail(checkNotNull(find(id, lock = false)), session.permissions)
     }
 
     // ---- UC-SAL-010 ---------------------------------------------------------------------------------------------------------------
@@ -442,7 +453,7 @@ internal class ReceiptService(
                     ),
             ),
         )
-        return detail(checkNotNull(find(id, lock = false)))
+        return detail(checkNotNull(find(id, lock = false)), session.permissions)
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------------------------------
@@ -533,11 +544,14 @@ internal class ReceiptService(
         )
 
     /** One receipt with its applications, each sale with its balance now (UC-SAL-008). */
-    private fun detail(row: Row): ReceiptResponse {
+    private fun detail(
+        row: Row,
+        permissions: Set<String>,
+    ): ReceiptResponse {
         val stored = applications(row.id)
         val sales = saleRows(stored.map { it.saleId }, lock = false)
         val collected = collections.collected(sales.keys)
-        return responses(listOf(row)).single().copy(
+        return responses(listOf(row), permissions).single().copy(
             applications =
                 stored.map { application ->
                     val sale = sales.getValue(application.saleId)
@@ -562,11 +576,19 @@ internal class ReceiptService(
         )
     }
 
-    /** The answers of [rows], with what they name read in one call per kind of reference. */
-    private fun responses(rows: List<Row>): List<ReceiptResponse> {
+    /**
+     * The answers of [rows], with what they name read in one call per kind of reference. A bank form's account is named only for a
+     * holder of `bank.read` (the user's decision 2026-11-25, as a sale's, TC-SAL-008-05); without it the form stays and the key is left
+     * out.
+     */
+    private fun responses(
+        rows: List<Row>,
+        permissions: Set<String>,
+    ): List<ReceiptResponse> {
         if (rows.isEmpty()) return emptyList()
+        val namesBanks = SalPermissions.BANK_READ in permissions
         val customerMap = customers.find(rows.map { it.customerId }.distinct())
-        val banks = bankAccounts.find(rows.mapNotNull { it.bankAccountId }.distinct())
+        val banks = if (namesBanks) bankAccounts.find(rows.mapNotNull { it.bankAccountId }.distinct()) else emptyMap()
         val ledger = accounts.find(rows.map { it.debitAccountId }.distinct())
         val entries = postings.states(rows.map { it.entryId })
         val people = actors.namesOf((rows.map { it.createdBy } + rows.mapNotNull { it.voidedBy }).toSet())
@@ -583,8 +605,13 @@ internal class ReceiptService(
                 currency = row.currency,
                 form = row.form,
                 bankAccount =
-                    row.bankAccountId?.let { banks.getValue(it) }?.let {
-                        ReceiptBankAccountRef(it.id, it.name, it.bankName, it.accountNumber, it.active)
+                    when {
+                        row.bankAccountId == null -> null
+                        !namesBanks -> ReceiptBankAccountRef.WITHHELD
+                        else ->
+                            banks.getValue(row.bankAccountId).let {
+                                ReceiptBankAccountRef(it.id, it.name, it.bankName, it.accountNumber, it.active)
+                            }
                     },
                 debitAccount = ReceiptAccountRef(account.id, account.code, account.name),
                 reference = row.reference,

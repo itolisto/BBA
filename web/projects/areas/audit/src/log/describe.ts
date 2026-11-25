@@ -3,7 +3,7 @@ import type { StatusTone } from '@bba/ui';
 /** The actions the backend writes today (each use case's "Audit actions"); one not listed shows its raw code. */
 export const ACTIONS: readonly string[] =
   // One string, not a list of literals: these are codes of the API, not translation keys (npm run i18n:check reads literals).
-  'account.create account.update auth.password_change auth.password_check_failed auth.password_reset auth.password_reset_requested auth.session_revoked auth.sign_in auth.sign_in_failed auth.sign_in_locked auth.sign_out bank_account.create bank_account.update bank_movement.create bank_movement.void customer.approve customer.create customer.reactivate customer.reject customer.stop customer.update customer.validate dimension.create dimension.delete dimension.update fiscal_year.open journal_entry.post journal_entry.void period.close period.reopen product.create product.update purchase_order.approve purchase_order.cancel purchase_order.create purchase_order.reject purchase_order.review purchase_order.submit purchase_order.update report.export sale.certify sale.issue sale.reject sale.void sale.void_refused sale.void_request stock_transfer.approve stock_transfer.create stock_transfer.reject supplier.approve supplier.create supplier.deactivate supplier.reactivate supplier.reject supplier.update supplier.validate supplier_invoice.record supplier_invoice.void supplier_payment.approve supplier_payment.prepare supplier_payment.reject supplier_payment.void system_account.update user.accept user.invitation_resend user.invite user.update'.split(
+  'account.create account.update auth.password_change auth.password_check_failed auth.password_reset auth.password_reset_requested auth.session_revoked auth.sign_in auth.sign_in_failed auth.sign_in_locked auth.sign_out bank_account.create bank_account.update bank_movement.create bank_movement.void customer.approve customer.create customer.reactivate customer.reject customer.stop customer.update customer.validate dimension.create dimension.delete dimension.update fiscal_year.open journal_entry.post journal_entry.void period.close period.reopen product.create product.update purchase_order.approve purchase_order.cancel purchase_order.create purchase_order.reject purchase_order.review purchase_order.submit purchase_order.update receipt.record receipt.void report.export sale.certify sale.issue sale.reject sale.void sale.void_refused sale.void_request stock_transfer.approve stock_transfer.create stock_transfer.reject supplier.approve supplier.create supplier.deactivate supplier.reactivate supplier.reject supplier.update supplier.validate supplier_invoice.record supplier_invoice.void supplier_payment.approve supplier_payment.prepare supplier_payment.reject supplier_payment.void system_account.update user.accept user.invitation_resend user.invite user.update'.split(
     ' '
   );
 
@@ -24,6 +24,7 @@ export const ENTITY_TYPES = [
   'product',
   'project',
   'purchase_order',
+  'receipt',
   'region',
   'report',
   'sale',
@@ -65,6 +66,7 @@ export function recordText(entityType: string, summary: Record<string, unknown>)
     supplier: () => (value('code') ? { key: 'audit.record.supplierCode', params: { code: value('code') } } : null),
     customer: () => (value('code') ? { key: 'audit.record.customerCode', params: { code: value('code') } } : null),
     sale: () => (value('number') ? { key: 'audit.record.saleNumber', params: { number: value('number') } } : null),
+    receipt: () => (value('number') ? { key: 'audit.record.receiptNumber', params: { number: value('number') } } : null),
     product: () => (value('code') ? { key: 'audit.record.productCode', params: { code: value('code') } } : null),
     purchase_order: () => (value('number') ? { key: 'audit.record.purchaseOrderNumber', params: { number: value('number') } } : null),
     supplier_invoice: () => (value('number') ? { key: 'audit.record.supplierInvoiceNumber', params: { number: value('number') } } : null),

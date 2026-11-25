@@ -17,6 +17,9 @@
       "retry": "Reintentar",
       "trace": "Referencia: {{traceId}}"
     },
+    "print": {
+      "print": "Imprimir"
+    },
     "search": {
       "clear": "Borrar búsqueda"
     },

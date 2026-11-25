@@ -3,6 +3,7 @@ package com.bbacore.sales.rec
 import com.bbacore.platform.api.list.PageInfo
 import com.bbacore.sales.sal.FelStatus
 import com.bbacore.sales.sal.SaleStatus
+import com.fasterxml.jackson.annotation.JsonInclude
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
 import java.time.LocalDate
@@ -65,7 +66,22 @@ internal data class ReceiptBankAccountRef(
     val bankName: String,
     val accountNumber: String,
     val active: Boolean,
-)
+) {
+    companion object {
+        /**
+         * Stands for a bank form's account in an answer to a session without `bank.read` (the user's decision 2026-11-25, as the sale's
+         * `receivedIn.bankAccount`, TC-SAL-008-05): [WithheldBankAccount] leaves the key out, so it is never written.
+         */
+        val WITHHELD = ReceiptBankAccountRef(UUID(0, 0), "", "", "", false)
+    }
+}
+
+/** The JSON filter of `bankAccount`: leaves out [ReceiptBankAccountRef.WITHHELD] and keeps the `null` of a cash receipt. */
+internal class WithheldBankAccount {
+    override fun equals(other: Any?): Boolean = other === ReceiptBankAccountRef.WITHHELD
+
+    override fun hashCode(): Int = 0
+}
 
 internal data class ReceiptAccountRef(
     val id: UUID,
@@ -121,7 +137,11 @@ internal data class ReceiptResponse(
     val receiptDate: LocalDate,
     val currency: String,
     val form: ReceiptForm,
-    @field:Schema(description = "The bank account of a bank form; null for EFECTIVO")
+    @field:Schema(
+        description =
+            "The bank account of a bank form, named only for a holder of bank.read and absent otherwise (the form stays); null for EFECTIVO",
+    )
+    @field:JsonInclude(JsonInclude.Include.CUSTOM, valueFilter = WithheldBankAccount::class)
     val bankAccount: ReceiptBankAccountRef?,
     @field:Schema(description = "The account the entry debits, read at recording: the CASH role's, or the bank account's ledger account")
     val debitAccount: ReceiptAccountRef,
