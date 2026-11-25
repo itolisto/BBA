@@ -8,10 +8,10 @@ Designed 2026-11-24 (roadmap increment 7a, the use case list approved by the use
 
 Not written yet, with where each belongs:
 
-- The customer's receivables balance on the list and its page ("Saldo", "Disponible", the tile "Cartera abierta"), its latest sales and "Facturar": designed with UC-SAL (increment 7b-1, 2026-11-24) as UC-CLI-001 A3 and UC-CLI-002 A3, marked "7b-1", built with it; its statement and its receipts: UC-SAL (increment 7b-2).
+- The customer's receivables balance on the list and its page ("Saldo", "Disponible", the tile "Cartera abierta"), its latest sales and "Facturar": designed with UC-SAL (increment 7b-1, 2026-11-24) as UC-CLI-001 A3 and UC-CLI-002 A3, marked "7b-1", built with it; its receipts and "Registrar cobro": designed with UC-SAL (increment 7b-2, 2026-11-25) in UC-CLI-002 A3, marked "7b-2"; its statement of account: later (not in the prototype, `UseCase-SAL.md`, "Not written yet").
 - The refusal to stop a customer with an open receivables balance (BR-CLI-009) is UC-CLI-008 E5, designed and coded with 7a; its holder is designed with UC-SAL (7b-1): `sales` implements `partners.api.CustomerHolds` from `customer_balance` (C-005), tested by TC-SAL-003-22. Until it is built the balance is 0 and E5 is never raised.
 - Approval plans, amount tiers and per-company options: UC-APR (ADR-0017).
-- The receivables aged by customer (`VISTAS.cartera` L1933-1948; conflict #7 decided 2026-11-24: aged from each sale's due date, BR-SAL-004, BR-CLI-006 superseded), the collections (the modal `formCobro` L1904-1931 and `registrarCobro` L1049-1088) and "Rentabilidad por Cliente" (L4800, a static sketch): UC-SAL (increment 7b-2; the sketch is not ported).
+- The receivables aged by customer (`VISTAS.cartera` L1933-1948; conflict #7 decided 2026-11-24: aged from each sale's due date, BR-SAL-004, BR-CLI-006 superseded), the collections (the modal `formCobro` L1904-1931 and `registrarCobro` L1049-1088) and "Rentabilidad por Cliente" (L4800, a static sketch): UC-SAL (increment 7b-2; the sketch is not ported); designed 2026-11-25 as UC-SAL-006 (the aging) and UC-SAL-007..010 (the receipts).
 - The supplier's other qualification marks are not on the customer: legal documents reviewed, due diligence, conflict of interest reviewed and bank details verified (a customer is not paid, so it has no bank details). Only "perfil fiscal verificado" is kept (BR-CLI-010).
 - Not in the prototype, or waiting for an answer, so not on the customer: a price list, a salesperson, a department, the withholding-agent flag and any customer-level IVA or ISR withholding (a-09), a currency (sales are in quetzales), and a CUI or foreign id in place of the NIT (UC-SAL, with FEL).
 - The customer type is saved in place today (BR-CLI-004 does not name it): it only labels the customer. UC-SAL (7b-1) gives it no tax meaning (the exemption is its own field), so it stays in place; if a later increment does (a government entity as a withholding agent, a-09), it becomes a sensitive field then (security review of 7a, L4).
@@ -312,12 +312,12 @@ The request body of UC-CLI-003 and UC-CLI-004 holds the same fields but `code`, 
 | 1 | System | `rounds` is `[]` and `round` `null` |
 | 2 | Web | "Creado con la empresa" and the note that its fiscal, credit and accounting data are fixed |
 
-**A3: Sales and receivables** (at Step 5) (BR-CLI-005), 7b-1
+**A3: Sales and receivables** (at Step 5) (BR-CLI-005), 7b-1; receipts with 7b-2
 
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | `receivablesBalance` as in UC-CLI-001 A3 |
-| 2 | Web | When it is not `null`: the section "Ventas y cuentas por cobrar" with "Saldo CxC", "Disponible" (credit customers), the latest 10 sales (`GET /api/v1/sales?customerId=…&size=10`, UC-SAL-001, with `sale.read`: Número, Fecha, Condición, Total, Saldo, Estado FEL, each a link to UC-SAL-002; "Sin ventas." when none) and "Ver todas las facturas" (the list filtered). "Facturar" for `sale.create` on an ACTIVO customer opens `/ventas/nueva?cliente={id}` (UC-SAL-003); it shows for the consumer final too |
+| 2 | Web | When it is not `null`: the section "Ventas y cuentas por cobrar" with "Saldo CxC", "Disponible" (credit customers), the latest 10 sales (`GET /api/v1/sales?customerId=…&size=10`, UC-SAL-001, with `sale.read`: Número, Fecha, Condición, Total, Saldo, Estado FEL, each a link to UC-SAL-002; "Sin ventas." when none) and "Ver todas las facturas" (the list filtered). "Facturar" for `sale.create` on an ACTIVO customer opens `/ventas/nueva?cliente={id}` (UC-SAL-003); it shows for the consumer final too. **7b-2** (designed with UC-SAL, 2026-11-25): each sale's "Saldo" is its total less its receipts, "Pagada" at 0; for a user with `receipt.read` the section adds the latest 10 receipts (`GET /api/v1/receipts?customerId=…&size=10`, UC-SAL-007: Número, Fecha, Forma, Referencia, Monto, Estado, each a link to UC-SAL-008; "Sin cobros." when none) and "Ver todos los cobros"; "Registrar cobro" for `receipt.create` opens `/ventas/cobros/nuevo?cliente={id}` (UC-SAL-009 A1) while the customer has a balance, in any status (BR-SAL-017); and "Antigüedad" opens "Cuentas por cobrar" filtered by the customer (UC-SAL-006 A2). The receipts reach the page only through UC-SAL-007, so `partners` reads nothing new; tested under UC-SAL-009 (TC-SAL-009-01) |
 
 #### API Endpoint
 
@@ -927,7 +927,7 @@ none.
 | 1 | System | The customer's receivables balance (`partners.api.CustomerHolds`, implemented by `sales` with 7b) is above 0, read while the customer's row is locked. Answers `409` with `params.balance` (cents); nothing changes and no `audit_event` is written |
 | 2 | Web | Says the customer cannot be stopped while it has a balance in Cuentas por cobrar, with the balance formatted |
 
-Its test case is written with 7b-1, under the sales use case that creates a balance: TC-SAL-003-22 (UC-SAL-003), which lives in `sales`, the module that implements `CustomerHolds` (a `partners` test cannot reach a module above it), as TC-PAY-003-25 for suppliers. The stop locks the customer `FOR UPDATE` and a credit sale `FOR NO KEY UPDATE` (`Customers.lock`), a cash sale `FOR SHARE`, each before anything that references the customer: they serialise and never deadlock.
+**7b-2** (designed with UC-SAL, 2026-11-25): the balance C-005 is lowered by each receipt and raised again by its void (UC-SAL-009, UC-SAL-010), so a customer collected in full can be stopped (TC-SAL-009-20); a receipt voided after the stop leaves the stopped customer with a balance, which this use case does not undo (UC-SAL-010 A3). Its test case is written with 7b-1, under the sales use case that creates a balance: TC-SAL-003-22 (UC-SAL-003), which lives in `sales`, the module that implements `CustomerHolds` (a `partners` test cannot reach a module above it), as TC-PAY-003-25 for suppliers. The stop locks the customer `FOR UPDATE` and a credit sale `FOR NO KEY UPDATE` (`Customers.lock`), a cash sale `FOR SHARE`, each before anything that references the customer: they serialise and never deadlock.
 
 **E6: The consumer final** (at Step 3) `CLI_FINAL_CONSUMER_FIXED` (BR-CLI-007)
 
@@ -1060,16 +1060,18 @@ Designed 2026-11-24 (roadmap increment 7a; the use case list approved by the use
 | UC | Status |
 |---|---|
 | UC-CLI-001 | Implemented (backend and web, 2026-11-24); 7b-1 A3 (`receivablesBalance`, `receivablesTotal`): backend built 2026-11-25 (TC-SAL-003-21), web built 2026-11-25 (the tile "Cartera abierta", the column "Saldo", "Disponible" and "Facturar" on an ACTIVO row; TC-SAL-003-23) |
-| UC-CLI-002 | Implemented (backend and web, 2026-11-24); 7b-1 A3 (`receivablesBalance`): backend built 2026-11-25 (TC-SAL-003-21), web built 2026-11-25 (the section "Ventas y cuentas por cobrar" and "Facturar"; TC-SAL-003-23) |
+| UC-CLI-002 | Implemented (backend and web, 2026-11-24); 7b-1 A3 (`receivablesBalance`): backend built 2026-11-25 (TC-SAL-003-21), web built 2026-11-25 (the section "Ventas y cuentas por cobrar" and "Facturar"; TC-SAL-003-23); 7b-2 A3 (the customer's receipts, "Registrar cobro", "Antigüedad") designed 2026-11-25 (TC-SAL-009-01) |
 | UC-CLI-003 | Implemented (backend and web, 2026-11-24) |
 | UC-CLI-004 | Implemented (backend and web, 2026-11-24) |
 | UC-CLI-005 | Implemented (backend and web, 2026-11-24) |
 | UC-CLI-006 | Implemented (backend and web, 2026-11-24) |
 | UC-CLI-007 | Implemented (backend and web, 2026-11-24) |
-| UC-CLI-008 | Implemented (backend and web, 2026-11-24); E5 (open receivables, `CLI_HAS_BALANCE`) live since 2026-11-25: `sales` implements `partners.api.CustomerHolds` from C-005 (TC-SAL-003-22) |
+| UC-CLI-008 | Implemented (backend and web, 2026-11-24); E5 (open receivables, `CLI_HAS_BALANCE`) live since 2026-11-25: `sales` implements `partners.api.CustomerHolds` from C-005 (TC-SAL-003-22); the balance lowered by receipts designed with increment 7b-2 (2026-11-25, TC-SAL-009-20) |
 | UC-CLI-009 | Implemented (backend and web, 2026-11-24) |
 
 Increment 7b-1 (designed 2026-11-24 with UC-SAL, built 2026-11-25, backend and web) changes three of these, each marked "7b-1" in its text, with their test cases under UC-SAL-003: UC-CLI-001 (A3, `receivablesBalance` and `receivablesTotal`, "Saldo", "Cartera abierta", "Facturar"), UC-CLI-002 (A3, the section "Ventas y cuentas por cobrar" and "Facturar") and UC-CLI-008 (E5 live, `sales` implementing `CustomerHolds`). `partners` gains `partners.api.Customers` and `partners.api.CustomerAccounts` (`UseCase-SAL.md`, "Entities").
+
+Increment 7b-2 (designed 2026-11-25 with UC-SAL-006..010, not built) changes two of these, each marked "7b-2" in its text, with their test cases under UC-SAL-009: UC-CLI-002 (A3: the customer's receipts, "Registrar cobro", "Antigüedad") and UC-CLI-008 (E5: the balance lowered by receipts). `partners` gains nothing: the receipt locks the customer through `Customers.lock`, which exists.
 
 ## Error Codes Used
 

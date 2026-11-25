@@ -7,11 +7,15 @@ import org.springframework.stereotype.Component
 
 /**
  * Registry: PERMISSIONS.md, "SAL". [SalPermissions] holds the same codes as constants, which is what `@RequiresPermission` takes.
- * `sale.review` and `sale.approve` are declared and gate nothing: a sale needs no approval (the user's decision, 2026-11-24).
+ * `sale.review` and `sale.approve` are declared and gate nothing: a sale needs no approval (the user's decision, 2026-11-24). The
+ * `receipt.*` codes are declared with the design of increment 7b-2 (UC-SAL-007..010, 2026-11-25) and gate nothing until it is built.
  */
 internal enum class SalPermission(
     override val code: String,
 ) : PermissionCode {
+    RECEIPT_CREATE(SalPermissions.RECEIPT_CREATE),
+    RECEIPT_READ(SalPermissions.RECEIPT_READ),
+    RECEIPT_VOID(SalPermissions.RECEIPT_VOID),
     SALE_APPROVE(SalPermissions.SALE_APPROVE),
     SALE_CREATE(SalPermissions.SALE_CREATE),
     SALE_READ(SalPermissions.SALE_READ),
@@ -20,6 +24,9 @@ internal enum class SalPermission(
 }
 
 internal object SalPermissions {
+    const val RECEIPT_CREATE = "receipt.create"
+    const val RECEIPT_READ = "receipt.read"
+    const val RECEIPT_VOID = "receipt.void"
     const val SALE_APPROVE = "sale.approve"
     const val SALE_CREATE = "sale.create"
     const val SALE_READ = "sale.read"
@@ -38,7 +45,7 @@ internal class SalPermissionCatalog : PermissionCatalog {
     override val permissions = SalPermission.entries
 }
 
-/** Registry: ERROR_CODES.md, "SAL": the sale invoices' (UC-SAL-001..005). */
+/** Registry: ERROR_CODES.md, "SAL": the sale invoices' (UC-SAL-001..005) and, designed with 7b-2 and raised once it is built, the receipts' (UC-SAL-006..010). */
 internal enum class SalErrorCode(
     override val httpStatus: Int,
 ) : ErrorCode {
@@ -71,6 +78,18 @@ internal enum class SalErrorCode(
 
     /** BR-SAL-009: collections apply to the sale; `params.balance`, `params.total` (cents). Reachable from increment 7b-2. */
     SAL_HAS_COLLECTIONS(409),
+
+    /** BR-SAL-017: an application is above the sale's open balance (UC-SAL-009, designed with 7b-2). */
+    SAL_RECEIPT_ABOVE_BALANCE(422),
+
+    /** BR-SAL-020: not allowed in the receipt's status (UC-SAL-010, designed with 7b-2). */
+    SAL_RECEIPT_STATUS_INVALID(409),
+
+    /** BR-SAL-017: the amount differs from the sum of the applications (UC-SAL-009, designed with 7b-2). */
+    SAL_RECEIPT_UNAPPLIED(422),
+
+    /** BR-SAL-017: a sale named by a receipt is not a live certified credit sale (UC-SAL-009, designed with 7b-2). */
+    SAL_SALE_NOT_COLLECTABLE(409),
 
     /** BR-SAL-010: not allowed in the sale's state; `params.status`, `params.felStatus`. */
     SAL_STATUS_INVALID(409),

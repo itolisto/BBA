@@ -411,7 +411,7 @@ none.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `ledgerAccountId` other than the stored one on a bank account with `hasMovements`: answers `409`; nothing changes; the database guard refuses it too. **6c-2 (built):** a posted supplier payment sets `hasMovements` too (BR-TRE-008); a bank account with only pending payments can still change its ledger account or be deactivated, and those payments' approval is then refused (UC-PAY-009 E6, E7); tested under UC-PAY-009 (TC-PAY-009-06). **7b-1** (designed with UC-SAL, built with it): a cash sale received on the bank account sets `hasMovements` as well (BR-TRE-008 as revised; UC-SAL-003 A6, tested by TC-SAL-003-05) |
+| 1 | System | `ledgerAccountId` other than the stored one on a bank account with `hasMovements`: answers `409`; nothing changes; the database guard refuses it too. **6c-2 (built):** a posted supplier payment sets `hasMovements` too (BR-TRE-008); a bank account with only pending payments can still change its ledger account or be deactivated, and those payments' approval is then refused (UC-PAY-009 E6, E7); tested under UC-PAY-009 (TC-PAY-009-06). **7b-1** (designed with UC-SAL, built with it): a cash sale received on the bank account sets `hasMovements` as well (BR-TRE-008 as revised; UC-SAL-003 A6, tested by TC-SAL-003-05). **7b-2** (designed with UC-SAL, 2026-11-25): so does a customer's receipt into it (UC-SAL-009 A3, tested by TC-SAL-009-03) |
 | 2 | Web | The dialog shows the ledger account read-only on such an account |
 
 #### Alternative Flows
@@ -876,9 +876,9 @@ Web of increment 6a built 2026-11-22: "Movimientos bancarios" (list, page, the r
 | UC | Status |
 |---|---|
 | UC-TRE-001 | Implemented (backend and web) |
-| UC-TRE-002 | Implemented (backend and web); the payments in its balance and `hasMovements` from a posted payment built with increment 6c-2 (TC-PAY-009-02), and "Ver pagos a proveedores" (`/compras/pagos?cuenta=`, for `payment.read`) in the web 2026-11-23; the cash sales received on it (in its balance, and `hasMovements`) designed with increment 7b-1; a cash sale on a bank account sets `hasMovements`: backend built 2026-11-25 (TC-SAL-003-05) |
+| UC-TRE-002 | Implemented (backend and web); the payments in its balance and `hasMovements` from a posted payment built with increment 6c-2 (TC-PAY-009-02), and "Ver pagos a proveedores" (`/compras/pagos?cuenta=`, for `payment.read`) in the web 2026-11-23; the cash sales received on it (in its balance, and `hasMovements`) designed with increment 7b-1; a cash sale on a bank account sets `hasMovements`: backend built 2026-11-25 (TC-SAL-003-05); a receipt into it, in its balance and setting `hasMovements`, designed with increment 7b-2 (2026-11-25) |
 | UC-TRE-003 | Implemented (backend and web) |
-| UC-TRE-004 | Implemented (backend and web); `hasMovements` set by a posted supplier payment, built with increment 6c-2 (BR-TRE-008, TC-PAY-009-06); E6's texts name the posted payments (web, 2026-11-23); a cash sale sets `hasMovements` too, designed with increment 7b-1 (E6); a cash sale's `hasMovements` backend built 2026-11-25 (TC-SAL-003-05) |
+| UC-TRE-004 | Implemented (backend and web); `hasMovements` set by a posted supplier payment, built with increment 6c-2 (BR-TRE-008, TC-PAY-009-06); E6's texts name the posted payments (web, 2026-11-23); a cash sale sets `hasMovements` too, designed with increment 7b-1 (E6); a cash sale's `hasMovements` backend built 2026-11-25 (TC-SAL-003-05); a receipt's, designed with increment 7b-2 (2026-11-25, TC-SAL-009-03) |
 | UC-TRE-005 | Implemented (backend and web) |
 | UC-TRE-006 | Implemented (backend and web) |
 | UC-TRE-007 | Implemented (backend and web) |

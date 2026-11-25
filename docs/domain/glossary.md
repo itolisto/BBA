@@ -62,6 +62,16 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Venta / Anulación de venta (movimiento de inventario) | `VENTA` / `ANULACION_VENTA` | A sale's stock exit and its exact return at a void or rejection (BR-INV-013) |
 | Saldo por cobrar / cartera abierta / disponible | `receivablesBalance` / `receivablesTotal` / available | A customer's balance on its credit sales (C-005, BR-CLI-005), the company's total, and the credit limit less the balance |
 | Libro de ventas | `salesBook` | The month's DTEs issued, with base and IVA and the monthly summary (UC-SAL-005, BR-REP-002) |
+| Cobro / recibo de cobro | `receipt`; table `receipt` | What a customer paid, recorded by the treasurer or the accountant and applied to its certified credit sales; number `REC-YYYY-NNNNNN`; posts its entry `IN` at once, no approval (UC-SAL-007..010, increment 7b-2) |
+| Estado del cobro: Contabilizado / Anulado | `status`: `CONTABILIZADO` / `ANULADO` | Receipt `status` (BR-SAL-017, BR-SAL-020); Anulado: voided by a finance manager, its entry reversed, terminal, keeps its number |
+| Registrar / anular (un cobro) | `record` / `void` | `receipt.create` records; `receipt.void` voids (UC-SAL-009, UC-SAL-010) |
+| Forma de cobro: Efectivo / Transferencia / Depósito / Cheque | `form`: `EFECTIVO` / `TRANSFERENCIA` / `DEPOSITO` / `CHEQUE` | Where a receipt's money is debited: the `CASH` system account for cash, a bank account's ledger account for the others (BR-SAL-018) |
+| Aplicación (de un cobro a una factura) / monto aplicado / abono | `receiptApplication`, table `receipt_application`; in the API `applications` with `amount` | The part of a receipt applied to one sale; the prototype's "Abono a cuenta por cobrar" |
+| Saldo de la venta / Pagada / con saldo | `balance` / `open` | A live credit sale's total less its posted receipts, computed, never stored (BR-SAL-017); "Pagada" is the UI's word for a balance of 0; "Con saldo" a balance above 0 |
+| Monto recibido / por aplicar | `amount` / unapplied | A receipt's amount and what is left to apply, which must be 0 (no advance, BR-SAL-017) |
+| Fecha del cobro | `receiptDate` | The receipt's date: its entry's date and the year of its number |
+| Agente de retención (cliente) | `withholdingAgent` | A customer that withholds IVA or ISR from what it pays; not recorded yet (a-09), so its sale stays partly open (UC-SAL-009 A6) |
+| Partida de cobro | `IN`; origin `SALES`, document `RECEIPT` | A receipt's entry, posted by `sales` (BR-SAL-019, BR-NUM-001) |
 | Socio de negocio | `businessPartner` | |
 | Orden de compra (OC) | `purchaseOrder` | An order to an active supplier, approved before it is used; number `OC-YYYY-NNNNNN`; table `purchase_order` (UC-PUR) |
 | Estado de la orden de compra: Borrador / Pendiente de revisión / Pendiente de autorización / Aprobada / Rechazada / Cancelada | `BORRADOR` / `PENDIENTE_REVISION` / `PENDIENTE_AUTORIZACION` / `APROBADA` / `RECHAZADA` / `CANCELADA` | Purchase order `status` (BR-PUR-002). Rechazada: turned down by the reviewer or the authoriser, terminal. Cancelada: closed by its creator while a draft, or once approved and not invoiced; keeps its number |
@@ -93,8 +103,8 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Referencia / número de cheque | `reference` | A payment's reference, entered at preparation: the cheque number for a cheque (1 to 20 digits, unique per bank account without its leading zeros, BR-PAY-016), otherwise the bank's reference of the transfer |
 | Fecha del pago | `paymentDate` | The payment's date: its entry's date and the year of its number (BR-PAY-006) |
 | Beneficiario (del pago) / datos bancarios del beneficiario | `payee` | The supplier's beneficiary (or legal name) and bank details as they are now, shown to the approver of a pending payment; not stored with it, only its fingerprint (`payee_fingerprint`, BR-PAY-020), which the approval compares |
-| Cuentas por pagar / por cobrar | `accountsPayable` (the API resource `payables`, UC-PAY-005) / `accountsReceivable` | Cartera = receivables portfolio |
-| Antigüedad de saldos | `aging`; buckets `current`, `due1To30`, `due31To60`, `due61To90`, `dueOver90` | The payables of each supplier split by days past due at a date `asOf` (BR-PAY-007, UC-PAY-005) |
+| Cuentas por pagar / por cobrar | `accountsPayable` (the API resource `payables`, UC-PAY-005) / `accountsReceivable` (the API resource `receivables`, UC-SAL-006) | Cartera = receivables portfolio |
+| Antigüedad de saldos | `aging`; buckets `current`, `due1To30`, `due31To60`, `due61To90`, `dueOver90` | The payables of each supplier split by days past due at a date `asOf` (BR-PAY-007, UC-PAY-005); from increment 7b-2 also the receivables of each customer, from each sale's due date (the API resource `receivables`, BR-SAL-021, UC-SAL-006) |
 | Retención ISR | `isrWithholding` | |
 | Nota de crédito / débito | `creditNote` / `debitNote` | |
 | Facturación masiva | `batchBilling` | |
