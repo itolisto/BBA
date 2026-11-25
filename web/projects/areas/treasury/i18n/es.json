@@ -114,7 +114,7 @@
       "save": "Guardar",
       "created": "Se creó la cuenta bancaria.",
       "saved": "Se guardó la cuenta bancaria.",
-      "ledgerLocked": "La cuenta ya tiene movimientos o pagos a proveedores contabilizados: su cuenta contable no se puede cambiar."
+      "ledgerLocked": "La cuenta ya tiene movimientos, pagos a proveedores o ventas de contado contabilizados: su cuenta contable no se puede cambiar."
     },
     "movementKind": {
       "DEPOSITO": "Depósito",

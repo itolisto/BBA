@@ -8,7 +8,7 @@ import java.util.UUID
  * with the schedule off.
  */
 interface FelOutboxJob {
-    /** Attempts [tenant]'s due rows (at most one batch); answers how many were attempted. */
+    /** Attempts [tenant]'s due rows (at most one batch, each claimed on its own right before its attempt); answers how many. */
     fun runFor(tenant: UUID): Int
 
     /** Purges the rows done 90 days ago, in every company; answers how many. */

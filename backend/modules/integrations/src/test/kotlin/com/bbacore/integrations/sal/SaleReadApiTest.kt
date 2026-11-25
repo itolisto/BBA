@@ -246,4 +246,23 @@ class SaleReadApiTest : SaleTestBase() {
             assertEquals("sale.read", it.read<String>("$.params.permission"))
         }
     }
+
+    @Test
+    fun `TC-SAL-002-05 the bank account of a cash sale only for bank-read (L3)`() {
+        val c = company()
+        val id = c.issued(c.cash(extra = """"receivedIn":{"kind":"BANK_ACCOUNT","bankAccountId":"${c.bank}"}"""))
+        // The accountant holds bank.read: the account is named, on the page and in the list.
+        val named = c.accountant.get("$SALES/$id").andExpect(status().isOk)
+        assertEquals("BANK_ACCOUNT", named.read("$.receivedIn.kind"))
+        assertEquals(c.bank.toString(), named.read("$.receivedIn.bankAccount.id"))
+        assertEquals("BI Monetaria", named.read("$.receivedIn.bankAccount.name"))
+        assertEquals(listOf(c.bank.toString()), c.accountant.get(SALES).read<List<String>>("$.items[*].receivedIn.bankAccount.id"))
+        // The auditor holds sale.read only: the kind, without the account, in both.
+        val page = c.auditor.get("$SALES/$id").andExpect(status().isOk)
+        assertEquals("BANK_ACCOUNT", page.read("$.receivedIn.kind"))
+        assertFalse(page.read<Map<String, Any?>>("$.receivedIn").containsKey("bankAccount"))
+        val list = c.auditor.get(SALES).andExpect(status().isOk)
+        assertEquals(listOf("BANK_ACCOUNT"), list.read<List<String>>("$.items[*].receivedIn.kind"))
+        assertFalse(list.read<Map<String, Any?>>("$.items[0].receivedIn").containsKey("bankAccount"))
+    }
 }

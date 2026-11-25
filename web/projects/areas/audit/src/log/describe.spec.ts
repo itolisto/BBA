@@ -24,6 +24,16 @@ describe('the words of an audit event', () => {
       params: { number: 'OC-2026-000001' }
     });
     expect(actionText('purchase_order.review').key).toBe('audit.action.purchase_order.review');
+    expect(recordText('sale', { number: 'VTA-2026-000001' })).toEqual({
+      key: 'audit.record.saleNumber',
+      params: { number: 'VTA-2026-000001' }
+    });
+    expect(recordText('customer', { code: 'CLI-2026-000001' })).toEqual({
+      key: 'audit.record.customerCode',
+      params: { code: 'CLI-2026-000001' }
+    });
+    expect(actionText('sale.void_request').key).toBe('audit.action.sale.void_request');
+    expect(actionText('customer.stop').key).toBe('audit.action.customer.stop');
     expect(recordText('otra_tabla', {}).key).toBe('otra_tabla');
   });
 

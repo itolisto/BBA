@@ -39,6 +39,8 @@ internal class JdbcStockEntries(
         val sequence: Long,
         val quantity: Long,
         val value: Long,
+        val balanceQuantity: Long,
+        val balanceValue: Long,
     )
 
     override fun purchaseIn(
@@ -70,7 +72,8 @@ internal class JdbcStockEntries(
         val entries =
             jdbc
                 .sql(
-                    "SELECT product_id, branch_id, sequence, quantity_in, value_in FROM stock_movement WHERE tenant_id = :tenant " +
+                    "SELECT product_id, branch_id, sequence, quantity_in, value_in, balance_quantity, balance_value FROM stock_movement " +
+                        "WHERE tenant_id = :tenant " +
                         "AND document_type = '$SUPPLIER_INVOICE' AND document_id = :id AND kind = 'COMPRA' " +
                         "ORDER BY product_id, branch_id, sequence DESC",
                 ).param("tenant", tenant)
@@ -82,6 +85,8 @@ internal class JdbcStockEntries(
                         rs.getLong("sequence"),
                         rs.getLong("quantity_in"),
                         rs.getLong("value_in"),
+                        rs.getLong("balance_quantity"),
+                        rs.getLong("balance_value"),
                     )
                 }.list()
         if (entries.isEmpty()) return emptyList()
@@ -90,32 +95,15 @@ internal class JdbcStockEntries(
         // branch, but those of a document whose movements there are all undone: a supplier invoice (as many ANULACION_COMPRA as
         // COMPRA) or a sale (as many ANULACION_VENTA as VENTA). The same definition as the trigger's
         // (V20261125100100__inv_void_undone_any_document): one literal branch per document type, so each partial index serves its
-        // count; IS NOT DISTINCT FROM, since an opening has no document type and still blocks, as a transfer does.
+        // count; IS NOT DISTINCT FROM, since an opening has no document type and still blocks, as a transfer does. And, as the trigger
+        // also refuses, the balances the exits would meet (security review 2026-11-25, L1): a sale whose VENTA came before the
+        // purchase and its ANULACION_VENTA after is undone, yet the stock it returned stands where the purchase's exit would take
+        // it out, so the trigger would raise a check_violation (a 500) where this answers the coded refusal.
         val moved =
             entries
                 .groupBy { it.productId to it.branchId }
                 .filter { (key, group) ->
-                    jdbc
-                        .sql(
-                            "SELECT EXISTS (SELECT 1 FROM stock_movement m WHERE m.tenant_id = :tenant AND m.product_id = :product " +
-                                "AND m.branch_id = :branch AND m.sequence > :first AND (m.document_type IS DISTINCT FROM :type " +
-                                "OR m.document_id IS DISTINCT FROM :id) " +
-                                "AND NOT ((m.document_type IS NOT DISTINCT FROM '$SUPPLIER_INVOICE' AND " +
-                                "(SELECT count(*) FILTER (WHERE x.kind = '$KIND_IN') = count(*) FILTER (WHERE x.kind = '$KIND_OUT') " +
-                                "FROM stock_movement x WHERE x.tenant_id = m.tenant_id AND x.document_type = '$SUPPLIER_INVOICE' " +
-                                "AND x.document_id = m.document_id AND x.product_id = m.product_id AND x.branch_id = m.branch_id)) " +
-                                "OR (m.document_type IS NOT DISTINCT FROM '$SALE' AND " +
-                                "(SELECT count(*) FILTER (WHERE x.kind = '$SALE_OUT') = count(*) FILTER (WHERE x.kind = '$SALE_RETURN') " +
-                                "FROM stock_movement x WHERE x.tenant_id = m.tenant_id AND x.document_type = '$SALE' " +
-                                "AND x.document_id = m.document_id AND x.product_id = m.product_id AND x.branch_id = m.branch_id))))",
-                        ).param("tenant", tenant)
-                        .param("product", key.first)
-                        .param("branch", key.second)
-                        .param("first", group.minOf { it.sequence })
-                        .param("type", document.type.name)
-                        .param("id", document.id)
-                        .query(Boolean::class.java)
-                        .single()
+                    !balancesAgree(tenant, key.first, key.second, group) || movedSince(tenant, key, group, document)
                 }.keys
                 .map { it.first }
                 .distinct()
@@ -129,6 +117,66 @@ internal class JdbcStockEntries(
         entries.forEach { insert(document, it.productId, it.branchId, date, KIND_OUT, it.quantity, 0, actor, now) }
         return emptyList()
     }
+
+    /**
+     * The trigger's balance comparison of each exit, repeated (`stock_movement_apply`, ANULACION_COMPRA): the exits are written
+     * newest COMPRA first, and each must meet the stock exactly as its COMPRA left it, quantity and value, so that taking it out
+     * leaves the stock as it was before that COMPRA. [group] is one product and branch's entries, newest first.
+     */
+    private fun balancesAgree(
+        tenant: UUID,
+        product: UUID,
+        branch: UUID,
+        group: List<Entry>,
+    ): Boolean {
+        val latest =
+            jdbc
+                .sql(
+                    "SELECT balance_quantity, balance_value FROM stock_movement WHERE tenant_id = :tenant AND product_id = :product " +
+                        "AND branch_id = :branch ORDER BY sequence DESC LIMIT 1",
+                ).param("tenant", tenant)
+                .param("product", product)
+                .param("branch", branch)
+                .query { rs, _ -> rs.getLong("balance_quantity") to rs.getLong("balance_value") }
+                .single()
+        var quantity = latest.first
+        var value = latest.second
+        group.forEach { entry ->
+            if (quantity != entry.balanceQuantity || value != entry.balanceValue) return false
+            quantity -= entry.quantity
+            value -= entry.value
+        }
+        return true
+    }
+
+    /** A movement of another document after [group]'s first entry, but those of a document fully undone there (BR-INV-012). */
+    private fun movedSince(
+        tenant: UUID,
+        key: Pair<UUID, UUID>,
+        group: List<Entry>,
+        document: StockDocument,
+    ): Boolean =
+        jdbc
+            .sql(
+                "SELECT EXISTS (SELECT 1 FROM stock_movement m WHERE m.tenant_id = :tenant AND m.product_id = :product " +
+                    "AND m.branch_id = :branch AND m.sequence > :first AND (m.document_type IS DISTINCT FROM :type " +
+                    "OR m.document_id IS DISTINCT FROM :id) " +
+                    "AND NOT ((m.document_type IS NOT DISTINCT FROM '$SUPPLIER_INVOICE' AND " +
+                    "(SELECT count(*) FILTER (WHERE x.kind = '$KIND_IN') = count(*) FILTER (WHERE x.kind = '$KIND_OUT') " +
+                    "FROM stock_movement x WHERE x.tenant_id = m.tenant_id AND x.document_type = '$SUPPLIER_INVOICE' " +
+                    "AND x.document_id = m.document_id AND x.product_id = m.product_id AND x.branch_id = m.branch_id)) " +
+                    "OR (m.document_type IS NOT DISTINCT FROM '$SALE' AND " +
+                    "(SELECT count(*) FILTER (WHERE x.kind = '$SALE_OUT') = count(*) FILTER (WHERE x.kind = '$SALE_RETURN') " +
+                    "FROM stock_movement x WHERE x.tenant_id = m.tenant_id AND x.document_type = '$SALE' " +
+                    "AND x.document_id = m.document_id AND x.product_id = m.product_id AND x.branch_id = m.branch_id))))",
+            ).param("tenant", tenant)
+            .param("product", key.first)
+            .param("branch", key.second)
+            .param("first", group.minOf { it.sequence })
+            .param("type", document.type.name)
+            .param("id", document.id)
+            .query(Boolean::class.java)
+            .single()
 
     override fun saleOut(
         document: StockDocument,

@@ -27,7 +27,8 @@
       "CREDITO": "Crédito"
     },
     "receivedIn": {
-      "CASH": "Caja"
+      "CASH": "Caja",
+      "BANK_ACCOUNT": "Banco"
     },
     "entryStatus": {
       "POSTED": "Contabilizada",
@@ -144,6 +145,7 @@
       "confirm": {
         "title": "¿Anular la venta {{number}}?",
         "message": "Se cancelará el DTE {{dte}} ante la SAT por medio del certificador, se reversará la partida {{entry}} y la factura seguirá visible como anulada, con su número.",
+        "messageStock": "Se cancelará el DTE {{dte}} ante la SAT por medio del certificador, se reversará la partida {{entry}} y la mercadería regresará al inventario. La factura seguirá visible como anulada, con su número.",
         "messageCost": "Se cancelará el DTE {{dte}} ante la SAT por medio del certificador, se reversarán las partidas {{entry}} y {{cost}} y la mercadería regresará al inventario. La factura seguirá visible como anulada, con su número.",
         "warning": "La cancelación del DTE no se puede deshacer. Plazo para anular: hasta el {{until}}.",
         "reason": "Motivo de la anulación",
@@ -164,6 +166,7 @@
       "creditInfo": "{{days}} días de crédito, límite Q {{limit}}",
       "balanceInfo": "saldo Q {{balance}}, disponible Q {{available}}",
       "exemptInfo": "Exento de IVA (constancia {{document}}, vigente hasta {{until}})",
+      "exemptionExpired": "La constancia de exención de IVA del cliente venció el {{until}}. Actualice la parametrización del cliente antes de facturar: la factura será rechazada.",
       "optional": "Opcional",
       "dimensionRequiredHint": "Obligatorio: la cuenta contable de la venta lo exige",
       "dimensionRequired": "La cuenta contable de la venta exige este valor.",
@@ -209,9 +212,6 @@
       "debit": "Debe",
       "credit": "Haber",
       "noAccount": "Sin cuenta",
-      "receivables": "Cuenta por cobrar al cliente",
-      "cash": "Cobro de contado",
-      "vat": "IVA débito fiscal",
       "note": "Es una vista previa: la partida la arma el sistema al emitir, con las cuentas del sistema o las del cliente.",
       "noteCost": "Es una vista previa: la partida la arma el sistema al emitir, con las cuentas del sistema o las del cliente. Los productos contabilizan además la partida de costo de venta, al costo promedio del inventario."
     }

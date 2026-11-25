@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.mock.env.MockEnvironment
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.Clock
+import java.time.Duration
 
 /** UC-SAL-003 A1 to A3 and UC-PER-003 E7: every path of the certifier after an issue, the worker, and production failing closed. */
 class SaleFelApiTest : SaleTestBase() {
@@ -187,5 +188,122 @@ class SaleFelApiTest : SaleTestBase() {
             assertEquals(issuer, c.query("SELECT created_by FROM journal_entry WHERE id = ?", entry["reversed_by"]).single()["created_by"])
         }
         assertEquals(0, c.balance())
+    }
+
+    @Test
+    fun `a certifier's code outside the stored format is not recorded, the row stays open (security review L2)`() {
+        val c = company()
+        certifier.rejectCode = "2 1/4"
+        mode(SimulatedMode.REJECT)
+        val answer = c.issue(c.body()).andExpect(status().isCreated)
+        val id = answer.read<String>("$.id")
+        assertEquals("PENDIENTE", answer.read("$.felStatus"))
+        val row = c.outbox(id).single()
+        assertEquals("CERTIFIER_ERROR", row["last_error"])
+        assertNull(row["claimed_until"])
+        assertNull(row["done_at"])
+        assertTrue(auditEvents(c.tenant, "sale.reject").isEmpty())
+        // Once the adapter maps it, the worker settles the row (find first: the outcome was unknown).
+        certifier.rejectCode = "2.1.4"
+        runWorkerFor(c)
+        assertEquals("RECHAZADO", c.felStatus(id))
+    }
+
+    /** A pending sale whose last outcome is unknown, so the worker asks `find` before it sends (A3). */
+    private fun unknownOutcome(c: SalesCompany): String {
+        mode(SimulatedMode.UNREACHABLE)
+        val id = c.issued(c.body())
+        c.owner("UPDATE sale_fel_outbox SET last_error = 'TIMEOUT' WHERE sale_id = '$id'")
+        mode(SimulatedMode.SUCCEED)
+        certifier.reset()
+        return id
+    }
+
+    @Test
+    fun `a worker whose claim another holder took sends nothing (security review M1)`() {
+        val c = company()
+        val id = unknownOutcome(c)
+        // While the worker asks find, another holder takes the row (its claim expired there, and a second worker claimed it).
+        certifier.onCall = { call ->
+            if (call == "find") {
+                c.owner(
+                    "UPDATE sale_fel_outbox SET claimed_until = claimed_until + interval '1 second', attempts = attempts + 1 " +
+                        "WHERE sale_id = '$id'",
+                )
+            }
+        }
+        assertEquals(1, runWorkerFor(c))
+        assertEquals(1, certifier.findCalls.get())
+        assertEquals(0, certifier.certifyCalls.get()) // the fence: the other holder may already have sent the DTE
+        assertEquals("PENDIENTE", c.felStatus(id))
+        val row = c.outbox(id).single()
+        assertEquals(3, row["attempts"])
+        assertEquals("TIMEOUT", row["last_error"]) // nothing written: the row is the other holder's
+        assertNotNull(row["claimed_until"])
+        // That claim runs out with no outcome: the next run asks find first and certifies once.
+        certifier.reset()
+        runWorkerFor(c)
+        assertEquals(1, certifier.findCalls.get())
+        assertEquals(1, certifier.certifyCalls.get())
+        assertEquals("CERTIFICADO", c.felStatus(id))
+    }
+
+    @Test
+    fun `a worker whose claim ran out sends nothing (security review M1)`() {
+        val c = company()
+        val id = unknownOutcome(c)
+        var moved = Duration.ZERO
+        // The answer to find comes after the claim has run out: another worker could take the row now.
+        certifier.onCall = { call ->
+            if (call == "find") {
+                clock.advance(OUT_OF_CLAIM)
+                moved = moved.plus(OUT_OF_CLAIM)
+            }
+        }
+        try {
+            assertEquals(1, runWorkerFor(c))
+        } finally {
+            clock.advance(moved.negated())
+        }
+        assertEquals(1, certifier.findCalls.get())
+        assertEquals(0, certifier.certifyCalls.get())
+        assertEquals("PENDIENTE", c.felStatus(id))
+        val row = c.outbox(id).single()
+        assertEquals(2, row["attempts"]) // claimed once in the run: a row is attempted at most once a run
+        assertEquals("TIMEOUT", row["last_error"])
+        certifier.reset()
+        runWorkerFor(c)
+        assertEquals(1, certifier.certifyCalls.get())
+        assertEquals("CERTIFICADO", c.felStatus(id))
+    }
+
+    @Test
+    fun `the worker claims each row right before its attempt (security review M1)`() {
+        val c = company()
+        mode(SimulatedMode.UNREACHABLE)
+        val first = c.issued(c.body())
+        val second = c.issued(c.body())
+        mode(SimulatedMode.SUCCEED)
+        certifier.reset()
+        var moved = Duration.ZERO
+        // Each certification takes longer than a claim: a batch claimed at once would reach the second row after its claim ran out.
+        certifier.onCall = { call ->
+            if (call == "certify") {
+                clock.advance(OUT_OF_CLAIM)
+                moved = moved.plus(OUT_OF_CLAIM)
+            }
+        }
+        try {
+            assertEquals(2, runWorkerFor(c))
+        } finally {
+            clock.advance(moved.negated())
+        }
+        assertEquals(2, certifier.certifyCalls.get())
+        assertEquals(listOf("CERTIFICADO", "CERTIFICADO"), listOf(c.felStatus(first), c.felStatus(second)))
+    }
+
+    private companion object {
+        /** Past the outbox claim of 60 s (`SaleFelOutbox.CLAIM`). */
+        val OUT_OF_CLAIM: Duration = Duration.ofSeconds(61)
     }
 }

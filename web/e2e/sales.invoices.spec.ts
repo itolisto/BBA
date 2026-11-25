@@ -189,7 +189,7 @@ test.describe('UC-SAL-003 Issue a sale invoice', () => {
     }
   });
 
-  test('TC-SAL-003-02 issue a cash sale to the consumer final on screen', async ({ page, browser }) => {
+  test('TC-SAL-003-02 TC-SAL-003-29 issue a cash sale to the consumer final on screen', async ({ page, browser }) => {
     await signIn(page, USERS.contador);
     const finance = await personPage(browser, USERS.finance);
     let id: string | null = null;
@@ -206,8 +206,9 @@ test.describe('UC-SAL-003 Issue a sale invoice', () => {
       // The accountant holds no bank.read: a cash sale is received in "Caja" (UC-SAL-003 E17).
       await expect(page.getByTestId('sale-received-in')).toContainText('Caja');
       await pick(page, page, 'Sucursal', SALE_BRANCH);
-      await pick(page, page, 'Centro de costo', COST_CENTER.name);
-      await pick(page, page, 'Línea de negocio', BUSINESS_LINE.name);
+      // The consumer final names no dimensions: the sales account's defaults are proposed (UC-SAL-003 step 1, TC-SAL-003-29).
+      await expect(page.getByRole('combobox', { name: 'Centro de costo' })).toHaveValue(new RegExp(COST_CENTER.name));
+      await expect(page.getByRole('combobox', { name: 'Línea de negocio' })).toHaveValue(new RegExp(BUSINESS_LINE.name));
       await fillLine(page, 1, SALE_PRODUCT, '2');
       await expect(page.getByTestId('form-total')).toHaveText('Q 10.00');
 

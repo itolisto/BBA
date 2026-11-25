@@ -84,6 +84,7 @@ internal class SaleService(
     fun list(
         request: ListRequest,
         filter: SaleFilter,
+        permissions: Set<String>,
     ): ListResponse<SaleResponse> {
         val conditions = mutableListOf("tenant_id = :tenant")
         val params = mutableMapOf<String, Any?>("tenant" to TenantContext.require())
@@ -154,7 +155,10 @@ internal class SaleService(
                 ).params(params + mapOf("limit" to request.size + 1, "offset" to request.offset))
                 .query { rs, _ -> reads.row(rs) }
                 .list()
-        return ListResponse(reads.responses(rows.take(request.size)), PageInfo(size = request.size, hasNext = rows.size > request.size))
+        return ListResponse(
+            reads.responses(rows.take(request.size), permissions),
+            PageInfo(size = request.size, hasNext = rows.size > request.size),
+        )
     }
 
     /** UC-SAL-002. */

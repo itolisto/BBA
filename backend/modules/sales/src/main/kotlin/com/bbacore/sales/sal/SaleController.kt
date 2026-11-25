@@ -91,7 +91,10 @@ internal class SaleController(
         description = "`saleDate`, `number`, `total`, `dueDate`, with `-` for descending",
         schema = Schema(type = "string"),
     )
-    fun list(request: HttpServletRequest): ListResponse<SaleResponse> {
+    fun list(
+        request: HttpServletRequest,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ListResponse<SaleResponse> {
         val list = listSpec.parse(request.parameterMap)
         val customer = single(list, CUSTOMER_ID)?.let { JsonBody.parseUuid(it) ?: throw invalid(CUSTOMER_ID) }
         val statuses = list.filter(STATUS).map { value -> SaleStatus.entries.firstOrNull { it.name == value } ?: throw invalid(STATUS) }
@@ -108,7 +111,7 @@ internal class SaleController(
                 if (it.length > MAX_Q || JsonBody.hasControlCharacter(it)) throw invalid(Q)
                 it.trim().ifEmpty { null }
             }
-        return sales.list(list, SaleFilter(customer, statuses, felStatuses, condition, branch, from, to, q))
+        return sales.list(list, SaleFilter(customer, statuses, felStatuses, condition, branch, from, to, q), session.permissions)
     }
 
     @RequiresPermission(SalPermissions.SALE_READ)

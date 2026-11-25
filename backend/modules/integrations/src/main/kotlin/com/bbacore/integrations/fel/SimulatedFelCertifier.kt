@@ -113,6 +113,13 @@ internal class SimulatedFelCertifier(
     @Volatile
     override var refuseCode: String = "5.3"
 
+    /**
+     * Tests only: run at the start of each call with its name (`certify`, `cancel`, `find`), to change the outbox between the steps of
+     * one attempt (a claim taken by another holder, a clock past the claim). Cleared by [reset].
+     */
+    @Volatile
+    var onCall: ((String) -> Unit)? = null
+
     val certifyCalls = AtomicInteger()
     val cancelCalls = AtomicInteger()
     val findCalls = AtomicInteger()
@@ -129,10 +136,12 @@ internal class SimulatedFelCertifier(
         certifyCalls.set(0)
         cancelCalls.set(0)
         findCalls.set(0)
+        onCall = null
     }
 
     override fun certify(document: FelDocument): FelCertification {
         certifyCalls.incrementAndGet()
+        onCall?.invoke("certify")
         return when (mode) {
             SimulatedMode.UNREACHABLE -> throw FelUnreachableException("simulated: connection refused")
             SimulatedMode.REJECT -> FelCertification.Rejected(rejectCode)
@@ -149,6 +158,7 @@ internal class SimulatedFelCertifier(
         reason: String,
     ): FelCancellation {
         cancelCalls.incrementAndGet()
+        onCall?.invoke("cancel")
         return when (mode) {
             SimulatedMode.UNREACHABLE -> throw FelUnreachableException("simulated: connection refused")
             SimulatedMode.REFUSE_CANCEL -> FelCancellation.Refused(refuseCode)
@@ -167,6 +177,7 @@ internal class SimulatedFelCertifier(
 
     override fun find(reference: UUID): FelLookup {
         findCalls.incrementAndGet()
+        onCall?.invoke("find")
         if (mode == SimulatedMode.UNREACHABLE) throw FelUnreachableException("simulated: connection refused")
         val dte = held[reference] ?: return FelLookup.None
         return dte.cancelledAt?.let { FelLookup.Cancelled(dte.authorization, it) } ?: FelLookup.Valid(dte.authorization)

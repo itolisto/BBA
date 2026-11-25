@@ -64,9 +64,11 @@ import {
   type SaleCondition,
   availableCredit,
   dimensionField,
+  exemptionExpired,
   fieldPath,
   idFilterOf,
   previewEntry,
+  proposedDimensions,
   requiredDimensions,
   saleBody,
   saleTotals,
@@ -130,7 +132,7 @@ type Line = ReturnType<typeof newLine>;
  * "Nueva factura" (UC-SAL-003, `/ventas/nueva`, `?cliente=<id>` from a customer's "Facturar"): the customer (the consumer final by
  * default) with its info line, the date, the branch (the customer's default), the condition (credit when the customer has it, else
  * cash; "Crédito" disabled without it), "Recibido en" for cash ("Caja", or an active bank account only for `bank.read`), the cost
- * centre, business line and project (the customer's defaults), and the lines: product, description, quantity, unit price with IVA
+ * centre, business line and project (the customer's defaults, else the sales account's), and the lines: product, description, quantity, unit price with IVA
  * (the tier price of the quantity, editable), amount, discount, base and IVA; the header discount, the notes, the totals and the
  * preview of the sale entry. "Emitir factura" asks first, then issues with one `Idempotency-Key` (kept on a refusal, renewed after a
  * sale); the API's field errors go under their fields and lines, its refusals are said above the button with their figures. The
@@ -301,13 +303,21 @@ export class SaleFormPage implements OnInit {
     const preview: PreviewLine[] = previewEntry(
       this.lines.controls.map((row) => ({ name: this.product(row.controls.productId.value)?.name ?? null })),
       totals,
-      { debit, sales, vat },
-      credit ? 'CREDITO' : 'CONTADO'
+      { debit, sales, vat }
     );
     return { rate, exempt, totals, preview, required, goods };
   });
 
   protected readonly finalConsumer = computed(() => this.customer()?.finalConsumer ?? false);
+  /** Parity P5: the chosen customer's exemption ended before the sale's date; the issue would be refused (E8). */
+  protected readonly exemptionEnded = computed(() => {
+    this.formChanges();
+    return exemptionExpired(this.customer(), this.saleDate.value);
+  });
+  protected readonly exemptionUntilText = computed(() => {
+    const until = this.customer()?.exemptionValidUntil;
+    return until ? formatDate(until) : '—';
+  });
   protected readonly overLimit = computed(() => this.finalConsumer() && this.summary().totals.total >= FINAL_CONSUMER_LIMIT);
   protected readonly discountTooHigh = computed(() => {
     this.formChanges();
@@ -371,8 +381,9 @@ export class SaleFormPage implements OnInit {
 
   /**
    * A new customer re-syncs what depends on it (UC-SAL-003 step 1, BR-SAL-016, BR-CLI-007): the condition (credit when it has it,
-   * else cash), the branch it names by default, and its default cost centre, business line and project, each when the pickers
-   * offer it.
+   * else cash), the branch it names by default, and the cost centre, business line and project: the customer's defaults, else the
+   * sales account's (the user's decision 2026-11-25), each when the pickers offer it. The account's are read with `account.read`
+   * only; without it, or with neither, the field is left for the user.
    */
   private customerChanged(): void {
     // Read by id: the form's own change (which the `customer` signal follows) is emitted after this control's.
@@ -384,9 +395,18 @@ export class SaleFormPage implements OnInit {
       if (id && options.some((option) => option.value === id)) control.setValue(id);
     };
     offer(this.branchId, choices.branchOptions, c.defaultBranch?.id);
-    offer(this.costCenterId, choices.costCenterOptions, c.costCenter?.id);
-    offer(this.businessLineId, choices.businessLineOptions, c.businessLine?.id);
-    offer(this.projectId, choices.projectOptions, c.project?.id);
+    const salesAccount = c.salesAccount ?? choices.roles.get('SALES') ?? null;
+    const options: Record<DimensionField, readonly ComboOption[]> = {
+      costCenterId: choices.costCenterOptions,
+      businessLineId: choices.businessLineOptions,
+      projectId: choices.projectOptions
+    };
+    const proposed = proposedDimensions(c, salesAccount ? (choices.accounts.get(salesAccount.id) ?? null) : null, (field, id) =>
+      options[field].some((option) => option.value === id)
+    );
+    offer(this.costCenterId, choices.costCenterOptions, proposed.costCenterId);
+    offer(this.businessLineId, choices.businessLineOptions, proposed.businessLineId);
+    offer(this.projectId, choices.projectOptions, proposed.projectId);
   }
 
   protected addLine(): Line {

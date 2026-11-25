@@ -96,9 +96,18 @@ class FelTimeoutException(
  * issuer's reference. A call is made with no database transaction open. Each method answers, or throws [FelUnreachableException]
  * or [FelTimeoutException]; any other exception counts as a certifier error (`CERTIFIER_ERROR`, an unknown outcome).
  *
- * Requirement on a real adapter (a-11): each call gives up (throws [FelTimeoutException]) well inside the outbox claim of 60 s
- * (`SaleFelOutbox.CLAIM`), so no worker can take the row and ask `find` while a call of the request is still in flight; and, where
+ * Requirement on a real adapter (a-11): each call gives up (throws [FelTimeoutException]) within 10 s, since a call starts only
+ * with 15 s of its outbox claim left (`SaleFelOutbox.CALL`, of a 60 s `CLAIM`), so no worker can take the row and ask `find`
+ * while a call is still in flight; and, where
  * the certifier allows it, `certify` is idempotent by the issuer's reference, so even that race cannot give one sale two DTEs.
+ *
+ * Each call is fenced on the outbox claim: `sales` calls only while its claim still holds the row and has not run out, so a worker
+ * whose claim was taken by another never sends a second time (security review 2026-11-25, M1).
+ *
+ * The adapter maps the certifier's values into the formats the sale stores (`V20261125100300__sal_sale`): a DTE's series and
+ * number `^[A-Za-z0-9-]{1,40}$`, a rejection's code and a refused cancellation's code `^[A-Za-z0-9._-]{1,40}$`. A value outside
+ * them is not recorded: `sales` raises an ops alert naming the sale and the field and leaves the row open as a certifier error,
+ * retried with its backoff, so the sale stays pending (and its period cannot close) until the adapter maps it (L2).
  *
  * With the setting `bba.fel.certifier` absent no implementation is active, and every issue and void refuses with
  * `SAL_CERTIFIER_NOT_CONFIGURED` (BR-INT-006): `sales` never falls back to a simulated certifier.

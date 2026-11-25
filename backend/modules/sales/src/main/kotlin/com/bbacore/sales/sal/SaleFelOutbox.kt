@@ -5,6 +5,7 @@ import com.bbacore.platform.api.persistence.instantOrNull
 import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.tenant.TenantContext
 import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
@@ -23,6 +24,8 @@ internal enum class OutboxError { UNREACHABLE, TIMEOUT, CERTIFIER_ERROR, RECORD_
  * could not be recorded, or an earlier claim expired with no outcome): the next attempt asks `find` before sending anything again.
  */
 internal class OutboxClaim(
+    /** The outbox row's own id. */
+    val id: UUID,
     val saleId: UUID,
     val action: OutboxAction,
     val attempts: Int,
@@ -74,7 +77,7 @@ internal class SaleFelOutbox(
                     "FOR UPDATE) " +
                     "UPDATE sale_fel_outbox o SET claimed_until = :until, attempts = o.attempts + 1 FROM row " +
                     "WHERE o.tenant_id = :tenant AND o.id = row.id " +
-                    "RETURNING o.sale_id, o.action, o.attempts, o.last_error, row.expired, o.created_at, o.claimed_until",
+                    "RETURNING o.id, o.sale_id, o.action, o.attempts, o.last_error, row.expired, o.created_at, o.claimed_until",
             ).param("tenant", TenantContext.require())
             .param("sale", saleId)
             .param("action", action.name)
@@ -84,29 +87,53 @@ internal class SaleFelOutbox(
             .optional()
             .orElse(null)
 
-    /** The worker's claim (ADR-0018): the due rows of the bound tenant, oldest first, skipping those another holds. */
-    fun claimDue(
+    /**
+     * The worker's claim (ADR-0018): the bound tenant's oldest due row, skipping those another holds and the rows of [seen] (those
+     * this run already attempted), or null when none is due. One row per claim, each claimed right before its attempt (security
+     * review 2026-11-25, M1): a batch claimed at once would reach its last rows after their claim had run out.
+     */
+    fun claimNext(
         now: Instant,
-        limit: Int,
-    ): List<OutboxClaim> =
+        seen: Collection<UUID>,
+    ): OutboxClaim? =
         jdbc
             .sql(
                 "WITH due AS (SELECT id, claimed_until IS NOT NULL AS expired FROM sale_fel_outbox WHERE tenant_id = :tenant " +
                     "AND done_at IS NULL AND next_attempt_at <= :now AND (claimed_until IS NULL OR claimed_until < :now) " +
-                    "ORDER BY next_attempt_at, id LIMIT :limit FOR UPDATE SKIP LOCKED) " +
+                    "AND id <> ALL(:seen) ORDER BY next_attempt_at, id LIMIT 1 FOR UPDATE SKIP LOCKED) " +
                     "UPDATE sale_fel_outbox o SET claimed_until = :until, attempts = o.attempts + 1 FROM due " +
                     "WHERE o.tenant_id = :tenant AND o.id = due.id " +
-                    "RETURNING o.sale_id, o.action, o.attempts, o.last_error, due.expired, o.created_at, o.next_attempt_at, o.id, " +
-                    "o.claimed_until",
+                    "RETURNING o.id, o.sale_id, o.action, o.attempts, o.last_error, due.expired, o.created_at, o.claimed_until",
             ).param("tenant", TenantContext.require())
             .param("now", now.toSqlTimestamp())
             .param("until", now.plus(CLAIM).toSqlTimestamp())
-            .param("limit", limit)
-            .query { rs, _ -> Triple(claimOf(rs), rs.instantOrNull("next_attempt_at"), rs.getObject("id", UUID::class.java)) }
-            .list()
-            // RETURNING has no order: oldest first again.
-            .sortedWith(compareBy({ it.second }, { it.third }))
-            .map { it.first }
+            .param("seen", SqlArrayValue("uuid", *seen.toTypedArray()))
+            .query { rs, _ -> claimOf(rs) }
+            .optional()
+            .orElse(null)
+
+    /**
+     * Whether the claim [mine] still holds [saleId]'s open row for [action] for one more certifier call after [now]: the fence
+     * right before each call to the certifier (security review 2026-11-25, M1). A holder whose claim ran out, or will run out during
+     * the call ([CALL]), or was taken by another since, calls nothing: another holder may already have asked `find` and sent the DTE.
+     */
+    fun holds(
+        saleId: UUID,
+        action: OutboxAction,
+        mine: Instant,
+        now: Instant,
+    ): Boolean =
+        jdbc
+            .sql(
+                "SELECT EXISTS (SELECT 1 FROM sale_fel_outbox WHERE tenant_id = :tenant AND sale_id = :sale AND action = :action " +
+                    "AND done_at IS NULL AND claimed_until = :mine AND claimed_until > :callEnd)",
+            ).param("tenant", TenantContext.require())
+            .param("sale", saleId)
+            .param("action", action.name)
+            .param("mine", mine.toSqlTimestamp())
+            .param("callEnd", now.plus(CALL).toSqlTimestamp())
+            .query(Boolean::class.java)
+            .single()
 
     /**
      * The claim the request inserted with the open row of [saleId] for [action] (its first attempt): its end, or null when the row
@@ -203,6 +230,7 @@ internal class SaleFelOutbox(
     private fun claimOf(rs: java.sql.ResultSet): OutboxClaim {
         val error = rs.getString("last_error")?.let { OutboxError.valueOf(it) }
         return OutboxClaim(
+            id = rs.getObject("id", UUID::class.java),
             saleId = rs.getObject("sale_id", UUID::class.java),
             action = OutboxAction.valueOf(rs.getString("action")),
             attempts = rs.getInt("attempts"),
@@ -215,6 +243,12 @@ internal class SaleFelOutbox(
     companion object {
         /** How long a claim holds a row: a certifier's call (10 s) with room to record its answer. */
         val CLAIM: Duration = Duration.ofSeconds(60)
+
+        /**
+         * The room a claim must still have at the fence (db-reviewer 2026-11-25): a certifier's call gives up in 10 s
+         * (`FelCertifier`), with margin, so the claim cannot run out while the call is in flight.
+         */
+        val CALL: Duration = Duration.ofSeconds(15)
 
         /** The backoff of ADR-0018 after the n-th attempt: 1, 2, 5, 10, 30 minutes, then hourly. */
         fun backoff(attempts: Int): Duration =

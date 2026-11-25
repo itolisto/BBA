@@ -112,7 +112,15 @@ export class EntryDetailPage implements OnInit {
     if (document.type === 'BANK_MOVEMENT') return this.session.can('bank.read') ? ['/tesoreria/movimientos', document.id] : null;
     if (document.type === 'SUPPLIER_INVOICE') return this.session.can('supplier_invoice.read') ? ['/compras/facturas', document.id] : null;
     if (document.type === 'SUPPLIER_PAYMENT') return this.session.can('payment.read') ? ['/compras/pagos', document.id] : null;
+    if (document.type === 'SALE') return this.session.can('sale.read') ? ['/ventas', document.id] : null;
     return null;
+  }
+
+  /** The document's label: a sale's cost entry reads "Costo de venta" (UC-JRN-003 step 4), every other by its type. */
+  protected documentLabel(document: NonNullable<EntryResponse['document']>): string {
+    return document.type === 'SALE' && document.purpose === 'COST'
+      ? 'ledger.documentType.SALE_COST'
+      : 'ledger.documentType.' + document.type;
   }
 
   protected voidEntry(entry: EntryResponse): void {

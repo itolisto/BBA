@@ -121,9 +121,17 @@ internal class SaleFelRecorder(
     fun voidReason(saleId: UUID): String? =
         reads.find(saleId, lock = false)?.takeIf { it.felStatus == FelStatus.ANULACION_PENDIENTE }?.voidReason
 
-    /** The worker's claim of the bound tenant's due rows. */
+    /** The worker's claim of the bound tenant's oldest due row not in [seen], at the clock's now. */
     @Transactional
-    fun claimDue(limit: Int): List<OutboxClaim> = outbox.claimDue(clock.instant(), limit)
+    fun claimNext(seen: Collection<UUID>): OutboxClaim? = outbox.claimNext(clock.instant(), seen)
+
+    /** Whether the claim [mine] still holds the row at the clock's now: the fence before each certifier call. */
+    @Transactional(readOnly = true)
+    fun holds(
+        saleId: UUID,
+        action: OutboxAction,
+        mine: Instant,
+    ): Boolean = outbox.holds(saleId, action, mine, clock.instant())
 
     /** The worker's purge of the bound tenant (90 days after done). */
     @Transactional
@@ -424,6 +432,7 @@ internal class SaleFel(
         actor: UUID?,
     ): Long? {
         val mine = tenantTransaction.execute(tenant) { recorder.claim(saleId, OutboxAction.CERTIFY) }?.claimedUntil ?: return null
+        if (!fenced(tenant, saleId, OutboxAction.CERTIFY, mine)) return null
         val lookup =
             try {
                 certifier().find(saleId)
@@ -432,6 +441,7 @@ internal class SaleFel(
                 return null
             }
         if (lookup is FelLookup.Valid) {
+            if (!recordable(tenant, saleId, OutboxAction.CERTIFY, mine, lookup.authorization)) return null
             return settle(tenant, saleId, OutboxAction.CERTIFY, mine) { recorder.certified(saleId, lookup.authorization, actor) }
         }
         if (lookup is FelLookup.None) {
@@ -480,9 +490,12 @@ internal class SaleFel(
         val certifier = certifier()
         try {
             if (unknown) {
+                if (!fenced(tenant, saleId, OutboxAction.CERTIFY, mine)) return
                 when (val lookup = certifier.find(saleId)) {
                     is FelLookup.Valid -> {
-                        settle(tenant, saleId, OutboxAction.CERTIFY, mine) { recorder.certified(saleId, lookup.authorization, actor) }
+                        if (recordable(tenant, saleId, OutboxAction.CERTIFY, mine, lookup.authorization)) {
+                            settle(tenant, saleId, OutboxAction.CERTIFY, mine) { recorder.certified(saleId, lookup.authorization, actor) }
+                        }
                         return
                     }
                     is FelLookup.Cancelled -> {
@@ -494,11 +507,16 @@ internal class SaleFel(
                 }
             }
             val document = tenantTransaction.execute(tenant) { recorder.document(saleId) }
+            if (!fenced(tenant, saleId, OutboxAction.CERTIFY, mine)) return
             when (val answer = certifier.certify(document)) {
                 is FelCertification.Certified ->
-                    settle(tenant, saleId, OutboxAction.CERTIFY, mine) { recorder.certified(saleId, answer.authorization, actor) }
+                    if (recordable(tenant, saleId, OutboxAction.CERTIFY, mine, answer.authorization)) {
+                        settle(tenant, saleId, OutboxAction.CERTIFY, mine) { recorder.certified(saleId, answer.authorization, actor) }
+                    }
                 is FelCertification.Rejected ->
-                    settle(tenant, saleId, OutboxAction.CERTIFY, mine) { recorder.rejected(saleId, answer.code, actor) }
+                    if (recordable(tenant, saleId, OutboxAction.CERTIFY, mine, "rejection code" to codeFits(answer.code))) {
+                        settle(tenant, saleId, OutboxAction.CERTIFY, mine) { recorder.rejected(saleId, answer.code, actor) }
+                    }
             }
         } catch (failure: RuntimeException) {
             release(tenant, saleId, OutboxAction.CERTIFY, errorOf(failure), mine)
@@ -517,6 +535,7 @@ internal class SaleFel(
         val certifier = certifier()
         try {
             if (unknown) {
+                if (!fenced(tenant, saleId, OutboxAction.CANCEL, mine)) return CancelOutcome.Pending
                 when (val lookup = certifier.find(saleId)) {
                     is FelLookup.Cancelled -> return cancelledOrPending(tenant, saleId, lookup.cancelledAt, actor, mine)
                     is FelLookup.Valid -> Unit
@@ -527,9 +546,13 @@ internal class SaleFel(
                     }
                 }
             }
+            if (!fenced(tenant, saleId, OutboxAction.CANCEL, mine)) return CancelOutcome.Pending
             return when (val answer = certifier.cancel(saleId, reason)) {
                 is FelCancellation.Cancelled -> cancelledOrPending(tenant, saleId, answer.cancelledAt, actor, mine)
                 is FelCancellation.Refused -> {
+                    if (!recordable(tenant, saleId, OutboxAction.CANCEL, mine, "cancellation refusal code" to codeFits(answer.code))) {
+                        return CancelOutcome.Pending
+                    }
                     settle(tenant, saleId, OutboxAction.CANCEL, mine) { recorder.cancelRefused(saleId, answer.code, actor) }
                         ?.let { CancelOutcome.Refused(answer.code) } ?: CancelOutcome.Pending
                 }
@@ -551,6 +574,44 @@ internal class SaleFel(
         // its DTE cancelled; the worker's next attempt asks find first (RECORD_FAILED) and completes it.
         settle(tenant, saleId, OutboxAction.CANCEL, mine) { recorder.cancelled(saleId, cancelledAt, actor) }
             ?.let { CancelOutcome.Cancelled } ?: CancelOutcome.Pending
+
+    private fun recordable(
+        tenant: UUID,
+        saleId: UUID,
+        action: OutboxAction,
+        mine: Instant,
+        authorization: FelAuthorization,
+    ): Boolean =
+        recordable(
+            tenant,
+            saleId,
+            action,
+            mine,
+            "DTE series" to SERIES_FORMAT.matches(authorization.series),
+            "DTE number" to SERIES_FORMAT.matches(authorization.number),
+        )
+
+    /**
+     * The certifier's values in the formats the sale stores (`V20261125100300__sal_sale`; the adapter's duty, [FelCertifier]). One
+     * outside them could never be recorded, so it is not tried: an ops alert names the sale and the field (never the value, which is
+     * outside text), and the row is released as a certifier error, an unknown outcome retried with its backoff (security review
+     * 2026-11-25, L2). The sale stays pending, and its period cannot close, until the adapter maps the value.
+     */
+    private fun recordable(
+        tenant: UUID,
+        saleId: UUID,
+        action: OutboxAction,
+        mine: Instant,
+        vararg fields: Pair<String, Boolean>,
+    ): Boolean {
+        val wrong = fields.filterNot { it.second }.map { it.first }
+        if (wrong.isEmpty()) return true
+        log.error("FEL outbox ops alert: the certifier's {} for sale {} is outside the stored format; the row is left open", wrong, saleId)
+        release(tenant, saleId, action, OutboxError.CERTIFIER_ERROR, mine)
+        return false
+    }
+
+    private fun codeFits(code: String): Boolean = CODE_FORMAT.matches(code)
 
     /** Runs [write] in its own transaction; a failure marks the row `RECORD_FAILED` (an unknown outcome) and answers null. */
     private fun <T> settle(
@@ -583,6 +644,28 @@ internal class SaleFel(
         }
     }
 
+    /**
+     * The fence before each certifier call (security review 2026-11-25, M1): true while the claim [mine] still holds the row and
+     * has not run out. False (logged) when it ran out or another holder took the row, or when it cannot be read: nothing is called
+     * and nothing written, so the row is left to its holder, or to the next claim, which treats it as unknown and asks `find` first.
+     */
+    private fun fenced(
+        tenant: UUID,
+        saleId: UUID,
+        action: OutboxAction,
+        mine: Instant,
+    ): Boolean {
+        val held =
+            try {
+                tenantTransaction.execute(tenant) { recorder.holds(saleId, action, mine) }
+            } catch (failure: RuntimeException) {
+                log.error("FEL outbox: sale {}'s claim could not be checked ({})", saleId, failure.javaClass.simpleName)
+                false
+            }
+        if (!held) log.warn("FEL outbox: sale {}'s claim ran out or another holder has the row; the certifier is not called", saleId)
+        return held
+    }
+
     /** Another holder took the row after this one's claim expired: it is that holder's now, and this attempt writes nothing. */
     private fun lost(saleId: UUID) {
         log.warn("FEL outbox: sale {}'s claim expired and another holder has the row; this attempt's outcome is left to it", saleId)
@@ -601,5 +684,11 @@ internal class SaleFel(
     private companion object {
         /** ADR-0018: a row older than this raises an ops alert; it is never given up. */
         val ALERT_AFTER: java.time.Duration = java.time.Duration.ofHours(24)
+
+        /** `sale_fel_series_ck`, `sale_fel_number_ck`. */
+        val SERIES_FORMAT = Regex("^[A-Za-z0-9-]{1,40}$")
+
+        /** `sale_fel_reject_code_ck`, `sale_fel_cancel_refusal_code_ck`. */
+        val CODE_FORMAT = Regex("^[A-Za-z0-9._-]{1,40}$")
     }
 }

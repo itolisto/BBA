@@ -87,7 +87,11 @@ internal data class SaleBankAccountRef(
     val bankName: String,
 )
 
-@Schema(description = "Where a cash sale was received; null on credit")
+@Schema(
+    description =
+        "Where a cash sale was received; null on credit. `bankAccount` names the account of a BANK_ACCOUNT sale only for a holder " +
+            "of bank.read, and is absent otherwise",
+)
 internal data class SaleReceivedIn(
     @field:Schema(allowableValues = ["CASH", "BANK_ACCOUNT"])
     val kind: String,

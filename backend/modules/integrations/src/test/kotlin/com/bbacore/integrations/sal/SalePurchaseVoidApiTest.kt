@@ -58,6 +58,42 @@ class SalePurchaseVoidApiTest : SaleTestBase() {
         assertTrue(refused!!.contains("the stock moved since the purchase"), refused)
     }
 
+    @Test
+    fun `TC-PAY-004-13 a voided sale that straddles the purchase blocks its void with the code, not a 500`() {
+        val c = company()
+        c.role("SUPPLIERS", "211010101")
+        c.role("VAT_CREDIT", "112020101")
+        val supplier = supplier(c)
+        val buyer = signedIn(c.tenant, "supplier_invoice.read", "supplier_invoice.post")
+        val finance = signedIn(c.tenant, "supplier_invoice.read", "supplier_invoice.void")
+        val p = c.product()
+        c.opening(p, quantity = 10_000, value = 100_000)
+        // The sale's VENTA comes before the purchase's COMPRA and its ANULACION_VENTA after: the sale is fully undone, yet the stock
+        // it returned stands where the purchase's exit would take it out (security review 2026-11-25, L1).
+        val sold = c.issued(c.body(listOf(c.line(p, 1_000))))
+        val a =
+            buyer
+                .post(
+                    "/api/v1/supplier-invoices",
+                    """{"supplierId":"$supplier","dteSeries":"A1","dteNumber":"D${UUID.randomUUID().toString().take(8)}",""" +
+                        """"invoiceDate":"${c.today()}","branchId":"${c.b1}","vatCredit":false,""" +
+                        """"lines":[{"kind":"INVENTARIO","productId":"$p","quantity":2000,"unitPrice":5000}]}""",
+                    key(),
+                ).andExpect(status().isCreated)
+                .read<String>("$.id")
+        c.void(sold).andExpect(status().isOk)
+        val stock = c.stockOf(p)
+        finance
+            .post(
+                "/api/v1/supplier-invoices/$a/void",
+                """{"reason":"Registrada por error"}""",
+                ifMatch(finance.get("/api/v1/supplier-invoices/$a").read<Number>("$.version")),
+            ).expectError(409, "PAY_STOCK_MOVED")
+            .also { assertEquals(1, it.read<Number>("$.params.line").toInt()) }
+        assertEquals(stock, c.stockOf(p))
+        assertEquals("CONTABILIZADA", finance.get("/api/v1/supplier-invoices/$a").read<String>("$.status"))
+    }
+
     /** An active supplier taken through its round, as the owner role (purchasing's fixture, `PayCompany.supplier`). */
     private fun supplier(c: SalesCompany): UUID {
         val id = UUID.randomUUID()

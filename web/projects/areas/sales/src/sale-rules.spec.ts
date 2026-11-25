@@ -1,9 +1,11 @@
 import {
   availableCredit,
   dimensionField,
+  exemptionExpired,
   fieldPath,
   lineAmount,
   previewEntry,
+  proposedDimensions,
   requiredDimensions,
   saleBody,
   saleListQuery,
@@ -170,24 +172,59 @@ describe('previewEntry (BR-SAL-014)', () => {
       false,
       1200
     );
-    const preview = previewEntry(
-      [{ name: 'Agua' }, { name: 'Servicio' }],
-      totals,
-      { debit: account('112010102'), sales: account('411010101'), vat: account('211020201') },
-      'CREDITO'
-    );
+    const preview = previewEntry([{ name: 'Agua' }, { name: 'Servicio' }], totals, {
+      debit: account('112010102'),
+      sales: account('411010101'),
+      vat: account('211020201')
+    });
     expect(preview.map((line) => [line.account?.code, line.debit, line.credit])).toEqual([
       ['112010102', 1_100_000, 0],
       ['411010101', 0, 526_148],
       ['411010101', 0, 455_995],
       ['211020201', 0, 117_857]
     ]);
-    expect(preview[0].text).toBe('sales.preview.receivables');
+    // The descriptions the posted lines carry: a product's name on a sales line, none on the debit and the IVA (parity P4).
+    expect(preview.map((line) => line.description)).toEqual([null, 'Agua', 'Servicio', null]);
   });
 
   it('is empty while no line can be read', () => {
     const totals = saleTotals([{ kind: null, quantity: '', unitPrice: null }], 0, false, 1200);
-    expect(previewEntry([{ name: null }], totals, { debit: null, sales: null, vat: null }, 'CONTADO')).toEqual([]);
+    expect(previewEntry([{ name: null }], totals, { debit: null, sales: null, vat: null })).toEqual([]);
+  });
+});
+
+describe('proposedDimensions (UC-SAL-003 step 1, BR-DIM-002)', () => {
+  const on = (id: string, active = true) => ({ id, active });
+  const all = () => true;
+  it('takes the customer first, then the sales account, value by value', () => {
+    expect(
+      proposedDimensions(
+        { costCenter: on('cc-customer') },
+        { defaultCostCenter: on('cc-account'), defaultBusinessLine: on('bl-account') },
+        all
+      )
+    ).toEqual({ costCenterId: 'cc-customer', businessLineId: 'bl-account', projectId: null });
+  });
+
+  it('skips an inactive or not offered value and guesses nothing', () => {
+    expect(
+      proposedDimensions(
+        { costCenter: on('cc-old', false), businessLine: on('bl-hidden') },
+        { defaultCostCenter: on('cc-account'), defaultBusinessLine: on('bl-off', false) },
+        (_, id) => id !== 'bl-hidden'
+      )
+    ).toEqual({ costCenterId: 'cc-account', businessLineId: null, projectId: null });
+    expect(proposedDimensions({}, null, all)).toEqual({ costCenterId: null, businessLineId: null, projectId: null });
+  });
+});
+
+describe('exemptionExpired (parity P5)', () => {
+  it('is true only for an exempt customer whose exemption ended before the date', () => {
+    expect(exemptionExpired({ vatExempt: true, exemptionValidUntil: '2026-11-24' }, '2026-11-25')).toBe(true);
+    expect(exemptionExpired({ vatExempt: true, exemptionValidUntil: '2026-11-25' }, '2026-11-25')).toBe(false);
+    expect(exemptionExpired({ vatExempt: false, exemptionValidUntil: '2026-01-01' }, '2026-11-25')).toBe(false);
+    expect(exemptionExpired({ vatExempt: true, exemptionValidUntil: null }, '2026-11-25')).toBe(false);
+    expect(exemptionExpired(null, '2026-11-25')).toBe(false);
   });
 });
 

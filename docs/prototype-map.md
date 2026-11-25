@@ -32,7 +32,7 @@ The prototype has no design system (72 style blocks, 1,910 hex colours). What it
 
 ## Final menu (located 2026-11-20)
 
-What a signed-in user sees after every patch: `MENU22` (L6368-6381, built by `buildMenu22` L6383) plus the links later patches insert. 60 links to 55 screens; Reportería repeats the five books and statements of Finanzas (`diario`, `mayor`, `balance`, `resultados`, `comprobacion`). The menu is the same for every profile: `buildMenu22` keeps an entry when its view function exists and checks no permission; some screens check inside. "Ventas y Clientes" is renamed "Ventas y Facturación" in the page (L11096). Three more screens are reached from buttons only: Facturación Masiva (L8553), Configuración de Clientes (L6983), Aprobación de Clientes (L6996). Status: 23 of 55 built (users and profiles, and the audit log, added 2026-11-20; dimensions and the organisation overview, 2026-11-20; suppliers and their approval, 2026-11-21; the inventory screens, 2026-11-21; purchase orders, supplier invoices and payables, 2026-11-23; customers, 2026-11-24, with their approval, one of the three reached from buttons) (review: `docs/reviews/2026-11-20-prototype-coverage.md`); "to design" marks a sketch with no working logic behind it, which is designed rather than ported.
+What a signed-in user sees after every patch: `MENU22` (L6368-6381, built by `buildMenu22` L6383) plus the links later patches insert. 60 links to 55 screens; Reportería repeats the five books and statements of Finanzas (`diario`, `mayor`, `balance`, `resultados`, `comprobacion`). The menu is the same for every profile: `buildMenu22` keeps an entry when its view function exists and checks no permission; some screens check inside. "Ventas y Clientes" is renamed "Ventas y Facturación" in the page (L11096). Three more screens are reached from buttons only: Facturación Masiva (L8553), Configuración de Clientes (L6983), Aprobación de Clientes (L6996). Status: 25 of 55 built (users and profiles, and the audit log, added 2026-11-20; dimensions and the organisation overview, 2026-11-20; suppliers and their approval, 2026-11-21; the inventory screens, 2026-11-21; purchase orders, supplier invoices and payables, 2026-11-23; customers, 2026-11-24, with their approval, one of the three reached from buttons; sale invoices and the sales book, 2026-11-25) (review: `docs/reviews/2026-11-20-prototype-coverage.md`); "to design" marks a sketch with no working logic behind it, which is designed rather than ported.
 
 | Group | Entry | View | Winning definition | Here |
 |---|---|---|---|---|
@@ -62,7 +62,7 @@ What a signed-in user sees after every patch: `MENU22` (L6368-6381, built by `bu
 | Compras | Cuentas por Pagar | `cxp` | `apView` L3792 (wrapper L5843) | **Built**: `/compras/cuentas-por-pagar` (UC-PAY-005); supplier payments ("Registrar pago" `bba18PayOpen` L5834, modal `bba18PayInvoice` L5835-5836, posting `bba18PostPayment` L5837) **Built** with 6c-2 (2026-11-23): `/compras/pagos`, `/compras/pagos/nuevo`, `/compras/pagos/:id` (UC-PAY-006..011); "Pagar" per row of `/compras/cuentas-por-pagar` opens the prepare page |
 | Compras | Retenciones ISR | `retencionesProveedores` | `retentionView` L5934 (L5936) | UC-PAY |
 | Compras | Gastos y Servicios | `gastos` | `expenseView` L3881 (L3900) | UC-PAY (UseCase-PAY.md, "Not written yet") |
-| Ventas y Facturación | Facturación y Ventas | `ventas` | L3378 (wrapper L11081) | UC-SAL |
+| Ventas y Facturación | Facturación y Ventas | `ventas` | L3378 (wrapper L11081) | **Built**: `/ventas`, a sale's page and `/ventas/nueva` (UC-SAL-001..004, 2026-11-25); the store POS waits for UC-POS |
 | Ventas y Facturación | Facturación Tienda · POS (inserted L11106) | `pos38` | `openPOS39` L11060 | UC-POS |
 | Ventas y Facturación | Cotizaciones | `cotizaciones` | L2688 | UC-SAL |
 | Ventas y Facturación | Clientes | `clientes` | L6982 | **Built**: `/socios/clientes` and a customer's page (UC-CLI-001..009, 2026-11-24), in the area `partners` beside the suppliers |
@@ -84,7 +84,7 @@ What a signed-in user sees after every patch: `MENU22` (L6368-6381, built by `bu
 | Integraciones | SAT / FEL / DTE | `fel` | L2718; queue shows "Pendiente integración" only | UC-INT (to design) |
 | Reportería | Centro de Reportería | `bbaReportes` | `reportCenter` L5307 (L5373) | UC-REP |
 | Reportería | Libro de Compras | `bbaLibroCompras` | `purchaseBook` L5272 (wrapper L6092) | UC-REP |
-| Reportería | Libro de Ventas | `bbaLibroVentas` | `salesBook` L5289 (wrapper L6092) | UC-REP |
+| Reportería | Libro de Ventas | `bbaLibroVentas` | `salesBook` L5289 (wrapper L6092) | **Built**: `/reportes/libro-de-ventas` under "Reportes" (UC-SAL-005, 2026-11-25) |
 | Reportería | Resultado por Región | `resultRegion` | `bbafRegion` L4081 (L4289) | UC-REP |
 | Reportería | Resultado por Línea de Negocio | `resultBL` | `bbafBusinessLine` L4092 (L4290) | UC-REP |
 | Auditoría y Control | Centro de Control | `bbaControl` | `controlCenter` L5350 (L5376); a hard-coded period | UC-AUD (to design) |

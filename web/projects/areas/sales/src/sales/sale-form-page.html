@@ -38,6 +38,11 @@
             'sales.form.finalConsumerNote' | translate: { limit: limitText }
           }}</bba-banner>
         }
+        @if (exemptionEnded()) {
+          <bba-banner tone="warning" data-testid="exemption-expired">{{
+            'sales.form.exemptionExpired' | translate: { until: exemptionUntilText() }
+          }}</bba-banner>
+        }
         <div class="form-row">
           <bba-select
             class="condition"
@@ -272,7 +277,7 @@
                         <span class="text-secondary">{{ 'sales.preview.noAccount' | translate }}</span>
                       }
                     </td>
-                    <td>{{ line.text ? (line.text | translate) : (line.description ?? '') }}</td>
+                    <td>{{ line.description ?? '' }}</td>
                     <td class="num cell-nowrap">{{ line.debit ? formatMoney(line.debit) : '' }}</td>
                     <td class="num cell-nowrap">{{ line.credit ? formatMoney(line.credit) : '' }}</td>
                   </tr>

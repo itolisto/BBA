@@ -20,10 +20,11 @@ internal data class SaleFelRun(
 
 /**
  * The certification worker (ADR-0018). It reaches every company as the nightly purge does (`auth.api.TenantDirectory`, then one
- * tenant-bound transaction per company), claims each company's due rows (at most [BATCH], oldest first, skipping those another
- * holds) and attempts each one with the backoff of [SaleFelOutbox]; a row is never given up, and one older than 24 h raises an ops
- * alert. Once a day it purges the rows done 90 days ago, in each company's transaction (`auth`'s purge cannot reach a `sales`
- * table). Several instances may run it: the claim decides. With no certifier configured it does nothing.
+ * tenant-bound transaction per company) and attempts each company's due rows with the backoff of [SaleFelOutbox]: up to [BATCH]
+ * per run, oldest first, skipping those another holds, each claimed on its own right before its attempt so its claim is fresh when
+ * the certifier is called (security review 2026-11-25, M1; [SaleFel] fences each call on that claim too). A failure in one company
+ * leaves the others to run; a row is never given up, and one older than 24 h raises an ops alert. Once a day it purges the rows
+ * done 90 days ago, in each company's transaction (`auth`'s purge cannot reach a `sales` table). Several instances may run it: the claim decides. With no certifier configured it does nothing.
  */
 @Component
 internal class SaleFelWorker(
@@ -49,21 +50,38 @@ internal class SaleFelWorker(
         return SaleFelRun(attempted, purged)
     }
 
-    /** One company's due rows; each failure stays on its row. */
+    /**
+     * One company's due rows, one claim at a time; each failure stays on its row. A row is attempted at most once a run (one whose
+     * attempt was skipped by the fence, its claim run out, is due again at once). A claim that fails ends this company's run.
+     */
     override fun runFor(tenant: UUID): Int {
-        val claims = tenantTransaction.execute(tenant) { recorder.claimDue(BATCH) }
-        claims.forEach { claim ->
-            try {
-                fel.process(tenant, claim)
-            } catch (failure: RuntimeException) {
-                log.error("FEL worker: sale {} failed ({})", claim.saleId, failure.javaClass.simpleName)
+        val seen = mutableListOf<UUID>()
+        try {
+            while (seen.size < BATCH) {
+                val claim = tenantTransaction.execute(tenant) { recorder.claimNext(seen) } ?: break
+                seen += claim.id
+                try {
+                    fel.process(tenant, claim)
+                } catch (failure: RuntimeException) {
+                    log.error("FEL worker: sale {} failed ({})", claim.saleId, failure.javaClass.simpleName)
+                }
             }
+        } catch (failure: RuntimeException) {
+            log.error("FEL worker: company {}'s rows could not be claimed ({})", tenant, failure.javaClass.simpleName)
         }
-        return claims.size
+        return seen.size
     }
 
     /** The rows done 90 days ago, in every company. */
-    override fun purge(): Int = tenants.tenantsWithUsers().sumOf { tenant -> tenantTransaction.execute(tenant) { recorder.purge() } }
+    override fun purge(): Int =
+        tenants.tenantsWithUsers().sumOf { tenant ->
+            try {
+                tenantTransaction.execute(tenant) { recorder.purge() }
+            } catch (failure: RuntimeException) {
+                log.error("FEL worker: company {}'s done rows could not be purged ({})", tenant, failure.javaClass.simpleName)
+                0
+            }
+        }
 
     private companion object {
         const val BATCH = 50

@@ -447,9 +447,10 @@ export class SalePage {
         ? [
             {
               label: this.t('sale.receivedIn'),
+              // Without bank.read the API names no account (UC-SAL-002): the kind alone.
               value: s.receivedIn.bankAccount
                 ? `${s.receivedIn.bankAccount.name} · ${s.receivedIn.bankAccount.bankName}`
-                : this.t('receivedIn.CASH')
+                : this.t(`receivedIn.${s.receivedIn.kind}`)
             }
           ]
         : []),
@@ -518,7 +519,12 @@ export class SalePage {
     const done = await firstValueFrom(
       this.confirm.confirm({
         title: 'sales.page.confirm.title',
-        message: s.costEntry ? 'sales.page.confirm.messageCost' : 'sales.page.confirm.message',
+        // The stock comes back for every PRODUCTO line, with or without a cost entry (a cost of 0 posts none, BR-SAL-015).
+        message: s.costEntry
+          ? 'sales.page.confirm.messageCost'
+          : (s.lines ?? []).some((line) => line.product.kind === 'PRODUCTO')
+            ? 'sales.page.confirm.messageStock'
+            : 'sales.page.confirm.message',
         warning: 'sales.page.confirm.warning',
         params: {
           number: s.number,

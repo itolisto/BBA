@@ -35,11 +35,9 @@
       <p class="link document" data-testid="entry-document">
         <span class="text-secondary">{{ 'ledger.detail.origin' | translate }}:</span>
         @if (documentRoute(entry); as route) {
-          <a class="document-link" data-testid="document-link" [routerLink]="route">{{
-            'ledger.documentType.' + document.type | translate
-          }}</a>
+          <a class="document-link" data-testid="document-link" [routerLink]="route">{{ documentLabel(document) | translate }}</a>
         } @else {
-          <span>{{ 'ledger.documentType.' + document.type | translate }}</span>
+          <span>{{ documentLabel(document) | translate }}</span>
         }
         <span class="text-secondary text-caption">{{ 'ledger.detail.voidFromDocument' | translate }}</span>
       </p>

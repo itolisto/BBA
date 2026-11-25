@@ -226,11 +226,12 @@ export interface PreviewAccount {
   readonly name: string;
 }
 
-/** One line of the sale entry's preview (UC-SAL-003 step 9). */
+/**
+ * One line of the sale entry's preview (UC-SAL-003 step 9). [description] is the one the posted line carries: a product's name on
+ * a sales line, none on the debit and the IVA lines, as the supplier invoice's entry (parity P4, deliberate).
+ */
 export interface PreviewLine {
   readonly account: PreviewAccount | null;
-  /** Translation key of the line's text when it is not a product's name. */
-  readonly text: string | null;
   readonly description: string | null;
   readonly debit: number;
   readonly credit: number;
@@ -244,24 +245,15 @@ export interface PreviewLine {
 export function previewEntry(
   lines: readonly { readonly name: string | null }[],
   totals: SaleTotals,
-  accounts: { readonly debit: PreviewAccount | null; readonly sales: PreviewAccount | null; readonly vat: PreviewAccount | null },
-  condition: SaleCondition
+  accounts: { readonly debit: PreviewAccount | null; readonly sales: PreviewAccount | null; readonly vat: PreviewAccount | null }
 ): PreviewLine[] {
   if (totals.lines.every((figure) => figure === null)) return [];
-  const preview: PreviewLine[] = [
-    {
-      account: accounts.debit,
-      text: condition === 'CREDITO' ? 'sales.preview.receivables' : 'sales.preview.cash',
-      description: null,
-      debit: totals.total,
-      credit: 0
-    }
-  ];
+  const preview: PreviewLine[] = [{ account: accounts.debit, description: null, debit: totals.total, credit: 0 }];
   totals.lines.forEach((figure, index) => {
     if (!figure || figure.base <= 0) return;
-    preview.push({ account: accounts.sales, text: null, description: lines[index]?.name ?? null, debit: 0, credit: figure.base });
+    preview.push({ account: accounts.sales, description: lines[index]?.name ?? null, debit: 0, credit: figure.base });
   });
-  if (totals.vat > 0) preview.push({ account: accounts.vat, text: 'sales.preview.vat', description: null, debit: 0, credit: totals.vat });
+  if (totals.vat > 0) preview.push({ account: accounts.vat, description: null, debit: 0, credit: totals.vat });
   return preview;
 }
 
@@ -287,6 +279,51 @@ export function requiredDimensions(accounts: readonly (DimensionFlags | null | u
     if (account.requireProject) required.add('projectId');
   }
   return required;
+}
+
+/** A dimension value as a customer's or an account's answer names it. */
+export interface DimensionChoice {
+  readonly id: string;
+  readonly active: boolean;
+}
+
+/**
+ * UC-SAL-003 step 1 (the user's decision 2026-11-25, parity P3): the cost centre, business line and project the page proposes, each
+ * the customer's default, else the sales account's default (the customer's own sales account or the SALES role's; UC-COA-004, as
+ * the journal entry screen proposes them, BR-DIM-002). Only an active value the picker [offered] counts; null when neither gives
+ * one, so a dimension an account requires is still asked for and never guessed.
+ */
+export function proposedDimensions(
+  customer: {
+    readonly costCenter?: DimensionChoice | null;
+    readonly businessLine?: DimensionChoice | null;
+    readonly project?: DimensionChoice | null;
+  },
+  account: {
+    readonly defaultCostCenter?: DimensionChoice | null;
+    readonly defaultBusinessLine?: DimensionChoice | null;
+    readonly defaultProject?: DimensionChoice | null;
+  } | null,
+  offered: (field: DimensionField, id: string) => boolean
+): Record<DimensionField, string | null> {
+  const first = (field: DimensionField, ...candidates: (DimensionChoice | null | undefined)[]) =>
+    candidates.find((value) => value && value.active && offered(field, value.id))?.id ?? null;
+  return {
+    costCenterId: first('costCenterId', customer.costCenter, account?.defaultCostCenter),
+    businessLineId: first('businessLineId', customer.businessLine, account?.defaultBusinessLine),
+    projectId: first('projectId', customer.project, account?.defaultProject)
+  };
+}
+
+/**
+ * The prototype's gate at "Facturar" (parity P5): an exempt customer whose exemption ended before [date] (ISO dates compare as
+ * text). A warning only; the server refuses at the issue (UC-SAL-003 E8, BR-SAL-007).
+ */
+export function exemptionExpired(
+  customer: { readonly vatExempt: boolean; readonly exemptionValidUntil?: string | null } | null,
+  date: string
+): boolean {
+  return !!customer?.vatExempt && !!customer.exemptionValidUntil && customer.exemptionValidUntil < date;
 }
 
 /** The picker a ledger's dimension refusal names (`params.dimension` of `JRN_LINE_DIMENSION_*`). */

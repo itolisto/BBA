@@ -145,7 +145,7 @@ internal class SaleReads(
         val stored = lines(row.id)
         val found = products.find(stored.map { it.productId }.distinct())
         val costs = SalPermissions.STOCK_COST_READ in permissions
-        return responses(listOf(row)).single().copy(
+        return responses(listOf(row), permissions).single().copy(
             lines =
                 stored.map { line ->
                     val product = found.getValue(line.productId)
@@ -167,12 +167,19 @@ internal class SaleReads(
         )
     }
 
-    /** The answers of [rows], in their order. */
-    fun responses(rows: List<SaleRow>): List<SaleResponse> {
+    /**
+     * The answers of [rows], in their order. A cash sale's bank account is named only for a holder of `bank.read` (the user's
+     * decision 2026-11-25, security review L3); without it `receivedIn` says only that it was a bank account.
+     */
+    fun responses(
+        rows: List<SaleRow>,
+        permissions: Set<String>,
+    ): List<SaleResponse> {
         if (rows.isEmpty()) return emptyList()
+        val namesBanks = SalPermissions.BANK_READ in permissions
         val customerMap = customers.find(rows.map { it.customerId }.distinct())
         val values = dimensions.findAll(DIMENSION_COLUMN.keys.associateWith { kind -> rows.mapNotNull { it.dimensions[kind] }.distinct() })
-        val banks = bankAccounts.find(rows.mapNotNull { it.bankAccountId }.distinct())
+        val banks = if (namesBanks) bankAccounts.find(rows.mapNotNull { it.bankAccountId }.distinct()) else emptyMap()
         val entries = postings.states(rows.map { it.entryId } + rows.mapNotNull { it.costEntryId })
         val people =
             actors.namesOf((rows.map { it.createdBy } + rows.mapNotNull { it.voidRequestedBy } + rows.mapNotNull { it.voidedBy }).toSet())
@@ -209,6 +216,7 @@ internal class SaleReads(
                     when {
                         row.condition == SaleCondition.CREDITO -> null
                         row.bankAccountId == null -> SaleReceivedIn(RECEIVED_CASH)
+                        !namesBanks -> SaleReceivedIn(RECEIVED_BANK)
                         else ->
                             banks.getValue(row.bankAccountId).let {
                                 SaleReceivedIn(RECEIVED_BANK, SaleBankAccountRef(it.id, it.name, it.bankName))
