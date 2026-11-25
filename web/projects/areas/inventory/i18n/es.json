@@ -21,7 +21,9 @@
       "TRASPASO_SALIDA": "Traslado (salida)",
       "TRASPASO_ENTRADA": "Traslado (entrada)",
       "COMPRA": "Compra",
-      "ANULACION_COMPRA": "Anulación de compra"
+      "ANULACION_COMPRA": "Anulación de compra",
+      "VENTA": "Venta",
+      "ANULACION_VENTA": "Anulación de venta"
     },
     "transferStatus": {
       "PENDIENTE": "Pendiente",

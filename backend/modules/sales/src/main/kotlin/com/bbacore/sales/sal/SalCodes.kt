@@ -1,0 +1,86 @@
+package com.bbacore.sales.sal
+
+import com.bbacore.kernel.ErrorCode
+import com.bbacore.kernel.PermissionCode
+import com.bbacore.platform.api.security.PermissionCatalog
+import org.springframework.stereotype.Component
+
+/**
+ * Registry: PERMISSIONS.md, "SAL". [SalPermissions] holds the same codes as constants, which is what `@RequiresPermission` takes.
+ * `sale.review` and `sale.approve` are declared and gate nothing: a sale needs no approval (the user's decision, 2026-11-24).
+ */
+internal enum class SalPermission(
+    override val code: String,
+) : PermissionCode {
+    SALE_APPROVE(SalPermissions.SALE_APPROVE),
+    SALE_CREATE(SalPermissions.SALE_CREATE),
+    SALE_READ(SalPermissions.SALE_READ),
+    SALE_REVIEW(SalPermissions.SALE_REVIEW),
+    SALE_VOID(SalPermissions.SALE_VOID),
+}
+
+internal object SalPermissions {
+    const val SALE_APPROVE = "sale.approve"
+    const val SALE_CREATE = "sale.create"
+    const val SALE_READ = "sale.read"
+    const val SALE_REVIEW = "sale.review"
+    const val SALE_VOID = "sale.void"
+
+    /** Treasury's code (PERMISSIONS.md, "TRE"): a cash sale received on a bank account needs it (UC-SAL-003 E17, 2026-11-25). */
+    const val BANK_READ = "bank.read"
+
+    /** Inventory's code (PERMISSIONS.md, "INV"): a line's cost is shown only with it (UC-SAL-002). */
+    const val STOCK_COST_READ = "stock_cost.read"
+}
+
+@Component
+internal class SalPermissionCatalog : PermissionCatalog {
+    override val permissions = SalPermission.entries
+}
+
+/** Registry: ERROR_CODES.md, "SAL": the sale invoices' (UC-SAL-001..005). */
+internal enum class SalErrorCode(
+    override val httpStatus: Int,
+) : ErrorCode {
+    /** BR-INT-006: no FEL certifier is configured, so no sale is issued or voided. No `Retry-After`. */
+    SAL_CERTIFIER_NOT_CONFIGURED(503),
+
+    /** BR-SAL-004: the balance plus the sale's total is above the credit limit; `params.limit`, `balance`, `total` (cents). */
+    SAL_CREDIT_LIMIT_EXCEEDED(422),
+
+    /** BR-SAL-004: a credit sale to a customer without credit (the consumer final among them); `params.customer` (code). */
+    SAL_CREDIT_NOT_ALLOWED(422),
+
+    /** BR-CLI-012: an own account of the customer the posting would use is not allowed; `params.field`, `params.account` (code). */
+    SAL_CUSTOMER_ACCOUNT_NOT_ALLOWED(422),
+
+    /** BR-CLI-001: the customer is not ACTIVO; `params.customer` (code), `params.status`. */
+    SAL_CUSTOMER_NOT_ACTIVE(422),
+
+    /** BR-SAL-007: the customer's exemption ended before the sale's date; `params.validUntil` (ISO date). */
+    SAL_EXEMPTION_EXPIRED(422),
+
+    /** BR-SAL-001, BR-SAL-012: the certifier refused to cancel the DTE; `params.felCode`. */
+    SAL_FEL_CANCEL_REFUSED(422),
+
+    /** BR-SAL-012: the sale is still pending certification and no DTE is known for it. */
+    SAL_FEL_PENDING(409),
+
+    /** BR-TAX-004: a sale to the consumer final at or above the limit; `params.limit`, `params.total` (cents). */
+    SAL_FINAL_CONSUMER_LIMIT(422),
+
+    /** BR-SAL-009: collections apply to the sale; `params.balance`, `params.total` (cents). Reachable from increment 7b-2. */
+    SAL_HAS_COLLECTIONS(409),
+
+    /** BR-SAL-010: not allowed in the sale's state; `params.status`, `params.felStatus`. */
+    SAL_STATUS_INVALID(409),
+
+    /** BR-SAL-014, BR-SAL-015, BR-COA-007: a system role the posting needs names no account; `params.role`. */
+    SAL_SYSTEM_ACCOUNT_MISSING(422),
+
+    /** BR-SAL-001: today is after the sale's cancellation deadline; `params.until` (ISO date). */
+    SAL_VOID_WINDOW_CLOSED(422),
+    ;
+
+    override val code: String get() = name
+}

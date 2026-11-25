@@ -1,0 +1,244 @@
+package com.bbacore.sales.sal
+
+import com.fasterxml.jackson.annotation.JsonInclude
+import io.swagger.v3.oas.annotations.media.Schema
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+
+/** BR-SAL-010: the sale's own state. */
+internal enum class SaleStatus { EMITIDA, ANULADA }
+
+/** BR-SAL-010: the FEL state. */
+internal enum class FelStatus { PENDIENTE, CERTIFICADO, RECHAZADO, ANULACION_PENDIENTE, ANULADO }
+
+/** BR-SAL-004: on credit (a receivable) or for cash. */
+internal enum class SaleCondition { CONTADO, CREDITO }
+
+/** UC-SAL-001 filters. */
+internal class SaleFilter(
+    val customerId: UUID?,
+    val statuses: List<SaleStatus>,
+    val felStatuses: List<FelStatus>,
+    val condition: SaleCondition?,
+    val branchId: UUID?,
+    val from: LocalDate?,
+    val to: LocalDate?,
+    val q: String?,
+)
+
+/** Where a cash sale was received (BR-SAL-014): the CASH role's account, or one of the company's bank accounts. */
+internal sealed interface ReceivedIn {
+    data object Cash : ReceivedIn
+
+    data class Bank(
+        val bankAccountId: UUID,
+    ) : ReceivedIn
+}
+
+/** One line of UC-SAL-003's body, numbered by its place. [unitPrice] null takes the tier price (A9). */
+internal class SaleLineCommand(
+    val productId: UUID,
+    val description: String?,
+    val quantity: Long,
+    val unitPrice: Long?,
+)
+
+/** UC-SAL-003's body, parsed. */
+internal class SaleCommand(
+    val customerId: UUID,
+    val saleDate: LocalDate,
+    val branchId: UUID,
+    val costCenterId: UUID?,
+    val businessLineId: UUID?,
+    val projectId: UUID?,
+    val condition: SaleCondition,
+    val receivedIn: ReceivedIn?,
+    val discount: Long,
+    val notes: String?,
+    val lines: List<SaleLineCommand>,
+)
+
+internal data class SaleCustomerRef(
+    val id: UUID,
+    val code: String,
+    val legalName: String,
+    val nit: String,
+    val status: String,
+    val finalConsumer: Boolean,
+)
+
+@Schema(description = "The DTE's receiver as issued: the customer's NIT and legal name, or `CF` and \"Consumidor Final\"")
+internal data class SaleReceiver(
+    val nit: String,
+    val name: String,
+)
+
+internal data class SaleDimensionRef(
+    val id: UUID,
+    val code: String,
+    val name: String,
+    val active: Boolean,
+)
+
+internal data class SaleBankAccountRef(
+    val id: UUID,
+    val name: String,
+    val bankName: String,
+)
+
+@Schema(description = "Where a cash sale was received; null on credit")
+internal data class SaleReceivedIn(
+    @field:Schema(allowableValues = ["CASH", "BANK_ACCOUNT"])
+    val kind: String,
+    @field:JsonInclude(JsonInclude.Include.NON_NULL)
+    val bankAccount: SaleBankAccountRef? = null,
+)
+
+@Schema(description = "The DTE's data, each null until the state sets it (BR-SAL-010)")
+internal data class SaleFelView(
+    val uuid: UUID?,
+    val series: String?,
+    val number: String?,
+    val certifiedAt: Instant?,
+    val rejectCode: String?,
+    val cancelRefusalCode: String?,
+    val cancelledAt: Instant?,
+)
+
+internal data class SaleEntryRef(
+    val id: UUID,
+    val number: String,
+    @field:Schema(allowableValues = ["POSTED", "VOIDED"])
+    val status: String,
+)
+
+internal data class SaleReversalRef(
+    val id: UUID,
+    val number: String,
+)
+
+internal data class SalePerson(
+    val id: UUID,
+    @field:Schema(description = "Null when the user no longer exists in the company")
+    val name: String?,
+)
+
+internal data class SaleProductRef(
+    val id: UUID,
+    val code: String,
+    val name: String,
+    val unit: String,
+    @field:Schema(allowableValues = ["PRODUCTO", "SERVICIO"])
+    val kind: String,
+    val active: Boolean,
+)
+
+@Schema(description = "One line of a sale (UC-SAL-002)")
+internal data class SaleLineView(
+    val lineNo: Int,
+    val product: SaleProductRef,
+    val description: String?,
+    @field:Schema(description = "Thousandths") val quantity: Long,
+    @field:Schema(description = "Cents: the tier price for the quantity at issue (BR-INV-006)") val listPrice: Long,
+    @field:Schema(description = "Cents, IVA included") val unitPrice: Long,
+    @field:Schema(description = "Cents") val amount: Long,
+    @field:Schema(description = "Cents: the line's share of the header discount (BR-SAL-006)") val discount: Long,
+    @field:Schema(description = "Cents") val base: Long,
+    @field:Schema(description = "Cents") val vat: Long,
+    @field:Schema(description = "Cents: the value its stock exit took; null for a service or without `stock_cost.read`")
+    val cost: Long?,
+)
+
+/** UC-SAL-001..004: the sale's shape. `lines` and `voidableUntil` only on a single sale (UC-SAL-002 and the writes). */
+internal data class SaleResponse(
+    val id: UUID,
+    val number: String,
+    val status: SaleStatus,
+    val felStatus: FelStatus,
+    val customer: SaleCustomerRef,
+    val receiver: SaleReceiver,
+    val saleDate: LocalDate,
+    val dueDate: LocalDate,
+    val stockDate: LocalDate,
+    val branch: SaleDimensionRef,
+    val costCenter: SaleDimensionRef?,
+    val businessLine: SaleDimensionRef?,
+    val project: SaleDimensionRef?,
+    val condition: SaleCondition,
+    val receivedIn: SaleReceivedIn?,
+    val vatExempt: Boolean,
+    val exemptionDocument: String?,
+    @field:Schema(description = "Basis points (1200 is 12 %)") val vatRate: Int,
+    val currency: String,
+    @field:Schema(description = "Cents") val subtotal: Long,
+    @field:Schema(description = "Cents") val discount: Long,
+    @field:Schema(description = "Cents") val total: Long,
+    @field:Schema(description = "Cents") val base: Long,
+    @field:Schema(description = "Cents") val vat: Long,
+    @field:Schema(description = "Cents: the bases of the PRODUCTO lines") val goodsBase: Long,
+    @field:Schema(description = "Cents: the bases of the SERVICIO lines") val servicesBase: Long,
+    @field:Schema(description = "Cents: the total of a live credit sale (no collections yet, 7b-2); 0 for cash or annulled")
+    val balance: Long,
+    val lineCount: Int,
+    val notes: String?,
+    val fel: SaleFelView,
+    val entry: SaleEntryRef,
+    val costEntry: SaleEntryRef?,
+    val reversal: SaleReversalRef?,
+    val costReversal: SaleReversalRef?,
+    val issuedBy: SalePerson,
+    val voidReason: String?,
+    val voidRequestedAt: Instant?,
+    val voidRequestedBy: SalePerson?,
+    val voidedAt: Instant?,
+    @field:Schema(description = "Null for a rejection settled by the worker")
+    val voidedBy: SalePerson?,
+    @field:Schema(description = "UC-SAL-002 and the writes only: the lines in order")
+    @field:JsonInclude(JsonInclude.Include.NON_NULL)
+    val lines: List<SaleLineView>? = null,
+    @field:Schema(
+        description = "The cancellation deadline (BR-SAL-001) on UC-SAL-002 and the writes; null unless CERTIFICADO, and null in the list",
+    )
+    val voidableUntil: LocalDate? = null,
+    val version: Long,
+    val createdAt: Instant,
+    val createdBy: UUID,
+    val updatedAt: Instant,
+    val updatedBy: UUID?,
+)
+
+/** The body of UC-SAL-003, for the OpenAPI document (the endpoint reads it field by field). */
+internal data class SaleRequest(
+    val customerId: UUID,
+    val saleDate: LocalDate,
+    val branchId: UUID,
+    val costCenterId: UUID?,
+    val businessLineId: UUID?,
+    val projectId: UUID?,
+    @field:Schema(allowableValues = ["CONTADO", "CREDITO"])
+    val condition: String,
+    @field:Schema(description = "Cash only; default `{ \"kind\": \"CASH\" }`")
+    val receivedIn: ReceivedInRequest?,
+    @field:Schema(description = "Cents, IVA included; default 0") val discount: Long?,
+    @field:Schema(allowableValues = ["GTQ"]) val currency: String?,
+    val notes: String?,
+    val lines: List<SaleLineRequest>,
+)
+
+internal data class ReceivedInRequest(
+    @field:Schema(allowableValues = ["CASH", "BANK_ACCOUNT"])
+    val kind: String,
+    val bankAccountId: UUID?,
+)
+
+internal data class SaleLineRequest(
+    val productId: UUID,
+    val description: String?,
+    @field:Schema(description = "Thousandths") val quantity: Long,
+    @field:Schema(description = "Cents, IVA included; default the tier price (BR-INV-006)") val unitPrice: Long?,
+)
+
+internal data class VoidSaleRequest(
+    val reason: String,
+)

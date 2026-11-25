@@ -141,7 +141,8 @@
       "IN": "Ingresos",
       "EG": "Egresos",
       "TB": "Traslado bancario",
-      "CO": "Compras"
+      "CO": "Compras",
+      "VE": "Ventas"
     },
     "family": {
       "ALL": "Catálogo",
@@ -310,12 +311,14 @@
       "MANUAL": "Manual",
       "REVERSAL": "Reversión",
       "TREASURY": "Tesorería",
-      "PURCHASING": "Compras"
+      "PURCHASING": "Compras",
+      "SALES": "Ventas"
     },
     "documentType": {
       "BANK_MOVEMENT": "Movimiento bancario",
       "SUPPLIER_INVOICE": "Factura de proveedor",
-      "SUPPLIER_PAYMENT": "Pago a proveedor"
+      "SUPPLIER_PAYMENT": "Pago a proveedor",
+      "SALE": "Venta"
     }
   }
 }

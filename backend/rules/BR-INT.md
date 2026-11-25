@@ -6,7 +6,7 @@
 | Statement | A sales document is valid as a DTE only once the certifier returns its authorisation number, serie and number and SAT accepts it; the internal document number is not the legal number. |
 | Source | Prototype: FEL runs in DEMO mode, every POS receipt is stamped felEstado DEMO_SIN_CERTIFICACION with no UUID (L10980), provider label INFILE (L11455). Law: AD 13-2018 (reformed by AD 26-2019 and AD 15-2020) arts. 5-7 on the certifier's authorisation and SAT's acceptance (SAT, VERIFIED); Reglamento IVA art. 30 on serie and número (SAT copy 2024-05-27) |
 | Status | Draft |
-| Enforced by | UC-SAL-003 (a sale is `PENDIENTE` until the certifier authorises it, BR-SAL-010), UC-SAL-005 (only sales with a DTE are in the book), designed with increment 7b-1 |
+| Enforced by | UC-SAL-003 (a sale is `PENDIENTE` until the certifier authorises it, BR-SAL-010), UC-SAL-005 (only sales with a DTE are in the book), designed with increment 7b-1, backend built 2026-11-25 |
 | Related / Conflicts | BR-NUM-002, BR-SAL-001, BR-TAX-004. The prototype has no certified states. BR-INT-006 (only a configured certifier, increment 7b-1), BR-SAL-010, BR-SAL-011 |
 | Last reviewed | 2026-11-24 |
 

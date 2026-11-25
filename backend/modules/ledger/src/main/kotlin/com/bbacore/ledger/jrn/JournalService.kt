@@ -53,6 +53,8 @@ internal data class EntrySpec(
     val lines: List<LineCommand>,
     val document: DocumentRef?,
     val actor: UUID,
+    /** Why the document posts this entry (one live entry per document and purpose); ignored without a document. */
+    val purpose: PostingPurpose = PostingPurpose.MAIN,
 )
 
 /**
@@ -156,6 +158,7 @@ internal class JournalService(
                 reversalOf = null,
                 document = spec.document,
                 actor = spec.actor,
+                purpose = spec.purpose,
             )
         insertLines(id, spec.lines)
         val after =
@@ -170,6 +173,7 @@ internal class JournalService(
             after["origin"] = spec.origin
             after["documentType"] = it.type.name
             after["documentId"] = it.id.toString()
+            after["documentPurpose"] = spec.purpose.name
         }
         audit.write(
             AuditEvent(
@@ -553,6 +557,19 @@ internal class JournalService(
     }
 
     /**
+     * `Postings.checkVoid`: the period of each live entry of [document], locked shared and open (UC-JRN-004 E3's refusal, without
+     * writing). Distinct periods in date order, so two checks of one document lock in one order.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun checkVoid(document: DocumentRef) {
+        liveEntriesOf(document)
+            .map { it.date.year to it.date.monthValue }
+            .distinct()
+            .sortedWith(compareBy({ it.first }, { it.second }))
+            .forEach { (year, month) -> lockPeriod(year, month) }
+    }
+
+    /**
      * The period of the date, locked shared until the end of the transaction: a close takes it exclusively and waits for us,
      * so nothing slips into a period that is being closed.
      */
@@ -590,6 +607,7 @@ internal class JournalService(
         reversalOf: UUID?,
         document: DocumentRef?,
         actor: UUID,
+        purpose: PostingPurpose = PostingPurpose.MAIN,
     ): UUID {
         val id = UuidV7.generate(clock.instant())
         val now = clock.instant().toSqlTimestamp()
@@ -614,7 +632,7 @@ internal class JournalService(
             .param("reversalOf", reversalOf)
             .param("documentType", document?.type?.name)
             .param("documentId", document?.id)
-            .param("purpose", document?.let { PostingPurpose.MAIN.name })
+            .param("purpose", document?.let { purpose.name })
             .param("now", now)
             .param("user", actor)
             .update()

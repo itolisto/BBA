@@ -48,6 +48,7 @@ internal class JdbcPostings(
                     },
                 document = command.document,
                 actor = command.actor,
+                purpose = command.purpose,
             ),
         )
 
@@ -57,6 +58,8 @@ internal class JdbcPostings(
         actor: UUID,
     ): List<VoidedEntry> =
         journal.liveEntriesOf(document).map { journal.reverse(it, expectedVersion = null, reason = reason, actor = actor) }
+
+    override fun checkVoid(document: DocumentRef) = journal.checkVoid(document)
 
     override fun states(ids: Collection<UUID>): Map<UUID, EntryState> {
         if (ids.isEmpty()) return emptyMap()

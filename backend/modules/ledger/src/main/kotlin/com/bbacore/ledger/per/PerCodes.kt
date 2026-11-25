@@ -17,8 +17,7 @@ internal enum class PerErrorCode(
 
     /**
      * BR-PER-005: a document dated in the period waits for an outside party (a sale pending certification or cancellation,
-     * increment 7b-1), asked of `ledger.api.PeriodHolds`; params `holder`, `count`. Designed with 7b-1, raised once the close
-     * asks the holders (UC-PER-003 E7).
+     * increment 7b-1), asked of `ledger.api.PeriodHolds`; params `holder`, `count` (UC-PER-003 E7).
      */
     PER_DOCUMENTS_PENDING(409),
 

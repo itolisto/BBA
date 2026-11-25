@@ -1,0 +1,330 @@
+package com.bbacore.sales.sal
+
+import com.bbacore.audit.api.ActorDirectory
+import com.bbacore.inventory.api.Products
+import com.bbacore.ledger.api.Postings
+import com.bbacore.org.api.DimensionKind
+import com.bbacore.org.api.Dimensions
+import com.bbacore.partners.api.Customers
+import com.bbacore.platform.api.persistence.instantOrNull
+import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.tax.api.SalesParameters
+import com.bbacore.treasury.api.BankAccounts
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.stereotype.Component
+import java.sql.ResultSet
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+
+/** One stored sale, as the reads and the writes of `sales.sal` see it. */
+internal class SaleRow(
+    val id: UUID,
+    val number: String,
+    val status: SaleStatus,
+    val felStatus: FelStatus,
+    val customerId: UUID,
+    val receiverNit: String,
+    val receiverName: String,
+    val saleDate: LocalDate,
+    val dueDate: LocalDate,
+    val stockDate: LocalDate,
+    val dimensions: Map<DimensionKind, UUID?>,
+    val condition: SaleCondition,
+    val bankAccountId: UUID?,
+    val debitAccountId: UUID,
+    val vatExempt: Boolean,
+    val exemptionDocument: String?,
+    val vatRateBp: Int,
+    val currency: String,
+    val subtotal: Long,
+    val discount: Long,
+    val total: Long,
+    val baseTotal: Long,
+    val vatTotal: Long,
+    val goodsBase: Long,
+    val servicesBase: Long,
+    val lineCount: Int,
+    val notes: String?,
+    val felUuid: UUID?,
+    val felSeries: String?,
+    val felNumber: String?,
+    val felCertifiedAt: Instant?,
+    val felRejectCode: String?,
+    val felCancelRefusalCode: String?,
+    val felCancelledAt: Instant?,
+    val entryId: UUID,
+    val costEntryId: UUID?,
+    val voidReason: String?,
+    val voidRequestedAt: Instant?,
+    val voidRequestedBy: UUID?,
+    val voidedAt: Instant?,
+    val voidedBy: UUID?,
+    val version: Long,
+    val createdAt: Instant,
+    val createdBy: UUID,
+    val updatedAt: Instant,
+    val updatedBy: UUID?,
+) {
+    /** "The balance of a sale" (UseCase-SAL.md): before collections exist (7b-2), a live credit sale's total, else 0. */
+    val balance: Long get() = if (status == SaleStatus.EMITIDA && condition == SaleCondition.CREDITO) total else 0
+}
+
+/** One stored line. */
+internal class SaleLineRow(
+    val lineNo: Int,
+    val productId: UUID,
+    val productKind: String,
+    val description: String?,
+    val quantity: Long,
+    val listPrice: Long,
+    val unitPrice: Long,
+    val amount: Long,
+    val discount: Long,
+    val base: Long,
+    val vat: Long,
+    val cost: Long?,
+)
+
+/**
+ * The reads of `sales.sal`: one sale (locked or not), its lines, and the answers with what they name, read in one call per kind
+ * of reference. Joins the caller's transaction (a read needs one: outside it no row is visible).
+ */
+@Component
+internal class SaleReads(
+    private val jdbc: JdbcClient,
+    private val customers: Customers,
+    private val dimensions: Dimensions,
+    private val bankAccounts: BankAccounts,
+    private val products: Products,
+    private val postings: Postings,
+    private val actors: ActorDirectory,
+    private val parameters: SalesParameters,
+) {
+    fun find(
+        id: UUID,
+        lock: Boolean,
+    ): SaleRow? =
+        jdbc
+            .sql("SELECT $COLUMNS FROM sale WHERE tenant_id = :tenant AND id = :id" + if (lock) " FOR NO KEY UPDATE" else "")
+            .param("tenant", TenantContext.require())
+            .param("id", id)
+            .query { rs, _ -> row(rs) }
+            .optional()
+            .orElse(null)
+
+    fun lines(saleId: UUID): List<SaleLineRow> =
+        jdbc
+            .sql(
+                "SELECT line_no, product_id, product_kind, description, quantity, list_price, unit_price, amount, discount, base, vat, " +
+                    "cost FROM sale_line WHERE tenant_id = :tenant AND sale_id = :sale ORDER BY line_no",
+            ).param("tenant", TenantContext.require())
+            .param("sale", saleId)
+            .query { rs, _ ->
+                SaleLineRow(
+                    lineNo = rs.getInt("line_no"),
+                    productId = rs.getObject("product_id", UUID::class.java),
+                    productKind = rs.getString("product_kind"),
+                    description = rs.getString("description"),
+                    quantity = rs.getLong("quantity"),
+                    listPrice = rs.getLong("list_price"),
+                    unitPrice = rs.getLong("unit_price"),
+                    amount = rs.getLong("amount"),
+                    discount = rs.getLong("discount"),
+                    base = rs.getLong("base"),
+                    vat = rs.getLong("vat"),
+                    cost = rs.getObject("cost", java.lang.Long::class.java)?.toLong(),
+                )
+            }.list()
+
+    /** UC-SAL-002 (and the answer of every write): the sale with its lines and its cancellation deadline. */
+    fun detail(
+        row: SaleRow,
+        permissions: Set<String>,
+    ): SaleResponse {
+        val stored = lines(row.id)
+        val found = products.find(stored.map { it.productId }.distinct())
+        val costs = SalPermissions.STOCK_COST_READ in permissions
+        return responses(listOf(row)).single().copy(
+            lines =
+                stored.map { line ->
+                    val product = found.getValue(line.productId)
+                    SaleLineView(
+                        lineNo = line.lineNo,
+                        product = SaleProductRef(product.id, product.code, product.name, product.unit, line.productKind, product.active),
+                        description = line.description,
+                        quantity = line.quantity,
+                        listPrice = line.listPrice,
+                        unitPrice = line.unitPrice,
+                        amount = line.amount,
+                        discount = line.discount,
+                        base = line.base,
+                        vat = line.vat,
+                        cost = if (costs) line.cost else null,
+                    )
+                },
+            voidableUntil = if (row.felStatus == FelStatus.CERTIFICADO) parameters.dteCancellationDeadline(row.saleDate) else null,
+        )
+    }
+
+    /** The answers of [rows], in their order. */
+    fun responses(rows: List<SaleRow>): List<SaleResponse> {
+        if (rows.isEmpty()) return emptyList()
+        val customerMap = customers.find(rows.map { it.customerId }.distinct())
+        val values = dimensions.findAll(DIMENSION_COLUMN.keys.associateWith { kind -> rows.mapNotNull { it.dimensions[kind] }.distinct() })
+        val banks = bankAccounts.find(rows.mapNotNull { it.bankAccountId }.distinct())
+        val entries = postings.states(rows.map { it.entryId } + rows.mapNotNull { it.costEntryId })
+        val people =
+            actors.namesOf((rows.map { it.createdBy } + rows.mapNotNull { it.voidRequestedBy } + rows.mapNotNull { it.voidedBy }).toSet())
+        return rows.map { row ->
+            val customer = customerMap.getValue(row.customerId)
+            val entry = checkNotNull(entries[row.entryId]) { "a sale's entry exists (a foreign key)" }
+            val costEntry = row.costEntryId?.let { checkNotNull(entries[it]) { "a sale's cost entry exists (a foreign key)" } }
+
+            fun value(kind: DimensionKind): SaleDimensionRef? =
+                row.dimensions[kind]
+                    ?.let {
+                        values
+                            .getValue(
+                                kind,
+                            ).getValue(it)
+                    }?.let { SaleDimensionRef(it.id, it.code, it.name, it.active) }
+            SaleResponse(
+                id = row.id,
+                number = row.number,
+                status = row.status,
+                felStatus = row.felStatus,
+                customer =
+                    SaleCustomerRef(customer.id, customer.code, customer.legalName, customer.nit, customer.status, customer.finalConsumer),
+                receiver = SaleReceiver(row.receiverNit, row.receiverName),
+                saleDate = row.saleDate,
+                dueDate = row.dueDate,
+                stockDate = row.stockDate,
+                branch = checkNotNull(value(DimensionKind.BRANCH)),
+                costCenter = value(DimensionKind.COST_CENTER),
+                businessLine = value(DimensionKind.BUSINESS_LINE),
+                project = value(DimensionKind.PROJECT),
+                condition = row.condition,
+                receivedIn =
+                    when {
+                        row.condition == SaleCondition.CREDITO -> null
+                        row.bankAccountId == null -> SaleReceivedIn(RECEIVED_CASH)
+                        else ->
+                            banks.getValue(row.bankAccountId).let {
+                                SaleReceivedIn(RECEIVED_BANK, SaleBankAccountRef(it.id, it.name, it.bankName))
+                            }
+                    },
+                vatExempt = row.vatExempt,
+                exemptionDocument = row.exemptionDocument,
+                vatRate = row.vatRateBp,
+                currency = row.currency,
+                subtotal = row.subtotal,
+                discount = row.discount,
+                total = row.total,
+                base = row.baseTotal,
+                vat = row.vatTotal,
+                goodsBase = row.goodsBase,
+                servicesBase = row.servicesBase,
+                balance = row.balance,
+                lineCount = row.lineCount,
+                notes = row.notes,
+                fel =
+                    SaleFelView(
+                        row.felUuid,
+                        row.felSeries,
+                        row.felNumber,
+                        row.felCertifiedAt,
+                        row.felRejectCode,
+                        row.felCancelRefusalCode,
+                        row.felCancelledAt,
+                    ),
+                entry = SaleEntryRef(entry.id, entry.number, entry.status),
+                costEntry = costEntry?.let { SaleEntryRef(it.id, it.number, it.status) },
+                reversal = entry.reversalId?.let { SaleReversalRef(it, checkNotNull(entry.reversalNumber)) },
+                costReversal = costEntry?.reversalId?.let { SaleReversalRef(it, checkNotNull(costEntry.reversalNumber)) },
+                issuedBy = SalePerson(row.createdBy, people[row.createdBy]),
+                voidReason = row.voidReason,
+                voidRequestedAt = row.voidRequestedAt,
+                voidRequestedBy = row.voidRequestedBy?.let { SalePerson(it, people[it]) },
+                voidedAt = row.voidedAt,
+                voidedBy = row.voidedBy?.let { SalePerson(it, people[it]) },
+                version = row.version,
+                createdAt = row.createdAt,
+                createdBy = row.createdBy,
+                updatedAt = row.updatedAt,
+                updatedBy = row.updatedBy,
+            )
+        }
+    }
+
+    fun row(rs: ResultSet): SaleRow =
+        SaleRow(
+            id = rs.getObject("id", UUID::class.java),
+            number = rs.getString("number"),
+            status = SaleStatus.valueOf(rs.getString("status")),
+            felStatus = FelStatus.valueOf(rs.getString("fel_status")),
+            customerId = rs.getObject("customer_id", UUID::class.java),
+            receiverNit = rs.getString("receiver_nit"),
+            receiverName = rs.getString("receiver_name"),
+            saleDate = rs.getObject("sale_date", LocalDate::class.java),
+            dueDate = rs.getObject("due_date", LocalDate::class.java),
+            stockDate = rs.getObject("stock_date", LocalDate::class.java),
+            dimensions = DIMENSION_COLUMN.mapValues { (_, column) -> rs.getObject(column, UUID::class.java) },
+            condition = SaleCondition.valueOf(rs.getString("condition")),
+            bankAccountId = rs.getObject("bank_account_id", UUID::class.java),
+            debitAccountId = rs.getObject("debit_account_id", UUID::class.java),
+            vatExempt = rs.getBoolean("vat_exempt"),
+            exemptionDocument = rs.getString("exemption_document"),
+            vatRateBp = rs.getInt("vat_rate_bp"),
+            currency = rs.getString("currency"),
+            subtotal = rs.getLong("subtotal"),
+            discount = rs.getLong("discount"),
+            total = rs.getLong("total"),
+            baseTotal = rs.getLong("base_total"),
+            vatTotal = rs.getLong("vat_total"),
+            goodsBase = rs.getLong("goods_base"),
+            servicesBase = rs.getLong("services_base"),
+            lineCount = rs.getInt("line_count"),
+            notes = rs.getString("notes"),
+            felUuid = rs.getObject("fel_uuid", UUID::class.java),
+            felSeries = rs.getString("fel_series"),
+            felNumber = rs.getString("fel_number"),
+            felCertifiedAt = rs.instantOrNull("fel_certified_at"),
+            felRejectCode = rs.getString("fel_reject_code"),
+            felCancelRefusalCode = rs.getString("fel_cancel_refusal_code"),
+            felCancelledAt = rs.instantOrNull("fel_cancelled_at"),
+            entryId = rs.getObject("entry_id", UUID::class.java),
+            costEntryId = rs.getObject("cost_entry_id", UUID::class.java),
+            voidReason = rs.getString("void_reason"),
+            voidRequestedAt = rs.instantOrNull("void_requested_at"),
+            voidRequestedBy = rs.getObject("void_requested_by", UUID::class.java),
+            voidedAt = rs.instantOrNull("voided_at"),
+            voidedBy = rs.getObject("voided_by", UUID::class.java),
+            version = rs.getLong("version"),
+            createdAt = checkNotNull(rs.instantOrNull("created_at")),
+            createdBy = rs.getObject("created_by", UUID::class.java),
+            updatedAt = checkNotNull(rs.instantOrNull("updated_at")),
+            updatedBy = rs.getObject("updated_by", UUID::class.java),
+        )
+
+    companion object {
+        const val RECEIVED_CASH = "CASH"
+        const val RECEIVED_BANK = "BANK_ACCOUNT"
+
+        val DIMENSION_COLUMN =
+            linkedMapOf(
+                DimensionKind.BRANCH to "branch_id",
+                DimensionKind.COST_CENTER to "cost_center_id",
+                DimensionKind.BUSINESS_LINE to "business_line_id",
+                DimensionKind.PROJECT to "project_id",
+            )
+
+        const val COLUMNS =
+            "id, number, status, fel_status, customer_id, receiver_nit, receiver_name, sale_date, due_date, stock_date, branch_id, " +
+                "cost_center_id, business_line_id, project_id, condition, bank_account_id, debit_account_id, vat_exempt, " +
+                "exemption_document, vat_rate_bp, currency, subtotal, discount, total, base_total, vat_total, goods_base, services_base, " +
+                "line_count, notes, fel_uuid, fel_series, fel_number, fel_certified_at, fel_reject_code, fel_cancel_refusal_code, " +
+                "fel_cancelled_at, entry_id, cost_entry_id, void_reason, void_requested_at, void_requested_by, voided_at, voided_by, " +
+                "version, created_at, created_by, updated_at, updated_by"
+    }
+}

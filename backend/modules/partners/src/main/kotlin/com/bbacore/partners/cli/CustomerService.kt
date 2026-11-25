@@ -25,7 +25,6 @@ import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
 import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.list.ListRequest
-import com.bbacore.platform.api.list.ListResponse
 import com.bbacore.platform.api.list.PageInfo
 import com.bbacore.platform.api.persistence.instantOrNull
 import com.bbacore.platform.api.persistence.toSqlTimestamp
@@ -94,7 +93,8 @@ internal class CustomerService(
     fun list(
         request: ListRequest,
         filter: CustomerFilter,
-    ): ListResponse<CustomerResponse> {
+        permissions: Set<String>,
+    ): CustomerListResponse {
         val conditions = mutableListOf("c.tenant_id = :tenant")
         val params = mutableMapOf<String, Any>("tenant" to TenantContext.require())
         if (filter.statuses.isNotEmpty()) {
@@ -132,19 +132,23 @@ internal class CustomerService(
                 .params(params)
                 .query(Long::class.java)
                 .single()
-        return ListResponse(
-            responses(rows.take(request.size)),
+        return CustomerListResponse(
+            responses(rows.take(request.size), permissions),
             PageInfo(size = request.size, hasNext = rows.size > request.size, total = total),
+            receivablesTotal(permissions),
         )
     }
 
     /** UC-CLI-002. The consumer final has no round, so its history is empty (A2). */
     @Transactional(readOnly = true)
-    fun get(id: UUID): CustomerResponse {
+    fun get(
+        id: UUID,
+        permissions: Set<String>,
+    ): CustomerResponse {
         val row = find(id, lock = false) ?: throw notFound()
         val history = if (row.roundId == null) emptyList() else approvals.history(Subject(SubjectType.CUSTOMER, row.id))
         val names = actors.namesOf(history.flatMap { round -> round.steps.map { it.actorId } }.toSet())
-        return responses(listOf(row)).single().copy(rounds = roundViews(history, names))
+        return responses(listOf(row), permissions).single().copy(rounds = roundViews(history, names))
     }
 
     /** UC-CLI-003. [values] holds every field. */
@@ -199,7 +203,7 @@ internal class CustomerService(
                 after = mapOf("code" to code, "legalName" to complete[CustomerField.LEGAL_NAME], "nit" to nit),
             ),
         )
-        return responses(listOf(checkNotNull(find(id, lock = false)))).single()
+        return responses(listOf(checkNotNull(find(id, lock = false))), session.permissions).single()
     }
 
     /** UC-CLI-004. [values] holds the fields the body sent. */
@@ -230,7 +234,7 @@ internal class CustomerService(
         val fiscalTouched = changed.keys.any { it.fiscalDetail } && row.values[CustomerField.FISCAL_VERIFIED] == true
         if (fiscalTouched && values[CustomerField.FISCAL_VERIFIED] != true) changed[CustomerField.FISCAL_VERIFIED] = false
         val remarked = fiscalTouched && values[CustomerField.FISCAL_VERIFIED] == true
-        if (changed.isEmpty() && termErrors.isEmpty()) return responses(listOf(row)).single() // A1
+        if (changed.isEmpty() && termErrors.isEmpty()) return responses(listOf(row), session.permissions).single() // A1
 
         val nitTaken = (changed[CustomerField.NIT] as String?)?.let { nitTaken(it, except = id) } == true
         val errors =
@@ -272,7 +276,7 @@ internal class CustomerService(
                         changed.entries.associate { (field, value) -> field.json to display(field, value, names) },
             ),
         )
-        return responses(listOf(checkNotNull(find(id, lock = false)))).single()
+        return responses(listOf(checkNotNull(find(id, lock = false))), session.permissions).single()
     }
 
     /** UC-CLI-005. */
@@ -370,7 +374,7 @@ internal class CustomerService(
                 severity = AuditSeverity.WARNING,
             ),
         )
-        return responses(listOf(checkNotNull(find(id, lock = false)))).single()
+        return responses(listOf(checkNotNull(find(id, lock = false))), session.permissions).single()
     }
 
     /** UC-CLI-009: INACTIVO comes back at once, BLOQUEADO through a new round (BR-CLI-008). */
@@ -404,7 +408,7 @@ internal class CustomerService(
                 after = mapOf("code" to row.code, "status" to status.name),
             ),
         )
-        return responses(listOf(checkNotNull(find(id, lock = false)))).single()
+        return responses(listOf(checkNotNull(find(id, lock = false))), session.permissions).single()
     }
 
     /** A status change after the engine's step: the customer follows the round (ADR-0017). */
@@ -428,7 +432,7 @@ internal class CustomerService(
                 severity = severity,
             ),
         )
-        return responses(listOf(checkNotNull(find(row.id, lock = false)))).single()
+        return responses(listOf(checkNotNull(find(row.id, lock = false))), session.permissions).single()
     }
 
     /** The row is locked, so the conditional update finds it; the version check stays as a second line. */
@@ -611,7 +615,10 @@ internal class CustomerService(
         }
 
     /** The answers of [rows], with their accounts, dimensions and rounds read in one call each. */
-    private fun responses(rows: List<Row>): List<CustomerResponse> {
+    private fun responses(
+        rows: List<Row>,
+        permissions: Set<String>,
+    ): List<CustomerResponse> {
         val accountIds =
             rows.flatMap { row ->
                 row.values
@@ -626,6 +633,7 @@ internal class CustomerService(
                 .groupBy({ checkNotNull(it.key.dimension) }, { it.value as UUID })
         val values = if (dimensionIds.isEmpty()) emptyMap() else dimensions.findAll(dimensionIds)
         val rounds = approvals.summaries(rows.mapNotNull { it.roundId })
+        val balances = receivablesBalances(rows.map { it.id }, permissions)
 
         fun account(
             row: Row,
@@ -677,6 +685,7 @@ internal class CustomerService(
                     row.roundId?.let { roundId ->
                         checkNotNull(rounds[roundId]).let { CustomerRound(it.number, it.status.name, it.submittedBy, it.validatedBy) }
                     },
+                receivablesBalance = balances?.get(row.id),
                 version = row.version,
                 createdAt = row.createdAt,
                 createdBy = row.createdBy,
@@ -684,6 +693,25 @@ internal class CustomerService(
                 updatedBy = row.updatedBy,
             )
         }
+    }
+
+    /**
+     * UC-CLI-001 A3, UC-CLI-002 A3 (7b-1): each customer's receivables, summed over the modules that hold them, or null when no
+     * module holds any or one of them does not show its part to [permissions] (a partial sum would read as the whole).
+     */
+    private fun receivablesBalances(
+        ids: List<UUID>,
+        permissions: Set<String>,
+    ): Map<UUID, Long>? {
+        if (holds.isEmpty()) return null
+        val parts = holds.map { it.balances(ids, permissions) ?: return null }
+        return ids.associateWith { id -> parts.sumOf { it[id] ?: 0L } }
+    }
+
+    /** UC-CLI-001 A3: the company's receivables, on the same terms as [receivablesBalances]. */
+    private fun receivablesTotal(permissions: Set<String>): Long? {
+        if (holds.isEmpty()) return null
+        return holds.sumOf { it.total(permissions) ?: return null }
     }
 
     /** The codes of the accounts and dimensions among [values], for the audit event (a code reads better than an id). */

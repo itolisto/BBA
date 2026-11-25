@@ -1,0 +1,401 @@
+package com.bbacore.integrations.sal
+
+import com.bbacore.integrations.fel.SimulatedFelCertifier
+import com.bbacore.testsupport.LedgerSeed
+import com.bbacore.testsupport.PostgresTestContainer
+import com.bbacore.testsupport.TestClient
+import com.bbacore.testsupport.TestDimensions
+import com.bbacore.testsupport.TestTenants
+import com.jayway.jsonpath.JsonPath
+import org.springframework.test.web.servlet.ResultActions
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.sql.SQLException
+import java.time.Clock
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.UUID
+
+internal const val SALES = "/api/v1/sales"
+internal const val SALE_READ = "sale.read"
+internal const val SALE_CREATE = "sale.create"
+internal const val SALE_VOID = "sale.void"
+
+/** The V41 accounts the sales tests use. */
+internal object Codes {
+    const val CASH = "111010101"
+    const val BANK = "111020101"
+    const val OTHER_BANK = "111020102"
+    const val CLOSED_BANK = "111020103"
+    const val RECEIVABLES = "112010102"
+    const val RECEIVABLES_SIBLING = "112010101"
+    const val RECEIVABLES_THIRD = "112010104"
+    const val SALES = "411010201"
+    const val SALES_SIBLING = "411010202"
+    const val VAT_DEBIT = "211020201"
+    const val VAT_OTHER = "211020206"
+    const val COST = "511010101"
+    const val INVENTORY = "113010201"
+}
+
+internal fun today(clock: Clock): LocalDate = clock.instant().atZone(ZoneId.of("America/Guatemala")).toLocalDate()
+
+internal fun key(value: String = UUID.randomUUID().toString()) = mapOf("Idempotency-Key" to value)
+
+internal fun ifMatch(version: Any) = mapOf("If-Match" to "\"$version\"")
+
+internal fun ResultActions.body(): String = andReturn().response.contentAsString
+
+internal fun <T> ResultActions.read(path: String): T = JsonPath.read(body(), path)
+
+internal fun ResultActions.expectError(
+    httpStatus: Int,
+    code: String,
+): ResultActions = andExpect(status().`is`(httpStatus)).andExpect(jsonPath("$.code").value(code))
+
+/** The field errors of a `VALIDATION_FAILED` answer as `field code` pairs. */
+internal fun ResultActions.fieldErrors(): Set<Pair<String, String>> =
+    JsonPath
+        .read<List<Map<String, Any?>>>(body(), "$.fieldErrors")
+        .map { (it["field"] as String) to (it["code"] as String) }
+        .toSet()
+
+/**
+ * A company that sells (UC-SAL-003): the V41 chart with its sales roles, the periods of every year of the last 100 days, a region with
+ * two branches and a cost centre, the consumer final, a goods product with stock at the first branch and a service, two active bank
+ * accounts and an inactive one, all written as the owner role; and the people of UC-SAL, each signed in on first use.
+ */
+internal class SalesCompany(
+    private val clock: Clock,
+    private val signedIn: (UUID, Array<out String>) -> TestClient,
+    roles: Boolean = true,
+    years: List<Int> = (today(clock).minusDays(100).year..today(clock).year).toList(),
+) {
+    val tenant: UUID = TestTenants.create()
+    private val region = TestDimensions.region(tenant, "01")
+    val b1: UUID = TestDimensions.branch(tenant, region, "0101")
+    val b2: UUID = TestDimensions.branch(tenant, region, "0102")
+    val cc: UUID = TestDimensions.costCenter(tenant, "11")
+    val accounts: Map<String, UUID> = LedgerSeed.chart(tenant)
+    val periods: Map<Int, Map<Int, UUID>> = years.associateWith { LedgerSeed.openYear(tenant, it) }
+    private var codes = 100
+
+    init {
+        if (roles) {
+            role("CASH", Codes.CASH)
+            role("RECEIVABLES", Codes.RECEIVABLES)
+            role("SALES", Codes.SALES)
+            role("VAT_DEBIT", Codes.VAT_DEBIT)
+            role("COST_OF_SALES", Codes.COST)
+            role("INVENTORY", Codes.INVENTORY)
+        }
+    }
+
+    val finalConsumer: UUID =
+        TestTenants.asOwner(tenant) { connection ->
+            connection.prepareStatement("SELECT customer_final_consumer_create(?)").use {
+                it.setObject(1, tenant)
+                it.executeQuery().use { rows -> rows.next().let { rows.getObject(1, UUID::class.java) } }
+            }
+        }
+
+    /** Agua pura: a goods product of tier 5 000 (Q50.00) with 200 units (200 000 thousandths) worth Q5,200.00 at the first branch. */
+    val goods: UUID = product("PRODUCTO", 5_000).also { opening(it, quantity = 200_000, value = 520_000) }
+
+    /** Servicio de seguridad: a service of tier 520 000 (Q5,200.00). */
+    val service: UUID = product("SERVICIO", 520_000)
+
+    val bank: UUID = bankAccount(Codes.BANK, "BI Monetaria", true)
+    val closedBank: UUID = bankAccount(Codes.CLOSED_BANK, "BAC Cerrada", false)
+
+    /** A credit customer: limit Q50,000.00, 30 days, no own accounts. */
+    val credit: UUID by lazy { customer() }
+
+    val seller by lazy { signedIn(tenant, arrayOf(SALE_READ, SALE_CREATE, "customer.read", "product.read", "stock.read")) }
+    val accountant by lazy { signedIn(tenant, arrayOf(SALE_READ, SALE_CREATE, "stock_cost.read", "journal.read", "bank.read")) }
+    val finance by lazy { signedIn(tenant, arrayOf(SALE_READ, SALE_VOID)) }
+    val auditor by lazy { signedIn(tenant, arrayOf(SALE_READ)) }
+    val closer by lazy { signedIn(tenant, arrayOf("period.read", "period.close")) }
+
+    fun today(): LocalDate = today(clock)
+
+    fun account(code: String): UUID = accounts.getValue(code)
+
+    fun role(
+        role: String,
+        code: String?,
+    ) = owner(
+        "INSERT INTO system_account (tenant_id, role, account_id) VALUES ('$tenant', '$role', " +
+            (code?.let { "'${account(it)}'" } ?: "NULL") +
+            ") ON CONFLICT (tenant_id, role) DO UPDATE SET account_id = EXCLUDED.account_id, version = system_account.version + 1",
+    )
+
+    fun product(
+        kind: String = "PRODUCTO",
+        price: Long = 5_000,
+        active: Boolean = true,
+    ): UUID {
+        val id = UUID.randomUUID()
+        val n = ++codes
+        owner(
+            "INSERT INTO product (id, tenant_id, code, name, kind, active) VALUES ('$id', '$tenant', 'P-$n', 'Producto $n', '$kind', $active)",
+            "INSERT INTO product_price_tier (tenant_id, product_id, from_quantity, unit_price) VALUES ('$tenant', '$id', 0, $price)",
+        )
+        return id
+    }
+
+    /** Opening stock of [product] at [branch], dated [date], as the seeds write it (owner). */
+    fun opening(
+        product: UUID,
+        branch: UUID = b1,
+        quantity: Long = 10_000,
+        value: Long = 100_000,
+        date: LocalDate = today().minusMonths(1),
+    ) = owner(
+        "INSERT INTO stock_movement (tenant_id, product_id, branch_id, movement_date, kind, quantity_in, value_in) " +
+            "VALUES ('$tenant', '$product', '$branch', '$date', 'APERTURA', $quantity, $value)",
+    )
+
+    fun bankAccount(
+        ledger: String,
+        name: String,
+        active: Boolean,
+    ): UUID {
+        val id = UUID.randomUUID()
+        owner(
+            "INSERT INTO bank_account (id, tenant_id, name, bank_name, account_type, account_number, ledger_account_id, active) " +
+                "VALUES ('$id', '$tenant', '$name', 'Banco', 'MONETARIA', '${++codes}', '${account(ledger)}', $active)",
+        )
+        return id
+    }
+
+    /**
+     * A customer taken to ACTIVO through its round (or left as [status]), as the owner role: on credit with [limit] and [days], or on
+     * cash with [limit] 0; exempt with its document until [validUntil] when given; its own accounts when named by code.
+     */
+    fun customer(
+        limit: Long = 5_000_000,
+        days: Int = 30,
+        status: String = "ACTIVO",
+        validUntil: LocalDate? = null,
+        receivables: String? = null,
+        sales: String? = null,
+        vat: String? = null,
+        name: String? = null,
+    ): UUID {
+        val id = UUID.randomUUID()
+        val round = UUID.randomUUID()
+        val n = ++codes
+        val credit = limit > 0
+
+        fun ref(code: String?) = code?.let { "'${account(it)}'" } ?: "NULL"
+        val exemption = validUntil?.let { "true, 'EXE-$n', '$it'" } ?: "false, NULL, NULL"
+        owner(
+            "INSERT INTO approval_round (id, tenant_id, subject_type, subject_id, number, opened_at) " +
+                "VALUES ('$round', '$tenant', 'CUSTOMER', '$id', 1, now())",
+            step(round, "SUBMIT"),
+            "INSERT INTO customer (id, tenant_id, code, status, current_round_id, legal_name, nit, customer_type, fiscal_verified, " +
+                "credit_enabled, credit_limit, credit_days, vat_exempt, " +
+                "exemption_document, exemption_valid_until, receivables_account_id, " +
+                "sales_account_id, vat_debit_account_id, created_by, updated_by) VALUES ('$id', '$tenant', 'CLI-2026-${"%06d".format(
+                    n,
+                )}', " +
+                "'PENDIENTE_VALIDACION', '$round', '${name ?: "Cliente $n, S.A."}', " +
+                "'${5_600_000 + n}', 'EMPRESA', true, $credit, $limit, " +
+                "${if (credit) days else 0}, $exemption, ${ref(receivables)}, ${ref(sales)}, ${ref(vat)}, '${UUID.randomUUID()}', " +
+                "'${UUID.randomUUID()}')",
+        )
+        if (status != "PENDIENTE_VALIDACION") {
+            owner(
+                step(round, "VALIDATE"),
+                "UPDATE customer SET status = 'PENDIENTE_APROBACION', version = version + 1 WHERE id = '$id'",
+                step(round, "APPROVE"),
+                "UPDATE customer SET status = 'ACTIVO', version = version + 1 WHERE id = '$id'",
+            )
+        }
+        if (status in setOf("INACTIVO", "BLOQUEADO")) {
+            owner(
+                "UPDATE customer SET status = '$status', stop_reason = 'Prueba', " +
+                    "stopped_at = now(), stopped_by = '${UUID.randomUUID()}', " +
+                    "version = version + 1 WHERE id = '$id'",
+            )
+        }
+        return id
+    }
+
+    private fun step(
+        round: UUID,
+        kind: String,
+    ) = "INSERT INTO approval_step (tenant_id, round_id, kind, actor_id, occurred_at) " +
+        "VALUES ('$tenant', '$round', '$kind', '${UUID.randomUUID()}', now())"
+
+    // ---- bodies and actions ---------------------------------------------------------------------------------------------------------
+
+    fun line(
+        product: UUID = goods,
+        quantity: Long = 1000,
+        unitPrice: Long? = null,
+        description: String? = null,
+    ) = """{"productId":"$product","quantity":$quantity""" + (unitPrice?.let { ""","unitPrice":$it""" } ?: "") +
+        (description?.let { ""","description":"$it"""" } ?: "") + "}"
+
+    /** A sale's body; [extra] is added to the header fields. */
+    fun body(
+        lines: List<String> = listOf(line()),
+        customer: UUID = credit,
+        condition: String = "CREDITO",
+        date: LocalDate = today(),
+        branch: UUID = b1,
+        discount: Long? = null,
+        extra: String = "",
+    ): String =
+        """{"customerId":"$customer","saleDate":"$date","branchId":"$branch","condition":"$condition",""" +
+            (discount?.let { """"discount":$it,""" } ?: "") + (if (extra.isEmpty()) "" else "$extra,") +
+            """"lines":[${lines.joinToString(",")}]}"""
+
+    /** A cash body for the consumer final. */
+    fun cash(
+        lines: List<String> = listOf(line()),
+        customer: UUID = finalConsumer,
+        extra: String = "",
+    ) = body(lines, customer, "CONTADO", extra = extra)
+
+    fun issue(
+        body: String = body(),
+        by: TestClient = accountant,
+        key: Map<String, String> = key(),
+    ): ResultActions = by.post(SALES, body, key)
+
+    /** An issued sale's id. */
+    fun issued(body: String = body()): String = issue(body).andExpect(status().isCreated).read("$.id")
+
+    fun sale(id: String): ResultActions = accountant.get("$SALES/$id")
+
+    fun version(id: String): Long = sale(id).read<Number>("$.version").toLong()
+
+    fun felStatus(id: String): String = sale(id).read("$.felStatus")
+
+    fun void(
+        id: String,
+        reason: String = "Se facturó al cliente equivocado",
+        version: Long = version(id),
+        by: TestClient = finance,
+        key: Map<String, String> = key(),
+    ): ResultActions = by.post("$SALES/$id/void", """{"reason":"$reason"}""", ifMatch(version) + key)
+
+    fun balance(customer: UUID = credit): Long =
+        (query("SELECT balance FROM customer_balance WHERE customer_id = ?", customer).singleOrNull()?.get("balance") as Long?) ?: 0
+
+    fun drift(): List<Map<String, Any?>> = query("SELECT * FROM customer_balance_drift()")
+
+    fun entries(sale: String): List<Map<String, Any?>> =
+        query(
+            "SELECT id, number, type, origin, status, entry_date, document_type, document_purpose, reference, concept, total, " +
+                "reversed_by FROM journal_entry WHERE document_id = ?::uuid ORDER BY document_purpose DESC",
+            sale,
+        )
+
+    fun entryLines(entry: Any?): List<Map<String, Any?>> =
+        query(
+            "SELECT l.line_no, a.code, l.debit, l.credit, l.branch_id, l.cost_center_id FROM journal_entry_line l JOIN account a " +
+                "ON a.id = l.account_id WHERE l.entry_id = ? ORDER BY l.line_no",
+            entry,
+        )
+
+    fun movements(sale: String): List<Map<String, Any?>> =
+        query(
+            "SELECT product_id, branch_id, sequence, movement_date, kind, " +
+                "quantity_in, quantity_out, value_in, value_out, document_number " +
+                "FROM stock_movement WHERE document_id = ?::uuid ORDER BY sequence",
+            sale,
+        )
+
+    fun outbox(sale: String): List<Map<String, Any?>> =
+        query(
+            "SELECT action, attempts, last_error, claimed_until, next_attempt_at, done_at FROM sale_fel_outbox WHERE sale_id = ?::uuid " +
+                "ORDER BY created_at, action",
+            sale,
+        )
+
+    fun stockOf(
+        product: UUID = goods,
+        branch: UUID = b1,
+    ): Pair<Long, Long> =
+        query("SELECT quantity, value FROM stock_balance WHERE product_id = ? AND branch_id = ?", product, branch)
+            .singleOrNull()
+            ?.let { (it["quantity"] as Long) to (it["value"] as Long) } ?: (0L to 0L)
+
+    fun counter(
+        type: String,
+        year: Int = today().year,
+    ): Long? =
+        query("SELECT last_value FROM number_sequence WHERE type = ? AND year = ?", type, year).singleOrNull()?.get("last_value") as Long?
+
+    fun saleCount(): Long = query("SELECT count(*) AS n FROM sale").single()["n"] as Long
+
+    fun owner(vararg sql: String) {
+        TestTenants.asOwner(tenant) { connection -> connection.createStatement().use { st -> sql.forEach { st.execute(it) } } }
+    }
+
+    /** The message of the failure of [sql] run as the owner in one committed transaction, or null when it succeeds. */
+    fun ownerError(vararg sql: String): String? = runCatching { owner(*sql) }.exceptionOrNull()?.message
+
+    fun query(
+        sql: String,
+        vararg parameters: Any?,
+    ): List<Map<String, Any?>> = TestTenants.query(tenant, sql, *parameters)
+
+    fun idOf(client: TestClient): UUID = UUID.fromString(client.get("/api/v1/me").read<String>("$.user.id"))
+
+    fun closePeriod(
+        year: Int,
+        month: Int,
+    ) = owner(
+        "UPDATE accounting_period SET status = 'CLOSED', closed_at = now(), closed_by = '${UUID.randomUUID()}', version = version + 1 " +
+            "WHERE year = $year AND month = $month",
+    )
+
+    /** The single number [sql] answers, run as the application role with the tenant bound (RLS alone decides), rolled back. */
+    fun appCount(sql: String): Long =
+        PostgresTestContainer.appConnection().use { connection ->
+            connection.autoCommit = false
+            try {
+                connection.prepareStatement("SELECT set_config('app.tenant_id', ?, true)").use {
+                    it.setString(1, tenant.toString())
+                    it.execute()
+                }
+                connection.createStatement().use { st ->
+                    st.executeQuery(sql).use {
+                        it.next()
+                        it.getLong(1)
+                    }
+                }
+            } finally {
+                connection.rollback()
+            }
+        }
+
+    /** The SQLState of [sql] run as the application role with the tenant bound, rolled back; null when it succeeds. */
+    fun asApp(sql: String): String? =
+        PostgresTestContainer.appConnection().use { connection ->
+            connection.autoCommit = false
+            try {
+                connection.prepareStatement("SELECT set_config('app.tenant_id', ?, true)").use {
+                    it.setString(1, tenant.toString())
+                    it.execute()
+                }
+                runCatching {
+                    connection.createStatement().use {
+                        it.execute(
+                            sql,
+                        )
+                    }
+                }.exceptionOrNull()?.let { (it as SQLException).sqlState }
+            } finally {
+                connection.rollback()
+            }
+        }
+}
+
+/** The simulated certifier's state between tests: back to success, the counts at zero. */
+internal fun SimulatedFelCertifier.ready(): SimulatedFelCertifier = also { it.reset() }

@@ -34,6 +34,7 @@
         "SAT": "Proveedor importado de SAT",
         "TB": "Partida de traslado bancario",
         "TRA": "Traslado",
+        "VE": "Partida de ventas",
         "VTA": "Venta"
       }
     },

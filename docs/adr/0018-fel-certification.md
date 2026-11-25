@@ -1,6 +1,6 @@
 # ADR-0018: Certifying sales documents (FEL)
 
-- **Status:** Accepted (2026-11-24, with the rejection handled by the system)
+- **Status:** Accepted (2026-11-24, with the rejection handled by the system); amended 2026-11-25 (amendment 1, accepted)
 - **Date:** 2026-11-24
 - **Deciders:** Mauricio Flores
 
@@ -47,3 +47,15 @@ Option 3, with these rules:
 - New rules (Draft): the states and their meaning, the period-close refusal, the void order, the rejection handling once the user decides.
 - `docs/architecture/arquitectura-tecnica.md` does not describe FEL yet; it gains a paragraph when this ADR is accepted (and the root `CLAUDE.md` "Docs that drift" line follows).
 - When a certifier is chosen (a-11): its adapter implements the port, `find` maps to its lookup by reference, contingency is designed, and the Draft parameters are verified.
+
+## Amendments
+
+### Amendment 1 (accepted by the user 2026-11-25, with the build of increment 7b-1)
+
+Three points the design of 7b-1 left "to confirm with the user", decided:
+
+- **(a) The stock of a rejected or voided sale returns on the business date of the rejection or the void**, while its entries are reversed on the sale's own date. The Decision's "reversing its entries and stock on the sale's own date" holds for the entries only: a return dated the sale's date would break BR-INV-009 whenever the product moved at the branch since (BR-INV-013, BR-SAL-013).
+- **(b) A period cannot close while a sale dated in it has its cancellation pending** (`ANULACION_PENDIENTE`), as well as while one is pending certification: the reversal after the certifier's cancellation is dated the sale's date, so it must still fit in an open period (BR-PER-005, UC-PER-003 E7).
+- **(c) A sale still pending certification cannot be voided until `find` confirms whether a DTE exists**: the void first asks `find`; a DTE found certifies the sale and the void goes on; nothing found, or no answer, refuses the void (`SAL_FEL_PENDING`) and the worker keeps certifying it (BR-SAL-012, UC-SAL-004 A3 and E4). A local void of a sale that may still get a DTE would leave a DTE with no sale behind it.
+
+As built (2026-11-25), within the Decision: the outbox's `last_error` gains `RECORD_FAILED` (the certifier answered but the answer could not be recorded, an unknown outcome like a timeout), and every attempt after an unknown outcome (a timeout, a certifier error, a failed record, or a claim that expired) asks `find` first; only an attempt after `UNREACHABLE` sends again at once. The issue's and the void's row is inserted already claimed by the request, so the worker never races the request's own attempt. A claim is fenced: a holder releases or gives back a row only while the claim it took is still the row's (db-reviewer 2026-11-25), so a holder whose claim expired cannot overwrite the next holder's.

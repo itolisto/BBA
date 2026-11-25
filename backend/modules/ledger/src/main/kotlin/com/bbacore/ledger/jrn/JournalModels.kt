@@ -28,10 +28,10 @@ internal data class EntryLineResponse(
 
 /** The document a module posted the entry for (ADR-0016); null on a manual entry and on a reversal. */
 internal data class EntryDocumentResponse(
-    @field:Schema(allowableValues = ["BANK_MOVEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT"])
+    @field:Schema(allowableValues = ["BANK_MOVEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE"])
     val type: String,
     val id: UUID,
-    @field:Schema(allowableValues = ["MAIN"])
+    @field:Schema(allowableValues = ["MAIN", "COST"])
     val purpose: String,
 )
 
@@ -39,9 +39,9 @@ internal data class EntryDocumentResponse(
 internal data class EntrySummaryResponse(
     val id: UUID,
     val number: String,
-    @field:Schema(allowableValues = ["DI", "AJ", "IN", "EG", "TB", "CO"])
+    @field:Schema(allowableValues = ["DI", "AJ", "IN", "EG", "TB", "CO", "VE"])
     val type: String,
-    @field:Schema(allowableValues = ["MANUAL", "REVERSAL", "TREASURY", "PURCHASING"])
+    @field:Schema(allowableValues = ["MANUAL", "REVERSAL", "TREASURY", "PURCHASING", "SALES"])
     val origin: String,
     val date: LocalDate,
     val periodId: UUID,
@@ -93,9 +93,9 @@ internal data class EntrySummaryResponse(
 internal data class EntryResponse(
     val id: UUID,
     val number: String,
-    @field:Schema(allowableValues = ["DI", "AJ", "IN", "EG", "TB", "CO"])
+    @field:Schema(allowableValues = ["DI", "AJ", "IN", "EG", "TB", "CO", "VE"])
     val type: String,
-    @field:Schema(allowableValues = ["MANUAL", "REVERSAL", "TREASURY", "PURCHASING"])
+    @field:Schema(allowableValues = ["MANUAL", "REVERSAL", "TREASURY", "PURCHASING", "SALES"])
     val origin: String,
     val date: LocalDate,
     val periodId: UUID,

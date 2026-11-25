@@ -1,0 +1,115 @@
+package com.bbacore.sales.api
+
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+
+/** One item of a DTE: what the sale line says, IVA included (cents, thousandths). [goods] is a `PRODUCTO` line (B), else a service (S). */
+data class FelItem(
+    val lineNo: Int,
+    val goods: Boolean,
+    val description: String,
+    val quantity: Long,
+    val unitPrice: Long,
+    val discount: Long,
+    val base: Long,
+    val vat: Long,
+    val total: Long,
+)
+
+/**
+ * The DTE of a sale (type FACT) as `sales` sends it to the certifier (ADR-0018). [reference] is the sale's id, the issuer's reference
+ * that makes a retry safe: `find` answers whether the certifier already holds a DTE for it.
+ */
+data class FelDocument(
+    val reference: UUID,
+    val number: String,
+    val date: LocalDate,
+    val receiverNit: String,
+    val receiverName: String,
+    val vatExempt: Boolean,
+    val currency: String,
+    val items: List<FelItem>,
+    val total: Long,
+    val vat: Long,
+)
+
+/** The certifier's authorisation of a DTE (BR-INT-001). */
+data class FelAuthorization(
+    val uuid: UUID,
+    val series: String,
+    val number: String,
+    val certifiedAt: Instant,
+)
+
+/** The answer to `certify`. */
+sealed interface FelCertification {
+    data class Certified(
+        val authorization: FelAuthorization,
+    ) : FelCertification
+
+    /** The certifier refused the DTE; [code] is its code (BR-SAL-013). */
+    data class Rejected(
+        val code: String,
+    ) : FelCertification
+}
+
+/** The answer to `cancel`. */
+sealed interface FelCancellation {
+    data class Cancelled(
+        val cancelledAt: Instant,
+    ) : FelCancellation
+
+    /** The certifier refused to cancel (SAT's window over, a DTE in a filing); [code] is its code (BR-SAL-001). */
+    data class Refused(
+        val code: String,
+    ) : FelCancellation
+}
+
+/** The answer to `find`: whether the certifier holds a DTE for a reference, and in what state. */
+sealed interface FelLookup {
+    data object None : FelLookup
+
+    data class Valid(
+        val authorization: FelAuthorization,
+    ) : FelLookup
+
+    data class Cancelled(
+        val authorization: FelAuthorization,
+        val cancelledAt: Instant,
+    ) : FelLookup
+}
+
+/** The certifier could not be reached: nothing was sent, so the call is safe to repeat as it was. */
+class FelUnreachableException(
+    message: String,
+) : RuntimeException(message)
+
+/** No answer came in time: the outcome is unknown, and the next attempt asks `find` before sending again. */
+class FelTimeoutException(
+    message: String,
+) : RuntimeException(message)
+
+/**
+ * The FEL certifier (ADR-0018), declared by `sales` and implemented above it in `integrations`: the simulated certifier in the
+ * development and test profiles, the chosen certifier's adapter later (question a-11). Every call carries the sale's id as the
+ * issuer's reference. A call is made with no database transaction open. Each method answers, or throws [FelUnreachableException]
+ * or [FelTimeoutException]; any other exception counts as a certifier error (`CERTIFIER_ERROR`, an unknown outcome).
+ *
+ * Requirement on a real adapter (a-11): each call gives up (throws [FelTimeoutException]) well inside the outbox claim of 60 s
+ * (`SaleFelOutbox.CLAIM`), so no worker can take the row and ask `find` while a call of the request is still in flight; and, where
+ * the certifier allows it, `certify` is idempotent by the issuer's reference, so even that race cannot give one sale two DTEs.
+ *
+ * With the setting `bba.fel.certifier` absent no implementation is active, and every issue and void refuses with
+ * `SAL_CERTIFIER_NOT_CONFIGURED` (BR-INT-006): `sales` never falls back to a simulated certifier.
+ */
+interface FelCertifier {
+    fun certify(document: FelDocument): FelCertification
+
+    fun cancel(
+        reference: UUID,
+        reason: String,
+    ): FelCancellation
+
+    fun find(reference: UUID): FelLookup
+}

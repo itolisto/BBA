@@ -518,7 +518,7 @@ E7 (7b-1) is tested under UC-SAL-003 (TC-SAL-003-18) and UC-SAL-004 (TC-SAL-004-
 |---|---|
 | UC-PER-001 | Implemented (backend and web) |
 | UC-PER-002 | Implemented (backend and web) |
-| UC-PER-003 | Implemented (backend and web); E7 (`PER_DOCUMENTS_PENDING`, BR-PER-005) designed with increment 7b-1, built with UC-SAL |
+| UC-PER-003 | Implemented (backend and web); E7 (`PER_DOCUMENTS_PENDING`, BR-PER-005) designed with increment 7b-1, backend built with UC-SAL (2026-11-25: `ledger.api.PeriodHolds`, implemented by `sales`; TC-SAL-003-18, TC-SAL-004-05); the web's message for it waits for the web of 7b-1 |
 | UC-PER-004 | Implemented (backend and web) |
 
 The web (2026-11-18): the periods screen at `/contabilidad/periodos` with the year in the URL. A year that is not opened offers "Abrir ejercicio" to a user with `period.open`. The e2e case TC-PER-002-01 opens the first unopened year in range and is skipped when there is none, because an opened year cannot be undone on a persistent stack.

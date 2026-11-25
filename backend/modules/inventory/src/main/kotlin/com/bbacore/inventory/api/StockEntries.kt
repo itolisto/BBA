@@ -6,6 +6,9 @@ import java.util.UUID
 /** The documents of other modules that move stock (each joins this list with its first movement). */
 enum class StockDocumentType {
     SUPPLIER_INVOICE,
+
+    /** A sale invoice (UC-SAL-003, UC-SAL-004): its `VENTA` exits and their `ANULACION_VENTA` returns (BR-INV-013). */
+    SALE,
 }
 
 /** The document a movement belongs to: its type, its id and the number the kardex shows. */
@@ -22,6 +25,12 @@ data class StockEntryLine(
     val value: Long,
 )
 
+/** One exit of a sale: [quantity] thousandths of [productId] (a `PRODUCTO`). */
+data class StockExitLine(
+    val productId: UUID,
+    val quantity: Long,
+)
+
 /** A product whose stock moved since a document's entry, so the document's stock cannot be undone (BR-INV-012). */
 data class StockMovedSince(
     val productId: UUID,
@@ -29,7 +38,7 @@ data class StockMovedSince(
 )
 
 /**
- * How another module moves stock (`inventory` owns `stock_movement`; first caller `purchasing`, the supplier invoices), in the
+ * How another module moves stock (`inventory` owns `stock_movement`; callers `purchasing`, the supplier invoices, and `sales`, the sale invoices), in the
  * caller's transaction and under the request's tenant. Both lock the products `FOR NO KEY UPDATE` in id order first (the lock order
  * of every stock writer, UseCase-INV.md) and check under those locks what the database would refuse, so the caller gets a code:
  * an entry dated before the last movement of its product and branch answers `INV_MOVEMENT_BEFORE_LAST` (BR-INV-009), with the
@@ -51,13 +60,41 @@ interface StockEntries {
     /**
      * BR-INV-012: takes the stock of [document]'s `COMPRA` movements out with `ANULACION_COMPRA` movements dated [date], each of its
      * `COMPRA`'s quantity and value, in product id order and, for one product, newest entry first. Refused, writing nothing, when
-     * a movement of another document follows the document's first `COMPRA` of a product at its branch, other than one of a supplier
-     * invoice whose `COMPRA` movements there are all taken out: the answer is then those products, in id order; empty when the
-     * stock went out.
+     * a movement of another document follows the document's first `COMPRA` of a product at its branch, other than one of a document
+     * whose movements there are all undone (a voided supplier invoice: as many `ANULACION_COMPRA` as `COMPRA`; a voided sale: as many
+     * `ANULACION_VENTA` as `VENTA`; BR-INV-012 as widened 2026-11-25): the answer is then those products, in id order; empty when
+     * the stock went out.
      */
     fun purchaseVoid(
         document: StockDocument,
         date: LocalDate,
         actor: UUID,
     ): List<StockMovedSince>
+
+    /**
+     * BR-INV-013: a `VENTA` movement per line at [branchId], dated [date] (the business date of the issue), naming [document], in
+     * product id order (lines of one product in their given order), each valued by the trigger at the average cost (BR-INV-001).
+     * Answers each line's value (cents) in the order of [lines]. Refused, writing nothing, with `INV_INSUFFICIENT_STOCK` (BR-INV-002;
+     * `params.product` and `params.branch` codes, `params.available` and `params.requested` thousandths, the lines of one product
+     * counted together) or `INV_MOVEMENT_BEFORE_LAST`, checked under the products' locks.
+     */
+    fun saleOut(
+        document: StockDocument,
+        branchId: UUID,
+        date: LocalDate,
+        lines: List<StockExitLine>,
+        actor: UUID,
+    ): List<Long>
+
+    /**
+     * BR-INV-013: gives back the stock of [document]'s `VENTA` movements with `ANULACION_VENTA` movements dated [date] (the business
+     * date of the void or rejection), each of its `VENTA`'s quantity and value (the trigger takes the value), in product id order
+     * and, for one product, newest exit first. An inflow: no stock check refuses it; `INV_MOVEMENT_BEFORE_LAST` still does.
+     * Nothing happens when the sale moved no stock.
+     */
+    fun saleReturn(
+        document: StockDocument,
+        date: LocalDate,
+        actor: UUID,
+    )
 }

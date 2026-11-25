@@ -25,4 +25,11 @@ interface Products {
         ids: Collection<UUID>,
         forShare: Boolean = false,
     ): Map<UUID, ProductRef>
+
+    /**
+     * BR-INV-006: the unit price (cents) of the tier each of [quantities] reaches, the last tier whose `fromQuantity` is at or below
+     * it (every product has the tier from 0), in the order of [quantities]; null for a product that is not the tenant's. Caller
+     * `sales` (UC-SAL-003: the default price and `list_price`).
+     */
+    fun tierPrices(quantities: List<Pair<UUID, Long>>): List<Long?>
 }

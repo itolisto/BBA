@@ -17,4 +17,8 @@ dependencies {
     // The inventory book counts a supplier invoice's stock at its stock date (UC-INV-007, TC-PAY-003-27): the invoice is recorded
     // and voided through purchasing's API.
     testImplementation(project(":modules:purchasing"))
+    // The sales book (UC-SAL-005) and the inventory book's sales (TC-SAL-003-26) are tested on sales issued, certified and voided
+    // through the sales API, with the simulated certifier of integrations (its controls, integrations.api.SimulatedCertifier).
+    testImplementation(project(":modules:sales"))
+    testImplementation(project(":modules:integrations"))
 }

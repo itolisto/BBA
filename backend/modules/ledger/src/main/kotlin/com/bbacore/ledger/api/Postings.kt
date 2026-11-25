@@ -7,6 +7,7 @@ import java.util.UUID
 enum class PostingOrigin {
     TREASURY,
     PURCHASING,
+    SALES,
 }
 
 /** The kind of document an entry belongs to, and the origin that posts it. */
@@ -23,11 +24,17 @@ enum class DocumentType(
     BANK_MOVEMENT(PostingOrigin.TREASURY),
     SUPPLIER_INVOICE(PostingOrigin.PURCHASING),
     SUPPLIER_PAYMENT(PostingOrigin.PURCHASING, copiesDebits = true),
+
+    /** A sale invoice (UC-SAL-003): its sale entry ([PostingPurpose.MAIN]) and its cost entry ([PostingPurpose.COST]). */
+    SALE(PostingOrigin.SALES),
 }
 
 /** Why a document posts an entry: one document may post more than one (a sale and its cost). One live entry per purpose. */
 enum class PostingPurpose {
     MAIN,
+
+    /** The cost of what a sale's stock exit took (BR-SAL-015), beside the sale entry of the same sale. */
+    COST,
 }
 
 /** The document an entry belongs to. */
@@ -52,7 +59,7 @@ data class PostingLine(
 )
 
 /**
- * A module's posting. [type] is the entry type from the catalogue (BR-NUM-001: `IN`, `EG`, `TB` for treasury, `CO` and `EG` for purchasing), [reference] what
+ * A module's posting. [type] is the entry type from the catalogue (BR-NUM-001: `IN`, `EG`, `TB` for treasury, `CO` and `EG` for purchasing, `VE` for sales), [reference] what
  * the books show beside the number (the document's number, or the bank's reference), [actor] the user the entry is recorded for.
  */
 data class PostingCommand(
@@ -129,6 +136,13 @@ interface Postings {
         reason: String,
         actor: UUID,
     ): List<VoidedEntry>
+
+    /**
+     * What [voidFor] would refuse for the period, checked without writing (UC-SAL-004 step 4): the period of each live entry of
+     * [document] is locked shared until the end of the caller's transaction (a close waits) and must be open, else
+     * `JRN_PERIOD_CLOSED` with its `year` and `month`. Nothing happens when the document has no live entry.
+     */
+    fun checkVoid(document: DocumentRef)
 
     /** The entries among [ids] with their reversals, in one read; an id that is not an entry of the tenant is missing. */
     fun states(ids: Collection<UUID>): Map<UUID, EntryState>

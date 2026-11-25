@@ -16,7 +16,7 @@
 | Statement | The purchases book and the sales book are separate, chronological and authorised by SAT, and each document carries at least its serie, número and date, the counterparty's NIT and name, the net price and the IVA; the sales book also shows exports and exempt sales, and a monthly summary closes each book. |
 | Source | Prototype: books mentioned in `docs/domain/guatemala.md`, with IDP columns. Law: Reglamento IVA arts. 37-39 (SAT copy 2024-05-27, VERIFIED); habilitación by SAT form SAT-7121 (SAT page) |
 | Status | Draft |
-| Enforced by | UC-SAL-005 (the sales book, increment 7b-1); the purchases book: UC-REP (later) |
+| Enforced by | UC-SAL-005 (the sales book, increment 7b-1); the purchases book: UC-REP (later); backend built 2026-11-25 (increment 7b-1) |
 | Related / Conflicts | BR-TAX-016, BR-TAX-024. Folio count and tariff are pending (two sources disagree) |
 | Last reviewed | 2026-11-24 |
 

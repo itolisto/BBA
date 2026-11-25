@@ -16,8 +16,10 @@
 -- supplier_invoice.read also for TESORERIA, FIN_GER and AUDITOR; supplier_invoice.void for ADMIN and FIN_GER; payment.read also
 -- for CONTADOR. The supplier-payment codes (2026-11-23, increment 6c-2): payment.void for ADMIN and FIN_GER.
 -- The customer codes (2026-11-24, increment 7a): customer.read also for CONTADOR, TESORERIA and AUDITOR; the sales profiles
--- as in the prototype, with account.read and dimension.read for VENTAS_AUX (user decision 2026-11-24). The sale.* codes grant
--- nothing until UC-SAL declares them (increment 7b).
+-- as in the prototype, with account.read and dimension.read for VENTAS_AUX (user decision 2026-11-24). The sale codes (2026-11-24
+-- with the 7b proposal, increment 7b-1): sale.create also for CONTADOR; sale.void for ADMIN and FIN_GER; sale.read also for
+-- CONTADOR, TESORERIA, FIN_GER and AUDITOR; and (user decision 2026-11-25) product.read and stock.read for VENTAS_AUX, the issue
+-- page's pickers. VENTAS_AUX and CONTADOR hold no bank.read, so their cash sales go to the cash account only (UC-SAL-003 E17).
 -- The profile names are working names for the demo; the prototype shows only the codes.
 --
 -- When PERMISSIONS.md changes, change this file with it. A code no backend module declares yet is stored
@@ -97,6 +99,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'sale.create'),
   ('ADMIN', 'sale.read'),
   ('ADMIN', 'sale.review'),
+  ('ADMIN', 'sale.void'),
   ('ADMIN', 'sat.approve'),
   ('ADMIN', 'sat.import'),
   ('ADMIN', 'sat.post'),
@@ -178,6 +181,8 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('CONTADOR', 'period.read'),
   ('CONTADOR', 'purchase_order.read'),
   ('CONTADOR', 'report.read'),
+  ('CONTADOR', 'sale.create'),
+  ('CONTADOR', 'sale.read'),
   ('CONTADOR', 'sat.import'),
   ('CONTADOR', 'sat.post'),
   ('CONTADOR', 'sat.read'),
@@ -195,6 +200,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('TESORERIA', 'payment.prepare'),
   ('TESORERIA', 'payment.read'),
   ('TESORERIA', 'report.read'),
+  ('TESORERIA', 'sale.read'),
   ('TESORERIA', 'supplier.read'),
   ('TESORERIA', 'supplier_invoice.read'),
   -- FIN_GER
@@ -224,6 +230,8 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('FIN_GER', 'period.reopen'),
   ('FIN_GER', 'purchase_order.read'),
   ('FIN_GER', 'report.read'),
+  ('FIN_GER', 'sale.read'),
+  ('FIN_GER', 'sale.void'),
   ('FIN_GER', 'sat.approve'),
   ('FIN_GER', 'sat.read'),
   ('FIN_GER', 'supplier_invoice.read'),
@@ -244,6 +252,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('AUDITOR', 'period.read'),
   ('AUDITOR', 'purchase_order.read'),
   ('AUDITOR', 'report.read'),
+  ('AUDITOR', 'sale.read'),
   ('AUDITOR', 'sat.read'),
   ('AUDITOR', 'supplier.read'),
   ('AUDITOR', 'supplier_invoice.read'),
@@ -253,8 +262,10 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('VENTAS_AUX', 'customer.read'),
   ('VENTAS_AUX', 'customer.update'),
   ('VENTAS_AUX', 'dimension.read'),
+  ('VENTAS_AUX', 'product.read'),
   ('VENTAS_AUX', 'sale.create'),
   ('VENTAS_AUX', 'sale.read'),
+  ('VENTAS_AUX', 'stock.read'),
   -- VENTAS_REV
   ('VENTAS_REV', 'customer.read'),
   ('VENTAS_REV', 'customer.review'),

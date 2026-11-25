@@ -37,4 +37,23 @@ internal class JdbcProducts(
             }.list()
             .associateBy { it.id }
     }
+
+    override fun tierPrices(quantities: List<Pair<UUID, Long>>): List<Long?> {
+        if (quantities.isEmpty()) return emptyList()
+        val tiers =
+            jdbc
+                .sql(
+                    "SELECT product_id, from_quantity, unit_price FROM product_price_tier WHERE tenant_id = :tenant " +
+                        "AND product_id IN (:ids) ORDER BY product_id, from_quantity",
+                ).param("tenant", TenantContext.require())
+                .param("ids", quantities.map { it.first }.toSet())
+                .query {
+                    rs,
+                    _,
+                    ->
+                    rs.getObject("product_id", UUID::class.java) to (rs.getLong("from_quantity") to rs.getLong("unit_price"))
+                }.list()
+                .groupBy({ it.first }, { it.second })
+        return quantities.map { (product, quantity) -> tiers[product]?.lastOrNull { it.first <= quantity }?.second }
+    }
 }

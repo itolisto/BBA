@@ -1234,11 +1234,11 @@ Web built 2026-11-21: the area `inventory` (`web/projects/areas/inventory`), rou
 |---|---|
 | UC-INV-001 | Implemented (backend and web) |
 | UC-INV-002 | Implemented (backend and web) |
-| UC-INV-003 | Implemented (backend and web); the kinds `COMPRA` and `ANULACION_COMPRA`: backend and web (labels "Compra" and "Anulación de compra") with increment 6c-1; `VENTA` and `ANULACION_VENTA` designed with increment 7b-1; the kardex row shows the invoice's CMP number as text, not a link (the use case asks for none) |
+| UC-INV-003 | Implemented (backend and web); the kinds `COMPRA` and `ANULACION_COMPRA`: backend and web (labels "Compra" and "Anulación de compra") with increment 6c-1; `VENTA` and `ANULACION_VENTA` designed with increment 7b-1, backend built 2026-11-25 (`V20261125100200__inv_sale_kinds`; their labels wait for the web of 7b-1); the kardex row shows the invoice's CMP number as text, not a link (the use case asks for none) |
 | UC-INV-004 | Implemented (backend and web) |
 | UC-INV-005 | Implemented (backend and web) |
 | UC-INV-006 | Implemented (backend and web) |
-| UC-INV-007 | Implemented (backend and web); the purchases' movements at their stock date: backend implemented with increment 6c-1 (TC-PAY-003-27); the sales' designed with increment 7b-1 (TC-SAL-003-26); the screen needed no change |
+| UC-INV-007 | Implemented (backend and web); the purchases' movements at their stock date: backend implemented with increment 6c-1 (TC-PAY-003-27); the sales' designed with increment 7b-1, backend built 2026-11-25 (TC-SAL-003-26, in `reporting`); the screen needed no change |
 | UC-INV-008 | Implemented (backend and web) |
 | UC-INV-009 | Implemented (backend and web) |
 | UC-INV-010 | Implemented (backend and web) |

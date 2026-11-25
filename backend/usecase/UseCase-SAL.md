@@ -28,7 +28,7 @@ Not written yet, with where each belongs:
 | `sale` | tenant, RLS (owner `sales`) | `number` (`VTA-YYYY-NNNNNN`, BR-NUM-002, the year of `sale_date`, unique per tenant, never changes), `customer_id` (a composite foreign key to `customer`), `receiver_nit`, `receiver_name` (the DTE's receiver as issued, frozen: the customer's NIT and legal name, or `CF` and "Consumidor Final"), `sale_date` (BR-SAL-008), `due_date` (`sale_date` plus the customer's credit days at issue on credit, `sale_date` for cash; frozen; BR-SAL-004), `stock_date` (the business date, Guatemala, of the issue; BR-INV-013), `branch_id`, `cost_center_id`, `business_line_id`, `project_id` (each nullable but the branch, each a composite foreign key to its dimension's table; BR-SAL-016), `condition` (`CONTADO`, `CREDITO`), `bank_account_id` (a cash sale received on a bank account; null otherwise; a composite foreign key to `bank_account`), `debit_account_id` (the account the sale entry debits: the receivables account, the `CASH` role's account or the bank account's ledger account, read at issue; BR-SAL-014), `vat_exempt`, `exemption_document` (the customer's, frozen at issue), `vat_rate_bp` (the rate on `sale_date`, stored whether or not exempt), `currency` (`GTQ`, by a check), `subtotal`, `discount`, `total`, `base_total`, `vat_total`, `goods_base`, `services_base` (cents; the bases of the `PRODUCTO` and `SERVICIO` lines, for the book), `line_count` (1 to 50), `notes` (null or 1 to 500), `status` (`EMITIDA`, `ANULADA`), `fel_status` (`PENDIENTE`, `CERTIFICADO`, `RECHAZADO`, `ANULACION_PENDIENTE`, `ANULADO`; BR-SAL-010), `fel_uuid`, `fel_series`, `fel_number`, `fel_certified_at` (the certifier's authorisation), `fel_reject_code` (the certifier's code of a rejection), `fel_cancel_refusal_code` (the certifier's code when it refused the last cancellation), `fel_cancelled_at`, `entry_id` (the sale entry, a composite foreign key to `journal_entry`, unique), `cost_entry_id` (the cost entry, nullable, unique), `void_reason`, `void_requested_at`, `void_requested_by`, `voided_at`, `voided_by`; standard columns |
 | `sale_line` | tenant, RLS (owner `sales`) | `sale_id`, `line_no` (1 to 50), `product_id` (a composite foreign key to `product`), `product_kind` (`PRODUCTO` or `SERVICIO`, the product's at issue), `description` (null or 1 to 200: a text added to the product's name on the DTE), `quantity` (thousandths, 1 to 1 000 000 000), `list_price` (the product's tier price for the quantity at issue, BR-INV-006), `unit_price` (cents, IVA included, 1 to 1 000 000 000 000), `amount` (a generated column: quantity × unit price / 1000 rounded half up, in `numeric`), `discount` (the line's share of the header discount, BR-SAL-006), `base`, `vat` (cents), `cost` (cents, the value the stock exit took for a `PRODUCTO` line, BR-SAL-015; null for a `SERVICIO`); primary key `(tenant_id, sale_id, line_no)`. Written once with its sale, never updated or deleted (no grants) |
 | `customer_balance` | tenant, RLS (owner `sales`); **stored counter C-005** | `customer_id`, `balance` (cents, 0 or more); primary key `(tenant_id, customer_id)`. The application role may only read it; a `SECURITY DEFINER` trigger on `sale` writes it (insert of a `CREDITO` sale: + total; a `CREDITO` sale to `ANULADA`: − total; the collections of 7b-2 later), creating the row on a customer's first credit sale. It is the customer's receivables balance for the credit limit (BR-SAL-004), the stop check (BR-CLI-009) and the customer screens (UC-CLI-001, UC-CLI-002); BR-CLI-005 |
-| `sale_fel_outbox` | tenant, RLS (owner `sales`) | One pending request to the certifier per sale and action: `sale_id`, `action` (`CERTIFY`, `CANCEL`), `attempts`, `next_attempt_at`, `claimed_until`, `last_error` (a code: `UNREACHABLE`, `TIMEOUT`, `CERTIFIER_ERROR`), `created_at`, `done_at`; unique `(tenant_id, sale_id, action) WHERE done_at IS NULL`. A queue row (no `version` or `updated_*`, as `outgoing_email`), kept 90 days after `done_at`, then purged by `SaleFelWorker` itself (once a day, in each company's transaction; `auth`'s nightly purge cannot reach a `sales` table) |
+| `sale_fel_outbox` | tenant, RLS (owner `sales`) | One pending request to the certifier per sale and action: `sale_id`, `action` (`CERTIFY`, `CANCEL`), `attempts`, `next_attempt_at`, `claimed_until`, `last_error` (a code: `UNREACHABLE`, `TIMEOUT`, `CERTIFIER_ERROR`, and, as built, `RECORD_FAILED`: the certifier answered but its answer could not be recorded), `created_at`, `done_at`; unique `(tenant_id, sale_id, action) WHERE done_at IS NULL`. A queue row (no `version` or `updated_*`, as `outgoing_email`), kept 90 days after `done_at`, then purged by `SaleFelWorker` itself (once a day, in each company's transaction; `auth`'s nightly purge cannot reach a `sales` table) |
 
 What it reads and writes in other modules, through their `api` only (`backend/CLAUDE.md`, "Modules"). Each item is new with 7b-1 unless it says otherwise:
 
@@ -136,15 +136,15 @@ What it reads and writes in other modules, through their `api` only (`backend/CL
 
 - `sale_number_key (tenant_id, number)` unique: the `number` sort and the number search. `q` is a scan of the tenant's rows: a company issues a few thousand to tens of thousands of sales a year.
 - `sale_date_idx (tenant_id, sale_date, number, id)`: the default sort and the date range.
-- `sale_customer_idx (tenant_id, customer_id, sale_date, number)`: the customer filter, its foreign key and the customer page's latest sales.
+- `sale_customer_idx (tenant_id, customer_id, sale_date, number, id)`: the customer filter, its foreign key and the customer page's latest sales.
 - `sale_total_idx (tenant_id, total, id)` and `sale_due_idx (tenant_id, due_date, id)`: their sorts.
-- `sale_branch_idx (tenant_id, branch_id, sale_date)`: the branch filter and its foreign key.
+- `sale_branch_idx (tenant_id, branch_id, sale_date, number, id)`: the branch filter and its foreign key.
 - `sale_fel_open_idx (tenant_id, sale_date) WHERE fel_status IN ('PENDIENTE', 'ANULACION_PENDIENTE')`: the period hold (BR-PER-005) and the filter `felStatus=PENDIENTE`.
 - `sale_book_idx (tenant_id, sale_date, fel_series, fel_number, id) WHERE fel_status IN ('CERTIFICADO', 'ANULACION_PENDIENTE', 'ANULADO')`: the sales book.
 - `sale_entry_key (tenant_id, entry_id)` unique, and `sale_cost_entry_key (tenant_id, cost_entry_id) WHERE cost_entry_id IS NOT NULL` unique.
-- Partial indexes for the foreign keys of the cost centre, business line, project and bank account.
+- Partial indexes for the foreign keys of the cost centre, business line, project and bank account; as built also `sale_debit_account_idx (tenant_id, debit_account_id)` (its foreign key) and `sale_fel_uuid_key (tenant_id, fel_uuid) WHERE fel_uuid IS NOT NULL` unique (one sale per DTE).
 - `sale_line`: its primary key, and `(tenant_id, product_id)` for its foreign key.
-- `sale_fel_outbox`: `(tenant_id, next_attempt_at) WHERE done_at IS NULL`, the worker's claim.
+- `sale_fel_outbox`: `sale_fel_outbox_due_idx (tenant_id, next_attempt_at, id) WHERE done_at IS NULL`, the worker's claim; as built also `sale_fel_outbox_open_uq (tenant_id, sale_id, action) WHERE done_at IS NULL` (one open row, the request's lookup), `sale_fel_outbox_sale_idx (tenant_id, sale_id)` (the foreign key) and `sale_fel_outbox_done_idx (tenant_id, done_at) WHERE done_at IS NOT NULL` (the purge).
 
 ## Actors
 
@@ -287,7 +287,7 @@ Status: `same`, `deliberate: <reason>` or `deferred: <what it waits for>`.
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-SAL-005 | Sales book of a month | `GET /api/v1/books/sales` | `report.read` | BR-REP-002, BR-INT-001, BR-SAL-011, BR-APR-005 |
+| UC-SAL-005 | Sales book of a month | `GET /api/v1/reports/sales-book` | `report.read` | BR-REP-002, BR-INT-001, BR-SAL-011, BR-APR-005 |
 
 ---
 
@@ -348,7 +348,7 @@ The list's items carry this shape. The detail (UC-SAL-002) adds `lines`, `[{ lin
 - bank accounts from UC-TRE-001 (`bank.read`);
 - the system accounts for the preview from UC-COA-006 (`account.read`).
 
-`VENTAS_AUX` and `CONTADOR` hold `customer.read`, `dimension.read` and `account.read`; `CONTADOR` holds `product.read` and `stock.read`; neither holds `bank.read`. The grants this needs are proposed in `PERMISSIONS.md` ("SAL"), to be confirmed by the user. Without `product.read` the page cannot pick products. Without `bank.read` "Recibido en" offers "Caja" only.
+`VENTAS_AUX` and `CONTADOR` hold `customer.read`, `dimension.read`, `account.read`, `product.read` and `stock.read` (`VENTAS_AUX` the last two since the user's decision of 2026-11-25, `PERMISSIONS.md`, "Seeded profiles"); neither holds `bank.read`. So their cash sales go to the cash account only: without `bank.read` "Recibido en" offers "Caja" only, and the server refuses a cash sale received on a bank account from a session without it (E17, the user's decision of 2026-11-25). Without `product.read` the page cannot pick products.
 
 ### UC-SAL-001: List sales
 
@@ -560,7 +560,7 @@ After the commit the request asks the certifier. The sale becomes `CERTIFICADO`,
 
 **Preconditions:**
 
-- Permissions `sale.read` and `sale.create`, and for the pickers those named above.
+- Permissions `sale.read` and `sale.create`, and for the pickers those named above; `bank.read` for a cash sale received on a bank account (E17).
 - A certifier configured (BR-INT-006).
 - An open accounting period for the sale date.
 - The system roles the posting needs name an account: `SALES`; `RECEIVABLES` on credit or `CASH` for cash in "Caja"; `VAT_DEBIT` with IVA; `COST_OF_SALES` and `INVENTORY` with a product line.
@@ -713,6 +713,13 @@ Every refusal of steps 3 to 11 saves nothing, takes no number and calls no certi
 |---|---|---|
 | 1 | System | Another request holds the customer, a bank account, a product, the `VTA` or `VE` counter, or the period (a close) past the lock timeout: nothing is saved, `503` with `Retry-After: 1` |
 
+**E17: A bank account without `bank.read`** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005; the user's decision of 2026-11-25)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A cash sale with `receivedIn` `BANK_ACCOUNT` from a session that holds `sale.create` but not `bank.read` (`VENTAS_AUX` and `CONTADOR` hold none): answers `403` with `params.permission` = `bank.read`, before any lock; nothing is saved and no number is taken. The same sale with "Caja" is issued |
+| 2 | Web | "Recibido en" offers "Caja" only to a user without `bank.read` |
+
 #### Alternative Flows
 
 **A1: The certifier is unreachable or times out** (at Step 13) (BR-SAL-010, BR-SAL-011)
@@ -721,7 +728,7 @@ Every refusal of steps 3 to 11 saves nothing, takes no number and calls no certi
 |---|---|---|
 | 1 | System | The connection is refused, or no answer comes in time. The sale stays `PENDIENTE`; the outbox row keeps `last_error` (`UNREACHABLE` or `TIMEOUT`) and its next attempt. Answers `201` with the sale `PENDIENTE` |
 | 2 | Web | "Se emitió la factura {VTA}. Pendiente de certificar: se reintentará automáticamente." The sale's page shows the state |
-| 3 | System | `SaleFelWorker` claims the row later. After a `TIMEOUT` it asks `find(reference)` first: `VALID` sets `CERTIFICADO` with the data found, and `certify` is not called again (A3). `NONE` calls `certify`. A `REJECTED` answer is A2 |
+| 3 | System | `SaleFelWorker` claims the row later. After an unknown outcome (a `TIMEOUT`, a `CERTIFIER_ERROR`, a `RECORD_FAILED`, or a claim that expired with no outcome) it asks `find(reference)` first: `VALID` sets `CERTIFICADO` with the data found, and `certify` is not called again (A3). `NONE` calls `certify`. After `UNREACHABLE` (nothing was sent) it calls `certify` at once. A `REJECTED` answer is A2 |
 
 **A2: The certifier rejects the sale** (at Step 13 or by the worker) (BR-SAL-013)
 
@@ -832,7 +839,7 @@ The simulated certifier is told what to do per test: succeed (the default), reje
 | TC-SAL-003-02 | Issue a cash sale to the consumer final on screen | The accountant; the consumer final; a product with stock | "Nueva factura" with the default customer; a total below Q2,500.00; "Recibido en" Caja; then a second sale of Q2,500.00 | The first certified; the second refused with the limit's message, nothing issued | The notice of the limit shown on the page; "Crédito" disabled for the consumer final | e2e |
 | TC-SAL-003-03 | A credit sale posts its two entries | A customer with credit (limit 5 000 000, 30 days), no own accounts; the system roles named; a product with stock 200 000 at a value of 520 000 | The sample request | `201`, `Location`, `ETag` | `VTA-<year>-000001` for a new company; `EMITIDA`/`CERTIFICADO` with `fel`; `dueDate` + 30; `stockDate` today. The sale entry `VE-<year>-…` `POSTED`, origin `SALES`, `document` `{ SALE, id, MAIN }`, `reference` the VTA number, dated the sale date: the debit 1100000 on `RECEIVABLES`' account, credits 526148 and 455995 on `SALES`', 117857 on `VAT_DEBIT`'s. The cost entry `{ SALE, id, COST }`: debit `COST_OF_SALES` 312000, credit `INVENTORY` 312000. Each line with the branch; `customer_balance` 1100000. UC-JRN-003 answers the entries' `document` `SALE`, and UC-JRN-004 refuses to void either with `409 JRN_ENTRY_BELONGS_TO_DOCUMENT` (`documentType` `SALE`) | api |
 | TC-SAL-003-04 | IVA split, discount sharing and rounding | A taxed customer; an exempt one (constancia valid) | Lines of amounts 100, 1 and 99 999 cents with a discount of 50; the same without discount; the same for the exempt customer | `201` each | Discounts shared 0, 0, 50 (round half up of each share, the remainder on the largest line); bases and IVA per the formula on each net; totals their sums; `vatRate` 1200; exempt: bases the nets, IVA 0, no IVA line, the concept's exempt suffix | api |
-| TC-SAL-003-05 | Cash sales: Caja and a bank account | A bank account in GTQ with no movements; one in USD; an inactive one | `CONTADO` with no `receivedIn`; with the GTQ account; with the USD account; with the inactive one | `201` twice; `400` with `REFERENCE_NOT_ALLOWED`, then `REFERENCE_INACTIVE` on `receivedIn.bankAccountId` | The first debits the `CASH` role's account, the second the bank account's ledger account, and its `has_movements` is now true (UC-TRE-004 then refuses a change of its ledger account, `TRE_BANK_ACCOUNT_HAS_MOVEMENTS`); neither changes `customer_balance`; `dueDate` the sale date; `balance` 0 | api |
+| TC-SAL-003-05 | Cash sales: Caja and a bank account | A bank account in GTQ with no movements; one in USD (as built: none can exist, `bank_account_currency_ck`; an unknown one instead); an inactive one | `CONTADO` with no `receivedIn`; with the GTQ account; with the USD account; with the inactive one | `201` twice; `400` with `REFERENCE_NOT_ALLOWED`, then `REFERENCE_INACTIVE` on `receivedIn.bankAccountId` | The first debits the `CASH` role's account, the second the bank account's ledger account, and its `has_movements` is now true (UC-TRE-004 then refuses a change of its ledger account, `TRE_BANK_ACCOUNT_HAS_MOVEMENTS`); neither changes `customer_balance`; `dueDate` the sale date; `balance` 0 | api |
 | TC-SAL-003-06 | The customer's own accounts and the posting check (BR-CLI-012) | As the owner role: customers naming their own receivables account beside the role's, their own sales account, their IVA debit account the role's own; one naming as IVA debit an account beside the role's; one whose receivables account a bank account holds; one naming a receivables account while the role names none | A sale for each | `201` three times (the credits and the debit on the customer's accounts); `422 SAL_CUSTOMER_ACCOUNT_NOT_ALLOWED` with `field` and `account` three times | Nothing saved and no number taken by a refusal; the cost lines on the roles' accounts | api |
 | TC-SAL-003-07 | Stock out, kardex and book (UC-INV-003) | A product with stock at the branch from an `APERTURA` dated last month; a sale dated yesterday with two lines of it and a service line | Issue it | `201` | Two `VENTA` movements dated today (not the sale date), of their quantities, valued at the average cost one after the other (BR-INV-001), `documentType` `SALE`, `documentNumber` the VTA number; the kardex (UC-INV-003) lists them with that kind and number; the lines' `cost` equal the movements' values; no movement for the service; the cost entry dated yesterday | api |
 | TC-SAL-003-08 | Insufficient stock | A product with 5 000 at the branch | One line of 6 000; two lines of 3 000 each; at another branch with none | `422 INV_INSUFFICIENT_STOCK` with `product`, `branch`, `available` 5000 and `requested` 6000, three times (`available` 0 at the other branch) | Nothing saved: no sale, entry, movement or number | api |
@@ -855,6 +862,7 @@ The simulated certifier is told what to do per test: succeed (the default), reje
 | TC-SAL-003-25 | Idempotent replay, audit, tenant isolation and no permission | A customer, a product and a bank account of tenant A; the auditor (`sale.read` only); the finance manager (no `sale.create`) | The same key and body twice; the same key with another body; no key. As a user of B naming A's customer, product and bank account. As each of the two. One sale's audit events | The stored `201` twice (the second `PENDIENTE` as committed, A5); `422 IDEMPOTENCY_KEY_REUSED`; `400 VALIDATION_FAILED` naming `Idempotency-Key`; `400` with `REFERENCE_NOT_FOUND` on each field; `403 AUTH_FORBIDDEN` with `sale.create` twice | One sale, its entries, its movements and one `VTA` number; the simulator counted one `certify`; `sale.issue` INFO with the fields of the postconditions (no line array) and `sale.certify` with the DTE's data; nothing saved in either tenant by a refusal | api |
 | TC-SAL-003-26 | The inventory book counts sales at their stock date (UC-INV-007) | A product with stock from an `APERTURA` last month; a sale dated yesterday, issued today; then voided | `GET /inventory-book` at yesterday and at today, before and after the void | `200` each | Before: at yesterday the old balance, at today the stock less the sale at its cost; after the void, at today the old balance again | api |
 | TC-SAL-003-27 | The customer's counter matches its sales (C-005) | Three customers | Issue six credit sales across them (two at once on one customer), two cash sales, void two credit sales, let one be rejected | Each `201` or `200` | `customer_balance` of each equals the sum of its live credit sales after each step; `customer_balance_drift()` returns nothing; the two concurrent sales serialised on the customer's lock | api |
+| TC-SAL-003-28 | A cash sale on a bank account needs `bank.read` (E17) | The seller (`sale.create`, no `bank.read`); a bank account in GTQ with no movements; the accountant of the test with `bank.read` | A cash sale "Caja" as the seller; the same with `receivedIn` the bank account as the seller; then as the accountant | `201`; `403 AUTH_FORBIDDEN` with `params.permission` `bank.read`; `201` | The refusal takes no `VTA` number and leaves the account's `has_movements` false | api |
 
 ### UC-SAL-004: Void a sale
 
@@ -1087,7 +1095,7 @@ Every refusal of steps 3 and 4 changes nothing and calls no certifier.
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | User | Opens "Libro de ventas"; the current month is chosen |
-| 2 | Web | Sends `GET /api/v1/books/sales?year=2026&month=11` |
+| 2 | Web | Sends `GET /api/v1/reports/sales-book?year=2026&month=11` |
 | 3 | System | Validates the parameters. Reads, in one read-only transaction (one snapshot), the tenant's sales of the month with a DTE through `sale_book_idx`, one page plus one row, and the month's summary aggregated in SQL over all of them |
 | 4 | System | Answers `200` with the rows and `summary` |
 | 5 | Web | Shows the heading "REGISTRO DE VENTAS", "OPERACIÓN DEL MES · {01/MM/AAAA} AL {fin}", then the table: Fecha, Tipo Doc., Serie, Número, Interno (VTA, a link to the sale for `sale.read`), NIT, Cliente, Bienes, Servicios, Exentas, Exportación, IVA, Total. A cancelled row reads "Anulada" with dashes. The footer reads "TOTALES · {n} VIGENTES · {m} ANULADAS" with the column totals. "Imprimir" and "Descargar CSV" |
@@ -1125,7 +1133,7 @@ Beyond the common error flows of `UseCase-FIN.md`:
 
 #### API Endpoint
 
-`GET /api/v1/books/sales`: synchronous, read-only.
+`GET /api/v1/reports/sales-book`: synchronous, read-only.
 
 - **Parameters:** `year`, `month` (both required). **Offset pagination** (`page`, `size`; default 50, at most 200). No sort parameter: the order is the book's (date, then the DTE's series and number, then `id`), served by `sale_book_idx`.
 - **Row:** `{ saleId, saleDate, dteType: "FACT", dteSeries, dteNumber, number, receiverNit, receiverName, cancelled, goodsBase, servicesBase, exempt, exports, vat, total }`. `exempt` is the total of an exempt sale, whose bases are then 0; `exports` is always 0 in 7b-1; on a cancelled row every amount is 0.
@@ -1151,7 +1159,7 @@ The api tests live in `reporting`, which serves the book.
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-SAL-005-01 | Book on screen | Sales the spec issues and certifies this month, one of them voided | Open "Libro de ventas"; print | The rows with their DTE numbers, the voided one "Anulada"; the footer's counts and totals | The print layout shows the heading and the period; a row's internal number opens the sale | e2e |
-| TC-SAL-005-02 | Which sales and their columns | This month: a certified taxed sale with goods and services; a certified exempt sale; a pending one (the certifier unreachable); a rejected one; a voided one; one with a void pending; last month's certified sale | `GET /books/sales` for this month | `200` | Four rows: the taxed sale with `goodsBase` and `servicesBase` from its lines and its IVA; the exempt one with `exempt` = its total, bases 0; the voided one `cancelled` with amounts 0; the void-pending one as valid. Not the pending or the rejected one, nor last month's. Order by date then DTE number; `summary` the sums of the valid rows, `validCount` 3 (the void-pending counted), `cancelledCount` 1 | api |
+| TC-SAL-005-02 | Which sales and their columns | This month: a certified taxed sale with goods and services; a certified exempt sale; a pending one (the certifier unreachable); a rejected one; a voided one; one with a void pending; last month's certified sale | `GET /reports/sales-book` for this month | `200` | Four rows: the taxed sale with `goodsBase` and `servicesBase` from its lines and its IVA; the exempt one with `exempt` = its total, bases 0; the voided one `cancelled` with amounts 0; the void-pending one as valid. Not the pending or the rejected one, nor last month's. Order by date then DTE number; `summary` the sums of the valid rows, `validCount` 3 (the void-pending counted), `cancelledCount` 1 | api |
 | TC-SAL-005-03 | Paging, CSV and parameters | 120 certified sales this month | `size=50` pages 1 to 3; `Accept: text/csv`; no `month`; `month=13`; `year=2025&month=12`; next month; `sort=total` | Pages of 50, 50 and 20 with the same `summary` each; the CSV with 120 rows and the summary, `report.export` written; `400 QUERY_PARAM_INVALID` five times | The CSV's amounts as decimal text, a receiver's name starting with `=` prefixed (the common CSV rule) | api |
 | TC-SAL-005-04 | Tenant isolation and no permission | Certified sales in tenants A and B; the seller (no `report.read`) | `GET` as a reader of B; as the seller | Only B's rows and summary; `403 AUTH_FORBIDDEN` with `report.read` | | api |
 
@@ -1159,34 +1167,42 @@ The api tests live in `reporting`, which serves the book.
 
 ## Implementation Status
 
-Designed 2026-11-24 (roadmap increment 7b-1; the list and choices approved by the user that day; ADR-0018 accepted the same day). Nothing is built. The build adds:
+Designed 2026-11-24 (roadmap increment 7b-1; the list and choices approved by the user that day; ADR-0018 accepted the same day). **Backend implemented 2026-11-25** (not committed until the user's review), with the user's decisions of that day: the grants of `VENTAS_AUX` (`product.read`, `stock.read`), cash sales to the cash account only without `bank.read` (E17, TC-SAL-003-28), ADR-0018 amendment 1, BR-INV-012 widened (a voided sale no longer blocks a purchase's void, TC-PAY-004-12), the book's path `/api/v1/reports/sales-book`. Built:
 
-- in `sales`: the package `sal`, the migration `sal_sale` (the four tables, the guard, the deferred checks, the journal- and stock-side triggers, `customer_balance_write()` and `customer_balance_drift()`), `SaleFelWorker`, `SalCodes`, `sales.api.FelCertifier`, and the implementations of `PeriodHolds` and `CustomerHolds`;
-- in `integrations`: the first code, the simulated certifier;
-- in `ledger`: `jrn_sales_types`, `PostingOrigin.SALES`, `DocumentType.SALE`, `PostingPurpose.COST`, `Postings.checkVoid`, `PeriodHolds`, and the close's question (UC-PER-003 E7);
-- in `inventory`: `inv_sale_kinds`, `StockEntries.saleOut` and `saleReturn`, `Products.tierPrices`;
-- in `partners`: `Customers`, `CustomerAccounts`, and `CustomerHolds.balances` and `total`;
-- in `tax`: `SalesParameters`;
-- in `numbering`: the type `VE`;
-- the seeds' grants (`PERMISSIONS.md`).
+- in `sales`: the package `sal` (`SaleController`, `SaleService`, `SaleReads`, `SaleMoney`, the FEL settlement `SaleFel` and `SaleFelRecorder`, the outbox `SaleFelOutbox`, `SaleFelWorker` with its schedule `bba.fel.worker.*`, `SalCodes`, the implementations of `ledger.api.PeriodHolds` and `partners.api.CustomerHolds`), `sales.api.FelCertifier` and `sales.api.FelOutboxJob` (the worker's run for one company and its purge, published for `integrations`), and the migration `V20261125100300__sal_sale`;
+- in `integrations`: the simulated certifier (`integrations.fel.SimulatedFelCertifier`, with `bba.fel.certifier: simulated` under the `dev` or `test` profile only; it refuses to exist under `prod`), and its controls `integrations.api.SimulatedCertifier` for the tests above it;
+- in `ledger`: `V20261125100000__jrn_sales_types`, `PostingOrigin.SALES`, `DocumentType.SALE`, `PostingPurpose.COST` (stored now: the purpose was always `MAIN`), `Postings.checkVoid`, `PeriodHolds` and the close's question (UC-PER-003 E7);
+- in `inventory`: `V20261125100100__inv_void_undone_any_document` (BR-INV-012 widened), `V20261125100200__inv_sale_kinds`, `StockEntries.saleOut` and `saleReturn`, `Products.tierPrices`;
+- in `partners`: `Customers`, `CustomerAccounts`, `CustomerHolds.balances` and `total`, `receivablesBalance` and `receivablesTotal` on the customer answers;
+- in `tax`: `SalesParameters`; in `numbering`: the type `VE`; in `reporting`: the sales book (`SalesBook.kt`);
+- the seeds' grants (`db/seeds/020_demo_profiles.sql`).
 
-The web area `sales` with the list, the page, the issue page and the book, and the customer screens' changes.
+As built, beside the design:
+
+- **The api tests of UC-SAL-001..004 live in `integrations`** (`integrations.sal`), not in `sales`: an issue needs a certifier (BR-INT-006), the simulated one is in `integrations`, and a module's tests cannot reach a module above it (`ModuleDependencyTest`). TC-SAL-003-18, TC-SAL-003-21 and TC-SAL-003-22, which the design placed in `sales`, are there too. The `sales` module's own test is the refusal with no certifier (TC-SAL-003-20, its first half; the second half, the refusal to start under `prod`, is in `integrations`). The book's tests and TC-SAL-003-26 are in `reporting`, as designed.
+- **The outbox:** the issue's and the void's row is inserted already claimed by the request (`attempts` 1, `claimed_until` the claim's 60 s), so the worker never races the request's own attempt; `last_error` gains `RECORD_FAILED`; every attempt after an unknown outcome (`TIMEOUT`, `CERTIFIER_ERROR`, `RECORD_FAILED`, or a claim that expired) asks `find` first (ADR-0018, amendment 1).
+- **A void completed by the worker** records its reversals for the person who asked the void (`void_requested_by`), who is also `voided_by`; a rejection settled by the worker records them for the issuer, `voided_by` `null`, as designed.
+- **`voidableUntil`** is in every answer, `null` in the list's items; `lines` only on a single sale.
+- **TC-SAL-003-05:** a bank account in another currency cannot exist (`bank_account_currency_ck` is `GTQ` only), so the `REFERENCE_NOT_ALLOWED` of E3 for a currency is coded and not testable; the test covers an unknown and an inactive account instead.
+
+The web area `sales` with the list, the page, the issue page and the book, and the customer screens' changes, is not built (the web of 7b-1).
 
 | UC | Status |
 |---|---|
-| UC-SAL-001 | Designed 2026-11-24 (7b-1) |
-| UC-SAL-002 | Designed 2026-11-24 (7b-1) |
-| UC-SAL-003 | Designed 2026-11-24 (7b-1) |
-| UC-SAL-004 | Designed 2026-11-24 (7b-1) |
-| UC-SAL-005 | Designed 2026-11-24 (7b-1) |
+| UC-SAL-001 | Backend implemented 2026-11-25 (7b-1) |
+| UC-SAL-002 | Backend implemented 2026-11-25 (7b-1) |
+| UC-SAL-003 | Backend implemented 2026-11-25 (7b-1) |
+| UC-SAL-004 | Backend implemented 2026-11-25 (7b-1) |
+| UC-SAL-005 | Backend implemented 2026-11-25 (7b-1) |
 
-Increment 7b-1 also changes built use cases, each marked "7b-1" in its text, whose test cases live here (UC-SAL-003, "Test Cases"):
+Increment 7b-1 also changes built use cases, each marked "7b-1" in its text, whose test cases live here (UC-SAL-003, "Test Cases"), backend built with it:
 
-- UC-CLI-001 and UC-CLI-002: the receivables balance, "Cartera abierta", "Disponible", the customer's latest sales and "Facturar".
+- UC-CLI-001 and UC-CLI-002: the receivables balance (`receivablesBalance`, `receivablesTotal`); the screens' "Cartera abierta", "Disponible", the customer's latest sales and "Facturar" wait for the web.
 - UC-CLI-008: E5 live.
 - UC-PER-003: E7, the close refused while a sale of the period waits for the certifier.
 - UC-INV-003 and UC-INV-007: the kinds `VENTA` and `ANULACION_VENTA`.
 - UC-JRN-001 and UC-JRN-003: the origin `SALES`, the type `VE`, the document `SALE` with its two purposes and its link.
+- UC-PAY-004: BR-INV-012 widened (TC-PAY-004-12, in `integrations`).
 - UC-SUP (the note on the two locks, no behaviour change).
 
 ## Error Codes Used

@@ -20,7 +20,7 @@ data class BankAccountRef(
 
 /**
  * The bank accounts of the request's tenant, for the modules that pay from them (`purchasing`: the supplier payments, UC-PAY-008,
- * UC-PAY-009). It joins the caller's transaction; `treasury` writes its own table.
+ * UC-PAY-009; `sales`: a cash sale received on one, UC-SAL-003). It joins the caller's transaction; `treasury` writes its own table.
  */
 interface BankAccounts {
     /**
@@ -34,7 +34,8 @@ interface BankAccounts {
     ): Map<UUID, BankAccountRef>
 
     /**
-     * BR-TRE-008: a supplier payment posted from the bank account [id] counts as one of its movements. Locks the row
+     * BR-TRE-008: a supplier payment posted from the bank account [id], or a cash sale received on it (caller `sales`, UC-SAL-003),
+     * counts as one of its movements. Locks the row
      * `FOR NO KEY UPDATE` and, only when the account is active and still names [ledgerAccountId], sets `has_movements` (when not
      * set yet; [actor] recorded as who changed it). Answers the account as it stands after (null when it is not a bank account of
      * the tenant); the caller compares `active` and `ledgerAccountId` and refuses when either does not hold, nothing written. One

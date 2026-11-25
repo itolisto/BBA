@@ -45,6 +45,7 @@ internal val SERIES_TYPES: List<String> =
         "SAT",
         "TB",
         "TRA",
+        "VE",
         "VTA",
     )
 

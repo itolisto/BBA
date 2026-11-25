@@ -10,7 +10,6 @@ import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.http.IfMatch
 import com.bbacore.platform.api.idempotency.Created
 import com.bbacore.platform.api.idempotency.Idempotency
-import com.bbacore.platform.api.list.ListResponse
 import com.bbacore.platform.api.list.ListSpec
 import com.bbacore.platform.api.request.JsonBody
 import com.bbacore.platform.api.security.AuthenticatedOnly
@@ -81,7 +80,7 @@ internal class CustomerController(
     fun list(
         request: HttpServletRequest,
         @Parameter(hidden = true) session: CurrentSession,
-    ): ListResponse<CustomerResponse> {
+    ): CustomerListResponse {
         val list = listSpec.parse(request.parameterMap)
         val q = list.filter(Q)
         if (q.size > 1) throw invalid(Q)
@@ -94,7 +93,7 @@ internal class CustomerController(
                 .filter(STATUS)
                 .map { value -> CustomerStatus.entries.firstOrNull { it.name == value } ?: throw invalid(STATUS) }
                 .toSet()
-        return customers.list(list, CustomerFilter(text, statuses))
+        return customers.list(list, CustomerFilter(text, statuses), session.permissions)
     }
 
     @RequiresPermission(CliPermissions.CUSTOMER_READ)
@@ -103,7 +102,7 @@ internal class CustomerController(
     fun get(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
         @Parameter(hidden = true) session: CurrentSession,
-    ): ResponseEntity<CustomerResponse> = answer(customers.get(uuid(id)))
+    ): ResponseEntity<CustomerResponse> = answer(customers.get(uuid(id), session.permissions))
 
     @RequiresPermission(CliPermissions.CUSTOMER_CREATE)
     @PostMapping

@@ -161,6 +161,12 @@ internal data class CustomerResponse(
     val stoppedBy: UUID?,
     @field:Schema(description = "Null for the consumer final, which has no round")
     val round: CustomerRound?,
+    @field:Schema(
+        description =
+            "Cents: what the customer owes on its live credit sales (C-005, increment 7b-1); null when the session may not read the " +
+                "sales (`sale.read`)",
+    )
+    val receivablesBalance: Long?,
     @field:Schema(description = "UC-CLI-002 only: every round, newest first")
     @field:JsonInclude(JsonInclude.Include.NON_NULL)
     val rounds: List<RoundView>? = null,
@@ -169,6 +175,19 @@ internal data class CustomerResponse(
     val createdBy: UUID?,
     val updatedAt: Instant,
     val updatedBy: UUID?,
+)
+
+/** UC-CLI-001: the list shape (`API_CONVENTIONS.md`, section 5) and the company's receivables total (7b-1, A3). */
+@Schema(description = "The customers (UC-CLI-001)")
+internal data class CustomerListResponse(
+    val items: List<CustomerResponse>,
+    val page: com.bbacore.platform.api.list.PageInfo,
+    @field:Schema(
+        description =
+            "Cents: what all the company's customers owe it on their live credit sales, whatever `q` and `status` say; null when the " +
+                "session may not read the sales (`sale.read`)",
+    )
+    val receivablesTotal: Long?,
 )
 
 /** The body of UC-CLI-003 and UC-CLI-004, for the OpenAPI document (the endpoints read it field by field). */

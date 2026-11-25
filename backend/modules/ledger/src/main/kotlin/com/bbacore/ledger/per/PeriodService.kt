@@ -4,6 +4,7 @@ import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditSeverity
 import com.bbacore.audit.api.AuditWriter
+import com.bbacore.ledger.api.PeriodHolds
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.list.ListResponse
@@ -49,6 +50,7 @@ internal class PeriodService(
     private val jdbc: JdbcClient,
     private val audit: AuditWriter,
     private val clock: Clock,
+    private val holds: List<PeriodHolds>,
 ) {
     /** UC-PER-001: the periods of [year] by month; a year not opened is an empty list. */
     @Transactional(readOnly = true)
@@ -87,7 +89,11 @@ internal class PeriodService(
         return ListResponse.ofAll(ofYear(year))
     }
 
-    /** UC-PER-003. The row is locked first, which waits for any posting in flight into it (they hold it shared). */
+    /**
+     * UC-PER-003. The row is locked first, which waits for any posting in flight into it (they hold it shared). E7 (BR-PER-005,
+     * increment 7b-1): holding the row, each [PeriodHolds] is asked for the documents of the month still waiting for an outside
+     * party; any answer above 0 refuses the close and rolls it back.
+     */
     @Transactional
     fun close(
         id: UUID,
@@ -100,6 +106,10 @@ internal class PeriodService(
         // The time is read after the lock: every entry that got in committed before it.
         change(id, locked.version, CLOSED, clock.instant(), session)
         val period = find(id)
+        holds.forEach { hold ->
+            val count = hold.pending(period.year, period.month)
+            if (count > 0) throw ApiException(PerErrorCode.PER_DOCUMENTS_PENDING, mapOf("holder" to hold.holder, "count" to count)) // E7
+        }
         audit(session, "period.close", period, locked.status, CLOSED, null)
         return period
     }

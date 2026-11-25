@@ -178,7 +178,7 @@ The codes of the use cases UC-PUR-001..009 (purchase orders, increment 6b); UC-P
 
 ### SAL
 
-The codes of UC-SAL-001..005 (sale invoices, increment 7b-1, designed 2026-11-24; module `sales`, package `sales.sal`). A body that names an unknown, inactive or unusable customer, branch, dimension, product or bank account answers the generic field codes (`REFERENCE_NOT_FOUND`, `REFERENCE_INACTIVE`, `REFERENCE_NOT_ALLOWED`); the customer's own state is checked under its lock and answers the codes below. A sale also answers the ledger's codes of the postings it makes (`JRN_PERIOD_MISSING`, `JRN_PERIOD_CLOSED`, `JRN_ACCOUNT_INACTIVE`, `JRN_LINE_DIMENSION_REQUIRED`, `JRN_LINE_DIMENSION_INACTIVE`) and the inventory's `INV_INSUFFICIENT_STOCK` and `INV_MOVEMENT_BEFORE_LAST`; the sales book answers `FIN_EXPORT_TOO_LARGE` (`reporting`).
+The codes of UC-SAL-001..005 (sale invoices, increment 7b-1, designed 2026-11-24, backend built 2026-11-25; module `sales`, package `sales.sal`). A body that names an unknown, inactive or unusable customer, branch, dimension, product or bank account answers the generic field codes (`REFERENCE_NOT_FOUND`, `REFERENCE_INACTIVE`, `REFERENCE_NOT_ALLOWED`); the customer's own state is checked under its lock and answers the codes below. A sale also answers the ledger's codes of the postings it makes (`JRN_PERIOD_MISSING`, `JRN_PERIOD_CLOSED`, `JRN_ACCOUNT_INACTIVE`, `JRN_LINE_DIMENSION_REQUIRED`, `JRN_LINE_DIMENSION_INACTIVE`) and the inventory's `INV_INSUFFICIENT_STOCK` and `INV_MOVEMENT_BEFORE_LAST`; the sales book answers `FIN_EXPORT_TOO_LARGE` (`reporting`).
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|

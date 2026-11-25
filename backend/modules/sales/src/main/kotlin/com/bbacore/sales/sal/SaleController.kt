@@ -1,0 +1,478 @@
+package com.bbacore.sales.sal
+
+import com.bbacore.kernel.SortKey
+import com.bbacore.platform.api.error.ApiException
+import com.bbacore.platform.api.error.FieldError
+import com.bbacore.platform.api.error.FieldErrorCode
+import com.bbacore.platform.api.error.GenericErrorCode
+import com.bbacore.platform.api.http.IfMatch
+import com.bbacore.platform.api.idempotency.Created
+import com.bbacore.platform.api.idempotency.Idempotency
+import com.bbacore.platform.api.list.ListRequest
+import com.bbacore.platform.api.list.ListResponse
+import com.bbacore.platform.api.list.ListSpec
+import com.bbacore.platform.api.request.JsonBody
+import com.bbacore.platform.api.security.CurrentSession
+import com.bbacore.platform.api.security.RequiresPermission
+import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.platform.api.time.BusinessDate
+import com.bbacore.tax.api.SalesParameters
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.Parameter
+import io.swagger.v3.oas.annotations.enums.ParameterIn
+import io.swagger.v3.oas.annotations.headers.Header
+import io.swagger.v3.oas.annotations.media.ArraySchema
+import io.swagger.v3.oas.annotations.media.Content
+import io.swagger.v3.oas.annotations.media.Schema
+import io.swagger.v3.oas.annotations.responses.ApiResponse
+import io.swagger.v3.oas.annotations.tags.Tag
+import jakarta.servlet.http.HttpServletRequest
+import org.springframework.http.HttpHeaders
+import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestHeader
+import org.springframework.web.bind.annotation.RestController
+import tools.jackson.databind.JsonNode
+import java.time.Clock
+import java.time.LocalDate
+import java.util.UUID
+import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiBody
+
+@RestController
+@Tag(name = "SAL")
+internal class SaleController(
+    private val sales: SaleService,
+    private val fel: SaleFel,
+    private val idempotency: Idempotency,
+    private val parameters: SalesParameters,
+    private val clock: Clock,
+) {
+    // UC-SAL-001: offset paging, default `-saleDate` (then number and id, descending).
+    private val listSpec =
+        ListSpec(
+            sortable = setOf("saleDate", "number", "total", "dueDate"),
+            defaultSort = listOf(SortKey("saleDate", descending = true)),
+            filters = setOf(CUSTOMER_ID, STATUS, FEL_STATUS, CONDITION, BRANCH_ID, FROM, TO, Q),
+        )
+
+    @RequiresPermission(SalPermissions.SALE_READ)
+    @GetMapping(PATH)
+    @Operation(operationId = "listSales", summary = "UC-SAL-001: List sales")
+    @Parameter(name = CUSTOMER_ID, `in` = ParameterIn.QUERY, schema = Schema(type = "string", format = "uuid"))
+    @Parameter(name = STATUS, `in` = ParameterIn.QUERY, array = ArraySchema(schema = Schema(implementation = SaleStatus::class)))
+    @Parameter(name = FEL_STATUS, `in` = ParameterIn.QUERY, array = ArraySchema(schema = Schema(implementation = FelStatus::class)))
+    @Parameter(name = CONDITION, `in` = ParameterIn.QUERY, schema = Schema(implementation = SaleCondition::class))
+    @Parameter(name = BRANCH_ID, `in` = ParameterIn.QUERY, schema = Schema(type = "string", format = "uuid"))
+    @Parameter(
+        name = FROM,
+        `in` = ParameterIn.QUERY,
+        description = "Sale date, inclusive",
+        schema = Schema(type = "string", format = "date"),
+    )
+    @Parameter(name = TO, `in` = ParameterIn.QUERY, description = "Sale date, inclusive", schema = Schema(type = "string", format = "date"))
+    @Parameter(
+        name = Q,
+        `in` = ParameterIn.QUERY,
+        description = "Part of the VTA number, the DTE's number, the receiver's name (any case and accents) or NIT",
+        schema = Schema(type = "string", maxLength = MAX_Q),
+    )
+    @Parameter(name = "page", `in` = ParameterIn.QUERY, schema = Schema(type = "integer", minimum = "1", defaultValue = "1"))
+    @Parameter(
+        name = "size",
+        `in` = ParameterIn.QUERY,
+        schema = Schema(type = "integer", minimum = "1", maximum = "200", defaultValue = "50"),
+    )
+    @Parameter(
+        name = "sort",
+        `in` = ParameterIn.QUERY,
+        description = "`saleDate`, `number`, `total`, `dueDate`, with `-` for descending",
+        schema = Schema(type = "string"),
+    )
+    fun list(request: HttpServletRequest): ListResponse<SaleResponse> {
+        val list = listSpec.parse(request.parameterMap)
+        val customer = single(list, CUSTOMER_ID)?.let { JsonBody.parseUuid(it) ?: throw invalid(CUSTOMER_ID) }
+        val statuses = list.filter(STATUS).map { value -> SaleStatus.entries.firstOrNull { it.name == value } ?: throw invalid(STATUS) }
+        val felStatuses =
+            list.filter(FEL_STATUS).map { value -> FelStatus.entries.firstOrNull { it.name == value } ?: throw invalid(FEL_STATUS) }
+        val condition =
+            single(list, CONDITION)?.let { value -> SaleCondition.entries.firstOrNull { it.name == value } ?: throw invalid(CONDITION) }
+        val branch = single(list, BRANCH_ID)?.let { JsonBody.parseUuid(it) ?: throw invalid(BRANCH_ID) }
+        val from = date(list, FROM)
+        val to = date(list, TO)
+        if (from != null && to != null && from.isAfter(to)) throw invalid(FROM)
+        val q =
+            single(list, Q)?.let {
+                if (it.length > MAX_Q || JsonBody.hasControlCharacter(it)) throw invalid(Q)
+                it.trim().ifEmpty { null }
+            }
+        return sales.list(list, SaleFilter(customer, statuses, felStatuses, condition, branch, from, to, q))
+    }
+
+    @RequiresPermission(SalPermissions.SALE_READ)
+    @GetMapping("$PATH/{id}")
+    @Operation(operationId = "getSale", summary = "UC-SAL-002: See a sale")
+    fun get(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<SaleResponse> = answer(sales.get(uuid(id), session.permissions))
+
+    @RequiresPermission(SalPermissions.SALE_CREATE)
+    @PostMapping(PATH)
+    @Operation(
+        operationId = "issueSale",
+        summary = "UC-SAL-003: Issue a sale invoice, which posts its entries, takes its stock out and is sent to the certifier",
+        responses = [
+            ApiResponse(
+                responseCode = "201",
+                description = "The sale as it stands after the certifier's answer (a replay: as it was committed, `PENDIENTE`)",
+                headers = [
+                    Header(name = HttpHeaders.LOCATION, schema = Schema(type = "string")),
+                    Header(name = HttpHeaders.ETAG, schema = Schema(type = "string")),
+                ],
+                content = [Content(schema = Schema(implementation = SaleResponse::class))],
+            ),
+        ],
+    )
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = SaleRequest::class))])
+    fun issue(
+        @Parameter(description = "A UUID chosen by the client for this attempt", required = true)
+        @RequestHeader(name = Idempotency.HEADER, required = false) key: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<Any> {
+        // E4 (BR-INT-006): no certifier, nothing saved, and never the simulated one in its place.
+        if (!fel.configured()) throw ApiException(SalErrorCode.SAL_CERTIFIER_NOT_CONFIGURED)
+        val command = parse(body)
+        var issued: SaleResponse? = null
+        val stored =
+            idempotency.run(key, "POST", PATH, body, session.userId) {
+                val created = sales.issue(command, session)
+                issued = created
+                Created(
+                    201,
+                    mapOf(HttpHeaders.LOCATION to "$PATH/${created.id}", HttpHeaders.ETAG to IfMatch.etag(created.version)),
+                    created,
+                )
+            }
+        // A5: a replay answers what was stored at the commit and asks the certifier nothing.
+        val first =
+            issued ?: return stored.toResponseEntity().let { ResponseEntity.status(it.statusCode).headers(it.headers).body(it.body) }
+        // Steps 13 and 14, A1 to A3: after the commit, with no transaction open.
+        fel.afterIssue(TenantContext.require(), first.id, session.userId)
+        val now = sales.get(first.id, session.permissions)
+        return ResponseEntity
+            .status(201)
+            .header(HttpHeaders.LOCATION, "$PATH/${now.id}")
+            .header(HttpHeaders.ETAG, IfMatch.etag(now.version))
+            .body(now)
+    }
+
+    @RequiresPermission(SalPermissions.SALE_VOID)
+    @PostMapping("$PATH/{id}/void")
+    @Operation(
+        operationId = "voidSale",
+        summary = "UC-SAL-004: Void a sale: its DTE is cancelled through the certifier, then its entries and stock are reversed",
+        responses = [
+            ApiResponse(
+                responseCode = "200",
+                description = "The sale annulled, or with its cancellation pending (a replay: as the request committed it)",
+                headers = [Header(name = HttpHeaders.ETAG, schema = Schema(type = "string"))],
+                content = [Content(schema = Schema(implementation = SaleResponse::class))],
+            ),
+        ],
+    )
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = VoidSaleRequest::class))])
+    fun void(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(description = "The version the client read, quoted: `\"2\"`", required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @Parameter(description = "A UUID chosen by the client for this attempt", required = true)
+        @RequestHeader(name = Idempotency.HEADER, required = false) key: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<Any> {
+        if (!fel.configured()) throw ApiException(SalErrorCode.SAL_CERTIFIER_NOT_CONFIGURED) // E13
+        val saleId = uuid(id)
+        val version = IfMatch.parse(ifMatch) // E10
+        val fields = JsonBody.of(body, REASON)
+        val reason = fields.string(REASON, required = true, maxLength = MAX_REASON, trim = true)
+        fields.validate() // E8
+        val tenant = TenantContext.require()
+        // A3: a sale still pending is resolved with find before the void's transaction (ADR-0018 amendment 1(c)).
+        val certifiedFrom =
+            if (sales.felStatusOf(saleId) == FelStatus.PENDIENTE) fel.resolvePending(tenant, saleId, session.userId) else null
+        var requested: SaleResponse? = null
+        val stored =
+            idempotency.run(key, "POST", "$PATH/$saleId/void", body, session.userId) {
+                val marked = sales.requestVoid(saleId, version, certifiedFrom, checkNotNull(reason), session)
+                requested = marked
+                Created(200, mapOf(HttpHeaders.ETAG to IfMatch.etag(marked.version)), marked)
+            }
+        // E11: a replay answers what was stored (ANULACION_PENDIENTE) and never asks the certifier again: the outbox row carries it.
+        if (requested == null) {
+            return stored.toResponseEntity().let { ResponseEntity.status(it.statusCode).headers(it.headers).body(it.body) }
+        }
+        val outcome = fel.afterVoidRequest(tenant, saleId, checkNotNull(reason), session.userId) // steps 5 and 6
+        if (outcome is CancelOutcome.Refused) throw ApiException(SalErrorCode.SAL_FEL_CANCEL_REFUSED, mapOf("felCode" to outcome.code))
+        val now = sales.get(saleId, session.permissions)
+        return ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(now.version)).body(now)
+    }
+
+    /** UC-SAL-003 step 3, E2: every fault of the body in one answer (BR-SAL-006, BR-SAL-008). */
+    private fun parse(body: JsonNode?): SaleCommand {
+        val fields =
+            JsonBody.of(
+                body,
+                CUSTOMER_ID,
+                SALE_DATE,
+                BRANCH_ID,
+                COST_CENTER_ID,
+                BUSINESS_LINE_ID,
+                PROJECT_ID,
+                CONDITION,
+                RECEIVED_IN,
+                DISCOUNT,
+                CURRENCY,
+                NOTES,
+                LINES,
+            )
+        val extra = mutableListOf<FieldError>()
+        val today = BusinessDate.today(clock)
+        val customer = fields.uuid(CUSTOMER_ID)
+        val saleDate =
+            fields.date(SALE_DATE)?.also {
+                if (it.isAfter(today)) extra += FieldError(SALE_DATE, FieldErrorCode.OUT_OF_RANGE, mapOf("max" to today.toString()))
+                // BR-SAL-008: not before the first IVA rate on record, nor further back than the certifier accepts (a Draft parameter).
+                val tolerance = today.minusDays(parameters.dteEmissionBackDays(today).toLong())
+                val min = if (tolerance.isAfter(MIN_SALE_DATE)) tolerance else MIN_SALE_DATE
+                if (it.isBefore(min)) extra += FieldError(SALE_DATE, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to min.toString()))
+            }
+        val branch = fields.uuid(BRANCH_ID)
+        val costCenter = fields.optionalUuid(COST_CENTER_ID)
+        val businessLine = fields.optionalUuid(BUSINESS_LINE_ID)
+        val project = fields.optionalUuid(PROJECT_ID)
+        val condition =
+            fields.string(CONDITION, required = true, maxLength = MAX_CODE)?.let { value ->
+                SaleCondition.entries.firstOrNull { it.name == value }
+                    ?: null.also {
+                        extra +=
+                            FieldError(
+                                CONDITION,
+                                FieldErrorCode.NOT_ALLOWED_VALUE,
+                                mapOf(
+                                    "allowed" to SaleCondition.entries.map { c -> c.name },
+                                ),
+                            )
+                    }
+            }
+        val receivedIn = receivedIn(body?.get(RECEIVED_IN), condition, extra)
+        val discount = optionalInteger(body?.get(DISCOUNT), DISCOUNT, 0, MAX_TOTAL, extra) ?: 0L
+        body?.get(CURRENCY)?.takeUnless { it.isNull }?.let {
+            if (!it.isString || it.stringValue() != SaleService.CURRENCY) {
+                extra += FieldError(CURRENCY, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to listOf(SaleService.CURRENCY)))
+            }
+        }
+        val notes = fields.string(NOTES, required = false, maxLength = MAX_NOTES, trim = true)
+        // 1 to 50 lines: an empty list and one of more than 50 are both OUT_OF_RANGE on `lines`.
+        val raw = body?.get(LINES)
+        val lines =
+            if (raw != null && raw.isArray && raw.size() > MAX_LINES) {
+                extra += linesOutOfRange()
+                null
+            } else {
+                fields.objects(LINES, MAX_LINES, PRODUCT_ID, DESCRIPTION, QUANTITY, UNIT_PRICE)?.also {
+                    if (it.isEmpty()) {
+                        extra +=
+                            linesOutOfRange()
+                    }
+                }
+            }
+        val parsed =
+            lines?.mapIndexed { index, line ->
+                val path = "$LINES[$index]"
+                val product = line.uuid(PRODUCT_ID)
+                val description = line.string(DESCRIPTION, required = false, maxLength = MAX_DESCRIPTION, trim = true, singleLine = true)
+                val quantity = line.integer(QUANTITY, 1, MAX_QUANTITY)
+                val unitPrice = optionalInteger(raw?.get(index)?.get(UNIT_PRICE), "$path.$UNIT_PRICE", 1, MAX_UNIT_PRICE, extra)
+                if (quantity != null &&
+                    unitPrice != null &&
+                    SaleMoney.amountOf(quantity, unitPrice).toLong() !in 1..SaleService.MAX_AMOUNT
+                ) {
+                    extra += FieldError(path, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1, "max" to SaleService.MAX_AMOUNT))
+                }
+                if (product != null && quantity != null) SaleLineCommand(product, description, quantity, unitPrice) else null
+            }
+        // The discount against the subtotal when every price is sent; the service checks it again with the tier prices (A9).
+        val complete = parsed?.takeIf { all -> all.isNotEmpty() && all.all { it?.unitPrice != null } }?.map { checkNotNull(it) }
+        if (complete != null && extra.none { it.field.startsWith(LINES) }) {
+            val subtotal = complete.sumOf { SaleMoney.amountOf(it.quantity, checkNotNull(it.unitPrice)).toLong() }
+            if (discount > subtotal) {
+                extra += FieldError(DISCOUNT, FieldErrorCode.OUT_OF_RANGE, mapOf("max" to subtotal))
+            } else if (discount == subtotal) {
+                extra += FieldError(LINES, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1)) // a total of 0
+            }
+        }
+        try {
+            fields.validate()
+        } catch (refused: ApiException) {
+            throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = refused.fieldErrors + extra)
+        }
+        if (extra.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = extra)
+        return SaleCommand(
+            customerId = checkNotNull(customer),
+            saleDate = checkNotNull(saleDate),
+            branchId = checkNotNull(branch),
+            costCenterId = costCenter,
+            businessLineId = businessLine,
+            projectId = project,
+            condition = checkNotNull(condition),
+            receivedIn = if (condition == SaleCondition.CONTADO) receivedIn ?: ReceivedIn.Cash else null,
+            discount = discount,
+            notes = notes,
+            lines = checkNotNull(parsed).map { checkNotNull(it) },
+        )
+    }
+
+    /** `receivedIn` (cash only): `{ "kind": "CASH" }` or `{ "kind": "BANK_ACCOUNT", "bankAccountId": "…" }`. */
+    private fun receivedIn(
+        node: JsonNode?,
+        condition: SaleCondition?,
+        extra: MutableList<FieldError>,
+    ): ReceivedIn? {
+        if (node == null || node.isNull) return null
+        if (condition == SaleCondition.CREDITO) return null.also { extra += FieldError(RECEIVED_IN, FieldErrorCode.NOT_ALLOWED_VALUE) }
+        if (!node.isObject) {
+            return null.also {
+                extra +=
+                    FieldError(
+                        RECEIVED_IN,
+                        FieldErrorCode.INVALID_FORMAT,
+                        mapOf("format" to "object"),
+                    )
+            }
+        }
+        node.propertyNames().filterNot { it in setOf(KIND, BANK_ACCOUNT_ID) }.sorted().take(MAX_UNKNOWN).forEach {
+            extra += FieldError("$RECEIVED_IN.$it", FieldErrorCode.UNKNOWN_FIELD)
+        }
+        val kind = node.get(KIND)
+        val bank = node.get(BANK_ACCOUNT_ID)?.takeUnless { it.isNull }
+        return when {
+            kind == null || kind.isNull -> null.also { extra += FieldError("$RECEIVED_IN.$KIND", FieldErrorCode.REQUIRED) }
+            kind.isString && kind.stringValue() == SaleReads.RECEIVED_CASH -> {
+                if (bank != null) extra += FieldError("$RECEIVED_IN.$BANK_ACCOUNT_ID", FieldErrorCode.NOT_ALLOWED_VALUE)
+                ReceivedIn.Cash
+            }
+            kind.isString && kind.stringValue() == SaleReads.RECEIVED_BANK -> {
+                val id = bank?.takeIf { it.isString }?.let { JsonBody.parseUuid(it.stringValue()) }
+                when {
+                    bank == null -> null.also { extra += FieldError("$RECEIVED_IN.$BANK_ACCOUNT_ID", FieldErrorCode.REQUIRED) }
+                    id == null ->
+                        null.also {
+                            extra += FieldError("$RECEIVED_IN.$BANK_ACCOUNT_ID", FieldErrorCode.INVALID_FORMAT, mapOf("format" to "uuid"))
+                        }
+                    else -> ReceivedIn.Bank(id)
+                }
+            }
+            else ->
+                null.also {
+                    extra +=
+                        FieldError(
+                            "$RECEIVED_IN.$KIND",
+                            FieldErrorCode.NOT_ALLOWED_VALUE,
+                            mapOf("allowed" to listOf(SaleReads.RECEIVED_CASH, SaleReads.RECEIVED_BANK)),
+                        )
+                }
+        }
+    }
+
+    /** An optional whole number within [min]..[max]: absent or `null` is null; the rest as `JsonBody.integer` answers it. */
+    private fun optionalInteger(
+        value: JsonNode?,
+        path: String,
+        min: Long,
+        max: Long,
+        extra: MutableList<FieldError>,
+    ): Long? =
+        when {
+            value == null || value.isNull -> null
+            !value.isIntegralNumber || !value.canConvertToLong() ->
+                null.also { extra += FieldError(path, FieldErrorCode.INVALID_FORMAT, mapOf("format" to "integer")) }
+            value.longValue() !in min..max ->
+                null.also {
+                    extra +=
+                        FieldError(path, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to min, "max" to max))
+                }
+            else -> value.longValue()
+        }
+
+    private fun linesOutOfRange() = FieldError(LINES, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1, "max" to MAX_LINES))
+
+    private fun single(
+        list: ListRequest,
+        name: String,
+    ): String? =
+        list.filter(name).let {
+            if (it.size > 1) throw invalid(name)
+            it.firstOrNull()
+        }
+
+    private fun date(
+        list: ListRequest,
+        name: String,
+    ): LocalDate? =
+        single(list, name)?.let {
+            if (!DATE_FORMAT.matches(it)) throw invalid(name)
+            runCatching { LocalDate.parse(it) }.getOrNull() ?: throw invalid(name)
+        }
+
+    private fun answer(sale: SaleResponse): ResponseEntity<SaleResponse> =
+        ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(sale.version)).body(sale)
+
+    private fun uuid(text: String): UUID = JsonBody.parseUuid(text) ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
+
+    private fun invalid(param: String) = ApiException(GenericErrorCode.QUERY_PARAM_INVALID, mapOf("param" to param))
+
+    private companion object {
+        /** BR-SAL-008: the first date with an IVA rate on record (`tax.api.TaxRates`). */
+        val MIN_SALE_DATE: LocalDate = LocalDate.of(2026, 1, 1)
+        const val PATH = "/api/v1/sales"
+        const val CUSTOMER_ID = "customerId"
+        const val STATUS = "status"
+        const val FEL_STATUS = "felStatus"
+        const val CONDITION = "condition"
+        const val BRANCH_ID = "branchId"
+        const val FROM = "from"
+        const val TO = "to"
+        const val Q = "q"
+        const val SALE_DATE = "saleDate"
+        const val COST_CENTER_ID = "costCenterId"
+        const val BUSINESS_LINE_ID = "businessLineId"
+        const val PROJECT_ID = "projectId"
+        const val RECEIVED_IN = "receivedIn"
+        const val KIND = "kind"
+        const val BANK_ACCOUNT_ID = "bankAccountId"
+        const val DISCOUNT = "discount"
+        const val CURRENCY = "currency"
+        const val NOTES = "notes"
+        const val LINES = "lines"
+        const val PRODUCT_ID = "productId"
+        const val DESCRIPTION = "description"
+        const val QUANTITY = "quantity"
+        const val UNIT_PRICE = "unitPrice"
+        const val REASON = "reason"
+        const val MAX_Q = 50
+        const val MAX_CODE = 30
+        const val MAX_NOTES = 500
+        const val MAX_REASON = 500
+        const val MAX_DESCRIPTION = 200
+        const val MAX_LINES = 50
+        const val MAX_UNKNOWN = 20
+        const val MAX_QUANTITY = 1_000_000_000L
+        const val MAX_UNIT_PRICE = 1_000_000_000_000L
+        const val MAX_TOTAL = 50_000_000_000_000L
+        val DATE_FORMAT = Regex("^\\d{4}-\\d{2}-\\d{2}$")
+    }
+}

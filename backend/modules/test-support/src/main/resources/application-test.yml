@@ -16,6 +16,12 @@ bba:
     # Tests read the queue themselves (TestMail) and run the sender by hand: a sender on its own would clear the bodies.
     sender:
       enabled: false
+  fel:
+    # The simulated certifier of `integrations` (ADR-0018), in a test context that has it on its classpath; tests run the worker by
+    # hand (SaleFelWorker.run), so the schedule is off.
+    certifier: simulated
+    worker:
+      enabled: false
   auth:
     jwt:
       ephemeral-key: true

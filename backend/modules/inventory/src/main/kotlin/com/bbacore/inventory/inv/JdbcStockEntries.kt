@@ -4,8 +4,11 @@ import com.bbacore.inventory.api.StockDocument
 import com.bbacore.inventory.api.StockDocumentType
 import com.bbacore.inventory.api.StockEntries
 import com.bbacore.inventory.api.StockEntryLine
+import com.bbacore.inventory.api.StockExitLine
 import com.bbacore.inventory.api.StockMovedSince
 import com.bbacore.kernel.UuidV7
+import com.bbacore.org.api.DimensionKind
+import com.bbacore.org.api.Dimensions
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.tenant.TenantContext
@@ -19,8 +22,8 @@ import java.time.LocalDate
 import java.util.UUID
 
 /**
- * BR-INV-011, BR-INV-012: the stock of another module's documents, written through the movement trigger every writer shares
- * (`V20261121120100__inv_stock.sql`, `V20261123140100__inv_purchase_kinds.sql`). The products are locked first, in id order, so
+ * BR-INV-011, BR-INV-012, BR-INV-013: the stock of another module's documents, written through the movement trigger every writer shares
+ * (`V20261121120100__inv_stock.sql`, `V20261123140100__inv_purchase_kinds.sql`, `V20261125100200__inv_sale_kinds.sql`). The products are locked first, in id order, so
  * the checks below hold until the movements are in and the trigger never refuses what was checked.
  */
 @Component
@@ -28,6 +31,7 @@ import java.util.UUID
 internal class JdbcStockEntries(
     private val jdbc: JdbcClient,
     private val clock: Clock,
+    private val dimensions: Dimensions,
 ) : StockEntries {
     private class Entry(
         val productId: UUID,
@@ -82,10 +86,11 @@ internal class JdbcStockEntries(
                 }.list()
         if (entries.isEmpty()) return emptyList()
         val codes = lock(entries.map { it.productId })
-        // BR-INV-012: no movement of another document after the document's first entry of the product at its branch, but those of
-        // a supplier invoice whose entries there are all taken out (as many ANULACION_COMPRA as COMPRA). The same definition as the
-        // trigger's (V20261123150000__inv_purchase_void_undone); IS NOT DISTINCT FROM, since an opening has no document type and
-        // still blocks.
+        // BR-INV-012 (widened 2026-11-25): no movement of another document after the document's first entry of the product at its
+        // branch, but those of a document whose movements there are all undone: a supplier invoice (as many ANULACION_COMPRA as
+        // COMPRA) or a sale (as many ANULACION_VENTA as VENTA). The same definition as the trigger's
+        // (V20261125100100__inv_void_undone_any_document): one literal branch per document type, so each partial index serves its
+        // count; IS NOT DISTINCT FROM, since an opening has no document type and still blocks, as a transfer does.
         val moved =
             entries
                 .groupBy { it.productId to it.branchId }
@@ -95,10 +100,14 @@ internal class JdbcStockEntries(
                             "SELECT EXISTS (SELECT 1 FROM stock_movement m WHERE m.tenant_id = :tenant AND m.product_id = :product " +
                                 "AND m.branch_id = :branch AND m.sequence > :first AND (m.document_type IS DISTINCT FROM :type " +
                                 "OR m.document_id IS DISTINCT FROM :id) " +
-                                "AND NOT (m.document_type IS NOT DISTINCT FROM '$SUPPLIER_INVOICE' AND " +
+                                "AND NOT ((m.document_type IS NOT DISTINCT FROM '$SUPPLIER_INVOICE' AND " +
                                 "(SELECT count(*) FILTER (WHERE x.kind = '$KIND_IN') = count(*) FILTER (WHERE x.kind = '$KIND_OUT') " +
                                 "FROM stock_movement x WHERE x.tenant_id = m.tenant_id AND x.document_type = '$SUPPLIER_INVOICE' " +
-                                "AND x.document_id = m.document_id AND x.product_id = m.product_id AND x.branch_id = m.branch_id)))",
+                                "AND x.document_id = m.document_id AND x.product_id = m.product_id AND x.branch_id = m.branch_id)) " +
+                                "OR (m.document_type IS NOT DISTINCT FROM '$SALE' AND " +
+                                "(SELECT count(*) FILTER (WHERE x.kind = '$SALE_OUT') = count(*) FILTER (WHERE x.kind = '$SALE_RETURN') " +
+                                "FROM stock_movement x WHERE x.tenant_id = m.tenant_id AND x.document_type = '$SALE' " +
+                                "AND x.document_id = m.document_id AND x.product_id = m.product_id AND x.branch_id = m.branch_id))))",
                         ).param("tenant", tenant)
                         .param("product", key.first)
                         .param("branch", key.second)
@@ -119,6 +128,100 @@ internal class JdbcStockEntries(
         // The trigger takes each exit's value from the COMPRA it mirrors (BR-INV-012): the value of [Entry] is not sent.
         entries.forEach { insert(document, it.productId, it.branchId, date, KIND_OUT, it.quantity, 0, actor, now) }
         return emptyList()
+    }
+
+    override fun saleOut(
+        document: StockDocument,
+        branchId: UUID,
+        date: LocalDate,
+        lines: List<StockExitLine>,
+        actor: UUID,
+    ): List<Long> {
+        check(document.type == StockDocumentType.SALE)
+        if (lines.isEmpty()) return emptyList()
+        val codes = lock(lines.map { it.productId })
+        val tenant = TenantContext.require()
+        // BR-INV-002 under the products' locks, the lines of one product together; then BR-INV-009. In product id order, so the
+        // first product short is the one named.
+        val wanted = lines.groupBy { it.productId }.mapValues { (_, group) -> group.sumOf { it.quantity } }.toSortedMap()
+        wanted.forEach { (product, requested) ->
+            val available =
+                jdbc
+                    .sql("SELECT quantity FROM stock_balance WHERE tenant_id = :tenant AND product_id = :product AND branch_id = :branch")
+                    .param("tenant", tenant)
+                    .param("product", product)
+                    .param("branch", branchId)
+                    .query(Long::class.java)
+                    .optional()
+                    .orElse(0L)
+            if (requested > available) {
+                val branch = dimensions.find(DimensionKind.BRANCH, listOf(branchId))[branchId]?.code
+                throw ApiException(
+                    InvErrorCode.INV_INSUFFICIENT_STOCK,
+                    mapOf("product" to codes.getValue(product), "branch" to branch, "available" to available, "requested" to requested),
+                )
+            }
+        }
+        wanted.keys.forEach { requireNotBefore(it, codes.getValue(it), branchId, date) }
+        val now = clock.instant()
+        val values = arrayOfNulls<Long>(lines.size)
+        lines.withIndex().sortedBy { it.value.productId }.forEach { (index, line) ->
+            values[index] =
+                jdbc
+                    .sql(
+                        "INSERT INTO stock_movement (id, tenant_id, product_id, branch_id, movement_date, kind, quantity_out, " +
+                            "document_type, document_id, document_number, created_at, created_by) VALUES (:id, :tenant, :product, " +
+                            ":branch, :date, '$SALE_OUT', :quantity, '$SALE', :document, :number, :now, :user) RETURNING value_out",
+                    ).param("id", UuidV7.generate(now))
+                    .param("tenant", tenant)
+                    .param("product", line.productId)
+                    .param("branch", branchId)
+                    .param("date", date)
+                    .param("quantity", line.quantity)
+                    .param("document", document.id)
+                    .param("number", document.number)
+                    .param("now", now.toSqlTimestamp())
+                    .param("user", actor)
+                    .query(Long::class.java)
+                    .single()
+        }
+        return values.map { checkNotNull(it) }
+    }
+
+    override fun saleReturn(
+        document: StockDocument,
+        date: LocalDate,
+        actor: UUID,
+    ) {
+        check(document.type == StockDocumentType.SALE)
+        val tenant = TenantContext.require()
+        // The sale's exits, by product and newest first: the order the returns are written in (the trigger pairs each return with
+        // the latest exit not yet returned, so the reverse order of the exits).
+        val exits =
+            jdbc
+                .sql(
+                    "SELECT product_id, branch_id, quantity_out FROM stock_movement " +
+                        "WHERE tenant_id = :tenant AND document_type = '$SALE' " +
+                        "AND document_id = :id AND kind = '$SALE_OUT' ORDER BY product_id, branch_id, sequence DESC",
+                ).param("tenant", tenant)
+                .param("id", document.id)
+                .query { rs, _ ->
+                    Triple(
+                        rs.getObject("product_id", UUID::class.java),
+                        rs.getObject("branch_id", UUID::class.java),
+                        rs.getLong("quantity_out"),
+                    )
+                }.list()
+        if (exits.isEmpty()) return
+        val codes = lock(exits.map { it.first })
+        exits.map { it.first to it.second }.distinct().forEach { (product, branch) ->
+            requireNotBefore(product, codes.getValue(product), branch, date)
+        }
+        val now = clock.instant()
+        // The trigger takes each return's value from the VENTA it mirrors (BR-INV-013): 0 is sent.
+        exits.forEach { (product, branch, quantity) ->
+            insert(document, product, branch, date, SALE_RETURN, quantity, 0, actor, now)
+        }
     }
 
     /** The products among [ids] locked `FOR NO KEY UPDATE` in id order; their codes by id. */
@@ -163,7 +266,7 @@ internal class JdbcStockEntries(
         actor: UUID,
         now: java.time.Instant,
     ) {
-        val inflow = kind == KIND_IN
+        val inflow = kind == KIND_IN || kind == SALE_RETURN
         jdbc
             .sql(
                 "INSERT INTO stock_movement (id, tenant_id, product_id, branch_id, movement_date, kind, quantity_in, quantity_out, " +
@@ -190,5 +293,8 @@ internal class JdbcStockEntries(
         const val SUPPLIER_INVOICE = "SUPPLIER_INVOICE"
         const val KIND_IN = "COMPRA"
         const val KIND_OUT = "ANULACION_COMPRA"
+        const val SALE = "SALE"
+        const val SALE_OUT = "VENTA"
+        const val SALE_RETURN = "ANULACION_VENTA"
     }
 }

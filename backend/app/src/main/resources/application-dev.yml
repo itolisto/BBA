@@ -29,6 +29,10 @@ bba:
   mail:
     from: "BBA CORE <no-reply@bba.local>"
     web-base-url: http://localhost:4200
+  fel:
+    # The simulated FEL certifier (ADR-0018): development only; the application refuses it under the prod profile. Production sets
+    # no certifier until one is chosen (a-11), so every sale is refused with SAL_CERTIFIER_NOT_CONFIGURED (BR-INT-006).
+    certifier: simulated
   auth:
     jwt:
       # A key made at start-up: restarting the application signs everyone out. Never outside development.
