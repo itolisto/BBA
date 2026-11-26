@@ -54,7 +54,7 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Bandeja de certificación | `saleFelOutbox`, table `sale_fel_outbox` | The pending requests to the certifier (certify, cancel), retried by the worker `SaleFelWorker` |
 | Receptor (del DTE) | `receiver` (`nit`, `name`) | Who the DTE names, as issued: the customer's NIT and legal name, or `CF` and "Consumidor Final" |
 | Condición de la venta: Contado / Crédito | `condition`: `CONTADO` / `CREDITO` | Only a credit sale is a receivable (user, 2026-11-24) |
-| Recibido en: Caja / cuenta bancaria | `receivedIn` (`CASH`, `BANK_ACCOUNT`) | Where a cash sale's money is debited: the `CASH` system account or a bank account's ledger account (BR-SAL-014) |
+| Recibido en: Caja / tarjeta / cuenta bancaria | `receivedIn` (`CASH`, `CARD` from 7d, `BANK_ACCOUNT`) | Where a cash sale's money is debited: the `CASH` system account, the `CARD_RECEIVABLES` one for a card, or a bank account's ledger account (BR-SAL-014, BR-POS-003) |
 | Precio de lista / precio unitario | `listPrice` / `unitPrice` | The product's tier price for the quantity (BR-INV-006) and the price the seller charged, IVA included |
 | Descuento (de la venta) | `discount` | One amount for the whole sale, shared among its lines before IVA (BR-SAL-006) |
 | Partida de venta / partida de costo | entry purposes `MAIN` / `COST` (type `VE`) | A sale's two entries (BR-SAL-014, BR-SAL-015) |
@@ -162,8 +162,16 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Prestaciones laborales | `laborBenefits` | Aguinaldo, Bono 14, vacations, severance provisions |
 | Puesto de vigilancia | `guardPost` | Post staffed by a guard; may be covered by a legal exemption from shift limits (open) |
 | Relevo | `reliefGuard` | Guard who covers another guard's shift |
-| Arqueo de caja | `cashCount` | Counting cash at session close and comparing with the expected amount |
-| Fondo de caja | `cashFloat` | Cash a session opens with |
+| Arqueo de caja | `cashCount`; the amount counted is `countedCash` | Counting the cash at a session's close and comparing it with the expected cash (UC-POS-005) |
+| Fondo inicial / fondo de caja | `openingFloat` | Cash a session opens with, 0 or more, Q0 by default (c-10 (a), BR-POS-001); it posts nothing |
+| Efectivo esperado | `expectedCash` | What the drawer should hold: the float plus the session's live cash sales and cash receipts less its deposits; computed while open, frozen at the close (BR-POS-001) |
+| Diferencia de caja: faltante / sobrante | `difference` (counted less expected): a shortage below 0, an overage above 0 | Posted at the close against "Diferencias de caja" (BR-POS-006) |
+| Diferencias de caja (cuenta) | system role `CASH_DIFFERENCE` | The account a session's shortage or overage posts to; the company names one of its own (BR-COA-007, increment 7d) |
+| Depósito de caja / boleta de depósito | `cashDeposit`, table `cash_deposit`; the slip's number `slipReference` | Cash a cashier takes from an open session to a bank account of the company; posts `IN` at once (document `CASH_DEPOSIT`) and stays `PENDIENTE_CONCILIACION` ("Pendiente de conciliación") until the bank reconciliation, or `ANULADO` ("Anulado") if voided while its session is open (UC-POS-006; BR-POS-002); not a bank movement (`DEPOSITO`); the only route for the cash account's money to a bank (BR-TRE-005) |
+| Cajero / cajera | `cashier` (`cashierId`); profile `CAJERO` | The person who opened a session: only they deposit from it and close it (BR-POS-001) |
+| Punto de venta | `pointOfSale`; screen "Punto de venta" | The counter: a fast screen over the sale invoice (UC-SAL-003 A11) for the cashier of an open session |
+| Efectivo recibido / vuelto | `cashTendered` / `change` | At the counter, the cash the customer hands over (at least the total, stored on the sale) and the change given (computed, never stored; BR-POS-003) |
+| Venta con tarjeta | `receivedIn` `CARD` | A cash sale paid by card, debited to the system role `CARD_RECEIVABLES` ("Clientes tarjetas de crédito", 112010103 in V41) until the processor settles it (increment 10; BR-POS-003) |
 | Kardex | `stockLedger`; its rows are `stockMovement` | Per product and branch movement history, append-only, in sequence (`sequence`, BR-INV-009); table `stock_movement` (UC-INV-003) |
 | Costo promedio | `averageCost` | Moving weighted-average inventory cost (BR-INV-001); shown only with `stock_cost.read` |
 | Traspaso / traslado | `stockTransfer` | Moving stock of one product between two branches; "Traspaso" in the prototype, "Traslado" in the menu and the screen; number `TRA-YYYY-NNNNNN` (UC-INV-008..011) |
@@ -183,13 +191,13 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Banco / tipo de cuenta / número de cuenta (de una cuenta bancaria) | `bankName` / `accountType` (`MONETARIA`, `AHORRO`) / `accountNumber` | As for a supplier's bank details (`bankAccountType`), here the company's own; digits, spaces and dashes |
 | Cuenta contable (de una cuenta bancaria) | `ledgerAccount` (`ledgerAccountId`) | The posting asset account of the chart that holds the bank account's movements |
 | Movimiento bancario | `bankMovement`; its kind `kind` | Something the bank already did on a bank account of the company, recorded and posted at once (BR-TRE-004): `DEPOSITO`, `NOTA_CREDITO_BANCARIA`, `NOTA_DEBITO_BANCARIA`, `TRANSFERENCIA`; table `bank_movement` |
-| Depósito (bancario) | `DEPOSITO` | Money paid into a bank account of the company (cash, a cheque received); not the till's declared deposit (`declaredDeposit`) |
+| Depósito (bancario) | `DEPOSITO` | Money paid into a bank account of the company (a cheque received, funds in transit; from 7d never against the cash account, BR-TRE-005); not the till's deposit from a cash session (`cashDeposit`, BR-POS-002) |
 | Nota de crédito bancaria / nota de débito bancaria | `NOTA_CREDITO_BANCARIA` / `NOTA_DEBITO_BANCARIA` | The bank's own credit (interest, a credit it gives) or debit (a fee, a charge) on the account; not the sales notes NCV and NDV (`creditNote`, `debitNote`) |
 | Transferencia entre cuentas propias | `TRANSFERENCIA`; the receiving account `destinationBankAccount` | Money moved from one bank account of the company to another; entry type `TB` |
 | Contrapartida (de un movimiento bancario) | `counterpartAccount` (`counterpartAccountId`) | The account on the other side of a deposit or a bank note (BR-TRE-005) |
 | Referencia bancaria | `bankReference` | The bank's slip, note or transfer number of a movement; required |
 | Estado del movimiento bancario: Registrado / Anulado | `REGISTRADO` / `ANULADO` | Bank movement `status` (BR-TRE-006) |
-| Documento (de una partida) | `document` (`type`, `id`, `purpose`) | The record a module posted the entry for (ADR-0016): `BANK_MOVEMENT`, and `SUPPLIER_INVOICE` with increment 6c-1; an entry with a document is voided from it (BR-JRN-014) |
+| Documento (de una partida) | `document` (`type`, `id`, `purpose`) | The record a module posted the entry for (ADR-0016): `BANK_MOVEMENT`, and `SUPPLIER_INVOICE` with increment 6c-1; `CASH_DEPOSIT` ("Depósito de caja") and `CASH_SESSION` ("Cierre de caja") with increment 7d; an entry with a document is voided from it (BR-JRN-014) |
 | Partida de ingresos / egresos / traslado bancario | `IN` / `EG` / `TB` | Entry types posted by `treasury` (BR-NUM-001); `EG` is shared with payments |
 | Partida de compras | `CO`; origin `PURCHASING` | The entry of a supplier invoice, posted by `purchasing` (BR-NUM-001, BR-PAY-012) |
 | Depreciación | `depreciation` | Straight-line, capped by the ISR maximum rate per class (BR-TAX-013) |
@@ -197,8 +205,8 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Pre-factura / lote | `preInvoice` / `billingBatch` | Batch billing stages |
 | Quincena | `halfMonth` | Pay period, days 1-15 or 16 to month end |
 | Prepartida | `draftEntry` | Entry prepared from an imported DTE, reviewed before posting |
-| Sesión de caja | `cashSession` | Open-to-close cash period of a cash register |
-| Depósito declarado | `declaredDeposit` | Cash declared as deposited, pending bank reconciliation |
+| Sesión de caja / caja | `cashSession`, table `cash_session`; statuses `ABIERTA` ("Abierta") / `CERRADA` ("Cerrada") | One cashier's drawer at one branch from its opening to its close; number `CAJ-YYYY-NNNNNN`; at most one open per cashier and branch (UC-POS-001..006, BR-POS-001) |
+| Depósito declarado | `cashDeposit` (formerly `declaredDeposit`) | The prototype's name for the till's deposit; here "Depósito de caja", which posts |
 | Centro de trabajo | `workCentre` | Place where the worker is based; sets the minimum wage that applies |
 | Circunscripción económica | `economicCircumscription` | CE1 (Guatemala department) or CE2 (rest of the country) in the minimum-wage acuerdo |
 | Régimen de Utilidades / Opcional Simplificado | `profitsRegime` / `simplifiedRegime` | ISR regimes (LAT) |
@@ -220,7 +228,7 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Cuenta activa / de baja | `ACTIVE` / `INACTIVE` | Account `status`; prototype `estatus` A / B |
 | Cuenta presupuestable | `budgetable` | Account control setting (BR-COA-004) |
 | Línea de negocio | `businessLine` | Dimension |
-| Cuentas del sistema / rol contable | `systemAccount` / `systemRole` | The account a company names for each role a module posts by (BR-COA-007, ADR-0016): `CASH` Caja, `BANK` Banco, `RECEIVABLES` Clientes (cuentas por cobrar), `VAT_CREDIT` IVA crédito fiscal, `INVENTORY` Inventario, `SUPPLIERS` Proveedores, `VAT_DEBIT` IVA débito fiscal, `SALES` Ventas, `SALES_RETURNS` Devoluciones y descuentos sobre ventas, `COST_OF_SALES` Costo de ventas, `ISR_WITHHELD` ISR retenido por pagar |
+| Cuentas del sistema / rol contable | `systemAccount` / `systemRole` | The account a company names for each role a module posts by (BR-COA-007, ADR-0016): `CASH` Caja, `BANK` Banco, `RECEIVABLES` Clientes (cuentas por cobrar), `VAT_CREDIT` IVA crédito fiscal, `INVENTORY` Inventario, `SUPPLIERS` Proveedores, `VAT_DEBIT` IVA débito fiscal, `SALES` Ventas, `SALES_RETURNS` Devoluciones y descuentos sobre ventas, `COST_OF_SALES` Costo de ventas, `CASH_DIFFERENCE` Diferencias de caja and `CARD_RECEIVABLES` Clientes tarjetas de crédito (increment 7d), `ISR_WITHHELD` ISR retenido por pagar |
 | Proyecto | `project` | Dimension |
 | Exigir centro de costo / línea de negocio / proyecto | `requireCostCenter` / `requireBusinessLine` / `requireProject` | Account control settings (BR-COA-004) |
 | Ejercicio fiscal | `fiscalYear` | The calendar year (BR-TAX-014); opened by one action that creates its twelve periods (BR-PER-004) |

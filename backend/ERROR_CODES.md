@@ -125,7 +125,7 @@ The codes of UC-INV-001..011.
 | `JRN_PERIOD_CLOSED` | 409 | The period of the date is closed | `year`, `month` | BR-JRN-004 | UC-JRN-001, UC-JRN-004 |
 | `JRN_PERIOD_MISSING` | 409 | No period has been opened for the date | `year`, `month` | BR-PER-004 | UC-JRN-001 |
 | `JRN_TOO_FEW_LINES` | 422 | Fewer than two lines | `minimum` | BR-JRN-002 | UC-JRN-001 |
-| `JRN_VOID_BY_AUTHOR` | 422 | The person recorded, issued or prepared the document, or posted the manual entry, so cannot void it; another person voids it. Declared in `ledger` (`ledger.api.refuseVoidByAuthor`), the lowest module every void that reverses an entry shares | `document` (`SALE`, `RECEIPT`, `SUPPLIER_INVOICE`, `SUPPLIER_PAYMENT`, `BANK_MOVEMENT`, `JOURNAL_ENTRY` for a manual entry) | BR-APR-007 | UC-JRN-004, UC-TRE-008, UC-PAY-004, UC-PAY-010, UC-SAL-004, UC-SAL-010 |
+| `JRN_VOID_BY_AUTHOR` | 422 | The person recorded, issued or prepared the document, or posted the manual entry, so cannot void it; another person voids it. Declared in `ledger` (`ledger.api.refuseVoidByAuthor`), the lowest module every void that reverses an entry shares | `document` (`SALE`, `RECEIPT`, `SUPPLIER_INVOICE`, `SUPPLIER_PAYMENT`, `BANK_MOVEMENT`, `JOURNAL_ENTRY` for a manual entry; from 7d `CASH_DEPOSIT`) | BR-APR-007 | UC-JRN-004, UC-TRE-008, UC-PAY-004, UC-PAY-010, UC-SAL-004, UC-SAL-010; UC-POS-006 (7d, designed) |
 
 ### PAY
 
@@ -165,6 +165,21 @@ The codes of the designed use cases UC-PER-001..004; `PER_DOCUMENTS_PENDING` wit
 | `PER_DOCUMENTS_PENDING` | 409 | A document dated in the period waits for an outside party (from increment 7b-1: a sale pending certification or with its cancellation pending), so the period cannot be closed; asked of `ledger.api.PeriodHolds` | `holder` (`SALE`), `count` | BR-PER-005 | UC-PER-003 (E7, increment 7b-1) |
 | `PER_YEAR_EXISTS` | 409 | The fiscal year has already been opened | `year` | BR-PER-004 | UC-PER-002 |
 
+### POS
+
+The codes of UC-POS-001..006 (cash sessions, increment 7d, designed 2026-11-26; module `sales`, package `sales.pos`), and `POS_SESSION_REQUIRED`, which UC-SAL-003 and UC-SAL-009 raise from 7d. Not declared by an enum until the build. A session's deposit and close also answer the ledger's codes of their postings (`JRN_PERIOD_MISSING`, `JRN_PERIOD_CLOSED`, `JRN_ACCOUNT_INACTIVE`, `JRN_LINE_DIMENSION_REQUIRED`, `JRN_LINE_DIMENSION_INACTIVE`; `line` 1 is the bank account of a deposit or the cash account of a close, 2 the other side), the generic field codes for an unknown or unusable branch, bank account or dimension, and `SAL_SYSTEM_ACCOUNT_MISSING` (`CASH`, `CASH_DIFFERENCE`).
+
+| Code | HTTP | Meaning | Params | Rule | Raised by |
+|---|---|---|---|---|---|
+| `POS_DEPOSIT_ABOVE_EXPECTED` | 422 | A deposit is above the session's expected cash now | `expected`, `amount` (cents) | BR-POS-002 | UC-POS-004 |
+| `POS_DEPOSIT_STATUS_INVALID` | 409 | The deposit is already voided | `status` | BR-POS-002 | UC-POS-006 |
+| `POS_EXPECTED_CHANGED` | 409 | The expected cash the close sent is not the session's now (a sale, receipt or void since the screen was read): count again | `expected` (cents) | BR-POS-006 | UC-POS-005 |
+| `POS_SALES_PENDING_CERTIFICATION` | 409 | A sale the session counts is still pending certification, so the session cannot be closed yet | `count` | BR-POS-006, BR-SAL-011 | UC-POS-005 |
+| `POS_SESSION_ALREADY_OPEN` | 409 | The person already has an open cash session at the branch | `session` (its number), `sessionId` | BR-POS-001 | UC-POS-003 |
+| `POS_SESSION_NOT_OPEN` | 409 | The cash session is closed | `status` | BR-POS-001, BR-POS-002 | UC-POS-004, UC-POS-005, UC-POS-006 |
+| `POS_SESSION_NOT_OWN` | 403 | Only the session's cashier deposits from it or closes it (answered to who may read the session; others get `404`) | `cashier` (name) | BR-POS-001 | UC-POS-004, UC-POS-005 |
+| `POS_SESSION_REQUIRED` | 409 | A cash sale in Caja or by card, or a cash receipt, needs its author's open cash session at the branch it names | `branch` (code) | BR-POS-004 | UC-SAL-003, UC-SAL-009 (from 7d) |
+
 ### PUR
 
 The codes of the use cases UC-PUR-001..009 (purchase orders, increment 6b); UC-PUR-010 (increment 6c-1) adds none. A body that names a supplier that is not `ACTIVO`, or an inactive branch, cost centre or product, answers the field code `REFERENCE_INACTIVE` (UC-PUR-003, UC-PUR-004); the two codes below of the same meaning are for the bodyless submission and steps.
@@ -198,7 +213,7 @@ The codes of UC-SAL-001..005 (sale invoices, increment 7b-1, designed 2026-11-24
 | `SAL_RECEIPT_UNAPPLIED` | 422 | A receipt's amount differs from the sum of its applications: nothing may be left unapplied (no advance) nor applied above what was received | `amount`, `applied` (cents) | BR-SAL-017 | UC-SAL-009 |
 | `SAL_SALE_NOT_COLLECTABLE` | 409 | A sale a receipt names is not a live certified sale: pending certification, with its void pending, or annulled | `line` (1-based), `sale` (its number), `status`, `felStatus` | BR-SAL-011, BR-SAL-017 | UC-SAL-009 |
 | `SAL_STATUS_INVALID` | 409 | The action is not allowed in the sale's state (it is annulled, or its void is already pending) | `status`, `felStatus` | BR-SAL-010 | UC-SAL-004 |
-| `SAL_SYSTEM_ACCOUNT_MISSING` | 422 | A system role the sale's or the receipt's posting needs names no account | `role` (`RECEIVABLES`, `CASH`, `SALES`, `VAT_DEBIT`, `COST_OF_SALES`, `INVENTORY`) | BR-SAL-014, BR-SAL-015, BR-COA-007; BR-SAL-018 for a receipt | UC-SAL-003, UC-SAL-009 (`CASH`) |
+| `SAL_SYSTEM_ACCOUNT_MISSING` | 422 | A system role the posting of a sale, a receipt, or (from 7d) a cash session's deposit or close needs names no account | `role` (`RECEIVABLES`, `CASH`, `SALES`, `VAT_DEBIT`, `COST_OF_SALES`, `INVENTORY`; from 7d `CARD_RECEIVABLES`, `CASH_DIFFERENCE`) | BR-SAL-014, BR-SAL-015, BR-COA-007; BR-SAL-018 for a receipt; BR-POS-003, BR-POS-006 | UC-SAL-003, UC-SAL-009 (`CASH`); UC-POS-004 (`CASH`), UC-POS-005 (`CASH`, `CASH_DIFFERENCE`) |
 | `SAL_VOID_WINDOW_CLOSED` | 422 | Today is after the sale's DTE cancellation deadline, so it cannot be voided (a credit note is the route) | `until` (ISO date) | BR-SAL-001 | UC-SAL-004 |
 
 ### SUP

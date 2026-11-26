@@ -10,7 +10,7 @@ Not written yet, with where each belongs:
 
 - Deactivating an account, or changing its name: not in the winning prototype (the `coa22` layer that had them, `save22` and `toggle22` L9281-9283, is unreachable since L11769). A use case of its own if a company needs it.
 - Annual budget amount (needs a per-year budget model).
-- A default branch per account: not ported. The branch of a line comes from the entry (UC-JRN-001), and the prototype's account card offers it only as "Según usuario y documento" (L11687); a user's default branch waits for UC-POS.
+- A default branch per account: not ported. The branch of a line comes from the entry (UC-JRN-001), and the prototype's account card offers it only as "Según usuario y documento" (L11687); a user's default branch is not ported (decided with the design of increment 7d, 2026-11-26: a cash sale's branch is its cash session's, `UseCase-POS.md`).
 - The account nature (BR-COA-003) on the card. The statements do not need it: they classify by code prefix (BR-FIN-004..006).
 - Locking the accounts a system role names against a change of their status: no use case changes an account's status yet.
 - Account lookup for pickers in other screens (server-side search).
@@ -22,7 +22,7 @@ Never ported: opening the chart in the prototype can empty sales, purchases, ent
 | Table | Scope | Holds |
 |---|---|---|
 | `account` | tenant, RLS | `code` (digits; length 1, 2, 3, 5, 7 or 9; unique per tenant), `name`, `parent_id`, `level` (1 to 6, from the code length) and `family` (from the first digit, BR-COA-005), both computed by the database from the code, `role` (`GROUP` / `POSTING`), `status` (`ACTIVE` / `INACTIVE`), `currency` (`GTQ`), `origin` (`OFFICIAL`, the catalogue's / `COMPANY`, the company's own, BR-COA-006), the four control settings (`budgetable`, `require_cost_center`, `require_business_line`, `require_project`), the three default dimensions (`default_cost_center_id`, `default_business_line_id`, `default_project_id`, nullable, composite foreign keys to the tables of `org`, BR-DIM-002), standard columns |
-| `system_account` | tenant, RLS | `role` (one of the eleven of BR-COA-007, unique per tenant), `account_id` (nullable: a role a company does not use), standard columns |
+| `system_account` | tenant, RLS | `role` (one of the eleven of BR-COA-007, thirteen from 7d (designed): `CASH_DIFFERENCE` and `CARD_RECEIVABLES`; unique per tenant), `account_id` (nullable: a role a company does not use), standard columns |
 
 
 The official record also carries `tipoFuente`, `centro`, `pagina` and `observacion` (BR-COA-001); the seed keeps them as source columns. `observacion` is a note in words that the prototype shows on the card ("Observación del catálogo", L11701): the API returns it as `sourceNote` (three accounts have one; since 2026-11-20, review P4). The meaning of the other three is not confirmed, so the API does not expose them.
@@ -59,7 +59,7 @@ Screen "Plan de Cuentas": `openPlan41` L11712, drawers `renderSide41` L11520, tr
 | "Cuenta presupuestable" (L11681) | UC-COA-004 | same |
 | "Presupuesto anual" amount (L11682) | none | deferred: UC-REP (budgets) |
 | Section "Dimensiones y automatización": "Centro de costo predeterminado" ("Según operación"), "Dimensión / línea de negocio" ("Según operación"), "Proyecto predeterminado" ("Sin proyecto preasignado"), the note "Estos son valores predeterminados. El usuario autorizado podrá completar dimensiones específicas de cada operación.", then the subsection "Validaciones en la operación" with the three "Exigir" (L11686-11698) | UC-COA-004 | same three defaults and empty choices (since 2026-11-20); deliberate: the business line is labelled "Línea de negocio predeterminada" and the note says how the entry uses the defaults; the "Exigir" switches come first, under the existing heading, then the defaults; the selects offer active values only (the prototype lists inactive ones marked "(Inactivo)", L11600), and a default that became inactive is shown marked "(Inactivo)" |
-| "Sucursal predeterminada" ("Según usuario y documento", L11687) | none | deliberate: the branch of a line is the entry's (UC-JRN-001); a user's default branch waits for UC-POS |
+| "Sucursal predeterminada" ("Según usuario y documento", L11687) | none | deliberate: the branch of a line is the entry's (UC-JRN-001); a user's default branch is not ported (7d: the branch of a cash sale is its cash session's, BR-SAL-016) |
 | "Exigir centro de costo / línea de negocio / proyecto" (L11694-11698) | UC-COA-004 | same; deliberate: a line on such an account must carry the dimension (BR-JRN-013, since 2026-11-20; until then the account was refused, BR-JRN-009); the prototype reads two of the flags only for the "Auto" tag and never when posting |
 | "Guardar cambios": budget validation and "Configuración guardada para … El catálogo oficial no se modificó." (L11622-11655); no permission, no log | UC-COA-004 | deliberate: permission `account.update`, audit `account.update` with before and after, `If-Match` |
 | "Ver Mayor", "Libro Diario" (L11705), "Balance de Comprobación" (L11717) | UC-COA-003 | same (since 2026-11-20, review P1); deliberate: only with `report.read`, "Ver libro mayor" only on a posting account |
@@ -73,7 +73,7 @@ Screen "Plan de Cuentas": `openPlan41` L11712, drawers `renderSide41` L11520, tr
 | After creating, the new account is selected with its path open; no message (L11732) | UC-COA-005 step 10 | same; deliberate: a notice (design system: success is a toast) |
 | Editing the name, deleting or deactivating an account: none in the live code (`coa22` L9281-9283 is unreachable, L11769) | none | same |
 | Default rules of six accounts (`META41` L11378-11382): `111010101`, `112010102`, `112010103`, `113010201`, `411010101`, `511010101`; the last two require a cost centre and a business line | `db/seeds/060_demo_dimensions.sql` | same in the demo tenants (since 2026-11-20, review P5); a new tenant starts with none |
-| Map of system accounts (`MAP41` L11377): ten roles with their V41 accounts (`CXC_GENTRAC` and `CXC_CARD` defined and never read); no screen | UC-COA-006, UC-COA-007, `db/seeds/070_demo_system_accounts.sql` | same ten roles and accounts in the demo tenants; deliberate: a screen to read and change them ("Cuentas del sistema", reached from the chart), the two unread roles not ported, and an eleventh, ISR withheld, with no account until the accountant answers a-01 (the prototype posts it to `2106`, L5893, which the V41 chart lacks) |
+| Map of system accounts (`MAP41` L11377): ten roles with their V41 accounts (`CXC_GENTRAC` and `CXC_CARD` defined and never read); no screen | UC-COA-006, UC-COA-007, `db/seeds/070_demo_system_accounts.sql` | same ten roles and accounts in the demo tenants; deliberate: a screen to read and change them ("Cuentas del sistema", reached from the chart), the two unread roles not ported (from 7d, designed: `CXC_CARD` is ported as `CARD_RECEIVABLES`, 112010103 in the demo seeds, BR-POS-003; `CXC_GENTRAC`, employee credit, stays out), a role `CASH_DIFFERENCE` added with 7d (BR-POS-006), and an eleventh, ISR withheld, with no account until the accountant answers a-01 (the prototype posts it to `2106`, L5893, which the V41 chart lacks) |
 | Opening the chart can empty the demo data (`backupDemo41` L11415-11428) | none | deliberate: never ported; reading the chart writes nothing |
 | No permission check (L11370-11780) | `account.read`, `account.update` | deliberate: BR-APR-005 |
 
@@ -690,7 +690,7 @@ The database keeps the defaults on posting accounts too (the check of BR-COA-004
 
 **Goal:** The user sees which account each system role posts to.
 
-**Description:** Returns the eleven system roles of BR-COA-007 in a fixed order, each with the account the company names for it, or none. A module that posts by role (ADR-0016) uses these accounts.
+**Description:** Returns the eleven system roles of BR-COA-007 in a fixed order, each with the account the company names for it, or none. A module that posts by role (ADR-0016) uses these accounts. **7d** (designed 2026-11-26, `UseCase-POS.md`; tested under UC-POS-003, TC-POS-003-12): thirteen roles, `CASH_DIFFERENCE` ("Diferencias de caja", a cash session's shortage or overage, BR-POS-006) and `CARD_RECEIVABLES` ("Clientes tarjetas de crédito", a card sale at the counter, BR-POS-003) after `COST_OF_SALES` and before `ISR_WITHHELD`; UC-COA-007 sets them as any other (BR-TRE-007 applies to them: no bank account's ledger account). The V41 chart has no cash-difference account: the company creates one of its own (UC-COA-005) and names it; which one is the accountant's question (`UseCase-POS.md`, "Module Overview").
 
 | Field | Value |
 |---|---|
@@ -730,7 +730,7 @@ The database keeps the defaults on posting accounts too (the check of BR-COA-004
 
 #### API Endpoint
 
-`GET /api/v1/system-accounts`: synchronous. List shape with a fixed set (the catalogue, eleven roles): **not paginated**, no filter, sort fixed (the catalogue's order).
+`GET /api/v1/system-accounts`: synchronous. List shape with a fixed set (the catalogue, eleven roles; thirteen from 7d): **not paginated**, no filter, sort fixed (the catalogue's order).
 
 **Counts:** none.
 
@@ -750,6 +750,8 @@ The database keeps the defaults on posting accounts too (the check of BR-COA-004
 **Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400).
 
 #### Test Cases
+
+**7d** (designed): from the build of 7d the list holds thirteen roles, so TC-COA-006-01 and TC-COA-006-02 count thirteen (the two new roles of BR-COA-007); the new cases are UC-POS-003's (TC-POS-003-12).
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
@@ -882,8 +884,8 @@ The database keeps the defaults on posting accounts too (the check of BR-COA-004
 | UC-COA-003 | Implemented (backend and web) |
 | UC-COA-004 | Implemented (backend and web) |
 | UC-COA-005 | Implemented (backend and web) |
-| UC-COA-006 | Implemented (backend and web) |
-| UC-COA-007 | Implemented (backend and web) |
+| UC-COA-006 | Implemented (backend and web); the two roles of increment 7d designed 2026-11-26 (`CASH_DIFFERENCE`, `CARD_RECEIVABLES`; TC-POS-003-12) |
+| UC-COA-007 | Implemented (backend and web); sets the two roles of increment 7d, designed 2026-11-26 |
 
 Backend built on 2026-11-13 in `backend/modules/ledger` (package `ledger.coa`); every `api` test case above is a test named by its `TC` id, run against the real V41 chart. Web built on 2026-11-14 in `web/projects/areas/ledger` (route `/contabilidad/plan-de-cuentas?familia=<family>&cuenta=<id>`); every `e2e` test case above is a Playwright spec named by its `TC` id (`web/e2e/coa.chart.spec.ts`), run against the seeded V41 chart. TC-COA-004-14 signs in as the seeded `AUDITOR`, who holds `account.read` without `account.update`; the server's refusal of a write is TC-COA-004-13. Below md the account card follows the tree instead of opening as a drawer (design-system skill, `components.md`, "Built").
 

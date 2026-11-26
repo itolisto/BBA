@@ -9,7 +9,7 @@ Written 2026-11-20 (roadmap increment 2, approved by the user: "go with recommen
 Not written yet, with where each belongs:
 
 - The company's profile (legal name, NIT, FEL establishment): increment 7, with FEL, its first reader. The tenant's name is `auth`'s.
-- The default branch of a user: UC-POS (increment 7), its only reader in the prototype (L7002, L10977).
+- The default branch of a user: not ported (decided with the design of increment 7d, 2026-11-26). Its only readers in the prototype (L7002, L7006, L10977) are the counter and the sale's posting; here the counter's branch is the cashier's open cash session's, which a cash sale in Caja must match (BR-POS-004), and "Nueva factura" proposes it (BR-SAL-016). A user's branch assignment (which branches a cashier may open a session at) is not written either: any active branch (`UseCase-POS.md`).
 - Statements and reports by dimension (P8): increment 11 (Resultado por Región L4081, por Línea L4092). They need an "unassigned" row, since a line may carry no business line (BR-DIM-002).
 - Profit centres: not ported. No winning screen edits or reads them (`ENT` L2570).
 

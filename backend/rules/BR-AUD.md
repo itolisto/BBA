@@ -18,9 +18,9 @@ The target design is ADR-0010 (`audit_event`). These rules record what the proto
 | Statement | Closing a period, reopening it, a cash-session difference and annulling a sale are logged CRITICO; a requested or authorised credit note, an annulment request and an authorised stock transfer are logged ALERTA. |
 | Source | Prototype PERIODO_CERRADO L2340, PERIODO_REABIERTO L2354, CAJA_CERRADA L1225, VENTA_ANULADA L1040; NOTA_SOLICITADA, NOTA_AUTORIZADA, SOLICITUD_ANULACION, TRASPASO_AUTORIZADO |
 | Status | Draft |
-| Enforced by | UC-PER-003 (E: event `period.close`), UC-PER-004 (event `period.reopen`); the other events of the rule have no use case yet; UC-SAL-004 (`sale.void` CRITICAL, increment 7b-1) |
+| Enforced by | UC-PER-003 (E: event `period.close`), UC-PER-004 (event `period.reopen`); the other events of the rule have no use case yet; UC-SAL-004 (`sale.void` CRITICAL, increment 7b-1); UC-POS-005 (`cash_session.close` CRITICAL with a difference, INFO without), designed with increment 7d (2026-11-26) |
 | Related / Conflicts | BR-PER-002, BR-PER-003, BR-POS-001, BR-SAL-009. Gaps against ADR-0010 ("every write is audited"): voiding a journal entry (L758-774), posting a partner memo (L2912) and automatic postings are not logged |
-| Last reviewed | 2026-11-24 |
+| Last reviewed | 2026-11-26; 2026-11-24 |
 
 ### BR-AUD-003: Ledger audit checks
 | Field | Value |
