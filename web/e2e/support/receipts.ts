@@ -1,5 +1,7 @@
 import { type Page } from '@playwright/test';
 import { headers, today } from './api';
+import { branchId } from './inventory';
+import { SALE_BRANCH, ensureCashSession } from './sales';
 import { payingBankId } from './supplier-payments';
 
 /** Receipt fields the specs read (UC-SAL-007..010). */
@@ -23,7 +25,7 @@ export const freshReceiptReference = (): string => `TRF-E2E-${Date.now()}`;
 /**
  * Records a receipt through the API as [page]'s user (the treasurer) with a fresh `Idempotency-Key`, dated today: a transfer into
  * the seeded "BI Monetaria principal" (which has movements for good, so a receipt changes nothing a spec reads about it, BR-TRE-008)
- * with [reference], or in cash. The amount is the sum of the applications (BR-SAL-017).
+ * with [reference], or in cash at 0101 through the user's open cash session there (7d). The amount is the sum of the applications (BR-SAL-017).
  */
 export async function recordReceipt(
   page: Page,
@@ -35,12 +37,17 @@ export async function recordReceipt(
   }
 ): Promise<ReceiptJson> {
   const form = options.form ?? 'TRANSFERENCIA';
+  // 7d (BR-POS-004): a cash receipt names its branch and goes through the recorder's open cash session there.
+  const branch = form === 'EFECTIVO' ? await branchId(page, SALE_BRANCH) : null;
+  if (branch) await ensureCashSession(page, branch);
   const answer = await page.request.post('/api/v1/receipts', {
     data: {
       customerId: options.customerId,
       receiptDate: today(),
       form,
-      ...(form === 'EFECTIVO' ? {} : { bankAccountId: await payingBankId(page), reference: options.reference ?? freshReceiptReference() }),
+      ...(form === 'EFECTIVO'
+        ? { branchId: branch }
+        : { bankAccountId: await payingBankId(page), reference: options.reference ?? freshReceiptReference() }),
       amount: options.applications.reduce((sum, application) => sum + application.amount, 0),
       applications: options.applications
     },

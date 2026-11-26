@@ -2097,16 +2097,16 @@ Departures of the web, for the user:
 
 | UC | Status |
 |---|---|
-| UC-SAL-001 | Implemented (backend and web, 2026-11-25, 7b-1) |
-| UC-SAL-002 | Implemented (backend and web, 2026-11-25, 7b-1) |
-| UC-SAL-003 | Implemented (backend and web, 2026-11-25, 7b-1); the user's default branch not ported (7d: the branch of the user's open cash session is proposed, BR-SAL-016); the session, the card form and the counter designed with 7d (2026-11-26) |
-| UC-SAL-004 | Implemented (backend and web, 2026-11-25, 7b-1); E15, the issuer cannot void it (BR-APR-007), built in the 7b-2 fix round, not committed until the user's review |
+| UC-SAL-001 | Implemented (backend and web, 2026-11-25, 7b-1); `cashSession`, `receivedIn` `CARD`, `cashTendered`, `change`: 7d backend built 2026-11-26 (its screens come with the web stage of 7d) |
+| UC-SAL-002 | Implemented (backend and web, 2026-11-25, 7b-1); `cashSession`, `receivedIn` `CARD`, `cashTendered`, `change` (TC-POS-002-07): 7d backend built 2026-11-26 (its screens come with the web stage of 7d) |
+| UC-SAL-003 | Implemented (backend and web, 2026-11-25, 7b-1); the user's default branch not ported (7d: the branch of the user's open cash session is proposed, BR-SAL-016); the session (E18), the card form (A11) and `cashTendered` designed with 7d (2026-11-26), 7d backend built 2026-11-26 (its screens come with the web stage of 7d); the counter is the web stage's |
+| UC-SAL-004 | Implemented (backend and web, 2026-11-25, 7b-1); E15, the issuer cannot void it (BR-APR-007), built in the 7b-2 fix round, not committed until the user's review; the void of a counted sale (its session `FOR SHARE`, BR-POS-005): 7d backend built 2026-11-26 (its screens come with the web stage of 7d) |
 | UC-SAL-005 | Implemented (backend and web, 2026-11-25, 7b-1); the screen at `/reportes/libro-de-ventas` (departure above) |
 | UC-SAL-006 | Implemented (backend and web, 2026-11-25, increment 7b-2) |
-| UC-SAL-007 | Implemented (backend and web, 2026-11-25, increment 7b-2) |
-| UC-SAL-008 | Implemented (backend and web, 2026-11-25, increment 7b-2) |
-| UC-SAL-009 | Implemented (backend and web, 2026-11-25, increment 7b-2) |
-| UC-SAL-010 | Implemented (backend and web, 2026-11-25, increment 7b-2); E9, the recorder cannot void it (BR-APR-007), built in the 7b-2 fix round, not committed until the user's review |
+| UC-SAL-007 | Implemented (backend and web, 2026-11-25, increment 7b-2); `cashSession`: 7d backend built 2026-11-26 (its screens come with the web stage of 7d) |
+| UC-SAL-008 | Implemented (backend and web, 2026-11-25, increment 7b-2); `cashSession` (TC-POS-002-07): 7d backend built 2026-11-26 (its screens come with the web stage of 7d) |
+| UC-SAL-009 | Implemented (backend and web, 2026-11-25, increment 7b-2); `branchId` and the session (E12): 7d backend built 2026-11-26 (its screens come with the web stage of 7d) |
+| UC-SAL-010 | Implemented (backend and web, 2026-11-25, increment 7b-2); E9, the recorder cannot void it (BR-APR-007), built in the 7b-2 fix round, not committed until the user's review; the void of a counted receipt (BR-POS-005): 7d backend built 2026-11-26 (its screens come with the web stage of 7d) |
 
 Increment 7b-1 also changes built use cases, each marked "7b-1" in its text, whose test cases live here (UC-SAL-003, "Test Cases"), backend built with it:
 
@@ -2166,7 +2166,7 @@ Departures of the web, for the user:
 - **Races owed by 7b-2:** TC-SAL-010-11 (two receipts for a sale's last balance, a receipt's void against a new receipt of the same sale, a receipt against the sale's void, three rounds each), beside TC-SAL-009-16.
 - **Parity:** P1 (above), P3 (an empty bucket "—" in both agings), P8 (above); P4, P5 and P7 documented in the parity tables and steps; the stale texts D1-D11.
 
-**Increment 7d** (point of sale and cash sessions, `UseCase-POS.md`): designed 2026-11-26, the list approved by the user that day. It changes built use cases of this file, each marked "7d" in its text, whose test cases live under UC-POS-002, UC-POS-003 and UC-POS-005 (UC-POS-003, "Description"): UC-SAL-001 and UC-SAL-002 (`receivedIn` `CARD`, `cashSession`, `cashTendered`, `change`), UC-SAL-003 (E18, A11, the card form, `cashTendered`), UC-SAL-004 and UC-SAL-010 (the void of a counted document, BR-POS-005), UC-SAL-007 and UC-SAL-008 (`cashSession`), UC-SAL-009 (`branchId`, E12). Nothing of 7d is built.
+**Increment 7d** (point of sale and cash sessions, `UseCase-POS.md`): designed 2026-11-26, the list approved by the user that day. It changes built use cases of this file, each marked "7d" in its text, whose test cases live under UC-POS-002, UC-POS-003 and UC-POS-005 (UC-POS-003, "Description"): UC-SAL-001 and UC-SAL-002 (`receivedIn` `CARD`, `cashSession`, `cashTendered`, `change`), UC-SAL-003 (E18, A11, the card form, `cashTendered`), UC-SAL-004 and UC-SAL-010 (the void of a counted document, BR-POS-005), UC-SAL-007 and UC-SAL-008 (`cashSession`), UC-SAL-009 (`branchId`, E12). The backend of 7d is built (2026-11-26, `UseCase-POS.md`, "Implementation Status"); its screens come with the web stage.
 
 ## Error Codes Used
 

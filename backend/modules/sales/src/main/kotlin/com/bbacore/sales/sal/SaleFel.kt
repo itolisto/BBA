@@ -25,6 +25,7 @@ import com.bbacore.sales.api.FelItem
 import com.bbacore.sales.api.FelLookup
 import com.bbacore.sales.api.FelTimeoutException
 import com.bbacore.sales.api.FelUnreachableException
+import com.bbacore.sales.pos.CashSessions
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -49,6 +50,7 @@ internal class SaleFelRecorder(
     private val products: Products,
     private val postings: Postings,
     private val stock: StockEntries,
+    private val cashSessions: CashSessions,
     private val audit: AuditWriter,
     private val clock: Clock,
 ) {
@@ -307,8 +309,9 @@ internal class SaleFelRecorder(
     }
 
     /**
-     * The reversal of a rejection or a void, in its lock order after the sale: the customer (credit), the entries' void (the period
-     * shared, the `AJ` counter, the entries), the stock's return (the products). Answers the reversals' numbers and the instant both
+     * The reversal of a rejection or a void, in its lock order after the sale: the customer (credit), (7d) the cash session of a
+     * counted sale `FOR SHARE` (BR-POS-005: a close or a deposit then sees it annulled or not, never half), the entries' void (the
+     * period shared, the `AJ` counter, the entries), the stock's return (the products). Answers the reversals' numbers and the instant both
      * the return's date and `voided_at` take (the database compares them).
      */
     private fun reverse(
@@ -317,6 +320,7 @@ internal class SaleFelRecorder(
         person: UUID,
     ): Pair<List<String>, Instant> {
         if (row.condition == SaleCondition.CREDITO) checkNotNull(customers.lock(row.customerId)) { "a foreign key" }
+        row.cashSessionId?.let { cashSessions.share(it) }
         val voided = postings.voidFor(DocumentRef(DocumentType.SALE, row.id), reason, person)
         val now = clock.instant()
         stock.saleReturn(StockDocument(StockDocumentType.SALE, row.id, row.number), now.atZone(BusinessDate.ZONE).toLocalDate(), person)

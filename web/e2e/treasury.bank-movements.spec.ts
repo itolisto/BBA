@@ -1,5 +1,14 @@
 import { expect, test } from '@playwright/test';
-import { BAC, BI, CASH, bankAccountByName, freshReference, recordMovement, voidAsFinance, voidMovements } from './support/bank-movements';
+import {
+  BAC,
+  BI,
+  IN_TRANSIT,
+  bankAccountByName,
+  freshReference,
+  recordMovement,
+  voidAsFinance,
+  voidMovements
+} from './support/bank-movements';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
 
@@ -90,15 +99,15 @@ test.describe('UC-TRE-007 Record a bank movement', () => {
       await dialog.getByLabel('Monto').fill('5000');
       await dialog.getByLabel('Referencia').fill(reference);
       await dialog.getByLabel('Concepto').fill('Depósito de efectivo e2e');
-      await dialog.getByRole('combobox', { name: 'Cuenta contrapartida' }).fill(CASH);
-      await page.getByRole('option').filter({ hasText: CASH }).click();
+      await dialog.getByRole('combobox', { name: 'Cuenta contrapartida' }).fill(IN_TRANSIT);
+      await page.getByRole('option').filter({ hasText: IN_TRANSIT }).click();
       await dialog.getByTestId('save-movement').click();
 
       await expect(page.getByText(/Se registró el movimiento IN-\d{4}-\d+\./)).toBeVisible();
       await expect(page.getByRole('heading', { name: `Depósito ${reference}`, level: 1 })).toBeVisible();
       await expect(page.getByTestId('movement-status')).toHaveText('Registrado');
       await expect(page.getByTestId('movement-data')).toContainText('5,000.00');
-      await expect(page.getByTestId('movement-data')).toContainText(CASH);
+      await expect(page.getByTestId('movement-data')).toContainText(IN_TRANSIT);
 
       // The movement shows on the bank account's page (UC-TRE-002).
       await page.goto(`/tesoreria/cuentas-bancarias/${account.id}`);

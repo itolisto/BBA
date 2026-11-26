@@ -37,6 +37,8 @@ import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.platform.api.time.BusinessDate
+import com.bbacore.sales.pos.CashSessions
+import com.bbacore.sales.pos.PosErrorCode
 import com.bbacore.tax.api.SalesParameters
 import com.bbacore.tax.api.TaxRates
 import com.bbacore.treasury.api.BankAccountRef
@@ -54,7 +56,8 @@ import java.util.UUID
  * customer's balance (the definer trigger), in one transaction (ADR-0016); the certifier is asked after the commit ([SaleFel]).
  *
  * Lock order (UseCase-SAL.md, "Lock order"). Issue: the customer (`Customers.lock` on credit, `Customers.share` for cash) before
- * anything that references it, the dimension values `FOR SHARE`, the bank account (`markUsed` or `FOR SHARE`), the `VTA` counter,
+ * anything that references it, the dimension values `FOR SHARE`, (7d) for a sale in Caja or by card the issuer's open cash session
+ * `FOR SHARE` (UseCase-POS.md, "Lock order"), the bank account (`markUsed` or `FOR SHARE`), the `VTA` counter,
  * the sale entry, the products and their exits, the cost entry, the inserts. A void's first transaction: the sale, then the period
  * shared (`Postings.checkVoid`).
  */
@@ -76,6 +79,7 @@ internal class SaleService(
     private val parameters: SalesParameters,
     private val outbox: SaleFelOutbox,
     private val collections: SaleCollections,
+    private val cashSessions: CashSessions,
     private val audit: AuditWriter,
     private val clock: Clock,
 ) {
@@ -313,6 +317,30 @@ internal class SaleService(
         val goodsBase = priced.filter { it.kind == PRODUCT }.sumOf { it.figures.base }
         val servicesBase = baseTotal - goodsBase
 
+        // Step 5, 7d (BR-POS-004, E18): a sale in Caja or by card needs the issuer's open cash session at the branch, shared until
+        // the commit, before any number is taken; with the cash tendered, at least the total (BR-POS-003, E2).
+        val counted = !credit && (command.receivedIn is ReceivedIn.Cash || command.receivedIn is ReceivedIn.Card)
+        val cashSession =
+            if (counted) {
+                cashSessions.shareOpen(session.userId, command.branchId)
+                    ?: throw ApiException(
+                        PosErrorCode.POS_SESSION_REQUIRED,
+                        mapOf(
+                            "branch" to code(values, DimensionKind.BRANCH, command.branchId),
+                        ),
+                    )
+            } else {
+                null
+            }
+        command.cashTendered?.let {
+            if (it < total) {
+                throw ApiException(
+                    GenericErrorCode.VALIDATION_FAILED,
+                    fieldErrors = listOf(FieldError(CASH_TENDERED, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to total))),
+                )
+            }
+        }
+
         // Step 6: the consumer-final limit (BR-TAX-004), the credit limit under the customer's lock (BR-SAL-004, BR-SAL-011).
         if (customer.finalConsumer) {
             val limit = checkNotNull(parameters.finalConsumerLimit(command.saleDate)) { "a limit from the first sale date on" }
@@ -349,6 +377,7 @@ internal class SaleService(
             when {
                 credit -> customer.receivablesAccountId ?: roleAccount(ROLE_RECEIVABLES)
                 bank != null -> bank.ledgerAccountId
+                command.receivedIn is ReceivedIn.Card -> roleAccount(ROLE_CARD_RECEIVABLES) // 7d, BR-POS-003
                 else -> roleAccount(ROLE_CASH)
             }
         val salesAccount = customer.salesAccountId ?: roleAccount(ROLE_SALES)
@@ -459,11 +488,13 @@ internal class SaleService(
         jdbc
             .sql(
                 "INSERT INTO sale (id, tenant_id, number, customer_id, receiver_nit, receiver_name, sale_date, due_date, stock_date, " +
-                    "branch_id, cost_center_id, business_line_id, project_id, condition, bank_account_id, debit_account_id, vat_exempt, " +
+                    "branch_id, cost_center_id, business_line_id, project_id, condition, bank_account_id, received_in, cash_session_id, " +
+                    "cash_tendered, debit_account_id, vat_exempt, " +
                     "exemption_document, vat_rate_bp, subtotal, discount, total, base_total, vat_total, goods_base, services_base, " +
                     "line_count, notes, entry_id, cost_entry_id, created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, " +
                     ":number, :customer, :receiverNit, :receiverName, :saleDate, :dueDate, :stockDate, :branch, :costCenter, " +
-                    ":businessLine, :project, :condition, :bank, :debit, :exempt, :exemption, :rate, :subtotal, :discount, :total, " +
+                    ":businessLine, :project, :condition, :bank, :receivedIn, :cashSession, :cashTendered, :debit, :exempt, :exemption, " +
+                    ":rate, :subtotal, :discount, :total, " +
                     ":base, :vat, :goods, :services, :lineCount, :notes, :entry, :costEntry, :now, :user, :now, :user)",
             ).params(
                 mapOf(
@@ -482,6 +513,15 @@ internal class SaleService(
                     "project" to command.projectId,
                     "condition" to command.condition.name,
                     "bank" to bank?.id,
+                    "receivedIn" to
+                        when (command.receivedIn) {
+                            null -> null
+                            ReceivedIn.Cash -> SaleReads.RECEIVED_CASH
+                            ReceivedIn.Card -> SaleReads.RECEIVED_CARD
+                            is ReceivedIn.Bank -> SaleReads.RECEIVED_BANK
+                        },
+                    "cashSession" to cashSession?.id,
+                    "cashTendered" to command.cashTendered,
                     "debit" to debitAccount,
                     "exempt" to customer.vatExempt,
                     "exemption" to if (customer.vatExempt) customer.exemptionDocument else null,
@@ -551,7 +591,15 @@ internal class SaleService(
                         "costCenter" to command.costCenterId?.let { code(values, DimensionKind.COST_CENTER, it) },
                         "businessLine" to command.businessLineId?.let { code(values, DimensionKind.BUSINESS_LINE, it) },
                         "project" to command.projectId?.let { code(values, DimensionKind.PROJECT, it) },
-                        "receivedIn" to if (credit) null else bank?.name ?: SaleReads.RECEIVED_CASH,
+                        "receivedIn" to
+                            when {
+                                credit -> null
+                                bank != null -> bank.name
+                                command.receivedIn is ReceivedIn.Card -> SaleReads.RECEIVED_CARD
+                                else -> SaleReads.RECEIVED_CASH
+                            },
+                        "cashSession" to cashSession?.number,
+                        "cashTendered" to command.cashTendered,
                         "entry" to entry.number,
                         "costEntry" to costEntry?.number,
                     ),
@@ -668,6 +716,7 @@ internal class SaleService(
         const val DISCOUNT = "discount"
         const val LINES = "lines"
         const val BANK_ACCOUNT_ID = "receivedIn.bankAccountId"
+        const val CASH_TENDERED = "cashTendered"
         const val CURRENCY = "GTQ"
         const val PRODUCT = "PRODUCTO"
         const val FINAL_CONSUMER_NIT = "CF"
@@ -677,6 +726,7 @@ internal class SaleService(
         private const val CUSTOMER_ACTIVE = "ACTIVO"
         private const val ROLE_RECEIVABLES = "RECEIVABLES"
         private const val ROLE_CASH = "CASH"
+        private const val ROLE_CARD_RECEIVABLES = "CARD_RECEIVABLES"
         private const val ROLE_SALES = "SALES"
         private const val ROLE_VAT_DEBIT = "VAT_DEBIT"
         private const val ROLE_COST_OF_SALES = "COST_OF_SALES"

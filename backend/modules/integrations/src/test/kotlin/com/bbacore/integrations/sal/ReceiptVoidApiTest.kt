@@ -199,7 +199,7 @@ class ReceiptVoidApiTest : SaleTestBase() {
         val d = desk(c)
         val sale = d.sale(500_000)
         // One person who records and voids (as ADMIN does).
-        val both = signedIn(c.tenant, RECEIPT_READ, RECEIPT_CREATE, RECEIPT_VOID, SALE_READ, "customer.read")
+        val both = signedIn(c.tenant, RECEIPT_READ, RECEIPT_CREATE, RECEIPT_VOID, SALE_READ, "customer.read", CASH_OPERATE)
         val id = d.record(d.body(listOf(sale to 200_000L)), by = both).andExpect(status().isCreated).read<String>("$.id")
         val balance = c.balance()
         d

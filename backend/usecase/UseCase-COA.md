@@ -884,8 +884,8 @@ The database keeps the defaults on posting accounts too (the check of BR-COA-004
 | UC-COA-003 | Implemented (backend and web) |
 | UC-COA-004 | Implemented (backend and web) |
 | UC-COA-005 | Implemented (backend and web) |
-| UC-COA-006 | Implemented (backend and web); the two roles of increment 7d designed 2026-11-26 (`CASH_DIFFERENCE`, `CARD_RECEIVABLES`; TC-POS-003-12) |
-| UC-COA-007 | Implemented (backend and web); sets the two roles of increment 7d, designed 2026-11-26 |
+| UC-COA-006 | Implemented (backend and web); the two roles of increment 7d designed 2026-11-26 (`CASH_DIFFERENCE`, `CARD_RECEIVABLES`; TC-POS-003-12), backend built 2026-11-26 (migration `coa_cash_roles`); their labels with the web stage of 7d |
+| UC-COA-007 | Implemented (backend and web); sets the two roles of increment 7d, designed 2026-11-26, backend built 2026-11-26 |
 
 Backend built on 2026-11-13 in `backend/modules/ledger` (package `ledger.coa`); every `api` test case above is a test named by its `TC` id, run against the real V41 chart. Web built on 2026-11-14 in `web/projects/areas/ledger` (route `/contabilidad/plan-de-cuentas?familia=<family>&cuenta=<id>`); every `e2e` test case above is a Playwright spec named by its `TC` id (`web/e2e/coa.chart.spec.ts`), run against the seeded V41 chart. TC-COA-004-14 signs in as the seeded `AUDITOR`, who holds `account.read` without `account.update`; the server's refusal of a write is TC-COA-004-13. Below md the account card follows the tree instead of opening as a drawer (design-system skill, `components.md`, "Built").
 

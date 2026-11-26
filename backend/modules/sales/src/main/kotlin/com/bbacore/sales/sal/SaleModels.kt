@@ -31,9 +31,14 @@ internal class SaleFilter(
     val open: Boolean? = null,
 )
 
-/** Where a cash sale was received (BR-SAL-014): the CASH role's account, or one of the company's bank accounts. */
+/**
+ * Where a cash sale was received (BR-SAL-014): the CASH role's account, from 7d by card (the CARD_RECEIVABLES role's account,
+ * BR-POS-003), or one of the company's bank accounts. A CASH or CARD sale is counted in its issuer's open cash session (BR-POS-004).
+ */
 internal sealed interface ReceivedIn {
     data object Cash : ReceivedIn
+
+    data object Card : ReceivedIn
 
     data class Bank(
         val bankAccountId: UUID,
@@ -61,6 +66,8 @@ internal class SaleCommand(
     val discount: Long,
     val notes: String?,
     val lines: List<SaleLineCommand>,
+    /** 7d (BR-POS-003): the cash the customer handed over, only with [ReceivedIn.Cash]; null when not sent. */
+    val cashTendered: Long? = null,
 )
 
 internal data class SaleCustomerRef(
@@ -97,7 +104,7 @@ internal data class SaleBankAccountRef(
             "of bank.read, and is absent otherwise",
 )
 internal data class SaleReceivedIn(
-    @field:Schema(allowableValues = ["CASH", "BANK_ACCOUNT"])
+    @field:Schema(allowableValues = ["CASH", "CARD", "BANK_ACCOUNT"])
     val kind: String,
     @field:JsonInclude(JsonInclude.Include.NON_NULL)
     val bankAccount: SaleBankAccountRef? = null,
@@ -119,6 +126,12 @@ internal data class SaleEntryRef(
     val number: String,
     @field:Schema(allowableValues = ["POSTED", "VOIDED"])
     val status: String,
+)
+
+@Schema(description = "The cash session that counts a CASH or CARD sale (BR-POS-004, 7d)")
+internal data class SaleCashSessionRef(
+    val id: UUID,
+    @field:Schema(description = "CAJ-YYYY-NNNNNN") val number: String,
 )
 
 internal data class SaleReversalRef(
@@ -186,6 +199,12 @@ internal data class SaleResponse(
     val project: SaleDimensionRef?,
     val condition: SaleCondition,
     val receivedIn: SaleReceivedIn?,
+    @field:Schema(description = "7d: the session that counts a CASH or CARD sale, else null")
+    val cashSession: SaleCashSessionRef?,
+    @field:Schema(description = "7d: cents, the cash the customer handed over (CASH only), or null")
+    val cashTendered: Long?,
+    @field:Schema(description = "7d: cents, cashTendered - total (computed, never stored), or null")
+    val change: Long?,
     val vatExempt: Boolean,
     val exemptionDocument: String?,
     @field:Schema(description = "Basis points (1200 is 12 %)") val vatRate: Int,
@@ -247,6 +266,8 @@ internal data class SaleRequest(
     val condition: String,
     @field:Schema(description = "Cash only; default `{ \"kind\": \"CASH\" }`")
     val receivedIn: ReceivedInRequest?,
+    @field:Schema(description = "7d: cents, the cash handed over; only with CASH, at least the total (BR-POS-003)")
+    val cashTendered: Long?,
     @field:Schema(description = "Cents, IVA included; default 0") val discount: Long?,
     @field:Schema(allowableValues = ["GTQ"]) val currency: String?,
     val notes: String?,
@@ -254,7 +275,7 @@ internal data class SaleRequest(
 )
 
 internal data class ReceivedInRequest(
-    @field:Schema(allowableValues = ["CASH", "BANK_ACCOUNT"])
+    @field:Schema(allowableValues = ["CASH", "CARD", "BANK_ACCOUNT"])
     val kind: String,
     val bankAccountId: UUID?,
 )

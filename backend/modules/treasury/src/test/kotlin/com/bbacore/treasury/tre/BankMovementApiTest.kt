@@ -70,7 +70,7 @@ class BankMovementApiTest : AbstractApiTest() {
         fun body(
             kind: String = "DEPOSITO",
             bank: UUID = bi,
-            other: String? = "111010101",
+            other: String? = "111020115",
             destination: UUID? = null,
             amount: Long = 500_000,
             date: String = "$YEAR-03-10",
@@ -149,7 +149,7 @@ class BankMovementApiTest : AbstractApiTest() {
         assertEquals("IN-$YEAR-000001", entry["number"])
         assertEquals("IN-$YEAR-000001", created.read<String>("$.entry.number"))
         assertEquals(
-            listOf(listOf("111020101", 500_000L, 0L), listOf("111010101", 0L, 500_000L)),
+            listOf(listOf("111020101", 500_000L, 0L), listOf("111020115", 0L, 500_000L)),
             c.lines(entry["id"]).map { listOf(it["code"], it["debit"], it["credit"]) },
         )
         assertEquals(true, c.reader.get("/api/v1/bank-accounts/${c.bi}").read<Boolean>("$.hasMovements"))
@@ -248,6 +248,8 @@ class BankMovementApiTest : AbstractApiTest() {
             "11102",
             "112010103",
             "211010102",
+            // 7d (BR-TRE-005 as revised 2026-11-26, UC-TRE-007 E4): the cash account too; TC-POS-004-11 is the case's own test.
+            "111010101",
         ).forEach { code ->
             assertEquals(
                 listOf("counterpartAccountId" to "REFERENCE_NOT_ALLOWED"),
@@ -265,7 +267,6 @@ class BankMovementApiTest : AbstractApiTest() {
             c.record(c.body(extra = ""","costCenterId":"${UUID.randomUUID()}"""")).expectError(400, "VALIDATION_FAILED").fieldErrors(),
         )
         assertEquals(0, c.rows("SELECT 1 FROM bank_movement").size)
-        c.record(c.body(other = "111010101")).andExpect(status().isCreated)
         // Beside a bank or a tax account is allowed: deposits in transit, the other side of a deposit of cash sent before.
         c.record(c.body(other = "111020115", reference = "BOL-T")).andExpect(status().isCreated)
     }
@@ -315,7 +316,7 @@ class BankMovementApiTest : AbstractApiTest() {
         val b = Company()
         val body =
             """{"kind":"DEPOSITO","bankAccountId":"${a.bi}","date":"$YEAR-03-10","amount":1,"bankReference":"X","concept":"X",""" +
-                """"counterpartAccountId":"${a.account("111010101")}"}"""
+                """"counterpartAccountId":"${a.account("111020115")}"}"""
         assertEquals(
             setOf("bankAccountId" to "REFERENCE_NOT_FOUND", "counterpartAccountId" to "REFERENCE_NOT_FOUND"),
             b
@@ -345,7 +346,7 @@ class BankMovementApiTest : AbstractApiTest() {
         refused(
             "INSERT INTO bank_movement (id, tenant_id, kind, bank_account_id, counterpart_account_id, movement_date, amount, " +
                 "bank_reference, " +
-                "concept, entry_id) VALUES ('${UUID.randomUUID()}', '${c.tenant}', 'DEPOSITO', '${c.bi}', '${c.account("111010101")}', " +
+                "concept, entry_id) VALUES ('${UUID.randomUUID()}', '${c.tenant}', 'DEPOSITO', '${c.bi}', '${c.account("111020115")}', " +
                 "'$YEAR-03-10', 500000, 'X', 'X', '${UUID.randomUUID()}')",
         )
         assertTrue(
@@ -494,7 +495,7 @@ class BankMovementApiTest : AbstractApiTest() {
                 .andExpect(status().isOk)
                 .andExpect(header().string("ETag", "\"1\""))
         assertEquals("0101", page.read<String>("$.branch.code"))
-        assertEquals("111010101", page.read<String>("$.counterpartAccount.code"))
+        assertEquals("111020115", page.read<String>("$.counterpartAccount.code"))
         assertEquals("BI Monetaria", page.read<String>("$.bankAccount.name"))
         assertNull(page.read<Any?>("$.reversal"))
         assertNull(page.read<Any?>("$.destinationBankAccount"))

@@ -36,6 +36,15 @@ internal class JdbcBankAccounts(
             .associateBy { it.id }
     }
 
+    override fun active(currency: String): List<BankAccountRef> =
+        jdbc
+            .sql(
+                "SELECT $COLUMNS FROM bank_account WHERE tenant_id = :tenant AND active AND currency = :currency ORDER BY name, id",
+            ).param("tenant", TenantContext.require())
+            .param("currency", currency)
+            .query { rs, _ -> ref(rs) }
+            .list()
+
     override fun markUsed(
         id: UUID,
         ledgerAccountId: UUID,

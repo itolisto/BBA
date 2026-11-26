@@ -53,6 +53,12 @@ internal enum class SystemRole {
     SALES,
     SALES_RETURNS,
     COST_OF_SALES,
+
+    /** A cash session's shortage or overage (BR-POS-006, increment 7d). */
+    CASH_DIFFERENCE,
+
+    /** What a card sale at the counter debits, pending the card processor's settlement (BR-POS-003, increment 7d). */
+    CARD_RECEIVABLES,
     ISR_WITHHELD,
 }
 

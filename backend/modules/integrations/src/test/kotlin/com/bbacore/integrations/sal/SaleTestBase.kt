@@ -41,6 +41,11 @@ abstract class SaleTestBase : AbstractApiTest() {
     /** The receipts of [company] (UC-SAL-006..010): its collectors, finance manager and reader, each signed in on first use. */
     internal fun desk(company: SalesCompany): ReceiptDesk = ReceiptDesk(company) { permissions -> signedIn(company.tenant, *permissions) }
 
+    /** The cash sessions of [company] (UC-POS-001..006, 7d): the till's people, each signed in on first use; no session opened for it. */
+    internal fun till(company: SalesCompany): com.bbacore.integrations.pos.PosDesk =
+        com.bbacore.integrations.pos
+            .PosDesk(company) { permissions -> signedIn(company.tenant, *permissions) }
+
     internal fun mode(mode: SimulatedMode) {
         certifier.mode = mode
     }

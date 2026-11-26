@@ -23,6 +23,12 @@ class ReceiptDatabaseApiTest : SaleTestBase() {
         val t = c.tenant
         val year = c.today().year
         val user = UUID.randomUUID()
+        // 7d (BR-POS-004): a cash receipt names an open cash session of its recorder; the forged ones name this one.
+        val till = UUID.randomUUID()
+        c.owner(
+            "INSERT INTO cash_session (id, tenant_id, number, branch_id, cashier_id, opening_date, opened_at, opening_float, created_by) " +
+                "VALUES ('$till', '$t', 'CAJ-${c.today().year}-900001', '${c.b1}', '$user', '${c.today()}', now(), 0, '$user')",
+        )
         val other = c.customer()
         val early = d.sale(100_000, date = c.today().minusDays(2))
         val open = d.sale(500_000)
@@ -112,13 +118,14 @@ class ReceiptDatabaseApiTest : SaleTestBase() {
                     "$amount, ${applications.size + 1}, '$number', now(), '$user', now(), '$user', 'RECEIPT', '$receipt', 'MAIN')",
                 *lines.toTypedArray(),
                 "INSERT INTO receipt (id, tenant_id, number, customer_id, receipt_date, form, bank_account_id, debit_account_id, " +
-                    "reference, amount, application_count, entry_id, created_by${status?.let {
+                    "reference, amount, application_count, entry_id, cash_session_id, created_by${status?.let {
                         ", status, void_reason, voided_at, voided_by"
                     } ?: ""}) " +
                     "VALUES ('$receipt', '$t', '$number', " +
                     "${h("customer_id", "'${c.credit}'")}, '$date', '$form', ${value(bank)}, '$debit', " +
                     "${if (form == "EFECTIVO") "NULL" else "'REF-1'"}, ${h("amount", "$amount")}, " +
-                    "${h("application_count", "${applications.size}")}, '$entry', '$user'" +
+                    "${h("application_count", "${applications.size}")}, '$entry', " +
+                    "${if (form == "EFECTIVO") "'$till'" else "NULL"}, '$user'" +
                     (status?.let { ", '$it', 'x', now(), '$user'" } ?: "") + ")",
                 *applications
                     .mapIndexed { index, (sale, part) ->

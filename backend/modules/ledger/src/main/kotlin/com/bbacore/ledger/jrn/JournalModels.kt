@@ -28,7 +28,9 @@ internal data class EntryLineResponse(
 
 /** The document a module posted the entry for (ADR-0016); null on a manual entry and on a reversal. */
 internal data class EntryDocumentResponse(
-    @field:Schema(allowableValues = ["BANK_MOVEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT"])
+    @field:Schema(
+        allowableValues = ["BANK_MOVEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION"],
+    )
     val type: String,
     val id: UUID,
     @field:Schema(allowableValues = ["MAIN", "COST"])

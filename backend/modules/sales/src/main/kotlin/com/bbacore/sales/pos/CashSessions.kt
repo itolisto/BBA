@@ -1,0 +1,132 @@
+package com.bbacore.sales.pos
+
+import com.bbacore.platform.api.tenant.TenantContext
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.jdbc.support.SqlArrayValue
+import org.springframework.stereotype.Component
+import java.util.UUID
+
+/** A session as a counted document names it: its number and branch. */
+internal data class CashSessionRef(
+    val id: UUID,
+    val number: String,
+    val branchId: UUID,
+)
+
+/** A session's live totals now (`cash_session_totals`): cents, and the count of its sales still pending certification. */
+internal data class CashTotals(
+    val cashSales: Long,
+    val cashReceipts: Long,
+    val cardSales: Long,
+    val deposits: Long,
+    val pending: Long,
+) {
+    /** BR-POS-001: the float plus the cash sales and the cash receipts less the deposits. */
+    fun expected(openingFloat: Long): Long = openingFloat + cashSales + cashReceipts - deposits
+}
+
+/**
+ * The cash sessions as the counted documents of `sales.sal` and `sales.rec` see them (BR-POS-004, BR-POS-005), in the caller's
+ * transaction: the issuer's open session at a branch, shared; a counted document's session, shared before its reversal; the
+ * numbers an answer names. Every writer of a counted document holds its session `FOR SHARE`, so a deposit, a deposit's void and a
+ * close (which hold it `FOR NO KEY UPDATE`) see each such document committed or not (UseCase-POS.md, "Lock order").
+ */
+@Component
+internal class CashSessions(
+    private val jdbc: JdbcClient,
+) {
+    /**
+     * The open session of [cashier] at [branch], locked `FOR SHARE` (`cash_session_open_key`); null when there is none. A close in
+     * progress is waited for, and the row is then read as it committed: a session closed meanwhile is not answered.
+     */
+    fun shareOpen(
+        cashier: UUID,
+        branch: UUID,
+    ): CashSessionRef? =
+        jdbc
+            .sql(
+                "SELECT id, number, branch_id FROM cash_session WHERE tenant_id = :tenant AND cashier_id = :cashier " +
+                    "AND branch_id = :branch AND status = 'ABIERTA' FOR SHARE",
+            ).param("tenant", TenantContext.require())
+            .param("cashier", cashier)
+            .param("branch", branch)
+            .query {
+                rs,
+                _,
+                ->
+                CashSessionRef(rs.getObject("id", UUID::class.java), rs.getString("number"), rs.getObject("branch_id", UUID::class.java))
+            }.optional()
+            .orElse(null)
+
+    /** The session [id] locked `FOR SHARE`: a counted document's reversal takes it after the document (BR-POS-005). */
+    fun share(id: UUID) {
+        jdbc
+            .sql("SELECT id FROM cash_session WHERE tenant_id = :tenant AND id = :id FOR SHARE")
+            .param("tenant", TenantContext.require())
+            .param("id", id)
+            .query(UUID::class.java)
+            .optional()
+    }
+
+    /**
+     * The live totals of the session [id] now. Read in a statement of its own, after the caller locked the session: under READ
+     * COMMITTED a statement's snapshot is taken before it waits for a lock, so a sum in the locking statement could miss a document
+     * whose commit released it.
+     */
+    fun totals(id: UUID): CashTotals =
+        jdbc
+            .sql(
+                "SELECT cash_sales, cash_receipts, card_sales, deposits, pending FROM cash_session_totals(:tenant, :id)",
+            ).param("tenant", TenantContext.require())
+            .param("id", id)
+            .query { rs, _ ->
+                CashTotals(
+                    rs.getLong("cash_sales"),
+                    rs.getLong("cash_receipts"),
+                    rs.getLong("card_sales"),
+                    rs.getLong("deposits"),
+                    rs.getLong("pending"),
+                )
+            }.single()
+
+    /**
+     * [totals] of each session among [ids] in one statement (a list page's open sessions, UC-POS-001; db-reviewer 2026-11-26, W3).
+     * A read for display: a decision reads [totals] after the session's lock.
+     */
+    fun totalsOf(ids: Collection<UUID>): Map<UUID, CashTotals> {
+        if (ids.isEmpty()) return emptyMap()
+        return jdbc
+            .sql(
+                "SELECT i.id, t.cash_sales, t.cash_receipts, t.card_sales, t.deposits, t.pending FROM unnest(:ids) AS i (id) " +
+                    "CROSS JOIN LATERAL cash_session_totals(:tenant, i.id) AS t ORDER BY i.id",
+            ).param("tenant", TenantContext.require())
+            .param("ids", SqlArrayValue("uuid", *ids.distinct().toTypedArray()))
+            .query { rs, _ ->
+                rs.getObject("id", UUID::class.java) to
+                    CashTotals(
+                        rs.getLong("cash_sales"),
+                        rs.getLong("cash_receipts"),
+                        rs.getLong("card_sales"),
+                        rs.getLong("deposits"),
+                        rs.getLong("pending"),
+                    )
+            }.list()
+            .toMap()
+    }
+
+    /** The sessions among [ids], for the answers of the documents they count; an id that is not a session of the tenant is missing. */
+    fun refs(ids: Collection<UUID>): Map<UUID, CashSessionRef> {
+        if (ids.isEmpty()) return emptyMap()
+        return jdbc
+            .sql("SELECT id, number, branch_id FROM cash_session WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id")
+            .param("tenant", TenantContext.require())
+            .param("ids", SqlArrayValue("uuid", *ids.distinct().toTypedArray()))
+            .query {
+                rs,
+                _,
+                ->
+                CashSessionRef(rs.getObject("id", UUID::class.java), rs.getString("number"), rs.getObject("branch_id", UUID::class.java))
+            }.list()
+            .associateBy { it.id }
+    }
+}

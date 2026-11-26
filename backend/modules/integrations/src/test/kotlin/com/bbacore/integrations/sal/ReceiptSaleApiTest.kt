@@ -20,7 +20,7 @@ class ReceiptSaleApiTest : SaleTestBase() {
         val d = desk(c)
         // Two receipts of the whole sale.
         val sale = d.sale(100_000)
-        val second = signedIn(c.tenant, RECEIPT_READ, RECEIPT_CREATE, SALE_READ)
+        val second = signedIn(c.tenant, RECEIPT_READ, RECEIPT_CREATE, SALE_READ, CASH_OPERATE)
         val pair =
             d.concurrently(
                 { d.record(d.body(listOf(sale to 100_000L))) },
@@ -86,7 +86,7 @@ class ReceiptSaleApiTest : SaleTestBase() {
     fun `TC-SAL-010-11 at once - the last balance, a receipt's void and a new receipt, a receipt and the sale's void`() {
         val c = company()
         val d = desk(c)
-        val second = signedIn(c.tenant, RECEIPT_READ, RECEIPT_CREATE, SALE_READ)
+        val second = signedIn(c.tenant, RECEIPT_READ, RECEIPT_CREATE, SALE_READ, CASH_OPERATE)
 
         fun consistent() {
             // No overpayment, no annulled sale with a posted receipt, and C-005 equal to its drift check's figure.
@@ -193,7 +193,7 @@ class ReceiptSaleApiTest : SaleTestBase() {
             assertEquals(emptyList<Map<String, Any?>>(), c.drift())
         }
         check()
-        val other = signedIn(c.tenant, RECEIPT_READ, RECEIPT_CREATE, SALE_READ)
+        val other = signedIn(c.tenant, RECEIPT_READ, RECEIPT_CREATE, SALE_READ, CASH_OPERATE)
         val (one, two) =
             d.concurrently(
                 { d.record(d.body(listOf(sales[0][0] to 50_000L), customer = customers[0])) },

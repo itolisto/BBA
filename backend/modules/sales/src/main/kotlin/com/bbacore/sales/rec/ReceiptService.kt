@@ -15,6 +15,8 @@ import com.bbacore.ledger.api.Postings
 import com.bbacore.ledger.api.SystemAccounts
 import com.bbacore.ledger.api.refuseVoidByAuthor
 import com.bbacore.numbering.api.NumberSequences
+import com.bbacore.org.api.DimensionKind
+import com.bbacore.org.api.Dimensions
 import com.bbacore.partners.api.Customers
 import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
@@ -28,6 +30,8 @@ import com.bbacore.platform.api.persistence.instantOrNull
 import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.sales.pos.CashSessions
+import com.bbacore.sales.pos.PosErrorCode
 import com.bbacore.sales.sal.FelStatus
 import com.bbacore.sales.sal.SalErrorCode
 import com.bbacore.sales.sal.SalPermissions
@@ -53,7 +57,8 @@ import java.util.UUID
  *
  * Lock order (UseCase-SAL.md, "The receipts", "Lock order"). Record: the sales named `FOR NO KEY UPDATE` in id order, the customer
  * (`Customers.lock`) before anything that references it, the bank account (`markUsed` on its first movement, else `FOR SHARE`), the
- * `REC` counter, the posting. Void: the receipt, its sales in id order, the customer, the void of the entry. The sales come before
+ * `REC` counter, the posting; (7d) an EFECTIVO receipt takes its recorder's open cash session `FOR SHARE` after the customer. Void:
+ * the receipt, its sales in id order, the customer, (7d) the session of an EFECTIVO receipt, the void of the entry. The sales come before
  * the customer because a sale's reversal (its void or rejection) locks the sale and then the customer.
  */
 @Service
@@ -66,6 +71,8 @@ internal class ReceiptService(
     private val numbers: NumberSequences,
     private val postings: Postings,
     private val collections: SaleCollections,
+    private val cashSessions: CashSessions,
+    private val dimensions: Dimensions,
     private val actors: ActorDirectory,
     private val audit: AuditWriter,
     private val clock: Clock,
@@ -85,6 +92,7 @@ internal class ReceiptService(
         val applicationCount: Int,
         val notes: String?,
         val entryId: UUID,
+        val cashSessionId: UUID?,
         val voidReason: String?,
         val voidedAt: Instant?,
         val voidedBy: UUID?,
@@ -233,6 +241,14 @@ internal class ReceiptService(
         // Step 5: the customer, locked before anything that references it; its status is not checked (A4, BR-SAL-017).
         val customer = customers.lock(command.customerId)
         if (customer == null) errors.add(0, FieldError(CUSTOMER_ID, FieldErrorCode.REFERENCE_NOT_FOUND))
+        // Step 5, 7d (E3): an EFECTIVO receipt's branch, an active one of the company, shared until the commit.
+        val branch = command.branchId?.let { id -> dimensions.find(DimensionKind.BRANCH, listOf(id), forShare = true)[id] }
+        if (command.branchId != null) {
+            when {
+                branch == null -> errors += FieldError(BRANCH_ID, FieldErrorCode.REFERENCE_NOT_FOUND)
+                !branch.active -> errors += FieldError(BRANCH_ID, FieldErrorCode.REFERENCE_INACTIVE)
+            }
+        }
         // Step 7, E3: the bank account read plainly, so every unusable reference comes back in one answer; locked below.
         val bank = command.bankAccountId?.let { id -> bankAccounts.find(listOf(id))[id] }
         if (command.bankAccountId != null) {
@@ -244,6 +260,12 @@ internal class ReceiptService(
         }
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
         checkNotNull(customer)
+        // Step 5, 7d (BR-POS-004, E12): the recorder's open cash session at the branch, shared until the commit, before any number.
+        val cashSession =
+            branch?.let {
+                cashSessions.shareOpen(session.userId, it.id)
+                    ?: throw ApiException(PosErrorCode.POS_SESSION_REQUIRED, mapOf("branch" to it.code))
+            }
         // Step 4, E6 (BR-SAL-011): each sale a live certified one, read under its lock.
         command.applications.forEachIndexed { index, application ->
             val sale = sales.getValue(application.saleId)
@@ -345,9 +367,10 @@ internal class ReceiptService(
         jdbc
             .sql(
                 "INSERT INTO receipt (id, tenant_id, number, customer_id, receipt_date, form, bank_account_id, debit_account_id, " +
-                    "reference, amount, application_count, notes, entry_id, created_at, created_by, updated_at, updated_by) VALUES " +
-                    "(:id, :tenant, :number, :customer, :date, :form, :bank, :debit, :reference, :amount, :count, :notes, :entry, " +
-                    ":now, :user, :now, :user)",
+                    "reference, amount, application_count, notes, entry_id, cash_session_id, created_at, created_by, updated_at, " +
+                    "updated_by) " +
+                    "VALUES (:id, :tenant, :number, :customer, :date, :form, :bank, :debit, :reference, :amount, :count, :notes, :entry, " +
+                    ":cashSession, :now, :user, :now, :user)",
             ).params(
                 mapOf(
                     "id" to id,
@@ -363,6 +386,7 @@ internal class ReceiptService(
                     "count" to command.applications.size,
                     "notes" to command.notes,
                     "entry" to entry.id,
+                    "cashSession" to cashSession?.id,
                     "now" to now.toSqlTimestamp(),
                     "user" to session.userId,
                 ),
@@ -396,6 +420,7 @@ internal class ReceiptService(
                         "reference" to command.reference,
                         "amount" to command.amount,
                         "entry" to entry.number,
+                        "cashSession" to cashSession?.number,
                         "sales" to
                             command.applications.map { mapOf("sale" to sales.getValue(it.saleId).number, "amount" to it.amount) },
                     ),
@@ -422,6 +447,7 @@ internal class ReceiptService(
         if (row.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version)) // E6
         lockSales(applications(id).map { it.saleId })
         checkNotNull(customers.lock(row.customerId)) { "a foreign key" }
+        row.cashSessionId?.let { cashSessions.share(it) } // 7d, BR-POS-005
         val voided = postings.voidFor(DocumentRef(DocumentType.RECEIPT, id), reason, session.userId) // E4
         check(voided.size == 1) { "a posted receipt has exactly one live entry (the database checks it at commit)" }
         val now = clock.instant()
@@ -535,6 +561,7 @@ internal class ReceiptService(
             applicationCount = rs.getInt("application_count"),
             notes = rs.getString("notes"),
             entryId = rs.getObject("entry_id", UUID::class.java),
+            cashSessionId = rs.getObject("cash_session_id", UUID::class.java),
             voidReason = rs.getString("void_reason"),
             voidedAt = rs.instantOrNull("voided_at"),
             voidedBy = rs.getObject("voided_by", UUID::class.java),
@@ -594,6 +621,8 @@ internal class ReceiptService(
         val ledger = accounts.find(rows.filter { it.bankAccountId == null || namesBanks }.map { it.debitAccountId }.distinct())
         val entries = postings.states(rows.map { it.entryId })
         val people = actors.namesOf((rows.map { it.createdBy } + rows.mapNotNull { it.voidedBy }).toSet())
+        val sessions = cashSessions.refs(rows.mapNotNull { it.cashSessionId }.distinct())
+        val branches = dimensions.find(DimensionKind.BRANCH, sessions.values.map { it.branchId }.distinct())
         return rows.map { row ->
             val customer = customerMap.getValue(row.customerId)
             val account = if (row.bankAccountId != null && !namesBanks) null else ledger.getValue(row.debitAccountId)
@@ -623,6 +652,11 @@ internal class ReceiptService(
                 notes = row.notes,
                 entry = ReceiptEntryRef(entry.id, entry.number, entry.status),
                 reversal = entry.reversalId?.let { ReceiptReversalRef(it, checkNotNull(entry.reversalNumber)) },
+                cashSession =
+                    row.cashSessionId?.let { sessions.getValue(it) }?.let { s ->
+                        val b = branches.getValue(s.branchId)
+                        ReceiptCashSessionRef(s.id, s.number, ReceiptBranchRef(b.id, b.code, b.name))
+                    },
                 recordedBy = ReceiptPerson(row.createdBy, people[row.createdBy]),
                 voidReason = row.voidReason,
                 voidedAt = row.voidedAt,
@@ -642,6 +676,7 @@ internal class ReceiptService(
         const val ENTRY_TYPE = "IN"
         const val CUSTOMER_ID = "customerId"
         const val BANK_ACCOUNT_ID = "bankAccountId"
+        const val BRANCH_ID = "branchId"
         const val RECEIPT_DATE = "receiptDate"
         const val APPLICATIONS = "applications"
         const val SALE_ID = "saleId"
@@ -652,7 +687,7 @@ internal class ReceiptService(
 
         private const val COLUMNS =
             "id, number, status, customer_id, receipt_date, form, bank_account_id, debit_account_id, reference, currency, amount, " +
-                "application_count, notes, entry_id, void_reason, voided_at, voided_by, version, created_at, created_by, updated_at, " +
-                "updated_by"
+                "application_count, notes, entry_id, cash_session_id, void_reason, voided_at, voided_by, version, created_at, " +
+                "created_by, updated_at, updated_by"
     }
 }

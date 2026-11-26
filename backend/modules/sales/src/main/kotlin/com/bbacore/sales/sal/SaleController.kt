@@ -258,6 +258,7 @@ internal class SaleController(
                 PROJECT_ID,
                 CONDITION,
                 RECEIVED_IN,
+                CASH_TENDERED,
                 DISCOUNT,
                 CURRENCY,
                 NOTES,
@@ -293,6 +294,15 @@ internal class SaleController(
                     }
             }
         val receivedIn = receivedIn(body?.get(RECEIVED_IN), condition, extra)
+        // 7d (BR-POS-003): the cash tendered, only on a cash sale received in Caja; at least the total is the service's check.
+        val cashTendered =
+            optionalInteger(body?.get(CASH_TENDERED), CASH_TENDERED, 1, SaleService.MAX_AMOUNT, extra)?.let {
+                if (condition == SaleCondition.CREDITO || (receivedIn != null && receivedIn !is ReceivedIn.Cash)) {
+                    null.also { extra += FieldError(CASH_TENDERED, FieldErrorCode.NOT_ALLOWED_VALUE) }
+                } else {
+                    it
+                }
+            }
         val discount = optionalInteger(body?.get(DISCOUNT), DISCOUNT, 0, MAX_TOTAL, extra) ?: 0L
         body?.get(CURRENCY)?.takeUnless { it.isNull }?.let {
             if (!it.isString || it.stringValue() != SaleService.CURRENCY) {
@@ -357,10 +367,13 @@ internal class SaleController(
             discount = discount,
             notes = notes,
             lines = checkNotNull(parsed).map { checkNotNull(it) },
+            cashTendered = cashTendered,
         )
     }
 
-    /** `receivedIn` (cash only): `{ "kind": "CASH" }` or `{ "kind": "BANK_ACCOUNT", "bankAccountId": "…" }`. */
+    /**
+     * `receivedIn` (cash only): `{ "kind": "CASH" }`, from 7d `{ "kind": "CARD" }`, or `{ "kind": "BANK_ACCOUNT", "bankAccountId": "…" }`.
+     */
     private fun receivedIn(
         node: JsonNode?,
         condition: SaleCondition?,
@@ -389,6 +402,10 @@ internal class SaleController(
                 if (bank != null) extra += FieldError("$RECEIVED_IN.$BANK_ACCOUNT_ID", FieldErrorCode.NOT_ALLOWED_VALUE)
                 ReceivedIn.Cash
             }
+            kind.isString && kind.stringValue() == SaleReads.RECEIVED_CARD -> {
+                if (bank != null) extra += FieldError("$RECEIVED_IN.$BANK_ACCOUNT_ID", FieldErrorCode.NOT_ALLOWED_VALUE)
+                ReceivedIn.Card
+            }
             kind.isString && kind.stringValue() == SaleReads.RECEIVED_BANK -> {
                 val id = bank?.takeIf { it.isString }?.let { JsonBody.parseUuid(it.stringValue()) }
                 when {
@@ -406,7 +423,7 @@ internal class SaleController(
                         FieldError(
                             "$RECEIVED_IN.$KIND",
                             FieldErrorCode.NOT_ALLOWED_VALUE,
-                            mapOf("allowed" to listOf(SaleReads.RECEIVED_CASH, SaleReads.RECEIVED_BANK)),
+                            mapOf("allowed" to listOf(SaleReads.RECEIVED_CASH, SaleReads.RECEIVED_CARD, SaleReads.RECEIVED_BANK)),
                         )
                 }
         }
@@ -477,6 +494,7 @@ internal class SaleController(
         const val BUSINESS_LINE_ID = "businessLineId"
         const val PROJECT_ID = "projectId"
         const val RECEIVED_IN = "receivedIn"
+        const val CASH_TENDERED = "cashTendered"
         const val KIND = "kind"
         const val BANK_ACCOUNT_ID = "bankAccountId"
         const val DISCOUNT = "discount"

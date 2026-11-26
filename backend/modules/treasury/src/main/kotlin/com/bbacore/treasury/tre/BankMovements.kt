@@ -458,8 +458,9 @@ internal class BankMovementService(
     }
 
     /**
-     * BR-TRE-005: an active posting account, not a bank account's, not named by a system role other than cash, and not in the group
-     * of a receivables, suppliers or inventory account.
+     * BR-TRE-005: an active posting account, not a bank account's, not named by any system role (since 2026-11-26, increment 7d, the
+     * cash account included: cash reaches a bank only through a cash session's deposit, BR-POS-002), and not in the group of a
+     * receivables, suppliers or inventory account. The database refuses a role's account too (bank_movement_guard, V20261126100300).
      */
     private fun counterpartError(id: UUID): FieldErrorCode? {
         val account = accounts.find(listOf(id), forShare = true)[id] ?: return FieldErrorCode.REFERENCE_NOT_FOUND
@@ -470,7 +471,7 @@ internal class BankMovementService(
                 .param("id", id)
                 .query(Long::class.java)
                 .single() > 0
-        val controlled = (account.systemRoles - CASH_ROLE).isNotEmpty() || account.subledgerGroup
+        val controlled = account.systemRoles.isNotEmpty() || account.subledgerGroup
         return when {
             account.role != "POSTING" || bankLedger || controlled -> FieldErrorCode.REFERENCE_NOT_ALLOWED
             account.status != "ACTIVE" -> FieldErrorCode.REFERENCE_INACTIVE
@@ -603,7 +604,6 @@ internal class BankMovementService(
         const val BANK_ACCOUNT_ID = "bankAccountId"
         const val DESTINATION_BANK_ACCOUNT_ID = "destinationBankAccountId"
         const val COUNTERPART_ACCOUNT_ID = "counterpartAccountId"
-        private const val CASH_ROLE = "CASH"
 
         /** The body field of each dimension kind, in the order of the journal's lines. */
         val DIMENSION_FIELD =

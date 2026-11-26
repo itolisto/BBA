@@ -253,7 +253,7 @@ internal class ReceiptController(
     /** UC-SAL-009 step 3, E2: every fault of the body in one answer (BR-SAL-017, BR-SAL-018). */
     private fun parse(body: JsonNode?): ReceiptCommand {
         val fields =
-            JsonBody.of(body, CUSTOMER_ID, RECEIPT_DATE, FORM, BANK_ACCOUNT_ID, REFERENCE, AMOUNT, CURRENCY, NOTES, APPLICATIONS)
+            JsonBody.of(body, CUSTOMER_ID, RECEIPT_DATE, FORM, BANK_ACCOUNT_ID, BRANCH_ID, REFERENCE, AMOUNT, CURRENCY, NOTES, APPLICATIONS)
         val extra = mutableListOf<FieldError>()
         val today = BusinessDate.today(clock)
         val customer = fields.uuid(CUSTOMER_ID)
@@ -291,6 +291,11 @@ internal class ReceiptController(
             }
         }
         if (form == ReceiptForm.EFECTIVO && sentBank) extra += FieldError(BANK_ACCOUNT_ID, FieldErrorCode.NOT_ALLOWED_VALUE)
+        // 7d (BR-POS-004): an EFECTIVO receipt names the branch where the cash is received; a bank form names none.
+        val branch = fields.optionalUuid(BRANCH_ID)
+        val sentBranch = body?.get(BRANCH_ID)?.takeUnless { it.isNull } != null
+        if (form == ReceiptForm.EFECTIVO && !sentBranch) extra += FieldError(BRANCH_ID, FieldErrorCode.REQUIRED)
+        if (form != null && form.bank && sentBranch) extra += FieldError(BRANCH_ID, FieldErrorCode.NOT_ALLOWED_VALUE)
         val amount = fields.integer(AMOUNT, 1, MAX_AMOUNT)
         body?.get(CURRENCY)?.takeUnless { it.isNull }?.let {
             if (!it.isString || it.stringValue() != ReceiptService.CURRENCY) {
@@ -340,6 +345,7 @@ internal class ReceiptController(
             amount = checkNotNull(amount),
             notes = notes,
             applications = checkNotNull(parsed).map { checkNotNull(it) },
+            branchId = if (form == ReceiptForm.EFECTIVO) checkNotNull(branch) else null,
         )
     }
 
@@ -389,6 +395,7 @@ internal class ReceiptController(
         const val STATUS = "status"
         const val FORM = "form"
         const val BANK_ACCOUNT_ID = "bankAccountId"
+        const val BRANCH_ID = "branchId"
         const val FROM = "from"
         const val TO = "to"
         const val Q = "q"

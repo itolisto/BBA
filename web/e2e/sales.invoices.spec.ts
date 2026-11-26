@@ -1,5 +1,5 @@
 import { type Page, expect, test } from '@playwright/test';
-import { stockByBranch } from './support/inventory';
+import { branchId, stockByBranch } from './support/inventory';
 import { confirmDialog, pick } from './support/purchase-orders';
 import {
   BUSINESS_LINE,
@@ -9,6 +9,7 @@ import {
   SALE_PRODUCT,
   SALE_SERVICE,
   customerByName,
+  ensureCashSession,
   finalConsumerId,
   issueSale,
   money,
@@ -193,6 +194,9 @@ test.describe('UC-SAL-003 Issue a sale invoice', () => {
     await signIn(page, USERS.contador);
     const finance = await personPage(browser, USERS.finance);
     let id: string | null = null;
+    // 7d (UC-SAL-003 E18): a cash sale in "Caja" needs the accountant's open cash session at the branch; the session screens come
+    // with the web stage of 7d, so the spec opens it through the API first.
+    await ensureCashSession(page, await branchId(page, SALE_BRANCH));
     try {
       await page.goto('/ventas/nueva');
       await expect(page.getByRole('heading', { name: 'Nueva factura', level: 1 })).toBeVisible();

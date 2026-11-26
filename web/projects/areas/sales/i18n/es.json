@@ -30,6 +30,7 @@
     },
     "receivedIn": {
       "CASH": "Caja",
+      "CARD": "Tarjeta",
       "BANK_ACCOUNT": "Banco"
     },
     "entryStatus": {
@@ -42,7 +43,9 @@
       "SALES": "Ventas",
       "VAT_DEBIT": "IVA débito fiscal",
       "COST_OF_SALES": "Costo de ventas",
-      "INVENTORY": "Inventario"
+      "INVENTORY": "Inventario",
+      "CARD_RECEIVABLES": "Clientes tarjetas de crédito",
+      "CASH_DIFFERENCE": "Diferencias de caja"
     },
     "list": {
       "title": "Facturas de venta",

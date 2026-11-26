@@ -34,8 +34,14 @@ interface BankAccounts {
     ): Map<UUID, BankAccountRef>
 
     /**
+     * The active bank accounts of the tenant in [currency], by name then id: the accounts a cash session's deposit may name
+     * (caller `sales`, UC-POS-002 `depositAccounts` and UC-POS-004; increment 7d). A company holds a handful.
+     */
+    fun active(currency: String): List<BankAccountRef>
+
+    /**
      * BR-TRE-008: a supplier payment posted from the bank account [id], or a cash sale received on it (caller `sales`, UC-SAL-003),
-     * counts as one of its movements. Locks the row
+     * a receipt into it or a cash session's deposit into it (UC-SAL-009, UC-POS-004), counts as one of its movements. Locks the row
      * `FOR NO KEY UPDATE` and, only when the account is active and still names [ledgerAccountId], sets `has_movements` (when not
      * set yet; [actor] recorded as who changed it). Answers the account as it stands after (null when it is not a bank account of
      * the tenant); the caller compares `active` and `ledgerAccountId` and refuses when either does not hold, nothing written. One

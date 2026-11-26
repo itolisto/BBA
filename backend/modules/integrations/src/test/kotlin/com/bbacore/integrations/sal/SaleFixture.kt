@@ -20,6 +20,9 @@ internal const val SALES = "/api/v1/sales"
 internal const val SALE_READ = "sale.read"
 internal const val SALE_CREATE = "sale.create"
 internal const val SALE_VOID = "sale.void"
+internal const val CASH_SESSIONS = "/api/v1/cash-sessions"
+internal const val CASH_OPERATE = "cash.operate"
+internal const val CASH_READ = "cash.read"
 
 /** The V41 accounts the sales tests use. */
 internal object Codes {
@@ -111,8 +114,12 @@ internal class SalesCompany(
     /** A credit customer: limit Q50,000.00, 30 days, no own accounts. */
     val credit: UUID by lazy { customer() }
 
-    val seller by lazy { signedIn(tenant, arrayOf(SALE_READ, SALE_CREATE, "customer.read", "product.read", "stock.read")) }
-    val accountant by lazy { signedIn(tenant, arrayOf(SALE_READ, SALE_CREATE, "stock_cost.read", "journal.read", "bank.read")) }
+    // 7d: the seller (VENTAS_AUX) and the accountant (CONTADOR) hold cash.operate, so their cash sales in Caja go through their own
+    // open cash session (BR-POS-004), which issue() opens for them on first use ([ensureSession]).
+    val seller by lazy { signedIn(tenant, arrayOf(SALE_READ, SALE_CREATE, "customer.read", "product.read", "stock.read", CASH_OPERATE)) }
+    val accountant by lazy {
+        signedIn(tenant, arrayOf(SALE_READ, SALE_CREATE, "stock_cost.read", "journal.read", "bank.read", CASH_OPERATE))
+    }
     val finance by lazy { signedIn(tenant, arrayOf(SALE_READ, SALE_VOID)) }
     val auditor by lazy { signedIn(tenant, arrayOf(SALE_READ)) }
     val closer by lazy { signedIn(tenant, arrayOf("period.read", "period.close")) }
@@ -264,7 +271,60 @@ internal class SalesCompany(
         body: String = body(),
         by: TestClient = accountant,
         key: Map<String, String> = key(),
-    ): ResultActions = by.post(SALES, body, key)
+    ): ResultActions {
+        countedBranch(body)?.let { ensureSession(by, it) }
+        return by.post(SALES, body, key)
+    }
+
+    // ---- cash sessions (7d) ---------------------------------------------------------------------------------------------------------
+
+    /**
+     * Whether [issue] and the receipts' record open the author's cash session on first use. A test of the session gate itself
+     * (UseCase-POS.md, TC-POS-003-05) turns it off and opens its sessions through the API.
+     */
+    var autoSession = true
+    private val opened = mutableSetOf<Pair<TestClient, UUID>>()
+
+    /** UC-POS-003 as [by]: a session at [branch] with [float]. */
+    fun openSession(
+        by: TestClient,
+        branch: UUID = b1,
+        float: Long = 0,
+        key: Map<String, String> = key(),
+    ): ResultActions = by.post(CASH_SESSIONS, """{"branchId":"$branch","openingFloat":$float}""", key)
+
+    /**
+     * 7d (BR-POS-004): a cash sale in Caja or by card, and a cash receipt, need the author's open session at the branch. Opened once
+     * per author and branch through the API (an answer of POS_SESSION_ALREADY_OPEN is as good) and left open, as a cashier's shift.
+     */
+    fun ensureSession(
+        by: TestClient,
+        branch: UUID,
+    ) {
+        if (!autoSession || !opened.add(by to branch)) return
+        val status = openSession(by, branch).andReturn().response.status
+        check(status == 201 || status == 409 || status == 403) { "opening a cash session answered $status" }
+    }
+
+    /** The branch of a body that a session counts (CONTADO in CASH or CARD), or null; a body that is not JSON counts nothing. */
+    private fun countedBranch(body: String): UUID? =
+        runCatching {
+            val json = JsonPath.parse(body)
+            val condition = runCatching { json.read<String>("$.condition") }.getOrNull()
+            val kind = runCatching { json.read<String?>("$.receivedIn.kind") }.getOrNull() ?: "CASH"
+            if (condition == "CONTADO" && kind in setOf("CASH", "CARD")) UUID.fromString(json.read<String>("$.branchId")) else null
+        }.getOrNull()
+
+    /** The open session of [by] at [branch] as UC-POS-001 answers it (`mine=true&status=ABIERTA`), or null. */
+    fun openSessionOf(
+        by: TestClient,
+        branch: UUID = b1,
+    ): Map<String, Any?>? =
+        JsonPath
+            .read<List<Map<String, Any?>>>(
+                by.get(CASH_SESSIONS, "mine" to "true", "status" to "ABIERTA", "branchId" to branch.toString()).body(),
+                "$.items",
+            ).firstOrNull()
 
     /** An issued sale's id. */
     fun issued(body: String = body()): String = issue(body).andExpect(status().isCreated).read("$.id")

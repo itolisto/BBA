@@ -30,7 +30,7 @@ class ReceivablesApiTest : SaleTestBase() {
             .andExpect(status().isCreated)
             .read("$.id")
 
-    private fun fresh(c: SalesCompany): TestClient = signedIn(c.tenant, SALE_READ, SALE_CREATE)
+    private fun fresh(c: SalesCompany): TestClient = signedIn(c.tenant, SALE_READ, SALE_CREATE, CASH_OPERATE)
 
     private fun saleVersion(
         c: SalesCompany,

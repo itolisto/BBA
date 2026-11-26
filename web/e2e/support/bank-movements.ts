@@ -12,8 +12,12 @@ import { USERS, signIn } from './session';
  */
 export const BI = 'BI Monetaria principal';
 export const BAC = 'BAC Monetaria quetzales';
-/** The cash account (`CASH` role, the one system account a deposit may use, BR-TRE-005). */
-export const CASH = '111010101';
+/**
+ * "Depósitos en tránsito", the other side of the deposits the specs record: since 7d no system role's account may be a movement's
+ * other side, the cash account included (BR-TRE-005 as revised 2026-11-26; cash reaches a bank only through a cash session's
+ * deposit, UC-POS-004).
+ */
+export const IN_TRANSIT = '111020115';
 
 /** Bank movement fields the specs read. */
 export interface BankMovementJson {
@@ -40,7 +44,7 @@ export async function bankAccountByName(page: Page, name: string): Promise<BankA
   return account;
 }
 
-/** Records a movement of today through the API as [page]'s user: a deposit against cash unless [fields] say otherwise. */
+/** Records a movement of today through the API as [page]'s user: a deposit against "Depósitos en tránsito" unless [fields] say otherwise. */
 export async function recordMovement(
   page: Page,
   reference: string,
@@ -51,7 +55,7 @@ export async function recordMovement(
   const other =
     kind === 'TRANSFERENCIA'
       ? { destinationBankAccountId: (await bankAccountByName(page, fields.destination ?? BAC)).id }
-      : { counterpartAccountId: (await accountByCode(page, CASH, 'ASSET')).id };
+      : { counterpartAccountId: (await accountByCode(page, IN_TRANSIT, 'ASSET')).id };
   const answer = await page.request.post('/api/v1/bank-movements', {
     data: {
       kind,

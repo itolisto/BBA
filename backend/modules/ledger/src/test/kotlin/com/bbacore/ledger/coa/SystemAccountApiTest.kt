@@ -26,6 +26,8 @@ class SystemAccountApiTest : CoaApiTest() {
             "SALES",
             "SALES_RETURNS",
             "COST_OF_SALES",
+            "CASH_DIFFERENCE",
+            "CARD_RECEIVABLES",
             "ISR_WITHHELD",
         )
 

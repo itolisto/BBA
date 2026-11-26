@@ -2,6 +2,9 @@
 
 -- The prototype's system accounts (MAP41, L11377) in both demo tenants (provenance: README.md). Idempotent: a role is set only
 -- when the tenant has no row for it. The ISR-withheld role has no account until the accountant answers a-01 (BR-COA-007).
+-- Since increment 7d: CARD_RECEIVABLES on 112010103, "Clientes tarjetas de credito" in the V41 chart (the prototype's CXC_CARD, which its POS labels "Tarjetas por liquidar - POS"; BR-POS-003);
+-- CASH_DIFFERENCE stays unnamed: the V41 chart has no cash-difference account, and which company sub-account names it is the
+-- accountant's question a-32 (BR-POS-006), so a close with a difference is refused in the demo until a company names one.
 
 BEGIN;
 
@@ -20,7 +23,7 @@ BEGIN
     FROM (VALUES
       ('CASH', '111010101'), ('BANK', '111020101'), ('RECEIVABLES', '112010102'), ('VAT_CREDIT', '112020101'),
       ('INVENTORY', '113010201'), ('SUPPLIERS', '211010101'), ('VAT_DEBIT', '211020201'), ('SALES', '411010101'),
-      ('SALES_RETURNS', '411010501'), ('COST_OF_SALES', '511010101')
+      ('SALES_RETURNS', '411010501'), ('COST_OF_SALES', '511010101'), ('CARD_RECEIVABLES', '112010103')
     ) AS v (role, code)
     JOIN account a ON a.tenant_id = t AND a.code = v.code
     ORDER BY v.role

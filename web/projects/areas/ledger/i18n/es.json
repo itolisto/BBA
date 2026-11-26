@@ -302,6 +302,14 @@
           "name": "Costo de ventas",
           "use": "Costo de la mercadería vendida"
         },
+        "CASH_DIFFERENCE": {
+          "name": "Diferencias de caja",
+          "use": "Faltantes y sobrantes del arqueo de caja"
+        },
+        "CARD_RECEIVABLES": {
+          "name": "Clientes tarjetas de crédito",
+          "use": "Ventas con tarjeta pendientes de liquidar por el procesador"
+        },
         "ISR_WITHHELD": {
           "name": "ISR retenido por pagar",
           "use": "Retenciones de ISR a proveedores, por pagar a SAT"
@@ -321,7 +329,9 @@
       "SUPPLIER_PAYMENT": "Pago a proveedor",
       "SALE": "Venta",
       "SALE_COST": "Costo de venta",
-      "RECEIPT": "Cobro"
+      "RECEIPT": "Cobro",
+      "CASH_DEPOSIT": "Depósito de caja",
+      "CASH_SESSION": "Cierre de caja"
     }
   }
 }

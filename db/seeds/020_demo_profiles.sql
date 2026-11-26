@@ -23,6 +23,10 @@
 -- The receipt codes (user decision 2026-11-25 with the 7b-2 list, increment 7b-2): receipt.read for ADMIN, TESORERIA,
 -- CONTADOR, FIN_GER and AUDITOR; receipt.create for ADMIN, TESORERIA and CONTADOR (CONTADOR in cash only, no bank.read,
 -- UC-SAL-009 E4); receipt.void for ADMIN and FIN_GER. The sales profiles get none.
+-- The cash-session codes (user decision 2026-11-26 with the 7d list, increment 7d): cash.read for ADMIN, TESORERIA, CONTADOR,
+-- FIN_GER and AUDITOR; cash.operate for ADMIN, CAJERO, VENTAS_AUX, CONTADOR and TESORERIA; and the new profile CAJERO
+-- (cash.operate, sale.create, sale.read, customer.read, product.read, stock.read, account.read, dimension.read, receipt.create,
+-- receipt.read), PERMISSIONS.md, "Seeded profiles".
 -- The profile names are working names for the demo; the prototype shows only the codes.
 --
 -- When PERMISSIONS.md changes, change this file with it. A code no backend module declares yet is stored
@@ -42,7 +46,8 @@ INSERT INTO seed_profile (code, name) VALUES
   ('AUDITOR', 'Auditor'),
   ('VENTAS_AUX', 'Auxiliar de ventas'),
   ('VENTAS_REV', 'Revisor de ventas'),
-  ('COM_GER', 'Gerente comercial');
+  ('COM_GER', 'Gerente comercial'),
+  ('CAJERO', 'Cajero');
 
 CREATE TEMP TABLE seed_profile_permission (profile_code text NOT NULL, permission text NOT NULL) ON COMMIT DROP;
 INSERT INTO seed_profile_permission (profile_code, permission) VALUES
@@ -59,6 +64,8 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'bank_account.update'),
   ('ADMIN', 'bank_movement.create'),
   ('ADMIN', 'bank_movement.void'),
+  ('ADMIN', 'cash.operate'),
+  ('ADMIN', 'cash.read'),
   ('ADMIN', 'customer.approve'),
   ('ADMIN', 'customer.block'),
   ('ADMIN', 'customer.create'),
@@ -172,6 +179,8 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('LOG_GER', 'supplier_invoice.approve'),
   ('LOG_GER', 'supplier_invoice.read'),
   -- CONTADOR
+  ('CONTADOR', 'cash.operate'),
+  ('CONTADOR', 'cash.read'),
   ('CONTADOR', 'product.read'),
   ('CONTADOR', 'stock.read'),
   ('CONTADOR', 'stock_cost.read'),
@@ -199,6 +208,8 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('CONTADOR', 'supplier_invoice.post'),
   ('CONTADOR', 'supplier_invoice.read'),
   -- TESORERIA
+  ('TESORERIA', 'cash.operate'),
+  ('TESORERIA', 'cash.read'),
   ('TESORERIA', 'account.read'),
   ('TESORERIA', 'bank.read'),
   ('TESORERIA', 'customer.read'),
@@ -214,6 +225,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('TESORERIA', 'supplier.read'),
   ('TESORERIA', 'supplier_invoice.read'),
   -- FIN_GER
+  ('FIN_GER', 'cash.read'),
   ('FIN_GER', 'product.read'),
   ('FIN_GER', 'stock.read'),
   ('FIN_GER', 'stock_cost.read'),
@@ -249,6 +261,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('FIN_GER', 'supplier_invoice.read'),
   ('FIN_GER', 'supplier_invoice.void'),
   -- AUDITOR
+  ('AUDITOR', 'cash.read'),
   ('AUDITOR', 'product.read'),
   ('AUDITOR', 'stock.read'),
   ('AUDITOR', 'stock_cost.read'),
@@ -271,6 +284,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('AUDITOR', 'supplier_invoice.read'),
   -- VENTAS_AUX
   ('VENTAS_AUX', 'account.read'),
+  ('VENTAS_AUX', 'cash.operate'),
   ('VENTAS_AUX', 'customer.create'),
   ('VENTAS_AUX', 'customer.read'),
   ('VENTAS_AUX', 'customer.update'),
@@ -289,7 +303,18 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('COM_GER', 'customer.block'),
   ('COM_GER', 'customer.read'),
   ('COM_GER', 'sale.approve'),
-  ('COM_GER', 'sale.read');
+  ('COM_GER', 'sale.read'),
+  -- CAJERO (7d)
+  ('CAJERO', 'account.read'),
+  ('CAJERO', 'cash.operate'),
+  ('CAJERO', 'customer.read'),
+  ('CAJERO', 'dimension.read'),
+  ('CAJERO', 'product.read'),
+  ('CAJERO', 'receipt.create'),
+  ('CAJERO', 'receipt.read'),
+  ('CAJERO', 'sale.create'),
+  ('CAJERO', 'sale.read'),
+  ('CAJERO', 'stock.read');
 
 -- RLS is forced, so each tenant's rows are written with that tenant bound.
 DO $$

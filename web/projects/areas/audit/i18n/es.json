@@ -83,6 +83,14 @@
       "fiscal_year": {
         "open": "Ejercicio abierto"
       },
+      "cash_deposit": {
+        "record": "Depósito de caja registrado y contabilizado",
+        "void": "Depósito de caja anulado"
+      },
+      "cash_session": {
+        "close": "Caja cerrada (arqueo)",
+        "open": "Caja abierta"
+      },
       "journal_entry": {
         "post": "Partida contabilizada",
         "void": "Partida anulada"
@@ -158,6 +166,8 @@
       "bank_movement": "Movimiento bancario",
       "branch": "Sucursal",
       "business_line": "Línea de negocio",
+      "cash_deposit": "Depósito de caja",
+      "cash_session": "Sesión de caja",
       "cost_center": "Centro de costo",
       "customer": "Cliente",
       "fiscal_year": "Ejercicio",
@@ -203,6 +213,8 @@
         "SALES": "Cuenta del sistema: Ventas",
         "SALES_RETURNS": "Cuenta del sistema: Devoluciones y descuentos sobre ventas",
         "COST_OF_SALES": "Cuenta del sistema: Costo de ventas",
+        "CASH_DIFFERENCE": "Cuenta del sistema: Diferencias de caja",
+        "CARD_RECEIVABLES": "Cuenta del sistema: Clientes tarjetas de crédito",
         "ISR_WITHHELD": "Cuenta del sistema: ISR retenido por pagar"
       },
       "transferNumber": "Traslado {{number}}",

@@ -50,6 +50,8 @@ internal class ReceiptCommand(
     val amount: Long,
     val notes: String?,
     val applications: List<ApplicationCommand>,
+    /** 7d (BR-POS-004): the branch where an EFECTIVO receipt's cash is received, whose open session of the recorder counts it. */
+    val branchId: UUID? = null,
 )
 
 internal data class ReceiptCustomerRef(
@@ -87,6 +89,19 @@ internal data class ReceiptAccountRef(
     val id: UUID,
     val code: String,
     val name: String,
+)
+
+internal data class ReceiptBranchRef(
+    val id: UUID,
+    val code: String,
+    val name: String,
+)
+
+@Schema(description = "The cash session that counts an EFECTIVO receipt (BR-POS-004, 7d)")
+internal data class ReceiptCashSessionRef(
+    val id: UUID,
+    @field:Schema(description = "CAJ-YYYY-NNNNNN") val number: String,
+    val branch: ReceiptBranchRef,
 )
 
 internal data class ReceiptEntryRef(
@@ -156,6 +171,8 @@ internal data class ReceiptResponse(
     val notes: String?,
     val entry: ReceiptEntryRef,
     val reversal: ReceiptReversalRef?,
+    @field:Schema(description = "7d: the session that counts an EFECTIVO receipt recorded since, else null")
+    val cashSession: ReceiptCashSessionRef?,
     val recordedBy: ReceiptPerson,
     val voidReason: String?,
     val voidedAt: Instant?,
@@ -175,6 +192,8 @@ internal data class ReceiptRequest(
     val receiptDate: LocalDate,
     val form: ReceiptForm,
     @field:Schema(description = "Required for TRANSFERENCIA, DEPOSITO and CHEQUE; refused for EFECTIVO") val bankAccountId: UUID?,
+    @field:Schema(description = "7d: required for EFECTIVO, refused for a bank form: the branch whose open cash session counts it")
+    val branchId: UUID?,
     @field:Schema(
         maxLength = 40,
         description = "Letters, digits, dashes, slashes and spaces; required for a bank form, optional for EFECTIVO",

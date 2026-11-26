@@ -8,7 +8,7 @@ Files run in name order and are idempotent. They only add: a row removed from a 
 |---|---|
 | `000_guard.sql` | Nothing; refuses to continue outside a local or test database |
 | `010_demo_tenants.sql` | Two demo tenants (the second one for a person with users in two companies, BR-AUTH-005) |
-| `020_demo_profiles.sql` | The eight confirmed profiles of `backend/PERMISSIONS.md` and, since increment 7a, the three sales profiles, with their permissions, in both tenants. Kept in step with that file by hand |
+| `020_demo_profiles.sql` | The eight confirmed profiles of `backend/PERMISSIONS.md` and, since increment 7a, the three sales profiles, and since increment 7d `CAJERO`, with their permissions, in both tenants. Kept in step with that file by hand |
 | `030_demo_users.sql` | The demo people and their users (below) |
 | `040_demo_chart.sql` | The V41 chart of accounts in both tenants, from `data/chart_of_accounts_v41.csv`. Run from this directory: it reads the file by a relative path |
 | `050_demo_periods.sql` | The fiscal year 2026 opened (twelve open periods) in both tenants |
@@ -45,6 +45,7 @@ It is written here on purpose, like the local-only database passwords in `docker
 | `ventas@example.test`, `ventas2@example.test` | the first, the second | `VENTAS_AUX` | Requests and changes customers (UC-CLI-003, UC-CLI-004), with their own accounts and dimensions |
 | `revisorventas@example.test`, `revisorventas2@example.test` | the first, the second | `VENTAS_REV` | Validates or rejects a customer under review (UC-CLI-005, UC-CLI-007) |
 | `comercial@example.test`, `comercial2@example.test` | the first, the second | `COM_GER` | Approves, rejects, stops and reactivates customers (UC-CLI-006..009) |
+| `cajero@example.test`, `cajero2@example.test` | the first, the second | `CAJERO` (increment 7d) | Opens, deposits from and closes their own cash sessions; sells for cash or by card and records cash receipts through them (UC-POS-001..005, UC-SAL-003, UC-SAL-009) |
 
 Five wrong passwords from one address, for any emails, lock sign-in from that address for 15 minutes (BR-AUTH-003); a success does not reset the count, so a few mistyped passwords while trying the users above are remembered for 15 minutes.
 
@@ -83,7 +84,7 @@ Not carried over from the prototype, on purpose:
 
 ## System accounts
 
-`070_demo_system_accounts.sql` gives each role of BR-COA-007 the account the prototype's `MAP41` (L11377) names: cash `111010101`, bank `111020101`, receivables `112010102`, IVA credit `112020101`, inventory `113010201`, suppliers `211010101`, IVA debit `211020201`, sales `411010101`, sales returns `411010501`, cost of sales `511010101`. `CXC_GENTRAC` and `CXC_CARD` are not ported (the prototype never reads them). ISR withheld has no account until the accountant answers a-01.
+`070_demo_system_accounts.sql` gives each role of BR-COA-007 the account the prototype's `MAP41` (L11377) names: cash `111010101`, bank `111020101`, receivables `112010102`, IVA credit `112020101`, inventory `113010201`, suppliers `211010101`, IVA debit `211020201`, sales `411010101`, sales returns `411010501`, cost of sales `511010101`. `CXC_GENTRAC` is not ported (the prototype never reads it). ISR withheld has no account until the accountant answers a-01. Since increment 7d (UC-POS, 2026-11-26): `CARD_RECEIVABLES` names `112010103` ("Clientes tarjetas de credito" in the V41 chart; the prototype's POS labels it "Tarjetas por liquidar - POS"), the prototype's `CXC_CARD` (`MAP41` L11377, the account its POS38 card sales debit, L10972-10975; BR-POS-003); `CASH_DIFFERENCE` ("Diferencias de caja", BR-POS-006) is **left unnamed**: the V41 chart has no cash-difference account, and which company sub-account (UC-COA-005) names it, under which group, is the accountant's question a-32 (pending). Until a company names one, a cash session closes only when its count equals the expected cash; a close with a shortage or an overage answers `SAL_SYSTEM_ACCOUNT_MISSING` with `role` `CASH_DIFFERENCE`.
 
 ## Suppliers
 

@@ -8,6 +8,7 @@ import com.bbacore.org.api.Dimensions
 import com.bbacore.partners.api.Customers
 import com.bbacore.platform.api.persistence.instantOrNull
 import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.sales.pos.CashSessions
 import com.bbacore.tax.api.SalesParameters
 import com.bbacore.treasury.api.BankAccounts
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -32,6 +33,10 @@ internal class SaleRow(
     val dimensions: Map<DimensionKind, UUID?>,
     val condition: SaleCondition,
     val bankAccountId: UUID?,
+    /** 7d: `CASH`, `CARD` or `BANK_ACCOUNT` on a CONTADO sale; null on credit. */
+    val receivedIn: String?,
+    val cashSessionId: UUID?,
+    val cashTendered: Long?,
     val debitAccountId: UUID,
     val vatExempt: Boolean,
     val exemptionDocument: String?,
@@ -104,6 +109,7 @@ internal class SaleReads(
     private val actors: ActorDirectory,
     private val parameters: SalesParameters,
     private val collections: SaleCollections,
+    private val cashSessions: CashSessions,
 ) {
     fun find(
         id: UUID,
@@ -188,6 +194,7 @@ internal class SaleReads(
         val banks = if (namesBanks) bankAccounts.find(rows.mapNotNull { it.bankAccountId }.distinct()) else emptyMap()
         val entries = postings.states(rows.map { it.entryId } + rows.mapNotNull { it.costEntryId })
         val collected = collections.collected(rows.filter { it.condition == SaleCondition.CREDITO }.map { it.id })
+        val sessions = cashSessions.refs(rows.mapNotNull { it.cashSessionId }.distinct())
         val people =
             actors.namesOf((rows.map { it.createdBy } + rows.mapNotNull { it.voidRequestedBy } + rows.mapNotNull { it.voidedBy }).toSet())
         return rows.map { row ->
@@ -222,13 +229,16 @@ internal class SaleReads(
                 receivedIn =
                     when {
                         row.condition == SaleCondition.CREDITO -> null
-                        row.bankAccountId == null -> SaleReceivedIn(RECEIVED_CASH)
+                        row.bankAccountId == null -> SaleReceivedIn(row.receivedIn ?: RECEIVED_CASH)
                         !namesBanks -> SaleReceivedIn(RECEIVED_BANK)
                         else ->
                             banks.getValue(row.bankAccountId).let {
                                 SaleReceivedIn(RECEIVED_BANK, SaleBankAccountRef(it.id, it.name, it.bankName))
                             }
                     },
+                cashSession = row.cashSessionId?.let { sessions.getValue(it).let { s -> SaleCashSessionRef(s.id, s.number) } },
+                cashTendered = row.cashTendered,
+                change = row.cashTendered?.let { it - row.total },
                 vatExempt = row.vatExempt,
                 exemptionDocument = row.exemptionDocument,
                 vatRate = row.vatRateBp,
@@ -287,6 +297,9 @@ internal class SaleReads(
             dimensions = DIMENSION_COLUMN.mapValues { (_, column) -> rs.getObject(column, UUID::class.java) },
             condition = SaleCondition.valueOf(rs.getString("condition")),
             bankAccountId = rs.getObject("bank_account_id", UUID::class.java),
+            receivedIn = rs.getString("received_in"),
+            cashSessionId = rs.getObject("cash_session_id", UUID::class.java),
+            cashTendered = rs.getObject("cash_tendered", java.lang.Long::class.java)?.toLong(),
             debitAccountId = rs.getObject("debit_account_id", UUID::class.java),
             vatExempt = rs.getBoolean("vat_exempt"),
             exemptionDocument = rs.getString("exemption_document"),
@@ -325,6 +338,7 @@ internal class SaleReads(
     companion object {
         const val RECEIVED_CASH = "CASH"
         const val RECEIVED_BANK = "BANK_ACCOUNT"
+        const val RECEIVED_CARD = "CARD"
 
         val DIMENSION_COLUMN =
             linkedMapOf(
@@ -336,7 +350,8 @@ internal class SaleReads(
 
         const val COLUMNS =
             "id, number, status, fel_status, customer_id, receiver_nit, receiver_name, sale_date, due_date, stock_date, branch_id, " +
-                "cost_center_id, business_line_id, project_id, condition, bank_account_id, debit_account_id, vat_exempt, " +
+                "cost_center_id, business_line_id, project_id, condition, bank_account_id, received_in, cash_session_id, cash_tendered, " +
+                "debit_account_id, vat_exempt, " +
                 "exemption_document, vat_rate_bp, currency, subtotal, discount, total, base_total, vat_total, goods_base, services_base, " +
                 "line_count, notes, fel_uuid, fel_series, fel_number, fel_certified_at, fel_reject_code, fel_cancel_refusal_code, " +
                 "fel_cancelled_at, entry_id, cost_entry_id, void_reason, void_requested_at, void_requested_by, voided_at, voided_by, " +

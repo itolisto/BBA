@@ -1,6 +1,7 @@
 package com.bbacore.integrations.sal
 
 import com.bbacore.testsupport.TestClient
+import com.jayway.jsonpath.JsonPath
 import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.LocalDate
@@ -23,11 +24,13 @@ internal class ReceiptDesk(
     val c: SalesCompany,
     private val signedIn: (Array<out String>) -> TestClient,
 ) {
-    /** TESORERIA: records receipts, in cash or into a bank account. */
-    val treasurer by lazy { signedIn(arrayOf(RECEIPT_READ, RECEIPT_CREATE, "bank.read", SALE_READ, "customer.read", "journal.read")) }
+    /** TESORERIA: records receipts, in cash (through its own cash session, 7d) or into a bank account. */
+    val treasurer by lazy {
+        signedIn(arrayOf(RECEIPT_READ, RECEIPT_CREATE, "bank.read", SALE_READ, "customer.read", "journal.read", CASH_OPERATE, CASH_READ))
+    }
 
-    /** CONTADOR: records receipts without `bank.read`, so in cash only (UC-SAL-009 E4). */
-    val contador by lazy { signedIn(arrayOf(RECEIPT_READ, RECEIPT_CREATE, SALE_READ, "customer.read")) }
+    /** CONTADOR: records receipts without `bank.read`, so in cash only (UC-SAL-009 E4), through its own cash session (7d). */
+    val contador by lazy { signedIn(arrayOf(RECEIPT_READ, RECEIPT_CREATE, SALE_READ, "customer.read", CASH_OPERATE, CASH_READ)) }
 
     /** FIN_GER: voids receipts and sales, records none. */
     val finance by lazy { signedIn(arrayOf(RECEIPT_READ, RECEIPT_VOID, SALE_READ, SALE_VOID)) }
@@ -57,9 +60,12 @@ internal class ReceiptDesk(
         reference: String? = if (form == "EFECTIVO") null else "TRF-${(100_000..999_999).random()}",
         amount: Long = applications.sumOf { it.second },
         extra: String = "",
+        // 7d (BR-POS-004): an EFECTIVO receipt names the branch where the cash is received.
+        branch: UUID? = if (form == "EFECTIVO") c.b1 else null,
     ): String =
         """{"customerId":"$customer","receiptDate":"$date","form":"$form",""" +
             (bank?.let { """"bankAccountId":"$it",""" } ?: "") +
+            (branch?.let { """"branchId":"$it",""" } ?: "") +
             (reference?.let { """"reference":"$it",""" } ?: "") +
             """"amount":$amount,""" + (if (extra.isEmpty()) "" else "$extra,") +
             """"applications":[${applications.joinToString(",") { """{"saleId":"${it.first}","amount":${it.second}}""" }}]}"""
@@ -68,7 +74,14 @@ internal class ReceiptDesk(
         body: String,
         by: TestClient = treasurer,
         key: Map<String, String> = key(),
-    ): ResultActions = by.post(RECEIPTS, body, key)
+    ): ResultActions {
+        // 7d: a cash receipt goes through its recorder's open session at the branch it names, opened on first use.
+        runCatching {
+            val json = JsonPath.parse(body)
+            if (json.read<String>("$.form") == "EFECTIVO") UUID.fromString(json.read<String>("$.branchId")) else null
+        }.getOrNull()?.let { c.ensureSession(by, it) }
+        return by.post(RECEIPTS, body, key)
+    }
 
     /** A recorded receipt's id. */
     fun recorded(body: String): String = record(body).andExpect(status().isCreated).read("$.id")

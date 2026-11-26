@@ -125,7 +125,7 @@ The codes of UC-INV-001..011.
 | `JRN_PERIOD_CLOSED` | 409 | The period of the date is closed | `year`, `month` | BR-JRN-004 | UC-JRN-001, UC-JRN-004 |
 | `JRN_PERIOD_MISSING` | 409 | No period has been opened for the date | `year`, `month` | BR-PER-004 | UC-JRN-001 |
 | `JRN_TOO_FEW_LINES` | 422 | Fewer than two lines | `minimum` | BR-JRN-002 | UC-JRN-001 |
-| `JRN_VOID_BY_AUTHOR` | 422 | The person recorded, issued or prepared the document, or posted the manual entry, so cannot void it; another person voids it. Declared in `ledger` (`ledger.api.refuseVoidByAuthor`), the lowest module every void that reverses an entry shares | `document` (`SALE`, `RECEIPT`, `SUPPLIER_INVOICE`, `SUPPLIER_PAYMENT`, `BANK_MOVEMENT`, `JOURNAL_ENTRY` for a manual entry; from 7d `CASH_DEPOSIT`) | BR-APR-007 | UC-JRN-004, UC-TRE-008, UC-PAY-004, UC-PAY-010, UC-SAL-004, UC-SAL-010; UC-POS-006 (7d, designed) |
+| `JRN_VOID_BY_AUTHOR` | 422 | The person recorded, issued or prepared the document, or posted the manual entry, so cannot void it; another person voids it. Declared in `ledger` (`ledger.api.refuseVoidByAuthor`), the lowest module every void that reverses an entry shares | `document` (`SALE`, `RECEIPT`, `SUPPLIER_INVOICE`, `SUPPLIER_PAYMENT`, `BANK_MOVEMENT`, `JOURNAL_ENTRY` for a manual entry; from 7d `CASH_DEPOSIT`) | BR-APR-007 | UC-JRN-004, UC-TRE-008, UC-PAY-004, UC-PAY-010, UC-SAL-004, UC-SAL-010; UC-POS-006 (7d) |
 
 ### PAY
 
@@ -167,7 +167,7 @@ The codes of the designed use cases UC-PER-001..004; `PER_DOCUMENTS_PENDING` wit
 
 ### POS
 
-The codes of UC-POS-001..006 (cash sessions, increment 7d, designed 2026-11-26; module `sales`, package `sales.pos`), and `POS_SESSION_REQUIRED`, which UC-SAL-003 and UC-SAL-009 raise from 7d. Not declared by an enum until the build. A session's deposit and close also answer the ledger's codes of their postings (`JRN_PERIOD_MISSING`, `JRN_PERIOD_CLOSED`, `JRN_ACCOUNT_INACTIVE`, `JRN_LINE_DIMENSION_REQUIRED`, `JRN_LINE_DIMENSION_INACTIVE`; `line` 1 is the bank account of a deposit or the cash account of a close, 2 the other side), the generic field codes for an unknown or unusable branch, bank account or dimension, and `SAL_SYSTEM_ACCOUNT_MISSING` (`CASH`, `CASH_DIFFERENCE`).
+The codes of UC-POS-001..006 (cash sessions, increment 7d, designed 2026-11-26; module `sales`, package `sales.pos`), and `POS_SESSION_REQUIRED`, which UC-SAL-003 and UC-SAL-009 raise from 7d. Declared by `sales.pos` (`PosErrorCode`) since the build of 7d (2026-11-26). A session's deposit and close also answer the ledger's codes of their postings (`JRN_PERIOD_MISSING`, `JRN_PERIOD_CLOSED`, `JRN_ACCOUNT_INACTIVE`, `JRN_LINE_DIMENSION_REQUIRED`, `JRN_LINE_DIMENSION_INACTIVE`; `line` 1 is the bank account of a deposit or the cash account of a close, 2 the other side), the generic field codes for an unknown or unusable branch, bank account or dimension, and `SAL_SYSTEM_ACCOUNT_MISSING` (`CASH`, `CASH_DIFFERENCE`).
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|

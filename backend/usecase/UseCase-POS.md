@@ -88,9 +88,10 @@ What it reads and writes in other modules, through their `api` only:
 - `cash_session_branch_idx (tenant_id, branch_id, opened_at, id)`: the branch filter and its foreign key.
 - `cash_session_open_key (tenant_id, cashier_id, branch_id) WHERE status = 'ABIERTA'` unique: BR-POS-001, and the lookup of the issuer's open session by UC-SAL-003 and UC-SAL-009.
 - `cash_session_close_entry_key (tenant_id, close_entry_id) WHERE close_entry_id IS NOT NULL` unique; partial indexes for the foreign keys of the close's three dimensions.
-- On `sale`: `sale_cash_session_idx (tenant_id, cash_session_id, created_at, id) WHERE cash_session_id IS NOT NULL INCLUDE (received_in, status, total)`: the session's figures and its list of sales (UC-POS-002) and the foreign key.
+- `cash_session_opening_date_idx (tenant_id, opening_date, id)` (added with the build, db-reviewer 2026-11-26: `from` and `to` filter the opening date, which `cash_session_opened_idx` does not hold).
+- On `sale`: `sale_cash_session_idx (tenant_id, cash_session_id, created_at, id) WHERE cash_session_id IS NOT NULL INCLUDE (received_in, status, fel_status, total)`: the session's figures and its list of sales (UC-POS-002) and the foreign key.
 - On `receipt`: `receipt_cash_session_idx (tenant_id, cash_session_id, created_at, id) WHERE cash_session_id IS NOT NULL INCLUDE (status, amount)`: the same for its receipts.
-- `cash_deposit_session_idx (tenant_id, cash_session_id, created_at, id) INCLUDE (amount)`: the session's deposits and the foreign key; `cash_deposit_entry_key (tenant_id, entry_id)` unique; `cash_deposit_bank_account_idx (tenant_id, bank_account_id)` and the indexes of the two account foreign keys.
+- `cash_deposit_session_idx (tenant_id, cash_session_id, created_at, id) INCLUDE (amount, status)`: the session's deposits and the foreign key; `cash_deposit_entry_key (tenant_id, entry_id)` unique; `cash_deposit_bank_account_idx (tenant_id, bank_account_id)` and the indexes of the two account foreign keys.
 
 ## Actors
 
@@ -1068,16 +1069,27 @@ Every refusal changes nothing and takes no number.
 
 ## Implementation Status
 
-Designed 2026-11-26 (roadmap increment 7d; the list and its choices approved by the user that day). Nothing is built.
+Designed 2026-11-26 (roadmap increment 7d; the list and its choices approved by the user that day). **Backend implemented 2026-11-26** (uncommitted, for the user's review): package `sales.pos` (`CashSessionController`, `CashSessionService`, `CashSessions`, `PosCodes`), the migrations `V20261126100000__coa_cash_roles`, `V20261126100100__jrn_cash_types`, `V20261126100200__pos_cash_session` and `V20261126100300__tre_movement_no_role_counterpart`, the seeds (`CAJERO`, a cashier per demo company, `CARD_RECEIVABLES` on `112010103`), and the api tests in `integrations` (`integrations.pos`: `CashSessionReadApiTest`, `CashSessionOpenApiTest`, `CashDepositApiTest`, `CashCloseApiTest`). The screens come with the web stage.
 
 | UC | Status |
 |---|---|
-| UC-POS-001 | Designed (2026-11-26, increment 7d) |
-| UC-POS-002 | Designed (2026-11-26, increment 7d) |
-| UC-POS-003 | Designed (2026-11-26, increment 7d) |
-| UC-POS-004 | Designed (2026-11-26, increment 7d) |
-| UC-POS-005 | Designed (2026-11-26, increment 7d) |
-| UC-POS-006 | Designed (2026-11-26, increment 7d; the user's decision that day) |
+| UC-POS-001 | Backend implemented (web pending), 2026-11-26 |
+| UC-POS-002 | Backend implemented (web pending), 2026-11-26 |
+| UC-POS-003 | Backend implemented (web pending), 2026-11-26 |
+| UC-POS-004 | Backend implemented (web pending), 2026-11-26 |
+| UC-POS-005 | Backend implemented (web pending), 2026-11-26 |
+| UC-POS-006 | Backend implemented (web pending), 2026-11-26 |
+
+**Departures of the build from the design** (small, recorded here for the user's review):
+
+- **The detail's deposits list is `cashDeposits`.** The design named both the shape's figure (cents) and the detail's list `deposits`, which one JSON object cannot hold. The figure keeps `deposits` (as `cashSales`, `cashReceipts`, the frozen column); the list is `cashDeposits` (the glossary's `cashDeposit`). Read `deposits[0]…` in TC-POS-002-04 and TC-POS-002-02 as `cashDeposits[0]…`.
+- **One more index:** `cash_session_opening_date_idx` for the date range (the design named `cash_session_opened_idx`, which holds the time, not the business date).
+- **The database holds more than the design listed** (db-reviewer 2026-11-26): the annulment of a counted sale or receipt takes its session `FOR SHARE` in a trigger too (`cash_session_document_lock`, a no-op for the application, which takes it first), so "every writer" holds for the owner role as well; the session's guard refuses a close while a counted sale is pending (E5); the close entry's check refuses unnamed `CASH` or `CASH_DIFFERENCE` roles and the two on one account; a credit sale can name no session nor cash tendered.
+- **Indexes cover a little more:** `sale_cash_session_idx` includes `fel_status` beside `received_in`, `status` and `total` (for `pendingCertification`), and `cash_deposit_session_idx` includes `status` beside `amount` (the live deposits' total).
+- **The sale's insert check is a new function** (`sale_insert_check`): the sale had no insert check naming the `CASH` role (the design's "beside the cash one" is the receipt's `receipt_insert_check`); it holds the session clause and the card clause only.
+- **Treasury's database check is new:** the database kept no part of BR-TRE-005 before 7d; `bank_movement_guard`'s INSERT branch now refuses an other side any system role names (the revised rule's role clause, the cash account included); the other clauses stay the application's. Pre-7d movements against cash are not judged again (insert only).
+- **`treasury.api.BankAccounts.active(currency)`** is new: `depositAccounts` and the deposit need the list of the active bank accounts in GTQ, which `find(ids)` cannot give.
+- **The opening's race:** the second of two openings at once waits on the unique open index (`INSERT … ON CONFLICT … DO NOTHING`) and answers `POS_SESSION_ALREADY_OPEN` with the first's number and id, as E3 asks.
 
 Increment 7d also changes built use cases, each marked "7d" in its text, whose test cases live here (UC-POS-003, "Description"): UC-SAL-001, UC-SAL-002, UC-SAL-003, UC-SAL-004, UC-SAL-007, UC-SAL-008, UC-SAL-009, UC-SAL-010 (`UseCase-SAL.md`), UC-COA-006 and UC-COA-007 (`UseCase-COA.md`), UC-JRN-001, UC-JRN-003, UC-JRN-004 (`UseCase-JRN.md`), UC-TRE-004 and UC-TRE-007 (`UseCase-TRE.md`; the cash account refused as a bank movement's other side, TC-POS-004-11).
 

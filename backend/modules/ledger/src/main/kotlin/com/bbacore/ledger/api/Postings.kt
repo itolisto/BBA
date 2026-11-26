@@ -36,6 +36,12 @@ enum class DocumentType(
 
     /** A customer's receipt (UC-SAL-009): its entry `IN` credits the receivables each collected sale debited (BR-SAL-019). */
     RECEIPT(PostingOrigin.SALES, copiesCredits = true),
+
+    /** A cash session's deposit into a bank account (UC-POS-004): its entry `IN` debits the bank's account, credits cash (BR-POS-002). */
+    CASH_DEPOSIT(PostingOrigin.SALES),
+
+    /** A cash session's close with a difference (UC-POS-005): its entry `EG` for a shortage, `IN` for an overage (BR-POS-006). */
+    CASH_SESSION(PostingOrigin.SALES),
 }
 
 /** Why a document posts an entry: one document may post more than one (a sale and its cost). One live entry per purpose. */
@@ -68,7 +74,7 @@ data class PostingLine(
 )
 
 /**
- * A module's posting. [type] is the entry type from the catalogue (BR-NUM-001: `IN`, `EG`, `TB` for treasury, `CO` and `EG` for purchasing, `VE` and `IN` for sales), [reference] what
+ * A module's posting. [type] is the entry type from the catalogue (BR-NUM-001: `IN`, `EG`, `TB` for treasury, `CO` and `EG` for purchasing, `VE`, `IN` and `EG` for sales), [reference] what
  * the books show beside the number (the document's number, or the bank's reference), [actor] the user the entry is recorded for.
  */
 data class PostingCommand(

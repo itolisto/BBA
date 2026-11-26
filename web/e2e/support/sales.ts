@@ -86,9 +86,28 @@ export interface SaleLineSpec {
 }
 
 /**
+ * 7d (BR-POS-004): a cash sale in "Caja" or by card, and a cash receipt, need the user's own open cash session at the branch. The
+ * session of [page]'s user at [branch] (an id), opened through the API with a float of 0 when there is none (UC-POS-003), and left
+ * open: the e2e stack is seeded afresh for each run, the specs run one at a time, and only a balanced close works in the demo
+ * (the `CASH_DIFFERENCE` role is unnamed, db/seeds/README.md). The session screens come with the web stage of 7d.
+ */
+export async function ensureCashSession(page: Page, branch: string): Promise<string> {
+  const open = await page.request.get(`/api/v1/cash-sessions?mine=true&status=ABIERTA&branchId=${branch}`);
+  if (!open.ok()) throw new Error(`listing the cash sessions answered ${open.status()}: ${await open.text()}`);
+  const found = ((await open.json()) as { items: { id: string }[] }).items[0];
+  if (found) return found.id;
+  const answer = await page.request.post('/api/v1/cash-sessions', {
+    data: { branchId: branch, openingFloat: 0 },
+    headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
+  });
+  if (answer.status() !== 201) throw new Error(`opening a cash session answered ${answer.status()}: ${await answer.text()}`);
+  return ((await answer.json()) as { id: string }).id;
+}
+
+/**
  * Issues a sale through the API as [page]'s user (the seller or the accountant) with a fresh `Idempotency-Key`: dated today (or
  * [options.saleDate]), at 0101 with the cost centre and business line the sales account requires; on credit to [customerId], or
- * cash in "Caja".
+ * cash in "Caja" through the user's open cash session there (7d, [ensureCashSession]).
  */
 export async function issueSale(
   page: Page,
@@ -106,11 +125,14 @@ export async function issueSale(
     const product = await productByCode(page, line.code);
     lines.push({ productId: product.id, quantity: line.units * 1000, ...(line.unitPrice ? { unitPrice: line.unitPrice } : {}) });
   }
+  const branch = await branchId(page, SALE_BRANCH);
+  // 7d: a cash sale in "Caja" is counted in the issuer's open cash session at the branch.
+  if (options.condition === 'CONTADO') await ensureCashSession(page, branch);
   const answer = await page.request.post('/api/v1/sales', {
     data: {
       customerId: options.customerId,
       saleDate: options.saleDate ?? today(),
-      branchId: await branchId(page, SALE_BRANCH),
+      branchId: branch,
       costCenterId: await dimensionId(page, 'cost-centers', COST_CENTER.code),
       businessLineId: await dimensionId(page, 'business-lines', BUSINESS_LINE.code),
       condition: options.condition,

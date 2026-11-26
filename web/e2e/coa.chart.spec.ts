@@ -22,10 +22,13 @@ test.describe('UC-COA-006 and UC-COA-007 System accounts', () => {
     await page.getByTestId('open-system-accounts').click();
     await expect(page.getByRole('heading', { name: 'Cuentas del sistema', level: 1 })).toBeVisible();
     const table = page.getByTestId('system-accounts');
-    await expect(table.locator('tbody tr')).toHaveCount(11);
+    // 7d (UC-COA-006): thirteen roles, CASH_DIFFERENCE (unnamed in the demo, pending a-32) and CARD_RECEIVABLES (112010103).
+    await expect(table.locator('tbody tr')).toHaveCount(13);
     await expect(table.locator('tr[data-role="CASH"]').getByTestId('role-account')).toContainText('111010101');
     await expect(table.locator('tr[data-role="CASH"]').getByTestId('role-account')).toContainText('Caja Tienda');
     await expect(table.locator('tr[data-role="ISR_WITHHELD"]').getByTestId('role-account')).toHaveText('Sin cuenta');
+    await expect(table.locator('tr[data-role="CASH_DIFFERENCE"]').getByTestId('role-account')).toHaveText('Sin cuenta');
+    await expect(table.locator('tr[data-role="CARD_RECEIVABLES"]').getByTestId('role-account')).toContainText('112010103');
   });
 
   test('TC-COA-006-05 read only for a reader', async ({ page }) => {

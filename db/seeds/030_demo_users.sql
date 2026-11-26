@@ -34,7 +34,9 @@ FROM (VALUES
   ('comercial@example.test'),
   ('ventas2@example.test'),
   ('revisorventas2@example.test'),
-  ('comercial2@example.test')) AS person (email)
+  ('comercial2@example.test'),
+  ('cajero@example.test'),
+  ('cajero2@example.test')) AS person (email)
 ON CONFLICT (email) DO NOTHING;
 
 -- The users: a person inside one company, with a profile there (BR-AUTH-005).
@@ -46,6 +48,8 @@ ON CONFLICT (email) DO NOTHING;
 --   needs (BR-APR-002, UC-CLI).
 --   tesoreria and finanzas record and void the bank movements (UC-TRE-007, UC-TRE-008: the treasurer records, the finance
 --   manager voids).
+--   cajero and cajero2 (one per company, increment 7d) sell and collect cash at the counter through their own cash sessions
+--   (UC-POS, profile CAJERO).
 --   inactivo@example.test is inactive: sign-in refuses it like a wrong password (BR-AUTH-004).
 CREATE TEMP TABLE seed_user (
   tenant_id uuid NOT NULL, email text NOT NULL, name text NOT NULL, profile_code text, active boolean NOT NULL
@@ -72,7 +76,9 @@ INSERT INTO seed_user (tenant_id, email, name, profile_code, active) VALUES
   ('0193a5c2-7d10-7001-8a00-000000000001', 'comercial@example.test', 'Comercial Demo',      'COM_GER',  true),
   ('0193a5c2-7d10-7001-8a00-000000000002', 'ventas2@example.test',   'Ventas Otra',         'VENTAS_AUX', true),
   ('0193a5c2-7d10-7001-8a00-000000000002', 'revisorventas2@example.test', 'Revisor Ventas Otra', 'VENTAS_REV', true),
-  ('0193a5c2-7d10-7001-8a00-000000000002', 'comercial2@example.test', 'Comercial Otra',     'COM_GER',  true);
+  ('0193a5c2-7d10-7001-8a00-000000000002', 'comercial2@example.test', 'Comercial Otra',     'COM_GER',  true),
+  ('0193a5c2-7d10-7001-8a00-000000000001', 'cajero@example.test',    'Cajera Demo',         'CAJERO',   true),
+  ('0193a5c2-7d10-7001-8a00-000000000002', 'cajero2@example.test',   'Cajero Otra',         'CAJERO',   true);
 
 -- RLS is forced, so each tenant's users are written with that tenant bound. The trigger on app_user fills
 -- the platform-level list of who is a user where.

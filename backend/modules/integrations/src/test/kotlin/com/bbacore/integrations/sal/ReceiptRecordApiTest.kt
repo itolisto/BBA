@@ -360,7 +360,7 @@ class ReceiptRecordApiTest : SaleTestBase() {
         refused(d.body(emptyList(), amount = 1), "applications" to "OUT_OF_RANGE")
         refused(d.body(many), "applications" to "OUT_OF_RANGE")
         refused(
-            """{"customerId":"${c.credit}","receiptDate":"${c.today()}","form":"EFECTIVO","amount":1,"applications":[{}]}""",
+            """{"customerId":"${c.credit}","receiptDate":"${c.today()}","form":"EFECTIVO","branchId":"${c.b1}","amount":1,"applications":[{}]}""",
             "applications[0].saleId" to "REQUIRED",
             "applications[0].amount" to "REQUIRED",
         )
@@ -377,7 +377,7 @@ class ReceiptRecordApiTest : SaleTestBase() {
         refused(d.body(listOf(sale to 1L), extra = """"debitAccountId":"${c.account(Codes.CASH)}""""), "debitAccountId" to "UNKNOWN_FIELD")
         refused(d.body(listOf(sale to 1L), extra = """"number":"REC-1""""), "number" to "UNKNOWN_FIELD")
         refused(
-            """{"customerId":"${c.credit}","receiptDate":"${c.today()}","form":"EFECTIVO","amount":1,""" +
+            """{"customerId":"${c.credit}","receiptDate":"${c.today()}","form":"EFECTIVO","branchId":"${c.b1}","amount":1,""" +
                 """"applications":[{"saleId":"$sale","amount":1,"lineNo":1}]}""",
             "applications[0].lineNo" to "UNKNOWN_FIELD",
         )
@@ -495,5 +495,5 @@ class ReceiptRecordApiTest : SaleTestBase() {
     }
 
     /** A new signed-in seller of [company], for a request made after a move of the clock. */
-    private fun fresh(company: SalesCompany) = signedIn(company.tenant, SALE_READ, SALE_CREATE, "bank.read")
+    private fun fresh(company: SalesCompany) = signedIn(company.tenant, SALE_READ, SALE_CREATE, "bank.read", CASH_OPERATE)
 }
