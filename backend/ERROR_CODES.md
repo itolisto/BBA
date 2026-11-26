@@ -231,12 +231,34 @@ The codes of UC-SUP-001..009.
 
 ### TRE
 
-The codes of UC-TRE-004..008. The bank movements also answer the ledger's codes of the posting they make (`JRN_PERIOD_MISSING`, `JRN_PERIOD_CLOSED`, `JRN_ACCOUNT_INACTIVE`, `JRN_LINE_DIMENSION_REQUIRED`, `JRN_LINE_DIMENSION_INACTIVE`), whose `line` is 1 for the bank account the movement is recorded on and 2 for the other side.
+The codes of UC-TRE-004..008 and, designed with increment 10a (2026-11-26), of UC-TRE-009..025 (bank statements, their reconciliation and card settlements). `TRE_ENTRY_RECONCILED` is raised by treasury's implementation of `ledger.api.EntryVoidHolds`, which the ledger asks in every void of a document (`Postings.voidFor`, `Postings.checkVoid`) and in the manual void, so the voids of other modules answer it too. A card settlement and a movement recorded from a statement line answer the ledger's posting codes as well. The bank movements also answer the ledger's codes of the posting they make (`JRN_PERIOD_MISSING`, `JRN_PERIOD_CLOSED`, `JRN_ACCOUNT_INACTIVE`, `JRN_LINE_DIMENSION_REQUIRED`, `JRN_LINE_DIMENSION_INACTIVE`), whose `line` is 1 for the bank account the movement is recorded on and 2 for the other side.
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
 | `TRE_BANK_ACCOUNT_HAS_MOVEMENTS` | 409 | The bank account has movements: its ledger account never changes | none | BR-TRE-002 | UC-TRE-004 |
+| `TRE_CARD_SETTLEMENT_ABOVE_RECEIVABLE` | 422 | A card settlement's gross is above the card receivables still unsettled: the balance of the `CARD_RECEIVABLES` account up to the settlement's date, or over all dates | `gross`, `available` (cents, the lower of the two balances) | BR-TRE-014 | UC-TRE-015 (E5) |
+| `TRE_CARD_SETTLEMENT_STATUS_INVALID` | 409 | The card settlement is not `REGISTRADA` (it was voided) | `status` | BR-TRE-014 | UC-TRE-018 (E3) |
+| `TRE_ENTRY_RECONCILED` | 409 | The entry to void has a line matched in a closed bank reconciliation; the reconciliation is reopened first | `bankAccountId`, `statementId`, `year`, `month` | BR-TRE-013 | UC-TRE-008, UC-TRE-018, UC-PAY-010, UC-SAL-004, UC-SAL-010, UC-POS-006, UC-JRN-004 (designed with 10a) |
+| `TRE_LINE_AMOUNT_MISMATCH` | 422 | What is recorded from a statement line does not agree with its amount: a movement's kind against the line's sign, or a settlement's net other than the line's amount | `lineAmount`, `amount` (cents), `kind` (the movement's, or `CARD_SETTLEMENT`) | BR-TRE-015 | UC-TRE-012 (E3), UC-TRE-015 (E8) |
+| `TRE_LINE_STATUS_INVALID` | 409 | A statement line named is not usable here: already matched, discarded, of another bank account, of a later statement, or (to discard) matched | `lineId`, `reason` (`MATCHED`, `DISCARDED`, `OTHER_ACCOUNT`, `LATER_STATEMENT`, `OPENING`: the opening line is not discarded) | BR-TRE-009, BR-TRE-011 | UC-TRE-011 (E4), UC-TRE-012 (E4), UC-TRE-015 (E8), UC-TRE-025 (E4) |
+| `TRE_MATCH_ITEM_INVALID` | 422 | A book item named is not a live line of the bank account's ledger account dated on or before the statement's month end, or it is already matched | `entryId`, `lineNo`, `reason` (`NOT_BANK_ACCOUNT`, `VOIDED`, `REVERSAL`, `AFTER_MONTH`, `MATCHED`) | BR-TRE-011 | UC-TRE-011 (E5) |
+| `TRE_MATCH_SHAPE_INVALID` | 422 | A match has no line or no item, or several of both (many to many) | `lines`, `items` (their counts) | BR-TRE-011 | UC-TRE-011 (E6) |
+| `TRE_MATCH_STATUS_INVALID` | 409 | The match was already removed | `status` | BR-TRE-011 | UC-TRE-023 (E4) |
+| `TRE_MATCH_UNBALANCED` | 422 | The lines' amounts and the items' amounts of a match do not add up to the same cents | `linesTotal`, `itemsTotal` (cents) | BR-TRE-011 | UC-TRE-011 (E7) |
 | `TRE_MOVEMENT_STATUS_INVALID` | 409 | The bank movement is not `REGISTRADO` (it was voided) | `status` | BR-TRE-006 | UC-TRE-008 |
+| `TRE_RECONCILIATION_DOCUMENT_PENDING` | 409 | A matched entry's document still waits for an outside party (a sale pending certification or cancellation), so the month does not close | `holder` (`SALE`), `entries` (their numbers) | BR-TRE-012 | UC-TRE-013 (E8) |
+| `TRE_RECONCILIATION_LINES_INCOMPLETE` | 422 | The statement's opening balance plus its movement lines is not the closing balance given: a line is missing or wrong | `openingBalance`, `linesTotal`, `closingBalance` (cents) | BR-TRE-012 | UC-TRE-013 (E5) |
+| `TRE_RECONCILIATION_MATCH_VOIDED` | 409 | A match of the statement names an entry voided since; it is removed first | `entries` (their numbers) | BR-TRE-012, BR-TRE-013 | UC-TRE-013 (E7) |
+| `TRE_RECONCILIATION_NOT_LAST` | 409 | A later statement of the bank account is closed or has a live match, so this one is not reopened | `statementId`, `year`, `month` (the later one) | BR-TRE-012 | UC-TRE-024 (E5) |
+| `TRE_RECONCILIATION_UNBALANCED` | 422 | The book balance at the month end, less the unmatched book items, plus the unmatched statement lines, is not the closing balance | `bookBalance`, `outstandingBook`, `outstandingBank`, `closingBalance`, `difference` (cents) | BR-TRE-012 | UC-TRE-013 (E6) |
+| `TRE_REOPEN_BY_CLOSER` | 422 | The person who closed the reconciliation cannot reopen it; another person with `bank.approve` does | none | BR-TRE-012 | UC-TRE-024 (E4) |
+| `TRE_STATEMENT_BALANCE_CHAIN` | 422 | A line's running balance is not the balance of the line before it plus its amount (a column or a sign mapped wrong) | `index` (in `lines`, from 0), `expected`, `balance` (cents) | BR-TRE-009 | UC-TRE-009 (E6) |
+| `TRE_STATEMENT_BEFORE_FIRST` | 409 | The month is before the bank account's first statement | `year`, `month` (the first statement's) | BR-TRE-009 | UC-TRE-009 (E8) |
+| `TRE_STATEMENT_LINE_DUPLICATE` | 409 | Lines of the request were already imported for the bank account, and the request did not ask to skip them | `indexes` (in `lines`, from 0), `count` | BR-TRE-010 | UC-TRE-009 (E5) |
+| `TRE_STATEMENT_PREVIOUS_MISSING` | 409 | The bank account has statements but none for the month before the one asked | `year`, `month` (the missing one) | BR-TRE-009 | UC-TRE-009 (E7) |
+| `TRE_STATEMENT_PREVIOUS_OPEN` | 409 | The previous month's statement is not closed, so this one takes no match and does not close | `statementId`, `year`, `month` (the previous one) | BR-TRE-011, BR-TRE-012 | UC-TRE-011 (E3), UC-TRE-012 (E4), UC-TRE-013 (E4), UC-TRE-015 (E8) |
+| `TRE_STATEMENT_STATUS_INVALID` | 409 | The action is not allowed in the statement's status (an import, a match, a removal, a discard or a close on one that is not `ABIERTO`; a reopen of one that is not `CERRADO`) | `status` | BR-TRE-009, BR-TRE-011, BR-TRE-012 | UC-TRE-009, UC-TRE-011, UC-TRE-012, UC-TRE-013, UC-TRE-015, UC-TRE-023, UC-TRE-024, UC-TRE-025 |
+| `TRE_SYSTEM_ACCOUNT_MISSING` | 422 | A system role a card settlement posts by names no account | `role` (`CARD_RECEIVABLES`, `CARD_FEES`) | BR-COA-007 | UC-TRE-015 (E6) |
 
 ## Field error codes
 

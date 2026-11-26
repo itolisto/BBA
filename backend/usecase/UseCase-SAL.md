@@ -385,8 +385,8 @@ The modal is unreachable in the final UI: the customer list's row actions are "V
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-SAL-004 | Void a sale | `POST /api/v1/sales/{id}/void` | `sale.void` | BR-SAL-001, BR-SAL-009, BR-SAL-010, BR-SAL-012, BR-INT-006, BR-INV-009, BR-INV-013, BR-JRN-005, BR-JRN-014, BR-PER-005, BR-AUD-002, BR-APR-005, BR-APR-007, BR-POS-005 |
-| UC-SAL-010 | Void a receipt | `POST /api/v1/receipts/{id}/void` | `receipt.void` | BR-SAL-020, BR-CLI-005, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-NUM-002, BR-APR-005, BR-APR-007, BR-POS-005 |
+| UC-SAL-004 | Void a sale | `POST /api/v1/sales/{id}/void` | `sale.void` | BR-SAL-001, BR-SAL-009, BR-SAL-010, BR-SAL-012, BR-INT-006, BR-INV-009, BR-INV-013, BR-JRN-005, BR-JRN-014, BR-PER-005, BR-AUD-002, BR-APR-005, BR-APR-007, BR-POS-005, BR-TRE-013 |
+| UC-SAL-010 | Void a receipt | `POST /api/v1/receipts/{id}/void` | `receipt.void` | BR-SAL-020, BR-CLI-005, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-NUM-002, BR-APR-005, BR-APR-007, BR-POS-005, BR-TRE-013 |
 
 ### Collector Use Cases
 
@@ -1054,11 +1054,11 @@ A refused cancellation returns the sale to `CERTIFICADO`. An unreachable certifi
 - On credit, `customer_balance` lowered by the total.
 - `audit_event` `sale.void_request` (WARNING, with the number and the reason) and `sale.void` (CRITICAL, with the number, the reason, the reversals' numbers and the DTE's cancellation), and the ledger's `journal_entry.void` and `journal_entry.post`.
 
-**Rules:** BR-SAL-001, BR-SAL-009, BR-SAL-010, BR-SAL-012, BR-INT-006, BR-INV-009, BR-INV-013, BR-JRN-005, BR-JRN-014, BR-PER-005, BR-AUD-002, BR-APR-005, BR-APR-007, BR-POS-005
+**Rules:** BR-SAL-001, BR-SAL-009, BR-SAL-010, BR-SAL-012, BR-INT-006, BR-INV-009, BR-INV-013, BR-JRN-005, BR-JRN-014, BR-PER-005, BR-AUD-002, BR-APR-005, BR-APR-007, BR-POS-005, BR-TRE-013
 
 **Prototype:** `anularVenta` L1018 with `pedirAnular` L1772, unreachable from the live screen. Deliberate differences: the parity table "Anular venta".
 
-**Lock order:** the first transaction: the sale `FOR NO KEY UPDATE`, then `Postings.checkVoid` (the period shared). The reversal: the sale, the customer (credit), (7d) the session of a sale it counted `FOR SHARE`, `Postings.voidFor`, then `StockEntries.saleReturn` ("Entities", "Lock order").
+**Lock order:** the first transaction: the sale `FOR NO KEY UPDATE`, then `Postings.checkVoid` (the period shared; **10a**, designed: then the sale's live entries `FOR NO KEY UPDATE` and treasury's `EntryVoidHolds`, read without a lock). The reversal: the sale, the customer (credit), (7d) the session of a sale it counted `FOR SHARE`, `Postings.voidFor`, then `StockEntries.saleReturn` ("Entities", "Lock order").
 
 **7d** (built 2026-11-26, BR-POS-005; tested under UC-POS-005, TC-POS-005-08, TC-POS-005-09): a cash sale counted in an open cash session drops out of its expected cash once `ANULADA` (its money is handed back from the drawer); one counted in a closed session leaves the session's frozen figures as they are, and its reversal credits the cash account outside any session. The issuer, the session's cashier, still cannot void it (E15). The same holds for the system's void of a rejected sale (UC-SAL-003 A2).
 
@@ -1179,6 +1179,13 @@ Every refusal of steps 3 and 4 changes nothing and calls no certifier.
 |---|---|---|
 | 1 | System | A close of the period, or another writer of the sale, the customer or a product, holds it past the lock timeout. At step 4: `503` with `Retry-After`, nothing changes. At step 6: the sale stays `ANULACION_PENDIENTE` with the DTE cancelled, and the worker completes the reversal (A2) |
 
+**E16: Matched in a closed bank reconciliation** (at Step 4) `TRE_ENTRY_RECONCILED` (BR-TRE-013), designed with increment 10a (2026-11-26)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A sale received on a bank account whose bank line is matched in a `CERRADO` bank reconciliation: `Postings.checkVoid` locks the sale's live entries `FOR NO KEY UPDATE` and asks treasury's `ledger.api.EntryVoidHolds`, among the local checks of step 4, so the certifier is never asked to cancel the DTE. A reconciliation cannot close while the sale is `ANULACION_PENDIENTE` (UC-TRE-013 E8), so the reversal of step 6 is never refused by it. Tested under UC-TRE-013 (TC-TRE-013-10; the close's hold, TC-TRE-013-04). Answers `409` with `params.bankAccountId`, `params.statementId`, `params.year` and `params.month`; nothing changes and no number is taken. The database refuses it too (treasury's guard on `journal_entry`). A match in an `ABIERTO` reconciliation does not stop the void (the match then names a voided entry, UC-TRE-011 A2) |
+| 2 | Web | Says the bank reconciliation of that month must be reopened first (UC-TRE-024, by a holder of `bank.approve`) |
+
 #### Alternative Flows
 
 **A1: The user cancels** (at Step 1)
@@ -1221,7 +1228,7 @@ Every refusal of steps 3 and 4 changes nothing and calls no certifier.
 
 **Sample Response** `200`, `ETag: "4"`: the sale with `"status": "ANULADA"`, `"felStatus": "ANULADO"`, `balance` 0, `voidReason`, `voidRequestedBy`, `voidedAt`, `voidedBy`, `fel.cancelledAt`, both entries `VOIDED`, and `reversal` `{ "number": "AJ-2026-000011" }` and `costReversal` `{ "number": "AJ-2026-000012" }`.
 
-**Error codes:** `JRN_VOID_BY_AUTHOR` (422), `SAL_STATUS_INVALID` (409), `SAL_FEL_PENDING` (409), `SAL_VOID_WINDOW_CLOSED` (422), `SAL_HAS_COLLECTIONS` (409, live with 7b-2), `SAL_FEL_CANCEL_REFUSED` (422), `SAL_CERTIFIER_NOT_CONFIGURED` (503), `JRN_PERIOD_CLOSED` (409), `INV_MOVEMENT_BEFORE_LAST` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `TRE_ENTRY_RECONCILED` (409, 10a), `JRN_VOID_BY_AUTHOR` (422), `SAL_STATUS_INVALID` (409), `SAL_FEL_PENDING` (409), `SAL_VOID_WINDOW_CLOSED` (422), `SAL_HAS_COLLECTIONS` (409, live with 7b-2), `SAL_FEL_CANCEL_REFUSED` (422), `SAL_CERTIFIER_NOT_CONFIGURED` (503), `JRN_PERIOD_CLOSED` (409), `INV_MOVEMENT_BEFORE_LAST` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 `INV_MOVEMENT_BEFORE_LAST` comes only from the reversal of step 6, when a product's last movement is dated after today: the sale then stays `ANULACION_PENDIENTE` for the worker and an ops alert. `saleReturn` is an inflow, so no stock check refuses it.
 
@@ -1916,7 +1923,7 @@ Every refusal saves nothing and takes no number.
 
 **Postconditions (Success):** The receipt `ANULADO` with `void_reason`, `voided_at`, `voided_by`, its `version` one higher; its entry `VOIDED` with a reversal `AJ` (UC-JRN-004's postconditions); each sale's balance higher by its application; `customer_balance` higher by the amount; an `audit_event` `receipt.void` (INFO) with the number, the reason and the reversal's number, and the ledger's `journal_entry.void` and `journal_entry.post`.
 
-**Rules:** BR-SAL-020, BR-CLI-005, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-NUM-002, BR-APR-005, BR-APR-007, BR-POS-005
+**Rules:** BR-SAL-020, BR-CLI-005, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-NUM-002, BR-APR-005, BR-APR-007, BR-POS-005, BR-TRE-013
 
 **Prototype:** none: the prototype voids no receipt (the parity table "Registrar cobro").
 
@@ -1997,6 +2004,13 @@ Every refusal saves nothing and takes no number.
 | 1 | System | The user recorded the receipt (`created_by`), administrator included. Answers `422` with `params.document` `RECEIPT`; nothing changes. The database refuses it too (`receipt_guard`: `voided_by` equal to `created_by`) |
 | 2 | Web | For its recorder, the receipt's page shows "Anular cobro" disabled with "Usted registró este cobro: debe anularlo otra persona." (UC-SAL-008) |
 
+**E10: Matched in a closed bank reconciliation** (at Step 4) `TRE_ENTRY_RECONCILED` (BR-TRE-013), designed with increment 10a (2026-11-26)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A receipt into a bank account whose bank line is matched in a `CERRADO` bank reconciliation: `Postings.voidFor` asks treasury's `ledger.api.EntryVoidHolds` after locking the entry. Tested under UC-TRE-013 (TC-TRE-013-09). Answers `409` with `params.bankAccountId`, `params.statementId`, `params.year` and `params.month`; nothing changes and no number is taken. The database refuses it too (treasury's guard on `journal_entry`). A match in an `ABIERTO` reconciliation does not stop the void (the match then names a voided entry, UC-TRE-011 A2) |
+| 2 | Web | Says the bank reconciliation of that month must be reopened first (UC-TRE-024, by a holder of `bank.approve`) |
+
 #### Alternative Flows
 
 **A1: The user cancels** (at Step 1)
@@ -2032,7 +2046,7 @@ Every refusal saves nothing and takes no number.
 
 **Sample Response** `200`, `ETag: "2"`: the receipt with `"status": "ANULADO"`, `voidReason`, `voidedAt`, `voidedBy`, `entry.status` `VOIDED`, `reversal` `{ "number": "AJ-2026-000014" }`, and its `applications` with each sale's `balance` raised back.
 
-**Error codes:** `SAL_RECEIPT_STATUS_INVALID` (409), `JRN_VOID_BY_AUTHOR` (422), `JRN_PERIOD_CLOSED` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `TRE_ENTRY_RECONCILED` (409, 10a), `SAL_RECEIPT_STATUS_INVALID` (409), `JRN_VOID_BY_AUTHOR` (422), `JRN_PERIOD_CLOSED` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -2100,13 +2114,13 @@ Departures of the web, for the user:
 | UC-SAL-001 | Implemented (backend and web, 2026-11-25, 7b-1); `cashSession`, `receivedIn` `CARD`, `cashTendered`, `change`: 7d implemented (backend and web, 2026-11-26) |
 | UC-SAL-002 | Implemented (backend and web, 2026-11-25, 7b-1); `cashSession`, `receivedIn` `CARD`, `cashTendered`, `change` (TC-POS-002-07): 7d implemented (backend and web, 2026-11-26) |
 | UC-SAL-003 | Implemented (backend and web, 2026-11-25, 7b-1); the user's default branch not ported (7d: the branch of the user's open cash session is proposed, BR-SAL-016); the session (E18), the card form (A11) and `cashTendered` 7d implemented (backend and web, 2026-11-26), with the counter "Punto de venta" (A11, `UseCase-POS.md`) |
-| UC-SAL-004 | Implemented (backend and web, 2026-11-25, 7b-1); E15, the issuer cannot void it (BR-APR-007), built in the 7b-2 fix round (committed 41155f2); the void of a counted sale (its session `FOR SHARE`, BR-POS-005): 7d implemented (backend and web, 2026-11-26) |
+| UC-SAL-004 | Implemented (backend and web, 2026-11-25, 7b-1); E15, the issuer cannot void it (BR-APR-007), built in the 7b-2 fix round (committed 41155f2); the void of a counted sale (its session `FOR SHARE`, BR-POS-005): 7d implemented (backend and web, 2026-11-26); E16, a sale matched in a closed bank reconciliation (BR-TRE-013), and `Postings.checkVoid` locking the entries, designed with increment 10a (2026-11-26), tested under UC-TRE-013 |
 | UC-SAL-005 | Implemented (backend and web, 2026-11-25, 7b-1); the screen at `/reportes/libro-de-ventas` (departure above) |
 | UC-SAL-006 | Implemented (backend and web, 2026-11-25, increment 7b-2) |
 | UC-SAL-007 | Implemented (backend and web, 2026-11-25, increment 7b-2); `cashSession`: 7d implemented (backend and web, 2026-11-26) |
 | UC-SAL-008 | Implemented (backend and web, 2026-11-25, increment 7b-2); `cashSession` (TC-POS-002-07): 7d implemented (backend and web, 2026-11-26) |
 | UC-SAL-009 | Implemented (backend and web, 2026-11-25, increment 7b-2); `branchId` and the session (E12): 7d implemented (backend and web, 2026-11-26) |
-| UC-SAL-010 | Implemented (backend and web, 2026-11-25, increment 7b-2); E9, the recorder cannot void it (BR-APR-007), built in the 7b-2 fix round (committed 41155f2); the void of a counted receipt (BR-POS-005): 7d implemented (backend and web, 2026-11-26) |
+| UC-SAL-010 | Implemented (backend and web, 2026-11-25, increment 7b-2); E9, the recorder cannot void it (BR-APR-007), built in the 7b-2 fix round (committed 41155f2); the void of a counted receipt (BR-POS-005): 7d implemented (backend and web, 2026-11-26); E10, a receipt matched in a closed bank reconciliation (BR-TRE-013), designed with increment 10a (2026-11-26), tested under UC-TRE-013 |
 
 Increment 7b-1 also changes built use cases, each marked "7b-1" in its text, whose test cases live here (UC-SAL-003, "Test Cases"), backend built with it:
 
@@ -2186,6 +2200,7 @@ Departures of the web, for the user:
 | `JRN_PERIOD_CLOSED` | 409 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010 |
 | `JRN_PERIOD_MISSING` | 409 | UC-SAL-003, UC-SAL-009 |
 | `JRN_VOID_BY_AUTHOR` | 422 | UC-SAL-004, UC-SAL-010 (BR-APR-007) |
+| `TRE_ENTRY_RECONCILED` | 409 | UC-SAL-004, UC-SAL-010 (BR-TRE-013, raised by treasury through `ledger.api.EntryVoidHolds`; designed with 10a) |
 | `PAGE_SIZE_INVALID` | 400 | UC-SAL-001, UC-SAL-005, UC-SAL-006, UC-SAL-007 |
 | `POS_SESSION_REQUIRED` | 409 | UC-SAL-003, UC-SAL-009 (7d, built; BR-POS-004) |
 | `QUERY_PARAM_INVALID` | 400 | UC-SAL-001, UC-SAL-005, UC-SAL-006, UC-SAL-007 |

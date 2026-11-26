@@ -219,7 +219,7 @@ From the prototype inventory of 2026-11-23 (`prototype-scout`, increment 6b, sec
 |---|---|---|---|---|
 | UC-PAY-004 | Void a supplier invoice | `POST /api/v1/supplier-invoices/{id}/void` | `supplier_invoice.void` | BR-PAY-011, BR-PUR-004, BR-INV-009, BR-INV-012, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-APR-005, BR-APR-007 |
 | UC-PAY-009 | Approve a supplier payment, which posts it | `POST /api/v1/supplier-payments/{id}/approve` | `payment.approve` | BR-PAY-006, BR-PAY-013, BR-PAY-014, BR-PAY-015, BR-PAY-017, BR-PAY-018, BR-TRE-008, BR-APR-001, BR-APR-002, BR-APR-005, BR-SUP-003, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-NUM-001, BR-DIM-002 |
-| UC-PAY-010 | Void a supplier payment | `POST /api/v1/supplier-payments/{id}/void` | `payment.void` | BR-PAY-019, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-NUM-002, BR-APR-005, BR-APR-007 |
+| UC-PAY-010 | Void a supplier payment | `POST /api/v1/supplier-payments/{id}/void` | `payment.void` | BR-PAY-019, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-NUM-002, BR-APR-005, BR-APR-007, BR-TRE-013 |
 | UC-PAY-011 | Reject a supplier payment | `POST /api/v1/supplier-payments/{id}/reject` | `payment.approve` | BR-PAY-017, BR-APR-002, BR-APR-005, BR-NUM-002 |
 
 ### Reader Use Cases
@@ -1504,7 +1504,7 @@ The test cases of the changes increment 6c-2 makes to built use cases are writte
 
 **Postconditions (Success):** The payment `ANULADO` with `void_reason`, `voided_at`, `voided_by`, its `version` one higher; its entry `VOIDED` with a reversal `AJ` (UC-JRN-004's postconditions); each invoice's balance higher by its amount; `supplier_balance` higher by the total; an `audit_event` `supplier_payment.void` (INFO) with the number, the reason and the reversal's number, and the ledger's `journal_entry.void` and `journal_entry.post`.
 
-**Rules:** BR-PAY-019, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-NUM-002, BR-APR-005, BR-APR-007
+**Rules:** BR-PAY-019, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-NUM-002, BR-APR-005, BR-APR-007, BR-TRE-013
 
 **Prototype:** none: the prototype voids no payment (`anularPartida` L758-774 is not wired to payments).
 
@@ -1582,6 +1582,13 @@ The test cases of the changes increment 6c-2 makes to built use cases are writte
 | 1 | System | The user prepared the payment (`created_by`, the round's submitter); its approver, who posted its entry, may void it, administrator included. Answers `422` with `params.document` `SUPPLIER_PAYMENT`; nothing changes. The database refuses it too (`supplier_payment_guard: `voided_by` equal to `created_by``) |
 | 2 | Web | For its preparer, the payment's page shows "Anular pago" disabled with "Usted preparó este pago: debe anularlo otra persona." (UC-PAY-007) |
 
+**E10: Matched in a closed bank reconciliation** (at Step 4) `TRE_ENTRY_RECONCILED` (BR-TRE-013), designed with increment 10a (2026-11-26)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The payment's bank line is matched in a `CERRADO` bank reconciliation: `Postings.voidFor` asks treasury's `ledger.api.EntryVoidHolds` after locking the entry, and treasury refuses. Tested under UC-TRE-013 (TC-TRE-013-09). Answers `409` with `params.bankAccountId`, `params.statementId`, `params.year` and `params.month`; nothing changes and no number is taken. The database refuses it too (treasury's guard on `journal_entry`). A match in an `ABIERTO` reconciliation does not stop the void (the match then names a voided entry, UC-TRE-011 A2) |
+| 2 | Web | Says the bank reconciliation of that month must be reopened first (UC-TRE-024, by a holder of `bank.approve`) |
+
 #### Alternative Flows
 
 **A1: The user cancels** (at Step 1)
@@ -1610,7 +1617,7 @@ The test cases of the changes increment 6c-2 makes to built use cases are writte
 
 **Sample Response** `200`, `ETag: "3"`: the payment with `"status": "ANULADO"`, `voidReason`, `voidedAt`, `voidedBy`, `entry.status` `VOIDED`, `reversal` `{ "number": "AJ-2026-000009" }`, and its `lines` with each invoice's `balance` raised back.
 
-**Error codes:** `PAY_PAYMENT_STATUS_INVALID` (409), `JRN_VOID_BY_AUTHOR` (422), `JRN_PERIOD_CLOSED` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `TRE_ENTRY_RECONCILED` (409, 10a), `PAY_PAYMENT_STATUS_INVALID` (409), `JRN_VOID_BY_AUTHOR` (422), `JRN_PERIOD_CLOSED` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -1769,7 +1776,7 @@ Parity round of 2026-11-23 (`parity-6c1`, the user's "all of it now"), web: a ne
 | UC-PAY-007 | Implemented (backend and web) 2026-11-23 (increment 6c-2; the payee only for `payment.prepare` and `payment.approve`, user decision 2026-11-23) |
 | UC-PAY-008 | Implemented (backend and web) 2026-11-23 (increment 6c-2); cheque numbers as digits and the replay without payee (A5) 2026-11-24 |
 | UC-PAY-009 | Implemented (backend and web) 2026-11-23 (increment 6c-2; BR-JRN-015, user decision 2026-11-23); the payee's fingerprint (E11) and the required-dimension exemption 2026-11-24 |
-| UC-PAY-010 | Implemented (backend and web) 2026-11-23 (increment 6c-2); E9, whoever recorded it cannot void it (BR-APR-007, `JRN_VOID_BY_AUTHOR`, application and database), built 2026-11-25, not committed until the user's review |
+| UC-PAY-010 | Implemented (backend and web) 2026-11-23 (increment 6c-2); E9, whoever recorded it cannot void it (BR-APR-007, `JRN_VOID_BY_AUTHOR`, application and database), built 2026-11-25, not committed until the user's review ; E10, a payment matched in a closed bank reconciliation (BR-TRE-013, `TRE_ENTRY_RECONCILED`), designed with increment 10a (2026-11-26), tested under UC-TRE-013 (TC-TRE-013-06) |
 | UC-PAY-011 | Implemented (backend and web) 2026-11-23 (increment 6c-2; the reject action, its own id as every action here) |
 
 Backend of increment 6c-2 built 2026-11-23 (the design committed the same day; the user's decisions after it: the copied values of a payment's debit lines are not refused for being inactive, BR-JRN-015; the payee only for `payment.prepare` and `payment.approve`; ADR-0017's note accepted as amendment 3): in `purchasing` the package `pay` (`SupplierPaymentController`, `SupplierPaymentService`, `SupplierPaymentModels`, `InvoicePayments`, and the changes to `SupplierInvoiceService`, `PayablesService` and `PayCodes`) and the migration `V20261123160200__pay_supplier_payment` (the two tables, the guards, the deferred checks, the journal-side trigger, the cheque index, `supplier_balance_write()` and `supplier_balance_drift()` replaced, the invoice's check extended); in `ledger` the migrations `V20261123160000__jrn_payment_types` (the origin `PURCHASING` posts `EG` for `SUPPLIER_PAYMENT`) and `V20261123160300__jrn_payment_line_exemption` (the line guard's exemption of BR-JRN-015), `DocumentType.SUPPLIER_PAYMENT` and `Postings.lines` with the dimension values; in `approval` the migration `V20261123160100__apr_payment_subject` and `SubjectType.PAYMENT`; in `treasury` the first `api`, `treasury.api.BankAccounts` (`JdbcBankAccounts`); in `partners` `Suppliers.lock` with the bank details and `Suppliers.terms` (the same read without a lock); `purchasing` depends on `treasury` as `implementation`; `payment.void` seeded for `FIN_GER` and `ADMIN`. The `api` tests `SupplierPaymentPrepareApiTest`, `SupplierPaymentApproveApiTest`, `SupplierPaymentVoidApiTest`, `SupplierPaymentReadApiTest` (UC-PAY-006, 007, 011) and `SupplierPaymentDatabaseApiTest` (TC-PAY-009-09), with `PaymentFixture`.
@@ -1824,6 +1831,7 @@ Increment 6c-2 (designed and built 2026-11-23) also changed four built use cases
 | `JRN_PERIOD_CLOSED` | 409 | UC-PAY-003, UC-PAY-004, UC-PAY-009, UC-PAY-010 |
 | `JRN_PERIOD_MISSING` | 409 | UC-PAY-003, UC-PAY-009 |
 | `JRN_VOID_BY_AUTHOR` | 422 | UC-PAY-004, UC-PAY-010 (BR-APR-007) |
+| `TRE_ENTRY_RECONCILED` | 409 | UC-PAY-010 (BR-TRE-013, raised by treasury through `ledger.api.EntryVoidHolds`; designed with 10a) |
 | `PAGE_SIZE_INVALID` | 400 | UC-PAY-001, UC-PAY-005, UC-PAY-006 |
 | `PAY_AMOUNT_ABOVE_BALANCE` | 422 | UC-PAY-008 |
 | `PAY_BANK_ACCOUNT_CHANGED` | 409 | UC-PAY-009 |

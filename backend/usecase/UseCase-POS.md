@@ -33,7 +33,7 @@ Written 2026-11-26 (roadmap increment 7d). The user approved the list and decide
 **Not written yet**, with where each belongs:
 
 - Voiding a deposit after its session is closed: not offered; it waits for the bank reconciliation (increment 10). While the session is open it is UC-POS-006 (the user's decision, 2026-11-26).
-- Card settlement (the card processor paying the card receivable into a bank account, its commission) and the reconciliation of the deposits (`PENDIENTE_CONCILIACION` to reconciled): increment 10, with the bank reconciliation.
+- Card settlement (the card processor paying the card receivable into a bank account, its commission) and the reconciliation of the deposits: designed with increment 10a (`UseCase-TRE.md`, UC-TRE-011, UC-TRE-015). A deposit's stored state stays `PENDIENTE_CONCILIACION`; whether the reconciliation matched it is read through `treasury.api.BankReconciliations` and shown beside it on the session's page (BR-POS-002 as revised, a change of UC-POS-002's web when 10a is built).
 - Sales in US dollars at the counter: increment 10 (foreign currency).
 - A receipt printer's ticket and the session's printed close (the prototype has none); the DTE's PDF comes with the real certifier (UC-INT).
 - Employee credit at the counter (the prototype's "Crédito empleado", L10947-10954, its fingerprint "Huella" L10874): not planned; employee credit waits for payroll (UC-PRL).
@@ -226,7 +226,7 @@ From `prototype-scout`'s inventory of 2026-11-26 (`docs/prototype/…V52…html`
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-POS-006 | Void a deposit | `POST /api/v1/cash-sessions/{id}/deposits/{depositId}/void` | `cash.operate` (with `cash.read` for another person's session) | BR-POS-001, BR-POS-002, BR-POS-007, BR-APR-007, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-APR-005 |
+| UC-POS-006 | Void a deposit | `POST /api/v1/cash-sessions/{id}/deposits/{depositId}/void` | `cash.operate` (with `cash.read` for another person's session) | BR-POS-001, BR-POS-002, BR-POS-007, BR-APR-007, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-APR-005, BR-TRE-013 |
 | UC-POS-007 | Review a close | `POST /api/v1/cash-sessions/{id}/review` | `cash.operate` with `cash.read` | BR-POS-006, BR-POS-007, BR-POS-008, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-PER-005, BR-NUM-001, BR-AUD-002, BR-APR-005 |
 
 ### Cash administrator Use Cases
@@ -1012,7 +1012,7 @@ Every refusal changes nothing and takes no number.
 
 **Postconditions (Success):** The deposit `ANULADO` with `void_reason`, `voided_at`, `voided_by`, its `version` one higher; its entry `VOIDED` with a reversal `AJ` (UC-JRN-004's postconditions); the session's expected cash higher by the amount; an `audit_event` `cash_deposit.void` (INFO) with the session's number, the amount, the slip reference, the reason and the reversal's number; the ledger's `journal_entry.void` and `journal_entry.post`.
 
-**Rules:** BR-POS-001, BR-POS-002, BR-POS-007, BR-APR-007, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-APR-005
+**Rules:** BR-POS-001, BR-POS-002, BR-POS-007, BR-APR-007, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-APR-005, BR-TRE-013
 
 **Prototype:** none: the prototype's declared deposit cannot be undone (`deposit38` L10993). The parity table "Caja y cierre".
 
@@ -1063,7 +1063,7 @@ Every refusal changes nothing and takes no number.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The session is `EN_REVISION` (its figures are frozen by the count, BR-POS-007), or `CERRADA` and the deposit was made before the close: the deposit waits for the review's rejection, which reopens the session, or for the bank reconciliation (increment 10). Answers `409` with `params.status`. A deposit made after the close is voided (A3) |
+| 1 | System | The session is `EN_REVISION` (its figures are frozen by the count, BR-POS-007), or `CERRADA` and the deposit was made before the close: the deposit waits for the review's rejection, which reopens the session; a deposit the bank shows with another amount is corrected in the bank reconciliation by a manual entry matched together with it (UC-TRE-011 A3, increment 10a). Answers `409` with `params.status`. A deposit made after the close is voided (A3) |
 | 2 | Web | A closed or in-review session's page offers no "Anular depósito" |
 
 **E6: Already voided** (at Step 4) `POS_DEPOSIT_STATUS_INVALID` (BR-POS-002)
@@ -1090,6 +1090,13 @@ Every refusal changes nothing and takes no number.
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | A sale, receipt or void of the session, its close, another deposit, the `AJ` counter or a close of the period held past the lock timeout: `503` with `Retry-After: 1`; nothing changes |
+
+**E10: Matched in a closed bank reconciliation** (at Step 4) `TRE_ENTRY_RECONCILED` (BR-TRE-013), designed with increment 10a (2026-11-26)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A deposit that can be voided (of an open session, also one open across a month whose reconciliation closed, or made after its session's close, A3) whose bank line is matched in a `CERRADO` bank reconciliation: `Postings.voidFor` asks treasury's `ledger.api.EntryVoidHolds` after locking the entry. Tested under UC-TRE-013 (TC-TRE-013-09). Answers `409` with `params.bankAccountId`, `params.statementId`, `params.year` and `params.month`; nothing changes and no number is taken. The database refuses it too (treasury's guard on `journal_entry`). A match in an `ABIERTO` reconciliation does not stop the void (the match then names a voided entry, UC-TRE-011 A2) |
+| 2 | Web | Says the bank reconciliation of that month must be reopened first (UC-TRE-024, by a holder of `bank.approve`) |
 
 #### Alternative Flows
 
@@ -1127,7 +1134,7 @@ Every refusal changes nothing and takes no number.
 
 **Sample Response** `200`, `ETag: "1"` (the session's): the session with `deposits` and `expectedCash` back by the amount, and in its `cashDeposits` the voided one `{ "status": "ANULADO", "version": 2, "voidReason": "…", "voidedAt": "…", "voidedBy": { … }, "entry": { "status": "VOIDED" }, "reversal": { "number": "AJ-2026-000020" } }`.
 
-**Error codes:** `JRN_VOID_BY_AUTHOR` (422), `POS_SESSION_NOT_OPEN` (409), `POS_DEPOSIT_STATUS_INVALID` (409), `JRN_PERIOD_CLOSED` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `TRE_ENTRY_RECONCILED` (409, 10a), `JRN_VOID_BY_AUTHOR` (422), `POS_SESSION_NOT_OPEN` (409), `POS_DEPOSIT_STATUS_INVALID` (409), `JRN_PERIOD_CLOSED` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -1453,7 +1460,7 @@ Designed 2026-11-26 (roadmap increment 7d; the list and its choices approved by 
 | UC-POS-003 | Implemented (backend and web, 2026-11-26); the counter "Punto de venta" (UC-SAL-003 A11) with it |
 | UC-POS-004 | Implemented (backend and web, 2026-11-26); A3, a closed session's deposit, the same day (backend and web) |
 | UC-POS-005 | Implemented (backend and web, 2026-11-26) |
-| UC-POS-006 | Implemented (backend and web, 2026-11-26); A3, a deposit made after the close, the same day |
+| UC-POS-006 | Implemented (backend and web, 2026-11-26); A3, a deposit made after the close, the same day; E10, a deposit matched in a closed bank reconciliation (BR-TRE-013), designed with increment 10a (2026-11-26), tested under UC-TRE-013 |
 | UC-POS-007 | Implemented (backend and web, fix round 2026-11-26) |
 | UC-POS-008 | Implemented (backend and web, fix round 2026-11-26) |
 | UC-POS-009 | Implemented (backend and web, fix round 2026-11-26) |
@@ -1511,6 +1518,7 @@ For the build:
 | `JRN_LINE_DIMENSION_REQUIRED` | 422 | UC-POS-004, UC-POS-005, UC-POS-007 |
 | `JRN_PERIOD_CLOSED` | 409 | UC-POS-004, UC-POS-005, UC-POS-006, UC-POS-007 |
 | `JRN_VOID_BY_AUTHOR` | 422 | UC-POS-006 (`document` `CASH_DEPOSIT`) |
+| `TRE_ENTRY_RECONCILED` | 409 | UC-POS-006 (BR-TRE-013, raised by treasury; designed with 10a) |
 | `JRN_PERIOD_MISSING` | 409 | UC-POS-004, UC-POS-005, UC-POS-007 |
 | `PAGE_SIZE_INVALID` | 400 | UC-POS-001 |
 | `POS_DEPOSIT_ABOVE_EXPECTED` | 422 | UC-POS-004 (`available` since the fix round) |

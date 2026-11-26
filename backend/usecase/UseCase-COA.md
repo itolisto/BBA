@@ -22,7 +22,7 @@ Never ported: opening the chart in the prototype can empty sales, purchases, ent
 | Table | Scope | Holds |
 |---|---|---|
 | `account` | tenant, RLS | `code` (digits; length 1, 2, 3, 5, 7 or 9; unique per tenant), `name`, `parent_id`, `level` (1 to 6, from the code length) and `family` (from the first digit, BR-COA-005), both computed by the database from the code, `role` (`GROUP` / `POSTING`), `status` (`ACTIVE` / `INACTIVE`), `currency` (`GTQ`), `origin` (`OFFICIAL`, the catalogue's / `COMPANY`, the company's own, BR-COA-006), the four control settings (`budgetable`, `require_cost_center`, `require_business_line`, `require_project`), the three default dimensions (`default_cost_center_id`, `default_business_line_id`, `default_project_id`, nullable, composite foreign keys to the tables of `org`, BR-DIM-002), standard columns |
-| `system_account` | tenant, RLS | `role` (one of the thirteen of BR-COA-007 (eleven before 7d; `CASH_DIFFERENCE` and `CARD_RECEIVABLES`; unique per tenant), `account_id` (nullable: a role a company does not use), standard columns |
+| `system_account` | tenant, RLS | `role` (one of the roles of BR-COA-007: eleven before 7d; `CASH_DIFFERENCE` and `CARD_RECEIVABLES` with 7d; `CARD_FEES` designed with 10a; unique per tenant), `account_id` (nullable: a role a company does not use), standard columns |
 
 
 The official record also carries `tipoFuente`, `centro`, `pagina` and `observacion` (BR-COA-001); the seed keeps them as source columns. `observacion` is a note in words that the prototype shows on the card ("Observación del catálogo", L11701): the API returns it as `sourceNote` (three accounts have one; since 2026-11-20, review P4). The meaning of the other three is not confirmed, so the API does not expose them.
@@ -690,7 +690,7 @@ The database keeps the defaults on posting accounts too (the check of BR-COA-004
 
 **Goal:** The user sees which account each system role posts to.
 
-**Description:** Returns the thirteen system roles of BR-COA-007 in a fixed order, each with the account the company names for it, or none. A module that posts by role (ADR-0016) uses these accounts. **7d** (built 2026-11-26, `UseCase-POS.md`; tested under UC-POS-003, TC-POS-003-12): two roles added, `CASH_DIFFERENCE` ("Diferencias de caja", a cash session's shortage or overage, BR-POS-006) and `CARD_RECEIVABLES` ("Clientes tarjetas de crédito", a card sale at the counter, BR-POS-003) after `COST_OF_SALES` and before `ISR_WITHHELD`; UC-COA-007 sets them as any other (BR-TRE-007 applies to them: no bank account's ledger account). The V41 chart has no cash-difference account: the company creates one of its own (UC-COA-005) and names it; which one is the accountant's question (`UseCase-POS.md`, "Module Overview").
+**Description:** Returns the system roles of BR-COA-007 (thirteen since 7d, fourteen with 10a) in a fixed order, each with the account the company names for it, or none. A module that posts by role (ADR-0016) uses these accounts. **7d** (built 2026-11-26, `UseCase-POS.md`; tested under UC-POS-003, TC-POS-003-12): two roles added, `CASH_DIFFERENCE` ("Diferencias de caja", a cash session's shortage or overage, BR-POS-006) and `CARD_RECEIVABLES` ("Clientes tarjetas de crédito", a card sale at the counter, BR-POS-003) after `COST_OF_SALES` and before `ISR_WITHHELD`; UC-COA-007 sets them as any other (BR-TRE-007 applies to them: no bank account's ledger account). The V41 chart has no cash-difference account: the company creates one of its own (UC-COA-005) and names it; which one is the accountant's question (`UseCase-POS.md`, "Module Overview"). **10a** (designed 2026-11-26, `UseCase-TRE.md`; tested under UC-TRE-015, TC-TRE-015-04): a fourteenth role, `CARD_FEES` ("Comisiones por tarjetas", a card settlement's commission, BR-TRE-014), after `CARD_RECEIVABLES` and before `ISR_WITHHELD`; UC-COA-007 sets it as any other (one role per account, BR-TRE-007). Its account must not be the bank fees' account (`613010102` Comisiones Bancarias), which bank debit notes post to and which BR-TRE-005 refuses once a role names it: the company names a sub-account of its own (UC-COA-005; in the demo a provisional `613010109` "Comisiones por tarjetas (provisional)" under `6130101`, pending the accountant's answer, a-33).
 
 | Field | Value |
 |---|---|
@@ -730,7 +730,7 @@ The database keeps the defaults on posting accounts too (the check of BR-COA-004
 
 #### API Endpoint
 
-`GET /api/v1/system-accounts`: synchronous. List shape with a fixed set (the catalogue, thirteen roles since 7d): **not paginated**, no filter, sort fixed (the catalogue's order).
+`GET /api/v1/system-accounts`: synchronous. List shape with a fixed set (the catalogue, thirteen roles since 7d, fourteen with 10a): **not paginated**, no filter, sort fixed (the catalogue's order).
 
 **Counts:** none.
 
@@ -751,7 +751,7 @@ The database keeps the defaults on posting accounts too (the check of BR-COA-004
 
 #### Test Cases
 
-**7d** (built 2026-11-26): from the build of 7d the list holds thirteen roles, so TC-COA-006-01 and TC-COA-006-02 count thirteen (the two new roles of BR-COA-007); the new cases are UC-POS-003's (TC-POS-003-12).
+**10a** (designed 2026-11-26): from the build of 10a the list holds fourteen roles (`CARD_FEES`), so TC-COA-006-01 and TC-COA-006-02 will count fourteen; the new case is UC-TRE-015's (TC-TRE-015-04). **7d** (built 2026-11-26): from the build of 7d the list holds thirteen roles, so TC-COA-006-01 and TC-COA-006-02 count thirteen (the two new roles of BR-COA-007); the new cases are UC-POS-003's (TC-POS-003-12).
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
@@ -898,7 +898,7 @@ The database keeps the defaults on posting accounts too (the check of BR-COA-004
 | UC-COA-003 | Implemented (backend and web) |
 | UC-COA-004 | Implemented (backend and web) |
 | UC-COA-005 | Implemented (backend and web) |
-| UC-COA-006 | Implemented (backend and web); the two roles of increment 7d built 2026-11-26 (`CASH_DIFFERENCE`, `CARD_RECEIVABLES`; TC-POS-003-12; migration `coa_cash_roles`), their labels on "Cuentas del sistema" with it (web 2026-11-26) |
+| UC-COA-006 | Implemented (backend and web); the two roles of increment 7d built 2026-11-26 (`CASH_DIFFERENCE`, `CARD_RECEIVABLES`; TC-POS-003-12; migration `coa_cash_roles`), their labels on "Cuentas del sistema" with it (web 2026-11-26); the fourteenth role `CARD_FEES` designed with increment 10a (2026-11-26; TC-TRE-015-04; migration `coa_card_fees_role`) |
 | UC-COA-007 | Implemented (backend and web); sets the two roles of increment 7d, built 2026-11-26; one role per account (E7, A2, TC-COA-007-14), fix round of 7d 2026-11-26 (backend and web) |
 
 Backend built on 2026-11-13 in `backend/modules/ledger` (package `ledger.coa`); every `api` test case above is a test named by its `TC` id, run against the real V41 chart. Web built on 2026-11-14 in `web/projects/areas/ledger` (route `/contabilidad/plan-de-cuentas?familia=<family>&cuenta=<id>`); every `e2e` test case above is a Playwright spec named by its `TC` id (`web/e2e/coa.chart.spec.ts`), run against the seeded V41 chart. TC-COA-004-14 signs in as the seeded `AUDITOR`, who holds `account.read` without `account.update`; the server's refusal of a write is TC-COA-004-13. Below md the account card follows the tree instead of opening as a drawer (design-system skill, `components.md`, "Built").

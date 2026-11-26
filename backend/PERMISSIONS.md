@@ -203,17 +203,17 @@ From the patch profiles below; used by UC-SAL-001..005 (sale invoices, increment
 
 ### TRE
 
-`bank_account.create` and `bank_account.update` are new with UC-TRE (increment 5, 2026-11-21); the prototype has no bank-account master. `bank_movement.create` and `bank_movement.void` are new with increment 6a (2026-11-22); the prototype has no bank movement. Reading movements is `bank.read`.
+`bank_account.create` and `bank_account.update` are new with UC-TRE (increment 5, 2026-11-21); the prototype has no bank-account master. `bank_movement.create` and `bank_movement.void` are new with increment 6a (2026-11-22); the prototype has no bank movement. Reading movements is `bank.read`. `bank.reconcile` and `bank.approve` (the prototype's `PROFILES27` L6774, L6775, enforced nowhere there) get their meaning with the design of increment 10a (2026-11-26, UC-TRE-009..025): `bank.reconcile` imports statements, matches, discards lines and closes a month; `bank.approve` reopens a closed month, never by the person who closed it (BR-TRE-012). A card settlement is recorded with `bank_movement.create` and voided with `bank_movement.void` (Claude's choice for the user: the treasurer records what the bank paid in, the finance manager voids it, as for a bank movement; no new codes). Holders do not change: `bank.reconcile` reaches `TESORERIA` (and `ADMIN`), `bank.approve` `FIN_GER` (and `ADMIN`), as seeded since increment 5; the reconciliation report is read with `bank.read` (`TESORERIA`, `FIN_GER`, `AUDITOR`, `ADMIN`), not with `report.read`, so `CONTADOR` does not see it until the user grants it `bank.read`.
 
 | Code | Meaning |
 |---|---|
-| `bank.approve` | Approve a bank reconciliation |
-| `bank.read` | Read bank accounts (UC-TRE-001, UC-TRE-002) and reconciliations |
-| `bank.reconcile` | Reconcile a bank account |
+| `bank.approve` | Reopen a closed month's bank reconciliation, never one the person closed (UC-TRE-024, BR-TRE-012) |
+| `bank.read` | Read bank accounts (UC-TRE-001, UC-TRE-002), bank movements, bank statements and their reconciliation (UC-TRE-010, UC-TRE-014, UC-TRE-019..021), and card settlements (UC-TRE-016, UC-TRE-017) |
+| `bank.reconcile` | Import a bank statement, match and unmatch its lines, discard lines and close a month's reconciliation (UC-TRE-009, UC-TRE-011, UC-TRE-013, UC-TRE-022, UC-TRE-023, UC-TRE-025); recording a movement or a card settlement from a statement line also needs it |
 | `bank_account.create` | Register a bank account of the company (UC-TRE-003) |
 | `bank_account.update` | Change a bank account or deactivate it (UC-TRE-004) |
-| `bank_movement.create` | Record a bank movement of the company, which posts its entry (UC-TRE-007) |
-| `bank_movement.void` | Void a bank movement, which reverses its entry (UC-TRE-008) |
+| `bank_movement.create` | Record a bank movement of the company, which posts its entry (UC-TRE-007, and from a statement line UC-TRE-012); record a card settlement (UC-TRE-015) |
+| `bank_movement.void` | Void a bank movement, which reverses its entry (UC-TRE-008); void a card settlement (UC-TRE-018) |
 
 Codes the prototype never had but the contract needs (tenant settings, exports) are added with their use cases in UC-ORG and UC-REP; the users and profiles codes are under AUTH.
 

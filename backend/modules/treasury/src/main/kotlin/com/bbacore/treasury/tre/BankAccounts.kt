@@ -92,8 +92,106 @@ internal enum class TreErrorCode(
     /** BR-TRE-002: a bank account with movements keeps its ledger account. */
     TRE_BANK_ACCOUNT_HAS_MOVEMENTS(409),
 
+    /**
+     * BR-TRE-014: the gross is above the card receivables still unsettled (UC-TRE-015). Stub of 10a's design (2026-11-26): raised by
+     * nothing yet.
+     */
+    TRE_CARD_SETTLEMENT_ABOVE_RECEIVABLE(422),
+
+    /** BR-TRE-014: the card settlement is not REGISTRADA (UC-TRE-018). Stub of 10a's design (2026-11-26): raised by nothing yet. */
+    TRE_CARD_SETTLEMENT_STATUS_INVALID(409),
+
+    /**
+     * BR-TRE-013: the entry to void has a line matched in a closed reconciliation (every void, through ledger.api.EntryVoidHolds). Stub
+     * of 10a's design (2026-11-26): raised by nothing yet.
+     */
+    TRE_ENTRY_RECONCILED(409),
+
+    /**
+     * BR-TRE-015: what is recorded from a statement line does not agree with its amount (UC-TRE-012, UC-TRE-015). Stub of 10a's design
+     * (2026-11-26): raised by nothing yet.
+     */
+    TRE_LINE_AMOUNT_MISMATCH(422),
+
+    /** BR-TRE-009, BR-TRE-011: a statement line named is not usable here. Stub of 10a's design (2026-11-26): raised by nothing yet. */
+    TRE_LINE_STATUS_INVALID(409),
+
+    /**
+     * BR-TRE-011: a book item named is not a live line of the bank's account in the month, or is matched (UC-TRE-011). Stub of 10a's
+     * design (2026-11-26): raised by nothing yet.
+     */
+    TRE_MATCH_ITEM_INVALID(422),
+
+    /** BR-TRE-011: a match with an empty side, or many to many (UC-TRE-011). Stub of 10a's design (2026-11-26): raised by nothing yet. */
+    TRE_MATCH_SHAPE_INVALID(422),
+
+    /** BR-TRE-011: the match was already removed (UC-TRE-023). Stub of 10a's design (2026-11-26): raised by nothing yet. */
+    TRE_MATCH_STATUS_INVALID(409),
+
+    /** BR-TRE-011: the lines and the items of a match differ (UC-TRE-011). Stub of 10a's design (2026-11-26): raised by nothing yet. */
+    TRE_MATCH_UNBALANCED(422),
+
     /** BR-TRE-006: the movement is not REGISTRADO (it was voided). */
     TRE_MOVEMENT_STATUS_INVALID(409),
+
+    /**
+     * BR-TRE-012: a matched entry's document waits for an outside party (UC-TRE-013). Stub of 10a's design (2026-11-26): raised by
+     * nothing yet.
+     */
+    TRE_RECONCILIATION_DOCUMENT_PENDING(409),
+
+    /**
+     * BR-TRE-012: opening plus lines is not the closing balance given (UC-TRE-013). Stub of 10a's design (2026-11-26): raised by nothing
+     * yet.
+     */
+    TRE_RECONCILIATION_LINES_INCOMPLETE(422),
+
+    /** BR-TRE-012: a match names an entry voided since (UC-TRE-013). Stub of 10a's design (2026-11-26): raised by nothing yet. */
+    TRE_RECONCILIATION_MATCH_VOIDED(409),
+
+    /** BR-TRE-012: a later statement is closed or has a match (UC-TRE-024). Stub of 10a's design (2026-11-26): raised by nothing yet. */
+    TRE_RECONCILIATION_NOT_LAST(409),
+
+    /**
+     * BR-TRE-012: book balance less unmatched items plus unmatched lines is not the closing balance (UC-TRE-013). Stub of 10a's design
+     * (2026-11-26): raised by nothing yet.
+     */
+    TRE_RECONCILIATION_UNBALANCED(422),
+
+    /**
+     * BR-TRE-012: who closed the reconciliation cannot reopen it (UC-TRE-024). Stub of 10a's design (2026-11-26): raised by nothing yet.
+     */
+    TRE_REOPEN_BY_CLOSER(422),
+
+    /**
+     * BR-TRE-009: a running balance does not follow from the line before (UC-TRE-009). Stub of 10a's design (2026-11-26): raised by
+     * nothing yet.
+     */
+    TRE_STATEMENT_BALANCE_CHAIN(422),
+
+    /**
+     * BR-TRE-009: the month is before the account's first statement (UC-TRE-009). Stub of 10a's design (2026-11-26): raised by nothing
+     * yet.
+     */
+    TRE_STATEMENT_BEFORE_FIRST(409),
+
+    /** BR-TRE-010: lines already imported (UC-TRE-009). Stub of 10a's design (2026-11-26): raised by nothing yet. */
+    TRE_STATEMENT_LINE_DUPLICATE(409),
+
+    /** BR-TRE-009: no statement for the month before (UC-TRE-009). Stub of 10a's design (2026-11-26): raised by nothing yet. */
+    TRE_STATEMENT_PREVIOUS_MISSING(409),
+
+    /** BR-TRE-011, BR-TRE-012: the previous month's statement is not closed. Stub of 10a's design (2026-11-26): raised by nothing yet. */
+    TRE_STATEMENT_PREVIOUS_OPEN(409),
+
+    /**
+     * BR-TRE-009, BR-TRE-011, BR-TRE-012: the action is not allowed in the statement's status. Stub of 10a's design (2026-11-26): raised
+     * by nothing yet.
+     */
+    TRE_STATEMENT_STATUS_INVALID(409),
+
+    /** BR-COA-007: a role the card settlement posts by has no account (UC-TRE-015). Stub of 10a's design (2026-11-26). */
+    TRE_SYSTEM_ACCOUNT_MISSING(422),
     ;
 
     override val code: String get() = name

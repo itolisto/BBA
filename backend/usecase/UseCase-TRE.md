@@ -4,16 +4,25 @@
 
 The company's bank accounts: the master list of the accounts the company holds at banks, each pointing to the ledger account its movements are posted to, and the bank's own movements on them (deposits, bank notes, transfers between the company's accounts), each posted to the journal when it is recorded. A bank account here is a record of its own (bank, type, number, a name people use) tied to one posting account of the chart; its balance is the balance of that account, and its whole ledger (the supplier payments of increment 6c-2 included) is the general ledger of that account, which the page links to (UC-FIN-003). Backend module `treasury`, package `com.bbacore.treasury.tre`. Web area `treasury` ("Tesorería y Bancos"), routes `/tesoreria/...`.
 
-Written 2026-11-21 (roadmap increment 5, approved by the user: "continue with recommended"); UC-TRE-005..008 written 2026-11-22 (increment 6a, approved by the user: "go with recommendation"), the first module that posts through `ledger.api.Postings` (ADR-0016).
+Written 2026-11-21 (roadmap increment 5, approved by the user: "continue with recommended"); UC-TRE-005..008 written 2026-11-22 (increment 6a, approved by the user: "go with recommendation"), the first module that posts through `ledger.api.Postings` (ADR-0016). UC-TRE-009..025 designed 2026-11-26 (increment 10a, the list the user approved that day): bank statements imported per bank account and month, their lines matched with the book's items of the account, the month's reconciliation closed and reopened, its report, and the card processors' settlements of the card sales.
+
+**Increment 10a in short.** A bank statement (estado de cuenta) holds the bank's lines of one month, imported from the bank's CSV through a column mapping kept per bank account, or typed in, each line once (BR-TRE-009, BR-TRE-010). Its lines are matched, one to one, one to many or many to one, with the book items: the journal lines on the bank account's ledger account, whatever posted them (BR-TRE-011). A line the books lack is recorded from the line as a bank movement or a card settlement, matched at once (BR-TRE-015). The month closes when the bank's final balance equals its opening plus its lines, and equals the book balance less the outstanding book items plus the outstanding bank lines (BR-TRE-012); from then on a matched item cannot be voided by any module until another person reopens the month (BR-TRE-013). A card settlement posts the processor's payout: the net to the bank, the commission to the new role `CARD_FEES`, the gross out of `CARD_RECEIVABLES` (BR-TRE-014). The approved list's endpoints were split one per use case (the contract check maps one endpoint to one use case id): UC-TRE-009..014 keep the approved meaning (UC-TRE-010 the list, UC-TRE-011 the match, UC-TRE-013 the close) and UC-TRE-019..025 carry the second endpoints and the screen's reads.
 
 Not written yet, with where each belongs:
 
 - Withdrawals and cheques other than supplier payments, and the ISR to SAT: UC-PAY (the ISR to SAT later). Supplier payments are UC-PAY-006..011 (increment 6c-2, built 2026-11-23, backend and web): they post to the bank account's ledger account and so show in its balance and its general ledger, not in this module's movement list (BR-TRE-004), and a posted one counts as a movement of the account for the freeze of its ledger account (BR-TRE-008). A cheque register and cheque printing come later.
 - A bank fee's IVA: a debit note posts its whole amount to the account picked; whether the IVA on bank fees is credited is a question for the accountant, and such a fee can be recorded as a supplier expense with 6b.
-- Bank reconciliation (statement import, matching) and the cash-flow statement: later use cases of this module and UC-REP; the prototype's reconciliation is a static mock-up (`BR-TRE.md`, introduction).
+- Bank reconciliation: designed with increment 10a (UC-TRE-009..014, UC-TRE-019..025). Not in 10a: automatic matching without confirmation, a tolerance for amounts that differ, a bank's own file formats other than CSV (OFX, MT940), a bank connection, and statements in dollars (with the USD accounts, increment 10c). The cash-flow statement: UC-REP (BR-TRE-001).
+- Card settlements: designed with increment 10a (UC-TRE-015..018). Not in 10a: the IVA of the commission split out (accountant's question a-31), the processor's withholdings (accountant's question a-34), and a link of each settlement to the card sales it clears.
 - Foreign-currency accounts (USD): increment 10, with the exchange-rate lookup; until then a bank account is in quetzales only (BR-TRE-002).
 - Choosing a bank account in a payment: the supplier payment picks one of this module's bank accounts (UC-PAY-008, increment 6c-2, through `treasury.api.BankAccounts`); the ISR to SAT later. The supplier's `paymentAccount` stays a ledger account, which the payment's page uses only to propose the bank account that names it.
 - The point-of-sale till: built with increment 7d (2026-11-26, `UseCase-POS.md`): a cash session's deposit into a bank account, the only route for cash to a bank from 7d (UC-TRE-007 E4), posts at once, is not a bank movement (BR-TRE-004) and counts as a movement of the account for BR-TRE-002 (BR-TRE-008). Petty cash: not planned.
+
+**Open questions for the accountant, a-33, a-34 and a-35** (increment 10a; on the answer page, published by the user; a-31, the IVA of bank and card fees, stays open):
+
+- **a-33** (the account of `CARD_FEES`, UC-TRE-015, UC-COA-006): «¿Qué cuenta debe usar la empresa para las comisiones que cobran los procesadores de tarjetas (VisaNet, BAC Credomatic, etc.)? La nomenclatura V41 tiene 613010102 "Comisiones Bancarias", pero esa cuenta la usan las notas de débito del banco y el sistema no permite que la cuenta de un rol del sistema se use en un movimiento bancario. ¿Se crea una subcuenta propia (por ejemplo "Comisiones por tarjetas" bajo 6130101) o prefiere otra ubicación?»
+- **a-34** (the processor's withholdings, UC-TRE-015, BR-TRE-014): «Cuando el procesador de tarjetas liquida las ventas, ¿descuenta algo además de su comisión, por ejemplo una retención de IVA o de ISR? Si es así, ¿sobre qué base y con qué porcentaje, qué constancia entrega, y en qué cuenta debe registrarse lo retenido? Mientras no se responda, la liquidación registra solo el bruto, la comisión y el neto.»
+- **a-35** (the report's format, UC-TRE-014): «¿El estado de conciliación bancaria que necesitan usted o los auditores debe tener un formato específico (firmas de quien elaboró y revisó, numeración, presentación de "saldo según banco" a "saldo según libros" o al revés)?»
 
 ## Entities
 
@@ -26,6 +35,53 @@ Checks and indexes: `currency = 'GTQ'`; unique `(tenant_id, ledger_account_id) W
 
 `bank_movement`: the kind decides which of the two references is set (a check); the amount and the reference by checks; a guard trigger lets only the void's columns change, and only from `REGISTRADO` to `ANULADO`; a deferred constraint trigger checks at commit that a `REGISTRADO` movement's entry is `POSTED` and names the movement as its document (`BANK_MOVEMENT`, `MAIN`), that an `ANULADO` one's entry is `VOIDED`, that line 1 of the entry is the bank account's ledger account on the movement's side, and that its bank accounts have `has_movements` (set by the application, with the row locked, in the transaction of the account's first movement); a second deferred constraint trigger, on `journal_entry`, runs the same check when an entry of a bank movement changes state, so the entry cannot be voided without its movement. No delete grant. Indexes: `(tenant_id, movement_date, id)` for the default sort and the date range, `(tenant_id, amount, id)` for the amount sort, `(tenant_id, bank_account_id, movement_date, id)` and `(tenant_id, destination_bank_account_id, movement_date, id) WHERE destination_bank_account_id IS NOT NULL` for the account filter (and the foreign keys), the unique `(tenant_id, entry_id)`, and partial indexes for the foreign keys of the other account and the dimension values. EXPLAIN evidence: the migration `tre_bank_movement`.
 
+**Increment 10a** (designed 2026-11-26; owner `treasury`, package `com.bbacore.treasury.rec` for the statements and their reconciliation, `com.bbacore.treasury.card` for the card settlements; one migration each, `tre_bank_statement` and `tre_card_settlement`, after the ledger's `jrn_reconciliation` and `coa_card_fees_role`):
+
+| Table | Scope | Holds |
+|---|---|---|
+| `bank_statement` | tenant, RLS (owner `treasury`) | `bank_account_id` (a composite foreign key to `bank_account`), `year`, `month`, `status` (`ABIERTO`, `CERRADO`, `DESCARTADO`), `opening_balance` (cents; set on the account's first statement from its import, else `null`: the previous statement's `closing_balance` is read), `is_first` (the account's first live statement), `closing_balance`, `book_balance`, `outstanding_book_debits`, `outstanding_book_credits`, `outstanding_bank_credits`, `outstanding_bank_debits` (cents, set exactly while `CERRADO`), `close_count` (the closes so far), `closed_at`, `closed_by`, `discarded_at`, `discarded_by`; standard columns |
+| `bank_statement_reopening` | tenant, RLS (owner `treasury`); append-only | `statement_id`, `close_no` (the close it undid), `reopened_at`, `reopened_by` (not that close's `closed_by`, by the guard), `reason` (1 to 500) |
+| `bank_statement_line` | tenant, RLS (owner `treasury`) | `statement_id`, `bank_account_id` (its statement's, by the guard: the dedupe index and the carried lines are per account), `kind` (`MOVIMIENTO`, `SALDO_INICIAL`), `batch_no`, `position`, `line_date` (within its statement's month), `description` (0 to 200), `reference` (0 to 40), `amount` (cents, not 0, within ±1 000 000 000 000), `balance` (nullable cents), `dedupe_key` (BR-TRE-010: `date|amount|normalised reference|occurrence`), `source` (`CSV`, `MANUAL`, `SYSTEM` for the opening line), `status` (`PENDIENTE`, `CONCILIADA`, `DESCARTADA`), `match_id` (set exactly while `CONCILIADA`), `discard_reason`, `discarded_at`, `discarded_by`; `created_at`, `created_by`; no `version` (the statement's guards it) |
+| `bank_statement_format` | tenant, RLS (owner `treasury`) | `bank_account_id` (unique), `format` (`jsonb`, the mapping of UC-TRE-009, checked against its shape by the application and by a check on its keys), `version`, `updated_at`, `updated_by` |
+| `bank_match` | tenant, RLS (owner `treasury`) | `statement_id` (where it was made), `status` (`ACTIVA`, `DESHECHA`), `total` (cents), `line_count`, `item_count`, `removed_at`, `removed_by`, `remove_reason`; standard columns (`version` 1, then 2 once removed) |
+| `bank_match_item` | tenant, RLS (owner `treasury`) | `match_id`, `entry_id`, `line_no` (a composite foreign key to `journal_entry_line (tenant_id, entry_id, line_no)`), `amount` (cents, debit less credit, copied), `entry_date` (copied), `active` (the match's, kept in step by its trigger, for the partial unique index) |
+| `bank_statement_outstanding` | tenant, RLS (owner `treasury`); append-only | `statement_id`, `close_no`, `kind` (`BOOK`, `BANK`), for a book item `entry_id`, `line_no`, `entry_number`, `entry_date`, `reference`, `concept`; for a line `statement_line_id`; `amount`: the frozen outstanding items of each close, which UC-TRE-014 reads |
+| `card_settlement` | tenant, RLS (owner `treasury`) | `bank_account_id`, `settlement_date`, `processor` (1 to 80), `processor_reference` (1 to 30), `gross` (1 to 1 000 000 000 000), `fee` (0 or more, below `gross`), `net` (`gross - fee`, by a check), `concept` (1 to 200), `branch_id`, `cost_center_id`, `business_line_id`, `project_id` (nullable), `statement_line_id` (not null: the payout line it was recorded from, unique; the user's decision 2026-11-26), `status` (`REGISTRADA`, `ANULADA`), `entry_id` (a composite foreign key to `journal_entry`, unique), `void_reason`, `voided_at`, `voided_by`; standard columns |
+
+Checks, guards and indexes (the db-reviewer reviews them with the build):
+
+- `bank_statement`: unique `(tenant_id, bank_account_id, year, month) WHERE status <> 'DESCARTADO'`; `bank_statement_period_idx (tenant_id, year, month, id)`; `bank_statement_account_idx (tenant_id, bank_account_id, year, month)`. A guard lets `ABIERTO` go to `CERRADO` (with every frozen figure, `closed_by` the updater, the previous statement `CERRADO` or none), `CERRADO` to `ABIERTO` (only with a new `bank_statement_reopening` whose `reopened_by` is not `closed_by`, and no later statement `CERRADO` or with a live match), and `ABIERTO` to `DESCARTADO` (no live line, no live match, no later statement); the frozen figures never change while `CERRADO`. A deferred check at the close proves `opening + Σ movement lines = closing_balance` and that every live match of the statement names `POSTED` entries. No delete grant.
+- `bank_statement_line`: unique `(tenant_id, bank_account_id, dedupe_key) WHERE status <> 'DESCARTADA'` (BR-TRE-010); `bank_statement_line_order_idx (tenant_id, statement_id, line_date, batch_no, position, id)`; `bank_statement_line_statement_idx (tenant_id, statement_id, status)` for the counts; `bank_statement_line_pending_idx (tenant_id, bank_account_id, line_date, id) WHERE status = 'PENDIENTE'` for the carried lines. A guard lets only `status`, `match_id` and the discard's columns change: `PENDIENTE` to `CONCILIADA` and back only with a match of a statement `ABIERTO` (the line's own, or a later one of the same account: a carried line of a closed statement), `PENDIENTE` to `DESCARTADA` only while its own statement is `ABIERTO`. No delete grant.
+- `bank_match` and `bank_match_item`: unique `bank_match_item_line_uq (tenant_id, entry_id, line_no) WHERE active` (one live match per book item); a deferred check at commit per match: Σ lines = Σ items, not many to many, each item on the ledger account of the statement's bank account, its entry `POSTED` when the match is made, not of origin `REVERSAL`, dated on or before the statement's month end, each line of the same bank account and of this or an earlier statement; a match is inserted or removed only while its statement is `ABIERTO` and its previous `CERRADO` or none. No delete grant on either.
+- `card_settlement`: the checks above; a guard lets only the void's columns change, `REGISTRADA` to `ANULADA`, with `voided_by` not `created_by` (BR-APR-007); deferred agreement checks as the bank movement's (its `net` equal to its payout line's amount, the line of its bank account; `REGISTRADA` with a `POSTED` entry naming it as `CARD_SETTLEMENT`/`MAIN`, `ANULADA` with a `VOIDED` one; line 1 the debit of `net` on the bank account's ledger account, the last line the credit of `gross` on the account `CARD_RECEIVABLES` names, the commission's line on `CARD_FEES`'s), and the same check on `journal_entry`'s side; its bank account has `has_movements`. Indexes `card_settlement_date_idx (tenant_id, settlement_date, id)`, `card_settlement_gross_idx (tenant_id, gross, id)`, `card_settlement_account_idx (tenant_id, bank_account_id, settlement_date, id)`, the unique `(tenant_id, entry_id)`, the unique `(tenant_id, statement_line_id)`, and partial indexes for the dimension foreign keys. No delete grant.
+- **The reconciliation's guard on the journal** (BR-TRE-013; treasury's migration, as the bank movement's agreement trigger on `journal_entry`): a `BEFORE UPDATE OF status` trigger on `journal_entry` refuses `POSTED` to `VOIDED` while a line of the entry is in a live match of a `CERRADO` statement, naming the rule. Every void, of a document or a manual entry, by a person or by the system, passes through that update.
+
+**What 10a asks of the ledger** (the ledger's migration `jrn_reconciliation`, its `api` package; designed here, built with 10a):
+
+- `ledger.api.DocumentType.CARD_SETTLEMENT` (origin `TREASURY`), and `system_account_role_ck` widened with `CARD_FEES` (`coa_card_fees_role`; `SystemRole` gains it after `CARD_RECEIVABLES`, before `ISR_WITHHELD`).
+- `ledger.api.AccountLines`: `balance(accountId, through: LocalDate?)` (debits less credits of every line of the account dated up to `through`, or all, as the trial balance counts them: a voided entry and its reversal cancel out); `lock(lines)`, the entries of the named lines `FOR SHARE` in id order, answering each line's account, date, debit, credit, the entry's number, state, origin, type, document, reference and concept; and the database function `account_book_lines(p_account uuid, p_through date)`, `LANGUAGE sql STABLE`, security invoker (RLS applies), returning the lines of the account whose entry is `POSTED` and not of origin `REVERSAL`, dated up to `p_through`, with those fields: the one way treasury's SQL reads the ledger's lines, so the ledger keeps owning its table's SQL while treasury anti-joins its own `bank_match_item` in one query (the planner inlines it onto `journal_entry_line_account_book_idx`). Claude's choice for the user: a published database function rather than streaming every line of the account to the application to filter there (an account accumulates tens of thousands of lines) or treasury reading the ledger's tables directly (the exception `reporting` alone has).
+- `ledger.api.EntryVoidHolds`: declared by the ledger, implemented by `treasury` (`ReconciliationVoidHolds`), asked with the entries' ids after they are locked by `Postings.voidFor`, by `Postings.checkVoid` and by the manual void (UC-JRN-004); treasury's implementation throws `TRE_ENTRY_RECONCILED` (409) when a line of one is in a live match of a `CERRADO` statement. As `AccountHolds` and `PeriodHolds`, the lower module asks, the upper one answers. Accepted by the user 2026-11-26: ADR-0016, amendment 2.
+- `Postings.checkVoid` now also locks the document's live entries `FOR NO KEY UPDATE` and asks `EntryVoidHolds` (UC-SAL-004 step 4, before the certifier): with the close's `FOR SHARE` on its matched entries, either the sale's void request or the close goes first, and the other sees it (UC-SAL-004 E16, UC-TRE-013 A1).
+
+**What 10a publishes in `treasury.api`** (callers `purchasing` and `sales`, which depend on treasury):
+
+- `treasury.api.ReconciliationHolds`: implemented by `sales` (sales pending certification or with their cancellation pending, among the entries a close names), asked by UC-TRE-013 after it holds the matched entries (E8).
+- `treasury.api.BookItemDetails`: implemented by `purchasing` (a supplier payment's cheque number or bank reference, and the supplier's legal name) and `sales` (a receipt's reference and customer; a cash deposit's slip; a sale's customer), asked for a page of book items by document (UC-TRE-021, UC-TRE-022); a document type nobody answers shows its entry's reference only.
+- `treasury.api.BankReconciliations.matches(entryIds)`: the live match of each entry's bank line and its statement's state, read by `sales` for a cash deposit's state on the session's page (BR-POS-002 as revised; UC-POS-002 shows "Conciliado" beside "Pendiente de conciliación" when built, a change of the web only).
+
+**Lock order of 10a** (every writer takes what it needs in this order, so no cycle):
+
+1. The bank account: `FOR NO KEY UPDATE` through `markUsed` on its first movement (an import, a card settlement), else `FOR SHARE`.
+2. The statement `FOR NO KEY UPDATE`; then its previous statement, or its later ones for a reopening, `FOR SHARE`.
+3. The statement lines named (of the statement or carried), `FOR UPDATE` in id order; a match being removed, `FOR UPDATE`.
+4. The matched entries `FOR SHARE` in id order (`AccountLines.lock`): a match and a close.
+5. A card settlement or its void: the company's settlement lock (`pg_advisory_xact_lock(hashtextextended('treasury.card-settlement:' || tenant, 0))`).
+6. `Postings.post` (accounts, dimensions, period shared, counter) for a movement or a settlement recorded.
+
+A void, in any module, takes its document and its own rows first, then `Postings.voidFor`: the period shared, the `AJ` counter, the entry `FOR NO KEY UPDATE`, then reads `EntryVoidHolds` without a lock. No reconciliation writer locks a document, a period or a counter after an entry, and no void locks a statement, a line or a match, so a void and a close (or a match) meet only on the entry's row, where one waits for the other (UC-TRE-013 A1).
+
+**Go-live** (guidance, not code): the first statement of a bank account opens with the bank's balance as a `SALDO_INICIAL` line, which is matched with the book's opening of the account. The opening entry of a bank's ledger account is best posted with the bank's balance on one line and each item still in transit (a cheque issued and not cleared, a deposit not yet credited) on a line of its own, so the opening line matches the first and each item matches its bank line when it clears. Every earlier book line of the account is a candidate in the first reconciliation: a company that used BBA months before its first statement matches those months there.
+
 Read by other modules through `treasury.api`: since increment 6c-2, `treasury.api.BankAccounts` for the supplier payments (`find(ids, forShare)`, the accounts, shared-locked on request, with their ledger account, state, currency and name; `markUsed(id, ledgerAccountId, actor)`, the row locked `FOR NO KEY UPDATE` and `has_movements` set only when the account is active and still names that ledger account, at the payment's approval; `UseCase-PAY.md`, "Entities"); later the reconciliation.
 
 ## Actors
@@ -35,6 +91,8 @@ Read by other modules through `treasury.api`: since increment 6c-2, `treasury.ap
 | Finance manager | Creates and changes bank accounts (`bank_account.create`, `bank_account.update`) and voids bank movements (`bank_movement.void`); profile `FIN_GER` (and `ADMIN`) |
 | Treasurer | Records bank movements (`bank_movement.create`); profile `TESORERIA` (and `FIN_GER`, `ADMIN`) |
 | Reader | Sees the bank accounts (`bank.read`): `TESORERIA`, `FIN_GER`, `AUDITOR`, `ADMIN` |
+| Treasurer, as reconciler | Imports statements, matches, discards, closes a month (`bank.reconcile`): `TESORERIA`, `ADMIN`; records movements and card settlements from lines (`bank_movement.create` too) |
+| Finance manager, as approver | Reopens a closed month (`bank.approve`): `FIN_GER`, `ADMIN`; voids card settlements (`bank_movement.void`) |
 
 ## Prototype parity
 
@@ -47,7 +105,7 @@ From the prototype inventory of 2026-11-21 (`prototype-scout`, treasury section)
 | `111020103` BAC $ and `111020106` Internacional $ with `moneda` Q | UC-TRE-003 (BR-TRE-002) | deliberate: quetzales only for now, `currency` is `GTQ`; dollar accounts come with increment 10 and the exchange-rate lookup |
 | Supplier payment: PAG number, method, reference, "Cuenta bancaria" picked by name, posts D PROVEEDORES / H bank, no balance check (`s18PayBank` L5835, `S.pagosProveedores` L5837) | UC-PAY-008, UC-PAY-009 | deliberate: built with increment 6c-2: a bank account of this master, credited on its ledger account at the approval; no balance check, as the prototype (`UseCase-PAY.md`, "Prototype parity", "Payments") |
 | ISR payment to SAT picks the bank by the same filter (L5935) | none | deferred: UC-PAY (ISR withholding, after 6c-2) |
-| Bank reconciliation sketch: account, period, "Cargar estado de cuenta", "Reglas de match", fixed pairs with scores (`reconciliation` L5332-5375) | none | deferred: UC-TRE (a later increment; the sketch holds no rule, `BR-TRE.md` introduction) |
+| Bank reconciliation sketch (`reconciliation` L5332-5348, registered as `VISTAS.bbaConciliacion` L5375): see the table "Conciliación bancaria" below | UC-TRE-009..014, UC-TRE-019..025 | deliberate: sketch, designed (increment 10a) |
 | Cash flow (`cashFlowRender` L3829, `cashBalance` L2628, legacy codes) | none | deferred: UC-REP (BR-TRE-001) |
 | Customer receipt `registrarCobro` L1049: orphaned in the winning UI | UC-SAL-009 | built 2026-11-25 (increment 7b-2): a receipt into a bank account is in its balance and sets `hasMovements` (UC-TRE-002, UC-TRE-004) |
 | POS till `S.caja` L1976 and shifts L10990-10994 (deposits with no entry); petty cash: no module | UC-POS-001..006 | built with 7d (`UseCase-POS.md`); petty cash not planned |
@@ -55,7 +113,29 @@ From the prototype inventory of 2026-11-21 (`prototype-scout`, treasury section)
 | Permissions `PROFILES27` `bank.view`, `bank.approve`, `bank.reconcile`, `payment.*`; no screen checks them | `bank.read`, `bank_account.create`, `bank_account.update`, `bank_movement.create`, `bank_movement.void` | deliberate: BR-APR-005; `bank.read` renamed from `bank.view`; `bank.approve` and `bank.reconcile` wait for the reconciliation; a movement needs no approval (BR-TRE-004) |
 | No deposit, bank note, interest, fee or transfer between own accounts anywhere (scout 2026-11-22); `LEDGER_DOCS` has `IN` Ingresos and `EG` Egresos (L2778, L2779); V41 has `613010102` Comisiones Bancarias and `613010201` Intereses Ganados, which `MAP41` does not name | UC-TRE-005..008 | deliberate: designed, not ported (plan, item 8): four kinds posted at once as `IN`, `EG` and a new `TB`; the other account picked by the user within BR-TRE-005, no new system role |
 | The till's declared deposit, "sin asiento bancario automático" (`deposit38` L10993) | UC-POS-004 | built with 7d (BR-POS-002): it posts `IN` at once from the session, not as a bank movement; from 7d a bank movement may not post against the cash account (BR-TRE-005 as revised by the user, 2026-11-26): cash reaches a bank only through a session's deposit |
-| Menu entries "Caja y Bancos" (a POS till session) and "Conciliación Bancaria" under "Tesorería y Bancos" | UC-TRE-001, UC-TRE-002 | deliberate: the new screen "Cuentas bancarias" under "Tesorería y Bancos"; "Caja y Bancos" is the till (UC-POS) and the reconciliation is deferred |
+| Menu entries "Caja y Bancos" (a POS till session) and "Conciliación Bancaria" under "Tesorería y Bancos" | UC-TRE-001, UC-TRE-002, UC-TRE-010 | deliberate: the new screen "Cuentas bancarias" under "Tesorería y Bancos"; "Caja y Bancos" is the till (UC-POS); "Conciliación bancaria" is designed with increment 10a (UC-TRE-010), with "Liquidaciones de tarjetas" beside it (UC-TRE-016) |
+
+**Conciliación bancaria** (increment 10a). From the prototype-scout inventory of 2026-11-26: `function reconciliation()` L5332-5348, the only definition, registered as `VISTAS.bbaConciliacion` L5375; no later definition or wrapper changes it. It is a static sketch: two hard-coded pairs built from the first sale and the first purchase with a balance, two fixed scores, no handler anywhere, nothing written, nothing gated. The plan's rule "sketches are designed, not ported" applies: every row is `deliberate: sketch, designed`.
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| Header "Conciliación Bancaria", subtitle "Diseño de revisión: movimiento bancario ↔ documento / registro contable, sin duplicar contabilización" (L5334) | UC-TRE-019 | deliberate: sketch, designed: the statement's page "Conciliación {cuenta} {mes}"; "sin duplicar contabilización" kept as the principle that a match posts nothing (BR-TRE-011) and a line the books lack is recorded once, from the line (BR-TRE-015) |
+| Select "Cuenta bancaria", one fixed option "Banco Industrial · Monetaria GTQ", no handler (L5336) | UC-TRE-010 (filter `bankAccountId`), UC-TRE-009 | deliberate: sketch, designed: the company's bank accounts (UC-TRE-001), a statement per account and month |
+| Select "Período", one fixed option "Septiembre 2026", no handler (L5336) | UC-TRE-010 (filter `year`), UC-TRE-009 (`year`, `month`) | deliberate: sketch, designed: one statement per calendar month, closed in order (BR-TRE-009, BR-TRE-012) |
+| Button "Cargar estado de cuenta", no handler; no statement import anywhere in the file (L5336) | UC-TRE-009 | deliberate: sketch, designed: the bank's CSV read in the browser through a mapping kept per bank account, or lines typed in; each line once (BR-TRE-009, BR-TRE-010) |
+| Button "Reglas de match", no handler; no matching logic in the file (L5336) | UC-TRE-022 | deliberate: sketch, designed: fixed suggestions by amount, a date window and the reference, confirmed by the user (BR-TRE-011); no rules a user edits |
+| Bank row "BANCO · 03/09/2026", "DEPÓSITO / TRANSFERENCIA · {monto}", "Referencia: CLIENTE / FACTURA", the amount from the first sale with a balance, fallback Q24,500.00 (L5333, L5338) | UC-TRE-020 | deliberate: sketch, designed: the statement's lines as the bank listed them (date, description, reference, signed amount, balance); no amount taken from a sale |
+| Score "98%" (L5339) and "94%" (L5344), fixed text, hidden below 700 px (CSS L5061) | UC-TRE-022 | deliberate: sketch, designed: no percentage; a suggestion carries its reason (`REFERENCE`, `DATE`) and the days between |
+| Ledger row "ERP · CUENTA POR COBRAR", "{numero} · {cliente}", "Acción sugerida: aplicar cobro y conciliar." (L5340) | UC-TRE-021, UC-TRE-011 | deliberate: sketch, designed: the book items are the journal lines on the bank's ledger account, a receipt's among them (BR-TRE-011); a receivable not yet collected is not a book item of the bank, and collecting it is UC-SAL-009, not an action of the reconciliation |
+| Bank row "BANCO · 05/09/2026", "PAGO PROVEEDOR · {monto}", "Referencia de transferencia detectada." (L5343) | UC-TRE-020, UC-TRE-022 | deliberate: sketch, designed: the reference compared with the payment's cheque or transfer number, read through `treasury.api.BookItemDetails` |
+| Ledger row "ERP · CUENTA POR PAGAR", "{documento} · {proveedor}", "Acción sugerida: relacionar pago existente; no duplicar partida." (L5345) | UC-TRE-021, UC-TRE-011 | deliberate: sketch, designed: a posted supplier payment is a book item matched as it is; an unpaid invoice is not a book item of the bank |
+| No close, no state, no report, no reopen | UC-TRE-013, UC-TRE-014, UC-TRE-024 | deliberate: sketch, designed: the month closes when bank and books agree, matched items are then locked against voids (BR-TRE-012, BR-TRE-013), the report, the reopening by another person |
+| No discard of a line, no record from a line | UC-TRE-025, UC-TRE-012, UC-TRE-015 | deliberate: sketch, designed (BR-TRE-009, BR-TRE-015) |
+| Entry points: menu "Conciliación Bancaria" (`MENU22` L6374, group "Tesorería y Bancos", built by `buildMenu22` L6383), home step "04 Bancos" (L5218), "Ver conciliación" (L5328), step "06 Control" (L5778), button "Conciliación bancaria" (L5916) | UC-TRE-010 | deliberate: sketch, designed: one menu entry "Conciliación bancaria" under "Tesorería y Bancos", shown with `bank.read`, and a link from each bank account's page; the home and control steps are not ported (no home flow screen) |
+| Permissions: `bank.view` (TESORERIA, FIN_GER, AUDITOR), `bank.reconcile` (TESORERIA, "Conciliar"), `bank.approve` (FIN_GER) in `PROFILES27` (L6768-6776, `permShort27` L6804); nothing enforces them (L6383, L6713, L6801) | UC-TRE-009..025 | deliberate: sketch, designed: `bank.read` (renamed from `bank.view`), `bank.reconcile` and `bank.approve` with the same holders, enforced on the server (BR-APR-005); `bank.approve` reopens, it approves nothing else |
+| `controlCenter()` principle "Conciliación bancaria: relaciona movimientos; no duplica asientos" (L5361); the bank movement form's note "La conciliación bancaria relacionará después este movimiento con el estado de cuenta" (L5833-5835) | UC-TRE-011 | same: a match relates; it posts nothing |
+| Card sales: the debit rewritten to `112010103` "Tarjetas por liquidar - POS", "Cobro tarjeta pendiente de liquidación" (`postSale38` L10972-10974; the catalogue names it "Clientes tarjetas de credito", L11235; `MAP41.CXC_CARD` L11377); nothing settles it | UC-TRE-015..018 | deliberate: sketch, designed: the card settlement (BR-TRE-014), crediting the `CARD_RECEIVABLES` role's account (the catalogue's name kept, as UC-POS) with the commission to the new role `CARD_FEES` |
+| The till's deposit "requires bank conciliation and creates no bank entry" (`deposit38` L10992-10993) | UC-TRE-011, UC-POS-006 | deliberate: the deposit posts at once since 7d (BR-POS-002) and is a book item matched here; its state on the session's page read from treasury |
 
 ---
 
@@ -67,13 +147,23 @@ From the prototype inventory of 2026-11-21 (`prototype-scout`, treasury section)
 |---|---|---|---|---|
 | UC-TRE-003 | Create a bank account | `POST /api/v1/bank-accounts` | `bank_account.create` | BR-TRE-002, BR-TRE-007, BR-APR-005 |
 | UC-TRE-004 | Change a bank account | `PATCH /api/v1/bank-accounts/{id}` | `bank_account.update` | BR-TRE-002, BR-TRE-003, BR-TRE-007, BR-TRE-008, BR-APR-005 |
-| UC-TRE-008 | Void a bank movement | `POST /api/v1/bank-movements/{id}/void` | `bank_movement.void` | BR-TRE-006, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-APR-005, BR-APR-007 |
+| UC-TRE-008 | Void a bank movement | `POST /api/v1/bank-movements/{id}/void` | `bank_movement.void` | BR-TRE-006, BR-TRE-013, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-APR-005, BR-APR-007 |
+| UC-TRE-018 | Void a card settlement | `POST /api/v1/card-settlements/{id}/void` | `bank_movement.void` | BR-TRE-014, BR-TRE-013, BR-JRN-014, BR-APR-005, BR-APR-007 |
+| UC-TRE-024 | Reopen a reconciliation | `POST /api/v1/bank-statements/{id}/reopen` | `bank.approve` | BR-TRE-012, BR-APR-005 |
 
 ### Treasurer Use Cases
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
 | UC-TRE-007 | Record a bank movement | `POST /api/v1/bank-movements` | `bank_movement.create` | BR-TRE-002, BR-TRE-004, BR-TRE-005, BR-TRE-006, BR-JRN-001, BR-JRN-003, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-NUM-001, BR-APR-005 |
+| UC-TRE-009 | Import a bank statement | `POST /api/v1/bank-accounts/{id}/statements` | `bank.reconcile` | BR-TRE-009, BR-TRE-010, BR-TRE-002, BR-TRE-008, BR-APR-005 |
+| UC-TRE-011 | Match statement lines with book items | `POST /api/v1/bank-statements/{id}/matches` | `bank.reconcile` | BR-TRE-011, BR-APR-005 |
+| UC-TRE-012 | Record a bank movement from a statement line | `POST /api/v1/bank-statements/{id}/lines/{lineId}/movement` | `bank_movement.create` | BR-TRE-015, BR-TRE-011, BR-TRE-004, BR-TRE-005, BR-TRE-006, BR-APR-005 |
+| UC-TRE-013 | Close a month's reconciliation | `POST /api/v1/bank-statements/{id}/close` | `bank.reconcile` | BR-TRE-012, BR-TRE-011, BR-APR-005 |
+| UC-TRE-015 | Record a card settlement | `POST /api/v1/card-settlements` | `bank_movement.create` | BR-TRE-014, BR-TRE-015, BR-TRE-008, BR-COA-007, BR-JRN-013, BR-APR-005 |
+| UC-TRE-022 | Suggest matches | `GET /api/v1/bank-statements/{id}/suggestions` | `bank.reconcile` | BR-TRE-011, BR-APR-005 |
+| UC-TRE-023 | Remove a match | `DELETE /api/v1/bank-statements/{id}/matches/{matchId}` | `bank.reconcile` | BR-TRE-011, BR-APR-005 |
+| UC-TRE-025 | Discard statement lines | `POST /api/v1/bank-statements/{id}/discard` | `bank.reconcile` | BR-TRE-009, BR-APR-005 |
 
 ### Reader Use Cases
 
@@ -83,6 +173,13 @@ From the prototype inventory of 2026-11-21 (`prototype-scout`, treasury section)
 | UC-TRE-002 | See a bank account | `GET /api/v1/bank-accounts/{id}` | `bank.read` | BR-APR-005 |
 | UC-TRE-005 | List bank movements | `GET /api/v1/bank-movements` | `bank.read` | BR-TRE-004, BR-TRE-006, BR-APR-005 |
 | UC-TRE-006 | See a bank movement | `GET /api/v1/bank-movements/{id}` | `bank.read` | BR-TRE-006, BR-APR-005 |
+| UC-TRE-010 | List bank statements | `GET /api/v1/bank-statements` | `bank.read` | BR-TRE-009, BR-APR-005 |
+| UC-TRE-014 | Bank reconciliation report | `GET /api/v1/reports/bank-reconciliation` | `bank.read` | BR-TRE-012, BR-APR-005 |
+| UC-TRE-016 | List card settlements | `GET /api/v1/card-settlements` | `bank.read` | BR-TRE-014, BR-APR-005 |
+| UC-TRE-017 | See a card settlement | `GET /api/v1/card-settlements/{id}` | `bank.read` | BR-TRE-014, BR-APR-005 |
+| UC-TRE-019 | See a bank statement | `GET /api/v1/bank-statements/{id}` | `bank.read` | BR-TRE-009, BR-TRE-012, BR-APR-005 |
+| UC-TRE-020 | List a statement's lines | `GET /api/v1/bank-statements/{id}/lines` | `bank.read` | BR-TRE-009, BR-APR-005 |
+| UC-TRE-021 | List a statement's book items | `GET /api/v1/bank-statements/{id}/book-items` | `bank.read` | BR-TRE-011, BR-APR-005 |
 
 ---
 
@@ -102,6 +199,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | `ledgerAccount` | `{ id, code, name, status }` of the account the movements are posted to |
 | `active` | Boolean |
 | `hasMovements` | Boolean: once true, the ledger account never changes (BR-TRE-002) |
+| `statementFormat` | **10a** (designed): the CSV mapping of UC-TRE-009 last saved for the account, or `null` |
 
 ### UC-TRE-001: List bank accounts
 
@@ -187,7 +285,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 
 **Goal:** The user reads a bank account's data and goes to its movements.
 
-**Description:** Returns the bank account with its ledger account. The page shows the data, "Editar" for a user with `bank_account.update`, its balance and a link "Ver libro mayor" to the general ledger of its ledger account (UC-FIN-001, UC-FIN-003; for a user with `report.read`: the web decides to show them, the report checks the permission itself), the bank movements recorded on it (UC-TRE-005 filtered by the account) and "Registrar movimiento" for a user with `bank_movement.create` (UC-TRE-007). **6c-2 (built 2026-11-23):** the supplier payments posted from it lower its balance and show in its general ledger (they are not bank movements, BR-TRE-004); for a user with `payment.read` the page has "Ver pagos a proveedores" to the supplier payments filtered by the account (UC-PAY-006 with `bankAccountId`); `hasMovements` is also set by its first posted payment (BR-TRE-008). Tested under UC-PAY-009 (TC-PAY-009-02, TC-PAY-009-06).
+**Description:** Returns the bank account with its ledger account. The page shows the data, "Editar" for a user with `bank_account.update`, its balance and a link "Ver libro mayor" to the general ledger of its ledger account (UC-FIN-001, UC-FIN-003; for a user with `report.read`: the web decides to show them, the report checks the permission itself), the bank movements recorded on it (UC-TRE-005 filtered by the account) and "Registrar movimiento" for a user with `bank_movement.create` (UC-TRE-007). **6c-2 (built 2026-11-23):** the supplier payments posted from it lower its balance and show in its general ledger (they are not bank movements, BR-TRE-004); for a user with `payment.read` the page has "Ver pagos a proveedores" to the supplier payments filtered by the account (UC-PAY-006 with `bankAccountId`); `hasMovements` is also set by its first posted payment (BR-TRE-008). Tested under UC-PAY-009 (TC-PAY-009-02, TC-PAY-009-06). **10a** (designed 2026-11-26): the shape gains `statementFormat`, the CSV column mapping saved by the account's last CSV import (UC-TRE-009; `null` until one), an additive field; `hasMovements` is also set by the account's first statement and first card settlement (BR-TRE-008); the page links to the account's statements (UC-TRE-010 filtered by it) for `bank.read`. Tested under UC-TRE-009 (TC-TRE-009-02).
 
 | Field | Value |
 |---|---|
@@ -769,7 +867,7 @@ none.
 
 **Postconditions (Success):** The movement `ANULADO` with `void_reason`, `voided_at`, `voided_by`, its `version` one higher; its entry `VOIDED` with a reversal `AJ` (UC-JRN-004's postconditions); an `audit_event` `bank_movement.void` and the ledger's `journal_entry.void` and `journal_entry.post`.
 
-**Rules:** BR-TRE-006, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-APR-005, BR-APR-007
+**Rules:** BR-TRE-006, BR-TRE-013, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-APR-005, BR-APR-007
 
 **Prototype:** none (see "Prototype parity"). The sale's void (`anularVenta` L1018) is the prototype's one document that reverses its entries.
 
@@ -839,6 +937,13 @@ none.
 | 1 | System | The user recorded the movement (`created_by`; `FIN_GER` holds both `bank_movement.create` and `bank_movement.void`), administrator included. Answers `422` with `params.document` `BANK_MOVEMENT`; nothing changes and no number is taken. The database refuses it too (`bank_movement_guard: `voided_by` equal to `created_by``) |
 | 2 | Web | For its recorder, the movement's page shows "Anular movimiento" disabled with "Usted registró este movimiento: debe anularlo otra persona." (UC-TRE-006) |
 
+**E9: Matched in a closed reconciliation** (at Step 4) `TRE_ENTRY_RECONCILED` (BR-TRE-013), designed with increment 10a (2026-11-26)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A line of the movement's entry (its bank account's, or for a transfer either one's) is in a live match of a `CERRADO` statement: `Postings.voidFor` asks treasury's `EntryVoidHolds` after locking the entry and refuses. Answers `409` with `params.bankAccountId`, `params.statementId`, `params.year` and `params.month`; nothing changes and no number is taken. The database refuses it too (treasury's guard on `journal_entry`). Matched in an `ABIERTO` statement, the void goes on and that match then names a voided entry (UC-TRE-011 A2). Tested under UC-TRE-013 (TC-TRE-013-06) |
+| 2 | Web | Says the month's reconciliation must be reopened first (UC-TRE-024), with a link to it |
+
 #### Alternative Flows
 
 **A1: The user cancels** (at Step 1)
@@ -861,7 +966,7 @@ none.
 
 **Sample Response** `200`, `ETag: "2"`: the movement with `"status": "ANULADO"`, `voidReason`, `voidedAt`, `voidedBy`, `entry.status` `VOIDED` and `reversal` `{ "number": "AJ-2026-000004" }`.
 
-**Error codes:** `TRE_MOVEMENT_STATUS_INVALID` (409), `JRN_VOID_BY_AUTHOR` (422), `JRN_PERIOD_CLOSED` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `TRE_MOVEMENT_STATUS_INVALID` (409), `TRE_ENTRY_RECONCILED` (409, 10a), `JRN_VOID_BY_AUTHOR` (422), `JRN_PERIOD_CLOSED` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -876,6 +981,1726 @@ none.
 | TC-TRE-008-07 | The recorder cannot void it (E8, BR-APR-007) | A deposit recorded by the finance manager (`bank_movement.create` and `bank_movement.void`) | The finance manager voids it; then another person with `bank_movement.void` | `422 JRN_VOID_BY_AUTHOR` with `document` `BANK_MOVEMENT`; then `200` | After the refusal the movement `REGISTRADO` at version 1, its entry `POSTED`, no `bank_movement.void` | api |
 | TC-TRE-008-08 | The database refuses the recorder's void (BR-APR-007) | A recorded deposit | As the owner role, the void's `UPDATE` (`ANULADO`, reason, time, version + 1) with `voided_by` = `created_by`; the same with another user id | The first refused naming BR-APR-007; the second gets past the guard (rolled back) | `bank_movement_guard` | api |
 
+### Bank statements and their reconciliation (increment 10a)
+
+Designed 2026-11-26 from the list the user approved that day; the prototype's screen is a sketch, designed here, not ported ("Prototype parity", "Conciliación bancaria"). Shapes shared by UC-TRE-009 to UC-TRE-025:
+
+**The statement's shape** (`BankStatementResponse`), the answer of UC-TRE-009, UC-TRE-013, UC-TRE-019, UC-TRE-024 and UC-TRE-025, and an item of UC-TRE-010:
+
+| Field | Holds |
+|---|---|
+| `id`, `version`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy` | As in `API_CONVENTIONS.md`, section 3. `version` rises with every import, match, removal, discard, movement or settlement recorded from a line, close and reopen of the statement |
+| `bankAccount` | `{ id, name, bankName, active }` |
+| `year`, `month` | The calendar month the statement covers |
+| `status` | `ABIERTO`, `CERRADO` or `DESCARTADO` (BR-TRE-009, BR-TRE-012) |
+| `openingBalance` | Cents: the account's first statement's, as given at its first import; any other's, the previous statement's `closingBalance` once that one is `CERRADO`, else `null` |
+| `linesTotal` | Cents: the sum of the live `MOVIMIENTO` lines (not the `SALDO_INICIAL` line) |
+| `lineCount`, `unmatchedCount`, `discardedCount` | The live lines (the opening line included), those still `PENDIENTE`, and the discarded ones |
+| `closingBalance` | Cents, the bank's final balance typed at the close; `null` while `ABIERTO` |
+| `bookBalance` | Cents: the balance of the bank account's ledger account at the month end, read now while `ABIERTO`, frozen at the close |
+| `outstanding` | `{ bookDebits, bookCredits, bankCredits, bankDebits }` in cents: the unmatched book items dated on or before the month end (debits, deposits in transit; credits, cheques and payments not yet cleared), and the unmatched statement lines of the account up to this statement (credits, money the bank took in that the books lack; debits, money it took out). Live while `ABIERTO`, frozen at the close |
+| `lastBalance`, `difference` | Cents: the running balance of the month's last line (by date, batch, position) when the lines carry balances, and `lastBalance − (openingBalance + linesTotal)`: not zero when a line is missing or wrong; each `null` when the lines carry no balance or the opening is not known. Once `CERRADO`, `lastBalance` is the `closingBalance` typed and `difference` 0. (The book side needs no difference of its own: with every match balanced, the book balance less the outstanding book items plus the outstanding bank lines always equals the opening plus the lines, BR-TRE-012) |
+| `previous` | `{ id, year, month, status }` of the previous month's statement, or `null` for the account's first |
+| `canMatch` | Boolean: `ABIERTO` and the previous `CERRADO` or none (BR-TRE-011) |
+| `closedAt`, `closedBy`, `closedByName` | The last close, else `null` |
+| `reopenings` | `[{ at, by, byName, reason }]`, oldest first; empty when never reopened |
+
+**The line's shape** (`StatementLineResponse`): `id`, `statementId`, `kind` (`MOVIMIENTO`, `SALDO_INICIAL`), `batch` (1 for the first import of the statement, then 2, 3, …) and `position` (from 1 in its batch), `date`, `description`, `reference` (each `null` when empty), `amount` (signed cents), `balance` (cents or `null`), `status` (`PENDIENTE`, `CONCILIADA`, `DESCARTADA`), `match` (`{ id, statementId, year, month }` of the live match it is in, the statement it was made in, else `null`), `discardReason`, `discardedAt`, `discardedBy` (`null` unless discarded).
+
+**The book item's shape** (`BookItemResponse`): `entryId`, `lineNo`, `entryNumber`, `date`, `type` (`IN`, `EG`, `TB`, `CO`, `VE`, `DI`, …), `origin` (`MANUAL`, `TREASURY`, `PURCHASING`, `SALES`), `document` (`{ type, id }` or `null` for a manual entry), `reference` (the entry's), `bankReference` (the cheque, transfer or slip number the document holds, read through `treasury.api.BookItemDetails`, else `null`), `party` (the supplier's or customer's name the document names, read the same way, else `null`), `concept`, `description` (the line's), `amount` (signed cents: debit less credit), `entryStatus` (`POSTED` or `VOIDED`: a voided one appears only inside a match made before its void), `match` (`{ id, statementId, year, month }` or `null`).
+
+**The match's shape** (`BankMatchResponse`): `id`, `version` (1 while live, 2 once removed), `statementId`, `status` (`ACTIVA`, `DESHECHA`), `lines` (`[{ id, statementId, date, reference, amount }]`), `items` (`[{ entryId, lineNo, entryNumber, date, amount, entryStatus }]`), `total` (cents), `createdAt`, `createdBy`, `removedAt`, `removedBy`, `removeReason` (`null` while live).
+
+### UC-TRE-009: Import a bank statement
+
+**Goal:** The treasurer brings the bank's movements of a month for one bank account into the system, from the bank's CSV file or typed in, without importing any line twice.
+
+**Description:** Creates the month's statement of the bank account, or appends to it while it is `ABIERTO` (BR-TRE-009). **How the file travels** (Claude's choice for the user): the browser reads the CSV file, applies the bank account's column mapping, shows a preview of every line with its errors, and sends the lines as JSON (dates ISO, amounts as integer cents built from the decimal text, never through a floating-point number). Reasons: the server never parses an untrusted spreadsheet format (encodings, separators, formula cells), every line is validated with a field error on its own path (`lines[12].date`), no file storage is needed (the presigned upload of `API_CONVENTIONS.md`, section 10, is not built, and the file would be kept for nobody: the lines are the record), and the 1 MB JSON limit holds 3 000 lines, more than a month of the company's busiest account (a larger file goes in several requests, which the dedupe key keeps safe). The file is not kept: its name, its SHA-256 (computed by the browser, informational) and its line count go into the audit event. **The column mapping** is part of this use case, not its own (Claude's choice): the body of a CSV import carries the mapping it used (`format`), and a successful import saves it as the bank account's (one row per bank account, `bank_statement_format`), which UC-TRE-002 returns as `statementFormat` so the next import starts from it; no endpoint writes it alone. A line already imported for the bank account is a duplicate (BR-TRE-010): the request is refused naming them, or, when it asks to skip them, the others are imported and the skipped ones are named. The account's first statement takes the bank's opening balance (`openingBalance`), kept as a line `SALDO_INICIAL` to be matched with the book's opening (go-live note in "Entities"); a later month needs the previous month's statement and opens at its closing balance. The first statement of an account marks it as having movements (BR-TRE-008: its ledger account never changes afterwards).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Treasurer |
+| Trigger | "Importar estado de cuenta" on the statements list or on a bank account's page; picks the month and a CSV file (or "Digitar líneas"), checks the preview, "Importar" |
+
+**Preconditions:** Permissions `bank.read` and `bank.reconcile`. The statement of that month is `ABIERTO` or does not exist.
+
+**Postconditions (Success):** The statement `ABIERTO` (created, or `version` one higher), with the new lines `PENDIENTE` in a new batch; on a CSV import, the bank account's mapping saved; on the account's first statement, a `SALDO_INICIAL` line and the account's `has_movements`; an `audit_event` `bank_statement.import` (INFO) with the bank account, the month, the source (`CSV` or `MANUAL`), the file's name and SHA-256, the lines imported and skipped, and their total.
+
+**Rules:** BR-TRE-009, BR-TRE-010, BR-TRE-002, BR-TRE-008, BR-APR-005
+
+**Prototype:** "Cargar estado de cuenta" (`reconciliation` L5336), a button with no handler: the sketch, designed here.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Importar estado de cuenta": the bank account (the page's when opened from one), the month (the month after the account's latest statement by default), "Archivo CSV" or "Digitar líneas". For a file: picks it; the dialog applies the account's saved mapping (or asks for one: the columns of the date, description, reference, and either debit and credit or one signed amount, and optionally the balance; the date format `DD/MM/YYYY` by default; the decimal separator; the rows to skip at the top) and shows the preview: each line's date, description, reference, amount and balance, the lines outside the month and those that do not parse marked, the count and the total. For the account's first statement it asks for the opening balance. The user clicks "Importar" |
+| 2 | Web | Sends `POST /api/v1/bank-accounts/{id}/statements` with the body and an `Idempotency-Key` |
+| 3 | System | Validates the body (types, limits, each line's date within the month, amounts not zero, the mapping's shape; unknown fields refused) |
+| 4 | System | In one transaction: reads the bank account `FOR SHARE` (`FOR NO KEY UPDATE` when it has no movements yet, to set `has_movements`); finds the account's statements: none (the first: `openingBalance` required), or the month's (locked `FOR NO KEY UPDATE`; it must be `ABIERTO`, E4), or none for the month (the previous month's must exist, E7, and the month may not be before the first, E8). Computes each line's dedupe key (BR-TRE-010) and looks for duplicates among the account's live lines (E5, A3); checks each running balance when every line carries one (E6) |
+| 5 | System | Creates the statement when new (with the `SALDO_INICIAL` line on the account's first, when the opening is not zero) or raises its version; inserts the lines in a new batch, numbered in the request's order; saves the mapping on a CSV import; inserts the `audit_event` |
+| 6 | System | Answers `201` (statement created) or `200` (lines appended) with the statement's shape, `Location: /api/v1/bank-statements/{id}`, `ETag`, and `import: { batch, imported, skipped: [indexes] }` |
+| 7 | Web | Shows "Se importaron {n} líneas al estado de cuenta de {mes}." and opens the statement (UC-TRE-019) |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `bank.reconcile` |
+| 2 | Web | A user without it sees no "Importar estado de cuenta" |
+
+**E2: Invalid body** (at Step 3) `VALIDATION_FAILED` (BR-TRE-009)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Every field error in one answer: `REQUIRED` (`year`, `month`, `source`, `lines`, `lines[n].date`, `lines[n].amount`; `fileName` and `format` for `CSV`), `INVALID_FORMAT` (a date; an amount that is not an integer; `fileSha256` not 64 hexadecimal characters), `OUT_OF_RANGE` (`month` outside 1 to 12; `year` before 2026 or a month after the current one; `lines` empty or over 3 000; `lines[n].date` outside the month; `lines[n].amount` 0 or beyond ±1 000 000 000 000; `lines[n].balance` beyond ±100 000 000 000 000; `openingBalance` beyond the same), `TOO_LONG` (`lines[n].description` over 200, `lines[n].reference` over 40, `fileName` over 200), `NOT_ALLOWED_VALUE` (`source` outside `CSV`, `MANUAL`; a `format` member outside its set), `UNKNOWN_FIELD` (`format` or `fileName` on a `MANUAL` import, `status`, `kind`, or an unknown field). A text holding a control character other than a tab: `INVALID_FORMAT` |
+| 2 | Web | The preview marks the same lines before anything is sent |
+
+**E3: Bank account not found** (at Step 4) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The id does not exist, belongs to another tenant, or is not a UUID. Answers `404`. An inactive bank account takes statements (its last months still reconcile) |
+
+**E4: The month is closed** (at Step 4) `TRE_STATEMENT_STATUS_INVALID` (BR-TRE-009)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The month's statement is `CERRADO`. Answers `409` with `params.status`; nothing is imported |
+| 2 | Web | Says the month's reconciliation is closed and, for a holder of `bank.approve`, that it can be reopened (UC-TRE-024) |
+
+**E5: Lines already imported** (at Step 4) `TRE_STATEMENT_LINE_DUPLICATE` (BR-TRE-010)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Lines of the request have the key of a live line of the bank account and `skipDuplicates` is not true. Answers `409` with `params.indexes` (in `lines`, from 0) and `params.count`; nothing is imported |
+| 2 | Web | Marks those lines in the preview "Ya importada" and offers "Omitir las ya importadas e importar las demás" (A3) |
+
+**E6: The running balances do not follow** (at Step 4) `TRE_STATEMENT_BALANCE_CHAIN` (BR-TRE-009)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Every line carries `balance` and one, from the second on, is not the line before's balance plus its own amount. Answers `422` with `params.index`, `params.expected` and `params.balance`. Lines with no balance, or some with and some without, are not checked |
+| 2 | Web | Says the mapping is probably wrong (a debit read as a credit, a column swapped) and keeps the dialog |
+
+**E7: The previous month is missing** (at Step 4) `TRE_STATEMENT_PREVIOUS_MISSING` (BR-TRE-009)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The bank account has statements, none for the month asked nor for the month before it, and the month is after its first. Answers `409` with the missing `year` and `month` |
+
+**E8: Before the account's first statement** (at Step 4) [api] `TRE_STATEMENT_BEFORE_FIRST` (BR-TRE-009)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The month is before the bank account's first live statement. Answers `409` with that statement's `year` and `month` |
+
+**E9: Missing, replayed or reused key** (at Step 2) [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-TRE-003 E5: the same key and body answer the stored `201` or `200` again, with no second batch |
+
+**E10: Waited too long for a lock** (at Step 4) [api] `SERVICE_UNAVAILABLE`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Another writer of the statement (a match, a close) holds it past the lock timeout: `503` with `Retry-After: 1`; nothing is imported |
+
+#### Alternative Flows
+
+**A1: Lines typed in** (at Step 1)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Chooses "Digitar líneas" and types each line: date, description, reference, "Crédito" or "Débito" and the amount |
+| 2 | Web | Sends `source` `MANUAL`, no `format`, no `fileName` |
+
+**A2: More lines for the same month** (at Step 4) (BR-TRE-009)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The month's statement exists and is `ABIERTO`: the lines go into a new batch of it; the answer is `200`. On the account's first statement an `openingBalance` sent again while its `SALDO_INICIAL` line is unmatched replaces it: the old line `DESCARTADA` (reason "Saldo inicial corregido"), a new one in the batch; once that line is matched, `openingBalance` is refused with `NOT_ALLOWED_VALUE`. On a later month `openingBalance` is `UNKNOWN_FIELD` |
+
+**A3: Skip the duplicates** (at Step 4) (BR-TRE-010)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends the same lines with `skipDuplicates: true` (and a new `Idempotency-Key`: another request) |
+| 2 | System | Imports the lines that are not duplicates and answers their count, with `import.skipped` the indexes left out; a request whose every line is a duplicate answers `200` with `imported` 0 and writes no batch, only the `audit_event` |
+
+**A4: An overlapping export** (at Step 4) (BR-TRE-010)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A file from the 1st to the 20th was imported, then one from the 1st to the 31st: with `skipDuplicates` the lines up to the 20th are found again (same date, amount, reference and occurrence) and only the rest is imported. Two equal fees of one day are two lines in both files (occurrences 1 and 2) |
+
+#### API Endpoint
+
+`POST /api/v1/bank-accounts/{id}/statements`: synchronous. **`Idempotency-Key` required** (a create). No `If-Match` (it creates or appends; the statement is locked, and the dedupe key makes a repeat harmless). Body: `year`, `month`, `source` (`CSV`, `MANUAL`), `fileName` and `fileSha256` (`CSV` only; the SHA-256 optional), `format` (`CSV` only: `{ "dateColumn", "descriptionColumn", "referenceColumn", "amountColumn" | ("debitColumn", "creditColumn"), "balanceColumn", "dateFormat" (`DD/MM/YYYY`, `D/M/YYYY`, `YYYY-MM-DD`, `DD-MM-YYYY`, `MM/DD/YYYY`), "decimalSeparator" (`.`, `,`), "skipRows" (0 to 50), "headerRow" (boolean), "debitPositive" (boolean: a signed amount whose debits come positive) }`, columns 1 to 100 by position), `openingBalance` (the account's first statement only), `skipDuplicates` (default `false`), `lines` (1 to 3 000, each `{ "date", "description", "reference", "amount", "balance" }`, `description`, `reference` and `balance` optional, texts trimmed).
+
+**Headers Required:** `Content-Type: application/json`, `Idempotency-Key`, `X-XSRF-TOKEN`.
+
+**Sample Request**
+
+```json
+{ "year": 2026, "month": 11, "source": "CSV", "fileName": "BI-noviembre.csv",
+  "fileSha256": "9f2c1b0d4e8a7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d3c2b",
+  "format": { "dateColumn": 1, "descriptionColumn": 2, "referenceColumn": 3, "debitColumn": 4, "creditColumn": 5,
+              "balanceColumn": 6, "dateFormat": "DD/MM/YYYY", "decimalSeparator": ".", "skipRows": 0, "headerRow": true },
+  "lines": [ { "date": "2026-11-03", "description": "DEPOSITO EFECTIVO", "reference": "778812", "amount": 500000, "balance": 2500000 },
+             { "date": "2026-11-05", "description": "CHEQUE PAGADO", "reference": "000123", "amount": -849600, "balance": 1650400 } ] }
+```
+
+**Sample Response** `201`, `Location: /api/v1/bank-statements/{id}`, `ETag: "1"`
+
+```json
+{ "id": "0193e2a0-1c00-7a10-8c01-000000000s01", "version": 1, "bankAccount": { "id": "…", "name": "BI Monetaria principal", "bankName": "Banco Industrial", "active": true },
+  "year": 2026, "month": 11, "status": "ABIERTO", "openingBalance": null, "linesTotal": -349600, "lineCount": 2, "unmatchedCount": 2,
+  "discardedCount": 0, "closingBalance": null, "bookBalance": 1650400,
+  "outstanding": { "bookDebits": 500000, "bookCredits": 849600, "bankCredits": 500000, "bankDebits": 849600 }, "lastBalance": 1650400, "difference": null,
+  "previous": { "id": "…", "year": 2026, "month": 10, "status": "ABIERTO" }, "canMatch": false,
+  "closedAt": null, "closedBy": null, "closedByName": null, "reopenings": [],
+  "import": { "batch": 1, "imported": 2, "skipped": [] } }
+```
+
+**Error codes:** `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `TRE_STATEMENT_STATUS_INVALID` (409), `TRE_STATEMENT_LINE_DUPLICATE` (409), `TRE_STATEMENT_BALANCE_CHAIN` (422), `TRE_STATEMENT_PREVIOUS_MISSING` (409), `TRE_STATEMENT_BEFORE_FIRST` (409), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-009-01 | Import a CSV on screen | The treasurer; a bank account the spec creates in the second demo company with no statement; a CSV fixture of 5 lines with debit and credit columns | "Importar estado de cuenta", the file, map the columns, the opening balance, "Importar" | The preview shows 5 lines and the total; the notice; the statement's page with 6 lines (the opening one first) | A second import of the same file offers "Omitir las ya importadas" and then imports 0; the mapping is proposed on the next import; in `finally` the lines are discarded (UC-TRE-025) and the bank account deactivated | e2e |
+| TC-TRE-009-02 | The first statement, its opening line and the freeze | A bank account without movements | The sample with `openingBalance` 2 000 000 | `201`, `Location`, `ETag: "1"` | `ABIERTO`; three lines: the `SALDO_INICIAL` of 2000000 dated the 1st, then the two in order with `batch` 1 and `position` 1 and 2; `linesTotal` −349600; `openingBalance` 2000000; the account's `hasMovements` true (UC-TRE-004 then refuses a new ledger account with `409 TRE_BANK_ACCOUNT_HAS_MOVEMENTS`); the mapping saved and returned by `GET /bank-accounts/{id}` as `statementFormat`; one `audit_event` `bank_statement.import` with source, file name, SHA-256, 2 imported, 0 skipped, the total | api |
+| TC-TRE-009-03 | Append, then the next month | The statement of November with one batch | Another import of November; an import of December; an import of February 2027 (no January) | `200` with `batch` 2; `201` for December with `previous` November and `openingBalance` `null` (November open); `409 TRE_STATEMENT_PREVIOUS_MISSING` with `year` 2027 and `month` 1 | December has no `SALDO_INICIAL` line; `openingBalance` on December is `UNKNOWN_FIELD` | api |
+| TC-TRE-009-04 | Duplicates (BR-TRE-010) | November imported with two equal fees of −4500 on the 30th, no reference | The same file again; with `skipDuplicates`; a file with three equal fees of that day; a file with the first fee's reference `"00 123"` and the stored `"123"` | `409 TRE_STATEMENT_LINE_DUPLICATE` with `indexes` and `count`; `200` with `imported` 0 and every index in `skipped`; `200` with one imported (the third occurrence); the reference variant is a duplicate | A discarded line no longer counts (its file imports again); another bank account's identical line is not a duplicate; as the owner role, a second live line with the same key is refused by the unique index | api |
+| TC-TRE-009-05 | Validation | none | Each missing field; `month` 13; a month after today; a line dated in another month; amount 0; amount 12.5; 3 001 lines; a 201-character description; `format` on a `MANUAL` import; `"status": "CERRADO"`; a description with a control character | `400 VALIDATION_FAILED` each | Each field error on its path (`lines[n].date` …), every error in one answer; nothing saved | api |
+| TC-TRE-009-06 | Running balances | Lines with balances, the second off by 100 | Import | `422 TRE_STATEMENT_BALANCE_CHAIN` with `index` 1, `expected`, `balance` | Lines where only some carry a balance are not checked and import | api |
+| TC-TRE-009-07 | A closed month, before the first, the opening corrected | November `CERRADO`; the account's first statement October | Import into November; into September; on October (open, its opening line unmatched) `openingBalance` again; then with the opening line matched | `409 TRE_STATEMENT_STATUS_INVALID` with `status` `CERRADO`; `409 TRE_STATEMENT_BEFORE_FIRST` with October; `200` with the old opening line `DESCARTADA` and a new one; `400` with `NOT_ALLOWED_VALUE` on `openingBalance` | Nothing imported by the refusals | api |
+| TC-TRE-009-08 | Idempotent replay | none | The same key and body twice; the same key with another body | The stored answer twice, one batch; `422 IDEMPOTENCY_KEY_REUSED` | One `audit_event` | api |
+| TC-TRE-009-09 | Tenant isolation and no permission | Tenants A and B | As B, an import on A's bank account; as the auditor (`bank.read` only) | `404 RESOURCE_NOT_FOUND`; `403 AUTH_FORBIDDEN` with `bank.reconcile` | Nothing saved in A | api |
+| TC-TRE-009-10 | Two imports at once | November open | Two imports of the same new lines at once, both with `skipDuplicates` | Both `200`; one holds the lines, the other `imported` 0 | No line twice; batches 2 and (when it wrote one) 3 | api |
+
+### UC-TRE-010: List bank statements
+
+**Goal:** The user finds the statements of the company's bank accounts and sees which months are reconciled.
+
+**Description:** Returns the statements, the latest month first, with filters by bank account, year and status. The screen "Conciliación bancaria" (Tesorería y Bancos) shows the table: Cuenta bancaria, Mes, Estado ("Abierto", "Conciliado"), Líneas, Pendientes, Saldo del banco (the closing one once closed, else the last line's running balance), Saldo según libros; a row opens the statement (UC-TRE-019). A discarded statement is listed only when asked for (`status=DESCARTADO`).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader |
+| Trigger | Opens Tesorería y Bancos, Conciliación bancaria; or a bank account's page |
+
+**Preconditions:** Permission `bank.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-TRE-009, BR-APR-005
+
+**Prototype:** the sketch's "Cuenta bancaria" and "Período" selects (`reconciliation` L5336), one fixed option each: designed here.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Conciliación bancaria" |
+| 2 | Web | Sends `GET /api/v1/bank-statements` |
+| 3 | System | Validates the parameters; reads the statements under RLS with the filters, ordered, one page plus one row, the count, and each one's figures (the live ones computed as UC-TRE-019 does, the closed ones frozen) |
+| 4 | System | Answers `200` with the page and `total` |
+| 5 | Web | Shows the table; "Importar estado de cuenta" for a holder of `bank.reconcile` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `bank.read` |
+
+**E2: Invalid parameters** (at Step 3) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`, `PAGE_SIZE_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An unknown parameter, a malformed `bankAccountId`, a `year` that is not a number, a `status` outside its set: `400 QUERY_PARAM_INVALID` with `params.param`; a sort field outside the whitelist: `SORT_FIELD_INVALID`; `size` above 200: `PAGE_SIZE_INVALID` |
+
+#### Alternative Flows
+
+**A1: Filters** (at Step 2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends any of `bankAccountId`, `year`, `status` (repeatable); kept in the URL. With no `status`, `ABIERTO` and `CERRADO` |
+
+#### API Endpoint
+
+`GET /api/v1/bank-statements`: synchronous. **Offset pagination** (`page`, `size` up to 200). Filter whitelist: `bankAccountId` (UUID), `year` (number), `status` (repeatable: `ABIERTO`, `CERRADO`, `DESCARTADO`). Sortable fields: `period` (year and month), `bankAccount` (its name); default `-period` (the latest month first), then the bank account's name, then the id. `period` is served by `bank_statement_period_idx (tenant_id, year, month, id)`, the account filter by `bank_statement_account_idx (tenant_id, bank_account_id, year, month)`.
+
+**Counts:** plain COUNT under the filters (justified: a company has a handful of bank accounts and twelve statements a year each, read when a person opens the screen; `db/CLAUDE.md`, "Counters", rule 5). The live figures of each row are read with one bounded aggregate per page over `bank_statement_line_statement_idx (tenant_id, statement_id, status)` and the ledger's balance; the page holds at most 200 statements, of which the open ones are a few.
+
+**Sample Response** `200`: `{ "items": [ <the statement's shape, without `import`> ], "page": { "size": 50, "hasNext": false, "total": 3 } }`.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `PAGE_SIZE_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-010-01 | List on screen | A statement the spec imports for a bank account it creates | Open "Conciliación bancaria", filter by the account | The row with "Abierto", its line and pending counts | A row opens the statement; the filter is in the URL | e2e |
+| TC-TRE-010-02 | Default order, tie and filters | Two bank accounts with statements for October and November each; one `CERRADO`, one `DESCARTADO` | none; `bankAccountId`; `year`; `status=CERRADO`; `status=DESCARTADO`; `sort=bankAccount`; `size=1&page=2` | Month descending, then the account's name, then the id; the matches of each filter | The discarded one only with its filter; `total` counts the matches; no row repeated across pages | api |
+| TC-TRE-010-03 | Invalid parameters | none | `bankAccountId=abc`; `status=OTRO`; `sort=closingBalance`; `size=201`; `foo=1` | `400` each | `QUERY_PARAM_INVALID` with `param`; `SORT_FIELD_INVALID` with `allowed` `["period","bankAccount"]`; `PAGE_SIZE_INVALID` | api |
+| TC-TRE-010-04 | Tenant isolation and no permission | Statements in tenants A and B | `GET` as a user of B, also with A's `bankAccountId`; as a user without `bank.read` | Only B's; nothing for A's account; `403 AUTH_FORBIDDEN` with `bank.read` | No id of A appears | api |
+
+### UC-TRE-011: Match statement lines with book items
+
+**Goal:** The treasurer ties what the bank shows to what the books hold, so the month's differences are only the items still in transit.
+
+**Description:** Creates a match in an `ABIERTO` statement whose previous month is `CERRADO` (or that is the account's first): one or more statement lines, of this statement or left unmatched by an earlier one of the same bank account, with one or more book items, the journal lines on the bank account's ledger account whose entry is posted and not a reversal, dated on or before the statement's month end (BR-TRE-011). The amounts must add up to the same cents; one to one, one to many (a deposit slip the bank shows as one line for two receipts) or many to one (a supplier payment the bank shows in two charges), never many to many. **How treasury reads the books** (Claude's choice, approved with the use cases 2026-11-26): the book items are journal lines, the common ground of every module's posting, read through `ledger.api.AccountLines` (see "Entities"); treasury depends on no upper module, and a manual entry on the bank's account is matched like a document's. What each line belongs to is the entry's document (type and id), its number and reference; the cheque, transfer or slip number and the partner's name the document holds are asked of the module that owns it through `treasury.api.BookItemDetails`, which `purchasing` and `sales` implement (they depend on treasury, ADR-0013). A suggested pair (UC-TRE-022) is confirmed through this same use case.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Treasurer |
+| Trigger | On the statement's page, selects lines on the left ("Estado de cuenta") and book items on the right ("Libros"), the totals equal, "Conciliar"; or "Confirmar" on a suggestion |
+
+**Preconditions:** Permissions `bank.read` and `bank.reconcile`. The statement `ABIERTO` and its previous month `CERRADO` or none.
+
+**Postconditions (Success):** A match `ACTIVA` with its lines `CONCILIADA` and its items; the statement's `version` one higher; an `audit_event` `bank_match.create` (INFO) with the statement's bank account and month, the lines (date, reference, amount), the items (entry number, line, amount) and the total.
+
+**Rules:** BR-TRE-011, BR-APR-005
+
+**Prototype:** the sketch's two fixed pairs, "BANCO · DEPÓSITO / TRANSFERENCIA" ↔ "ERP · CUENTA POR COBRAR" and "BANCO · PAGO PROVEEDOR" ↔ "ERP · CUENTA POR PAGAR", with "Acción sugerida" (`reconciliation` L5338-5345): designed here.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | On the statement's page (UC-TRE-019) the pending lines (UC-TRE-020, `status=PENDIENTE`, with the carried ones of earlier months) and the pending book items (UC-TRE-021) side by side; selects some of each; the bar shows both totals and the difference; "Conciliar" is enabled when it is zero |
+| 2 | Web | Sends `POST /api/v1/bank-statements/{id}/matches` with `{ "lineIds": [...], "items": [{ "entryId", "lineNo" }] }` and an `Idempotency-Key` |
+| 3 | System | Validates the body (1 to 200 lines, 1 to 200 items, UUIDs, no repeats) |
+| 4 | System | In one transaction, in the order of "Entities", "Lock order": the bank account `FOR SHARE`; the statement `FOR NO KEY UPDATE` (`ABIERTO`, E3) and its previous `FOR SHARE` (`CERRADO`, E3); the lines `FOR UPDATE` in id order (each of the bank account, of this or an earlier statement, `PENDIENTE`: E4); the items' entries `FOR SHARE` in id order through `AccountLines.lock` (each on the bank account's ledger account, `POSTED`, not a reversal, dated on or before the month end, in no live match: E5); the shape (E6) and the sums (E7) |
+| 5 | System | Inserts the match and its items, sets the lines `CONCILIADA` with the match, raises the statement's version, inserts the `audit_event`; the database checks the match at commit |
+| 6 | System | Answers `201` with the match's shape, `Location: /api/v1/bank-statements/{id}/matches/{matchId}` |
+| 7 | Web | Moves the pair to "Conciliadas" and refreshes the figures |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `bank.reconcile` |
+| 2 | Web | A user without it sees the statement read-only |
+
+**E2: Invalid body or not found** (at Steps 3 and 4) [api] `VALIDATION_FAILED`, `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `REQUIRED` (`lineIds`, `items`, `items[n].entryId`, `items[n].lineNo`), `INVALID_FORMAT` (a UUID, a `lineNo` that is not a positive integer), `OUT_OF_RANGE` (more than 200 of either), `NOT_UNIQUE` (a line or an item twice), `REFERENCE_NOT_FOUND` (a line id that is no statement line of the company, an item that is no journal line of the company), `UNKNOWN_FIELD`; `400`. The statement unknown or another tenant's: `404` |
+
+**E3: The statement takes no match** (at Step 4) `TRE_STATEMENT_STATUS_INVALID`, `TRE_STATEMENT_PREVIOUS_OPEN` (BR-TRE-011)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The statement is not `ABIERTO`: `409 TRE_STATEMENT_STATUS_INVALID` with `params.status`. The previous month's statement is `ABIERTO`: `409 TRE_STATEMENT_PREVIOUS_OPEN` with its `statementId`, `year` and `month` |
+| 2 | Web | The page offers no "Conciliar" and says the previous month is to be closed first, with a link to it |
+
+**E4: A line cannot be matched** (at Step 4) `TRE_LINE_STATUS_INVALID` (BR-TRE-011)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A line is already in a live match (`MATCHED`), discarded (`DISCARDED`), of another bank account (`OTHER_ACCOUNT`) or of a later statement (`LATER_STATEMENT`). Answers `409` with `params.lineId` and `params.reason`; nothing is written |
+
+**E5: A book item cannot be matched** (at Step 4) `TRE_MATCH_ITEM_INVALID` (BR-TRE-011)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The journal line is not on the bank account's ledger account (`NOT_BANK_ACCOUNT`), its entry is `VOIDED` (`VOIDED`) or a reversal (`REVERSAL`), it is dated after the statement's month end (`AFTER_MONTH`: it waits for the next month's reconciliation), or it is in a live match (`MATCHED`). Answers `422` with `params.entryId`, `params.lineNo` and `params.reason` |
+
+**E6: Many to many, or an empty side** (at Step 3) `TRE_MATCH_SHAPE_INVALID` (BR-TRE-011)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | More than one line and more than one item, or none of either. Answers `422` with `params.lines` and `params.items` (their counts) |
+| 2 | Web | "Conciliar" stays disabled for such a selection, with the reason |
+
+**E7: The totals differ** (at Step 4) `TRE_MATCH_UNBALANCED` (BR-TRE-011)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The lines' amounts and the items' amounts (debit less credit) do not add up to the same cents. Answers `422` with `params.linesTotal` and `params.itemsTotal` |
+
+**E8: Missing, replayed or reused key** (at Step 2) [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-TRE-003 E5: a replay answers the stored `201`, with no second match |
+
+**E9: Waited too long for a lock** (at Step 4) [api] `SERVICE_UNAVAILABLE`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A void of an item's document holds its entry, or another writer the statement, past the lock timeout: `503` with `Retry-After: 1`; nothing is written |
+
+#### Alternative Flows
+
+**A1: A line of an earlier month** (at Step 1) (BR-TRE-011)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | A cheque booked in October and cleared in November: October closed with it outstanding; in November's statement the October line (if the bank showed it then) or November's line is matched with the October book item. A November line the books record only in December stays outstanding in November and is matched in December's statement, where the line is carried |
+
+**A2: A voided item in a live match** (after Step 6) (BR-TRE-013)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A document whose entry is in a match of this open statement is voided by its module (a void is not stopped while the reconciliation is open): the match shows the item with `entryStatus` `VOIDED`, and the close is refused until the match is removed (UC-TRE-013 E7, UC-TRE-023) |
+
+**A3: A deposit of a closed cash session with another amount** (at Step 1) (BR-POS-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | The bank shows Q900.00 for a session's deposit of Q1,000.00 made before the session's close (it cannot be voided, UC-POS-006 E5). The accountant posts a manual entry for the Q100.00 (UC-JRN-001: debit the account the company keeps for it, credit the bank's ledger account); the treasurer matches the bank's line with both book items (many to one: 1 000 − 100 = 900) |
+
+**A4: The opening line** (at Step 1) (BR-TRE-009)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | On the account's first statement, matches the `SALDO_INICIAL` line with the book's opening of the bank account (the go-live entry's line, "Entities", "Go-live") |
+
+#### API Endpoint
+
+`POST /api/v1/bank-statements/{id}/matches`: synchronous. **`Idempotency-Key` required** (a create). No `If-Match`: the statement's lock and the lines' and items' uniqueness make a concurrent match safe, and two people may reconcile one statement. Body: `lineIds` (1 to 200), `items` (1 to 200 of `{ entryId, lineNo }`).
+
+**Headers Required:** `Content-Type: application/json`, `Idempotency-Key`, `X-XSRF-TOKEN`.
+
+**Sample Request**
+
+```json
+{ "lineIds": ["0193e2a0-1c00-7a10-8c01-000000000l02"], "items": [ { "entryId": "0193d0b1-2c00-7a10-8c01-000000000e09", "lineNo": 2 } ] }
+```
+
+**Sample Response** `201`, `Location: /api/v1/bank-statements/{id}/matches/{matchId}`
+
+```json
+{ "id": "0193e2a0-1c00-7a10-8c01-000000000x01", "version": 1, "statementId": "…", "status": "ACTIVA",
+  "lines": [ { "id": "…l02", "statementId": "…", "date": "2026-11-05", "reference": "000123", "amount": -849600 } ],
+  "items": [ { "entryId": "…e09", "lineNo": 2, "entryNumber": "EG-2026-000014", "date": "2026-11-02", "amount": -849600, "entryStatus": "POSTED" } ],
+  "total": -849600, "createdAt": "2026-12-03T15:00:00Z", "createdBy": "…", "removedAt": null, "removedBy": null, "removeReason": null }
+```
+
+**Error codes:** `TRE_STATEMENT_STATUS_INVALID` (409), `TRE_STATEMENT_PREVIOUS_OPEN` (409), `TRE_LINE_STATUS_INVALID` (409), `TRE_MATCH_ITEM_INVALID` (422), `TRE_MATCH_SHAPE_INVALID` (422), `TRE_MATCH_UNBALANCED` (422), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-011-01 | Match on screen | A statement the spec imports with a deposit line of Q5,000.00 and a bank movement of that amount it records | Select both, "Conciliar" | The pair under "Conciliadas"; the pending counts fall by one each | "Conciliar" disabled while the totals differ; in `finally` the match is removed and the movement voided | e2e |
+| TC-TRE-011-02 | Each kind of book item | One bank account; a bank movement, a supplier payment, a cash sale received on it, a receipt into it, a cash-session deposit, a card settlement and a manual entry on its ledger account; a statement line for each | A one-to-one match of each | `201` each | Each line `CONCILIADA`; each item's `match` set (UC-TRE-021); the `document` of each item names its type (`BANK_MOVEMENT`, `SUPPLIER_PAYMENT`, `SALE`, `RECEIPT`, `CASH_DEPOSIT`, `CARD_SETTLEMENT`, `null` for the manual one); `bankReference` of the payment is its cheque number, of the deposit its slip; one `audit_event` `bank_match.create` each with lines, items and total | api |
+| TC-TRE-011-03 | One to many and many to one | A line of 300 000 and two receipts of 100 000 and 200 000; two lines of −50 000 and −30 000 and a payment of −80 000 | Both matches; then two lines with two items | `201` twice; `422 TRE_MATCH_SHAPE_INVALID` with `lines` 2 and `items` 2 | The match's `total` 300000 and −80000 | api |
+| TC-TRE-011-04 | Lines and items that cannot be matched | A matched line; a discarded line; another account's line; December's line from November's statement; a voided payment's line and its reversal's; a line on another ledger account; a payment dated December 1 in November's statement; a matched item | A match with each | `409 TRE_LINE_STATUS_INVALID` with `MATCHED`, `DISCARDED`, `OTHER_ACCOUNT`, `LATER_STATEMENT`; `422 TRE_MATCH_ITEM_INVALID` with `VOIDED`, `REVERSAL`, `NOT_BANK_ACCOUNT`, `AFTER_MONTH`, `MATCHED` | Nothing written by any | api |
+| TC-TRE-011-05 | Totals, body, statement state | November open with October open; then October closed; November closed | A match in November while October is open; amounts differing by one cent; each body error; a match in closed November | `409 TRE_STATEMENT_PREVIOUS_OPEN` with October; `422 TRE_MATCH_UNBALANCED` with both totals; `400` with the field codes of E2; `409 TRE_STATEMENT_STATUS_INVALID` | The statement's version unchanged by the refusals | api |
+| TC-TRE-011-06 | A carried line (A1) | October closed with a line of −20 000 unmatched; a payment of −20 000 dated November 2 | In November's statement, match October's line with the payment | `201` | The match belongs to November; October's frozen figures unchanged; October's line `CONCILIADA` with `match.statementId` November | api |
+| TC-TRE-011-07 | A match and a void at once | A payment's line and its statement line | The match and the payment's void (UC-PAY-010) together, many times | Either the match `201` and then the void `200` (the match then names a voided entry, A2), or the void and then `422 TRE_MATCH_ITEM_INVALID` with `VOIDED` | No deadlock | api |
+| TC-TRE-011-08 | Idempotent replay | none | The same key and body twice; the same key with another body | The stored `201` twice, one match; `422 IDEMPOTENCY_KEY_REUSED` | | api |
+| TC-TRE-011-09 | Tenant isolation and no permission | A statement of tenant A | As B, a match on A's statement; on B's statement with A's line and A's entry; as the auditor | `404 RESOURCE_NOT_FOUND`; `400` with `REFERENCE_NOT_FOUND` on both; `403 AUTH_FORBIDDEN` with `bank.reconcile` | Nothing written in A | api |
+| TC-TRE-011-10 | The database keeps the match | A live match | As the owner role: a match whose sums differ; whose item is on another account, voided or dated after the month; a line set `CONCILIADA` with no match; a second live match of a line or an item; a match inserted in a closed statement; a delete of a match row | The database refuses each at commit or at once | The match's commit-time check, the line's guard and the unique indexes name the failure; no delete grant | api |
+
+### UC-TRE-012: Record a bank movement from a statement line
+
+**Goal:** The treasurer books what the bank did and the books lack (a fee, interest, a deposit nobody recorded) straight from the bank's line, and it is matched at once.
+
+**Description:** Records a bank movement through UC-TRE-007 (its checks, its posting through `ledger.api.Postings`, its codes) from an unmatched statement line, and matches the two in the same transaction (BR-TRE-015). The bank account is the statement's; the amount is the line's without its sign; a line above zero gives a deposit (`DEPOSITO`) or a bank credit note (`NOTA_CREDITO_BANCARIA`, interest), a line below zero a bank debit note (`NOTA_DEBITO_BANCARIA`, a fee) or a transfer to another of the company's bank accounts (`TRANSFERENCIA`, the line on the sending account); the date is the line's or a later one up to the statement's month end; the bank's reference is the line's (or typed when the line has none). The other account follows BR-TRE-005 as in UC-TRE-007.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Treasurer |
+| Trigger | "Registrar movimiento" on a pending line of the statement's page; picks the kind and the other account; "Registrar" |
+
+**Preconditions:** Permissions `bank.read`, `bank.reconcile` and `bank_movement.create`; for the pickers `account.read` and `dimension.read`. The statement `ABIERTO` and its previous `CERRADO` or none; the line pending; an open period for the date.
+
+**Postconditions (Success):** As UC-TRE-007 (the movement `REGISTRADO`, its entry posted, `bank_movement.create` and `journal_entry.post`), plus a match `ACTIVA` of the line and the movement's line 1, the statement's version one higher, and the `audit_event` `bank_match.create`.
+
+**Rules:** BR-TRE-015, BR-TRE-011, BR-TRE-004, BR-TRE-005, BR-TRE-006, BR-APR-005
+
+**Prototype:** none: the sketch has no action (`reconciliation` L5338-5345).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | "Registrar movimiento" on a line: the dialog of UC-TRE-007 with the bank account, the amount and the reference fixed from the line, the date the line's (changeable up to the month end), the kinds the line's sign allows (debit note by default for a line below zero, deposit above), the concept prefilled from the line's description; picks the other account (or the receiving bank account) and the dimensions; "Registrar" |
+| 2 | Web | Sends `POST /api/v1/bank-statements/{id}/lines/{lineId}/movement` with `{ kind, date, concept, counterpartAccountId | destinationBankAccountId, bankReference?, branchId?, costCenterId?, businessLineId?, projectId? }` and an `Idempotency-Key` |
+| 3 | System | Checks `bank.reconcile` besides the endpoint's `bank_movement.create` (E1); validates the body as UC-TRE-007 step 3 without `bankAccountId` and `amount` |
+| 4 | System | In one transaction: the bank account `FOR SHARE`; the statement `FOR NO KEY UPDATE` and its previous `FOR SHARE` (E4); the line `FOR UPDATE` (of the bank account, of this or an earlier statement, `PENDIENTE`: E4); the kind against the line's sign (E3); the date within the line's date and the month end (E5) |
+| 5 | System | Records the movement as UC-TRE-007 steps 4 and 5 (the bank accounts shared, the other account checked, `Postings.post`: the period shared and open, the next `IN`, `EG` or `TB` number) |
+| 6 | System | Inserts the match of the line and the entry's line 1 (the bank account's), sets the line `CONCILIADA`, raises the statement's version; inserts the `audit_event` `bank_match.create` |
+| 7 | System | Answers `201` with the movement's shape (UC-TRE-005), `Location: /api/v1/bank-movements/{id}`, and `match: { id }` |
+| 8 | Web | Shows "Se registró el movimiento {número de partida} y se concilió con la línea." |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Without `bank_movement.create`: `403` with `params.permission` = `bank_movement.create`; with it but without `bank.reconcile`: `403` with `bank.reconcile` |
+| 2 | Web | "Registrar movimiento" is shown only to who holds both |
+
+**E2: Invalid body or not found** (at Steps 3 and 4) [api] `VALIDATION_FAILED`, `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | UC-TRE-007 E2's field errors, and `UNKNOWN_FIELD` on `bankAccountId` and `amount`; `REQUIRED` on `bankReference` when the line has none. The statement or the line unknown, another tenant's, or not UUIDs: `404` |
+
+**E3: The kind does not fit the line** (at Step 4) `TRE_LINE_AMOUNT_MISMATCH` (BR-TRE-015)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A deposit or a credit note on a line below zero, or a debit note or a transfer on a line above zero. Answers `422` with `params.lineAmount`, `params.amount` and `params.kind` |
+
+**E4: The line or the statement takes no match** (at Step 4) `TRE_LINE_STATUS_INVALID`, `TRE_STATEMENT_STATUS_INVALID`, `TRE_STATEMENT_PREVIOUS_OPEN` (BR-TRE-011)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-TRE-011 E3 and E4. Nothing is recorded |
+
+**E5: A date outside the line's window** (at Step 4) `VALIDATION_FAILED` (BR-TRE-015)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `date` before the line's date or after the statement's month end: `OUT_OF_RANGE` on `date` with `params.min` and `params.max` |
+
+**E6: UC-TRE-007's refusals** (at Step 5) `VALIDATION_FAILED`, `JRN_PERIOD_MISSING`, `JRN_PERIOD_CLOSED`, `JRN_ACCOUNT_INACTIVE`, `JRN_LINE_DIMENSION_REQUIRED`, `JRN_LINE_DIMENSION_INACTIVE` (BR-TRE-004, BR-TRE-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-TRE-007 E3 to E5: an inactive bank account (`REFERENCE_INACTIVE` on `bankAccountId`, the statement's), the other account refused by BR-TRE-005, the posting refused by the ledger. Nothing is recorded or matched and no number is taken |
+| 2 | Web | A closed period says to leave the line outstanding and record it in the next month's reconciliation (A1) |
+
+**E7: Missing, replayed or reused key** (at Step 2) [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-TRE-007 E6: a replay answers the stored `201`, with no second movement, entry or match |
+
+**E8: Waited too long for a lock** (at Steps 4 and 5) [api] `SERVICE_UNAVAILABLE`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-TRE-007 E7, or another writer of the statement: `503` with `Retry-After: 1`; nothing is written |
+
+#### Alternative Flows
+
+**A1: The line's period is closed** (at Step 1) (BR-TRE-015)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | An October fee found after October's accounting period closed: October's reconciliation closes with the line outstanding ("Débitos del banco no registrados"); in November's statement the carried line is recorded with a November date and matched there |
+
+**A2: A transfer out** (at Step 1) (BR-TRE-004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | A line below zero that is a transfer to another bank account of the company: "Transferencia entre cuentas propias" and the receiving account. The movement's line 1 (the sending account's credit) is matched; the receiving account's line 2 is matched later in that account's reconciliation |
+
+#### API Endpoint
+
+`POST /api/v1/bank-statements/{id}/lines/{lineId}/movement`: synchronous. `@RequiresPermission("bank_movement.create")` and the service requires `bank.reconcile` (E1). **`Idempotency-Key` required** (it posts an entry). Body: UC-TRE-007's without `bankAccountId` and `amount`; `date` optional (the line's date by default); `bankReference` optional (the line's by default, required when it has none).
+
+**Headers Required:** `Content-Type: application/json`, `Idempotency-Key`, `X-XSRF-TOKEN`.
+
+**Sample Request**
+
+```json
+{ "kind": "NOTA_DEBITO_BANCARIA", "concept": "Comisión por manejo de cuenta", "counterpartAccountId": "0193a5c2-8a00-7b10-9c01-0000000006c2",
+  "costCenterId": "0193c1a0-1b00-7a10-8c01-000000000c01" }
+```
+
+**Sample Response** `201`, `Location: /api/v1/bank-movements/{id}`, `ETag: "1"`: the movement's shape with `amount` 4500, `date` the line's, `bankReference` the line's, `entry` `{ "number": "EG-2026-000031", "status": "POSTED" }`, and `"match": { "id": "…" }`.
+
+**Error codes:** `TRE_LINE_AMOUNT_MISMATCH` (422), `TRE_LINE_STATUS_INVALID` (409), `TRE_STATEMENT_STATUS_INVALID` (409), `TRE_STATEMENT_PREVIOUS_OPEN` (409), `VALIDATION_FAILED` (400), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_ACCOUNT_INACTIVE` (422), `JRN_LINE_DIMENSION_REQUIRED` (422), `JRN_LINE_DIMENSION_INACTIVE` (422), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-012-01 | Record a fee on screen | A statement the spec imports with a fee line of −45.00; the treasurer | "Registrar movimiento" on the line, an expense account, "Registrar" | The notice with the entry's number; the line under "Conciliadas" | The movement shows in "Movimientos bancarios"; in `finally` the match is removed and the movement voided by the finance manager | e2e |
+| TC-TRE-012-02 | A debit note from a line | A line of −4 500 dated the 30th | The sample | `201`, `Location`, `ETag: "1"` | `NOTA_DEBITO_BANCARIA` of 4500 dated the 30th with the line's reference; the entry `EG` posted, line 1 crediting the bank's ledger account; a live match of the line and line 1; the line `CONCILIADA`; the statement's version +1; `bank_movement.create`, `journal_entry.post` and `bank_match.create` | api |
+| TC-TRE-012-03 | Kinds and the line's sign, dates | A line above zero and one below | A deposit and a credit note on the one above; a debit note on it; a transfer on the one below with a receiving account; a date the day before the line; a date after the month end; a line with no reference and no `bankReference` | `201`, `201`, `422 TRE_LINE_AMOUNT_MISMATCH`, `201`; `400` with `OUT_OF_RANGE` on `date` twice; `400` with `REQUIRED` on `bankReference` | The transfer's match names its line 1 (the sending account) | api |
+| TC-TRE-012-04 | UC-TRE-007's checks and the period | A line in a month whose period is closed; the cash account; a matched line; a statement whose previous is open | A movement on each | `409 JRN_PERIOD_CLOSED`; `400` with `REFERENCE_NOT_ALLOWED` on `counterpartAccountId`; `409 TRE_LINE_STATUS_INVALID`; `409 TRE_STATEMENT_PREVIOUS_OPEN` | No movement, entry, number or match; the same line recorded from the next month's statement (A1) with a date in it gives `201` | api |
+| TC-TRE-012-05 | Permissions, replay, tenant isolation | Tenants A and B | As a user with `bank_movement.create` and not `bank.reconcile`; as one with `bank.reconcile` only; the same key and body twice; as B on A's statement and line | `403` with `bank.reconcile`; `403` with `bank_movement.create`; the stored `201`, one movement; `404 RESOURCE_NOT_FOUND` | Nothing written by the refusals | api |
+
+### UC-TRE-013: Close a month's reconciliation
+
+**Goal:** The treasurer closes the month: the bank and the books agree, the differences are only the items in transit, and what was matched stays matched.
+
+**Description:** Closes an `ABIERTO` statement whose previous month is `CERRADO` (or that is the account's first) with the closing balance the bank's statement shows (BR-TRE-012). The checks: the opening balance plus the movement lines equals that closing balance (every line imported); the book balance of the bank account's ledger account at the month end, less the unmatched book items dated on or before it, plus the unmatched statement lines of the account up to this statement, equals it too; no match names an entry voided since; and no matched entry's document waits for an outside party (a sale pending certification or cancellation, asked of `treasury.api.ReconciliationHolds`, which `sales` implements). The close freezes the closing balance, the book balance, the four outstanding totals and the list of outstanding items (`bank_statement_outstanding`), and from then on the matched items cannot be voided (BR-TRE-013). The second check follows from the first: with every match balanced and the bank account's ledger account frozen, the book balance less the outstanding book items plus the outstanding bank lines always equals the opening plus the lines (the matched items and lines are equal, and each side's remainder is outstanding). It is kept as a cross-check, computed independently from the ledger, so data broken outside the rules (a row changed by hand, a defect) is refused rather than frozen; through the API it cannot fail, since the opening line, its one way to fail, cannot be discarded (UC-TRE-025 E4).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Treasurer |
+| Trigger | "Cerrar conciliación" on the statement's page; types the bank's final balance; confirms |
+
+**Preconditions:** Permissions `bank.read` and `bank.reconcile`. The statement `ABIERTO`, its previous `CERRADO` or none.
+
+**Postconditions (Success):** The statement `CERRADO` with `closing_balance`, `book_balance`, the outstanding totals, `closed_at`, `closed_by`, its `version` one higher; the outstanding items frozen with the close's number; an `audit_event` `bank_statement.close` (WARNING, like a period's close but not critical: it can be reopened by another person) with the bank account, the month and the figures.
+
+**Rules:** BR-TRE-012, BR-TRE-011, BR-APR-005
+
+**Prototype:** none: the sketch has no close.
+
+**Lock order:** the bank account `FOR SHARE` → the statement `FOR NO KEY UPDATE` → its previous `FOR SHARE` → the entries of its live matches `FOR SHARE` in id order (`AccountLines.lock`) → the reads (`ReconciliationHolds`, the balance, the outstanding items) → the writes ("Entities", "Lock order").
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | "Cerrar conciliación": the dialog shows the opening balance, the lines' total, the computed final balance, the book balance, the outstanding totals and the difference, and asks for "Saldo final según el banco" (prefilled with the last line's running balance when the lines carry one). Confirms |
+| 2 | Web | Sends `POST /api/v1/bank-statements/{id}/close` with `{ "closingBalance": … }` and `If-Match: "<version>"` |
+| 3 | System | Validates the body (`closingBalance` an integer within ±100 000 000 000 000) |
+| 4 | System | In one transaction, in the lock order above: the statement `ABIERTO` (E3) and the version (E9); the previous `CERRADO` (E4); the lines (E5); the matches' entries locked and live (E7); the documents' holds (E8); the book balance at the month end (`AccountLines.balance`) and the outstanding items, and the equation (E6) |
+| 5 | System | Sets `CERRADO` with the figures, who and when, raising the version; inserts the outstanding items with the close's number; inserts the `audit_event`; the database checks the close at commit |
+| 6 | System | Answers `200` with the statement's shape (frozen figures, `difference` 0) and the new `ETag` |
+| 7 | Web | Shows "Se cerró la conciliación de {mes}." and offers the report (UC-TRE-014) |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `bank.reconcile` |
+
+**E2: Invalid body or not found** (at Steps 3 and 4) [api] `VALIDATION_FAILED`, `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `REQUIRED`, `INVALID_FORMAT` or `OUT_OF_RANGE` on `closingBalance`; `UNKNOWN_FIELD`; `400`. The statement unknown or another tenant's: `404` |
+
+**E3: Not open** (at Step 4) `TRE_STATEMENT_STATUS_INVALID` (BR-TRE-012)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The statement is `CERRADO` or `DESCARTADO`, also when two closes run at once and the other got there first. Answers `409` with `params.status` |
+
+**E4: The previous month is open** (at Step 4) `TRE_STATEMENT_PREVIOUS_OPEN` (BR-TRE-012)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `409` with the previous statement's `statementId`, `year` and `month` |
+
+**E5: The lines do not reach the bank's balance** (at Step 4) `TRE_RECONCILIATION_LINES_INCOMPLETE` (BR-TRE-012)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The opening balance plus the movement lines is not `closingBalance`. Answers `422` with `params.openingBalance`, `params.linesTotal` and `params.closingBalance`; nothing changes |
+| 2 | Web | Says a line is missing or wrong, or the typed balance is |
+
+**E6: The reconciliation does not balance** (at Step 4) `TRE_RECONCILIATION_UNBALANCED` (BR-TRE-012)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `bookBalance − (bookDebits − bookCredits) + (bankCredits − bankDebits)` is not `closingBalance`. Answers `422` with `params.bookBalance`, `params.outstandingBook`, `params.outstandingBank`, `params.closingBalance` and `params.difference`. A defence in depth: with E5 passed and the matches balanced it holds by construction, so it fails only on data changed outside the API (a discarded opening line, a match row edited by hand); an unexplained posting on the account is not a failure but an outstanding book item |
+
+**E7: A match names a voided entry** (at Step 4) `TRE_RECONCILIATION_MATCH_VOIDED` (BR-TRE-012, BR-TRE-013)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A live match of the statement holds an item whose entry is `VOIDED` (voided while the statement was open, UC-TRE-011 A2). Answers `409` with `params.entries` (their numbers) |
+| 2 | Web | Lists the matches to remove (UC-TRE-023) |
+
+**E8: A matched document waits for an outside party** (at Step 4) `TRE_RECONCILIATION_DOCUMENT_PENDING` (BR-TRE-012)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `ReconciliationHolds` (sales) names matched entries of sales pending certification or with their cancellation pending (ADR-0018): their entries may still be reversed by the certifier's answer. Answers `409` with `params.holder` `SALE` and `params.entries` |
+| 2 | Web | Says to wait for the certifier and close again |
+
+**E9: Stale version** (at Step 4) `VERSION_CONFLICT`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The statement changed since it was read (a match, an import). Answers `412` with `params.current` |
+| 2 | Web | Reloads the figures and asks again |
+
+**E10: Missing `If-Match`** (at Step 3) [api] `VERSION_REQUIRED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `428` |
+
+**E11: Waited too long for a lock** (at Step 4) [api] `SERVICE_UNAVAILABLE`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A void of a matched document holds its entry past the lock timeout: `503` with `Retry-After: 1`; nothing changes (after the void the close finds the match voided, E7) |
+
+#### Alternative Flows
+
+**A1: A void and the close at the same moment** (at Step 4) [api] (BR-TRE-013)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The close holds the matched entries `FOR SHARE`; a void locks its entry `FOR NO KEY UPDATE`. Whichever comes first wins: a void first makes the close find the match voided (E7); a close first makes the void find the reconciliation closed (`TRE_ENTRY_RECONCILED`) |
+
+**A2: The month with nothing outstanding** (at Step 6)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Every line and every book item of the month matched: the outstanding totals are 0 and the book balance equals the bank's |
+
+#### API Endpoint
+
+`POST /api/v1/bank-statements/{id}/close`: synchronous. **`If-Match` required** (the statement's version: a close confirms the figures the user saw). `Idempotency-Key` not used: the version makes a repeat harmless (`409` or `412`). Body `{ "closingBalance": <cents> }`.
+
+**Headers Required:** `Content-Type: application/json`, `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Request** `If-Match: "14"`
+
+```json
+{ "closingBalance": 1650400 }
+```
+
+**Sample Response** `200`, `ETag: "15"`: the statement with `"status": "CERRADO"`, `closingBalance` 1650400, the frozen `bookBalance` and `outstanding`, `difference` 0, `closedAt`, `closedBy`.
+
+**Error codes:** `TRE_STATEMENT_STATUS_INVALID` (409), `TRE_STATEMENT_PREVIOUS_OPEN` (409), `TRE_RECONCILIATION_LINES_INCOMPLETE` (422), `TRE_RECONCILIATION_UNBALANCED` (422), `TRE_RECONCILIATION_MATCH_VOIDED` (409), `TRE_RECONCILIATION_DOCUMENT_PENDING` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-013-01 | Close on screen | A statement the spec imports and matches fully, for a bank account it creates | "Cerrar conciliación", the final balance, confirm | The notice; the statement "Conciliado" with its figures | "Importar" and "Conciliar" no longer offered; in `finally` the administrator reopens it (UC-TRE-024) and the spec discards its lines | e2e |
+| TC-TRE-013-02 | Close with items outstanding | A first statement: opening 1 000 000 matched with the go-live entry; a deposit in the books not in the bank (+200 000); a cheque in the books not cleared (−150 000); a bank fee not in the books (−4 500); the rest matched | Close with the bank's balance | `200`, `ETag` +1 | `bookBalance` at the month end; `outstanding` `bookDebits` 200000, `bookCredits` 150000, `bankDebits` 4500; `difference` 0; four outstanding items frozen with close number 1; one `audit_event` `bank_statement.close` WARNING with the figures | api |
+| TC-TRE-013-03 | The checks (E3 to E6) | A closed statement; one whose previous is open; one with a line missing; a first statement whose opening line is left unmatched while the book's opening is too; a first statement whose opening line the owner role set `DESCARTADA` by SQL | Close each | `409 TRE_STATEMENT_STATUS_INVALID`; `409 TRE_STATEMENT_PREVIOUS_OPEN`; `422 TRE_RECONCILIATION_LINES_INCOMPLETE` with the three figures; the fourth closes (both openings outstanding: the opening line under bank credits, the book's opening under book debits); the fifth `422 TRE_RECONCILIATION_UNBALANCED` with `difference` the opening | Nothing changes for the refusals | api |
+| TC-TRE-013-04 | A voided match and a pending sale (E7, E8) | A match of a payment voided since; a match of a cash sale received on the bank account and still `PENDIENTE` (the certifier unreachable) | Close; remove the first match and close; certify the sale and close | `409 TRE_RECONCILIATION_MATCH_VOIDED` with the entry's number; `409 TRE_RECONCILIATION_DOCUMENT_PENDING` with `holder` `SALE`; `200` | | api |
+| TC-TRE-013-05 | Versions | A statement at version 7 | `If-Match: "6"`; no header | `412` with `current` 7; `428` | Unchanged | api |
+| TC-TRE-013-06 | A void and the close at once (A1) | A statement whose match holds a bank movement | The close and the movement's void (UC-TRE-008) together, many times | Either the close `200` and the void `409 TRE_ENTRY_RECONCILED`, or the void `200` and the close `409 TRE_RECONCILIATION_MATCH_VOIDED` | Never a closed statement with a voided match; no deadlock | api |
+| TC-TRE-013-07 | The database keeps the close | An open statement | As the owner role: set `CERRADO` with figures that disagree with its lines and matches; with the previous open; change a frozen figure of a closed one; set `closed_by` to someone else than the updater | The database refuses each | The statement's guard and its commit-time check name the failure | api |
+| TC-TRE-013-08 | Tenant isolation and no permission | A statement of tenant A | Close as B; as the auditor | `404 RESOURCE_NOT_FOUND`; `403 AUTH_FORBIDDEN` with `bank.reconcile` | A's statement unchanged | api |
+| TC-TRE-013-09 | Every module's void is refused while its item is reconciled (BR-TRE-013; UC-PAY-010 E10, UC-SAL-010 E10, UC-POS-006 E10, UC-JRN-004 E12) | November closed with matches of: a posted supplier payment; a receipt by transfer; a cash deposit of a session still open; a deposit made after a session's close; a manual entry on the bank's ledger account | Void each, each by a person other than its author; then reopen November (UC-TRE-024) and void each again | `409 TRE_ENTRY_RECONCILED` with `bankAccountId`, `statementId`, `year` 2026 and `month` 11 for each; after the reopening `200` for each | After each refusal the document, its entry, its balances and the `AJ` counter unchanged (no number taken); after the voids each match names a voided entry and November's close is refused (E7) | api |
+| TC-TRE-013-10 | A reconciled sale is refused before the certifier (UC-SAL-004 E16) | A certified cash sale received on the bank account, matched in November, November closed | Void it as the finance manager; reopen November and void it again | `409 TRE_ENTRY_RECONCILED`; then the void proceeds (`200`) | The simulator counted no `find` and no `cancel` for the refused attempt; the sale `CERTIFICADO` at its version, no `CANCEL` outbox row, no `sale.void_request` | api |
+| TC-TRE-013-11 | The database refuses a reconciled void (BR-TRE-013) | An entry matched in a closed statement; another matched in an open one | As the owner role, the void as the ledger writes it (the mirrored reversal, the original `VOIDED`) on each | The first refused naming BR-TRE-013; the second passes the guard (rolled back) | Treasury's guard on `journal_entry` | api |
+
+**Where these tests live.** A test reaches no module above its own (`ModuleDependencyTest`), so the cases that involve the documents of `purchasing` and `sales` (TC-TRE-011-02, TC-TRE-013-04, TC-TRE-013-09, TC-TRE-013-10, TC-TRE-022-02) run in `integrations`, the lowest module above both, as the cash-session tests do; the others run in `treasury`.
+
+### UC-TRE-014: Bank reconciliation report
+
+**Goal:** The user prints or downloads the month's reconciliation of a bank account (estado de conciliación bancaria), for the accountant and the auditor.
+
+**Description:** For one bank account and month: the bank's final balance, plus the deposits in transit (book debits not on the statement), less the cheques and payments not yet cleared (book credits), less the bank's credits not in the books, plus the bank's debits not in the books, equals the book balance at the month end; each group with its items (date, document or line, reference, description, amount). A `CERRADO` month answers its frozen close (the latest after a reopening); an `ABIERTO` month answers the live figures marked as a draft (`final` false). JSON for the screen, CSV with `Accept: text/csv` (the rules of `UseCase-FIN.md`, "Common to every report": UTF-8 with BOM, Spanish headers, amounts as decimal text, formula cells escaped, `report.export` audited), and print by the web. Its layout follows the groups below until the accountant answers a-35 (a format required by the auditors). **Permission** (Claude's choice, approved with the use cases 2026-11-26): `bank.read`, not `report.read`: it lists the bank's lines and the bank account's book items, which the reconciliation's readers see; `CONTADOR` does not hold `bank.read` today.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader |
+| Trigger | "Estado de conciliación" on a statement's page; "Imprimir" or "Descargar CSV" |
+
+**Preconditions:** Permission `bank.read`.
+
+**Postconditions (Success):** none; a read. A CSV download writes the `audit_event` `report.export` with `bank-reconciliation` and its parameters.
+
+**Rules:** BR-TRE-012, BR-APR-005
+
+**Prototype:** none: the sketch has no report.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Estado de conciliación" |
+| 2 | Web | Sends `GET /api/v1/reports/bank-reconciliation?bankAccountId=…&year=…&month=…` |
+| 3 | System | Validates the parameters; reads the statement under RLS: its frozen figures and items when `CERRADO`, the live ones otherwise |
+| 4 | System | Answers `200` with `{ bankAccount, year, month, status, final, closingBalance, bookBalance, groups: [{ code, total, items: [...] }], difference, closedAt, closedByName }`; groups `DEPOSITOS_EN_TRANSITO`, `CHEQUES_EN_CIRCULACION`, `CREDITOS_BANCO_NO_REGISTRADOS`, `DEBITOS_BANCO_NO_REGISTRADOS` |
+| 5 | Web | Shows the report with its print layout (company, bank account, month, "Borrador" while open) |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `bank.read` |
+
+**E2: Invalid parameters** (at Step 3) [api] `QUERY_PARAM_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A missing or malformed `bankAccountId`, `year` or `month`, or an unknown parameter: `400` with `params.param` |
+
+**E3: No statement for the month** (at Step 3) [api] `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The bank account has no live statement for the month, or is another tenant's: `404` |
+
+#### Alternative Flows
+
+**A1: CSV** (at Step 2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends the same request with `Accept: text/csv` |
+| 2 | System | Answers the file `conciliacion-<cuenta>-<año>-<mes>.csv`: one header block (Cuenta bancaria, Mes, Saldo según banco, Saldo según libros, Estado) and one row per item with Grupo, Fecha, Número, Referencia, Descripción, Monto; writes `report.export` |
+
+#### API Endpoint
+
+`GET /api/v1/reports/bank-reconciliation`: synchronous, served by `treasury` (as the sales book by `sales`). Query: `bankAccountId`, `year`, `month`, all required. Not paginated: a month's outstanding items are bounded (the account's unmatched lines and unmatched book items, a few dozen in a reconciled account) and listed whole. Items in each group by date, then number or position, then id. `Accept: application/json` or `text/csv`.
+
+**Counts:** none.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `RESOURCE_NOT_FOUND` (404).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-014-01 | Report on screen | The statement the spec closes in TC-TRE-013-01 | "Estado de conciliación" | The four groups and both balances | "Imprimir" opens the print layout | e2e |
+| TC-TRE-014-02 | A closed month is frozen | The close of TC-TRE-013-02; afterwards an outstanding deposit voided (it was unmatched) | `GET` | `200` | `final` true; the groups as at the close: the voided deposit still listed under `DEPOSITOS_EN_TRANSITO`; the totals add up: bank + deposits − cheques − bank credits + bank debits = book balance | api |
+| TC-TRE-014-03 | An open month is a draft, CSV | An open statement | `GET`; `Accept: text/csv` | `200` with `final` false and live figures; the CSV | The CSV's BOM, Spanish headers, amounts as `1234.56`, a description beginning with `=` prefixed by an apostrophe; one `report.export` | api |
+| TC-TRE-014-04 | Parameters, isolation, permission | none | No `month`; `month=13`; `foo=1`; a month with no statement; A's bank account as B; as a user without `bank.read` | `400 QUERY_PARAM_INVALID` three times; `404` twice; `403` with `bank.read` | | api |
+
+### Card settlements (increment 10a)
+
+**The card settlement's shape** (`CardSettlementResponse`), in every answer of UC-TRE-015 to UC-TRE-018:
+
+| Field | Holds |
+|---|---|
+| `id`, `version`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy` | As in `API_CONVENTIONS.md`, section 3 |
+| `bankAccount` | `{ id, name, bankName, active }` the payout was paid into |
+| `date` | ISO date of the payout and of its entry |
+| `processor`, `processorReference` | The processor's name (1 to 80) and its batch or payout number (1 to 30) |
+| `gross`, `fee`, `net` | Cents: the card sales settled, the commission (IVA inside, not split until a-31 is answered), and what the bank received (`gross − fee`, above zero) |
+| `concept` | Text, the entry's concept |
+| `branch`, `costCenter`, `businessLine`, `project` | `{ id, code, name, active }` or `null`, on every line of the entry |
+| `status` | `REGISTRADA` or `ANULADA` |
+| `entry`, `reversal` | `{ id, number, status }` of its entry; `{ id, number }` of the reversal once voided, else `null` |
+| `statementLine` | `{ id, statementId }` of the payout line it was recorded from (always set: the user's decision 2026-11-26) |
+| `match` | `{ id, statementId, year, month }` of the live match of its entry's bank line, else `null` |
+| `voidReason`, `voidedAt`, `voidedBy`, `voidedByName` | Set once voided, else `null` |
+
+### UC-TRE-015: Record a card settlement
+
+**Goal:** The treasurer records what a card processor paid for the card sales, with its commission, and the card receivable goes down by what was settled.
+
+**Description:** Records the payout and posts its entry `IN` in the same transaction through `ledger.api.Postings` (BR-TRE-014): line 1 the debit of the net on the bank account's ledger account, line 2 the debit of the commission on the account the system role `CARD_FEES` names (no line when it is 0), line 3 the credit of the gross on the account the role `CARD_RECEIVABLES` names. The commission's IVA, if the processor charges any, stays inside the commission until the accountant answers a-31: today it is all expense, and no IVA credit is taken. Which account `CARD_FEES` names is a-33; whether the processor withholds IVA or ISR from the payout, which this entry has no line for, is a-34. The gross may not exceed the card receivables still unsettled, the balance of the `CARD_RECEIVABLES` account (read through `ledger.api.AccountLines.balance`) both up to the settlement's date and over all dates; the company's settlements are taken one at a time (a transaction-level advisory lock per company, as `auth` does for its user changes), so two settlements cannot both use the same balance. **How the unsettled amount is known** (Claude's choice for the user): the account's balance, not a list of the card sales a settlement clears. Reasons: a processor pays a batch whose sales the company does not pick one by one (a payout mixes days and branches), the account holds only card sales and their settlements while the role names it, and its balance is what the books say is owed by the processors; a list of sales would need a sales-to-settlement link the processors' reports do not give. It is not a bank movement (BR-TRE-004, BR-TRE-005). **It is recorded only from its payout line on an imported statement, and matched with it at once** (the user's decision 2026-11-26): the bank account is the statement's, the net is the line's amount, and there is no settlement without a line nor one matched later.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Treasurer |
+| Trigger | "Registrar liquidación de tarjetas" on a pending statement line above zero (the statement's page, UC-TRE-019); fills the dialog; "Registrar" |
+
+**Preconditions:** Permissions `bank.read`, `bank.reconcile` and `bank_movement.create`; for the pickers `dimension.read`. A pending payout line above zero in a statement where matching is allowed (BR-TRE-011). The roles `CARD_RECEIVABLES` and `CARD_FEES` (when the commission is above 0) name accounts; an open period for the date.
+
+**Postconditions (Success):** A settlement `REGISTRADA`; its entry `POSTED` with origin `TREASURY`, document `CARD_SETTLEMENT`, purpose `MAIN`, type `IN`, `reference` the processor's reference; the bank account marked as having movements (BR-TRE-008); a match of the payout line and the entry's line 1, the line `CONCILIADA`, the statement's version one higher; an `audit_event` `card_settlement.create` (INFO) with the bank account, the processor, its reference, gross, commission, net and the entry's number, the ledger's `journal_entry.post`, and `bank_match.create`.
+
+**Rules:** BR-TRE-014, BR-TRE-015, BR-TRE-008, BR-COA-007, BR-JRN-013, BR-APR-005
+
+**Prototype:** none: card sales post to `112010103` "Tarjetas por liquidar - POS" (`postSale38` L10972-10974) and nothing ever settles them (prototype-scout 2026-11-26).
+
+**Lock order:** the bank account (`markUsed` on its first movement, else `FOR SHARE`) → the statement `FOR NO KEY UPDATE`, its previous `FOR SHARE` and the line `FOR UPDATE` → the company's settlement lock (`pg_advisory_xact_lock` of `treasury.card-settlement:<tenant>`) → the balances read → `Postings.post` (the accounts and dimensions shared, the period shared, the `IN` counter).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | "Registrar liquidación de tarjetas" on a pending line above zero: the bank account is the statement's and the net the line's amount, both fixed; the date the line's (changeable up to the month end); the processor's reference the line's (changeable); the user types the processor, the gross and the commission, whose difference must be the line's amount, the concept and the dimensions; "Registrar" |
+| 2 | Web | Sends `POST /api/v1/card-settlements` with the body, `statementLineId`, and an `Idempotency-Key` |
+| 3 | System | Checks `bank.reconcile` besides the endpoint's `bank_movement.create` (E1); validates the body (types, limits; `fee` below `gross`; unknown fields refused) |
+| 4 | System | In one transaction, in the lock order above: the bank account the company's, active and in GTQ (E3; `markUsed` on its first movement); the statement and the line (E8: the line pending, above zero, of that bank account, in a statement where matching is allowed; the net equal to the line's amount; the date within the line's date and the statement's month end); the dimension values the company's; the roles' accounts (`SystemAccounts.accountFor`, E6); takes the company's settlement lock; reads the `CARD_RECEIVABLES` account's balance up to the date and over all dates (E5) |
+| 5 | System | Posts the entry through `Postings.post` (UC-JRN-001's checks: the accounts posting and active, the dimensions each line requires and their state, the period of the date open, the next `IN` number; E7); inserts the settlement `REGISTRADA` with its entry and its line; inserts the match of the line and the entry's line 1, sets the line `CONCILIADA`, raises the statement's version; inserts the `audit_event`s |
+| 6 | System | Answers `201` with the settlement (`statementLine` and `match` set), `Location` and `ETag` |
+| 7 | Web | Shows "Se registró la liquidación {número de partida}." and opens its page (UC-TRE-017) |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Without `bank_movement.create`: `403` with `params.permission` = `bank_movement.create`; with it but without `bank.reconcile`: `403` with `bank.reconcile` |
+
+**E2: Invalid body** (at Step 3) `VALIDATION_FAILED` (BR-TRE-014)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Every field error in one answer: `REQUIRED` (`statementLineId`, `bankAccountId`, `date`, `processor`, `processorReference`, `gross`, `fee`, `concept`), `INVALID_FORMAT` (a date, a UUID, an amount not an integer), `OUT_OF_RANGE` (`gross` below 1 or above 1 000 000 000 000; `fee` below 0 or not below `gross`, with `params.max`; `date` after today), `TOO_LONG` (`processor` over 80, `processorReference` over 30, `concept` over 200), `UNKNOWN_FIELD` (`net`, `status`, or an unknown field) |
+
+**E3: The bank account cannot be used** (at Step 4) `VALIDATION_FAILED` (BR-TRE-014)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | On `bankAccountId`: `REFERENCE_NOT_FOUND` (not a bank account of the company), `REFERENCE_INACTIVE`; a dimension id not a value of its kind: `REFERENCE_NOT_FOUND` on its field |
+
+**E4: Waited too long for a lock** (at Step 4) [api] `SERVICE_UNAVAILABLE`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Another settlement of the company, a close of the period or another writer holds a lock past the timeout: `503` with `Retry-After: 1`; nothing is saved |
+
+**E5: Above the unsettled card receivables** (at Step 4) `TRE_CARD_SETTLEMENT_ABOVE_RECEIVABLE` (BR-TRE-014)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The gross is above the `CARD_RECEIVABLES` account's balance up to the date, or over all dates. Answers `422` with `params.gross` and `params.available` (the lower of the two); nothing is saved |
+| 2 | Web | Says the card sales pending settlement total Q{available} |
+
+**E6: A role names no account** (at Step 4) `TRE_SYSTEM_ACCOUNT_MISSING` (BR-COA-007)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `CARD_RECEIVABLES`, or `CARD_FEES` with a commission above 0, names no account. Answers `422` with `params.role`; nothing is saved |
+| 2 | Web | Points a holder of `account.update` to "Cuentas del sistema" (UC-COA-007) |
+
+**E7: The posting is refused** (at Step 5) `JRN_PERIOD_MISSING`, `JRN_PERIOD_CLOSED`, `JRN_ACCOUNT_INACTIVE`, `JRN_LINE_DIMENSION_REQUIRED`, `JRN_LINE_DIMENSION_INACTIVE` (BR-JRN-013)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The ledger's answer, unchanged; `line` 1 the bank's, 2 the commission's (or the receivable's when there is no commission line), 3 the receivable's. Nothing is saved and no number is taken |
+
+**E8: The statement line cannot be used** (at Step 4) `TRE_LINE_AMOUNT_MISMATCH`, `TRE_LINE_STATUS_INVALID`, `TRE_STATEMENT_STATUS_INVALID`, `TRE_STATEMENT_PREVIOUS_OPEN` (BR-TRE-015)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `statementLineId` names no line of the company: `400` with `REFERENCE_NOT_FOUND` on it. The net is not the line's amount, or the line is below zero (`422 TRE_LINE_AMOUNT_MISMATCH` with `lineAmount`, `amount` the net and `kind` `CARD_SETTLEMENT`); the line or the statement takes no match (as UC-TRE-011 E3 and E4); the line's bank account is not `bankAccountId` (`TRE_LINE_STATUS_INVALID` with `OTHER_ACCOUNT`); the date outside the line's window (`400` with `OUT_OF_RANGE` on `date`) |
+
+**E9: Missing, replayed or reused key** (at Step 2) [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-TRE-003 E5: a replay answers the stored `201`, with no second settlement or entry |
+
+#### Alternative Flows
+
+**A1: No commission** (at Step 5)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `fee` 0: the entry has two lines, the bank's debit and the receivable's credit, and `CARD_FEES` is not read |
+
+#### API Endpoint
+
+`POST /api/v1/card-settlements`: synchronous. **`Idempotency-Key` required** (it posts an entry). Body: `bankAccountId`, `date`, `processor` (1 to 80, trimmed), `processorReference` (1 to 30, trimmed), `gross`, `fee` (cents), `concept` (1 to 200), `statementLineId` (required: the payout line; `bankAccountId` must be its statement's), and optionally `branchId`, `costCenterId`, `businessLineId`, `projectId`. `@RequiresPermission("bank_movement.create")` and the service requires `bank.reconcile` (E1).
+
+**Headers Required:** `Content-Type: application/json`, `Idempotency-Key`, `X-XSRF-TOKEN`.
+
+**Sample Request**
+
+```json
+{ "statementLineId": "0193e2a0-1c00-7a10-8c01-000000000l07", "bankAccountId": "0193c1a0-2b00-7a10-8c01-000000000k01", "date": "2026-11-04", "processor": "VisaNet", "processorReference": "LIQ-20261104-0032",
+  "gross": 1250000, "fee": 43750, "concept": "Liquidación de ventas con tarjeta del 01/11/2026 al 03/11/2026",
+  "branchId": "0193c1a0-1b00-7a10-8c01-000000000b01" }
+```
+
+**Sample Response** `201`, `Location: /api/v1/card-settlements/{id}`, `ETag: "1"`: the settlement's shape with `net` 1206250, `status` `REGISTRADA`, `entry` `{ "number": "IN-2026-000052", "status": "POSTED" }`, `statementLine` `{ id, statementId }` and `match` `{ id, statementId, year: 2026, month: 11 }`.
+
+**Error codes:** `VALIDATION_FAILED` (400), `TRE_CARD_SETTLEMENT_ABOVE_RECEIVABLE` (422), `TRE_SYSTEM_ACCOUNT_MISSING` (422), `TRE_LINE_AMOUNT_MISMATCH` (422), `TRE_LINE_STATUS_INVALID` (409), `TRE_STATEMENT_STATUS_INVALID` (409), `TRE_STATEMENT_PREVIOUS_OPEN` (409), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_ACCOUNT_INACTIVE` (422), `JRN_LINE_DIMENSION_REQUIRED` (422), `JRN_LINE_DIMENSION_INACTIVE` (422), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-015-01 | Record on screen | The treasurer; card sales of Q500.00 at the counter (UC-SAL-003 A11) in the first demo company; `CARD_FEES` named; a statement the spec imports with a payout line of Q482.50 | "Registrar liquidación de tarjetas" on the line, gross Q500.00, commission Q17.50, "Registrar" | The notice with the entry's number; the line under "Conciliadas"; the settlement's page shows net Q482.50 | In `finally` the match is removed, the finance manager voids it and the lines are discarded | e2e |
+| TC-TRE-015-02 | The entry and its match | `CARD_RECEIVABLES` on `112010103` with a balance of 1 500 000; `CARD_FEES` on a company account; a payout line of 1 206 250 | The sample | `201`, `Location`, `ETag: "1"` | `net` 1206250; the entry `IN` posted, origin `TREASURY`, document `{ CARD_SETTLEMENT, id, MAIN }`, `reference` the processor's; line 1 debit 1206250 on the bank's ledger account, line 2 debit 43750 on `CARD_FEES`'s, line 3 credit 1250000 on `112010103`, each with the branch; the card receivable's balance 250000 after; the bank account's `hasMovements` true; a live match of the line and line 1, the line `CONCILIADA`, the statement's version +1; `card_settlement.create`, `journal_entry.post` and `bank_match.create` | api |
+| TC-TRE-015-03 | The unsettled amount (E5) | `CARD_RECEIVABLES` balance 100 000, of which 30 000 from a sale dated after the 4th; payout lines for each settlement below | A settlement of 100 000 dated the 4th; of 70 000 dated the 4th; then of 30 001 dated today; two settlements of 20 000 at once on the rest | `422 TRE_CARD_SETTLEMENT_ABOVE_RECEIVABLE` with `available` 70000; `201`; `422` with `available` 30000; both `201` only if the balance allows both, else one `201` and one `422` | Never a settlement above the balance: the settlements serialised; a card sale voided after its settlement leaves the account below zero, which no settlement can then use | api |
+| TC-TRE-015-04 | No commission, roles missing | `CARD_FEES` without an account; payout lines of the nets | `fee` 0; `fee` 100; `CARD_RECEIVABLES` cleared too and `fee` 0 | `201` with a two-line entry; `422 TRE_SYSTEM_ACCOUNT_MISSING` with `role` `CARD_FEES`; `422` with `CARD_RECEIVABLES` | Nothing saved by the refusals, no number taken | api |
+| TC-TRE-015-05 | The payout line (E8) | A line of 1 206 250; a line of −500; a matched line; a line of another bank account; a statement whose previous is open; no line | The sample with the first line; with the net 1 206 249; on the line below zero; on the matched one; on the other account's; in that statement; without `statementLineId`; with an unknown one; a date before the line's | `201` with `statementLine` and `match` set, the line `CONCILIADA`; `422 TRE_LINE_AMOUNT_MISMATCH` twice; `409 TRE_LINE_STATUS_INVALID` with `MATCHED` and `OTHER_ACCOUNT`; `409 TRE_STATEMENT_PREVIOUS_OPEN`; `400` with `REQUIRED` and `REFERENCE_NOT_FOUND` on `statementLineId`; `400` with `OUT_OF_RANGE` on `date` | The statement's version +1 for the first only; nothing saved by the refusals | api |
+| TC-TRE-015-06 | Validation and the ledger | A closed period; an expense account for `CARD_FEES` that requires a cost centre | Each missing field; `fee` equal to `gross`; `"net": 1`; a closed period's date; no cost centre | `400` with the field codes of E2; `409 JRN_PERIOD_CLOSED`; `422 JRN_LINE_DIMENSION_REQUIRED` with `line` 2 | Nothing saved | api |
+| TC-TRE-015-07 | Replay, isolation, permission | Tenants A and B | The same key and body twice; another body with that key; as B on A's bank account and line; as the auditor; as a user with `bank_movement.create` and not `bank.reconcile` | The stored `201`, one settlement, one match; `422 IDEMPOTENCY_KEY_REUSED`; `400` with `REFERENCE_NOT_FOUND` on `bankAccountId` and `statementLineId`; `403` with `bank_movement.create`; `403` with `bank.reconcile` | | api |
+| TC-TRE-015-08 | The database keeps the settlement and its entry | A recorded settlement | As the owner role: a settlement with no `statement_line_id`, or whose net is not its line's amount; whose net is not gross less fee; whose entry names another document, or debits another account on line 1, or credits another than the role's; a change of the gross; a delete; its entry voided alone | The database refuses each | The checks, the guard and the deferred agreement checks name the failure; no delete grant | api |
+
+### UC-TRE-016: List card settlements
+
+**Goal:** The user finds the card processors' payouts recorded and what they settled.
+
+**Description:** Returns the settlements, the latest first, with filters by bank account, dates, processor and state. The screen "Liquidaciones de tarjetas" (Tesorería y Bancos) shows Fecha, Cuenta bancaria, Procesador, Referencia, Bruto, Comisión, Neto, Estado, Conciliada, Partida; above it, "Ventas con tarjeta por liquidar", the `CARD_RECEIVABLES` account's balance for a holder of `report.read` (read by the web from the trial balance, UC-FIN-001).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader |
+| Trigger | Opens Tesorería y Bancos, Liquidaciones de tarjetas |
+
+**Preconditions:** Permission `bank.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-TRE-014, BR-APR-005
+
+**Prototype:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Liquidaciones de tarjetas" |
+| 2 | Web | Sends `GET /api/v1/card-settlements` |
+| 3 | System | Validates the parameters; reads the settlements under RLS with the filters, ordered, one page plus one row, each with its bank account, its entry's number and its match |
+| 4 | System | Answers `200` with the page |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `bank.read` |
+
+**E2: Invalid parameters** (at Step 3) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`, `PAGE_SIZE_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-TRE-005 E2 for `bankAccountId`, `from`, `to`, `status`; `processor` over 80 characters: `QUERY_PARAM_INVALID` |
+
+#### Alternative Flows
+
+**A1: Filters** (at Step 2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends any of `bankAccountId`, `from`, `to`, `processor` (contains, ignoring case and accents), `status` (repeatable) |
+
+#### API Endpoint
+
+`GET /api/v1/card-settlements`: synchronous. **Offset pagination** (`page`, `size` up to 200; a `page` past the first 10 000 rows refused as UC-TRE-005). Filter whitelist: `bankAccountId`, `from`, `to`, `processor`, `status`. Sortable fields: `date`, `gross`; default `-date`, then `id` descending. Served by `card_settlement_date_idx (tenant_id, settlement_date, id)`, `card_settlement_gross_idx (tenant_id, gross, id)` and `card_settlement_account_idx (tenant_id, bank_account_id, settlement_date, id)`.
+
+**Counts:** none (`hasNext`): the list grows with the company and its filters are free.
+
+**Sample Response** `200`: `{ "items": [ <the settlement's shape> ], "page": { "size": 50, "hasNext": false } }`.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `PAGE_SIZE_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-016-01 | List on screen | The settlement of TC-TRE-015-01 | Open "Liquidaciones de tarjetas" | Its row with bruto, comisión and neto | A row opens its page | e2e |
+| TC-TRE-016-02 | Default order, tie, filters | Four settlements on three dates (two on one), one voided, two processors | none; `size=2&page=2`; `bankAccountId`; `from`/`to`; `processor=visa`; `status=ANULADA`; `sort=gross`; `sort=-gross` | Date descending then id descending; the matches of each | No row repeated or skipped across pages | api |
+| TC-TRE-016-03 | Invalid parameters, isolation, permission | Settlements in tenants A and B | `sort=net`; `status=OTRA`; `size=201`; `foo=1`; as B; as a user without `bank.read` | `400` each (`SORT_FIELD_INVALID` with `allowed` `["date","gross"]`); only B's; `403` with `bank.read` | | api |
+
+### UC-TRE-017: See a card settlement
+
+**Goal:** The user reads a settlement and goes to its entry and its match.
+
+**Description:** Returns the settlement's shape. The page shows its data, the entry's number as a link (`journal.read`), the match's statement as a link, and "Anular liquidación" for a holder of `bank_movement.void` while it is `REGISTRADA`, disabled for its recorder with "Usted registró esta liquidación: debe anularla otra persona." (BR-APR-007).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader |
+| Trigger | Opens a settlement from the list, or from its entry (UC-JRN-003) |
+
+**Preconditions:** Permission `bank.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-TRE-014, BR-APR-005
+
+**Prototype:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens a settlement |
+| 2 | Web | Sends `GET /api/v1/card-settlements/{id}` |
+| 3 | System | Reads it under RLS with its bank account, dimensions, entry, reversal and match |
+| 4 | System | Answers `200` with its shape and `ETag` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `bank.read` |
+
+**E2: Not found** (at Step 3) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Unknown, another tenant's, or not a UUID: `404` |
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`GET /api/v1/card-settlements/{id}`: synchronous. Answers the settlement's shape; `ETag` is the version.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (404).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-017-01 | Page on screen | A settlement the spec records as the treasurer | The treasurer opens it; the finance manager opens it | Its data and the entry's number as a link; "Anular liquidación" disabled with the reason for the treasurer, enabled for the finance manager | In `finally` the finance manager voids it | e2e |
+| TC-TRE-017-02 | Body, not found, isolation | A settlement of tenant A | `GET` (`200`, `ETag`); as B; a random id; `abc` | The whole shape; `404` each time | `statementLine` and `match` set; `entry` with `number` and `status`; no permission `403` with `bank.read` | api |
+
+### UC-TRE-018: Void a card settlement
+
+**Goal:** A person other than its recorder cancels a settlement recorded by mistake, without erasing it.
+
+**Description:** Voids a `REGISTRADA` settlement with a reason, reversing its entry through `ledger.api.Postings.voidFor` on its date (BR-TRE-014, BR-JRN-014): a closed period refuses it, and so does a reconciliation in which its bank line is matched and which is closed (BR-TRE-013; answered by treasury's `EntryVoidHolds`, before anything is written). Its match in an open reconciliation stays, naming a voided entry, and is removed there before that month closes (UC-TRE-011 A2). The card receivable goes back up by the gross. The settlement stays listed as `ANULADA`.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Finance manager |
+| Trigger | "Anular liquidación" on the settlement's page, writes the reason and confirms |
+
+**Preconditions:** Permissions `bank.read` and `bank_movement.void`. The user did not record it (BR-APR-007). It is `REGISTRADA`; its period open; its bank line not matched in a closed reconciliation.
+
+**Postconditions (Success):** The settlement `ANULADA` with `void_reason`, `voided_at`, `voided_by`, its `version` one higher; its entry `VOIDED` with a reversal `AJ`; an `audit_event` `card_settlement.void` (INFO) with the reason and the reversal's number, and the ledger's `journal_entry.void` and `journal_entry.post`.
+
+**Rules:** BR-TRE-014, BR-TRE-013, BR-JRN-014, BR-APR-005, BR-APR-007
+
+**Prototype:** none.
+
+**Lock order:** the settlement `FOR NO KEY UPDATE` → the company's settlement lock → `Postings.voidFor` (the period shared, the `AJ` counter, the entry, then `EntryVoidHolds`).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | "Anular liquidación"; the dialog names the settlement and its entry, says the entry is reversed and the card receivable goes back up, asks for the reason; confirms |
+| 2 | Web | Sends `POST /api/v1/card-settlements/{id}/void` with `{ "reason": "…" }` and `If-Match: "<version>"` |
+| 3 | System | Validates the body (`reason` 1 to 500 after trimming) |
+| 4 | System | In one transaction: locks the settlement `FOR NO KEY UPDATE`; checks the user did not record it (E5), that it is `REGISTRADA` (E3), the version (E7); takes the company's settlement lock; `Postings.voidFor(CARD_SETTLEMENT, id, reason)` (the period open, E4; the entry not reconciled, E8; the next `AJ` number; the reversal on the entry's date); sets `ANULADA` with the reason, who and when; inserts the `audit_event` |
+| 5 | System | Answers `200` with the settlement and the new `ETag` |
+| 6 | Web | Shows "Se anuló la liquidación." |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `bank_movement.void` |
+
+**E2: Not found** (at Step 4) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Unknown, another tenant's, or not a UUID: `404` |
+
+**E3: Already voided** (at Step 4) `TRE_CARD_SETTLEMENT_STATUS_INVALID` (BR-TRE-014)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | It is `ANULADA`, also when two voids run at once. Answers `409` with `params.status` |
+
+**E4: Period closed** (at Step 4) `JRN_PERIOD_CLOSED` (BR-JRN-014)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `409` with `year` and `month`; nothing changes, no number taken |
+
+**E5: The recorder voids it** (at Step 4) `JRN_VOID_BY_AUTHOR` (BR-APR-007)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The user recorded it (`created_by`), administrator included. Answers `422` with `params.document` `CARD_SETTLEMENT`. The database refuses it too (the settlement's guard: `voided_by` equal to `created_by`) |
+
+**E6: No reason** (at Step 3) [api] `VALIDATION_FAILED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A missing, `null` or blank `reason`: `REQUIRED`; over 500: `TOO_LONG`; any other field: `UNKNOWN_FIELD` |
+
+**E7: Stale version** (at Step 4) `VERSION_CONFLICT`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `412` with `params.current` |
+
+**E8: Matched in a closed reconciliation** (at Step 4) `TRE_ENTRY_RECONCILED` (BR-TRE-013)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Its bank line is in a live match of a `CERRADO` statement. Answers `409` with `params.bankAccountId`, `params.statementId`, `params.year` and `params.month`; nothing changes, no number taken |
+| 2 | Web | Says the month's reconciliation must be reopened first (UC-TRE-024), with a link |
+
+**E9: Missing `If-Match`** (at Step 3) [api] `VERSION_REQUIRED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `428` |
+
+**E10: Waited too long for a lock** (at Step 4) [api] `SERVICE_UNAVAILABLE`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `503` with `Retry-After: 1`; nothing changes |
+
+#### Alternative Flows
+
+**A1: The user cancels** (at Step 1)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Chooses "Cancelar". Nothing is sent |
+
+#### API Endpoint
+
+`POST /api/v1/card-settlements/{id}/void`: synchronous. **`If-Match` required.** `Idempotency-Key` not used: the version guards it. Body `{ "reason": "…" }` (1 to 500).
+
+**Headers Required:** `Content-Type: application/json`, `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Response** `200`, `ETag: "2"`: the settlement with `"status": "ANULADA"`, `voidReason`, `voidedAt`, `voidedBy`, `entry.status` `VOIDED` and `reversal` `{ "number": "AJ-2026-000040" }`.
+
+**Error codes:** `TRE_CARD_SETTLEMENT_STATUS_INVALID` (409), `TRE_ENTRY_RECONCILED` (409), `JRN_VOID_BY_AUTHOR` (422), `JRN_PERIOD_CLOSED` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-018-01 | Void on screen | A settlement the spec records as the treasurer | The finance manager: "Anular liquidación", a reason, confirm | The notice; the page reads "Anulada" with the reversal's number | The list shows it "Anulada" | e2e |
+| TC-TRE-018-02 | Void and its reversal | A settlement of gross 1 250 000 at version 1 | `POST` with a reason, `If-Match: "1"` | `200`, `ETag: "2"` | `ANULADA`; the entry `VOIDED` with an `AJ` reversal on its date mirroring its three lines; the card receivable's balance up by 1250000; `card_settlement.void`, `journal_entry.void`, `journal_entry.post` | api |
+| TC-TRE-018-03 | The recorder, the state, the period | A settlement recorded by the finance manager; a voided one; one in a closed period; one voided by two requests at once | Void each (the first by its recorder, then by another person) | `422 JRN_VOID_BY_AUTHOR` with `document` `CARD_SETTLEMENT`, then `200`; `409 TRE_CARD_SETTLEMENT_STATUS_INVALID`; `409 JRN_PERIOD_CLOSED`; one `200` and one `409` or `412` | No number taken by the refusals; one reversal; as the owner role the guard refuses `voided_by` equal to `created_by` | api |
+| TC-TRE-018-04 | Reconciled (E8, BR-TRE-013) | A settlement matched in November's statement; November closed; then reopened | Void it; reopen (UC-TRE-024) and void it | `409 TRE_ENTRY_RECONCILED` with the statement's ids and month; then `200` | After the refusal the settlement, its entry and the `AJ` counter unchanged; after the void the match names a voided entry and November's close is refused (UC-TRE-013 E7) | api |
+| TC-TRE-018-05 | Body, versions, isolation, permission | A settlement of tenant A at version 1 | No reason; 501 characters; `If-Match: "2"`; no header; as B; as the treasurer | `400` twice; `412`; `428`; `404`; `403` with `bank_movement.void` | Unchanged | api |
+
+### UC-TRE-019: See a bank statement
+
+**Goal:** The user reads a month's statement and how far its reconciliation has gone.
+
+**Description:** Returns the statement's shape: its figures live while `ABIERTO` (the book balance read now through `ledger.api.AccountLines.balance`, the outstanding totals over its lines and the account's book items), frozen once `CERRADO`. The page "Conciliación {cuenta} {mes}" shows the header (cuenta, mes, estado, saldo inicial, líneas, saldo final calculado, último saldo del banco and its difference when the lines carry balances, saldo según libros, partidas pendientes), and three tabs: "Pendientes" (the pending lines, UC-TRE-020, beside the pending book items, UC-TRE-021, with "Conciliar", "Sugerencias" (UC-TRE-022), "Registrar movimiento" and "Registrar liquidación de tarjetas" on a line, for who may), "Conciliadas" (the live matches with "Desconciliar", UC-TRE-023), "Descartadas"; and the actions "Importar más líneas" (UC-TRE-009), "Cerrar conciliación" (UC-TRE-013), "Reabrir conciliación" (UC-TRE-024, for a holder of `bank.approve` on the last closed month, disabled for its closer), "Estado de conciliación" (UC-TRE-014).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader |
+| Trigger | Opens a statement from the list or from a bank account's page |
+
+**Preconditions:** Permission `bank.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-TRE-009, BR-TRE-012, BR-APR-005
+
+**Prototype:** the sketch's header "Conciliación Bancaria", "Diseño de revisión: movimiento bancario ↔ documento / registro contable, sin duplicar contabilización" (`reconciliation` L5334): designed here.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens a statement |
+| 2 | Web | Sends `GET /api/v1/bank-statements/{id}` |
+| 3 | System | Reads the statement under RLS with its bank account, its previous, its counts and its figures |
+| 4 | System | Answers `200` with its shape and `ETag` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `bank.read` |
+
+**E2: Not found** (at Step 3) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Unknown, another tenant's, or not a UUID: `404` |
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`GET /api/v1/bank-statements/{id}`: synchronous. Answers the statement's shape; `ETag` is the version.
+
+**Counts:** COUNT bounded by the statement (justified: a statement holds at most a few thousand lines, read when a person opens it, through `bank_statement_line_statement_idx (tenant_id, statement_id, status)`; a stored counter would make every match write the line's own statement, a closed one included for a carried line). The outstanding book totals are one aggregate over the bank account's unmatched book items (`account_book_lines` anti-joined with `bank_match_item`, "Entities").
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (404).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-019-01 | Page on screen | A statement the spec imports with three lines, one matched | Open it | The header's figures; "Pendientes" with two lines; "Conciliadas" with one | The auditor sees no "Conciliar", "Importar" or "Cerrar" | e2e |
+| TC-TRE-019-02 | Live and frozen figures | An open statement; then a book item posted on the account; then the month closed; then a payment dated in the month posted afterwards | `GET` after each | `200` each | The open statement's `bookBalance` and `outstanding.bookCredits` move with the new item; once closed they stay as frozen while the later payment is outstanding in the next month's statement; `difference` the last running balance less the opening and the lines (100 when a line of 100 is left out of the import), 0 once closed; `previous` and `canMatch` as BR-TRE-011 | api |
+| TC-TRE-019-03 | Not found, isolation, permission | A statement of tenant A | As B; a random id; `abc`; as a user without `bank.read` | `404` three times; `403` with `bank.read` | | api |
+
+### UC-TRE-020: List a statement's lines
+
+**Goal:** The user sees the bank's lines of a statement, the pending ones to reconcile first.
+
+**Description:** Returns the statement's lines, and with `carried=true` also the lines of the account's earlier statements still pending (they can be matched here, BR-TRE-011), in the order the bank listed them by default (date, then batch and position), with filters by status and text. Each line names its match.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader |
+| Trigger | Opens a statement's page or one of its tabs |
+
+**Preconditions:** Permission `bank.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-TRE-009, BR-APR-005
+
+**Prototype:** the sketch's "BANCO · {fecha}" rows with an amount and "Referencia" (`reconciliation` L5338, L5343): designed here.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `GET /api/v1/bank-statements/{id}/lines` with the tab's filters |
+| 2 | System | Validates the parameters; reads the lines under RLS, ordered, one page plus one row |
+| 3 | System | Answers `200` with the page and `total` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 2) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `bank.read` |
+
+**E2: Invalid parameters or not found** (at Step 2) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`, `PAGE_SIZE_INVALID`, `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An unknown parameter, a `status` outside its set, `carried` not `true` or `false`, `q` over 50 characters: `QUERY_PARAM_INVALID`; a sort outside the whitelist; `size` above 200. The statement unknown or another tenant's: `404` |
+
+#### Alternative Flows
+
+**A1: Filters** (at Step 1)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | `status` (repeatable: `PENDIENTE`, `CONCILIADA`, `DESCARTADA`; with none, the live ones), `q` (in the description and the reference, ignoring case and accents), `carried` (`true`: the earlier statements' pending lines first) |
+
+#### API Endpoint
+
+`GET /api/v1/bank-statements/{id}/lines`: synchronous. **Offset pagination** (`page`, `size` up to 200). Filter whitelist: `status`, `q`, `carried`. Sortable fields: `date`, `amount`; default `date` ascending, then batch, position and id. Served by `bank_statement_line_order_idx (tenant_id, statement_id, line_date, batch_no, position, id)` and, for the carried lines, `bank_statement_line_pending_idx (tenant_id, bank_account_id, line_date, id) WHERE status = 'PENDIENTE'`.
+
+**Counts:** COUNT bounded by the statement (as UC-TRE-019); `total` present.
+
+**Sample Response** `200`: `{ "items": [ <the line's shape> ], "page": { "size": 50, "hasNext": false, "total": 2 } }`.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `PAGE_SIZE_INVALID` (400), `RESOURCE_NOT_FOUND` (404).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-020-01 | Default order, tie and filters | Two batches, two lines of one date in each, one matched, one discarded; October closed with a pending line | none; `status=PENDIENTE`; `status=DESCARTADA`; `q=comision`; `carried=true`; `sort=-amount`; `size=1&page=3` | Date, batch, position, id; the matches of each; the carried October line first with `carried` | `match` set on the matched line; `total` counts the matches | api |
+| TC-TRE-020-02 | Invalid parameters, isolation, permission | A statement of tenant A | `sort=description`; `status=OTRO`; `size=201`; `foo=1`; as B; as a user without `bank.read` | `400` each (`SORT_FIELD_INVALID` with `allowed` `["date","amount"]`); `404`; `403` | | api |
+
+### UC-TRE-021: List a statement's book items
+
+**Goal:** The treasurer sees what the books hold for the bank account that the bank's lines are matched with.
+
+**Description:** Returns the book items of the statement's bank account (BR-TRE-011) dated on or before its month end: by default the unmatched ones, any date (an October cheque still pending shows in November); with `matched=true` those matched in this statement. Each item names its entry, its document, its bank reference and party (through `treasury.api.BookItemDetails`), its amount with sign and its match. A voided entry's line and its reversal's are left out, unless inside a live match (UC-TRE-011 A2).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader |
+| Trigger | Opens the "Pendientes" or "Conciliadas" tab of a statement |
+
+**Preconditions:** Permission `bank.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-TRE-011, BR-APR-005
+
+**Prototype:** the sketch's "ERP · CUENTA POR COBRAR" and "ERP · CUENTA POR PAGAR" rows with a document's number and its partner (`reconciliation` L5340, L5345): designed here.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `GET /api/v1/bank-statements/{id}/book-items` |
+| 2 | System | Validates the parameters; reads the statement and its bank account's ledger account; reads `account_book_lines(account, month end)` anti-joined with the live match items (or joined with this statement's), ordered, one page plus one row; asks `BookItemDetails` of each module for the page's documents |
+| 3 | System | Answers `200` with the page |
+
+#### Error Flows
+
+**E1: No permission** (at Step 2) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `bank.read` |
+
+**E2: Invalid parameters or not found** (at Step 2) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`, `PAGE_SIZE_INVALID`, `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An unknown parameter, `matched` not `true` or `false`, `q` over 50, a malformed `from` or `to`; a sort outside the whitelist; `size` above 200. The statement unknown or another tenant's: `404` |
+
+#### Alternative Flows
+
+**A1: Filters** (at Step 1)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | `matched`, `from` and `to` (the entry's date), `q` (the entry's number, reference and concept, ignoring case and accents), `amount` (exact cents, signed) |
+
+#### API Endpoint
+
+`GET /api/v1/bank-statements/{id}/book-items`: synchronous. **Offset pagination** (`page`, `size` up to 200). Filter whitelist: `matched`, `from`, `to`, `q`, `amount`. Sortable fields: `date`, `amount`; default `date` ascending, then the entry's posting order, the line number. Served by the ledger's `journal_entry_line_account_book_idx (tenant_id, account_id, entry_date, posting_seq, line_no)` through `account_book_lines`, and `bank_match_item_line_uq (tenant_id, entry_id, line_no) WHERE active` for the anti-join.
+
+**Counts:** none (`hasNext`): the unmatched items of an account are few in a reconciled account, but the first months may hold many, and the screen shows the totals from UC-TRE-019.
+
+**Sample Response** `200`, one item
+
+```json
+{ "items": [ { "entryId": "0193d0b1-2c00-7a10-8c01-000000000e09", "lineNo": 2, "entryNumber": "EG-2026-000014", "date": "2026-11-02",
+               "type": "EG", "origin": "PURCHASING", "document": { "type": "SUPPLIER_PAYMENT", "id": "…" }, "reference": "PAG-2026-000009",
+               "bankReference": "123", "party": "Distribuidora La Fe, S.A.", "concept": "Pago a proveedor", "description": null,
+               "amount": -849600, "entryStatus": "POSTED", "match": null } ],
+  "page": { "size": 50, "hasNext": false } }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `PAGE_SIZE_INVALID` (400), `RESOURCE_NOT_FOUND` (404).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-021-01 | What is a book item | On the bank account's ledger account: a bank movement; a voided one and its reversal; a payment; a receipt; a deposit; a manual entry; a payment dated after the month end; a line of another account | `GET` | The live movement, the payment, the receipt, the deposit and the manual entry | The voided pair, the later payment and the other account are absent; signs: the payment below zero; `bankReference` and `party` from the documents' modules; a manual entry's `document` `null` | api |
+| TC-TRE-021-02 | Default order, tie, filters | Five items on three dates, two in one entry's order; one matched in this statement | none; `matched=true`; `amount=-849600`; `q=PAG-2026`; `sort=-amount`; `size=2&page=2` | Date, posting order, line; the matched one only with `matched=true` | No row repeated or skipped across pages | api |
+| TC-TRE-021-03 | Invalid parameters, isolation, permission | A statement of tenant A | `sort=party`; `matched=si`; `foo=1`; as B; as a user without `bank.read` | `400` each (`SORT_FIELD_INVALID` with `allowed` `["date","amount"]`); `404`; `403` | | api |
+
+### UC-TRE-022: Suggest matches
+
+**Goal:** The treasurer gets the obvious pairs proposed and only confirms them.
+
+**Description:** Proposes pairs of one pending line (of the statement, or carried) and one unmatched book item of the same signed amount, the item dated from 45 days before to 5 days after the line, scored by the reference (the line's and the item's `bankReference` or entry reference, both normalised as BR-TRE-010 does: equal is best, one ending with the other's digits is next) and then the closeness of the dates; a pair is proposed only when each is the other's best and no other candidate ties with it, so no line or item is proposed twice (BR-TRE-011). Nothing is written: each pair is confirmed through UC-TRE-011. Many-to-one pairs are not proposed. The prototype's fixed "98 %" and "94 %" are not ported: the answer carries the reason of each pair (`REFERENCE`, `DATE`) instead of a percentage.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Treasurer |
+| Trigger | "Sugerencias" on the statement's page |
+
+**Preconditions:** Permissions `bank.read` and `bank.reconcile`; the statement `ABIERTO` (an answer for a closed one is empty).
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-TRE-011, BR-APR-005
+
+**Prototype:** "Reglas de match", a button with no handler, and the scores "98%" and "94%", fixed text (`reconciliation` L5336, L5339, L5344): designed here.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Clicks "Sugerencias" |
+| 2 | Web | Sends `GET /api/v1/bank-statements/{id}/suggestions` |
+| 3 | System | Reads the pending lines and the unmatched book items of the bank account (as UC-TRE-020 and UC-TRE-021), pairs them by amount within the window, scores and keeps the mutual best |
+| 4 | System | Answers `200` with `{ items: [{ line, item, reason, days }] }` (the line's and the book item's shapes; `days` the item's date less the line's) |
+| 5 | Web | Lists the pairs with "Confirmar" each and "Confirmar todas" (one UC-TRE-011 request per pair) |
+
+#### Error Flows
+
+**E1: No permission** (at Step 2) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `bank.reconcile` |
+
+**E2: Not found or parameters** (at Step 3) [api] `RESOURCE_NOT_FOUND`, `QUERY_PARAM_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The statement unknown or another tenant's: `404`; any query parameter: `400` |
+
+#### Alternative Flows
+
+**A1: Nothing to propose** (at Step 4)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | No pair, or a statement not `ABIERTO`: `200` with `items` empty |
+
+#### API Endpoint
+
+`GET /api/v1/bank-statements/{id}/suggestions`: synchronous. Not paginated (at most one pair per pending line; a statement holds at most a few thousand), no filter, a fixed order: the line's date, batch, position, id. The window and the scoring are fixed in code (no tenant setting).
+
+**Counts:** none.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (404), `QUERY_PARAM_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-022-01 | Suggestions on screen | A statement the spec imports whose deposit line has a bank movement of the same amount and reference | "Sugerencias", "Confirmar" | The pair proposed; after "Confirmar" it is under "Conciliadas" | In `finally` the match is removed | e2e |
+| TC-TRE-022-02 | What is proposed | A line −849 600 ref `000123` on the 5th and a payment −849 600 with cheque `123` on the 2nd; two lines of 100 000 on the 10th and one receipt of 100 000; a line of 50 000 on the 20th and a deposit of 50 000 on the 1st (19 days before) and another on June 1 (outside); a line of 70 000 and a deposit of 70 000 dated 8 days after it | `GET` | The cheque pair with `REFERENCE`; no pair for the two 100 000 lines (a tie); the 50 000 pair with the deposit of the 1st and `DATE`; none for the 70 000 (outside the window) | Nothing written; a matched line or item is never proposed | api |
+| TC-TRE-022-03 | Closed, isolation, permission | A closed statement; a statement of tenant A | `GET` on the closed one; as B; with `?x=1`; as the auditor | `200` with no items; `404`; `400`; `403` with `bank.reconcile` | | api |
+
+### UC-TRE-023: Remove a match
+
+**Goal:** The treasurer undoes a match made by mistake, or one whose item was voided, while the month is open.
+
+**Description:** Removes a live match made in an `ABIERTO` statement, with a reason (BR-TRE-011): the match becomes `DESHECHA` with who, when and why, its lines go back to `PENDIENTE` and its items to unmatched; nothing is deleted. A match of a `CERRADO` statement is removed only after reopening it (UC-TRE-024). A movement or a settlement recorded from a line stays recorded: only the match is removed.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Treasurer |
+| Trigger | "Desconciliar" on a match of the "Conciliadas" tab; writes the reason; confirms |
+
+**Preconditions:** Permissions `bank.read` and `bank.reconcile`. The match `ACTIVA`, its statement `ABIERTO`.
+
+**Postconditions (Success):** The match `DESHECHA` (`version` 2) with `removed_at`, `removed_by`, `remove_reason`; its lines `PENDIENTE`; the statement's `version` one higher; an `audit_event` `bank_match.remove` (INFO) with the lines, the items and the reason.
+
+**Rules:** BR-TRE-011, BR-APR-005
+
+**Prototype:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | "Desconciliar"; the dialog names the lines and the items and asks for the reason |
+| 2 | Web | Sends `DELETE /api/v1/bank-statements/{id}/matches/{matchId}` with `{ "reason": "…" }` and `If-Match: "<the match's version>"` |
+| 3 | System | Validates the body (`reason` 1 to 500) |
+| 4 | System | In one transaction: the bank account `FOR SHARE`; the statement `FOR NO KEY UPDATE` (`ABIERTO`, E3); the match `FOR UPDATE` (of that statement, E2; `ACTIVA`, E4; the version, E5); its lines `FOR UPDATE` in id order; sets the match `DESHECHA`, the lines `PENDIENTE`; raises the statement's version; inserts the `audit_event` |
+| 5 | System | Answers `200` with the match's shape |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `bank.reconcile` |
+
+**E2: Not found or invalid body** (at Steps 3 and 4) [api] `RESOURCE_NOT_FOUND`, `VALIDATION_FAILED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The statement or the match unknown, another tenant's, or the match not made in that statement: `404`. A missing or blank `reason`: `REQUIRED`; over 500: `TOO_LONG`; another field: `UNKNOWN_FIELD` |
+
+**E3: The statement is closed** (at Step 4) `TRE_STATEMENT_STATUS_INVALID` (BR-TRE-011)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `409` with `params.status` |
+| 2 | Web | The closed statement offers no "Desconciliar" |
+
+**E4: Already removed** (at Step 4) `TRE_MATCH_STATUS_INVALID` (BR-TRE-011)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The match is `DESHECHA`, also when two removals run at once. Answers `409` with `params.status` |
+
+**E5: Stale or missing version** (at Steps 3 and 4) `VERSION_CONFLICT`, [api] `VERSION_REQUIRED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `412` with `params.current`; no `If-Match`: `428` |
+
+#### Alternative Flows
+
+**A1: The user cancels** (at Step 1)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | "Cancelar". Nothing is sent |
+
+#### API Endpoint
+
+`DELETE /api/v1/bank-statements/{id}/matches/{matchId}`: synchronous. **`If-Match` required** (the match's version, 1 while live). `Idempotency-Key` not used: a repeat finds the match `DESHECHA`. Body `{ "reason": "…" }` (a `DELETE` with a body, as the reason is required; the row is kept, `DESHECHA`). Answers `200` with the match, not `204`: the record stays.
+
+**Headers Required:** `Content-Type: application/json`, `If-Match`, `X-XSRF-TOKEN`.
+
+**Error codes:** `TRE_STATEMENT_STATUS_INVALID` (409), `TRE_MATCH_STATUS_INVALID` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-023-01 | Remove on screen | A match the spec makes | "Desconciliar", a reason, confirm | The lines back under "Pendientes" | | e2e |
+| TC-TRE-023-02 | Remove, its effects and audit | A one-to-many match of an open statement | `DELETE` with a reason, `If-Match: "1"` | `200` | The match `DESHECHA` with `version` 2, `removedBy`, `removeReason`; its line `PENDIENTE`; its items unmatched in UC-TRE-021; the statement's version +1; one `bank_match.remove`; the same lines and items can be matched again | api |
+| TC-TRE-023-03 | Closed, removed, versions, isolation, permission | A match of a closed statement; a removed match; a live one; a match of tenant A | `DELETE` each; `If-Match: "2"`; no header; with another statement's id; as B; as the auditor | `409 TRE_STATEMENT_STATUS_INVALID`; `409 TRE_MATCH_STATUS_INVALID`; `412`; `428`; `404` twice; `403` with `bank.reconcile` | Nothing changes; as the owner role a delete of the row is refused (no grant) | api |
+
+### UC-TRE-024: Reopen a reconciliation
+
+**Goal:** A person other than the one who closed it reopens a month's reconciliation, so a matched item can be corrected or voided.
+
+**Description:** Reopens the last `CERRADO` statement of a bank account, with a reason, when no later statement of the account has a live match (BR-TRE-012); the person holds `bank.approve` and did not close it (the spirit of BR-APR-007, the administrator bound like anyone else). The statement goes back to `ABIERTO`: its matches can be removed and its items voided again; the figures of the close stay in its history (`bank_statement_outstanding` with the close's number, and the audit event), and the next close freezes them anew.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Finance manager |
+| Trigger | "Reabrir conciliación" on a closed statement's page; writes the reason; confirms |
+
+**Preconditions:** Permissions `bank.read` and `bank.approve`. The statement `CERRADO`, the last closed one of its bank account, no later statement with a live match; the user did not close it.
+
+**Postconditions (Success):** The statement `ABIERTO`, its `version` one higher, a reopening in its history (who, when, why); an `audit_event` `bank_statement.reopen` (WARNING) with the bank account, the month, the reason and the frozen figures it reopens.
+
+**Rules:** BR-TRE-012, BR-APR-005
+
+**Prototype:** none; `bank.approve` is the prototype's FIN_GER code (`PROFILES27` L6775), enforced nowhere there.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | "Reabrir conciliación"; the dialog says the matched items can then be changed and voided, and asks for the reason |
+| 2 | Web | Sends `POST /api/v1/bank-statements/{id}/reopen` with `{ "reason": "…" }` and `If-Match: "<version>"` |
+| 3 | System | Validates the body (`reason` 1 to 500) |
+| 4 | System | In one transaction: the bank account `FOR SHARE`; the statement `FOR NO KEY UPDATE` (`CERRADO`, E3; the user not its closer, E4; the version, E6); the account's later statements `FOR SHARE` (none `CERRADO` nor with a live match, E5); sets `ABIERTO`, adds the reopening, raises the version; inserts the `audit_event` |
+| 5 | System | Answers `200` with the statement and the new `ETag` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `bank.approve` |
+
+**E2: Not found or invalid body** (at Steps 3 and 4) [api] `RESOURCE_NOT_FOUND`, `VALIDATION_FAILED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Unknown or another tenant's: `404`. `reason` missing, blank or over 500, another field: `400` |
+
+**E3: Not closed** (at Step 4) `TRE_STATEMENT_STATUS_INVALID` (BR-TRE-012)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The statement is `ABIERTO` or `DESCARTADO`, also when two reopenings run at once. Answers `409` with `params.status` |
+
+**E4: Its closer reopens it** (at Step 4) `TRE_REOPEN_BY_CLOSER` (BR-TRE-012)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The user closed it (`closed_by`), administrator included. Answers `422`. The database refuses it too (the statement's guard) |
+| 2 | Web | "Reabrir conciliación" disabled for its closer with "Usted cerró esta conciliación: debe reabrirla otra persona." |
+
+**E5: Not the last** (at Step 4) `TRE_RECONCILIATION_NOT_LAST` (BR-TRE-012)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A later statement of the account is `CERRADO` or has a live match. Answers `409` with its `statementId`, `year` and `month` |
+| 2 | Web | Says the later month is to be reopened, or its matches removed, first |
+
+**E6: Stale version** (at Step 4) `VERSION_CONFLICT`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `412` with `params.current` |
+
+**E7: Missing `If-Match`** (at Step 3) [api] `VERSION_REQUIRED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `428` |
+
+#### Alternative Flows
+
+**A1: The user cancels** (at Step 1)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | "Cancelar". Nothing is sent |
+
+#### API Endpoint
+
+`POST /api/v1/bank-statements/{id}/reopen`: synchronous. **`If-Match` required.** `Idempotency-Key` not used: the version guards it. Body `{ "reason": "…" }` (1 to 500).
+
+**Headers Required:** `Content-Type: application/json`, `If-Match`, `X-XSRF-TOKEN`.
+
+**Error codes:** `TRE_STATEMENT_STATUS_INVALID` (409), `TRE_REOPEN_BY_CLOSER` (422), `TRE_RECONCILIATION_NOT_LAST` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-024-01 | Reopen on screen | A month the spec closes as the treasurer | The administrator: "Reabrir conciliación", a reason, confirm | The statement "Abierto" again | The treasurer sees no "Reabrir conciliación" (no `bank.approve`) | e2e |
+| TC-TRE-024-02 | Reopen and its effects | November closed by the treasurer, with a matched bank movement | The finance manager reopens it; voids the movement (UC-TRE-008); closes again after removing its match | `200`; the void `200`; the close `200` | `ABIERTO`, `reopenings` with who, when, why; one `bank_statement.reopen` WARNING with the frozen figures; the first close's outstanding items kept with close number 1, the new ones with 2; the report shows the latest | api |
+| TC-TRE-024-03 | The closer, the order, the state | November closed by the administrator; December closed; then December reopened and given a live match; an open statement | The administrator reopens November; the finance manager reopens November; then with December reopened but matched; an open one | `422 TRE_REOPEN_BY_CLOSER`; `409 TRE_RECONCILIATION_NOT_LAST` with December twice; `409 TRE_STATEMENT_STATUS_INVALID` | As the owner role the guard refuses a reopening by its closer | api |
+| TC-TRE-024-04 | Body, versions, isolation, permission | A closed statement of tenant A at version 9 | No reason; `If-Match: "8"`; no header; as B; as the treasurer | `400`; `412`; `428`; `404`; `403` with `bank.approve` | Unchanged | api |
+
+### UC-TRE-025: Discard statement lines
+
+**Goal:** The treasurer takes out lines imported or typed by mistake, without erasing them.
+
+**Description:** Discards unmatched lines of an `ABIERTO` statement with a reason (BR-TRE-009): they become `DESCARTADA` with who, when and why, leave the figures and the dedupe key (so a file discarded by mistake can be imported again), and stay listed under "Descartadas". `all: true` discards every pending line of the statement; when the statement is then left with no live line and no match and is the latest of its bank account, it becomes `DESCARTADO` too, leaving the sequence of months (a first statement imported on the wrong account or month is undone this way).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Treasurer |
+| Trigger | Selects lines and "Descartar líneas", or "Descartar importación" for a whole batch, or "Descartar estado de cuenta"; writes the reason; confirms |
+
+**Preconditions:** Permissions `bank.read` and `bank.reconcile`. The statement `ABIERTO`; the lines pending.
+
+**Postconditions (Success):** The lines `DESCARTADA`; the statement's `version` one higher, or the statement `DESCARTADO`; an `audit_event` `bank_statement.discard` (INFO) with the lines' count, their total, the batch when one, and the reason.
+
+**Rules:** BR-TRE-009, BR-APR-005
+
+**Prototype:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Chooses the lines (or a batch, or all), writes the reason, confirms |
+| 2 | Web | Sends `POST /api/v1/bank-statements/{id}/discard` with `{ "lineIds": [...] }`, `{ "batch": n }` or `{ "all": true }`, the `reason`, and `If-Match: "<version>"` |
+| 3 | System | Validates the body (exactly one of the three; 1 to 3 000 ids; `reason` 1 to 500) |
+| 4 | System | In one transaction: the bank account `FOR SHARE`; the statement `FOR NO KEY UPDATE` (`ABIERTO`, E3; the version, E5); the lines `FOR UPDATE` in id order (of the statement, `PENDIENTE`: E4); sets them `DESCARTADA`; the statement `DESCARTADO` when A1 applies, else its version raised; inserts the `audit_event` |
+| 5 | System | Answers `200` with the statement's shape |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `bank.reconcile` |
+
+**E2: Invalid body or not found** (at Steps 3 and 4) [api] `VALIDATION_FAILED`, `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | None or more than one of `lineIds`, `batch`, `all`: `REQUIRED` or `NOT_ALLOWED_VALUE`; an id twice: `NOT_UNIQUE`; a line id of no line of the statement: `REFERENCE_NOT_FOUND`; a `batch` the statement does not have: `REFERENCE_NOT_FOUND`; the reason as UC-TRE-023 E2. The statement unknown or another tenant's: `404` |
+
+**E3: Not open** (at Step 4) `TRE_STATEMENT_STATUS_INVALID` (BR-TRE-009)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `409` with `params.status` |
+
+**E4: A line is matched or discarded** (at Step 4) `TRE_LINE_STATUS_INVALID` (BR-TRE-009)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A named line is `CONCILIADA` (`MATCHED`: its match is removed first, UC-TRE-023), `DESCARTADA` (`DISCARDED`) or the `SALDO_INICIAL` line (`OPENING`: it is replaced only by a corrected opening, UC-TRE-009 A2, or goes with the whole statement, A1). Answers `409` with `params.lineId` and `params.reason`; nothing is discarded. With `batch` the matched lines of the batch are left as they are and the others discarded (the answer counts them); with `all` the opening line goes too only when the statement is discarded whole (A1), else it stays |
+
+**E5: Stale or missing version** (at Steps 3 and 4) `VERSION_CONFLICT`, [api] `VERSION_REQUIRED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `412` with `params.current`; no `If-Match`: `428` |
+
+#### Alternative Flows
+
+**A1: The whole statement** (at Step 4) (BR-TRE-009)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | After the discard the statement has no live line and no live match and no later statement exists: it becomes `DESCARTADO`, its month free for a new import; the bank account keeps `has_movements` |
+
+#### API Endpoint
+
+`POST /api/v1/bank-statements/{id}/discard`: synchronous. **`If-Match` required** (the statement's version). `Idempotency-Key` not used: a repeat finds the lines discarded. Body: one of `lineIds` (1 to 3 000), `batch` (a number), `all` (`true`), and `reason` (1 to 500).
+
+**Headers Required:** `Content-Type: application/json`, `If-Match`, `X-XSRF-TOKEN`.
+
+**Error codes:** `TRE_STATEMENT_STATUS_INVALID` (409), `TRE_LINE_STATUS_INVALID` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-025-01 | Discard on screen | A statement the spec imports | Select two lines, "Descartar líneas", a reason, confirm | The lines under "Descartadas"; the counts updated | | e2e |
+| TC-TRE-025-02 | Lines, a batch, the whole statement | A first statement with two batches, one line matched | `lineIds` of two pending lines; `batch` 2; then the match removed and `all` | `200` each | The lines `DESCARTADA` with reason, who, when; `linesTotal` without them; the batch's matched line left as is; after `all` the statement `DESCARTADO`, a new import of that month `201`; one `bank_statement.discard` each; the discarded lines no longer duplicates (BR-TRE-010) | api |
+| TC-TRE-025-03 | Refusals | A matched line; a discarded line; the opening line of a first statement; a closed statement; a first statement with a later one | Discard each; `all` on the one with a later statement | `409 TRE_LINE_STATUS_INVALID` with `MATCHED`, `DISCARDED` and `OPENING`; `409 TRE_STATEMENT_STATUS_INVALID`; `200` with the movement lines discarded, the opening line kept and the statement still `ABIERTO` | | api |
+| TC-TRE-025-04 | Body, versions, isolation, permission | A statement of tenant A | `lineIds` and `all` together; none; an unknown batch; `If-Match` stale; none; as B; as the auditor | `400` (the field codes of E2); `412`; `428`; `404`; `403` with `bank.reconcile` | | api |
+
 ---
 
 ## Implementation Status
@@ -887,39 +2712,78 @@ Web of increment 6a built 2026-11-22: "Movimientos bancarios" (list, page, the r
 | UC | Status |
 |---|---|
 | UC-TRE-001 | Implemented (backend and web) |
-| UC-TRE-002 | Implemented (backend and web); the payments in its balance and `hasMovements` from a posted payment built with increment 6c-2 (TC-PAY-009-02), and "Ver pagos a proveedores" (`/compras/pagos?cuenta=`, for `payment.read`) in the web 2026-11-23; the cash sales received on it (in its balance, and `hasMovements`) designed with increment 7b-1; a cash sale on a bank account sets `hasMovements`: backend built 2026-11-25 (TC-SAL-003-05); a receipt into it, in its balance and setting `hasMovements`, designed and built with increment 7b-2 (2026-11-25, backend and web) (TC-SAL-009-03) |
+| UC-TRE-002 | Implemented (backend and web); `statementFormat` and the link to the statements designed with increment 10a (2026-11-26, TC-TRE-009-02); the payments in its balance and `hasMovements` from a posted payment built with increment 6c-2 (TC-PAY-009-02), and "Ver pagos a proveedores" (`/compras/pagos?cuenta=`, for `payment.read`) in the web 2026-11-23; the cash sales received on it (in its balance, and `hasMovements`) designed with increment 7b-1; a cash sale on a bank account sets `hasMovements`: backend built 2026-11-25 (TC-SAL-003-05); a receipt into it, in its balance and setting `hasMovements`, designed and built with increment 7b-2 (2026-11-25, backend and web) (TC-SAL-009-03) |
 | UC-TRE-003 | Implemented (backend and web) |
 | UC-TRE-004 | Implemented (backend and web); `hasMovements` set by a posted supplier payment, built with increment 6c-2 (BR-TRE-008, TC-PAY-009-06); E6's texts name the posted payments (web, 2026-11-23), the cash sales, since 2026-11-25 the receipts and, since 7d, the cash deposits (D10 of parity-7d); a cash sale sets `hasMovements` too, designed with increment 7b-1 (E6); a cash sale's `hasMovements` backend built 2026-11-25 (TC-SAL-003-05); a receipt's, designed and built with increment 7b-2 (2026-11-25, TC-SAL-009-03); a cash session's deposit's, built with increment 7d (2026-11-26, TC-POS-004-02), E6's text naming the cash deposits web 2026-11-26 |
 | UC-TRE-005 | Implemented (backend and web) |
 | UC-TRE-006 | Implemented (backend and web) |
 | UC-TRE-007 | Implemented (backend and web); the cash account refused as the other side, built with increment 7d (2026-11-26, the user's decision; TC-POS-004-11; `BankMovementService` and, new, the database: `bank_movement_guard` refuses any system role's account at insert, `V20261126100300__tre_movement_no_role_counterpart`); TC-TRE-007-01, -02 and -06 moved to "Depósitos en tránsito"; the web's hint of a deposit's other side no longer proposes the cash account and points to "Caja" (2026-11-26) |
-| UC-TRE-008 | Implemented (backend and web); E8, whoever recorded it cannot void it (BR-APR-007, `JRN_VOID_BY_AUTHOR`, application and database), built 2026-11-25 (committed 41155f2) |
+| UC-TRE-008 | Implemented (backend and web); E8, whoever recorded it cannot void it (BR-APR-007, `JRN_VOID_BY_AUTHOR`, application and database), built 2026-11-25 (committed 41155f2); E9, a movement matched in a closed reconciliation (BR-TRE-013, `TRE_ENTRY_RECONCILED`), designed with increment 10a (2026-11-26), tested under UC-TRE-013 (TC-TRE-013-06) |
+| UC-TRE-009 | Designed (2026-11-26, increment 10a) |
+| UC-TRE-010 | Designed (2026-11-26, increment 10a) |
+| UC-TRE-011 | Designed (2026-11-26, increment 10a) |
+| UC-TRE-012 | Designed (2026-11-26, increment 10a) |
+| UC-TRE-013 | Designed (2026-11-26, increment 10a) |
+| UC-TRE-014 | Designed (2026-11-26, increment 10a) |
+| UC-TRE-015 | Designed (2026-11-26, increment 10a) |
+| UC-TRE-016 | Designed (2026-11-26, increment 10a) |
+| UC-TRE-017 | Designed (2026-11-26, increment 10a) |
+| UC-TRE-018 | Designed (2026-11-26, increment 10a) |
+| UC-TRE-019 | Designed (2026-11-26, increment 10a) |
+| UC-TRE-020 | Designed (2026-11-26, increment 10a) |
+| UC-TRE-021 | Designed (2026-11-26, increment 10a) |
+| UC-TRE-022 | Designed (2026-11-26, increment 10a) |
+| UC-TRE-023 | Designed (2026-11-26, increment 10a) |
+| UC-TRE-024 | Designed (2026-11-26, increment 10a) |
+| UC-TRE-025 | Designed (2026-11-26, increment 10a) |
 
 ## Error Codes Used
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `AUTH_FORBIDDEN` | 403 | UC-TRE-001..008 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-TRE-001..008 |
-| `CSRF_TOKEN_INVALID` | 403 | UC-TRE-003, UC-TRE-004, UC-TRE-007, UC-TRE-008 |
-| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-TRE-003, UC-TRE-007 |
-| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-TRE-003, UC-TRE-007 |
-| `JRN_ACCOUNT_INACTIVE` | 422 | UC-TRE-007 |
-| `JRN_LINE_DIMENSION_INACTIVE` | 422 | UC-TRE-007 |
-| `JRN_LINE_DIMENSION_REQUIRED` | 422 | UC-TRE-007 |
-| `JRN_PERIOD_CLOSED` | 409 | UC-TRE-007, UC-TRE-008 |
-| `JRN_PERIOD_MISSING` | 409 | UC-TRE-007 |
-| `JRN_VOID_BY_AUTHOR` | 422 | UC-TRE-008 (BR-APR-007) |
-| `PAGE_SIZE_INVALID` | 400 | UC-TRE-001, UC-TRE-005 |
-| `QUERY_PARAM_INVALID` | 400 | UC-TRE-001, UC-TRE-005 |
-| `RESOURCE_NOT_FOUND` | 404 | UC-TRE-002, UC-TRE-004, UC-TRE-006, UC-TRE-008 |
-| `SERVICE_UNAVAILABLE` | 503 | UC-TRE-007, UC-TRE-008 |
-| `SORT_FIELD_INVALID` | 400 | UC-TRE-001, UC-TRE-005 |
+| `AUTH_FORBIDDEN` | 403 | UC-TRE-001..025 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-TRE-001..025 |
+| `CSRF_TOKEN_INVALID` | 403 | UC-TRE-003, UC-TRE-004, UC-TRE-007, UC-TRE-008, UC-TRE-009, UC-TRE-011, UC-TRE-012, UC-TRE-013, UC-TRE-015, UC-TRE-018, UC-TRE-023, UC-TRE-024, UC-TRE-025 |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-TRE-003, UC-TRE-007, UC-TRE-009, UC-TRE-011, UC-TRE-012, UC-TRE-015 |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-TRE-003, UC-TRE-007, UC-TRE-009, UC-TRE-011, UC-TRE-012, UC-TRE-015 |
+| `JRN_ACCOUNT_INACTIVE` | 422 | UC-TRE-007, UC-TRE-012, UC-TRE-015 |
+| `JRN_LINE_DIMENSION_INACTIVE` | 422 | UC-TRE-007, UC-TRE-012, UC-TRE-015 |
+| `JRN_LINE_DIMENSION_REQUIRED` | 422 | UC-TRE-007, UC-TRE-012, UC-TRE-015 |
+| `JRN_PERIOD_CLOSED` | 409 | UC-TRE-007, UC-TRE-008, UC-TRE-012, UC-TRE-015, UC-TRE-018 |
+| `JRN_PERIOD_MISSING` | 409 | UC-TRE-007, UC-TRE-012, UC-TRE-015 |
+| `JRN_VOID_BY_AUTHOR` | 422 | UC-TRE-008, UC-TRE-018 (BR-APR-007) |
+| `PAGE_SIZE_INVALID` | 400 | UC-TRE-001, UC-TRE-005, UC-TRE-010, UC-TRE-016, UC-TRE-020, UC-TRE-021 |
+| `QUERY_PARAM_INVALID` | 400 | UC-TRE-001, UC-TRE-005, UC-TRE-010, UC-TRE-014, UC-TRE-016, UC-TRE-020, UC-TRE-021, UC-TRE-022 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-TRE-002, UC-TRE-004, UC-TRE-006, UC-TRE-008, UC-TRE-009, UC-TRE-011..015, UC-TRE-017..025 |
+| `SERVICE_UNAVAILABLE` | 503 | UC-TRE-007, UC-TRE-008, UC-TRE-009, UC-TRE-011, UC-TRE-012, UC-TRE-013, UC-TRE-015, UC-TRE-018 |
+| `SORT_FIELD_INVALID` | 400 | UC-TRE-001, UC-TRE-005, UC-TRE-010, UC-TRE-016, UC-TRE-020, UC-TRE-021 |
 | `TRE_BANK_ACCOUNT_HAS_MOVEMENTS` | 409 | UC-TRE-004 |
+| `TRE_CARD_SETTLEMENT_ABOVE_RECEIVABLE` | 422 | UC-TRE-015 |
+| `TRE_CARD_SETTLEMENT_STATUS_INVALID` | 409 | UC-TRE-018 |
+| `TRE_ENTRY_RECONCILED` | 409 | UC-TRE-008, UC-TRE-018 (and the voids of other modules: UC-PAY-010, UC-SAL-004, UC-SAL-010, UC-POS-006, UC-JRN-004) |
+| `TRE_LINE_AMOUNT_MISMATCH` | 422 | UC-TRE-012, UC-TRE-015 |
+| `TRE_LINE_STATUS_INVALID` | 409 | UC-TRE-011, UC-TRE-012, UC-TRE-015, UC-TRE-025 |
+| `TRE_MATCH_ITEM_INVALID` | 422 | UC-TRE-011 |
+| `TRE_MATCH_SHAPE_INVALID` | 422 | UC-TRE-011 |
+| `TRE_MATCH_STATUS_INVALID` | 409 | UC-TRE-023 |
+| `TRE_MATCH_UNBALANCED` | 422 | UC-TRE-011 |
 | `TRE_MOVEMENT_STATUS_INVALID` | 409 | UC-TRE-008 |
-| `VALIDATION_FAILED` | 400 | UC-TRE-003, UC-TRE-004, UC-TRE-007, UC-TRE-008 |
-| `VERSION_CONFLICT` | 412 | UC-TRE-004, UC-TRE-008 |
-| `VERSION_REQUIRED` | 428 | UC-TRE-004, UC-TRE-008 |
+| `TRE_RECONCILIATION_DOCUMENT_PENDING` | 409 | UC-TRE-013 |
+| `TRE_RECONCILIATION_LINES_INCOMPLETE` | 422 | UC-TRE-013 |
+| `TRE_RECONCILIATION_MATCH_VOIDED` | 409 | UC-TRE-013 |
+| `TRE_RECONCILIATION_NOT_LAST` | 409 | UC-TRE-024 |
+| `TRE_RECONCILIATION_UNBALANCED` | 422 | UC-TRE-013 |
+| `TRE_REOPEN_BY_CLOSER` | 422 | UC-TRE-024 |
+| `TRE_STATEMENT_BALANCE_CHAIN` | 422 | UC-TRE-009 |
+| `TRE_STATEMENT_BEFORE_FIRST` | 409 | UC-TRE-009 |
+| `TRE_STATEMENT_LINE_DUPLICATE` | 409 | UC-TRE-009 |
+| `TRE_STATEMENT_PREVIOUS_MISSING` | 409 | UC-TRE-009 |
+| `TRE_STATEMENT_PREVIOUS_OPEN` | 409 | UC-TRE-011, UC-TRE-012, UC-TRE-013, UC-TRE-015 |
+| `TRE_STATEMENT_STATUS_INVALID` | 409 | UC-TRE-009, UC-TRE-011, UC-TRE-012, UC-TRE-013, UC-TRE-015, UC-TRE-023, UC-TRE-024, UC-TRE-025 |
+| `TRE_SYSTEM_ACCOUNT_MISSING` | 422 | UC-TRE-015 |
+| `VALIDATION_FAILED` | 400 | UC-TRE-003, UC-TRE-004, UC-TRE-007, UC-TRE-008, UC-TRE-009, UC-TRE-011, UC-TRE-012, UC-TRE-013, UC-TRE-015, UC-TRE-018, UC-TRE-023, UC-TRE-024, UC-TRE-025 |
+| `VERSION_CONFLICT` | 412 | UC-TRE-004, UC-TRE-008, UC-TRE-013, UC-TRE-018, UC-TRE-023, UC-TRE-024, UC-TRE-025 |
+| `VERSION_REQUIRED` | 428 | UC-TRE-004, UC-TRE-008, UC-TRE-013, UC-TRE-018, UC-TRE-023, UC-TRE-024, UC-TRE-025 |
 
 The field errors are the generic ones (`REQUIRED`, `INVALID_FORMAT`, `TOO_LONG`, `OUT_OF_RANGE`, `NOT_ALLOWED_VALUE`, `NOT_UNIQUE`, `REFERENCE_INACTIVE`, `REFERENCE_NOT_ALLOWED`, `REFERENCE_NOT_FOUND`, `UNKNOWN_FIELD`).
 
@@ -927,10 +2791,12 @@ The field errors are the generic ones (`REQUIRED`, `INVALID_FORMAT`, `TOO_LONG`,
 
 | Permission | Use cases | Profiles |
 |---|---|---|
-| `bank.read` | UC-TRE-001, UC-TRE-002, UC-TRE-005, UC-TRE-006 | `ADMIN`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
+| `bank.read` | UC-TRE-001, UC-TRE-002, UC-TRE-005, UC-TRE-006, UC-TRE-010, UC-TRE-014, UC-TRE-016, UC-TRE-017, UC-TRE-019, UC-TRE-020, UC-TRE-021 | `ADMIN`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
+| `bank.reconcile` | UC-TRE-009, UC-TRE-011, UC-TRE-013, UC-TRE-022, UC-TRE-023, UC-TRE-025; also required by UC-TRE-012 and UC-TRE-015 | `ADMIN`, `TESORERIA` |
+| `bank.approve` | UC-TRE-024 | `ADMIN`, `FIN_GER` |
 | `bank_account.create` | UC-TRE-003 | `ADMIN`, `FIN_GER` |
 | `bank_account.update` | UC-TRE-004 | `ADMIN`, `FIN_GER` |
-| `bank_movement.create` | UC-TRE-007 | `ADMIN`, `TESORERIA`, `FIN_GER` |
-| `bank_movement.void` | UC-TRE-008 | `ADMIN`, `FIN_GER` |
+| `bank_movement.create` | UC-TRE-007, UC-TRE-012, UC-TRE-015 | `ADMIN`, `TESORERIA`, `FIN_GER` |
+| `bank_movement.void` | UC-TRE-008, UC-TRE-018 | `ADMIN`, `FIN_GER` |
 
-Audit actions written by this module: `bank_account.create`, `bank_account.update` (INFO), entity type `bank_account`; `bank_movement.create`, `bank_movement.void` (INFO), entity type `bank_movement`. The ledger writes `journal_entry.post` and `journal_entry.void` for the entries (UC-JRN).
+Audit actions written by this module: `bank_account.create`, `bank_account.update` (INFO), entity type `bank_account`; `bank_movement.create`, `bank_movement.void` (INFO), entity type `bank_movement`. Designed with increment 10a: `bank_statement.import`, `bank_statement.discard` (INFO), `bank_statement.close`, `bank_statement.reopen` (WARNING), entity type `bank_statement`; `bank_match.create`, `bank_match.remove` (INFO), entity type `bank_match`; `card_settlement.create`, `card_settlement.void` (INFO), entity type `card_settlement`; `report.export` for the reconciliation's CSV (UC-TRE-014). The ledger writes `journal_entry.post` and `journal_entry.void` for the entries (UC-JRN).
