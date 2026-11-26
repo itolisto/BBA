@@ -51,6 +51,10 @@ describe('the words of an audit event', () => {
     expect(recordText('cash_deposit', {}).key).toBe('audit.entity.cash_deposit');
     expect(actionText('cash_session.close').key).toBe('audit.action.cash_session.close');
     expect(actionText('cash_deposit.void').key).toBe('audit.action.cash_deposit.void');
+    // The 7d fix round (UC-POS-007, UC-POS-009): the review of a close and the company's cash-difference limit.
+    expect(actionText('cash_session.review').key).toBe('audit.action.cash_session.review');
+    expect(actionText('cash_setting.update').key).toBe('audit.action.cash_setting.update');
+    expect(recordText('cash_setting', {}).key).toBe('audit.entity.cash_setting');
     expect(recordText('otra_tabla', {}).key).toBe('otra_tabla');
   });
 

@@ -12,6 +12,21 @@
   </div>
 </bba-page-header>
 
+@if (held(); as h) {
+  <bba-banner tone="warning" data-testid="period-cash-held">
+    {{ 'ledger.periods.cashHeld' | translate: { count: h.count } }}
+    @if (canCash) {
+      <a
+        action
+        class="link"
+        data-testid="period-cash-held-link"
+        routerLink="/ventas/caja/sesiones"
+        [queryParams]="{ estado: 'EN_REVISION' }"
+        >{{ 'ledger.periods.cashHeldLink' | translate }}</a
+      >
+    }
+  </bba-banner>
+}
 @switch (load().state) {
   @case ('loading') {
     <bba-spinner [label]="'ledger.periods.loading' | translate" />

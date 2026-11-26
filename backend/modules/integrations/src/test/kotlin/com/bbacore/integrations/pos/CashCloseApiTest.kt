@@ -36,23 +36,25 @@ class CashCloseApiTest : SaleTestBase() {
         val t = till(c)
         val id = t.opened(float = 50_000)
         t.sold(20_000)
-        t.deposited(id, 30_000)
+        t.deposited(id, 10_000) // the float is not deposited (M1 (a) of the fix round)
         val answer =
             t
-                .close(id, counted = 40_000, expected = 40_000)
+                .close(id, counted = 60_000, expected = 60_000)
                 .andExpect(status().isOk)
                 .andExpect(header().string("ETag", "\"2\""))
         assertEquals("CERRADA", answer.read("$.status"))
         assertEquals(50_000, answer.read<Number>("$.openingFloat").toInt())
         assertEquals(20_000, answer.read<Number>("$.cashSales").toInt())
-        assertEquals(30_000, answer.read<Number>("$.deposits").toInt())
-        assertEquals(40_000, answer.read<Number>("$.expectedCash").toInt())
+        assertEquals(10_000, answer.read<Number>("$.deposits").toInt())
+        assertEquals(60_000, answer.read<Number>("$.expectedCash").toInt())
         assertEquals(0, answer.read<Number>("$.difference").toInt())
         assertNull(answer.read<Any?>("$.closeEntry"))
-        assertNull(answer.read<Any?>("$.depositAccounts"), "a closed session offers no deposit")
+        // A closed session still deposits what remains, the count above the float (UC-POS-004 A3).
+        assertEquals(10_000, answer.read<Number>("$.toDeposit").toInt())
+        assertEquals(1, answer.read<List<Any>>("$.depositAccounts").size)
         val event = auditEvents(c.tenant, "cash_session.close").single()
         assertEquals("INFO", event.severity)
-        assertTrue(event.after!!.contains("\"expectedCash\": 40000") && event.after!!.contains("\"difference\": 0"), event.after)
+        assertTrue(event.after!!.contains("\"expectedCash\": 60000") && event.after!!.contains("\"difference\": 0"), event.after)
         assertNull(c.closeEntry(id), "no system account read: CASH_DIFFERENCE is unnamed in this company")
     }
 
@@ -363,7 +365,7 @@ class CashCloseApiTest : SaleTestBase() {
             expect = "cash_session_entry_ck",
         )
         refused(closing(mapOf("close_entry_id" to "(SELECT entry_id FROM sale LIMIT 1)")), expect = "cash_session_entry_ck")
-        refused(closing(mapOf("closed_by" to "'${UUID.randomUUID()}'")), expect = "cash_session_closed_by_ck")
+        refused(closing(mapOf("closed_by" to "'${UUID.randomUUID()}'")), expect = "(BR-POS-008)")
         // A close naming an entry that is not its own (a sale's), refused at commit by the agreement check.
         refused(
             closing(
@@ -566,5 +568,30 @@ class CashCloseApiTest : SaleTestBase() {
                 assertEquals(totals["deposits"], row["deposits"])
             }
         }
+    }
+
+    @Test
+    fun `TC-POS-005-15 a pending cancellation holds the close`() {
+        val c = company()
+        val t = till(c)
+        val id = t.opened()
+        t.sold(30_000)
+        val voided = t.sold(10_000)
+        mode(SimulatedMode.UNREACHABLE)
+        c.void(voided).andExpect(status().isOk).also { assertEquals("ANULACION_PENDIENTE", it.read<String>("$.felStatus")) }
+        mode(SimulatedMode.SUCCEED)
+        t.close(id, counted = 40_000).expectError(409, "POS_SALES_PENDING_CERTIFICATION").andExpect(jsonPath("$.params.count").value(1))
+        assertEquals(1, t.session(id).read<Number>("$.pendingCertification").toInt())
+        // As the owner, the guard refuses the close while the sale's cancellation is pending.
+        val message =
+            c.ownerError(
+                "UPDATE cash_session SET status = 'CERRADA', cash_sales = 40000, cash_receipts = 0, card_sales = 0, deposits = 0, " +
+                    "expected_cash = 40000, counted_cash = 40000, difference = 0, closed_at = now(), closed_by = cashier_id, " +
+                    "close_date = opening_date, version = version + 1 WHERE id = '$id'",
+            )
+        assertTrue(message!!.contains("pending certification or cancellation"), message)
+        runWorkerFor(c)
+        assertEquals("ANULADO", c.felStatus(voided))
+        t.close(id, counted = 30_000).andExpect(status().isOk).also { assertEquals(30_000, it.read<Number>("$.cashSales").toInt()) }
     }
 }

@@ -29,8 +29,15 @@ class CashDepositApiTest : SaleTestBase() {
     private fun SalesCompany.hasMovements(bank: UUID) =
         query("SELECT has_movements FROM bank_account WHERE id = ?", bank).single()["has_movements"] as Boolean
 
-    /** An open session of the cashier whose expected cash is [expected] (its float). */
-    private fun PosDesk.drawer(expected: Long): String = opened(float = expected)
+    /**
+     * An open session of [by] at [branch] whose expected cash is [expected]: float 0 and one cash sale of it, since only the documents'
+     * cash is deposited (BR-POS-002, M1 (a) of the 7d fix round).
+     */
+    private fun PosDesk.drawer(
+        expected: Long,
+        by: com.bbacore.testsupport.TestClient = cashier,
+        branch: UUID = c.b1,
+    ): String = opened(by, branch).also { sold(expected, by, branch) }
 
     @Test
     fun `TC-POS-004-02 the deposit posts and marks the bank account`() {
@@ -77,23 +84,23 @@ class CashDepositApiTest : SaleTestBase() {
     }
 
     @Test
-    fun `TC-POS-004-03 above the expected cash`() {
+    fun `TC-POS-004-03 above the document cash`() {
         val c = company()
         val t = till(c)
         val id = t.drawer(100_000)
         t
             .deposit(id, 100_001)
             .expectError(422, "POS_DEPOSIT_ABOVE_EXPECTED")
-            .andExpect(jsonPath("$.params.expected").value(100_000))
+            .andExpect(jsonPath("$.params.available").value(100_000))
             .andExpect(jsonPath("$.params.amount").value(100_001))
         assertNull(c.counter("IN"), "a refusal takes no IN number")
         t.deposit(id, 100_000).andExpect(status().isCreated).also { assertEquals(0, it.read<Number>("$.expectedCash").toInt()) }
-        t.deposit(id, 1).expectError(422, "POS_DEPOSIT_ABOVE_EXPECTED").andExpect(jsonPath("$.params.expected").value(0))
+        t.deposit(id, 1).expectError(422, "POS_DEPOSIT_ABOVE_EXPECTED").andExpect(jsonPath("$.params.available").value(0))
         // Two deposits of 60 000 at once on a new session of 100 000: one passes, the other sees what is left.
-        val other = t.opened(t.cashier, branch = c.b2, float = 100_000)
+        val other = t.drawer(100_000, branch = c.b2)
         val race = t.concurrently({ t.deposit(other, 60_000) }, { t.deposit(other, 60_000) })
         assertEquals(listOf(201, 422), race.map { it.httpStatus() }.sorted())
-        race.single { it.httpStatus() == 422 }.andExpect(jsonPath("$.params.expected").value(40_000))
+        race.single { it.httpStatus() == 422 }.andExpect(jsonPath("$.params.available").value(40_000))
         assertEquals(2L, c.deposits())
         assertEquals(2L, c.counter("IN"))
     }
@@ -107,7 +114,8 @@ class CashDepositApiTest : SaleTestBase() {
         t.deposit(id, 1_000, by = t.accountant).expectError(403, "POS_SESSION_NOT_OWN").andExpect(jsonPath("$.params.cashier").exists())
         val closed = t.opened(t.cashier, branch = c.b2)
         t.close(closed, counted = 0).andExpect(status().isOk)
-        t.deposit(closed, 1_000).expectError(409, "POS_SESSION_NOT_OPEN").andExpect(jsonPath("$.params.status").value("CERRADA"))
+        // A closed session takes only what remains to deposit (A3): this one closed at 0, so nothing.
+        t.deposit(closed, 1_000).expectError(422, "POS_DEPOSIT_ABOVE_EXPECTED").andExpect(jsonPath("$.params.available").value(0))
         assertEquals(0L, c.deposits())
     }
 
@@ -226,7 +234,7 @@ class CashDepositApiTest : SaleTestBase() {
             "deposit_date, amount, slip_reference, entry_id, created_by) SELECT '${UUID.randomUUID()}', tenant_id, '$session', " +
             "bank_account_id, debit_account_id, $credit, deposit_date, $amount, 'X-1', '${UUID.randomUUID()}', '$createdBy' " +
             "FROM cash_deposit WHERE id = '$deposit'"
-        refused(forged(amount = 400_001), expect = "above the expected cash")
+        refused(forged(amount = 400_001), expect = "above the document cash")
         refused(forged(createdBy = UUID.randomUUID()), expect = "cashier of an open session")
         refused(forged(credit = "debit_account_id"), expect = "CASH role")
         listOf("amount = 1", "bank_account_id = '${c.closedBank}'", "slip_reference = 'Y-1'").forEach {
@@ -283,10 +291,10 @@ class CashDepositApiTest : SaleTestBase() {
                 "'GTQ', 1000, 2, 'X', now(), '$cashier', now(), '$cashier', 'CASH_DEPOSIT', '${UUID.randomUUID()}', 'MAIN')",
             expect = "that deposit's entry",
         )
-        // On a closed session.
+        // On a closed session, above what remains to deposit (it closed at 0: nothing; UC-POS-004 A3).
         val other = t.opened(t.cashier, branch = c.b2)
         t.close(other, counted = 0).andExpect(status().isOk)
-        refused(forged(session = other), expect = "cashier of an open session")
+        refused(forged(session = other), expect = "above what remains to deposit")
         // A deposit whose bank account has has_movements false cannot exist: the flag is never unset (BR-TRE-002).
         refused("UPDATE bank_account SET has_movements = false, version = version + 1 WHERE id = '${c.bank}'", expect = "never unset")
         assertEquals(1L, c.deposits())
@@ -382,8 +390,8 @@ class CashDepositApiTest : SaleTestBase() {
     fun `TC-POS-006-03 the author cannot void it`() {
         val c = company()
         val t = till(c)
-        val admin = signedIn(c.tenant, "cash.read", "cash.operate", "bank.read")
-        val id = t.opened(admin, float = 100_000)
+        val admin = signedIn(c.tenant, "cash.read", "cash.operate", "bank.read", "sale.create", "sale.read", "customer.read")
+        val id = t.drawer(100_000, by = admin)
         val deposit = t.deposited(id, 10_000, by = admin)
         t
             .voidDeposit(id, deposit, by = admin)
@@ -428,7 +436,7 @@ class CashDepositApiTest : SaleTestBase() {
             .voidDeposit(closed, kept, version = 1)
             .expectError(409, "POS_SESSION_NOT_OPEN")
             .andExpect(jsonPath("$.params.status").value("CERRADA"))
-        val id = t.opened(t.cashier, branch = c.b2, float = 100_000)
+        val id = t.drawer(100_000, branch = c.b2)
         val voided = t.deposited(id, 10_000)
         t.voidDeposit(id, voided).andExpect(status().isOk)
         t
@@ -535,7 +543,7 @@ class CashDepositApiTest : SaleTestBase() {
         val c = company()
         val t = till(c)
         repeat(2) { round ->
-            val id = t.opened(t.cashier, branch = if (round == 0) c.b1 else c.b2, float = 100_000)
+            val id = t.drawer(100_000, branch = if (round == 0) c.b1 else c.b2)
             val deposit = t.deposited(id, 50_000)
             val race =
                 if (round == 0) {
@@ -557,5 +565,151 @@ class CashDepositApiTest : SaleTestBase() {
             val session = t.session(id)
             assertEquals(totals["deposits"], session.read<Number>("$.deposits").toLong())
         }
+    }
+
+    @Test
+    fun `TC-POS-004-12 the float is not deposited`() {
+        val c = company()
+        val t = till(c)
+        val id = t.opened(float = 50_000)
+        t.sold(20_000)
+        val credit = t.creditSale(100_000)
+        t.received(credit, 10_000)
+        t
+            .deposit(id, 30_001)
+            .expectError(422, "POS_DEPOSIT_ABOVE_EXPECTED")
+            .andExpect(jsonPath("$.params.available").value(30_000))
+            .andExpect(jsonPath("$.params.expected").doesNotExist())
+        t.deposit(id, 30_000).andExpect(status().isCreated).also { assertEquals(50_000, it.read<Number>("$.expectedCash").toInt()) }
+        t.deposit(id, 1).expectError(422, "POS_DEPOSIT_ABOVE_EXPECTED").andExpect(jsonPath("$.params.available").value(0))
+        assertEquals(1L, c.deposits())
+        // The database refuses a deposit taken from a float alone.
+        val floatOnly = t.opened(t.cashier, branch = c.b2, float = 10_000)
+        val cashier = c.idOf(t.cashier)
+        val message =
+            c.ownerError(
+                "INSERT INTO cash_deposit (id, tenant_id, cash_session_id, bank_account_id, debit_account_id, credit_account_id, " +
+                    "deposit_date, amount, slip_reference, entry_id, created_by) SELECT '${UUID.randomUUID()}', tenant_id, '$floatOnly', " +
+                    "bank_account_id, debit_account_id, credit_account_id, deposit_date, 1, 'X-2', '${UUID.randomUUID()}', '$cashier' " +
+                    "FROM cash_deposit LIMIT 1",
+            )
+        assertTrue(message!!.contains("above the document cash"), message)
+    }
+
+    @Test
+    fun `TC-POS-004-13 a deposit from a closed session`() {
+        val c = company()
+        val t = till(c)
+        c.role("CASH_DIFFERENCE", PosDesk.DIFFERENCE)
+
+        fun closedWith(
+            by: com.bbacore.testsupport.TestClient,
+            branch: UUID,
+            counted: Long,
+        ): String {
+            val id = t.opened(by, branch, float = 10_000)
+            t.sold(50_000, by, branch)
+            t.close(id, counted = counted, notes = "Conteo", by = by).andExpect(status().isOk)
+            return id
+        }
+        val balanced = closedWith(t.cashier, c.b1, 60_000)
+        assertEquals(50_000, t.session(balanced).read<Number>("$.toDeposit").toInt())
+        val frozen = t.session(balanced)
+        t.deposit(balanced, 50_001).expectError(422, "POS_DEPOSIT_ABOVE_EXPECTED").andExpect(jsonPath("$.params.available").value(50_000))
+        t.deposit(balanced, 30_000).andExpect(status().isCreated).also {
+            assertEquals(20_000, it.read<Number>("$.toDeposit").toInt())
+            assertEquals(listOf(true), it.read<List<Boolean>>("$.cashDeposits[*].afterClose"))
+        }
+        t.deposit(balanced, 20_000, by = t.treasurer).andExpect(status().isCreated)
+        t
+            .deposit(
+                balanced,
+                1,
+                by = t.treasurer,
+            ).expectError(422, "POS_DEPOSIT_ABOVE_EXPECTED")
+            .andExpect(jsonPath("$.params.available").value(0))
+        t.deposit(balanced, 1, by = t.cashier2).expectError(404, "RESOURCE_NOT_FOUND")
+        t
+            .deposit(
+                balanced,
+                1,
+                by = t.auditor,
+            ).expectError(403, "AUTH_FORBIDDEN")
+            .andExpect(jsonPath("$.params.permission").value("cash.operate"))
+        val after = t.session(balanced)
+        assertEquals(0, after.read<Number>("$.toDeposit").toInt())
+        listOf("$.deposits", "$.expectedCash", "$.countedCash", "$.version").forEach {
+            assertEquals(frozen.read<Number>(it).toLong(), after.read<Number>(it).toLong(), "$it stays as the close froze it")
+        }
+        val deposits = c.query("SELECT entry_id FROM cash_deposit WHERE cash_session_id = ?::uuid ORDER BY created_at", balanced)
+        deposits.forEach { d ->
+            val lines = c.entryLines(d["entry_id"])
+            assertEquals(listOf(Codes.BANK, Codes.CASH), lines.map { it["code"] })
+            assertEquals("IN", c.query("SELECT type FROM journal_entry WHERE id = ?", d["entry_id"]).single()["type"])
+        }
+        // A shortage is taken away, an overage added; never the float.
+        val short = closedWith(t.cashier2, c.b1, 58_000)
+        t
+            .deposit(
+                short,
+                48_001,
+                by = t.cashier2,
+            ).expectError(422, "POS_DEPOSIT_ABOVE_EXPECTED")
+            .andExpect(jsonPath("$.params.available").value(48_000))
+        val over = closedWith(t.cashier, c.b2, 63_000)
+        t.deposit(over, 53_001).expectError(422, "POS_DEPOSIT_ABOVE_EXPECTED").andExpect(jsonPath("$.params.available").value(53_000))
+        // A session in review takes none.
+        val review = t.opened(t.accountant)
+        t.sold(50_000, by = t.accountant)
+        t.close(review, counted = 30_000, notes = "Faltante grande", by = t.accountant).andExpect(status().isOk)
+        t
+            .deposit(
+                review,
+                1,
+                by = t.accountant,
+            ).expectError(409, "POS_SESSION_NOT_OPEN")
+            .andExpect(jsonPath("$.params.status").value("EN_REVISION"))
+        // The database: no more than the remainder, whoever inserts it.
+        val message =
+            c.ownerError(
+                "INSERT INTO cash_deposit (id, tenant_id, cash_session_id, bank_account_id, debit_account_id, credit_account_id, " +
+                    "deposit_date, amount, slip_reference, entry_id, created_by) SELECT '${UUID.randomUUID()}', tenant_id, '$over', " +
+                    "bank_account_id, debit_account_id, credit_account_id, deposit_date, 53001, 'X-3', '${UUID.randomUUID()}', " +
+                    "created_by " +
+                    "FROM cash_deposit LIMIT 1",
+            )
+        assertTrue(message!!.contains("above what remains to deposit"), message)
+    }
+
+    @Test
+    fun `TC-POS-006-10 a deposit made after the close`() {
+        val c = company()
+        val t = till(c)
+        val id = t.drawer(50_000)
+        val before = t.deposited(id, 10_000)
+        t.close(id, counted = 40_000).andExpect(status().isOk)
+        val after = t.deposited(id, 15_000)
+        assertEquals(25_000, t.session(id).read<Number>("$.toDeposit").toInt())
+        t.voidDeposit(id, before).expectError(409, "POS_SESSION_NOT_OPEN").andExpect(jsonPath("$.params.status").value("CERRADA"))
+        t
+            .voidDeposit(id, after, by = t.cashier)
+            .expectError(422, "JRN_VOID_BY_AUTHOR")
+            .andExpect(jsonPath("$.params.document").value("CASH_DEPOSIT"))
+        val frozen = t.session(id)
+        t.voidDeposit(id, after).andExpect(status().isOk).also {
+            assertEquals(40_000, it.read<Number>("$.toDeposit").toInt())
+            assertEquals(listOf("ANULADO"), it.read<List<String>>("$.cashDeposits[?(@.id == '$after')].status"))
+        }
+        assertEquals("VOIDED", c.entryOfDeposit(after)["status"])
+        val now = t.session(id)
+        listOf("$.deposits", "$.expectedCash", "$.version").forEach {
+            assertEquals(frozen.read<Number>(it).toLong(), now.read<Number>(it).toLong(), it)
+        }
+        val message =
+            c.ownerError(
+                "UPDATE cash_deposit SET status = 'ANULADO', void_reason = 'x', voided_at = now(), voided_by = '${UUID.randomUUID()}', " +
+                    "version = version + 1 WHERE id = '$before'",
+            )
+        assertTrue(message!!.contains("voided only while its session is open"), message)
     }
 }

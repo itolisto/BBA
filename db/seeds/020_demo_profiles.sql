@@ -27,6 +27,7 @@
 -- FIN_GER and AUDITOR; cash.operate for ADMIN, CAJERO, VENTAS_AUX, CONTADOR and TESORERIA; and the new profile CAJERO
 -- (cash.operate, sale.create, sale.read, customer.read, product.read, stock.read, account.read, dimension.read, receipt.create,
 -- receipt.read), PERMISSIONS.md, "Seeded profiles".
+-- The fix round of 7d (2026-11-26): cash.configure, the company's cash-difference limit (UC-POS-009), for ADMIN only.
 -- The profile names are working names for the demo; the prototype shows only the codes.
 --
 -- When PERMISSIONS.md changes, change this file with it. A code no backend module declares yet is stored
@@ -64,6 +65,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'bank_account.update'),
   ('ADMIN', 'bank_movement.create'),
   ('ADMIN', 'bank_movement.void'),
+  ('ADMIN', 'cash.configure'),
   ('ADMIN', 'cash.operate'),
   ('ADMIN', 'cash.read'),
   ('ADMIN', 'customer.approve'),

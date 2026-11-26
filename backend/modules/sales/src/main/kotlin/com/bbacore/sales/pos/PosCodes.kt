@@ -13,11 +13,14 @@ import org.springframework.stereotype.Component
 internal enum class PosPermission(
     override val code: String,
 ) : PermissionCode {
+    CASH_CONFIGURE(PosPermissions.CASH_CONFIGURE),
     CASH_OPERATE(PosPermissions.CASH_OPERATE),
     CASH_READ(PosPermissions.CASH_READ),
 }
 
 internal object PosPermissions {
+    /** UC-POS-009 (fix round of 7d): the company's cash-difference limit; ADMIN only. */
+    const val CASH_CONFIGURE = "cash.configure"
     const val CASH_OPERATE = "cash.operate"
     const val CASH_READ = "cash.read"
 }
@@ -31,7 +34,7 @@ internal class PosPermissionCatalog : PermissionCatalog {
 internal enum class PosErrorCode(
     override val httpStatus: Int,
 ) : ErrorCode {
-    /** BR-POS-002: a deposit above the session's expected cash now; `params.expected`, `params.amount` (cents). */
+    /** BR-POS-002: a deposit above the session's document cash now (without the float); `params.available`, `params.amount` (cents). */
     POS_DEPOSIT_ABOVE_EXPECTED(422),
 
     /** BR-POS-002: the deposit is already voided; `params.status`. */
@@ -40,11 +43,17 @@ internal enum class PosErrorCode(
     /** BR-POS-006: the expected cash the close sent is not the session's now; `params.expected` (cents). */
     POS_EXPECTED_CHANGED(409),
 
-    /** BR-POS-006, BR-SAL-011: a sale the session counts is still pending certification; `params.count`. */
+    /** BR-POS-007, BR-POS-008: the reviewer opened or counted the session; `params.role` (`CASHIER`, `COUNTER`). */
+    POS_REVIEW_SAME_PERSON(422),
+
+    /** BR-POS-006, BR-SAL-011: a sale the session counts is still pending certification or cancellation; `params.count`. */
     POS_SALES_PENDING_CERTIFICATION(409),
 
-    /** BR-POS-001: the person already has an open session at the branch; `params.session` (its number), `params.sessionId`. */
+    /** BR-POS-001, BR-POS-007: an open or in-review session at the branch; `params.session` (number), `params.sessionId`, `params.status`. */
     POS_SESSION_ALREADY_OPEN(409),
+
+    /** BR-POS-007: the session's close does not wait for review; `params.status`. */
+    POS_SESSION_NOT_IN_REVIEW(409),
 
     /** BR-POS-001, BR-POS-002: the session is closed; `params.status`. */
     POS_SESSION_NOT_OPEN(409),

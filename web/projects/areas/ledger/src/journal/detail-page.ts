@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { type EntryResponse, JrnApi, type EntryLineResponse } from '@bba/api';
+import { type EntryResponse, JrnApi, type EntryLineResponse, PosApi } from '@bba/api';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
@@ -51,6 +51,7 @@ export class EntryDetailPage implements OnInit {
   readonly id = input.required<string>();
 
   private readonly api = inject(JrnApi);
+  private readonly pos = inject(PosApi);
   private readonly router = inject(Router);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
@@ -58,6 +59,8 @@ export class EntryDetailPage implements OnInit {
   protected readonly session = inject(SessionStore);
 
   protected readonly load = signal<Load>({ state: 'loading' });
+  /** The session that holds a cash deposit's entry (UC-POS-001 `depositId`, P14 of the 7d fix round), once found. */
+  private readonly depositSession = signal<string | null>(null);
   protected formatMoney = formatMoney;
 
   /** A line's dimension values (UC-JRN-003 step 4), in the order branch, cost centre, business line, project. */
@@ -95,7 +98,10 @@ export class EntryDetailPage implements OnInit {
   protected async reload(): Promise<void> {
     this.load.set({ state: 'loading' });
     try {
-      this.load.set({ state: 'ready', entry: await firstValueFrom(this.api.getJournalEntry({ path: { id: this.id() } })) });
+      const entry = await firstValueFrom(this.api.getJournalEntry({ path: { id: this.id() } }));
+      this.depositSession.set(null);
+      this.load.set({ state: 'ready', entry });
+      void this.findDepositSession(entry);
     } catch (error) {
       this.load.set({ state: 'error', error: toApiError(error) });
     }
@@ -120,10 +126,29 @@ export class EntryDetailPage implements OnInit {
     if (document.type === 'SUPPLIER_PAYMENT') return this.session.can('payment.read') ? ['/compras/pagos', document.id] : null;
     if (document.type === 'SALE') return this.session.can('sale.read') ? ['/ventas', document.id] : null;
     if (document.type === 'RECEIPT') return this.session.can('receipt.read') ? ['/ventas/cobros', document.id] : null;
-    // 7d: a session's close names the session (UC-POS-002, for `cash.read`). A deposit's entry names the deposit, which has no page of
-    // its own and no lookup by id: it reads "Depósito de caja" without a link (the session is on its concept).
-    if (document.type === 'CASH_SESSION') return this.session.can('cash.read') ? ['/ventas/caja', document.id] : null;
+    // 7d: a session's close names the session (UC-POS-002: every session for `cash.read`, one's own for `cash.operate`; the API
+    // decides). A deposit's entry names the deposit: the session that holds it is asked of UC-POS-001 (`depositId`, fix round P14).
+    if (document.type === 'CASH_SESSION') return this.readsCash() ? ['/ventas/caja', document.id] : null;
+    if (document.type === 'CASH_DEPOSIT') {
+      const session = this.depositSession();
+      return session ? ['/ventas/caja', session] : null;
+    }
     return null;
+  }
+
+  private readsCash(): boolean {
+    return this.session.can('cash.read') || this.session.can('cash.operate');
+  }
+
+  /** P14: the session of a deposit's entry, for who may read it (a cashier finds only their own); none leaves the label unlinked. */
+  private async findDepositSession(entry: EntryResponse): Promise<void> {
+    if (entry.document?.type !== 'CASH_DEPOSIT' || !this.readsCash()) return;
+    try {
+      const page = await firstValueFrom(this.pos.listCashSessions({ query: { depositId: entry.document.id } }));
+      this.depositSession.set(page.items.length === 1 ? page.items[0].id : null);
+    } catch {
+      // Without the session the label stays without a link.
+    }
   }
 
   /** The document's label: a sale's cost entry reads "Costo de venta" (UC-JRN-003 step 4), every other by its type. */

@@ -13,6 +13,7 @@ import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
+import java.time.LocalDate
 import java.util.UUID
 
 /**
@@ -60,6 +61,10 @@ internal class JdbcPostings(
         journal.liveEntriesOf(document).map { journal.reverse(it, expectedVersion = null, reason = reason, actor = actor) }
 
     override fun checkVoid(document: DocumentRef) = journal.checkVoid(document)
+
+    override fun checkPeriod(date: LocalDate) {
+        journal.checkPeriod(date)
+    }
 
     override fun states(ids: Collection<UUID>): Map<UUID, EntryState> {
         if (ids.isEmpty()) return emptyMap()

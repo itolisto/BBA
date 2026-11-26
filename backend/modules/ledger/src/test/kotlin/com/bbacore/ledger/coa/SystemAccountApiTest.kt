@@ -269,4 +269,60 @@ class SystemAccountApiTest : CoaApiTest() {
         client.put("$path/CASH", body(bCash), "\"0\"").andExpect(status().isOk).andExpect(jsonPath("$.version").value(1))
         assertEquals(1, TestTenants.query(a, "SELECT 1 FROM system_account").size)
     }
+
+    @Test
+    fun `TC-COA-007-14 one role per account`() {
+        val tenant = TestTenants.create()
+        val chart = ChartFixture.load(tenant)
+        val client = signedIn(tenant, read, update)
+        val (cash, bank, sales) = listOf("111010101", "111020101", "411010101").map { chart.getValue(it) }
+        client.put("$path/CASH", body(cash), "\"0\"").andExpect(status().isOk)
+        client
+            .put("$path/CASH_DIFFERENCE", body(cash), "\"0\"")
+            .andExpect(status().isUnprocessableEntity)
+            .andExpect(jsonPath("$.code").value("COA_ACCOUNT_ROLE_TAKEN"))
+            .andExpect(jsonPath("$.params.account").value("111010101"))
+            .andExpect(jsonPath("$.params.role").value("CASH"))
+        // Two changes naming one account at once: the account's lock makes them take turns.
+        val other = signedIn(tenant, read, update)
+        val pool =
+            java.util.concurrent.Executors
+                .newFixedThreadPool(2)
+        val start = java.util.concurrent.CountDownLatch(1)
+        val answers =
+            try {
+                listOf(client to "SALES", other to "SALES_RETURNS")
+                    .map { (who, role) ->
+                        pool.submit<Int> {
+                            start.await()
+                            who
+                                .put("$path/$role", body(sales), "\"0\"")
+                                .andReturn()
+                                .response.status
+                        }
+                    }.also { start.countDown() }
+                    .map { it.get(60, java.util.concurrent.TimeUnit.SECONDS) }
+            } finally {
+                pool.shutdownNow()
+            }
+        assertEquals(listOf(200, 422), answers.sorted())
+        // A2: swapping CASH and BANK goes through "no account".
+        client.put("$path/BANK", body(bank), "\"0\"").andExpect(status().isOk)
+        client.put("$path/CASH", body(null), "\"1\"").andExpect(status().isOk)
+        client.put("$path/BANK", body(cash), "\"1\"").andExpect(status().isOk)
+        client.put("$path/CASH", body(bank), "\"2\"").andExpect(status().isOk)
+        val list = client.get(path).body()
+        assertEquals(listOf("111020101"), JsonPath.read<List<String>>(list, "$.items[?(@.role=='CASH')].account.code"))
+        assertEquals(listOf("111010101"), JsonPath.read<List<String>>(list, "$.items[?(@.role=='BANK')].account.code"))
+        // The database refuses a second role on one account for the owner too.
+        val state =
+            runCatching {
+                TestTenants.asOwner(tenant) {
+                    it.createStatement().executeUpdate(
+                        "INSERT INTO system_account (tenant_id, role, account_id) VALUES ('$tenant', 'INVENTORY', '$bank')",
+                    )
+                }
+            }.exceptionOrNull()?.let { (it as SQLException).sqlState }
+        assertEquals("23505", state)
+    }
 }

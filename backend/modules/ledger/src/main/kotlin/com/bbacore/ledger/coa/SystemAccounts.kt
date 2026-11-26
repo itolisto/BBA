@@ -88,7 +88,7 @@ internal data class SystemAccountRequest(
     val accountId: UUID?,
 )
 
-/** UC-COA-006..007. Plain SQL: eleven rows per tenant at most, and a first change that creates its row. */
+/** UC-COA-006..007. Plain SQL: thirteen rows per tenant at most, and a first change that creates its row. */
 @Service
 internal class SystemAccountService(
     private val jdbc: JdbcClient,
@@ -123,12 +123,14 @@ internal class SystemAccountService(
         accountId: UUID?,
         session: CurrentSession,
     ): SystemAccountResponse {
-        // Step 4 (E1-E3): the account, read shared so that a change of its status waits for this one.
+        // Step 4 (E1-E3, E7): the account, locked FOR NO KEY UPDATE so that a change of its status waits for this one and two
+        // changes naming it at once take turns: the second then reads the first's row and answers E7 (TC-COA-007-14). Postings,
+        // which share the account, and foreign-key checks are not blocked by more than this short transaction.
         val account =
             accountId?.let { id ->
                 val facts =
                     jdbc
-                        .sql("SELECT id, code, role, status FROM account WHERE tenant_id = :tenant AND id = :id FOR SHARE")
+                        .sql("SELECT id, code, role, status FROM account WHERE tenant_id = :tenant AND id = :id FOR NO KEY UPDATE")
                         .param("tenant", TenantContext.require())
                         .param("id", id)
                         .query {
@@ -149,6 +151,10 @@ internal class SystemAccountService(
                         )
                 if (facts.role != "POSTING") throw ApiException(CoaErrorCode.COA_ACCOUNT_NOT_POSTING, mapOf("account" to facts.code))
                 if (facts.status != "ACTIVE") throw ApiException(CoaErrorCode.COA_ACCOUNT_INACTIVE, mapOf("account" to facts.code))
+                // E7 (BR-COA-007, fix round of 7d): one role per account; the database's unique index keeps it for every writer.
+                roleNaming(facts.id, except = role)?.let {
+                    throw ApiException(CoaErrorCode.COA_ACCOUNT_ROLE_TAKEN, mapOf("account" to facts.code, "role" to it))
+                }
                 // E6 (BR-TRE-007): an account an upper module holds against this role.
                 holds.firstNotNullOfOrNull { it.holder(role.name, facts.id) }?.let {
                     throw ApiException(CoaErrorCode.COA_ACCOUNT_HELD, mapOf("account" to facts.code, "holder" to it))
@@ -233,6 +239,21 @@ internal class SystemAccountService(
                     ),
                 )
             }.list()
+
+    /** The role other than [except] that names [account], if any (`system_account_account_key`). */
+    private fun roleNaming(
+        account: UUID,
+        except: SystemRole,
+    ): String? =
+        jdbc
+            .sql(
+                "SELECT role FROM system_account WHERE tenant_id = :tenant AND account_id = :account AND role <> :role ORDER BY role",
+            ).param("tenant", TenantContext.require())
+            .param("account", account)
+            .param("role", except.name)
+            .query(String::class.java)
+            .list()
+            .firstOrNull()
 
     private fun versionConflict(current: Long) = ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to current))
 

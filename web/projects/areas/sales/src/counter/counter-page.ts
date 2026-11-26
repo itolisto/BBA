@@ -23,6 +23,7 @@ import {
   BannerComponent,
   ButtonComponent,
   CardComponent,
+  ConfirmDialogService,
   type ComboOption,
   ComboboxComponent,
   EmptyStateComponent,
@@ -43,7 +44,16 @@ import {
 import { NO_DIMENSIONS, loadDimensionOptions } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, startWith } from 'rxjs';
-import { type TicketLine, addToTicket, changeOf, counterQuantity, priceFor, tenderedCovers } from '../cash-rules';
+import {
+  type TicketLine,
+  addToTicket,
+  changeOf,
+  counterFieldLabel,
+  counterQuantity,
+  priceFor,
+  stockCovers,
+  tenderedCovers
+} from '../cash-rules';
 import { myOpenSessions } from '../cash/cash-choices';
 import { OpenSessionDialog } from '../cash/open-session-dialog';
 import {
@@ -128,6 +138,7 @@ export class CounterPage implements OnInit {
   private readonly coa = inject(CoaApi);
   private readonly treasury = inject(TreApi);
   private readonly dialog = inject(MatDialog);
+  private readonly confirm = inject(ConfirmDialogService);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
@@ -137,6 +148,10 @@ export class CounterPage implements OnInit {
   private sentBody: string | null = null;
 
   protected readonly canBanks = this.store.can('bank.read');
+  /** P2 (7d parity check): the stock at the session's branch, shown and checked at add for `stock.read` (CAJERO holds it). */
+  protected readonly canStock = this.store.can('stock.read');
+  /** Bumped when a product's detail arrives, so the ticket's stock lines follow. */
+  private readonly detailsRead = signal(0);
   protected readonly maxLines = MAX_SALE_LINES;
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly ticket = signal<TicketLine[]>([]);
@@ -227,6 +242,8 @@ export class CounterPage implements OnInit {
   protected readonly change = computed(() => (this.cashMethod() ? changeOf(this.tenderedValue(), this.total()) : null));
   /** TC-POS-003-11: "Emitir factura" waits until the cash received covers the total. */
   protected readonly short = computed(() => this.cashMethod() && !tenderedCovers(this.tenderedValue(), this.total()));
+  /** P4 (7d parity check): "Emitir factura" says why it waits while no customer is chosen; never a silent click. */
+  protected readonly noCustomer = computed(() => this.customer() === null);
 
   ngOnInit(): void {
     this.branch.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => {
@@ -327,6 +344,7 @@ export class CounterPage implements OnInit {
     if (!this.details.has(id)) {
       try {
         this.details.set(id, await firstValueFrom(this.inventory.getProduct({ path: { id } })));
+        this.detailsRead.update((n) => n + 1);
       } catch {
         // Without the detail the list's base price is used; the server takes the tier price anyway (UC-SAL-003 A9).
       }
@@ -334,8 +352,16 @@ export class CounterPage implements OnInit {
     const product = this.choices()?.products.get(id);
     const detail = this.details.get(id);
     const lines = this.ticket();
+    const summed = (lines.find((line) => line.productId === id)?.quantity ?? 0) + quantity;
+    const available = this.stockAt(id);
     if (!lines.some((line) => line.productId === id) && lines.length >= MAX_SALE_LINES) {
       this.failure.set({ key: 'sales.counter.tooManyLines', params: { max: MAX_SALE_LINES } });
+    } else if (!stockCovers(available, summed)) {
+      // P2, the prototype's L10886: refused at add; the server still decides at the issue (INV_INSUFFICIENT_STOCK).
+      this.failure.set({
+        key: 'sales.counter.noStock',
+        params: { product: product?.name ?? detail?.name ?? '', available: formatQuantity(available ?? 0) }
+      });
     } else {
       this.ticket.set(addToTicket(lines, id, quantity, priceFor(detail?.priceTiers, detail?.basePrice ?? product?.basePrice)));
       this.failure.set(null);
@@ -346,12 +372,50 @@ export class CounterPage implements OnInit {
     this.quantity.setValue('1');
   }
 
+  /**
+   * The stock of a goods product at the session's branch (its detail's `stock`, UC-INV-002), for `stock.read`; null when unknown
+   * (no detail yet, a service, no permission), which the page does not check.
+   */
+  protected stockAt(id: string): number | null {
+    this.detailsRead();
+    const detail = this.details.get(id);
+    const branch = this.session()?.branch.id;
+    if (!this.canStock || !detail || detail.kind !== 'PRODUCTO' || !detail.stock || !branch) return null;
+    return detail.stock.find((item) => item.branch.id === branch)?.quantity ?? 0;
+  }
+
+  /** P1: Enter with a text two products match and no code equals: the list stays open for the choice. */
+  protected ambiguous(): void {
+    this.failure.set({ key: 'sales.counter.ambiguous', params: {} });
+  }
+
+  /** P4: a customer box left empty falls back to the consumer final (BR-CLI-007), as after an issue. */
+  protected customerLeft(): void {
+    const final = this.choices()?.customers.find((c) => c.finalConsumer)?.id ?? null;
+    if (this.customerId.value === null && final) this.customerId.setValue(final);
+  }
+
   protected remove(index: number): void {
     this.ticket.update((lines) => lines.filter((_, at) => at !== index));
     if (this.ticket().length === 0) this.paying.set(false);
   }
 
-  protected clear(): void {
+  /** P3 (7d parity check, the prototype's L10955): emptying a ticket with lines asks first (destructive-actions.md). */
+  protected async clear(): Promise<void> {
+    const count = this.ticket().length;
+    if (count > 0) {
+      const sure = await firstValueFrom(
+        this.confirm.confirm({
+          title: 'sales.counter.clearTitle',
+          message: 'sales.counter.clearMessage',
+          params: { count },
+          tone: 'warn',
+          confirmLabel: 'sales.counter.clearConfirm',
+          icon: 'restart_alt'
+        })
+      );
+      if (!sure) return;
+    }
     this.ticket.set([]);
     this.paying.set(false);
     this.failure.set(null);
@@ -385,7 +449,11 @@ export class CounterPage implements OnInit {
     const session = this.session();
     const choices = this.choices();
     const customer = this.customer();
-    if (!session || !choices || !customer) return;
+    if (!session || !choices) return;
+    if (!customer) {
+      this.failure.set({ key: 'sales.counter.chooseCustomer', params: {} });
+      return;
+    }
     const method = (this.method.value ?? 'CASH') as Method;
     if (method === 'CASH' && this.short()) return;
     if (method === 'BANK_ACCOUNT' && !this.bankAccountId.value) {
@@ -535,7 +603,13 @@ export class CounterPage implements OnInit {
             this.failure.set({ key: 'sales.counter.tenderedBelow', params: { total: this.money(this.total()) } });
             return;
           }
-          this.failure.set({ key: 'sales.counter.refusedField', params: { field: first.field } });
+          // P6: the refused field by its label, never its wire path.
+          const label = counterFieldLabel(first.field);
+          this.failure.set(
+            label
+              ? { key: 'sales.counter.refusedField', params: { field: this.t(`counter.field.${label}`) } }
+              : { key: 'sales.counter.refusedGeneric', params: {} }
+          );
           return;
         }
         this.failure.set({ key: errorKey(error.code), params });

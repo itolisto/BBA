@@ -186,6 +186,15 @@ class CashSessionOpenApiTest : SaleTestBase() {
             assertNotNull(message, sql)
             assertTrue(message!!.contains("BR-POS-004"), message)
         }
+        // L6 (fix round): a cash sale in Caja debits the CASH role's account, whoever inserts it.
+        val again = t.opened(t.accountant)
+        val insert = forged(again)
+        val select = insert.indexOf(" SELECT ")
+        val wrongDebit =
+            insert.substring(0, select) +
+                insert.substring(select).replace("debit_account_id, vat_exempt", "'${c.account(Codes.BANK)}', vat_exempt")
+        val l6 = c.ownerError(wrongDebit)
+        assertTrue(l6!!.contains("debits the account the CASH role names"), l6)
         // A credit sale names no session and no cash tendered (db-reviewer 2026-11-26, W1).
         val creditSale = c.query("SELECT id FROM sale WHERE condition = 'CREDITO' ORDER BY created_at LIMIT 1").single()["id"]
         val onCredit =
@@ -371,5 +380,41 @@ class CashSessionOpenApiTest : SaleTestBase() {
             .expectError(403, "AUTH_FORBIDDEN")
             .andExpect(jsonPath("$.params.permission").value(CASH_OPERATE))
         assertEquals(emptyList<String>(), b.sessions())
+    }
+
+    @Test
+    fun `TC-POS-003-14 the counted document's author holds cash operate`() {
+        val c = company()
+        val t = till(c)
+        val credit = t.creditSale(100_000)
+        t.opened(t.cashier)
+        // The cashier's profile changed to one without cash.operate, the session still open.
+        val without = signedIn(c.tenant, SALE_CREATE, SALE_READ, RECEIPT_CREATE, "receipt.read", "customer.read", "bank.read")
+        c.owner(
+            "UPDATE app_user SET profile_id = (SELECT profile_id FROM app_user WHERE id = '${c.idOf(without)}'), version = version + 1 " +
+                "WHERE id = '${c.idOf(t.cashier)}'",
+        )
+        val vta = c.counter("VTA")
+
+        fun forbidden(answer: org.springframework.test.web.servlet.ResultActions) =
+            answer.expectError(403, "AUTH_FORBIDDEN").andExpect(jsonPath("$.params.permission").value(CASH_OPERATE))
+        forbidden(t.sale(10_000, by = t.cashier))
+        forbidden(t.sale(10_000, by = t.cashier, kind = "CARD"))
+        forbidden(t.receipt(credit, 1_000, by = t.cashier))
+        assertEquals(vta, c.counter("VTA"), "no number taken")
+        assertNull(c.counter("REC"))
+        // A cash sale on a bank account and a credit sale are not counted, so not refused for it.
+        t.cashier
+            .post(
+                SALES,
+                c.body(
+                    listOf(c.line(c.service, 1000, 10_000)),
+                    customer = c.credit,
+                    condition = "CONTADO",
+                    extra = """"receivedIn":{"kind":"BANK_ACCOUNT","bankAccountId":"${c.bank}"}""",
+                ),
+                key(),
+            ).andExpect(status().isCreated)
+        t.cashier.post(SALES, c.body(listOf(c.line(c.service, 1000, 10_000))), key()).andExpect(status().isCreated)
     }
 }

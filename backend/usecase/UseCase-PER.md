@@ -295,7 +295,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 **Postconditions (Success):** The period is `CLOSED` with `closedAt` and `closedBy`, its `version` is one higher, and a critical `audit_event` `period.close` exists.
 
-**Rules:** BR-PER-002, BR-PER-005, BR-AUD-002, BR-APR-005
+**Rules:** BR-PER-002, BR-PER-005, BR-POS-007, BR-AUD-002, BR-APR-005
 
 **Prototype:** `cerrarPeriodo` L2337-2342 (no confirmation, no checks, logs `PERIODO_CERRADO` as CRITICO), button in `ledgerPeriods` L2913. Deliberate differences: the web asks first (a destructive action, `destructive-actions.md`); the action needs the permission in the API and is guarded by the version; the approval plan of BR-APR-001 is not enforced yet (conflict #8).
 
@@ -355,8 +355,8 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | A holder answers documents of the period still waiting: `sales`, its sales dated in the month that are `PENDIENTE` (of certification) or `ANULACION_PENDIENTE`. Answers `409` with `params.holder` (`SALE`) and `params.count`; the transaction rolls back, nothing changes and no event is written |
-| 2 | Web | Says how many sales of the period wait for the FEL certifier and links to the sales list filtered by `felStatus` and the month (for `sale.read`) |
+| 1 | System | A holder answers documents of the period still waiting: `sales`, its sales dated in the month that are `PENDIENTE` (of certification) or `ANULACION_PENDIENTE` (`holder` `SALE`), and, since the fix round of 7d (2026-11-26, BR-POS-007), its cash sessions whose close waits for review with a close date in the month (`holder` `CASH_SESSION`: the review's entry posts on that date). Answers `409` with `params.holder` and `params.count`; the transaction rolls back, nothing changes and no event is written |
+| 2 | Web | Says how many sales of the period wait for the FEL certifier and links to the sales list filtered by `felStatus` and the month (for `sale.read`); for `CASH_SESSION`, how many cash closes wait for review, with a link to "Sesiones de caja" filtered to "Pendiente de revisión" (for `cash.read`) |
 
 #### Alternative Flows
 
@@ -384,7 +384,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 #### Test Cases
 
-E7 (7b-1) is tested under UC-SAL-003 (TC-SAL-003-18) and UC-SAL-004 (TC-SAL-004-05).
+E7 (7b-1) is tested under UC-SAL-003 (TC-SAL-003-18) and UC-SAL-004 (TC-SAL-004-05); its `CASH_SESSION` holder (fix round of 7d) under UC-POS-005 (TC-POS-005-14).
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
@@ -536,7 +536,7 @@ The number of entries (2026-11-20): `entryCount` on every period the API returns
 | `IDEMPOTENCY_KEY_REUSED` | 422 | UC-PER-002 |
 | `PER_ALREADY_CLOSED` | 409 | UC-PER-003 |
 | `PER_ALREADY_OPEN` | 409 | UC-PER-004 |
-| `PER_DOCUMENTS_PENDING` | 409 | UC-PER-003 (E7, increment 7b-1) |
+| `PER_DOCUMENTS_PENDING` | 409 | UC-PER-003 (E7, increment 7b-1; `holder` `CASH_SESSION` since the fix round of 7d) |
 | `PER_YEAR_EXISTS` | 409 | UC-PER-002 |
 | `QUERY_PARAM_INVALID` | 400 | UC-PER-001 |
 | `RESOURCE_NOT_FOUND` | 404 | UC-PER-003, UC-PER-004 |

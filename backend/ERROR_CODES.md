@@ -75,6 +75,7 @@ The codes of UC-CLI-001..009 (customers, increment 7a, designed and built 2026-1
 | `COA_ACCOUNT_HELD` | 422 | A system role named an account another module holds: a bank account's ledger account, or one beside it for the receivables, suppliers or inventory role | `account` (code), `holder` (`BANK_ACCOUNT`) | BR-TRE-007 | UC-COA-007 |
 | `COA_ACCOUNT_INACTIVE` | 422 | A system role named an inactive account | `account` (code) | BR-COA-007 | UC-COA-007 |
 | `COA_ACCOUNT_NOT_POSTING` | 422 | Control settings sent for a grouping account, or a system role named one | none; `account` (code) for UC-COA-007 | BR-COA-004, BR-COA-007 | UC-COA-004, UC-COA-007 |
+| `COA_ACCOUNT_ROLE_TAKEN` | 422 | A system role named an account another role of the company already names (one role per account; fix round of 7d, 2026-11-26) | `account` (code), `role` (the role that names it) | BR-COA-007 | UC-COA-007 |
 | `COA_CODE_IN_USE` | 409 | An account has the new code, or a code that begins with it | `account` (the code found) | BR-COA-006 | UC-COA-005 |
 | `COA_CODE_NOT_UNDER_PARENT` | 422 | The new code is not the parent's followed by the digits of the next level | `parentCode`, `length` (the length it must have) | BR-COA-006 | UC-COA-005 |
 | `COA_DEFAULT_DIMENSION_INACTIVE` | 422 | A default cost centre, business line or project sent for an account is inactive | `field`, `code` (the value's) | BR-DIM-002 | UC-COA-004 |
@@ -162,23 +163,25 @@ The codes of the designed use cases UC-PER-001..004; `PER_DOCUMENTS_PENDING` wit
 |---|---|---|---|---|---|
 | `PER_ALREADY_CLOSED` | 409 | The period is already closed | none | BR-PER-002 | UC-PER-003 |
 | `PER_ALREADY_OPEN` | 409 | The period is already open | none | BR-PER-003 | UC-PER-004 |
-| `PER_DOCUMENTS_PENDING` | 409 | A document dated in the period waits for an outside party (from increment 7b-1: a sale pending certification or with its cancellation pending), so the period cannot be closed; asked of `ledger.api.PeriodHolds` | `holder` (`SALE`), `count` | BR-PER-005 | UC-PER-003 (E7, increment 7b-1) |
+| `PER_DOCUMENTS_PENDING` | 409 | A document dated in the period waits for an outside party (from increment 7b-1: a sale pending certification or with its cancellation pending), so the period cannot be closed; asked of `ledger.api.PeriodHolds` | `holder` (`SALE`; `CASH_SESSION` since the fix round of 7d: a cash session in review), `count` | BR-PER-005 | UC-PER-003 (E7, increment 7b-1) |
 | `PER_YEAR_EXISTS` | 409 | The fiscal year has already been opened | `year` | BR-PER-004 | UC-PER-002 |
 
 ### POS
 
-The codes of UC-POS-001..006 (cash sessions, increment 7d, designed 2026-11-26; module `sales`, package `sales.pos`), and `POS_SESSION_REQUIRED`, which UC-SAL-003 and UC-SAL-009 raise from 7d. Declared by `sales.pos` (`PosErrorCode`) since the build of 7d (2026-11-26). A session's deposit and close also answer the ledger's codes of their postings (`JRN_PERIOD_MISSING`, `JRN_PERIOD_CLOSED`, `JRN_ACCOUNT_INACTIVE`, `JRN_LINE_DIMENSION_REQUIRED`, `JRN_LINE_DIMENSION_INACTIVE`; `line` 1 is the bank account of a deposit or the cash account of a close, 2 the other side), the generic field codes for an unknown or unusable branch, bank account or dimension, and `SAL_SYSTEM_ACCOUNT_MISSING` (`CASH`, `CASH_DIFFERENCE`).
+The codes of UC-POS-001..009 (cash sessions; UC-POS-007..009 with the fix round of 2026-11-26, increment 7d, built 2026-11-26; module `sales`, package `sales.pos`), and `POS_SESSION_REQUIRED`, which UC-SAL-003 and UC-SAL-009 raise from 7d. Declared by `sales.pos` (`PosErrorCode`) since the build of 7d (2026-11-26). A session's deposit and close also answer the ledger's codes of their postings (`JRN_PERIOD_MISSING`, `JRN_PERIOD_CLOSED`, `JRN_ACCOUNT_INACTIVE`, `JRN_LINE_DIMENSION_REQUIRED`, `JRN_LINE_DIMENSION_INACTIVE`; `line` 1 is the bank account of a deposit or the cash account of a close, 2 the other side), the generic field codes for an unknown or unusable branch, bank account or dimension, and `SAL_SYSTEM_ACCOUNT_MISSING` (`CASH`, `CASH_DIFFERENCE`).
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
-| `POS_DEPOSIT_ABOVE_EXPECTED` | 422 | A deposit is above the session's expected cash now | `expected`, `amount` (cents) | BR-POS-002 | UC-POS-004 |
+| `POS_DEPOSIT_ABOVE_EXPECTED` | 422 | A deposit is above the session's document cash now (its cash sales and cash receipts less its deposits: the expected cash without the float, since the fix round of 7d), or, on a closed session, above what remains to deposit (the count above the float less the deposits since the close) | `available`, `amount` (cents; `available` replaced `expected` in the fix round of 2026-11-26) | BR-POS-002 | UC-POS-004 |
 | `POS_DEPOSIT_STATUS_INVALID` | 409 | The deposit is already voided | `status` | BR-POS-002 | UC-POS-006 |
 | `POS_EXPECTED_CHANGED` | 409 | The expected cash the close sent is not the session's now (a sale, receipt or void since the screen was read): count again | `expected` (cents) | BR-POS-006 | UC-POS-005 |
-| `POS_SALES_PENDING_CERTIFICATION` | 409 | A sale the session counts is still pending certification, so the session cannot be closed yet | `count` | BR-POS-006, BR-SAL-011 | UC-POS-005 |
-| `POS_SESSION_ALREADY_OPEN` | 409 | The person already has an open cash session at the branch | `session` (its number), `sessionId` | BR-POS-001 | UC-POS-003 |
-| `POS_SESSION_NOT_OPEN` | 409 | The cash session is closed | `status` | BR-POS-001, BR-POS-002 | UC-POS-004, UC-POS-005, UC-POS-006 |
-| `POS_SESSION_NOT_OWN` | 403 | Only the session's cashier deposits from it or closes it (answered to who may read the session; others get `404`) | `cashier` (name) | BR-POS-001 | UC-POS-004, UC-POS-005 |
-| `POS_SESSION_REQUIRED` | 409 | A cash sale in Caja or by card, or a cash receipt, needs its author's open cash session at the branch it names | `branch` (code) | BR-POS-004 | UC-SAL-003, UC-SAL-009 (from 7d) |
+| `POS_REVIEW_SAME_PERSON` | 422 | The person opened or counted the session in review, so cannot confirm or reject its close; another person does (fix round of 7d, 2026-11-26) | `role` (`CASHIER`, `COUNTER`) | BR-POS-007, BR-POS-008 | UC-POS-007 |
+| `POS_SALES_PENDING_CERTIFICATION` | 409 | A sale the session counts is still pending certification, or its cancellation is pending (since the fix round of 7d), so the session cannot be closed yet | `count` | BR-POS-006, BR-SAL-011 | UC-POS-005 |
+| `POS_SESSION_ALREADY_OPEN` | 409 | The person already has an open cash session at the branch, or one whose close waits for review | `session` (its number), `sessionId`, `status` (`ABIERTA`, `EN_REVISION`; since the fix round of 7d) | BR-POS-001, BR-POS-007 | UC-POS-003 |
+| `POS_SESSION_NOT_IN_REVIEW` | 409 | The session's close does not wait for review: it is open or closed (fix round of 7d, 2026-11-26) | `status` | BR-POS-007 | UC-POS-007 |
+| `POS_SESSION_NOT_OPEN` | 409 | The cash session is closed, or its close waits for review | `status` (`CERRADA`, `EN_REVISION`) | BR-POS-001, BR-POS-002, BR-POS-007 | UC-POS-004, UC-POS-005, UC-POS-006 |
+| `POS_SESSION_NOT_OWN` | 403 | Only the session's cashier deposits from it or closes it, but a supervisor's close of an orphaned session (answered to who may read the session; others get `404`) | `cashier` (name) | BR-POS-001, BR-POS-008 | UC-POS-004, UC-POS-005 |
+| `POS_SESSION_REQUIRED` | 409 | A cash sale in Caja or by card, or a cash receipt, needs its author's open cash session at the branch it names (a session in review is not open) | `branch` (code) | BR-POS-004 | UC-SAL-003, UC-SAL-009 (from 7d) |
 
 ### PUR
 

@@ -96,6 +96,11 @@ class CashSessionReadApiTest : SaleTestBase() {
                 "closeBusinessLine",
                 "closeProject",
                 "closeEntry",
+                "toDeposit",
+                "reviewedBy",
+                "reviewedAt",
+                "reviewReason",
+                "cashierOrphaned",
                 "sales",
                 "receipts",
                 "cashDeposits",
@@ -123,6 +128,9 @@ class CashSessionReadApiTest : SaleTestBase() {
         assertEquals("POSTED", page.read("$.items[2].closeEntry.status"))
         assertNull(page.read<Any?>("$.items[1].closeEntry"))
         assertEquals(c.idOf(t.cashier).toString(), page.read("$.items[2].closedBy.id"))
+        assertNull(page.read<Any?>("$.items[2].reviewedBy"))
+        assertNull(page.read<Any?>("$.items[0].cashierOrphaned"), "the list never says it")
+        assertEquals(3, page.read<List<Any>>("$.cashiers").size, "the cashiers of the company's sessions (P15)")
     }
 
     @Test
@@ -371,5 +379,73 @@ class CashSessionReadApiTest : SaleTestBase() {
                 .filterNotNull()
                 .distinct(),
         )
+    }
+
+    @Test
+    fun `TC-POS-001-08 a deposit's session and the cashiers`() {
+        val c = company()
+        val t = till(c)
+        val mine = t.opened(t.cashier)
+        t.sold(20_000)
+        val deposit = t.deposited(mine, 10_000)
+        val theirs = t.opened(t.cashier2)
+        t.sold(20_000, by = t.cashier2)
+        val theirDeposit = t.deposited(theirs, 5_000, by = t.cashier2)
+        val b = company()
+        val tb = till(b)
+        val bSession = tb.opened()
+        tb.sold(10_000)
+        val bDeposit = tb.deposited(bSession, 1_000)
+        assertEquals(listOf(mine), t.accountant.list("depositId" to deposit).read<List<String>>("$.items[*].id"))
+        assertEquals(emptyList<String>(), t.accountant.list("depositId" to UUID.randomUUID().toString()).read<List<String>>("$.items"))
+        assertEquals(emptyList<String>(), t.accountant.list("depositId" to bDeposit).read<List<String>>("$.items"), "another tenant's")
+        t.accountant
+            .list(
+                "depositId" to "abc",
+            ).expectError(400, "QUERY_PARAM_INVALID")
+            .andExpect(jsonPath("$.params.param").value("depositId"))
+        // The cashiers of the company's sessions, by name, whatever the filters say.
+        val names = mapOf(c.idOf(t.cashier).toString() to "a", c.idOf(t.cashier2).toString() to "b")
+        val filtered = t.accountant.list("cashierId" to c.idOf(t.cashier2).toString())
+        assertEquals(listOf(theirs), filtered.read<List<String>>("$.items[*].id"))
+        val cashiers = filtered.read<List<String>>("$.cashiers[*].id")
+        assertEquals(names.keys, cashiers.toSet())
+        val listed = filtered.read<List<String?>>("$.cashiers[*].name")
+        assertEquals(listed.sortedBy { it }, listed, "by name")
+        // A cashier without cash.read: their own only, and no cashiers.
+        assertEquals(emptyList<String>(), t.cashier.list("depositId" to theirDeposit).read<List<String>>("$.items"))
+        assertNull(t.cashier.list().read<Any?>("$.cashiers"))
+        assertFalse(
+            tb.accountant
+                .list()
+                .body()
+                .contains(c.idOf(t.cashier).toString()),
+            "no user of another tenant",
+        )
+    }
+
+    @Test
+    fun `TC-POS-002-08 sales by permission and the orphaned cashier`() {
+        val c = company()
+        val t = till(c)
+        val id = t.opened()
+        t.sold(12_000)
+        val noSales = signedIn(c.tenant, "cash.read")
+        val hidden = noSales.get("$CASH_SESSIONS/$id").andExpect(status().isOk)
+        assertNull(hidden.read<Any?>("$.sales"), "L5: the sales only for sale.read")
+        assertEquals(12_000, hidden.read<Number>("$.cashSales").toInt())
+        val read = t.accountant.get("$CASH_SESSIONS/$id").andExpect(status().isOk)
+        assertEquals(1, read.read<List<Any>>("$.sales").size)
+        assertEquals(false, read.read<Boolean>("$.cashierOrphaned"))
+        assertNull(t.cashier.get("$CASH_SESSIONS/$id").read<Any?>("$.cashierOrphaned"), "the cashier holds no cash.read")
+        val cashier = c.idOf(t.cashier)
+        c.owner("UPDATE app_user SET active = false, version = version + 1 WHERE id = '$cashier'")
+        assertEquals(true, t.accountant.get("$CASH_SESSIONS/$id").read<Boolean>("$.cashierOrphaned"))
+        val plain = signedIn(c.tenant, "sale.read")
+        c.owner(
+            "UPDATE app_user SET active = true, profile_id = (SELECT profile_id FROM app_user WHERE id = '${c.idOf(plain)}'), " +
+                "version = version + 1 WHERE id = '$cashier'",
+        )
+        assertEquals(true, t.accountant.get("$CASH_SESSIONS/$id").read<Boolean>("$.cashierOrphaned"))
     }
 }

@@ -132,4 +132,31 @@ test.describe('UC-POS-003 Open a cash session', () => {
       await closeOpenSessions(page);
     }
   });
+
+  test('TC-POS-003-15 enter at the counter', async ({ page }) => {
+    await signIn(page, USERS.cashier);
+    await closeOpenSessions(page);
+    try {
+      await openSession(page);
+      await page.goto('/ventas/punto-de-venta');
+      const search = page.getByTestId('counter-product').getByRole('combobox');
+      const lines = page.getByTestId('ticket-lines').locator('tbody tr');
+
+      // A barcode reader types the exact code and Enter: that product, though other codes contain the text (P1 of the parity check).
+      await search.fill('ab-002');
+      await search.press('Enter');
+      await expect(lines).toHaveCount(1);
+      await expect(lines.first()).toHaveAttribute('data-product', 'AB-002');
+      await expect(search).toHaveValue('');
+
+      // A text several products match and no code equals: nothing is added and the list stays for the choice.
+      await search.fill('AB-00');
+      await search.press('Enter');
+      await expect(page.getByTestId('counter-error')).toHaveText('Hay varios productos. Seleccione el correcto en la lista.');
+      await expect(lines).toHaveCount(1);
+      await expect(page.getByRole('option').first()).toBeVisible();
+    } finally {
+      await closeOpenSessions(page);
+    }
+  });
 });

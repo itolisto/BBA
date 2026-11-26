@@ -23,6 +23,9 @@ internal data class CashTotals(
 ) {
     /** BR-POS-001: the float plus the cash sales and the cash receipts less the deposits. */
     fun expected(openingFloat: Long): Long = openingFloat + cashSales + cashReceipts - deposits
+
+    /** BR-POS-002 (fix round of 7d, M1 (a)): what a deposit may take, the documents' cash without the float. */
+    fun available(): Long = cashSales + cashReceipts - deposits
 }
 
 /**
@@ -111,6 +114,22 @@ internal class CashSessions(
                         rs.getLong("pending"),
                     )
             }.list()
+            .toMap()
+    }
+
+    /**
+     * BR-POS-002 (2026-11-26): what remains to deposit of each closed session among [ids] now, `cash_session_to_deposit` (the count
+     * above the float less the deposits since the close), never below 0; read after the session's lock when a deposit decides on it.
+     */
+    fun toDepositOf(ids: Collection<UUID>): Map<UUID, Long> {
+        if (ids.isEmpty()) return emptyMap()
+        return jdbc
+            .sql(
+                "SELECT i.id, cash_session_to_deposit(:tenant, i.id) AS remaining FROM unnest(:ids) AS i (id) ORDER BY i.id",
+            ).param("tenant", TenantContext.require())
+            .param("ids", SqlArrayValue("uuid", *ids.distinct().toTypedArray()))
+            .query { rs, _ -> rs.getObject("id", UUID::class.java) to maxOf(0L, rs.getLong("remaining")) }
+            .list()
             .toMap()
     }
 

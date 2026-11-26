@@ -30,11 +30,14 @@ import {
   DEPOSIT_VOID_REASON_LENGTH,
   DIFFERENCE_TONE,
   differenceKind,
-  voidedDocuments
+  reviewBar,
+  voidedDocuments,
+  depositsAfterClose
 } from '../cash-rules';
 import { FEL_TONE } from '../sale-rules';
 import { CloseSessionDialog, type CloseDialogData, type CloseDialogResult } from './close-session-dialog';
 import { DepositDialog, type DepositDialogData, type DepositDialogResult, period } from './deposit-dialog';
+import { ReviewCloseDialog, type ReviewDialogData, type ReviewDialogResult } from './review-dialog';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; session: CashSessionResponse };
 
@@ -107,6 +110,27 @@ export class CashSessionView {
     return !!s && s.cashier.id === this.me();
   });
   protected readonly canOperate = computed(() => this.mine() && this.session()?.status === 'ABIERTA' && this.store.can('cash.operate'));
+  /** UC-POS-004 A3: a closed session's cash still in the safe ("Por depositar"), deposited by its cashier or a supervisor. */
+  protected readonly canDepositClosed = computed(() => {
+    const s = this.session();
+    return !!s && depositsAfterClose(s, this.me(), this.canSupervise, this.store.can('cash.operate'));
+  });
+  /**
+   * UC-POS-005 A5 (BR-POS-008): a supervisor closes another person's open session whose cashier can no longer close it (the API says
+   * so in `cashierOrphaned`, for `cash.read`).
+   */
+  protected readonly supervisorClose = computed(() => {
+    const s = this.session();
+    return !!s && !this.mine() && this.canSupervise && s.status === 'ABIERTA' && s.cashierOrphaned === true;
+  });
+  /** UC-POS-007: a close in review, reviewed by who reads every session and operates cash, never its cashier nor who counted. */
+  protected readonly inReview = computed(() => this.session()?.status === 'EN_REVISION');
+  protected readonly reviewBarred = computed(() => {
+    const s = this.session();
+    return s ? reviewBar(s, this.me()) : null;
+  });
+  /** Shown to who may review, and disabled with the reason to its cashier and to who counted it (BR-POS-007), as a deposit's void. */
+  protected readonly reviewOffered = computed(() => this.inReview() && (this.canSupervise || this.reviewBarred() !== null));
   protected readonly voided = computed(() => {
     const s = this.session();
     return s ? voidedDocuments(s) : { whileOpen: 0, afterClose: 0 };
@@ -197,7 +221,9 @@ export class CashSessionView {
 
   protected voidOffered(session: CashSessionResponse, deposit: CashSessionDeposit): boolean {
     return (
-      session.status === 'ABIERTA' && deposit.status === 'PENDIENTE_CONCILIACION' && (this.canSupervise || this.depositAuthor(deposit))
+      (session.status === 'ABIERTA' || (session.status === 'CERRADA' && deposit.afterClose)) &&
+      deposit.status === 'PENDIENTE_CONCILIACION' &&
+      (this.canSupervise || this.depositAuthor(deposit))
     );
   }
 
@@ -228,14 +254,24 @@ export class CashSessionView {
   protected async close(session: CashSessionResponse): Promise<void> {
     const result = await firstValueFrom(
       this.dialog
-        .open<CloseSessionDialog, CloseDialogData, CloseDialogResult>(CloseSessionDialog, { ...dialogSize('md'), data: { session } })
+        .open<CloseSessionDialog, CloseDialogData, CloseDialogResult>(CloseSessionDialog, {
+          ...dialogSize('md'),
+          data: { session, supervisor: !this.mine() }
+        })
         .afterClosed()
     );
     if (!result) return;
     if ('saved' in result) {
       const saved = result.saved;
       const difference = saved.difference ?? 0;
-      if (difference === 0) {
+      if (saved.status === 'EN_REVISION') {
+        // A6: above the company's limit nothing posted; a second person reviews it (UC-POS-007).
+        this.toast.success('sales.cash.close.doneReview', {
+          number: saved.number,
+          amount: formatMoney(Math.abs(difference)),
+          limit: formatMoney(result.limit)
+        });
+      } else if (difference === 0) {
         this.toast.success('sales.cash.close.doneBalanced', { number: saved.number });
       } else {
         this.toast.success(difference < 0 ? 'sales.cash.close.doneShortage' : 'sales.cash.close.doneOverage', {
@@ -243,6 +279,36 @@ export class CashSessionView {
           amount: formatMoney(Math.abs(difference)),
           entry: saved.closeEntry?.number ?? '—'
         });
+      }
+      this.show(saved);
+      return;
+    }
+    await this.reload();
+  }
+
+  /** UC-POS-007: confirm (the difference posts on the count's date) or reject (the session opens again to be counted anew). */
+  protected async review(session: CashSessionResponse): Promise<void> {
+    let limit = 0;
+    try {
+      limit = (await firstValueFrom(this.api.getCashSettings())).differenceLimit;
+    } catch {
+      // The dialog shows the count; the limit it was above is only for reference.
+    }
+    const result = await firstValueFrom(
+      this.dialog
+        .open<ReviewCloseDialog, ReviewDialogData, ReviewDialogResult>(ReviewCloseDialog, {
+          ...dialogSize('md'),
+          data: { session, limit }
+        })
+        .afterClosed()
+    );
+    if (!result) return;
+    if ('saved' in result) {
+      const saved = result.saved;
+      if (saved.status === 'CERRADA') {
+        this.toast.success('sales.cash.review.doneConfirmed', { number: saved.number, entry: saved.closeEntry?.number ?? '—' });
+      } else {
+        this.toast.success('sales.cash.review.doneRejected', { number: saved.number });
       }
       this.show(saved);
       return;

@@ -163,7 +163,7 @@ export class CashDeskPage implements OnInit {
 
   /** A session closed here (or in another tab) is no longer the cashier's open one: its page shows how it closed. */
   protected followed(session: CashSessionResponse): void {
-    if (session.status === 'CERRADA') void this.router.navigate(['/ventas/caja', session.id]);
+    if (session.status !== 'ABIERTA') void this.router.navigate(['/ventas/caja', session.id]);
   }
 
   protected async open(): Promise<void> {

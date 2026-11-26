@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatAutocomplete, MatAutocompleteTrigger, type MatAutocompleteSelectedEvent } from '@angular/material/autocomplete';
@@ -28,6 +28,23 @@ export function filterOptions(options: readonly ComboOption[], typed: string): C
   const fold = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   const words = fold(typed).split(/\s+/).filter(Boolean);
   return options.filter((option) => words.every((word) => fold(textOf(option)).includes(word)));
+}
+
+/** What Enter chooses when [ComboboxComponent.enterPicksCode] is on: the option whose code is the text, else the only match. */
+export type EnterChoice = { readonly kind: 'pick'; readonly value: string } | { readonly kind: 'ambiguous' } | { readonly kind: 'none' };
+
+/**
+ * Enter in a box a barcode reader types into (the counter, 7d fix round P1): the option whose code equals the text, ignoring case and
+ * surrounding spaces; else the only option the text matches; else ambiguous when several match, none when nothing does.
+ */
+export function enterChoiceOf(options: readonly ComboOption[], typed: string): EnterChoice {
+  const text = typed.trim().toLowerCase();
+  if (!text) return { kind: 'none' };
+  const exact = options.find((option) => option.code?.toLowerCase() === text);
+  if (exact) return { kind: 'pick', value: exact.value };
+  const matches = filterOptions(options, typed);
+  if (matches.length === 1) return { kind: 'pick', value: matches[0].value };
+  return matches.length > 1 ? { kind: 'ambiguous' } : { kind: 'none' };
 }
 
 /**
@@ -64,9 +81,10 @@ export function filterOptions(options: readonly ComboOption[], typed: string): C
         [errorStateMatcher]="matcher"
         [matAutocomplete]="panel"
         (input)="typed()"
-        (blur)="control().markAsTouched()"
+        (keydown.enter)="onEnterKey($event)"
+        (blur)="left()"
       />
-      <mat-autocomplete #panel="matAutocomplete" (optionSelected)="choose($event)" [autoActiveFirstOption]="true">
+      <mat-autocomplete #panel="matAutocomplete" (optionSelected)="choose($event)" [autoActiveFirstOption]="!enterPicksCode()">
         @for (option of shown(); track option.value) {
           <mat-option [value]="option.value">
             @if (option.code) {
@@ -109,6 +127,15 @@ export class ComboboxComponent {
   /** The parent filters: the list is shown as given and `searchChange` reports what was typed. */
   readonly serverFilter = input(false);
   readonly searchChange = output<string>();
+  /**
+   * Enter chooses by code (a barcode reader types the code and Enter): the exact code, else the only match, else `enterAmbiguous`.
+   * The first option is then not highlighted, so Enter never takes a mere first match; arrows and a click still choose.
+   */
+  readonly enterPicksCode = input(false);
+  readonly enterAmbiguous = output<string>();
+  /** The box lost the focus with no choice made (the counter falls back to the consumer final). */
+  readonly leftEmpty = output<void>();
+  private readonly trigger = viewChild(MatAutocompleteTrigger);
   protected readonly inputId = `bba-combobox-${nextId++}`;
   protected readonly text = new FormControl('', { nonNullable: true });
   /** The input is bound to the text; the error belongs to the model, so the field shows the model's error once it was touched. */
@@ -179,8 +206,29 @@ export class ComboboxComponent {
     this.control().markAsDirty();
   }
 
+  protected left(): void {
+    this.control().markAsTouched();
+    if (this.control().value === null) this.leftEmpty.emit();
+  }
+
+  /** [enterPicksCode]: Enter with no option highlighted chooses by [enterChoiceOf]. */
+  protected onEnterKey(event: Event): void {
+    if (!this.enterPicksCode() || this.trigger()?.activeOption || this.chosen !== null) return;
+    event.preventDefault();
+    const choice = enterChoiceOf(this.options(), this.text.value);
+    if (choice.kind === 'pick') {
+      this.pick(choice.value);
+      this.trigger()?.closePanel();
+    } else if (choice.kind === 'ambiguous') {
+      this.enterAmbiguous.emit(this.text.value);
+    }
+  }
+
   protected choose(event: MatAutocompleteSelectedEvent): void {
-    const value = event.option.value as string;
+    this.pick(event.option.value as string);
+  }
+
+  private pick(value: string): void {
     const option = this.options().find((candidate) => candidate.value === value);
     this.chosen = value;
     this.text.setValue(option ? textOf(option) : '', { emitEvent: false });

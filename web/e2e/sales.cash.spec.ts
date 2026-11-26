@@ -2,13 +2,15 @@ import { type Page, expect, test } from '@playwright/test';
 import {
   closeBalanced,
   DEPOSIT_BANK,
+  closeCounted,
   closeOpenSessions,
   counterSale,
   deposit,
   freshSlip,
-  nameCashDifference,
   openSession,
-  sessionOf
+  reviewClose,
+  sessionOf,
+  setDifferenceLimit
 } from './support/cash';
 import { confirmDialog } from './support/purchase-orders';
 import { type SaleJson, money, voidSales } from './support/sales';
@@ -66,10 +68,11 @@ test.describe('UC-POS-002 See a cash session', () => {
     const sales: SaleJson[] = [];
     await closeOpenSessions(page);
     try {
-      // Float Q100.00; a cash sale of Q10.00 with Q20.00 received and a card sale of Q5.00; a deposit of Q50.00.
+      // Float Q100.00; a cash sale of Q10.00 with Q20.00 received and a card sale of Q5.00; a deposit of Q5.00 (only the sales'
+      // cash is deposited, never the float: BR-POS-002, the 7d fix round).
       const session = await openSession(page, 10_000);
       sales.push(await counterSale(page, 2, 'CASH', 2_000), await counterSale(page, 1, 'CARD'));
-      const deposited = await deposit(page, session.id, 5_000);
+      const deposited = await deposit(page, session.id, 500);
       const entry = deposited.cashDeposits![0].entry.number;
 
       // The cashier opens it from the counter's header.
@@ -78,12 +81,12 @@ test.describe('UC-POS-002 See a cash session', () => {
       await expect(page.getByRole('heading', { name: session.number, level: 1 })).toBeVisible();
       await expect(figure(page, 'figure-float')).toHaveText(`Q ${money(10_000)}`);
       await expect(figure(page, 'figure-cash-sales')).toHaveText(`Q ${money(sales[0].total)}`);
-      await expect(figure(page, 'figure-deposits')).toHaveText(`Q ${money(5_000)}`);
-      await expect(figure(page, 'figure-expected')).toHaveText(`Q ${money(10_000 + sales[0].total - 5_000)}`);
+      await expect(figure(page, 'figure-deposits')).toHaveText(`Q ${money(500)}`);
+      await expect(figure(page, 'figure-expected')).toHaveText(`Q ${money(10_000 + sales[0].total - 500)}`);
       await expect(figure(page, 'figure-card-sales')).toHaveText(`Q ${money(sales[1].total)}`);
       await expect(page.getByTestId('figure-card-sales')).toContainText('No forman parte del efectivo');
       const table = page.getByTestId('session-sales');
-      await expect(table.locator(`tr[data-number="${sales[0].number}"]`).getByTestId('sale-form')).toHaveText('Caja');
+      await expect(table.locator(`tr[data-number="${sales[0].number}"]`).getByTestId('sale-form')).toHaveText('Efectivo');
       await expect(table.locator(`tr[data-number="${sales[1].number}"]`).getByTestId('sale-form')).toHaveText('Tarjeta');
       await expect(page.getByTestId('session-deposits')).toContainText(entry);
       await expect(page.getByTestId('record-deposit')).toBeVisible();
@@ -93,7 +96,7 @@ test.describe('UC-POS-002 See a cash session', () => {
       const treasury = await personPage(browser, USERS.treasury);
       await treasury.goto(`/ventas/caja/${session.id}`);
       await expect(treasury.getByRole('heading', { name: session.number, level: 1 })).toBeVisible();
-      await expect(figure(treasury, 'figure-expected')).toHaveText(`Q ${money(10_000 + sales[0].total - 5_000)}`);
+      await expect(figure(treasury, 'figure-expected')).toHaveText(`Q ${money(10_000 + sales[0].total - 500)}`);
       await expect(treasury.getByTestId('record-deposit')).toHaveCount(0);
       await expect(treasury.getByTestId('close-session')).toHaveCount(0);
     } finally {
@@ -149,17 +152,57 @@ test.describe('UC-POS-004 Deposit cash to a bank account', () => {
       );
     }
   });
+
+  test('TC-POS-004-14 a deposit from a closed session on screen', async ({ page, browser }) => {
+    await signIn(page, USERS.cashier);
+    const finance = await personPage(browser, USERS.finance);
+    const sales: SaleJson[] = [];
+    await closeOpenSessions(page);
+    try {
+      const session = await openSession(page);
+      sales.push(await counterSale(page, 2));
+      const total = sales[0].total;
+      await closeBalanced(page, session.id);
+      const slip = freshSlip();
+
+      await page.goto(`/ventas/caja/${session.id}`);
+      await expect(page.getByTestId('session-status')).toHaveText('Cerrada');
+      // UC-POS-004 A3: the cash still in the safe, the count above the float, is deposited from the closed session.
+      await expect(figure(page, 'figure-to-deposit')).toHaveText(`Q ${money(total)}`);
+      await page.getByTestId('record-deposit').getByRole('button').click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog.getByTestId('deposit-available')).toHaveText(`Q ${money(total)}`);
+      await dialog.getByRole('combobox', { name: 'Cuenta bancaria' }).click();
+      await page.getByRole('option', { name: new RegExp(DEPOSIT_BANK) }).click();
+      await dialog
+        .getByTestId('deposit-amount')
+        .locator('input')
+        .fill((total / 100).toFixed(2));
+      await dialog.getByTestId('deposit-slip').getByRole('textbox').fill(slip);
+      await dialog.getByTestId('confirm-deposit').getByRole('button').click();
+
+      await expect(page.getByText(/registrado con la partida IN-\d{4}-\d{6}, pendiente de conciliación bancaria\./)).toBeVisible();
+      await expect(dialog).toHaveCount(0);
+      await expect(figure(page, 'figure-to-deposit')).toHaveText(`Q ${money(0)}`);
+      await expect(page.getByTestId('record-deposit')).toHaveCount(0);
+      const row = page.getByTestId('session-deposits').locator(`tr[data-slip="${slip}"]`);
+      await expect(row.getByTestId('deposit-status')).toHaveText('Pendiente de conciliación');
+    } finally {
+      await voidSales(
+        finance,
+        sales.map((sale) => sale.id)
+      );
+    }
+  });
 });
 
 test.describe('UC-POS-005 Close a cash session', () => {
   test('TC-POS-005-01 close with a shortage on screen', async ({ page, browser }) => {
     await signIn(page, USERS.cashier);
     const finance = await personPage(browser, USERS.finance);
-    // CASH_DIFFERENCE is unnamed in the seeds (a-32): the administrator names it on a company sub-account for this test only.
-    const admin = await personPage(browser, USERS.admin);
+    // CASH_DIFFERENCE names the provisional 613010108 in the seeds (the 7d fix round, a-32 pending); Q1.00 is within the limit.
     const sales: SaleJson[] = [];
     await closeOpenSessions(page);
-    const restore = await nameCashDifference(admin);
     try {
       const session = await openSession(page);
       sales.push(await counterSale(page, 2));
@@ -185,23 +228,145 @@ test.describe('UC-POS-005 Close a cash session', () => {
       await expect(page.getByTestId('session-status')).toHaveText('Cerrada');
       await expect(page.getByTestId('session-close').getByTestId('close-difference')).toHaveText('Faltante de Q 1.00');
       await expect(page.getByTestId('session-close').getByTestId('close-counted')).toHaveText(`Q ${money(expected - 100)}`);
-      // No action on a closed session.
-      await expect(page.getByTestId('record-deposit')).toHaveCount(0);
+      // No close on a closed session; its cash above the float is still deposited from it (UC-POS-004 A3).
       await expect(page.getByTestId('close-session')).toHaveCount(0);
+      await expect(figure(page, 'figure-to-deposit')).toHaveText(`Q ${money(expected - 100)}`);
+      await expect(page.getByTestId('record-deposit')).toHaveCount(1);
       const closed = await sessionOf(page, session.id);
       expect(closed.difference).toBe(-100);
       expect(closed.closeEntry?.number).toMatch(/^EG-\d{4}-\d{6}$/);
     } finally {
-      try {
-        await closeOpenSessions(page);
-      } finally {
-        // The role names no account again whatever the close did (coa.chart.spec.ts reads "Sin cuenta").
-        await restore();
-      }
+      await closeOpenSessions(page);
       await voidSales(
         finance,
         sales.map((sale) => sale.id)
       );
+    }
+  });
+  test('TC-POS-005-17 a close above the limit on screen', async ({ page, browser }) => {
+    await signIn(page, USERS.cashier);
+    const finance = await personPage(browser, USERS.finance);
+    const treasury = await personPage(browser, USERS.treasury);
+    const sales: SaleJson[] = [];
+    let sessionId: string | null = null;
+    await closeOpenSessions(page);
+    try {
+      const session = await openSession(page);
+      sessionId = session.id;
+      sales.push(await counterSale(page, 40));
+      const expected = sales[0].total;
+
+      await page.goto('/ventas/caja');
+      await page.getByTestId('close-session').getByRole('button').click();
+      const dialog = page.getByRole('dialog');
+      await dialog
+        .getByTestId('close-count')
+        .locator('input')
+        .fill(money(expected - 15_000));
+      // Q150.00 short is above the default limit of Q100.00 (BR-POS-007): the dialog says the close will wait for review.
+      await expect(dialog.getByTestId('close-difference')).toContainText('Faltante de Q 150.00');
+      await expect(dialog.getByTestId('close-above-limit')).toContainText('Q 100.00');
+      await dialog.getByTestId('close-notes').getByRole('textbox').fill('Faltan Q150.00 (e2e)');
+      await dialog.getByTestId('confirm-close').getByRole('button').click();
+
+      await expect(
+        page.getByText(
+          `El cierre de la caja ${session.number} quedó pendiente de revisión: la diferencia de Q 150.00 supera el límite de Q 100.00.`
+        )
+      ).toBeVisible();
+      await expect(page).toHaveURL(new RegExp(`/ventas/caja/${session.id}$`));
+      await expect(page.getByTestId('session-status')).toHaveText('Pendiente de revisión');
+      await expect(page.getByTestId('session-in-review')).toBeVisible();
+      await expect(page.getByTestId('record-deposit')).toHaveCount(0);
+      await expect(page.getByTestId('close-session')).toHaveCount(0);
+      const counted = await sessionOf(page, session.id);
+      expect(counted.status).toBe('EN_REVISION');
+      expect(counted.closeEntry).toBeNull();
+    } finally {
+      if (sessionId) await reviewClose(treasury, sessionId, 'CONFIRM', 'Confirmado al terminar la prueba (e2e).');
+      await closeOpenSessions(page);
+      await voidSales(
+        finance,
+        sales.map((sale) => sale.id)
+      );
+    }
+  });
+});
+
+test.describe('UC-POS-007 Review a close', () => {
+  test('TC-POS-007-01 review on screen', async ({ page, browser }) => {
+    await signIn(page, USERS.cashier);
+    const finance = await personPage(browser, USERS.finance);
+    const treasury = await personPage(browser, USERS.treasury);
+    const sales: SaleJson[] = [];
+    let sessionId: string | null = null;
+    await closeOpenSessions(page);
+    try {
+      const session = await openSession(page);
+      sessionId = session.id;
+      sales.push(await counterSale(page, 40));
+      await closeCounted(page, session.id, sales[0].total - 15_000, 'Faltan Q150.00 (e2e)');
+
+      // The cashier sees "Revisar cierre" disabled with the reason (BR-POS-007: who opened it does not review it).
+      await page.goto(`/ventas/caja/${session.id}`);
+      await expect(page.getByTestId('review-close').getByRole('button')).toBeDisabled();
+      await expect(page.getByTestId('review-barred')).toHaveText('Usted abrió esta caja: debe revisarla otra persona.');
+
+      // The treasurer (cash.read and cash.operate) confirms it: the difference posts on the count's date.
+      await treasury.goto(`/ventas/caja/${session.id}`);
+      await expect(treasury.getByTestId('session-status')).toHaveText('Pendiente de revisión');
+      await treasury.getByTestId('review-close').getByRole('button').click();
+      const dialog = treasury.getByRole('dialog');
+      await expect(dialog.getByTestId('review-difference')).toHaveText('Faltante de Q 150.00');
+      await dialog.getByTestId('review-reason').getByRole('textbox').fill('Recontado con la cajera: faltan Q150.00 (e2e).');
+      await dialog.getByTestId('review-confirm').getByRole('button').click();
+
+      await expect(
+        treasury.getByText(new RegExp(`Cierre de la caja ${session.number} confirmado; se registró la partida EG-\\d{4}-\\d{6}\\.`))
+      ).toBeVisible();
+      await expect(dialog).toHaveCount(0);
+      await expect(treasury.getByTestId('session-status')).toHaveText('Cerrada');
+      await expect(treasury.getByTestId('session-close').getByTestId('close-difference')).toHaveText('Faltante de Q 150.00');
+      await expect(treasury.getByTestId('session-reviewed')).toContainText('Recontado con la cajera');
+      await expect(treasury.getByTestId('review-close')).toHaveCount(0);
+    } finally {
+      if (sessionId) await reviewClose(treasury, sessionId, 'CONFIRM', 'Confirmado al terminar la prueba (e2e).');
+      await closeOpenSessions(page);
+      await voidSales(
+        finance,
+        sales.map((sale) => sale.id)
+      );
+    }
+  });
+});
+
+test.describe('UC-POS-009 Change the cash settings', () => {
+  test('TC-POS-009-01 change on screen', async ({ page, browser }) => {
+    await signIn(page, USERS.admin);
+    try {
+      await page.locator('[data-menu="cash-sessions"]').click();
+      await expect(page.getByTestId('difference-limit')).toHaveText('Límite de diferencias: Q 100.00');
+
+      for (const [typed, shown] of [
+        ['50.00', '50.00'],
+        ['100.00', '100.00']
+      ]) {
+        await page.getByTestId('change-limit').getByRole('button').click();
+        const dialog = page.getByRole('dialog');
+        await dialog.getByTestId('limit-amount').locator('input').fill(typed);
+        await dialog.getByTestId('save-limit').getByRole('button').click();
+        await expect(page.getByText(`Se guardó el límite de diferencias: Q ${shown}.`)).toBeVisible();
+        await expect(dialog).toHaveCount(0);
+        await expect(page.getByTestId('difference-limit')).toHaveText(`Límite de diferencias: Q ${shown}`);
+      }
+
+      // The treasurer reads the limit and cannot change it (no cash.configure).
+      const treasury = await personPage(browser, USERS.treasury);
+      await treasury.goto('/ventas/caja/sesiones');
+      await expect(treasury.getByTestId('difference-limit')).toHaveText('Límite de diferencias: Q 100.00');
+      await expect(treasury.getByTestId('change-limit')).toHaveCount(0);
+    } finally {
+      await setDifferenceLimit(page, 10_000);
     }
   });
 });

@@ -1,8 +1,14 @@
 import {
   addToTicket,
+  availableToDeposit,
+  depositsAfterClose,
+  needsReview,
+  reviewBar,
+  stockCovers,
   cashSessionListQuery,
   changeOf,
   closeBody,
+  counterFieldLabel,
   counterQuantity,
   differenceKind,
   differenceOf,
@@ -165,5 +171,63 @@ describe('the counter ticket (prototype addIndex38, BR-INV-006)', () => {
     expect(counterQuantity('1.5')).toBe(1_500);
     expect(counterQuantity('0')).toBeNull();
     expect(counterQuantity('abc')).toBeNull();
+  });
+});
+
+describe('the 7d fix round rules', () => {
+  it("deposits only the documents' cash, never the float (BR-POS-002, M1 (a))", () => {
+    expect(availableToDeposit({ cashSales: 20_000, cashReceipts: 10_000, deposits: 5_000 })).toBe(25_000);
+    expect(availableToDeposit({ cashSales: 0, cashReceipts: 0, deposits: 0 })).toBe(0);
+    // UC-POS-004 A3: a closed session deposits what the API says remains, never below 0.
+    expect(availableToDeposit({ cashSales: 50_000, cashReceipts: 0, deposits: 0, status: 'CERRADA', toDeposit: 12_000 })).toBe(12_000);
+    expect(availableToDeposit({ cashSales: 50_000, cashReceipts: 0, deposits: 0, status: 'CERRADA', toDeposit: null })).toBe(0);
+    expect(availableToDeposit({ cashSales: 10_000, cashReceipts: 0, deposits: 30_000 })).toBe(-20_000);
+  });
+
+  it('sends a difference strictly above the limit to review (BR-POS-007)', () => {
+    expect(needsReview(-10_000, 10_000)).toBe(false);
+    expect(needsReview(-10_001, 10_000)).toBe(true);
+    expect(needsReview(10_001, 10_000)).toBe(true);
+    expect(needsReview(0, 0)).toBe(false);
+    expect(needsReview(1, 0)).toBe(true);
+    expect(needsReview(null, 0)).toBe(false);
+  });
+
+  it('bars the cashier and who counted from reviewing (UC-POS-007 E4)', () => {
+    const session = { cashier: { id: 'c1', name: 'C' }, closedBy: { id: 's1', name: 'S' } };
+    expect(reviewBar(session, 'c1')).toBe('CASHIER');
+    expect(reviewBar(session, 's1')).toBe('COUNTER');
+    expect(reviewBar(session, 't1')).toBeNull();
+    expect(reviewBar({ cashier: { id: 'c1', name: 'C' }, closedBy: null }, null)).toBeNull();
+  });
+
+  it('checks the stock at add only when it is known (P2)', () => {
+    expect(stockCovers(5_000, 5_000)).toBe(true);
+    expect(stockCovers(5_000, 5_001)).toBe(false);
+    expect(stockCovers(null, 1_000_000)).toBe(true);
+  });
+});
+
+describe('the counter refusal labels (P6)', () => {
+  it('names the fields the counter sends, never their wire paths', () => {
+    expect(counterFieldLabel('customerId')).toBe('customerId');
+    expect(counterFieldLabel('lines[3].quantity')).toBe('quantity');
+    expect(counterFieldLabel('lines[0].productId')).toBe('productId');
+    expect(counterFieldLabel('receivedIn.bankAccountId')).toBe('bankAccountId');
+    expect(counterFieldLabel('discount')).toBeNull();
+  });
+});
+
+describe('depositsAfterClose (UC-POS-004 A3)', () => {
+  const closed = { status: 'CERRADA' as const, toDeposit: 5_000, cashier: { id: 'c1', name: 'Cajera' } };
+  it('offers the deposit to the cashier and to a supervisor while something remains', () => {
+    expect(depositsAfterClose(closed, 'c1', false, true)).toBe(true);
+    expect(depositsAfterClose(closed, 'x', true, true)).toBe(true);
+  });
+  it('offers nothing to another person without cash.read, when nothing remains, or on a session not closed', () => {
+    expect(depositsAfterClose(closed, 'x', false, true)).toBe(false);
+    expect(depositsAfterClose({ ...closed, toDeposit: 0 }, 'c1', false, true)).toBe(false);
+    expect(depositsAfterClose({ ...closed, status: 'EN_REVISION' as const, toDeposit: null }, 'c1', true, true)).toBe(false);
+    expect(depositsAfterClose(closed, 'c1', false, false)).toBe(false);
   });
 });

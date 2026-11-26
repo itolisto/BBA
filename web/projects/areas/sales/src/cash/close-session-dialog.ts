@@ -19,16 +19,36 @@ import {
 import { type DimensionOptions, NO_DIMENSIONS, loadDimensionOptions } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, startWith } from 'rxjs';
-import { CLOSE_NOTES_LENGTH, DIFFERENCE_TONE, MAX_COUNTED_CASH, closeBody, differenceKind, differenceOf } from '../cash-rules';
+import {
+  CLOSE_NOTES_LENGTH,
+  DEFAULT_DIFFERENCE_LIMIT,
+  DIFFERENCE_TONE,
+  MAX_COUNTED_CASH,
+  closeBody,
+  differenceKind,
+  differenceOf,
+  needsReview
+} from '../cash-rules';
 import { type DimensionField, dimensionField } from '../sale-rules';
-import { period } from './deposit-dialog';
+import { period, required } from './deposit-dialog';
 
 export interface CloseDialogData {
   readonly session: CashSessionResponse;
+  /** UC-POS-005 A5 (BR-POS-008): a supervisor closes a session whose cashier can no longer close it. */
+  readonly supervisor?: boolean;
 }
 
-/** The session after the close, or a refusal that closed the dialog so the page shows what is stored now. */
-export type CloseDialogResult = { readonly saved: CashSessionResponse } | { readonly reload: true };
+/**
+ * The session after the close, with the limit it was compared with (A6: above it the session waits for review), or a refusal that
+ * closed the dialog so the page shows what is stored now.
+ */
+export type CloseDialogResult = { readonly saved: CashSessionResponse; readonly limit: number } | { readonly reload: true };
+
+/** P5 of the 7d parity check: the use case's texts for a missing count and missing notes. */
+const REQUIRED_TEXT: Readonly<Record<string, string | undefined>> = {
+  countedCash: 'sales.cash.close.countRequired',
+  notes: 'sales.cash.close.notesRequired'
+};
 
 function countRange(control: AbstractControl<number | null>): ValidationErrors | null {
   const value = control.value;
@@ -85,6 +105,9 @@ function countRange(control: AbstractControl<number | null>): ValidationErrors |
               </dd>
             </div>
           </dl>
+          @if (data.supervisor) {
+            <bba-banner tone="info" data-testid="close-supervisor">{{ 'sales.cash.close.supervisorNote' | translate }}</bba-banner>
+          }
           @if (session().pendingCertification > 0) {
             <bba-banner tone="warning" data-testid="close-pending">{{
               'sales.cash.pendingCertification' | translate: { count: session().pendingCertification }
@@ -101,6 +124,11 @@ function countRange(control: AbstractControl<number | null>): ValidationErrors |
               <span class="text-caption">{{ 'sales.cash.difference' | translate }}</span>
               <bba-status-tag [tone]="shown.tone" [label]="shown.label" />
             </div>
+          }
+          @if (review()) {
+            <bba-banner tone="warning" data-testid="close-above-limit">{{
+              'sales.cash.close.aboveLimit' | translate: { limit: money(limit()) }
+            }}</bba-banner>
           }
           @if (different()) {
             <bba-field
@@ -220,7 +248,7 @@ function countRange(control: AbstractControl<number | null>): ValidationErrors |
   `
 })
 export class CloseSessionDialog implements OnInit {
-  private readonly data = inject<CloseDialogData>(MAT_DIALOG_DATA);
+  protected readonly data = inject<CloseDialogData>(MAT_DIALOG_DATA);
   private readonly dialogRef = inject<MatDialogRef<CloseSessionDialog, CloseDialogResult>>(MatDialogRef);
   private readonly api = inject(PosApi);
   private readonly coa = inject(CoaApi);
@@ -237,11 +265,13 @@ export class CloseSessionDialog implements OnInit {
   /** The session as the dialog last read it: E3 reads it again. */
   protected readonly session = signal(this.data.session);
   protected readonly dimensions = signal<DimensionOptions>(NO_DIMENSIONS);
+  /** BR-POS-007: the company's limit (UC-POS-008), read when the dialog opens; the default until it answers. */
+  protected readonly limit = signal(DEFAULT_DIFFERENCE_LIMIT);
   /** The "Diferencias de caja" account, for the dimensions it requires and proposes (only with `account.read`). */
   private readonly differenceAccount = signal<AccountResponse | null>(null);
 
   protected readonly form = new FormGroup({
-    countedCash: new FormControl<number | null>(null, [Validators.required, countRange]),
+    countedCash: new FormControl<number | null>(null, [Validators.required, required('sales.cash.close.countRequired'), countRange]),
     notes: new FormControl('', { nonNullable: true, validators: Validators.maxLength(CLOSE_NOTES_LENGTH) }),
     costCenterId: new FormControl<string | null>(null),
     businessLineId: new FormControl<string | null>(null),
@@ -265,6 +295,15 @@ export class CloseSessionDialog implements OnInit {
       tone: DIFFERENCE_TONE[kind],
       label: this.translate.instant(`sales.cash.differenceKind.${kind}`, { amount: formatMoney(Math.abs(value)) }) as string
     };
+  });
+  /** A6: the difference as typed is above the limit, so the close will wait for review. */
+  protected readonly review = computed(() => {
+    this.counted();
+    const value = differenceOf(
+      this.form.controls.countedCash.valid ? this.form.controls.countedCash.value : null,
+      this.session().expectedCash
+    );
+    return needsReview(value, this.limit());
   });
   protected readonly different = computed(() => {
     this.counted();
@@ -290,7 +329,9 @@ export class CloseSessionDialog implements OnInit {
     const different = this.different();
     const { notes } = this.form.controls;
     notes.setValidators(
-      different ? [Validators.required, Validators.maxLength(CLOSE_NOTES_LENGTH), blank] : Validators.maxLength(CLOSE_NOTES_LENGTH)
+      different
+        ? [Validators.required, required('sales.cash.close.notesRequired'), Validators.maxLength(CLOSE_NOTES_LENGTH)]
+        : Validators.maxLength(CLOSE_NOTES_LENGTH)
     );
     notes.updateValueAndValidity({ emitEvent: false });
     for (const field of ['costCenterId', 'businessLineId', 'projectId'] as const) {
@@ -302,6 +343,7 @@ export class CloseSessionDialog implements OnInit {
 
   /** The dimension values, and the "Diferencias de caja" account with its defaults; a failure leaves the pickers to the user. */
   private async loadChoices(): Promise<void> {
+    void this.loadLimit();
     const [dimensions, account] = await Promise.all([
       this.canDimensions ? loadDimensionOptions(this.dim).catch(() => NO_DIMENSIONS) : Promise.resolve(NO_DIMENSIONS),
       this.store.can('account.read') ? this.loadDifferenceAccount().catch(() => null) : Promise.resolve(null)
@@ -319,6 +361,15 @@ export class CloseSessionDialog implements OnInit {
       offer('projectId', dimensions.projects, account.defaultProject);
     }
     this.syncRequired();
+  }
+
+  /** UC-POS-008: the limit; a failure keeps the default, and the server decides anyway. */
+  private async loadLimit(): Promise<void> {
+    try {
+      this.limit.set((await firstValueFrom(this.api.getCashSettings())).differenceLimit);
+    } catch {
+      // The warning uses the default; the close's answer says what happened.
+    }
   }
 
   private async loadDifferenceAccount(): Promise<AccountResponse | null> {
@@ -372,7 +423,7 @@ export class CloseSessionDialog implements OnInit {
           body
         )
       );
-      this.dialogRef.close({ saved });
+      this.dialogRef.close({ saved, limit: this.limit() });
     } catch (error) {
       await this.refused(toApiError(error));
       this.saving.set(false);
@@ -433,7 +484,9 @@ export class CloseSessionDialog implements OnInit {
         if (failure.fieldErrors.length > 0) {
           for (const field of failure.fieldErrors) {
             const control = this.form.get(field.field);
-            control?.setErrors({ server: { key: fieldErrorKey(field.code), params: field.params } });
+            // P5: the count's and the notes' REQUIRED read as the use case says, from the server as from the page.
+            const own = field.code === 'REQUIRED' ? REQUIRED_TEXT[field.field] : undefined;
+            control?.setErrors({ server: { key: own ?? fieldErrorKey(field.code), params: field.params } });
             control?.markAsTouched();
           }
           this.failure.set({ key: 'sales.cash.invalid', params: {} });
@@ -456,9 +509,4 @@ export class CloseSessionDialog implements OnInit {
     const text = this.translate.instant(key) as string;
     return text === key ? role : text;
   }
-}
-
-/** Notes made of spaces only are no notes (E2: `REQUIRED` on a blank `notes`). */
-function blank(control: AbstractControl<string>): ValidationErrors | null {
-  return (control.value ?? '').trim() === '' ? { required: true } : null;
 }

@@ -18,6 +18,9 @@ internal enum class CoaErrorCode(
     /** BR-COA-004: control settings sent for a grouping account; BR-COA-007: a system role named one. */
     COA_ACCOUNT_NOT_POSTING(422),
 
+    /** BR-COA-007 (fix round of 7d): a system role named an account another role names; `params.account`, `params.role`. */
+    COA_ACCOUNT_ROLE_TAKEN(422),
+
     /** BR-COA-006: an account has the new code, or a code that begins with it. */
     COA_CODE_IN_USE(409),
 

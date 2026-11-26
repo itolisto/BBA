@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
-import { AuthApi, type CashSessionResponse, DimApi, PosApi } from '@bba/api';
+import { type CashSessionResponse, type CashSettingsResponse, DimApi, PosApi } from '@bba/api';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
@@ -39,12 +39,12 @@ import {
   differenceKind
 } from '../cash-rules';
 import { dateFilterOf, idFilterOf, pageOf } from '../sale-rules';
+import { LimitDialog, type LimitDialogResult } from './limit-dialog';
 import { OpenSessionDialog } from './open-session-dialog';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: CashSessionResponse[]; hasNext: boolean };
 
 const SIZE = 50;
-const USERS_PAGE = 200;
 
 /**
  * "Sesiones de caja" (UC-POS-001, `/ventas/caja/sesiones`, menu for `cash.read`): the company's sessions, newest opening first,
@@ -77,7 +77,23 @@ const USERS_PAGE = 200;
       [title]="(canReadAll ? 'sales.cash.sessions.title' : 'sales.cash.sessions.mine') | translate"
       [subtitle]="'sales.cash.sessions.subtitle' | translate"
     >
+      <div meta>
+        @if (limit(); as current) {
+          <span class="text-secondary" data-testid="difference-limit">{{
+            'sales.cash.sessions.limit' | translate: { limit: money(current.differenceLimit) }
+          }}</span>
+        }
+      </div>
       <div actions>
+        @if (canConfigure && limit()) {
+          <bba-button
+            variant="text"
+            icon="edit"
+            data-testid="change-limit"
+            [label]="'sales.cash.sessions.limitAction' | translate"
+            (clicked)="changeLimit()"
+          />
+        }
         @if (canOperate) {
           <bba-button
             variant="filled"
@@ -100,7 +116,7 @@ const USERS_PAGE = 200;
           [options]="branchChoices()"
         />
       }
-      @if (canReadAll && canUsers) {
+      @if (canReadAll) {
         <bba-combobox
           class="wide"
           data-testid="cashier-filter"
@@ -264,7 +280,6 @@ export class CashSessionsPage implements OnInit {
 
   private readonly api = inject(PosApi);
   private readonly dim = inject(DimApi);
-  private readonly users = inject(AuthApi);
   private readonly dialog = inject(MatDialog);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
@@ -276,7 +291,10 @@ export class CashSessionsPage implements OnInit {
   protected readonly canReadAll = this.session.can('cash.read');
   protected readonly canOperate = this.session.can('cash.operate');
   protected readonly canBranches = this.session.can('dimension.read');
-  protected readonly canUsers = this.session.can('user.read');
+  /** UC-POS-009: who may change the company's cash-difference limit (`ADMIN`). */
+  protected readonly canConfigure = this.session.can('cash.configure');
+  /** UC-POS-008: the limit, for who reads or operates cash or may configure it. */
+  protected readonly limit = signal<CashSettingsResponse | null>(null);
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly branchChoices = signal<ComboOption[]>([]);
   protected readonly cashierChoices = signal<ComboOption[]>([]);
@@ -324,7 +342,7 @@ export class CashSessionsPage implements OnInit {
     this.from.valueChanges.pipe(debounceTime(150), takeUntilDestroyed(this.destroy)).subscribe((value) => this.dateChanged('desde', value));
     this.to.valueChanges.pipe(debounceTime(150), takeUntilDestroyed(this.destroy)).subscribe((value) => this.dateChanged('hasta', value));
     if (this.canBranches) void this.loadBranchChoices();
-    if (this.canReadAll && this.canUsers) void this.loadCashierChoices();
+    void this.loadLimit();
   }
 
   protected tone(status: CashSessionResponse['status']) {
@@ -396,19 +414,27 @@ export class CashSessionsPage implements OnInit {
     }
   }
 
-  /** The company's users (UC-AUTH-005, `user.read`) by name; without it the cashier filter is not offered. */
-  private async loadCashierChoices(): Promise<void> {
+  /** UC-POS-008; a failure hides the limit (the closes still apply it on the server). */
+  private async loadLimit(): Promise<void> {
     try {
-      const options: ComboOption[] = [];
-      for (let page = 1; ; page++) {
-        const answer = await firstValueFrom(this.users.listUsers({ query: { page, size: USERS_PAGE } }));
-        options.push(...answer.items.map((user) => ({ value: user.id, label: user.name ?? user.email })));
-        if (!answer.page.hasNext) break;
-      }
-      this.cashierChoices.set(options);
+      this.limit.set(await firstValueFrom(this.api.getCashSettings()));
     } catch {
-      this.cashierChoices.set([]);
+      this.limit.set(null);
     }
+  }
+
+  /** UC-POS-009: the limit's dialog; it saves with the version it read, and a conflict reloads it there. */
+  protected async changeLimit(): Promise<void> {
+    const current = this.limit();
+    if (!current) return;
+    const result = await firstValueFrom(
+      this.dialog
+        .open<LimitDialog, CashSettingsResponse, LimitDialogResult>(LimitDialog, { ...dialogSize('sm'), data: current })
+        .afterClosed()
+    );
+    if (!result) return;
+    this.limit.set(result.saved);
+    this.toast.success('sales.cash.sessions.limitSaved', { limit: formatMoney(result.saved.differenceLimit) });
   }
 
   protected async reload(): Promise<void> {
@@ -428,7 +454,12 @@ export class CashSessionsPage implements OnInit {
         SIZE
       );
       const answer = await firstValueFrom(this.api.listCashSessions({ query }));
-      if (generation === this.generation) this.load.set({ state: 'ready', items: answer.items, hasNext: answer.page.hasNext });
+      if (generation !== this.generation) return;
+      this.load.set({ state: 'ready', items: answer.items, hasNext: answer.page.hasNext });
+      // P15 (7d fix round): the cashiers of the company's sessions, for who reads them all; no `user.read` needed.
+      if (answer.cashiers) {
+        this.cashierChoices.set(answer.cashiers.map((person) => ({ value: person.id, label: person.name ?? '—' })));
+      }
     } catch (error) {
       if (generation === this.generation) this.load.set({ state: 'error', error: toApiError(error) });
     }

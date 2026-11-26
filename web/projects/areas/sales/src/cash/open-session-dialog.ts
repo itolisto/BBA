@@ -199,7 +199,9 @@ export class OpenSessionDialog implements OnInit {
         this.failure.set({ key: 'sales.cash.invalid', params: {} });
       } else if (failure.code === 'POS_SESSION_ALREADY_OPEN') {
         const sessionId = typeof failure.params['sessionId'] === 'string' ? failure.params['sessionId'] : undefined;
-        this.failure.set({ key: errorKey(failure.code), params: failure.params, ...(sessionId ? { sessionId } : {}) });
+        // E3: a session of the branch whose close waits for review (BR-POS-007) holds the branch as an open one does.
+        const key = failure.params['status'] === 'EN_REVISION' ? 'sales.cash.open.inReview' : errorKey(failure.code);
+        this.failure.set({ key, params: failure.params, ...(sessionId ? { sessionId } : {}) });
       } else {
         this.failure.set({ key: errorKey(failure.code), params: failure.params });
       }

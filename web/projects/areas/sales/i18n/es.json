@@ -443,6 +443,7 @@
     "cash": {
       "status": {
         "ABIERTA": "Abierta",
+        "EN_REVISION": "Pendiente de revisión",
         "CERRADA": "Cerrada"
       },
       "depositStatus": {
@@ -478,6 +479,8 @@
       "cashSales": "Ventas en efectivo",
       "cashReceipts": "Cobros en efectivo",
       "depositsLess": "Depósitos (−)",
+      "toDeposit": "Por depositar",
+      "toDepositHint": "Lo contado sobre el fondo, menos los depósitos desde el cierre",
       "expectedCash": "Efectivo esperado",
       "live": "Fondo + ventas + cobros − depósitos, al momento",
       "frozen": "Como quedó al cierre",
@@ -487,6 +490,7 @@
       "countedCash": "Efectivo contado",
       "closeEntry": "Partida de la diferencia",
       "noCloseEntry": "Sin partida: la caja cuadró",
+      "closeEntryAtReview": "Se registrará al confirmar la revisión",
       "closeDimensions": "Dimensiones de la partida",
       "closeNotes": "Observaciones",
       "salesTitle": "Ventas",
@@ -507,7 +511,7 @@
       "depositActions": "Acciones del depósito",
       "depositVoided": "Anulado por {{name}} el {{when}}. Motivo: {{reason}}",
       "depositsNote": "Cada depósito se contabiliza de inmediato en la cuenta bancaria y queda pendiente de conciliación bancaria por Tesorería.",
-      "pendingCertification": "Hay {{count}} venta(s) pendientes de certificar: la caja se podrá cerrar cuando el certificador responda.",
+      "pendingCertification": "Hay {{count}} venta(s) pendientes de certificar o de anular: la caja se podrá cerrar cuando el certificador responda.",
       "roleMissing": "Falta configurar la cuenta del sistema «{{role}}»: el depósito no se puede contabilizar.",
       "periodClosed": "El período {{period}} está cerrado: no se puede contabilizar mientras no se reabra.",
       "notFound": {
@@ -532,7 +536,19 @@
         "to": "Apertura hasta",
         "loading": "Cargando las sesiones de caja…",
         "emptyTitle": "Sin sesiones de caja",
-        "emptyBody": "Todavía no se ha abierto ninguna caja."
+        "emptyBody": "Todavía no se ha abierto ninguna caja.",
+        "limit": "Límite de diferencias: Q {{limit}}",
+        "limitAction": "Límite de diferencias",
+        "changeLimit": "Cambiar",
+        "limitTitle": "Límite de diferencias de caja",
+        "limitField": "Límite (Q)",
+        "limitNote": "Un cierre cuya diferencia (faltante o sobrante) pase de este monto no se contabiliza: espera la revisión de otra persona. Q 0.00 envía a revisión toda diferencia.",
+        "limitNegative": "El límite no puede ser negativo.",
+        "limitTooHigh": "El límite no puede pasar de Q {{max}}.",
+        "limitSave": "Guardar límite",
+        "limitSaved": "Se guardó el límite de diferencias: Q {{limit}}.",
+        "limitConflict": "Otra persona cambió el límite: ahora es Q {{limit}}. Revíselo antes de guardar.",
+        "limitLoadFailed": "No se pudo leer el límite de diferencias."
       },
       "open": {
         "action": "Abrir caja",
@@ -547,7 +563,8 @@
         "loadFailed": "No se pudieron cargar las sucursales.",
         "goToSession": "Ir a la caja {{session}}",
         "confirm": "Abrir caja",
-        "done": "Caja {{number}} abierta con un fondo de Q {{float}}. Ya puede registrar ventas y cobros."
+        "done": "Caja {{number}} abierta con un fondo de Q {{float}}. Ya puede registrar ventas y cobros.",
+        "inReview": "La caja {{session}} de esta sucursal espera la revisión de su cierre: no puede abrir otra hasta que se revise."
       },
       "deposit": {
         "action": "Registrar depósito",
@@ -559,11 +576,14 @@
         "slipHint": "Letras, números, guiones, diagonales y espacios; hasta 30",
         "slipInvalid": "Use solo letras, números, guiones, diagonales y espacios.",
         "amountPositive": "Escriba un monto mayor que cero.",
-        "aboveExpected": "El depósito no puede pasar del efectivo esperado en caja (Q {{expected}}).",
         "noAccount": "La empresa no tiene cuentas bancarias activas en quetzales: pida a Tesorería que active una.",
         "note": "El depósito se contabiliza de inmediato en la cuenta bancaria y baja el efectivo esperado. Queda pendiente de conciliación bancaria.",
         "confirm": "Registrar depósito",
-        "done": "Depósito de Q {{amount}} registrado con la partida {{entry}}, pendiente de conciliación bancaria."
+        "done": "Depósito de Q {{amount}} registrado con la partida {{entry}}, pendiente de conciliación bancaria.",
+        "available": "Disponible para depositar",
+        "availableHint": "Ventas y cobros en efectivo menos depósitos; el fondo inicial queda en la caja.",
+        "aboveAvailable": "El depósito no puede pasar del efectivo de las ventas y cobros de la caja (Q {{available}}); el fondo inicial queda en la caja.",
+        "slipRequired": "Indique el número de boleta."
       },
       "close": {
         "action": "Cerrar caja / arqueo",
@@ -583,7 +603,12 @@
         "confirm": "Cerrar caja",
         "doneBalanced": "Caja {{number}} cerrada: cuadra.",
         "doneShortage": "Caja {{number}} cerrada con un faltante de Q {{amount}}; se registró la partida {{entry}}.",
-        "doneOverage": "Caja {{number}} cerrada con un sobrante de Q {{amount}}; se registró la partida {{entry}}."
+        "doneOverage": "Caja {{number}} cerrada con un sobrante de Q {{amount}}; se registró la partida {{entry}}.",
+        "countRequired": "Ingrese el efectivo contado.",
+        "notesRequired": "Explique la diferencia.",
+        "aboveLimit": "La diferencia supera el límite de Q {{limit}}: el cierre quedará pendiente de revisión por otra persona y no se contabilizará hasta que la confirme.",
+        "doneReview": "El cierre de la caja {{number}} quedó pendiente de revisión: la diferencia de Q {{amount}} supera el límite de Q {{limit}}.",
+        "supervisorNote": "Usted cierra esta caja como supervisor: su cajero ya no puede cerrarla. Cuente el efectivo de la gaveta."
       },
       "voidDeposit": {
         "action": "Anular depósito",
@@ -595,6 +620,37 @@
         "confirm": "Anular depósito",
         "done": "Se anuló el depósito de Q {{amount}}; el efectivo esperado volvió a Q {{expected}}.",
         "periodClosed": "El período {{period}} está cerrado: el depósito no se puede anular mientras no se reabra."
+      },
+      "saleForm": {
+        "CASH": "Efectivo",
+        "CARD": "Tarjeta"
+      },
+      "receiptVoidedOn": "Anulado el {{when}}: su dinero se devolvió de la caja.",
+      "receiptVoidedAfter": "Anulado después del cierre ({{when}}): su devolución se pagó fuera de la caja.",
+      "countedBy": "Contó",
+      "countedByValue": "{{name}} el {{when}}",
+      "inReview": "El cierre de esta caja espera la revisión de otra persona: la diferencia supera el límite de la empresa. Mientras tanto no se registran ni se anulan depósitos, y no se cuentan ventas ni cobros en ella.",
+      "reviewed": "Revisado por {{name}} el {{when}}. Motivo: {{reason}}",
+      "reviewedLabel": "Revisión",
+      "orphaned": "El cajero de esta caja ya no puede cerrarla (usuario inactivo o sin permiso de caja): un supervisor puede contar el efectivo y cerrarla.",
+      "frozenCount": "Como quedó en el conteo",
+      "review": {
+        "action": "Revisar cierre",
+        "barredCashier": "Usted abrió esta caja: debe revisarla otra persona.",
+        "barredCounter": "Usted contó esta caja: debe revisarla otra persona.",
+        "title": "Revisar el cierre · {{number}}",
+        "limit": "Límite de diferencias",
+        "counter": "Contó",
+        "decision": "Decisión",
+        "confirmOption": "Confirmar: la diferencia se contabiliza en «Diferencias de caja» con la fecha del conteo y la caja se cierra",
+        "rejectOption": "Rechazar: se descarta el conteo y la caja queda abierta para contarla de nuevo",
+        "reason": "Motivo de la revisión",
+        "warning": "La revisión queda en la bitácora como evento crítico y no se puede deshacer.",
+        "doneConfirmed": "Cierre de la caja {{number}} confirmado; se registró la partida {{entry}}.",
+        "doneRejected": "Cierre de la caja {{number}} rechazado: la caja quedó abierta para contarla de nuevo.",
+        "reject": "Rechazar cierre",
+        "confirmAction": "Confirmar cierre",
+        "reasonRequired": "Escriba el motivo de la revisión."
       }
     },
     "counter": {
@@ -652,6 +708,21 @@
         "PENDIENTE": "Se emitió la factura {{number}}: pendiente de certificar, se reintentará automáticamente.",
         "PENDIENTE_CHANGE": "Se emitió la factura {{number}}: pendiente de certificar, se reintentará automáticamente. Vuelto: Q {{change}}.",
         "RECHAZADO": "El certificador rechazó la factura {{number}} ({{code}}). Se anuló automáticamente; corrija los datos y emita una nueva."
+      },
+      "ambiguous": "Hay varios productos. Seleccione el correcto en la lista.",
+      "noStock": "No hay existencia suficiente de {{product}}. Disponible: {{available}}.",
+      "stockLine": "Existencia: {{quantity}}",
+      "clearTitle": "¿Vaciar el ticket actual?",
+      "clearMessage": "Se quitarán los {{count}} producto(s) del ticket. No se emite ni se guarda nada.",
+      "clearConfirm": "Vaciar ticket",
+      "chooseCustomer": "Elija el cliente.",
+      "refusedGeneric": "Revise los datos de la venta.",
+      "field": {
+        "customerId": "Cliente",
+        "productId": "Producto",
+        "quantity": "Cantidad",
+        "branchId": "Sucursal",
+        "bankAccountId": "Cuenta bancaria"
       }
     }
   }

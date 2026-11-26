@@ -6,10 +6,14 @@ export type CashSessionStatus = CashSessionResponse['status'];
 export type CashDepositStatus = CashSessionDeposit['status'];
 
 /** UC-POS-001 A1: the statuses a session filter offers, in the order of their life. */
-export const CASH_SESSION_STATUSES: readonly CashSessionStatus[] = ['ABIERTA', 'CERRADA'];
+export const CASH_SESSION_STATUSES: readonly CashSessionStatus[] = ['ABIERTA', 'EN_REVISION', 'CERRADA'];
 
-/** The design system's tone table (components.md): an open session is live, a closed one settled. */
-export const CASH_SESSION_TONE: Readonly<Record<CashSessionStatus, StatusTone>> = { ABIERTA: 'success', CERRADA: 'neutral' };
+/** The design system's tone table (components.md): an open session is live, one in review waits for a person, a closed one settled. */
+export const CASH_SESSION_TONE: Readonly<Record<CashSessionStatus, StatusTone>> = {
+  ABIERTA: 'success',
+  EN_REVISION: 'warning',
+  CERRADA: 'neutral'
+};
 
 /** A deposit is posted at once and waits for the bank reconciliation (increment 10); a voided one is reversed (UC-POS-006). */
 export const CASH_DEPOSIT_TONE: Readonly<Record<CashDepositStatus, StatusTone>> = {
@@ -28,9 +32,53 @@ export const MAX_COUNTED_CASH = 100_000_000_000;
 /** UC-POS-004 E2: the slip's reference, 1 to 30 letters, digits, dashes, slashes and spaces. */
 export const SLIP_REFERENCE_LENGTH = 30;
 export const SLIP_REFERENCE_PATTERN = /^[A-Za-z0-9/ -]+$/;
-/** UC-POS-005: the close's notes; UC-POS-006: the void's reason. */
+/** UC-POS-005: the close's notes; UC-POS-006: the void's reason; UC-POS-007: the review's reason. */
 export const CLOSE_NOTES_LENGTH = 500;
 export const DEPOSIT_VOID_REASON_LENGTH = 500;
+export const REVIEW_REASON_LENGTH = 500;
+/** UC-POS-009 E3: the company's cash-difference limit, 0 to Q1,000,000,000.00; Q100.00 until it sets one (BR-POS-007). */
+export const MAX_DIFFERENCE_LIMIT = 100_000_000_000;
+export const DEFAULT_DIFFERENCE_LIMIT = 10_000;
+
+/**
+ * BR-POS-002 (the 7d fix round, M1 (a)): what a deposit may take, the documents' cash: the cash sales and cash receipts less the
+ * deposits, without the float, which stays in the drawer. May be below 0 (a counted document voided after its cash was deposited).
+ */
+export function availableToDeposit(
+  session: Pick<CashSessionResponse, 'cashSales' | 'cashReceipts' | 'deposits'> & Partial<Pick<CashSessionResponse, 'status' | 'toDeposit'>>
+): number {
+  // UC-POS-004 A3 (2026-11-26): a closed session deposits what remains, as the API computes it ("Por depositar").
+  if (session.status === 'CERRADA') return Math.max(0, session.toDeposit ?? 0);
+  return session.cashSales + session.cashReceipts - session.deposits;
+}
+
+/**
+ * UC-POS-004 A3: a closed session with something left to deposit takes a deposit from its cashier or from who reads every session
+ * and operates cash (the API decides).
+ */
+export function depositsAfterClose(
+  session: Pick<CashSessionResponse, 'status' | 'toDeposit' | 'cashier'>,
+  me: string | null,
+  supervises: boolean,
+  operates: boolean
+): boolean {
+  return session.status === 'CERRADA' && (session.toDeposit ?? 0) > 0 && operates && (session.cashier.id === me || supervises);
+}
+
+/** BR-POS-007: a difference whose absolute value is above the company's limit waits for a second person's review. */
+export function needsReview(difference: number | null, limit: number): boolean {
+  return difference !== null && Math.abs(difference) > limit;
+}
+
+/**
+ * UC-POS-007 E4: who may not review a close in review: its cashier (`CASHIER`) or who counted it (`COUNTER`, a supervisor's close
+ * of an orphaned session, BR-POS-008); null for anyone else.
+ */
+export function reviewBar(session: Pick<CashSessionResponse, 'cashier' | 'closedBy'>, me: string | null): 'CASHIER' | 'COUNTER' | null {
+  if (me === null) return null;
+  if (session.cashier.id === me) return 'CASHIER';
+  return session.closedBy?.id === me ? 'COUNTER' : null;
+}
 
 /** A slip reference the server accepts once trimmed (UC-POS-004 E2). */
 export function slipReferenceValid(text: string): boolean {
@@ -199,8 +247,22 @@ export function priceFor(
   return (quantity) => tierPrice(tiers, quantity) ?? basePrice ?? null;
 }
 
+/**
+ * The counter's stock check at add (P2 of the 7d parity check, the prototype's L10886): the summed quantity of a goods line fits the
+ * branch's stock; unknown stock (no detail, no `stock.read`, a service) is not checked here, the server decides (`INV_INSUFFICIENT_STOCK`).
+ */
+export function stockCovers(available: number | null, summed: number): boolean {
+  return available === null || summed <= available;
+}
+
 /** "Cantidad" of the counter, typed with up to three decimals, as thousandths above 0; null when not a quantity. */
 export function counterQuantity(text: string): number | null {
   const value = parseQuantity(text);
   return value === null || value < 1 ? null : value;
+}
+
+/** P6: the label key of a field the counter sends (`lines[2].quantity` is a line's quantity), or null for one it does not name. */
+export function counterFieldLabel(field: string): string | null {
+  const name = field.replace(/^lines\[\d+\]\./, '').replace(/^receivedIn\./, '');
+  return ['customerId', 'productId', 'quantity', 'branchId', 'bankAccountId'].includes(name) ? name : null;
 }

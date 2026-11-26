@@ -3,12 +3,13 @@ package com.bbacore.sales.pos
 import com.bbacore.kernel.SortKey
 import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
+import com.bbacore.platform.api.error.FieldError
+import com.bbacore.platform.api.error.FieldErrorCode
 import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.http.IfMatch
 import com.bbacore.platform.api.idempotency.Created
 import com.bbacore.platform.api.idempotency.Idempotency
 import com.bbacore.platform.api.list.ListRequest
-import com.bbacore.platform.api.list.ListResponse
 import com.bbacore.platform.api.list.ListSpec
 import com.bbacore.platform.api.request.JsonBody
 import com.bbacore.platform.api.security.AuthenticatedOnly
@@ -48,7 +49,7 @@ internal class CashSessionController(
         ListSpec(
             sortable = setOf("openedAt", "number"),
             defaultSort = listOf(SortKey("openedAt", descending = true)),
-            filters = setOf(BRANCH_ID, CASHIER_ID, STATUS, FROM, TO, MINE),
+            filters = setOf(BRANCH_ID, CASHIER_ID, STATUS, FROM, TO, MINE, DEPOSIT_ID),
         )
 
     // ---- UC-POS-001, UC-POS-002 -----------------------------------------------------------------------------------------------
@@ -75,6 +76,12 @@ internal class CashSessionController(
         schema = Schema(type = "string", format = "date"),
     )
     @Parameter(name = MINE, `in` = ParameterIn.QUERY, description = "`true`: the caller's own sessions", schema = Schema(type = "boolean"))
+    @Parameter(
+        name = DEPOSIT_ID,
+        `in` = ParameterIn.QUERY,
+        description = "The session that holds this deposit (the journal entry of a deposit links to it)",
+        schema = Schema(type = "string", format = "uuid"),
+    )
     @Parameter(name = "page", `in` = ParameterIn.QUERY, schema = Schema(type = "integer", minimum = "1", defaultValue = "1"))
     @Parameter(
         name = "size",
@@ -90,7 +97,7 @@ internal class CashSessionController(
     fun list(
         request: HttpServletRequest,
         @Parameter(hidden = true) session: CurrentSession,
-    ): ListResponse<CashSessionResponse> {
+    ): CashSessionListResponse {
         val list = listSpec.parse(request.parameterMap)
         val branch = single(list, BRANCH_ID)?.let { JsonBody.parseUuid(it) ?: throw invalid(BRANCH_ID) }
         val cashier = single(list, CASHIER_ID)?.let { JsonBody.parseUuid(it) ?: throw invalid(CASHIER_ID) }
@@ -105,7 +112,8 @@ internal class CashSessionController(
                 "true" -> true
                 else -> throw invalid(MINE)
             }
-        return service.list(list, CashSessionFilter(branch, cashier, statuses, from, to, mine), session)
+        val deposit = single(list, DEPOSIT_ID)?.let { JsonBody.parseUuid(it) ?: throw invalid(DEPOSIT_ID) }
+        return service.list(list, CashSessionFilter(branch, cashier, statuses, from, to, mine, deposit), session)
     }
 
     @AuthenticatedOnly
@@ -259,6 +267,61 @@ internal class CashSessionController(
             }.toResponseEntity()
     }
 
+    // ---- UC-POS-007 -------------------------------------------------------------------------------------------------------------
+
+    @RequiresPermission(PosPermissions.CASH_OPERATE)
+    @PostMapping("$PATH/{id}/review")
+    @Operation(
+        operationId = "reviewCashClose",
+        summary = "UC-POS-007: Review a close above the limit: confirm posts its difference, reject reopens the session (cash.read too)",
+        responses = [
+            ApiResponse(
+                responseCode = "200",
+                description = "The session, closed or open again",
+                headers = [Header(name = HttpHeaders.ETAG, schema = Schema(type = "string"))],
+                content = [Content(schema = Schema(implementation = CashSessionResponse::class))],
+            ),
+        ],
+    )
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = ReviewCashCloseRequest::class))])
+    fun review(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(description = "The version the client read, quoted: `\"2\"`", required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @Parameter(description = "A UUID chosen by the client for this attempt", required = true)
+        @RequestHeader(name = Idempotency.HEADER, required = false) key: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<JsonNode> {
+        val sessionId = uuid(id)
+        // E8: every fault of the body in one answer.
+        val fields = JsonBody.of(body, DECISION, REASON)
+        val decisionText = fields.string(DECISION, required = true, maxLength = MAX_DECISION)
+        val reason = fields.string(REASON, required = true, maxLength = MAX_REASON, trim = true)
+        val decision = decisionText?.let { text -> ReviewDecision.entries.firstOrNull { it.name == text } }
+        val extra =
+            if (decisionText != null && decision == null) {
+                listOf(
+                    FieldError(DECISION, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to ReviewDecision.entries.map { it.name })),
+                )
+            } else {
+                emptyList()
+            }
+        try {
+            fields.validate()
+        } catch (refused: ApiException) {
+            throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = refused.fieldErrors + extra)
+        }
+        if (extra.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = extra)
+        val version = IfMatch.parse(ifMatch) // E5
+        val command = ReviewCommand(checkNotNull(decision), checkNotNull(reason))
+        return idempotency
+            .run(key, "POST", "$PATH/$sessionId/review", body, session.userId) {
+                val reviewed = service.review(sessionId, version, command, session)
+                Created(200, mapOf(HttpHeaders.ETAG to IfMatch.etag(reviewed.version)), reviewed)
+            }.toResponseEntity()
+    }
+
     // ---- UC-POS-006 -------------------------------------------------------------------------------------------------------------
 
     @RequiresPermission(PosPermissions.CASH_OPERATE)
@@ -327,6 +390,8 @@ internal class CashSessionController(
         const val BUSINESS_LINE_ID = "businessLineId"
         const val PROJECT_ID = "projectId"
         const val REASON = "reason"
+        const val DECISION = "decision"
+        const val DEPOSIT_ID = "depositId"
         const val MAX_FLOAT = 100_000_000L
         const val MAX_AMOUNT = 1_000_000_000_000L
         const val MAX_COUNTED = 100_000_000_000L
@@ -336,6 +401,7 @@ internal class CashSessionController(
         const val MAX_SLIP = 30
         const val MAX_NOTES = 500
         const val MAX_REASON = 500
+        const val MAX_DECISION = 20
         val SLIP_FORMAT = Regex("^[A-Za-z0-9/ -]{1,30}$")
         val DATE_FORMAT = Regex("^\\d{4}-\\d{2}-\\d{2}$")
     }

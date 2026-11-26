@@ -1,5 +1,5 @@
 import { type Page } from '@playwright/test';
-import { accountByCode, accountsOf, headers } from './api';
+import { headers } from './api';
 import { branchId, productByCode } from './inventory';
 import { BUSINESS_LINE, COST_CENTER, SALE_BRANCH, type SaleJson, dimensionId, finalConsumerId } from './sales';
 
@@ -8,7 +8,7 @@ export interface CashSessionJson {
   id: string;
   number: string;
   version: number;
-  status: 'ABIERTA' | 'CERRADA';
+  status: 'ABIERTA' | 'EN_REVISION' | 'CERRADA';
   openingFloat: number;
   cashSales: number;
   cardSales: number;
@@ -106,37 +106,41 @@ export async function deposit(page: Page, id: string, amount: number, slip = fre
   return (await answer.json()) as CashSessionJson;
 }
 
-/** "Diferencias de caja" for the specs: a company sub-account under "OTROS GASTOS FINACIEROS" (UC-COA-005), none in the seeds. */
-const DIFFERENCE_PARENT = '6130101';
-const DIFFERENCE_CODE = '613010108';
-
 /**
- * Names the `CASH_DIFFERENCE` role, which the seeds leave unnamed (a-32, db/seeds/README.md), through the API as [page]'s user (the
- * administrator): on a company sub-account it creates once (accounts are never deleted; found by its code on a later run), UC-COA-005,
- * then UC-COA-007. Returns the restore, which names no account again, as `coa.chart.spec.ts` reads it ("Sin cuenta").
+ * Closes the session of [page]'s user (its cashier) through the API with [counted] cents and [notes] (UC-POS-005): a difference above
+ * the company's limit leaves it `EN_REVISION` (A6), within it posts at once.
  */
-export async function nameCashDifference(page: Page): Promise<() => Promise<void>> {
-  let account: { id: string } | undefined = (await accountsOf(page, 'EXPENSE')).find((item) => item.code === DIFFERENCE_CODE);
-  if (!account) {
-    const parent = await accountByCode(page, DIFFERENCE_PARENT, 'EXPENSE');
-    const created = await page.request.post('/api/v1/accounts', {
-      data: { parentId: parent.id, code: DIFFERENCE_CODE, name: 'Diferencias de caja e2e' },
-      headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
-    });
-    if (created.status() !== 201) throw new Error(`creating ${DIFFERENCE_CODE} answered ${created.status()}: ${await created.text()}`);
-    account = (await created.json()) as { id: string };
-  }
-  await setRole(page, 'CASH_DIFFERENCE', account.id);
-  return () => setRole(page, 'CASH_DIFFERENCE', null);
+export async function closeCounted(page: Page, id: string, counted: number, notes: string): Promise<CashSessionJson> {
+  const session = await sessionOf(page, id);
+  const answer = await page.request.post(`/api/v1/cash-sessions/${id}/close`, {
+    data: { countedCash: counted, expectedCash: session.expectedCash, notes },
+    headers: await headers(page, { 'If-Match': `"${session.version}"`, 'Idempotency-Key': crypto.randomUUID() })
+  });
+  if (!answer.ok()) throw new Error(`closing ${session.number} answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as CashSessionJson;
 }
 
-async function setRole(page: Page, role: string, accountId: string | null): Promise<void> {
-  const roles = (await (await page.request.get('/api/v1/system-accounts')).json()) as { items: { role: string; version: number }[] };
-  const current = roles.items.find((item) => item.role === role);
-  if (!current) throw new Error(`no system role ${role}`);
-  const answer = await page.request.put(`/api/v1/system-accounts/${role}`, {
-    data: { accountId },
+/**
+ * Reviews a close waiting for review (UC-POS-007) through the API as [page]'s user (a supervisor: neither its cashier nor who counted
+ * it); nothing happens when the session is no longer in review, so a `finally` can always call it.
+ */
+export async function reviewClose(page: Page, id: string, decision: 'CONFIRM' | 'REJECT', reason: string): Promise<void> {
+  const session = await sessionOf(page, id);
+  if (session.status !== 'EN_REVISION') return;
+  const answer = await page.request.post(`/api/v1/cash-sessions/${id}/review`, {
+    data: { decision, reason },
+    headers: await headers(page, { 'If-Match': `"${session.version}"`, 'Idempotency-Key': crypto.randomUUID() })
+  });
+  if (!answer.ok()) throw new Error(`reviewing ${session.number} answered ${answer.status()}: ${await answer.text()}`);
+}
+
+/** The company's cash-difference limit (UC-POS-008, UC-POS-009) set to [limit] cents through the API as [page]'s user (`cash.configure`). */
+export async function setDifferenceLimit(page: Page, limit: number): Promise<void> {
+  const current = (await (await page.request.get('/api/v1/cash-settings')).json()) as { differenceLimit: number; version: number };
+  if (current.differenceLimit === limit) return;
+  const answer = await page.request.put('/api/v1/cash-settings', {
+    data: { differenceLimit: limit },
     headers: await headers(page, { 'If-Match': `"${current.version}"` })
   });
-  if (!answer.ok()) throw new Error(`setting ${role} answered ${answer.status()}: ${await answer.text()}`);
+  if (!answer.ok()) throw new Error(`setting the difference limit answered ${answer.status()}: ${await answer.text()}`);
 }

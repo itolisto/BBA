@@ -65,7 +65,9 @@ function methodSource({ path, method, operation }) {
   const resourceParam = guarded
     ? (parameters.find((p) => p.in === 'path' && p.name === 'id') ?? parameters.find((p) => p.in === 'path'))
     : null;
-  if (guarded && !resourceParam) throw new Error(`${id}: declares If-Match but has no path parameter naming the resource`);
+  // A singleton resource (one per company, no id in its path: the cash settings, UC-POS-008/009) declares If-Match with no path
+  // parameter; its screen sends the header itself (`params.header['If-Match']`) and the interceptor stays out of it.
+  const versioned = guarded && resourceParam != null;
   const result = hasBody ? `operations['${id}']['responses'][${code}]['content']['application/json']` : 'void';
   const args = [];
   if (parameters.length > 0) {
@@ -77,8 +79,8 @@ function methodSource({ path, method, operation }) {
   const options = [];
   if (has('query')) options.push('params: toQuery(params?.query)');
   if (has('header')) options.push('headers: toHeaders(params?.header)');
-  if (guarded) options.push(`context: versionedBy(params.path['${resourceParam.name}'])`);
-  usesVersion ||= guarded;
+  if (versioned) options.push(`context: versionedBy(params.path['${resourceParam.name}'])`);
+  usesVersion ||= versioned;
   if (!hasBody) options.push("responseType: 'text' as 'json'");
   const optionText = options.length ? `, { ${options.join(', ')} }` : '';
   const summary = operation.summary ? `  /** ${operation.summary} */\n` : '';

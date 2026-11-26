@@ -39,6 +39,7 @@ import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.platform.api.time.BusinessDate
 import com.bbacore.sales.pos.CashSessions
 import com.bbacore.sales.pos.PosErrorCode
+import com.bbacore.sales.pos.PosPermissions
 import com.bbacore.tax.api.SalesParameters
 import com.bbacore.tax.api.TaxRates
 import com.bbacore.treasury.api.BankAccountRef
@@ -219,6 +220,14 @@ internal class SaleService(
             throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to SalPermissions.BANK_READ))
         }
         val credit = command.condition == SaleCondition.CREDITO
+        // E18 (fix round of 7d, L1, BR-POS-004): a sale counted in a cash session needs its issuer to hold cash.operate now, so a
+        // person whose permission was removed with a session still open cannot keep counting in it.
+        if (!credit &&
+            (command.receivedIn is ReceivedIn.Cash || command.receivedIn is ReceivedIn.Card) &&
+            PosPermissions.CASH_OPERATE !in session.permissions
+        ) {
+            throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to PosPermissions.CASH_OPERATE))
+        }
 
         // Step 4: the customer locked before anything that references it.
         val customer =

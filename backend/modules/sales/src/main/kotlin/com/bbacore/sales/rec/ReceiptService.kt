@@ -32,6 +32,7 @@ import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.sales.pos.CashSessions
 import com.bbacore.sales.pos.PosErrorCode
+import com.bbacore.sales.pos.PosPermissions
 import com.bbacore.sales.sal.FelStatus
 import com.bbacore.sales.sal.SalErrorCode
 import com.bbacore.sales.sal.SalPermissions
@@ -220,6 +221,10 @@ internal class ReceiptService(
         // Step 3, E4 (BR-SAL-018): a bank form needs the treasury's bank.read as well, decided here before any lock.
         if (command.form.bank && SalPermissions.BANK_READ !in session.permissions) {
             throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to SalPermissions.BANK_READ))
+        }
+        // E12 (fix round of 7d, L1, BR-POS-004): a cash receipt is counted in a session, so its recorder holds cash.operate now.
+        if (!command.form.bank && PosPermissions.CASH_OPERATE !in session.permissions) {
+            throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to PosPermissions.CASH_OPERATE))
         }
         // Step 3, E5 (BR-SAL-017): the amount received is applied in full, no more and no less.
         val applied = command.applications.sumOf { it.amount }

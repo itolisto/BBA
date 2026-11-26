@@ -17,7 +17,7 @@ import {
   ToastService,
   dialogSize
 } from '@bba/ui';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; roles: SystemAccountResponse[] };
@@ -87,6 +87,7 @@ export class SystemAccountDialog {
   protected readonly data = inject<DialogData>(MAT_DIALOG_DATA);
   protected readonly ref = inject<MatDialogRef<SystemAccountDialog, SystemAccountResponse>>(MatDialogRef);
   private readonly api = inject(CoaApi);
+  private readonly translate = inject(TranslateService);
 
   protected readonly form = new FormGroup({ accountId: new FormControl<string | null>(this.data.role.account?.id ?? null) });
   protected readonly saving = signal(false);
@@ -108,9 +109,12 @@ export class SystemAccountDialog {
     } catch (error) {
       const failure = toApiError(error);
       const field = failure.fieldErrors[0];
-      this.failure.set(
-        field ? { key: fieldErrorKey(field.code), params: field.params } : { key: errorKey(failure.code), params: failure.params }
-      );
+      // E7 (one role per account, the 7d fix round): the role that already names the account, by its label.
+      const params =
+        failure.code === 'COA_ACCOUNT_ROLE_TAKEN'
+          ? { ...failure.params, role: this.translate.instant(`ledger.system.roles.${String(failure.params['role'])}.name`) as string }
+          : failure.params;
+      this.failure.set(field ? { key: fieldErrorKey(field.code), params: field.params } : { key: errorKey(failure.code), params });
       this.saving.set(false);
       this.ref.disableClose = false;
     }

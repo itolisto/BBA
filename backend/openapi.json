@@ -919,6 +919,10 @@
       "CashSessionDeposit" : {
         "description" : "A deposit of the session (UC-POS-002, UC-POS-004, UC-POS-006), in createdAt order, a voided one included",
         "properties" : {
+          "afterClose" : {
+            "description" : "Made after the session's close (UC-POS-004 A3); such a deposit is voided while the session stays closed",
+            "type" : "boolean"
+          },
           "amount" : {
             "description" : "Cents",
             "format" : "int64",
@@ -984,7 +988,30 @@
             } ]
           }
         },
-        "required" : [ "amount", "createdAt", "createdBy", "depositDate", "entry", "id", "slipReference", "status", "version" ],
+        "required" : [ "afterClose", "amount", "createdAt", "createdBy", "depositDate", "entry", "id", "slipReference", "status", "version" ],
+        "type" : "object"
+      },
+      "CashSessionListResponse" : {
+        "description" : "The cash sessions (UC-POS-001)",
+        "properties" : {
+          "cashiers" : {
+            "description" : "Every person who opened a session of the company, by name then id, whatever the filters say; null without cash.read",
+            "items" : {
+              "$ref" : "#/components/schemas/CashPerson"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CashSessionResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
         "type" : "object"
       },
       "CashSessionReceipt" : {
@@ -1053,6 +1080,10 @@
           },
           "cashier" : {
             "$ref" : "#/components/schemas/CashPerson"
+          },
+          "cashierOrphaned" : {
+            "description" : "UC-POS-002 for a holder of cash.read: true when the cashier is no longer an active user or no longer holds cash.operate (BR-POS-008); null in the list and for other callers",
+            "type" : [ "boolean", "null" ]
           },
           "closeBusinessLine" : {
             "oneOf" : [ {
@@ -1158,7 +1189,7 @@
             "type" : "integer"
           },
           "pendingCertification" : {
-            "description" : "While ABIERTA, the counted sales still PENDIENTE, which hold the close; 0 once closed",
+            "description" : "While ABIERTA, the counted sales still PENDIENTE or ANULACION_PENDIENTE, which hold the close; 0 once counted",
             "format" : "int64",
             "type" : "integer"
           },
@@ -1169,16 +1200,35 @@
             },
             "type" : [ "array", "null" ]
           },
+          "reviewReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "reviewedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "reviewedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CashPerson"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "sales" : {
-            "description" : "UC-POS-002 and the writes: the sales the session counts; null in the list",
+            "description" : "UC-POS-002 and the writes: the sales the session counts; null without sale.read, and null in the list",
             "items" : {
               "$ref" : "#/components/schemas/CashSessionSale"
             },
             "type" : [ "array", "null" ]
           },
           "status" : {
-            "enum" : [ "ABIERTA", "CERRADA" ],
+            "enum" : [ "ABIERTA", "EN_REVISION", "CERRADA" ],
             "type" : "string"
+          },
+          "toDeposit" : {
+            "description" : "Cents, once CERRADA: what remains to deposit (the count above the float less the deposits since the close, never below 0; UC-POS-004 A3); null while ABIERTA or EN_REVISION",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
           },
           "updatedAt" : {
             "format" : "date-time",
@@ -1245,6 +1295,41 @@
           }
         },
         "required" : [ "createdAt", "felStatus", "id", "number", "receivedIn", "receiverName", "status", "total", "voidedAfterClose" ],
+        "type" : "object"
+      },
+      "CashSettingsRequest" : {
+        "properties" : {
+          "differenceLimit" : {
+            "description" : "Cents, 0 to 100 000 000 000",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "differenceLimit" ],
+        "type" : "object"
+      },
+      "CashSettingsResponse" : {
+        "properties" : {
+          "differenceLimit" : {
+            "description" : "Cents: the absolute difference above which a close waits for review (BR-POS-007); 10000 by default",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "updatedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "description" : "0 for a company that never set it; send it as If-Match to change it",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "differenceLimit", "version" ],
         "type" : "object"
       },
       "CloseCashSessionRequest" : {
@@ -2772,21 +2857,6 @@
           "items" : {
             "items" : {
               "$ref" : "#/components/schemas/BankMovementResponse"
-            },
-            "type" : "array"
-          },
-          "page" : {
-            "$ref" : "#/components/schemas/PageInfo"
-          }
-        },
-        "required" : [ "items", "page" ],
-        "type" : "object"
-      },
-      "ListResponseCashSessionResponse" : {
-        "properties" : {
-          "items" : {
-            "items" : {
-              "$ref" : "#/components/schemas/CashSessionResponse"
             },
             "type" : "array"
           },
@@ -5011,6 +5081,20 @@
           }
         },
         "required" : [ "motive" ],
+        "type" : "object"
+      },
+      "ReviewCashCloseRequest" : {
+        "properties" : {
+          "decision" : {
+            "enum" : [ "CONFIRM", "REJECT" ],
+            "type" : "string"
+          },
+          "reason" : {
+            "description" : "1 to 500 characters",
+            "type" : "string"
+          }
+        },
+        "required" : [ "decision", "reason" ],
         "type" : "object"
       },
       "RoundActor" : {
@@ -8255,7 +8339,7 @@
           "name" : "status",
           "schema" : {
             "items" : {
-              "enum" : [ "ABIERTA", "CERRADA" ],
+              "enum" : [ "ABIERTA", "EN_REVISION", "CERRADA" ],
               "type" : "string"
             },
             "type" : "array"
@@ -8282,6 +8366,14 @@
           "name" : "mine",
           "schema" : {
             "type" : "boolean"
+          }
+        }, {
+          "description" : "The session that holds this deposit (the journal entry of a deposit links to it)",
+          "in" : "query",
+          "name" : "depositId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
           }
         }, {
           "in" : "query",
@@ -8313,7 +8405,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ListResponseCashSessionResponse"
+                  "$ref" : "#/components/schemas/CashSessionListResponse"
                 }
               }
             },
@@ -8575,6 +8667,123 @@
           }
         },
         "summary" : "UC-POS-006: Void a deposit of an open session, which reverses its entry (cash.read too for another's session)",
+        "tags" : [ "POS" ]
+      }
+    },
+    "/api/v1/cash-sessions/{id}/review" : {
+      "post" : {
+        "operationId" : "reviewCashClose",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"2\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReviewCashCloseRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CashSessionResponse"
+                }
+              }
+            },
+            "description" : "The session, closed or open again",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-POS-007: Review a close above the limit: confirm posts its difference, reject reopens the session (cash.read too)",
+        "tags" : [ "POS" ]
+      }
+    },
+    "/api/v1/cash-settings" : {
+      "get" : {
+        "operationId" : "getCashSettings",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CashSettingsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-POS-008: See the cash settings (the difference above which a close waits for review)",
+        "tags" : [ "POS" ]
+      },
+      "put" : {
+        "operationId" : "setCashSettings",
+        "parameters" : [ {
+          "description" : "The settings' version as UC-POS-008 gave it, quoted; `\"0\"` when never set",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CashSettingsRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CashSettingsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-POS-009: Change the cash settings",
         "tags" : [ "POS" ]
       }
     },

@@ -178,6 +178,8 @@
     "periods": {
       "actions": "Acciones",
       "close": "Cerrar período",
+      "cashHeld": "Hay {{count}} cierre(s) de caja pendientes de revisión en el período: confírmelos o rechácelos antes de cerrar.",
+      "cashHeldLink": "Ver los cierres pendientes",
       "closeMessage": "Mientras esté cerrado no se podrán contabilizar ni anular partidas de este mes. Se puede reabrir con un motivo.",
       "closeShort": "Cerrar",
       "closeTitle": "¿Cerrar el período {{period}}?",

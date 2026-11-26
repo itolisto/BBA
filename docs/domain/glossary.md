@@ -207,6 +207,13 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Prepartida | `draftEntry` | Entry prepared from an imported DTE, reviewed before posting |
 | Sesión de caja / caja | `cashSession`, table `cash_session`; statuses `ABIERTA` ("Abierta") / `CERRADA` ("Cerrada") | One cashier's drawer at one branch from its opening to its close; number `CAJ-YYYY-NNNNNN`; at most one open per cashier and branch (UC-POS-001..006, BR-POS-001) |
 | Depósito declarado | `cashDeposit` (formerly `declaredDeposit`) | The prototype's name for the till's deposit; here "Depósito de caja", which posts |
+| Pendiente de revisión (sesión de caja) | status `EN_REVISION` | A session counted with a difference above the company's limit: nothing posted, the count frozen, until a second person confirms or rejects it (BR-POS-007, fix round of 7d) |
+| Revisar cierre: confirmar / rechazar | `review`, `decision` `CONFIRM` / `REJECT`; `reviewedBy`, `reviewedAt`, `reviewReason` | The review of a close in review (UC-POS-007): confirming posts the difference dated the count's date and closes the session; rejecting discards the count and reopens it |
+| Límite de diferencias de caja | `differenceLimit`, table `cash_setting` (`cashSettings` on the wire) | The absolute difference above which a close waits for review; Q100.00 until a company sets one (UC-POS-008, UC-POS-009, `cash.configure`) |
+| Disponible para depositar (efectivo de documentos) | `available` (`POS_DEPOSIT_ABOVE_EXPECTED`) | What a deposit may take: the session's live cash sales and cash receipts less its deposits, without the float (BR-POS-002, fix round of 7d) |
+| Por depositar | `toDeposit`; a deposit's `afterClose` | What remains to deposit of a closed session: the count above the float less the deposits made since the close (UC-POS-004 A3) |
+| Cajero sin acceso (sesión huérfana) | `cashierOrphaned` | A session whose cashier is no longer an active user or no longer holds `cash.operate`; a supervisor closes it (BR-POS-008) |
+| Quien contó (la caja) | `closedBy` | Who counted the drawer at the close: the cashier, or a supervisor for an orphaned session; never its reviewer (BR-POS-007) |
 | Centro de trabajo | `workCentre` | Place where the worker is based; sets the minimum wage that applies |
 | Circunscripción económica | `economicCircumscription` | CE1 (Guatemala department) or CE2 (rest of the country) in the minimum-wage acuerdo |
 | Régimen de Utilidades / Opcional Simplificado | `profitsRegime` / `simplifiedRegime` | ISR regimes (LAT) |

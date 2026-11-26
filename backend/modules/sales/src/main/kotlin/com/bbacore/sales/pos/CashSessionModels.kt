@@ -9,8 +9,11 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
-/** BR-POS-001: a session's state. */
-internal enum class CashSessionStatus { ABIERTA, CERRADA }
+/** BR-POS-001, BR-POS-007: a session's state; `EN_REVISION` while a close above the company's limit waits for review. */
+internal enum class CashSessionStatus { ABIERTA, EN_REVISION, CERRADA }
+
+/** UC-POS-007: what a review decides. */
+internal enum class ReviewDecision { CONFIRM, REJECT }
 
 /** BR-POS-002: a deposit's state (the reconciliation's comes with increment 10). */
 internal enum class CashDepositStatus { PENDIENTE_CONCILIACION, ANULADO }
@@ -23,6 +26,8 @@ internal class CashSessionFilter(
     val from: LocalDate?,
     val to: LocalDate?,
     val mine: Boolean,
+    /** P14 (fix round): the session that holds this deposit. */
+    val depositId: UUID?,
 )
 
 /** UC-POS-003's body, parsed. */
@@ -36,6 +41,12 @@ internal class DepositCommand(
     val bankAccountId: UUID,
     val amount: Long,
     val slipReference: String,
+)
+
+/** UC-POS-007's body, parsed. */
+internal class ReviewCommand(
+    val decision: ReviewDecision,
+    val reason: String,
 )
 
 /** UC-POS-005's body, parsed. */
@@ -127,6 +138,8 @@ internal data class CashSessionDeposit(
     @field:Schema(description = "Cents") val amount: Long,
     val slipReference: String,
     val status: CashDepositStatus,
+    @field:Schema(description = "Made after the session's close (UC-POS-004 A3); such a deposit is voided while the session stays closed")
+    val afterClose: Boolean,
     val entry: CashEntryRef,
     val reversal: CashReversalRef?,
     val voidReason: String?,
@@ -156,19 +169,38 @@ internal data class CashSessionResponse(
     @field:Schema(description = "Cents: the deposits not voided") val deposits: Long,
     @field:Schema(description = "Cents: openingFloat + cashSales + cashReceipts - deposits; may be below 0 (BR-POS-005)")
     val expectedCash: Long,
-    @field:Schema(description = "While ABIERTA, the counted sales still PENDIENTE, which hold the close; 0 once closed")
+    @field:Schema(
+        description = "While ABIERTA, the counted sales still PENDIENTE or ANULACION_PENDIENTE, which hold the close; 0 once counted",
+    )
     val pendingCertification: Long,
     @field:Schema(description = "Cents; null while ABIERTA") val countedCash: Long?,
     @field:Schema(description = "Cents: countedCash - expectedCash; null while ABIERTA") val difference: Long?,
     val closeNotes: String?,
     val closedAt: Instant?,
     val closeDate: LocalDate?,
+    @field:Schema(description = "Who counted: the cashier, or a supervisor for an orphaned session (BR-POS-008); null while ABIERTA")
     val closedBy: CashPerson?,
     val closeCostCenter: CashDimensionRef?,
     val closeBusinessLine: CashDimensionRef?,
     val closeProject: CashDimensionRef?,
     val closeEntry: CashEntryRef?,
-    @field:Schema(description = "UC-POS-002 and the writes: the sales the session counts; null in the list")
+    @field:Schema(
+        description =
+            "Cents, once CERRADA: what remains to deposit (the count above the float less the deposits since the close, never below " +
+                "0; UC-POS-004 A3); null while ABIERTA or EN_REVISION",
+    )
+    val toDeposit: Long? = null,
+    @field:Schema(description = "Who confirmed a close in review (UC-POS-007); null otherwise")
+    val reviewedBy: CashPerson? = null,
+    val reviewedAt: Instant? = null,
+    val reviewReason: String? = null,
+    @field:Schema(
+        description =
+            "UC-POS-002 for a holder of cash.read: true when the cashier is no longer an active user or no longer holds " +
+                "cash.operate (BR-POS-008); null in the list and for other callers",
+    )
+    val cashierOrphaned: Boolean? = null,
+    @field:Schema(description = "UC-POS-002 and the writes: the sales the session counts; null without sale.read, and null in the list")
     val sales: List<CashSessionSale>? = null,
     @field:Schema(
         description = "UC-POS-002 and the writes: the session's cash receipts; null without receipt.read, and null in the list",
@@ -211,6 +243,38 @@ internal data class CloseCashSessionRequest(
     @field:Schema(description = "Used only with a difference") val costCenterId: UUID?,
     @field:Schema(description = "Used only with a difference") val businessLineId: UUID?,
     @field:Schema(description = "Used only with a difference") val projectId: UUID?,
+)
+
+/** UC-POS-001's answer: the list shape plus the cashiers of the company's sessions (the cashier filter, P15). */
+@Schema(description = "The cash sessions (UC-POS-001)")
+internal data class CashSessionListResponse(
+    val items: List<CashSessionResponse>,
+    val page: com.bbacore.platform.api.list.PageInfo,
+    @field:Schema(
+        description = "Every person who opened a session of the company, by name then id, whatever the filters say; null without cash.read",
+    )
+    val cashiers: List<CashPerson>?,
+)
+
+/** UC-POS-008, UC-POS-009: the company's cash settings. */
+internal data class CashSettingsResponse(
+    @field:Schema(description = "Cents: the absolute difference above which a close waits for review (BR-POS-007); 10000 by default")
+    val differenceLimit: Long,
+    @field:Schema(description = "0 for a company that never set it; send it as If-Match to change it")
+    val version: Long,
+    val updatedAt: Instant?,
+    val updatedBy: UUID?,
+)
+
+/** The body of UC-POS-009. */
+internal data class CashSettingsRequest(
+    @field:Schema(description = "Cents, 0 to 100 000 000 000") val differenceLimit: Long,
+)
+
+/** The body of UC-POS-007. */
+internal data class ReviewCashCloseRequest(
+    val decision: ReviewDecision,
+    @field:Schema(description = "1 to 500 characters") val reason: String,
 )
 
 /** The body of UC-POS-006. */

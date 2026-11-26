@@ -572,6 +572,12 @@ internal class JournalService(
             .forEach { (year, month) -> lockPeriod(year, month) }
     }
 
+    /** `Postings.checkPeriod`: the period of [date], locked shared and open, without writing (UC-POS-005 A6). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun checkPeriod(date: LocalDate) {
+        lockPeriod(date.year, date.monthValue)
+    }
+
     /**
      * The period of the date, locked shared until the end of the transaction: a close takes it exclusively and waits for us,
      * so nothing slips into a period that is being closed.

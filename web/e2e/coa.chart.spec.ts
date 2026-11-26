@@ -22,12 +22,13 @@ test.describe('UC-COA-006 and UC-COA-007 System accounts', () => {
     await page.getByTestId('open-system-accounts').click();
     await expect(page.getByRole('heading', { name: 'Cuentas del sistema', level: 1 })).toBeVisible();
     const table = page.getByTestId('system-accounts');
-    // 7d (UC-COA-006): thirteen roles, CASH_DIFFERENCE (unnamed in the demo, pending a-32) and CARD_RECEIVABLES (112010103).
+    // 7d (UC-COA-006): thirteen roles, CASH_DIFFERENCE (since the 7d fix round on the seeded provisional 613010108, pending a-32) and
+    // CARD_RECEIVABLES (112010103).
     await expect(table.locator('tbody tr')).toHaveCount(13);
     await expect(table.locator('tr[data-role="CASH"]').getByTestId('role-account')).toContainText('111010101');
     await expect(table.locator('tr[data-role="CASH"]').getByTestId('role-account')).toContainText('Caja Tienda');
     await expect(table.locator('tr[data-role="ISR_WITHHELD"]').getByTestId('role-account')).toHaveText('Sin cuenta');
-    await expect(table.locator('tr[data-role="CASH_DIFFERENCE"]').getByTestId('role-account')).toHaveText('Sin cuenta');
+    await expect(table.locator('tr[data-role="CASH_DIFFERENCE"]').getByTestId('role-account')).toContainText('613010108');
     await expect(table.locator('tr[data-role="CARD_RECEIVABLES"]').getByTestId('role-account')).toContainText('112010103');
   });
 
@@ -48,11 +49,16 @@ test.describe('UC-COA-006 and UC-COA-007 System accounts', () => {
       await row.getByTestId('change').click({ timeout: 8_000 });
       const dialog = page.locator('mat-dialog-container');
       const box = dialog.getByRole('combobox');
+      // One role per account (UC-COA-007 E7, the 7d fix round): the sales role's own account is refused, so another one is chosen.
       await box.fill('ventas de abarrotes');
       await page.getByRole('option').filter({ hasText: '411010101' }).click({ timeout: 8_000 });
       await dialog.getByRole('button', { name: 'Guardar' }).click({ timeout: 8_000 });
+      await expect(dialog).toContainText('La cuenta 411010101 ya es la cuenta del sistema de');
+      await box.fill('descuento sobre ventas souvenir');
+      await page.getByRole('option').filter({ hasText: '411010502' }).click({ timeout: 8_000 });
+      await dialog.getByRole('button', { name: 'Guardar' }).click({ timeout: 8_000 });
       await expect(page.getByText('Se guardó la cuenta del sistema.')).toBeVisible();
-      await expect(row.getByTestId('role-account')).toContainText('411010101');
+      await expect(row.getByTestId('role-account')).toContainText('411010502');
 
       // Grouping accounts are not offered.
       await row.getByTestId('change').click({ timeout: 8_000 });
@@ -86,7 +92,8 @@ test.describe('UC-COA-001 List account families', () => {
     await expect(rail(page).getByRole('button')).toHaveCount(7);
     const catalogue = rail(page).getByRole('button').first();
     await expect(catalogue).toContainText('Catálogo');
-    await expect(catalogue).toContainText('364 cuentas · 251 de movimiento');
+    // The V41 catalogue's 364 accounts (251 posting) plus the provisional "Diferencias de caja" 613010108 the seeds add (7d fix round).
+    await expect(catalogue).toContainText('365 cuentas · 252 de movimiento');
     await expect(rail(page).getByRole('button', { name: /Activo/ })).toContainText('124 cuentas · 86 de movimiento');
   });
 });

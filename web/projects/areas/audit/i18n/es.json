@@ -89,7 +89,11 @@
       },
       "cash_session": {
         "close": "Caja cerrada (arqueo)",
-        "open": "Caja abierta"
+        "open": "Caja abierta",
+        "review": "Cierre de caja revisado (confirmado o rechazado)"
+      },
+      "cash_setting": {
+        "update": "Límite de diferencias de caja cambiado"
       },
       "journal_entry": {
         "post": "Partida contabilizada",
@@ -168,6 +172,7 @@
       "business_line": "Línea de negocio",
       "cash_deposit": "Depósito de caja",
       "cash_session": "Sesión de caja",
+      "cash_setting": "Configuración de caja",
       "cost_center": "Centro de costo",
       "customer": "Cliente",
       "fiscal_year": "Ejercicio",

@@ -55,6 +55,7 @@
                 [label]="'sales.sale.customer' | translate"
                 [control]="customerId"
                 [options]="choices()?.customerOptions ?? []"
+                (leftEmpty)="customerLeft()"
               />
               <div class="add-row">
                 <bba-field
@@ -71,6 +72,8 @@
                   [control]="productId"
                   [options]="choices()?.productOptions ?? []"
                   [hint]="'sales.counter.searchHint' | translate"
+                  [enterPicksCode]="true"
+                  (enterAmbiguous)="ambiguous()"
                 />
               </div>
             </div>
@@ -102,6 +105,12 @@
                         <th scope="row" class="product-cell">
                           <span class="mono caption text-secondary">{{ row.product?.code }}</span>
                           <span class="block">{{ row.product?.name ?? row.line.productId }}</span>
+                          @let stock = stockAt(row.line.productId);
+                          @if (stock !== null) {
+                            <span class="caption text-secondary block" data-testid="ticket-stock">{{
+                              'sales.counter.stockLine' | translate: { quantity: quantityOf(stock) }
+                            }}</span>
+                          }
                         </th>
                         <td class="num cell-nowrap" data-testid="ticket-quantity">{{ quantityOf(row.line.quantity) }}</td>
                         <td class="num cell-nowrap hide-xs" data-testid="ticket-price">{{ money(row.line.unitPrice) }}</td>
@@ -203,9 +212,12 @@
                   [fullWidth]="true"
                   [label]="'sales.form.issue' | translate"
                   [loading]="saving()"
-                  [disabled]="saving() || short()"
+                  [disabled]="saving() || short() || noCustomer()"
                   (clicked)="issue()"
                 />
+                @if (noCustomer()) {
+                  <p class="form-error" role="status" data-testid="counter-no-customer">{{ 'sales.counter.chooseCustomer' | translate }}</p>
+                }
                 <bba-button
                   variant="text"
                   icon="arrow_back"

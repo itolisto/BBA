@@ -159,6 +159,13 @@ interface Postings {
      */
     fun checkVoid(document: DocumentRef)
 
+    /**
+     * The period of [date], locked shared until the end of the caller's transaction (a close waits) and open, else
+     * `JRN_PERIOD_MISSING` or `JRN_PERIOD_CLOSED` with its `year` and `month`; checked without writing. A document that will post on
+     * [date] later holds the period with it (UC-POS-005 A6: a cash close waiting for review, BR-POS-007, BR-PER-005).
+     */
+    fun checkPeriod(date: LocalDate)
+
     /** The entries among [ids] with their reversals, in one read; an id that is not an entry of the tenant is missing. */
     fun states(ids: Collection<UUID>): Map<UUID, EntryState>
 

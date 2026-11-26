@@ -1,8 +1,9 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { PerApi, type PeriodResponse } from '@bba/api';
 import { type ApiError, IdempotencyKey, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
+  BannerComponent,
   ButtonComponent,
   ConfirmDialogService,
   EmptyStateComponent,
@@ -39,6 +40,8 @@ const MOTIVE_LENGTH = 500;
     ErrorStateComponent,
     EmptyStateComponent,
     StatusTagComponent,
+    BannerComponent,
+    RouterLink,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -60,6 +63,12 @@ export class PeriodsPage implements OnInit {
   protected readonly openingError = signal<string | null>(null);
   private readonly openKey = new IdempotencyKey();
   private generation = 0;
+  /**
+   * UC-PER-003 E7 with `holder` `CASH_SESSION` (the 7d fix round): cash closes of the period wait for review; said under the header
+   * after the dialog, with a link to them for who reads every session.
+   */
+  protected readonly held = signal<{ count: number } | null>(null);
+  protected readonly canCash = this.session.can('cash.read');
 
   protected readonly year = computed(() => {
     const parsed = Number(this.anio());
@@ -112,6 +121,7 @@ export class PeriodsPage implements OnInit {
   }
 
   protected close(period: PeriodResponse): void {
+    this.held.set(null);
     this.confirm
       .confirm({
         title: 'ledger.periods.closeTitle',
@@ -120,7 +130,17 @@ export class PeriodsPage implements OnInit {
         tone: 'warn',
         confirmLabel: 'ledger.periods.close',
         icon: 'lock',
-        action: () => firstValueFrom(this.api.closePeriod({ path: { id: period.id } }))
+        action: async () => {
+          try {
+            return await firstValueFrom(this.api.closePeriod({ path: { id: period.id } }));
+          } catch (error) {
+            const failure = toApiError(error);
+            if (failure.code === 'PER_DOCUMENTS_PENDING' && failure.params['holder'] === 'CASH_SESSION') {
+              this.held.set({ count: Number(failure.params['count'] ?? 0) });
+            }
+            throw error;
+          }
+        }
       })
       .subscribe((done) => this.afterChange(done, 'ledger.periods.closed', period));
   }

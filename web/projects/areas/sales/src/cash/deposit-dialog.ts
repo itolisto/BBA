@@ -16,7 +16,7 @@ import {
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { SLIP_REFERENCE_LENGTH, SLIP_REFERENCE_PATTERN } from '../cash-rules';
+import { SLIP_REFERENCE_LENGTH, SLIP_REFERENCE_PATTERN, availableToDeposit } from '../cash-rules';
 
 export interface DepositDialogData {
   readonly session: CashSessionResponse;
@@ -59,7 +59,12 @@ function slipText(control: AbstractControl<string>): ValidationErrors | null {
         <div class="form-stack">
           <dl class="expected">
             <dt class="text-caption">{{ 'sales.cash.deposit.expected' | translate }}</dt>
-            <dd class="figure" data-testid="deposit-expected">Q {{ money(expected()) }}</dd>
+            <dd class="figure" data-testid="deposit-expected">Q {{ money(session.expectedCash) }}</dd>
+            <dt class="text-caption">{{ 'sales.cash.deposit.available' | translate }}</dt>
+            <dd class="figure" data-testid="deposit-available">Q {{ money(available()) }}</dd>
+            <dd class="text-caption text-secondary">
+              {{ (session.status === 'CERRADA' ? 'sales.cash.toDepositHint' : 'sales.cash.deposit.availableHint') | translate }}
+            </dd>
           </dl>
           @if (accounts.length === 0) {
             <bba-banner tone="warning" data-testid="no-deposit-account">{{ 'sales.cash.deposit.noAccount' | translate }}</bba-banner>
@@ -149,7 +154,8 @@ export class DepositDialog {
 
   protected readonly session = this.data.session;
   protected readonly slipLength = SLIP_REFERENCE_LENGTH;
-  protected readonly expected = signal(this.session.expectedCash);
+  /** BR-POS-002 (7d fix round): the documents' cash, without the float; E3 updates it from the server's `available`. */
+  protected readonly available = signal(availableToDeposit(this.session));
   protected readonly accounts: SelectOption[] = (this.session.depositAccounts ?? []).map((account) => ({
     value: account.id,
     label: `${account.name} · ${account.bankName}`
@@ -158,24 +164,25 @@ export class DepositDialog {
     bankAccountId: new FormControl<string | null>(this.accounts.length === 1 ? this.accounts[0].value : null, Validators.required),
     amount: new FormControl<number | null>(null, [
       Validators.required,
+      required('sales.cash.deposit.amountPositive'),
       (control: AbstractControl<number | null>) => this.amountRange(control)
     ]),
     slipReference: new FormControl('', {
       nonNullable: true,
-      validators: [Validators.required, Validators.maxLength(SLIP_REFERENCE_LENGTH), slipText]
+      validators: [Validators.required, required('sales.cash.deposit.slipRequired'), Validators.maxLength(SLIP_REFERENCE_LENGTH), slipText]
     })
   });
   protected readonly saving = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown>; systemAccounts?: boolean } | null>(null);
 
-  /** UC-POS-004 E2, E3: from 1 cent up to the expected cash the page shows (the server checks it again under the session's lock). */
+  /** UC-POS-004 E2, E3: from 1 cent up to the documents' cash the page shows (the server checks it again under the session's lock). */
   private amountRange(control: AbstractControl<number | null>): ValidationErrors | null {
     const value = control.value;
     if (value === null) return null;
     if (value < 1) return { server: { key: 'sales.cash.deposit.amountPositive', params: {} } };
-    const expected = this.expected?.() ?? this.session.expectedCash;
-    return value > expected
-      ? { server: { key: 'sales.cash.deposit.aboveExpected', params: { expected: formatMoney(Math.max(expected, 0)) } } }
+    const available = this.available?.() ?? availableToDeposit(this.session);
+    return value > available
+      ? { server: { key: 'sales.cash.deposit.aboveAvailable', params: { available: formatMoney(Math.max(available, 0)) } } }
       : null;
   }
 
@@ -221,17 +228,20 @@ export class DepositDialog {
       if (failure.fieldErrors.length > 0) {
         for (const field of failure.fieldErrors) {
           const control = this.form.get(field.field);
-          control?.setErrors({ server: { key: fieldErrorKey(field.code), params: field.params } });
+          // P5: the slip's REQUIRED reads as the use case says, from the server as from the page.
+          const key =
+            field.field === 'slipReference' && field.code === 'REQUIRED' ? 'sales.cash.deposit.slipRequired' : fieldErrorKey(field.code);
+          control?.setErrors({ server: { key, params: field.params } });
           control?.markAsTouched();
         }
         this.failure.set({ key: 'sales.cash.invalid', params: {} });
       } else if (failure.code === 'POS_DEPOSIT_ABOVE_EXPECTED') {
-        // E3: the expected cash now (a void since the page was read lowers it); the dialog keeps the values.
-        if (typeof params['expected'] === 'number') this.expected.set(params['expected']);
+        // E3: the documents' cash now (a void since the page was read lowers it); the dialog keeps the values.
+        if (typeof params['available'] === 'number') this.available.set(params['available']);
         this.form.controls.amount.updateValueAndValidity();
         this.failure.set({
           key: errorKey(failure.code),
-          params: { expected: formatMoney(Number(params['expected'] ?? 0)), amount: formatMoney(Number(params['amount'] ?? 0)) }
+          params: { available: formatMoney(Number(params['available'] ?? 0)), amount: formatMoney(Number(params['amount'] ?? 0)) }
         });
       } else if (failure.code === 'SAL_SYSTEM_ACCOUNT_MISSING') {
         // E7: the CASH role names no account; who may set it is pointed to "Cuentas del sistema" (UC-COA-007).
@@ -260,4 +270,13 @@ export class DepositDialog {
 /** A period as its text shows it: MM/YYYY. */
 export function period(params: Record<string, unknown>): string {
   return `${String(params['month'] ?? '').padStart(2, '0')}/${String(params['year'] ?? '')}`;
+}
+
+/** A required field with the use case's own text (P5 of the 7d parity check) instead of the generic one; a blank text is empty. */
+export function required(key: string) {
+  return (control: AbstractControl<unknown>): ValidationErrors | null => {
+    const value = control.value;
+    const empty = value === null || value === undefined || (typeof value === 'string' && value.trim() === '');
+    return empty ? { server: { key, params: {} } } : null;
+  };
 }
