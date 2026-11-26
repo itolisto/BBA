@@ -54,4 +54,25 @@ object TestTenants {
             connection.commit()
             result
         }
+
+    /**
+     * Runs [sql] as the owner role in one transaction bound to [tenantId] and rolls it back, so the deferred checks at commit never
+     * run: answers the message of the first statement refused (a guard's BEFORE trigger), or null when every statement passed.
+     */
+    fun ownerAttempt(
+        tenantId: UUID,
+        vararg sql: String,
+    ): String? =
+        PostgresTestContainer.ownerConnection().use { connection ->
+            connection.autoCommit = false
+            try {
+                connection.prepareStatement("SELECT set_config('app.tenant_id', ?, true)").use { statement ->
+                    statement.setString(1, tenantId.toString())
+                    statement.execute()
+                }
+                runCatching { connection.createStatement().use { st -> sql.forEach { st.execute(it) } } }.exceptionOrNull()?.message
+            } finally {
+                connection.rollback()
+            }
+        }
 }

@@ -251,7 +251,8 @@ const HIDDEN: PaymentActionState = { show: false };
 
 /**
  * UC-PAY-007 step 5: "Aprobar" and "Rechazar" on a pending payment for who holds `payment.approve`, disabled for its preparer
- * (BR-APR-002: the round's submitter); "Anular pago" on a posted one for who holds `payment.void`.
+ * (BR-APR-002: the round's submitter); "Anular pago" on a posted one for who holds `payment.void`, disabled for its preparer too
+ * (BR-APR-007, UC-PAY-010 E9: `preparedBy`, the payment's `created_by`).
  */
 export function paymentActionsOf(
   payment: Pick<SupplierPaymentResponse, 'status' | 'round' | 'preparedBy'>,
@@ -264,7 +265,10 @@ export function paymentActionsOf(
   return {
     approve: deciding ? { show: true, barred } : HIDDEN,
     reject: deciding ? { show: true, barred } : HIDDEN,
-    void: payment.status === 'CONTABILIZADO' && can('payment.void') ? { show: true, barred: null } : HIDDEN
+    void:
+      payment.status === 'CONTABILIZADO' && can('payment.void')
+        ? { show: true, barred: me !== null && me === payment.preparedBy.id ? 'PREPARER' : null }
+        : HIDDEN
   };
 }
 

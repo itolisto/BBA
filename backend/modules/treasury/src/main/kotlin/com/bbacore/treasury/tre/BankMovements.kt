@@ -13,6 +13,7 @@ import com.bbacore.ledger.api.PostingCommand
 import com.bbacore.ledger.api.PostingLine
 import com.bbacore.ledger.api.PostingPurpose
 import com.bbacore.ledger.api.Postings
+import com.bbacore.ledger.api.refuseVoidByAuthor
 import com.bbacore.org.api.DimensionKind
 import com.bbacore.org.api.DimensionRef
 import com.bbacore.org.api.Dimensions
@@ -416,6 +417,7 @@ internal class BankMovementService(
         session: CurrentSession,
     ): BankMovementResponse {
         val row = find(id, lock = true) ?: throw notFound() // E2
+        refuseVoidByAuthor(DocumentType.BANK_MOVEMENT, row.createdBy, session.userId) // E8, BR-APR-007
         if (row.status != BankMovementStatus.REGISTRADO) {
             throw ApiException(TreErrorCode.TRE_MOVEMENT_STATUS_INVALID, mapOf("status" to row.status.name)) // E3
         }

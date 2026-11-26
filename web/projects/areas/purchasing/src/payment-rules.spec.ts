@@ -146,11 +146,13 @@ describe('paymentActionsOf', () => {
     expect(paymentActionsOf(payment('PENDIENTE_APROBACION'), ME, can([])).approve).toEqual({ show: false });
   });
 
-  it('offers the void on a posted payment only', () => {
+  it('offers the void on a posted payment only, barred for its preparer (BR-APR-007)', () => {
     expect(paymentActionsOf(payment('CONTABILIZADO', { status: 'APPROVED' }), ME, can(['payment.void'])).void).toEqual({
       show: true,
       barred: null
     });
+    const own = { ...payment('CONTABILIZADO', { status: 'APPROVED' }), preparedBy: { id: ME, name: 'Yo' } } as SupplierPaymentResponse;
+    expect(paymentActionsOf(own, ME, can(['payment.void'])).void).toEqual({ show: true, barred: 'PREPARER' });
     expect(paymentActionsOf(payment('ANULADO', { status: 'APPROVED' }), ME, can(['payment.void', 'payment.approve']))).toEqual({
       approve: { show: false },
       reject: { show: false },

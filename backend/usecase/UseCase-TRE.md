@@ -49,7 +49,7 @@ From the prototype inventory of 2026-11-21 (`prototype-scout`, treasury section)
 | ISR payment to SAT picks the bank by the same filter (L5935) | none | deferred: UC-PAY (ISR withholding, after 6c-2) |
 | Bank reconciliation sketch: account, period, "Cargar estado de cuenta", "Reglas de match", fixed pairs with scores (`reconciliation` L5332-5375) | none | deferred: UC-TRE (a later increment; the sketch holds no rule, `BR-TRE.md` introduction) |
 | Cash flow (`cashFlowRender` L3829, `cashBalance` L2628, legacy codes) | none | deferred: UC-REP (BR-TRE-001) |
-| Customer receipt `registrarCobro` L1049: orphaned in the winning UI | none | deferred: UC-SAL (collections, increment 7b) |
+| Customer receipt `registrarCobro` L1049: orphaned in the winning UI | UC-SAL-009 | built 2026-11-25 (increment 7b-2): a receipt into a bank account is in its balance and sets `hasMovements` (UC-TRE-002, UC-TRE-004) |
 | POS till `S.caja` L1976 and shifts L10990-10994 (deposits with no entry); petty cash: no module | none | deferred: UC-POS |
 | Currency: GTQ only; FX table and Banguat fetch L7195-7212 (sales only) | UC-TRE-003 | deliberate: quetzales only (BR-TRE-002); exchange rates are UC-INT and increment 10 |
 | Permissions `PROFILES27` `bank.view`, `bank.approve`, `bank.reconcile`, `payment.*`; no screen checks them | `bank.read`, `bank_account.create`, `bank_account.update`, `bank_movement.create`, `bank_movement.void` | deliberate: BR-APR-005; `bank.read` renamed from `bank.view`; `bank.approve` and `bank.reconcile` wait for the reconciliation; a movement needs no approval (BR-TRE-004) |
@@ -67,7 +67,7 @@ From the prototype inventory of 2026-11-21 (`prototype-scout`, treasury section)
 |---|---|---|---|---|
 | UC-TRE-003 | Create a bank account | `POST /api/v1/bank-accounts` | `bank_account.create` | BR-TRE-002, BR-TRE-007, BR-APR-005 |
 | UC-TRE-004 | Change a bank account | `PATCH /api/v1/bank-accounts/{id}` | `bank_account.update` | BR-TRE-002, BR-TRE-003, BR-TRE-007, BR-TRE-008, BR-APR-005 |
-| UC-TRE-008 | Void a bank movement | `POST /api/v1/bank-movements/{id}/void` | `bank_movement.void` | BR-TRE-006, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-APR-005 |
+| UC-TRE-008 | Void a bank movement | `POST /api/v1/bank-movements/{id}/void` | `bank_movement.void` | BR-TRE-006, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-APR-005, BR-APR-007 |
 
 ### Treasurer Use Cases
 
@@ -564,7 +564,7 @@ none.
 
 **Goal:** The user reads a bank movement and goes to its entry.
 
-**Description:** Returns the movement with its accounts, its entry and, once voided, its reversal and reason. The page shows the data, a link to the entry (for a user with `journal.read`), and "Anular movimiento" for a user with `bank_movement.void` while it is `REGISTRADO` (UC-TRE-008).
+**Description:** Returns the movement with its accounts, its entry and, once voided, its reversal and reason. The page shows the data, a link to the entry (for a user with `journal.read`), and "Anular movimiento" for a user with `bank_movement.void` while it is `REGISTRADO` (UC-TRE-008), disabled for its recorder with "Usted registró este movimiento: debe anularlo otra persona." (BR-APR-007, UC-TRE-008 E8).
 
 | Field | Value |
 |---|---|
@@ -622,7 +622,7 @@ none.
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-TRE-006-01 | Page on screen | A transfer the spec records between the two demo bank accounts (voided in `finally`) | Open it from the list | Kind, both bank accounts, amount, reference, the entry's number `TB-…` as a link | The link opens the entry (UC-JRN-003) | e2e |
+| TC-TRE-006-01 | Page on screen | A transfer the spec records as the finance manager between the two demo bank accounts (voided in `finally` by the administrator: its recorder cannot void it, BR-APR-007) | Open it from the list | Kind, both bank accounts, amount, reference, the entry's number `TB-…` as a link | The link opens the entry (UC-JRN-003) | e2e |
 | TC-TRE-006-02 | Body, not found and tenant isolation | A deposit of tenant A carrying a branch | `GET` it (`200`, `ETag`); as a user of B; a random id; `abc` | `200` with the whole shape; `404 RESOURCE_NOT_FOUND` each time | `entry` has `id`, `number`, `status`; `branch` has code and name; `reversal` null; no permission gives `403` with `bank.read` | api |
 
 ### UC-TRE-007: Record a bank movement
@@ -763,11 +763,11 @@ none.
 | Primary Actor | Finance manager |
 | Trigger | "Anular movimiento" on the movement's page, writes the reason and confirms |
 
-**Preconditions:** Permissions `bank.read` and `bank_movement.void`. The movement is `REGISTRADO`. The period of its date is open.
+**Preconditions:** Permissions `bank.read` and `bank_movement.void`. The user did not record the movement (BR-APR-007). The movement is `REGISTRADO`. The period of its date is open.
 
 **Postconditions (Success):** The movement `ANULADO` with `void_reason`, `voided_at`, `voided_by`, its `version` one higher; its entry `VOIDED` with a reversal `AJ` (UC-JRN-004's postconditions); an `audit_event` `bank_movement.void` and the ledger's `journal_entry.void` and `journal_entry.post`.
 
-**Rules:** BR-TRE-006, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-APR-005
+**Rules:** BR-TRE-006, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-APR-005, BR-APR-007
 
 **Prototype:** none (see "Prototype parity"). The sale's void (`anularVenta` L1018) is the prototype's one document that reverses its entries.
 
@@ -778,7 +778,7 @@ none.
 | 1 | User | Clicks "Anular movimiento"; the dialog names the movement and its entry, says the entry will be reversed and the movement stays visible as annulled, and asks for the reason. The user writes it and confirms |
 | 2 | Web | Sends `POST /api/v1/bank-movements/{id}/void` with `{ "reason": "..." }` and `If-Match: "<version>"` |
 | 3 | System | Validates the body (`reason` 1 to 200 after trimming) |
-| 4 | System | In one transaction, locking in this order: the movement (`FOR UPDATE`, where the id matches; the version and `REGISTRADO` checked); then `Postings.voidFor(BANK_MOVEMENT, id, reason)`, which locks the entry's period shared and checks it is open, takes the next `AJ` number, locks the entry and reverses it as UC-JRN-004 step 5; then updates the movement to `ANULADO` with the reason, who and when, raising its version; inserts the `audit_event` `bank_movement.void` (the reason and the reversal's number). A close of the period waits on the shared lock, as for a void from the journal |
+| 4 | System | In one transaction, locking in this order: the movement (`FOR UPDATE`, where the id matches; the user is not its recorder (E8), then `REGISTRADO` and the version checked); then `Postings.voidFor(BANK_MOVEMENT, id, reason)`, which locks the entry's period shared and checks it is open, takes the next `AJ` number, locks the entry and reverses it as UC-JRN-004 step 5; then updates the movement to `ANULADO` with the reason, who and when, raising its version; inserts the `audit_event` `bank_movement.void` (the reason and the reversal's number). A close of the period waits on the shared lock, as for a void from the journal |
 | 5 | System | Answers `200` with the movement and the new `ETag` |
 | 6 | Web | Shows "Se anuló el movimiento." and the page in its new state |
 
@@ -830,6 +830,13 @@ none.
 |---|---|---|
 | 1 | System | Answers `428` |
 
+**E8: The recorder voids it** (at Step 4) `JRN_VOID_BY_AUTHOR` (BR-APR-007), the user's decision 2026-11-25
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The user recorded the movement (`created_by`; `FIN_GER` holds both `bank_movement.create` and `bank_movement.void`), administrator included. Answers `422` with `params.document` `BANK_MOVEMENT`; nothing changes and no number is taken. The database refuses it too (`bank_movement_guard: `voided_by` equal to `created_by``) |
+| 2 | Web | For its recorder, the movement's page shows "Anular movimiento" disabled with "Usted registró este movimiento: debe anularlo otra persona." (UC-TRE-006) |
+
 #### Alternative Flows
 
 **A1: The user cancels** (at Step 1)
@@ -852,7 +859,7 @@ none.
 
 **Sample Response** `200`, `ETag: "2"`: the movement with `"status": "ANULADO"`, `voidReason`, `voidedAt`, `voidedBy`, `entry.status` `VOIDED` and `reversal` `{ "number": "AJ-2026-000004" }`.
 
-**Error codes:** `TRE_MOVEMENT_STATUS_INVALID` (409), `JRN_PERIOD_CLOSED` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `TRE_MOVEMENT_STATUS_INVALID` (409), `JRN_VOID_BY_AUTHOR` (422), `JRN_PERIOD_CLOSED` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -864,6 +871,8 @@ none.
 | TC-TRE-008-04 | A void and a close at the same moment | A deposit in an open period | A void and a close of its period together | Either the void succeeded and the period closed after it, or the period closed and the void got `409 JRN_PERIOD_CLOSED` | No half-done void: the movement is `ANULADO` exactly when its entry is `VOIDED` | api |
 | TC-TRE-008-05 | Body and versions | A deposit at version 1 | No reason; `"   "`; 201 characters; an extra field; `If-Match: "2"`; no header | `400` (`REQUIRED`, `REQUIRED`, `TOO_LONG`, `UNKNOWN_FIELD`); `412` with `current` 1; `428` | Movement unchanged | api |
 | TC-TRE-008-06 | Tenant isolation and no permission | A deposit of tenant A | `POST` as a user of B with `bank_movement.void`; as the treasurer (`bank_movement.create` only) | `404 RESOURCE_NOT_FOUND`; `403 AUTH_FORBIDDEN` with `bank_movement.void` | Nothing changes | api |
+| TC-TRE-008-07 | The recorder cannot void it (E8, BR-APR-007) | A deposit recorded by the finance manager (`bank_movement.create` and `bank_movement.void`) | The finance manager voids it; then another person with `bank_movement.void` | `422 JRN_VOID_BY_AUTHOR` with `document` `BANK_MOVEMENT`; then `200` | After the refusal the movement `REGISTRADO` at version 1, its entry `POSTED`, no `bank_movement.void` | api |
+| TC-TRE-008-08 | The database refuses the recorder's void (BR-APR-007) | A recorded deposit | As the owner role, the void's `UPDATE` (`ANULADO`, reason, time, version + 1) with `voided_by` = `created_by`; the same with another user id | The first refused naming BR-APR-007; the second gets past the guard (rolled back) | `bank_movement_guard` | api |
 
 ---
 
@@ -876,13 +885,13 @@ Web of increment 6a built 2026-11-22: "Movimientos bancarios" (list, page, the r
 | UC | Status |
 |---|---|
 | UC-TRE-001 | Implemented (backend and web) |
-| UC-TRE-002 | Implemented (backend and web); the payments in its balance and `hasMovements` from a posted payment built with increment 6c-2 (TC-PAY-009-02), and "Ver pagos a proveedores" (`/compras/pagos?cuenta=`, for `payment.read`) in the web 2026-11-23; the cash sales received on it (in its balance, and `hasMovements`) designed with increment 7b-1; a cash sale on a bank account sets `hasMovements`: backend built 2026-11-25 (TC-SAL-003-05); a receipt into it, in its balance and setting `hasMovements`, designed with increment 7b-2 (2026-11-25), backend built 2026-11-25 (TC-SAL-009-03) |
+| UC-TRE-002 | Implemented (backend and web); the payments in its balance and `hasMovements` from a posted payment built with increment 6c-2 (TC-PAY-009-02), and "Ver pagos a proveedores" (`/compras/pagos?cuenta=`, for `payment.read`) in the web 2026-11-23; the cash sales received on it (in its balance, and `hasMovements`) designed with increment 7b-1; a cash sale on a bank account sets `hasMovements`: backend built 2026-11-25 (TC-SAL-003-05); a receipt into it, in its balance and setting `hasMovements`, designed and built with increment 7b-2 (2026-11-25, backend and web) (TC-SAL-009-03) |
 | UC-TRE-003 | Implemented (backend and web) |
-| UC-TRE-004 | Implemented (backend and web); `hasMovements` set by a posted supplier payment, built with increment 6c-2 (BR-TRE-008, TC-PAY-009-06); E6's texts name the posted payments (web, 2026-11-23); a cash sale sets `hasMovements` too, designed with increment 7b-1 (E6); a cash sale's `hasMovements` backend built 2026-11-25 (TC-SAL-003-05); a receipt's, designed with increment 7b-2 (2026-11-25, TC-SAL-009-03), backend built 2026-11-25 |
+| UC-TRE-004 | Implemented (backend and web); `hasMovements` set by a posted supplier payment, built with increment 6c-2 (BR-TRE-008, TC-PAY-009-06); E6's texts name the posted payments (web, 2026-11-23), the cash sales and, since 2026-11-25, the receipts; a cash sale sets `hasMovements` too, designed with increment 7b-1 (E6); a cash sale's `hasMovements` backend built 2026-11-25 (TC-SAL-003-05); a receipt's, designed and built with increment 7b-2 (2026-11-25, TC-SAL-009-03) |
 | UC-TRE-005 | Implemented (backend and web) |
 | UC-TRE-006 | Implemented (backend and web) |
 | UC-TRE-007 | Implemented (backend and web) |
-| UC-TRE-008 | Implemented (backend and web) |
+| UC-TRE-008 | Implemented (backend and web); E8, whoever recorded it cannot void it (BR-APR-007, `JRN_VOID_BY_AUTHOR`, application and database), built 2026-11-25, not committed until the user's review |
 
 ## Error Codes Used
 
@@ -898,6 +907,7 @@ Web of increment 6a built 2026-11-22: "Movimientos bancarios" (list, page, the r
 | `JRN_LINE_DIMENSION_REQUIRED` | 422 | UC-TRE-007 |
 | `JRN_PERIOD_CLOSED` | 409 | UC-TRE-007, UC-TRE-008 |
 | `JRN_PERIOD_MISSING` | 409 | UC-TRE-007 |
+| `JRN_VOID_BY_AUTHOR` | 422 | UC-TRE-008 (BR-APR-007) |
 | `PAGE_SIZE_INVALID` | 400 | UC-TRE-001, UC-TRE-005 |
 | `QUERY_PARAM_INVALID` | 400 | UC-TRE-001, UC-TRE-005 |
 | `RESOURCE_NOT_FOUND` | 404 | UC-TRE-002, UC-TRE-004, UC-TRE-006, UC-TRE-008 |

@@ -296,7 +296,7 @@ class JournalDatabaseTest : AbstractApiTest() {
         assertTrue(failure { w.run("UPDATE journal_entry SET total = 1 WHERE id = :id", "id" to original) }.contains("permission denied"))
         assertTrue(failure { w.run("DELETE FROM journal_entry WHERE id = :id", "id" to original) }.contains("permission denied"))
         // Not by a void that does not say why, or by which reversal (the trigger answers before the CHECK would).
-        val noReason = "UPDATE journal_entry SET status = 'VOIDED', version = version + 1 WHERE id = :id"
+        val noReason = "UPDATE journal_entry SET status = 'VOIDED', version = version + 1, updated_by = gen_random_uuid() WHERE id = :id"
         assertTrue(failure { w.run(noReason, "id" to original) }.contains("must be this entry's reversal"))
 
         // A proper void: the reversal first, then the original.
@@ -328,7 +328,7 @@ class JournalDatabaseTest : AbstractApiTest() {
                 w.asApp {
                     val reversalOfB = w.reverse(b)
                     w.exec(
-                        "UPDATE journal_entry SET status = 'VOIDED', void_reason = 'x', reversed_by = :r, version = version + 1 WHERE id = :id",
+                        "UPDATE journal_entry SET status = 'VOIDED', void_reason = 'x', reversed_by = :r, version = version + 1, updated_by = gen_random_uuid() WHERE id = :id",
                         "r" to reversalOfB,
                         "id" to a,
                     )
@@ -418,7 +418,7 @@ class JournalDatabaseTest : AbstractApiTest() {
                     w.insertLine(reversal, 1, w.suppliers, 12500, 0)
                     w.insertLine(reversal, 2, w.cash, 0, 12500)
                     w.exec(
-                        "UPDATE journal_entry SET status = 'VOIDED', void_reason = 'x', reversed_by = :r, version = version + 1 WHERE id = :id",
+                        "UPDATE journal_entry SET status = 'VOIDED', void_reason = 'x', reversed_by = :r, version = version + 1, updated_by = gen_random_uuid() WHERE id = :id",
                         "r" to reversal,
                         "id" to original,
                     )
@@ -453,7 +453,7 @@ class JournalDatabaseTest : AbstractApiTest() {
         val voidReversal =
             failure {
                 w.run(
-                    "UPDATE journal_entry SET status = 'VOIDED', void_reason = 'x', reversed_by = :r, version = version + 1 WHERE id = :id",
+                    "UPDATE journal_entry SET status = 'VOIDED', void_reason = 'x', reversed_by = :r, version = version + 1, updated_by = gen_random_uuid() WHERE id = :id",
                     "r" to original,
                     "id" to reversal,
                 )

@@ -42,7 +42,7 @@ One fact, one home: every other mention is a link. Do not copy a rule into anoth
 - Money is integer cents, quantities are integer thousandths. No floating point for either.
 - Every tenant-owned row and query is scoped by tenant: shared schema, `tenant_id` on every row, Postgres RLS, tenant taken from the token only, another tenant's id answers 404 (ADR-0004). One company per tenant.
 - Authorization is always decided on the server (RBAC, fine-grained permissions such as `journal.post`). The UI hiding something is never the control.
-- Segregation of duties in approvals: the creator cannot validate, the validator cannot give final approval.
+- Segregation of duties: in approvals the creator cannot validate and the validator cannot give final approval; whoever recorded a document or posted a manual entry cannot void it, ADMIN included (BR-APR-007, user decision 2026-11-25).
 - Dates are stored ISO `YYYY-MM-DD`, shown `DD/MM/YYYY`, locale `es-GT`, currency GTQ.
 
 ## Language

@@ -143,8 +143,13 @@ internal data class ReceiptResponse(
     )
     @field:JsonInclude(JsonInclude.Include.CUSTOM, valueFilter = WithheldBankAccount::class)
     val bankAccount: ReceiptBankAccountRef?,
-    @field:Schema(description = "The account the entry debits, read at recording: the CASH role's, or the bank account's ledger account")
-    val debitAccount: ReceiptAccountRef,
+    @field:Schema(
+        description =
+            "The account the entry debits, read at recording: the CASH role's, or the bank account's ledger account. A bank form's is " +
+                "named only for a holder of bank.read and absent otherwise, as bankAccount (security review M1, 2026-11-25)",
+    )
+    @field:JsonInclude(JsonInclude.Include.NON_NULL)
+    val debitAccount: ReceiptAccountRef?,
     val reference: String?,
     @field:Schema(description = "Cents") val amount: Long,
     val applicationCount: Int,

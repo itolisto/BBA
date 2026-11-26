@@ -31,6 +31,10 @@ abstract class JournalApiTest : LedgerApiTest() {
         val person = TestUsers.createUser(tenant, *permissions)
         val client: TestClient = client().also { it.signIn(person.email) }
 
+        /** A second person who voids: whoever posted a manual entry cannot void it (BR-APR-007, UC-JRN-004 E11). */
+        val voidPerson by lazy { TestUsers.createUser(tenant, "journal.read", "journal.void") }
+        val voider: TestClient by lazy { client().also { it.signIn(voidPerson.email) } }
+
         fun owner(sql: String) = TestTenants.asOwner(tenant) { it.createStatement().executeUpdate(sql) }
 
         fun rows(
@@ -64,7 +68,7 @@ abstract class JournalApiTest : LedgerApiTest() {
             id: Any,
             version: String? = "\"1\"",
             body: String = """{"reason":"Cuenta equivocada"}""",
-            client: TestClient = this.client,
+            client: TestClient = voider,
         ) = client.post("/api/v1/journal-entries/$id/void", body, version?.let { mapOf("If-Match" to it) } ?: emptyMap())
 
         fun entries() = rows("SELECT number, status, version FROM journal_entry ORDER BY number")

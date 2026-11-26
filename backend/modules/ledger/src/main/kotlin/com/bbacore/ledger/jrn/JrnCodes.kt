@@ -51,6 +51,9 @@ internal enum class JrnErrorCode(
 
     /** BR-JRN-002: fewer than two lines. */
     JRN_TOO_FEW_LINES(422),
+
+    /** BR-APR-007: whoever recorded a document, or posted a manual entry, cannot void it; raised through `ledger.api.voidByAuthor`. */
+    JRN_VOID_BY_AUTHOR(422),
     ;
 
     override val code: String get() = name

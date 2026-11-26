@@ -1,11 +1,13 @@
 package com.bbacore.integrations.sal
 
 import com.bbacore.integrations.api.SimulatedMode
+import com.bbacore.testsupport.TestTenants
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.test.web.servlet.ResultActions
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.Duration
 import java.util.UUID
@@ -297,6 +299,58 @@ class SaleVoidApiTest : SaleTestBase() {
         assertEquals(1, certifier.cancelCalls.get()) // the DTE was cancelled once: find answered it
         assertEquals(1, certifier.findCalls.get())
         assertEquals(listOf("VOIDED", "VOIDED"), c.entries(id).map { it["status"] })
+    }
+
+    // ---- BR-APR-007: whoever issued the sale cannot void it -------------------------------------------------------------
+
+    @Test
+    fun `TC-SAL-004-10 the issuer cannot void it, before any certifier call`() {
+        val c = company()
+        // One person who issues and voids (as ADMIN does).
+        val both = signedIn(c.tenant, SALE_READ, SALE_CREATE, SALE_VOID, "stock_cost.read", "journal.read", "bank.read")
+        val certified = c.issue(by = both).andExpect(status().isCreated).read<String>("$.id")
+        // A pending sale whose DTE the certifier holds: A3's find would certify it, so a find would show.
+        mode(SimulatedMode.TIMEOUT_AFTER_SUCCESS)
+        val pending = c.issue(by = both).andExpect(status().isCreated).read<String>("$.id")
+        mode(SimulatedMode.SUCCEED)
+        assertEquals("PENDIENTE", TestQuery.fel(c, pending))
+        val versions = listOf(certified, pending).associateWith { c.version(it) }
+        certifier.reset()
+
+        for (id in listOf(certified, pending)) {
+            c
+                .void(id, by = both)
+                .expectError(422, "JRN_VOID_BY_AUTHOR")
+                .andExpect(jsonPath("$.params.document").value("SALE"))
+        }
+        assertEquals(0, certifier.findCalls.get(), "no find for the pending sale (A3 comes after E15)")
+        assertEquals(0, certifier.cancelCalls.get())
+        assertEquals("CERTIFICADO", TestQuery.fel(c, certified))
+        assertEquals("PENDIENTE", TestQuery.fel(c, pending))
+        assertEquals(versions, listOf(certified, pending).associateWith { c.version(it) })
+        assertTrue(c.outbox(certified).none { it["action"] == "CANCEL" })
+        assertTrue(auditEvents(c.tenant, "sale.void_request").isEmpty())
+
+        // Another person with sale.void voids it.
+        c.void(certified).andExpect(status().isOk).also { assertEquals("ANULADO", it.read<String>("$.felStatus")) }
+    }
+
+    @Test
+    fun `TC-SAL-004-11 the database refuses the issuer's void request`() {
+        val c = company()
+        val id = c.issued(c.body())
+
+        fun request(voider: String) =
+            TestTenants.ownerAttempt(
+                c.tenant,
+                "UPDATE sale SET fel_status = 'ANULACION_PENDIENTE', void_reason = 'x', void_requested_at = now(), " +
+                    "void_requested_by = $voider, updated_at = now(), updated_by = $voider, version = version + 1 WHERE id = '$id'",
+            )
+
+        val refused = request("created_by")
+        assertTrue(refused?.contains("whoever issued a sale cannot void it (BR-APR-007)") == true, refused)
+        assertEquals(null, request("gen_random_uuid()"), "another person's identical request passes the guard")
+        assertEquals("CERTIFICADO", TestQuery.fel(c, id))
     }
 
     /** Runs [actions] at once and answers their HTTP statuses, in order. */

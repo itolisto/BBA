@@ -1,6 +1,7 @@
 package com.bbacore.integrations.sal
 
 import com.bbacore.integrations.api.SimulatedMode
+import com.bbacore.testsupport.TestTenants
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -305,5 +306,24 @@ class ReceiptDatabaseApiTest : SaleTestBase() {
         assertEquals("CONTABILIZADO", d.receipt(posted).read<String>("$.status"))
         assertEquals("POSTED", c.entries(posted).single()["status"])
         assertEquals("CERTIFICADO", c.felStatus(early))
+    }
+
+    @Test
+    fun `TC-SAL-010-10 the database refuses the void of a receipt by whoever recorded it`() {
+        val c = company()
+        val d = desk(c)
+        val id = d.recorded(d.body(listOf(d.sale(300_000) to 100_000L)))
+
+        fun void(voider: String) =
+            TestTenants.ownerAttempt(
+                c.tenant,
+                "UPDATE receipt SET status = 'ANULADO', void_reason = 'x', voided_at = now(), voided_by = $voider, " +
+                    "updated_at = now(), updated_by = $voider, version = version + 1 WHERE id = '$id'",
+            )
+
+        val refused = void("created_by")
+        assertTrue(refused?.contains("whoever recorded a receipt cannot void it (BR-APR-007)") == true, refused)
+        assertNull(void("gen_random_uuid()"), "another person's identical void passes the guard")
+        assertEquals("CONTABILIZADO", d.receipt(id).read<String>("$.status"))
     }
 }

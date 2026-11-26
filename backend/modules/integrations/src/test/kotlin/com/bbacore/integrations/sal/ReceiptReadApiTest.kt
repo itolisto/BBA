@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.util.UUID
 
@@ -242,10 +243,27 @@ class ReceiptReadApiTest : SaleTestBase() {
         val list = d.contador.get(RECEIPTS).andExpect(status().isOk)
         assertEquals(listOf("TRANSFERENCIA"), list.read<List<String>>("$.items[*].form"))
         assertFalse(list.read<Map<String, Any?>>("$.items[0]").containsKey("bankAccount"))
-        // A cash receipt still answers bankAccount null to the accountant (the key is there).
+        // M1 (security review 2026-11-25): nor its debit account, the bank's ledger account, which names the bank too.
+        assertEquals(Codes.BANK, named.read("$.debitAccount.code"))
+        assertFalse(page.read<Map<String, Any?>>("$").containsKey("debitAccount"))
+        assertFalse(list.read<Map<String, Any?>>("$.items[0]").containsKey("debitAccount"))
+        // A cash receipt still answers bankAccount null to the accountant (the key is there), and names the cash account.
         val cash = d.recorded(d.body(listOf(d.sale(50_000) to 50_000L)))
         val cashPage = d.contador.get("$RECEIPTS/$cash").andExpect(status().isOk)
         assertTrue(cashPage.read<Map<String, Any?>>("$").containsKey("bankAccount"))
         assertNull(cashPage.read<Any?>("$.bankAccount"))
+        assertEquals(Codes.CASH, cashPage.read("$.debitAccount.code"))
+    }
+
+    @Test
+    fun `TC-SAL-007-07 the bank account filter only for bank-read`() {
+        val c = company()
+        val d = desk(c)
+        val id = d.recorded(d.body(listOf(d.sale(100_000) to 100_000L), form = "DEPOSITO", bank = c.bank))
+        d.contador
+            .get(RECEIPTS, "bankAccountId" to c.bank.toString())
+            .expectError(403, "AUTH_FORBIDDEN")
+            .andExpect(jsonPath("$.params.permission").value("bank.read"))
+        assertEquals(listOf(id), d.treasurer.get(RECEIPTS, "bankAccountId" to c.bank.toString()).read<List<String>>("$.items[*].id"))
     }
 }

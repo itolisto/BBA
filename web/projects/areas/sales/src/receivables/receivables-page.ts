@@ -200,7 +200,7 @@ const PRINT_MAX_ROWS = 5000;
                         [class.tone-danger]="tone(bucket, row[bucket]) === 'danger'"
                         [attr.data-bucket]="bucket"
                       >
-                        {{ money(row[bucket]) }}
+                        {{ bucketMoney(row[bucket]) }}
                       </td>
                     }
                     @if (canCollect || canCustomers) {
@@ -238,7 +238,7 @@ const PRINT_MAX_ROWS = 5000;
                   <td class="num hide-xs">{{ count(a.totals.saleCount) }}</td>
                   <td class="num cell-nowrap">{{ money(a.totals.total) }}</td>
                   @for (bucket of buckets; track bucket) {
-                    <td class="num cell-nowrap" [attr.data-bucket]="bucket">{{ money(a.totals[bucket]) }}</td>
+                    <td class="num cell-nowrap" [attr.data-bucket]="bucket">{{ bucketMoney(a.totals[bucket]) }}</td>
                   }
                   @if (canCollect || canCustomers) {
                     <td class="no-print"></td>
@@ -392,6 +392,11 @@ export class ReceivablesPage implements OnInit {
     });
     this.customer.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => this.navigate({ cliente: value, pagina: null }));
     if (this.canCustomers) void this.loadCustomerChoices();
+  }
+
+  /** An aging bucket's cell: "—" when it is empty, so the eye finds the amounts (parity P3, 2026-11-25; the CSV keeps 0). */
+  protected bucketMoney(cents: number): string {
+    return cents === 0 ? '—' : formatMoney(cents);
   }
 
   protected money(cents: number): string {

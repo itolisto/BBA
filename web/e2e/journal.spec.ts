@@ -1,6 +1,7 @@
 import { type Page, expect, test } from '@playwright/test';
 import { postEntry, today, voidEntry } from './support/api';
 import { USERS, signIn } from './support/session';
+import { personPage } from './support/suppliers';
 
 const unique = (label: string): string => `e2e ${label} ${Date.now()}`;
 const dialog = (page: Page) => page.locator('mat-dialog-container');
@@ -154,10 +155,11 @@ for (const timezoneId of ['Pacific/Kiritimati', 'Pacific/Pago_Pago']) {
 }
 
 test.describe('UC-JRN-002 List journal entries', () => {
-  test('TC-JRN-002-01 register on screen', async ({ page }) => {
+  test('TC-JRN-002-01 register on screen', async ({ page, browser }) => {
     await signIn(page, USERS.admin);
     const original = await postEntry(page, unique('register'));
-    const voided = await voidEntry(page, original);
+    // Whoever posted an entry cannot void it (BR-APR-007): the finance manager does.
+    const voided = await voidEntry(await personPage(browser, USERS.finance), original);
     // A persistent stack can hold more than a page of entries on one day, and the register lists them by number, newest first, so
     // the treasury's TB and IN entries of the day can push a DI off the first page: the entry is looked for among its type.
     await page.goto(`/contabilidad/partidas?desde=${today()}&hasta=${today()}&tipo=DI`);
@@ -182,10 +184,11 @@ test.describe('UC-JRN-002 List journal entries', () => {
 });
 
 test.describe('UC-JRN-002 filters and sort on screen', () => {
-  test('TC-JRN-002-14 type, account and sort on screen', async ({ page }) => {
+  test('TC-JRN-002-14 type, account and sort on screen', async ({ page, browser }) => {
     await signIn(page, USERS.admin);
     const original = await postEntry(page, unique('filters'));
-    await voidEntry(page, original);
+    // Whoever posted an entry cannot void it (BR-APR-007): the finance manager does.
+    await voidEntry(await personPage(browser, USERS.finance), original);
     await page.goto(`/contabilidad/partidas?desde=${today()}&hasta=${today()}`);
     const rows = page.getByTestId('register').locator('tbody tr');
     await expect(rows.first()).toBeVisible();
@@ -221,7 +224,7 @@ test.describe('UC-JRN-002 filters and sort on screen', () => {
 });
 
 test.describe('UC-JRN-003 Get one journal entry', () => {
-  test('TC-JRN-003-01 detail on screen', async ({ page }) => {
+  test('TC-JRN-003-01 detail on screen', async ({ page, browser }) => {
     await signIn(page, USERS.admin);
     const concept = unique('detail');
     const entry = await postEntry(page, concept);
@@ -234,7 +237,8 @@ test.describe('UC-JRN-003 Get one journal entry', () => {
     await expect(page.locator('tfoot')).toContainText('125.00');
 
     // A voided entry shows its reason and a link to its reversal.
-    const voided = await voidEntry(page, entry, 'Cuenta equivocada');
+    // Whoever posted an entry cannot void it (BR-APR-007): the finance manager does.
+    const voided = await voidEntry(await personPage(browser, USERS.finance), entry, 'Cuenta equivocada');
     await page.goto(`/contabilidad/partidas/${voided.id}`);
     await expect(page.getByTestId('status')).toContainText('Anulada');
     await expect(page.getByText('Cuenta equivocada')).toBeVisible();
@@ -245,9 +249,16 @@ test.describe('UC-JRN-003 Get one journal entry', () => {
 });
 
 test.describe('UC-JRN-004 Void a journal entry', () => {
-  test('TC-JRN-004-01 void from the screen', async ({ page }) => {
-    await signIn(page, USERS.admin);
-    const entry = await postEntry(page, unique('void'));
+  test('TC-JRN-004-01 void from the screen', async ({ page, browser }) => {
+    const admin = await personPage(browser, USERS.admin);
+    const entry = await postEntry(admin, unique('void'));
+    // Whoever posted it sees the action disabled with the reason (BR-APR-007, UC-JRN-004 E11).
+    await admin.goto(`/contabilidad/partidas/${entry.id}`);
+    await expect(admin.getByTestId('void-entry').getByRole('button')).toBeDisabled();
+    await expect(admin.getByTestId('void-barred')).toHaveText('Usted registró esta partida: debe anularla otra persona.');
+
+    // The finance manager voids it.
+    await signIn(page, USERS.finance);
     await page.goto(`/contabilidad/partidas/${entry.id}`);
     await page.getByRole('button', { name: 'Anular partida' }).click();
     await expect(dialog(page).getByRole('heading', { name: `¿Anular la partida ${entry.number}?` })).toBeVisible();

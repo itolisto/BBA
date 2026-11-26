@@ -90,12 +90,17 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="block"
                   data-testid="void-invoice"
                   [label]="'purchasing.invoicePage.void' | translate"
+                  [disabled]="recordedByMe()"
                   (clicked)="voidInvoice(i)"
                 />
               }
             </div>
           </bba-page-header>
 
+          @if (canVoid && voidable() && recordedByMe()) {
+            <!-- UC-PAY-004 E13 (BR-APR-007): whoever recorded the invoice cannot void it. -->
+            <p class="text-secondary note" data-testid="void-barred">{{ 'purchasing.invoicePage.voidBarred' | translate }}</p>
+          }
           @if (canVoid && i.status === 'CONTABILIZADA' && !voidable()) {
             <p class="text-secondary note" data-testid="void-blocked">{{ 'purchasing.invoicePage.voidBlocked' | translate }}</p>
           }
@@ -368,6 +373,11 @@ export class InvoicePage {
     return !!i && isPaid(i);
   });
   /** UC-PAY-004 E4, E12: "Anular factura" only while nothing is paid on it and no payment is pending. */
+  /** BR-APR-007 (UC-PAY-004 E13): whoever recorded the invoice cannot void it; the button shows disabled with the reason. */
+  protected readonly recordedByMe = computed(() => {
+    const me = this.session.me()?.user.id ?? null;
+    return me !== null && this.invoice()?.createdBy === me;
+  });
   protected readonly voidable = computed(() => {
     const i = this.invoice();
     return !!i && invoiceVoidable(i);

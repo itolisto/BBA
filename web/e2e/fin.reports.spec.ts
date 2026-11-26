@@ -1,6 +1,7 @@
 import { type Locator, type Page, expect, test } from '@playwright/test';
 import { postEntry, today, voidEntry } from './support/api';
 import { USERS, expireAccessToken, signIn } from './support/session';
+import { personPage } from './support/suppliers';
 
 /**
  * Picks an option of a `bba-select` (a Material select) by its visible text, and waits until its panel is gone: opening the next
@@ -77,11 +78,12 @@ test.describe('UC-FIN Books and financial statements', () => {
     await expect(page.getByTestId('trial-balance')).toBeVisible();
   });
 
-  test('TC-FIN-002-01 journal book on screen', async ({ page }) => {
+  test('TC-FIN-002-01 journal book on screen', async ({ page, browser }) => {
     await signIn(page, USERS.admin);
     const concept = `e2e libro diario ${Date.now()}`;
     const entry = await postEntry(page, concept, today(), 'FAC-E2E-001');
-    await voidEntry(page, entry);
+    // Whoever posted an entry cannot void it (BR-APR-007): the finance manager does.
+    await voidEntry(await personPage(browser, USERS.finance), entry);
     await page.locator('[data-menu="journal-book"]').click();
     await expect(page.getByRole('heading', { name: 'Libro diario' })).toBeVisible();
     await loadAll(page);

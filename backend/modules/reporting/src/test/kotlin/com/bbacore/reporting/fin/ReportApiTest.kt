@@ -23,6 +23,15 @@ abstract class ReportApiTest : AbstractApiTest() {
         val person = TestUsers.createUser(tenant, *permissions)
         val client: TestClient = client().also { it.signIn(person.email) }
 
+        /** A second person who voids: whoever posted a manual entry cannot void it (BR-APR-007). */
+        private val voider: TestClient by lazy {
+            client().also {
+                it.signIn(
+                    TestUsers.createUser(tenant, "journal.read", "journal.void").email,
+                )
+            }
+        }
+
         init {
             LedgerSeed.openYear(tenant, 2025)
             LedgerSeed.openYear(tenant, 2026)
@@ -54,7 +63,7 @@ abstract class ReportApiTest : AbstractApiTest() {
         }
 
         fun void(entry: UUID) {
-            client
+            voider
                 .post("/api/v1/journal-entries/$entry/void", """{"reason":"prueba"}""", mapOf("If-Match" to "\"1\""))
                 .andExpect(status().isOk)
         }

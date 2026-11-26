@@ -644,6 +644,41 @@ class BankMovementApiTest : AbstractApiTest() {
         assertEquals("REGISTRADO", a.rows("SELECT status FROM bank_movement").single()["status"])
     }
 
+    @Test
+    fun `TC-TRE-008-07 whoever recorded the movement cannot void it, another person can`() {
+        val c = Company()
+        // The finance manager holds both bank_movement.create and bank_movement.void (FIN_GER): its own movement is barred.
+        val id = c.record(by = c.manager).andExpect(status().isCreated).read<String>("$.id")
+        c
+            .void(id)
+            .expectError(422, "JRN_VOID_BY_AUTHOR")
+            .andExpect(jsonPath("$.params.document").value("BANK_MOVEMENT"))
+        assertEquals(listOf("REGISTRADO" to 1L), c.rows("SELECT status, version FROM bank_movement").map { it["status"] to it["version"] })
+        assertEquals("POSTED", c.entryOf(id)["status"])
+        assertTrue(auditEvents(c.tenant, "bank_movement.void").isEmpty())
+
+        val other = signedIn(c.tenant, "bank.read", "bank_movement.void")
+        c.void(id, by = other).andExpect(status().isOk).andExpect(jsonPath("$.status").value("ANULADO"))
+    }
+
+    @Test
+    fun `TC-TRE-008-08 the database refuses the void of a movement by whoever recorded it`() {
+        val c = Company()
+        val id = c.recorded()
+
+        fun void(voider: String) =
+            TestTenants.ownerAttempt(
+                c.tenant,
+                "UPDATE bank_movement SET status = 'ANULADO', void_reason = 'x', voided_at = now(), voided_by = $voider, " +
+                    "updated_at = now(), updated_by = $voider, version = version + 1 WHERE id = '$id'",
+            )
+
+        val refused = void("created_by")
+        assertTrue(refused?.contains("whoever recorded a movement cannot void it (BR-APR-007)") == true, refused)
+        assertNull(void("gen_random_uuid()"), "another person's identical void passes the guard")
+        assertEquals("REGISTRADO", c.rows("SELECT status FROM bank_movement").single()["status"])
+    }
+
     // ---- UC-TRE-004 E6 ---------------------------------------------------------------------------------------------------
 
     @Test

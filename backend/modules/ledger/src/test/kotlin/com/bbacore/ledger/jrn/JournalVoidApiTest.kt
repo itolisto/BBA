@@ -24,7 +24,7 @@ class JournalVoidApiTest : JournalApiTest() {
     fun `TC-JRN-004-02 void, TC-JRN-004-03 the reversal, TC-JRN-004-04 the pair nets to zero, TC-JRN-004-05 audit events`() {
         val w = World()
         val id = w.posted(total = 12500)
-        val caller: String = w.client.get("/api/v1/me").read("$.user.id")
+        val caller: String = w.voider.get("/api/v1/me").read("$.user.id")
 
         w
             .void(id)
@@ -101,7 +101,7 @@ class JournalVoidApiTest : JournalApiTest() {
             try {
                 val results =
                     (1..2).map {
-                        val browser = client().also { c -> c.signIn(w.person.email) }
+                        val browser = client().also { c -> c.signIn(w.voidPerson.email) }
                         pool.submit<Int> {
                             start.await()
                             w
@@ -312,6 +312,55 @@ class JournalVoidApiTest : JournalApiTest() {
         assertTrue(TestTenants.query(w.tenant, "SELECT 1 FROM accounting_period WHERE status = 'CLOSED'").isNotEmpty())
         // Never a reversal in a period closed before it was posted.
         assertTrue(reversals.all { !(it["created_at"] as java.sql.Timestamp).after(it["closed_at"] as java.sql.Timestamp) })
+    }
+
+    // ---- BR-APR-007: whoever posted a manual entry cannot void it ---------------------------------------------------
+
+    @Test
+    fun `TC-JRN-004-23 whoever posted the entry cannot void it, another person can`() {
+        val w = World("journal.post", "journal.read", "journal.void")
+        val id = w.posted()
+
+        w
+            .void(id, client = w.client)
+            .expectError(422, "JRN_VOID_BY_AUTHOR")
+            .andExpect(jsonPath("$.params.document").value("JOURNAL_ENTRY"))
+        assertEquals(listOf("POSTED" to 1L), w.entries().map { it["status"] to (it["version"] as Number).toLong() })
+        assertTrue(w.rows("SELECT 1 FROM number_sequence WHERE type = 'AJ'").isEmpty(), "no AJ number taken")
+        assertTrue(auditEvents(w.tenant, "journal_entry.void").isEmpty())
+
+        w.void(id).andExpect(status().isOk).andExpect(jsonPath("$.status").value("VOIDED"))
+    }
+
+    @Test
+    fun `TC-JRN-004-24 the database refuses the void of a manual entry by whoever posted it`() {
+        val w = World()
+        val id = w.posted()
+        val entry = w.rows("SELECT number, created_by FROM journal_entry WHERE id = ?", id).single()
+        val reversal = UUID.randomUUID()
+
+        // A void as the application writes it, as the owner role: the AJ number, the mirrored reversal, then the original marked
+        // VOIDED naming its voider in updated_by; rolled back, so the commit-time checks never run.
+        fun void(voider: String) =
+            TestTenants.ownerAttempt(
+                w.tenant,
+                "INSERT INTO number_sequence (tenant_id, type, year, last_value) VALUES ('${w.tenant}', 'AJ', 2026, 1) " +
+                    "ON CONFLICT (tenant_id, type, year) DO UPDATE SET last_value = number_sequence.last_value + 1",
+                "INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, status, currency, total, " +
+                    "line_count, reference, reversal_of, created_at, created_by, updated_at, updated_by) " +
+                    "SELECT '$reversal', tenant_id, 'AJ-2026-000001', 'AJ', 'REVERSAL', entry_date, period_id, 'POSTED', 'GTQ', " +
+                    "total, line_count, number, id, now(), $voider, now(), $voider FROM journal_entry WHERE id = '$id'",
+                "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, description, debit, credit) " +
+                    "SELECT tenant_id, '$reversal', line_no, account_id, description, credit, debit FROM journal_entry_line " +
+                    "WHERE entry_id = '$id'",
+                "UPDATE journal_entry SET status = 'VOIDED', void_reason = 'x', reversed_by = '$reversal', updated_at = now(), " +
+                    "updated_by = $voider, version = version + 1 WHERE id = '$id'",
+            )
+
+        val refused = void("'${entry["created_by"]}'::uuid")
+        assertTrue(refused?.contains("whoever posted a manual entry cannot void it (BR-APR-007)") == true, refused)
+        assertEquals(null, void("gen_random_uuid()"), "another person's identical void passes the guard")
+        assertEquals(listOf("POSTED"), w.entries().map { it["status"] })
     }
 
     private companion object {

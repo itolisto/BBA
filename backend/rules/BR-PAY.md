@@ -107,7 +107,7 @@
 | Source | Not in the prototype (no purchase document is voided there, inventory section 8; the UI text "No se borra; se reversa" L5796). Designed with increment 6c: user, 2026-11-23 (approved the 6c list: "voids with limits"); the undone purchase excepted by the user the same day (BR-INV-012 revised). Revised with the design of increment 6c-2 (2026-11-23; finding L2 of the security review of 6c-1): a pending payment refuses the void too, under the invoice's lock and by the database at commit |
 | Status | Draft |
 | Enforced by | UC-PAY-004 (E3, E4, E5, E6, E12; TC-PAY-004-11; E4 and E12 since increment 6c-2, tested under UC-PAY-008 and UC-PAY-010: TC-PAY-008-15, TC-PAY-010-03); database: `supplier_invoice_payments_hold`, run by the invoice's commit-time check when it changes (migration `V20261123160200__pay_supplier_payment`) |
-| Related / Conflicts | BR-JRN-014 (a document's entry is voided from the document), BR-INV-012, BR-PUR-004, BR-PAY-002 (a voided invoice's DTE can be recorded again), BR-TRE-006 (the same stance for a bank movement), BR-PAY-013 (what a payment holds), BR-PAY-019 (a voided payment frees the invoice) |
+| Related / Conflicts | BR-JRN-014 (a document's entry is voided from the document), BR-INV-012, BR-PUR-004, BR-PAY-002 (a voided invoice's DTE can be recorded again), BR-TRE-006 (the same stance for a bank movement), BR-PAY-013 (what a payment holds), BR-PAY-019 (a voided payment frees the invoice); BR-APR-007 (its author cannot void it, the user's decision 2026-11-25) |
 | Last reviewed | 2026-11-23 |
 
 ### BR-PAY-012: Posting a supplier invoice
@@ -187,7 +187,7 @@
 | Source | Not in the prototype (no payment is voided there; `anularPartida` L758-774 is not wired to payments). Designed with increment 6c-2 (2026-11-23, Claude's choice 13, Draft), the stance of BR-PAY-011 and BR-TRE-006 |
 | Status | Draft |
 | Enforced by | UC-PAY-010 (E3, E4); database: `supplier_payment_guard` (`CONTABILIZADO` to `ANULADO` only, keeping the entry) and `supplier_payment_entry_agrees` (the entry `VOIDED`) (TC-PAY-009-09) |
-| Related / Conflicts | BR-JRN-005, BR-JRN-014, BR-PAY-011 (the invoice's void), BR-PAY-016, BR-TRE-006 (the same stance for a bank movement), BR-PAY-003 |
+| Related / Conflicts | BR-JRN-005, BR-JRN-014, BR-PAY-011 (the invoice's void), BR-PAY-016, BR-TRE-006 (the same stance for a bank movement), BR-PAY-003; BR-APR-007 (its author cannot void it, the user's decision 2026-11-25) |
 | Last reviewed | 2026-11-23 |
 
 ### BR-PAY-020: A supplier payment is approved only for the payee it was prepared for

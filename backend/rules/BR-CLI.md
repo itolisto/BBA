@@ -46,7 +46,7 @@
 | Statement | A customer's balance is the sum of the open balances of its EMITIDA credit sales, those pending certification included (a sale's open balance is its total less its collections); a cash sale is never part of it. It is stored and changes in the same transaction as the sale that changes it, and from increment 7b-2 as the receipt or the receipt's void that changes it. |
 | Source | Prototype `saldoCliente` L1043-1046, `bal29` L6971. Revised with the design of increment 7b-1 (2026-11-24): only credit sales are receivables (the user's decision on the 7b proposal, 2026-11-24); pending sales count (ADR-0018, BR-SAL-011); stored as the counter C-005 (`customer_balance`, `db/COUNTERS.md`), the stance of the suppliers' C-004 |
 | Status | Draft |
-| Enforced by | UC-SAL-003 (step 6 and step 12: the balance trigger; TC-SAL-003-27), UC-CLI-001 and UC-CLI-002 (the balance shown, increment 7b-1, A3; TC-SAL-003-21), UC-CLI-008 (E5); the receipts that lower it and their void that raises it again: UC-SAL-009 (step 10), UC-SAL-010 (step 4), and the aging that equals it at today, UC-SAL-006 (TC-SAL-006-09, TC-SAL-009-19), designed with increment 7b-2 (2026-11-25), backend built 2026-11-25; backend built 2026-11-25 (increment 7b-1) |
+| Enforced by | UC-SAL-003 (step 6 and step 12: the balance trigger; TC-SAL-003-27), UC-CLI-001 and UC-CLI-002 (the balance shown, increment 7b-1, A3; TC-SAL-003-21), UC-CLI-008 (E5); the receipts that lower it and their void that raises it again: UC-SAL-009 (step 10), UC-SAL-010 (step 4), and the aging that equals it at today, UC-SAL-006 (TC-SAL-006-09, TC-SAL-009-19), designed and built with increment 7b-2 (2026-11-25, backend and web); backend built 2026-11-25 (increment 7b-1) |
 | Related / Conflicts | BR-SAL-004, BR-SAL-011, BR-CLI-009 (the balance that keeps a customer from being stopped), BR-SAL-017 (a sale's open balance), BR-SAL-021 |
 | Last reviewed | 2026-11-25; 2026-11-24 |
 
@@ -56,7 +56,7 @@
 | Statement | Receivables are aged from the invoice date plus a fixed 30 days, in buckets current, 1-30, 31-60, 61-90 and over 90, regardless of the customer's credit days. |
 | Source | Prototype `VISTAS.cartera` L1933-1948 (single definition) |
 | Status | Superseded by BR-SAL-004 (conflict #7, decided by the user 2026-11-24: question c-02 answered (a), receivables are aged from each sale's due date, the sale date plus the customer's credit days) |
-| Enforced by | none: superseded; the aging from the due date is UC-SAL-006, under BR-SAL-004 and BR-SAL-021 (designed with increment 7b-2 (2026-11-25), backend built 2026-11-25) |
+| Enforced by | none: superseded; the aging from the due date is UC-SAL-006, under BR-SAL-004 and BR-SAL-021 (designed and built with increment 7b-2 (2026-11-25, backend and web)) |
 | Related / Conflicts | BR-SAL-004 (conflict #7, decided: BR-SAL-004 wins). BR-PAY-007 uses the supplier's days |
 | Last reviewed | 2026-11-25; 2026-11-24 |
 
@@ -86,7 +86,7 @@
 | Statement | A customer with an open receivables balance cannot be made INACTIVO or BLOQUEADO, and a reason is required to do either. |
 | Source | Prototype `bba29DeactivateClient` L6994 ("No se puede dar de baja a X: mantiene saldo pendiente de Q… en Cuentas por Cobrar.", no reason), the disabled "Baja" of L6983. The reason and BLOQUEADO as the supplier's (BR-SUP-002), with the increment 7a list (approved 2026-11-24) |
 | Status | Draft |
-| Enforced by | UC-CLI-008 (E2: the reason; E5, designed and coded with 7a, its holder and test with 7b: a customer with a balance answers `CLI_HAS_BALANCE`, asked of `partners.api.CustomerHolds`, implemented by `sales`; until a holder exists the balance is 0); with increment 7b-1 `sales` implements `CustomerHolds` from `customer_balance` (C-005), so E5 is live: UC-SAL-003 (TC-SAL-003-22); backend built 2026-11-25 (increment 7b-1); with increment 7b-2 (designed with increment 7b-2 (2026-11-25), backend built 2026-11-25) the receipts lower the balance and their void raises it again, so a customer collected in full can be stopped (TC-SAL-009-20), and a receipt voided afterwards leaves a stopped customer with a balance (BR-SAL-020) |
+| Enforced by | UC-CLI-008 (E2: the reason; E5, designed and coded with 7a, its holder and test with 7b: a customer with a balance answers `CLI_HAS_BALANCE`, asked of `partners.api.CustomerHolds`, implemented by `sales`; until a holder exists the balance is 0); with increment 7b-1 `sales` implements `CustomerHolds` from `customer_balance` (C-005), so E5 is live: UC-SAL-003 (TC-SAL-003-22); backend built 2026-11-25 (increment 7b-1); with increment 7b-2 (designed and built with increment 7b-2 (2026-11-25, backend and web)) the receipts lower the balance and their void raises it again, so a customer collected in full can be stopped (TC-SAL-009-20), and a receipt voided afterwards leaves a stopped customer with a balance (BR-SAL-020) |
 | Related / Conflicts | BR-CLI-005 (the balance), BR-SUP-002 (the same for suppliers), BR-SAL-004 (a credit sale and a stop take the same customer lock, with 7b) |
 | Last reviewed | 2026-11-25; 2026-11-24 |
 

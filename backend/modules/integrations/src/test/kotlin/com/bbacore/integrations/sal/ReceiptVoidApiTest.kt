@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 
 /** UC-SAL-010: voiding a receipt (increment 7b-2). */
@@ -188,5 +189,32 @@ class ReceiptVoidApiTest : SaleTestBase() {
             }
         assertEquals("POSTED", c.entries(id).single()["status"])
         assertEquals("CONTABILIZADO", d.receipt(id).read<String>("$.status"))
+    }
+
+    // ---- BR-APR-007: whoever recorded the receipt cannot void it --------------------------------------------------------
+
+    @Test
+    fun `TC-SAL-010-09 the recorder cannot void it, another person can`() {
+        val c = company()
+        val d = desk(c)
+        val sale = d.sale(500_000)
+        // One person who records and voids (as ADMIN does).
+        val both = signedIn(c.tenant, RECEIPT_READ, RECEIPT_CREATE, RECEIPT_VOID, SALE_READ, "customer.read")
+        val id = d.record(d.body(listOf(sale to 200_000L)), by = both).andExpect(status().isCreated).read<String>("$.id")
+        val balance = c.balance()
+        d
+            .void(id, by = both)
+            .expectError(422, "JRN_VOID_BY_AUTHOR")
+            .andExpect(jsonPath("$.params.document").value("RECEIPT"))
+        assertEquals("CONTABILIZADO", d.receipt(id).read<String>("$.status"))
+        assertEquals(1L, d.version(id))
+        assertEquals("POSTED", c.entries(id).single()["status"])
+        assertEquals(300_000L, d.saleBalance(sale))
+        assertEquals(balance, c.balance())
+        assertEquals(null, c.counter("AJ"), "no AJ number taken")
+        assertTrue(auditEvents(c.tenant, "receipt.void").isEmpty())
+
+        d.void(id).andExpect(status().isOk).also { assertEquals("ANULADO", it.read<String>("$.status")) }
+        assertEquals(500_000L, d.saleBalance(sale))
     }
 }

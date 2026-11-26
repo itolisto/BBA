@@ -4,8 +4,9 @@ import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
 
 // The movements are recorded on the first company's two seeded bank accounts, dated today, each with a reference of its own run.
-// A movement is never deleted (BR-TRE-006): each spec voids what it recorded in `finally`, as the finance manager, which reverses
-// its entry (support/bank-movements.ts).
+// A movement is never deleted (BR-TRE-006): each spec voids what it recorded in `finally`, as the finance manager (as the
+// administrator when the finance manager recorded it: its author cannot void it, BR-APR-007), which reverses its entry
+// (support/bank-movements.ts).
 
 test.describe('UC-TRE-005 and UC-TRE-006 Bank movements and their page', () => {
   test('TC-TRE-005-01 list on screen', async ({ page, browser }) => {
@@ -39,7 +40,7 @@ test.describe('UC-TRE-005 and UC-TRE-006 Bank movements and their page', () => {
     }
   });
 
-  test('TC-TRE-006-01 page on screen', async ({ page }) => {
+  test('TC-TRE-006-01 page on screen', async ({ page, browser }) => {
     const reference = freshReference('E2E-T');
     await signIn(page, USERS.finance);
     try {
@@ -69,7 +70,8 @@ test.describe('UC-TRE-005 and UC-TRE-006 Bank movements and their page', () => {
       await expect(page).toHaveURL(new RegExp(`/contabilidad/partidas/${movement.entry.id}`));
       await expect(page.getByRole('heading', { name: movement.entry.number, level: 1 })).toBeVisible();
     } finally {
-      await voidMovements(page, reference);
+      // The finance manager recorded it and cannot void it (BR-APR-007): the administrator does.
+      await voidMovements(await personPage(browser, USERS.admin), reference);
     }
   });
 });
@@ -145,7 +147,7 @@ test.describe('UC-TRE-008 Void a bank movement', () => {
 });
 
 test.describe('UC-JRN-003 A module’s entry', () => {
-  test('TC-JRN-003-08 a module’s entry on screen', async ({ page }) => {
+  test('TC-JRN-003-08 a module’s entry on screen', async ({ page, browser }) => {
     const reference = freshReference('E2E-J');
     await signIn(page, USERS.finance);
     try {
@@ -161,8 +163,12 @@ test.describe('UC-JRN-003 A module’s entry', () => {
       await page.getByTestId('document-link').click();
       await expect(page).toHaveURL(new RegExp(`/tesoreria/movimientos/${movement.id}`));
       await expect(page.getByRole('heading', { name: `Depósito ${reference}`, level: 1 })).toBeVisible();
+      // The finance manager recorded it: "Anular movimiento" is disabled with the reason (BR-APR-007, UC-TRE-008 E8).
+      await expect(page.getByTestId('void-movement').getByRole('button')).toBeDisabled();
+      await expect(page.getByTestId('void-barred')).toHaveText('Usted registró este movimiento: debe anularlo otra persona.');
     } finally {
-      await voidMovements(page, reference);
+      // Whoever recorded the movement cannot void it (BR-APR-007): the administrator does.
+      await voidMovements(await personPage(browser, USERS.admin), reference);
     }
   });
 });

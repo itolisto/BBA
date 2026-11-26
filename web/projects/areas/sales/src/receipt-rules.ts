@@ -149,6 +149,43 @@ export function spreadOldestFirst(amount: number, sales: readonly OpenSale[]): (
   });
 }
 
+/**
+ * How a change of "Monto recibido" fills "Monto a aplicar" (UC-SAL-009 step 1; parity P1, 2026-11-25):
+ * - `oldest`: spread oldest due date first ([spreadOldestFirst]). The page opens so, after a new customer, and after "Aplicar a las
+ *   más antiguas";
+ * - `sale`: the sale of `&venta=` takes the amount, up to its balance, and no other sale does (a partial payment from a sale's page
+ *   stays on that sale);
+ * - `hand`: once the user types an amount on a line, a change of the amount received changes no line ("Por aplicar" says the
+ *   difference); "Aplicar a las más antiguas" spreads again on demand.
+ */
+export type SpreadMode = 'oldest' | 'sale' | 'hand';
+
+export type SpreadEvent = 'opened' | 'customerChanged' | 'saleChosen' | 'lineTyped' | 'applyOldest';
+
+export function nextSpreadMode(event: SpreadEvent): SpreadMode {
+  switch (event) {
+    case 'saleChosen':
+      return 'sale';
+    case 'lineTyped':
+      return 'hand';
+    default:
+      return 'oldest';
+  }
+}
+
+/** The lines' amounts after "Monto recibido" changed to [amount] in [mode]; null when no line changes (`hand`). */
+export function linesOnAmountChange(
+  mode: SpreadMode,
+  amount: number | null,
+  sales: readonly OpenSale[],
+  chosen: string | null
+): (number | null)[] | null {
+  if (mode === 'hand') return null;
+  if (mode === 'oldest') return spreadOldestFirst(amount ?? 0, sales);
+  const received = Math.max(0, Math.trunc(amount ?? 0));
+  return sales.map((sale) => (sale.id === chosen && sale.collectable && received > 0 ? Math.min(received, sale.balance) : null));
+}
+
 /** "Aplicado", "Por aplicar" and how many sales take an amount; "Por aplicar" must be 0 to send (BR-SAL-017, UC-SAL-009 E5). */
 export function applicationSummary(
   amount: number | null,

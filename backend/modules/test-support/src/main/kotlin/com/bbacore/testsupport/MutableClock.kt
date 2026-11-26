@@ -31,5 +31,21 @@ class MutableClock : Clock() {
 
     override fun getZone(): ZoneId = ZoneOffset.UTC
 
-    override fun withZone(zone: ZoneId): Clock = this
+    /**
+     * The same moving instant seen in [zone], as `Clock.withZone` promises: `LocalDate.now(clock.withZone(GUATEMALA))` must give
+     * Guatemala's date, not UTC's (until 2026-11-25 this answered itself, so the stock transfers of a test dated their movements by
+     * UTC and TC-SAL-004-09 failed between 18:00 and midnight in Guatemala).
+     */
+    override fun withZone(zone: ZoneId): Clock = Zoned(this, zone)
+
+    private class Zoned(
+        private val base: MutableClock,
+        private val zone: ZoneId,
+    ) : Clock() {
+        override fun instant(): Instant = base.instant()
+
+        override fun getZone(): ZoneId = zone
+
+        override fun withZone(zone: ZoneId): Clock = Zoned(base, zone)
+    }
 }

@@ -13,6 +13,7 @@ import com.bbacore.ledger.api.PostingLine
 import com.bbacore.ledger.api.PostingPurpose
 import com.bbacore.ledger.api.Postings
 import com.bbacore.ledger.api.SystemAccounts
+import com.bbacore.ledger.api.refuseVoidByAuthor
 import com.bbacore.numbering.api.NumberSequences
 import com.bbacore.partners.api.Customers
 import com.bbacore.platform.api.error.AccessErrorCode
@@ -414,6 +415,7 @@ internal class ReceiptService(
         session: CurrentSession,
     ): ReceiptResponse {
         val row = find(id, lock = true) ?: throw notFound() // E2
+        refuseVoidByAuthor(DocumentType.RECEIPT, row.createdBy, session.userId) // E9, BR-APR-007: the recorder
         if (row.status != ReceiptStatus.CONTABILIZADO) {
             throw ApiException(SalErrorCode.SAL_RECEIPT_STATUS_INVALID, mapOf("status" to row.status.name)) // E3
         }
@@ -579,7 +581,7 @@ internal class ReceiptService(
     /**
      * The answers of [rows], with what they name read in one call per kind of reference. A bank form's account is named only for a
      * holder of `bank.read` (the user's decision 2026-11-25, as a sale's, TC-SAL-008-05); without it the form stays and the key is left
-     * out.
+     * out, and so is its debit account, the bank's ledger account (security review M1, TC-SAL-008-05): never read, never written.
      */
     private fun responses(
         rows: List<Row>,
@@ -589,12 +591,12 @@ internal class ReceiptService(
         val namesBanks = SalPermissions.BANK_READ in permissions
         val customerMap = customers.find(rows.map { it.customerId }.distinct())
         val banks = if (namesBanks) bankAccounts.find(rows.mapNotNull { it.bankAccountId }.distinct()) else emptyMap()
-        val ledger = accounts.find(rows.map { it.debitAccountId }.distinct())
+        val ledger = accounts.find(rows.filter { it.bankAccountId == null || namesBanks }.map { it.debitAccountId }.distinct())
         val entries = postings.states(rows.map { it.entryId })
         val people = actors.namesOf((rows.map { it.createdBy } + rows.mapNotNull { it.voidedBy }).toSet())
         return rows.map { row ->
             val customer = customerMap.getValue(row.customerId)
-            val account = ledger.getValue(row.debitAccountId)
+            val account = if (row.bankAccountId != null && !namesBanks) null else ledger.getValue(row.debitAccountId)
             val entry = checkNotNull(entries[row.entryId]) { "a receipt's entry exists (a foreign key)" }
             ReceiptResponse(
                 id = row.id,
@@ -613,7 +615,8 @@ internal class ReceiptService(
                                 ReceiptBankAccountRef(it.id, it.name, it.bankName, it.accountNumber, it.active)
                             }
                     },
-                debitAccount = ReceiptAccountRef(account.id, account.code, account.name),
+                // M1: a bank form's ledger account names the bank, so it is withheld with bankAccount; cash keeps the CASH account.
+                debitAccount = account?.let { ReceiptAccountRef(it.id, it.code, it.name) },
                 reference = row.reference,
                 amount = row.amount,
                 applicationCount = row.applicationCount,

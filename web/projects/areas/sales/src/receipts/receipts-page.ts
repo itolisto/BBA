@@ -483,7 +483,8 @@ export class ReceiptsPage implements OnInit {
           cliente: this.cliente(),
           estado: this.estado(),
           forma: this.forma(),
-          cuenta: this.cuenta(),
+          // The bank account filter needs bank.read (UC-SAL-007 E3): an old link's `cuenta=` is left out for a session without it.
+          cuenta: this.canBanks ? this.cuenta() : undefined,
           desde: this.desde(),
           hasta: this.hasta(),
           q: this.q(),

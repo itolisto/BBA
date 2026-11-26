@@ -218,9 +218,16 @@ internal class SaleController(
         val reason = fields.string(REASON, required = true, maxLength = MAX_REASON, trim = true)
         fields.validate() // E8
         val tenant = TenantContext.require()
-        // A3: a sale still pending is resolved with find before the void's transaction (ADR-0018 amendment 1(c)).
+        // E15 (BR-APR-007) first: the issuer cannot void it. A3: a sale still pending is resolved with find before the void's
+        // transaction (ADR-0018 amendment 1(c)).
         val certifiedFrom =
-            if (sales.felStatusOf(saleId) == FelStatus.PENDIENTE) fel.resolvePending(tenant, saleId, session.userId) else null
+            if (sales.felStatusForVoid(saleId, session.userId) ==
+                FelStatus.PENDIENTE
+            ) {
+                fel.resolvePending(tenant, saleId, session.userId)
+            } else {
+                null
+            }
         var requested: SaleResponse? = null
         val stored =
             idempotency.run(key, "POST", "$PATH/$saleId/void", body, session.userId) {

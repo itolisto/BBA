@@ -145,6 +145,7 @@
                           @if (row.controls.amount.enabled) {
                             <bba-money-input
                               data-testid="line-amount"
+                              (input)="lineTyped()"
                               [label]="'sales.collect.amountOf' | translate"
                               [ariaLabel]="'sales.collect.amountFor' | translate: { sale: row.controls.sale.value.number }"
                               [control]="row.controls.amount"

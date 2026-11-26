@@ -18,6 +18,7 @@ import com.bbacore.ledger.api.PostingLine
 import com.bbacore.ledger.api.PostingPurpose
 import com.bbacore.ledger.api.Postings
 import com.bbacore.ledger.api.SystemAccounts
+import com.bbacore.ledger.api.refuseVoidByAuthor
 import com.bbacore.numbering.api.NumberSequences
 import com.bbacore.org.api.DimensionKind
 import com.bbacore.org.api.Dimensions
@@ -173,9 +174,20 @@ internal class SaleService(
         permissions: Set<String>,
     ): SaleResponse = reads.detail(reads.find(id, lock = false) ?: throw notFound(), permissions)
 
-    /** The FEL state of [id] (null when it is not a sale of the tenant), read before a void's transaction (UC-SAL-004 A3). */
+    /**
+     * The FEL state of [id] (null when it is not a sale of the tenant), read before a void's transaction (UC-SAL-004 A3). [voider]'s
+     * void is refused first when they issued the sale (E15, BR-APR-007), so the issuer's attempt asks no certifier; `created_by`
+     * never changes after the insert (sale_guard), so this read needs no lock. `requestVoid` checks it again under the lock.
+     */
     @Transactional(readOnly = true)
-    fun felStatusOf(id: UUID): FelStatus? = reads.find(id, lock = false)?.felStatus
+    fun felStatusForVoid(
+        id: UUID,
+        voider: UUID,
+    ): FelStatus? =
+        reads.find(id, lock = false)?.let {
+            refuseVoidByAuthor(DocumentType.SALE, it.createdBy, voider)
+            it.felStatus
+        }
 
     // ---- UC-SAL-003 ---------------------------------------------------------------------------------------------------------------
 
@@ -563,6 +575,7 @@ internal class SaleService(
         session: CurrentSession,
     ): SaleResponse {
         val row = reads.find(id, lock = true) ?: throw notFound() // E2
+        refuseVoidByAuthor(DocumentType.SALE, row.createdBy, session.userId) // E15, BR-APR-007: the issuer (also before A3, below)
         if (row.felStatus == FelStatus.PENDIENTE) throw ApiException(SalErrorCode.SAL_FEL_PENDING) // E4
         if (row.status != SaleStatus.EMITIDA || row.felStatus != FelStatus.CERTIFICADO) {
             throw ApiException(SalErrorCode.SAL_STATUS_INVALID, mapOf("status" to row.status.name, "felStatus" to row.felStatus.name)) // E3

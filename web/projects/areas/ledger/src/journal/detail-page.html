@@ -24,10 +24,22 @@
       <div actions class="actions-row">
         <bba-button variant="text" icon="arrow_back" [label]="'ledger.detail.back' | translate" (clicked)="back()" />
         @if (canVoid(entry)) {
-          <bba-button variant="outlined" tone="warn" icon="block" [label]="'ledger.detail.void' | translate" (clicked)="voidEntry(entry)" />
+          <bba-button
+            variant="outlined"
+            tone="warn"
+            icon="block"
+            data-testid="void-entry"
+            [label]="'ledger.detail.void' | translate"
+            [disabled]="postedByMe(entry)"
+            (clicked)="voidEntry(entry)"
+          />
         }
       </div>
     </bba-page-header>
+    @if (canVoid(entry) && postedByMe(entry)) {
+      <!-- UC-JRN-004 E11 (BR-APR-007): whoever posted the entry cannot void it. -->
+      <p class="text-secondary text-caption barred" data-testid="void-barred">{{ 'ledger.detail.voidBarred' | translate }}</p>
+    }
 
     <bba-key-value [items]="facts()" />
 

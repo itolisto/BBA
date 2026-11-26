@@ -19,6 +19,7 @@ import com.bbacore.ledger.api.PostingLine
 import com.bbacore.ledger.api.PostingPurpose
 import com.bbacore.ledger.api.Postings
 import com.bbacore.ledger.api.SystemAccounts
+import com.bbacore.ledger.api.refuseVoidByAuthor
 import com.bbacore.numbering.api.NumberSequences
 import com.bbacore.org.api.DimensionKind
 import com.bbacore.org.api.DimensionRef
@@ -495,6 +496,7 @@ internal class SupplierInvoiceService(
         session: CurrentSession,
     ): SupplierInvoiceResponse {
         val row = find(id, lock = true) ?: throw notFound() // E2
+        refuseVoidByAuthor(DocumentType.SUPPLIER_INVOICE, row.createdBy, session.userId) // E13, BR-APR-007
         if (row.status != InvoiceStatus.CONTABILIZADA) {
             throw ApiException(PayErrorCode.PAY_INVOICE_STATUS_INVALID, mapOf("status" to row.status.name)) // E3
         }

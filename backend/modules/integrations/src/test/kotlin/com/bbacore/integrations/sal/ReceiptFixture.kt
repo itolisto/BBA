@@ -32,8 +32,8 @@ internal class ReceiptDesk(
     /** FIN_GER: voids receipts and sales, records none. */
     val finance by lazy { signedIn(arrayOf(RECEIPT_READ, RECEIPT_VOID, SALE_READ, SALE_VOID)) }
 
-    /** AUDITOR: reads the receipts. */
-    val reader by lazy { signedIn(arrayOf(RECEIPT_READ, SALE_READ)) }
+    /** AUDITOR: reads the receipts, and the bank accounts (`bank.read`, as the profile), so it may filter by one (UC-SAL-007). */
+    val reader by lazy { signedIn(arrayOf(RECEIPT_READ, SALE_READ, "bank.read")) }
 
     /** A certified credit sale of one service line of [amount] cents (IVA included) to [customer], dated [date]. */
     fun sale(

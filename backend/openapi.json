@@ -4173,8 +4173,11 @@
             "$ref" : "#/components/schemas/ReceiptCustomerRef"
           },
           "debitAccount" : {
-            "$ref" : "#/components/schemas/ReceiptAccountRef",
-            "description" : "The account the entry debits, read at recording: the CASH role's, or the bank account's ledger account"
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/ReceiptAccountRef"
+            }, {
+              "type" : "null"
+            } ]
           },
           "entry" : {
             "$ref" : "#/components/schemas/ReceiptEntryRef"
@@ -4241,7 +4244,7 @@
             } ]
           }
         },
-        "required" : [ "amount", "applicationCount", "createdAt", "createdBy", "currency", "customer", "debitAccount", "entry", "form", "id", "number", "receiptDate", "recordedBy", "status", "updatedAt", "version" ],
+        "required" : [ "amount", "applicationCount", "createdAt", "createdBy", "currency", "customer", "entry", "form", "id", "number", "receiptDate", "recordedBy", "status", "updatedAt", "version" ],
         "type" : "object"
       },
       "ReceiptReversalRef" : {
@@ -9542,6 +9545,7 @@
             "type" : "array"
           }
         }, {
+          "description" : "Needs bank.read besides receipt.read (403 AUTH_FORBIDDEN otherwise)",
           "in" : "query",
           "name" : "bankAccountId",
           "schema" : {

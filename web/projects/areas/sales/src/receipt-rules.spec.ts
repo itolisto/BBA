@@ -10,6 +10,8 @@ import {
   receivablesQuery,
   receivedInOf,
   referenceValid,
+  linesOnAmountChange,
+  nextSpreadMode,
   spreadOldestFirst
 } from './receipt-rules';
 import { collectable, collected, isPaid, saleListQuery } from './sale-rules';
@@ -34,6 +36,31 @@ describe('spreadOldestFirst (UC-SAL-009 step 1, BR-SAL-017)', () => {
     ];
     expect(spreadOldestFirst(150_000, sales)).toEqual([null, 100_000]);
     expect(spreadOldestFirst(0, sales)).toEqual([null, null]);
+  });
+});
+
+describe('linesOnAmountChange (UC-SAL-009 step 1, parity P1)', () => {
+  const sales = [
+    { id: 'a', balance: 1_100_000, collectable: true },
+    { id: 'b', balance: 550_000, collectable: true }
+  ];
+
+  it('spreads oldest first until a line is typed, then changes no line', () => {
+    expect(nextSpreadMode('opened')).toBe('oldest');
+    expect(linesOnAmountChange('oldest', 1_400_000, sales, null)).toEqual([1_100_000, 300_000]);
+    expect(nextSpreadMode('lineTyped')).toBe('hand');
+    expect(linesOnAmountChange('hand', 1_400_000, sales, null)).toBeNull();
+    // "Aplicar a las más antiguas" and a new customer go back to the spread.
+    expect(nextSpreadMode('applyOldest')).toBe('oldest');
+    expect(nextSpreadMode('customerChanged')).toBe('oldest');
+  });
+
+  it('keeps a correction of the amount on the sale of &venta=, up to its balance', () => {
+    expect(nextSpreadMode('saleChosen')).toBe('sale');
+    expect(linesOnAmountChange('sale', 200_000, sales, 'b')).toEqual([null, 200_000]);
+    expect(linesOnAmountChange('sale', 900_000, sales, 'b')).toEqual([null, 550_000]);
+    expect(linesOnAmountChange('sale', null, sales, 'b')).toEqual([null, null]);
+    expect(linesOnAmountChange('sale', 100_000, [{ id: 'b', balance: 550_000, collectable: false }], 'b')).toEqual([null]);
   });
 });
 

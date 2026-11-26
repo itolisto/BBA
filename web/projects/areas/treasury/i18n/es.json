@@ -114,7 +114,7 @@
       "save": "Guardar",
       "created": "Se creó la cuenta bancaria.",
       "saved": "Se guardó la cuenta bancaria.",
-      "ledgerLocked": "La cuenta ya tiene movimientos, pagos a proveedores o ventas de contado contabilizados: su cuenta contable no se puede cambiar."
+      "ledgerLocked": "La cuenta ya tiene movimientos, pagos a proveedores, ventas de contado o cobros contabilizados: su cuenta contable no se puede cambiar."
     },
     "movementKind": {
       "DEPOSITO": "Depósito",
@@ -201,6 +201,7 @@
     },
     "movementPage": {
       "loading": "Cargando el movimiento…",
+      "voidBarred": "Usted registró este movimiento: debe anularlo otra persona.",
       "back": "Movimientos bancarios",
       "void": "Anular movimiento",
       "voidedNote": "Este movimiento está anulado: su partida se revirtió y el movimiento sigue visible.",

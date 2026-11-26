@@ -276,6 +276,16 @@ test.describe('UC-SAL-009 Record a receipt', () => {
       await treasury.getByTestId('receipt-amount').locator('input').fill('120.00');
       await expect(one.getByTestId('line-amount').locator('input')).toHaveValue(money(first.total));
       await expect(two.getByTestId('line-amount').locator('input')).toHaveValue(money(12_000 - first.total));
+      // An amount typed on a line is never overwritten by a change of the amount received (parity P1, 2026-11-25) ...
+      await two.getByTestId('line-amount').locator('input').fill('5.00');
+      await treasury.getByTestId('receipt-amount').locator('input').fill('130.00');
+      await expect(one.getByTestId('line-amount').locator('input')).toHaveValue(money(first.total));
+      await expect(two.getByTestId('line-amount').locator('input')).toHaveValue('5.00');
+      // ... until "Aplicar a las más antiguas" spreads again, from then on.
+      await treasury.getByTestId('receipt-amount').locator('input').fill('120.00');
+      await treasury.getByTestId('spread').getByRole('button').click();
+      await expect(one.getByTestId('line-amount').locator('input')).toHaveValue(money(first.total));
+      await expect(two.getByTestId('line-amount').locator('input')).toHaveValue(money(12_000 - first.total));
       await expect(treasury.getByTestId('applied-total')).toHaveText(`Q ${money(12_000)}`);
       await expect(treasury.getByTestId('unapplied-total')).toHaveText(`Q ${money(0)}`);
       await treasury.getByTestId('send-receipt').getByRole('button').click();

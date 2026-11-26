@@ -7,6 +7,7 @@ import com.bbacore.purchasing.pur.long
 import com.bbacore.purchasing.pur.read
 import com.bbacore.testsupport.AbstractApiTest
 import com.bbacore.testsupport.TestClient
+import com.bbacore.testsupport.TestTenants
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
@@ -367,5 +369,50 @@ class SupplierInvoiceVoidApiTest : AbstractApiTest() {
         } else {
             assertEquals("PAY_SUPPLIER_NOT_ACTIVE", invoice.read<String>("$.code"))
         }
+    }
+
+    // ---- BR-APR-007: whoever recorded the invoice cannot void it ---------------------------------------------------------
+
+    @Test
+    fun `TC-PAY-004-14 whoever recorded the invoice cannot void it, another person can`() {
+        val c = company()
+        // One person holding both supplier_invoice.post and supplier_invoice.void (as ADMIN does).
+        val both = signedIn(c.tenant, INV_READ, INV_POST, INV_VOID)
+        val id = c.record(by = both).andExpect(status().isCreated).read<String>("$.id")
+        val balance = c.balance()
+        c
+            .void(id, by = both)
+            .refused(422, "JRN_VOID_BY_AUTHOR")
+            .andExpect(jsonPath("$.params.document").value("SUPPLIER_INVOICE"))
+        assertEquals(
+            listOf("CONTABILIZADA" to 1L),
+            c.query("SELECT status, version FROM supplier_invoice").map {
+                it["status"] to
+                    it["version"]
+            },
+        )
+        assertEquals(balance, c.balance())
+        assertEquals(0, c.query("SELECT 1 FROM journal_entry WHERE origin = 'REVERSAL'").size)
+        assertTrue(auditEvents(c.tenant, "supplier_invoice.void").isEmpty())
+
+        c.voided(id).andExpect(jsonPath("$.status").value("ANULADA"))
+    }
+
+    @Test
+    fun `TC-PAY-004-15 the database refuses the void of an invoice by whoever recorded it`() {
+        val c = company()
+        val id = c.recorded()
+
+        fun void(voider: String) =
+            TestTenants.ownerAttempt(
+                c.tenant,
+                "UPDATE supplier_invoice SET status = 'ANULADA', void_reason = 'x', voided_at = now(), voided_by = $voider, " +
+                    "updated_at = now(), updated_by = $voider, version = version + 1 WHERE id = '$id'",
+            )
+
+        val refused = void("created_by")
+        assertTrue(refused?.contains("whoever recorded an invoice cannot void it (BR-APR-007)") == true, refused)
+        assertNull(void("gen_random_uuid()"), "another person's identical void passes the guard")
+        assertEquals("CONTABILIZADA", c.query("SELECT status FROM supplier_invoice").single()["status"])
     }
 }

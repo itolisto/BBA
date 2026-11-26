@@ -48,10 +48,14 @@
       "date": "Escriba una fecha válida, por ejemplo 31/12/2026.",
       "email": "Escriba un correo válido.",
       "format": "Escriba un monto válido, por ejemplo 125.00.",
+      "max": "El valor supera el máximo permitido.",
       "maxlength": "El texto es demasiado largo.",
+      "min": "El valor es menor que el mínimo permitido.",
       "minlength": "Escriba al menos {{requiredLength}} caracteres.",
       "mismatch": "Las dos contraseñas no coinciden.",
-      "required": "Este campo es obligatorio."
+      "pattern": "El formato no es válido.",
+      "required": "Este campo es obligatorio.",
+      "requiredTrue": "Este campo es obligatorio."
     },
     "stepper": {
       "done": "Se completó",

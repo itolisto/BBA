@@ -5,11 +5,13 @@ import com.bbacore.purchasing.pur.ifMatch
 import com.bbacore.purchasing.pur.long
 import com.bbacore.purchasing.pur.read
 import com.bbacore.testsupport.AbstractApiTest
+import com.bbacore.testsupport.TestTenants
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
@@ -261,5 +263,48 @@ class SupplierPaymentVoidApiTest : AbstractApiTest() {
         val entry = d.entryOf(id)["id"]
         assertEquals(1, auditEvents(c.tenant, "journal_entry.void").count { it.entityId == entry })
         assertEquals(1, auditEvents(c.tenant, "journal_entry.post").count { it.entityId == entry })
+    }
+
+    // ---- BR-APR-007: whoever prepared the payment cannot void it ---------------------------------------------------------
+
+    @Test
+    fun `TC-PAY-010-10 whoever prepared the payment cannot void it, another person can`() {
+        val d = desk()
+        val c = d.c
+        val invoice = d.invoiceOf(112_000)
+        // One person who prepares and voids (as ADMIN does); another approves, so the payment is posted.
+        val both = d.person(PAY_READ, PAY_PREPARE, PAY_VOID, INV_READ, "supplier.read", "bank.read")
+        val id = d.prepare(d.body(listOf(invoice to 112_000L)), by = both).andExpect(status().isCreated).read<String>("$.id")
+        d.approved(id)
+        d
+            .void(id, by = both)
+            .refused(422, "JRN_VOID_BY_AUTHOR")
+            .andExpect(jsonPath("$.params.document").value("SUPPLIER_PAYMENT"))
+        assertEquals("CONTABILIZADO", d.status(id))
+        assertEquals(0L, d.balanceOf(invoice))
+        assertEquals("POSTED", d.entryOf(id)["status"])
+        assertTrue(auditEvents(c.tenant, "supplier_payment.void").isEmpty())
+
+        // The approver, who posted its entry, is not its preparer and may void it.
+        d.void(id).andExpect(status().isOk).andExpect(jsonPath("$.status").value("ANULADO"))
+        assertEquals(112_000L, d.balanceOf(invoice))
+    }
+
+    @Test
+    fun `TC-PAY-010-11 the database refuses the void of a payment by whoever prepared it`() {
+        val d = desk()
+        val id = d.posted(d.body(listOf(d.invoiceOf(112_000) to 112_000L)))
+
+        fun void(voider: String) =
+            TestTenants.ownerAttempt(
+                d.c.tenant,
+                "UPDATE supplier_payment SET status = 'ANULADO', void_reason = 'x', voided_at = now(), voided_by = $voider, " +
+                    "updated_at = now(), updated_by = $voider, version = version + 1 WHERE id = '$id'",
+            )
+
+        val refused = void("created_by")
+        assertTrue(refused?.contains("whoever prepared a payment cannot void it (BR-APR-007)") == true, refused)
+        assertEquals(null, void("gen_random_uuid()"), "another person's identical void passes the guard")
+        assertEquals("CONTABILIZADO", d.status(id))
     }
 }

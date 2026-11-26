@@ -57,6 +57,7 @@
       "treeLabel": "Cuentas"
     },
     "detail": {
+      "voidBarred": "Usted registró esta partida: debe anularla otra persona.",
       "title": "Partida",
       "subtitle": "Partida contable",
       "loading": "Cargando partida…",

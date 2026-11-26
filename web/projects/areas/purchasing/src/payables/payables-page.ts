@@ -177,7 +177,7 @@ const PRINT_MAX_ROWS = 5000;
                     <td class="num hide-xs">{{ count(row.invoiceCount) }}</td>
                     <td class="num cell-nowrap strong" data-testid="row-total">{{ money(row.total) }}</td>
                     @for (bucket of buckets; track bucket) {
-                      <td class="num cell-nowrap" [attr.data-bucket]="bucket">{{ money(row[bucket]) }}</td>
+                      <td class="num cell-nowrap" [attr.data-bucket]="bucket">{{ bucketMoney(row[bucket]) }}</td>
                     }
                     @if (canPay) {
                       <td class="actions no-print">
@@ -201,7 +201,7 @@ const PRINT_MAX_ROWS = 5000;
                   <td class="num hide-xs">{{ count(a.totals.invoiceCount) }}</td>
                   <td class="num cell-nowrap">{{ money(a.totals.total) }}</td>
                   @for (bucket of buckets; track bucket) {
-                    <td class="num cell-nowrap">{{ money(a.totals[bucket]) }}</td>
+                    <td class="num cell-nowrap">{{ bucketMoney(a.totals[bucket]) }}</td>
                   }
                   @if (canPay) {
                     <td class="no-print"></td>
@@ -339,6 +339,11 @@ export class PayablesPage implements OnInit {
       .pipe(takeUntilDestroyed(this.destroy))
       .subscribe((value) => this.navigate({ proveedor: value, pagina: null }));
     if (this.canSuppliers) void this.loadSupplierChoices();
+  }
+
+  /** An aging bucket's cell: "—" when it is empty, so the eye finds the amounts (parity P3, 2026-11-25). */
+  protected bucketMoney(cents: number): string {
+    return cents === 0 ? '—' : formatMoney(cents);
   }
 
   protected money(cents: number): string {

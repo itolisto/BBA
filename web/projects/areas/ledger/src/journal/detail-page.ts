@@ -105,6 +105,12 @@ export class EntryDetailPage implements OnInit {
     return entry.status === 'POSTED' && entry.origin === 'MANUAL' && !entry.document && this.session.can('journal.void');
   }
 
+  /** BR-APR-007 (UC-JRN-004 E11): whoever posted a manual entry cannot void it; the button shows disabled with the reason. */
+  protected postedByMe(entry: EntryResponse): boolean {
+    const me = this.session.me()?.user.id ?? null;
+    return me !== null && entry.createdBy === me;
+  }
+
   /** The page of the document the entry belongs to (UC-JRN-003 step 4), or null when the entry has none or the user cannot read it. */
   protected documentRoute(entry: EntryResponse): string[] | null {
     const document = entry.document;

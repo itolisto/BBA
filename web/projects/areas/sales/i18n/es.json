@@ -161,6 +161,7 @@
       "noReceipts": "Sin cobros.",
       "collect": "Registrar cobro",
       "hasCollections": "Tiene cobros aplicados: anúlelos primero.",
+      "voidBarred": "Usted emitió esta factura: debe anularla otra persona.",
       "receiptsCaption": "Cobros aplicados a la factura"
     },
     "form": {
@@ -269,6 +270,7 @@
     },
     "receiptPage": {
       "loading": "Cargando el cobro…",
+      "voidBarred": "Usted registró este cobro: debe anularlo otra persona.",
       "back": "Volver a los cobros",
       "subtitle": "{{customer}} · {{date}}",
       "data": "Datos del cobro",
@@ -342,6 +344,7 @@
       "tooLarge": "El cobro no puede pasar de Q {{max}}.",
       "aboveBalance": "Supera el saldo de la factura (Q {{balance}}).",
       "aboveBalanceNow": "El saldo de la factura ahora es Q {{balance}}.",
+      "dateAfterToday": "La fecha no puede ser posterior a hoy.",
       "dateBeforeSale": "La fecha no puede ser anterior al {{date}}, la de la factura más reciente que se cobra.",
       "invalid": "Revise los campos marcados.",
       "saleGone": "La factura {{sale}} ya no se puede cobrar ({{state}}): se leyeron de nuevo las facturas con saldo y se conservaron los demás montos.",

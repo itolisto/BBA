@@ -9,6 +9,7 @@ import com.bbacore.ledger.api.DocumentRef
 import com.bbacore.ledger.api.PostedEntry
 import com.bbacore.ledger.api.PostingPurpose
 import com.bbacore.ledger.api.VoidedEntry
+import com.bbacore.ledger.api.refuseVoidByAuthor
 import com.bbacore.numbering.api.NumberSequences
 import com.bbacore.org.api.DimensionKind
 import com.bbacore.org.api.DimensionRef
@@ -250,6 +251,9 @@ internal class JournalService(
                 mapOf("documentType" to it.type, "documentId" to it.id.toString()),
             )
         }
+        // E11, BR-APR-007: whoever posted the manual entry cannot void it (created_by never changes, so it is read before the lock).
+        // Here and not in reverse(), which a document's void shares: a document's entry is voided under its document's own rule.
+        refuseVoidByAuthor(null, first.createdBy, session.userId)
         reverse(first, expectedVersion, reason, session.userId)
         return read(id)
     }

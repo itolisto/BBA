@@ -49,7 +49,9 @@ import {
   minimumReceiptDate,
   receiptBody,
   referenceValid,
-  spreadOldestFirst
+  type SpreadMode,
+  linesOnAmountChange,
+  nextSpreadMode
 } from '../receipt-rules';
 import { FEL_TONE, dteOf } from '../sale-rules';
 import { loadBankAccounts, loadCustomers } from '../sales/sale-choices';
@@ -169,6 +171,9 @@ export class ReceiptFormPage implements OnInit {
   private prefillSale: string | null = null;
   /** While `&venta=` sets the amount received, it is not spread over the oldest sales. */
   private prefilling = false;
+  /** How a change of "Monto recibido" fills the lines (parity P1): oldest first, on the `&venta=` sale, or not at all once typed. */
+  private spreadMode: SpreadMode = nextSpreadMode('opened');
+  private chosenSale: string | null = null;
 
   protected readonly customerId = new FormControl<string | null>(null, Validators.required);
   protected readonly receiptDate = new FormControl(this.today, { nonNullable: true, validators: Validators.required });
@@ -254,9 +259,10 @@ export class ReceiptFormPage implements OnInit {
   ngOnInit(): void {
     this.customerId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.customerChanged());
     this.form.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.formChanged());
-    // Typing the amount received spreads it oldest due date first (UC-SAL-009 step 1); the user may change each amount after.
+    // The amount received fills the lines as spreadMode says (UC-SAL-009 step 1, parity P1): oldest due date first until the user
+    // types a line's amount, on the `&venta=` sale when the page came from one; a typed line is never overwritten.
     this.amount.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => {
-      if (!this.prefilling) this.spread();
+      if (!this.prefilling) this.fill(linesOnAmountChange(this.spreadMode, this.amount.value, this.openSales(), this.chosenSale));
     });
     this.formChanged();
     void this.start();
@@ -302,6 +308,8 @@ export class ReceiptFormPage implements OnInit {
 
   /** A new customer clears the lines and loads its open sales (UC-SAL-009 A1). */
   private customerChanged(): void {
+    this.spreadMode = nextSpreadMode('customerChanged');
+    this.chosenSale = null;
     this.lines.clear();
     this.failure.set(null);
     this.sales.set({ state: 'idle' });
@@ -346,6 +354,8 @@ export class ReceiptFormPage implements OnInit {
     if (row) {
       // The amount received is that sale's balance, shown in its field; only that sale takes it (not the oldest first).
       const balance = row.controls.sale.value.balance;
+      this.spreadMode = nextSpreadMode('saleChosen');
+      this.chosenSale = id;
       this.prefilling = true;
       this.amount.setValue(balance);
       this.prefilling = false;
@@ -357,16 +367,28 @@ export class ReceiptFormPage implements OnInit {
     this.spread();
   }
 
-  /** "Aplicar a las más antiguas": the amount received over the open sales in their order (oldest due date first). */
+  /** "Aplicar a las más antiguas": the amount received over the open sales in their order (oldest due date first), from now on. */
   protected spread(): void {
-    const amounts = spreadOldestFirst(
-      this.amount.value ?? 0,
-      this.lines.controls.map((row) => ({
-        id: row.controls.sale.value.id,
-        balance: row.controls.sale.value.balance,
-        collectable: row.controls.amount.enabled
-      }))
-    );
+    this.spreadMode = nextSpreadMode('applyOldest');
+    this.chosenSale = null;
+    this.fill(linesOnAmountChange(this.spreadMode, this.amount.value, this.openSales(), null));
+  }
+
+  /** The user typed an amount on a line: a later change of the amount received leaves every line as it is (parity P1). */
+  protected lineTyped(): void {
+    this.spreadMode = nextSpreadMode('lineTyped');
+  }
+
+  private openSales() {
+    return this.lines.controls.map((row) => ({
+      id: row.controls.sale.value.id,
+      balance: row.controls.sale.value.balance,
+      collectable: row.controls.amount.enabled
+    }));
+  }
+
+  private fill(amounts: (number | null)[] | null): void {
+    if (amounts === null) return;
     this.lines.controls.forEach((row, index) => {
       // Emitted, so each amount input shows its new figure.
       if (row.controls.amount.enabled) row.controls.amount.setValue(amounts[index]);
@@ -495,7 +517,7 @@ export class ReceiptFormPage implements OnInit {
     for (const item of error.fieldErrors) {
       const control = this.controlOf(item.field);
       if (control) {
-        control.setErrors(serverError(fieldErrorKey(item.code), this.fieldParams(item.params)));
+        control.setErrors(this.fieldError(item.field, item.code, item.params));
         control.markAsTouched();
       }
     }
@@ -544,6 +566,19 @@ export class ReceiptFormPage implements OnInit {
       default:
         this.failure.set({ key: errorKey(error.code), params });
     }
+  }
+
+  /**
+   * A field error as its field says it. The receipt date's `OUT_OF_RANGE` (E2, E3: a race past the page's own checks) names what it
+   * means (parity P8): before the latest sale chosen (`min`), or after today (`max`); any other field the generic text.
+   */
+  private fieldError(field: string, code: string, params: Record<string, unknown> | undefined) {
+    if (field === 'receiptDate' && code === 'OUT_OF_RANGE') {
+      const min = params?.['min'];
+      if (typeof min === 'string') return serverError('sales.collect.dateBeforeSale', { date: formatDate(min) });
+      if (typeof params?.['max'] === 'string') return serverError('sales.collect.dateAfterToday', {});
+    }
+    return serverError(fieldErrorKey(code), this.fieldParams(params));
   }
 
   /** A field error's params as its text shows them: a date as DD/MM/YYYY. */

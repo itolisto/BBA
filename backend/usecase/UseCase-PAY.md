@@ -217,9 +217,9 @@ From the prototype inventory of 2026-11-23 (`prototype-scout`, increment 6b, sec
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-PAY-004 | Void a supplier invoice | `POST /api/v1/supplier-invoices/{id}/void` | `supplier_invoice.void` | BR-PAY-011, BR-PUR-004, BR-INV-009, BR-INV-012, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-APR-005 |
+| UC-PAY-004 | Void a supplier invoice | `POST /api/v1/supplier-invoices/{id}/void` | `supplier_invoice.void` | BR-PAY-011, BR-PUR-004, BR-INV-009, BR-INV-012, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-APR-005, BR-APR-007 |
 | UC-PAY-009 | Approve a supplier payment, which posts it | `POST /api/v1/supplier-payments/{id}/approve` | `payment.approve` | BR-PAY-006, BR-PAY-013, BR-PAY-014, BR-PAY-015, BR-PAY-017, BR-PAY-018, BR-TRE-008, BR-APR-001, BR-APR-002, BR-APR-005, BR-SUP-003, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-NUM-001, BR-DIM-002 |
-| UC-PAY-010 | Void a supplier payment | `POST /api/v1/supplier-payments/{id}/void` | `payment.void` | BR-PAY-019, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-NUM-002, BR-APR-005 |
+| UC-PAY-010 | Void a supplier payment | `POST /api/v1/supplier-payments/{id}/void` | `payment.void` | BR-PAY-019, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-NUM-002, BR-APR-005, BR-APR-007 |
 | UC-PAY-011 | Reject a supplier payment | `POST /api/v1/supplier-payments/{id}/reject` | `payment.approve` | BR-PAY-017, BR-APR-002, BR-APR-005, BR-NUM-002 |
 
 ### Reader Use Cases
@@ -389,7 +389,7 @@ The list's items carry this shape. The detail (UC-PAY-002) adds `payments` (6c-2
 | 2 | Web | Sends `GET /api/v1/supplier-invoices/{id}` |
 | 3 | System | Reads the invoice under RLS with its lines, their products and accounts, the supplier, the branch, the cost centre, the business line, the project, the order, the entry's and the reversal's numbers (`Postings.states`) and the names of who recorded and voided it; 6c-2: its payments' lines through `supplier_payment_line_invoice_idx` (the balance, `pendingPayments`, and `payments` with `payment.read`) |
 | 4 | System | Answers `200` with the invoice's shape plus `lines`, and `ETag` |
-| 5 | Web | Shows the page; "Anular factura" follows the status and the user's permissions (the API decides) |
+| 5 | Web | Shows the page; "Anular factura" follows the status and the user's permissions (the API decides), disabled with the reason for its recorder (BR-APR-007, UC-PAY-004 E13) |
 
 #### Error Flows
 
@@ -690,11 +690,11 @@ The test cases of the changes this increment makes to built use cases are writte
 | Primary Actor | Finance manager |
 | Trigger | "Anular factura" on the invoice's page, writes the reason and confirms |
 
-**Preconditions:** Permissions `supplier_invoice.read` and `supplier_invoice.void`. The invoice is `CONTABILIZADA`, unpaid (6c-2: no posted and no pending payment applies to it), and its stock not moved since. The period of its date is open.
+**Preconditions:** Permissions `supplier_invoice.read` and `supplier_invoice.void`. The user did not record the invoice (BR-APR-007). The invoice is `CONTABILIZADA`, unpaid (6c-2: no posted and no pending payment applies to it), and its stock not moved since. The period of its date is open.
 
 **Postconditions (Success):** The invoice `ANULADA` with `void_reason`, `voided_at`, `voided_by`, its `version` one higher; its entry `VOIDED` with a reversal `AJ` (UC-JRN-004's postconditions); an `ANULACION_COMPRA` movement per inventory line; the order's status back (its `version` one higher); `supplier_balance` lowered by the total; an `audit_event` `supplier_invoice.void` (INFO) with the number, the reason, the reversal's number and the order's new status, and the ledger's `journal_entry.void` and `journal_entry.post`.
 
-**Rules:** BR-PAY-011, BR-PUR-004, BR-INV-009, BR-INV-012, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-APR-005
+**Rules:** BR-PAY-011, BR-PUR-004, BR-INV-009, BR-INV-012, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-APR-005, BR-APR-007
 
 **Prototype:** none: the prototype voids no purchase document (inventory section 8). The sale's void (`anularVenta` L1018) is its one document that reverses its entries.
 
@@ -707,7 +707,7 @@ The test cases of the changes this increment makes to built use cases are writte
 | 1 | User | Clicks "Anular factura"; the dialog names the invoice and its entry, says the entry will be reversed, the stock taken out and the order's quantities given back, and that the invoice stays visible as annulled; asks for the reason (required, up to 500 characters). The user writes it and confirms |
 | 2 | Web | Sends `POST /api/v1/supplier-invoices/{id}/void` with `{ "reason": "…" }` and `If-Match: "<version>"` |
 | 3 | System | Validates the body (`reason` 1 to 500 after trimming) |
-| 4 | System | In one transaction: locks the invoice `FOR NO KEY UPDATE` where the id matches; checks it is `CONTABILIZADA`, then the version, then that its balance equals its total (6c-2: no posted payment applies to it, E4) and that no payment pending approval applies to it (E12), reading `supplier_payment_line` under the invoice's lock; when it bills an order, locks the order; locks the supplier (`Suppliers.lock`); reverses the entry through `Postings.voidFor(SUPPLIER_INVOICE, id, reason)` (the period shared and open, the next `AJ` number, the reversal on the entry's date, UC-JRN-004 step 5); takes the stock out through `StockEntries.purchaseVoid`, which locks the products in id order, checks for each product that no movement of another document follows the invoice's first `COMPRA` movement at the branch (a movement of a supplier invoice with as many `ANULACION_COMPRA` as `COMPRA` movements of the product at the branch does not count), and inserts, in the reverse order of the entries, an `ANULACION_COMPRA` per inventory line dated today's business date with the quantity and value of its `COMPRA`; sets the invoice `ANULADA` with the reason, who and when, raising its version (the balance trigger lowers `supplier_balance`); sets the order's status from the new sums (`FACTURADA_PARCIAL` when some quantity is still billed, else `APROBADA`); inserts the `audit_event` |
+| 4 | System | In one transaction: locks the invoice `FOR NO KEY UPDATE` where the id matches; checks the user did not record it (E13), that it is `CONTABILIZADA`, then the version, then that its balance equals its total (6c-2: no posted payment applies to it, E4) and that no payment pending approval applies to it (E12), reading `supplier_payment_line` under the invoice's lock; when it bills an order, locks the order; locks the supplier (`Suppliers.lock`); reverses the entry through `Postings.voidFor(SUPPLIER_INVOICE, id, reason)` (the period shared and open, the next `AJ` number, the reversal on the entry's date, UC-JRN-004 step 5); takes the stock out through `StockEntries.purchaseVoid`, which locks the products in id order, checks for each product that no movement of another document follows the invoice's first `COMPRA` movement at the branch (a movement of a supplier invoice with as many `ANULACION_COMPRA` as `COMPRA` movements of the product at the branch does not count), and inserts, in the reverse order of the entries, an `ANULACION_COMPRA` per inventory line dated today's business date with the quantity and value of its `COMPRA`; sets the invoice `ANULADA` with the reason, who and when, raising its version (the balance trigger lowers `supplier_balance`); sets the order's status from the new sums (`FACTURADA_PARCIAL` when some quantity is still billed, else `APROBADA`); inserts the `audit_event` |
 | 5 | System | Answers `200` with the invoice and the new `ETag` |
 | 6 | Web | Shows "Se anuló la factura." and the page in its new state |
 
@@ -792,6 +792,13 @@ The test cases of the changes this increment makes to built use cases are writte
 | 1 | System | A payment `PENDIENTE_APROBACION` names the invoice (it holds part of its balance, BR-PAY-013). Answers `409` with `params.payment` (the payment's number); nothing changes. The payment is rejected first (UC-PAY-011), then the invoice can be voided. Tested by TC-PAY-008-15 |
 | 2 | Web | Says which payment is pending, with a link to it for a user with `payment.read` |
 
+**E13: The recorder voids it** (at Step 4) `JRN_VOID_BY_AUTHOR` (BR-APR-007), the user's decision 2026-11-25
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The user recorded the invoice (`created_by`), administrator included. Answers `422` with `params.document` `SUPPLIER_INVOICE`; nothing changes. The database refuses it too (`supplier_invoice_guard: `voided_by` equal to `created_by``) |
+| 2 | Web | For its recorder, the invoice's page shows "Anular factura" disabled with "Usted registró esta factura: debe anularla otra persona." (UC-PAY-002) |
+
 #### Alternative Flows
 
 **A1: The user cancels** (at Step 1)
@@ -820,7 +827,7 @@ The test cases of the changes this increment makes to built use cases are writte
 
 **Sample Response** `200`, `ETag: "2"`: the invoice with `"status": "ANULADA"`, `balance` 0, `voidReason`, `voidedAt`, `voidedBy`, `entry.status` `VOIDED` and `reversal` `{ "number": "AJ-2026-000007" }`.
 
-**Error codes:** `PAY_INVOICE_STATUS_INVALID` (409), `PAY_INVOICE_PAID` (409), `PAY_INVOICE_PAYMENT_PENDING` (409, 6c-2), `PAY_STOCK_MOVED` (409), `JRN_PERIOD_CLOSED` (409), `INV_MOVEMENT_BEFORE_LAST` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `PAY_INVOICE_STATUS_INVALID` (409), `JRN_VOID_BY_AUTHOR` (422), `PAY_INVOICE_PAID` (409), `PAY_INVOICE_PAYMENT_PENDING` (409, 6c-2), `PAY_STOCK_MOVED` (409), `JRN_PERIOD_CLOSED` (409), `INV_MOVEMENT_BEFORE_LAST` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -838,6 +845,8 @@ The test cases of the changes this increment makes to built use cases are writte
 | TC-PAY-004-10 | A voided DTE is recorded again; an expense invoice | A direct invoice of one expense line, voided | Record its series and number again (UC-PAY-003) | `201` | The void moved no stock and changed no order (A2); the new invoice has a new number; the voided one keeps its own | api |
 | TC-PAY-004-11 | A later purchase undone first no longer blocks | Invoices A (1 000 of P) and then B (2 000 of P) at one branch; later A2 (1 000 of P), B2 (2 000 of P) voided, then a transfer of 500 of P out of the branch, authorised; an invoice A3 of product Q followed by an opening of Q (owner) dated today | Void A while B is recorded; void B, then A; void A2; void A3 | `409 PAY_STOCK_MOVED` with `line` 1; `200` twice; `409 PAY_STOCK_MOVED`; `409 PAY_STOCK_MOVED` (an opening still blocks, never a `500`) | No exit written by a refusal; after both voids P's stock and value at the branch are 0 and A has its `COMPRA` and `ANULACION_COMPRA`; A2 stays `CONTABILIZADA` | api |
 | TC-PAY-004-12 | A voided sale after the purchase does not block its void, a live sale does (BR-INV-012 as widened 2026-11-25) | Invoice A (2 000 of P) at a branch with opening stock; a sale of 1 000 of P after it, voided (UC-SAL-004); then invoice B (2 000 of P) and a live sale of 1 000 of P after it | Void A; void B | `200`; `409 PAY_STOCK_MOVED` | After A's void the stock and its value are as before A; the sale's `VENTA` and `ANULACION_VENTA` stay in the kardex. The test lives in `integrations`, which can issue and void a sale (a `purchasing` test cannot) | api |
+| TC-PAY-004-14 | The recorder cannot void it (E13, BR-APR-007) | An invoice recorded by a person holding `supplier_invoice.post` and `supplier_invoice.void` | The recorder voids it; then the finance manager | `422 JRN_VOID_BY_AUTHOR` with `document` `SUPPLIER_INVOICE`; then `200` | After the refusal the invoice `CONTABILIZADA` at version 1, `supplier_balance` unchanged, no reversal, no `supplier_invoice.void` | api |
+| TC-PAY-004-15 | The database refuses the recorder's void (BR-APR-007) | A recorded invoice | As the owner role, the void's `UPDATE` (`ANULADA`, reason, time, version + 1) with `voided_by` = `created_by`; the same with another user id | The first refused naming BR-APR-007; the second gets past the guard (rolled back) | `supplier_invoice_guard` | api |
 | TC-PAY-004-13 | A voided sale that straddles the purchase blocks its void with the code (2026-11-25) | Opening stock of P at a branch; a sale of 1 000 of P; then invoice A (2 000 of P); then the sale voided (UC-SAL-004), its `ANULACION_VENTA` after A's `COMPRA` | Void A | `409 PAY_STOCK_MOVED` with `line` 1, never a `500` (the trigger's balance check, repeated by the application) | No exit written; A stays `CONTABILIZADA`; the stock as before the void. In `integrations` with TC-PAY-004-12 | api |
 
 ### UC-PAY-005: See the payables aged by supplier
@@ -867,7 +876,7 @@ The test cases of the changes this increment makes to built use cases are writte
 | 2 | Web | Sends `GET /api/v1/payables` |
 | 3 | System | Validates the parameters; reads under RLS the invoices that count at `asOf` with their balance at `asOf` (6c-2: less the payments that count at `asOf`), ages each by `asOf − dueDate` in days (0 or less: current), sums by supplier and bucket, keeps the suppliers with a balance above 0, orders them, one page plus one row, the count and the totals of all rows |
 | 4 | System | Answers `200` with the rows, `totals`, `asOf` and `page` |
-| 5 | Web | Shows the tiles (Total por pagar, Corriente, 1–30, 31–60, 61–90, Más de 90) and the table (Proveedor with its code, NIT, Facturas, Saldo, Corriente, 1–30, 31–60, 61–90, Más de 90) with the totals row; an empty answer shows "Sin saldos por pagar"; "Imprimir" (A3); 6c-2: "Pagar" on each row for a user with `payment.prepare`, opening `/compras/pagos/nuevo?proveedor={id}` (UC-PAY-008 A1) |
+| 5 | Web | Shows the tiles (Total por pagar, Corriente, 1–30, 31–60, 61–90, Más de 90) and the table (Proveedor with its code, NIT, Facturas, Saldo, Corriente, 1–30, 31–60, 61–90, Más de 90) with the totals row, an empty bucket as "—" in the rows and the totals row (since 2026-11-25, as "Cuentas por cobrar", UC-SAL-006); an empty answer shows "Sin saldos por pagar"; "Imprimir" (A3); 6c-2: "Pagar" on each row for a user with `payment.prepare`, opening `/compras/pagos/nuevo?proveedor={id}` (UC-PAY-008 A1) |
 
 #### Error Flows
 
@@ -1052,7 +1061,7 @@ The detail (UC-PAY-007) adds `lines` `[{ lineNo, invoice: { id, number, dteSerie
 
 **Goal:** The user reads a payment, the invoices it pays, its approval and its entry; the approver sees where the money goes.
 
-**Description:** Returns the payment with its lines (each invoice with its balance now), its round, its entry and reversal, and, while it is pending and for who holds `payment.prepare` or `payment.approve`, the supplier's bank details (`payee`; user decision 2026-11-23). The page shows the header (Número, Proveedor, Cuenta bancaria and its ledger account, Método, Referencia, Fecha, Beneficiario, Observaciones, Total, Estado), the lines (Factura (CMP and serie-número, a link for a user with `supplier_invoice.read`), Fecha, Vence, Total, Saldo, Monto aplicado), the timeline (Preparado por, Aprobado or Rechazado por, with when and a rejection's reason), the entry's and the reversal's numbers as links (for a user with `journal.read`), a void's reason, who and when, and the actions the user may take in the payment's status: "Aprobar" and "Rechazar" (pending, `payment.approve`; UC-PAY-009, UC-PAY-011), "Anular pago" (posted, `payment.void`; UC-PAY-010). For the preparer, "Aprobar" and "Rechazar" are shown disabled with "Usted preparó este pago" (BR-APR-002). While pending, the payee's bank details are shown, to the treasurer and the approver, with a "Datos bancarios verificados" tag or a warning when they are not verified; a reader with `payment.read` only (`CONTADOR`, `AUDITOR`) sees the payment without them.
+**Description:** Returns the payment with its lines (each invoice with its balance now), its round, its entry and reversal, and, while it is pending and for who holds `payment.prepare` or `payment.approve`, the supplier's bank details (`payee`; user decision 2026-11-23). The page shows the header (Número, Proveedor, Cuenta bancaria and its ledger account, Método, Referencia, Fecha, Beneficiario, Observaciones, Total, Estado), the lines (Factura (CMP and serie-número, a link for a user with `supplier_invoice.read`), Fecha, Vence, Total, Saldo, Monto aplicado), the timeline (Preparado por, Aprobado or Rechazado por, with when and a rejection's reason), the entry's and the reversal's numbers as links (for a user with `journal.read`), a void's reason, who and when, and the actions the user may take in the payment's status: "Aprobar" and "Rechazar" (pending, `payment.approve`; UC-PAY-009, UC-PAY-011), "Anular pago" (posted, `payment.void`; UC-PAY-010). For the preparer, "Aprobar" and "Rechazar" are shown disabled with "Usted preparó este pago" (BR-APR-002), and "Anular pago" disabled with "Usted preparó este pago: debe anularlo otra persona." (BR-APR-007, UC-PAY-010 E9). While pending, the payee's bank details are shown, to the treasurer and the approver, with a "Datos bancarios verificados" tag or a warning when they are not verified; a reader with `payment.read` only (`CONTADOR`, `AUDITOR`) sees the payment without them.
 
 | Field | Value |
 |---|---|
@@ -1491,11 +1500,11 @@ The test cases of the changes increment 6c-2 makes to built use cases are writte
 | Primary Actor | Finance manager |
 | Trigger | "Anular pago" on a posted payment's page, writes the reason and confirms |
 
-**Preconditions:** Permissions `payment.read` and `payment.void`. The payment is `CONTABILIZADO`. The period of its date is open.
+**Preconditions:** Permissions `payment.read` and `payment.void`. The user did not prepare the payment (BR-APR-007; its approver may void it). The payment is `CONTABILIZADO`. The period of its date is open.
 
 **Postconditions (Success):** The payment `ANULADO` with `void_reason`, `voided_at`, `voided_by`, its `version` one higher; its entry `VOIDED` with a reversal `AJ` (UC-JRN-004's postconditions); each invoice's balance higher by its amount; `supplier_balance` higher by the total; an `audit_event` `supplier_payment.void` (INFO) with the number, the reason and the reversal's number, and the ledger's `journal_entry.void` and `journal_entry.post`.
 
-**Rules:** BR-PAY-019, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-NUM-002, BR-APR-005
+**Rules:** BR-PAY-019, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-NUM-002, BR-APR-005, BR-APR-007
 
 **Prototype:** none: the prototype voids no payment (`anularPartida` L758-774 is not wired to payments).
 
@@ -1508,7 +1517,7 @@ The test cases of the changes increment 6c-2 makes to built use cases are writte
 | 1 | User | Clicks "Anular pago"; the dialog names the payment and its entry, says the entry will be reversed and the invoices' balances restored, and that the payment stays visible as annulled; asks for the reason (required, up to 500 characters). The user writes it and confirms |
 | 2 | Web | Sends `POST /api/v1/supplier-payments/{id}/void` with `{ "reason": "…" }` and `If-Match: "<version>"` |
 | 3 | System | Validates the body (`reason` 1 to 500 after trimming) |
-| 4 | System | In one transaction: locks the payment `FOR NO KEY UPDATE` by its id; checks it is `CONTABILIZADO`, then the version; locks its invoices in id order and the supplier (`Suppliers.lock`); reverses the entry through `Postings.voidFor(SUPPLIER_PAYMENT, id, reason)` (the period shared and open, the next `AJ` number, the reversal on the entry's date, UC-JRN-004 step 5); sets the payment `ANULADO` with the reason, who and when, raising its version (the balance trigger raises `supplier_balance`); inserts the `audit_event` |
+| 4 | System | In one transaction: locks the payment `FOR NO KEY UPDATE` by its id; checks the user did not prepare it (E9), that it is `CONTABILIZADO`, then the version; locks its invoices in id order and the supplier (`Suppliers.lock`); reverses the entry through `Postings.voidFor(SUPPLIER_PAYMENT, id, reason)` (the period shared and open, the next `AJ` number, the reversal on the entry's date, UC-JRN-004 step 5); sets the payment `ANULADO` with the reason, who and when, raising its version (the balance trigger raises `supplier_balance`); inserts the `audit_event` |
 | 5 | System | Answers `200` with the payment and the new `ETag` |
 | 6 | Web | Shows "Se anuló el pago." and the page in its new state |
 
@@ -1566,6 +1575,13 @@ The test cases of the changes increment 6c-2 makes to built use cases are writte
 |---|---|---|
 | 1 | System | A close of the period, or another writer of an invoice or the supplier, holds it past the lock timeout: `503` with `Retry-After: 1`; nothing changes |
 
+**E9: The preparer voids it** (at Step 4) `JRN_VOID_BY_AUTHOR` (BR-APR-007), the user's decision 2026-11-25
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The user prepared the payment (`created_by`, the round's submitter); its approver, who posted its entry, may void it, administrator included. Answers `422` with `params.document` `SUPPLIER_PAYMENT`; nothing changes. The database refuses it too (`supplier_payment_guard: `voided_by` equal to `created_by``) |
+| 2 | Web | For its preparer, the payment's page shows "Anular pago" disabled with "Usted preparó este pago: debe anularlo otra persona." (UC-PAY-007) |
+
 #### Alternative Flows
 
 **A1: The user cancels** (at Step 1)
@@ -1594,7 +1610,7 @@ The test cases of the changes increment 6c-2 makes to built use cases are writte
 
 **Sample Response** `200`, `ETag: "3"`: the payment with `"status": "ANULADO"`, `voidReason`, `voidedAt`, `voidedBy`, `entry.status` `VOIDED`, `reversal` `{ "number": "AJ-2026-000009" }`, and its `lines` with each invoice's `balance` raised back.
 
-**Error codes:** `PAY_PAYMENT_STATUS_INVALID` (409), `JRN_PERIOD_CLOSED` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `PAY_PAYMENT_STATUS_INVALID` (409), `JRN_VOID_BY_AUTHOR` (422), `JRN_PERIOD_CLOSED` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -1609,6 +1625,8 @@ The test cases of the changes increment 6c-2 makes to built use cases are writte
 | TC-PAY-010-07 | The supplier's balance matches its invoices and payments (C-004, UC-PAY-005) | Three suppliers with invoices | Prepare payments across them; approve two (one in a burst with an invoice of the same supplier); reject one; void one; record one more invoice | Each `201` or `200` | After each step `supplier_balance` of each equals its live invoices' totals less its posted payments' totals; `supplier_balance_drift()` returns nothing; UC-PAY-005 at today totals each supplier at its stored balance; the application role cannot update the row | api |
 | TC-PAY-010-08 | The aging at a past date subtracts the payments that counted then (UC-PAY-005, BR-PAY-007) | The test clock at D + 20; an invoice of 100 000 due on D; a payment of 40 000 dated D + 5, posted; one of 10 000 dated D + 10, posted and voided on D + 20; one of 20 000 dated D + 3, pending; a second invoice of the supplier paid in full on D + 2 | `GET /payables?asOf=` D + 4, D + 5, D + 12, D + 20 | Balances 100 000, 60 000, 50 000, 60 000 | The pending payment never counts; the voided one counts at D + 12 (voided after it), not at D + 20; the paid invoice is not counted in `invoiceCount` from D + 2 | api |
 | TC-PAY-010-09 | Audit event | A posted payment | Void it | `200` | One `audit_event` `supplier_payment.void` INFO with `number`, the reason and the reversal's number; `before` and `after` status; the ledger's `journal_entry.void` and `journal_entry.post` | api |
+| TC-PAY-010-10 | The preparer cannot void it, the approver can (E9, BR-APR-007) | A payment prepared by a person holding `payment.prepare` and `payment.void`, approved by the finance manager | The preparer voids it; then the finance manager | `422 JRN_VOID_BY_AUTHOR` with `document` `SUPPLIER_PAYMENT`; then `200` | After the refusal the payment `CONTABILIZADO`, its entry `POSTED`, the invoice's balance 0, no `supplier_payment.void`; after the void the balance back | api |
+| TC-PAY-010-11 | The database refuses the preparer's void (BR-APR-007) | A posted payment | As the owner role, the void's `UPDATE` (`ANULADO`, reason, time, version + 1) with `voided_by` = `created_by`; the same with another user id | The first refused naming BR-APR-007; the second gets past the guard (rolled back) | `supplier_payment_guard` | api |
 
 ### UC-PAY-011: Reject a supplier payment
 
@@ -1745,13 +1763,13 @@ Parity round of 2026-11-23 (`parity-6c1`, the user's "all of it now"), web: a ne
 | UC-PAY-001 | Implemented (backend and web); the 6c-2 changes (`balance` less posted payments, `pendingPayments`, `open`, the tag "Pagada") built 2026-11-23, backend and web |
 | UC-PAY-002 | Implemented (backend and web); the 6c-2 changes (`payments`, `pendingPayments`, the section "Pagos", "En pagos pendientes", "Pagada") built 2026-11-23, backend and web |
 | UC-PAY-003 | Implemented (backend and web); quantity 1 by default and the lines table's widths revised 2026-11-23 |
-| UC-PAY-004 | Implemented (backend and web); E4 and E12 built 2026-11-23 (increment 6c-2; the web offers "Anular factura" only while nothing is paid or pending); BR-INV-012 widened by the user 2026-11-25 (a voided sale after the purchase no longer blocks its void, `V20261125100100__inv_void_undone_any_document`; TC-PAY-004-12, in `integrations`) |
+| UC-PAY-004 | Implemented (backend and web); E4 and E12 built 2026-11-23 (increment 6c-2; the web offers "Anular factura" only while nothing is paid or pending); BR-INV-012 widened by the user 2026-11-25 (a voided sale after the purchase no longer blocks its void, `V20261125100100__inv_void_undone_any_document`; TC-PAY-004-12, in `integrations`); E13, whoever recorded it cannot void it (BR-APR-007, `JRN_VOID_BY_AUTHOR`, application and database), built 2026-11-25, not committed until the user's review |
 | UC-PAY-005 | Implemented (backend and web); print (A3, TC-PAY-005-07) added 2026-11-23; the payments' clause and "Pagar" built 2026-11-23 (increment 6c-2) |
 | UC-PAY-006 | Implemented (backend and web) 2026-11-23 (increment 6c-2) |
 | UC-PAY-007 | Implemented (backend and web) 2026-11-23 (increment 6c-2; the payee only for `payment.prepare` and `payment.approve`, user decision 2026-11-23) |
 | UC-PAY-008 | Implemented (backend and web) 2026-11-23 (increment 6c-2); cheque numbers as digits and the replay without payee (A5) 2026-11-24 |
 | UC-PAY-009 | Implemented (backend and web) 2026-11-23 (increment 6c-2; BR-JRN-015, user decision 2026-11-23); the payee's fingerprint (E11) and the required-dimension exemption 2026-11-24 |
-| UC-PAY-010 | Implemented (backend and web) 2026-11-23 (increment 6c-2) |
+| UC-PAY-010 | Implemented (backend and web) 2026-11-23 (increment 6c-2); E9, whoever recorded it cannot void it (BR-APR-007, `JRN_VOID_BY_AUTHOR`, application and database), built 2026-11-25, not committed until the user's review |
 | UC-PAY-011 | Implemented (backend and web) 2026-11-23 (increment 6c-2; the reject action, its own id as every action here) |
 
 Backend of increment 6c-2 built 2026-11-23 (the design committed the same day; the user's decisions after it: the copied values of a payment's debit lines are not refused for being inactive, BR-JRN-015; the payee only for `payment.prepare` and `payment.approve`; ADR-0017's note accepted as amendment 3): in `purchasing` the package `pay` (`SupplierPaymentController`, `SupplierPaymentService`, `SupplierPaymentModels`, `InvoicePayments`, and the changes to `SupplierInvoiceService`, `PayablesService` and `PayCodes`) and the migration `V20261123160200__pay_supplier_payment` (the two tables, the guards, the deferred checks, the journal-side trigger, the cheque index, `supplier_balance_write()` and `supplier_balance_drift()` replaced, the invoice's check extended); in `ledger` the migrations `V20261123160000__jrn_payment_types` (the origin `PURCHASING` posts `EG` for `SUPPLIER_PAYMENT`) and `V20261123160300__jrn_payment_line_exemption` (the line guard's exemption of BR-JRN-015), `DocumentType.SUPPLIER_PAYMENT` and `Postings.lines` with the dimension values; in `approval` the migration `V20261123160100__apr_payment_subject` and `SubjectType.PAYMENT`; in `treasury` the first `api`, `treasury.api.BankAccounts` (`JdbcBankAccounts`); in `partners` `Suppliers.lock` with the bank details and `Suppliers.terms` (the same read without a lock); `purchasing` depends on `treasury` as `implementation`; `payment.void` seeded for `FIN_GER` and `ADMIN`. The `api` tests `SupplierPaymentPrepareApiTest`, `SupplierPaymentApproveApiTest`, `SupplierPaymentVoidApiTest`, `SupplierPaymentReadApiTest` (UC-PAY-006, 007, 011) and `SupplierPaymentDatabaseApiTest` (TC-PAY-009-09), with `PaymentFixture`.
@@ -1805,6 +1823,7 @@ Increment 6c-2 (designed and built 2026-11-23) also changed four built use cases
 | `JRN_LINE_DIMENSION_REQUIRED` | 422 | UC-PAY-003, UC-PAY-009 |
 | `JRN_PERIOD_CLOSED` | 409 | UC-PAY-003, UC-PAY-004, UC-PAY-009, UC-PAY-010 |
 | `JRN_PERIOD_MISSING` | 409 | UC-PAY-003, UC-PAY-009 |
+| `JRN_VOID_BY_AUTHOR` | 422 | UC-PAY-004, UC-PAY-010 (BR-APR-007) |
 | `PAGE_SIZE_INVALID` | 400 | UC-PAY-001, UC-PAY-005, UC-PAY-006 |
 | `PAY_AMOUNT_ABOVE_BALANCE` | 422 | UC-PAY-008 |
 | `PAY_BANK_ACCOUNT_CHANGED` | 409 | UC-PAY-009 |

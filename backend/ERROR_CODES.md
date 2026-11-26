@@ -125,6 +125,7 @@ The codes of UC-INV-001..011.
 | `JRN_PERIOD_CLOSED` | 409 | The period of the date is closed | `year`, `month` | BR-JRN-004 | UC-JRN-001, UC-JRN-004 |
 | `JRN_PERIOD_MISSING` | 409 | No period has been opened for the date | `year`, `month` | BR-PER-004 | UC-JRN-001 |
 | `JRN_TOO_FEW_LINES` | 422 | Fewer than two lines | `minimum` | BR-JRN-002 | UC-JRN-001 |
+| `JRN_VOID_BY_AUTHOR` | 422 | The person recorded, issued or prepared the document, or posted the manual entry, so cannot void it; another person voids it. Declared in `ledger` (`ledger.api.refuseVoidByAuthor`), the lowest module every void that reverses an entry shares | `document` (`SALE`, `RECEIPT`, `SUPPLIER_INVOICE`, `SUPPLIER_PAYMENT`, `BANK_MOVEMENT`, `JOURNAL_ENTRY` for a manual entry) | BR-APR-007 | UC-JRN-004, UC-TRE-008, UC-PAY-004, UC-PAY-010, UC-SAL-004, UC-SAL-010 |
 
 ### PAY
 

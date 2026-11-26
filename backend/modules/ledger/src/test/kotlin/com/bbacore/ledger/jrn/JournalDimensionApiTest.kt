@@ -345,7 +345,7 @@ class JournalDimensionApiTest : JournalApiTest() {
                                 "CASE WHEN line_no = 1 THEN '$other'::uuid END FROM journal_entry_line WHERE entry_id = '$id'",
                         )
                         statement.executeUpdate(
-                            "UPDATE journal_entry SET status = 'VOIDED', void_reason = 'x', reversed_by = '$reversal', version = version + 1 WHERE id = '$id'",
+                            "UPDATE journal_entry SET status = 'VOIDED', void_reason = 'x', reversed_by = '$reversal', version = version + 1, updated_by = gen_random_uuid() WHERE id = '$id'",
                         )
                     }
                 }

@@ -1,6 +1,7 @@
 package com.bbacore.sales.rec
 
 import com.bbacore.kernel.SortKey
+import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
@@ -120,7 +121,12 @@ internal class ReceiptController(
     @Parameter(name = CUSTOMER_ID, `in` = ParameterIn.QUERY, schema = Schema(type = "string", format = "uuid"))
     @Parameter(name = STATUS, `in` = ParameterIn.QUERY, array = ArraySchema(schema = Schema(implementation = ReceiptStatus::class)))
     @Parameter(name = FORM, `in` = ParameterIn.QUERY, array = ArraySchema(schema = Schema(implementation = ReceiptForm::class)))
-    @Parameter(name = BANK_ACCOUNT_ID, `in` = ParameterIn.QUERY, schema = Schema(type = "string", format = "uuid"))
+    @Parameter(
+        name = BANK_ACCOUNT_ID,
+        `in` = ParameterIn.QUERY,
+        description = "Needs bank.read besides receipt.read (403 AUTH_FORBIDDEN otherwise)",
+        schema = Schema(type = "string", format = "uuid"),
+    )
     @Parameter(
         name = FROM,
         `in` = ParameterIn.QUERY,
@@ -161,6 +167,11 @@ internal class ReceiptController(
             list.filter(STATUS).map { value -> ReceiptStatus.entries.firstOrNull { it.name == value } ?: throw invalid(STATUS) }
         val forms = list.filter(FORM).map { value -> ReceiptForm.entries.firstOrNull { it.name == value } ?: throw invalid(FORM) }
         val bank = single(list, BANK_ACCOUNT_ID)?.let { JsonBody.parseUuid(it) ?: throw invalid(BANK_ACCOUNT_ID) }
+        // E3 (security review M1): filtering by a bank account tells which receipts went into it, so it needs bank.read, as the
+        // answer names the account only for it; refused as a bank form is refused at recording (UC-SAL-009 E4).
+        if (bank != null && SalPermissions.BANK_READ !in session.permissions) {
+            throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to SalPermissions.BANK_READ))
+        }
         val from = date(list, FROM)
         val to = date(list, TO)
         if (from != null && to != null && from.isAfter(to)) throw invalid(FROM)

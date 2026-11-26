@@ -18,6 +18,7 @@ import com.bbacore.ledger.api.PostingCommand
 import com.bbacore.ledger.api.PostingLine
 import com.bbacore.ledger.api.PostingPurpose
 import com.bbacore.ledger.api.Postings
+import com.bbacore.ledger.api.refuseVoidByAuthor
 import com.bbacore.numbering.api.NumberSequences
 import com.bbacore.partners.api.SupplierTerms
 import com.bbacore.partners.api.Suppliers
@@ -464,6 +465,7 @@ internal class SupplierPaymentService(
         session: CurrentSession,
     ): SupplierPaymentResponse {
         val row = find(id, lock = true) ?: throw notFound() // E2
+        refuseVoidByAuthor(DocumentType.SUPPLIER_PAYMENT, row.createdBy, session.userId) // E9, BR-APR-007: the preparer
         if (row.status != PaymentStatus.CONTABILIZADO) {
             throw ApiException(PayErrorCode.PAY_PAYMENT_STATUS_INVALID, mapOf("status" to row.status.name)) // E3
         }

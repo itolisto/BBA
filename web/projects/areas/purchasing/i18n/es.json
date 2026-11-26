@@ -276,7 +276,8 @@
       },
       "payments": "Pagos",
       "noPayments": "Sin pagos.",
-      "voidBlocked": "La factura tiene pagos aplicados o pendientes de aprobación: no se puede anular mientras tanto."
+      "voidBlocked": "La factura tiene pagos aplicados o pendientes de aprobación: no se puede anular mientras tanto.",
+      "voidBarred": "Usted registró esta factura: debe anularla otra persona."
     },
     "invoiceForm": {
       "title": "Registrar factura de proveedor",
@@ -448,6 +449,7 @@
       "reject": "Rechazar",
       "void": "Anular pago",
       "barred": "Usted preparó este pago.",
+      "voidBarred": "Usted preparó este pago: debe anularlo otra persona.",
       "data": "Datos del pago",
       "approval": "Aprobación",
       "timeline": "Aprobación del pago",

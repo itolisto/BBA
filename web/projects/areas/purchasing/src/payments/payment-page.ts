@@ -146,12 +146,13 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
                   icon="block"
                   data-testid="void-payment"
                   [label]="'purchasing.paymentPage.void' | translate"
+                  [disabled]="barred(actions().void)"
                   (clicked)="voidPayment(p)"
                 />
               }
             </div>
-            @if (barredNote()) {
-              <p class="text-secondary barred" data-testid="barred">{{ 'purchasing.paymentPage.barred' | translate }}</p>
+            @if (barredNote(); as key) {
+              <p class="text-secondary barred" data-testid="barred">{{ key | translate }}</p>
             }
           }
 
@@ -370,9 +371,11 @@ export class PaymentPage {
   private readonly me = computed(() => this.session.me()?.user.id ?? null);
   protected readonly actions = computed(() => paymentActionsOf(this.payment()!, this.me(), (permission) => this.session.can(permission)));
   protected readonly anyAction = computed(() => Object.values(this.actions()).some((action) => action.show));
+  /** The reason the preparer is barred, said once under the actions: deciding (BR-APR-002) or voiding (BR-APR-007). */
   protected readonly barredNote = computed(() => {
     const a = this.actions();
-    return [a.approve, a.reject].some((action) => action.show && action.barred !== null);
+    if ([a.approve, a.reject].some((action) => action.show && action.barred !== null)) return 'purchasing.paymentPage.barred';
+    return a.void.show && a.void.barred !== null ? 'purchasing.paymentPage.voidBarred' : null;
   });
   /** UC-PAY-007 A2: a pending electronic payment whose supplier's bank details are not verified will be refused. */
   protected readonly unverified = computed(() => {

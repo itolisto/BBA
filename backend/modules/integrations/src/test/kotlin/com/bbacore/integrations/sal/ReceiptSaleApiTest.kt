@@ -83,6 +83,69 @@ class ReceiptSaleApiTest : SaleTestBase() {
     }
 
     @Test
+    fun `TC-SAL-010-11 at once - the last balance, a receipt's void and a new receipt, a receipt and the sale's void`() {
+        val c = company()
+        val d = desk(c)
+        val second = signedIn(c.tenant, RECEIPT_READ, RECEIPT_CREATE, SALE_READ)
+
+        fun consistent() {
+            // No overpayment, no annulled sale with a posted receipt, and C-005 equal to its drift check's figure.
+            assertTrue(
+                c
+                    .query(
+                        "SELECT s.id FROM sale s JOIN receipt_application x ON x.sale_id = s.id JOIN receipt r ON r.id = x.receipt_id " +
+                            "WHERE r.status = 'CONTABILIZADO' GROUP BY s.id, s.total, s.status, s.fel_status " +
+                            "HAVING sum(x.amount) > s.total OR s.status <> 'EMITIDA' OR s.fel_status <> 'CERTIFICADO'",
+                    ).isEmpty(),
+            )
+            assertEquals(emptyList<Map<String, Any?>>(), c.drift())
+        }
+
+        repeat(3) {
+            // Two receipts racing for the last 40 000 of a sale already collected 60 000: one gets it.
+            val sale = d.sale(100_000)
+            d.recorded(d.body(listOf(sale to 60_000L)))
+            val pair =
+                d.concurrently(
+                    { d.record(d.body(listOf(sale to 40_000L))) },
+                    { d.record(d.body(listOf(sale to 40_000L)), by = second) },
+                )
+            assertEquals(listOf(201, 422), pair.map { it.httpStatus() }.sorted())
+            pair.single { it.httpStatus() == 422 }.expectError(422, "SAL_RECEIPT_ABOVE_BALANCE").also {
+                assertEquals(0, it.read<Number>("$.params.balance").toInt())
+            }
+            assertEquals(0L, d.saleBalance(sale))
+            consistent()
+
+            // A receipt's void and a new receipt of the same sale in full: the void always goes through; the new receipt only
+            // when the void came first.
+            val full = d.sale(80_000)
+            val first = d.recorded(d.body(listOf(full to 80_000L)))
+            val (voided, recorded) =
+                d.concurrently(
+                    { d.void(first, version = 1) },
+                    { d.record(d.body(listOf(full to 80_000L)), by = second) },
+                )
+            assertEquals(200, voided.httpStatus(), voided.body())
+            if (recorded.httpStatus() == 201) {
+                assertEquals(0L, d.saleBalance(full))
+            } else {
+                recorded.expectError(422, "SAL_RECEIPT_ABOVE_BALANCE")
+                assertEquals(80_000L, d.saleBalance(full))
+            }
+            consistent()
+
+            // A receipt and the sale's void: never both.
+            val voidable = d.sale(50_000)
+            val version = c.version(voidable)
+            val (receipt, saleVoid) =
+                d.concurrently({ d.record(d.body(listOf(voidable to 50_000L))) }, { c.void(voidable, version = version) })
+            assertTrue((receipt.httpStatus() == 201) != (saleVoid.httpStatus() == 200), "${receipt.body()} ${saleVoid.body()}")
+            consistent()
+        }
+    }
+
+    @Test
     fun `TC-SAL-009-17 a sale with receipts cannot be voided (UC-SAL-004 E6)`() {
         val c = company()
         val d = desk(c)

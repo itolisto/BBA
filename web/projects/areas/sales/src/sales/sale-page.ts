@@ -99,13 +99,16 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="block"
                   data-testid="void-sale"
                   [label]="'sales.page.void' | translate"
-                  [disabled]="hasCollections()"
+                  [disabled]="hasCollections() || issuedByMe()"
                   (clicked)="voidSale(s)"
                 />
               }
             </div>
           </bba-page-header>
-          @if (canVoid && voidableNow() && hasCollections()) {
+          @if (canVoid && voidableNow() && issuedByMe()) {
+            <!-- UC-SAL-004 E15 (BR-APR-007): the issuer cannot void it; said in words, never only in a tooltip. -->
+            <p class="text-secondary note" data-testid="void-barred">{{ 'sales.page.voidBarred' | translate }}</p>
+          } @else if (canVoid && voidableNow() && hasCollections()) {
             <!-- UC-SAL-004 E6 (7b-2): a posted receipt applies; the reason is said in words, never only in a tooltip. -->
             <p class="text-secondary note" data-testid="void-blocked">{{ 'sales.page.hasCollections' | translate }}</p>
           }
@@ -495,6 +498,11 @@ export class SalePage {
   protected readonly paid = computed(() => {
     const s = this.sale();
     return !!s && isPaid(s);
+  });
+  /** BR-APR-007 (UC-SAL-004 E15): whoever issued the sale cannot void it. */
+  protected readonly issuedByMe = computed(() => {
+    const me = this.session.me()?.user.id ?? null;
+    return me !== null && this.sale()?.createdBy === me;
   });
   protected readonly hasCollections = computed(() => {
     const s = this.sale();

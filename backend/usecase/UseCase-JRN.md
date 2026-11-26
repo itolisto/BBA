@@ -95,7 +95,7 @@ Entry form opened by the menu: the overlay `open18` L9016 (save `save18` L9008; 
 | UC-JRN-001 | Post a manual journal entry | `POST /api/v1/journal-entries` | `journal.post` | BR-JRN-001, BR-JRN-002, BR-JRN-003, BR-JRN-004, BR-JRN-006, BR-JRN-007, BR-JRN-010, BR-JRN-011, BR-JRN-013, BR-DIM-002, BR-PER-004, BR-NUM-001, BR-APR-005 |
 | UC-JRN-002 | List journal entries | `GET /api/v1/journal-entries` | `journal.read` | BR-FIN-001, BR-APR-005 |
 | UC-JRN-003 | Get one journal entry | `GET /api/v1/journal-entries/{id}` | `journal.read` | BR-APR-005 |
-| UC-JRN-004 | Void a journal entry | `POST /api/v1/journal-entries/{id}/void` | `journal.void` | BR-JRN-004, BR-JRN-005, BR-JRN-006, BR-JRN-008, BR-JRN-013, BR-JRN-014, BR-NUM-001, BR-APR-005 |
+| UC-JRN-004 | Void a journal entry | `POST /api/v1/journal-entries/{id}/void` | `journal.void` | BR-JRN-004, BR-JRN-005, BR-JRN-006, BR-JRN-008, BR-JRN-013, BR-JRN-014, BR-NUM-001, BR-APR-005, BR-APR-007 |
 
 ---
 
@@ -504,7 +504,7 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | 1 | Web | Sends `GET /api/v1/journal-entries/{id}` |
 | 2 | System | Reads the entry and its lines under RLS, lines ordered by `line_no` |
 | 3 | System | Answers `200` with the entry and `ETag: "<version>"` |
-| 4 | Web | Shows number, date, concept, type, state, the lines with account code and name and the dimension values each carries (branch, cost centre, business line and project as code and name; a kind the line does not carry is left out), the total, and for a voided entry its reason and a link to the reversal; for a reversal a link to the original. An entry with a document reads its origin ("Movimiento bancario") with a link to the document's page (UC-TRE-006); designed with increment 6c-2, a supplier payment's entry reads "Pago a proveedor" with a link to the payment's page (UC-PAY-007) for a user with `payment.read`; since increment 7b-1 (web 2026-11-25), a sale's entry reads "Venta" and its cost entry (purpose `COST`) "Costo de venta", each with a link to the sale's page (UC-SAL-002) for a user with `sale.read`; designed with increment 7b-2, a receipt's entry reads "Cobro" with a link to the receipt's page (UC-SAL-008) for a user with `receipt.read`. "Anular partida" is offered to a user with `journal.void` on a posted entry that is not a reversal and has no document (BR-JRN-014) |
+| 4 | Web | Shows number, date, concept, type, state, the lines with account code and name and the dimension values each carries (branch, cost centre, business line and project as code and name; a kind the line does not carry is left out), the total, and for a voided entry its reason and a link to the reversal; for a reversal a link to the original. An entry with a document reads its origin ("Movimiento bancario") with a link to the document's page (UC-TRE-006); designed with increment 6c-2, a supplier payment's entry reads "Pago a proveedor" with a link to the payment's page (UC-PAY-007) for a user with `payment.read`; since increment 7b-1 (web 2026-11-25), a sale's entry reads "Venta" and its cost entry (purpose `COST`) "Costo de venta", each with a link to the sale's page (UC-SAL-002) for a user with `sale.read`; designed with increment 7b-2, a receipt's entry reads "Cobro" with a link to the receipt's page (UC-SAL-008) for a user with `receipt.read`. "Anular partida" is offered to a user with `journal.void` on a posted entry that is not a reversal and has no document (BR-JRN-014), disabled for whoever posted it with "Usted registró esta partida: debe anularla otra persona." (BR-APR-007, UC-JRN-004 E11) |
 
 #### Error Flows
 
@@ -539,7 +539,7 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | TC-JRN-003-05 | Id is not a UUID | none | `/journal-entries/abc` | `404 RESOURCE_NOT_FOUND` | | api |
 | TC-JRN-003-06 | No permission | User without `journal.read` | Existing id | `403 AUTH_FORBIDDEN` | Same answer for a random id | api |
 | TC-JRN-003-07 | A module's entry | A bank deposit's entry, then its void | `GET` the entry and its reversal | The entry has `document` and `origin` `TREASURY`; the reversal has `document` null, `origin` `REVERSAL` and `reference` the entry's number | The lines are the movement's (line 1 the bank account) | api |
-| TC-JRN-003-08 | A module's entry on screen | A bank deposit recorded by the spec | Open its entry from the movement's page | The entry reads "Movimiento bancario" with a link back to the movement; no "Anular partida" | The link opens the movement | e2e |
+| TC-JRN-003-08 | A module's entry on screen | A bank deposit the spec records as the finance manager (voided in `finally` by the administrator, BR-APR-007; the movement's page shows "Anular movimiento" disabled with the reason to its recorder) | Open its entry from the movement's page | The entry reads "Movimiento bancario" with a link back to the movement; no "Anular partida" | The link opens the movement | e2e |
 
 ### UC-JRN-004: Void a journal entry
 
@@ -552,11 +552,11 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | Primary Actor | Accounting user |
 | Trigger | Clicks "Anular partida" on the detail of a posted entry, writes the reason and confirms |
 
-**Preconditions:** Permission `journal.void`. The entry is posted, is not a reversal and belongs to no document (BR-JRN-014). The period of its date is open.
+**Preconditions:** Permission `journal.void`. The user did not post the entry (BR-APR-007). The entry is posted, is not a reversal and belongs to no document (BR-JRN-014). The period of its date is open.
 
 **Postconditions (Success):** The original is `VOIDED` with `void_reason` and `reversed_by`, its `version` one higher; a reversal exists with status `POSTED`, type `AJ`, origin `REVERSAL`, `reversal_of` and `reference` pointing at the original, the lines swapped, and the next `AJ` number; two audit events exist (`journal_entry.void`, `journal_entry.post`).
 
-**Rules:** BR-JRN-004, BR-JRN-005, BR-JRN-006, BR-JRN-008, BR-JRN-013, BR-NUM-001, BR-APR-005
+**Rules:** BR-JRN-004, BR-JRN-005, BR-JRN-006, BR-JRN-008, BR-JRN-013, BR-NUM-001, BR-APR-005, BR-APR-007
 
 **Prototype:** `anularPartida` L758-774 (the reversal through `crearPartida` with the lines swapped, type taken from the origin map so `AJ`, original marked `ANULADA` with `motivo` and `reversaId`), reached only from the sale void `anularVenta` L1036. Deliberate differences: a manual action with a required reason and its own permission; a reversal cannot be voided; the void is atomic (the prototype can stop after the first of two reversals when the period is closed); both events are audited; the reversal has no generated concept text.
 
@@ -567,7 +567,7 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | 1 | User | Clicks "Anular partida"; a dialog shows the number, says that a reversal will be created and the original stays visible as annulled, and asks for the reason. The user writes it and confirms |
 | 2 | Web | Sends `POST /api/v1/journal-entries/{id}/void` with `{ "reason": "..." }`, `If-Match: "<version>"` and `X-XSRF-TOKEN` |
 | 3 | System | Runs the checks of "Every authenticated request", validates the body (`reason` 1 to 500 characters after trimming) and reads the entry under RLS |
-| 4 | System | Checks that the entry is `POSTED`, not a reversal (BR-JRN-008) and not a module's entry (BR-JRN-014) |
+| 4 | System | Checks that the entry is `POSTED`, not a reversal (BR-JRN-008), not a module's entry (BR-JRN-014), and that the user did not post it (E11, BR-APR-007; the entry's `created_by`, which never changes) |
 | 5 | System | In one transaction: takes a shared lock on the original's period and checks that it is open (BR-JRN-004); takes the next `AJ` number of the entry's year (BR-NUM-001); locks the original; inserts the reversal and its lines (the same accounts in the same order, each debit and credit swapped, descriptions and dimension values copied, whatever the values' state now: BR-JRN-013); then updates the original where the id and the version match and the status is `POSTED`, setting `VOIDED`, the reason and `reversed_by` (the reversal comes first because `reversed_by` points at it, and the database checks that the pair mirrors each other), and raising the version |
 | 6 | System | Inserts the `audit_event` `journal_entry.void` on the original (`after` holds the reason and the reversal's number) and `journal_entry.post` on the reversal (`after` holds its number and `origin` `REVERSAL`) |
 | 7 | System | Answers `200` with the original (now `VOIDED`, `reversedBy` set, with its lines) and the new `ETag` |
@@ -639,6 +639,13 @@ The checks run in the order of the steps: when an entry has several faults, the 
 |---|---|---|
 | 1 | System | Answers `403` and changes nothing |
 
+**E11: Whoever posted it voids it** (at Step 4) `JRN_VOID_BY_AUTHOR` (BR-APR-007), the user's decision 2026-11-25
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The user posted the manual entry (`created_by`), administrator included. Answers `422` with `params.document` `JOURNAL_ENTRY`; nothing changes and no number is taken. The database refuses it too (`journal_entry_void_only: an entry of origin `MANUAL` whose void names `updated_by` equal to `created_by`; a module's entry is voided from its document, under its document's own author`) |
+| 2 | Web | For whoever posted it, the entry's page shows "Anular partida" disabled with "Usted registró esta partida: debe anularla otra persona." (UC-JRN-003) |
+
 #### Alternative Flows
 
 **A1: The user cancels** (at Step 1)
@@ -667,13 +674,13 @@ The checks run in the order of the steps: when an entry has several faults, the 
 
 **Sample Response** `200`, `ETag: "2"`: the entry of UC-JRN-001 with `"status": "VOIDED"`, `"voidReason": "Registrada contra la cuenta equivocada"`, `"reversedBy": "<id of the reversal>"` and `"version": 2`. The reversal is read with UC-JRN-003: `"number": "AJ-2026-000001"`, `"type": "AJ"`, `"origin": "REVERSAL"`, `"reversalOf"` the original's id, `"reference": "DI-2026-000001"`, `"concept": null`, the same lines with debit and credit swapped.
 
-**Error codes:** `JRN_PERIOD_CLOSED` (409), `JRN_ENTRY_NOT_POSTED` (409), `JRN_ENTRY_BELONGS_TO_DOCUMENT` (409), `JRN_ENTRY_IS_REVERSAL` (422), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `JRN_PERIOD_CLOSED` (409), `JRN_ENTRY_NOT_POSTED` (409), `JRN_ENTRY_BELONGS_TO_DOCUMENT` (409), `JRN_ENTRY_IS_REVERSAL` (422), `JRN_VOID_BY_AUTHOR` (422), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-JRN-004-01 | Void from the screen | User with `journal.void`, a posted entry | Click "Anular partida", write a reason, confirm | The entry reads "Anulada" with a link to its reversal | The confirm button is disabled with an empty reason; the action is not offered on a reversal or on a voided entry | e2e |
+| TC-JRN-004-01 | Void from the screen | An entry the spec posts as the administrator; the finance manager (`journal.void`) | The administrator opens it; the finance manager clicks "Anular partida", writes a reason, confirms | The administrator sees "Anular partida" disabled with "Usted registró esta partida: debe anularla otra persona." (E11); the entry reads "Anulada" with a link to its reversal | The confirm button is disabled with an empty reason; the action is not offered on a reversal or on a voided entry | e2e |
 | TC-JRN-004-02 | Void | Posted entry at version 1 | `POST` with a reason, `If-Match: "1"` | `200`, `ETag: "2"` | `status` `VOIDED`, `voidReason`, `reversedBy` set | api |
 | TC-JRN-004-03 | The reversal | Same | Read the reversal with `GET` | `200` | Type `AJ`, origin `REVERSAL`, `AJ-<year>-000001`, `reversalOf`, `reference` the original's number, `concept` null; same date and period; the same accounts in the same order with debit and credit swapped | api |
 | TC-JRN-004-04 | The pair nets to zero | A posted entry | Void it | `200` | For each account, the debits and credits of the pair are equal; `total` of both equal | api |
@@ -695,6 +702,8 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | TC-JRN-004-20 | The database mirrors the dimensions | A posted entry with a cost centre on line 1 | As the owner role, a reversal whose line 1 carries another cost centre, then the void's update | The database refuses the update | `journal_entry_void_only` compares the four columns | api |
 | TC-JRN-004-21 | A module's entry is voided from its document | A bank deposit's entry (UC-TRE-007) | `POST` its void with `journal.void` | `409 JRN_ENTRY_BELONGS_TO_DOCUMENT` with `documentType` `BANK_MOVEMENT` and `documentId` | The entry stays `POSTED`, no reversal, no `AJ` number taken | api |
 | TC-JRN-004-22 | The database keeps one live entry per document | A bank deposit's entry | As the owner role: a second `POSTED` entry for the same document and purpose; a module's entry with a document type and no id; a module's entry with no document; a change of a posted entry's document | The database refuses each | `journal_entry_document_uq`, `journal_entry_document_ck` and the immutability guard name the failure | api |
+| TC-JRN-004-23 | Whoever posted it cannot void it (E11, BR-APR-007) | A manual entry posted by a person holding `journal.post` and `journal.void` | That person voids it; then another person with `journal.void` | `422 JRN_VOID_BY_AUTHOR` with `document` `JOURNAL_ENTRY`; then `200` | After the refusal the entry `POSTED` at version 1, no `AJ` number taken, no `journal_entry.void` | api |
+| TC-JRN-004-24 | The database refuses the void of a manual entry by whoever posted it (BR-APR-007) | A posted manual entry | As the owner role, the void as the application writes it (the `AJ` number, the mirrored reversal, the original `VOIDED`) with `updated_by` = `created_by`; the same with another user id | The first refused naming BR-APR-007; the second passes (rolled back) | `journal_entry_void_only` | api |
 
 ---
 
@@ -705,7 +714,7 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | UC-JRN-001 | Implemented (backend and web) |
 | UC-JRN-002 | Implemented (backend and web) |
 | UC-JRN-003 | Implemented (backend and web); a supplier payment's entry reads "Pago a proveedor" with a link to its page for `payment.read` (increment 6c-2, web 2026-11-23); a sale's entries "Venta" and "Costo de venta" with a link for `sale.read`, increment 7b-1: the document `SALE` (purposes `MAIN` and `COST`) backend built 2026-11-25 (TC-SAL-003-03), the label and the link web built 2026-11-25 (fix round of 7b-1); a receipt's entry "Cobro", document `RECEIPT`, designed with increment 7b-2 (2026-11-25; TC-SAL-009-02), backend built 2026-11-25, the label and the link (for `receipt.read`) web built 2026-11-25 |
-| UC-JRN-004 | Implemented (backend and web); E10, the `document` of a module's entry and the types `IN`, `EG`, `TB` added 2026-11-22 (increment 6a); a receipt's entry refused by E10, designed with increment 7b-2 (2026-11-25; TC-SAL-010-08), backend built 2026-11-25 |
+| UC-JRN-004 | Implemented (backend and web); E10, the `document` of a module's entry and the types `IN`, `EG`, `TB` added 2026-11-22 (increment 6a); a receipt's entry refused by E10, designed with increment 7b-2 (2026-11-25; TC-SAL-010-08), backend built 2026-11-25; E11, whoever recorded it cannot void it (BR-APR-007, `JRN_VOID_BY_AUTHOR`, application and database), built 2026-11-25, not committed until the user's review |
 
 The web (2026-11-18, completed 2026-11-19): the register (`/contabilidad/partidas`) with date, type, account, text and voided filters, the entry screen (`/contabilidad/nueva-partida`) and the entry detail with the void action. The date field takes typed dates and a calendar. The account picker and the register's account filter need `account.read`: without it the entry screen shows the error state of the 403 and the register does not offer the filter.
 
@@ -730,6 +739,7 @@ The web (2026-11-18, completed 2026-11-19): the register (`/contabilidad/partida
 | `JRN_PERIOD_CLOSED` | 409 | UC-JRN-001, UC-JRN-004 |
 | `JRN_PERIOD_MISSING` | 409 | UC-JRN-001 |
 | `JRN_TOO_FEW_LINES` | 422 | UC-JRN-001 |
+| `JRN_VOID_BY_AUTHOR` | 422 | UC-JRN-004 (BR-APR-007; also raised for the documents' voids, UC-TRE-008, UC-PAY-004, UC-PAY-010, UC-SAL-004, UC-SAL-010) |
 | `PAGE_SIZE_INVALID` | 400 | UC-JRN-002 |
 | `QUERY_PARAM_INVALID` | 400 | UC-JRN-002 |
 | `RESOURCE_NOT_FOUND` | 404 | UC-JRN-003, UC-JRN-004 |

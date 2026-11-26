@@ -28,11 +28,12 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
 
 /**
  * A receipt's page (UC-SAL-008): the header facts (customer, date, form, where the money went: Caja, or the bank account with the
- * ledger account it debits, or "Banco" when the API names no account to a session without `bank.read`; the reference, the amount,
+ * ledger account it debits, or "Banco" for both when the API names no account to a session without `bank.read`; the reference, the amount,
  * notes), the sales it collected with each one's balance now (links for who holds `sale.read`), its entry and reversal (links for
  * `journal.read`), and a void's reason, who and when. "Anular cobro" (UC-SAL-010) on a posted receipt for who holds `receipt.void`:
  * a confirmation with a required reason that sends the version on screen as `If-Match`; a refusal is said in the dialog, a closed
- * period also on the page after it, and the page then shows what is stored now.
+ * period also on the page after it, and the page then shows what is stored now. Its recorder sees it disabled with the reason
+ * (BR-APR-007).
  */
 @Component({
   selector: 'bba-receipt-page',
@@ -81,11 +82,15 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="block"
                   data-testid="void-receipt"
                   [label]="'sales.receiptPage.void' | translate"
+                  [disabled]="recordedByMe()"
                   (clicked)="voidReceipt(r)"
                 />
               }
             </div>
           </bba-page-header>
+          @if (canVoid && r.status === 'CONTABILIZADO' && recordedByMe()) {
+            <p class="text-secondary text-caption barred" data-testid="void-barred">{{ 'sales.receiptPage.voidBarred' | translate }}</p>
+          }
 
           @if (advice(); as advised) {
             <bba-banner tone="warning" data-testid="refusal-advice">{{ advised.key | translate: advised.params }}</bba-banner>
@@ -264,7 +269,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     .total-label {
       text-align: left;
     }
-    .trail {
+    .trail,
+    .barred {
       margin: 0;
     }
   `
@@ -290,6 +296,11 @@ export class ReceiptPage {
     const load = this.load();
     return load.state === 'ready' ? load.receipt : null;
   });
+  /** BR-APR-007 (UC-SAL-010 E9): whoever recorded the receipt cannot void it; the button shows disabled with the reason. */
+  protected readonly recordedByMe = computed(() => {
+    const me = this.session.me()?.user.id ?? null;
+    return me !== null && this.receipt()?.createdBy === me;
+  });
   protected readonly tone = computed(() => {
     const r = this.receipt();
     return r ? (RECEIPT_TONE[r.status] ?? 'neutral') : 'neutral';
@@ -311,7 +322,12 @@ export class ReceiptPage {
             ? `${bank.name} · ${bank.bankName} ${bank.accountNumber}${bank.active ? '' : ` (${this.t('page.inactive')})`}`
             : this.t('receipt.bank')
       },
-      { label: this.t('receipt.ledgerAccount'), value: `${r.debitAccount.code} ${r.debitAccount.name}`, mono: false },
+      {
+        label: this.t('receipt.ledgerAccount'),
+        // M1 (security review 2026-11-25): without bank.read the API names no bank's ledger account either: "Banco".
+        value: r.debitAccount ? `${r.debitAccount.code} ${r.debitAccount.name}` : this.t('receipt.bank'),
+        mono: false
+      },
       { label: this.t('receipt.reference'), value: r.reference ?? null, mono: true },
       { label: this.t('receipt.currency'), value: r.currency },
       { label: this.t('receipt.notes'), value: r.notes ?? null }

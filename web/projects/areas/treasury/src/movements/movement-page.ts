@@ -74,11 +74,16 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   icon="block"
                   data-testid="void-movement"
                   [label]="'treasury.movementPage.void' | translate"
+                  [disabled]="recordedByMe()"
                   (clicked)="voidMovement(m)"
                 />
               }
             </div>
           </bba-page-header>
+          @if (canVoid && m.status === 'REGISTRADO' && recordedByMe()) {
+            <!-- UC-TRE-008 E8 (BR-APR-007): whoever recorded the movement cannot void it. -->
+            <p class="text-secondary text-caption barred" data-testid="void-barred">{{ 'treasury.movementPage.voidBarred' | translate }}</p>
+          }
 
           @if (m.status === 'ANULADO') {
             <bba-banner tone="info" data-testid="voided-note">{{ 'treasury.movementPage.voidedNote' | translate }}</bba-banner>
@@ -145,6 +150,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       flex-direction: column;
       gap: var(--space-4);
     }
+    .barred {
+      margin: 0;
+    }
     .header-actions {
       display: flex;
       flex-wrap: wrap;
@@ -192,6 +200,11 @@ export class MovementPage {
   protected readonly canVoid = this.session.can('bank_movement.void');
   protected readonly canJournal = this.session.can('journal.read');
   protected readonly load = signal<Load>({ state: 'loading' });
+  /** BR-APR-007 (UC-TRE-008 E8): whoever recorded the movement cannot void it; the button shows disabled with the reason. */
+  protected readonly recordedByMe = computed(() => {
+    const me = this.session.me()?.user.id ?? null;
+    return me !== null && this.movement()?.createdBy === me;
+  });
   protected readonly movement = computed(() => {
     const load = this.load();
     return load.state === 'ready' ? load.movement : null;

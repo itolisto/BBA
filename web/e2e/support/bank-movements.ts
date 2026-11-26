@@ -5,8 +5,9 @@ import { USERS, signIn } from './session';
 
 /**
  * The first demo company's two seeded bank accounts (db/seeds/100_demo_bank_accounts.sql), which the movement specs record on. A
- * movement is never deleted (BR-TRE-006): every movement a spec records is voided in its `finally` by the finance manager, which
- * reverses its entry, so the balances of the ledger accounts come back to what they were. The accounts keep their mark of having
+ * movement is never deleted (BR-TRE-006): every movement a spec records is voided in its `finally` by the finance manager, or by the
+ * administrator when the finance manager recorded it (whoever recorded a movement cannot void it, BR-APR-007), which reverses its
+ * entry, so the balances of the ledger accounts come back to what they were. The accounts keep their mark of having
  * movements (BR-TRE-002), which no spec changes back.
  */
 export const BI = 'BI Monetaria principal';
