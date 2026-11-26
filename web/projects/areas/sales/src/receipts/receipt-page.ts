@@ -116,6 +116,11 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   'sales.receiptPage.openCustomer' | translate: { code: r.customer.code }
                 }}</a>
               }
+              @if (r.cashSession && canSession()) {
+                <a class="link customer-link" data-testid="session-link" [routerLink]="['/ventas/caja', r.cashSession.id]">{{
+                  'sales.receiptPage.openSession' | translate: { number: r.cashSession.number }
+                }}</a>
+              }
             </bba-card>
             <bba-card [heading]="'sales.receiptPage.accounting' | translate">
               <dl class="facts">
@@ -301,6 +306,10 @@ export class ReceiptPage {
     const me = this.session.me()?.user.id ?? null;
     return me !== null && this.receipt()?.createdBy === me;
   });
+  /** 7d: the session's page opens for `cash.read`, or for its own cashier (the receipt's recorder) with `cash.operate`. */
+  protected readonly canSession = computed(
+    () => this.session.can('cash.read') || (this.session.can('cash.operate') && this.recordedByMe())
+  );
   protected readonly tone = computed(() => {
     const r = this.receipt();
     return r ? (RECEIPT_TONE[r.status] ?? 'neutral') : 'neutral';
@@ -328,6 +337,15 @@ export class ReceiptPage {
         value: r.debitAccount ? `${r.debitAccount.code} ${r.debitAccount.name}` : this.t('receipt.bank'),
         mono: false
       },
+      // 7d (UC-SAL-008, TC-POS-002-07): the cash session that counts a cash receipt, and its branch.
+      ...(r.cashSession
+        ? [
+            {
+              label: this.t('receipt.cashSession'),
+              value: `${r.cashSession.number} · ${r.cashSession.branch.code} ${r.cashSession.branch.name}`
+            }
+          ]
+        : []),
       { label: this.t('receipt.reference'), value: r.reference ?? null, mono: true },
       { label: this.t('receipt.currency'), value: r.currency },
       { label: this.t('receipt.notes'), value: r.notes ?? null }

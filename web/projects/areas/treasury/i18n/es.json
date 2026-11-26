@@ -114,7 +114,7 @@
       "save": "Guardar",
       "created": "Se creó la cuenta bancaria.",
       "saved": "Se guardó la cuenta bancaria.",
-      "ledgerLocked": "La cuenta ya tiene movimientos, pagos a proveedores, ventas de contado o cobros contabilizados: su cuenta contable no se puede cambiar."
+      "ledgerLocked": "La cuenta ya tiene movimientos, pagos a proveedores, ventas de contado, cobros o depósitos de caja contabilizados: su cuenta contable no se puede cambiar."
     },
     "movementKind": {
       "DEPOSITO": "Depósito",
@@ -173,7 +173,7 @@
       "referenceHint": "El número de la boleta, la nota o la transferencia del banco.",
       "destinationHint": "Otra cuenta bancaria activa de la empresa, que recibe el dinero.",
       "counterpartHint": {
-        "DEPOSITO": "De dónde viene el dinero, por ejemplo la caja.",
+        "DEPOSITO": "De dónde viene el dinero, por ejemplo «Depósitos en tránsito». El efectivo de caja se deposita desde la caja (Ventas › Caja), no aquí.",
         "NOTA_CREDITO_BANCARIA": "Lo que el banco abona, por ejemplo intereses ganados.",
         "NOTA_DEBITO_BANCARIA": "Lo que el banco cobra, por ejemplo comisiones bancarias."
       },

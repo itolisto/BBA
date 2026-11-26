@@ -39,6 +39,18 @@ describe('the words of an audit event', () => {
     });
     expect(actionText('receipt.void').key).toBe('audit.action.receipt.void');
     expect(actionText('customer.stop').key).toBe('audit.action.customer.stop');
+    // 7d (UC-POS-003..006): a session by its number, a deposit by its session and slip.
+    expect(recordText('cash_session', { number: 'CAJ-2026-000001' })).toEqual({
+      key: 'audit.record.cashSessionNumber',
+      params: { number: 'CAJ-2026-000001' }
+    });
+    expect(recordText('cash_deposit', { session: 'CAJ-2026-000001', slipReference: 'BOL-1' })).toEqual({
+      key: 'audit.record.cashDeposit',
+      params: { session: 'CAJ-2026-000001', slip: 'BOL-1' }
+    });
+    expect(recordText('cash_deposit', {}).key).toBe('audit.entity.cash_deposit');
+    expect(actionText('cash_session.close').key).toBe('audit.action.cash_session.close');
+    expect(actionText('cash_deposit.void').key).toBe('audit.action.cash_deposit.void');
     expect(recordText('otra_tabla', {}).key).toBe('otra_tabla');
   });
 

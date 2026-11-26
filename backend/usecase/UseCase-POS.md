@@ -1069,16 +1069,34 @@ Every refusal changes nothing and takes no number.
 
 ## Implementation Status
 
-Designed 2026-11-26 (roadmap increment 7d; the list and its choices approved by the user that day). **Backend implemented 2026-11-26** (uncommitted, for the user's review): package `sales.pos` (`CashSessionController`, `CashSessionService`, `CashSessions`, `PosCodes`), the migrations `V20261126100000__coa_cash_roles`, `V20261126100100__jrn_cash_types`, `V20261126100200__pos_cash_session` and `V20261126100300__tre_movement_no_role_counterpart`, the seeds (`CAJERO`, a cashier per demo company, `CARD_RECEIVABLES` on `112010103`), and the api tests in `integrations` (`integrations.pos`: `CashSessionReadApiTest`, `CashSessionOpenApiTest`, `CashDepositApiTest`, `CashCloseApiTest`). The screens come with the web stage.
+Designed 2026-11-26 (roadmap increment 7d; the list and its choices approved by the user that day). **Backend implemented 2026-11-26** (uncommitted, for the user's review): package `sales.pos` (`CashSessionController`, `CashSessionService`, `CashSessions`, `PosCodes`), the migrations `V20261126100000__coa_cash_roles`, `V20261126100100__jrn_cash_types`, `V20261126100200__pos_cash_session` and `V20261126100300__tre_movement_no_role_counterpart`, the seeds (`CAJERO`, a cashier per demo company, `CARD_RECEIVABLES` on `112010103`), and the api tests in `integrations` (`integrations.pos`: `CashSessionReadApiTest`, `CashSessionOpenApiTest`, `CashDepositApiTest`, `CashCloseApiTest`). The screens: "Web implemented", below the table.
 
 | UC | Status |
 |---|---|
-| UC-POS-001 | Backend implemented (web pending), 2026-11-26 |
-| UC-POS-002 | Backend implemented (web pending), 2026-11-26 |
-| UC-POS-003 | Backend implemented (web pending), 2026-11-26 |
-| UC-POS-004 | Backend implemented (web pending), 2026-11-26 |
-| UC-POS-005 | Backend implemented (web pending), 2026-11-26 |
-| UC-POS-006 | Backend implemented (web pending), 2026-11-26 |
+| UC-POS-001 | Implemented (backend and web, 2026-11-26); the list is "Sesiones de caja" `/ventas/caja/sesiones` (departure below) |
+| UC-POS-002 | Implemented (backend and web, 2026-11-26) |
+| UC-POS-003 | Implemented (backend and web, 2026-11-26); the counter "Punto de venta" (UC-SAL-003 A11) with it |
+| UC-POS-004 | Implemented (backend and web, 2026-11-26) |
+| UC-POS-005 | Implemented (backend and web, 2026-11-26) |
+| UC-POS-006 | Implemented (backend and web, 2026-11-26) |
+
+**Web implemented 2026-11-26** (uncommitted, for the user's review), area `sales`:
+
+- "Caja" `/ventas/caja` (menu "Ventas" for `cash.operate`): the cashier's own open session with UC-POS-002's page and its actions; with none, "Abrir caja"; with sessions at several branches, "Sucursal" (`?sucursal=`). "Sesiones de caja" `/ventas/caja/sesiones` (UC-POS-001; menu for `cash.read`; "Mis sesiones de caja" without the cashier filter for `cash.operate` alone, reached from "Caja"), the filters in the URL (`?sucursal=&cajero=&estado=&desde=&hasta=&orden=&pagina=`). The session's page `/ventas/caja/{id}` (UC-POS-002), for `cash.read` or `cash.operate` (the API decides; another person's answers the not-found state with a link to "Caja"). The dialogs "Apertura de caja" (UC-POS-003, shared by "Caja", the list and the counter), "Registrar depósito" (UC-POS-004), "Cerrar caja / arqueo" (UC-POS-005: the difference live, the notes and the difference's dimensions with a difference; E3 reads the session again and keeps the count) and the confirmation "Anular depósito" (UC-POS-006, the deposit's own `version` as `If-Match`).
+- The counter "Punto de venta" `/ventas/punto-de-venta` (menu for `sale.create` with `cash.operate`), over UC-SAL-003.
+- The changes of 7d to built screens: "Nueva factura" ("Caja" and "Tarjeta" only for `cash.operate`, the branch of the user's open session proposed, a warning with "Ir a Caja" when the branch has none, "Efectivo recibido" and "Vuelto" for "Caja", `POS_SESSION_REQUIRED` with the link), "Registrar cobro" ("Efectivo" only for `cash.operate`, "Sucursal (caja)" from the recorder's open sessions, the same warning and refusal), the sale's and the receipt's pages ("Caja" with a link to the session for `cash.read` or their own cashier; the cash tendered and the change), the journal entry's page (below), the audit log's `cash_session.*` and `cash_deposit.*` with their records, the system accounts' two roles (translated with the backend), treasury's hint of a deposit's other side and its E6 text naming the cash deposits.
+- The rules the pages show before sending are in `cash-rules.ts` with its spec; the session, deposit and difference tones are in the design system's tone table; the icons `point_of_sale`, `shopping_basket` and `work_history` were added to the subset.
+- e2e: `web/e2e/sales.cash.spec.ts` (TC-POS-001-01, TC-POS-002-01, TC-POS-004-01, TC-POS-005-01, TC-POS-006-01) and `web/e2e/sales.counter.spec.ts` (TC-POS-003-01, TC-POS-003-10, TC-POS-003-11), as the seeded cashier, closing what each opens (its deposits go to "BI Monetaria principal", which has movements for good). TC-POS-005-01 names `CASH_DIFFERENCE` through the API on a company sub-account it creates (`613010108` under `6130101`, UC-COA-005, kept on later runs) and names no account again afterwards; the seeds are unchanged.
+
+Departures of the web, for the user:
+
+- **Two screens instead of one list at `/ventas/caja`** (the brief of the web stage): "Caja" is the cashier's own open session and its actions; the list is "Sesiones de caja" at `/ventas/caja/sesiones`. The session's page stays `/ventas/caja/{id}`.
+- **The journal entry of a deposit has no link.** UC-JRN-003 asks for a link to the session's page from both documents; a deposit's entry names the deposit (`document.id` is the deposit's), which has no page and no lookup by id, so it reads "Depósito de caja" without a link (its concept names the session). A close's entry (`CASH_SESSION`) links to the session for `cash.read`. Closing it needs the backend to name the session (a question for the user).
+- **"Anular depósito" shows to its author too**, disabled with "Usted registró este depósito: debe anularlo otra persona." (TC-POS-006-01 asks the cashier to see it; UC-POS-002 offers it to `cash.read` with `cash.operate`, which `CAJERO` lacks). Another person without `cash.read` sees nothing.
+- **The cashier filter of the list needs `user.read`** (the people come from UC-AUTH-005): of the readers of every session only `ADMIN` holds it; the others see the cashier as a column and can still filter by `?cajero=` in the URL. The status filter is one value (the API accepts several).
+- **The counter adds a product as it is chosen** (or as a barcode reader's code and Enter choose it), with "Cantidad" (1 by default): no separate "Agregar" button. A line's quantity is changed by adding again or removing it. "Cobrar" opens the payment on the page; "Emitir factura" issues without a further confirmation (the payment step is the confirmation). When an account of the sale requires a dimension that neither the customer nor the sales account proposes, the counter does not ask for it: it says so and points to "Nueva factura".
+- **"Registrar cobro" offers as "Sucursal (caja)" only the branches of the recorder's open sessions** (a cash receipt anywhere else is refused, E12); with none it warns and links to "Caja".
+- **The close's dimensions** show only for `dimension.read`, and are proposed from the "Diferencias de caja" account's defaults and required where it requires them only for `account.read` (`CAJERO` holds both).
 
 **Departures of the build from the design** (small, recorded here for the user's review):
 
@@ -1098,7 +1116,7 @@ For the build:
 - Treasury: the refusal of the cash account as a bank movement's other side, in `BankMovementService`'s counterpart check and in the `bank_movement` guard's counterpart check (a treasury migration), and the tests TC-TRE-007-01, TC-TRE-007-02 and TC-TRE-007-06, which deposit against cash today, moved to another counterpart ("Depósitos en tránsito").
 - Migrations: the ledger's `coa_cash_roles` (the two roles) and `jrn_cash_types` (the origin, type and document checks); the sales' `pos_cash_session` (the two tables, the columns on `sale` and `receipt` with the backfill of `received_in`, the guards, the deferred checks, `journal_entry_cash_session_tg` and `journal_entry_cash_deposit_tg`, the insert checks of `sale` and `receipt`, `cash_session_totals(id)`), reviewed by `db-reviewer`.
 - `PERMISSIONS.md`, "POS": the codes get their enum in `sales.pos` (`PosPermission`, with its `PermissionCatalog`) and the error codes `PosErrorCode`, so the registry tests start comparing the heading; `db/seeds/020_demo_profiles.sql` gains `CAJERO` and the grants, `030_demo_users.sql` a cashier per demo company, `070_demo_system_accounts.sql` `CARD_RECEIVABLES` on `112010103` and `CASH_DIFFERENCE` on a demo company sub-account (pending the accountant's answer on which account).
-- The web: the screens of the area `sales` ("Caja", the session's page, the counter), the labels of the two roles on "Cuentas del sistema" (area `ledger`), the entry's document labels "Depósito de caja" and "Cierre de caja" on the journal entry's page (UC-JRN-003), the audit log's `cash_session.*` and `cash_deposit.*`; the e2e specs that sell for cash in Caja open a session first (`UseCase-SAL.md`, UC-SAL-003 and UC-SAL-009 "Test Cases").
+- The web: the screens of the area `sales` ("Caja", the session's page, the counter), the labels of the two roles on "Cuentas del sistema" (area `ledger`), the entry's document labels "Depósito de caja" and "Cierre de caja" on the journal entry's page (UC-JRN-003), the audit log's `cash_session.*` and `cash_deposit.*`; the e2e specs that sell for cash in Caja open a session first (`UseCase-SAL.md`, UC-SAL-003 and UC-SAL-009 "Test Cases"). Built 2026-11-26 ("Web implemented" above).
 
 ## Error Codes Used
 

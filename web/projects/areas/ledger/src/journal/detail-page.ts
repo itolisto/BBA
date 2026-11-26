@@ -120,6 +120,9 @@ export class EntryDetailPage implements OnInit {
     if (document.type === 'SUPPLIER_PAYMENT') return this.session.can('payment.read') ? ['/compras/pagos', document.id] : null;
     if (document.type === 'SALE') return this.session.can('sale.read') ? ['/ventas', document.id] : null;
     if (document.type === 'RECEIPT') return this.session.can('receipt.read') ? ['/ventas/cobros', document.id] : null;
+    // 7d: a session's close names the session (UC-POS-002, for `cash.read`). A deposit's entry names the deposit, which has no page of
+    // its own and no lookup by id: it reads "Depósito de caja" without a link (the session is on its concept).
+    if (document.type === 'CASH_SESSION') return this.session.can('cash.read') ? ['/ventas/caja', document.id] : null;
     return null;
   }
 

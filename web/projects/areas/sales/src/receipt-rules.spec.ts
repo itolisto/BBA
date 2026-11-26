@@ -118,6 +118,12 @@ describe('receiptBody (UC-SAL-009)', () => {
       applications: [{ saleId: 's1', amount: 10 }]
     });
   });
+
+  it('7d: sends the branch of a cash receipt, never on a bank form (UC-SAL-009 E12)', () => {
+    const cash = receiptBody({ ...header, form: 'EFECTIVO', reference: '', branchId: 'b1' }, [{ saleId: 's1', amount: 10 }]).body;
+    expect(cash.branchId).toBe('b1');
+    expect(receiptBody({ ...header, branchId: 'b1' }, [{ saleId: 's1', amount: 10 }]).body.branchId).toBeUndefined();
+  });
 });
 
 describe('receipt helpers', () => {

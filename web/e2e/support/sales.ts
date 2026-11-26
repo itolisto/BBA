@@ -89,7 +89,8 @@ export interface SaleLineSpec {
  * 7d (BR-POS-004): a cash sale in "Caja" or by card, and a cash receipt, need the user's own open cash session at the branch. The
  * session of [page]'s user at [branch] (an id), opened through the API with a float of 0 when there is none (UC-POS-003), and left
  * open: the e2e stack is seeded afresh for each run, the specs run one at a time, and only a balanced close works in the demo
- * (the `CASH_DIFFERENCE` role is unnamed, db/seeds/README.md). The session screens come with the web stage of 7d.
+ * (the `CASH_DIFFERENCE` role is unnamed, db/seeds/README.md). The session screens' own specs use the seeded cashiers instead
+ * (`sales.cash.spec.ts`, `sales.counter.spec.ts`), so they never meet these sessions.
  */
 export async function ensureCashSession(page: Page, branch: string): Promise<string> {
   const open = await page.request.get(`/api/v1/cash-sessions?mine=true&status=ABIERTA&branchId=${branch}`);

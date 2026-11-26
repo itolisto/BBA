@@ -33,6 +33,13 @@ export const USERS = {
   sales: 'ventas@example.test',
   salesReviewer: 'revisorventas@example.test',
   commercial: 'comercial@example.test',
+  /**
+   * The seeded cashiers (CAJERO, increment 7d): `cash.operate`, `sale.create`, `receipt.create`, no `cash.read` nor `bank.read`; one
+   * per demo company. The session screens' specs use them, so "open a session" never meets a session another spec's helper left open
+   * for the seller, the accountant or the treasurer (support/sales.ts, `ensureCashSession`).
+   */
+  cashier: 'cajero@example.test',
+  cashier2: 'cajero2@example.test',
   /** Their twins in the second demo company, where specs create customers (a customer is never deleted). */
   sales2: 'ventas2@example.test',
   salesReviewer2: 'revisorventas2@example.test',

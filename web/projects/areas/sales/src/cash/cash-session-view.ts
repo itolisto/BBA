@@ -1,0 +1,311 @@
+import { NgTemplateOutlet } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
+import { Router, RouterLink } from '@angular/router';
+import { type CashSessionDeposit, type CashSessionResponse, PosApi } from '@bba/api';
+import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import {
+  BannerComponent,
+  ButtonComponent,
+  CardComponent,
+  ConfirmDialogService,
+  EmptyStateComponent,
+  ErrorStateComponent,
+  KpiTileComponent,
+  PageHeaderComponent,
+  SpinnerComponent,
+  StatusTagComponent,
+  TableComponent,
+  ToastService,
+  dialogSize,
+  formatDate,
+  formatInstant,
+  formatMoney
+} from '@bba/ui';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { firstValueFrom } from 'rxjs';
+import {
+  CASH_DEPOSIT_TONE,
+  CASH_SESSION_TONE,
+  DEPOSIT_VOID_REASON_LENGTH,
+  DIFFERENCE_TONE,
+  differenceKind,
+  voidedDocuments
+} from '../cash-rules';
+import { FEL_TONE } from '../sale-rules';
+import { CloseSessionDialog, type CloseDialogData, type CloseDialogResult } from './close-session-dialog';
+import { DepositDialog, type DepositDialogData, type DepositDialogResult, period } from './deposit-dialog';
+
+type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; session: CashSessionResponse };
+
+/**
+ * A cash session (UC-POS-002) as "Caja" and the session's page show it: the header (number, status, branch, cashier, opening, and the
+ * close's time and who), the figures (float, cash sales, cash receipts, deposits, expected cash; the card sales apart, not part of the
+ * cash), once closed the count, the difference ("Cuadra", "Faltante de Q…", "Sobrante de Q…"), the notes and the entry; then the sales,
+ * the cash receipts (for `receipt.read`) and the deposits with their entries. For the session's own cashier while it is open:
+ * "Registrar depósito" (UC-POS-004) and "Cerrar caja / arqueo" (UC-POS-005), the latter disabled while a counted sale waits for the
+ * certifier. "Anular depósito" (UC-POS-006) on each live deposit of an open session for who holds `cash.read` and `cash.operate`,
+ * shown disabled with the reason to its author (BR-APR-007). The API decides; the page only follows the status, the caller and
+ * `pendingCertification`.
+ */
+@Component({
+  selector: 'bba-cash-session-view',
+  imports: [
+    NgTemplateOutlet,
+    RouterLink,
+    PageHeaderComponent,
+    ButtonComponent,
+    CardComponent,
+    BannerComponent,
+    KpiTileComponent,
+    StatusTagComponent,
+    TableComponent,
+    SpinnerComponent,
+    ErrorStateComponent,
+    EmptyStateComponent,
+    TranslatePipe
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './cash-session-view.html',
+  styleUrl: './cash-session-view.scss'
+})
+export class CashSessionView {
+  readonly sessionId = input.required<string>();
+  /** `page`: the session's own page, with its `h1` and the way back; `desk`: inside "Caja", under its `h1`. */
+  readonly mode = input<'page' | 'desk'>('page');
+  /** The session as last read or written: "Caja" follows it (a close ends the cashier's open session). */
+  readonly changed = output<CashSessionResponse>();
+
+  private readonly api = inject(PosApi);
+  private readonly dialog = inject(MatDialog);
+  private readonly confirm = inject(ConfirmDialogService);
+  private readonly toast = inject(ToastService);
+  private readonly translate = inject(TranslateService);
+  private readonly router = inject(Router);
+  private readonly store = inject(SessionStore);
+
+  protected readonly canJournal = this.store.can('journal.read');
+  protected readonly canSales = this.store.can('sale.read');
+  protected readonly canReceipts = this.store.can('receipt.read');
+  /** UC-POS-006: who reads every session and operates cash may void another person's deposit. */
+  protected readonly canSupervise = this.store.can('cash.read') && this.store.can('cash.operate');
+  /** The not-found state's way out: the list for who reads every session, "Caja" for a cashier. */
+  protected readonly notFoundRoute = this.store.can('cash.read') ? '/ventas/caja/sesiones' : '/ventas/caja';
+  protected readonly notFoundLabel = this.store.can('cash.read') ? 'sales.cash.notFound.listLink' : 'sales.cash.notFound.link';
+  protected readonly load = signal<Load>({ state: 'loading' });
+  /** The advice of the last refused void (a closed period), said once under the header. */
+  protected readonly advice = signal<{ key: string; params: Record<string, unknown> } | null>(null);
+
+  protected readonly session = computed(() => {
+    const load = this.load();
+    return load.state === 'ready' ? load.session : null;
+  });
+  private readonly me = computed(() => this.store.me()?.user.id ?? null);
+  /** BR-POS-001: only the session's cashier deposits from it and closes it, while it is open. */
+  protected readonly mine = computed(() => {
+    const s = this.session();
+    return !!s && s.cashier.id === this.me();
+  });
+  protected readonly canOperate = computed(() => this.mine() && this.session()?.status === 'ABIERTA' && this.store.can('cash.operate'));
+  protected readonly voided = computed(() => {
+    const s = this.session();
+    return s ? voidedDocuments(s) : { whileOpen: 0, afterClose: 0 };
+  });
+  protected readonly difference = computed(() => {
+    const s = this.session();
+    if (!s || s.difference === null || s.difference === undefined) return null;
+    const kind = differenceKind(s.difference);
+    return { tone: DIFFERENCE_TONE[kind], label: this.differenceText(s.difference) };
+  });
+
+  /** The cost centre, business line and project the close's entry named, as "code name". */
+  protected readonly closeDimensions = computed(() => {
+    const s = this.session();
+    return [s?.closeCostCenter, s?.closeBusinessLine, s?.closeProject]
+      .filter((value) => !!value)
+      .map((value) => `${value!.code} ${value!.name}`)
+      .join(' · ');
+  });
+
+  constructor() {
+    effect(() => {
+      this.sessionId();
+      untracked(() => void this.reload());
+    });
+  }
+
+  protected async reload(): Promise<void> {
+    if (this.load().state !== 'ready') this.load.set({ state: 'loading' });
+    try {
+      this.show(await firstValueFrom(this.api.getCashSession({ path: { id: this.sessionId() } })));
+    } catch (error) {
+      this.load.set({ state: 'error', error: toApiError(error) });
+    }
+  }
+
+  private show(session: CashSessionResponse): void {
+    this.load.set({ state: 'ready', session });
+    this.changed.emit(session);
+  }
+
+  protected sessionTone(status: CashSessionResponse['status']) {
+    return CASH_SESSION_TONE[status] ?? 'neutral';
+  }
+
+  protected depositTone(status: CashSessionDeposit['status']) {
+    return CASH_DEPOSIT_TONE[status] ?? 'neutral';
+  }
+
+  protected felTone(status: keyof typeof FEL_TONE) {
+    return FEL_TONE[status] ?? 'neutral';
+  }
+
+  protected money(cents: number | null | undefined): string {
+    return cents === null || cents === undefined ? '—' : formatMoney(cents);
+  }
+
+  protected date(iso: string | null | undefined): string {
+    return iso ? formatDate(iso) : '—';
+  }
+
+  protected instant(iso: string | null | undefined): string {
+    return iso ? formatInstant(iso) : '—';
+  }
+
+  /** "Hora" of a document: the time of its instant in Guatemala. */
+  protected time(iso: string): string {
+    return formatInstant(iso).split(' ')[1] ?? '';
+  }
+
+  protected differenceText(difference: number): string {
+    return this.translate.instant(`sales.cash.differenceKind.${differenceKind(difference)}`, {
+      amount: formatMoney(Math.abs(difference))
+    }) as string;
+  }
+
+  /** A label of the area, or the raw code when it has none. */
+  protected label(key: string, raw: string): string {
+    const full = `sales.${key}`;
+    const text = this.translate.instant(full) as string;
+    return text === full ? raw : text;
+  }
+
+  /** BR-APR-007: the author of a deposit sees "Anular depósito" disabled with the reason; a supervisor may void another's. */
+  protected depositAuthor(deposit: CashSessionDeposit): boolean {
+    return deposit.createdBy === this.me();
+  }
+
+  protected voidOffered(session: CashSessionResponse, deposit: CashSessionDeposit): boolean {
+    return (
+      session.status === 'ABIERTA' && deposit.status === 'PENDIENTE_CONCILIACION' && (this.canSupervise || this.depositAuthor(deposit))
+    );
+  }
+
+  protected back(): void {
+    void this.router.navigate([this.store.can('cash.read') || !this.store.can('cash.operate') ? '/ventas/caja/sesiones' : '/ventas/caja']);
+  }
+
+  protected async deposit(session: CashSessionResponse): Promise<void> {
+    const result = await firstValueFrom(
+      this.dialog
+        .open<DepositDialog, DepositDialogData, DepositDialogResult>(DepositDialog, { ...dialogSize('md'), data: { session } })
+        .afterClosed()
+    );
+    if (!result) return;
+    if ('saved' in result) {
+      const saved = result.saved;
+      const recorded = saved.cashDeposits?.[saved.cashDeposits.length - 1];
+      this.toast.success('sales.cash.deposit.done', {
+        amount: formatMoney(recorded?.amount ?? 0),
+        entry: recorded?.entry.number ?? '—'
+      });
+      this.show(saved);
+      return;
+    }
+    await this.reload();
+  }
+
+  protected async close(session: CashSessionResponse): Promise<void> {
+    const result = await firstValueFrom(
+      this.dialog
+        .open<CloseSessionDialog, CloseDialogData, CloseDialogResult>(CloseSessionDialog, { ...dialogSize('md'), data: { session } })
+        .afterClosed()
+    );
+    if (!result) return;
+    if ('saved' in result) {
+      const saved = result.saved;
+      const difference = saved.difference ?? 0;
+      if (difference === 0) {
+        this.toast.success('sales.cash.close.doneBalanced', { number: saved.number });
+      } else {
+        this.toast.success(difference < 0 ? 'sales.cash.close.doneShortage' : 'sales.cash.close.doneOverage', {
+          number: saved.number,
+          amount: formatMoney(Math.abs(difference)),
+          entry: saved.closeEntry?.number ?? '—'
+        });
+      }
+      this.show(saved);
+      return;
+    }
+    await this.reload();
+  }
+
+  /** UC-POS-006: the deposit's entry is reversed and its amount returns to the expected cash; the deposit stays listed as voided. */
+  protected async voidDeposit(session: CashSessionResponse, deposit: CashSessionDeposit): Promise<void> {
+    const answer: { saved: CashSessionResponse | null; refused: ApiError | null } = { saved: null, refused: null };
+    this.advice.set(null);
+    const done = await firstValueFrom(
+      this.confirm.confirm({
+        title: 'sales.cash.voidDeposit.title',
+        message: 'sales.cash.voidDeposit.message',
+        warning: 'sales.cash.voidDeposit.warning',
+        params: {
+          amount: formatMoney(deposit.amount),
+          slip: deposit.slipReference,
+          account: deposit.bankAccount
+            ? `${deposit.bankAccount.name} · ${deposit.bankAccount.bankName}`
+            : this.label('receipt.bank', 'BANK'),
+          entry: deposit.entry.number,
+          number: session.number
+        },
+        tone: 'warn',
+        confirmLabel: 'sales.cash.voidDeposit.confirm',
+        icon: 'block',
+        reason: { label: 'sales.cash.voidDeposit.reason', maxLength: DEPOSIT_VOID_REASON_LENGTH },
+        errorParams: (error) => {
+          const params = { ...error.params } as Record<string, unknown>;
+          if (typeof params['month'] === 'number') params['period'] = period(params);
+          return params;
+        },
+        action: async (reason) => {
+          try {
+            // The deposit's own version (UC-POS-006 E7): the generated client names the session's id, so it is sent here.
+            answer.saved = await firstValueFrom(
+              this.api.voidCashDeposit(
+                { path: { id: session.id, depositId: deposit.id }, header: { 'If-Match': `"${deposit.version}"` } },
+                { reason: reason.trim() }
+              )
+            );
+            answer.refused = null;
+          } catch (error) {
+            answer.refused = toApiError(error);
+            throw error;
+          }
+        }
+      })
+    );
+    if (done && answer.saved) {
+      this.toast.success('sales.cash.voidDeposit.done', {
+        amount: formatMoney(deposit.amount),
+        expected: formatMoney(answer.saved.expectedCash)
+      });
+      this.show(answer.saved);
+      return;
+    }
+    if (answer.refused?.code === 'JRN_PERIOD_CLOSED') {
+      this.advice.set({ key: 'sales.cash.voidDeposit.periodClosed', params: { period: period(answer.refused.params) } });
+    }
+    // After a 412 or a 409 the session changed elsewhere: the page shows what is stored now.
+    if (answer.refused) await this.reload();
+  }
+}

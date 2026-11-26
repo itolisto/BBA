@@ -40,8 +40,18 @@
             [label]="'sales.collect.form' | translate"
             [control]="form"
             [options]="formOptions"
-            [hint]="canBanks ? null : ('sales.collect.cashOnly' | translate)"
+            [hint]="formHint()"
           />
+          @if (!bankForm() && (choices()?.branchOptions?.length ?? 0) > 0) {
+            <bba-select
+              class="bank"
+              data-testid="receipt-branch"
+              [label]="'sales.collect.branch' | translate"
+              [control]="branchId"
+              [options]="choices()?.branchOptions ?? []"
+              [hint]="'sales.collect.branchHint' | translate"
+            />
+          }
           @if (bankForm()) {
             <bba-select
               class="bank"
@@ -60,6 +70,14 @@
             name="reference"
           />
         </div>
+        @if (sessionMissing()) {
+          <bba-banner tone="warning" data-testid="session-required">
+            {{ 'sales.collect.sessionRequired' | translate }}
+            <a action class="link" data-testid="session-required-link" routerLink="/ventas/caja">{{
+              'sales.collect.openDesk' | translate
+            }}</a>
+          </bba-banner>
+        }
         @if (bankForm() && (choices()?.banks?.length ?? 0) === 0) {
           <bba-banner tone="warning" data-testid="no-bank">{{ 'sales.collect.noBankAccount' | translate }}</bba-banner>
         }

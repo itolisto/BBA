@@ -1,0 +1,158 @@
+@use 'breakpoints' as bp;
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.link {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+// The session strip: its number and branch, the branch chooser when there are several, and the expected cash.
+.session {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-6);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+.session-facts,
+.session-expected {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.branch {
+  flex: 0 1 18rem;
+}
+
+.figure {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-semibold);
+  font-size: var(--font-size-subheading);
+}
+
+// The ticket and the payment side by side from lg; stacked below.
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+  @include bp.up(lg) {
+    grid-template-columns: minmax(0, 2fr) minmax(18rem, 1fr);
+  }
+}
+
+.pickers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.add-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.add-row .quantity {
+  flex: 0 0 8rem;
+  @include bp.down(xs) {
+    flex: 1 1 100%;
+  }
+}
+
+.add-row .product {
+  flex: 1 1 18rem;
+}
+
+.empty,
+.note {
+  margin: 0;
+}
+
+.product-cell {
+  font-weight: var(--font-weight-regular);
+}
+
+.block,
+.caption {
+  display: block;
+}
+
+.caption {
+  font-size: var(--font-size-caption);
+}
+
+.actions {
+  text-align: right;
+  width: 3rem;
+}
+
+.ticket-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--space-2);
+}
+
+.hide-xs {
+  @include bp.down(xs) {
+    display: none;
+  }
+}
+
+.payment {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.totals {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  row-gap: var(--space-1);
+  margin: 0 0 var(--space-4);
+}
+
+.totals div {
+  display: contents;
+}
+
+.totals dd {
+  margin: 0;
+  padding-left: var(--space-4);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.totals .grand dt,
+.totals .grand dd {
+  font-weight: var(--font-weight-semibold);
+  font-size: var(--font-size-subheading);
+  color: var(--text-primary);
+}
+
+.form-error {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+}

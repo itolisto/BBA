@@ -158,6 +158,15 @@ describe('saleBody (UC-SAL-003)', () => {
     expect(credit.receivedIn).toBeUndefined();
     expect(credit).toMatchObject({ discount: 50, notes: 'Nota' });
   });
+
+  it('7d: sends the card form, and the cash tendered only with "Caja" (UC-SAL-003 A11, BR-POS-003)', () => {
+    expect(saleBody({ ...header, card: true, cashTendered: 10_000 }, lines)).toMatchObject({ receivedIn: { kind: 'CARD' } });
+    expect(saleBody({ ...header, card: true, cashTendered: 10_000 }, lines).cashTendered).toBeUndefined();
+    expect(saleBody({ ...header, cashTendered: 10_000 }, lines)).toMatchObject({ receivedIn: { kind: 'CASH' }, cashTendered: 10_000 });
+    expect(saleBody({ ...header, cashTendered: null }, lines).cashTendered).toBeUndefined();
+    expect(saleBody({ ...header, bankAccountId: BRANCH, cashTendered: 10_000 }, lines).cashTendered).toBeUndefined();
+    expect(saleBody({ ...header, condition: 'CREDITO', card: true, cashTendered: 10_000 }, lines)).not.toHaveProperty('cashTendered');
+  });
 });
 
 describe('previewEntry (BR-SAL-014)', () => {

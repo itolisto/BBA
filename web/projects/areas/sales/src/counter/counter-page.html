@@ -1,0 +1,248 @@
+<bba-page-header [title]="'sales.counter.title' | translate" [subtitle]="'sales.counter.subtitle' | translate">
+  <div actions class="header-actions">
+    @if (session(); as s) {
+      <a class="link" data-testid="counter-desk-link" routerLink="/ventas/caja">{{ 'sales.counter.desk' | translate }}</a>
+    }
+  </div>
+</bba-page-header>
+
+@switch (load().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'sales.counter.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state [error]="$any(load()).error" (retry)="start()" />
+  }
+  @default {
+    @if (session(); as s) {
+      <section class="session" data-testid="counter-session" [attr.aria-label]="'sales.counter.sessionLabel' | translate">
+        <div class="session-facts">
+          <span class="text-caption">{{ 'sales.counter.session' | translate }}</span>
+          <a class="mono link" data-testid="counter-session-link" [routerLink]="['/ventas/caja', s.id]">{{ s.number }}</a>
+          <span class="text-secondary">{{ s.branch.code }} {{ s.branch.name }}</span>
+        </div>
+        @if (sessions().length > 1) {
+          <bba-select
+            class="branch"
+            data-testid="counter-branch"
+            [label]="'sales.cash.branch' | translate"
+            [control]="branch"
+            [options]="branchOptions()"
+          />
+        }
+        <div class="session-expected">
+          <span class="text-caption">{{ 'sales.cash.expectedCash' | translate }}</span>
+          <span class="figure" data-testid="counter-expected">Q {{ money(s.expectedCash) }}</span>
+        </div>
+      </section>
+
+      @if (issued(); as notice) {
+        <bba-banner [tone]="notice.tone" data-testid="counter-issued">
+          {{ notice.key | translate: notice.params }}
+          <a action class="link" data-testid="counter-sale-link" [routerLink]="['/ventas', notice.saleId]">{{
+            'sales.counter.openSale' | translate
+          }}</a>
+        </bba-banner>
+      }
+
+      <div class="layout">
+        <div class="ticket-side">
+          <bba-card [heading]="'sales.counter.ticket' | translate">
+            <div class="pickers">
+              <bba-combobox
+                class="customer"
+                data-testid="counter-customer"
+                [label]="'sales.sale.customer' | translate"
+                [control]="customerId"
+                [options]="choices()?.customerOptions ?? []"
+              />
+              <div class="add-row">
+                <bba-field
+                  class="quantity"
+                  data-testid="counter-quantity"
+                  [label]="'sales.counter.quantity' | translate"
+                  [control]="quantity"
+                  inputMode="decimal"
+                />
+                <bba-combobox
+                  class="product"
+                  data-testid="counter-product"
+                  [label]="'sales.counter.searchProduct' | translate"
+                  [control]="productId"
+                  [options]="choices()?.productOptions ?? []"
+                  [hint]="'sales.counter.searchHint' | translate"
+                />
+              </div>
+            </div>
+
+            @if (summary().rows.length === 0) {
+              <p class="text-secondary empty" data-testid="ticket-empty">{{ 'sales.counter.emptyTicketHint' | translate }}</p>
+            } @else {
+              <div class="table-wrap">
+                <table class="data-table" data-testid="ticket-lines">
+                  <caption class="sr-only">
+                    {{
+                      'sales.counter.ticket' | translate
+                    }}
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'sales.line.product' | translate }}</th>
+                      <th scope="col" class="num">{{ 'sales.counter.qty' | translate }}</th>
+                      <th scope="col" class="num hide-xs">{{ 'sales.counter.price' | translate }}</th>
+                      <th scope="col" class="num">{{ 'sales.line.amount' | translate }}</th>
+                      <th scope="col" class="actions">
+                        <span class="sr-only">{{ 'sales.form.lineActions' | translate }}</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (row of summary().rows; track row.line.productId; let index = $index) {
+                      <tr [attr.data-product]="row.product?.code">
+                        <th scope="row" class="product-cell">
+                          <span class="mono caption text-secondary">{{ row.product?.code }}</span>
+                          <span class="block">{{ row.product?.name ?? row.line.productId }}</span>
+                        </th>
+                        <td class="num cell-nowrap" data-testid="ticket-quantity">{{ quantityOf(row.line.quantity) }}</td>
+                        <td class="num cell-nowrap hide-xs" data-testid="ticket-price">{{ money(row.line.unitPrice) }}</td>
+                        <td class="num cell-nowrap" data-testid="ticket-amount">{{ money(row.amount) }}</td>
+                        <td class="actions">
+                          <bba-button
+                            variant="icon"
+                            icon="close"
+                            data-testid="ticket-remove"
+                            [ariaLabel]="'sales.counter.remove' | translate: { product: row.product?.name ?? '' }"
+                            [disabled]="saving()"
+                            (clicked)="remove(index)"
+                          />
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              <div class="ticket-foot">
+                <bba-button
+                  variant="text"
+                  icon="restart_alt"
+                  data-testid="ticket-clear"
+                  [label]="'sales.counter.clear' | translate"
+                  [disabled]="saving()"
+                  (clicked)="clear()"
+                />
+              </div>
+            }
+          </bba-card>
+        </div>
+
+        <div class="pay-side">
+          <bba-card [heading]="'sales.counter.payTitle' | translate">
+            <dl class="totals">
+              <div class="grand">
+                <dt>{{ 'sales.counter.total' | translate }}</dt>
+                <dd data-testid="counter-total">Q {{ money(total()) }}</dd>
+              </div>
+              <div>
+                <dt class="text-secondary">{{ 'sales.counter.count' | translate }}</dt>
+                <dd class="text-secondary" data-testid="counter-count">
+                  {{ 'sales.counter.countValue' | translate: { lines: summary().rows.length, units: quantityOf(summary().units) } }}
+                </dd>
+              </div>
+            </dl>
+
+            @if (!paying()) {
+              <bba-button
+                variant="filled"
+                icon="paid"
+                data-testid="counter-pay"
+                [fullWidth]="true"
+                [label]="'sales.counter.pay' | translate"
+                [disabled]="summary().rows.length === 0"
+                (clicked)="pay()"
+              />
+            } @else {
+              <div class="payment" data-testid="counter-payment">
+                <bba-select
+                  data-testid="counter-method"
+                  [label]="'sales.counter.methodLabel' | translate"
+                  [control]="method"
+                  [options]="methodOptions()"
+                />
+                @if (cashMethod()) {
+                  <bba-money-input
+                    data-testid="counter-tendered"
+                    [label]="'sales.counter.tendered' | translate"
+                    [control]="tendered"
+                    name="cashTendered"
+                  />
+                  <dl class="totals">
+                    <div class="grand">
+                      <dt>{{ 'sales.counter.change' | translate }}</dt>
+                      <dd data-testid="counter-change">Q {{ money(change() ?? 0) }}</dd>
+                    </div>
+                  </dl>
+                  @if (short()) {
+                    <p class="form-error" role="status" data-testid="counter-short">
+                      {{ 'sales.counter.tenderedBelow' | translate: { total: money(total()) } }}
+                    </p>
+                  }
+                } @else if (methodValue() === 'BANK_ACCOUNT') {
+                  <bba-select
+                    data-testid="counter-bank"
+                    [label]="'sales.counter.bankAccount' | translate"
+                    [control]="bankAccountId"
+                    [options]="bankOptions()"
+                  />
+                } @else {
+                  <p class="text-secondary note">{{ 'sales.counter.cardNote' | translate }}</p>
+                }
+                <bba-button
+                  variant="filled"
+                  icon="task_alt"
+                  data-testid="counter-issue"
+                  [fullWidth]="true"
+                  [label]="'sales.form.issue' | translate"
+                  [loading]="saving()"
+                  [disabled]="saving() || short()"
+                  (clicked)="issue()"
+                />
+                <bba-button
+                  variant="text"
+                  icon="arrow_back"
+                  data-testid="counter-back"
+                  [label]="'sales.counter.backToTicket' | translate"
+                  [disabled]="saving()"
+                  (clicked)="backToTicket()"
+                />
+              </div>
+            }
+
+            @if (failure(); as failed) {
+              <div class="form-error" role="alert" data-testid="counter-error">
+                <span>{{ failed.key | translate: failed.params }}</span>
+                @if (failed.link; as link) {
+                  <a class="link" data-testid="counter-error-link" [routerLink]="link.route">{{ link.label | translate }}</a>
+                }
+              </div>
+            }
+          </bba-card>
+        </div>
+      </div>
+    } @else {
+      <bba-empty-state
+        icon="point_of_sale"
+        data-testid="counter-no-session"
+        [title]="'sales.counter.noSessionTitle' | translate"
+        [body]="'sales.counter.noSessionBody' | translate"
+      >
+        <bba-button
+          variant="filled"
+          icon="point_of_sale"
+          data-testid="counter-open-session"
+          [label]="'sales.cash.open.action' | translate"
+          (clicked)="openSession()"
+        />
+      </bba-empty-state>
+    }
+  }
+}

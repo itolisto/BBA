@@ -214,6 +214,8 @@ export interface ReceiptDraftHeader {
   readonly form: ReceiptForm;
   /** Only for a bank form. */
   readonly bankAccountId: string | null;
+  /** 7d (UC-SAL-009 E12): only for cash, the branch whose open cash session of the recorder counts it. */
+  readonly branchId?: string | null;
   readonly reference: string;
   readonly amount: number;
   readonly notes: string;
@@ -227,7 +229,7 @@ export interface ReceiptDraftLine {
 
 /**
  * The body of UC-SAL-009: texts trimmed, an empty optional left out, the bank account only on a bank form (`NOT_ALLOWED_VALUE` on
- * cash), only the sales with an amount, in the table's order. `rows` maps each sent application (the API's `applications[n]` and
+ * cash), the branch only on cash (7d; `NOT_ALLOWED_VALUE` on a bank form), only the sales with an amount, in the table's order. `rows` maps each sent application (the API's `applications[n]` and
  * `params.line - 1`) back to its row on the page.
  */
 export function receiptBody(header: ReceiptDraftHeader, lines: readonly ReceiptDraftLine[]): { body: ReceiptRequest; rows: number[] } {
@@ -247,6 +249,7 @@ export function receiptBody(header: ReceiptDraftHeader, lines: readonly ReceiptD
       receiptDate: header.receiptDate,
       form: header.form,
       ...(bank && header.bankAccountId ? { bankAccountId: header.bankAccountId } : {}),
+      ...(!bank && header.branchId ? { branchId: header.branchId } : {}),
       ...(reference ? { reference } : {}),
       amount: header.amount,
       ...(notes ? { notes } : {}),

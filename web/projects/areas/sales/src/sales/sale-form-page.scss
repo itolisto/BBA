@@ -169,3 +169,15 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+// 7d: the cash tendered and the change beside it.
+.tendered-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+.change {
+  margin: 0;
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}

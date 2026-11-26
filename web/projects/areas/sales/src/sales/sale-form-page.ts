@@ -13,11 +13,13 @@ import { Router, RouterLink } from '@angular/router';
 import {
   type AccountResponse,
   type BankAccountResponse,
+  type CashSessionResponse,
   CliApi,
   CoaApi,
   type CustomerResponse,
   DimApi,
   InvApi,
+  PosApi,
   type ProductResponse,
   SalApi,
   type SaleResponse,
@@ -75,10 +77,14 @@ import {
   tierPrice,
   vatRateOn
 } from '../sale-rules';
+import { changeOf } from '../cash-rules';
+import { myOpenSessions } from '../cash/cash-choices';
 import { loadAccounts, loadBankAccounts, loadCustomers, loadProducts } from './sale-choices';
 
 /** "Recibido en" for a cash sale received in the cash account (BR-SAL-014). */
 const CASH = 'CASH';
+/** 7d (UC-SAL-003 A11): "Recibido en" for a card sale, to the card receivable (BR-POS-003). */
+const CARD = 'CARD';
 
 interface Choices {
   readonly customers: readonly CustomerResponse[];
@@ -90,6 +96,8 @@ interface Choices {
   readonly businessLineOptions: ComboOption[];
   readonly projectOptions: ComboOption[];
   readonly bankAccounts: readonly BankAccountResponse[];
+  /** 7d: the user's own open cash sessions (BR-POS-004): "Caja" and "Tarjeta" need one at the sale's branch. */
+  readonly sessions: readonly CashSessionResponse[];
   /** Every account by id, for the preview's names and the dimensions each requires; empty without `account.read`. */
   readonly accounts: ReadonlyMap<string, AccountResponse>;
   /** The account each system role names (UC-COA-006). */
@@ -106,6 +114,7 @@ interface Failure {
 }
 
 const serverError = (key: string, params: Record<string, unknown> = {}): ValidationErrors => ({ server: { key, params } });
+const isCredit = (condition: string | null): boolean => condition === 'CREDITO';
 
 /** A quantity above zero and within the limit, typed with at most three decimals (UC-SAL-003 E2). */
 function lineQuantity(control: AbstractControl<string>): ValidationErrors | null {
@@ -170,7 +179,10 @@ export class SaleFormPage implements OnInit {
   private readonly dimensions = inject(DimApi);
   private readonly coa = inject(CoaApi);
   private readonly treasury = inject(TreApi);
+  private readonly pos = inject(PosApi);
   protected readonly session = inject(SessionStore);
+  /** 7d (UC-SAL-003 E18): only who may hold a cash session receives in "Caja" or by card. */
+  protected readonly canCash = this.session.can('cash.operate');
   private readonly router = inject(Router);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
@@ -193,7 +205,9 @@ export class SaleFormPage implements OnInit {
   protected readonly businessLineId = new FormControl<string | null>(null);
   protected readonly projectId = new FormControl<string | null>(null);
   protected readonly condition = new FormControl<string | null>('CONTADO', Validators.required);
-  protected readonly receivedIn = new FormControl<string | null>(CASH, Validators.required);
+  protected readonly receivedIn = new FormControl<string | null>(this.canCash ? CASH : null, Validators.required);
+  /** 7d (BR-POS-003): the cash the customer handed over, for "Caja" only; optional on this page. */
+  protected readonly cashTendered = new FormControl<number | null>(null, [Validators.min(0), Validators.max(MAX_UNIT_PRICE)]);
   protected readonly discount = new FormControl<number | null>(null, [Validators.min(0), Validators.max(MAX_UNIT_PRICE)]);
   protected readonly notes = new FormControl('', { nonNullable: true, validators: Validators.maxLength(SALE_NOTES_LENGTH) });
   protected readonly lines = new FormArray<Line>([]);
@@ -206,6 +220,7 @@ export class SaleFormPage implements OnInit {
     projectId: this.projectId,
     condition: this.condition,
     receivedIn: this.receivedIn,
+    cashTendered: this.cashTendered,
     discount: this.discount,
     notes: this.notes,
     lines: this.lines
@@ -265,11 +280,53 @@ export class SaleFormPage implements OnInit {
     ];
   });
 
-  /** "Caja", and the active bank accounts in GTQ for who may read them (UC-SAL-003 E17). */
+  /**
+   * "Caja" and "Tarjeta" for who may hold a cash session (7d, E18), and the active bank accounts in GTQ for who may read them (E17).
+   */
   protected readonly receivedOptions = computed<SelectOption[]>(() => [
-    { value: CASH, label: this.t('receivedIn.CASH') },
+    ...(this.canCash
+      ? [
+          { value: CASH, label: this.t('receivedIn.CASH') },
+          { value: CARD, label: this.t('receivedIn.CARD') }
+        ]
+      : []),
     ...(this.choices()?.bankAccounts ?? []).map((account) => ({ value: account.id, label: `${account.name} · ${account.bankName}` }))
   ]);
+
+  /** The hint under "Recibido en": what the user's permissions leave out. */
+  protected readonly receivedHint = computed(() => {
+    const banks = this.session.can('bank.read');
+    if (this.canCash) return banks ? null : this.t('form.cashOnly');
+    return banks ? this.t('form.bankOnly') : this.t('form.noCashForm');
+  });
+
+  /** "Caja" or "Tarjeta" chosen on a cash sale: the sale is counted in a cash session (BR-POS-004). */
+  protected readonly counted = computed(() => {
+    this.formChanges();
+    return this.condition.value !== 'CREDITO' && (this.receivedIn.value === CASH || this.receivedIn.value === CARD);
+  });
+
+  /** 7d (E18): the user's open session at the chosen branch, or null; "Caja" and "Tarjeta" need it. */
+  protected readonly branchSession = computed(() => {
+    this.formChanges();
+    const branch = this.branchId.value;
+    return this.choices()?.sessions.find((item) => item.branch.id === branch) ?? null;
+  });
+  protected readonly sessionMissing = computed(() => {
+    // Read with the form's changes: `counted` and `branchSession` may keep their values while the branch changes.
+    this.formChanges();
+    return this.counted() && !!this.branchId.value && !this.branchSession();
+  });
+  protected readonly branchCode = computed(() => {
+    this.formChanges();
+    return this.choices()?.branchOptions.find((option) => option.value === this.branchId.value)?.code ?? '';
+  });
+
+  /** BR-POS-003: the change for "Caja", never below 0. */
+  protected readonly change = computed(() => {
+    this.formChanges();
+    return this.receivedIn.value === CASH ? changeOf(this.cashTendered.value, this.summary().totals.total) : null;
+  });
 
   protected readonly cash = computed(() => {
     this.formChanges();
@@ -294,7 +351,14 @@ export class SaleFormPage implements OnInit {
     const named = (ref: { id: string; code: string; name: string } | null | undefined): PreviewAccount | null =>
       ref ? { id: ref.id, code: ref.code, name: ref.name } : null;
     const bank = !credit ? (choices?.bankAccounts.find((account) => account.id === this.receivedIn.value) ?? null) : null;
-    const debit = credit ? (named(customer?.receivablesAccount) ?? role('RECEIVABLES')) : bank ? named(bank.ledgerAccount) : role('CASH');
+    const card = !credit && this.receivedIn.value === CARD;
+    const debit = credit
+      ? (named(customer?.receivablesAccount) ?? role('RECEIVABLES'))
+      : bank
+        ? named(bank.ledgerAccount)
+        : card
+          ? role('CARD_RECEIVABLES')
+          : role('CASH');
     const sales = named(customer?.salesAccount) ?? role('SALES');
     const vat = named(customer?.vatDebitAccount) ?? role('VAT_DEBIT');
     const goods = draft.some((line) => line.kind === 'PRODUCTO');
@@ -327,7 +391,14 @@ export class SaleFormPage implements OnInit {
   ngOnInit(): void {
     this.customerId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.customerChanged());
     this.condition.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => {
-      if (value === 'CREDITO') this.receivedIn.setValue(CASH, { emitEvent: false });
+      if (value === 'CREDITO') this.receivedIn.setValue(this.receivedOptions()[0]?.value ?? null, { emitEvent: false });
+      this.receivedIn.setValidators(value === 'CREDITO' ? null : Validators.required);
+      this.receivedIn.updateValueAndValidity({ emitEvent: false });
+    });
+    // 7d (BR-POS-004): "Caja" or "Tarjeta" propose the branch of the user's open session when the branch has none of its own.
+    this.receivedIn.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => {
+      if (value !== CASH) this.cashTendered.setValue(null, { emitEvent: false });
+      if (value === CASH || value === CARD) this.proposeSessionBranch();
     });
     void this.start();
   }
@@ -338,13 +409,14 @@ export class SaleFormPage implements OnInit {
     try {
       const canAccounts = this.session.can('account.read');
       const canBanks = this.session.can('bank.read');
-      const [customers, products, dimensions, accounts, roles, banks] = await Promise.all([
+      const [customers, products, dimensions, accounts, roles, banks, sessions] = await Promise.all([
         loadCustomers(this.customersApi, 'ACTIVO'),
         this.session.can('product.read') ? loadProducts(this.inventory) : Promise.resolve([]),
         this.session.can('dimension.read') ? loadDimensionOptions(this.dimensions) : Promise.resolve(NO_DIMENSIONS),
         canAccounts ? loadAccounts(this.coa) : Promise.resolve([]),
         canAccounts ? firstValueFrom(this.coa.listSystemAccounts()) : Promise.resolve({ items: [] }),
-        canBanks ? loadBankAccounts(this.treasury).catch(() => []) : Promise.resolve([])
+        canBanks ? loadBankAccounts(this.treasury).catch(() => []) : Promise.resolve([]),
+        this.canCash ? myOpenSessions(this.pos).catch(() => []) : Promise.resolve([])
       ]);
       const roleAccounts = new Map<string, PreviewAccount>();
       for (const item of roles.items) {
@@ -366,11 +438,13 @@ export class SaleFormPage implements OnInit {
           businessLineOptions: [...dimensions['business-lines']],
           projectOptions: [...dimensions.projects],
           bankAccounts: banks,
+          sessions,
           accounts: new Map(accounts.map((account) => [account.id, account])),
           roles: roleAccounts
         }
       });
       if (this.lines.length === 0) this.addLine();
+      if (!this.receivedIn.value) this.receivedIn.setValue(this.receivedOptions()[0]?.value ?? null, { emitEvent: false });
       const asked = idFilterOf(this.cliente());
       const chosen = customers.find((c) => c.id === asked) ?? customers.find((c) => c.finalConsumer) ?? null;
       if (chosen) this.customerId.setValue(chosen.id);
@@ -394,7 +468,9 @@ export class SaleFormPage implements OnInit {
     const offer = (control: FormControl<string | null>, options: readonly ComboOption[], id: string | null | undefined) => {
       if (id && options.some((option) => option.value === id)) control.setValue(id);
     };
-    offer(this.branchId, choices.branchOptions, c.defaultBranch?.id);
+    // 7d: a sale received in "Caja" or by card goes to the branch of the user's open session (BR-SAL-016 as revised); otherwise the
+    // customer's default branch.
+    if (!this.proposeSessionBranch()) offer(this.branchId, choices.branchOptions, c.defaultBranch?.id);
     const salesAccount = c.salesAccount ?? choices.roles.get('SALES') ?? null;
     const options: Record<DimensionField, readonly ComboOption[]> = {
       costCenterId: choices.costCenterOptions,
@@ -407,6 +483,20 @@ export class SaleFormPage implements OnInit {
     offer(this.costCenterId, choices.costCenterOptions, proposed.costCenterId);
     offer(this.businessLineId, choices.businessLineOptions, proposed.businessLineId);
     offer(this.projectId, choices.projectOptions, proposed.projectId);
+  }
+
+  /**
+   * 7d (UC-SAL-003 step 1): for "Caja" or "Tarjeta", the branch of the user's open session when the chosen branch has none (the
+   * first, newest, when there are several). True when a session's branch is the sale's.
+   */
+  private proposeSessionBranch(): boolean {
+    const choices = this.choices();
+    if (!choices || this.condition.value === 'CREDITO' || (this.receivedIn.value !== CASH && this.receivedIn.value !== CARD)) return false;
+    if (choices.sessions.some((item) => item.branch.id === this.branchId.value)) return true;
+    const first = choices.sessions.find((item) => choices.branchOptions.some((option) => option.value === item.branch.id));
+    if (!first) return false;
+    this.branchId.setValue(first.branch.id);
+    return true;
   }
 
   protected addLine(): Line {
@@ -513,6 +603,10 @@ export class SaleFormPage implements OnInit {
       const control = this.form.controls[field];
       if (!control.value) control.setErrors(serverError('sales.form.dimensionRequired'));
     }
+    const tendered = this.cashTendered.value;
+    if (this.receivedIn.value === CASH && !isCredit(this.condition.value) && tendered !== null && tendered < summary.totals.total) {
+      this.cashTendered.setErrors(serverError('sales.form.tenderedBelow', { total: formatMoney(summary.totals.total) }));
+    }
     if (this.discountTooHigh()) {
       this.discount.setErrors(serverError('sales.form.discountAbove', { max: formatMoney(summary.totals.subtotal) }));
     }
@@ -547,7 +641,9 @@ export class SaleFormPage implements OnInit {
         businessLineId: value.businessLineId,
         projectId: value.projectId,
         condition: (value.condition ?? 'CONTADO') as SaleCondition,
-        bankAccountId: value.receivedIn && value.receivedIn !== CASH ? value.receivedIn : null,
+        bankAccountId: value.receivedIn && value.receivedIn !== CASH && value.receivedIn !== CARD ? value.receivedIn : null,
+        card: value.receivedIn === CARD,
+        cashTendered: value.receivedIn === CASH ? value.cashTendered : null,
         discount: value.discount ?? 0,
         notes: value.notes
       },
@@ -641,6 +737,11 @@ export class SaleFormPage implements OnInit {
       case 'SAL_CUSTOMER_NOT_ACTIVE':
         this.failure.set({ key: errorKey(error.code), params });
         return;
+      case 'POS_SESSION_REQUIRED':
+        // 7d (E18): no open cash session of the user at the branch; "Caja" opens one.
+        this.failure.set({ key: errorKey(error.code), params, link: { route: ['/ventas/caja'], label: 'sales.form.openDesk' } });
+        void this.reloadSessions();
+        return;
       case 'SAL_SYSTEM_ACCOUNT_MISSING':
         this.failure.set({
           key: errorKey(error.code),
@@ -675,6 +776,18 @@ export class SaleFormPage implements OnInit {
       }
       default:
         this.failure.set({ key: errorKey(error.code), params });
+    }
+  }
+
+  /** 7d: the user's open sessions again, after E18 said the branch has none (closed in another tab). */
+  private async reloadSessions(): Promise<void> {
+    const load = this.load();
+    if (load.state !== 'ready' || !this.canCash) return;
+    try {
+      const sessions = await myOpenSessions(this.pos);
+      this.load.set({ state: 'ready', choices: { ...load.choices, sessions } });
+    } catch {
+      // The notice stays; the next issue answers again.
     }
   }
 

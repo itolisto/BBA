@@ -1,0 +1,142 @@
+import { type Page } from '@playwright/test';
+import { accountByCode, accountsOf, headers } from './api';
+import { branchId, productByCode } from './inventory';
+import { BUSINESS_LINE, COST_CENTER, SALE_BRANCH, type SaleJson, dimensionId, finalConsumerId } from './sales';
+
+/** Cash session fields the specs read (UC-POS-002). */
+export interface CashSessionJson {
+  id: string;
+  number: string;
+  version: number;
+  status: 'ABIERTA' | 'CERRADA';
+  openingFloat: number;
+  cashSales: number;
+  cardSales: number;
+  deposits: number;
+  expectedCash: number;
+  pendingCertification: number;
+  countedCash: number | null;
+  difference: number | null;
+  closeEntry: { id: string; number: string } | null;
+  cashDeposits: { id: string; version: number; amount: number; slipReference: string; status: string; entry: { number: string } }[] | null;
+  depositAccounts: { id: string; name: string; bankName: string }[] | null;
+}
+
+/** A slip reference no other deposit of the run has (UC-POS-004: 1 to 30 letters, digits and dashes). */
+export const freshSlip = (): string => `BOL-E2E-${Date.now()}`;
+
+export async function sessionOf(page: Page, id: string): Promise<CashSessionJson> {
+  const answer = await page.request.get(`/api/v1/cash-sessions/${id}`);
+  if (!answer.ok()) throw new Error(`reading the cash session answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as CashSessionJson;
+}
+
+/** Opens a cash session of [page]'s user at the sales' branch (0101) through the API (UC-POS-003), with [float] cents. */
+export async function openSession(page: Page, float = 0): Promise<CashSessionJson> {
+  const answer = await page.request.post('/api/v1/cash-sessions', {
+    data: { branchId: await branchId(page, SALE_BRANCH), openingFloat: float },
+    headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
+  });
+  if (answer.status() !== 201) throw new Error(`opening a cash session answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as CashSessionJson;
+}
+
+/** Closes a session of [page]'s user through the API with the count equal to its expected cash (UC-POS-005 A1: no entry). */
+export async function closeBalanced(page: Page, id: string): Promise<void> {
+  const session = await sessionOf(page, id);
+  if (session.status !== 'ABIERTA') return;
+  if (session.expectedCash < 0) throw new Error(`${session.number} expects ${session.expectedCash}: it cannot close balanced`);
+  const answer = await page.request.post(`/api/v1/cash-sessions/${id}/close`, {
+    data: { countedCash: session.expectedCash, expectedCash: session.expectedCash },
+    headers: await headers(page, { 'If-Match': `"${session.version}"`, 'Idempotency-Key': crypto.randomUUID() })
+  });
+  if (!answer.ok()) throw new Error(`closing ${session.number} answered ${answer.status()}: ${await answer.text()}`);
+}
+
+/**
+ * Closes every open session of [page]'s user, balanced: the first and the last step of each session spec, so a spec that failed
+ * half-way never leaves the cashier an open session the next "Abrir caja" would meet (BR-POS-001).
+ */
+export async function closeOpenSessions(page: Page): Promise<void> {
+  const answer = await page.request.get('/api/v1/cash-sessions?mine=true&status=ABIERTA&size=200');
+  if (!answer.ok()) throw new Error(`listing the cash sessions answered ${answer.status()}: ${await answer.text()}`);
+  for (const item of ((await answer.json()) as { items: { id: string }[] }).items) await closeBalanced(page, item.id);
+}
+
+/**
+ * A cash sale of [units] of AB-002 to the consumer final through the API as [page]'s user (the cashier), at 0101 through the user's
+ * open session there: in "Caja" (with [tendered] cents) or by card (UC-SAL-003 A11).
+ */
+export async function counterSale(page: Page, units: number, kind: 'CASH' | 'CARD' = 'CASH', tendered?: number): Promise<SaleJson> {
+  const product = await productByCode(page, 'AB-002');
+  const answer = await page.request.post('/api/v1/sales', {
+    data: {
+      customerId: await finalConsumerId(page),
+      saleDate: new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Guatemala' }).format(new Date()),
+      branchId: await branchId(page, SALE_BRANCH),
+      costCenterId: await dimensionId(page, 'cost-centers', COST_CENTER.code),
+      businessLineId: await dimensionId(page, 'business-lines', BUSINESS_LINE.code),
+      condition: 'CONTADO',
+      receivedIn: { kind },
+      ...(tendered !== undefined ? { cashTendered: tendered } : {}),
+      lines: [{ productId: product.id, quantity: units * 1000 }]
+    },
+    headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
+  });
+  if (answer.status() !== 201) throw new Error(`issuing a counter sale answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as SaleJson;
+}
+
+/**
+ * The bank account the specs deposit into: "BI Monetaria principal", which has movements for good (support/receipts.ts), so a deposit
+ * changes nothing the treasury specs read about the other one.
+ */
+export const DEPOSIT_BANK = 'BI Monetaria principal';
+
+/** A deposit of [amount] cents from the session into [DEPOSIT_BANK], through the API as its cashier (UC-POS-004). */
+export async function deposit(page: Page, id: string, amount: number, slip = freshSlip()): Promise<CashSessionJson> {
+  const session = await sessionOf(page, id);
+  const account = session.depositAccounts?.find((item) => item.name === DEPOSIT_BANK);
+  if (!account) throw new Error(`${session.number} does not offer ${DEPOSIT_BANK} to deposit into`);
+  const answer = await page.request.post(`/api/v1/cash-sessions/${id}/deposits`, {
+    data: { bankAccountId: account.id, amount, slipReference: slip },
+    headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
+  });
+  if (answer.status() !== 201) throw new Error(`depositing answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as CashSessionJson;
+}
+
+/** "Diferencias de caja" for the specs: a company sub-account under "OTROS GASTOS FINACIEROS" (UC-COA-005), none in the seeds. */
+const DIFFERENCE_PARENT = '6130101';
+const DIFFERENCE_CODE = '613010108';
+
+/**
+ * Names the `CASH_DIFFERENCE` role, which the seeds leave unnamed (a-32, db/seeds/README.md), through the API as [page]'s user (the
+ * administrator): on a company sub-account it creates once (accounts are never deleted; found by its code on a later run), UC-COA-005,
+ * then UC-COA-007. Returns the restore, which names no account again, as `coa.chart.spec.ts` reads it ("Sin cuenta").
+ */
+export async function nameCashDifference(page: Page): Promise<() => Promise<void>> {
+  let account: { id: string } | undefined = (await accountsOf(page, 'EXPENSE')).find((item) => item.code === DIFFERENCE_CODE);
+  if (!account) {
+    const parent = await accountByCode(page, DIFFERENCE_PARENT, 'EXPENSE');
+    const created = await page.request.post('/api/v1/accounts', {
+      data: { parentId: parent.id, code: DIFFERENCE_CODE, name: 'Diferencias de caja e2e' },
+      headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
+    });
+    if (created.status() !== 201) throw new Error(`creating ${DIFFERENCE_CODE} answered ${created.status()}: ${await created.text()}`);
+    account = (await created.json()) as { id: string };
+  }
+  await setRole(page, 'CASH_DIFFERENCE', account.id);
+  return () => setRole(page, 'CASH_DIFFERENCE', null);
+}
+
+async function setRole(page: Page, role: string, accountId: string | null): Promise<void> {
+  const roles = (await (await page.request.get('/api/v1/system-accounts')).json()) as { items: { role: string; version: number }[] };
+  const current = roles.items.find((item) => item.role === role);
+  if (!current) throw new Error(`no system role ${role}`);
+  const answer = await page.request.put(`/api/v1/system-accounts/${role}`, {
+    data: { accountId },
+    headers: await headers(page, { 'If-Match': `"${current.version}"` })
+  });
+  if (!answer.ok()) throw new Error(`setting ${role} answered ${answer.status()}: ${await answer.text()}`);
+}

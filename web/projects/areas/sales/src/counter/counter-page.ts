@@ -1,0 +1,554 @@
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, signal } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { FormControl } from '@angular/forms';
+import { MatDialog } from '@angular/material/dialog';
+import { Router, RouterLink } from '@angular/router';
+import {
+  type AccountResponse,
+  type BankAccountResponse,
+  type CashSessionResponse,
+  CliApi,
+  CoaApi,
+  type CustomerResponse,
+  DimApi,
+  InvApi,
+  PosApi,
+  type ProductResponse,
+  SalApi,
+  type SaleResponse,
+  TreApi
+} from '@bba/api';
+import { type ApiError, IdempotencyKey, SessionStore, errorKey, toApiError } from '@bba/core';
+import {
+  BannerComponent,
+  ButtonComponent,
+  CardComponent,
+  type ComboOption,
+  ComboboxComponent,
+  EmptyStateComponent,
+  ErrorStateComponent,
+  FieldComponent,
+  MoneyInputComponent,
+  PageHeaderComponent,
+  type SelectOption,
+  SelectComponent,
+  SpinnerComponent,
+  ToastService,
+  dialogSize,
+  formatMoney,
+  formatQuantity,
+  quantityText,
+  todayInGuatemala
+} from '@bba/ui';
+import { NO_DIMENSIONS, loadDimensionOptions } from '@bba/widgets';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { firstValueFrom, startWith } from 'rxjs';
+import { type TicketLine, addToTicket, changeOf, counterQuantity, priceFor, tenderedCovers } from '../cash-rules';
+import { myOpenSessions } from '../cash/cash-choices';
+import { OpenSessionDialog } from '../cash/open-session-dialog';
+import {
+  type DimensionField,
+  MAX_SALE_LINES,
+  type PreviewAccount,
+  idFilterOf,
+  proposedDimensions,
+  requiredDimensions,
+  saleBody,
+  saleTotals,
+  vatRateOn
+} from '../sale-rules';
+import { loadAccounts, loadBankAccounts, loadCustomers, loadProducts } from '../sales/sale-choices';
+
+/** The payment forms of the counter (BR-POS-003): "Transferencia" only for `bank.read` (UC-SAL-003 E17). */
+type Method = 'CASH' | 'CARD' | 'BANK_ACCOUNT';
+
+interface Choices {
+  readonly customers: readonly CustomerResponse[];
+  readonly customerOptions: ComboOption[];
+  readonly products: ReadonlyMap<string, ProductResponse>;
+  readonly productOptions: ComboOption[];
+  readonly dimensionOptions: Readonly<Record<DimensionField, readonly ComboOption[]>>;
+  readonly bankAccounts: readonly BankAccountResponse[];
+  readonly accounts: ReadonlyMap<string, AccountResponse>;
+  readonly roles: ReadonlyMap<string, PreviewAccount>;
+}
+
+type Load =
+  { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; sessions: CashSessionResponse[]; choices: Choices };
+
+/** What the last issue said (UC-SAL-003 A1, A2, the counter's notice). */
+interface Issued {
+  readonly tone: 'success' | 'warning' | 'danger';
+  readonly key: string;
+  readonly params: Record<string, unknown>;
+  readonly saleId: string;
+}
+
+/**
+ * "Punto de venta" (`/ventas/punto-de-venta`, menu for `sale.create` with `cash.operate`): the fast counter over UC-SAL-003, with no
+ * endpoint of its own (A11). The header shows the cashier's open session at the branch (its number, the branch, "Efectivo esperado")
+ * with a link to it; with none, "Abrir caja" and nothing else; with sessions at several branches, "Sucursal" chooses (`?sucursal=`).
+ * The customer is the consumer final by default, or one of the active customers; the condition is always Contado. "Buscar producto"
+ * by code or name adds the product as it is chosen (a barcode reader types the code and Enter); a product added again adds to its
+ * line, re-priced at the summed quantity's tier (BR-INV-006). "Cobrar" opens the payment: Efectivo (default) with "Efectivo recibido"
+ * and "Vuelto", Tarjeta, or Transferencia for `bank.read`; "Emitir factura" is disabled while the cash received is below the total.
+ * The sale is issued at the session's branch, today, with the dimensions proposed as on "Nueva factura" (the customer's defaults,
+ * else the sales account's). The answer's FEL state chooses the notice, with the change to give; the ticket starts again. A refusal
+ * keeps the ticket.
+ */
+@Component({
+  selector: 'bba-counter-page',
+  imports: [
+    RouterLink,
+    PageHeaderComponent,
+    ButtonComponent,
+    CardComponent,
+    BannerComponent,
+    ComboboxComponent,
+    FieldComponent,
+    MoneyInputComponent,
+    SelectComponent,
+    SpinnerComponent,
+    ErrorStateComponent,
+    EmptyStateComponent,
+    TranslatePipe
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './counter-page.html',
+  styleUrl: './counter-page.scss'
+})
+export class CounterPage implements OnInit {
+  readonly sucursal = input<string | undefined>();
+
+  private readonly sales = inject(SalApi);
+  private readonly pos = inject(PosApi);
+  private readonly customersApi = inject(CliApi);
+  private readonly inventory = inject(InvApi);
+  private readonly dimensions = inject(DimApi);
+  private readonly coa = inject(CoaApi);
+  private readonly treasury = inject(TreApi);
+  private readonly dialog = inject(MatDialog);
+  private readonly router = inject(Router);
+  private readonly toast = inject(ToastService);
+  private readonly translate = inject(TranslateService);
+  private readonly store = inject(SessionStore);
+  private readonly destroy = inject(DestroyRef);
+  private readonly key = new IdempotencyKey();
+  private sentBody: string | null = null;
+
+  protected readonly canBanks = this.store.can('bank.read');
+  protected readonly maxLines = MAX_SALE_LINES;
+  protected readonly load = signal<Load>({ state: 'loading' });
+  protected readonly ticket = signal<TicketLine[]>([]);
+  protected readonly paying = signal(false);
+  protected readonly saving = signal(false);
+  protected readonly issued = signal<Issued | null>(null);
+  protected readonly failure = signal<{ key: string; params: Record<string, unknown>; link?: { route: string[]; label: string } } | null>(
+    null
+  );
+  /** Each product's detail (its price tiers), read once when it is first added. */
+  private readonly details = new Map<string, ProductResponse>();
+  private readonly chosenBranch = signal<string | null>(null);
+
+  protected readonly branch = new FormControl<string | null>(null);
+  protected readonly customerId = new FormControl<string | null>(null);
+  protected readonly productId = new FormControl<string | null>(null);
+  protected readonly quantity = new FormControl('1', { nonNullable: true });
+  protected readonly method = new FormControl<string | null>('CASH');
+  protected readonly tendered = new FormControl<number | null>(null);
+  protected readonly bankAccountId = new FormControl<string | null>(null);
+
+  protected readonly methodValue = toSignal(this.method.valueChanges.pipe(startWith(this.method.value)), { initialValue: 'CASH' });
+  private readonly tenderedValue = toSignal(this.tendered.valueChanges.pipe(startWith(null)), { initialValue: null });
+  private readonly customerValue = toSignal(this.customerId.valueChanges.pipe(startWith(null)), { initialValue: null });
+
+  protected readonly choices = computed(() => {
+    const load = this.load();
+    return load.state === 'ready' ? load.choices : null;
+  });
+  protected readonly sessions = computed(() => {
+    const load = this.load();
+    return load.state === 'ready' ? load.sessions : [];
+  });
+  /** The session the counter sells in: the chosen branch's, else the first; the sale's branch is always the session's. */
+  protected readonly session = computed(() => {
+    const sessions = this.sessions();
+    const wanted = this.chosenBranch() ?? idFilterOf(this.sucursal());
+    return sessions.find((session) => session.branch.id === wanted) ?? sessions[0] ?? null;
+  });
+  protected readonly branchOptions = computed<SelectOption[]>(() =>
+    this.sessions().map((session) => ({ value: session.branch.id, label: `${session.branch.code} ${session.branch.name}` }))
+  );
+  protected readonly methodOptions = computed<SelectOption[]>(() => [
+    { value: 'CASH', label: this.t('counter.method.CASH') },
+    { value: 'CARD', label: this.t('counter.method.CARD') },
+    ...(this.canBanks ? [{ value: 'BANK_ACCOUNT', label: this.t('counter.method.BANK_ACCOUNT') }] : [])
+  ]);
+  protected readonly bankOptions = computed<SelectOption[]>(() =>
+    (this.choices()?.bankAccounts ?? []).map((account) => ({ value: account.id, label: `${account.name} · ${account.bankName}` }))
+  );
+
+  protected readonly customer = computed(() => {
+    this.customerValue();
+    const id = this.customerId.value;
+    return this.choices()?.customers.find((item) => item.id === id) ?? null;
+  });
+
+  /** The ticket's lines as the page shows them, with the totals (IVA included) of UC-SAL-003's rules. */
+  protected readonly summary = computed(() => {
+    const choices = this.choices();
+    const lines = this.ticket();
+    const rate = vatRateOn(todayInGuatemala());
+    const product = (id: string) => choices?.products.get(id) ?? null;
+    const totals = saleTotals(
+      lines.map((line) => ({
+        kind: product(line.productId)?.kind ?? null,
+        quantity: quantityText(line.quantity),
+        unitPrice: line.unitPrice
+      })),
+      0,
+      this.customer()?.vatExempt ?? false,
+      rate
+    );
+    return {
+      totals,
+      rate,
+      rows: lines.map((line, index) => ({
+        line,
+        product: product(line.productId),
+        amount: totals.lines[index]?.amount ?? null
+      })),
+      units: lines.reduce((sum, line) => sum + line.quantity, 0)
+    };
+  });
+
+  protected readonly total = computed(() => this.summary().totals.total);
+  protected readonly cashMethod = computed(() => this.methodValue() === 'CASH');
+  protected readonly change = computed(() => (this.cashMethod() ? changeOf(this.tenderedValue(), this.total()) : null));
+  /** TC-POS-003-11: "Emitir factura" waits until the cash received covers the total. */
+  protected readonly short = computed(() => this.cashMethod() && !tenderedCovers(this.tenderedValue(), this.total()));
+
+  ngOnInit(): void {
+    this.branch.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => {
+      this.chosenBranch.set(value);
+      void this.router.navigate([], { queryParams: { sucursal: value }, queryParamsHandling: 'merge', replaceUrl: true });
+    });
+    // Choosing a product (or a reader's code and Enter) adds it to the ticket at once.
+    this.productId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((id) => {
+      if (id) void this.add(id);
+    });
+    this.method.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => {
+      if (value !== 'BANK_ACCOUNT') this.bankAccountId.setValue(null, { emitEvent: false });
+      else if (!this.bankAccountId.value && this.bankOptions().length === 1) this.bankAccountId.setValue(this.bankOptions()[0].value);
+    });
+    void this.start();
+  }
+
+  /** The user's open sessions and the choices; the consumer final is the default customer (BR-CLI-007). */
+  protected async start(): Promise<void> {
+    this.load.set({ state: 'loading' });
+    try {
+      const canAccounts = this.store.can('account.read');
+      const [sessions, customers, products, dimensions, accounts, roles, banks] = await Promise.all([
+        myOpenSessions(this.pos),
+        loadCustomers(this.customersApi, 'ACTIVO'),
+        this.store.can('product.read') ? loadProducts(this.inventory) : Promise.resolve([]),
+        this.store.can('dimension.read') ? loadDimensionOptions(this.dimensions) : Promise.resolve(NO_DIMENSIONS),
+        canAccounts ? loadAccounts(this.coa) : Promise.resolve([]),
+        canAccounts ? firstValueFrom(this.coa.listSystemAccounts()) : Promise.resolve({ items: [] }),
+        this.canBanks ? loadBankAccounts(this.treasury).catch(() => []) : Promise.resolve([])
+      ]);
+      const roleAccounts = new Map<string, PreviewAccount>();
+      for (const item of roles.items) {
+        if (item.account) roleAccounts.set(item.role, { id: item.account.id, code: item.account.code, name: item.account.name });
+      }
+      this.load.set({
+        state: 'ready',
+        sessions,
+        choices: {
+          customers,
+          customerOptions: customers.map((c) => ({ value: c.id, code: c.code, label: `${c.legalName} · NIT ${c.nit}` })),
+          products: new Map(products.map((product) => [product.id, product])),
+          productOptions: products.map((product) => ({
+            value: product.id,
+            code: product.code,
+            label: `${product.name} (${product.unit})`
+          })),
+          dimensionOptions: {
+            costCenterId: dimensions['cost-centers'],
+            businessLineId: dimensions['business-lines'],
+            projectId: dimensions.projects
+          },
+          bankAccounts: banks,
+          accounts: new Map(accounts.map((account) => [account.id, account])),
+          roles: roleAccounts
+        }
+      });
+      this.branch.setValue(this.session()?.branch.id ?? null, { emitEvent: false });
+      if (!this.customerId.value) this.customerId.setValue(customers.find((c) => c.finalConsumer)?.id ?? null);
+    } catch (error) {
+      this.load.set({ state: 'error', error: toApiError(error) });
+    }
+  }
+
+  /** The sessions again (after an issue the expected cash moved; a refusal may say the session closed). */
+  private async refreshSessions(): Promise<void> {
+    const load = this.load();
+    if (load.state !== 'ready') return;
+    try {
+      this.load.set({ ...load, sessions: await myOpenSessions(this.pos) });
+    } catch {
+      // The header keeps the figures it had; the next issue reads them again.
+    }
+  }
+
+  protected async openSession(): Promise<void> {
+    const opened = await firstValueFrom(
+      this.dialog.open<OpenSessionDialog, null, CashSessionResponse>(OpenSessionDialog, { ...dialogSize('sm'), data: null }).afterClosed()
+    );
+    if (!opened) return;
+    this.toast.success('sales.cash.open.done', { number: opened.number, float: formatMoney(opened.openingFloat) });
+    this.chosenBranch.set(opened.branch.id);
+    await this.refreshSessions();
+    this.branch.setValue(opened.branch.id, { emitEvent: false });
+  }
+
+  /** Adds the product with "Cantidad" (1 by default), at its tier price (BR-INV-006), then clears the search for the next one. */
+  private async add(id: string): Promise<void> {
+    // After the choice's own emission has reached every listener: the search box empties only once the combobox has taken the
+    // choice, or it would show the product again (a product already read adds without waiting for anything).
+    await Promise.resolve();
+    const quantity = counterQuantity(this.quantity.value);
+    if (quantity === null) {
+      this.failure.set({ key: 'sales.counter.quantityInvalid', params: {} });
+      this.productId.setValue(null);
+      return;
+    }
+    if (!this.details.has(id)) {
+      try {
+        this.details.set(id, await firstValueFrom(this.inventory.getProduct({ path: { id } })));
+      } catch {
+        // Without the detail the list's base price is used; the server takes the tier price anyway (UC-SAL-003 A9).
+      }
+    }
+    const product = this.choices()?.products.get(id);
+    const detail = this.details.get(id);
+    const lines = this.ticket();
+    if (!lines.some((line) => line.productId === id) && lines.length >= MAX_SALE_LINES) {
+      this.failure.set({ key: 'sales.counter.tooManyLines', params: { max: MAX_SALE_LINES } });
+    } else {
+      this.ticket.set(addToTicket(lines, id, quantity, priceFor(detail?.priceTiers, detail?.basePrice ?? product?.basePrice)));
+      this.failure.set(null);
+      this.issued.set(null);
+    }
+    // Emitted, so the search box empties for the next product (a null choice adds nothing).
+    this.productId.setValue(null);
+    this.quantity.setValue('1');
+  }
+
+  protected remove(index: number): void {
+    this.ticket.update((lines) => lines.filter((_, at) => at !== index));
+    if (this.ticket().length === 0) this.paying.set(false);
+  }
+
+  protected clear(): void {
+    this.ticket.set([]);
+    this.paying.set(false);
+    this.failure.set(null);
+    this.tendered.setValue(null);
+  }
+
+  protected pay(): void {
+    if (this.ticket().length === 0) {
+      this.failure.set({ key: 'sales.counter.emptyTicket', params: {} });
+      return;
+    }
+    this.failure.set(null);
+    this.paying.set(true);
+  }
+
+  protected backToTicket(): void {
+    this.paying.set(false);
+  }
+
+  protected money(cents: number | null | undefined): string {
+    return cents === null || cents === undefined ? '—' : formatMoney(cents);
+  }
+
+  protected quantityOf(thousandths: number): string {
+    return formatQuantity(thousandths);
+  }
+
+  /** "Emitir factura": UC-SAL-003 at the session's branch with the dimensions proposed as on "Nueva factura". */
+  protected async issue(): Promise<void> {
+    if (this.saving()) return;
+    const session = this.session();
+    const choices = this.choices();
+    const customer = this.customer();
+    if (!session || !choices || !customer) return;
+    const method = (this.method.value ?? 'CASH') as Method;
+    if (method === 'CASH' && this.short()) return;
+    if (method === 'BANK_ACCOUNT' && !this.bankAccountId.value) {
+      this.failure.set({ key: 'sales.counter.chooseBank', params: {} });
+      return;
+    }
+    const dims = this.dimensionsFor(customer, method);
+    if (dims.missing.length > 0) {
+      this.failure.set({
+        key: 'sales.counter.dimensionsMissing',
+        params: { dimensions: dims.missing.map((field) => this.t(`counter.dimension.${field}`)).join(', ') },
+        link: { route: ['/ventas/nueva'], label: 'sales.counter.goToInvoice' }
+      });
+      return;
+    }
+    const body = saleBody(
+      {
+        customerId: customer.id,
+        saleDate: todayInGuatemala(),
+        branchId: session.branch.id,
+        ...dims.values,
+        condition: 'CONTADO',
+        bankAccountId: method === 'BANK_ACCOUNT' ? this.bankAccountId.value : null,
+        card: method === 'CARD',
+        cashTendered: method === 'CASH' ? this.tendered.value : null,
+        discount: 0,
+        notes: ''
+      },
+      this.ticket().map((line) => ({
+        productId: line.productId,
+        description: '',
+        quantity: quantityText(line.quantity),
+        unitPrice: line.unitPrice
+      }))
+    );
+    const text = JSON.stringify(body);
+    if (this.sentBody !== null && this.sentBody !== text) this.key.renew();
+    this.sentBody = text;
+    this.saving.set(true);
+    this.failure.set(null);
+    try {
+      const sale = await firstValueFrom(this.sales.issueSale({ header: { 'Idempotency-Key': this.key.current() } }, body));
+      this.key.renew();
+      this.sentBody = null;
+      this.issued.set(this.notice(sale));
+      this.ticket.set([]);
+      this.paying.set(false);
+      this.tendered.setValue(null);
+      this.method.setValue('CASH');
+      this.customerId.setValue(choices.customers.find((c) => c.finalConsumer)?.id ?? null);
+      await this.refreshSessions();
+    } catch (error) {
+      await this.refused(toApiError(error));
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  /** The cost centre, business line and project proposed (BR-DIM-002, as "Nueva factura"), and those an account requires but none gives. */
+  private dimensionsFor(customer: CustomerResponse, method: Method) {
+    const choices = this.choices()!;
+    const salesRef = customer.salesAccount ?? choices.roles.get('SALES') ?? null;
+    const salesAccount = salesRef ? (choices.accounts.get(salesRef.id) ?? null) : null;
+    const values = proposedDimensions(customer, salesAccount, (field, id) =>
+      choices.dimensionOptions[field].some((option) => option.value === id)
+    );
+    const role = (name: string) => choices.roles.get(name) ?? null;
+    const bank = method === 'BANK_ACCOUNT' ? choices.bankAccounts.find((account) => account.id === this.bankAccountId.value) : null;
+    const debit = bank ? bank.ledgerAccount : method === 'CARD' ? role('CARD_RECEIVABLES') : role('CASH');
+    const vat = customer.vatDebitAccount ?? role('VAT_DEBIT');
+    const goods = this.ticket().some((line) => choices.products.get(line.productId)?.kind === 'PRODUCTO');
+    const posted = [
+      debit,
+      salesRef,
+      this.summary().totals.vat > 0 ? vat : null,
+      goods ? role('COST_OF_SALES') : null,
+      goods ? role('INVENTORY') : null
+    ];
+    const required = requiredDimensions(posted.map((account) => (account ? (choices.accounts.get(account.id) ?? null) : null)));
+    return { values, missing: [...required].filter((field) => !values[field]) };
+  }
+
+  /** UC-SAL-003 steps 15, A1 and A2 at the counter: "Se emitió la factura {VTA}: {estado FEL}.", with the change to give. */
+  private notice(sale: SaleResponse): Issued {
+    const change = sale.change ?? null;
+    const params = { number: sale.number, code: sale.fel.rejectCode ?? '—', change: change === null ? '' : formatMoney(change) };
+    const withChange = change !== null && change > 0;
+    switch (sale.felStatus) {
+      case 'CERTIFICADO':
+        return {
+          tone: 'success',
+          key: withChange ? 'sales.counter.done.CERTIFICADO_CHANGE' : 'sales.counter.done.CERTIFICADO',
+          params,
+          saleId: sale.id
+        };
+      case 'RECHAZADO':
+        return { tone: 'danger', key: 'sales.counter.done.RECHAZADO', params, saleId: sale.id };
+      default:
+        return {
+          tone: 'warning',
+          key: withChange ? 'sales.counter.done.PENDIENTE_CHANGE' : 'sales.counter.done.PENDIENTE',
+          params,
+          saleId: sale.id
+        };
+    }
+  }
+
+  private async refused(error: ApiError): Promise<void> {
+    const params = { ...error.params } as Record<string, unknown>;
+    switch (error.code) {
+      case 'POS_SESSION_REQUIRED':
+        // E18: the session was closed meanwhile (another tab): the header shows what is open now.
+        this.failure.set({ key: errorKey(error.code), params, link: { route: ['/ventas/caja'], label: 'sales.counter.goToDesk' } });
+        await this.refreshSessions();
+        return;
+      case 'SAL_SYSTEM_ACCOUNT_MISSING':
+        this.failure.set({
+          key: errorKey(error.code),
+          params: { role: this.roleLabel(String(params['role'] ?? '')) },
+          ...(this.store.can('account.update')
+            ? { link: { route: ['/contabilidad/cuentas-del-sistema'], label: 'sales.form.systemAccounts' } }
+            : {})
+        });
+        return;
+      case 'INV_INSUFFICIENT_STOCK':
+        this.failure.set({
+          key: errorKey(error.code),
+          params: {
+            ...params,
+            available: typeof params['available'] === 'number' ? formatQuantity(params['available']) : params['available']
+          }
+        });
+        return;
+      case 'SAL_FINAL_CONSUMER_LIMIT':
+        this.failure.set({
+          key: errorKey(error.code),
+          params: {
+            limit: typeof params['limit'] === 'number' ? formatMoney(params['limit']) : params['limit'],
+            total: typeof params['total'] === 'number' ? formatMoney(params['total']) : params['total']
+          }
+        });
+        return;
+      default:
+        if (error.fieldErrors.length > 0) {
+          const first = error.fieldErrors[0];
+          if (first.field === 'cashTendered' && first.code === 'OUT_OF_RANGE') {
+            this.failure.set({ key: 'sales.counter.tenderedBelow', params: { total: this.money(this.total()) } });
+            return;
+          }
+          this.failure.set({ key: 'sales.counter.refusedField', params: { field: first.field } });
+          return;
+        }
+        this.failure.set({ key: errorKey(error.code), params });
+    }
+  }
+
+  private roleLabel(role: string): string {
+    const key = `sales.role.${role}`;
+    const text = this.translate.instant(key) as string;
+    return text === key ? role : text;
+  }
+
+  protected t(key: string, params?: Record<string, unknown>): string {
+    return this.translate.instant(`sales.${key}`, params) as string;
+  }
+}

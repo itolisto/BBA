@@ -194,8 +194,8 @@ test.describe('UC-SAL-003 Issue a sale invoice', () => {
     await signIn(page, USERS.contador);
     const finance = await personPage(browser, USERS.finance);
     let id: string | null = null;
-    // 7d (UC-SAL-003 E18): a cash sale in "Caja" needs the accountant's open cash session at the branch; the session screens come
-    // with the web stage of 7d, so the spec opens it through the API first.
+    // 7d (UC-SAL-003 E18): a cash sale in "Caja" needs the accountant's open cash session at the branch; the spec opens it through
+    // the API first (its screens are the cash specs'), and the page proposes its branch.
     await ensureCashSession(page, await branchId(page, SALE_BRANCH));
     try {
       await page.goto('/ventas/nueva');

@@ -1,0 +1,252 @@
+import { type Page, expect, test } from '@playwright/test';
+import {
+  closeBalanced,
+  DEPOSIT_BANK,
+  closeOpenSessions,
+  counterSale,
+  deposit,
+  freshSlip,
+  nameCashDifference,
+  openSession,
+  sessionOf
+} from './support/cash';
+import { confirmDialog } from './support/purchase-orders';
+import { type SaleJson, money, voidSales } from './support/sales';
+import { USERS, signIn } from './support/session';
+import { personPage } from './support/suppliers';
+
+/**
+ * The cash session screens (UC-POS-001, -002, -004, -005, -006) as the seeded cashier of the first demo company (`cajero@`), who no
+ * helper of another spec opens a session for. Each test starts and ends by closing whatever session the cashier left open, balanced;
+ * the sales it issues are voided afterwards by the finance manager, after the close, so the frozen figures stay as the test left them
+ * (BR-POS-005). A session, a deposit and an entry are never deleted: they stay closed or voided.
+ */
+
+const figure = (page: Page, id: string) => page.getByTestId(id).locator('.figure');
+
+test.describe('UC-POS-001 List cash sessions', () => {
+  test('TC-POS-001-01 list on screen', async ({ page, browser }) => {
+    const cashier = await personPage(browser, USERS.cashier);
+    await closeOpenSessions(cashier);
+    // A session the spec opens with a float of Q150.00 and closes at once, balanced, as the cashier.
+    const session = await openSession(cashier, 15_000);
+    await closeBalanced(cashier, session.id);
+
+    await signIn(page, USERS.treasury);
+    await page.locator('[data-menu="cash-sessions"]').click();
+    await expect(page.getByRole('heading', { name: 'Sesiones de caja', level: 1 })).toBeVisible();
+    await expect(page.getByTestId('open-session')).toBeVisible();
+    const row = page.getByTestId('cash-sessions').locator(`tr[data-number="${session.number}"]`);
+    await expect(row).toHaveCount(1);
+    await expect(row.getByTestId('session-branch')).toContainText('0101');
+    await expect(row.getByTestId('session-cashier')).toHaveText('Cajera Demo');
+    await expect(row.getByTestId('session-status')).toHaveText('Cerrada');
+    await expect(row.getByTestId('session-float')).toHaveText(money(15_000));
+    await expect(row.getByTestId('session-expected')).toHaveText(money(15_000));
+    await expect(row.getByTestId('session-counted')).toHaveText(money(15_000));
+    await expect(row.getByTestId('session-difference')).toHaveText('Cuadra');
+
+    // A row opens the session's page.
+    await row.getByTestId('session-link').click();
+    await expect(page.getByRole('heading', { name: session.number, level: 1 })).toBeVisible();
+    await expect(page.getByTestId('session-status')).toHaveText('Cerrada');
+
+    // The auditor reads the list too, without "Abrir caja" (no cash.operate).
+    const auditor = await personPage(browser, USERS.auditor);
+    await auditor.goto('/ventas/caja/sesiones');
+    await expect(auditor.getByTestId('cash-sessions').locator(`tr[data-number="${session.number}"]`)).toHaveCount(1);
+    await expect(auditor.getByTestId('open-session')).toHaveCount(0);
+  });
+});
+
+test.describe('UC-POS-002 See a cash session', () => {
+  test('TC-POS-002-01 session page on screen', async ({ page, browser }) => {
+    await signIn(page, USERS.cashier);
+    const finance = await personPage(browser, USERS.finance);
+    const sales: SaleJson[] = [];
+    await closeOpenSessions(page);
+    try {
+      // Float Q100.00; a cash sale of Q10.00 with Q20.00 received and a card sale of Q5.00; a deposit of Q50.00.
+      const session = await openSession(page, 10_000);
+      sales.push(await counterSale(page, 2, 'CASH', 2_000), await counterSale(page, 1, 'CARD'));
+      const deposited = await deposit(page, session.id, 5_000);
+      const entry = deposited.cashDeposits![0].entry.number;
+
+      // The cashier opens it from the counter's header.
+      await page.goto('/ventas/punto-de-venta');
+      await page.getByTestId('counter-session-link').click();
+      await expect(page.getByRole('heading', { name: session.number, level: 1 })).toBeVisible();
+      await expect(figure(page, 'figure-float')).toHaveText(`Q ${money(10_000)}`);
+      await expect(figure(page, 'figure-cash-sales')).toHaveText(`Q ${money(sales[0].total)}`);
+      await expect(figure(page, 'figure-deposits')).toHaveText(`Q ${money(5_000)}`);
+      await expect(figure(page, 'figure-expected')).toHaveText(`Q ${money(10_000 + sales[0].total - 5_000)}`);
+      await expect(figure(page, 'figure-card-sales')).toHaveText(`Q ${money(sales[1].total)}`);
+      await expect(page.getByTestId('figure-card-sales')).toContainText('No forman parte del efectivo');
+      const table = page.getByTestId('session-sales');
+      await expect(table.locator(`tr[data-number="${sales[0].number}"]`).getByTestId('sale-form')).toHaveText('Caja');
+      await expect(table.locator(`tr[data-number="${sales[1].number}"]`).getByTestId('sale-form')).toHaveText('Tarjeta');
+      await expect(page.getByTestId('session-deposits')).toContainText(entry);
+      await expect(page.getByTestId('record-deposit')).toBeVisible();
+      await expect(page.getByTestId('close-session')).toBeVisible();
+
+      // The treasurer reads every session, without the cashier's actions.
+      const treasury = await personPage(browser, USERS.treasury);
+      await treasury.goto(`/ventas/caja/${session.id}`);
+      await expect(treasury.getByRole('heading', { name: session.number, level: 1 })).toBeVisible();
+      await expect(figure(treasury, 'figure-expected')).toHaveText(`Q ${money(10_000 + sales[0].total - 5_000)}`);
+      await expect(treasury.getByTestId('record-deposit')).toHaveCount(0);
+      await expect(treasury.getByTestId('close-session')).toHaveCount(0);
+    } finally {
+      await closeOpenSessions(page);
+      await voidSales(
+        finance,
+        sales.map((sale) => sale.id)
+      );
+    }
+  });
+});
+
+test.describe('UC-POS-004 Deposit cash to a bank account', () => {
+  test('TC-POS-004-01 deposit on screen', async ({ page, browser }) => {
+    await signIn(page, USERS.cashier);
+    const finance = await personPage(browser, USERS.finance);
+    const sales: SaleJson[] = [];
+    await closeOpenSessions(page);
+    try {
+      const session = await openSession(page);
+      sales.push(await counterSale(page, 4));
+      const expected = sales[0].total;
+      const slip = freshSlip();
+
+      await page.locator('[data-menu="cash-desk"]').click();
+      await expect(page.getByRole('heading', { name: 'Caja', level: 1 })).toBeVisible();
+      await expect(page.getByTestId('session-number')).toHaveText(session.number);
+      await expect(figure(page, 'figure-expected')).toHaveText(`Q ${money(expected)}`);
+      await page.getByTestId('record-deposit').getByRole('button').click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog.getByTestId('deposit-expected')).toHaveText(`Q ${money(expected)}`);
+      await dialog.getByRole('combobox', { name: 'Cuenta bancaria' }).click();
+      await page.getByRole('option', { name: new RegExp(DEPOSIT_BANK) }).click();
+      await dialog.getByTestId('deposit-amount').locator('input').fill('5.00');
+      await dialog.getByTestId('deposit-slip').getByRole('textbox').fill(slip);
+      await dialog.getByTestId('confirm-deposit').getByRole('button').click();
+
+      await expect(
+        page.getByText(/Depósito de Q 5\.00 registrado con la partida IN-\d{4}-\d{6}, pendiente de conciliación bancaria\./)
+      ).toBeVisible();
+      await expect(dialog).toHaveCount(0);
+      const row = page.getByTestId('session-deposits').locator(`tr[data-slip="${slip}"]`);
+      await expect(row.getByTestId('deposit-status')).toHaveText('Pendiente de conciliación');
+      await expect(row.getByTestId('deposit-amount')).toHaveText(money(500));
+      await expect(figure(page, 'figure-deposits')).toHaveText(`Q ${money(500)}`);
+      await expect(figure(page, 'figure-expected')).toHaveText(`Q ${money(expected - 500)}`);
+    } finally {
+      // The close counts the rest (balanced).
+      await closeOpenSessions(page);
+      await voidSales(
+        finance,
+        sales.map((sale) => sale.id)
+      );
+    }
+  });
+});
+
+test.describe('UC-POS-005 Close a cash session', () => {
+  test('TC-POS-005-01 close with a shortage on screen', async ({ page, browser }) => {
+    await signIn(page, USERS.cashier);
+    const finance = await personPage(browser, USERS.finance);
+    // CASH_DIFFERENCE is unnamed in the seeds (a-32): the administrator names it on a company sub-account for this test only.
+    const admin = await personPage(browser, USERS.admin);
+    const sales: SaleJson[] = [];
+    await closeOpenSessions(page);
+    const restore = await nameCashDifference(admin);
+    try {
+      const session = await openSession(page);
+      sales.push(await counterSale(page, 2));
+      const expected = sales[0].total;
+
+      await page.goto('/ventas/caja');
+      await page.getByTestId('close-session').getByRole('button').click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog.getByTestId('close-expected')).toHaveText(`Q ${money(expected)}`);
+      await dialog
+        .getByTestId('close-count')
+        .locator('input')
+        .fill(money(expected - 100));
+      // The difference shows as the cashier types, and asks for the notes.
+      await expect(dialog.getByTestId('close-difference')).toContainText('Faltante de Q 1.00');
+      await dialog.getByTestId('close-notes').getByRole('textbox').fill('Billete de Q1 faltante (e2e)');
+      await dialog.getByTestId('confirm-close').getByRole('button').click();
+
+      await expect(
+        page.getByText(new RegExp(`Caja ${session.number} cerrada con un faltante de Q 1\\.00; se registró la partida EG-\\d{4}-\\d{6}\\.`))
+      ).toBeVisible();
+      await expect(page).toHaveURL(new RegExp(`/ventas/caja/${session.id}$`));
+      await expect(page.getByTestId('session-status')).toHaveText('Cerrada');
+      await expect(page.getByTestId('session-close').getByTestId('close-difference')).toHaveText('Faltante de Q 1.00');
+      await expect(page.getByTestId('session-close').getByTestId('close-counted')).toHaveText(`Q ${money(expected - 100)}`);
+      // No action on a closed session.
+      await expect(page.getByTestId('record-deposit')).toHaveCount(0);
+      await expect(page.getByTestId('close-session')).toHaveCount(0);
+      const closed = await sessionOf(page, session.id);
+      expect(closed.difference).toBe(-100);
+      expect(closed.closeEntry?.number).toMatch(/^EG-\d{4}-\d{6}$/);
+    } finally {
+      try {
+        await closeOpenSessions(page);
+      } finally {
+        // The role names no account again whatever the close did (coa.chart.spec.ts reads "Sin cuenta").
+        await restore();
+      }
+      await voidSales(
+        finance,
+        sales.map((sale) => sale.id)
+      );
+    }
+  });
+});
+
+test.describe('UC-POS-006 Void a deposit', () => {
+  test('TC-POS-006-01 void on screen', async ({ page, browser }) => {
+    await signIn(page, USERS.cashier);
+    const finance = await personPage(browser, USERS.finance);
+    const sales: SaleJson[] = [];
+    await closeOpenSessions(page);
+    try {
+      const session = await openSession(page);
+      sales.push(await counterSale(page, 4));
+      const slip = freshSlip();
+      await deposit(page, session.id, 1_000, slip);
+      const expected = sales[0].total - 1_000;
+
+      // Its author sees "Anular depósito" disabled with the reason (BR-APR-007).
+      await page.goto(`/ventas/caja/${session.id}`);
+      const mine = page.getByTestId('session-deposits').locator(`tr[data-slip="${slip}"]`);
+      await expect(mine.getByTestId('void-deposit').getByRole('button')).toBeDisabled();
+      await expect(mine.getByTestId('void-deposit-barred')).toHaveText('Usted registró este depósito: debe anularlo otra persona.');
+
+      // The treasurer (cash.read and cash.operate) voids it.
+      const treasury = await personPage(browser, USERS.treasury);
+      await treasury.goto(`/ventas/caja/${session.id}`);
+      await expect(figure(treasury, 'figure-expected')).toHaveText(`Q ${money(expected)}`);
+      const row = treasury.getByTestId('session-deposits').locator(`tr[data-slip="${slip}"]`);
+      await row.getByTestId('void-deposit').getByRole('button').click();
+      await expect(treasury.getByRole('dialog')).toContainText(slip);
+      await confirmDialog(treasury, 'Anular depósito', 'Se registró en la cuenta equivocada (e2e).');
+
+      await expect(
+        treasury.getByText(`Se anuló el depósito de Q 10.00; el efectivo esperado volvió a Q ${money(sales[0].total)}.`)
+      ).toBeVisible();
+      await expect(row.getByTestId('deposit-status')).toHaveText('Anulado');
+      await expect(row.getByTestId('deposit-reversal')).toHaveText(/^AJ-\d{4}-\d{6}$/);
+      await expect(row.getByTestId('void-deposit')).toHaveCount(0);
+      await expect(figure(treasury, 'figure-expected')).toHaveText(`Q ${money(sales[0].total)}`);
+    } finally {
+      await closeOpenSessions(page);
+      await voidSales(
+        finance,
+        sales.map((sale) => sale.id)
+      );
+    }
+  });
+});

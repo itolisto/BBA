@@ -4,7 +4,10 @@
       "group": "Ventas",
       "saleInvoices": "Facturas de venta",
       "receivables": "Cuentas por cobrar",
-      "receipts": "Cobros"
+      "receipts": "Cobros",
+      "counter": "Punto de venta",
+      "cashDesk": "Caja",
+      "cashSessions": "Sesiones de caja"
     },
     "felStatus": {
       "PENDIENTE": "Pendiente de certificar",
@@ -89,7 +92,10 @@
       "currency": "Moneda",
       "notes": "Observaciones",
       "entry": "Partida de venta",
-      "costEntry": "Partida de costo"
+      "costEntry": "Partida de costo",
+      "cashSession": "Caja",
+      "cashTendered": "Efectivo recibido",
+      "change": "Vuelto"
     },
     "line": {
       "no": "No.",
@@ -165,7 +171,8 @@
       "collect": "Registrar cobro",
       "hasCollections": "Tiene cobros aplicados: anúlelos primero.",
       "voidBarred": "Usted emitió esta factura: debe anularla otra persona.",
-      "receiptsCaption": "Cobros aplicados a la factura"
+      "receiptsCaption": "Cobros aplicados a la factura",
+      "openSession": "Ver la caja {{number}}"
     },
     "form": {
       "title": "Nueva factura",
@@ -176,7 +183,7 @@
       "date": "Fecha de la factura",
       "finalConsumerNote": "Consumidor Final: únicamente para montos menores a Q {{limit}}. En Q {{limit}} o más identifique al receptor.",
       "noCredit": "El cliente no tiene crédito habilitado: la venta es de contado",
-      "cashOnly": "Sin permiso para ver las cuentas bancarias, el contado se recibe en Caja",
+      "cashOnly": "Sin permiso para ver las cuentas bancarias: el contado se recibe en Caja o con tarjeta",
       "receivedCredit": "Crédito",
       "creditInfo": "{{days}} días de crédito, límite Q {{limit}}",
       "balanceInfo": "saldo Q {{balance}}, disponible Q {{available}}",
@@ -217,7 +224,16 @@
         "PENDIENTE": "Se emitió la factura {{number}}. Pendiente de certificar: se reintentará automáticamente.",
         "RECHAZADO": "El certificador rechazó la factura {{number}} ({{code}}). Se anuló automáticamente; corrija los datos y emita una nueva."
       },
-      "requestCustomer": "Elija al cliente arriba, o solicite su alta en Clientes"
+      "requestCustomer": "Elija al cliente arriba, o solicite su alta en Clientes",
+      "bankOnly": "Sin caja propia: el contado se recibe en una cuenta bancaria",
+      "noCashForm": "Sin caja ni cuentas bancarias que pueda usar: la venta solo puede ser al crédito",
+      "sessionRequired": "No tiene una caja abierta en la sucursal {{branch}}: ábrala en Caja antes de emitir una venta en efectivo o con tarjeta.",
+      "sessionCounted": "La venta se cuenta en su caja {{session}}.",
+      "openDesk": "Ir a Caja",
+      "cashTendered": "Efectivo recibido (Q)",
+      "cashTenderedHint": "Opcional: para calcular el vuelto",
+      "change": "Vuelto: Q {{change}}",
+      "tenderedBelow": "El efectivo recibido no puede ser menor que el total (Q {{total}})."
     },
     "preview": {
       "title": "Vista previa de la partida de venta",
@@ -257,7 +273,8 @@
       "ledgerAccount": "Cuenta contable",
       "notes": "Observaciones",
       "currency": "Moneda",
-      "reversal": "Reversión"
+      "reversal": "Reversión",
+      "cashSession": "Caja"
     },
     "receipts": {
       "title": "Cobros",
@@ -298,7 +315,8 @@
         "warning": "La anulación no se puede deshacer.",
         "reason": "Motivo de la anulación",
         "confirm": "Anular cobro"
-      }
+      },
+      "openSession": "Ver la caja {{number}}"
     },
     "collect": {
       "title": "Registrar cobro",
@@ -363,7 +381,13 @@
         "confirm": "Registrar cobro"
       },
       "done": "Se registró el cobro {{number}} por Q {{amount}} con la partida {{entry}}.",
-      "amountPositive": "Escriba un monto mayor que cero."
+      "amountPositive": "Escriba un monto mayor que cero.",
+      "bankOnly": "Sin caja propia: el cobro se registra en una cuenta bancaria",
+      "noForm": "Sin caja ni cuentas bancarias que pueda usar: no puede registrar cobros",
+      "branch": "Sucursal (caja)",
+      "branchHint": "El efectivo se cuenta en su caja abierta de esta sucursal",
+      "sessionRequired": "Para cobrar en efectivo abra su caja en la sucursal donde recibe el dinero.",
+      "openDesk": "Ir a Caja"
     },
     "receivables": {
       "title": "Cuentas por cobrar",
@@ -415,6 +439,220 @@
     "customerStatusLower": {
       "INACTIVO": "inactivo",
       "BLOQUEADO": "bloqueado"
+    },
+    "cash": {
+      "status": {
+        "ABIERTA": "Abierta",
+        "CERRADA": "Cerrada"
+      },
+      "depositStatus": {
+        "PENDIENTE_CONCILIACION": "Pendiente de conciliación",
+        "ANULADO": "Anulado"
+      },
+      "differenceKind": {
+        "balanced": "Cuadra",
+        "shortage": "Faltante de Q {{amount}}",
+        "overage": "Sobrante de Q {{amount}}"
+      },
+      "loading": "Cargando la caja…",
+      "back": "Volver",
+      "retry": "Reintentar",
+      "cancel": "Cancelar",
+      "invalid": "Revise los campos marcados.",
+      "subtitle": "{{branch}} · {{cashier}}",
+      "openPage": "Ver la página de la sesión",
+      "number": "Número",
+      "branch": "Sucursal",
+      "cashier": "Cajero",
+      "openedAt": "Apertura",
+      "closedAt": "Cierre",
+      "closed": "Cierre",
+      "closedBy": "{{when}} por {{name}}",
+      "statusLabel": "Estado",
+      "float": "Fondo",
+      "expected": "Esperado",
+      "counted": "Contado",
+      "difference": "Diferencia",
+      "figures": "Cifras de la sesión",
+      "openingFloat": "Fondo inicial",
+      "cashSales": "Ventas en efectivo",
+      "cashReceipts": "Cobros en efectivo",
+      "depositsLess": "Depósitos (−)",
+      "expectedCash": "Efectivo esperado",
+      "live": "Fondo + ventas + cobros − depósitos, al momento",
+      "frozen": "Como quedó al cierre",
+      "cardSales": "Ventas con tarjeta",
+      "cardApart": "No forman parte del efectivo",
+      "closeCard": "Cierre / arqueo",
+      "countedCash": "Efectivo contado",
+      "closeEntry": "Partida de la diferencia",
+      "noCloseEntry": "Sin partida: la caja cuadró",
+      "closeDimensions": "Dimensiones de la partida",
+      "closeNotes": "Observaciones",
+      "salesTitle": "Ventas",
+      "noSales": "Sin ventas en esta caja.",
+      "time": "Hora",
+      "form": "Forma",
+      "tendered": "Efectivo recibido",
+      "voidedOn": "Anulada el {{when}}: su dinero se devolvió de la caja.",
+      "voidedAfter": "Anulada después del cierre ({{when}}): su devolución se pagó fuera de la caja.",
+      "voidedWhileOpen": "{{count}} documento(s) se anularon con la caja abierta: no cuentan en las cifras y su dinero se devolvió de la caja.",
+      "voidedAfterClose": "{{count}} documento(s) se anularon después del cierre: las cifras congeladas los siguen contando y su devolución se pagó fuera de la caja.",
+      "receiptsTitle": "Cobros en efectivo",
+      "noReceipts": "Sin cobros en efectivo en esta caja.",
+      "depositsTitle": "Depósitos",
+      "noDeposits": "Sin depósitos.",
+      "depositDate": "Fecha",
+      "slip": "Boleta",
+      "depositActions": "Acciones del depósito",
+      "depositVoided": "Anulado por {{name}} el {{when}}. Motivo: {{reason}}",
+      "depositsNote": "Cada depósito se contabiliza de inmediato en la cuenta bancaria y queda pendiente de conciliación bancaria por Tesorería.",
+      "pendingCertification": "Hay {{count}} venta(s) pendientes de certificar: la caja se podrá cerrar cuando el certificador responda.",
+      "roleMissing": "Falta configurar la cuenta del sistema «{{role}}»: el depósito no se puede contabilizar.",
+      "periodClosed": "El período {{period}} está cerrado: no se puede contabilizar mientras no se reabra.",
+      "notFound": {
+        "title": "Sesión de caja no encontrada",
+        "body": "No existe, o no es una sesión que usted pueda ver.",
+        "link": "Ir a Caja",
+        "listLink": "Ir a Sesiones de caja"
+      },
+      "desk": {
+        "title": "Caja",
+        "subtitle": "Su sesión de caja: ventas, cobros, depósitos y arqueo",
+        "mySessions": "Mis sesiones",
+        "emptyTitle": "No tiene una caja abierta",
+        "emptyBody": "Abra su caja con el fondo inicial para vender y cobrar en efectivo o con tarjeta en la sucursal."
+      },
+      "sessions": {
+        "title": "Sesiones de caja",
+        "mine": "Mis sesiones de caja",
+        "subtitle": "Aperturas, depósitos y arqueos de caja por sucursal y cajero",
+        "anyStatus": "Todas",
+        "from": "Apertura desde",
+        "to": "Apertura hasta",
+        "loading": "Cargando las sesiones de caja…",
+        "emptyTitle": "Sin sesiones de caja",
+        "emptyBody": "Todavía no se ha abierto ninguna caja."
+      },
+      "open": {
+        "action": "Abrir caja",
+        "another": "Abrir caja en otra sucursal",
+        "title": "Apertura de caja",
+        "float": "Fondo inicial de efectivo (Q)",
+        "floatHint": "El efectivo que hay en la gaveta al abrir; Q 0.00 si no hay",
+        "floatNegative": "El fondo no puede ser negativo.",
+        "floatTooHigh": "El fondo no puede pasar de Q {{max}}.",
+        "note": "El fondo debe estar en la gaveta. Desde ahora sus ventas en efectivo y con tarjeta y sus cobros en efectivo en esta sucursal se cuentan en esta caja.",
+        "noBranchLeft": "Ya tiene una caja abierta en cada sucursal activa.",
+        "loadFailed": "No se pudieron cargar las sucursales.",
+        "goToSession": "Ir a la caja {{session}}",
+        "confirm": "Abrir caja",
+        "done": "Caja {{number}} abierta con un fondo de Q {{float}}. Ya puede registrar ventas y cobros."
+      },
+      "deposit": {
+        "action": "Registrar depósito",
+        "title": "Registrar depósito · {{number}}",
+        "expected": "Efectivo esperado en caja",
+        "bankAccount": "Cuenta bancaria",
+        "amount": "Monto del depósito (Q)",
+        "slip": "Número de boleta",
+        "slipHint": "Letras, números, guiones, diagonales y espacios; hasta 30",
+        "slipInvalid": "Use solo letras, números, guiones, diagonales y espacios.",
+        "amountPositive": "Escriba un monto mayor que cero.",
+        "aboveExpected": "El depósito no puede pasar del efectivo esperado en caja (Q {{expected}}).",
+        "noAccount": "La empresa no tiene cuentas bancarias activas en quetzales: pida a Tesorería que active una.",
+        "note": "El depósito se contabiliza de inmediato en la cuenta bancaria y baja el efectivo esperado. Queda pendiente de conciliación bancaria.",
+        "confirm": "Registrar depósito",
+        "done": "Depósito de Q {{amount}} registrado con la partida {{entry}}, pendiente de conciliación bancaria."
+      },
+      "close": {
+        "action": "Cerrar caja / arqueo",
+        "title": "Cerrar caja / arqueo · {{number}}",
+        "reference": "Para referencia",
+        "referenceFigures": "Tarjetas Q {{cards}} · Depósitos Q {{deposits}}",
+        "count": "Conteo físico de efectivo (Q)",
+        "countNegative": "El conteo no puede ser negativo.",
+        "countTooHigh": "El conteo no puede pasar de Q {{max}}.",
+        "notes": "Observaciones",
+        "notesHint": "Obligatorio con una diferencia: explique el faltante o el sobrante",
+        "dimensions": "Dimensiones de la partida de la diferencia",
+        "dimensionRequired": "Obligatorio: la cuenta «Diferencias de caja» lo exige",
+        "warning": "Una diferencia se contabiliza de inmediato en «Diferencias de caja» y queda en la bitácora como evento crítico. La caja cerrada no se puede reabrir.",
+        "conflict": "La caja cambió desde que abrió el arqueo: el efectivo esperado ahora es Q {{expected}}. Cuente de nuevo antes de cerrar.",
+        "roleMissing": "Falta configurar la cuenta del sistema «{{role}}»: la diferencia no se puede contabilizar. Conserve el conteo y vuelva a intentar cuando esté configurada.",
+        "confirm": "Cerrar caja",
+        "doneBalanced": "Caja {{number}} cerrada: cuadra.",
+        "doneShortage": "Caja {{number}} cerrada con un faltante de Q {{amount}}; se registró la partida {{entry}}.",
+        "doneOverage": "Caja {{number}} cerrada con un sobrante de Q {{amount}}; se registró la partida {{entry}}."
+      },
+      "voidDeposit": {
+        "action": "Anular depósito",
+        "barred": "Usted registró este depósito: debe anularlo otra persona.",
+        "title": "¿Anular el depósito de Q {{amount}}?",
+        "message": "Se reversará la partida {{entry}} del depósito con boleta {{slip}} a {{account}}, y Q {{amount}} volverán al efectivo esperado de la caja {{number}}. El depósito seguirá visible como anulado.",
+        "warning": "La anulación no se puede deshacer. Si el depósito se hizo, el cajero debe registrarlo de nuevo con los datos correctos.",
+        "reason": "Motivo de la anulación",
+        "confirm": "Anular depósito",
+        "done": "Se anuló el depósito de Q {{amount}}; el efectivo esperado volvió a Q {{expected}}.",
+        "periodClosed": "El período {{period}} está cerrado: el depósito no se puede anular mientras no se reabra."
+      }
+    },
+    "counter": {
+      "title": "Punto de venta",
+      "subtitle": "Venta de contado en mostrador, con su caja abierta",
+      "loading": "Cargando la caja, los clientes y los productos…",
+      "desk": "Ir a Caja",
+      "sessionLabel": "Caja abierta",
+      "session": "Caja",
+      "noSessionTitle": "Abra su caja antes de facturar",
+      "noSessionBody": "Las ventas del mostrador se cuentan en su caja abierta de la sucursal.",
+      "ticket": "Productos en ticket",
+      "quantity": "Cantidad",
+      "searchProduct": "Buscar producto",
+      "searchHint": "Código o nombre; al elegirlo se agrega al ticket (un lector de código de barras escribe el código y Enter)",
+      "emptyTicketHint": "Busque un producto para empezar el ticket.",
+      "qty": "Cant.",
+      "price": "Precio",
+      "remove": "Quitar {{product}}",
+      "clear": "Limpiar ticket",
+      "payTitle": "Cobro",
+      "total": "Total a pagar (IVA incluido)",
+      "count": "Productos",
+      "countValue": "{{lines}} producto(s) · {{units}} unidad(es)",
+      "pay": "Cobrar",
+      "methodLabel": "¿Cómo paga el cliente?",
+      "method": {
+        "CASH": "Efectivo",
+        "CARD": "Tarjeta",
+        "BANK_ACCOUNT": "Transferencia"
+      },
+      "tendered": "Efectivo recibido (Q)",
+      "change": "Vuelto",
+      "tenderedBelow": "Ingrese el efectivo recibido; no puede ser menor que el total (Q {{total}}).",
+      "bankAccount": "Cuenta bancaria",
+      "chooseBank": "Elija la cuenta bancaria de la transferencia.",
+      "cardNote": "El cobro con tarjeta queda pendiente de liquidación por el procesador; no forma parte del efectivo de la caja.",
+      "backToTicket": "Volver al ticket",
+      "emptyTicket": "Agregue al menos un producto.",
+      "quantityInvalid": "Escriba una cantidad mayor que cero, con hasta tres decimales.",
+      "tooManyLines": "Un ticket tiene {{max}} productos como máximo.",
+      "dimension": {
+        "costCenterId": "centro de costo",
+        "businessLineId": "línea de negocio",
+        "projectId": "proyecto"
+      },
+      "dimensionsMissing": "Las cuentas de la venta exigen {{dimensions}} y ni el cliente ni la cuenta de ventas proponen uno: emita la venta en «Nueva factura».",
+      "goToInvoice": "Ir a Nueva factura",
+      "goToDesk": "Ir a Caja",
+      "refusedField": "Revise el dato «{{field}}» de la venta.",
+      "openSale": "Ver la factura",
+      "done": {
+        "CERTIFICADO": "Se emitió la factura {{number}}: certificada.",
+        "CERTIFICADO_CHANGE": "Se emitió la factura {{number}}: certificada. Vuelto: Q {{change}}.",
+        "PENDIENTE": "Se emitió la factura {{number}}: pendiente de certificar, se reintentará automáticamente.",
+        "PENDIENTE_CHANGE": "Se emitió la factura {{number}}: pendiente de certificar, se reintentará automáticamente. Vuelto: Q {{change}}.",
+        "RECHAZADO": "El certificador rechazó la factura {{number}} ({{code}}). Se anuló automáticamente; corrija los datos y emita una nueva."
+      }
     }
   }
 }

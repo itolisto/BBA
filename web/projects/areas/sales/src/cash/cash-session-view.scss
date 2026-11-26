@@ -1,0 +1,111 @@
+@use 'breakpoints' as bp;
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.desk-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.desk-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-semibold);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+}
+
+.facts .wide {
+  grid-column: 1 / -1;
+}
+
+dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(11rem, 100%), 1fr));
+  gap: var(--space-3);
+}
+
+.amount {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-semibold);
+}
+
+.link {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.caption {
+  display: block;
+  font-size: var(--font-size-caption);
+}
+
+.state bba-status-tag {
+  display: inline-block;
+}
+
+.entries {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.actions {
+  text-align: right;
+}
+
+.empty,
+.note {
+  margin: 0;
+}
+
+.note {
+  margin-top: var(--space-3);
+}
+
+.hide-xs {
+  @include bp.down(xs) {
+    display: none;
+  }
+}
+
+.hide-sm {
+  @include bp.down(sm) {
+    display: none;
+  }
+}
+
+/* Below md the slip goes under the bank account. */
+.slip-inline {
+  @include bp.up(md) {
+    display: none;
+  }
+}

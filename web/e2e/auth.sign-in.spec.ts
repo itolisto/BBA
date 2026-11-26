@@ -36,6 +36,10 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'sale-invoices',
       'receivables',
       'receipts',
+      // 7d (UC-POS): the counter, the cashier's "Caja" and the sessions' list.
+      'counter',
+      'cash-desk',
+      'cash-sessions',
       'bank-accounts',
       'bank-movements',
       'products',

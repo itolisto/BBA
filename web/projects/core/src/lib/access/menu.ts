@@ -12,6 +12,8 @@ export interface MenuEntry {
   readonly icon: string;
   readonly route: string;
   readonly permission: string;
+  /** More permissions the entry needs besides [permission], all of them (the counter: `sale.create` with `cash.operate`). */
+  readonly alsoRequires?: readonly string[];
 }
 
 /** An area's group of entries: the group heading and the entries under it, in order. */

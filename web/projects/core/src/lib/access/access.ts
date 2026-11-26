@@ -23,6 +23,17 @@ export function requirePermission(permission: string): CanActivateFn {
   return () => (inject(SessionStore).can(permission) ? true : inject(Router).parseUrl(NO_ACCESS_PATH));
 }
 
+/**
+ * A screen that any of several permissions opens (a cash session's page: `cash.read` for every session, `cash.operate` for one's
+ * own). Without any of them the no-access page opens; the endpoint still decides what each one reads (BR-APR-005).
+ */
+export function requireAnyPermission(...permissions: readonly string[]): CanActivateFn {
+  return () => {
+    const store = inject(SessionStore);
+    return permissions.some((permission) => store.can(permission)) ? true : inject(Router).parseUrl(NO_ACCESS_PATH);
+  };
+}
+
 /** `*bbaCan="'account.update'"`: renders its content only while the signed-in user has the permission. */
 @Directive({ selector: '[bbaCan]' })
 export class CanDirective {

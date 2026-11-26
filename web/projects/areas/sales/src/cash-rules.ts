@@ -1,0 +1,206 @@
+import type { CashSessionDeposit, CashSessionResponse, CloseCashSessionRequest, PriceTier } from '@bba/api';
+import { type StatusTone, parseQuantity } from '@bba/ui';
+import { dateFilterOf, idFilterOf, pageOf, tierPrice } from './sale-rules';
+
+export type CashSessionStatus = CashSessionResponse['status'];
+export type CashDepositStatus = CashSessionDeposit['status'];
+
+/** UC-POS-001 A1: the statuses a session filter offers, in the order of their life. */
+export const CASH_SESSION_STATUSES: readonly CashSessionStatus[] = ['ABIERTA', 'CERRADA'];
+
+/** The design system's tone table (components.md): an open session is live, a closed one settled. */
+export const CASH_SESSION_TONE: Readonly<Record<CashSessionStatus, StatusTone>> = { ABIERTA: 'success', CERRADA: 'neutral' };
+
+/** A deposit is posted at once and waits for the bank reconciliation (increment 10); a voided one is reversed (UC-POS-006). */
+export const CASH_DEPOSIT_TONE: Readonly<Record<CashDepositStatus, StatusTone>> = {
+  PENDIENTE_CONCILIACION: 'info',
+  ANULADO: 'neutral'
+};
+
+/** UC-POS-001: the sortable fields, default the newest opening first. */
+export const CASH_SESSION_SORTS = ['-openedAt', 'openedAt', '-number', 'number'] as const;
+export const DEFAULT_CASH_SESSION_SORT = '-openedAt';
+
+/** UC-POS-003 E2: the float, 0 to Q1,000,000.00. */
+export const MAX_OPENING_FLOAT = 100_000_000;
+/** UC-POS-005 E2: the count, 0 to Q1,000,000,000.00. */
+export const MAX_COUNTED_CASH = 100_000_000_000;
+/** UC-POS-004 E2: the slip's reference, 1 to 30 letters, digits, dashes, slashes and spaces. */
+export const SLIP_REFERENCE_LENGTH = 30;
+export const SLIP_REFERENCE_PATTERN = /^[A-Za-z0-9/ -]+$/;
+/** UC-POS-005: the close's notes; UC-POS-006: the void's reason. */
+export const CLOSE_NOTES_LENGTH = 500;
+export const DEPOSIT_VOID_REASON_LENGTH = 500;
+
+/** A slip reference the server accepts once trimmed (UC-POS-004 E2). */
+export function slipReferenceValid(text: string): boolean {
+  const trimmed = text.trim();
+  return trimmed.length > 0 && trimmed.length <= SLIP_REFERENCE_LENGTH && SLIP_REFERENCE_PATTERN.test(trimmed);
+}
+
+/** What a difference is (BR-POS-006): the drawer balances, is short or is over. */
+export type DifferenceKind = 'balanced' | 'shortage' | 'overage';
+
+export function differenceKind(difference: number): DifferenceKind {
+  return difference === 0 ? 'balanced' : difference < 0 ? 'shortage' : 'overage';
+}
+
+/** UC-POS-001 step 5: a shortage in the error tone, an overage in the warning tone, "Cuadra" at 0. */
+export const DIFFERENCE_TONE: Readonly<Record<DifferenceKind, StatusTone>> = {
+  balanced: 'success',
+  shortage: 'danger',
+  overage: 'warning'
+};
+
+/** The count less the expected cash (BR-POS-006), or null while nothing is counted. */
+export function differenceOf(counted: number | null, expected: number): number | null {
+  return counted === null ? null : counted - expected;
+}
+
+/** BR-POS-003: the change to give, never below 0; null while no cash received is typed. */
+export function changeOf(tendered: number | null, total: number): number | null {
+  return tendered === null ? null : Math.max(0, tendered - total);
+}
+
+/** The cash received covers the total (UC-SAL-003 E2: `cashTendered` at least the total). */
+export function tenderedCovers(tendered: number | null, total: number): boolean {
+  return tendered !== null && tendered >= total;
+}
+
+/** The URL of "Sesiones de caja" (UC-POS-001 A1), as the router hands it to the page. */
+export interface CashSessionListUrl {
+  readonly sucursal?: string;
+  readonly cajero?: string;
+  readonly estado?: string;
+  readonly desde?: string;
+  readonly hasta?: string;
+  readonly orden?: string;
+  readonly pagina?: string;
+}
+
+export interface CashSessionQuery {
+  readonly branchId?: string;
+  readonly cashierId?: string;
+  readonly status?: CashSessionStatus[];
+  readonly from?: string;
+  readonly to?: string;
+  readonly sort: string;
+  readonly page: number;
+  readonly size: number;
+}
+
+export function cashStatusFilterOf(estado: string | undefined): CashSessionStatus | null {
+  return CASH_SESSION_STATUSES.find((status) => status === estado) ?? null;
+}
+
+export function cashSortOf(orden: string | undefined): string {
+  return (CASH_SESSION_SORTS as readonly string[]).includes(orden ?? '') ? orden! : DEFAULT_CASH_SESSION_SORT;
+}
+
+/** The API query of the URL: only valid values reach it, so an edited link never answers `QUERY_PARAM_INVALID`. */
+export function cashSessionListQuery(url: CashSessionListUrl, size: number): CashSessionQuery {
+  const branch = idFilterOf(url.sucursal);
+  const cashier = idFilterOf(url.cajero);
+  const status = cashStatusFilterOf(url.estado);
+  const from = dateFilterOf(url.desde);
+  const to = dateFilterOf(url.hasta);
+  const ordered = from && to && from > to ? { from: to, to: from } : { from, to };
+  return {
+    ...(branch ? { branchId: branch } : {}),
+    ...(cashier ? { cashierId: cashier } : {}),
+    ...(status ? { status: [status] } : {}),
+    ...(ordered.from ? { from: ordered.from } : {}),
+    ...(ordered.to ? { to: ordered.to } : {}),
+    sort: cashSortOf(url.orden),
+    page: pageOf(url.pagina),
+    size
+  };
+}
+
+/**
+ * UC-POS-003 step 1: the branches a new session may open at, without those where the user already has one open; the one proposed is
+ * the branch of the user's last session when it is still offered, else the only one offered, else none.
+ */
+export function openBranchChoice<T extends { readonly value: string }>(
+  branches: readonly T[],
+  openBranchIds: readonly string[],
+  lastBranchId: string | null
+): { options: T[]; proposed: string | null } {
+  const options = branches.filter((branch) => !openBranchIds.includes(branch.value));
+  const proposed = options.find((option) => option.value === lastBranchId)?.value ?? (options.length === 1 ? options[0].value : null);
+  return { options, proposed };
+}
+
+/** The body of a close (UC-POS-005 step 2): the dimensions and notes only with a difference, the notes trimmed. */
+export function closeBody(draft: {
+  readonly countedCash: number;
+  readonly expectedCash: number;
+  readonly notes: string;
+  readonly costCenterId: string | null;
+  readonly businessLineId: string | null;
+  readonly projectId: string | null;
+}): CloseCashSessionRequest {
+  const notes = draft.notes.trim();
+  const different = draft.countedCash !== draft.expectedCash;
+  return {
+    countedCash: draft.countedCash,
+    expectedCash: draft.expectedCash,
+    ...(notes ? { notes } : {}),
+    ...(different && draft.costCenterId ? { costCenterId: draft.costCenterId } : {}),
+    ...(different && draft.businessLineId ? { businessLineId: draft.businessLineId } : {}),
+    ...(different && draft.projectId ? { projectId: draft.projectId } : {})
+  };
+}
+
+/** The money a session's documents voided while open handed back (UC-POS-002 A1) or after the close (A3), for the page's notes. */
+export function voidedDocuments(session: Pick<CashSessionResponse, 'sales' | 'receipts'>): { whileOpen: number; afterClose: number } {
+  const documents = [
+    ...(session.sales ?? []).map((sale) => ({ voided: sale.status === 'ANULADA', after: sale.voidedAfterClose })),
+    ...(session.receipts ?? []).map((receipt) => ({ voided: receipt.status === 'ANULADO', after: receipt.voidedAfterClose }))
+  ];
+  return {
+    whileOpen: documents.filter((document) => document.voided && !document.after).length,
+    afterClose: documents.filter((document) => document.voided && document.after).length
+  };
+}
+
+/** One line of the counter's ticket ("Punto de venta"): a product, its quantity (thousandths) and its tier price (cents). */
+export interface TicketLine {
+  readonly productId: string;
+  readonly quantity: number;
+  readonly unitPrice: number;
+}
+
+/**
+ * The counter adds a product to the ticket (prototype `addIndex38`, BR-INV-006): a product already on it adds to its line's quantity,
+ * re-priced at the tier of the summed quantity; a new one goes last. [price] gives the tier price of a quantity, or null when the
+ * product has none (the line then keeps its price, or is not added).
+ */
+export function addToTicket(
+  lines: readonly TicketLine[],
+  productId: string,
+  quantity: number,
+  price: (quantity: number) => number | null
+): TicketLine[] {
+  const index = lines.findIndex((line) => line.productId === productId);
+  if (index >= 0) {
+    const summed = lines[index].quantity + quantity;
+    return lines.map((line, at) => (at === index ? { productId, quantity: summed, unitPrice: price(summed) ?? line.unitPrice } : line));
+  }
+  const unitPrice = price(quantity);
+  return unitPrice === null ? [...lines] : [...lines, { productId, quantity, unitPrice }];
+}
+
+/** The tier price of a quantity for a product with its tiers, else its base price (UC-SAL-003 A9). */
+export function priceFor(
+  tiers: readonly PriceTier[] | null | undefined,
+  basePrice: number | null | undefined
+): (quantity: number) => number | null {
+  return (quantity) => tierPrice(tiers, quantity) ?? basePrice ?? null;
+}
+
+/** "Cantidad" of the counter, typed with up to three decimals, as thousandths above 0; null when not a quantity. */
+export function counterQuantity(text: string): number | null {
+  const value = parseQuantity(text);
+  return value === null || value < 1 ? null : value;
+}

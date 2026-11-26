@@ -171,8 +171,12 @@ export interface SaleDraftHeader {
   readonly businessLineId: string | null;
   readonly projectId: string | null;
   readonly condition: SaleCondition;
-  /** For a cash sale: null is "Caja", else the bank account. */
+  /** For a cash sale: null is "Caja" (or the card, below), else the bank account. */
   readonly bankAccountId: string | null;
+  /** 7d (UC-SAL-003 A11): a cash sale without a bank account received by card instead of in "Caja". */
+  readonly card?: boolean;
+  /** 7d (BR-POS-003): the cash the customer handed over, only for "Caja" (cents); null or absent when not typed. */
+  readonly cashTendered?: number | null;
   readonly discount: number;
   readonly notes: string;
 }
@@ -184,12 +188,18 @@ export interface SaleDraftLine {
   readonly unitPrice: number;
 }
 
+/** Where a cash sale is received (UC-SAL-003 A11): a bank account, the card, or else "Caja". */
+export function receivedKind(header: Pick<SaleDraftHeader, 'bankAccountId' | 'card'>): 'CASH' | 'CARD' | 'BANK_ACCOUNT' {
+  return header.bankAccountId ? 'BANK_ACCOUNT' : header.card ? 'CARD' : 'CASH';
+}
+
 /**
  * The body of UC-SAL-003: texts trimmed, an empty optional left out; `receivedIn` only on a cash sale (`NOT_ALLOWED_VALUE` on
- * credit); the page always sends the price it shows (A9).
+ * credit), `cashTendered` only with "Caja" (7d, BR-POS-003); the page always sends the price it shows (A9).
  */
 export function saleBody(header: SaleDraftHeader, lines: readonly SaleDraftLine[]): SaleRequest {
   const notes = header.notes.trim();
+  const kind = header.condition === 'CONTADO' ? receivedKind(header) : null;
   return {
     customerId: header.customerId,
     saleDate: header.saleDate,
@@ -198,13 +208,8 @@ export function saleBody(header: SaleDraftHeader, lines: readonly SaleDraftLine[
     ...(header.businessLineId ? { businessLineId: header.businessLineId } : {}),
     ...(header.projectId ? { projectId: header.projectId } : {}),
     condition: header.condition,
-    ...(header.condition === 'CONTADO'
-      ? {
-          receivedIn: header.bankAccountId
-            ? { kind: 'BANK_ACCOUNT' as const, bankAccountId: header.bankAccountId }
-            : { kind: 'CASH' as const }
-        }
-      : {}),
+    ...(kind === 'BANK_ACCOUNT' ? { receivedIn: { kind, bankAccountId: header.bankAccountId } } : kind ? { receivedIn: { kind } } : {}),
+    ...(kind === 'CASH' && header.cashTendered !== null && header.cashTendered !== undefined ? { cashTendered: header.cashTendered } : {}),
     ...(header.discount > 0 ? { discount: header.discount } : {}),
     ...(notes ? { notes } : {}),
     lines: lines.map((line) => {

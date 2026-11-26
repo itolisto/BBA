@@ -59,7 +59,7 @@
               [label]="'sales.sale.receivedIn' | translate"
               [control]="receivedIn"
               [options]="receivedOptions()"
-              [hint]="session.can('bank.read') ? null : ('sales.form.cashOnly' | translate)"
+              [hint]="receivedHint()"
             />
           }
           <bba-combobox
@@ -70,6 +70,16 @@
             [options]="choiceList('branchOptions')"
           />
         </div>
+        @if (sessionMissing()) {
+          <bba-banner tone="warning" data-testid="session-required">
+            {{ 'sales.form.sessionRequired' | translate: { branch: branchCode() } }}
+            <a action class="link" data-testid="session-required-link" routerLink="/ventas/caja">{{ 'sales.form.openDesk' | translate }}</a>
+          </bba-banner>
+        } @else if (counted() && branchSession(); as open) {
+          <p class="text-secondary text-caption note" data-testid="session-counted">
+            {{ 'sales.form.sessionCounted' | translate: { session: open.number } }}
+          </p>
+        }
         <div class="form-row">
           <bba-combobox
             class="dimension"
@@ -200,6 +210,21 @@
             [control]="discount"
             [hint]="'sales.form.discountHint' | translate"
           />
+          @if (cash() && receivedIn.value === 'CASH') {
+            <div class="tendered-row">
+              <bba-money-input
+                class="discount"
+                data-testid="sale-cash-tendered"
+                [label]="'sales.form.cashTendered' | translate"
+                [control]="cashTendered"
+                [hint]="'sales.form.cashTenderedHint' | translate"
+                name="cashTendered"
+              />
+              @if (change() !== null) {
+                <p class="change" data-testid="sale-change">{{ 'sales.form.change' | translate: { change: formatMoney(change()!) } }}</p>
+              }
+            </div>
+          }
           @if (discountTooHigh()) {
             <p class="form-error" role="alert" data-testid="discount-too-high">
               {{ 'sales.form.discountAbove' | translate: { max: formatMoney(summary().totals.subtotal) } }}

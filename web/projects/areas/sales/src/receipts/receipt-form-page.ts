@@ -10,7 +10,16 @@ import {
   Validators
 } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { type BankAccountResponse, CliApi, type CustomerResponse, SalApi, type SaleResponse, TreApi } from '@bba/api';
+import {
+  type BankAccountResponse,
+  type CashSessionResponse,
+  CliApi,
+  type CustomerResponse,
+  PosApi,
+  SalApi,
+  type SaleResponse,
+  TreApi
+} from '@bba/api';
 import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
@@ -54,6 +63,7 @@ import {
   nextSpreadMode
 } from '../receipt-rules';
 import { FEL_TONE, dteOf } from '../sale-rules';
+import { myOpenSessions } from '../cash/cash-choices';
 import { loadBankAccounts, loadCustomers } from '../sales/sale-choices';
 
 const PAGE_SIZE = 200;
@@ -63,6 +73,9 @@ interface Choices {
   readonly customerOptions: ComboOption[];
   readonly banks: readonly BankAccountResponse[];
   readonly bankOptions: SelectOption[];
+  /** 7d (UC-SAL-009 E12): the recorder's open cash sessions; a cash receipt names the branch of one of them. */
+  readonly sessions: readonly CashSessionResponse[];
+  readonly branchOptions: SelectOption[];
 }
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; choices: Choices };
@@ -148,6 +161,7 @@ export class ReceiptFormPage implements OnInit {
   private readonly api = inject(SalApi);
   private readonly customersApi = inject(CliApi);
   private readonly treasury = inject(TreApi);
+  private readonly pos = inject(PosApi);
   private readonly session = inject(SessionStore);
   private readonly router = inject(Router);
   private readonly confirm = inject(ConfirmDialogService);
@@ -158,6 +172,8 @@ export class ReceiptFormPage implements OnInit {
   protected readonly today = todayInGuatemala();
   /** UC-SAL-009 E4: a bank form needs `bank.read`; without it the page offers cash only and never reads the bank accounts. */
   protected readonly canBanks = this.session.can('bank.read');
+  /** 7d (UC-SAL-009 E12): cash goes through the recorder's own open cash session, which needs `cash.operate`. */
+  protected readonly canCash = this.session.can('cash.operate');
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly sales = signal<Sales>({ state: 'idle' });
   protected readonly saving = signal(false);
@@ -177,8 +193,12 @@ export class ReceiptFormPage implements OnInit {
 
   protected readonly customerId = new FormControl<string | null>(null, Validators.required);
   protected readonly receiptDate = new FormControl(this.today, { nonNullable: true, validators: Validators.required });
-  protected readonly form = new FormControl<string | null>('EFECTIVO', Validators.required);
+  protected readonly form = new FormControl<string | null>(
+    this.canCash ? 'EFECTIVO' : this.canBanks ? 'TRANSFERENCIA' : null,
+    Validators.required
+  );
   protected readonly bankAccountId = new FormControl<string | null>(null);
+  protected readonly branchId = new FormControl<string | null>(null);
   protected readonly reference = new FormControl('', {
     nonNullable: true,
     validators: [Validators.maxLength(RECEIPT_REFERENCE_LENGTH), referenceText]
@@ -191,6 +211,7 @@ export class ReceiptFormPage implements OnInit {
     receiptDate: this.receiptDate,
     form: this.form,
     bankAccountId: this.bankAccountId,
+    branchId: this.branchId,
     reference: this.reference,
     amount: this.amount,
     notes: this.notes,
@@ -225,15 +246,28 @@ export class ReceiptFormPage implements OnInit {
       : this.t('collect.customerInfo', { nit: c.nit, status, balance: formatMoney(c.receivablesBalance) });
   });
 
-  /** BR-SAL-018: the four forms for who holds `bank.read`, cash only otherwise (E4). */
-  protected readonly formOptions: SelectOption[] = RECEIPT_FORMS.filter((form) => this.canBanks || form === 'EFECTIVO').map((form) => ({
-    value: form,
-    label: this.label(`receiptForm.${form}`, form)
-  }));
+  /** BR-SAL-018: the bank forms for who holds `bank.read` (E4), cash for who may hold a cash session (7d, E12). */
+  protected readonly formOptions: SelectOption[] = RECEIPT_FORMS.filter((form) => (form === 'EFECTIVO' ? this.canCash : this.canBanks)).map(
+    (form) => ({
+      value: form,
+      label: this.label(`receiptForm.${form}`, form)
+    })
+  );
 
   protected readonly bankForm = computed(() => {
     this.groupChanges();
     return isBankForm(this.form.value);
+  });
+
+  /** The hint under "Forma de cobro": what the user's permissions leave out. */
+  protected readonly formHint = computed(() =>
+    this.canBanks ? (this.canCash ? null : this.t('collect.bankOnly')) : this.t(this.canCash ? 'collect.cashOnly' : 'collect.noForm')
+  );
+
+  /** 7d (E12): a cash receipt with no open cash session of the recorder to count it. */
+  protected readonly sessionMissing = computed(() => {
+    this.groupChanges();
+    return this.form.value === 'EFECTIVO' && this.choices() !== null && this.choices()!.sessions.length === 0;
   });
 
   /** "Referencia", named by the form: the transfer's, the deposit slip's or the customer's cheque number; optional for cash. */
@@ -272,9 +306,10 @@ export class ReceiptFormPage implements OnInit {
   protected async start(): Promise<void> {
     this.load.set({ state: 'loading' });
     try {
-      const [customers, banks] = await Promise.all([
+      const [customers, banks, sessions] = await Promise.all([
         loadCustomers(this.customersApi),
-        this.canBanks ? loadBankAccounts(this.treasury) : Promise.resolve([] as BankAccountResponse[])
+        this.canBanks ? loadBankAccounts(this.treasury) : Promise.resolve([] as BankAccountResponse[]),
+        this.canCash ? myOpenSessions(this.pos) : Promise.resolve([] as CashSessionResponse[])
       ]);
       this.load.set({
         state: 'ready',
@@ -282,9 +317,15 @@ export class ReceiptFormPage implements OnInit {
           customers,
           customerOptions: customers.map((customer) => ({ value: customer.id, code: customer.code, label: customer.legalName })),
           banks,
-          bankOptions: banks.map((bank) => ({ value: bank.id, label: `${bank.name} · ${bank.bankName} ${bank.accountNumber}` }))
+          bankOptions: banks.map((bank) => ({ value: bank.id, label: `${bank.name} · ${bank.bankName} ${bank.accountNumber}` })),
+          sessions,
+          branchOptions: sessions.map((item) => ({
+            value: item.branch.id,
+            label: `${item.branch.code} ${item.branch.name} · ${item.number}`
+          }))
         }
       });
+      this.formChanged();
       const customer = this.cliente();
       if (customer && customers.some((item) => item.id === customer)) {
         this.prefillSale = this.venta() ?? null;
@@ -302,6 +343,11 @@ export class ReceiptFormPage implements OnInit {
     if (!bank) this.bankAccountId.setValue(null, { emitEvent: false });
     else if (!this.bankAccountId.value && this.choices()?.banks.length === 1) this.bankAccountId.setValue(this.choices()!.banks[0].id);
     this.reference.setValidators([...(bank ? [Validators.required] : []), Validators.maxLength(RECEIPT_REFERENCE_LENGTH), referenceText]);
+    // 7d (E12): cash names the branch of one of the recorder's open sessions, the first proposed.
+    this.branchId.setValidators(bank ? null : Validators.required);
+    if (bank) this.branchId.setValue(null, { emitEvent: false });
+    else if (!this.branchId.value && this.choices()?.branchOptions.length) this.branchId.setValue(this.choices()!.branchOptions[0].value);
+    this.branchId.updateValueAndValidity({ emitEvent: false });
     this.bankAccountId.updateValueAndValidity({ emitEvent: false });
     this.reference.updateValueAndValidity({ emitEvent: false });
   }
@@ -489,6 +535,7 @@ export class ReceiptFormPage implements OnInit {
         receiptDate: this.receiptDate.value,
         form,
         bankAccountId: this.bankAccountId.value,
+        branchId: this.branchId.value,
         reference: this.reference.value,
         amount: this.amount.value ?? 0,
         notes: this.notes.value
@@ -545,6 +592,10 @@ export class ReceiptFormPage implements OnInit {
       }
       case 'SAL_RECEIPT_UNAPPLIED':
         this.failure.set({ key: errorKey(error.code), params: { amount: money('amount'), applied: money('applied') } });
+        return;
+      case 'POS_SESSION_REQUIRED':
+        // 7d (E12): no open cash session of the recorder at the branch (closed in another tab): "Caja" opens one.
+        this.failure.set({ key: errorKey(error.code), params, link: { route: ['/ventas/caja'], label: 'sales.collect.openDesk' } });
         return;
       case 'SAL_SYSTEM_ACCOUNT_MISSING':
         // E8: the CASH role names no account; who may set it is pointed to "Cuentas del sistema" (UC-COA-007).

@@ -136,6 +136,13 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Supplier payment | `ANULADO` (its entry reversed, BR-PAY-019) | neutral | Anulado (UC-PAY-010) |
 | Receipt (cobro) | `CONTABILIZADO` (its entry `IN` posted at once, BR-SAL-019) | success | Contabilizado (UC-SAL-007, UC-SAL-008) |
 | Receipt (cobro) | `ANULADO` (its entry reversed, the sales' balances restored, BR-SAL-020) | neutral | Anulado (UC-SAL-010) |
+| Cash session | `ABIERTA` (its figures computed now, BR-POS-001) | success | Abierta (UC-POS-001, UC-POS-002) |
+| Cash session | `CERRADA` (its figures frozen at the close, BR-POS-006) | neutral | Cerrada (UC-POS-001, UC-POS-002) |
+| Cash session difference | 0 (the count equals the expected cash) | success | Cuadra (UC-POS-001, UC-POS-005) |
+| Cash session difference | below 0, a shortage (faltante) posted to "Diferencias de caja" | danger | Faltante de Q… (UC-POS-001, UC-POS-005) |
+| Cash session difference | above 0, an overage (sobrante) posted to "Diferencias de caja" | warning | Sobrante de Q… (UC-POS-001, UC-POS-005) |
+| Cash deposit | `PENDIENTE_CONCILIACION` (posted at once, waits for the bank reconciliation, increment 10) | info | Pendiente de conciliación (UC-POS-002, UC-POS-004) |
+| Cash deposit | `ANULADO` (its entry reversed while the session was open, UC-POS-006) | neutral | Anulado (UC-POS-006) |
 | Supplier's bank details | verified (BR-PAY-015) | success | Datos bancarios verificados (UC-PAY-007, UC-PAY-008) |
 | Supplier's bank details | not verified | warning | Sin verificar (UC-PAY-007, UC-PAY-008) |
 | Supplier, user | `ACTIVO` | success | Activo |
@@ -270,7 +277,9 @@ One set: Material Symbols Outlined, weight 400, `FILL=1` only on the active navi
 | Supplier invoices, record an invoice | `receipt` | | Payables (cuentas por pagar); receivables (cuentas por cobrar) | `request_quote` |
 | Supplier payments, pay (pagar); receipts, collect (cobrar) | `paid` | | Approve a payment | `check_circle` |
 | Customers (clientes) | `badge` | | Sale invoices, invoice a customer (facturar) | `sell` |
-| Sales book (libro de ventas) | `library_books` | | | |
+| Sales book (libro de ventas) | `library_books` | | Cash desk (caja), open a cash session | `point_of_sale` |
+| Point of sale counter (punto de venta) | `shopping_basket` | | Cash sessions (sesiones de caja) | `work_history` |
+| Deposit cash to a bank | `account_balance` | | Close a cash session (arqueo) | `lock` |
 
 ## Specialised
 

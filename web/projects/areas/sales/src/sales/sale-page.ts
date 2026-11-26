@@ -158,6 +158,11 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   'sales.page.openCustomer' | translate: { code: s.customer.code }
                 }}</a>
               }
+              @if (s.cashSession && canSession()) {
+                <a class="link customer-link" data-testid="session-link" [routerLink]="['/ventas/caja', s.cashSession.id]">{{
+                  'sales.page.openSession' | translate: { number: s.cashSession.number }
+                }}</a>
+              }
             </bba-card>
             <bba-card [heading]="'sales.page.accounting' | translate">
               <dl class="facts">
@@ -500,6 +505,8 @@ export class SalePage {
     return !!s && isPaid(s);
   });
   /** BR-APR-007 (UC-SAL-004 E15): whoever issued the sale cannot void it. */
+  /** 7d: the session's page opens for `cash.read`, or for its own cashier (the sale's issuer) with `cash.operate`. */
+  protected readonly canSession = computed(() => this.session.can('cash.read') || (this.session.can('cash.operate') && this.issuedByMe()));
   protected readonly issuedByMe = computed(() => {
     const me = this.session.me()?.user.id ?? null;
     return me !== null && this.sale()?.createdBy === me;
@@ -557,6 +564,14 @@ export class SalePage {
                 ? `${s.receivedIn.bankAccount.name} · ${s.receivedIn.bankAccount.bankName}`
                 : this.t(`receivedIn.${s.receivedIn.kind}`)
             }
+          ]
+        : []),
+      // 7d (UC-SAL-002, TC-POS-002-07): the cash session that counts a sale in "Caja" or by card, the cash tendered and the change.
+      ...(s.cashSession ? [{ label: this.t('sale.cashSession'), value: s.cashSession.number, mono: true }] : []),
+      ...(s.cashTendered !== null && s.cashTendered !== undefined
+        ? [
+            { label: this.t('sale.cashTendered'), value: `Q ${formatMoney(s.cashTendered)}` },
+            { label: this.t('sale.change'), value: s.change === null || s.change === undefined ? null : `Q ${formatMoney(s.change)}` }
           ]
         : []),
       { label: this.t('sale.branch'), value: ref(s.branch) },

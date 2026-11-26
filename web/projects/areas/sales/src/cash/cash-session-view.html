@@ -1,0 +1,387 @@
+@switch (load().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'sales.cash.loading' | translate" />
+  }
+  @case ('error') {
+    @if (mode() === 'page') {
+      <bba-page-header [title]="'sales.cash.sessions.title' | translate">
+        <div actions>
+          <bba-button variant="text" icon="arrow_back" [label]="'sales.cash.back' | translate" (clicked)="back()" />
+        </div>
+      </bba-page-header>
+    }
+    @if ($any(load()).error.status === 404) {
+      <bba-empty-state
+        icon="search_off"
+        data-testid="session-not-found"
+        [title]="'sales.cash.notFound.title' | translate"
+        [body]="'sales.cash.notFound.body' | translate"
+      >
+        <a class="link" data-testid="session-not-found-link" [routerLink]="notFoundRoute">{{ notFoundLabel | translate }}</a>
+      </bba-empty-state>
+    } @else {
+      <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
+    }
+  }
+  @default {
+    @if (session(); as s) {
+      @if (mode() === 'page') {
+        <bba-page-header
+          [title]="s.number"
+          [subtitle]="'sales.cash.subtitle' | translate: { branch: s.branch.code + ' ' + s.branch.name, cashier: s.cashier.name ?? '—' }"
+        >
+          <div meta>
+            <bba-status-tag
+              data-testid="session-status"
+              [tone]="sessionTone(s.status)"
+              [label]="label('cash.status.' + s.status, s.status)"
+            />
+          </div>
+          <div actions class="header-actions">
+            <bba-button variant="text" icon="arrow_back" [label]="'sales.cash.back' | translate" (clicked)="back()" />
+            <ng-container *ngTemplateOutlet="actions; context: { $implicit: s }" />
+          </div>
+        </bba-page-header>
+      } @else {
+        <div class="desk-head">
+          <h2 class="desk-title">
+            <span class="mono" data-testid="session-number">{{ s.number }}</span>
+            <bba-status-tag
+              data-testid="session-status"
+              [tone]="sessionTone(s.status)"
+              [label]="label('cash.status.' + s.status, s.status)"
+            />
+          </h2>
+          <div class="header-actions">
+            <a class="link" data-testid="session-page-link" [routerLink]="['/ventas/caja', s.id]">{{
+              'sales.cash.openPage' | translate
+            }}</a>
+            <ng-container *ngTemplateOutlet="actions; context: { $implicit: s }" />
+          </div>
+        </div>
+      }
+
+      @if (canOperate() && s.pendingCertification > 0) {
+        <bba-banner tone="warning" data-testid="pending-certification">{{
+          'sales.cash.pendingCertification' | translate: { count: s.pendingCertification }
+        }}</bba-banner>
+      }
+      @if (advice(); as advised) {
+        <bba-banner tone="warning" data-testid="refusal-advice">{{ advised.key | translate: advised.params }}</bba-banner>
+      }
+      @if (voided().whileOpen > 0) {
+        <bba-banner tone="info" data-testid="voided-while-open">{{
+          'sales.cash.voidedWhileOpen' | translate: { count: voided().whileOpen }
+        }}</bba-banner>
+      }
+      @if (voided().afterClose > 0) {
+        <bba-banner tone="info" data-testid="voided-after-close">{{
+          'sales.cash.voidedAfterClose' | translate: { count: voided().afterClose }
+        }}</bba-banner>
+      }
+
+      <dl class="facts" data-testid="session-facts">
+        <div>
+          <dt class="text-caption">{{ 'sales.cash.branch' | translate }}</dt>
+          <dd>{{ s.branch.code }} {{ s.branch.name }}</dd>
+        </div>
+        <div>
+          <dt class="text-caption">{{ 'sales.cash.cashier' | translate }}</dt>
+          <dd>{{ s.cashier.name ?? '—' }}</dd>
+        </div>
+        <div>
+          <dt class="text-caption">{{ 'sales.cash.openedAt' | translate }}</dt>
+          <dd>{{ instant(s.openedAt) }}</dd>
+        </div>
+        @if (s.status === 'CERRADA') {
+          <div>
+            <dt class="text-caption">{{ 'sales.cash.closedAt' | translate }}</dt>
+            <dd>{{ 'sales.cash.closedBy' | translate: { when: instant(s.closedAt), name: s.closedBy?.name ?? '—' } }}</dd>
+          </div>
+        }
+      </dl>
+
+      <section class="figures" data-testid="session-figures" [attr.aria-label]="'sales.cash.figures' | translate">
+        <bba-kpi-tile data-testid="figure-float" [label]="'sales.cash.openingFloat' | translate" [value]="'Q ' + money(s.openingFloat)" />
+        <bba-kpi-tile data-testid="figure-cash-sales" [label]="'sales.cash.cashSales' | translate" [value]="'Q ' + money(s.cashSales)" />
+        <bba-kpi-tile
+          data-testid="figure-cash-receipts"
+          [label]="'sales.cash.cashReceipts' | translate"
+          [value]="'Q ' + money(s.cashReceipts)"
+        />
+        <bba-kpi-tile data-testid="figure-deposits" [label]="'sales.cash.depositsLess' | translate" [value]="'Q ' + money(s.deposits)" />
+        <bba-kpi-tile
+          class="expected"
+          data-testid="figure-expected"
+          [label]="'sales.cash.expectedCash' | translate"
+          [value]="'Q ' + money(s.expectedCash)"
+          [caption]="(s.status === 'CERRADA' ? 'sales.cash.frozen' : 'sales.cash.live') | translate"
+        />
+        <bba-kpi-tile
+          data-testid="figure-card-sales"
+          [label]="'sales.cash.cardSales' | translate"
+          [value]="'Q ' + money(s.cardSales)"
+          [caption]="'sales.cash.cardApart' | translate"
+        />
+      </section>
+
+      @if (s.status === 'CERRADA') {
+        <bba-card [heading]="'sales.cash.closeCard' | translate">
+          <dl class="facts" data-testid="session-close">
+            <div>
+              <dt class="text-caption">{{ 'sales.cash.countedCash' | translate }}</dt>
+              <dd class="amount" data-testid="close-counted">Q {{ money(s.countedCash) }}</dd>
+            </div>
+            <div>
+              <dt class="text-caption">{{ 'sales.cash.difference' | translate }}</dt>
+              <dd data-testid="close-difference">
+                @if (difference(); as shown) {
+                  <bba-status-tag [tone]="shown.tone" [label]="shown.label" />
+                }
+              </dd>
+            </div>
+            <div>
+              <dt class="text-caption">{{ 'sales.cash.closeEntry' | translate }}</dt>
+              <dd>
+                @if (s.closeEntry; as entry) {
+                  @if (canJournal) {
+                    <a class="mono link" data-testid="close-entry-link" [routerLink]="['/contabilidad/partidas', entry.id]">{{
+                      entry.number
+                    }}</a>
+                  } @else {
+                    <span class="mono" data-testid="close-entry-number">{{ entry.number }}</span>
+                  }
+                } @else {
+                  <span class="text-secondary">{{ 'sales.cash.noCloseEntry' | translate }}</span>
+                }
+              </dd>
+            </div>
+            @if (s.closeCostCenter || s.closeBusinessLine || s.closeProject) {
+              <div>
+                <dt class="text-caption">{{ 'sales.cash.closeDimensions' | translate }}</dt>
+                <dd>{{ closeDimensions() }}</dd>
+              </div>
+            }
+            <div class="wide">
+              <dt class="text-caption">{{ 'sales.cash.closeNotes' | translate }}</dt>
+              <dd data-testid="close-notes">{{ s.closeNotes || '—' }}</dd>
+            </div>
+          </dl>
+        </bba-card>
+      }
+
+      <bba-card [heading]="'sales.cash.salesTitle' | translate">
+        @if ((s.sales ?? []).length === 0) {
+          <p class="text-secondary empty" data-testid="no-sales">{{ 'sales.cash.noSales' | translate }}</p>
+        } @else {
+          <bba-table data-testid="session-sales" [label]="'sales.cash.salesTitle' | translate">
+            <thead>
+              <tr>
+                <th scope="col">{{ 'sales.sale.number' | translate }}</th>
+                <th scope="col" class="hide-xs">{{ 'sales.cash.time' | translate }}</th>
+                <th scope="col" class="hide-sm">{{ 'sales.sale.customer' | translate }}</th>
+                <th scope="col">{{ 'sales.cash.form' | translate }}</th>
+                <th scope="col" class="num">{{ 'sales.sale.total' | translate }}</th>
+                <th scope="col" class="num hide-sm">{{ 'sales.cash.tendered' | translate }}</th>
+                <th scope="col">{{ 'sales.sale.felStatus' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (sale of s.sales ?? []; track sale.id) {
+                <tr [attr.data-number]="sale.number">
+                  <th scope="row" class="cell-nowrap">
+                    @if (canSales) {
+                      <a class="mono link" data-testid="sale-link" [routerLink]="['/ventas', sale.id]">{{ sale.number }}</a>
+                    } @else {
+                      <span class="mono">{{ sale.number }}</span>
+                    }
+                  </th>
+                  <td class="cell-nowrap hide-xs">{{ time(sale.createdAt) }}</td>
+                  <td class="hide-sm">{{ sale.receiverName }}</td>
+                  <td data-testid="sale-form">{{ label('receivedIn.' + sale.receivedIn, sale.receivedIn) }}</td>
+                  <td class="num cell-nowrap" data-testid="sale-total">{{ money(sale.total) }}</td>
+                  <td class="num cell-nowrap hide-sm">
+                    {{ sale.cashTendered === null || sale.cashTendered === undefined ? '—' : money(sale.cashTendered) }}
+                  </td>
+                  <td class="state">
+                    <bba-status-tag [tone]="felTone(sale.felStatus)" [label]="label('felStatus.' + sale.felStatus, sale.felStatus)" />
+                    @if (sale.status === 'ANULADA') {
+                      <span class="caption text-secondary" data-testid="sale-voided">{{
+                        (sale.voidedAfterClose ? 'sales.cash.voidedAfter' : 'sales.cash.voidedOn')
+                          | translate: { when: instant(sale.voidedAt) }
+                      }}</span>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </bba-table>
+        }
+      </bba-card>
+
+      @if (s.receipts !== null && s.receipts !== undefined) {
+        <bba-card [heading]="'sales.cash.receiptsTitle' | translate">
+          @if (s.receipts.length === 0) {
+            <p class="text-secondary empty" data-testid="no-receipts">{{ 'sales.cash.noReceipts' | translate }}</p>
+          } @else {
+            <bba-table data-testid="session-receipts" [label]="'sales.cash.receiptsTitle' | translate">
+              <thead>
+                <tr>
+                  <th scope="col">{{ 'sales.receipt.number' | translate }}</th>
+                  <th scope="col" class="hide-xs">{{ 'sales.cash.time' | translate }}</th>
+                  <th scope="col">{{ 'sales.receipt.customer' | translate }}</th>
+                  <th scope="col" class="num">{{ 'sales.receipt.amount' | translate }}</th>
+                  <th scope="col">{{ 'sales.receipt.status' | translate }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (receipt of s.receipts; track receipt.id) {
+                  <tr [attr.data-number]="receipt.number">
+                    <th scope="row" class="cell-nowrap">
+                      @if (canReceipts) {
+                        <a class="mono link" data-testid="receipt-link" [routerLink]="['/ventas/cobros', receipt.id]">{{
+                          receipt.number
+                        }}</a>
+                      } @else {
+                        <span class="mono">{{ receipt.number }}</span>
+                      }
+                    </th>
+                    <td class="cell-nowrap hide-xs">{{ time(receipt.createdAt) }}</td>
+                    <td>{{ receipt.customer.legalName }}</td>
+                    <td class="num cell-nowrap">{{ money(receipt.amount) }}</td>
+                    <td class="state">
+                      <bba-status-tag
+                        [tone]="receipt.status === 'ANULADO' ? 'neutral' : 'success'"
+                        [label]="label('receiptStatus.' + receipt.status, receipt.status)"
+                      />
+                      @if (receipt.status === 'ANULADO') {
+                        <span class="caption text-secondary">{{
+                          (receipt.voidedAfterClose ? 'sales.cash.voidedAfter' : 'sales.cash.voidedOn')
+                            | translate: { when: instant(receipt.voidedAt) }
+                        }}</span>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </bba-table>
+          }
+        </bba-card>
+      }
+
+      <bba-card [heading]="'sales.cash.depositsTitle' | translate">
+        @if ((s.cashDeposits ?? []).length === 0) {
+          <p class="text-secondary empty" data-testid="no-deposits">{{ 'sales.cash.noDeposits' | translate }}</p>
+        } @else {
+          <bba-table data-testid="session-deposits" [label]="'sales.cash.depositsTitle' | translate">
+            <thead>
+              <tr>
+                <th scope="col" class="hide-xs">{{ 'sales.cash.depositDate' | translate }}</th>
+                <th scope="col">{{ 'sales.cash.deposit.bankAccount' | translate }}</th>
+                <th scope="col" class="hide-sm">{{ 'sales.cash.slip' | translate }}</th>
+                <th scope="col" class="num">{{ 'sales.receipt.amount' | translate }}</th>
+                <th scope="col">{{ 'sales.receipt.status' | translate }}</th>
+                <th scope="col" class="hide-sm">{{ 'sales.receipt.entry' | translate }}</th>
+                <th scope="col" class="actions">
+                  <span class="sr-only">{{ 'sales.cash.depositActions' | translate }}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (deposit of s.cashDeposits ?? []; track deposit.id) {
+                <tr [attr.data-slip]="deposit.slipReference" [attr.data-id]="deposit.id">
+                  <td class="cell-nowrap hide-xs">{{ date(deposit.depositDate) }}</td>
+                  <td>
+                    {{
+                      deposit.bankAccount ? deposit.bankAccount.name + ' · ' + deposit.bankAccount.bankName : label('receipt.bank', 'BANK')
+                    }}
+                    <span class="caption text-secondary mono slip-inline">{{ deposit.slipReference }}</span>
+                  </td>
+                  <td class="mono cell-nowrap hide-sm" data-testid="deposit-slip">{{ deposit.slipReference }}</td>
+                  <td class="num cell-nowrap" data-testid="deposit-amount">{{ money(deposit.amount) }}</td>
+                  <td class="state">
+                    <bba-status-tag
+                      data-testid="deposit-status"
+                      [tone]="depositTone(deposit.status)"
+                      [label]="label('cash.depositStatus.' + deposit.status, deposit.status)"
+                    />
+                    @if (deposit.status === 'ANULADO') {
+                      <span class="caption text-secondary" data-testid="deposit-voided">{{
+                        'sales.cash.depositVoided'
+                          | translate
+                            : { name: deposit.voidedBy?.name ?? '—', when: instant(deposit.voidedAt), reason: deposit.voidReason ?? '' }
+                      }}</span>
+                    }
+                  </td>
+                  <td class="cell-nowrap hide-sm">
+                    <span class="entries">
+                      @if (canJournal) {
+                        <a class="mono link" data-testid="deposit-entry" [routerLink]="['/contabilidad/partidas', deposit.entry.id]">{{
+                          deposit.entry.number
+                        }}</a>
+                      } @else {
+                        <span class="mono" data-testid="deposit-entry">{{ deposit.entry.number }}</span>
+                      }
+                      @if (deposit.reversal; as reversal) {
+                        @if (canJournal) {
+                          <a
+                            class="mono link caption"
+                            data-testid="deposit-reversal"
+                            [routerLink]="['/contabilidad/partidas', reversal.id]"
+                            >{{ reversal.number }}</a
+                          >
+                        } @else {
+                          <span class="mono caption" data-testid="deposit-reversal">{{ reversal.number }}</span>
+                        }
+                      }
+                    </span>
+                  </td>
+                  <td class="actions">
+                    @if (voidOffered(s, deposit)) {
+                      <bba-button
+                        variant="text"
+                        tone="warn"
+                        icon="block"
+                        size="sm"
+                        data-testid="void-deposit"
+                        [label]="'sales.cash.voidDeposit.action' | translate"
+                        [disabled]="depositAuthor(deposit)"
+                        (clicked)="voidDeposit(s, deposit)"
+                      />
+                      @if (depositAuthor(deposit)) {
+                        <span class="caption text-secondary" data-testid="void-deposit-barred">{{
+                          'sales.cash.voidDeposit.barred' | translate
+                        }}</span>
+                      }
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </bba-table>
+        }
+        <p class="text-secondary text-caption note">{{ 'sales.cash.depositsNote' | translate }}</p>
+      </bba-card>
+
+      <ng-template #actions let-s>
+        @if (canOperate()) {
+          <bba-button
+            variant="outlined"
+            icon="account_balance"
+            data-testid="record-deposit"
+            [label]="'sales.cash.deposit.action' | translate"
+            (clicked)="deposit(s)"
+          />
+          <bba-button
+            variant="filled"
+            icon="lock"
+            data-testid="close-session"
+            [label]="'sales.cash.close.action' | translate"
+            [disabled]="s.pendingCertification > 0"
+            (clicked)="close(s)"
+          />
+        }
+      </ng-template>
+    }
+  }
+}
