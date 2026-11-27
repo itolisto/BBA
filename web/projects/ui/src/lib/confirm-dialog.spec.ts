@@ -137,4 +137,33 @@ describe('ConfirmDialogService (destructive-actions.md)', () => {
     expect(answer).toBe(false);
     expect(navigate).toHaveBeenCalledWith(['/tesoreria/conciliacion', 's1'], { queryParams: {} });
   });
+  it('asks a one-line reason in an input and says an API field error on it under the field (10a-2)', async () => {
+    TestBed.inject(TranslateService).setTranslation('es', { core: { fieldErrors: { INVALID_FORMAT: 'Formato' } } });
+    TestBed.inject(TranslateService).use('es');
+    open({
+      ...options,
+      reason: { label: 'x.reason', maxLength: 500, singleLine: true },
+      action: () =>
+        Promise.reject(
+          new HttpErrorResponse({
+            status: 400,
+            error: {
+              code: 'VALIDATION_FAILED',
+              params: {},
+              fieldErrors: [{ field: 'reason', code: 'INVALID_FORMAT', params: {} }],
+              traceId: 't'
+            }
+          })
+        )
+    });
+    await settle();
+    expect(document.querySelector('mat-dialog-content textarea')).toBeNull();
+    const input = document.querySelector<HTMLInputElement>('mat-dialog-content input')!;
+    input.value = 'Un motivo';
+    input.dispatchEvent(new Event('input'));
+    await settle();
+    button('x.confirm').click();
+    await settle();
+    expect(document.querySelector('mat-dialog-content mat-error')?.textContent).toContain('Formato');
+  });
 });

@@ -1,5 +1,11 @@
 import {
   addToTicket,
+  correctionAvailable,
+  correctionBody,
+  correctionOffered,
+  correctionVoidBar,
+  creditedAfter,
+  oneLine,
   availableToDeposit,
   depositsAfterClose,
   needsReview,
@@ -229,5 +235,65 @@ describe('depositsAfterClose (UC-POS-004 A3)', () => {
     expect(depositsAfterClose({ ...closed, toDeposit: 0 }, 'c1', false, true)).toBe(false);
     expect(depositsAfterClose({ ...closed, status: 'EN_REVISION' as const, toDeposit: null }, 'c1', true, true)).toBe(false);
     expect(depositsAfterClose(closed, 'c1', false, false)).toBe(false);
+  });
+});
+
+describe('the corrections of a deposit (UC-POS-010, UC-POS-011, BR-POS-009)', () => {
+  const live = (kind: 'OTRA_CUENTA' | 'FALTANTE' | 'SOBRANTE', amount: number, status: 'REGISTRADA' | 'ANULADA' = 'REGISTRADA') =>
+    ({ kind, amount, status }) as never;
+
+  it('bounds a new correction by what the deposit still credits, an overage by its amount less its live overages (E8)', () => {
+    const deposit = { amount: 50_000, credited: 80_000, corrections: [live('SOBRANTE', 30_000), live('SOBRANTE', 5_000, 'ANULADA')] };
+    expect(correctionAvailable(deposit, 'FALTANTE')).toBe(80_000);
+    expect(correctionAvailable(deposit, 'OTRA_CUENTA')).toBe(80_000);
+    expect(correctionAvailable(deposit, 'SOBRANTE')).toBe(20_000);
+    expect(correctionAvailable({ amount: 100_000, credited: -5, corrections: [] }, 'FALTANTE')).toBe(0);
+  });
+
+  it('says what the deposit credits after it', () => {
+    expect(creditedAfter(100_000, 'FALTANTE', 10_000)).toBe(90_000);
+    expect(creditedAfter(100_000, 'OTRA_CUENTA', 100_000)).toBe(0);
+    expect(creditedAfter(50_000, 'SOBRANTE', 30_000)).toBe(80_000);
+  });
+
+  it('offers "Corregir depósito" on a closed session\'s live deposit to a supervisor, and to its cashier to see disabled (E5)', () => {
+    const closed = { status: 'CERRADA' as const, cashier: { id: ID } };
+    expect(correctionOffered(closed, { status: 'PENDIENTE_CONCILIACION' }, OTHER, true)).toBe(true);
+    expect(correctionOffered(closed, { status: 'PENDIENTE_CONCILIACION' }, ID, false)).toBe(true);
+    expect(correctionOffered(closed, { status: 'PENDIENTE_CONCILIACION' }, OTHER, false)).toBe(false);
+    expect(correctionOffered(closed, { status: 'ANULADO' }, OTHER, true)).toBe(false);
+    expect(correctionOffered({ ...closed, status: 'ABIERTA' }, { status: 'PENDIENTE_CONCILIACION' }, OTHER, true)).toBe(false);
+    expect(correctionOffered({ ...closed, status: 'EN_REVISION' }, { status: 'PENDIENTE_CONCILIACION' }, OTHER, true)).toBe(false);
+  });
+
+  it("bars a correction's void to its author and to the session's cashier (UC-POS-011 E4, E5)", () => {
+    const session = { cashier: { id: ID } };
+    expect(correctionVoidBar(session, { createdBy: { id: OTHER } }, OTHER)).toBe('AUTHOR');
+    expect(correctionVoidBar(session, { createdBy: { id: OTHER } }, ID)).toBe('CASHIER');
+    expect(correctionVoidBar(session, { createdBy: { id: OTHER } }, '0193f0a0-2b00-7a10-8c01-00000000ca03')).toBeNull();
+  });
+
+  it('sends the other account only for OTRA_CUENTA and the dimensions only for a difference, the reason on one line', () => {
+    const draft = {
+      amount: 100,
+      reason: '  Faltante\n de Q1.00 ',
+      targetBankAccountId: OTHER,
+      costCenterId: ID,
+      businessLineId: null,
+      projectId: null
+    };
+    expect(correctionBody({ ...draft, kind: 'FALTANTE' })).toEqual({
+      kind: 'FALTANTE',
+      amount: 100,
+      reason: 'Faltante  de Q1.00',
+      costCenterId: ID
+    });
+    expect(correctionBody({ ...draft, kind: 'OTRA_CUENTA' })).toEqual({
+      kind: 'OTRA_CUENTA',
+      amount: 100,
+      reason: 'Faltante  de Q1.00',
+      targetBankAccountId: OTHER
+    });
+    expect(oneLine('a\tb\r\nc')).toBe('a b c');
   });
 });

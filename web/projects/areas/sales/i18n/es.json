@@ -317,7 +317,24 @@
         "reason": "Motivo de la anulación",
         "confirm": "Anular cobro"
       },
-      "openSession": "Ver la caja {{number}}"
+      "openSession": "Ver la caja {{number}}",
+      "returnAction": "Registrar cheque devuelto",
+      "returnVoidAction": "Anular devolución",
+      "returnVoidBarred": "Usted registró esta devolución: debe anularla otra persona.",
+      "voidReturned": "El cheque fue devuelto: anule primero la devolución.",
+      "returned": "Cheque devuelto el {{date}}: se registró la partida {{entry}} y las facturas volvieron a quedar pendientes de cobro. Registró {{name}}. Motivo: {{reason}}",
+      "returnUnreconciled": "Pendiente de conciliación bancaria",
+      "returnReconciled": {
+        "CERRADO": "Conciliada en {{period}}",
+        "ABIERTO": "Conciliada en {{period}}, mes abierto"
+      },
+      "blockCustomer": "Bloquear cliente",
+      "customerStopped": "El cliente está {{status}}: ver el cliente",
+      "returns": "Devoluciones del cheque",
+      "returnDetail": "Motivo: {{reason}} · Registró {{name}}",
+      "returnVoided": "Anulada por {{name}} el {{when}}. Motivo: {{reason}}",
+      "returnLine": "Registrada desde el estado de cuenta de {{month}} {{year}}",
+      "returnChanged": "El cobro cambió mientras tanto (otra persona lo anuló, lo devolvió o anuló su devolución): la página muestra lo guardado ahora; revíselo antes de seguir."
     },
     "collect": {
       "title": "Registrar cobro",
@@ -657,7 +674,79 @@
         "CERRADO": "Conciliado en {{period}}",
         "ABIERTO": "Conciliado en {{period}}, mes abierto"
       },
-      "reconciledPeriod": "{{month}} {{year}}"
+      "reconciledPeriod": "{{month}} {{year}}",
+      "credited": "Acreditado en su cuenta",
+      "creditedShort": "Acreditado: {{amount}}",
+      "correctionKind": {
+        "OTRA_CUENTA": "Acreditado en otra cuenta",
+        "FALTANTE": "Faltante",
+        "SOBRANTE": "Sobrante"
+      },
+      "correctionKindOption": {
+        "OTRA_CUENTA": "Se acreditó en otra cuenta",
+        "FALTANTE": "Se acreditó menos o nada",
+        "SOBRANTE": "Se acreditó más"
+      },
+      "correctionKindHint": {
+        "OTRA_CUENTA": "El banco acreditó el depósito en otra cuenta bancaria de la empresa: la partida lo pasa a esa cuenta.",
+        "FALTANTE": "El banco acreditó menos que el depósito, o nada: la diferencia va a «Diferencias de caja».",
+        "SOBRANTE": "El banco acreditó más que el depósito: la diferencia viene de «Diferencias de caja»."
+      },
+      "correctionStatus": {
+        "REGISTRADA": "Registrada",
+        "ANULADA": "Anulada"
+      },
+      "correction": {
+        "listLabel": "Correcciones del depósito {{slip}}",
+        "reason": "Motivo: {{reason}} · Registró {{name}}",
+        "unreconciled": "Pendiente de conciliación",
+        "reconciled": {
+          "CERRADO": "Conciliada en {{period}}",
+          "ABIERTO": "Conciliada en {{period}}, mes abierto"
+        },
+        "fromLine": "Registrada desde el estado de cuenta de {{month}} {{year}}",
+        "voided": "Anulada por {{name}} el {{when}}. Motivo: {{reason}}",
+        "heading": "Correcciones del depósito {{slip}} · acreditado en su cuenta: Q {{credited}}"
+      },
+      "correct": {
+        "action": "Corregir depósito",
+        "actionOf": "Corregir el depósito {{slip}}",
+        "barred": "Usted es el cajero de esta caja: debe corregir sus depósitos otra persona.",
+        "title": "Corregir el depósito {{slip}}",
+        "kind": "¿Qué hizo el banco?",
+        "target": "Cuenta donde se acreditó",
+        "noTargets": "La empresa no tiene otra cuenta bancaria activa en quetzales.",
+        "targetsFailed": "No se pudieron leer las cuentas bancarias: cierre y vuelva a intentarlo.",
+        "amount": "Monto",
+        "amountRequired": "Escriba el monto de la corrección.",
+        "amountPositive": "El monto debe ser mayor que cero.",
+        "aboveCredited": "El banco solo tiene acreditados Q {{available}} de este depósito en su cuenta.",
+        "aboveOverage": "Un sobrante no puede pasar del monto del depósito (Q {{amount}}; queda Q {{available}}): regístrelo como movimiento bancario.",
+        "after": "Acreditado en su cuenta después de la corrección: Q {{credited}}",
+        "reason": "Motivo",
+        "reasonHint": "Una sola línea, hasta 500 caracteres.",
+        "reasonRequired": "Escriba el motivo de la corrección.",
+        "reasonOneLine": "El motivo debe ser una sola línea.",
+        "dimensions": "Dimensiones de «Diferencias de caja»",
+        "note": "La partida se registra hoy y no cambia el cierre de la caja: sus cifras congeladas y el monto por depositar quedan como están.",
+        "roleMissing": "Falta configurar la cuenta del sistema «{{role}}»: la corrección no se puede contabilizar.",
+        "confirm": "Registrar corrección",
+        "done": "Se registró la corrección del depósito con la partida {{entry}}; acreditado en su cuenta: Q {{credited}}.",
+        "changed": "La caja o el depósito cambió mientras tanto (se anuló o se corrigió en otra pantalla): la página muestra lo guardado ahora; revíselo antes de corregir de nuevo."
+      },
+      "voidCorrection": {
+        "action": "Anular corrección",
+        "actionOf": "Anular la corrección {{entry}}",
+        "barredAUTHOR": "Usted registró esta corrección: debe anularla otra persona.",
+        "barredCASHIER": "Usted es el cajero de esta caja: debe anular sus correcciones otra persona.",
+        "title": "¿Anular la corrección {{entry}}?",
+        "message": "Se reversará la partida {{entry}} ({{kind}}, Q {{amount}}) y el depósito {{slip}} volverá a acreditar ese monto en su cuenta como antes de la corrección. La corrección seguirá visible como anulada, con su reversión.",
+        "warning": "La anulación no se puede deshacer.",
+        "reason": "Motivo de la anulación",
+        "confirm": "Anular corrección",
+        "done": "Se anuló la corrección; acreditado en su cuenta: Q {{credited}}.",
+        "periodClosed": "El período {{period}} está cerrado: la corrección no se puede anular mientras no se reabra."
+      }
     },
     "counter": {
       "title": "Punto de venta",
@@ -730,6 +819,37 @@
         "branchId": "Sucursal",
         "bankAccountId": "Cuenta bancaria"
       }
+    },
+    "returnStatus": {
+      "REGISTRADA": "Registrada",
+      "ANULADA": "Anulada"
+    },
+    "return": {
+      "title": "Registrar cheque devuelto del cobro {{number}}",
+      "cheque": "Cheque",
+      "entry": "Partida",
+      "date": "Fecha",
+      "detail": "Detalle",
+      "reopens": "Facturas que vuelven a quedar pendientes de cobro",
+      "balanceAfter": "Saldo después",
+      "note": "La devolución se contabiliza hoy: la partida acredita el banco por Q {{amount}} y {{customer}} vuelve a deber esas facturas, con su vencimiento original. El cobro y su partida no se anulan.",
+      "stopped": "El cliente está {{status}}: volverá a mostrar saldo.",
+      "blockCustomer": "Bloquear cliente (en su página)",
+      "reason": "Motivo de la devolución",
+      "confirm": "Registrar cheque devuelto",
+      "periodClosed": "El período {{period}} está cerrado: la devolución no se puede contabilizar mientras no se reabra.",
+      "done": "Se registró el cheque devuelto del cobro {{number}} con la partida {{entry}}; las facturas quedaron pendientes de cobro."
+    },
+    "returnVoid": {
+      "title": "¿Anular la devolución del cobro {{number}}?",
+      "paysAgain": "Facturas que el cobro vuelve a pagar",
+      "note": "Se reversará la partida de la devolución y el cobro volverá a aplicarse a sus facturas. La devolución seguirá visible como anulada, con su reversión. La anulación no se puede deshacer.",
+      "reason": "Motivo de la anulación",
+      "confirm": "Anular devolución",
+      "aboveBalance": "La factura {{sale}} se cobró de nuevo después de la devolución (saldo Q {{balance}}, el cobro le aplica Q {{amount}}): anule primero ese otro cobro, o deje la devolución.",
+      "notCollectable": "La factura {{sale}} se anuló (o su anulación está en curso) después de la devolución: la devolución queda.",
+      "periodClosed": "El período {{period}} está cerrado: la devolución no se puede anular mientras no se reabra.",
+      "done": "Se anuló la devolución del cobro {{number}}; el cobro vuelve a aplicarse a sus facturas."
     }
   }
 }

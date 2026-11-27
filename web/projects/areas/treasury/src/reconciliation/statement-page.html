@@ -366,22 +366,25 @@
                                   @if (line.reference) {
                                     <span class="caption text-secondary mono">{{ line.reference }}</span>
                                   }
-                                  @if (canRecord && matchable() && line.kind === 'MOVIMIENTO') {
-                                    <!-- UC-TRE-012 and UC-TRE-015: what the books lack is recorded from the line and matched at once. -->
+                                  @if ((canRecord || canCorrect || canReturn) && matchable() && line.kind === 'MOVIMIENTO') {
+                                    <!-- UC-TRE-012 and UC-TRE-015, and since 10a-2 UC-POS-010 A1 and UC-SAL-011 A1: what the books
+                                         lack is recorded from the line and matched at once. -->
                                     <div class="row-actions">
-                                      <bba-button
-                                        variant="text"
-                                        size="sm"
-                                        icon="add"
-                                        data-testid="record-from-line"
-                                        [label]="'treasury.statementPage.recordMovement' | translate"
-                                        [ariaLabel]="
-                                          'treasury.statementPage.recordMovementOf'
-                                            | translate: { date: date(line.date), amount: money(line.amount) }
-                                        "
-                                        (clicked)="recordMovement(s, line)"
-                                      />
-                                      @if (line.amount > 0) {
+                                      @if (canRecord) {
+                                        <bba-button
+                                          variant="text"
+                                          size="sm"
+                                          icon="add"
+                                          data-testid="record-from-line"
+                                          [label]="'treasury.statementPage.recordMovement' | translate"
+                                          [ariaLabel]="
+                                            'treasury.statementPage.recordMovementOf'
+                                              | translate: { date: date(line.date), amount: money(line.amount) }
+                                          "
+                                          (clicked)="recordMovement(s, line)"
+                                        />
+                                      }
+                                      @if (canRecord && line.amount > 0) {
                                         <bba-button
                                           variant="text"
                                           size="sm"
@@ -393,6 +396,34 @@
                                               | translate: { date: date(line.date), amount: money(line.amount) }
                                           "
                                           (clicked)="recordSettlement(s, line)"
+                                        />
+                                      }
+                                      @if (canCorrect && line.amount > 0) {
+                                        <bba-button
+                                          variant="text"
+                                          size="sm"
+                                          icon="point_of_sale"
+                                          data-testid="correct-from-line"
+                                          [label]="'treasury.statementPage.correctDeposit' | translate"
+                                          [ariaLabel]="
+                                            'treasury.statementPage.correctDepositOf'
+                                              | translate: { date: date(line.date), amount: money(line.amount) }
+                                          "
+                                          (clicked)="correctDeposit(s, line)"
+                                        />
+                                      }
+                                      @if (canReturn && line.amount < 0) {
+                                        <bba-button
+                                          variant="text"
+                                          size="sm"
+                                          icon="undo"
+                                          data-testid="return-from-line"
+                                          [label]="'treasury.statementPage.returnCheque' | translate"
+                                          [ariaLabel]="
+                                            'treasury.statementPage.returnChequeOf'
+                                              | translate: { date: date(line.date), amount: money(line.amount) }
+                                          "
+                                          (clicked)="returnCheque(s, line)"
                                         />
                                       }
                                     </div>
@@ -546,7 +577,9 @@
                       variant="filled"
                       icon="link"
                       data-testid="match"
-                      [label]="'treasury.statementPage.match' | translate"
+                      [label]="
+                        (selection().itemsAlone ? 'treasury.statementPage.matchItemsAlone' : 'treasury.statementPage.match') | translate
+                      "
                       [disabled]="selection().problem !== null"
                       [loading]="matching()"
                       (clicked)="match()"
@@ -594,7 +627,9 @@
                               · <span class="text-secondary">Q {{ money(line.amount) }}</span>
                             </span>
                           } @empty {
-                            <span class="text-secondary caption">{{ 'treasury.statementPage.lineElsewhere' | translate }}</span>
+                            <span class="text-secondary caption" data-testid="match-no-line">{{
+                              (group.itemsAlone ? 'treasury.statementPage.noLine' : 'treasury.statementPage.lineElsewhere') | translate
+                            }}</span>
                           }
                         </td>
                         <td>

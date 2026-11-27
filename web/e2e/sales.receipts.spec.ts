@@ -2,7 +2,16 @@ import { type Page, expect, test } from '@playwright/test';
 import { today } from './support/api';
 import { choose } from './support/inventory';
 import { confirmDialog } from './support/purchase-orders';
-import { type ReceiptJson, freshReceiptReference, receiptByReference, recordReceipt, voidReceipts } from './support/receipts';
+import {
+  type ReceiptJson,
+  freshReceiptReference,
+  receiptByReference,
+  receiptOf,
+  recordReceipt,
+  returnCheque,
+  voidReceipts,
+  voidReturns
+} from './support/receipts';
 import { CREDIT_CUSTOMER, SALE_SERVICE, type SaleJson, customerByName, issueSale, money, voidSales } from './support/sales';
 import { USERS, signIn } from './support/session';
 import { PAYING_BANK, payingBankId } from './support/supplier-payments';
@@ -377,6 +386,128 @@ test.describe('UC-SAL-010 Void a receipt', () => {
     } finally {
       await voidReceipts(finance, [receipt?.id ?? null]);
       await voidSales(finance, [sale?.id ?? null]);
+    }
+  });
+});
+
+/** A cheque's number no other receipt of the run has (UC-SAL-009 E2: letters, digits and dashes). */
+const freshCheque = (): string => `CHQ-E2E-${Date.now()}`;
+
+test.describe('UC-SAL-011 Record a returned cheque', () => {
+  test('TC-SAL-011-01 return on screen', async ({ page, browser }) => {
+    const seller = await personPage(browser, USERS.sales);
+    const finance = await personPage(browser, USERS.finance);
+    let sale: SaleJson | null = null;
+    let receipt: ReceiptJson | null = null;
+    try {
+      const customer = await customerByName(seller, CREDIT_CUSTOMER);
+      sale = await creditSale(seller, customer.id, 4);
+      await signIn(page, USERS.treasury);
+      const cheque = freshCheque();
+      receipt = await recordReceipt(page, {
+        customerId: customer.id,
+        form: 'CHEQUE',
+        reference: cheque,
+        applications: [{ saleId: sale.id, amount: sale.total }]
+      });
+
+      await page.goto(`/ventas/cobros/${receipt.id}`);
+      await expect(page.getByRole('heading', { name: receipt.number, level: 1 })).toBeVisible();
+      await page.getByTestId('return-receipt').getByRole('button').click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog.getByTestId('return-receipt')).toContainText(cheque);
+      // The sale it reopens, with its balance after the return: back to its total.
+      await expect(
+        dialog.getByTestId('return-sales').locator(`tr[data-sale="${sale.number}"]`).getByTestId('return-balance-after')
+      ).toHaveText(money(sale.total));
+      await dialog
+        .getByTestId('return-reason')
+        .getByRole('textbox')
+        .fill('Banco Industrial devolvió el cheque por fondos insuficientes (e2e).');
+      await dialog.getByTestId('confirm-return').getByRole('button').click();
+
+      await expect(
+        page.getByText(
+          new RegExp(
+            `Se registró el cheque devuelto del cobro ${receipt.number} con la partida EG-\\d{4}-\\d{6}; las facturas quedaron pendientes de cobro\\.`
+          )
+        )
+      ).toBeVisible();
+      await expect(dialog).toHaveCount(0);
+      await expect(page.getByTestId('receipt-status')).toHaveText('Devuelto');
+      await expect(page.getByTestId('returned-note')).toContainText('Banco Industrial devolvió el cheque');
+      await expect(page.getByTestId('receipt-returns').getByTestId('return-status')).toHaveText('Registrada');
+      await expect(page.getByTestId('return-receipt')).toHaveCount(0);
+
+      // The sale's page shows its balance back and the receipt "Devuelto".
+      await page.goto(`/ventas/${sale.id}`);
+      await expect(page.getByTestId('sale-balance')).toContainText(money(sale.total));
+      await expect(
+        page.getByTestId('sale-receipts').locator(`tr[data-number="${receipt.number}"]`).getByTestId('receipt-status')
+      ).toHaveText('Devuelto');
+
+      // The finance manager sees "Anular devolución"; "Anular cobro" is disabled with the reason.
+      await finance.goto(`/ventas/cobros/${receipt.id}`);
+      await expect(finance.getByTestId('void-return').getByRole('button')).toBeEnabled();
+      await expect(finance.getByTestId('void-receipt').getByRole('button')).toBeDisabled();
+      await expect(finance.getByTestId('void-barred')).toHaveText('El cheque fue devuelto: anule primero la devolución.');
+    } finally {
+      await voidReturns(finance, [receipt?.id ?? null]);
+      await voidReceipts(finance, [receipt?.id ?? null]);
+      await voidSales(finance, [sale?.id ?? null]);
+    }
+  });
+});
+
+test.describe("UC-SAL-012 Void a returned cheque's record", () => {
+  test('TC-SAL-012-01 void on screen', async ({ page, browser }) => {
+    const seller = await personPage(browser, USERS.sales);
+    const treasury = await personPage(browser, USERS.treasury);
+    let sale: SaleJson | null = null;
+    let receipt: ReceiptJson | null = null;
+    await signIn(page, USERS.finance);
+    try {
+      const customer = await customerByName(seller, CREDIT_CUSTOMER);
+      sale = await creditSale(seller, customer.id, 4);
+      // A receipt of part of the sale, so the balance it leaves is not 0.
+      receipt = await recordReceipt(treasury, {
+        customerId: customer.id,
+        form: 'CHEQUE',
+        reference: freshCheque(),
+        applications: [{ saleId: sale.id, amount: 6_000 }]
+      });
+      await returnCheque(treasury, receipt.id);
+
+      await page.goto(`/ventas/cobros/${receipt.id}`);
+      await expect(page.getByTestId('receipt-status')).toHaveText('Devuelto');
+      await page.getByTestId('void-return').getByRole('button').click();
+      const dialog = page.getByRole('dialog');
+      // The sale the receipt pays again, with its balance after the void: what the receipt left.
+      await expect(
+        dialog.getByTestId('return-sales').locator(`tr[data-sale="${sale.number}"]`).getByTestId('return-balance-after')
+      ).toHaveText(money(sale.total - 6_000));
+      await dialog
+        .getByTestId('return-reason')
+        .getByRole('textbox')
+        .fill('El banco reversó la devolución: el cheque sí tenía fondos (e2e).');
+      await dialog.getByTestId('confirm-return').getByRole('button').click();
+
+      await expect(
+        page.getByText(`Se anuló la devolución del cobro ${receipt.number}; el cobro vuelve a aplicarse a sus facturas.`)
+      ).toBeVisible();
+      await expect(dialog).toHaveCount(0);
+      await expect(page.getByTestId('receipt-status')).toHaveText('Contabilizado');
+      const voided = page.getByTestId('receipt-returns').locator('tr[data-status="ANULADA"]');
+      await expect(voided.getByTestId('return-status')).toHaveText('Anulada');
+      await expect(voided.getByTestId('return-reversal')).toHaveText(/^AJ-\d{4}-\d{6}$/);
+      await expect(
+        page.getByTestId('receipt-applications').locator(`tr[data-sale="${sale.number}"]`).getByTestId('line-balance')
+      ).toHaveText(money(sale.total - 6_000));
+      expect((await receiptOf(page, receipt.id)).status).toBe('CONTABILIZADO');
+    } finally {
+      await voidReturns(page, [receipt?.id ?? null]);
+      await voidReceipts(page, [receipt?.id ?? null]);
+      await voidSales(page, [sale?.id ?? null]);
     }
   });
 });

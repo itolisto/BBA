@@ -4,13 +4,15 @@ import {
   DEPOSIT_BANK,
   closeCounted,
   closeOpenSessions,
+  correctDeposit,
   counterSale,
   deposit,
   freshSlip,
   openSession,
   reviewClose,
   sessionOf,
-  setDifferenceLimit
+  setDifferenceLimit,
+  voidCorrections
 } from './support/cash';
 import { confirmDialog } from './support/purchase-orders';
 import { type SaleJson, money, voidSales } from './support/sales';
@@ -408,6 +410,150 @@ test.describe('UC-POS-006 Void a deposit', () => {
       await expect(figure(treasury, 'figure-expected')).toHaveText(`Q ${money(sales[0].total)}`);
     } finally {
       await closeOpenSessions(page);
+      await voidSales(
+        finance,
+        sales.map((sale) => sale.id)
+      );
+    }
+  });
+});
+
+/**
+ * A deposit of a closed session the spec closes balanced as the seeded cashier: a cash sale of four units and a deposit of Q10.00
+ * made before the close (BR-POS-002). Answers the session, its deposit's slip and id, and the sales to void afterwards.
+ */
+async function closedSessionWithDeposit(
+  cashier: Page
+): Promise<{ sessionId: string; number: string; slip: string; depositId: string; sales: SaleJson[] }> {
+  await closeOpenSessions(cashier);
+  const session = await openSession(cashier);
+  const sales = [await counterSale(cashier, 4)];
+  const slip = freshSlip();
+  const deposited = await deposit(cashier, session.id, 1_000, slip);
+  await closeBalanced(cashier, session.id);
+  const depositId = deposited.cashDeposits!.find((item) => item.slipReference === slip)!.id;
+  return { sessionId: session.id, number: session.number, slip, depositId, sales };
+}
+
+test.describe('UC-POS-010 Correct a deposit of a closed session', () => {
+  test('TC-POS-010-01 correction on screen', async ({ page, browser }) => {
+    const cashier = await personPage(browser, USERS.cashier);
+    const finance = await personPage(browser, USERS.finance);
+    const accountant = await personPage(browser, USERS.contador);
+    let sessionId: string | null = null;
+    const sales: SaleJson[] = [];
+    try {
+      const closed = await closedSessionWithDeposit(cashier);
+      sessionId = closed.sessionId;
+      sales.push(...closed.sales);
+
+      // The treasurer (cash.read, cash.operate) opens the closed session and corrects the deposit: the bank credited Q1.00 less.
+      await signIn(page, USERS.treasury);
+      await page.goto(`/ventas/caja/${closed.sessionId}`);
+      await expect(page.getByRole('heading', { name: closed.number, level: 1 })).toBeVisible();
+      const row = page.getByTestId('session-deposits').locator(`tr[data-slip="${closed.slip}"]`);
+      await expect(row.getByTestId('deposit-credited')).toHaveText(money(1_000));
+      await row.getByTestId('correct-deposit').getByRole('button').click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog.getByTestId('correction-credited')).toHaveText(`Q ${money(1_000)}`);
+      await dialog.getByRole('radio', { name: 'Se acreditó menos o nada' }).check();
+      await dialog.getByTestId('correction-amount').locator('input').fill('1.00');
+      await dialog.getByTestId('correction-reason').getByRole('textbox').fill('El banco acreditó Q9.00 de la boleta (e2e).');
+      await expect(dialog.getByTestId('correction-after')).toContainText(`Q ${money(900)}`);
+      await dialog.getByTestId('confirm-correction').getByRole('button').click();
+
+      await expect(
+        page.getByText(
+          new RegExp(
+            `Se registró la corrección del depósito con la partida EG-\\d{4}-\\d{6}; acreditado en su cuenta: Q ${money(900).replace('.', '\\.')}\\.`
+          )
+        )
+      ).toBeVisible();
+      await expect(dialog).toHaveCount(0);
+      await expect(row.getByTestId('deposit-credited')).toHaveText(money(900));
+      const corrections = page.locator(`[data-corrections-of="${closed.slip}"]`);
+      const correction = corrections.getByTestId('correction');
+      await expect(correction).toHaveCount(1);
+      await expect(correction.getByTestId('correction-kind')).toHaveText('Faltante');
+      await expect(correction.getByTestId('correction-amount')).toHaveText(`Q ${money(100)}`);
+      await expect(correction.getByTestId('correction-status')).toHaveText('Registrada');
+      await expect(correction.getByTestId('correction-entry')).toHaveText(/^EG-\d{4}-\d{6}$/);
+      // The treasurer recorded it: "Anular corrección" shows disabled with the reason (UC-POS-011 E4).
+      await expect(correction.getByTestId('void-correction').getByRole('button')).toBeDisabled();
+
+      // The session's cashier sees "Corregir depósito" disabled with the reason (E5).
+      await cashier.goto(`/ventas/caja/${closed.sessionId}`);
+      const mine = cashier.getByTestId('session-deposits').locator(`tr[data-slip="${closed.slip}"]`);
+      await expect(mine.getByTestId('correct-deposit').getByRole('button')).toBeDisabled();
+      await expect(mine.getByTestId('correct-deposit-barred')).toHaveText(
+        'Usted es el cajero de esta caja: debe corregir sus depósitos otra persona.'
+      );
+
+      // The auditor (cash.read only) sees the correction and no action.
+      const auditor = await personPage(browser, USERS.auditor);
+      await auditor.goto(`/ventas/caja/${closed.sessionId}`);
+      const seen = auditor.locator(`[data-corrections-of="${closed.slip}"]`).getByTestId('correction');
+      await expect(seen.getByTestId('correction-kind')).toHaveText('Faltante');
+      await expect(
+        auditor.getByTestId('session-deposits').locator(`tr[data-slip="${closed.slip}"]`).getByTestId('deposit-credited')
+      ).toHaveText(money(900));
+      await expect(auditor.getByTestId('correct-deposit')).toHaveCount(0);
+      await expect(auditor.getByTestId('void-correction')).toHaveCount(0);
+      await auditor.context().close();
+    } finally {
+      // The accountant voids the correction (neither its author nor the cashier); then the sales are voided after the close.
+      await voidCorrections(accountant, sessionId);
+      await closeOpenSessions(cashier);
+      await voidSales(
+        finance,
+        sales.map((sale) => sale.id)
+      );
+    }
+  });
+});
+
+test.describe('UC-POS-011 Void a deposit correction', () => {
+  test('TC-POS-011-01 void on screen', async ({ page, browser }) => {
+    const cashier = await personPage(browser, USERS.cashier);
+    const finance = await personPage(browser, USERS.finance);
+    const treasury = await personPage(browser, USERS.treasury);
+    const accountant = await personPage(browser, USERS.contador);
+    let sessionId: string | null = null;
+    const sales: SaleJson[] = [];
+    try {
+      const closed = await closedSessionWithDeposit(cashier);
+      sessionId = closed.sessionId;
+      sales.push(...closed.sales);
+      // The treasurer records a shortage of Q1.00 through the API.
+      const recorded = await correctDeposit(treasury, closed.sessionId, closed.depositId, 'FALTANTE', 100, 'Faltante de prueba (e2e).');
+
+      // The treasurer, its author, sees "Anular corrección" disabled with the reason.
+      await treasury.goto(`/ventas/caja/${closed.sessionId}`);
+      const theirs = treasury.locator(`[data-corrections-of="${closed.slip}"]`).getByTestId('correction');
+      await expect(theirs.getByTestId('void-correction').getByRole('button')).toBeDisabled();
+      await expect(theirs.getByTestId('void-correction-barred')).toHaveText('Usted registró esta corrección: debe anularla otra persona.');
+
+      // The accountant (cash.read, cash.operate) voids it.
+      await signIn(page, USERS.contador);
+      await page.goto(`/ventas/caja/${closed.sessionId}`);
+      const row = page.getByTestId('session-deposits').locator(`tr[data-slip="${closed.slip}"]`);
+      await expect(row.getByTestId('deposit-credited')).toHaveText(money(900));
+      const correction = page.locator(`[data-corrections-of="${closed.slip}"]`).getByTestId('correction');
+      await correction.getByTestId('void-correction').getByRole('button').click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toContainText(recorded.entry.number);
+      // The reason is one line: an input, not a text area (UC-POS-011 E3).
+      await expect(dialog.locator('textarea')).toHaveCount(0);
+      await confirmDialog(page, 'Anular corrección', 'El banco reversó su nota (e2e).');
+
+      await expect(page.getByText(`Se anuló la corrección; acreditado en su cuenta: Q ${money(1_000)}.`)).toBeVisible();
+      await expect(correction.getByTestId('correction-status')).toHaveText('Anulada');
+      await expect(correction.getByTestId('correction-reversal')).toHaveText(/^AJ-\d{4}-\d{6}$/);
+      await expect(correction.getByTestId('void-correction')).toHaveCount(0);
+      await expect(row.getByTestId('deposit-credited')).toHaveText(money(1_000));
+    } finally {
+      await voidCorrections(accountant, sessionId);
+      await closeOpenSessions(cashier);
       await voidSales(
         finance,
         sales.map((sale) => sale.id)

@@ -1,4 +1,11 @@
-import type { CashSessionDeposit, CashSessionResponse, CloseCashSessionRequest, PriceTier } from '@bba/api';
+import type {
+  CashDepositCorrectionRequest,
+  CashDepositCorrectionResponse,
+  CashSessionDeposit,
+  CashSessionResponse,
+  CloseCashSessionRequest,
+  PriceTier
+} from '@bba/api';
 import { type StatusTone, parseQuantity } from '@bba/ui';
 import { dateFilterOf, idFilterOf, pageOf, tierPrice } from './sale-rules';
 
@@ -265,4 +272,101 @@ export function counterQuantity(text: string): number | null {
 export function counterFieldLabel(field: string): string | null {
   const name = field.replace(/^lines\[\d+\]\./, '').replace(/^receivedIn\./, '');
   return ['customerId', 'productId', 'quantity', 'branchId', 'bankAccountId'].includes(name) ? name : null;
+}
+
+// --- 10a-2: the corrections of a closed session's deposits (UC-POS-010, UC-POS-011, BR-POS-009) ---------------------------------
+
+export type CorrectionKind = CashDepositCorrectionResponse['kind'];
+export type CorrectionStatus = CashDepositCorrectionResponse['status'];
+
+/** "¿Qué hizo el banco?": another account (only for `bank.read`), less or nothing, more. */
+export const CORRECTION_KINDS: readonly CorrectionKind[] = ['OTRA_CUENTA', 'FALTANTE', 'SOBRANTE'];
+
+/** The design system's tone table: a live correction posted, a voided one reversed. */
+export const CORRECTION_TONE: Readonly<Record<CorrectionStatus, StatusTone>> = { REGISTRADA: 'success', ANULADA: 'neutral' };
+
+/** UC-POS-010 E3: the reason, 1 to 500 on one line; the amount, 1 cent to Q10,000,000,000.00. */
+export const CORRECTION_REASON_LENGTH = 500;
+export const MAX_CORRECTION_AMOUNT = 1_000_000_000_000;
+
+/** The live corrections of a deposit, newest first as the API lists them. */
+export function liveCorrections(deposit: Pick<CashSessionDeposit, 'corrections'>): CashDepositCorrectionResponse[] {
+  return (deposit.corrections ?? []).filter((correction) => correction.status === 'REGISTRADA');
+}
+
+/**
+ * BR-POS-009 (UC-POS-010 E8): what a new correction of [kind] may take. Another account or a shortage takes at most what the deposit
+ * still credits its own account (`credited`); an overage at most the deposit's amount less its live overages. Never below 0.
+ */
+export function correctionAvailable(
+  deposit: Pick<CashSessionDeposit, 'amount' | 'credited' | 'corrections'>,
+  kind: CorrectionKind
+): number {
+  if (kind !== 'SOBRANTE') return Math.max(0, deposit.credited);
+  const overages = liveCorrections(deposit)
+    .filter((correction) => correction.kind === 'SOBRANTE')
+    .reduce((sum, correction) => sum + correction.amount, 0);
+  return Math.max(0, deposit.amount - overages);
+}
+
+/** What `credited` becomes once a correction of [kind] and [amount] posts (the dialog says it before sending). */
+export function creditedAfter(credited: number, kind: CorrectionKind, amount: number): number {
+  return kind === 'SOBRANTE' ? credited + amount : credited - amount;
+}
+
+/**
+ * UC-POS-002 (10a-2): "Corregir depósito" on a live deposit of a closed session, for who reads every session and operates cash;
+ * the session's cashier sees it too, disabled with the reason (E5), as a deposit's author sees its void (the 7d precedent).
+ */
+export function correctionOffered(
+  session: Pick<CashSessionResponse, 'status' | 'cashier'>,
+  deposit: Pick<CashSessionDeposit, 'status'>,
+  me: string | null,
+  supervises: boolean
+): boolean {
+  return session.status === 'CERRADA' && deposit.status === 'PENDIENTE_CONCILIACION' && (supervises || session.cashier.id === me);
+}
+
+/**
+ * UC-POS-011 E4, E5: who may not void a live correction: its author (`AUTHOR`, BR-APR-007) or the session's cashier (`CASHIER`,
+ * BR-POS-009); null for anyone else. The author comes first, as the server checks the cashier first only for another person.
+ */
+export function correctionVoidBar(
+  session: Pick<CashSessionResponse, 'cashier'>,
+  correction: Pick<CashDepositCorrectionResponse, 'createdBy'>,
+  me: string | null
+): 'AUTHOR' | 'CASHIER' | null {
+  if (me === null) return null;
+  if (correction.createdBy.id === me) return 'AUTHOR';
+  return session.cashier.id === me ? 'CASHIER' : null;
+}
+
+/** The body of a correction from the session's page (UC-POS-010 step 2): the other account only for `OTRA_CUENTA`, the dimensions given. */
+export function correctionBody(draft: {
+  readonly kind: CorrectionKind;
+  readonly amount: number;
+  readonly reason: string;
+  readonly targetBankAccountId: string | null;
+  readonly costCenterId: string | null;
+  readonly businessLineId: string | null;
+  readonly projectId: string | null;
+}): CashDepositCorrectionRequest {
+  const difference = draft.kind !== 'OTRA_CUENTA';
+  return {
+    kind: draft.kind,
+    amount: draft.amount,
+    reason: oneLine(draft.reason),
+    ...(!difference && draft.targetBankAccountId ? { targetBankAccountId: draft.targetBankAccountId } : {}),
+    ...(difference && draft.costCenterId ? { costCenterId: draft.costCenterId } : {}),
+    ...(difference && draft.businessLineId ? { businessLineId: draft.businessLineId } : {}),
+    ...(difference && draft.projectId ? { projectId: draft.projectId } : {})
+  };
+}
+
+/**
+ * A reason the API keeps on one line (UC-POS-010 E3, UC-POS-011 E3): trimmed, each line break or other control character (a tab
+ * pasted into the input) one space, so the server's `INVALID_FORMAT` is never met from the page.
+ */
+export function oneLine(text: string): string {
+  return text.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
 }

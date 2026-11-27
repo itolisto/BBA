@@ -82,6 +82,12 @@ dd {
   text-align: right;
 }
 
+/* A disabled action's reason wraps under its button instead of widening the table. */
+td.actions .caption {
+  min-width: 10rem;
+  white-space: normal;
+}
+
 .empty,
 .note {
   margin: 0;
@@ -108,4 +114,59 @@ dd {
   @include bp.up(md) {
     display: none;
   }
+}
+
+/* Below md the credited figure goes under the deposit's amount. */
+.credited-inline {
+  @include bp.up(md) {
+    display: none;
+  }
+}
+
+/* 10a-2: a deposit's corrections, in a block of their own under the table (UC-POS-002). */
+.corrections-block {
+  margin-top: var(--space-4);
+}
+
+.corrections-heading {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+}
+
+.corrections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.correction + .correction {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+.correction-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.correction-kind {
+  font-weight: var(--font-weight-semibold);
+}
+
+.correction-detail {
+  margin: var(--space-1) 0 0;
+  overflow-wrap: anywhere;
+}
+
+.correction-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
 }

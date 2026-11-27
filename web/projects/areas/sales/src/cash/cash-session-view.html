@@ -313,6 +313,7 @@
                 <th scope="col">{{ 'sales.cash.deposit.bankAccount' | translate }}</th>
                 <th scope="col" class="hide-sm">{{ 'sales.cash.slip' | translate }}</th>
                 <th scope="col" class="num">{{ 'sales.receipt.amount' | translate }}</th>
+                <th scope="col" class="num hide-sm">{{ 'sales.cash.credited' | translate }}</th>
                 <th scope="col">{{ 'sales.receipt.status' | translate }}</th>
                 <th scope="col" class="hide-sm">{{ 'sales.receipt.entry' | translate }}</th>
                 <th scope="col" class="actions">
@@ -331,7 +332,16 @@
                     <span class="caption text-secondary mono slip-inline">{{ deposit.slipReference }}</span>
                   </td>
                   <td class="mono cell-nowrap hide-sm" data-testid="deposit-slip">{{ deposit.slipReference }}</td>
-                  <td class="num cell-nowrap" data-testid="deposit-amount">{{ money(deposit.amount) }}</td>
+                  <td class="num cell-nowrap" data-testid="deposit-amount">
+                    {{ money(deposit.amount) }}
+                    @if (deposit.corrections.length > 0) {
+                      <!-- Below md the credited figure goes under the amount. -->
+                      <span class="caption text-secondary credited-inline">{{
+                        'sales.cash.creditedShort' | translate: { amount: money(deposit.credited) }
+                      }}</span>
+                    }
+                  </td>
+                  <td class="num cell-nowrap hide-sm" data-testid="deposit-credited">{{ money(deposit.credited) }}</td>
                   <td class="state">
                     <bba-status-tag data-testid="deposit-status" [tone]="depositTone(deposit)" [label]="depositLabel(deposit)" />
                     @if (deposit.status === 'ANULADO') {
@@ -366,6 +376,23 @@
                     </span>
                   </td>
                   <td class="actions">
+                    @if (correctionOffered(s, deposit)) {
+                      <bba-button
+                        variant="text"
+                        icon="edit"
+                        size="sm"
+                        data-testid="correct-deposit"
+                        [label]="'sales.cash.correct.action' | translate"
+                        [ariaLabel]="'sales.cash.correct.actionOf' | translate: { slip: deposit.slipReference }"
+                        [disabled]="cashierOf(s)"
+                        (clicked)="correct(s, deposit)"
+                      />
+                      @if (cashierOf(s)) {
+                        <span class="caption text-secondary" data-testid="correct-deposit-barred">{{
+                          'sales.cash.correct.barred' | translate
+                        }}</span>
+                      }
+                    }
                     @if (voidOffered(s, deposit)) {
                       <bba-button
                         variant="text"
@@ -388,6 +415,115 @@
               }
             </tbody>
           </bba-table>
+          <!-- 10a-2 (UC-POS-002): each deposit's corrections under the table, so they wrap at any width instead of scrolling with it. -->
+          @for (deposit of s.cashDeposits ?? []; track deposit.id) {
+            @if (deposit.corrections.length > 0) {
+              <section class="corrections-block" [attr.data-corrections-of]="deposit.slipReference">
+                <h3 class="corrections-heading">
+                  {{ 'sales.cash.correction.heading' | translate: { slip: deposit.slipReference, credited: money(deposit.credited) } }}
+                </h3>
+                <ul
+                  class="corrections"
+                  data-testid="deposit-corrections"
+                  [attr.aria-label]="'sales.cash.correction.listLabel' | translate: { slip: deposit.slipReference }"
+                >
+                  @for (correction of deposit.corrections; track correction.id) {
+                    <li
+                      class="correction"
+                      data-testid="correction"
+                      [attr.data-kind]="correction.kind"
+                      [attr.data-status]="correction.status"
+                    >
+                      <div class="correction-head">
+                        <span class="cell-nowrap">{{ date(correction.correctionDate) }}</span>
+                        <span class="correction-kind" data-testid="correction-kind">{{
+                          label('cash.correctionKind.' + correction.kind, correction.kind)
+                        }}</span>
+                        @if (canBank && correction.targetBankAccount; as target) {
+                          <span class="text-secondary" data-testid="correction-target">{{ target.name }} · {{ target.bankName }}</span>
+                        }
+                        <span class="amount" data-testid="correction-amount">Q {{ money(correction.amount) }}</span>
+                        <bba-status-tag
+                          data-testid="correction-status"
+                          [tone]="correctionTone(correction)"
+                          [label]="label('cash.correctionStatus.' + correction.status, correction.status)"
+                        />
+                        @if (canJournal) {
+                          <a
+                            class="mono link"
+                            data-testid="correction-entry"
+                            [routerLink]="['/contabilidad/partidas', correction.entry.id]"
+                            >{{ correction.entry.number }}</a
+                          >
+                        } @else {
+                          <span class="mono" data-testid="correction-entry">{{ correction.entry.number }}</span>
+                        }
+                        @if (correction.reversal; as reversal) {
+                          @if (canJournal) {
+                            <a class="mono link" data-testid="correction-reversal" [routerLink]="['/contabilidad/partidas', reversal.id]">{{
+                              reversal.number
+                            }}</a>
+                          } @else {
+                            <span class="mono" data-testid="correction-reversal">{{ reversal.number }}</span>
+                          }
+                        }
+                      </div>
+                      <p class="caption text-secondary correction-detail" data-testid="correction-reason">
+                        {{
+                          'sales.cash.correction.reason' | translate: { reason: correction.reason, name: correction.createdBy.name ?? '—' }
+                        }}
+                        @if (correction.status === 'REGISTRADA') {
+                          · {{ correctionReconciliation(correction) }}
+                        }
+                        @if (canBank && correction.statementLine; as line) {
+                          ·
+                          <a class="link" data-testid="correction-line" [routerLink]="['/tesoreria/conciliacion', line.statementId]">{{
+                            'sales.cash.correction.fromLine'
+                              | translate: { month: ('ui.monthsShort.' + line.month | translate), year: line.year }
+                          }}</a>
+                        }
+                      </p>
+                      @if (correction.status === 'ANULADA') {
+                        <p class="caption text-secondary correction-detail" data-testid="correction-voided">
+                          {{
+                            'sales.cash.correction.voided'
+                              | translate
+                                : {
+                                    name: correction.voidedBy?.name ?? '—',
+                                    when: instant(correction.voidedAt),
+                                    reason: correction.voidReason ?? ''
+                                  }
+                          }}
+                        </p>
+                      }
+                      @if (correction.status === 'REGISTRADA' && canSupervise) {
+                        @let bar = correctionVoidBar(s, correction);
+                        <div class="correction-actions">
+                          <bba-button
+                            variant="text"
+                            tone="warn"
+                            icon="block"
+                            size="sm"
+                            data-testid="void-correction"
+                            [label]="'sales.cash.voidCorrection.action' | translate"
+                            [ariaLabel]="'sales.cash.voidCorrection.actionOf' | translate: { entry: correction.entry.number }"
+                            [disabled]="bar !== null"
+                            (clicked)="voidCorrection(s, deposit, correction)"
+                          />
+                          @if (bar) {
+                            <span class="caption text-secondary" data-testid="void-correction-barred">{{
+                              (bar === 'AUTHOR' ? 'sales.cash.voidCorrection.barredAUTHOR' : 'sales.cash.voidCorrection.barredCASHIER')
+                                | translate
+                            }}</span>
+                          }
+                        </div>
+                      }
+                    </li>
+                  }
+                </ul>
+              </section>
+            }
+          }
         }
         <p class="text-secondary text-caption note">{{ 'sales.cash.depositsNote' | translate }}</p>
       </bba-card>

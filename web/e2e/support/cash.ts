@@ -18,8 +18,30 @@ export interface CashSessionJson {
   countedCash: number | null;
   difference: number | null;
   closeEntry: { id: string; number: string } | null;
-  cashDeposits: { id: string; version: number; amount: number; slipReference: string; status: string; entry: { number: string } }[] | null;
+  cashDeposits:
+    | {
+        id: string;
+        version: number;
+        amount: number;
+        credited: number;
+        slipReference: string;
+        status: string;
+        entry: { number: string };
+        corrections: CorrectionJson[];
+      }[]
+    | null;
   depositAccounts: { id: string; name: string; bankName: string }[] | null;
+}
+
+/** A deposit's correction as UC-POS-002 lists it (10a-2, UC-POS-010). */
+export interface CorrectionJson {
+  id: string;
+  version: number;
+  kind: 'OTRA_CUENTA' | 'FALTANTE' | 'SOBRANTE';
+  amount: number;
+  status: 'REGISTRADA' | 'ANULADA';
+  entry: { id: string; number: string };
+  reversal: { id: string; number: string } | null;
 }
 
 /** A slip reference no other deposit of the run has (UC-POS-004: 1 to 30 letters, digits and dashes). */
@@ -143,4 +165,43 @@ export async function setDifferenceLimit(page: Page, limit: number): Promise<voi
     headers: await headers(page, { 'If-Match': `"${current.version}"` })
   });
   if (!answer.ok()) throw new Error(`setting the difference limit answered ${answer.status()}: ${await answer.text()}`);
+}
+
+/**
+ * A correction of a closed session's deposit through the API as [page]'s user (UC-POS-010: not the session's cashier), a shortage
+ * or an overage of [amount] cents; answers the correction the session lists first for the deposit (the newest).
+ */
+export async function correctDeposit(
+  page: Page,
+  sessionId: string,
+  depositId: string,
+  kind: 'FALTANTE' | 'SOBRANTE',
+  amount: number,
+  reason: string
+): Promise<CorrectionJson> {
+  const answer = await page.request.post(`/api/v1/cash-sessions/${sessionId}/deposits/${depositId}/corrections`, {
+    data: { kind, amount, reason },
+    headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
+  });
+  if (answer.status() !== 201) throw new Error(`correcting the deposit answered ${answer.status()}: ${await answer.text()}`);
+  const session = (await answer.json()) as CashSessionJson;
+  return session.cashDeposits!.find((item) => item.id === depositId)!.corrections[0];
+}
+
+/**
+ * Voids every live correction of the session's deposits through the API as [page]'s user (UC-POS-011: neither their author nor the
+ * cashier): the cleanup of the correction specs. A correction is never deleted; its void reverses its entry.
+ */
+export async function voidCorrections(page: Page, sessionId: string | null): Promise<void> {
+  if (!sessionId) return;
+  const session = await sessionOf(page, sessionId);
+  for (const item of session.cashDeposits ?? []) {
+    for (const correction of item.corrections.filter((one) => one.status === 'REGISTRADA')) {
+      const answer = await page.request.post(`/api/v1/cash-sessions/${sessionId}/deposits/${item.id}/corrections/${correction.id}/void`, {
+        data: { reason: 'Limpieza de la prueba e2e' },
+        headers: await headers(page, { 'If-Match': `"${correction.version}"` })
+      });
+      if (!answer.ok()) throw new Error(`voiding the correction answered ${answer.status()}: ${await answer.text()}`);
+    }
+  }
 }

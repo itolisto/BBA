@@ -55,6 +55,14 @@ describe('the words of an audit event', () => {
     expect(actionText('cash_session.review').key).toBe('audit.action.cash_session.review');
     expect(actionText('cash_setting.update').key).toBe('audit.action.cash_setting.update');
     expect(recordText('cash_setting', {}).key).toBe('audit.entity.cash_setting');
+    // 10a-2: a deposit's correction by its session and slip; a cheque's return is an event of the receipt.
+    expect(recordText('cash_deposit_correction', { session: 'CAJ-2026-000001', slipReference: 'BOL-1' })).toEqual({
+      key: 'audit.record.cashDepositCorrection',
+      params: { session: 'CAJ-2026-000001', slip: 'BOL-1' }
+    });
+    expect(actionText('cash_deposit_correction.void').key).toBe('audit.action.cash_deposit_correction.void');
+    expect(actionText('receipt.return').key).toBe('audit.action.receipt.return');
+    expect(actionText('receipt.return_void').key).toBe('audit.action.receipt.return_void');
     expect(recordText('otra_tabla', {}).key).toBe('otra_tabla');
   });
 

@@ -187,7 +187,7 @@ export function importablePeriods(today: string): Period[] {
 }
 
 /** What blocks "Conciliar" for a selection (UC-TRE-011 E6 and E7), or null when the server may take it. */
-export type SelectionProblem = 'NO_LINES' | 'NO_ITEMS' | 'MANY_TO_MANY' | 'TOO_MANY' | 'UNBALANCED';
+export type SelectionProblem = 'NO_LINES' | 'NO_ITEMS' | 'MANY_TO_MANY' | 'TOO_MANY' | 'UNBALANCED' | 'ITEMS_NOT_ZERO';
 
 export interface SelectionSummary {
   readonly lineCount: number;
@@ -197,11 +197,15 @@ export interface SelectionSummary {
   /** The lines' total less the items' total, in cents; 0 when they agree to the cent. */
   readonly difference: number;
   readonly problem: SelectionProblem | null;
+  /** 10a-2 (A5): two or more book items and no line, taken when they add up to zero ("Conciliar sin línea del banco"). */
+  readonly itemsAlone: boolean;
 }
 
 /**
  * UC-TRE-011 step 1: the totals of the lines and the book items selected and their difference. One to one, one to many and many to
- * one are taken; many to many, an empty side or totals that differ by one cent are not (the server decides again, E6, E7).
+ * one are taken; many to many, an empty side or totals that differ by one cent are not (the server decides again, E6, E7). Since
+ * 10a-2 (A5) two or more book items with no line are taken when they add up to zero: a deposit the bank never credited and its
+ * correction, a cheque and its return, an entry and the entry that undoes it.
  */
 export function selectionOf(lineAmounts: readonly number[], itemAmounts: readonly number[]): SelectionSummary {
   const linesTotal = lineAmounts.reduce((sum, amount) => sum + amount, 0);
@@ -209,12 +213,14 @@ export function selectionOf(lineAmounts: readonly number[], itemAmounts: readonl
   const lineCount = lineAmounts.length;
   const itemCount = itemAmounts.length;
   let problem: SelectionProblem | null = null;
-  if (lineCount === 0) problem = 'NO_LINES';
+  const itemsAlone = lineCount === 0 && itemCount >= 2;
+  if (itemsAlone) problem = itemCount > MAX_MATCH_SIDE ? 'TOO_MANY' : itemsTotal !== 0 ? 'ITEMS_NOT_ZERO' : null;
+  else if (lineCount === 0) problem = 'NO_LINES';
   else if (itemCount === 0) problem = 'NO_ITEMS';
   else if (lineCount > 1 && itemCount > 1) problem = 'MANY_TO_MANY';
   else if (lineCount > MAX_MATCH_SIDE || itemCount > MAX_MATCH_SIDE) problem = 'TOO_MANY';
   else if (linesTotal !== itemsTotal) problem = 'UNBALANCED';
-  return { lineCount, itemCount, linesTotal, itemsTotal, difference: linesTotal - itemsTotal, problem };
+  return { lineCount, itemCount, linesTotal, itemsTotal, difference: linesTotal - itemsTotal, problem, itemsAlone };
 }
 
 /** UC-TRE-013 step 1: what the close dialog shows for a typed closing balance (null while nothing valid is typed). */
@@ -402,6 +408,12 @@ export interface MatchGroup {
   readonly total: number;
   /** An item's entry was voided since (UC-TRE-011 A2): the close is refused until the match is removed (UC-TRE-013 E7). */
   readonly voided: boolean;
+  /**
+   * 10a-2 (A5): no line on screen and two or more items adding up to zero, a match of book items alone. Read from what is on screen
+   * (the API names no match's line count here): a line of an earlier month matched here shows no line either, but its items add up
+   * to the line's amount, never zero.
+   */
+  readonly itemsAlone: boolean;
 }
 
 /**
@@ -432,7 +444,8 @@ export function matchGroups(lines: readonly StatementLineResponse[], items: read
       lines: g.lines,
       items: g.items,
       total: g.lines.length > 0 ? sum(g.lines.map((line) => line.amount)) : sum(g.items.map((item) => item.amount)),
-      voided: g.items.some((item) => item.entryStatus === 'VOIDED')
+      voided: g.items.some((item) => item.entryStatus === 'VOIDED'),
+      itemsAlone: g.lines.length === 0 && g.items.length >= 2 && sum(g.items.map((item) => item.amount)) === 0
     }))
     .sort((a, b) => first(a).localeCompare(first(b)) || a.matchId.localeCompare(b.matchId));
 }
@@ -440,4 +453,63 @@ export function matchGroups(lines: readonly StatementLineResponse[], items: read
 /** The key of a book item, a journal line: its entry and line number. */
 export function itemKey(item: Pick<BookItemResponse, 'entryId' | 'lineNo'>): string {
   return `${item.entryId}:${item.lineNo}`;
+}
+
+// --- 10a-2: documents of `sales` recorded from a statement line (UC-POS-010 A1, UC-SAL-011 A1) ------------------------------------
+
+/** A closed session's live deposit as "Corregir depósito de caja" picks it. */
+export interface PickedDeposit {
+  readonly amount: number;
+  readonly credited: number;
+  readonly depositDate: string;
+  readonly bankAccountId: string | null;
+  /** The deposit has a live correction already (UC-POS-010 E11: an amount from a line is only its first). */
+  readonly corrected: boolean;
+  /** The deposit's own book item is in a live match (E11, `MATCHED`). */
+  readonly reconciled: boolean;
+}
+
+export type LineCorrection =
+  | { readonly kind: 'OTRA_CUENTA' | 'FALTANTE' | 'SOBRANTE'; readonly amount: number }
+  | { readonly problem: 'EQUAL' | 'CORRECTED' | 'RECONCILED' | 'NOT_CREDITED' | 'ABOVE_CREDITED' };
+
+/**
+ * UC-POS-010 A1 step 1: the correction a pending line above zero gives a deposit. On another account's statement the bank credited
+ * the deposit there (`OTRA_CUENTA` of the line's amount, within what the deposit still credits); on its own account's, the difference
+ * between the deposit and the line is a shortage or an overage, only as the deposit's first live correction and while its own item
+ * is unmatched; a line equal to the deposit corrects nothing (match them instead). The server decides again (E8, E11).
+ */
+export function lineCorrection(lineAmount: number, statementBankAccountId: string, deposit: PickedDeposit): LineCorrection {
+  if (deposit.bankAccountId !== null && deposit.bankAccountId !== statementBankAccountId) {
+    if (deposit.credited <= 0) return { problem: 'NOT_CREDITED' };
+    return lineAmount > deposit.credited ? { problem: 'ABOVE_CREDITED' } : { kind: 'OTRA_CUENTA', amount: lineAmount };
+  }
+  if (lineAmount === deposit.amount) return { problem: 'EQUAL' };
+  if (deposit.corrected) return { problem: 'CORRECTED' };
+  if (deposit.reconciled) return { problem: 'RECONCILED' };
+  return lineAmount < deposit.amount
+    ? { kind: 'FALTANTE', amount: deposit.amount - lineAmount }
+    : { kind: 'SOBRANTE', amount: lineAmount - deposit.amount };
+}
+
+/**
+ * BR-TRE-015 for a document recorded from a line: from the later of the line's window start and the document's own date, to the
+ * window's end, or today when earlier (a cheque's return, as built); null when the window is empty (the document is later).
+ */
+export function documentWindow(
+  window: { min: string; max: string },
+  documentDate: string,
+  today?: string
+): { min: string; max: string } | null {
+  const min = documentDate > window.min ? documentDate : window.min;
+  const max = today !== undefined && today < window.max ? today : window.max;
+  return min > max ? null : { min, max };
+}
+
+/** UC-SAL-011 A1 step 1: the live cheque receipts of the account whose amount is the line's below zero, the newest first. */
+export function returnCandidates<T extends { readonly amount: number; readonly form: string; readonly status: string }>(
+  receipts: readonly T[],
+  lineAmount: number
+): T[] {
+  return receipts.filter((receipt) => receipt.form === 'CHEQUE' && receipt.status === 'CONTABILIZADO' && receipt.amount === -lineAmount);
 }

@@ -109,7 +109,9 @@
       "product.update": "Artículo modificado",
       "receipt": {
         "record": "Cobro registrado y contabilizado",
-        "void": "Cobro anulado"
+        "void": "Cobro anulado",
+        "return": "Cheque devuelto registrado y contabilizado",
+        "return_void": "Devolución de cheque anulada"
       },
       "report": {
         "export": "Reporte exportado"
@@ -171,6 +173,10 @@
       "bank_match": {
         "create": "Líneas y partidas conciliadas",
         "remove": "Conciliación deshecha"
+      },
+      "cash_deposit_correction": {
+        "record": "Corrección de depósito de caja registrada y contabilizada",
+        "void": "Corrección de depósito de caja anulada"
       }
     },
     "entity": {
@@ -203,7 +209,8 @@
       "supplier_invoice": "Factura de proveedor",
       "supplier_payment": "Pago a proveedor",
       "bank_statement": "Estado de cuenta",
-      "bank_match": "Conciliación bancaria"
+      "bank_match": "Conciliación bancaria",
+      "cash_deposit_correction": "Corrección de depósito de caja"
     },
     "record": {
       "accountCode": "Cuenta {{code}}",
@@ -247,7 +254,8 @@
       "supplierPaymentNumber": "Pago {{number}}",
       "bankStatement": "Estado de cuenta {{account}} {{month}}/{{year}}",
       "bankMatch": "Conciliación {{account}} {{month}}/{{year}}",
-      "cardSettlement": "Liquidación {{processor}} {{reference}}"
+      "cardSettlement": "Liquidación {{processor}} {{reference}}",
+      "cashDepositCorrection": "Corrección del depósito de la caja {{session}}, boleta {{slip}}"
     },
     "field": {
       "account": "Cuenta",

@@ -23,6 +23,7 @@ export * from './lib/money-input';
 export * from './lib/page-header';
 export * from './lib/print-header';
 export * from './lib/quantity';
+export * from './lib/radio-group';
 export * from './lib/search';
 export * from './lib/select';
 export * from './lib/sidenav';

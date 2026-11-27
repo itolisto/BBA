@@ -2,7 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
-import { type CashSessionDeposit, type CashSessionResponse, PosApi } from '@bba/api';
+import { type CashDepositCorrectionResponse, type CashSessionDeposit, type CashSessionResponse, PosApi } from '@bba/api';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
@@ -28,15 +28,21 @@ import { firstValueFrom } from 'rxjs';
 import {
   CASH_DEPOSIT_TONE,
   CASH_SESSION_TONE,
+  CORRECTION_REASON_LENGTH,
+  CORRECTION_TONE,
   DEPOSIT_VOID_REASON_LENGTH,
   DIFFERENCE_TONE,
   differenceKind,
   reviewBar,
   voidedDocuments,
-  depositsAfterClose
+  depositsAfterClose,
+  correctionOffered,
+  correctionVoidBar,
+  oneLine
 } from '../cash-rules';
 import { FEL_TONE } from '../sale-rules';
 import { CloseSessionDialog, type CloseDialogData, type CloseDialogResult } from './close-session-dialog';
+import { CorrectionDialog, type CorrectionDialogData, type CorrectionDialogResult } from './correction-dialog';
 import { DepositDialog, type DepositDialogData, type DepositDialogResult, period } from './deposit-dialog';
 import { ReviewCloseDialog, type ReviewDialogData, type ReviewDialogResult } from './review-dialog';
 
@@ -50,7 +56,10 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
  * "Registrar depósito" (UC-POS-004) and "Cerrar caja / arqueo" (UC-POS-005), the latter disabled while a counted sale waits for the
  * certifier. "Anular depósito" (UC-POS-006) on each live deposit of an open session for who holds `cash.read` and `cash.operate`,
  * shown disabled with the reason to its author (BR-APR-007). The API decides; the page only follows the status, the caller and
- * `pendingCertification`.
+ * `pendingCertification`. 10a-2: each deposit shows what it still credits its own bank account ("Acreditado en su cuenta") and its
+ * corrections (UC-POS-002); on a closed session's live deposit, "Corregir depósito" (UC-POS-010) for who reads every session and
+ * operates cash, shown disabled with the reason to the session's cashier; on each live correction "Anular corrección" (UC-POS-011),
+ * disabled with the reason for its author and the session's cashier.
  */
 @Component({
   selector: 'bba-cash-session-view',
@@ -91,6 +100,8 @@ export class CashSessionView {
   protected readonly canJournal = this.store.can('journal.read');
   protected readonly canSales = this.store.can('sale.read');
   protected readonly canReceipts = this.store.can('receipt.read');
+  /** UC-POS-002 (10a-2): a correction's other bank account and statement line are bank detail (`bank.read`). */
+  protected readonly canBank = this.store.can('bank.read');
   /** UC-POS-006: who reads every session and operates cash may void another person's deposit. */
   protected readonly canSupervise = this.store.can('cash.read') && this.store.can('cash.operate');
   /** The not-found state's way out: the list for who reads every session, "Caja" for a cashier. */
@@ -334,6 +345,130 @@ export class CashSessionView {
       return;
     }
     await this.reload();
+  }
+
+  /** UC-POS-010: "Corregir depósito" on a closed session's live deposit; shown disabled to the session's cashier (E5). */
+  protected correctionOffered(session: CashSessionResponse, deposit: CashSessionDeposit): boolean {
+    return correctionOffered(session, deposit, this.me(), this.canSupervise);
+  }
+
+  protected cashierOf(session: CashSessionResponse): boolean {
+    return session.cashier.id === this.me();
+  }
+
+  /** UC-POS-011 E4, E5: the author of a correction and the session's cashier see "Anular corrección" disabled with the reason. */
+  protected correctionVoidBar(session: CashSessionResponse, correction: CashDepositCorrectionResponse): 'AUTHOR' | 'CASHIER' | null {
+    return correctionVoidBar(session, correction, this.me());
+  }
+
+  protected correctionTone(correction: CashDepositCorrectionResponse) {
+    return CORRECTION_TONE[correction.status] ?? 'neutral';
+  }
+
+  /** A correction's reconciliation month ("Conciliada en nov. 2026"), or "Pendiente de conciliación" while its line is unmatched. */
+  protected correctionReconciliation(correction: CashDepositCorrectionResponse): string {
+    const reconciliation = correction.reconciliation;
+    if (!reconciliation) return this.translate.instant('sales.cash.correction.unreconciled') as string;
+    const period = this.translate.instant('sales.cash.reconciledPeriod', {
+      month: this.translate.instant(`ui.monthsShort.${reconciliation.month}`),
+      year: reconciliation.year
+    }) as string;
+    return this.translate.instant(`sales.cash.correction.reconciled.${reconciliation.statementStatus}`, { period }) as string;
+  }
+
+  protected async correct(session: CashSessionResponse, deposit: CashSessionDeposit): Promise<void> {
+    this.advice.set(null);
+    const result = await firstValueFrom(
+      this.dialog
+        .open<CorrectionDialog, CorrectionDialogData, CorrectionDialogResult>(CorrectionDialog, {
+          ...dialogSize('md'),
+          data: { session, deposit },
+          autoFocus: 'first-tabbable'
+        })
+        .afterClosed()
+    );
+    if (!result) return;
+    if ('saved' in result) {
+      const saved = result.saved;
+      const after = saved.cashDeposits?.find((item) => item.id === deposit.id);
+      const created = after?.corrections?.[0];
+      this.toast.success('sales.cash.correct.done', {
+        entry: created?.entry.number ?? '—',
+        credited: formatMoney(after?.credited ?? deposit.credited)
+      });
+      this.show(saved);
+      return;
+    }
+    // E6, E7: the session or the deposit changed elsewhere; the page shows what is stored now and says so.
+    this.advice.set({ key: 'sales.cash.correct.changed', params: {} });
+    await this.reload();
+  }
+
+  /**
+   * UC-POS-011: the correction's entry is reversed and the deposit credits its account again by it; the correction stays listed as
+   * voided with its reversal. The correction's own version is sent (the generated client tags the session's id).
+   */
+  protected async voidCorrection(
+    session: CashSessionResponse,
+    deposit: CashSessionDeposit,
+    correction: CashDepositCorrectionResponse
+  ): Promise<void> {
+    const answer: { saved: CashSessionResponse | null; refused: ApiError | null } = { saved: null, refused: null };
+    this.advice.set(null);
+    const done = await firstValueFrom(
+      this.confirm.confirm({
+        title: 'sales.cash.voidCorrection.title',
+        message: 'sales.cash.voidCorrection.message',
+        warning: 'sales.cash.voidCorrection.warning',
+        params: {
+          kind: this.label('cash.correctionKind.' + correction.kind, correction.kind),
+          amount: formatMoney(correction.amount),
+          entry: correction.entry.number,
+          slip: deposit.slipReference
+        },
+        tone: 'warn',
+        confirmLabel: 'sales.cash.voidCorrection.confirm',
+        icon: 'block',
+        reason: { label: 'sales.cash.voidCorrection.reason', maxLength: CORRECTION_REASON_LENGTH, singleLine: true },
+        errorParams: (error) => {
+          const params = { ...error.params } as Record<string, unknown>;
+          if (typeof params['month'] === 'number') params['period'] = period(params);
+          if (typeof params['available'] === 'number') params['available'] = formatMoney(params['available']);
+          if (typeof params['amount'] === 'number') params['amount'] = formatMoney(params['amount']);
+          return error.code === 'TRE_ENTRY_RECONCILED' ? reconciledVoidParams(error) : params;
+        },
+        // E8: a correction matched in a closed bank reconciliation links to that month for who reads it.
+        errorLink: reconciledVoidLink(this.canBank),
+        action: async (reason) => {
+          try {
+            answer.saved = await firstValueFrom(
+              this.api.voidCashDepositCorrection(
+                {
+                  path: { id: session.id, depositId: deposit.id, correctionId: correction.id },
+                  header: { 'If-Match': `"${correction.version}"` }
+                },
+                { reason: oneLine(reason) }
+              )
+            );
+            answer.refused = null;
+          } catch (error) {
+            answer.refused = toApiError(error);
+            throw error;
+          }
+        }
+      })
+    );
+    if (done && answer.saved) {
+      const after = answer.saved.cashDeposits?.find((item) => item.id === deposit.id);
+      this.toast.success('sales.cash.voidCorrection.done', { credited: formatMoney(after?.credited ?? deposit.credited) });
+      this.show(answer.saved);
+      return;
+    }
+    if (answer.refused?.code === 'JRN_PERIOD_CLOSED') {
+      this.advice.set({ key: 'sales.cash.voidCorrection.periodClosed', params: { period: period(answer.refused.params) } });
+    }
+    // After a 412 or a 409 the correction changed elsewhere: the page shows what is stored now.
+    if (answer.refused) await this.reload();
   }
 
   /** UC-POS-006: the deposit's entry is reversed and its amount returns to the expected cash; the deposit stays listed as voided. */

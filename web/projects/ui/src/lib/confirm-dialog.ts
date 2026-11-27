@@ -4,7 +4,7 @@ import { FormControl, Validators } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatIcon } from '@angular/material/icon';
 import { Router } from '@angular/router';
-import { type ApiError, errorKey, toApiError } from '@bba/core';
+import { type ApiError, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import { TranslatePipe } from '@ngx-translate/core';
 import { Observable, firstValueFrom, from, isObservable, map } from 'rxjs';
 import { ButtonComponent } from './button';
@@ -38,7 +38,15 @@ export interface ConfirmOptions {
    * Asks for a written reason first (a void, a reopen). The confirm button stays disabled until the text, trimmed, is not empty;
    * the reason is handed to `action`.
    */
-  readonly reason?: { readonly label: string; readonly maxLength: number };
+  readonly reason?: {
+    readonly label: string;
+    readonly maxLength: number;
+    /**
+     * A one-line input instead of the text area, for a reason the API keeps on one line (it answers `INVALID_FORMAT` on a line
+     * break: a deposit correction's void, UC-POS-011).
+     */
+    readonly singleLine?: boolean;
+  };
   /**
    * The params a refusal's text is translated with; by default the API's own `params`. A screen formats here what the text shows
    * as money or a date (the API sends cents and ISO dates).
@@ -75,7 +83,7 @@ export interface ConfirmErrorLink {
           class="reason"
           [label]="reason.label | translate"
           [control]="reasonControl"
-          [multiline]="true"
+          [multiline]="!reason.singleLine"
           [maxLength]="reason.maxLength"
           [autofocus]="true"
         />
@@ -171,6 +179,12 @@ export class ConfirmDialogComponent {
     } catch (error) {
       // The code's text with the API's params (the line and product of a refused void), shaped by the screen when it asks to.
       const failure = toApiError(error);
+      // An API field error on the reason (too long, a line break in a one-line reason) is said under the field too.
+      const onReason = failure.fieldErrors.find((field) => field.field === 'reason');
+      if (onReason) {
+        this.reasonControl.setErrors({ server: { key: fieldErrorKey(onReason.code), params: onReason.params } });
+        this.reasonControl.markAsTouched();
+      }
       this.failure.set({
         key: errorKey(failure.code),
         params: this.data.errorParams?.(failure) ?? { ...failure.params },

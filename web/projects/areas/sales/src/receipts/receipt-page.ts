@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import { type ReceiptResponse, SalApi } from '@bba/api';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
@@ -17,12 +18,23 @@ import {
   ToastService,
   formatDate,
   formatInstant,
+  dialogSize,
   formatMoney
 } from '@bba/ui';
 import { reconciledVoidLink } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { RECEIPT_REASON_LENGTH, RECEIPT_TONE, isBankForm } from '../receipt-rules';
+import {
+  RECEIPT_REASON_LENGTH,
+  RECEIPT_TONE,
+  RETURN_TONE,
+  type ReturnStatus,
+  isBankForm,
+  isStopped,
+  returnOffered,
+  returnVoidBarred
+} from '../receipt-rules';
+import { ReturnDialog, type ReturnDialogData, type ReturnDialogResult } from './return-dialog';
 import { FEL_TONE } from '../sale-rules';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; receipt: ReceiptResponse };
@@ -34,7 +46,10 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
  * `journal.read`), and a void's reason, who and when. "Anular cobro" (UC-SAL-010) on a posted receipt for who holds `receipt.void`:
  * a confirmation with a required reason that sends the version on screen as `If-Match`; a refusal is said in the dialog, a closed
  * period also on the page after it, and the page then shows what is stored now. Its recorder sees it disabled with the reason
- * (BR-APR-007).
+ * (BR-APR-007). 10a-2: "Registrar cheque devuelto" (UC-SAL-011) on a posted cheque receipt for `receipt.return`; a `DEVUELTO`
+ * receipt shows its live return (date, reason, entry, who, its reconciliation's month, the statement line for `bank.read`), the
+ * history of its returns, "Anular devolución" (UC-SAL-012) for `receipt.void` (disabled for the return's author), "Anular cobro"
+ * disabled with "El cheque fue devuelto: anule primero la devolución." and, for `customer.block`, a link to stop the customer.
  */
 @Component({
   selector: 'bba-receipt-page',
@@ -76,20 +91,47 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             </div>
             <div actions class="header-actions">
               <bba-button variant="text" icon="arrow_back" [label]="'sales.receiptPage.back' | translate" (clicked)="back()" />
-              @if (canVoid && r.status === 'CONTABILIZADO') {
+              @if (returnOffered(r)) {
+                <bba-button
+                  variant="outlined"
+                  icon="undo"
+                  data-testid="return-receipt"
+                  [label]="'sales.receiptPage.returnAction' | translate"
+                  (clicked)="openReturn(r, 'record')"
+                />
+              }
+              @if (canVoid && r.status === 'DEVUELTO' && r.return) {
+                <bba-button
+                  variant="outlined"
+                  tone="warn"
+                  icon="block"
+                  data-testid="void-return"
+                  [label]="'sales.receiptPage.returnVoidAction' | translate"
+                  [disabled]="returnVoidBarred()"
+                  (clicked)="openReturn(r, 'void')"
+                />
+              }
+              @if (canVoid && (r.status === 'CONTABILIZADO' || r.status === 'DEVUELTO')) {
                 <bba-button
                   variant="outlined"
                   tone="warn"
                   icon="block"
                   data-testid="void-receipt"
                   [label]="'sales.receiptPage.void' | translate"
-                  [disabled]="recordedByMe()"
+                  [disabled]="recordedByMe() || r.status === 'DEVUELTO'"
                   (clicked)="voidReceipt(r)"
                 />
               }
             </div>
           </bba-page-header>
-          @if (canVoid && r.status === 'CONTABILIZADO' && recordedByMe()) {
+          @if (canVoid && r.status === 'DEVUELTO' && r.return && returnVoidBarred()) {
+            <p class="text-secondary text-caption barred" data-testid="void-return-barred">
+              {{ 'sales.receiptPage.returnVoidBarred' | translate }}
+            </p>
+          }
+          @if (canVoid && r.status === 'DEVUELTO') {
+            <p class="text-secondary text-caption barred" data-testid="void-barred">{{ 'sales.receiptPage.voidReturned' | translate }}</p>
+          } @else if (canVoid && r.status === 'CONTABILIZADO' && recordedByMe()) {
             <p class="text-secondary text-caption barred" data-testid="void-barred">{{ 'sales.receiptPage.voidBarred' | translate }}</p>
           }
 
@@ -107,6 +149,28 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       reversal: r.reversal?.number ?? '—'
                     }
             }}</bba-banner>
+          }
+
+          @if (r.status === 'DEVUELTO' && r.return; as live) {
+            <bba-banner tone="warning" data-testid="returned-note">
+              {{
+                'sales.receiptPage.returned'
+                  | translate
+                    : {
+                        date: date(live.returnDate),
+                        entry: live.entry.number,
+                        name: live.recordedBy.name ?? '—',
+                        reason: live.reason
+                      }
+              }}
+              <span class="banner-extra">{{ returnReconciliation(live.reconciliation) }}</span>
+              @if (canBlock) {
+                <a action class="link" data-testid="block-customer" [routerLink]="['/socios/clientes', r.customer.id]">{{
+                  (customerStopped() ? 'sales.receiptPage.customerStopped' : 'sales.receiptPage.blockCustomer')
+                    | translate: { status: customerStopped() ? label('customerStatusLower.' + r.customer.status, r.customer.status) : '' }
+                }}</a>
+              }
+            </bba-banner>
           }
 
           <div class="sections">
@@ -211,6 +275,79 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             </bba-table>
           </bba-card>
 
+          @if ((r.returns ?? []).length > 0) {
+            <bba-card [heading]="'sales.receiptPage.returns' | translate">
+              <bba-table data-testid="receipt-returns" [label]="'sales.receiptPage.returns' | translate">
+                <thead>
+                  <tr>
+                    <th scope="col">{{ 'sales.return.date' | translate }}</th>
+                    <th scope="col">{{ 'sales.receipt.status' | translate }}</th>
+                    <th scope="col" class="hide-xs">{{ 'sales.return.entry' | translate }}</th>
+                    <th scope="col">{{ 'sales.return.detail' | translate }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (item of r.returns ?? []; track item.id) {
+                    <tr data-testid="return-row" [attr.data-status]="item.status">
+                      <td class="cell-nowrap">{{ date(item.returnDate) }}</td>
+                      <td>
+                        <bba-status-tag
+                          data-testid="return-status"
+                          [tone]="returnTone(item.status)"
+                          [label]="label('returnStatus.' + item.status, item.status)"
+                        />
+                      </td>
+                      <td class="cell-nowrap hide-xs">
+                        <span class="entries">
+                          @if (canJournal) {
+                            <a class="mono link" data-testid="return-entry" [routerLink]="['/contabilidad/partidas', item.entry.id]">{{
+                              item.entry.number
+                            }}</a>
+                          } @else {
+                            <span class="mono" data-testid="return-entry">{{ item.entry.number }}</span>
+                          }
+                          @if (item.reversal; as reversal) {
+                            @if (canJournal) {
+                              <a
+                                class="mono link caption"
+                                data-testid="return-reversal"
+                                [routerLink]="['/contabilidad/partidas', reversal.id]"
+                                >{{ reversal.number }}</a
+                              >
+                            } @else {
+                              <span class="mono caption" data-testid="return-reversal">{{ reversal.number }}</span>
+                            }
+                          }
+                        </span>
+                      </td>
+                      <td>
+                        {{ 'sales.receiptPage.returnDetail' | translate: { reason: item.reason, name: item.recordedBy.name ?? '—' } }}
+                        @if (item.status === 'ANULADA') {
+                          <span class="caption text-secondary" data-testid="return-voided">{{
+                            'sales.receiptPage.returnVoided'
+                              | translate: { name: item.voidedBy?.name ?? '—', when: instant(item.voidedAt), reason: item.voidReason ?? '' }
+                          }}</span>
+                        } @else {
+                          <span class="caption text-secondary">{{ returnReconciliation(item.reconciliation) }}</span>
+                        }
+                        @if (canBank && item.statementLine; as line) {
+                          <a class="link caption" data-testid="return-line" [routerLink]="['/tesoreria/conciliacion', line.statementId]">{{
+                            'sales.receiptPage.returnLine'
+                              | translate: { month: ('ui.monthsShort.' + line.month | translate), year: line.year }
+                          }}</a>
+                        }
+                        <!-- On a phone the entry goes under the detail. -->
+                        <span class="caption text-secondary mono show-xs"
+                          >{{ item.entry.number }}{{ item.reversal ? ' · ' + item.reversal.number : '' }}</span
+                        >
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </bba-table>
+            </bba-card>
+          }
+
           <p class="text-secondary text-caption trail" data-testid="trail">
             {{ 'sales.receiptPage.trail' | translate: { name: r.recordedBy.name ?? '—', created: instant(r.createdAt) } }}
           </p>
@@ -219,6 +356,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     }
   `,
   styles: `
+    @use 'breakpoints' as bp;
     :host {
       display: flex;
       flex-direction: column;
@@ -279,6 +417,21 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     .barred {
       margin: 0;
     }
+    .banner-extra {
+      display: block;
+      margin-top: var(--space-1);
+    }
+    .entries {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-1);
+    }
+    .show-xs {
+      display: none;
+      @include bp.down(xs) {
+        display: block;
+      }
+    }
   `
 })
 export class ReceiptPage {
@@ -295,6 +448,10 @@ export class ReceiptPage {
   protected readonly canJournal = this.session.can('journal.read');
   protected readonly canSales = this.session.can('sale.read');
   protected readonly canCustomers = this.session.can('customer.read');
+  private readonly canReturn = this.session.can('receipt.return');
+  protected readonly canBlock = this.session.can('customer.block');
+  protected readonly canBank = this.session.can('bank.read');
+  private readonly dialog = inject(MatDialog);
   protected readonly load = signal<Load>({ state: 'loading' });
   /** The advice of the last refused void (UC-SAL-010 E4), said once under the header. */
   protected readonly advice = signal<{ key: string; params: Record<string, unknown> } | null>(null);
@@ -307,6 +464,12 @@ export class ReceiptPage {
     const me = this.session.me()?.user.id ?? null;
     return me !== null && this.receipt()?.createdBy === me;
   });
+  /** UC-SAL-012 E6 (BR-APR-007): whoever recorded the live return sees "Anular devolución" disabled with the reason. */
+  protected readonly returnVoidBarred = computed(() => {
+    const r = this.receipt();
+    return !!r && returnVoidBarred(r, this.session.me()?.user.id ?? null);
+  });
+  protected readonly customerStopped = computed(() => isStopped(this.receipt()?.customer.status ?? ''));
   /** 7d: the session's page opens for `cash.read`, or for its own cashier (the receipt's recorder) with `cash.operate`. */
   protected readonly canSession = computed(
     () => this.session.can('cash.read') || (this.session.can('cash.operate') && this.recordedByMe())
@@ -358,6 +521,45 @@ export class ReceiptPage {
       this.id();
       untracked(() => void this.reload());
     });
+  }
+
+  protected returnOffered(r: ReceiptResponse): boolean {
+    return returnOffered(r, this.canReturn);
+  }
+
+  protected returnTone(status: ReturnStatus) {
+    return RETURN_TONE[status] ?? 'neutral';
+  }
+
+  /** A return's reconciliation: "Conciliada en {mes}" (the month open or closed), or still outstanding in the bank reconciliation. */
+  protected returnReconciliation(reconciliation: { year: number; month: number; statementStatus: string } | null | undefined): string {
+    if (!reconciliation) return this.t('receiptPage.returnUnreconciled');
+    const period = `${this.translate.instant(`ui.monthsShort.${reconciliation.month}`) as string} ${reconciliation.year}`;
+    return this.t(`receiptPage.returnReconciled.${reconciliation.statementStatus}`, { period });
+  }
+
+  /** UC-SAL-011 (record) and UC-SAL-012 (void): the dialog answers the receipt in its new state, or asks the page to read it again. */
+  protected async openReturn(r: ReceiptResponse, mode: 'record' | 'void'): Promise<void> {
+    this.advice.set(null);
+    const result = await firstValueFrom(
+      this.dialog
+        .open<ReturnDialog, ReturnDialogData, ReturnDialogResult>(ReturnDialog, { ...dialogSize('md'), data: { mode, receipt: r } })
+        .afterClosed()
+    );
+    if (!result) return;
+    if ('saved' in result) {
+      const saved = result.saved;
+      if (mode === 'record') {
+        this.toast.success('sales.return.done', { number: saved.number, entry: saved.return?.entry.number ?? '—' });
+      } else {
+        this.toast.success('sales.returnVoid.done', { number: saved.number });
+      }
+      this.load.set({ state: 'ready', receipt: saved });
+      return;
+    }
+    // A 412 or a change of state elsewhere: the page shows what is stored now and asks to review it (web/CLAUDE.md).
+    this.advice.set({ key: 'sales.receiptPage.returnChanged', params: {} });
+    await this.reload();
   }
 
   protected felTone(status: keyof typeof FEL_TONE) {

@@ -11,6 +11,9 @@ import {
   proposedClosing,
   reconciliationError,
   selectionOf,
+  documentWindow,
+  lineCorrection,
+  returnCandidates,
   settlementListQuery,
   statementListQuery,
   viewOf
@@ -31,6 +34,57 @@ describe('selectionOf (UC-TRE-011 step 1, E6, E7)', () => {
     expect(selectionOf([1, 2], [1, 2]).problem).toBe('MANY_TO_MANY');
     expect(selectionOf([500000], [499999])).toMatchObject({ problem: 'UNBALANCED', difference: 1 });
     expect(selectionOf(Array(201).fill(1), [201]).problem).toBe('TOO_MANY');
+  });
+
+  it('takes two or more book items with no line when they add up to zero (A5, 10a-2)', () => {
+    expect(selectionOf([], [100_000, -100_000])).toMatchObject({ problem: null, itemsAlone: true, itemsTotal: 0 });
+    expect(selectionOf([], [100_000, -90_000, -10_000])).toMatchObject({ problem: null, itemsAlone: true });
+    expect(selectionOf([], [100_000, -99_999])).toMatchObject({ problem: 'ITEMS_NOT_ZERO', itemsAlone: true });
+    expect(selectionOf([], [100_000])).toMatchObject({ problem: 'NO_LINES', itemsAlone: false });
+    expect(selectionOf([100], [100]).itemsAlone).toBe(false);
+  });
+});
+
+describe('lineCorrection (UC-POS-010 A1, E8, E11)', () => {
+  const own = { amount: 100_000, credited: 100_000, depositDate: '2026-11-28', bankAccountId: A, corrected: false, reconciled: false };
+
+  it("proposes a shortage or an overage of the difference on the deposit's own account", () => {
+    expect(lineCorrection(90_000, A, own)).toEqual({ kind: 'FALTANTE', amount: 10_000 });
+    expect(lineCorrection(100_500, A, own)).toEqual({ kind: 'SOBRANTE', amount: 500 });
+    expect(lineCorrection(100_000, A, own)).toEqual({ problem: 'EQUAL' });
+    expect(lineCorrection(90_000, A, { ...own, corrected: true })).toEqual({ problem: 'CORRECTED' });
+    expect(lineCorrection(90_000, A, { ...own, reconciled: true })).toEqual({ problem: 'RECONCILED' });
+  });
+
+  it("proposes another account for the line's amount on another account's statement", () => {
+    const other = '0193c1a0-2b00-7a10-8c01-0000000000b2';
+    expect(lineCorrection(100_000, other, own)).toEqual({ kind: 'OTRA_CUENTA', amount: 100_000 });
+    expect(lineCorrection(100_001, other, own)).toEqual({ problem: 'ABOVE_CREDITED' });
+    expect(lineCorrection(1, other, { ...own, credited: 0 })).toEqual({ problem: 'NOT_CREDITED' });
+  });
+});
+
+describe('documentWindow (BR-TRE-015 for a document from a line)', () => {
+  it('starts at the later of the window and the document, and ends at the window or today', () => {
+    expect(documentWindow({ min: '2026-11-01', max: '2026-11-30' }, '2026-10-20')).toEqual({ min: '2026-11-01', max: '2026-11-30' });
+    expect(documentWindow({ min: '2026-11-29', max: '2026-11-30' }, '2026-11-28')).toEqual({ min: '2026-11-29', max: '2026-11-30' });
+    expect(documentWindow({ min: '2026-11-01', max: '2026-11-30' }, '2026-11-10', '2026-11-27')).toEqual({
+      min: '2026-11-10',
+      max: '2026-11-27'
+    });
+    expect(documentWindow({ min: '2026-11-01', max: '2026-11-30' }, '2026-12-01')).toBeNull();
+  });
+});
+
+describe('returnCandidates (UC-SAL-011 A1)', () => {
+  it("keeps the live cheque receipts of the line's amount", () => {
+    const receipts = [
+      { id: '1', amount: 1_400_000, form: 'CHEQUE', status: 'CONTABILIZADO' },
+      { id: '2', amount: 1_400_000, form: 'TRANSFERENCIA', status: 'CONTABILIZADO' },
+      { id: '3', amount: 1_400_000, form: 'CHEQUE', status: 'DEVUELTO' },
+      { id: '4', amount: 1_399_999, form: 'CHEQUE', status: 'CONTABILIZADO' }
+    ];
+    expect(returnCandidates(receipts, -1_400_000).map((receipt) => receipt.id)).toEqual(['1']);
   });
 });
 
@@ -216,6 +270,13 @@ describe('matchGroups (UC-TRE-019 "Conciliadas")', () => {
 
   it('totals a match by its items while none of its lines is on screen', () => {
     expect(matchGroups([], [item('e1', '2026-11-02', -20000, 'M3')])[0].total).toBe(-20000);
+  });
+
+  it('tells a match of book items alone (A5) from a line of an earlier month by its total of zero', () => {
+    const [alone] = matchGroups([], [item('e1', '2026-11-02', 100000, 'M4'), item('e2', '2026-11-20', -100000, 'M4')]);
+    expect(alone).toMatchObject({ itemsAlone: true, total: 0 });
+    const [carried] = matchGroups([], [item('e3', '2026-11-02', 50000, 'M5'), item('e4', '2026-11-03', 20000, 'M5')]);
+    expect(carried.itemsAlone).toBe(false);
   });
 });
 

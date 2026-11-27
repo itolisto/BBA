@@ -266,7 +266,9 @@
       "SALE": "Venta de contado",
       "RECEIPT": "Cobro",
       "CASH_DEPOSIT": "Depósito de caja",
-      "CASH_SESSION": "Cierre de caja"
+      "CASH_SESSION": "Cierre de caja",
+      "CASH_DEPOSIT_CORRECTION": "Corrección de depósito de caja",
+      "RECEIPT_RETURN": "Cheque devuelto"
     },
     "roles": {
       "CARD_RECEIVABLES": "Clientes tarjetas de crédito",
@@ -282,11 +284,12 @@
       "DATE_AFTER": "Mismo monto, en libros {{days}} días después"
     },
     "selectionProblem": {
-      "NO_LINES": "Elija al menos una línea del banco.",
+      "NO_LINES": "Elija al menos una línea del banco, o dos partidas o más que sumen cero.",
       "NO_ITEMS": "Elija al menos una partida en libros.",
       "MANY_TO_MANY": "No se concilian varias líneas con varias partidas a la vez: deje una sola de un lado.",
       "TOO_MANY": "Se concilian hasta 200 líneas o partidas a la vez.",
-      "UNBALANCED": "Los totales deben ser iguales al centavo."
+      "UNBALANCED": "Los totales deben ser iguales al centavo.",
+      "ITEMS_NOT_ZERO": "Sin línea del banco, las partidas elegidas deben sumar cero."
     },
     "reportGroup": {
       "DEPOSITOS_EN_TRANSITO": "Depósitos en tránsito",
@@ -301,7 +304,7 @@
         "OTHER_ACCOUNT": "Una de las líneas es de otra cuenta bancaria.",
         "LATER_STATEMENT": "Una de las líneas es de un mes posterior: se concilia en el estado de cuenta de ese mes.",
         "SETTLED": "Esa línea ya tiene una liquidación de tarjetas registrada.",
-        "POSTED": "De esa línea ya se registró un movimiento o una liquidación que sigue vigente: concílielo de nuevo con ella en «Pendientes», o anúlelo antes de registrar otro.",
+        "POSTED": "De esa línea ya se registró un documento que sigue vigente (un movimiento, una liquidación, una corrección de depósito o un cheque devuelto): concílielo de nuevo con ella en «Pendientes», o anúlelo antes de registrar otro.",
         "OPENING": "La línea del saldo inicial no se descarta ni se usa así: se corrige importando de nuevo el saldo inicial o descartando todo el estado de cuenta."
       },
       "TRE_MATCH_ITEM_INVALID": {
@@ -323,7 +326,7 @@
       "TRE_RECONCILIATION_DOCUMENT_PENDING": "Hay ventas conciliadas que esperan la respuesta del certificador FEL ({{entries}}). Espere a que se certifiquen o se anulen y vuelva a cerrar.",
       "TRE_RECONCILIATION_NOT_LAST": "No se puede reabrir: la conciliación de {{month}}/{{year}} es posterior y está cerrada o tiene líneas conciliadas. Reabra ese mes o deshaga sus conciliaciones primero.",
       "TRE_MATCH_UNBALANCED": "Los montos no cuadran: líneas del banco Q {{linesTotal}}, partidas en libros Q {{itemsTotal}}.",
-      "TRE_MATCH_SHAPE_INVALID": "Elija al menos una línea y una partida; no se concilian varias líneas con varias partidas a la vez.",
+      "TRE_MATCH_SHAPE_INVALID": "Elija al menos una línea y una partida, o dos partidas o más sin línea que sumen cero; no se concilian varias líneas con varias partidas a la vez.",
       "TRE_LINE_AMOUNT_MISMATCH": "El tipo o el monto no corresponde a la línea del banco (Q {{lineAmount}}): una línea positiva es un depósito o una nota de crédito; una negativa, una nota de débito o una transferencia. En una liquidación, el bruto menos la comisión debe dar el monto de la línea.",
       "TRE_STATEMENT_LINE_DUPLICATE": "{{count}} línea(s) ya se importaron antes en esta cuenta. Puede omitirlas e importar las demás.",
       "TRE_STATEMENT_BALANCE_CHAIN": "El saldo de la línea {{index}} (Q {{balance}}) no sigue del saldo anterior más su monto (se esperaba Q {{expected}}). Revise el formato: probablemente un débito se leyó como crédito o una columna está cambiada.",
@@ -478,7 +481,16 @@
       "reason": "Motivo",
       "recordMovementOf": "Registrar movimiento desde la línea del {{date}} de Q {{amount}}",
       "recordSettlementOf": "Registrar liquidación de tarjetas desde la línea del {{date}} de Q {{amount}}",
-      "openingPicked": "La línea del saldo inicial no se descarta sola: se concilia con la apertura en libros, se corrige importando de nuevo el saldo inicial o se va con todo el estado de cuenta."
+      "openingPicked": "La línea del saldo inicial no se descarta sola: se concilia con la apertura en libros, se corrige importando de nuevo el saldo inicial o se va con todo el estado de cuenta.",
+      "matchItemsAlone": "Conciliar sin línea del banco",
+      "matchedItemsAlone": "Se conciliaron {{count}} partidas que se compensan, sin línea del banco.",
+      "noLine": "Sin línea del banco: las partidas se compensan",
+      "correctDeposit": "Corregir depósito de caja",
+      "correctDepositOf": "Corregir un depósito de caja desde la línea del {{date}} de Q {{amount}}",
+      "returnCheque": "Cheque devuelto",
+      "returnChequeOf": "Registrar un cheque devuelto desde la línea del {{date}} de Q {{amount}}",
+      "correctionRecorded": "Se registró la corrección del depósito {{slip}} con la partida {{entry}} y se concilió con la línea.",
+      "returnRecorded": "Se registró el cheque devuelto del cobro {{number}} con la partida {{entry}} y se concilió con la línea."
     },
     "closeDialog": {
       "title": "Cerrar la conciliación de {{period}}",
@@ -660,6 +672,62 @@
       "bankLine": "Banco",
       "groupTotal": "Total",
       "formatNote": "Formato provisional: el contador confirmará si los auditores piden otro (firmas, numeración u orden)."
+    },
+    "lineCorrection": {
+      "title": "Corregir depósito de caja",
+      "bankAccount": "Cuenta bancaria del estado de cuenta",
+      "loadingSessions": "Cargando las sesiones de caja cerradas…",
+      "session": "Sesión de caja (cerrada)",
+      "noSessions": "No hay sesiones de caja cerradas que se hayan abierto hasta la fecha de la línea.",
+      "sessionsLimited": "Se muestran las {{count}} sesiones cerradas más recientes hasta la fecha de la línea; escriba el número para buscar entre ellas.",
+      "loadingDeposits": "Cargando los depósitos de la sesión…",
+      "deposit": "Depósito",
+      "noDeposits": "La sesión no tiene depósitos vigentes.",
+      "problem": {
+        "EQUAL": "La línea es igual al depósito: no hay nada que corregir. Concílielos en «Pendientes».",
+        "CORRECTED": "El depósito ya tiene una corrección vigente: una segunda corrección de monto se registra desde la página de la sesión y se concilia en «Pendientes».",
+        "RECONCILED": "El depósito ya está conciliado con otra línea: desconcílielo antes de corregir su monto desde esta línea.",
+        "NOT_CREDITED": "El depósito ya no acredita nada en su cuenta: no se puede pasar a otra cuenta.",
+        "ABOVE_CREDITED": "La línea supera lo que el depósito todavía acredita en su cuenta (Q {{credited}})."
+      },
+      "kind": {
+        "OTRA_CUENTA": "Se acreditó en otra cuenta: la partida pasa Q {{amount}} del depósito a esta cuenta bancaria.",
+        "FALTANTE": "Se acreditó menos: un faltante de Q {{amount}} a «Diferencias de caja».",
+        "SOBRANTE": "Se acreditó más: un sobrante de Q {{amount}} de «Diferencias de caja»."
+      },
+      "date": "Fecha de la corrección",
+      "reason": "Motivo",
+      "reasonHint": "Una sola línea, hasta 500 caracteres.",
+      "reasonOneLine": "El motivo debe ser una sola línea.",
+      "dimensions": "Dimensiones de «Diferencias de caja»",
+      "dimensionRequired": "Obligatorio para «Diferencias de caja»",
+      "optional": "Opcional",
+      "note": "La corrección se concilia con la línea al registrarse. El cierre de la caja no cambia.",
+      "aboveCredited": "El banco solo tiene acreditados Q {{available}} de este depósito en su cuenta.",
+      "cashier": "Usted es el cajero de esa caja: debe corregir sus depósitos otra persona.",
+      "amountMismatch": "La línea (Q {{lineAmount}}) no corresponde a la corrección: un faltante es una línea menor que el depósito, un sobrante una mayor.",
+      "roleMissing": "Falta configurar la cuenta del sistema «Diferencias de caja»: la corrección no se puede contabilizar.",
+      "dateOutOfRange": "La fecha debe estar entre el {{min}} y el {{max}}.",
+      "invalid": "Revise los campos marcados.",
+      "save": "Registrar corrección",
+      "lineAmount": "Monto de la línea"
+    },
+    "lineReturn": {
+      "title": "Registrar cheque devuelto",
+      "loading": "Buscando los cobros con cheque de esta cuenta…",
+      "receipt": "Cobro con cheque",
+      "cheque": "cheque",
+      "none": "No hay cobros con cheque vigentes por Q {{amount}} en esta cuenta.",
+      "noneInLatest": "No hay cobros con cheque vigentes por Q {{amount}} entre los {{count}} más recientes de esta cuenta: regístrelo desde la página del cobro y concílielo en «Pendientes».",
+      "latestOnly": "Se revisaron los {{count}} cobros con cheque más recientes de esta cuenta.",
+      "reopens": "{{customer}} vuelve a deber las facturas que pagó este cheque ({{count}}).",
+      "date": "Fecha de la devolución",
+      "reason": "Motivo de la devolución",
+      "note": "La devolución se concilia con la línea al registrarse. El cobro y su partida no se anulan.",
+      "changed": "El cobro cambió mientras tanto (se anuló o ya se devolvió): elija de nuevo.",
+      "amountMismatch": "La línea no es el monto del cobro (Q {{amount}}) en negativo.",
+      "periodClosed": "El período contable de {{month}}/{{year}} está cerrado: elija una fecha de un período abierto.",
+      "save": "Registrar cheque devuelto"
     }
   }
 }

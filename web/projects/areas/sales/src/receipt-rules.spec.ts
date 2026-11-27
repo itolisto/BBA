@@ -1,5 +1,8 @@
 import {
   applicationPath,
+  balancesAfterReturn,
+  returnOffered,
+  returnVoidBarred,
   applicationSummary,
   asOfFilterOf,
   daysOverdue,
@@ -223,5 +226,28 @@ describe('the sale and its receipts (7b-2, UC-SAL-001, UC-SAL-002, UC-SAL-004 E6
     expect(saleListQuery({ cliente: ID, saldo: 'si' }, 50)).toEqual({ customerId: ID, open: true, sort: '-saleDate', page: 1, size: 50 });
     expect(saleListQuery({ saldo: 'no' }, 50)).toEqual({ open: false, sort: '-saleDate', page: 1, size: 50 });
     expect(saleListQuery({ saldo: 'x' }, 50)).toEqual({ sort: '-saleDate', page: 1, size: 50 });
+  });
+});
+
+describe("a cheque's return and its void (UC-SAL-011, UC-SAL-012)", () => {
+  const applications = [
+    { lineNo: 1, amount: 1_100_000, sale: { number: 'VTA-1', dueDate: '2026-11-19', balance: 0 } },
+    { lineNo: 2, amount: 300_000, sale: { number: 'VTA-7', dueDate: '2026-12-10', balance: 250_000 } }
+  ];
+
+  it('raises each balance by its application once returned, and lowers it once the return is voided', () => {
+    expect(balancesAfterReturn(applications, 'record').map((row) => row.after)).toEqual([1_100_000, 550_000]);
+    expect(balancesAfterReturn(applications, 'void').map((row) => row.after)).toEqual([-1_100_000, -50_000]);
+  });
+
+  it('offers the return on a posted cheque receipt only, and bars its void to its author', () => {
+    expect(returnOffered({ status: 'CONTABILIZADO', form: 'CHEQUE' }, true)).toBe(true);
+    expect(returnOffered({ status: 'CONTABILIZADO', form: 'TRANSFERENCIA' }, true)).toBe(false);
+    expect(returnOffered({ status: 'DEVUELTO', form: 'CHEQUE' }, true)).toBe(false);
+    expect(returnOffered({ status: 'CONTABILIZADO', form: 'CHEQUE' }, false)).toBe(false);
+    const receipt = { return: { recordedBy: { id: 'u1' } } } as never;
+    expect(returnVoidBarred(receipt, 'u1')).toBe(true);
+    expect(returnVoidBarred(receipt, 'u2')).toBe(false);
+    expect(returnVoidBarred({ return: null } as never, 'u1')).toBe(false);
   });
 });

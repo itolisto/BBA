@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { type EntryResponse, JrnApi, type EntryLineResponse, PosApi } from '@bba/api';
+import { type EntryResponse, JrnApi, type EntryLineResponse, PosApi, SalApi } from '@bba/api';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
@@ -53,6 +53,7 @@ export class EntryDetailPage implements OnInit {
 
   private readonly api = inject(JrnApi);
   private readonly pos = inject(PosApi);
+  private readonly sal = inject(SalApi);
   private readonly router = inject(Router);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
@@ -62,6 +63,8 @@ export class EntryDetailPage implements OnInit {
   protected readonly load = signal<Load>({ state: 'loading' });
   /** The session that holds a cash deposit's entry (UC-POS-001 `depositId`, P14 of the 7d fix round), once found. */
   private readonly depositSession = signal<string | null>(null);
+  /** 10a-2: the receipt whose cheque's return the entry posts, found by the entry's reference (the REC number). */
+  private readonly returnReceipt = signal<string | null>(null);
   protected formatMoney = formatMoney;
 
   /** A line's dimension values (UC-JRN-003 step 4), in the order branch, cost centre, business line, project. */
@@ -101,8 +104,10 @@ export class EntryDetailPage implements OnInit {
     try {
       const entry = await firstValueFrom(this.api.getJournalEntry({ path: { id: this.id() } }));
       this.depositSession.set(null);
+      this.returnReceipt.set(null);
       this.load.set({ state: 'ready', entry });
       void this.findDepositSession(entry);
+      void this.findReturnReceipt(entry);
     } catch (error) {
       this.load.set({ state: 'error', error: toApiError(error) });
     }
@@ -136,7 +141,34 @@ export class EntryDetailPage implements OnInit {
       const session = this.depositSession();
       return session ? ['/ventas/caja', session] : null;
     }
+    // 10a-2: a cheque's return links to its receipt (UC-SAL-008, `receipt.read`). A deposit correction's entry names the correction,
+    // and no read of UC-POS-001 finds its session (it filters by a deposit, not a correction): its label stays without a link.
+    if (document.type === 'RECEIPT_RETURN') {
+      const receipt = this.returnReceipt();
+      return receipt ? ['/ventas/cobros', receipt] : null;
+    }
     return null;
+  }
+
+  /**
+   * 10a-2: the receipt of a cheque's return, for `receipt.read`: the return's entry carries the receipt's number as its reference
+   * (UC-SAL-011 step 6); the receipt found by it is taken only when its returns name this entry's document.
+   */
+  private async findReturnReceipt(entry: EntryResponse): Promise<void> {
+    if (entry.document?.type !== 'RECEIPT_RETURN' || !entry.reference || !this.session.can('receipt.read')) return;
+    const returnId = entry.document.id;
+    try {
+      const page = await firstValueFrom(this.sal.listReceipts({ query: { q: entry.reference.slice(0, 50), size: 5 } }));
+      for (const item of page.items.filter((receipt) => receipt.number === entry.reference)) {
+        const receipt = await firstValueFrom(this.sal.getReceipt({ path: { id: item.id } }));
+        if ((receipt.returns ?? []).some((one) => one.id === returnId)) {
+          this.returnReceipt.set(receipt.id);
+          return;
+        }
+      }
+    } catch {
+      // Without the receipt the label stays without a link.
+    }
   }
 
   private readsCash(): boolean {

@@ -3,7 +3,7 @@ import type { StatusTone } from '@bba/ui';
 /** The actions the backend writes today (each use case's "Audit actions"); one not listed shows its raw code. */
 export const ACTIONS: readonly string[] =
   // One string, not a list of literals: these are codes of the API, not translation keys (npm run i18n:check reads literals).
-  'account.create account.update auth.password_change auth.password_check_failed auth.password_reset auth.password_reset_requested auth.session_revoked auth.sign_in auth.sign_in_failed auth.sign_in_locked auth.sign_out bank_account.create bank_account.update bank_match.create bank_match.remove bank_movement.create bank_movement.void bank_statement.close bank_statement.discard bank_statement.import bank_statement.reopen card_settlement.create card_settlement.void cash_deposit.record cash_deposit.void cash_session.close cash_session.open cash_session.review cash_setting.update customer.approve customer.create customer.reactivate customer.reject customer.stop customer.update customer.validate dimension.create dimension.delete dimension.update fiscal_year.open journal_entry.post journal_entry.void period.close period.reopen product.create product.update purchase_order.approve purchase_order.cancel purchase_order.create purchase_order.reject purchase_order.review purchase_order.submit purchase_order.update receipt.record receipt.void report.export sale.certify sale.issue sale.reject sale.void sale.void_refused sale.void_request stock_transfer.approve stock_transfer.create stock_transfer.reject supplier.approve supplier.create supplier.deactivate supplier.reactivate supplier.reject supplier.update supplier.validate supplier_invoice.record supplier_invoice.void supplier_payment.approve supplier_payment.prepare supplier_payment.reject supplier_payment.void system_account.update user.accept user.invitation_resend user.invite user.update'.split(
+  'account.create account.update auth.password_change auth.password_check_failed auth.password_reset auth.password_reset_requested auth.session_revoked auth.sign_in auth.sign_in_failed auth.sign_in_locked auth.sign_out bank_account.create bank_account.update bank_match.create bank_match.remove bank_movement.create bank_movement.void bank_statement.close bank_statement.discard bank_statement.import bank_statement.reopen card_settlement.create card_settlement.void cash_deposit.record cash_deposit.void cash_deposit_correction.record cash_deposit_correction.void cash_session.close cash_session.open cash_session.review cash_setting.update customer.approve customer.create customer.reactivate customer.reject customer.stop customer.update customer.validate dimension.create dimension.delete dimension.update fiscal_year.open journal_entry.post journal_entry.void period.close period.reopen product.create product.update purchase_order.approve purchase_order.cancel purchase_order.create purchase_order.reject purchase_order.review purchase_order.submit purchase_order.update receipt.record receipt.return receipt.return_void receipt.void report.export sale.certify sale.issue sale.reject sale.void sale.void_refused sale.void_request stock_transfer.approve stock_transfer.create stock_transfer.reject supplier.approve supplier.create supplier.deactivate supplier.reactivate supplier.reject supplier.update supplier.validate supplier_invoice.record supplier_invoice.void supplier_payment.approve supplier_payment.prepare supplier_payment.reject supplier_payment.void system_account.update user.accept user.invitation_resend user.invite user.update'.split(
     ' '
   );
 
@@ -21,6 +21,7 @@ export const ENTITY_TYPES = [
   'business_line',
   'card_settlement',
   'cash_deposit',
+  'cash_deposit_correction',
   'cash_session',
   'cash_setting',
   'cost_center',
@@ -78,6 +79,11 @@ export function recordText(entityType: string, summary: Record<string, unknown>)
     cash_deposit: () =>
       value('session')
         ? { key: 'audit.record.cashDeposit', params: { session: value('session'), slip: value('slipReference') ?? '—' } }
+        : null,
+    // 10a-2 (UC-POS-010, UC-POS-011): a correction's events name the deposit's session and slip, as the deposit's do.
+    cash_deposit_correction: () =>
+      value('session')
+        ? { key: 'audit.record.cashDepositCorrection', params: { session: value('session'), slip: value('slipReference') ?? '—' } }
         : null,
     product: () => (value('code') ? { key: 'audit.record.productCode', params: { code: value('code') } } : null),
     purchase_order: () => (value('number') ? { key: 'audit.record.purchaseOrderNumber', params: { number: value('number') } } : null),

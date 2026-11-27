@@ -56,6 +56,8 @@ import {
 import { MovementDialog, type MovementDialogData } from '../movements/movement-dialog';
 import { SettlementDialog, type SettlementDialogData } from '../settlements/settlement-dialog';
 import { CloseDialog, type CloseDialogData } from './close-dialog';
+import { LineCorrectionDialog, type LineCorrectionDialogData, type LineCorrectionResult } from './line-correction-dialog';
+import { LineReturnDialog, type LineReturnDialogData, type LineReturnResult } from './line-return-dialog';
 import { areaLabel, periodShort, periodText } from './shared';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; statement: BankStatementResponse };
@@ -78,6 +80,9 @@ const SIZE = 200;
  *   (UC-TRE-021); lines and items picked with a checkbox, the bar under them showing both totals and their difference, and
  *   "Conciliar" (UC-TRE-011) only when one side has one and the totals agree to the cent; "Sugerencias" (UC-TRE-022) proposes pairs
  *   to confirm; on a line, "Registrar movimiento" (UC-TRE-012) and, above zero, "Registrar liquidación de tarjetas" (UC-TRE-015);
+ *   since 10a-2, above zero "Corregir depósito de caja" (UC-POS-010 A1, for `cash.read` and `cash.operate` too) and below zero
+ *   "Registrar cheque devuelto" (UC-SAL-011 A1, for `receipt.read` and `receipt.return` too), each matched with its line at once;
+ *   and two or more book items with no line, adding up to zero, "Conciliar sin línea del banco" (UC-TRE-011 A5);
  *   "Descartar líneas" for the lines picked (UC-TRE-025). A search filters both lists (`?q=`).
  * - "Conciliadas": the live matches, each line beside its items, "Desconciliar" (UC-TRE-023) while the month is open.
  * - "Descartadas": the discarded lines with their reason.
@@ -127,6 +132,10 @@ export class StatementPage {
   protected readonly canRecord = this.session.can('bank_movement.create') && this.canReconcile;
   protected readonly canApprove = this.session.can('bank.approve');
   protected readonly canJournal = this.session.can('journal.read');
+  /** UC-POS-010 A1 (10a-2): a closed session's deposit corrected from a line above zero. */
+  protected readonly canCorrect = this.canReconcile && this.session.can('cash.read') && this.session.can('cash.operate');
+  /** UC-SAL-011 A1 (10a-2): a cheque's return recorded from the bank's debit line. */
+  protected readonly canReturn = this.canReconcile && this.session.can('receipt.read') && this.session.can('receipt.return');
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly lines = signal<Page<StatementLineResponse>>({ state: 'loading' });
@@ -435,7 +444,9 @@ export class StatementPage {
         [...this.selectedLines().keys()],
         [...this.selectedItems().values()].map((item) => ({ entryId: item.entryId, lineNo: item.lineNo }))
       );
-      this.toast.success('treasury.statementPage.matched', { count: this.selection().lineCount + this.selection().itemCount });
+      this.toast.success(this.selection().itemsAlone ? 'treasury.statementPage.matchedItemsAlone' : 'treasury.statementPage.matched', {
+        count: this.selection().lineCount + this.selection().itemCount
+      });
       this.clearSelection();
       this.suggestions.set(null);
     } catch (error) {
@@ -552,6 +563,55 @@ export class StatementPage {
       this.toast.success('treasury.settlementDialog.recorded', { number: saved.entry.number });
       void this.router.navigate(['/tesoreria/liquidaciones', saved.id]);
       return;
+    }
+    await this.reload();
+  }
+
+  /** The data a dialog recording a document from [line] needs: the line, its account and its window (BR-TRE-015). */
+  private lineData(s: BankStatementResponse, line: StatementLineResponse) {
+    return {
+      bankAccountName: `${s.bankAccount.name} · ${s.bankAccount.bankName}`,
+      lineId: line.id,
+      lineDate: line.date,
+      lineAmount: line.amount,
+      reference: line.reference ?? '',
+      description: line.description ?? '',
+      ...lineDateWindow(line, s)
+    };
+  }
+
+  /** UC-POS-010 A1: a closed session's deposit corrected from a line above zero, matched with it at once. */
+  protected async correctDeposit(s: BankStatementResponse, line: StatementLineResponse): Promise<void> {
+    const saved = await firstValueFrom(
+      this.dialog
+        .open<LineCorrectionDialog, LineCorrectionDialogData, LineCorrectionResult>(LineCorrectionDialog, {
+          ...dialogSize('md'),
+          data: { statementBankAccountId: s.bankAccount.id, ...this.lineData(s, line) },
+          autoFocus: 'first-tabbable'
+        })
+        .afterClosed()
+    );
+    if (saved) {
+      this.toast.success('treasury.statementPage.correctionRecorded', { slip: saved.slip, entry: saved.entry });
+      this.toggleLine(line, false);
+    }
+    await this.reload();
+  }
+
+  /** UC-SAL-011 A1: a cheque's return recorded from the bank's debit line, matched with it at once. */
+  protected async returnCheque(s: BankStatementResponse, line: StatementLineResponse): Promise<void> {
+    const saved = await firstValueFrom(
+      this.dialog
+        .open<LineReturnDialog, LineReturnDialogData, LineReturnResult>(LineReturnDialog, {
+          ...dialogSize('md'),
+          data: { bankAccountId: s.bankAccount.id, ...this.lineData(s, line) },
+          autoFocus: 'first-tabbable'
+        })
+        .afterClosed()
+    );
+    if (saved) {
+      this.toast.success('treasury.statementPage.returnRecorded', { number: saved.number, entry: saved.entry });
+      this.toggleLine(line, false);
     }
     await this.reload();
   }

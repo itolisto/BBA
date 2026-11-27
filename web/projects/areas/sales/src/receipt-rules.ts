@@ -5,14 +5,14 @@ import { dateFilterOf, idFilterOf, pageOf } from './sale-rules';
 export type ReceiptStatus = ReceiptResponse['status'];
 export type ReceiptForm = ReceiptResponse['form'];
 
-/** BR-SAL-020: a receipt posts at once and is voided, never deleted. */
-export const RECEIPT_STATUSES: readonly ReceiptStatus[] = ['CONTABILIZADO', 'ANULADO'];
+/** BR-SAL-020: a receipt posts at once and is voided, never deleted; 10a-2 (BR-SAL-022, UC-SAL-007): a cheque's may be returned. */
+export const RECEIPT_STATUSES: readonly ReceiptStatus[] = ['CONTABILIZADO', 'DEVUELTO', 'ANULADO'];
 
 /** The status tones of components.md, "Status tone table" (Receipt). */
 export const RECEIPT_TONE: Readonly<Record<ReceiptStatus, StatusTone>> = {
   CONTABILIZADO: 'success',
   ANULADO: 'neutral',
-  // 10a-2 (UC-SAL-011): its cheque returned, the sales owed again; the screens of the return come with the web stage.
+  // 10a-2 (UC-SAL-011): its cheque returned, the sales owed again.
   DEVUELTO: 'warning'
 };
 
@@ -317,4 +317,56 @@ export function receivablesQuery(url: ReceivablesUrl, today: string, size: numbe
     page: pageOf(url.pagina),
     size
   };
+}
+
+// --- 10a-2: a cheque's return and its void (UC-SAL-011, UC-SAL-012, BR-SAL-022) ------------------------------------------------
+
+export type ReturnStatus = NonNullable<ReceiptResponse['returns']>[number]['status'];
+
+/** The design system's tone table (Returned cheque): the live return as the receipt's "Devuelto", a voided one reversed. */
+export const RETURN_TONE: Readonly<Record<ReturnStatus, StatusTone>> = { REGISTRADA: 'warning', ANULADA: 'neutral' };
+
+/** UC-SAL-011 E3, UC-SAL-012 E3: the reason, 1 to 500. */
+export const RETURN_REASON_LENGTH = 500;
+
+/** A customer made `INACTIVO` or `BLOQUEADO` since (UC-SAL-011 A3, UC-SAL-010 A3): it shows a balance again. */
+export function isStopped(status: string): boolean {
+  return status === 'INACTIVO' || status === 'BLOQUEADO';
+}
+
+/** UC-SAL-011 step 1: "Registrar cheque devuelto" on a posted cheque receipt, for who holds `receipt.return`. */
+export function returnOffered(receipt: Pick<ReceiptResponse, 'status' | 'form'>, canReturn: boolean): boolean {
+  return canReturn && receipt.status === 'CONTABILIZADO' && receipt.form === 'CHEQUE';
+}
+
+/** UC-SAL-012 E6 (BR-APR-007): whoever recorded the live return cannot void it. */
+export function returnVoidBarred(receipt: Pick<ReceiptResponse, 'return'>, me: string | null): boolean {
+  return me !== null && !!receipt.return && receipt.return.recordedBy.id === me;
+}
+
+/** One sale of the receipt as a return's dialog lists it: what the receipt applies to it and its balance after the write. */
+export interface ReturnSaleRow {
+  readonly lineNo: number;
+  readonly number: string;
+  readonly dueDate: string;
+  readonly amount: number;
+  readonly after: number;
+}
+
+/**
+ * UC-SAL-011 step 1 and UC-SAL-012 step 1: each sale's balance once the return posts (its application counts no longer: the balance
+ * rises by it, the due date the original) or once it is voided (the receipt applies again: the balance falls by it). The balance
+ * the page holds is the sale's now.
+ */
+export function balancesAfterReturn(
+  applications: readonly { lineNo: number; amount: number; sale: { number: string; dueDate: string; balance: number } }[],
+  mode: 'record' | 'void'
+): ReturnSaleRow[] {
+  return applications.map((application) => ({
+    lineNo: application.lineNo,
+    number: application.sale.number,
+    dueDate: application.sale.dueDate,
+    amount: application.amount,
+    after: mode === 'record' ? application.sale.balance + application.amount : application.sale.balance - application.amount
+  }));
 }

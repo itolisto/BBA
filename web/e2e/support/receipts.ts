@@ -8,7 +8,7 @@ import { payingBankId } from './supplier-payments';
 export interface ReceiptJson {
   id: string;
   number: string;
-  status: 'CONTABILIZADO' | 'ANULADO';
+  status: 'CONTABILIZADO' | 'ANULADO' | 'DEVUELTO';
   version: number;
   form: 'EFECTIVO' | 'TRANSFERENCIA' | 'DEPOSITO' | 'CHEQUE';
   amount: number;
@@ -17,6 +17,8 @@ export interface ReceiptJson {
   entry: { id: string; number: string; status: string };
   reversal: { id: string; number: string } | null;
   applications?: { lineNo: number; amount: number; sale: { id: string; number: string; balance: number } }[];
+  /** 10a-2 (UC-SAL-011): the live return of a returned cheque. */
+  return?: { id: string; status: string; entry: { id: string; number: string } } | null;
 }
 
 /** A reference no other receipt of the run has: letters, digits and dashes, at most 40 (UC-SAL-009 E2). */
@@ -25,14 +27,14 @@ export const freshReceiptReference = (): string => `TRF-E2E-${Date.now()}`;
 /**
  * Records a receipt through the API as [page]'s user (the treasurer) with a fresh `Idempotency-Key`, dated today: a transfer into
  * the seeded "BI Monetaria principal" (which has movements for good, so a receipt changes nothing a spec reads about it, BR-TRE-008)
- * with [reference], or in cash at 0101 through the user's open cash session there (7d). The amount is the sum of the applications (BR-SAL-017).
+ * with [reference] (a customer's cheque, `CHEQUE`, the same way: its reference is the cheque's number), or in cash at 0101 through the user's open cash session there (7d). The amount is the sum of the applications (BR-SAL-017).
  */
 export async function recordReceipt(
   page: Page,
   options: {
     customerId: string;
     applications: readonly { saleId: string; amount: number }[];
-    form?: 'EFECTIVO' | 'TRANSFERENCIA';
+    form?: 'EFECTIVO' | 'TRANSFERENCIA' | 'CHEQUE';
     reference?: string;
   }
 ): Promise<ReceiptJson> {
@@ -76,11 +78,44 @@ export async function voidReceipts(page: Page, ids: readonly (string | null)[]):
   for (const id of [...ids].reverse()) {
     if (!id) continue;
     const receipt = await receiptOf(page, id);
+    // A returned cheque (10a-2) is voided once its return is (voidReturns, first).
     if (receipt.status !== 'CONTABILIZADO') continue;
     const answer = await page.request.post(`/api/v1/receipts/${id}/void`, {
       data: { reason: 'Limpieza de la prueba e2e' },
       headers: await headers(page, { 'If-Match': `"${receipt.version}"` })
     });
     if (!answer.ok()) throw new Error(`voiding ${receipt.number} answered ${answer.status()}: ${await answer.text()}`);
+  }
+}
+
+/** A cheque's return through the API as [page]'s user (UC-SAL-011, `receipt.return`: the treasurer), dated today. */
+export async function returnCheque(
+  page: Page,
+  id: string,
+  reason = 'Cheque devuelto por fondos insuficientes (e2e).'
+): Promise<ReceiptJson> {
+  const receipt = await receiptOf(page, id);
+  const answer = await page.request.post(`/api/v1/receipts/${id}/return`, {
+    data: { reason },
+    headers: await headers(page, { 'If-Match': `"${receipt.version}"`, 'Idempotency-Key': crypto.randomUUID() })
+  });
+  if (!answer.ok()) throw new Error(`returning ${receipt.number} answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as ReceiptJson;
+}
+
+/**
+ * Voids the live returns of the receipts as [page]'s user (UC-SAL-012: the finance manager, never the return's author), so the
+ * receipts can then be voided (voidReceipts) and the sales after them. Nothing happens to a receipt that is not `DEVUELTO`.
+ */
+export async function voidReturns(page: Page, ids: readonly (string | null)[]): Promise<void> {
+  for (const id of ids) {
+    if (!id) continue;
+    const receipt = await receiptOf(page, id);
+    if (receipt.status !== 'DEVUELTO') continue;
+    const answer = await page.request.post(`/api/v1/receipts/${id}/return/void`, {
+      data: { reason: 'Limpieza de la prueba e2e' },
+      headers: await headers(page, { 'If-Match': `"${receipt.version}"` })
+    });
+    if (!answer.ok()) throw new Error(`voiding the return of ${receipt.number} answered ${answer.status()}: ${await answer.text()}`);
   }
 }

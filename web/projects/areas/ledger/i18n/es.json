@@ -338,7 +338,9 @@
       "SALE_COST": "Costo de venta",
       "RECEIPT": "Cobro",
       "CASH_DEPOSIT": "Depósito de caja",
-      "CASH_SESSION": "Cierre de caja"
+      "CASH_SESSION": "Cierre de caja",
+      "CASH_DEPOSIT_CORRECTION": "Corrección de depósito de caja",
+      "RECEIPT_RETURN": "Cheque devuelto"
     }
   }
 }
