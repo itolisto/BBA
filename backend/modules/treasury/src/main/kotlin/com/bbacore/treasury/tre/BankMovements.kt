@@ -34,6 +34,7 @@ import com.bbacore.platform.api.request.JsonBody
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.security.RequiresPermission
 import com.bbacore.platform.api.tenant.TenantContext
+import com.fasterxml.jackson.annotation.JsonInclude
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.enums.ParameterIn
@@ -138,6 +139,14 @@ internal data class BankMovementResponse(
     val createdBy: UUID?,
     val updatedAt: Instant,
     val updatedBy: UUID?,
+    @field:Schema(description = "Only in the answer of UC-TRE-012: the match of the statement line it was recorded from")
+    @field:JsonInclude(JsonInclude.Include.NON_NULL)
+    val match: MovementMatchRef? = null,
+)
+
+@Schema(description = "The match a movement recorded from a statement line made (UC-TRE-012)")
+internal data class MovementMatchRef(
+    val id: UUID,
 )
 
 @Schema(description = "The body of UC-TRE-007")

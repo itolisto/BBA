@@ -28,6 +28,7 @@ import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.security.PermissionCatalog
 import com.bbacore.platform.api.security.RequiresPermission
 import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.treasury.rec.StatementFormatResponse
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.enums.ParameterIn
@@ -41,6 +42,7 @@ import org.springframework.dao.DuplicateKeyException
 import org.springframework.http.HttpHeaders
 import org.springframework.http.ResponseEntity
 import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Component
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -53,6 +55,7 @@ import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 import tools.jackson.databind.JsonNode
+import tools.jackson.databind.json.JsonMapper
 import java.sql.ResultSet
 import java.time.Clock
 import java.time.Instant
@@ -63,14 +66,14 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiBody
 
 /**
  * Registry: PERMISSIONS.md, "TRE". [TrePermissions] holds the same codes as constants. `bank.approve` and `bank.reconcile` are the
- * reconciliation's (increment 10): declared with the module, as the registry asks, and checked by no endpoint yet.
+ * reconciliation's (increment 10a, UC-TRE-009..025).
  */
 internal enum class TrePermission(
     override val code: String,
 ) : PermissionCode {
-    BANK_APPROVE("bank.approve"),
+    BANK_APPROVE(TrePermissions.BANK_APPROVE),
     BANK_READ(TrePermissions.BANK_READ),
-    BANK_RECONCILE("bank.reconcile"),
+    BANK_RECONCILE(TrePermissions.BANK_RECONCILE),
     BANK_ACCOUNT_CREATE(TrePermissions.BANK_ACCOUNT_CREATE),
     BANK_ACCOUNT_UPDATE(TrePermissions.BANK_ACCOUNT_UPDATE),
     BANK_MOVEMENT_CREATE(TrePermissions.BANK_MOVEMENT_CREATE),
@@ -78,7 +81,9 @@ internal enum class TrePermission(
 }
 
 internal object TrePermissions {
+    const val BANK_APPROVE = "bank.approve"
     const val BANK_READ = "bank.read"
+    const val BANK_RECONCILE = "bank.reconcile"
     const val BANK_ACCOUNT_CREATE = "bank_account.create"
     const val BANK_ACCOUNT_UPDATE = "bank_account.update"
     const val BANK_MOVEMENT_CREATE = "bank_movement.create"
@@ -102,92 +107,69 @@ internal enum class TreErrorCode(
     TRE_CARD_SETTLEMENT_STATUS_INVALID(409),
 
     /**
-     * BR-TRE-013: the entry to void has a line matched in a closed reconciliation (every void, through ledger.api.EntryVoidHolds). Stub
-     * of 10a's design (2026-11-26): raised by nothing yet.
+     * BR-TRE-013: the entry to void has a line matched in a closed reconciliation (every void, through ledger.api.EntryVoidHolds,
+     * which ReconciliationVoidHolds implements).
      */
     TRE_ENTRY_RECONCILED(409),
 
     /**
-     * BR-TRE-015: what is recorded from a statement line does not agree with its amount (UC-TRE-012, UC-TRE-015). Stub of 10a's design
-     * (2026-11-26): raised by nothing yet.
+     * BR-TRE-015: what is recorded from a statement line does not agree with its amount (UC-TRE-012, UC-TRE-015). Raised by
+     * UC-TRE-012 since stage 1 of 10a; UC-TRE-015's case comes with stage 2.
      */
     TRE_LINE_AMOUNT_MISMATCH(422),
 
-    /** BR-TRE-009, BR-TRE-011: a statement line named is not usable here. Stub of 10a's design (2026-11-26): raised by nothing yet. */
+    /** BR-TRE-009, BR-TRE-011: a statement line named is not usable here. */
     TRE_LINE_STATUS_INVALID(409),
 
-    /**
-     * BR-TRE-011: a book item named is not a live line of the bank's account in the month, or is matched (UC-TRE-011). Stub of 10a's
-     * design (2026-11-26): raised by nothing yet.
-     */
+    /** BR-TRE-011: a book item named is not a live line of the bank's account in the month, or is matched (UC-TRE-011). */
     TRE_MATCH_ITEM_INVALID(422),
 
-    /** BR-TRE-011: a match with an empty side, or many to many (UC-TRE-011). Stub of 10a's design (2026-11-26): raised by nothing yet. */
+    /** BR-TRE-011: a match with an empty side, or many to many (UC-TRE-011). */
     TRE_MATCH_SHAPE_INVALID(422),
 
-    /** BR-TRE-011: the match was already removed (UC-TRE-023). Stub of 10a's design (2026-11-26): raised by nothing yet. */
+    /** BR-TRE-011: the match was already removed (UC-TRE-023). */
     TRE_MATCH_STATUS_INVALID(409),
 
-    /** BR-TRE-011: the lines and the items of a match differ (UC-TRE-011). Stub of 10a's design (2026-11-26): raised by nothing yet. */
+    /** BR-TRE-011: the lines and the items of a match differ (UC-TRE-011). */
     TRE_MATCH_UNBALANCED(422),
 
     /** BR-TRE-006: the movement is not REGISTRADO (it was voided). */
     TRE_MOVEMENT_STATUS_INVALID(409),
 
-    /**
-     * BR-TRE-012: a matched entry's document waits for an outside party (UC-TRE-013). Stub of 10a's design (2026-11-26): raised by
-     * nothing yet.
-     */
+    /** BR-TRE-012: a matched entry's document waits for an outside party (UC-TRE-013). */
     TRE_RECONCILIATION_DOCUMENT_PENDING(409),
 
-    /**
-     * BR-TRE-012: opening plus lines is not the closing balance given (UC-TRE-013). Stub of 10a's design (2026-11-26): raised by nothing
-     * yet.
-     */
+    /** BR-TRE-012: opening plus lines is not the closing balance given (UC-TRE-013). */
     TRE_RECONCILIATION_LINES_INCOMPLETE(422),
 
-    /** BR-TRE-012: a match names an entry voided since (UC-TRE-013). Stub of 10a's design (2026-11-26): raised by nothing yet. */
+    /** BR-TRE-012: a match names an entry voided since (UC-TRE-013). */
     TRE_RECONCILIATION_MATCH_VOIDED(409),
 
-    /** BR-TRE-012: a later statement is closed or has a match (UC-TRE-024). Stub of 10a's design (2026-11-26): raised by nothing yet. */
+    /** BR-TRE-012: a later statement is closed or has a match (UC-TRE-024). */
     TRE_RECONCILIATION_NOT_LAST(409),
 
-    /**
-     * BR-TRE-012: book balance less unmatched items plus unmatched lines is not the closing balance (UC-TRE-013). Stub of 10a's design
-     * (2026-11-26): raised by nothing yet.
-     */
+    /** BR-TRE-012: book balance less unmatched items plus unmatched lines is not the closing balance (UC-TRE-013). */
     TRE_RECONCILIATION_UNBALANCED(422),
 
-    /**
-     * BR-TRE-012: who closed the reconciliation cannot reopen it (UC-TRE-024). Stub of 10a's design (2026-11-26): raised by nothing yet.
-     */
+    /** BR-TRE-012: who closed the reconciliation cannot reopen it (UC-TRE-024). */
     TRE_REOPEN_BY_CLOSER(422),
 
-    /**
-     * BR-TRE-009: a running balance does not follow from the line before (UC-TRE-009). Stub of 10a's design (2026-11-26): raised by
-     * nothing yet.
-     */
+    /** BR-TRE-009: a running balance does not follow from the line before (UC-TRE-009). */
     TRE_STATEMENT_BALANCE_CHAIN(422),
 
-    /**
-     * BR-TRE-009: the month is before the account's first statement (UC-TRE-009). Stub of 10a's design (2026-11-26): raised by nothing
-     * yet.
-     */
+    /** BR-TRE-009: the month is before the account's first statement (UC-TRE-009). */
     TRE_STATEMENT_BEFORE_FIRST(409),
 
-    /** BR-TRE-010: lines already imported (UC-TRE-009). Stub of 10a's design (2026-11-26): raised by nothing yet. */
+    /** BR-TRE-010: lines already imported (UC-TRE-009). */
     TRE_STATEMENT_LINE_DUPLICATE(409),
 
-    /** BR-TRE-009: no statement for the month before (UC-TRE-009). Stub of 10a's design (2026-11-26): raised by nothing yet. */
+    /** BR-TRE-009: no statement for the month before (UC-TRE-009). */
     TRE_STATEMENT_PREVIOUS_MISSING(409),
 
-    /** BR-TRE-011, BR-TRE-012: the previous month's statement is not closed. Stub of 10a's design (2026-11-26): raised by nothing yet. */
+    /** BR-TRE-011, BR-TRE-012: the previous month's statement is not closed. */
     TRE_STATEMENT_PREVIOUS_OPEN(409),
 
-    /**
-     * BR-TRE-009, BR-TRE-011, BR-TRE-012: the action is not allowed in the statement's status. Stub of 10a's design (2026-11-26): raised
-     * by nothing yet.
-     */
+    /** BR-TRE-009, BR-TRE-011, BR-TRE-012: the action is not allowed in the statement's status. */
     TRE_STATEMENT_STATUS_INVALID(409),
 
     /** BR-COA-007: a role the card settlement posts by has no account (UC-TRE-015). Stub of 10a's design (2026-11-26). */
@@ -226,6 +208,8 @@ internal data class BankAccountResponse(
     val ledgerAccount: LedgerAccountRef,
     val active: Boolean,
     @field:Schema(description = "Once true, the ledger account never changes (BR-TRE-002)") val hasMovements: Boolean,
+    @field:Schema(description = "The CSV mapping the account's last CSV import saved (UC-TRE-009), or null")
+    val statementFormat: StatementFormatResponse?,
     val version: Long,
     val createdAt: Instant,
     val createdBy: UUID?,
@@ -266,6 +250,7 @@ internal class BankAccountService(
     private val accounts: Accounts,
     private val audit: AuditWriter,
     private val clock: Clock,
+    private val json: JsonMapper,
 ) {
     private class Row(
         val id: UUID,
@@ -408,8 +393,10 @@ internal class BankAccountService(
                 values.active?.takeIf { it != row.active }?.let { Triple("active", "active", it) },
             )
         if (changes.isEmpty()) return responses(listOf(row)).single() // A1
-        if (row.hasMovements && values.ledgerAccountId != null && values.ledgerAccountId != row.ledgerAccountId) {
-            throw ApiException(TreErrorCode.TRE_BANK_ACCOUNT_HAS_MOVEMENTS) // E6, BR-TRE-002
+        // E6, BR-TRE-002; since 10a a live bank statement keeps it too (BR-TRE-008: an inactive account without movements takes
+        // statements unmarked, UC-TRE-009 E3; the database refuses it as well, bank_account_guard).
+        if (values.ledgerAccountId != null && values.ledgerAccountId != row.ledgerAccountId && (row.hasMovements || hasStatement(id))) {
+            throw ApiException(TreErrorCode.TRE_BANK_ACCOUNT_HAS_MOVEMENTS)
         }
         val bank = values.bankName ?: row.bankName
         val number = values.accountNumber ?: row.accountNumber
@@ -534,6 +521,14 @@ internal class BankAccountService(
             .query(Long::class.java)
             .single() > 0
 
+    private fun hasStatement(id: UUID): Boolean =
+        jdbc
+            .sql("SELECT count(*) FROM bank_statement WHERE tenant_id = :tenant AND bank_account_id = :id AND status <> 'DESCARTADO'")
+            .param("tenant", TenantContext.require())
+            .param("id", id)
+            .query(Long::class.java)
+            .single() > 0
+
     private fun duplicateOf(duplicate: DuplicateKeyException): ApiException {
         val field = if (duplicate.message.orEmpty().contains("bank_account_ledger_account_uq")) LEDGER_ACCOUNT_ID else ACCOUNT_NUMBER
         return ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = listOf(FieldError(field, FieldErrorCode.NOT_UNIQUE)))
@@ -571,6 +566,23 @@ internal class BankAccountService(
 
     private fun responses(rows: List<Row>): List<BankAccountResponse> {
         val found = accounts.find(rows.map { it.ledgerAccountId })
+        // UC-TRE-002 (10a): the CSV mapping saved by each account's last CSV import.
+        val formats =
+            if (rows.isEmpty()) {
+                emptyMap()
+            } else {
+                jdbc
+                    .sql(
+                        "SELECT bank_account_id, format::text AS format FROM bank_statement_format WHERE tenant_id = :tenant " +
+                            "AND bank_account_id = ANY(:ids) ORDER BY bank_account_id",
+                    ).param("tenant", TenantContext.require())
+                    .param("ids", SqlArrayValue("uuid", *rows.map { it.id }.toTypedArray()))
+                    .query { rs, _ ->
+                        rs.getObject("bank_account_id", UUID::class.java) to
+                            json.readValue(rs.getString("format"), StatementFormatResponse::class.java)
+                    }.list()
+                    .toMap()
+            }
         return rows.map { row ->
             val account = checkNotNull(found[row.ledgerAccountId])
             BankAccountResponse(
@@ -583,6 +595,7 @@ internal class BankAccountService(
                 ledgerAccount = LedgerAccountRef(account.id, account.code, account.name, account.status),
                 active = row.active,
                 hasMovements = row.hasMovements,
+                statementFormat = formats[row.id],
                 version = row.version,
                 createdAt = row.createdAt,
                 createdBy = row.createdBy,

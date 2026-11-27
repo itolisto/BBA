@@ -144,7 +144,8 @@ interface Postings {
     /**
      * Voids every live entry of [document] by a reversal on its date (BR-JRN-014), locking each entry's period shared and then the
      * entry. The caller locks its document first, so two voids of one document wait for each other. A closed period refuses it
-     * with `JRN_PERIOD_CLOSED`. Answers the entries voided, none when the document has no live entry.
+     * with `JRN_PERIOD_CLOSED`; with each entry locked, every [EntryVoidHolds] is asked and may refuse it with its own code
+     * (`TRE_ENTRY_RECONCILED`, ADR-0016 amendment 2). Answers the entries voided, none when the document has no live entry.
      */
     fun voidFor(
         document: DocumentRef,
@@ -155,7 +156,9 @@ interface Postings {
     /**
      * What [voidFor] would refuse for the period, checked without writing (UC-SAL-004 step 4): the period of each live entry of
      * [document] is locked shared until the end of the caller's transaction (a close waits) and must be open, else
-     * `JRN_PERIOD_CLOSED` with its `year` and `month`. Nothing happens when the document has no live entry.
+     * `JRN_PERIOD_CLOSED` with its `year` and `month`; then the live entries are locked `FOR NO KEY UPDATE` in id order and every
+     * [EntryVoidHolds] is asked with them (ADR-0016, amendment 2: `TRE_ENTRY_RECONCILED`, UC-SAL-004 E16). Nothing happens when the
+     * document has no live entry.
      */
     fun checkVoid(document: DocumentRef)
 

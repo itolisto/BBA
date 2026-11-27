@@ -1,0 +1,80 @@
+package com.bbacore.treasury.rec
+
+import com.bbacore.ledger.api.EntryVoidHolds
+import com.bbacore.platform.api.error.ApiException
+import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.treasury.api.BankReconciliations
+import com.bbacore.treasury.api.EntryReconciliation
+import com.bbacore.treasury.tre.TreErrorCode
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.jdbc.support.SqlArrayValue
+import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.annotation.Transactional
+import java.util.UUID
+
+/**
+ * BR-TRE-013 (ADR-0016, amendment 2): the ledger asks this in every void, with the entries it has locked: an entry with a line in a
+ * live match of a `CERRADO` statement is not voided until that month is reopened (UC-TRE-024). Read without a lock, by entry id on
+ * `bank_match_item_line_uq`: the close holds the matched entries `FOR SHARE`, so a void that locked its entry after a close committed
+ * reads the close here. The database refuses the same void (treasury's `journal_entry_reconciled_tg`).
+ */
+@Component
+@Transactional(propagation = Propagation.MANDATORY)
+internal class ReconciliationVoidHolds(
+    private val jdbc: JdbcClient,
+) : EntryVoidHolds {
+    override fun check(entryIds: Collection<UUID>) {
+        if (entryIds.isEmpty()) return
+        val held =
+            jdbc
+                .sql(
+                    "SELECT s.id, s.bank_account_id, s.year, s.month FROM bank_match_item i " +
+                        "JOIN bank_match m ON m.tenant_id = i.tenant_id AND m.id = i.match_id " +
+                        "JOIN bank_statement s ON s.tenant_id = m.tenant_id AND s.id = m.statement_id " +
+                        "WHERE i.tenant_id = :tenant AND i.entry_id = ANY(:ids) AND i.active AND s.status = 'CERRADO' " +
+                        "ORDER BY s.year, s.month, s.id LIMIT 1",
+                ).param("tenant", TenantContext.require())
+                .param("ids", SqlArrayValue("uuid", *entryIds.distinct().toTypedArray()))
+                .query { rs, _ ->
+                    mapOf(
+                        "bankAccountId" to rs.getObject("bank_account_id", UUID::class.java).toString(),
+                        "statementId" to rs.getObject("id", UUID::class.java).toString(),
+                        "year" to rs.getInt("year"),
+                        "month" to rs.getInt("month"),
+                    )
+                }.optional()
+                .orElse(null) ?: return
+        throw ApiException(TreErrorCode.TRE_ENTRY_RECONCILED, held)
+    }
+}
+
+/** `treasury.api.BankReconciliations` over the live matches (BR-POS-002 as revised: a cash deposit's reconciliation state). */
+@Component
+@Transactional(propagation = Propagation.MANDATORY)
+internal class JdbcBankReconciliations(
+    private val jdbc: JdbcClient,
+) : BankReconciliations {
+    override fun matches(entryIds: Collection<UUID>): Map<UUID, EntryReconciliation> {
+        if (entryIds.isEmpty()) return emptyMap()
+        return jdbc
+            .sql(
+                "SELECT DISTINCT ON (i.entry_id) i.entry_id, m.id AS match_id, s.id AS statement_id, s.year, s.month, s.status " +
+                    "FROM bank_match_item i JOIN bank_match m ON m.tenant_id = i.tenant_id AND m.id = i.match_id " +
+                    "JOIN bank_statement s ON s.tenant_id = m.tenant_id AND s.id = m.statement_id " +
+                    "WHERE i.tenant_id = :tenant AND i.entry_id = ANY(:ids) AND i.active ORDER BY i.entry_id, i.line_no",
+            ).param("tenant", TenantContext.require())
+            .param("ids", SqlArrayValue("uuid", *entryIds.distinct().toTypedArray()))
+            .query { rs, _ ->
+                EntryReconciliation(
+                    entryId = rs.getObject("entry_id", UUID::class.java),
+                    matchId = rs.getObject("match_id", UUID::class.java),
+                    statementId = rs.getObject("statement_id", UUID::class.java),
+                    year = rs.getInt("year"),
+                    month = rs.getInt("month"),
+                    statementStatus = rs.getString("status"),
+                )
+            }.list()
+            .associateBy { it.entryId }
+    }
+}

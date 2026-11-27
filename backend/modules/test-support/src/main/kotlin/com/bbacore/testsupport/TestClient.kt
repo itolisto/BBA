@@ -86,6 +86,13 @@ class TestClient(
         ifMatch: String? = null,
     ): ResultActions = send(HttpMethod.DELETE, path, null, ifMatch?.let { mapOf(HttpHeaders.IF_MATCH to it) } ?: emptyMap(), emptyList())
 
+    /** A DELETE with a body and headers (UC-TRE-023: a match removed with its reason, `If-Match`). */
+    fun deleteWith(
+        path: String,
+        body: String?,
+        headers: Map<String, String> = emptyMap(),
+    ): ResultActions = send(HttpMethod.DELETE, path, body, headers, emptyList())
+
     /** `POST /api/v1/auth/sign-in` (UC-AUTH-001). */
     fun signIn(
         email: String,

@@ -1460,7 +1460,7 @@ Designed 2026-11-26 (roadmap increment 7d; the list and its choices approved by 
 | UC-POS-003 | Implemented (backend and web, 2026-11-26); the counter "Punto de venta" (UC-SAL-003 A11) with it |
 | UC-POS-004 | Implemented (backend and web, 2026-11-26); A3, a closed session's deposit, the same day (backend and web) |
 | UC-POS-005 | Implemented (backend and web, 2026-11-26) |
-| UC-POS-006 | Implemented (backend and web, 2026-11-26); A3, a deposit made after the close, the same day; E10, a deposit matched in a closed bank reconciliation (BR-TRE-013), designed with increment 10a (2026-11-26), tested under UC-TRE-013 |
+| UC-POS-006 | Implemented (backend and web, 2026-11-26); A3, a deposit made after the close, the same day; E10, a deposit matched in a closed bank reconciliation (BR-TRE-013), designed with increment 10a (2026-11-26), backend built 2026-11-26 (10a stage 1), tested under UC-TRE-013 (TC-TRE-013-09) |
 | UC-POS-007 | Implemented (backend and web, fix round 2026-11-26) |
 | UC-POS-008 | Implemented (backend and web, fix round 2026-11-26) |
 | UC-POS-009 | Implemented (backend and web, fix round 2026-11-26) |

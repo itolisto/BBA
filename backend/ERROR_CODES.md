@@ -235,7 +235,7 @@ The codes of UC-TRE-004..008 and, designed with increment 10a (2026-11-26), of U
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
-| `TRE_BANK_ACCOUNT_HAS_MOVEMENTS` | 409 | The bank account has movements: its ledger account never changes | none | BR-TRE-002 | UC-TRE-004 |
+| `TRE_BANK_ACCOUNT_HAS_MOVEMENTS` | 409 | The bank account has movements (or, since 10a, a live bank statement): its ledger account never changes | none | BR-TRE-002, BR-TRE-008 | UC-TRE-004 |
 | `TRE_CARD_SETTLEMENT_ABOVE_RECEIVABLE` | 422 | A card settlement's gross is above the card receivables still unsettled: the balance of the `CARD_RECEIVABLES` account up to the settlement's date, or over all dates | `gross`, `available` (cents, the lower of the two balances) | BR-TRE-014 | UC-TRE-015 (E5) |
 | `TRE_CARD_SETTLEMENT_STATUS_INVALID` | 409 | The card settlement is not `REGISTRADA` (it was voided) | `status` | BR-TRE-014 | UC-TRE-018 (E3) |
 | `TRE_ENTRY_RECONCILED` | 409 | The entry to void has a line matched in a closed bank reconciliation; the reconciliation is reopened first | `bankAccountId`, `statementId`, `year`, `month` | BR-TRE-013 | UC-TRE-008, UC-TRE-018, UC-PAY-010, UC-SAL-004, UC-SAL-010, UC-POS-006, UC-JRN-004 (designed with 10a) |

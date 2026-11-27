@@ -465,6 +465,13 @@
           "name" : {
             "type" : "string"
           },
+          "statementFormat" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/StatementFormatResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "updatedAt" : {
             "format" : "date-time",
             "type" : "string"
@@ -479,6 +486,65 @@
           }
         },
         "required" : [ "accountNumber", "accountType", "active", "bankName", "createdAt", "currency", "hasMovements", "id", "ledgerAccount", "name", "updatedAt", "version" ],
+        "type" : "object"
+      },
+      "BankMatchResponse" : {
+        "description" : "A match of statement lines with book items (UC-TRE-011, UC-TRE-023)",
+        "properties" : {
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MatchItemRef"
+            },
+            "type" : "array"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MatchLineRef"
+            },
+            "type" : "array"
+          },
+          "removeReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "removedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "removedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "statementId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "ACTIVA", "DESHECHA" ],
+            "type" : "string"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "version" : {
+            "description" : "1 while live, 2 once removed",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "createdAt", "id", "items", "lines", "statementId", "status", "total", "version" ],
         "type" : "object"
       },
       "BankMovementRequest" : {
@@ -614,6 +680,13 @@
             "enum" : [ "DEPOSITO", "NOTA_CREDITO_BANCARIA", "NOTA_DEBITO_BANCARIA", "TRANSFERENCIA" ],
             "type" : "string"
           },
+          "match" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/MovementMatchRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "project" : {
             "oneOf" : [ {
               "$ref" : "#/components/schemas/DimensionRef"
@@ -663,6 +736,129 @@
         "required" : [ "amount", "bankAccount", "bankReference", "concept", "createdAt", "date", "entry", "id", "kind", "status", "updatedAt", "version" ],
         "type" : "object"
       },
+      "BankStatementResponse" : {
+        "description" : "A bank statement of one bank account and month (UC-TRE-009, UC-TRE-010, UC-TRE-013, UC-TRE-019, UC-TRE-024, UC-TRE-025)",
+        "properties" : {
+          "bankAccount" : {
+            "$ref" : "#/components/schemas/StatementBankAccountRef"
+          },
+          "bookBalance" : {
+            "description" : "Cents: the ledger account's balance at the month end, live while ABIERTO, frozen at the close",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "canMatch" : {
+            "description" : "ABIERTO and the previous CERRADO or none (BR-TRE-011)",
+            "type" : "boolean"
+          },
+          "closedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "closedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "closedByName" : {
+            "type" : [ "string", "null" ]
+          },
+          "closingBalance" : {
+            "description" : "Cents, typed at the close; null while ABIERTO",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "difference" : {
+            "description" : "Cents: lastBalance less the opening and the lines; 0 once closed",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "discardedCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "import" : {
+            "$ref" : "#/components/schemas/StatementImportResult",
+            "description" : "Only in the answer of an import (UC-TRE-009)"
+          },
+          "lastBalance" : {
+            "description" : "Cents: the running balance of the month's last line, or the closing balance once closed",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "lineCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "linesTotal" : {
+            "description" : "Cents: the live movement lines (not the opening line)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "month" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "openingBalance" : {
+            "description" : "Cents: the first statement's as given; another's, the previous one's closing balance once it is closed",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "outstanding" : {
+            "$ref" : "#/components/schemas/OutstandingTotals"
+          },
+          "previous" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/StatementPreviousRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "reopenings" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StatementReopeningResponse"
+            },
+            "type" : "array"
+          },
+          "status" : {
+            "enum" : [ "ABIERTO", "CERRADO", "DESCARTADO" ],
+            "type" : "string"
+          },
+          "unmatchedCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "bankAccount", "bookBalance", "canMatch", "createdAt", "discardedCount", "id", "lineCount", "linesTotal", "month", "outstanding", "reopenings", "status", "unmatchedCount", "updatedAt", "version", "year" ],
+        "type" : "object"
+      },
       "BookBranch" : {
         "description" : "A branch as the inventory book shows it",
         "properties" : {
@@ -681,6 +877,20 @@
           }
         },
         "required" : [ "active", "code", "id", "name" ],
+        "type" : "object"
+      },
+      "BookDocumentRef" : {
+        "description" : "The document a book item's entry belongs to",
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "type" ],
         "type" : "object"
       },
       "BookEntry" : {
@@ -724,6 +934,74 @@
           }
         },
         "required" : [ "date", "id", "lines", "number", "status", "total", "type" ],
+        "type" : "object"
+      },
+      "BookItemResponse" : {
+        "description" : "A book item of the bank account: a journal line on its ledger account (UC-TRE-021)",
+        "properties" : {
+          "amount" : {
+            "description" : "Signed cents: debit less credit",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "bankReference" : {
+            "description" : "The cheque, transfer or slip number the document holds",
+            "type" : [ "string", "null" ]
+          },
+          "concept" : {
+            "type" : [ "string", "null" ]
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "description" : {
+            "type" : [ "string", "null" ]
+          },
+          "document" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BookDocumentRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "entryId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "entryNumber" : {
+            "type" : "string"
+          },
+          "entryStatus" : {
+            "enum" : [ "POSTED", "VOIDED" ],
+            "type" : "string"
+          },
+          "lineNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "match" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/LineMatchRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "origin" : {
+            "type" : "string"
+          },
+          "party" : {
+            "description" : "The supplier's or customer's name the document names",
+            "type" : [ "string", "null" ]
+          },
+          "reference" : {
+            "type" : [ "string", "null" ]
+          },
+          "type" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "date", "entryId", "entryNumber", "entryStatus", "lineNo", "origin", "type" ],
         "type" : "object"
       },
       "BookLine" : {
@@ -1367,6 +1645,40 @@
         "required" : [ "countedCash", "expectedCash" ],
         "type" : "object"
       },
+      "CloseStatementRequest" : {
+        "description" : "The body of UC-TRE-013",
+        "properties" : {
+          "closingBalance" : {
+            "description" : "Cents, the bank's final balance",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "closingBalance" ],
+        "type" : "object"
+      },
+      "CreateMatchRequest" : {
+        "description" : "The body of UC-TRE-011",
+        "properties" : {
+          "items" : {
+            "description" : "1 to 200 book items",
+            "items" : {
+              "$ref" : "#/components/schemas/MatchItemRequest"
+            },
+            "type" : "array"
+          },
+          "lineIds" : {
+            "description" : "1 to 200 statement lines",
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "items", "lineIds" ],
+        "type" : "object"
+      },
       "CustomerAccountRef" : {
         "properties" : {
           "code" : {
@@ -1893,6 +2205,31 @@
         "required" : [ "active", "code", "createdAt", "id", "name", "updatedAt", "version" ],
         "type" : "object"
       },
+      "DiscardLinesRequest" : {
+        "description" : "The body of UC-TRE-025: exactly one of lineIds, batch and all",
+        "properties" : {
+          "all" : {
+            "type" : [ "boolean", "null" ]
+          },
+          "batch" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "lineIds" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "reason" : {
+            "maxLength" : 500,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
       "EntryAccountResponse" : {
         "properties" : {
           "code" : {
@@ -2241,6 +2578,87 @@
           }
         },
         "required" : [ "account", "from", "items", "opening", "page", "to", "totals" ],
+        "type" : "object"
+      },
+      "ImportLineRequest" : {
+        "description" : "A line of UC-TRE-009",
+        "properties" : {
+          "amount" : {
+            "description" : "Signed cents, not 0, within ±1 000 000 000 000",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "balance" : {
+            "description" : "Cents, the bank's running balance",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "description" : {
+            "maxLength" : 200,
+            "type" : [ "string", "null" ]
+          },
+          "reference" : {
+            "maxLength" : 40,
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "amount", "date" ],
+        "type" : "object"
+      },
+      "ImportStatementRequest" : {
+        "description" : "The body of UC-TRE-009",
+        "properties" : {
+          "fileName" : {
+            "description" : "CSV only",
+            "maxLength" : 200,
+            "type" : [ "string", "null" ]
+          },
+          "fileSha256" : {
+            "description" : "CSV only, optional: 64 hexadecimal characters",
+            "type" : [ "string", "null" ]
+          },
+          "format" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/StatementFormatResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "lines" : {
+            "description" : "1 to 3 000 lines",
+            "items" : {
+              "$ref" : "#/components/schemas/ImportLineRequest"
+            },
+            "type" : "array"
+          },
+          "month" : {
+            "format" : "int32",
+            "maximum" : 12,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "openingBalance" : {
+            "description" : "Cents: the account's first statement only",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "skipDuplicates" : {
+            "type" : [ "boolean", "null" ]
+          },
+          "source" : {
+            "enum" : [ "CSV", "MANUAL" ],
+            "type" : "string"
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "lines", "month", "source", "year" ],
         "type" : "object"
       },
       "IncomeStatementResponse" : {
@@ -2807,6 +3225,77 @@
         "required" : [ "closing", "credit", "debit" ],
         "type" : "object"
       },
+      "LineMatchRef" : {
+        "description" : "The live match a line or a book item is in, and the statement it was made in",
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "month" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "statementId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "id", "month", "statementId", "year" ],
+        "type" : "object"
+      },
+      "LineMovementRequest" : {
+        "description" : "The body of UC-TRE-012: UC-TRE-007's without bankAccountId and amount",
+        "properties" : {
+          "bankReference" : {
+            "description" : "The line's reference by default; required when it has none",
+            "maxLength" : 30,
+            "type" : [ "string", "null" ]
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "businessLineId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "concept" : {
+            "maxLength" : 200,
+            "type" : "string"
+          },
+          "costCenterId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "counterpartAccountId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "date" : {
+            "description" : "The line's date by default; up to the statement's month end",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "destinationBankAccountId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "projectId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "concept", "kind" ],
+        "type" : "object"
+      },
       "ListResponseAccountFamilyResponse" : {
         "properties" : {
           "items" : {
@@ -2857,6 +3346,36 @@
           "items" : {
             "items" : {
               "$ref" : "#/components/schemas/BankMovementResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "ListResponseBankStatementResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BankStatementResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "ListResponseBookItemResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BookItemResponse"
             },
             "type" : "array"
           },
@@ -3032,6 +3551,21 @@
         "required" : [ "items", "page" ],
         "type" : "object"
       },
+      "ListResponseStatementLineResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StatementLineResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
       "ListResponseSupplierInvoiceResponse" : {
         "properties" : {
           "items" : {
@@ -3105,6 +3639,77 @@
           }
         },
         "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "MatchItemRef" : {
+        "description" : "A book item of a match",
+        "properties" : {
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "entryId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "entryNumber" : {
+            "type" : "string"
+          },
+          "entryStatus" : {
+            "enum" : [ "POSTED", "VOIDED" ],
+            "type" : "string"
+          },
+          "lineNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amount", "date", "entryId", "entryNumber", "entryStatus", "lineNo" ],
+        "type" : "object"
+      },
+      "MatchItemRequest" : {
+        "description" : "A book item named by a match: a journal line",
+        "properties" : {
+          "entryId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lineNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "entryId", "lineNo" ],
+        "type" : "object"
+      },
+      "MatchLineRef" : {
+        "description" : "A line of a match",
+        "properties" : {
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "reference" : {
+            "type" : [ "string", "null" ]
+          },
+          "statementId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "date", "id", "statementId" ],
         "type" : "object"
       },
       "MeResponse" : {
@@ -3188,6 +3793,17 @@
           }
         },
         "required" : [ "id", "number", "status" ],
+        "type" : "object"
+      },
+      "MovementMatchRef" : {
+        "description" : "The match a movement recorded from a statement line made (UC-TRE-012)",
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "id" ],
         "type" : "object"
       },
       "MovementResponse" : {
@@ -3673,6 +4289,33 @@
           }
         },
         "required" : [ "code", "id", "legalName", "nit", "status" ],
+        "type" : "object"
+      },
+      "OutstandingTotals" : {
+        "description" : "The outstanding items in cents (BR-TRE-012): live while ABIERTO, frozen once CERRADO",
+        "properties" : {
+          "bankCredits" : {
+            "description" : "Unmatched statement lines above zero up to this statement",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "bankDebits" : {
+            "description" : "Unmatched statement lines below zero up to this statement, as a positive amount",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "bookCredits" : {
+            "description" : "Unmatched book credits on or before the month end (cheques and payments not cleared)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "bookDebits" : {
+            "description" : "Unmatched book debits on or before the month end (deposits in transit)",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "bankCredits", "bankDebits", "bookCredits", "bookDebits" ],
         "type" : "object"
       },
       "PageInfo" : {
@@ -4554,6 +5197,17 @@
           }
         },
         "required" : [ "approvalLevel", "branch", "createdAt", "createdBy", "creator", "currency", "id", "lineCount", "number", "orderDate", "requiredDate", "status", "supplier", "total", "updatedAt", "version" ],
+        "type" : "object"
+      },
+      "ReasonRequest" : {
+        "description" : "The body of UC-TRE-023, UC-TRE-024",
+        "properties" : {
+          "reason" : {
+            "maxLength" : 500,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
         "type" : "object"
       },
       "ReceiptAccountRef" : {
@@ -5967,6 +6621,216 @@
         "required" : [ "status" ],
         "type" : "object"
       },
+      "StatementBankAccountRef" : {
+        "description" : "A bank account as a statement shows it",
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "bankName" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "active", "bankName", "id", "name" ],
+        "type" : "object"
+      },
+      "StatementFormatResponse" : {
+        "description" : "A CSV column mapping (UC-TRE-009), columns numbered from 1",
+        "properties" : {
+          "amountColumn" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "balanceColumn" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "creditColumn" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "dateColumn" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "dateFormat" : {
+            "enum" : [ "DD/MM/YYYY", "D/M/YYYY", "YYYY-MM-DD", "DD-MM-YYYY", "MM/DD/YYYY" ],
+            "type" : "string"
+          },
+          "debitColumn" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "debitPositive" : {
+            "type" : [ "boolean", "null" ]
+          },
+          "decimalSeparator" : {
+            "enum" : [ ".", "," ],
+            "type" : "string"
+          },
+          "descriptionColumn" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "headerRow" : {
+            "type" : [ "boolean", "null" ]
+          },
+          "referenceColumn" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "skipRows" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "dateColumn", "dateFormat", "decimalSeparator" ],
+        "type" : "object"
+      },
+      "StatementImportResult" : {
+        "description" : "What an import wrote (UC-TRE-009)",
+        "properties" : {
+          "batch" : {
+            "description" : "The batch written, null when every line was a duplicate",
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "imported" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "skipped" : {
+            "description" : "The indexes (from 0) of the request's lines skipped as duplicates",
+            "items" : {
+              "format" : "int32",
+              "type" : "integer"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "imported", "skipped" ],
+        "type" : "object"
+      },
+      "StatementLineResponse" : {
+        "description" : "A line of a bank statement (UC-TRE-020)",
+        "properties" : {
+          "amount" : {
+            "description" : "Signed cents: above zero brings money in",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "balance" : {
+            "description" : "Cents, the bank's running balance after the line",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "batch" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "description" : {
+            "type" : [ "string", "null" ]
+          },
+          "discardReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "discardedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "discardedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "MOVIMIENTO", "SALDO_INICIAL" ],
+            "type" : "string"
+          },
+          "match" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/LineMatchRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "position" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "reference" : {
+            "type" : [ "string", "null" ]
+          },
+          "statementId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "PENDIENTE", "CONCILIADA", "DESCARTADA" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "batch", "date", "id", "kind", "position", "statementId", "status" ],
+        "type" : "object"
+      },
+      "StatementPreviousRef" : {
+        "description" : "The previous month's statement of the bank account",
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "month" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "status" : {
+            "enum" : [ "ABIERTO", "CERRADO", "DESCARTADO" ],
+            "type" : "string"
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "id", "month", "status", "year" ],
+        "type" : "object"
+      },
+      "StatementReopeningResponse" : {
+        "description" : "A reopening of the statement (UC-TRE-024)",
+        "properties" : {
+          "at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "by" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "byName" : {
+            "type" : [ "string", "null" ]
+          },
+          "reason" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "at", "by", "reason" ],
+        "type" : "object"
+      },
       "StatementRow" : {
         "properties" : {
           "amount" : {
@@ -6101,6 +6965,41 @@
           }
         },
         "required" : [ "cells", "product", "quantity" ],
+        "type" : "object"
+      },
+      "SuggestionResponse" : {
+        "description" : "A proposed pair of a pending line and an unmatched book item (UC-TRE-022)",
+        "properties" : {
+          "days" : {
+            "description" : "The item's date less the line's, in days",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "item" : {
+            "$ref" : "#/components/schemas/BookItemResponse"
+          },
+          "line" : {
+            "$ref" : "#/components/schemas/StatementLineResponse"
+          },
+          "reason" : {
+            "enum" : [ "REFERENCE", "DATE" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "days", "item", "line", "reason" ],
+        "type" : "object"
+      },
+      "SuggestionsResponse" : {
+        "description" : "The pairs proposed for a statement (UC-TRE-022)",
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SuggestionResponse"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "items" ],
         "type" : "object"
       },
       "SupplierInvoiceLineRequest" : {
@@ -8107,6 +9006,66 @@
         "tags" : [ "TRE" ]
       }
     },
+    "/api/v1/bank-accounts/{id}/statements" : {
+      "post" : {
+        "operationId" : "importBankStatement",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ImportStatementRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BankStatementResponse"
+                }
+              }
+            },
+            "description" : "The statement, created (201) or appended to (200), with `import`",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-TRE-009: Import a bank statement's lines for a month of a bank account",
+        "tags" : [ "TRE" ]
+      }
+    },
     "/api/v1/bank-movements" : {
       "get" : {
         "operationId" : "listBankMovements",
@@ -8314,6 +9273,611 @@
           }
         },
         "summary" : "UC-TRE-008: Void a bank movement, which reverses its entry",
+        "tags" : [ "TRE" ]
+      }
+    },
+    "/api/v1/bank-statements" : {
+      "get" : {
+        "operationId" : "listBankStatements",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "bankAccountId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "year",
+          "schema" : {
+            "type" : "integer"
+          }
+        }, {
+          "description" : "With none, ABIERTO and CERRADO",
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "ABIERTO", "CERRADO", "DESCARTADO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`period`, `bankAccount`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseBankStatementResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-TRE-010: List the bank statements",
+        "tags" : [ "TRE" ]
+      }
+    },
+    "/api/v1/bank-statements/{id}" : {
+      "get" : {
+        "operationId" : "getBankStatement",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BankStatementResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-TRE-019: See a bank statement and its reconciliation",
+        "tags" : [ "TRE" ]
+      }
+    },
+    "/api/v1/bank-statements/{id}/book-items" : {
+      "get" : {
+        "operationId" : "listBankStatementBookItems",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Those matched in this statement",
+          "in" : "query",
+          "name" : "matched",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Entry number, reference or concept",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 50,
+            "type" : "string"
+          }
+        }, {
+          "description" : "Signed cents",
+          "in" : "query",
+          "name" : "amount",
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`date`, `amount`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseBookItemResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-TRE-021: List a statement's book items",
+        "tags" : [ "TRE" ]
+      }
+    },
+    "/api/v1/bank-statements/{id}/close" : {
+      "post" : {
+        "operationId" : "closeBankStatement",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"14\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CloseStatementRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BankStatementResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-TRE-013: Close a month's reconciliation",
+        "tags" : [ "TRE" ]
+      }
+    },
+    "/api/v1/bank-statements/{id}/discard" : {
+      "post" : {
+        "operationId" : "discardBankStatementLines",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DiscardLinesRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BankStatementResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-TRE-025: Discard statement lines, a batch or the whole statement",
+        "tags" : [ "TRE" ]
+      }
+    },
+    "/api/v1/bank-statements/{id}/lines" : {
+      "get" : {
+        "operationId" : "listBankStatementLines",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "With none, the live lines",
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "PENDIENTE", "CONCILIADA", "DESCARTADA" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "description" : "Description or reference",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 50,
+            "type" : "string"
+          }
+        }, {
+          "description" : "Also the earlier statements' pending lines, first",
+          "in" : "query",
+          "name" : "carried",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`date`, `amount`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseStatementLineResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-TRE-020: List a statement's lines",
+        "tags" : [ "TRE" ]
+      }
+    },
+    "/api/v1/bank-statements/{id}/lines/{lineId}/movement" : {
+      "post" : {
+        "operationId" : "recordBankMovementFromLine",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "lineId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LineMovementRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BankMovementResponse"
+                }
+              }
+            },
+            "description" : "The new movement, with its match",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-TRE-012: Record a bank movement from a statement line, matched with it (needs bank.reconcile too)",
+        "tags" : [ "TRE" ]
+      }
+    },
+    "/api/v1/bank-statements/{id}/matches" : {
+      "post" : {
+        "operationId" : "createBankMatch",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateMatchRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BankMatchResponse"
+                }
+              }
+            },
+            "description" : "The new match",
+            "headers" : {
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-TRE-011: Match statement lines with book items",
+        "tags" : [ "TRE" ]
+      }
+    },
+    "/api/v1/bank-statements/{id}/matches/{matchId}" : {
+      "delete" : {
+        "operationId" : "removeBankMatch",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "matchId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The match's version, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BankMatchResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-TRE-023: Remove a match of an open statement",
+        "tags" : [ "TRE" ]
+      }
+    },
+    "/api/v1/bank-statements/{id}/reopen" : {
+      "post" : {
+        "operationId" : "reopenBankStatement",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"9\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BankStatementResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-TRE-024: Reopen a closed reconciliation (not by its closer)",
+        "tags" : [ "TRE" ]
+      }
+    },
+    "/api/v1/bank-statements/{id}/suggestions" : {
+      "get" : {
+        "operationId" : "suggestBankMatches",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SuggestionsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-TRE-022: Suggest matches of a statement's lines with book items",
         "tags" : [ "TRE" ]
       }
     },

@@ -77,6 +77,8 @@ function methodSource({ path, method, operation }) {
   if (operation.requestBody) args.push(`body: operations['${id}']['requestBody']['content']['application/json']`);
   const url = path.replace(/\{([^}]+)\}/g, (_, name) => `\${encodeURIComponent(String(params.path['${name}']))}`);
   const options = [];
+  // A DELETE with a body (UC-TRE-023: the reason a match is removed): HttpClient.delete takes it among its options.
+  if (method === 'delete' && operation.requestBody) options.push('body');
   if (has('query')) options.push('params: toQuery(params?.query)');
   if (has('header')) options.push('headers: toHeaders(params?.header)');
   if (versioned) options.push(`context: versionedBy(params.path['${resourceParam.name}'])`);

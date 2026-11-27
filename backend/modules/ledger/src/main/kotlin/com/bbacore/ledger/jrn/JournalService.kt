@@ -6,6 +6,7 @@ import com.bbacore.audit.api.AuditWriter
 import com.bbacore.kernel.SortKey
 import com.bbacore.kernel.UuidV7
 import com.bbacore.ledger.api.DocumentRef
+import com.bbacore.ledger.api.EntryVoidHolds
 import com.bbacore.ledger.api.PostedEntry
 import com.bbacore.ledger.api.PostingPurpose
 import com.bbacore.ledger.api.VoidedEntry
@@ -70,6 +71,8 @@ internal class JournalService(
     private val numbers: NumberSequences,
     private val dimensions: Dimensions,
     private val clock: Clock,
+    /** ADR-0016, amendment 2: the upper modules that may refuse a void (`treasury`'s closed reconciliations, BR-TRE-013). */
+    private val voidHolds: List<EntryVoidHolds>,
 ) {
     private class AccountRow(
         val id: UUID,
@@ -294,6 +297,9 @@ internal class JournalService(
         if (expectedVersion != null && original.version != expectedVersion) {
             throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to original.version))
         }
+        // ADR-0016, amendment 2 (UC-JRN-004 E12 and every document's void, BR-TRE-013): with the entry locked, each holder may refuse
+        // it with its own code; nothing is written yet and no number is taken.
+        voidHolds.forEach { it.check(listOf(id)) }
 
         val number = numbers.next(TYPE_REVERSAL, original.date.year)
         val reversalId =
@@ -561,15 +567,27 @@ internal class JournalService(
 
     /**
      * `Postings.checkVoid`: the period of each live entry of [document], locked shared and open (UC-JRN-004 E3's refusal, without
-     * writing). Distinct periods in date order, so two checks of one document lock in one order.
+     * writing). Distinct periods in date order, so two checks of one document lock in one order. Then (ADR-0016, amendment 2) the
+     * live entries `FOR NO KEY UPDATE` in id order, as [reverse] locks them, and the [voidHolds] asked with them: a reconciliation's
+     * close, which locks its matched entries `FOR SHARE`, and this check are serialised on the entry's row (UC-SAL-004 E16).
      */
     @Transactional(propagation = Propagation.MANDATORY)
     fun checkVoid(document: DocumentRef) {
-        liveEntriesOf(document)
+        val live = liveEntriesOf(document)
+        live
             .map { it.date.year to it.date.monthValue }
             .distinct()
             .sortedWith(compareBy({ it.first }, { it.second }))
             .forEach { (year, month) -> lockPeriod(year, month) }
+        if (live.isEmpty()) return
+        val locked =
+            jdbc
+                .sql("SELECT id FROM journal_entry WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id FOR NO KEY UPDATE")
+                .param("tenant", TenantContext.require())
+                .param("ids", SqlArrayValue("uuid", *live.map { it.id }.toTypedArray()))
+                .query { rs, _ -> rs.getObject("id", UUID::class.java) }
+                .list()
+        voidHolds.forEach { it.check(locked) }
     }
 
     /** `Postings.checkPeriod`: the period of [date], locked shared and open, without writing (UC-POS-005 A6). */
