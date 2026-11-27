@@ -103,21 +103,78 @@ internal class MatchService(
     ): BankMatchResponse {
         val (row, bank) = lockStatement(statementId, withPrevious = false)
         if (row.status != StatementStatus.ABIERTO) throw statusInvalid(row.status) // E3
-        val tenant = TenantContext.require()
-        val match =
-            jdbc
-                .sql(
-                    "SELECT status, version FROM bank_match WHERE tenant_id = :tenant AND id = :id AND statement_id = :statement FOR UPDATE",
-                ).param("tenant", tenant)
-                .param("id", matchId)
-                .param("statement", row.id)
-                .query { rs, _ -> MatchStatus.valueOf(rs.getString("status")) to rs.getLong("version") }
-                .optional()
-                .orElse(null) ?: throw notFound() // E2
+        val match = lockMatch(row, matchId) ?: throw notFound() // E2
         if (match.first != MatchStatus.ACTIVA) {
             throw ApiException(TreErrorCode.TRE_MATCH_STATUS_INVALID, mapOf("status" to match.first.name)) // E4
         }
         if (match.second != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to match.second)) // E5
+        return release(row, bank, matchId, match.second, reason, session)
+    }
+
+    /**
+     * UC-TRE-018 (the caller's decision of 2026-11-26): a card settlement's void removes the live match of its entry's bank line in
+     * the void's transaction, as UC-TRE-023 would, with the void's reason. Locks in the order of 10a: the bank account `FOR SHARE`,
+     * the match's statement (its previous `FOR SHARE`, then itself `FOR NO KEY UPDATE`), the match and its lines `FOR UPDATE`;
+     * the caller holds its settlement before and posts the reversal after. A match in a `CERRADO` statement is left as it is: the
+     * ledger's hold then refuses the void (`TRE_ENTRY_RECONCILED`, BR-TRE-013). A match removed meanwhile is looked up again.
+     */
+    @Transactional
+    internal fun releaseForVoid(
+        item: BookLineRef,
+        reason: String,
+        session: CurrentSession,
+    ) {
+        repeat(RELEASE_ATTEMPTS) {
+            val live = liveMatchOf(item) ?: return
+            val (row, bank) = lockStatement(live.second)
+            if (row.status != StatementStatus.ABIERTO) return
+            val match = lockMatch(row, live.first)
+            if (match != null && match.first == MatchStatus.ACTIVA) {
+                release(row, bank, live.first, match.second, reason, session)
+                return
+            }
+        }
+        error("the match of ${item.entryId} kept changing while its void waited")
+    }
+
+    /** The live match holding [item] and the statement it was made in, read without a lock (`bank_match_item_line_uq`). */
+    internal fun liveMatchOf(item: BookLineRef): Pair<UUID, UUID>? =
+        jdbc
+            .sql(
+                "SELECT m.id, m.statement_id FROM bank_match_item i JOIN bank_match m ON m.tenant_id = i.tenant_id AND m.id = i.match_id " +
+                    "WHERE i.tenant_id = :tenant AND i.entry_id = :entry AND i.line_no = :line AND i.active",
+            ).param("tenant", TenantContext.require())
+            .param("entry", item.entryId)
+            .param("line", item.lineNo)
+            .query { rs, _ -> rs.getObject("id", UUID::class.java) to rs.getObject("statement_id", UUID::class.java) }
+            .optional()
+            .orElse(null)
+
+    /** The match of [row] `FOR UPDATE`: its state and version, or null when it is not the statement's. */
+    private fun lockMatch(
+        row: StatementRow,
+        matchId: UUID,
+    ): Pair<MatchStatus, Long>? =
+        jdbc
+            .sql("SELECT status, version FROM bank_match WHERE tenant_id = :tenant AND id = :id AND statement_id = :statement FOR UPDATE")
+            .param("tenant", TenantContext.require())
+            .param("id", matchId)
+            .param("statement", row.id)
+            .query { rs, _ -> MatchStatus.valueOf(rs.getString("status")) to rs.getLong("version") }
+            .optional()
+            .orElse(null)
+
+    /** Step 5 of UC-TRE-023 on a locked live match: removed, its lines released, the statement's version, the audit event. */
+    @Suppress("LongParameterList")
+    private fun release(
+        row: StatementRow,
+        bank: StatementBank,
+        matchId: UUID,
+        version: Long,
+        reason: String,
+        session: CurrentSession,
+    ): BankMatchResponse {
+        val tenant = TenantContext.require()
         val lineIds =
             jdbc
                 .sql("SELECT id FROM bank_statement_line WHERE tenant_id = :tenant AND match_id = :id ORDER BY id")
@@ -139,7 +196,7 @@ internal class MatchService(
                 .param("reason", reason)
                 .param("tenant", tenant)
                 .param("id", matchId)
-                .param("version", match.second)
+                .param("version", version)
                 .update()
         check(updated == 1) { "the match was locked, so the conditional update must find it" }
         jdbc
@@ -251,7 +308,7 @@ internal class MatchService(
     // ---- shared -------------------------------------------------------------------------------------------------------------
 
     /** The bank account `FOR SHARE`, the previous statement `FOR SHARE`, then the statement `FOR NO KEY UPDATE` ("Lock order of 10a"). */
-    private fun lockStatement(
+    internal fun lockStatement(
         id: UUID,
         withPrevious: Boolean = true,
     ): Pair<StatementRow, StatementBank> {
@@ -263,7 +320,7 @@ internal class MatchService(
     }
 
     /** BR-TRE-011: a statement takes a match while `ABIERTO` and its previous `CERRADO`, or as the account's first. */
-    private fun openForMatching(row: StatementRow) {
+    internal fun openForMatching(row: StatementRow) {
         if (row.status != StatementStatus.ABIERTO) throw statusInvalid(row.status)
         if (row.isFirst) return
         val previous = checkNotNull(reads.previous(row, Lock.SHARE)) { "a later statement has its previous (bank_statement_guard)" }
@@ -276,7 +333,7 @@ internal class MatchService(
     }
 
     /** UC-TRE-011 E4: a line of the statement's bank account, of this or an earlier statement, pending. */
-    private fun checkLine(
+    internal fun checkLine(
         row: StatementRow,
         line: LineRow,
     ) {
@@ -328,7 +385,7 @@ internal class MatchService(
             .toSet()
 
     /** Step 5 of UC-TRE-011 (and step 6 of UC-TRE-012): the match, its items, its lines `CONCILIADA`, the statement's version. */
-    private fun insertMatch(
+    internal fun insertMatch(
         row: StatementRow,
         lines: List<LineRow>,
         items: List<BookLine>,
@@ -435,5 +492,6 @@ internal class MatchService(
         const val BANK_REFERENCE = "bankReference"
         const val MOVEMENT_REFERENCE_LENGTH = 30
         const val ORIGIN_REVERSAL = "REVERSAL"
+        const val RELEASE_ATTEMPTS = 3
     }
 }

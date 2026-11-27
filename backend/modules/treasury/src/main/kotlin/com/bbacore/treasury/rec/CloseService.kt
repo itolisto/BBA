@@ -447,34 +447,12 @@ internal class CloseService(
     private fun figures(
         row: StatementRow,
         bank: StatementBank,
-    ): Figures {
-        val tenant = TenantContext.require()
-        val book =
-            jdbc
-                .sql(
-                    "SELECT b.entry_id, b.line_no, b.entry_date, b.posting_seq, b.debit, b.credit, b.description, b.entry_number, " +
-                        "b.entry_type, b.origin, b.document_type, b.document_id, b.reference, b.concept " +
-                        "FROM account_book_lines(:ledger, :through) b WHERE ${StatementReads.UNMATCHED} " +
-                        "ORDER BY b.entry_date, b.posting_seq, b.line_no",
-                ).param("tenant", tenant)
-                .param("ledger", bank.ledgerAccountId)
-                .param("through", row.monthEnd)
-                .query { rs, _ -> reads.bookRow(rs) }
-                .list()
-        val lines =
-            jdbc
-                .sql(
-                    "SELECT ${StatementReads.LINE_COLUMNS.split(", ").joinToString(", ") { "l.$it" }} FROM bank_statement_line l " +
-                        "JOIN bank_statement s ON s.tenant_id = l.tenant_id AND s.id = l.statement_id " +
-                        "WHERE l.tenant_id = :tenant AND l.bank_account_id = :bank AND l.status = 'PENDIENTE' " +
-                        "AND s.year * 12 + s.month - 1 <= :ordinal ORDER BY l.line_date, l.batch_no, l.position, l.id",
-                ).param("tenant", tenant)
-                .param("bank", row.bankAccountId)
-                .param("ordinal", row.ordinal)
-                .query { rs, _ -> reads.lineRow(rs) }
-                .list()
-        return Figures(accountLines.balance(bank.ledgerAccountId, row.monthEnd), book, lines)
-    }
+    ): Figures =
+        Figures(
+            accountLines.balance(bank.ledgerAccountId, row.monthEnd),
+            reads.outstandingBookItems(bank.ledgerAccountId, row.monthEnd),
+            reads.outstandingBankLines(row),
+        )
 
     private fun insertOutstanding(
         row: StatementRow,

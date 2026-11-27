@@ -736,6 +736,64 @@
         "required" : [ "amount", "bankAccount", "bankReference", "concept", "createdAt", "date", "entry", "id", "kind", "status", "updatedAt", "version" ],
         "type" : "object"
       },
+      "BankReconciliationReport" : {
+        "description" : "The bank reconciliation of a bank account and month (UC-TRE-014)",
+        "properties" : {
+          "bankAccount" : {
+            "$ref" : "#/components/schemas/StatementBankAccountRef"
+          },
+          "bookBalance" : {
+            "description" : "Cents: the ledger account's balance at the month end",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "closedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "closedByName" : {
+            "type" : [ "string", "null" ]
+          },
+          "closingBalance" : {
+            "description" : "Cents: the bank's final balance; while open, the opening plus the lines, null when the opening is unknown",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "difference" : {
+            "description" : "Cents: bank + deposits in transit − cheques − bank credits + bank debits − book balance; 0 once closed, null while the bank's balance is unknown",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "final" : {
+            "description" : "True for a closed month (its frozen close); false for an open one (a draft, live figures)",
+            "type" : "boolean"
+          },
+          "groups" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ReconciliationGroup"
+            },
+            "type" : "array"
+          },
+          "month" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "statementId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "ABIERTO", "CERRADO", "DESCARTADO" ],
+            "type" : "string"
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "bankAccount", "bookBalance", "final", "groups", "month", "statementId", "status", "year" ],
+        "type" : "object"
+      },
       "BankStatementResponse" : {
         "description" : "A bank statement of one bank account and month (UC-TRE-009, UC-TRE-010, UC-TRE-013, UC-TRE-019, UC-TRE-024, UC-TRE-025)",
         "properties" : {
@@ -1080,6 +1138,195 @@
         "required" : [ "branch", "low", "quantity" ],
         "type" : "object"
       },
+      "CardSettlementRequest" : {
+        "description" : "The body of UC-TRE-015",
+        "properties" : {
+          "bankAccountId" : {
+            "description" : "The line's statement's bank account",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "businessLineId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "concept" : {
+            "maxLength" : 200,
+            "type" : "string"
+          },
+          "costCenterId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "date" : {
+            "description" : "From the line's date to its statement's month end, not after today",
+            "format" : "date",
+            "type" : "string"
+          },
+          "fee" : {
+            "description" : "Cents, 0 or more, below gross",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "gross" : {
+            "description" : "Cents, 1 to 1 000 000 000 000",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "processor" : {
+            "maxLength" : 80,
+            "type" : "string"
+          },
+          "processorReference" : {
+            "maxLength" : 30,
+            "type" : "string"
+          },
+          "projectId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "statementLineId" : {
+            "description" : "The payout line (above zero) of an imported statement",
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "bankAccountId", "concept", "date", "fee", "gross", "processor", "processorReference", "statementLineId" ],
+        "type" : "object"
+      },
+      "CardSettlementResponse" : {
+        "description" : "A card processor's payout (UC-TRE-015..018)",
+        "properties" : {
+          "bankAccount" : {
+            "$ref" : "#/components/schemas/SettlementBankAccountRef"
+          },
+          "branch" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/DimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "businessLine" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/DimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "concept" : {
+            "type" : "string"
+          },
+          "costCenter" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/DimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "entry" : {
+            "$ref" : "#/components/schemas/SettlementEntryRef"
+          },
+          "fee" : {
+            "description" : "Cents: the processor's commission, its IVA inside (a-31)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "gross" : {
+            "description" : "Cents: the card sales settled",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "match" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/LineMatchRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "net" : {
+            "description" : "Cents: what the bank received, gross less fee",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "processor" : {
+            "type" : "string"
+          },
+          "processorReference" : {
+            "type" : "string"
+          },
+          "project" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/DimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "reversal" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/SettlementReversalRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "statementLine" : {
+            "$ref" : "#/components/schemas/SettlementLineRef"
+          },
+          "status" : {
+            "enum" : [ "REGISTRADA", "ANULADA" ],
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "voidReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "voidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "voidedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "voidedByName" : {
+            "description" : "The name of the person who voided it, when known",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "bankAccount", "concept", "createdAt", "date", "entry", "fee", "gross", "id", "net", "processor", "processorReference", "statementLine", "status", "updatedAt", "version" ],
+        "type" : "object"
+      },
       "CashBankAccountRef" : {
         "properties" : {
           "bankName" : {
@@ -1110,6 +1357,26 @@
           }
         },
         "required" : [ "code", "id", "legalName" ],
+        "type" : "object"
+      },
+      "CashDepositReconciliation" : {
+        "description" : "Where the bank reconciliation matched a deposit (treasury.api.BankReconciliations)",
+        "properties" : {
+          "month" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "statementStatus" : {
+            "description" : "The statement's state: ABIERTO while the month's reconciliation is open, CERRADO once closed",
+            "enum" : [ "ABIERTO", "CERRADO" ],
+            "type" : "string"
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "month", "statementStatus", "year" ],
         "type" : "object"
       },
       "CashDepositRequest" : {
@@ -1231,6 +1498,13 @@
           "id" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "reconciliation" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CashDepositReconciliation"
+            }, {
+              "type" : "null"
+            } ]
           },
           "reversal" : {
             "oneOf" : [ {
@@ -2257,7 +2531,7 @@
             "type" : "string"
           },
           "type" : {
-            "enum" : [ "BANK_MOVEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION" ],
+            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION" ],
             "type" : "string"
           }
         },
@@ -3376,6 +3650,21 @@
           "items" : {
             "items" : {
               "$ref" : "#/components/schemas/BookItemResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "ListResponseCardSettlementResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CardSettlementResponse"
             },
             "type" : "array"
           },
@@ -5719,6 +6008,71 @@
         "required" : [ "kind" ],
         "type" : "object"
       },
+      "ReconciliationGroup" : {
+        "description" : "A group of the reconciliation with its items",
+        "properties" : {
+          "code" : {
+            "enum" : [ "DEPOSITOS_EN_TRANSITO", "CHEQUES_EN_CIRCULACION", "CREDITOS_BANCO_NO_REGISTRADOS", "DEBITOS_BANCO_NO_REGISTRADOS" ],
+            "type" : "string"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ReconciliationItem"
+            },
+            "type" : "array"
+          },
+          "total" : {
+            "description" : "Cents, above zero or 0",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "code", "items", "total" ],
+        "type" : "object"
+      },
+      "ReconciliationItem" : {
+        "description" : "An outstanding item of the reconciliation: a book item or a statement line",
+        "properties" : {
+          "amount" : {
+            "description" : "Cents, above zero: the group carries the sign",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "description" : {
+            "description" : "The entry's concept, or the line's description",
+            "type" : [ "string", "null" ]
+          },
+          "entryId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "kind" : {
+            "enum" : [ "BOOK", "BANK" ],
+            "type" : "string"
+          },
+          "lineNo" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "number" : {
+            "description" : "The entry's number for a book item; null for a statement line",
+            "type" : [ "string", "null" ]
+          },
+          "reference" : {
+            "type" : [ "string", "null" ]
+          },
+          "statementLineId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "amount", "date", "kind" ],
+        "type" : "object"
+      },
       "RejectRequest" : {
         "properties" : {
           "reason" : {
@@ -6580,6 +6934,73 @@
           }
         },
         "required" : [ "absoluteExpiresAt", "idleExpiresAt" ],
+        "type" : "object"
+      },
+      "SettlementBankAccountRef" : {
+        "description" : "A bank account as a card settlement shows it",
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "bankName" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "active", "bankName", "id", "name" ],
+        "type" : "object"
+      },
+      "SettlementEntryRef" : {
+        "description" : "The settlement's journal entry",
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "POSTED", "VOIDED" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "number", "status" ],
+        "type" : "object"
+      },
+      "SettlementLineRef" : {
+        "description" : "The payout line of a bank statement the settlement was recorded from",
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "statementId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "statementId" ],
+        "type" : "object"
+      },
+      "SettlementReversalRef" : {
+        "description" : "The reversal of the settlement's entry, once voided",
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "number" ],
         "type" : "object"
       },
       "SignInRequest" : {
@@ -7909,7 +8330,7 @@
             } ]
           },
           "role" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "ISR_WITHHELD" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD" ],
             "type" : "string"
           },
           "updatedAt" : {
@@ -8304,6 +8725,17 @@
         "properties" : {
           "reason" : {
             "maxLength" : 200,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "VoidCardSettlementRequest" : {
+        "description" : "The body of UC-TRE-018",
+        "properties" : {
+          "reason" : {
+            "maxLength" : 500,
             "type" : "string"
           }
         },
@@ -9878,6 +10310,213 @@
           }
         },
         "summary" : "UC-TRE-022: Suggest matches of a statement's lines with book items",
+        "tags" : [ "TRE" ]
+      }
+    },
+    "/api/v1/card-settlements" : {
+      "get" : {
+        "operationId" : "listCardSettlements",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "bankAccountId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Contains, ignoring case and accents",
+          "in" : "query",
+          "name" : "processor",
+          "schema" : {
+            "maxLength" : 80,
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "REGISTRADA", "ANULADA" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`date`, `gross`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseCardSettlementResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-TRE-016: List the card settlements",
+        "tags" : [ "TRE" ]
+      },
+      "post" : {
+        "operationId" : "recordCardSettlement",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CardSettlementRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CardSettlementResponse"
+                }
+              }
+            },
+            "description" : "The new settlement, with its match",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-TRE-015: Record a card settlement from its payout line; posts its entry and matches it (needs bank.reconcile)",
+        "tags" : [ "TRE" ]
+      }
+    },
+    "/api/v1/card-settlements/{id}" : {
+      "get" : {
+        "operationId" : "getCardSettlement",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CardSettlementResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-TRE-017: See a card settlement",
+        "tags" : [ "TRE" ]
+      }
+    },
+    "/api/v1/card-settlements/{id}/void" : {
+      "post" : {
+        "operationId" : "voidCardSettlement",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/VoidCardSettlementRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CardSettlementResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-TRE-018: Void a card settlement, which reverses its entry (not by its recorder)",
         "tags" : [ "TRE" ]
       }
     },
@@ -12557,6 +13196,50 @@
         "tags" : [ "FIN" ]
       }
     },
+    "/api/v1/reports/bank-reconciliation" : {
+      "get" : {
+        "operationId" : "getBankReconciliationReport",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "bankAccountId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "year",
+          "required" : true,
+          "schema" : {
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "month",
+          "required" : true,
+          "schema" : {
+            "maximum" : 12,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BankReconciliationReport"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-TRE-014: Bank reconciliation report of a bank account and month",
+        "tags" : [ "TRE" ]
+      }
+    },
     "/api/v1/reports/equity-changes" : {
       "get" : {
         "operationId" : "getEquityChanges",
@@ -14293,7 +14976,7 @@
           "name" : "role",
           "required" : true,
           "schema" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "ISR_WITHHELD" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD" ],
             "type" : "string"
           }
         } ],

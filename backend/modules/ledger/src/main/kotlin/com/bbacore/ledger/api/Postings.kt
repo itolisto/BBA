@@ -28,6 +28,9 @@ enum class DocumentType(
     val copiesCredits: Boolean = false,
 ) {
     BANK_MOVEMENT(PostingOrigin.TREASURY),
+
+    /** A card processor's payout (UC-TRE-015): its entry `IN` debits the bank and the commission, credits the card receivable (BR-TRE-014). */
+    CARD_SETTLEMENT(PostingOrigin.TREASURY),
     SUPPLIER_INVOICE(PostingOrigin.PURCHASING),
     SUPPLIER_PAYMENT(PostingOrigin.PURCHASING, copiesDebits = true),
 

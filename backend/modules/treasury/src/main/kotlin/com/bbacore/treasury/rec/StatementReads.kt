@@ -409,6 +409,36 @@ internal class StatementReads(
             .query { rs, _ -> rs.getLong("credits") to rs.getLong("debits") }
             .single()
 
+    /** The unmatched book items of the ledger account dated up to [through], in the books' order (a close freezes them). */
+    fun outstandingBookItems(
+        ledgerAccountId: UUID,
+        through: LocalDate,
+    ): List<BookRow> =
+        jdbc
+            .sql(
+                "SELECT b.entry_id, b.line_no, b.entry_date, b.posting_seq, b.debit, b.credit, b.description, b.entry_number, " +
+                    "b.entry_type, b.origin, b.document_type, b.document_id, b.reference, b.concept " +
+                    "FROM account_book_lines(:ledger, :through) b WHERE $UNMATCHED ORDER BY b.entry_date, b.posting_seq, b.line_no",
+            ).param("tenant", TenantContext.require())
+            .param("ledger", ledgerAccountId)
+            .param("through", through)
+            .query { rs, _ -> bookRow(rs) }
+            .list()
+
+    /** The bank account's pending lines of [row] and its earlier statements, in the bank's order (a close freezes them). */
+    fun outstandingBankLines(row: StatementRow): List<LineRow> =
+        jdbc
+            .sql(
+                "SELECT ${LINE_COLUMNS.split(", ").joinToString(", ") { "l.$it" }} FROM bank_statement_line l " +
+                    "JOIN bank_statement s ON s.tenant_id = l.tenant_id AND s.id = l.statement_id " +
+                    "WHERE l.tenant_id = :tenant AND l.bank_account_id = :bank AND l.status = 'PENDIENTE' " +
+                    "AND s.year * 12 + s.month - 1 <= :ordinal ORDER BY l.line_date, l.batch_no, l.position, l.id",
+            ).param("tenant", TenantContext.require())
+            .param("bank", row.bankAccountId)
+            .param("ordinal", row.ordinal)
+            .query { rs, _ -> lineRow(rs) }
+            .list()
+
     // ---- lines ----------------------------------------------------------------------------------------------------------------
 
     fun lineRow(rs: ResultSet): LineRow =

@@ -59,19 +59,6 @@ class StatementImportApiTest : ReconciliationTestBase() {
                 """{"ledgerAccountId":"${c.account("111020104")}"}""",
                 "\"${account.read<Int>("$.version")}\"",
             ).expectError(409, "TRE_BANK_ACCOUNT_HAS_MOVEMENTS")
-        // An inactive bank account without movements takes a statement unmarked; its statement keeps its ledger account (BR-TRE-008).
-        val closed = c.bankAccount("111020103", "BAC dólares", "BAC Credomatic", "000-3", active = false)
-        c.imported(11, sample, opening = 0, bank = closed)
-        assertEquals(false, c.auditor.get("/api/v1/bank-accounts/$closed").read<Boolean>("$.hasMovements"))
-        c.manager
-            .patch("/api/v1/bank-accounts/$closed", """{"ledgerAccountId":"${c.account("111020104")}"}""", "\"1\"")
-            .expectError(409, "TRE_BANK_ACCOUNT_HAS_MOVEMENTS")
-        val refusedLedger =
-            TestTenants.ownerAttempt(
-                c.tenant,
-                "UPDATE bank_account SET ledger_account_id = '${c.account("111020104")}', version = version + 1 WHERE id = '$closed'",
-            )
-        assertTrue(refusedLedger.orEmpty().contains("BR-TRE-008"), refusedLedger)
         val event = auditEvents(c.tenant, "bank_statement.import").first()
         listOf("\"source\": \"CSV\"", "BI-11.csv", "ab".repeat(32), "\"imported\": 2", "\"skipped\": 0", "\"total\": -349600").forEach {
             assertTrue(event.after!!.contains(it), "$it in ${event.after}")
@@ -386,6 +373,72 @@ class StatementImportApiTest : ReconciliationTestBase() {
         assertNotNull(november)
     }
 
+    @Test
+    fun `TC-TRE-009-11 an inactive bank account that never had a movement`() {
+        val c = Company()
+        // E11 (BR-TRE-008, the user's decision of 10a stage 2): refused, nothing written, the account still unmarked.
+        val closed = c.bankAccount("111020103", "BAC dólares", "BAC Credomatic", "000-3", active = false)
+        c.import(c.importBody(11, sample, opening = 0), bank = closed).expectError(409, "TRE_BANK_ACCOUNT_INACTIVE")
+        assertEquals(0, c.rows("SELECT 1 FROM bank_statement WHERE bank_account_id = ?", closed).size)
+        assertEquals(false, c.auditor.get("/api/v1/bank-accounts/$closed").read<Boolean>("$.hasMovements"))
+        // Its ledger account is free to change again (UC-TRE-004 E6 means movements only, as before 10a).
+        c.manager
+            .patch("/api/v1/bank-accounts/$closed", """{"ledgerAccountId":"${c.account("111020104")}"}""", "\"1\"")
+            .andExpect(status().isOk)
+        // An inactive account with movements still takes its last months' statements.
+        c.movement(1_000, "2026-11-02", bank = c.bac)
+        val version = c.auditor.get("/api/v1/bank-accounts/${c.bac}").read<Int>("$.version")
+        c.manager.patch("/api/v1/bank-accounts/${c.bac}", """{"active":false}""", "\"$version\"").andExpect(status().isOk)
+        c.import(c.importBody(11, sample, opening = 0), bank = c.bac).andExpect(status().isCreated)
+        // The database refuses a statement of an unmarked account, active or not (bank_statement_guard, BR-TRE-008).
+        val fresh = c.bankAccount("111020105", "Internacional", "Banco Internacional", "000-5")
+        listOf(closed, fresh).forEach { bank ->
+            val refused =
+                TestTenants.ownerAttempt(
+                    c.tenant,
+                    "INSERT INTO bank_statement (id, tenant_id, bank_account_id, year, month, is_first, opening_balance) " +
+                        "VALUES ('${UUID.randomUUID()}', '${c.tenant}', '$bank', 2026, 11, true, 0)",
+                )
+            assertTrue(refused.orEmpty().contains("BR-TRE-008"), refused)
+        }
+    }
+
+    @Test
+    fun `TC-TRE-009-12 two first statements of a used account at once`() {
+        clock.setTo(Instant.parse("2026-12-20T18:00:00Z"))
+        // Stage 1's follow-up: an account that already has movements and no statement; two imports at once, each creating the
+        // account's first statement of another month. Both used to see no statement and race on bank_statement_first_uq (500).
+        repeat(4) {
+            val c = Company()
+            c.movement(1_000, "2026-11-02")
+            val start = CountDownLatch(1)
+            val pool = Executors.newFixedThreadPool(2)
+            val tasks =
+                listOf(11, 12).map { month ->
+                    pool.submit<Pair<Int, String>> {
+                        start.await()
+                        val result = c.import(c.importBody(month, listOf(L("2026-$month-05", 100)), opening = 0))
+                        result.andReturn().response.status to result.body()
+                    }
+                }
+            start.countDown()
+            val answers = tasks.map { it.get(30, TimeUnit.SECONDS) }
+            pool.shutdown()
+            val codes = answers.map { it.first }
+            assertTrue(codes.none { it >= 500 }, "no 500: $answers")
+            assertTrue(201 in codes, "one created the first statement: $answers")
+            assertEquals(1, c.rows("SELECT 1 FROM bank_statement WHERE is_first").size)
+            // The loser is November before December's first (409 TRE_STATEMENT_BEFORE_FIRST), or December after November with an
+            // opening it may not send (400 UNKNOWN_FIELD on openingBalance).
+            answers.filter { it.first != 201 }.forEach { (code, body) ->
+                assertTrue(
+                    (code == 409 && body.contains("TRE_STATEMENT_BEFORE_FIRST")) || (code == 400 && body.contains("openingBalance")),
+                    body,
+                )
+            }
+        }
+    }
+
     /** Two imports of [body] at the same moment; answers both statuses. */
     private fun race(
         c: Company,
@@ -410,26 +463,4 @@ class StatementImportApiTest : ReconciliationTestBase() {
         expectBoth?.let { assertEquals(listOf(it, it), codes) }
         return codes
     }
-
-    /** A count of [table] as the application role with [tenant] bound, filtered by RLS alone. */
-    private fun appCount(
-        tenant: UUID,
-        table: String,
-    ): Long =
-        com.bbacore.testsupport.PostgresTestContainer.appConnection().use { connection ->
-            connection.autoCommit = false
-            connection.prepareStatement("SELECT set_config('app.tenant_id', ?, true)").use {
-                it.setString(1, tenant.toString())
-                it.execute()
-            }
-            val n =
-                connection.createStatement().use { s ->
-                    s.executeQuery("SELECT count(*) FROM $table").use {
-                        it.next()
-                        it.getLong(1)
-                    }
-                }
-            connection.rollback()
-            n
-        }
 }

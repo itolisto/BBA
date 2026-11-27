@@ -250,7 +250,14 @@ class ReconciliationDocumentsApiTest : SaleTestBase() {
         b.till.sold(55_000)
         val deposit = b.till.deposited(session, 55_000)
         val manual = b.manual(66_000, b.day(21))
-        val s = b.import(listOf(11_000L, -22_000L, 33_000L, 44_000L, 55_000L, 66_000L).map { b.day(26) to it })
+        // Stage 2: a card sale at the counter, settled by its processor (UC-TRE-015, matched when recorded).
+        val card = b.till.sold(77_000, kind = "CARD")
+        val cardTotal =
+            c.accountant
+                .get("/api/v1/sales/$card")
+                .read<Number>("$.total")
+                .toLong()
+        val s = b.import(listOf(11_000L, -22_000L, 33_000L, 44_000L, 55_000L, 66_000L, cardTotal).map { b.day(26) to it })
         val entries =
             listOf(
                 11_000L to movement,
@@ -261,6 +268,13 @@ class ReconciliationDocumentsApiTest : SaleTestBase() {
                 66_000L to manual,
             )
         entries.forEach { (amount, entry) -> b.matched(s, amount, entry) }
+        b.reconciler
+            .post(
+                "/api/v1/card-settlements",
+                """{"statementLineId":"${b.lineId(s, cardTotal)}","bankAccountId":"${c.bank}","date":"${b.day(26)}",""" +
+                    """"processor":"VisaNet","processorReference":"LIQ-1","gross":$cardTotal,"fee":0,"concept":"Liquidación"}""",
+                key(),
+            ).andExpect(status().isCreated)
         assertEquals(0, c.query("SELECT 1 FROM bank_statement_line WHERE statement_id = ? AND status = 'PENDIENTE'", s).size)
         val items = b.reconciler.get("/api/v1/bank-statements/$s/book-items", "matched" to "true")
         val byAmount = items.read<List<Map<String, Any?>>>("$.items").associateBy { (it["amount"] as Number).toLong() }
@@ -274,8 +288,9 @@ class ReconciliationDocumentsApiTest : SaleTestBase() {
         assertEquals("CASH_DEPOSIT", (byAmount.getValue(55_000)["document"] as Map<*, *>)["type"])
         assertTrue((byAmount.getValue(55_000)["bankReference"] as String).startsWith("BOL-"))
         assertEquals(null, byAmount.getValue(66_000)["document"])
+        assertEquals("CARD_SETTLEMENT", (byAmount.getValue(cardTotal)["document"] as Map<*, *>)["type"])
         assertTrue(byAmount.values.all { it["match"] != null })
-        assertEquals(6, auditEvents(c.tenant, "bank_match.create").size)
+        assertEquals(7, auditEvents(c.tenant, "bank_match.create").size)
     }
 
     @Test
@@ -498,6 +513,33 @@ class ReconciliationDocumentsApiTest : SaleTestBase() {
         assertEquals(0, auditEvents(c.tenant, "sale.void_request").size)
         b.reopen(s).andExpect(status().isOk)
         c.void(sale).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `TC-POS-002-09 a deposit's reconciliation on its session's page`() {
+        val b = Bank()
+        val session = b.till.opened()
+        b.till.sold(90_000)
+        b.till.deposited(session, 30_000)
+        b.till.deposited(session, 40_000)
+
+        fun reconciliation(by: TestClient): Map<Int, Any?> =
+            b.till
+                .session(session, by)
+                .andExpect(status().isOk)
+                .read<List<Map<String, Any?>>>("$.cashDeposits")
+                .associate { (it["amount"] as Number).toInt() to it["reconciliation"] }
+        assertEquals(mapOf(30_000 to null, 40_000 to null), reconciliation(b.till.auditor), "not matched yet")
+        val s = b.import(listOf(b.day(26) to 30_000L, b.day(26) to 40_000L))
+        val deposit = b.entryOf("CASH_DEPOSIT", b.till.session(session).read<String>("$.cashDeposits[0].id"))
+        b.matched(s, 30_000, deposit)
+        assertEquals(mapOf("year" to 2026, "month" to 11, "statementStatus" to "ABIERTO"), reconciliation(b.till.auditor)[30_000])
+        assertEquals(null, reconciliation(b.till.auditor)[40_000])
+        // Shown to whoever sees the deposit, also without bank.read (no bank detail: the month and whether it is closed).
+        assertEquals(mapOf("year" to 2026, "month" to 11, "statementStatus" to "ABIERTO"), reconciliation(b.till.accountant)[30_000])
+        b.close(s, 70_000).andExpect(status().isOk)
+        assertEquals(mapOf("year" to 2026, "month" to 11, "statementStatus" to "CERRADO"), reconciliation(b.till.cashier)[30_000])
+        assertEquals(null, reconciliation(b.till.cashier)[40_000])
     }
 
     private companion object {

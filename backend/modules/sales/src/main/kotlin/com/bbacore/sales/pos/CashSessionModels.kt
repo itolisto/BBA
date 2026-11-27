@@ -147,7 +147,24 @@ internal data class CashSessionDeposit(
     val voidedBy: CashPerson?,
     val createdAt: Instant,
     val createdBy: UUID,
+    @field:Schema(
+        description =
+            "The bank reconciliation's live match of its entry (BR-POS-002 as revised, 10a): the month of the statement it was " +
+                "matched in and whether that month is closed; null while it is not matched",
+    )
+    val reconciliation: CashDepositReconciliation?,
 )
+
+@Schema(description = "Where the bank reconciliation matched a deposit (treasury.api.BankReconciliations)")
+internal data class CashDepositReconciliation(
+    val year: Int,
+    val month: Int,
+    @field:Schema(description = "The statement's state: ABIERTO while the month's reconciliation is open, CERRADO once closed")
+    val statementStatus: CashReconciliationStatus,
+)
+
+/** The state of the statement a deposit was matched in (UC-POS-002). */
+internal enum class CashReconciliationStatus { ABIERTO, CERRADO }
 
 /**
  * UC-POS-001..006: the session's shape. The figures are computed now while ABIERTA and as frozen once CERRADA. The detail's four

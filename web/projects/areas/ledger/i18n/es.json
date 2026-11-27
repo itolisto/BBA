@@ -312,6 +312,10 @@
           "name": "Clientes tarjetas de crédito",
           "use": "Ventas con tarjeta pendientes de liquidar por el procesador"
         },
+        "CARD_FEES": {
+          "name": "Comisiones por tarjetas",
+          "use": "Comisión que descuenta el procesador al liquidar las ventas con tarjeta"
+        },
         "ISR_WITHHELD": {
           "name": "ISR retenido por pagar",
           "use": "Retenciones de ISR a proveedores, por pagar a SAT"
@@ -327,6 +331,7 @@
     },
     "documentType": {
       "BANK_MOVEMENT": "Movimiento bancario",
+      "CARD_SETTLEMENT": "Liquidación de tarjetas",
       "SUPPLIER_INVOICE": "Factura de proveedor",
       "SUPPLIER_PAYMENT": "Pago a proveedor",
       "SALE": "Venta",

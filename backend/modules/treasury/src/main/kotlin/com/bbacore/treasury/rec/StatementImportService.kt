@@ -54,9 +54,10 @@ internal class ImportOutcome(
 
 /**
  * UC-TRE-009: a month's statement of a bank account, created or appended to, each line once (BR-TRE-009, BR-TRE-010). Lock order
- * ("Entities", "Lock order of 10a"): the bank account (`markUsed`, `FOR NO KEY UPDATE`, on its first movement, else `FOR SHARE`),
- * then the month's statement `FOR NO KEY UPDATE`, or, for a new month, its previous `FOR SHARE` and the new row inserted with
- * `ON CONFLICT DO NOTHING` (two imports creating one month: the second waits for the first and then appends to its statement).
+ * ("Entities", "Lock order of 10a"): the bank account (`markUsed`, `FOR NO KEY UPDATE`, on its first movement; `FOR NO KEY UPDATE`
+ * too when the import creates the month's statement, since 10a stage 2; else `FOR SHARE`), then the month's statement
+ * `FOR NO KEY UPDATE`, or, for a new month, its previous `FOR SHARE` and the new row inserted with `ON CONFLICT DO NOTHING` (two
+ * imports creating one month: the second waits for the first on the bank account and then appends to its statement).
  */
 @Service
 internal class StatementImportService(
@@ -75,18 +76,33 @@ internal class StatementImportService(
     ): ImportOutcome {
         val tenant = TenantContext.require()
         val now = clock.instant()
-        // Step 4: the bank account; its first movement marks it (BR-TRE-008, only while it is active, as markUsed does).
+        // Step 4: the bank account. E11 (since stage 2, the user's decision): an inactive account that never had a movement takes no
+        // statement. Its first statement marks an active one (BR-TRE-008, markUsed: FOR NO KEY UPDATE). An import that will create
+        // the month's statement holds the account FOR NO KEY UPDATE too, so two imports creating the account's first statements of
+        // different months serialise and the second reads the first's (E7, E8), never the unique index (stage 1's follow-up); an
+        // import that appends holds it FOR SHARE.
         val seen = reads.bank(bankAccountId, Lock.NONE) ?: throw notFound() // E3
-        if (!seen.hasMovements && seen.active) {
-            bankAccounts.markUsed(bankAccountId, seen.ledgerAccountId, session.userId)
+        if (!seen.hasMovements && !seen.active) throw inactive()
+        val creating = reads.statementOf(bankAccountId, command.year, command.month, Lock.NONE) == null
+        val exclusive = creating || !seen.hasMovements
+        if (!seen.hasMovements) {
+            var marked = bankAccounts.markUsed(bankAccountId, seen.ledgerAccountId, session.userId) ?: throw notFound()
+            // Changed since it was read: its ledger account (mark it on the new one, the row now held) or its state.
+            if (!marked.hasMovements && marked.active) {
+                marked = checkNotNull(bankAccounts.markUsed(bankAccountId, marked.ledgerAccountId, session.userId))
+            }
+            if (!marked.hasMovements) throw inactive()
         } else {
-            reads.bank(bankAccountId, Lock.SHARE)
+            reads.bank(bankAccountId, if (exclusive) Lock.NO_KEY_UPDATE else Lock.SHARE)
         }
         val bank = checkNotNull(reads.bank(bankAccountId, Lock.NONE))
 
         var created = false
         var statement = reads.statementOf(bankAccountId, command.year, command.month, Lock.NO_KEY_UPDATE)
         if (statement == null) {
+            // The month's statement was discarded between the look and the lock (UC-TRE-025 A1): the import creates it, so it
+            // takes the account as a creating import does (a rare upgrade; a deadlock there answers 503 with Retry-After).
+            if (!exclusive) reads.bank(bankAccountId, Lock.NO_KEY_UPDATE)
             val live = reads.statementsOf(bankAccountId, Lock.NONE)
             val first = live.firstOrNull()
             val wanted = command.year * StatementRow.MONTHS + command.month - 1
@@ -386,6 +402,8 @@ internal class StatementImportService(
     ) = ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = listOf(FieldError(name, code)))
 
     private fun notFound() = ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
+
+    private fun inactive() = ApiException(TreErrorCode.TRE_BANK_ACCOUNT_INACTIVE)
 
     companion object {
         const val ENTITY = "bank_statement"

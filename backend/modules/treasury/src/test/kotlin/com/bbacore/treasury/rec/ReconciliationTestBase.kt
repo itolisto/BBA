@@ -277,6 +277,28 @@ abstract class ReconciliationTestBase : AbstractApiTest() {
             )
     }
 
+    /** A count of [table] as the application role with [tenant] bound, filtered by RLS alone. */
+    protected fun appCount(
+        tenant: UUID,
+        table: String,
+    ): Long =
+        com.bbacore.testsupport.PostgresTestContainer.appConnection().use { connection ->
+            connection.autoCommit = false
+            connection.prepareStatement("SELECT set_config('app.tenant_id', ?, true)").use {
+                it.setString(1, tenant.toString())
+                it.execute()
+            }
+            val n =
+                connection.createStatement().use { s ->
+                    s.executeQuery("SELECT count(*) FROM $table").use {
+                        it.next()
+                        it.getLong(1)
+                    }
+                }
+            connection.rollback()
+            n
+        }
+
     protected fun ResultActions.body(): String = andReturn().response.contentAsString
 
     protected fun <T> ResultActions.read(path: String): T = JsonPath.read(body(), path)

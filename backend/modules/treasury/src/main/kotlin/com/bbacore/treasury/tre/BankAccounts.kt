@@ -97,13 +97,13 @@ internal enum class TreErrorCode(
     /** BR-TRE-002: a bank account with movements keeps its ledger account. */
     TRE_BANK_ACCOUNT_HAS_MOVEMENTS(409),
 
-    /**
-     * BR-TRE-014: the gross is above the card receivables still unsettled (UC-TRE-015). Stub of 10a's design (2026-11-26): raised by
-     * nothing yet.
-     */
+    /** BR-TRE-008: an inactive bank account that never had a movement takes no bank statement (UC-TRE-009 E11, 10a stage 2). */
+    TRE_BANK_ACCOUNT_INACTIVE(409),
+
+    /** BR-TRE-014: the gross is above the card receivables still unsettled (UC-TRE-015). */
     TRE_CARD_SETTLEMENT_ABOVE_RECEIVABLE(422),
 
-    /** BR-TRE-014: the card settlement is not REGISTRADA (UC-TRE-018). Stub of 10a's design (2026-11-26): raised by nothing yet. */
+    /** BR-TRE-014: the card settlement is not REGISTRADA (UC-TRE-018). */
     TRE_CARD_SETTLEMENT_STATUS_INVALID(409),
 
     /**
@@ -112,10 +112,7 @@ internal enum class TreErrorCode(
      */
     TRE_ENTRY_RECONCILED(409),
 
-    /**
-     * BR-TRE-015: what is recorded from a statement line does not agree with its amount (UC-TRE-012, UC-TRE-015). Raised by
-     * UC-TRE-012 since stage 1 of 10a; UC-TRE-015's case comes with stage 2.
-     */
+    /** BR-TRE-015: what is recorded from a statement line does not agree with its amount (UC-TRE-012, UC-TRE-015). */
     TRE_LINE_AMOUNT_MISMATCH(422),
 
     /** BR-TRE-009, BR-TRE-011: a statement line named is not usable here. */
@@ -172,7 +169,7 @@ internal enum class TreErrorCode(
     /** BR-TRE-009, BR-TRE-011, BR-TRE-012: the action is not allowed in the statement's status. */
     TRE_STATEMENT_STATUS_INVALID(409),
 
-    /** BR-COA-007: a role the card settlement posts by has no account (UC-TRE-015). Stub of 10a's design (2026-11-26). */
+    /** BR-COA-007: a role the card settlement posts by has no account (UC-TRE-015). */
     TRE_SYSTEM_ACCOUNT_MISSING(422),
     ;
 
@@ -393,10 +390,8 @@ internal class BankAccountService(
                 values.active?.takeIf { it != row.active }?.let { Triple("active", "active", it) },
             )
         if (changes.isEmpty()) return responses(listOf(row)).single() // A1
-        // E6, BR-TRE-002; since 10a a live bank statement keeps it too (BR-TRE-008: an inactive account without movements takes
-        // statements unmarked, UC-TRE-009 E3; the database refuses it as well, bank_account_guard).
-        if (values.ledgerAccountId != null && values.ledgerAccountId != row.ledgerAccountId && (row.hasMovements || hasStatement(id))) {
-            throw ApiException(TreErrorCode.TRE_BANK_ACCOUNT_HAS_MOVEMENTS)
+        if (row.hasMovements && values.ledgerAccountId != null && values.ledgerAccountId != row.ledgerAccountId) {
+            throw ApiException(TreErrorCode.TRE_BANK_ACCOUNT_HAS_MOVEMENTS) // E6, BR-TRE-002
         }
         val bank = values.bankName ?: row.bankName
         val number = values.accountNumber ?: row.accountNumber
@@ -518,14 +513,6 @@ internal class BankAccountService(
             .param("tenant", TenantContext.require())
             .param("value", value)
             .param("except", except)
-            .query(Long::class.java)
-            .single() > 0
-
-    private fun hasStatement(id: UUID): Boolean =
-        jdbc
-            .sql("SELECT count(*) FROM bank_statement WHERE tenant_id = :tenant AND bank_account_id = :id AND status <> 'DESCARTADO'")
-            .param("tenant", TenantContext.require())
-            .param("id", id)
             .query(Long::class.java)
             .single() > 0
 

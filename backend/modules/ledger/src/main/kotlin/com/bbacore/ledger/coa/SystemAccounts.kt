@@ -59,6 +59,9 @@ internal enum class SystemRole {
 
     /** What a card sale at the counter debits, pending the card processor's settlement (BR-POS-003, increment 7d). */
     CARD_RECEIVABLES,
+
+    /** What a card settlement debits with the processor's commission (BR-TRE-014, increment 10a; the account is a-33). */
+    CARD_FEES,
     ISR_WITHHELD,
 }
 

@@ -37,6 +37,7 @@ import com.bbacore.sales.sal.SalErrorCode
 import com.bbacore.sales.sal.SalPermissions
 import com.bbacore.sales.sal.SaleStatus
 import com.bbacore.treasury.api.BankAccounts
+import com.bbacore.treasury.api.BankReconciliations
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Service
@@ -65,6 +66,7 @@ internal class CashSessionService(
     private val sessions: CashSessions,
     private val dimensions: Dimensions,
     private val bankAccounts: BankAccounts,
+    private val reconciliations: BankReconciliations,
     private val customers: Customers,
     private val systemAccounts: SystemAccounts,
     private val numbers: NumberSequences,
@@ -950,6 +952,8 @@ internal class CashSessionService(
         val namesBanks = SalPermissions.BANK_READ in session.permissions || own
         val banks = if (namesBanks) bankAccounts.find(deposits.map { it.bankAccountId }.distinct()) else emptyMap()
         val entries = postings.states(deposits.map { it.entryId })
+        // BR-POS-002 as revised (10a): whether the bank reconciliation matched each deposit, and in which month.
+        val reconciled = reconciliations.matches(deposits.map { it.entryId })
         val people = actors.namesOf(deposits.mapNotNull { it.voidedBy }.toSet())
         val base = responses(listOf(row)).single()
         return base.copy(
@@ -977,6 +981,10 @@ internal class CashSessionService(
                         voidedBy = d.voidedBy?.let { CashPerson(it, people[it]) },
                         createdAt = d.createdAt,
                         createdBy = d.createdBy,
+                        reconciliation =
+                            reconciled[d.entryId]?.let {
+                                CashDepositReconciliation(it.year, it.month, CashReconciliationStatus.valueOf(it.statementStatus))
+                            },
                     )
                 },
             depositAccounts =
