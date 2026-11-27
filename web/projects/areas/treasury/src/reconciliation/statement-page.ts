@@ -50,6 +50,7 @@ import {
   matchGroups,
   reconciliationError,
   reconciliationParams,
+  oneChain,
   selectionOf,
   viewOf
 } from '../reconciliation-rules';
@@ -172,7 +173,9 @@ export class StatementPage {
   protected readonly selection = computed(() =>
     selectionOf(
       [...this.selectedLines().values()].map((line) => line.amount),
-      [...this.selectedItems().values()].map((item) => item.amount)
+      [...this.selectedItems().values()].map((item) => item.amount),
+      // A5: outside one document chain, only for bank.approve (the server decides again, 403).
+      { oneChain: oneChain([...this.selectedItems().values()]), approver: this.session.can('bank.approve') }
     )
   );
   protected readonly groups = computed<MatchGroup[]>(() => {

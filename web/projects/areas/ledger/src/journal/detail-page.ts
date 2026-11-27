@@ -61,7 +61,10 @@ export class EntryDetailPage implements OnInit {
   protected readonly session = inject(SessionStore);
 
   protected readonly load = signal<Load>({ state: 'loading' });
-  /** The session that holds a cash deposit's entry (UC-POS-001 `depositId`, P14 of the 7d fix round), once found. */
+  /**
+   * The session that holds a cash deposit's entry (UC-POS-001 `depositId`, P14 of the 7d fix round) or a deposit correction's
+   * (`correctionId`, the 10a-2 fix round), once found.
+   */
   private readonly depositSession = signal<string | null>(null);
   /** 10a-2: the receipt whose cheque's return the entry posts, found by the entry's reference (the REC number). */
   private readonly returnReceipt = signal<string | null>(null);
@@ -137,12 +140,12 @@ export class EntryDetailPage implements OnInit {
     // 7d: a session's close names the session (UC-POS-002: every session for `cash.read`, one's own for `cash.operate`; the API
     // decides). A deposit's entry names the deposit: the session that holds it is asked of UC-POS-001 (`depositId`, fix round P14).
     if (document.type === 'CASH_SESSION') return this.readsCash() ? ['/ventas/caja', document.id] : null;
-    if (document.type === 'CASH_DEPOSIT') {
+    // 10a-2 fix round: a deposit correction's entry names the correction; its session is asked of UC-POS-001 (`correctionId`).
+    if (document.type === 'CASH_DEPOSIT' || document.type === 'CASH_DEPOSIT_CORRECTION') {
       const session = this.depositSession();
       return session ? ['/ventas/caja', session] : null;
     }
-    // 10a-2: a cheque's return links to its receipt (UC-SAL-008, `receipt.read`). A deposit correction's entry names the correction,
-    // and no read of UC-POS-001 finds its session (it filters by a deposit, not a correction): its label stays without a link.
+    // 10a-2: a cheque's return links to its receipt (UC-SAL-008, `receipt.read`).
     if (document.type === 'RECEIPT_RETURN') {
       const receipt = this.returnReceipt();
       return receipt ? ['/ventas/cobros', receipt] : null;
@@ -175,11 +178,22 @@ export class EntryDetailPage implements OnInit {
     return this.session.can('cash.read') || this.session.can('cash.operate');
   }
 
-  /** P14: the session of a deposit's entry, for who may read it (a cashier finds only their own); none leaves the label unlinked. */
+  /**
+   * P14: the session of a deposit's entry, and since the 10a-2 fix round of a deposit correction's, for who may read it (a cashier
+   * finds only their own); none leaves the label unlinked.
+   */
   private async findDepositSession(entry: EntryResponse): Promise<void> {
-    if (entry.document?.type !== 'CASH_DEPOSIT' || !this.readsCash()) return;
+    const document = entry.document;
+    if (!document || !this.readsCash()) return;
+    const query =
+      document.type === 'CASH_DEPOSIT'
+        ? { depositId: document.id }
+        : document.type === 'CASH_DEPOSIT_CORRECTION'
+          ? { correctionId: document.id }
+          : null;
+    if (!query) return;
     try {
-      const page = await firstValueFrom(this.pos.listCashSessions({ query: { depositId: entry.document.id } }));
+      const page = await firstValueFrom(this.pos.listCashSessions({ query }));
       this.depositSession.set(page.items.length === 1 ? page.items[0].id : null);
     } catch {
       // Without the session the label stays without a link.

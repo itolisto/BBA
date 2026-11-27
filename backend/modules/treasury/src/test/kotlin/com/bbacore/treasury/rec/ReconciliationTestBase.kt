@@ -210,8 +210,9 @@ abstract class ReconciliationTestBase : AbstractApiTest() {
             statement: UUID,
             lineIds: List<UUID>,
             items: List<Pair<UUID, Int>>,
+            by: TestClient = treasurer,
         ): UUID {
-            val result = match(statement, lineIds, items)
+            val result = match(statement, lineIds, items, by)
             check(result.andReturn().response.status == 201) { "match answered ${result.body()}" }
             return UUID.fromString(result.read("$.id"))
         }

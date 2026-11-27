@@ -778,6 +778,13 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "offsetMatches" : {
+            "description" : "Partidas compensadas sin línea del banco: the statement's live matches of book items alone (UC-TRE-011 A5), listed apart; they are matched, so neither a group nor the difference counts them",
+            "items" : {
+              "$ref" : "#/components/schemas/ReconciliationOffsetMatch"
+            },
+            "type" : "array"
+          },
           "statementId" : {
             "format" : "uuid",
             "type" : "string"
@@ -791,7 +798,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "bankAccount", "bookBalance", "final", "groups", "month", "statementId", "status", "year" ],
+        "required" : [ "bankAccount", "bookBalance", "final", "groups", "month", "offsetMatches", "statementId", "status", "year" ],
         "type" : "object"
       },
       "BankStatementResponse" : {
@@ -1005,6 +1012,13 @@
           "bankReference" : {
             "description" : "The cheque, transfer or slip number the document holds",
             "type" : [ "string", "null" ]
+          },
+          "chain" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BookDocumentRef"
+            }, {
+              "type" : "null"
+            } ]
           },
           "concept" : {
             "type" : [ "string", "null" ]
@@ -6356,6 +6370,66 @@
         "required" : [ "amount", "date", "kind" ],
         "type" : "object"
       },
+      "ReconciliationOffsetItem" : {
+        "description" : "A book item of a match of book items alone, with its sign",
+        "properties" : {
+          "amount" : {
+            "description" : "Signed cents: debit less credit; a match's items add up to zero",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "description" : {
+            "description" : "The entry's concept",
+            "type" : [ "string", "null" ]
+          },
+          "entryId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "entryStatus" : {
+            "enum" : [ "POSTED", "VOIDED" ],
+            "type" : "string"
+          },
+          "lineNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "number" : {
+            "description" : "The entry's number",
+            "type" : "string"
+          },
+          "reference" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "amount", "date", "entryId", "entryStatus", "lineNo", "number" ],
+        "type" : "object"
+      },
+      "ReconciliationOffsetMatch" : {
+        "description" : "A live match of book items alone made in the statement (UC-TRE-011 A5): items that offset each other",
+        "properties" : {
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ReconciliationOffsetItem"
+            },
+            "type" : "array"
+          },
+          "matchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "createdAt", "items", "matchId" ],
+        "type" : "object"
+      },
       "RejectRequest" : {
         "properties" : {
           "reason" : {
@@ -10507,7 +10581,7 @@
             }
           }
         },
-        "summary" : "UC-TRE-011: Match statement lines with book items",
+        "summary" : "UC-TRE-011: Match statement lines with book items (book items alone outside one document chain need bank.approve too)",
         "tags" : [ "TRE" ]
       }
     },
@@ -10900,6 +10974,14 @@
           "description" : "The session that holds this deposit (the journal entry of a deposit links to it)",
           "in" : "query",
           "name" : "depositId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The session that holds this deposit correction (the journal entry of a correction links to it)",
+          "in" : "query",
+          "name" : "correctionId",
           "schema" : {
             "format" : "uuid",
             "type" : "string"

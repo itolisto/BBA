@@ -153,6 +153,13 @@ internal data class BookItemResponse(
     val type: String,
     val origin: String,
     val document: BookDocumentRef?,
+    @field:Schema(
+        description =
+            "The head of the document chain the item belongs to (a cash deposit for itself and its corrections, a receipt for itself " +
+                "and its returns); null when the item's chain is its own entry. A match of book items alone is free within one chain " +
+                "(UC-TRE-011 A5)",
+    )
+    val chain: BookDocumentRef?,
     val reference: String?,
     @field:Schema(description = "The cheque, transfer or slip number the document holds") val bankReference: String?,
     @field:Schema(description = "The supplier's or customer's name the document names") val party: String?,

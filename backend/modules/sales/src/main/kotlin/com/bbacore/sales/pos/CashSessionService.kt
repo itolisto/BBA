@@ -172,6 +172,12 @@ internal class CashSessionService(
             conditions += "id = (SELECT d.cash_session_id FROM cash_deposit d WHERE d.tenant_id = :tenant AND d.id = :deposit)"
             params["deposit"] = it
         }
+        // 10a-2 fix round: the session that holds the deposit correction, through the correction's primary key; none of another tenant.
+        filter.correctionId?.let {
+            conditions +=
+                "id = (SELECT c.cash_session_id FROM cash_deposit_correction c WHERE c.tenant_id = :tenant AND c.id = :correction)"
+            params["correction"] = it
+        }
         val order =
             request.sort.joinToString(", ") { key ->
                 val direction = if (key.descending) " DESC" else " ASC"
@@ -977,11 +983,10 @@ internal class CashSessionService(
         val corrections = corrections(deposits.map { it.id })
         val bankRead = SalPermissions.BANK_READ in session.permissions
         val namesBanks = bankRead || own
-        val banks =
-            bankAccounts.find(
-                (if (namesBanks) deposits.map { it.bankAccountId } else emptyList()) +
-                    (if (bankRead) corrections.mapNotNull { it.targetBankAccountId } else emptyList()),
-            )
+        val banks = bankAccounts.find(if (namesBanks) deposits.map { it.bankAccountId } else emptyList())
+        // A correction's other bank account only for bank.read (security review L1): never looked up in the deposits' map, which
+        // also serves the session's cashier.
+        val targetBanks = if (bankRead) bankAccounts.find(corrections.mapNotNull { it.targetBankAccountId }) else emptyMap()
         val lines = if (bankRead) statementPostings.lines(corrections.mapNotNull { it.statementLineId }) else emptyMap()
         val entries = postings.states(deposits.map { it.entryId } + corrections.map { it.entryId })
         // BR-POS-002 as revised (10a): whether the bank reconciliation matched each deposit, and in which month; 10a-2 each correction.
@@ -1034,7 +1039,9 @@ internal class CashSessionService(
                                     reason = c.reason,
                                     status = c.status,
                                     targetBankAccount =
-                                        c.targetBankAccountId?.let { banks[it] }?.let { CashBankAccountRef(it.id, it.name, it.bankName) },
+                                        c.targetBankAccountId
+                                            ?.let { targetBanks[it] }
+                                            ?.let { CashBankAccountRef(it.id, it.name, it.bankName) },
                                     entry = CashEntryRef(ce.id, ce.number, ce.status),
                                     reversal = ce.reversalId?.let { CashReversalRef(it, checkNotNull(ce.reversalNumber)) },
                                     statementLine =

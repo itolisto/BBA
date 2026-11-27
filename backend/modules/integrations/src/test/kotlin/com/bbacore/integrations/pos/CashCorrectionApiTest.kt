@@ -251,6 +251,72 @@ class CashCorrectionApiTest : SaleTestBase() {
     }
 
     @Test
+    fun `TC-POS-001-09 a deposit correction's session`() {
+        // The journal entry of a CASH_DEPOSIT_CORRECTION links to its session through this filter, as a deposit's does (P14).
+        val k = corrections()
+        val (session, deposit) = k.closedWithDeposit()
+        val correction = k.corrected(session, deposit, k.body("FALTANTE", 1_000))
+        val other = corrections()
+        val (otherSession, otherDeposit) = other.closedWithDeposit()
+        val otherCorrection = other.corrected(otherSession, otherDeposit, other.body("FALTANTE", 1_000))
+
+        fun ids(
+            by: com.bbacore.testsupport.TestClient,
+            value: String,
+        ) = by
+            .get(com.bbacore.integrations.sal.CASH_SESSIONS, "correctionId" to value)
+            .andExpect(status().isOk)
+            .read<List<String>>("$.items[*].id")
+        assertEquals(listOf(session), ids(k.till.accountant, correction))
+        assertEquals(emptyList<String>(), ids(k.till.accountant, UUID.randomUUID().toString()))
+        assertEquals(emptyList<String>(), ids(k.till.accountant, otherCorrection), "another tenant's")
+        k.till.accountant
+            .get(com.bbacore.integrations.sal.CASH_SESSIONS, "correctionId" to "abc")
+            .expectError(400, "QUERY_PARAM_INVALID")
+            .andExpect(jsonPath("$.params.param").value("correctionId"))
+        // A user with cash.operate and without cash.read: only their own sessions, so not the cashier's.
+        assertEquals(emptyList<String>(), ids(k.till.cashier2, correction))
+    }
+
+    @Test
+    fun `TC-POS-010-23 the deposit's author does not correct it`() {
+        // The security review's H1, the user's decision of 2026-11-27: one person (a TESORERIA-like supervisor, not the session's
+        // cashier) records an after-close deposit of the safe's remainder, then a shortage of all of it: refused.
+        val k = corrections()
+        val c = k.c
+        val (session, _) = k.closedWithDeposit(sold = 150_000)
+        val treasurer = k.till.treasurer
+        val after = k.till.deposited(session, 50_000, by = treasurer)
+        val before = c.query("SELECT 1 FROM journal_entry WHERE document_type = 'CASH_DEPOSIT_CORRECTION'").size
+        k
+            .correct(session, after, k.body("FALTANTE", 50_000), by = treasurer)
+            .expectError(422, "POS_CORRECTION_SAME_PERSON")
+            .andExpect(jsonPath("$.params.role").value("DEPOSIT_AUTHOR"))
+        // From a statement line too (UC-POS-010 A1), with bank.reconcile: still the deposit's author.
+        val author =
+            signedIn(c.tenant, CASH_READ, CASH_OPERATE, "bank.read", "bank.reconcile", "bank_movement.create", "journal.read")
+        val (second, _) = k.closedWithDeposit(sold = 150_000)
+        val own = k.till.deposited(second, 50_000, by = author)
+        val line = k.lineId(k.statement(listOf(day(26) to 40_000L)), 40_000)
+        k
+            .correct(second, own, k.body("FALTANTE", line = line), by = author)
+            .expectError(422, "POS_CORRECTION_SAME_PERSON")
+            .andExpect(jsonPath("$.params.role").value("DEPOSIT_AUTHOR"))
+        assertEquals(before, c.query("SELECT 1 FROM journal_entry WHERE document_type = 'CASH_DEPOSIT_CORRECTION'").size)
+        assertEquals(0, c.query("SELECT 1 FROM cash_deposit_correction").size, "nothing saved by the refusals")
+        assertEquals("PENDIENTE", c.query("SELECT status FROM bank_statement_line WHERE id = ?", line).single()["status"])
+        // Another person corrects it.
+        k.correct(session, after, k.body("FALTANTE", 50_000), by = k.till.accountant).andExpect(status().isCreated)
+        // The database refuses it too: a correction whose created_by recorded the deposit, and one dated before its deposit.
+        val forged = c.ownerError(*forgedCorrection(k, second, own, author = c.idOf(author)))
+        assertTrue(forged.orEmpty().contains("whoever recorded a deposit does not correct it"), forged)
+        val early = c.ownerError(*forgedCorrection(k, second, own, date = "2026-11-25"))
+        assertTrue(early.orEmpty().contains("never dated before its deposit"), early)
+        // The same forge by another person on the deposit's day passes (as the application writes it).
+        assertNull(c.ownerError(*forgedCorrection(k, second, own)))
+    }
+
+    @Test
     fun `TC-POS-010-07 states of the session and the deposit`() {
         val k = corrections()
         val body = k.body("FALTANTE", 1_000)
@@ -797,6 +863,23 @@ class CashCorrectionApiTest : SaleTestBase() {
             assertEquals(bank, list[1].containsKey("targetBankAccount"))
             assertEquals(bank, list[1]["statementLine"] != null)
         }
+        // The security review's L1: a correction's other bank account is named only for bank.read, also when it is the bank account of
+        // another deposit of the same session, which the cashier sees on that deposit.
+        val both = k.till.opened()
+        k.till.sold(100_000)
+        val first = k.till.deposited(both, 60_000)
+        val second = k.till.deposited(both, 40_000, bank = k.other)
+        k.till.close(both, counted = 0).andExpect(status().isOk)
+        k.corrected(both, first, k.body("OTRA_CUENTA", 60_000, target = k.other))
+        for (reader in listOf(k.till.cashier, k.till.accountant, k.till.treasurer)) {
+            val bank = reader === k.till.treasurer
+            val moved = k.corrections(both, first, by = reader).single()
+            assertEquals(bank, moved.containsKey("targetBankAccount"), "the other account named for bank.read only: $moved")
+            if (bank) assertEquals(k.other.toString(), (moved["targetBankAccount"] as Map<*, *>)["id"])
+        }
+        @Suppress("UNCHECKED_CAST")
+        val cashierSees = k.deposit(both, second, by = k.till.cashier)["bankAccount"] as Map<String, Any?>
+        assertEquals(k.other.toString(), cashierSees["id"], "the cashier still sees their own deposit's bank account")
     }
 
     @Test
@@ -904,6 +987,7 @@ class CashCorrectionApiTest : SaleTestBase() {
         entryType: String? = null,
         swapLines: Boolean = false,
         orphanEntry: Boolean = false,
+        date: String = "2026-11-26",
     ): Array<String> {
         val c = k.c
         val t = c.tenant
@@ -938,7 +1022,7 @@ class CashCorrectionApiTest : SaleTestBase() {
             "INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, status, currency, total, line_count, " +
                 "reference, created_at, created_by, updated_at, updated_by, document_type, " +
                 "document_id, document_purpose) VALUES ('$entry', " +
-                "'$t', '$number', '$type', 'SALES', '2026-11-26', (SELECT id FROM accounting_period WHERE year = 2026 AND month = 11), " +
+                "'$t', '$number', '$type', 'SALES', '$date', (SELECT id FROM accounting_period WHERE year = 2026 AND month = 11), " +
                 "'POSTED', 'GTQ', $amount, 2, '$slip', now(), '$author', now(), '$author', 'CASH_DEPOSIT_CORRECTION', " +
                 "'${if (orphanEntry) UUID.randomUUID() else id}', 'MAIN')",
             *lines
@@ -949,7 +1033,7 @@ class CashCorrectionApiTest : SaleTestBase() {
                 }.toTypedArray(),
             "INSERT INTO cash_deposit_correction (id, tenant_id, cash_deposit_id, cash_session_id, kind, amount, target_bank_account_id, " +
                 "debit_account_id, credit_account_id, correction_date, reason, entry_id, created_by, updated_by) VALUES ('$id', '$t', " +
-                "'$deposit', '$session', '$kind', $amount, ${target?.let { "'$it'" } ?: "NULL"}, '$debit', '$credit', '2026-11-26', " +
+                "'$deposit', '$session', '$kind', $amount, ${target?.let { "'$it'" } ?: "NULL"}, '$debit', '$credit', '$date', " +
                 "'Forjada', '$entry', '$author', '$author')",
             "SET CONSTRAINTS ALL IMMEDIATE",
         )

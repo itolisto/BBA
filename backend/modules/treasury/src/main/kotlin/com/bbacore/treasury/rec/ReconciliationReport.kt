@@ -5,6 +5,7 @@ import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditWriter
 import com.bbacore.ledger.api.AccountLines
+import com.bbacore.ledger.api.BookLineRef
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.export.Csv
@@ -72,6 +73,25 @@ internal data class ReconciliationGroup(
     val items: List<ReconciliationItem>,
 )
 
+@Schema(description = "A book item of a match of book items alone, with its sign")
+internal data class ReconciliationOffsetItem(
+    val date: LocalDate,
+    @field:Schema(description = "The entry's number") val number: String,
+    val reference: String?,
+    @field:Schema(description = "The entry's concept") val description: String?,
+    @field:Schema(description = "Signed cents: debit less credit; a match's items add up to zero") val amount: Long,
+    val entryId: UUID,
+    val lineNo: Int,
+    @field:Schema(allowableValues = ["POSTED", "VOIDED"]) val entryStatus: String,
+)
+
+@Schema(description = "A live match of book items alone made in the statement (UC-TRE-011 A5): items that offset each other")
+internal data class ReconciliationOffsetMatch(
+    val matchId: UUID,
+    val createdAt: Instant,
+    val items: List<ReconciliationOffsetItem>,
+)
+
 @Schema(description = "The bank reconciliation of a bank account and month (UC-TRE-014)")
 internal data class BankReconciliationReport(
     val bankAccount: StatementBankAccountRef,
@@ -85,6 +105,12 @@ internal data class BankReconciliationReport(
     val closingBalance: Long?,
     @field:Schema(description = "Cents: the ledger account's balance at the month end") val bookBalance: Long,
     val groups: List<ReconciliationGroup>,
+    @field:Schema(
+        description =
+            "Partidas compensadas sin línea del banco: the statement's live matches of book items alone (UC-TRE-011 A5), listed " +
+                "apart; they are matched, so neither a group nor the difference counts them",
+    )
+    val offsetMatches: List<ReconciliationOffsetMatch>,
     @field:Schema(
         description =
             "Cents: bank + deposits in transit − cheques − bank credits + bank debits − book balance; 0 once closed, null " +
@@ -138,6 +164,12 @@ internal class ReconciliationReportService(
         report.groups.forEach { group ->
             group.items.forEach { item ->
                 csv.row(group.code.label, item.date.toString(), item.number, item.reference, item.description, Csv.money(item.amount))
+            }
+        }
+        // A5 (the user's decision of 2026-11-27): the matches of book items alone, signed, after the four groups.
+        report.offsetMatches.forEach { match ->
+            match.items.forEach { item ->
+                csv.row(OFFSET_LABEL, item.date.toString(), item.number, item.reference, item.description, Csv.money(item.amount))
             }
         }
         audit.write(
@@ -211,10 +243,58 @@ internal class ReconciliationReportService(
             closingBalance = closingBalance,
             bookBalance = bookBalance,
             groups = groups,
+            offsetMatches = offsetMatches(row),
             difference = difference,
             closedAt = row.closedAt,
             closedByName = row.closedBy?.let { actors.namesOf(setOf(it))[it] },
         )
+    }
+
+    /**
+     * UC-TRE-014 (the user's decision of 2026-11-27): the statement's live matches of book items alone (UC-TRE-011 A5), oldest
+     * first, each with its items in the books' order. Derived from the matches, for a closed month as for an open one: a match is
+     * removed only while its statement is `ABIERTO` (UC-TRE-023), so a `CERRADO` statement's are those of its last close; read on
+     * `bank_match_statement_idx` and `bank_match_item_match_uq`.
+     */
+    private fun offsetMatches(row: StatementRow): List<ReconciliationOffsetMatch> {
+        val rows =
+            jdbc
+                .sql(
+                    "SELECT m.id, m.created_at, i.entry_id, i.line_no FROM bank_match m JOIN bank_match_item i " +
+                        "ON i.tenant_id = m.tenant_id AND i.match_id = m.id " +
+                        "WHERE m.tenant_id = :tenant AND m.statement_id = :id AND m.status = 'ACTIVA' AND m.line_count = 0 " +
+                        "ORDER BY m.created_at, m.id, i.entry_date, i.entry_id, i.line_no",
+                ).param("tenant", TenantContext.require())
+                .param("id", row.id)
+                .query { rs, _ ->
+                    Triple(
+                        rs.getObject("id", UUID::class.java),
+                        checkNotNull(rs.getTimestamp("created_at")).toInstant(),
+                        BookLineRef(rs.getObject("entry_id", UUID::class.java), rs.getInt("line_no")),
+                    )
+                }.list()
+        if (rows.isEmpty()) return emptyList()
+        val books = accountLines.find(rows.map { it.third })
+        return rows.groupBy { it.first }.map { (matchId, of) ->
+            ReconciliationOffsetMatch(
+                matchId = matchId,
+                createdAt = of.first().second,
+                items =
+                    of.map { (_, _, ref) ->
+                        val line = checkNotNull(books[ref]) { "a match's item is a journal line (a foreign key)" }
+                        ReconciliationOffsetItem(
+                            date = line.date,
+                            number = line.entryNumber,
+                            reference = line.reference,
+                            description = line.concept,
+                            amount = line.debit - line.credit,
+                            entryId = line.entryId,
+                            lineNo = line.lineNo,
+                            entryStatus = line.entryStatus,
+                        )
+                    },
+            )
+        }
     }
 
     /** The book items the last close froze, in the books' order (date, number, line). */
@@ -289,6 +369,7 @@ internal class ReconciliationReportService(
         const val REPORT = "bank-reconciliation"
         const val BOOK = "BOOK"
         const val BANK = "BANK"
+        const val OFFSET_LABEL = "Partidas compensadas sin línea del banco"
 
         /** The bank account's name for a file name: lower case, without accents, other characters as dashes. */
         fun slug(name: String): String =

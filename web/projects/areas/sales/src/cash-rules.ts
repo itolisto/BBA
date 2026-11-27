@@ -328,6 +328,21 @@ export function correctionOffered(
 }
 
 /**
+ * UC-POS-010 E5 (BR-POS-009 as revised, the user's decision of 2026-11-27): who may not record a correction of a deposit: the
+ * session's cashier (`CASHIER`), or whoever recorded the deposit (`DEPOSIT_AUTHOR`: an after-close deposit's supervisor); null for
+ * anyone else. The cashier comes first, as the server checks it before the deposit's author.
+ */
+export function correctionBar(
+  session: Pick<CashSessionResponse, 'cashier'>,
+  deposit: Pick<CashSessionDeposit, 'createdBy'>,
+  me: string | null
+): 'CASHIER' | 'DEPOSIT_AUTHOR' | null {
+  if (me === null) return null;
+  if (session.cashier.id === me) return 'CASHIER';
+  return deposit.createdBy === me ? 'DEPOSIT_AUTHOR' : null;
+}
+
+/**
  * UC-POS-011 E4, E5: who may not void a live correction: its author (`AUTHOR`, BR-APR-007) or the session's cashier (`CASHIER`,
  * BR-POS-009); null for anyone else. The author comes first, as the server checks the cashier first only for another person.
  */

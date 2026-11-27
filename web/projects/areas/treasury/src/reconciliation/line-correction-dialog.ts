@@ -308,7 +308,8 @@ export class LineCorrectionDialog implements OnInit {
       depositDate: deposit.depositDate,
       bankAccountId: deposit.bankAccount?.id ?? null,
       corrected: deposit.corrections.some((correction) => correction.status === 'REGISTRADA'),
-      reconciled: !!deposit.reconciliation
+      reconciled: !!deposit.reconciliation,
+      barred: this.barOf(deposit)
     });
   });
   /** E12: the date from the later of the line's window start and the deposit's date, to the month end. */
@@ -382,6 +383,14 @@ export class LineCorrectionDialog implements OnInit {
       this.sessions.set([]);
       this.failure.set({ key: errorKey(toApiError(error).code), params: {} });
     }
+  }
+
+  /** UC-POS-010 E5: the caller is the picked session's cashier or recorded [deposit]; the server decides again. */
+  private barOf(deposit: CashSessionDeposit): 'CASHIER' | 'DEPOSIT_AUTHOR' | null {
+    const me = this.store.me()?.user.id ?? null;
+    if (me === null) return null;
+    if (this.session?.cashier.id === me) return 'CASHIER';
+    return deposit.createdBy === me ? 'DEPOSIT_AUTHOR' : null;
   }
 
   /** UC-POS-002: the picked session's live deposits (a voided one takes no correction, E7). */
@@ -490,7 +499,11 @@ export class LineCorrectionDialog implements OnInit {
         });
         return;
       case 'POS_CORRECTION_SAME_PERSON':
-        this.failure.set({ key: 'treasury.lineCorrection.cashier', params: {} });
+        // E5: the session's cashier, or whoever recorded the deposit (BR-POS-009 as revised).
+        this.failure.set({
+          key: params['role'] === 'DEPOSIT_AUTHOR' ? 'treasury.lineCorrection.problem.DEPOSIT_AUTHOR' : 'treasury.lineCorrection.cashier',
+          params: {}
+        });
         return;
       case 'TRE_LINE_AMOUNT_MISMATCH':
         this.failure.set({

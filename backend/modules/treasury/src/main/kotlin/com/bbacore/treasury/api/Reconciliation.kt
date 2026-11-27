@@ -23,6 +23,23 @@ interface BookItemDetails {
 }
 
 /**
+ * Implemented by an upper module whose documents form a chain wider than one entry (`sales`: a cash deposit and its corrections, a
+ * receipt and its cheque's returns), asked by a match of book items alone (UC-TRE-011 A5, BR-TRE-011 as revised with the user's
+ * decision of 2026-11-27) to learn whether all its items belong to one chain, and by the book items' page (UC-TRE-021) for the chain
+ * each item belongs to. It joins the caller's transaction and reads under the request's tenant, without a lock (the chain of a
+ * posted document never changes: a correction names its deposit and a return its receipt for good). A document no implementation
+ * answers (treasury's bank movements and card settlements, a supplier payment, a sale, a manual entry) has no chain beyond its own
+ * entry.
+ */
+interface BookItemChains {
+    /**
+     * For each document among [documents] this module owns that belongs to a chain, the chain's head document: a deposit for itself
+     * and each of its corrections, a receipt for itself and each of its returns. The others are left out of the answer.
+     */
+    fun chains(documents: Collection<DocumentRef>): Map<DocumentRef, DocumentRef>
+}
+
+/**
  * Implemented by an upper module whose documents may still wait for an outside party to settle what their entries become (first:
  * `sales`, a sale pending certification or with its cancellation pending, ADR-0018). Asked by the close of a month's reconciliation
  * (UC-TRE-013 E8, BR-TRE-012) after it holds the matched entries `FOR SHARE`; it joins the caller's transaction and reads without a

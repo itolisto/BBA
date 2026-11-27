@@ -289,7 +289,8 @@
       "MANY_TO_MANY": "No se concilian varias líneas con varias partidas a la vez: deje una sola de un lado.",
       "TOO_MANY": "Se concilian hasta 200 líneas o partidas a la vez.",
       "UNBALANCED": "Los totales deben ser iguales al centavo.",
-      "ITEMS_NOT_ZERO": "Sin línea del banco, las partidas elegidas deben sumar cero."
+      "ITEMS_NOT_ZERO": "Sin línea del banco, las partidas elegidas deben sumar cero.",
+      "NEEDS_APPROVER": "Sin línea del banco solo se compensan partidas de un mismo documento (un depósito y sus correcciones, un recibo y su devolución, o las líneas de una partida). Otras las concilia quien aprueba en bancos."
     },
     "reportGroup": {
       "DEPOSITOS_EN_TRANSITO": "Depósitos en tránsito",
@@ -671,7 +672,10 @@
       "number": "Número",
       "bankLine": "Banco",
       "groupTotal": "Total",
-      "formatNote": "Formato provisional: el contador confirmará si los auditores piden otro (firmas, numeración u orden)."
+      "formatNote": "Formato provisional: el contador confirmará si los auditores piden otro (firmas, numeración u orden).",
+      "offset": "Partidas compensadas sin línea del banco",
+      "offsetNote": "Partidas en libros conciliadas entre sí, sin una línea del banco, porque suman cero (un depósito y su corrección, un cheque y su devolución). No cambian el saldo ni los grupos de arriba.",
+      "offsetMatch": "Compensación {{n}}"
     },
     "lineCorrection": {
       "title": "Corregir depósito de caja",
@@ -688,7 +692,9 @@
         "CORRECTED": "El depósito ya tiene una corrección vigente: una segunda corrección de monto se registra desde la página de la sesión y se concilia en «Pendientes».",
         "RECONCILED": "El depósito ya está conciliado con otra línea: desconcílielo antes de corregir su monto desde esta línea.",
         "NOT_CREDITED": "El depósito ya no acredita nada en su cuenta: no se puede pasar a otra cuenta.",
-        "ABOVE_CREDITED": "La línea supera lo que el depósito todavía acredita en su cuenta (Q {{credited}})."
+        "ABOVE_CREDITED": "La línea supera lo que el depósito todavía acredita en su cuenta (Q {{credited}}).",
+        "CASHIER": "Usted es el cajero de esa caja: debe corregir sus depósitos otra persona.",
+        "DEPOSIT_AUTHOR": "Usted registró este depósito: debe corregirlo otra persona."
       },
       "kind": {
         "OTRA_CUENTA": "Se acreditó en otra cuenta: la partida pasa Q {{amount}} del depósito a esta cuenta bancaria.",

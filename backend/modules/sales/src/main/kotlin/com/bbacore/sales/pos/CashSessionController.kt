@@ -49,7 +49,7 @@ internal class CashSessionController(
         ListSpec(
             sortable = setOf("openedAt", "number"),
             defaultSort = listOf(SortKey("openedAt", descending = true)),
-            filters = setOf(BRANCH_ID, CASHIER_ID, STATUS, FROM, TO, MINE, DEPOSIT_ID),
+            filters = setOf(BRANCH_ID, CASHIER_ID, STATUS, FROM, TO, MINE, DEPOSIT_ID, CORRECTION_ID),
         )
 
     // ---- UC-POS-001, UC-POS-002 -----------------------------------------------------------------------------------------------
@@ -80,6 +80,12 @@ internal class CashSessionController(
         name = DEPOSIT_ID,
         `in` = ParameterIn.QUERY,
         description = "The session that holds this deposit (the journal entry of a deposit links to it)",
+        schema = Schema(type = "string", format = "uuid"),
+    )
+    @Parameter(
+        name = CORRECTION_ID,
+        `in` = ParameterIn.QUERY,
+        description = "The session that holds this deposit correction (the journal entry of a correction links to it)",
         schema = Schema(type = "string", format = "uuid"),
     )
     @Parameter(name = "page", `in` = ParameterIn.QUERY, schema = Schema(type = "integer", minimum = "1", defaultValue = "1"))
@@ -113,7 +119,8 @@ internal class CashSessionController(
                 else -> throw invalid(MINE)
             }
         val deposit = single(list, DEPOSIT_ID)?.let { JsonBody.parseUuid(it) ?: throw invalid(DEPOSIT_ID) }
-        return service.list(list, CashSessionFilter(branch, cashier, statuses, from, to, mine, deposit), session)
+        val correction = single(list, CORRECTION_ID)?.let { JsonBody.parseUuid(it) ?: throw invalid(CORRECTION_ID) }
+        return service.list(list, CashSessionFilter(branch, cashier, statuses, from, to, mine, deposit, correction), session)
     }
 
     @AuthenticatedOnly
@@ -392,6 +399,7 @@ internal class CashSessionController(
         const val REASON = "reason"
         const val DECISION = "decision"
         const val DEPOSIT_ID = "depositId"
+        const val CORRECTION_ID = "correctionId"
         const val MAX_FLOAT = 100_000_000L
         const val MAX_AMOUNT = 1_000_000_000_000L
         const val MAX_COUNTED = 100_000_000_000L

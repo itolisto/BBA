@@ -103,6 +103,7 @@ internal class CashDepositCorrectionService(
         val status: CashDepositStatus,
         val entryId: UUID,
         val depositDate: LocalDate,
+        val createdBy: UUID,
     )
 
     private class Locked(
@@ -442,7 +443,8 @@ internal class CashDepositCorrectionService(
 
     /**
      * The session `FOR SHARE` and its deposit `FOR NO KEY UPDATE`, checked as UC-POS-010 steps 4 (E2, E5, E6, E7) and UC-POS-011
-     * step 4 (E2, E5) say. Another person's session is seen only with `cash.read`; its cashier is never the corrector.
+     * step 4 (E2, E5) say. Another person's session is seen only with `cash.read`; its cashier is never the corrector, nor (a
+     * correction, not its void) the deposit's author.
      */
     private fun lock(
         sessionId: UUID,
@@ -467,7 +469,7 @@ internal class CashDepositCorrectionService(
                 .orElse(null) ?: throw notFound()
         val own = row.cashierId == session.userId
         if (!own && PosPermissions.CASH_READ !in session.permissions) throw notFound() // E2
-        if (own) throw ApiException(PosErrorCode.POS_CORRECTION_SAME_PERSON, mapOf("role" to "CASHIER")) // E5
+        if (own) throw ApiException(PosErrorCode.POS_CORRECTION_SAME_PERSON, mapOf("role" to ROLE_CASHIER)) // E5
         if (!voiding && row.status != CashSessionStatus.CERRADA) {
             throw ApiException(PosErrorCode.POS_SESSION_NOT_CLOSED, mapOf("status" to row.status.name)) // E6
         }
@@ -475,7 +477,7 @@ internal class CashDepositCorrectionService(
             jdbc
                 .sql(
                     "SELECT id, bank_account_id, debit_account_id, amount, slip_reference, status, " +
-                        "entry_id, deposit_date FROM cash_deposit " +
+                        "entry_id, deposit_date, created_by FROM cash_deposit " +
                         "WHERE tenant_id = :tenant AND id = :id AND cash_session_id = :session FOR NO KEY UPDATE",
                 ).param("tenant", TenantContext.require())
                 .param("id", depositId)
@@ -490,9 +492,14 @@ internal class CashDepositCorrectionService(
                         status = CashDepositStatus.valueOf(rs.getString("status")),
                         entryId = rs.getObject("entry_id", UUID::class.java),
                         depositDate = rs.getObject("deposit_date", LocalDate::class.java),
+                        createdBy = rs.getObject("created_by", UUID::class.java),
                     )
                 }.optional()
                 .orElse(null) ?: throw notFound()
+        // E5 (BR-POS-009 as revised, the user's decision of 2026-11-27): whoever recorded the deposit does not correct it either.
+        if (!voiding && deposit.createdBy == session.userId) {
+            throw ApiException(PosErrorCode.POS_CORRECTION_SAME_PERSON, mapOf("role" to ROLE_DEPOSIT_AUTHOR))
+        }
         if (!voiding && deposit.status != CashDepositStatus.PENDIENTE_CONCILIACION) {
             throw ApiException(PosErrorCode.POS_DEPOSIT_STATUS_INVALID, mapOf("status" to deposit.status.name)) // E7
         }
@@ -601,6 +608,8 @@ internal class CashDepositCorrectionService(
         const val CURRENCY = "GTQ"
         const val BANK_RECONCILE = "bank.reconcile"
         const val ROLE_CASH_DIFFERENCE = "CASH_DIFFERENCE"
+        const val ROLE_CASHIER = "CASHIER"
+        const val ROLE_DEPOSIT_AUTHOR = "DEPOSIT_AUTHOR"
         const val STATEMENT_LINE_ID = "statementLineId"
         const val TARGET_BANK_ACCOUNT_ID = "targetBankAccountId"
         const val DATE = "date"

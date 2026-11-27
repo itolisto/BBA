@@ -198,6 +198,44 @@ const GROUP_SIGN: Readonly<Record<ReconciliationGroup['code'], '+' | '−'>> = {
                 }
               </section>
             }
+            <!-- UC-TRE-011 A5, UC-TRE-014 (the user's decision of 2026-11-27): the matches of book items alone, listed apart, signed. -->
+            <section class="group" data-testid="group-offset">
+              <h2 class="heading">{{ 'treasury.report.offset' | translate }}</h2>
+              <p class="text-secondary text-caption note">{{ 'treasury.report.offsetNote' | translate }}</p>
+              @if (r.offsetMatches.length === 0) {
+                <p class="text-secondary note">{{ 'treasury.report.none' | translate }}</p>
+              } @else {
+                <bba-table [label]="'treasury.report.offset' | translate">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'treasury.statement.date' | translate }}</th>
+                      <th scope="col">{{ 'treasury.report.number' | translate }}</th>
+                      <th scope="col" class="hide-xs">{{ 'treasury.statement.reference' | translate }}</th>
+                      <th scope="col">{{ 'treasury.statement.description' | translate }}</th>
+                      <th scope="col" class="num">{{ 'treasury.statement.amount' | translate }}</th>
+                    </tr>
+                  </thead>
+                  @for (match of r.offsetMatches; track match.matchId; let i = $index) {
+                    <tbody [attr.data-offset-match]="match.matchId">
+                      <tr class="match-head">
+                        <th scope="rowgroup" colspan="5">
+                          {{ 'treasury.report.offsetMatch' | translate: { n: i + 1 } }}
+                        </th>
+                      </tr>
+                      @for (item of match.items; track item.entryId + ':' + item.lineNo) {
+                        <tr>
+                          <td class="cell-nowrap">{{ date(item.date) }}</td>
+                          <td class="mono cell-nowrap">{{ item.number }}</td>
+                          <td class="mono hide-xs">{{ item.reference ?? '' }}</td>
+                          <td>{{ item.description ?? '' }}</td>
+                          <td class="num cell-nowrap">{{ money(item.amount) }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  }
+                </bba-table>
+              }
+            </section>
             <p class="text-secondary text-caption note">{{ 'treasury.report.formatNote' | translate }}</p>
           </div>
         }
@@ -278,6 +316,11 @@ const GROUP_SIGN: Readonly<Record<ReconciliationGroup['code'], '+' | '−'>> = {
     .totals td {
       font-weight: var(--font-weight-semibold);
       background: var(--bg-sunken);
+    }
+    .match-head th {
+      text-align: left;
+      font-weight: var(--font-weight-semibold);
+      color: var(--text-secondary);
     }
   `
 })

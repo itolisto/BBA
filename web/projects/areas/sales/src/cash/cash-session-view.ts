@@ -36,6 +36,7 @@ import {
   reviewBar,
   voidedDocuments,
   depositsAfterClose,
+  correctionBar,
   correctionOffered,
   correctionVoidBar,
   oneLine
@@ -347,13 +348,17 @@ export class CashSessionView {
     await this.reload();
   }
 
-  /** UC-POS-010: "Corregir depósito" on a closed session's live deposit; shown disabled to the session's cashier (E5). */
+  /**
+   * UC-POS-010: "Corregir depósito" on a closed session's live deposit; shown disabled to the session's cashier and to whoever
+   * recorded the deposit (E5).
+   */
   protected correctionOffered(session: CashSessionResponse, deposit: CashSessionDeposit): boolean {
     return correctionOffered(session, deposit, this.me(), this.canSupervise);
   }
 
-  protected cashierOf(session: CashSessionResponse): boolean {
-    return session.cashier.id === this.me();
+  /** UC-POS-010 E5: why the caller may not correct [deposit], or null. */
+  protected correctionBar(session: CashSessionResponse, deposit: CashSessionDeposit): 'CASHIER' | 'DEPOSIT_AUTHOR' | null {
+    return correctionBar(session, deposit, this.me());
   }
 
   /** UC-POS-011 E4, E5: the author of a correction and the session's cashier see "Anular corrección" disabled with the reason. */

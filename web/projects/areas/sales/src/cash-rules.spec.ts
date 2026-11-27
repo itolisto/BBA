@@ -2,6 +2,7 @@ import {
   addToTicket,
   correctionAvailable,
   correctionBody,
+  correctionBar,
   correctionOffered,
   correctionVoidBar,
   creditedAfter,
@@ -264,6 +265,16 @@ describe('the corrections of a deposit (UC-POS-010, UC-POS-011, BR-POS-009)', ()
     expect(correctionOffered(closed, { status: 'ANULADO' }, OTHER, true)).toBe(false);
     expect(correctionOffered({ ...closed, status: 'ABIERTA' }, { status: 'PENDIENTE_CONCILIACION' }, OTHER, true)).toBe(false);
     expect(correctionOffered({ ...closed, status: 'EN_REVISION' }, { status: 'PENDIENTE_CONCILIACION' }, OTHER, true)).toBe(false);
+  });
+
+  it("bars a correction to the session's cashier and to the deposit's author (UC-POS-010 E5)", () => {
+    const session = { cashier: { id: ID } };
+    const third = '0193f0a0-2b00-7a10-8c01-00000000ca03';
+    expect(correctionBar(session, { createdBy: OTHER }, ID)).toBe('CASHIER');
+    expect(correctionBar(session, { createdBy: ID }, ID)).toBe('CASHIER');
+    expect(correctionBar(session, { createdBy: OTHER }, OTHER)).toBe('DEPOSIT_AUTHOR');
+    expect(correctionBar(session, { createdBy: OTHER }, third)).toBeNull();
+    expect(correctionBar(session, { createdBy: OTHER }, null)).toBeNull();
   });
 
   it("bars a correction's void to its author and to the session's cashier (UC-POS-011 E4, E5)", () => {

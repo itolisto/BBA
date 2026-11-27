@@ -6,6 +6,7 @@ import com.bbacore.ledger.api.DocumentRef
 import com.bbacore.ledger.api.DocumentType
 import com.bbacore.platform.api.persistence.instantOrNull
 import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.treasury.api.BookItemChains
 import com.bbacore.treasury.api.BookItemDetail
 import com.bbacore.treasury.api.BookItemDetails
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -139,6 +140,7 @@ internal class StatementReads(
     private val accountLines: AccountLines,
     private val actors: ActorDirectory,
     private val details: List<BookItemDetails>,
+    private val chains: List<BookItemChains>,
 ) {
     // ---- statements -----------------------------------------------------------------------------------------------------------
 
@@ -587,14 +589,25 @@ internal class StatementReads(
         return details.fold(emptyMap()) { found, module -> found + module.details(documents) }
     }
 
+    /**
+     * The head of the chain of each document among [documents] (`treasury.api.BookItemChains`, UC-TRE-011 A5); a document no module
+     * answers is missing (its chain is its own entry).
+     */
+    fun chainsOf(documents: Collection<DocumentRef>): Map<DocumentRef, DocumentRef> {
+        if (documents.isEmpty()) return emptyMap()
+        return chains.fold(emptyMap()) { found, module -> found + module.chains(documents.distinct()) }
+    }
+
     fun itemResponses(
         rows: List<BookRow>,
         found: Map<DocumentRef, BookItemDetail> = detailsOf(rows),
     ): List<BookItemResponse> {
         val matches = matchRefs(rows.mapNotNull { it.matchId })
+        val heads = chainsOf(rows.mapNotNull { documentOf(it.documentType, it.documentId) })
         return rows.map { row ->
             val type = row.documentType?.let { name -> DocumentType.entries.firstOrNull { it.name == name } }
             val detail = if (type != null && row.documentId != null) found[DocumentRef(type, row.documentId)] else null
+            val head = documentOf(row.documentType, row.documentId)?.let { heads[it] }
             BookItemResponse(
                 entryId = row.entryId,
                 lineNo = row.lineNo,
@@ -610,6 +623,7 @@ internal class StatementReads(
                     } else {
                         null
                     },
+                chain = head?.let { BookDocumentRef(it.type.name, it.id) },
                 reference = row.reference,
                 bankReference = detail?.bankReference,
                 party = detail?.party,
@@ -753,5 +767,14 @@ internal class StatementReads(
         const val UNMATCHED =
             "NOT EXISTS (SELECT 1 FROM bank_match_item i WHERE i.tenant_id = :tenant AND i.entry_id = b.entry_id " +
                 "AND i.line_no = b.line_no AND i.active)"
+
+        /** The document an entry names, when its type is one the ledger knows. */
+        fun documentOf(
+            type: String?,
+            id: UUID?,
+        ): DocumentRef? {
+            val known = type?.let { name -> DocumentType.entries.firstOrNull { it.name == name } } ?: return null
+            return id?.let { DocumentRef(known, it) }
+        }
     }
 }

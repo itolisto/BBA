@@ -187,7 +187,7 @@ export function importablePeriods(today: string): Period[] {
 }
 
 /** What blocks "Conciliar" for a selection (UC-TRE-011 E6 and E7), or null when the server may take it. */
-export type SelectionProblem = 'NO_LINES' | 'NO_ITEMS' | 'MANY_TO_MANY' | 'TOO_MANY' | 'UNBALANCED' | 'ITEMS_NOT_ZERO';
+export type SelectionProblem = 'NO_LINES' | 'NO_ITEMS' | 'MANY_TO_MANY' | 'TOO_MANY' | 'UNBALANCED' | 'ITEMS_NOT_ZERO' | 'NEEDS_APPROVER';
 
 export interface SelectionSummary {
   readonly lineCount: number;
@@ -207,20 +207,38 @@ export interface SelectionSummary {
  * 10a-2 (A5) two or more book items with no line are taken when they add up to zero: a deposit the bank never credited and its
  * correction, a cheque and its return, an entry and the entry that undoes it.
  */
-export function selectionOf(lineAmounts: readonly number[], itemAmounts: readonly number[]): SelectionSummary {
+export function selectionOf(
+  lineAmounts: readonly number[],
+  itemAmounts: readonly number[],
+  approval?: { readonly oneChain: boolean; readonly approver: boolean }
+): SelectionSummary {
   const linesTotal = lineAmounts.reduce((sum, amount) => sum + amount, 0);
   const itemsTotal = itemAmounts.reduce((sum, amount) => sum + amount, 0);
   const lineCount = lineAmounts.length;
   const itemCount = itemAmounts.length;
   let problem: SelectionProblem | null = null;
   const itemsAlone = lineCount === 0 && itemCount >= 2;
-  if (itemsAlone) problem = itemCount > MAX_MATCH_SIDE ? 'TOO_MANY' : itemsTotal !== 0 ? 'ITEMS_NOT_ZERO' : null;
-  else if (lineCount === 0) problem = 'NO_LINES';
+  if (itemsAlone) {
+    problem = itemCount > MAX_MATCH_SIDE ? 'TOO_MANY' : itemsTotal !== 0 ? 'ITEMS_NOT_ZERO' : null;
+    // A5 (the user's decision of 2026-11-27): book items alone outside one document chain need bank.approve.
+    if (problem === null && approval && !approval.oneChain && !approval.approver) problem = 'NEEDS_APPROVER';
+  } else if (lineCount === 0) problem = 'NO_LINES';
   else if (itemCount === 0) problem = 'NO_ITEMS';
   else if (lineCount > 1 && itemCount > 1) problem = 'MANY_TO_MANY';
   else if (lineCount > MAX_MATCH_SIDE || itemCount > MAX_MATCH_SIDE) problem = 'TOO_MANY';
   else if (linesTotal !== itemsTotal) problem = 'UNBALANCED';
   return { lineCount, itemCount, linesTotal, itemsTotal, difference: linesTotal - itemsTotal, problem, itemsAlone };
+}
+
+/**
+ * UC-TRE-011 A5 (BR-TRE-011 as revised, the user's decision of 2026-11-27): whether book items belong to one document chain, as the
+ * server decides it: all lines of one entry, or all of documents whose `chain` (UC-TRE-021: a deposit for itself and its corrections,
+ * a receipt for itself and its returns) is the same. An item without a chain (a bank movement, a manual entry) chains only its entry.
+ */
+export function oneChain(items: readonly Pick<BookItemResponse, 'entryId' | 'chain'>[]): boolean {
+  if (new Set(items.map((item) => item.entryId)).size <= 1) return true;
+  const keys = items.map((item) => (item.chain ? `${item.chain.type}:${item.chain.id}` : null));
+  return keys.every((key) => key !== null) && new Set(keys).size === 1;
 }
 
 /** UC-TRE-013 step 1: what the close dialog shows for a typed closing balance (null while nothing valid is typed). */
@@ -467,11 +485,16 @@ export interface PickedDeposit {
   readonly corrected: boolean;
   /** The deposit's own book item is in a live match (E11, `MATCHED`). */
   readonly reconciled: boolean;
+  /**
+   * E5 (BR-POS-009 as revised, the user's decision of 2026-11-27): the caller is the session's cashier (`CASHIER`) or recorded the
+   * deposit (`DEPOSIT_AUTHOR`); null for anyone else.
+   */
+  readonly barred: 'CASHIER' | 'DEPOSIT_AUTHOR' | null;
 }
 
 export type LineCorrection =
   | { readonly kind: 'OTRA_CUENTA' | 'FALTANTE' | 'SOBRANTE'; readonly amount: number }
-  | { readonly problem: 'EQUAL' | 'CORRECTED' | 'RECONCILED' | 'NOT_CREDITED' | 'ABOVE_CREDITED' };
+  | { readonly problem: 'EQUAL' | 'CORRECTED' | 'RECONCILED' | 'NOT_CREDITED' | 'ABOVE_CREDITED' | 'CASHIER' | 'DEPOSIT_AUTHOR' };
 
 /**
  * UC-POS-010 A1 step 1: the correction a pending line above zero gives a deposit. On another account's statement the bank credited
@@ -480,6 +503,7 @@ export type LineCorrection =
  * is unmatched; a line equal to the deposit corrects nothing (match them instead). The server decides again (E8, E11).
  */
 export function lineCorrection(lineAmount: number, statementBankAccountId: string, deposit: PickedDeposit): LineCorrection {
+  if (deposit.barred !== null) return { problem: deposit.barred };
   if (deposit.bankAccountId !== null && deposit.bankAccountId !== statementBankAccountId) {
     if (deposit.credited <= 0) return { problem: 'NOT_CREDITED' };
     return lineAmount > deposit.credited ? { problem: 'ABOVE_CREDITED' } : { kind: 'OTRA_CUENTA', amount: lineAmount };

@@ -91,8 +91,36 @@ internal class MatchService(
         if (linesTotal != itemsTotal) {
             throw ApiException(TreErrorCode.TRE_MATCH_UNBALANCED, mapOf("linesTotal" to linesTotal, "itemsTotal" to itemsTotal))
         }
-        val matchId = insertMatch(row, lineIds.map { lines.getValue(it) }, items.map { books.getValue(it) }, linesTotal, session.userId)
+        // A5 (BR-TRE-011 as revised, the user's decision of 2026-11-27): book items alone are free within one document chain; any
+        // other set needs bank.approve, checked here in the application only, after the items are held and balanced.
+        val alone =
+            if (lineIds.isEmpty()) {
+                val chained = oneChain(items.map { books.getValue(it) })
+                if (!chained && TrePermissions.BANK_APPROVE !in session.permissions) {
+                    throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to TrePermissions.BANK_APPROVE))
+                }
+                if (chained) ALONE_CHAIN else ALONE_APPROVER
+            } else {
+                null
+            }
+        val matchId =
+            insertMatch(row, lineIds.map { lines.getValue(it) }, items.map { books.getValue(it) }, linesTotal, session.userId, alone)
         return checkNotNull(reads.matchResponse(matchId))
+    }
+
+    /**
+     * UC-TRE-011 A5: whether every one of [items] belongs to one document chain: all of one entry, or all of documents whose module
+     * names one head (`treasury.api.BookItemChains`: a deposit and its corrections, a receipt and its returns). A document no module
+     * answers (treasury's own, a manual entry) has no chain beyond its entry: no durable link ties a manual entry to the entry it
+     * corrects (its reference is free text).
+     */
+    internal fun oneChain(items: List<BookLine>): Boolean {
+        if (items.map { it.entryId }.distinct().size == 1) return true
+        val documents = items.map { StatementReads.documentOf(it.documentType, it.documentId) }
+        if (documents.any { it == null }) return false
+        val heads = reads.chainsOf(documents.filterNotNull())
+        val keys = documents.map { heads[it] }
+        return keys.none { it == null } && keys.distinct().size == 1
     }
 
     /** UC-TRE-023. */
@@ -434,12 +462,14 @@ internal class MatchService(
             .toSet()
 
     /** Step 5 of UC-TRE-011 (and step 6 of UC-TRE-012): the match, its items, its lines `CONCILIADA`, the statement's version. */
+    @Suppress("LongParameterList")
     internal fun insertMatch(
         row: StatementRow,
         lines: List<LineRow>,
         items: List<BookLine>,
         total: Long,
         actor: UUID,
+        alone: String? = null,
     ): UUID {
         val tenant = TenantContext.require()
         val now = clock.instant()
@@ -500,7 +530,10 @@ internal class MatchService(
                                 mapOf("entryNumber" to it.entryNumber, "lineNo" to it.lineNo, "amount" to it.debit - it.credit)
                             },
                         "total" to total,
-                    ),
+                    ).apply {
+                        // A5: a match of book items alone says whether it was one chain's or an approver's (bank.approve).
+                        if (alone != null) put("bookItemsAlone", alone)
+                    },
             ),
         )
         return matchId
@@ -543,5 +576,9 @@ internal class MatchService(
         const val ORIGIN_REVERSAL = "REVERSAL"
         const val POSTED = "POSTED"
         const val RELEASE_ATTEMPTS = 3
+
+        /** The audit's `bookItemsAlone` of an A5 match: within one document chain, or by a holder of `bank.approve`. */
+        const val ALONE_CHAIN = "CHAIN"
+        const val ALONE_APPROVER = "APPROVER"
     }
 }

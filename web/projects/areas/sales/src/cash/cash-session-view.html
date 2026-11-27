@@ -384,12 +384,12 @@
                         data-testid="correct-deposit"
                         [label]="'sales.cash.correct.action' | translate"
                         [ariaLabel]="'sales.cash.correct.actionOf' | translate: { slip: deposit.slipReference }"
-                        [disabled]="cashierOf(s)"
+                        [disabled]="correctionBar(s, deposit) !== null"
                         (clicked)="correct(s, deposit)"
                       />
-                      @if (cashierOf(s)) {
+                      @if (correctionBar(s, deposit); as bar) {
                         <span class="caption text-secondary" data-testid="correct-deposit-barred">{{
-                          'sales.cash.correct.barred' | translate
+                          (bar === 'CASHIER' ? 'sales.cash.correct.barred' : 'sales.cash.correct.barredAuthor') | translate
                         }}</span>
                       }
                     }

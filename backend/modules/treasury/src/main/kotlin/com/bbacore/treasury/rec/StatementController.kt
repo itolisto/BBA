@@ -265,7 +265,7 @@ internal class StatementController(
     @PostMapping("/bank-statements/{id}/matches")
     @Operation(
         operationId = "createBankMatch",
-        summary = "UC-TRE-011: Match statement lines with book items",
+        summary = "UC-TRE-011: Match statement lines with book items (book items alone outside one document chain need bank.approve too)",
         responses = [
             ApiResponse(
                 responseCode = "201",

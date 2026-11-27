@@ -13,6 +13,7 @@ import {
   selectionOf,
   documentWindow,
   lineCorrection,
+  oneChain,
   returnCandidates,
   settlementListQuery,
   statementListQuery,
@@ -43,10 +44,78 @@ describe('selectionOf (UC-TRE-011 step 1, E6, E7)', () => {
     expect(selectionOf([], [100_000])).toMatchObject({ problem: 'NO_LINES', itemsAlone: false });
     expect(selectionOf([100], [100]).itemsAlone).toBe(false);
   });
+
+  it('asks bank.approve for book items alone outside one chain (A5, the user decision of 2026-11-27)', () => {
+    const chain = { oneChain: true, approver: false };
+    expect(selectionOf([], [100_000, -100_000], chain).problem).toBeNull();
+    expect(selectionOf([], [100_000, -100_000], { oneChain: false, approver: false }).problem).toBe('NEEDS_APPROVER');
+    expect(selectionOf([], [100_000, -100_000], { oneChain: false, approver: true }).problem).toBeNull();
+    expect(selectionOf([], [100_000, -99_999], { oneChain: false, approver: false }).problem).toBe('ITEMS_NOT_ZERO');
+    expect(selectionOf([100], [100], { oneChain: false, approver: false }).problem).toBeNull();
+  });
+});
+
+describe('oneChain (UC-TRE-011 A5)', () => {
+  const deposit = { type: 'CASH_DEPOSIT', id: A };
+  const receipt = { type: 'RECEIPT', id: '0193c1a0-2b00-7a10-8c01-0000000000b2' };
+  it('takes the lines of one entry, and documents of one head', () => {
+    expect(
+      oneChain([
+        { entryId: 'e1', chain: null },
+        { entryId: 'e1', chain: null }
+      ])
+    ).toBe(true);
+    expect(
+      oneChain([
+        { entryId: 'e1', chain: deposit },
+        { entryId: 'e2', chain: deposit }
+      ])
+    ).toBe(true);
+    expect(
+      oneChain([
+        { entryId: 'e1', chain: receipt },
+        { entryId: 'e2', chain: receipt },
+        { entryId: 'e3', chain: receipt }
+      ])
+    ).toBe(true);
+  });
+  it('refuses two heads, or an item without a chain among other entries', () => {
+    expect(
+      oneChain([
+        { entryId: 'e1', chain: deposit },
+        { entryId: 'e2', chain: receipt }
+      ])
+    ).toBe(false);
+    expect(
+      oneChain([
+        { entryId: 'e1', chain: deposit },
+        { entryId: 'e2', chain: null }
+      ])
+    ).toBe(false);
+    expect(
+      oneChain([
+        { entryId: 'e1', chain: null },
+        { entryId: 'e2', chain: null }
+      ])
+    ).toBe(false);
+  });
 });
 
 describe('lineCorrection (UC-POS-010 A1, E8, E11)', () => {
-  const own = { amount: 100_000, credited: 100_000, depositDate: '2026-11-28', bankAccountId: A, corrected: false, reconciled: false };
+  const own = {
+    amount: 100_000,
+    credited: 100_000,
+    depositDate: '2026-11-28',
+    bankAccountId: A,
+    corrected: false,
+    reconciled: false,
+    barred: null
+  } as const;
+
+  it("refuses the session's cashier and the deposit's author first (E5)", () => {
+    expect(lineCorrection(90_000, A, { ...own, barred: 'CASHIER' })).toEqual({ problem: 'CASHIER' });
+    expect(lineCorrection(90_000, A, { ...own, barred: 'DEPOSIT_AUTHOR' })).toEqual({ problem: 'DEPOSIT_AUTHOR' });
+  });
 
   it("proposes a shortage or an overage of the difference on the deposit's own account", () => {
     expect(lineCorrection(90_000, A, own)).toEqual({ kind: 'FALTANTE', amount: 10_000 });

@@ -712,6 +712,7 @@
         "action": "Corregir depósito",
         "actionOf": "Corregir el depósito {{slip}}",
         "barred": "Usted es el cajero de esta caja: debe corregir sus depósitos otra persona.",
+        "barredAuthor": "Usted registró este depósito: debe corregirlo otra persona.",
         "title": "Corregir el depósito {{slip}}",
         "kind": "¿Qué hizo el banco?",
         "target": "Cuenta donde se acreditó",

@@ -28,6 +28,8 @@ internal class CashSessionFilter(
     val mine: Boolean,
     /** P14 (fix round): the session that holds this deposit. */
     val depositId: UUID?,
+    /** 10a-2 fix round: the session that holds this deposit correction (the journal entry of a correction links to it). */
+    val correctionId: UUID? = null,
 )
 
 /** UC-POS-003's body, parsed. */

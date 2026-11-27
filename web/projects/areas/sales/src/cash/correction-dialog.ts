@@ -466,7 +466,11 @@ export class CorrectionDialog implements OnInit {
         });
         return false;
       case 'POS_CORRECTION_SAME_PERSON':
-        this.failure.set({ key: 'sales.cash.correct.barred', params: {} });
+        // E5: the session's cashier, or whoever recorded the deposit (BR-POS-009 as revised).
+        this.failure.set({
+          key: params['role'] === 'DEPOSIT_AUTHOR' ? 'sales.cash.correct.barredAuthor' : 'sales.cash.correct.barred',
+          params: {}
+        });
         return false;
       case 'SAL_SYSTEM_ACCOUNT_MISSING':
         // E10: "Diferencias de caja" names no account; who may name it is pointed to "Cuentas del sistema" (UC-COA-007).

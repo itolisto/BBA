@@ -4,6 +4,7 @@ import com.bbacore.ledger.api.DocumentRef
 import com.bbacore.ledger.api.DocumentType
 import com.bbacore.partners.api.Customers
 import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.treasury.api.BookItemChains
 import com.bbacore.treasury.api.BookItemDetail
 import com.bbacore.treasury.api.BookItemDetails
 import com.bbacore.treasury.api.ReconciliationHolds
@@ -91,6 +92,49 @@ internal class SalesBookItems(
             .param("ids", SqlArrayValue("uuid", *ids.toTypedArray()))
             .query { rs, _ -> Triple(rs.getObject("id", UUID::class.java), rs.getString("a"), rs.getString("b")) }
             .list()
+}
+
+/**
+ * `treasury.api.BookItemChains` (UC-TRE-011 A5, BR-TRE-011 as revised with the user's decision of 2026-11-27): the document chains of
+ * `sales` that reach a bank account. A cash deposit heads its own chain and its corrections' (`cash_deposit_correction.cash_deposit_id`,
+ * UC-POS-010); a receipt heads its own and its cheque's returns' (`receipt_return.receipt_id`, UC-SAL-011). A deposit's or a receipt's
+ * own entry names it, and its agreement check keeps it existing, so neither is read; a correction's and a return's head is read by
+ * primary key, without a lock (neither column ever changes, their guards freeze them). A sale has no chain beyond its own entry.
+ */
+@Component
+@Transactional(propagation = Propagation.MANDATORY)
+internal class SalesBookItemChains(
+    private val jdbc: JdbcClient,
+) : BookItemChains {
+    override fun chains(documents: Collection<DocumentRef>): Map<DocumentRef, DocumentRef> {
+        val found = mutableMapOf<DocumentRef, DocumentRef>()
+        documents.filter { it.type == DocumentType.CASH_DEPOSIT || it.type == DocumentType.RECEIPT }.forEach { found[it] = it }
+        heads(documents, DocumentType.CASH_DEPOSIT_CORRECTION, "SELECT id, cash_deposit_id AS head FROM cash_deposit_correction")
+            .forEach { (id, head) ->
+                found[DocumentRef(DocumentType.CASH_DEPOSIT_CORRECTION, id)] = DocumentRef(DocumentType.CASH_DEPOSIT, head)
+            }
+        heads(documents, DocumentType.RECEIPT_RETURN, "SELECT id, receipt_id AS head FROM receipt_return")
+            .forEach { (id, head) ->
+                found[DocumentRef(DocumentType.RECEIPT_RETURN, id)] = DocumentRef(DocumentType.RECEIPT, head)
+            }
+        return found
+    }
+
+    /** [select] is one of this class's own texts, never a client's. */
+    private fun heads(
+        documents: Collection<DocumentRef>,
+        type: DocumentType,
+        select: String,
+    ): List<Pair<UUID, UUID>> {
+        val ids = documents.filter { it.type == type }.map { it.id }.distinct()
+        if (ids.isEmpty()) return emptyList()
+        return jdbc
+            .sql("$select WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id")
+            .param("tenant", TenantContext.require())
+            .param("ids", SqlArrayValue("uuid", *ids.toTypedArray()))
+            .query { rs, _ -> rs.getObject("id", UUID::class.java) to rs.getObject("head", UUID::class.java) }
+            .list()
+    }
 }
 
 /**
