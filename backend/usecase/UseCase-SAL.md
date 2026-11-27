@@ -12,6 +12,8 @@ Written 2026-11-24 (roadmap increment 7b-1). The user approved the split and the
 
 **Receivables and receipts (increment 7b-2, designed and built 2026-11-25).** The receivables are aged by customer at a date from each sale's due date (UC-SAL-006, BR-SAL-021). A treasurer or the accountant records a receipt (cobro) of what a customer paid: in cash, or by transfer, deposit or cheque into one of the company's bank accounts, applied to the customer's certified credit sales the person picks, each in full or in part, never above a balance and never leaving anything unapplied (UC-SAL-009, BR-SAL-017, BR-SAL-018). It needs no approval: money comes in. In the same transaction it posts its entry `IN` through `ledger.api.Postings` (BR-SAL-019) and lowers the customer's balance (C-005). A finance manager voids a receipt recorded by mistake, which reverses its entry and restores the sales' balances (UC-SAL-010, BR-SAL-020). Receipts are listed and read by who handles the money (UC-SAL-007, UC-SAL-008, `receipt.read`); the sales profiles see each sale's balance (`sale.read`) and not the receipts. The user approved the list on 2026-11-25. Package `com.bbacore.sales.rec` (built 2026-11-25; the sales stay `sales.sal`). Web routes `/ventas/cuentas-por-cobrar` ("Cuentas por cobrar"), `/ventas/cobros` ("Cobros"), `/ventas/cobros/nuevo` (`?cliente=` chooses the customer) and `/ventas/cobros/{id}`. With it the sale's balance becomes its total less its receipts (UC-SAL-001, UC-SAL-002), a void is refused while a receipt applies to the sale (UC-SAL-004 E6, live), and the customer's page lists its receipts (UC-CLI-002); each change is marked "7b-2" in its text.
 
+**Returned cheques (increment 10a-2, designed 2026-11-27, the user's approved list).** A cheque receipt the bank returned unpaid is marked returned (`DEVUELTO`) rather than voided (UC-SAL-011, BR-SAL-022): a return entry `EG` mirrors the receipt's (credit the bank, debit each sale's own receivables account with its dimensions), dated the return day, optionally from the bank's debit line and matched with it at once; the receipt keeps its number and its entry, so a receipt already reconciled in a closed month is returned too; the sales' balances and the customer's come back, each sale with its due date. `receipt.return` is new (`TESORERIA`, `FIN_GER`, `ADMIN`). The return is voided by another person with `receipt.void` (UC-SAL-012), refused once a sale it reopened was collected again or voided. A returned receipt is not voided (UC-SAL-010 E3) until its return is. The customer is not stopped by it (the receipt's page links to "Bloquear cliente", UC-CLI-008); the fee charged to the customer waits for a-36 and 7c, the bank's fee is a bank movement (UC-TRE-012), and a cheque presented again is a new receipt.
+
 **What a receipt cannot record yet.** A customer that is an agente de retención (a large taxpayer, a state entity) pays the invoice less the IVA and ISR it withholds, and hands over a withholding certificate. Recording that withheld part (question a-09 for the accountant; BR-TAX-011; the accounts 112020104 and 112020106 of the V41 chart are unused) is not built: a receipt records only the money received, so such a sale **stays partly open** by the withheld amount, and appears in the aging, until customer withholdings are designed.
 
 Not written yet, with where each belongs:
@@ -20,7 +22,8 @@ Not written yet, with where each belongs:
 - Card receipts and the card processor's settlement of the card receivable (the `CXC_CARD` account of the prototype's POS, the role `CARD_RECEIVABLES` from 7d): the settlement built with the bank reconciliation (increment 10a, UC-TRE-015); card receipts not planned. Card sales at the counter and cash receipts inside a cash session are built with increment 7d (UC-SAL-003 A11, UC-SAL-009 E12, `UseCase-POS.md`).
 - Advances and overpayments (a customer paying before its invoice, or above it), and applying a credit balance later: not planned; a receipt is always applied in full.
 - A customer statement of account (not in the prototype, which has only the supplier's, L5795): a later increment.
-- Cheque clearing (a received cheque returned by the bank): increment 10a-2 (designed next); until then a returned cheque's receipt is voided.
+- A received cheque returned by the bank: designed with increment 10a-2 (UC-SAL-011, UC-SAL-012); until it is built a returned cheque's receipt is voided. A cheque's clearing date (when the bank credits it) is the bank reconciliation's match, not a state of the receipt.
+- Charging the customer the returned cheque's fee (a debit note): after the accountant's answer a-36, with the notes of increment 7c.
 - Credit and debit notes, and the annulment by note once the cancellation window is over (BR-SAL-002, BR-SAL-003, conflicts #3 and #6; a-02, a-05, a-12): increment 7c.
 - The user's default branch (BR-SAL-016) is not ported: the issue page and the counter propose the branch of the user's open cash session instead.
 - Quotes (the prototype's `Cotizaciones` L2688, a sketch whose `quoteToSale` only flips a status): later, not planned.
@@ -37,7 +40,7 @@ Not written yet, with where each belongs:
 | `sale_line` | tenant, RLS (owner `sales`) | `sale_id`, `line_no` (1 to 50), `product_id` (a composite foreign key to `product`), `product_kind` (`PRODUCTO` or `SERVICIO`, the product's at issue), `description` (null or 1 to 200: a text added to the product's name on the DTE), `quantity` (thousandths, 1 to 1 000 000 000), `list_price` (the product's tier price for the quantity at issue, BR-INV-006), `unit_price` (cents, IVA included, 1 to 1 000 000 000 000), `amount` (a generated column: quantity × unit price / 1000 rounded half up, in `numeric`), `discount` (the line's share of the header discount, BR-SAL-006), `base`, `vat` (cents), `cost` (cents, the value the stock exit took for a `PRODUCTO` line, BR-SAL-015; null for a `SERVICIO`); primary key `(tenant_id, sale_id, line_no)`. Written once with its sale, never updated or deleted (no grants) |
 | `customer_balance` | tenant, RLS (owner `sales`); **stored counter C-005** | `customer_id`, `balance` (cents, 0 or more); primary key `(tenant_id, customer_id)`. The application role may only read it; a `SECURITY DEFINER` trigger on `sale` writes it (insert of a `CREDITO` sale: + total; a `CREDITO` sale to `ANULADA`: − total; 7b-2, designed: the same function on `receipt`, its insert − amount, its void + amount), creating the row on a customer's first credit sale. It is the customer's receivables balance for the credit limit (BR-SAL-004), the stop check (BR-CLI-009) and the customer screens (UC-CLI-001, UC-CLI-002); BR-CLI-005 |
 | `sale_fel_outbox` | tenant, RLS (owner `sales`) | One pending request to the certifier per sale and action: `sale_id`, `action` (`CERTIFY`, `CANCEL`), `attempts`, `next_attempt_at`, `claimed_until`, `last_error` (a code: `UNREACHABLE`, `TIMEOUT`, `CERTIFIER_ERROR`, and, as built, `RECORD_FAILED`: the certifier answered but its answer could not be recorded), `created_at`, `done_at`; unique `(tenant_id, sale_id, action) WHERE done_at IS NULL`. A queue row (no `version` or `updated_*`, as `outgoing_email`), kept 90 days after `done_at`, then purged by `SaleFelWorker` itself (once a day, in each company's transaction; `auth`'s nightly purge cannot reach a `sales` table) |
-| `receipt` | tenant, RLS (owner `sales`); designed and built with increment 7b-2 (2026-11-25) | `number` (`REC-YYYY-NNNNNN`, BR-NUM-002, the year of `receipt_date`, unique per tenant, never changes, kept by a voided receipt), `customer_id` (a composite foreign key to `customer`), `receipt_date` (not before 2026-01-01), `form` (`EFECTIVO`, `TRANSFERENCIA`, `DEPOSITO`, `CHEQUE`; BR-SAL-018), `bank_account_id` (a composite foreign key to `bank_account`; set exactly when `form` is not `EFECTIVO`), `debit_account_id` (a composite foreign key to `account`: the account the entry debits, read at recording: the `CASH` role's account, or the bank account's ledger account; BR-SAL-019), `reference` (null or 1 to 40 of `[A-Za-z0-9-/ ]`, trimmed; required unless `EFECTIVO`), `currency` (`GTQ`, by a check), `amount` (cents, the sum of the applications, 1 to 1 000 000 000 000), `application_count` (1 to 50), `notes` (null or 1 to 500), `status` (`CONTABILIZADO`, `ANULADO`), `entry_id` (a composite foreign key to `journal_entry`, unique), `void_reason`, `voided_at`, `voided_by`, from 7d `cash_session_id` (set exactly on an `EFECTIVO` receipt; `UseCase-POS.md`); standard columns |
+| `receipt` | tenant, RLS (owner `sales`); designed and built with increment 7b-2 (2026-11-25) | `number` (`REC-YYYY-NNNNNN`, BR-NUM-002, the year of `receipt_date`, unique per tenant, never changes, kept by a voided receipt), `customer_id` (a composite foreign key to `customer`), `receipt_date` (not before 2026-01-01), `form` (`EFECTIVO`, `TRANSFERENCIA`, `DEPOSITO`, `CHEQUE`; BR-SAL-018), `bank_account_id` (a composite foreign key to `bank_account`; set exactly when `form` is not `EFECTIVO`), `debit_account_id` (a composite foreign key to `account`: the account the entry debits, read at recording: the `CASH` role's account, or the bank account's ledger account; BR-SAL-019), `reference` (null or 1 to 40 of `[A-Za-z0-9-/ ]`, trimmed; required unless `EFECTIVO`), `currency` (`GTQ`, by a check), `amount` (cents, the sum of the applications, 1 to 1 000 000 000 000), `application_count` (1 to 50), `notes` (null or 1 to 500), `status` (`CONTABILIZADO`, `ANULADO`; designed with 10a-2 `DEVUELTO`, a cheque the bank returned, set exactly while a `REGISTRADA` return names it, BR-SAL-022), `entry_id` (a composite foreign key to `journal_entry`, unique), `void_reason`, `voided_at`, `voided_by`, from 7d `cash_session_id` (set exactly on an `EFECTIVO` receipt; `UseCase-POS.md`); standard columns |
 | `receipt_application` | tenant, RLS (owner `sales`); designed and built with increment 7b-2 (2026-11-25) | `receipt_id`, `line_no` (1 to 50), `sale_id` (a composite foreign key to `sale`, once per receipt), `amount` (cents, 1 to 1 000 000 000 000); primary key `(tenant_id, receipt_id, line_no)`. An "aplicación": the part of a receipt applied to one sale. Written once with its receipt, never updated or deleted (no grants), as `supplier_payment_line` |
 
 What it reads and writes in other modules, through their `api` only (`backend/CLAUDE.md`, "Modules"). Each item is new with 7b-1 unless it says otherwise:
@@ -208,14 +211,46 @@ What they read and write in other modules, through their `api` only. Nothing her
 - `q` and the other status and form filters read the tenant's receipts (a few thousand a year).
 - On `sale` (the sales migration `sal_receipt` adds it): `sale_credit_customer_idx (tenant_id, customer_id, due_date, id) WHERE condition = 'CREDITO'`: as measured (db-reviewer 2026-11-25), the `open` filter with `customerId` and `sort=dueDate` only (UC-SAL-001, the receipt page's read, UC-SAL-009), 0.24 ms against 0.83 ms for the busiest customer; the aging plans the same with or without it.
 
+### The returned cheques (increment 10a-2, designed 2026-11-27)
+
+| Table | Scope | Holds |
+|---|---|---|
+| `receipt_return` | tenant, RLS (owner `sales`, package `sales.rec`) | `receipt_id` (a composite foreign key to `receipt`; at most one `REGISTRADA` per receipt), `return_date` (today in Guatemala, or a date in its line's window; not before the receipt date), `amount` (cents, the receipt's, by the guard), `credit_account_id` (a composite foreign key to `account`: the receipt's `debit_account_id`), `reason` (1 to 500), `statement_line_id` (nullable, a composite foreign key to `bank_statement_line`, frozen), `status` (`REGISTRADA`, `ANULADA`), `entry_id` (a composite foreign key to `journal_entry`, unique), `void_reason`, `voided_at`, `voided_by`; standard columns. No delete grant; the only update is its void. A return voided keeps its row, so a receipt may hold several returns, one live at most |
+
+What the returns read and write in other modules, through their `api` only (no new module edge):
+
+- **`ledger.api.Postings`**: `lines(entryId)` of the receipt's entry (what the return mirrors); `post` the return's entry (type `EG`, origin `SALES`, document `RECEIPT_RETURN`, purpose `MAIN`); `voidFor(RECEIPT_RETURN, id)` its reversal; `states`; `refuseVoidByAuthor`. The ledger's migration (for the build) adds `RECEIPT_RETURN` to `DocumentType` (copying its debits, BR-JRN-016 as widened) and to `journal_entry_document_ck` (`SALES` with `EG` names a `CASH_SESSION`, a `CASH_DEPOSIT_CORRECTION` or a `RECEIPT_RETURN`), and widens the line guard's exemption to the debit lines of a `RECEIPT_RETURN` entry, applied after the sales migration that proves them.
+- **`partners.api.Customers`**: `lock(id)` before the return or its void writes the customer's balance.
+- **`treasury.api.BankAccounts`**: the receipt's bank account `FOR SHARE` (it has movements since the receipt).
+- **`treasury.api.StatementPostings`** (designed with 10a-2, `UseCase-TRE.md`): `lockLine`, `claimAndMatch` for a return recorded from the bank's debit line, `release` at its void; `BankReconciliations.matches` for the return's `reconciliation`; `sales` answers `BookItemDetails` for `RECEIPT_RETURN` (the cheque number and the customer).
+- **`audit.api.AuditWriter`**.
+
+**Triggers and checks** (in the sales migration, for the build; the db-reviewer reviews it):
+
+- **The return's guard**: an insert is `REGISTRADA` at version 1, of a `CONTABILIZADO` `CHEQUE` receipt (locked by the guard `FOR NO KEY UPDATE` when the application has not), with the receipt's amount and `credit_account_id` its `debit_account_id`, `return_date` not before the receipt date; the only change is `REGISTRADA` → `ANULADA` with the void's columns, `voided_by` not `created_by` (BR-APR-007); every other column frozen.
+- **The receipt's status guard** (replaced): besides `CONTABILIZADO` → `ANULADO`, `CONTABILIZADO` → `DEVUELTO` and `DEVUELTO` → `CONTABILIZADO`, each in the transaction of its return's insert or void (a deferred check: `DEVUELTO` exactly while a `REGISTRADA` return names it); `ANULADO` only from `CONTABILIZADO`.
+- **The return and its entry agree** (ADR-0016, `db/CLAUDE.md`): a deferred constraint trigger on `receipt_return` and a sales-owned one on `journal_entry` (`WHEN (NEW.document_type = 'RECEIPT_RETURN')`), both calling `receipt_return_entry_agrees`: a `REGISTRADA` return names a `POSTED` entry and an `ANULADA` one a `VOIDED` entry naming it back, of type `EG`, dated `return_date`, its reference the REC number, of `application_count` + 1 lines: line 1 the credit of the amount on `credit_account_id` with no dimension, line n + 1 the debit of application n on the account and the four dimension values of the receipt's entry line n + 1, compared with that line itself; so every debit the ledger exempts (BR-JRN-016) is proven a copy. The fifteenth trigger on a lower module's table; `db/CLAUDE.md` lists it with the build.
+- **The customer's balance** (C-005): `customer_balance_write()` gains the receipt's status change: `CONTABILIZADO` → `DEVUELTO` + amount, `DEVUELTO` → `CONTABILIZADO` − amount (no new definer function); `customer_balance_drift()` counts `CONTABILIZADO` receipts only, as today.
+- **The amounts hold** (`sale_receipts_hold`): run also for a receipt going back to `CONTABILIZADO`, locking each sale: the sale is `EMITIDA` / `CERTIFICADO` and its `CONTABILIZADO` receipts do not exceed its total (UC-SAL-012 E7, E8 behind the application). The sale's guard keeps refusing its void only while a `CONTABILIZADO` receipt applies (a `DEVUELTO` one does not, UC-SAL-011 A4).
+- **The line's claim** (BR-TRE-016, as the build decides): a return with `statement_line_id` holds the line's live claim while `REGISTRADA` and none once `ANULADA`.
+
+**Lock order** (it extends the receipts' order above):
+
+- Return (UC-SAL-011): the receipt `FOR NO KEY UPDATE` → its sales in id order `FOR NO KEY UPDATE` → the customer (`Customers.lock`) → the receipt's bank account `FOR SHARE` → from a line, `StatementPostings.lockLine` (the statement's previous `FOR SHARE`, the statement `FOR NO KEY UPDATE`, the line `FOR UPDATE`) → `Postings.post` (the accounts and dimensions shared, the period shared, the `EG` counter) → `claimAndMatch` → the insert of the return and the receipt's update (the balance trigger under the customer's lock).
+- A return's void (UC-SAL-012): the receipt `FOR NO KEY UPDATE` → its live return `FOR NO KEY UPDATE` → its sales in id order → the customer → `Postings.voidFor` (the period shared, the `AJ` counter, the entry `FOR NO KEY UPDATE`, `EntryVoidHolds` read) → `StatementPostings.release` (the claim row, never the line) → the updates.
+- **Why there is no cycle:** both take the receipt first, as its void does (UC-SAL-010: the receipt, its sales, the customer), so a return, its void and the receipt's void of one receipt serialise on the receipt (TC-SAL-011-13). A new receipt of one of its sales (UC-SAL-009) and a sale's void (UC-SAL-004) take the sale and never a receipt row, so they meet a return on the sale, after the return took the receipt and before it takes anything else: the one second sees the other's balance or state under the sale's lock (TC-SAL-011-13, TC-SAL-012-11). The statement, the line and the counters come after every row of `sales`, in treasury's order; no treasury writer locks a receipt, a return or a sale.
+
+**Indexes** (for the build): `receipt_return_receipt_idx (tenant_id, receipt_id, created_at, id)` (a receipt's returns, newest first; the foreign key); the unique `receipt_return_live_key (tenant_id, receipt_id) WHERE status = 'REGISTRADA'` (one live return); `receipt_return_entry_key (tenant_id, entry_id)` unique; partial indexes for `statement_line_id` and a plain one for `credit_account_id`; and for the aging at a date (UC-SAL-006) the returns read by receipt through `receipt_return_receipt_idx`. **Counts:** none.
+
 ## Actors
 
 | Actor | Description |
 |---|---|
 | Seller | Issues sales (`sale.create`): profile `VENTAS_AUX`, and the accountant `CONTADOR` (and `ADMIN`) |
-| Finance manager | Voids a certified sale (`sale.void`, new); profile `FIN_GER` (and `ADMIN`); from increment 7b-2 voids a receipt (`receipt.void`, new) |
+| Finance manager | Voids a certified sale (`sale.void`, new); profile `FIN_GER` (and `ADMIN`); from increment 7b-2 voids a receipt (`receipt.void`, new); designed with 10a-2, voids a returned cheque's record (`receipt.void`, UC-SAL-012) |
 | Reader | Sees sales (`sale.read`): `VENTAS_AUX`, `VENTAS_REV`, `COM_GER`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR`, `ADMIN`; from increment 7b-2 also the receivables aged by customer (UC-SAL-006) |
 | Books reader | Sees the sales book (`report.read`): `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR`, `ADMIN` |
+| Returns recorder | Records that the bank returned a cheque (`receipt.return`, new with the design of increment 10a-2): `TESORERIA`, `FIN_GER` (and `ADMIN`); from the bank's statement line also `bank.read` and `bank.reconcile` (`TESORERIA`, `ADMIN`) |
 | Collector | Records receipts (`receipt.create`, new with increment 7b-2): profiles `TESORERIA` and `CONTADOR` (and `ADMIN`); a bank form needs `bank.read` too, which `CONTADOR` does not hold, so the accountant records cash receipts only (UC-SAL-009 E4) |
 | Receipts reader | Sees receipts (`receipt.read`, new with increment 7b-2): `TESORERIA`, `CONTADOR`, `FIN_GER`, `AUDITOR`, `ADMIN`; not the sales profiles, which see each sale's balance only |
 | Certifier (system) | The FEL certifier behind `sales.api.FelCertifier`, called after the commit by the request and by `SaleFelWorker`; no person |
@@ -370,6 +405,7 @@ The modal is unreachable in the final UI: the customer list's row actions are "V
 | No receipt list, page or void anywhere; a sale with collections cannot be voided (L1023) | UC-SAL-007, UC-SAL-008, UC-SAL-010 | deliberate: a list "Cobros", a receipt's page and its void by a finance manager (the user's decision, 2026-11-25) |
 | The sale stays `EMITIDA` with `saldo` 0, no PAGADA or PARCIAL state (L1065) | UC-SAL-001, UC-SAL-002 | same: no new status; the balance is computed, and the web shows "Pagada" on a live credit sale whose balance is 0 |
 | Credit notes reduce `saldo` without a check of what is paid (inventory) | none | deferred: UC-SAL (notes, 7c) |
+| No cheque form and no returned cheque: a receipt is Efectivo or Transferencia only (`formCobro` L1915, `registrarCobro` L1049; prototype-scout 2026-11-27) | UC-SAL-011, UC-SAL-012, BR-SAL-022 | deliberate: designed, not in the prototype (the user's approved 10a-2 list): a `CHEQUE` receipt the bank returns is marked `DEVUELTO` with a return entry, and the return is voided by another person |
 
 ---
 
@@ -386,7 +422,14 @@ The modal is unreachable in the final UI: the customer list's row actions are "V
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
 | UC-SAL-004 | Void a sale | `POST /api/v1/sales/{id}/void` | `sale.void` | BR-SAL-001, BR-SAL-009, BR-SAL-010, BR-SAL-012, BR-INT-006, BR-INV-009, BR-INV-013, BR-JRN-005, BR-JRN-014, BR-PER-005, BR-AUD-002, BR-APR-005, BR-APR-007, BR-POS-005, BR-TRE-013 |
-| UC-SAL-010 | Void a receipt | `POST /api/v1/receipts/{id}/void` | `receipt.void` | BR-SAL-020, BR-CLI-005, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-NUM-002, BR-APR-005, BR-APR-007, BR-POS-005, BR-TRE-013 |
+| UC-SAL-010 | Void a receipt | `POST /api/v1/receipts/{id}/void` | `receipt.void` | BR-SAL-020, BR-SAL-022, BR-CLI-005, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-NUM-002, BR-APR-005, BR-APR-007, BR-POS-005, BR-TRE-013 |
+| UC-SAL-012 | Void a returned cheque's record | `POST /api/v1/receipts/{id}/return/void` | `receipt.void` | BR-SAL-022, BR-SAL-017, BR-CLI-005, BR-APR-007, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-TRE-013, BR-TRE-016, BR-APR-005 |
+
+### Returns recorder Use Cases
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-SAL-011 | Record a returned cheque | `POST /api/v1/receipts/{id}/return` | `receipt.return` (`bank.read` and `bank.reconcile` from a statement line) | BR-SAL-022, BR-SAL-017, BR-SAL-018, BR-SAL-020, BR-SAL-021, BR-CLI-005, BR-JRN-016, BR-TRE-011, BR-TRE-015, BR-TRE-016, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-NUM-001, BR-APR-005 |
 
 ### Collector Use Cases
 
@@ -400,14 +443,14 @@ The modal is unreachable in the final UI: the customer list's row actions are "V
 |---|---|---|---|---|
 | UC-SAL-001 | List sales | `GET /api/v1/sales` | `sale.read` | BR-SAL-010, BR-SAL-017, BR-APR-005 |
 | UC-SAL-002 | See a sale | `GET /api/v1/sales/{id}` | `sale.read` | BR-SAL-005, BR-SAL-010, BR-SAL-017, BR-APR-005 |
-| UC-SAL-006 | See the receivables aged by customer | `GET /api/v1/receivables` | `sale.read` | BR-SAL-004, BR-SAL-021, BR-CLI-005, BR-APR-005 |
+| UC-SAL-006 | See the receivables aged by customer | `GET /api/v1/receivables` | `sale.read` | BR-SAL-004, BR-SAL-021, BR-SAL-022, BR-CLI-005, BR-APR-005 |
 
 ### Receipts reader Use Cases
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-SAL-007 | List receipts | `GET /api/v1/receipts` | `receipt.read` | BR-APR-005 |
-| UC-SAL-008 | See a receipt | `GET /api/v1/receipts/{id}` | `receipt.read` | BR-SAL-017, BR-APR-005 |
+| UC-SAL-007 | List receipts | `GET /api/v1/receipts` | `receipt.read` | BR-SAL-022, BR-APR-005 |
+| UC-SAL-008 | See a receipt | `GET /api/v1/receipts/{id}` | `receipt.read` | BR-SAL-017, BR-SAL-022, BR-APR-005 |
 
 ### Books reader Use Cases
 
@@ -1348,7 +1391,7 @@ The api tests live in `reporting`, which serves the book.
 |---|---|
 | `id`, `version`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy` | As in `API_CONVENTIONS.md`, section 3 |
 | `number` | `REC-YYYY-NNNNNN` |
-| `status` | `CONTABILIZADO`, `ANULADO` |
+| `status` | `CONTABILIZADO`, `ANULADO`; designed with 10a-2 `DEVUELTO` (its cheque was returned, UC-SAL-011) |
 | `customer` | `{ id, code, legalName, nit, status }` |
 | `receiptDate`, `currency` | ISO date; `GTQ` |
 | `form` | `EFECTIVO`, `TRANSFERENCIA`, `DEPOSITO`, `CHEQUE` |
@@ -1360,8 +1403,9 @@ The api tests live in `reporting`, which serves the book.
 | `recordedBy` | `{ id, name }` |
 | `cashSession` | 7d: `{ id, number, branch: { id, code, name } }` of the session that counts an `EFECTIVO` receipt, else `null` (TC-POS-002-07) |
 | `voidReason`, `voidedAt`, `voidedBy` | `voidedBy` `{ id, name }`; all `null` unless `ANULADO` |
+| `return` | Designed with 10a-2: the live return of a `DEVUELTO` receipt (UC-SAL-011's shape), else `null` |
 
-The detail (UC-SAL-008) adds `applications` `[{ lineNo, sale: { id, number, dteSeries, dteNumber, saleDate, dueDate, total, balance, status, felStatus }, amount }]` in `lineNo` order, `balance` each sale's balance now.
+The detail (UC-SAL-008) adds `applications` `[{ lineNo, sale: { id, number, dteSeries, dteNumber, saleDate, dueDate, total, balance, status, felStatus }, amount }]` in `lineNo` order, `balance` each sale's balance now; designed with 10a-2 also `returns`, every return of the receipt, newest first (UC-SAL-011).
 
 **The choices of the receipt page** come from the readers' own endpoints: customers from `GET /api/v1/customers` (UC-CLI-001, `customer.read`, any status: BR-SAL-017), the customer's open sales from UC-SAL-001 (`customerId`, `open=true`, `sort=dueDate`, `sale.read`), bank accounts from UC-TRE-001 (`active=true`, `bank.read`). `TESORERIA` holds each; `CONTADOR` holds `customer.read` and `sale.read` but not `bank.read`, so its page offers "Efectivo" only and the server refuses a bank form from it (UC-SAL-009 E4, the stance of UC-SAL-003 E17).
 
@@ -1369,7 +1413,7 @@ The detail (UC-SAL-008) adds `applications` `[{ lineNo, sale: { id, number, dteS
 
 **Goal:** The treasurer, the finance manager, the accountant or a sales manager sees what each customer owes at a date and how overdue it is.
 
-**Description:** For a date `asOf` (today in Guatemala by default, never after today), one row per customer with an open balance: the total and its split by days past each sale's due date (current, not yet due; 1-30; 31-60; 61-90; over 90) (BR-SAL-004, BR-SAL-021), and a totals row. At `asOf`, a credit sale counts when it is dated on or before `asOf`, was never rejected by the certifier, and is not annulled on or before `asOf` (the business date of its annulment), with its balance at that date: its total less the applications of its receipts dated on or before `asOf` that are `CONTABILIZADO`, or `ANULADO` with a void business date after `asOf`. A sale pending certification or with its cancellation pending counts (it is in the customer's balance, BR-CLI-005), so at today the total equals the stored balances (C-005). A sale collected in full at `asOf` is left out, and `saleCount` counts the sales with a balance above 0. The screen "Cuentas por cobrar" shows the tiles of the buckets and the table; a customer's row opens its open sales (UC-SAL-001 with `customerId` and `open=true`), and for a user with `receipt.create` "Cobrar" opens the receipt page with the customer chosen (UC-SAL-009 A1). Print and CSV as the books. Served by `sales` (as the payables aging is served by `purchasing`), with the CSV writer of `platform`.
+**Description:** For a date `asOf` (today in Guatemala by default, never after today), one row per customer with an open balance: the total and its split by days past each sale's due date (current, not yet due; 1-30; 31-60; 61-90; over 90) (BR-SAL-004, BR-SAL-021), and a totals row. At `asOf`, a credit sale counts when it is dated on or before `asOf`, was never rejected by the certifier, and is not annulled on or before `asOf` (the business date of its annulment), with its balance at that date: its total less the applications of its receipts dated on or before `asOf` that are `CONTABILIZADO`, or `ANULADO` with a void business date after `asOf`; **10a-2** (designed 2026-11-27, BR-SAL-021 as revised; tested under UC-SAL-011, TC-SAL-011-09): a receipt whose cheque was returned on or before `asOf` by a return not voided on or before `asOf` does not count, and one returned after `asOf` still does (a `DEVUELTO` receipt counts up to its return's date). A sale pending certification or with its cancellation pending counts (it is in the customer's balance, BR-CLI-005), so at today the total equals the stored balances (C-005). A sale collected in full at `asOf` is left out, and `saleCount` counts the sales with a balance above 0. The screen "Cuentas por cobrar" shows the tiles of the buckets and the table; a customer's row opens its open sales (UC-SAL-001 with `customerId` and `open=true`), and for a user with `receipt.create` "Cobrar" opens the receipt page with the customer chosen (UC-SAL-009 A1). Print and CSV as the books. Served by `sales` (as the payables aging is served by `purchasing`), with the CSV writer of `platform`.
 
 | Field | Value |
 |---|---|
@@ -1380,7 +1424,7 @@ The detail (UC-SAL-008) adds `applications` `[{ lineNo, sale: { id, number, dteS
 
 **Postconditions (Success):** none; a read (a CSV download writes `report.export`).
 
-**Rules:** BR-SAL-004, BR-SAL-021, BR-CLI-005, BR-APR-005
+**Rules:** BR-SAL-004, BR-SAL-021, BR-SAL-022, BR-CLI-005, BR-APR-005
 
 **Prototype:** `VISTAS.cartera` L1933-1973. Deliberate differences: the parity table "Cuentas por cobrar".
 
@@ -1416,7 +1460,7 @@ The detail (UC-SAL-008) adds `applications` `[{ lineNo, sale: { id, number, dteS
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | User | Picks an earlier date |
-| 2 | System | A sale dated after it is left out; one annulled after it counts as open at it; a receipt dated after it does not lower a balance, and one voided after it does; the due dates are aged against it |
+| 2 | System | A sale dated after it is left out; one annulled after it counts as open at it; a receipt dated after it does not lower a balance, and one voided after it does; a receipt returned after it does too, and one returned on or before it does not, unless its return was voided by then (10a-2); the due dates are aged against it |
 
 **A2: One customer** (at Step 2)
 
@@ -1481,7 +1525,7 @@ The detail (UC-SAL-008) adds `applications` `[{ lineNo, sale: { id, number, dteS
 
 **Goal:** The user finds a receipt, the receipts of a customer or of a bank account, or those of a day.
 
-**Description:** Returns the company's receipts, newest receipt date first, with filters by customer, status, form, bank account, dates and a search of the number or the reference. The screen "Cobros" shows the table; a customer's page lists its latest ten (UC-CLI-002, 7b-2).
+**Description:** Returns the company's receipts, newest receipt date first, with filters by customer, status, form, bank account, dates and a search of the number or the reference. **10a-2** (designed 2026-11-27; tested under UC-SAL-011, TC-SAL-011-10): the status `DEVUELTO` ("Devuelto") is listed and filtered as the others. The screen "Cobros" shows the table; a customer's page lists its latest ten (UC-CLI-002, 7b-2).
 
 | Field | Value |
 |---|---|
@@ -1492,7 +1536,7 @@ The detail (UC-SAL-008) adds `applications` `[{ lineNo, sale: { id, number, dteS
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-APR-005
+**Rules:** BR-SAL-022, BR-APR-005
 
 **Prototype:** none: the prototype has no receipts list (the parity table "Registrar cobro").
 
@@ -1519,7 +1563,7 @@ The detail (UC-SAL-008) adds `applications` `[{ lineNo, sale: { id, number, dteS
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | An unknown parameter, a `status` or `form` outside its values, a `customerId` or `bankAccountId` that is not a UUID, a `from` or `to` that is not a date, `from` after `to`, `q` over 50 characters: `400 QUERY_PARAM_INVALID` with `params.param`. A sort field outside the whitelist: `400 SORT_FIELD_INVALID`. A `size` above 200: `400 PAGE_SIZE_INVALID` |
+| 1 | System | An unknown parameter, a `status` or `form` outside its values (`status` `CONTABILIZADO`, `ANULADO`, and `DEVUELTO` designed with 10a-2), a `customerId` or `bankAccountId` that is not a UUID, a `from` or `to` that is not a date, `from` after `to`, `q` over 50 characters: `400 QUERY_PARAM_INVALID` with `params.param`. A sort field outside the whitelist: `400 SORT_FIELD_INVALID`. A `size` above 200: `400 PAGE_SIZE_INVALID` |
 
 **E3: The bank account filter without `bank.read`** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005; security review M1, 2026-11-25)
 
@@ -1581,7 +1625,7 @@ The detail (UC-SAL-008) adds `applications` `[{ lineNo, sale: { id, number, dteS
 
 **Goal:** The user reads a receipt, the sales it collected and its entry.
 
-**Description:** Returns the receipt with its applications (each sale with its balance now), its entry and reversal, who recorded it and, once voided, the reason, who and when. The page shows the header (Número, Cliente, Fecha, Forma, Cuenta (Caja or the bank account with its ledger account), Referencia, Monto, Estado, Observaciones), the applications (Factura (VTA and the DTE's serie-número, a link to UC-SAL-002), Fecha, Vence, Total, Saldo, Monto aplicado), the entry's and the reversal's numbers as links (for a user with `journal.read`, UC-JRN-003), a void's reason, who and when, and "Anular cobro" for a user with `receipt.void` while it is `CONTABILIZADO` (UC-SAL-010).
+**Description:** Returns the receipt with its applications (each sale with its balance now), its entry and reversal, who recorded it and, once voided, the reason, who and when. The page shows the header (Número, Cliente, Fecha, Forma, Cuenta (Caja or the bank account with its ledger account), Referencia, Monto, Estado, Observaciones), the applications (Factura (VTA and the DTE's serie-número, a link to UC-SAL-002), Fecha, Vence, Total, Saldo, Monto aplicado), the entry's and the reversal's numbers as links (for a user with `journal.read`, UC-JRN-003), a void's reason, who and when, and "Anular cobro" for a user with `receipt.void` while it is `CONTABILIZADO` (UC-SAL-010). **10a-2** (designed 2026-11-27; tested under UC-SAL-011, TC-SAL-011-10 and TC-SAL-011-16): a `DEVUELTO` receipt shows "Devuelto" with its return (Fecha, Motivo, Partida, who recorded it, its reconciliation's month, and the statement line for `bank.read`) and the history of voided returns; "Registrar cheque devuelto" (UC-SAL-011) for `receipt.return` on a `CONTABILIZADO` `CHEQUE` receipt; "Anular devolución" (UC-SAL-012) for `receipt.void` on a `DEVUELTO` one, disabled for the return's author; "Anular cobro" disabled while `DEVUELTO` with "El cheque fue devuelto: anule primero la devolución."; and, while `DEVUELTO`, a link "Bloquear cliente" to the customer's stop (UC-CLI-008) for `customer.block` (no stop happens by itself).
 
 | Field | Value |
 |---|---|
@@ -1592,7 +1636,7 @@ The detail (UC-SAL-008) adds `applications` `[{ lineNo, sale: { id, number, dteS
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-SAL-017, BR-APR-005
+**Rules:** BR-SAL-017, BR-SAL-022, BR-APR-005
 
 **Prototype:** none: the prototype keeps the receipt (`S.cobros`, L1080-1085) and shows it nowhere. Deliberate differences: the parity table "Registrar cobro".
 
@@ -1910,7 +1954,7 @@ Every refusal saves nothing and takes no number.
 
 ### UC-SAL-010: Void a receipt
 
-**Goal:** A finance manager cancels a receipt recorded by mistake (the wrong customer, sale, amount or account, or a cheque the bank returned), without erasing it.
+**Goal:** A finance manager cancels a receipt recorded by mistake (the wrong customer, sale, amount or account), without erasing it. A cheque the bank returned is not voided: it is returned (UC-SAL-011, designed with increment 10a-2), until then voided.
 
 **Description:** Voids a `CONTABILIZADO` receipt with a reason (BR-SAL-020). In one transaction: reverses its entry through `ledger.api.Postings.voidFor` (BR-JRN-014), dated like the entry, so a closed period refuses the void (BR-JRN-005); raises its sales' balances and the customer's balance back by its amounts (C-005). The receipt stays listed as `ANULADO` with its number (BR-NUM-002); a bank account keeps its movements. Later receipts of the same sales do not limit it, and neither does the customer's status. A sale whose receipts are all voided can be voided (UC-SAL-004).
 
@@ -1923,7 +1967,7 @@ Every refusal saves nothing and takes no number.
 
 **Postconditions (Success):** The receipt `ANULADO` with `void_reason`, `voided_at`, `voided_by`, its `version` one higher; its entry `VOIDED` with a reversal `AJ` (UC-JRN-004's postconditions); each sale's balance higher by its application; `customer_balance` higher by the amount; an `audit_event` `receipt.void` (INFO) with the number, the reason and the reversal's number, and the ledger's `journal_entry.void` and `journal_entry.post`.
 
-**Rules:** BR-SAL-020, BR-CLI-005, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-NUM-002, BR-APR-005, BR-APR-007, BR-POS-005, BR-TRE-013
+**Rules:** BR-SAL-020, BR-SAL-022, BR-CLI-005, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-NUM-002, BR-APR-005, BR-APR-007, BR-POS-005, BR-TRE-013
 
 **Prototype:** none: the prototype voids no receipt (the parity table "Registrar cobro").
 
@@ -1961,7 +2005,7 @@ Every refusal saves nothing and takes no number.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The receipt is `ANULADO`, also when two voids run at once and the other got there first. Answers `409` with `params.status`; nothing changes |
+| 1 | System | The receipt is `ANULADO`, also when two voids run at once and the other got there first; or, designed with 10a-2 (tested under UC-SAL-011, TC-SAL-011-08), `DEVUELTO`: its return is voided first (UC-SAL-012). Answers `409` with `params.status`; nothing changes |
 | 2 | Web | Reloads the receipt |
 
 **E4: Period closed** (at Step 4) `JRN_PERIOD_CLOSED` (BR-JRN-004, BR-JRN-005, BR-SAL-020)
@@ -2029,7 +2073,7 @@ Every refusal saves nothing and takes no number.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The customer was made `INACTIVO` or `BLOQUEADO` once its balance reached 0. The void goes on: the receipt was a mistake (or its cheque was returned), so the customer owes again. Its balance is above 0 while stopped; an `INACTIVO` customer is reactivated at once to sell to it again (UC-CLI-009), and it can be collected in any status (UC-SAL-009 A4) |
+| 1 | System | The customer was made `INACTIVO` or `BLOQUEADO` once its balance reached 0. The void goes on: the receipt was a mistake, so the customer owes again (a returned cheque is UC-SAL-011, A3 there). Its balance is above 0 while stopped; an `INACTIVO` customer is reactivated at once to sell to it again (UC-CLI-009), and it can be collected in any status (UC-SAL-009 A4) |
 | 2 | Web | The dialog adds that the customer is stopped and will show a balance again |
 
 #### API Endpoint
@@ -2063,6 +2107,355 @@ Every refusal saves nothing and takes no number.
 | TC-SAL-010-10 | The database refuses the recorder's void (BR-APR-007) | A posted receipt | As the owner role, the void's `UPDATE` (`ANULADO`, reason, time, version + 1) with `voided_by` = `created_by`; the same with another user id | The first refused naming BR-APR-007; the second gets past the guard (rolled back) | `receipt_guard` | api |
 | TC-SAL-010-08 | The journal does not void it alone (UC-JRN-004) | A posted receipt | `POST /journal-entries/{its entry}/void` with `journal.void` | `409 JRN_ENTRY_BELONGS_TO_DOCUMENT` with `documentType` `RECEIPT` and `documentId` | The entry and the receipt unchanged | api |
 | TC-SAL-010-11 | At once: the last balance, a receipt's void and a new receipt, a receipt and the sale's void (security review, 2026-11-25) | Three rounds of: a sale of 100 000 collected 60 000; a sale of 80 000 collected in full by R1; a certified sale of 50 000 | Two receipts of 40 000 on the first at once (two people); R1's void and a new receipt of 80 000 at once; a receipt of the third and its void (UC-SAL-004) at once | One `201` and one `422 SAL_RECEIPT_ABOVE_BALANCE` with `balance` 0; the void `200` always and the new receipt `201` or `422 SAL_RECEIPT_ABOVE_BALANCE`; exactly one of the receipt `201` and the void `200` | After each pair: no sale's posted receipts above its total, no posted receipt on a sale that is not `EMITIDA`/`CERTIFICADO`, `customer_balance_drift()` empty | api |
+
+### UC-SAL-011: Record a returned cheque
+
+**Goal:** The treasurer records that the bank returned a customer's cheque unpaid, so the sales it paid are owed again, while the receipt and its entry stay in the books as they happened.
+
+**Description:** Designed with increment 10a-2 (2026-11-27, the user's approved list; BR-SAL-022). On a `CONTABILIZADO` receipt of form `CHEQUE`, a holder of `receipt.return` records the return with a reason. In one transaction it posts the return's entry `EG` through `ledger.api.Postings` (origin `SALES`, document `RECEIPT_RETURN`, purpose `MAIN`), the receipt's entry mirrored: line 1 the credit of the receipt's amount on the account the receipt debited (its bank account's ledger account), with no dimension; then one debit per application, in line order, on the account and with the dimension values of the receipt's credit line for it (each sale's own receivables account as issued and its dimensions; exempt from the active and the required-dimension checks as copies, BR-JRN-016 as widened). The receipt becomes `DEVUELTO`, keeps its number and its entry (which is not voided, so a receipt matched in a closed reconciliation month is returned too), and its applications stop counting: each sale's open balance rises back with its original due date, and the customer's stored balance rises by the amount (C-005, BR-CLI-005). The return is dated the return day, today in Guatemala; recorded from the bank's debit line of the statement (A1) it is matched with that line at once and dated in the line's window (BR-TRE-015). A returned receipt is not voided (UC-SAL-010 E3) until its return is voided (UC-SAL-012).
+
+**Why a table of its own and a document type of its own** (Claude's choice for the user): `Postings.voidFor` voids every live entry of a document (BR-JRN-014), so a return posted as a second entry of the receipt would be reversed by the receipt's void, and a return voided (the bank's error) could not be told from a return recorded again later. A `receipt_return` row per return, with its own entry, keeps that history and lets UC-SAL-012 reverse the return alone. **Why `EG`:** the money leaves the bank (BR-NUM-001; the receipt was `IN`). No new series: the return is known by its entry's number and its receipt's.
+
+**Not part of it** (the user's approved list): the customer is not stopped by a return (the receipt's page links to "Bloquear cliente", UC-CLI-008, `customer.block`, for who holds it); charging the customer a fee for the returned cheque waits for the accountant's question a-36 and the notes of increment 7c (a debit note); the bank's own fee on the return is a bank movement, recorded from its statement line (UC-TRE-012); a cheque presented again is a new receipt (UC-SAL-009).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Returns recorder |
+| Trigger | "Registrar cheque devuelto" on a cheque receipt's page; or "Registrar cheque devuelto" on the bank's debit line of a statement (A1) |
+
+**Preconditions:** Permissions `receipt.read` and `receipt.return` (with `bank.read` and `bank.reconcile` to record from a statement line). The receipt `CONTABILIZADO`, of form `CHEQUE`. An open period for the date.
+
+**Postconditions (Success):**
+
+- A return `REGISTRADA` of the receipt with its date, reason, credit account and, from a line, the line it was recorded from; the receipt `DEVUELTO`, its `version` one higher.
+- Its entry `POSTED`: type `EG`, origin `SALES`, document `RECEIPT_RETURN`, purpose `MAIN`, the next `EG` number of the date's year, `reference` the REC number; the receipt's own entry still `POSTED`.
+- Each sale's balance higher by its application; `customer_balance` higher by the amount.
+- From a line: a match `ACTIVA` of the line with the return's line 1, the line `CONCILIADA` and claimed by the return (BR-TRE-016), and `bank_match.create`.
+- An `audit_event` `receipt.return` (INFO) with the receipt's number, the customer's code, the cheque number, the amount, the date, the reason, the entry's number and the sales' numbers with their amounts; the ledger's `journal_entry.post`.
+
+**Rules:** BR-SAL-022, BR-SAL-017, BR-SAL-018, BR-SAL-020, BR-SAL-021, BR-CLI-005, BR-JRN-016, BR-TRE-011, BR-TRE-015, BR-TRE-016, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-NUM-001, BR-APR-005
+
+**Prototype:** none: receipts take only Efectivo or Transferencia and nothing returns a cheque (`formCobro` L1915, `registrarCobro` L1049; prototype-scout 2026-11-27). Designed, not ported: the parity table "Registrar cobro".
+
+**Period and holds:** the return's date (today, or the line's window) must be in an open period, checked by `Postings.post` (E9); the receipt's own period may be closed (its entry is not touched). It adds no `ledger.api.PeriodHolds`: it posts at once and nothing waits; its void reverses on the entry's date, so a period closed since refuses it (UC-SAL-012 E9).
+
+**Lock order:** the receipt `FOR NO KEY UPDATE` → its sales in id order `FOR NO KEY UPDATE` → the customer (`Customers.lock`) → the receipt's bank account `FOR SHARE` → from a line, `treasury.api.StatementPostings.lockLine` (the statement's previous `FOR SHARE`, the statement `FOR NO KEY UPDATE`, the line `FOR UPDATE`) → `Postings.post` (the accounts and dimensions shared, the period shared, the `EG` counter) → `claimAndMatch` → the insert and the update ("Entities", "The returned cheques", "Lock order").
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | On a receipt's page (`CONTABILIZADO`, `CHEQUE`), clicks "Registrar cheque devuelto" (for `receipt.return`). The dialog names the receipt, the customer, the cheque number, the amount and, for `bank.read`, the bank account; lists the sales it reopens with their balance after the return and their due dates; says the return posts today, that the customer will owe it again, and links to "Bloquear cliente" for who holds `customer.block`; asks for the reason (required, up to 500). Confirms |
+| 2 | Web | Sends `POST /api/v1/receipts/{id}/return` with `{ "reason": "…" }`, `If-Match: "<the receipt's version>"` and an `Idempotency-Key` |
+| 3 | System | Validates the body (E3); with `statementLineId` checks the session holds `bank.read` and `bank.reconcile` (E7) |
+| 4 | System | In one transaction: locks the receipt `FOR NO KEY UPDATE` by its id; checks it is of form `CHEQUE` (E4) and `CONTABILIZADO` (E5), then its version (E6); locks its sales in id order and the customer (`Customers.lock`); reads its bank account `FOR SHARE` |
+| 5 | System | Reads the receipt's entry lines (`Postings.lines(entryId)`): line 1 the debit on the bank's ledger account, lines 2 to n + 1 the credits of its applications |
+| 6 | System | Posts the entry through `Postings.post` with UC-JRN-001's checks, but the active and the required-dimension checks of the copied debit lines (BR-JRN-016) (E9): dated today in Guatemala (not before the receipt date); `reference` the REC number; `concept` "Cheque devuelto {REC} · {razón social} · cheque {número}", cut at 200; line 1 the credit of the amount on the receipt's `debit_account_id`, with no dimension (description "Cheque {número} devuelto"); lines 2 to n + 1 the debits of the applications in line order, each on the account and with the four dimension values of the receipt's credit line n + 1 (description "Cheque devuelto, factura {VTA}") |
+| 7 | System | Inserts the return `REGISTRADA` with its entry and accounts; sets the receipt `DEVUELTO`, raising its version (the balance trigger raises `customer_balance`); inserts the `audit_event` `receipt.return`; stores the answer for the key. Commits |
+| 8 | System | Answers `200` with the receipt (UC-SAL-008's shape, its `return` set) and the new `ETag` |
+| 9 | Web | Shows "Se registró el cheque devuelto del cobro {REC} con la partida {EG}; las facturas quedaron pendientes de cobro." and the page in its new state |
+
+#### Error Flows
+
+Every refusal changes nothing and takes no number.
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `receipt.return` |
+| 2 | Web | A user without it sees no "Registrar cheque devuelto" |
+
+**E2: Not found** (at Step 4) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An unknown id, another tenant's, or not a UUID: `404` |
+
+**E3: Invalid body** (at Step 3) [api] `VALIDATION_FAILED` (BR-SAL-022)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `REQUIRED` on a missing, `null` or blank `reason`; `TOO_LONG` over 500; `INVALID_FORMAT` on `statementLineId` or `date`; `NOT_ALLOWED_VALUE` on `date` without `statementLineId` (a return is dated today); `UNKNOWN_FIELD` on `amount`, `status` or an unknown field. Answers `400` |
+
+**E4: Not a cheque** (at Step 4) `SAL_RETURN_NOT_CHEQUE` (BR-SAL-018, BR-SAL-022)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The receipt's form is `EFECTIVO`, `TRANSFERENCIA` or `DEPOSITO`. Answers `422` with `params.form`; a mistaken receipt of another form is voided (UC-SAL-010) |
+| 2 | Web | The page offers "Registrar cheque devuelto" only on a cheque receipt |
+
+**E5: Not posted** (at Step 4) `SAL_RECEIPT_STATUS_INVALID` (BR-SAL-020, BR-SAL-022)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The receipt is `ANULADO`, or `DEVUELTO` already (also when two returns, or a return and a void, run at once and the other got there first). Answers `409` with `params.status` |
+| 2 | Web | Reloads the receipt |
+
+**E6: Stale or missing version** (at Steps 3 and 4) `VERSION_CONFLICT`, [api] `VERSION_REQUIRED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `If-Match` differs from the receipt's version while it is still `CONTABILIZADO`: `412` with `params.current`. No `If-Match`: `428` |
+
+**E7: A statement line without its permissions** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `statementLineId` from a session without `bank.read`, then without `bank.reconcile`: `403` with that `params.permission` (as UC-TRE-012 E1). The finance manager (`FIN_GER`, no `bank.reconcile`) records the return without the line; the treasurer matches it in the reconciliation (UC-TRE-011) |
+
+**E8: The statement line cannot be used** (at Step 3 of A1) `TRE_STATEMENT_STATUS_INVALID`, `TRE_STATEMENT_PREVIOUS_OPEN`, `TRE_LINE_STATUS_INVALID`, `TRE_LINE_AMOUNT_MISMATCH`, `VALIDATION_FAILED` (BR-TRE-011, BR-TRE-015, BR-TRE-016)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `statementLineId` names no line of the company: `400` with `REFERENCE_NOT_FOUND` on it. The statement takes no match (UC-TRE-011 E3). The line is matched, discarded, the opening line, of a later statement, not of the receipt's bank account (`OTHER_ACCOUNT`), or a live document was recorded from it (`POSTED` with `documentType` and `documentId`, BR-TRE-016): `409 TRE_LINE_STATUS_INVALID`. Its amount is not the receipt's amount below zero: `422 TRE_LINE_AMOUNT_MISMATCH` with `lineAmount`, `amount` and `kind` `RECEIPT_RETURN`. `date` before the later of the line's date, the statement's month's first day and the receipt date, or after the month's end: `400` with `OUT_OF_RANGE` on `date` with `params.min` and `params.max`. Nothing is recorded |
+
+**E9: The posting is refused** (at Step 6) `JRN_PERIOD_MISSING`, `JRN_PERIOD_CLOSED`, `JRN_ACCOUNT_INACTIVE`, `JRN_LINE_DIMENSION_REQUIRED` (BR-PER-004, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-016)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The ledger's answer, unchanged: no period or a closed one for the date (`409`); the bank's ledger account inactive (`422`), or requiring a dimension (`422`, `line` 1, which carries none). A receivables account or a dimension value of a copied debit line deactivated since, or a dimension the receivables account requires now that the receipt's line did not carry, is not refused (BR-JRN-016, Draft) |
+
+**E10: Missing, replayed or reused key** (at Step 2) [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | No `Idempotency-Key`, or one that is not a UUID: `400` naming the header. The same key and body answer the stored `200` again, with no second return, entry or number; another body `422 IDEMPOTENCY_KEY_REUSED`; while the first runs `409 IDEMPOTENCY_IN_PROGRESS` |
+
+**E11: Waited too long for a lock** (at Steps 4 to 7) [api] `SERVICE_UNAVAILABLE`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A void or another return of the receipt, a receipt or a void of one of its sales, a writer of the customer, the statement or the line, the `EG` counter or a close of the period held past the lock timeout: nothing is saved, `503` with `Retry-After: 1` |
+
+#### Alternative Flows
+
+**A1: Recorded from the bank's debit line, matched at once** (at Steps 1 to 7) (BR-TRE-011, BR-TRE-015, BR-TRE-016)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | On the receipt's bank account's statement (UC-TRE-019), a pending line below zero ("CHEQUE DEVUELTO …"), "Registrar cheque devuelto" (for `receipt.return`, `bank.read` and `bank.reconcile`); picks the receipt among the account's live cheque receipts of that amount; the date the window's first day (the later of the line's date, the month's first day and the receipt date), changeable up to the month end; the reason |
+| 2 | Web | Sends the body with `statementLineId` and `date` |
+| 3 | System | After the customer, in treasury's order (`StatementPostings.lockLine`): the statement's previous `FOR SHARE`, the statement `FOR NO KEY UPDATE`, the line `FOR UPDATE` (E8); after the posting, `claimAndMatch` matches the line with the return's line 1 (one to one), claims the line for the return (BR-TRE-016), sets it `CONCILIADA`, raises the statement's version and writes `bank_match.create` |
+
+**A2: The receipt is already reconciled** (at Step 6) (BR-TRE-013)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The receipt's entry matched with the bank's credit of the cheque in a closed reconciliation month is not refused: the return is a separate book item dated today, and the receipt's entry is not voided. In the month the return is dated in, the bank's debit line and the return's item are matched (A1, or UC-TRE-011); until then the return is an outstanding item of that month ("Cheques y pagos en circulación" in the report, UC-TRE-014) |
+
+**A3: The customer was stopped since** (at Step 7) (BR-CLI-009, BR-SAL-022)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The customer was made `INACTIVO` or `BLOQUEADO` once its balance reached 0: the return goes on, and it owes again while stopped, as after a receipt's void (UC-SAL-010 A3) |
+| 2 | Web | The dialog says the customer is stopped and will show a balance again |
+
+**A4: A sale it reopened can be voided** (after Step 7) (BR-SAL-009)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A sale whose only receipts are returned or voided has no posted receipt, so UC-SAL-004 no longer answers `SAL_HAS_COLLECTIONS` (within its cancellation window); the return's void is then refused for that sale (UC-SAL-012 E8) |
+
+**A5: The bank's fee and a cheque presented again** (after Step 9)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | The bank's charge for the returned cheque is recorded from its own statement line as a bank debit note (UC-TRE-012); the customer's new cheque or transfer is a new receipt of the reopened sales (UC-SAL-009). Charging the customer that fee waits for a-36 and increment 7c |
+
+#### API Endpoint
+
+`POST /api/v1/receipts/{id}/return`: synchronous. `@RequiresPermission("receipt.return")`; the service requires `bank.read` and `bank.reconcile` with `statementLineId` (E7). **`If-Match` required** (the receipt's version; the action changes its status). **`Idempotency-Key` required** (it posts an entry and takes a number, as a close's review, UC-POS-007). Body: `reason` (1 to 500), `statementLineId` (optional), `date` (with a line only; by default the window's first day).
+
+**The receipt's shape gains** (UC-SAL-008, "The receipt's shape"): `status` `DEVUELTO`; `return`, the live return or `null`: `{ id, returnDate, reason, status (REGISTRADA), entry: { id, number, status }, statementLine: { statementId, year, month } or null (only for bank.read), reconciliation: { year, month, statementStatus } or null, recordedBy: { id, name }, createdAt }`; the detail adds `returns`, every return of the receipt newest first, with `reversal`, `voidReason`, `voidedAt`, `voidedBy` once `ANULADA`.
+
+**Headers Required:** `Content-Type: application/json`, `If-Match`, `Idempotency-Key`, `X-XSRF-TOKEN`.
+
+**Sample Request** `If-Match: "1"`
+
+```json
+{ "reason": "Banco Industrial devolvió el cheque 004512 por fondos insuficientes (nota de débito ND-88123)." }
+```
+
+**Sample Response** `200`, `ETag: "2"`: the receipt with `"status": "DEVUELTO"`, its `entry` still `POSTED`, `"return": { "returnDate": "2026-12-04", "status": "REGISTRADA", "entry": { "number": "EG-2026-000072", "status": "POSTED" }, "recordedBy": { "name": "Tesorería Demo" } }`, and its `applications` with each sale's `balance` raised back. The entry: line 1 credits `111020101` 1400000; line 2 debits the receivables account `VTA-2026-000001`'s entry debited 1100000, line 3 that of `VTA-2026-000007` 300000, each with its sale's dimensions.
+
+**Error codes:** `SAL_RETURN_NOT_CHEQUE` (422), `SAL_RECEIPT_STATUS_INVALID` (409), `TRE_STATEMENT_STATUS_INVALID` (409), `TRE_STATEMENT_PREVIOUS_OPEN` (409), `TRE_LINE_STATUS_INVALID` (409), `TRE_LINE_AMOUNT_MISMATCH` (422), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_ACCOUNT_INACTIVE` (422), `JRN_LINE_DIMENSION_REQUIRED` (422), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+The changes of 10a-2 to the built UC-SAL-001, UC-SAL-002, UC-SAL-004, UC-SAL-006, UC-SAL-007, UC-SAL-008, UC-SAL-010 and UC-CLI-002, and to treasury's UC-TRE-012, UC-TRE-014 and UC-TRE-015, are tested here (TC-SAL-011-07 to TC-SAL-011-10, TC-SAL-011-16), so those use cases keep their built status while 10a-2 is designed. The api tests live in `integrations`, beside the receipts' own (a receipt needs certified sales).
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SAL-011-01 | Return on screen | A cheque receipt the spec records as the treasurer of a credit sale the spec issues as the seller, certified | The treasurer opens the receipt; "Registrar cheque devuelto", a reason; confirm | The notice with the EG number; the receipt "Devuelto" with the return; the sale's page shows its balance back and the receipt "Devuelto" | The finance manager sees "Anular devolución"; "Anular cobro" is disabled with the reason; in `finally` the finance manager voids the return, the receipt and the sale | e2e |
+| TC-SAL-011-02 | The return posts and reopens the sales | A cheque receipt of 1 400 000 into a bank account, of two certified credit sales (1 100 000 in full and 300 000 of 550 000), carrying a branch and a cost centre; the clock moved two days | The treasurer returns it | `200`, `ETag: "2"` | The entry `EG-<year>-…` `POSTED`, origin `SALES`, `document` `{ RECEIPT_RETURN, id, MAIN }`, `reference` the REC number, dated today: line 1 credit 1400000 on the receipt's `debitAccount`, no dimension; lines 2 and 3 debits 1100000 and 300000 on the accounts and with the dimensions of the receipt's lines 2 and 3; the receipt `DEVUELTO`, its entry still `POSTED`; the sales' `balance` 1100000 and 550000 with their `dueDate` unchanged; `customer_balance` 1400000 higher; one `audit_event` `receipt.return` INFO with the fields of the postconditions; the ledger's `journal_entry.post` | api |
+| TC-SAL-011-03 | Only a posted cheque (E4, E5) | Receipts by `EFECTIVO`, `TRANSFERENCIA` and `DEPOSITO`; a voided cheque receipt; a returned one | A return of each | `422 SAL_RETURN_NOT_CHEQUE` with `form` three times; `409 SAL_RECEIPT_STATUS_INVALID` with `ANULADO`, then `DEVUELTO` | Nothing saved, no number taken | api |
+| TC-SAL-011-04 | Dates and periods (E3, E9) | A cheque receipt dated in November, whose period is closed since; today's period open; then today's period closed | A return; `date` without a line; a return with today's period closed | `200` dated today (November's closed period does not matter); `400` with `NOT_ALLOWED_VALUE` on `date`; `409 JRN_PERIOD_CLOSED` | The refused ones took no `EG` number | api |
+| TC-SAL-011-05 | The copied lines are not refused (BR-JRN-016) | Cheque receipts of sales whose cost centre was deactivated since; whose receivables account was deactivated as the owner role; whose receivables account then requires a project; then the bank's ledger account set to require a cost centre | A return of each of the first three; then a fourth | `200` three times, each debit on its receipt's line's account and values; `422 JRN_LINE_DIMENSION_REQUIRED` with `line` 1 | The refused one saved nothing | api |
+| TC-SAL-011-06 | From the bank's debit line (A1, E7, E8) | The receipt's bank account's open statement with a line −1 400 000 and one −1 399 999; another account's line −1 400 000; the finance manager (no `bank.reconcile`) | A return from the first line; from the second; from the other account's; from the first with `date` before the line; as the finance manager with the line; as the finance manager without it | `200` (a match of the line with the return's line 1; the line `CONCILIADA`; dated the line's date); `422 TRE_LINE_AMOUNT_MISMATCH` with `kind` `RECEIPT_RETURN`; `409 TRE_LINE_STATUS_INVALID` with `OTHER_ACCOUNT`; `400` `OUT_OF_RANGE` on `date`; `403 AUTH_FORBIDDEN` with `bank.reconcile`; `200` | `bank_match.create` written; the statement's version +1 | api |
+| TC-SAL-011-07 | One posting per line, both ways (BR-TRE-016; UC-TRE-012 E9, UC-TRE-015 E8) | A line a bank movement was recorded from, its match removed; a line a return was recorded from, its match removed | A return from the first; a bank movement, a card settlement and a deposit correction (UC-POS-010) from the second; a match of the second with its return (UC-TRE-011) | `409 TRE_LINE_STATUS_INVALID` `POSTED` with `BANK_MOVEMENT`; three times `POSTED` with `documentType` `RECEIPT_RETURN` and its id; `201` | Nothing else written | api |
+| TC-SAL-011-08 | A reconciled receipt is returned; a returned one is not voided (A2; UC-SAL-010 E3, UC-TRE-014) | A cheque receipt matched in a closed reconciliation of November; December open | A return in December; a void of the receipt (UC-SAL-010); December's report | `200`; `409 SAL_RECEIPT_STATUS_INVALID` with `DEVUELTO`; `200` | November's frozen figures and the receipt's entry unchanged; December's report lists the return under `CHEQUES_EN_CIRCULACION` until it is matched | api |
+| TC-SAL-011-09 | The aging at a date (UC-SAL-006, BR-SAL-021) | The clock at D + 10; a certified credit sale of 100 000; a cheque receipt of it dated D − 5; its return dated D + 2; the return voided on D + 8 | `GET /receivables` at `asOf` D, D + 3 and D + 10 | At D the sale has 0 (not listed); at D + 3 100 000; at D + 10 0 again | Each aged from the sale's original due date | api |
+| TC-SAL-011-10 | Lists, pages and the counter (UC-SAL-001, UC-SAL-002, UC-SAL-007, UC-SAL-008, UC-CLI-002, C-005) | A returned receipt of two sales; a posted one; a voided one | `GET /receipts?status=DEVUELTO`; `GET /receipts/{id}`; `GET /sales?customerId=…&open=true`; `GET /sales/{id}`; the customer's page | `200` each | The list holds the returned one only; the page's `return` and `returns`; both sales in `open=true`; the sale's `receipts` lists the receipt `DEVUELTO` and its `balance` does not subtract it; `customer_balance` equals its live credit sales less its posted receipts and `customer_balance_drift()` returns nothing | api |
+| TC-SAL-011-11 | Versions and keys (E6, E10) | A cheque receipt at version 1 | `If-Match: "0"`; no `If-Match`; no key; the same key and body twice; the same key with another body | `412` with `current` 1; `428`; `400` naming `Idempotency-Key`; the stored `200` twice (one return, one entry, one number); `422 IDEMPOTENCY_KEY_REUSED` | | api |
+| TC-SAL-011-12 | Tenant isolation and no permission | A cheque receipt of tenant A; the accountant (no `receipt.return`); the seller | A return as a treasurer of B; as the accountant; as the seller | `404 RESOURCE_NOT_FOUND`; `403 AUTH_FORBIDDEN` with `receipt.return` twice | Nothing changes in either tenant | api |
+| TC-SAL-011-13 | At once (the races) | A certified credit sale of 100 000 collected 60 000 by a cheque receipt R; another sale collected by a cheque receipt S | R's return and a new receipt of 40 000 on the same sale at once; S's return and S's void (UC-SAL-010) at once; two returns of S at once | Both `200`/`201` in either order, the sale's balance 60 000 at the end (100 000 then 60 000, or 0 then 60 000); exactly one of the return `200` and the void `200`, the other `409 SAL_RECEIPT_STATUS_INVALID` or `412`; one `200` and one `409` or `412` | No deadlock in any pair; no sale's posted receipts above its total; `customer_balance_drift()` empty after each pair | api |
+| TC-SAL-011-14 | The database keeps the return | A returned receipt | As the owner role, each refused at commit or at once: a return of a receipt that is not `CHEQUE` or not `CONTABILIZADO`; a second live return; the receipt set `DEVUELTO` without a live return, or `CONTABILIZADO` while one lives; an `ANULADO` set on a `DEVUELTO` receipt; the return's amount, date or accounts changed; a delete; its entry voided alone; an entry whose debit lines are not copies of the receipt's credit lines (another account or other dimensions), or whose credit is not the receipt's `debit_account_id`; an update of `customer_balance` by the application role | The database refuses each | The guards and the deferred checks name the failure; no delete grant | api |
+| TC-SAL-011-15 | The journal does not void it (UC-JRN-003, UC-JRN-004) | A return's entry | `GET /journal-entries/{its entry}`; `POST /journal-entries/{it}/void` with `journal.void` | `200` with `document` `{ RECEIPT_RETURN, … }`; `409 JRN_ENTRY_BELONGS_TO_DOCUMENT` with `documentType` `RECEIPT_RETURN` | The entry and the return unchanged | api |
+| TC-SAL-011-16 | What each reader sees (UC-SAL-008, UC-TRE-021) | A return recorded from a line; the treasurer, the accountant (`receipt.read` without `bank.read`) | `GET /receipts/{id}` as each; the statement's book items (UC-TRE-021) as the treasurer | `200` each | The treasurer's `return` carries `statementLine`, the accountant's no `statementLine` key and no `bankAccount` (the receipt's rule); both see `reconciliation`; the book item's `document` `{ RECEIPT_RETURN, id }`, `bankReference` the cheque number and `party` the customer (through `BookItemDetails`) | api |
+| TC-SAL-011-17 | A stopped customer owes again (A3) | A customer whose one sale is collected by a cheque receipt, then deactivated (UC-CLI-008) | The return | `200` | `customer_balance` back to the sale's total while `INACTIVO`; reactivated (UC-CLI-009) it is collected again (UC-SAL-009) | api |
+
+### UC-SAL-012: Void a returned cheque's record
+
+**Goal:** A finance manager undoes a cheque's return recorded by mistake (the bank's error, or the wrong receipt), so the receipt pays its sales again.
+
+**Description:** Designed with increment 10a-2 (2026-11-27, BR-SAL-022). On a `DEVUELTO` receipt, a holder of `receipt.void` other than the return's author voids its live return with a reason: in one transaction it reverses the return's entry through `ledger.api.Postings.voidFor(RECEIPT_RETURN, returnId)`, dated like the entry, so a closed period refuses it (BR-JRN-005); the return becomes `ANULADA` and stays in the receipt's `returns`; the receipt is `CONTABILIZADO` again, so its applications count again: each sale's balance and the customer's stored balance fall back by them. It is refused while a sale the receipt applies to is no longer `EMITIDA` / `CERTIFICADO` (it was voided, or its void is pending, since the return: A4 of UC-SAL-011) or its open balance is below what the receipt applies to it (it was collected again since): the receipt's applications are checked as a new receipt's are (UC-SAL-009 E6, E7), under the sales' locks. Refused also while the return's entry is matched in a closed reconciliation month (BR-TRE-013). A return recorded from a statement line frees the line (BR-TRE-016); its match, if the statement is open, stays and names the voided entry, as a bank movement's void.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Finance manager |
+| Trigger | "Anular devolución" on a returned receipt's page; writes the reason and confirms |
+
+**Preconditions:** Permissions `receipt.read` and `receipt.void`. The caller did not record the return (BR-APR-007). The receipt `DEVUELTO`; each of its sales `EMITIDA` / `CERTIFICADO` with a balance not below its application; the period of the return's date open.
+
+**Postconditions (Success):** The return `ANULADA` with `void_reason`, `voided_at`, `voided_by`; its entry `VOIDED` with a reversal `AJ`; the receipt `CONTABILIZADO`, its `version` one higher; each sale's balance lower by its application; `customer_balance` lower by the amount; a claimed line released; an `audit_event` `receipt.return_void` (INFO) with the receipt's number, the reason and the reversal's number; the ledger's `journal_entry.void` and `journal_entry.post`.
+
+**Rules:** BR-SAL-022, BR-SAL-017, BR-CLI-005, BR-APR-007, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-TRE-013, BR-TRE-016, BR-APR-005
+
+**Prototype:** none (UC-SAL-011).
+
+**Lock order:** the receipt `FOR NO KEY UPDATE` → its live return `FOR NO KEY UPDATE` → its sales in id order `FOR NO KEY UPDATE` → the customer (`Customers.lock`) → `Postings.voidFor` (the period shared, the `AJ` counter, the entry `FOR NO KEY UPDATE`, `EntryVoidHolds` read) → `StatementPostings.release` (the claim, never the line) → the updates ("Entities", "The returned cheques", "Lock order").
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | On a returned receipt's page, clicks "Anular devolución" (for `receipt.void`, disabled for the return's author with the reason). The dialog names the return, its entry and the sales it pays again with their balances after the void, and asks for the reason (required, up to 500). Confirms |
+| 2 | Web | Sends `POST /api/v1/receipts/{id}/return/void` with `{ "reason": "…" }` and `If-Match: "<the receipt's version>"` |
+| 3 | System | Validates the body (`reason` 1 to 500 after trimming) |
+| 4 | System | In one transaction: locks the receipt `FOR NO KEY UPDATE`; checks it is `DEVUELTO` (E4), then its version (E5); locks its live return `FOR NO KEY UPDATE` and checks the caller did not record it (E6, `ledger.api.refuseVoidByAuthor`); locks its sales in id order and checks each is `EMITIDA` / `CERTIFICADO` (E8) with a balance, read under its lock, not below its application (E7); locks the customer |
+| 5 | System | Reverses the return's entry through `Postings.voidFor(RECEIPT_RETURN, returnId, reason)` (the period shared and open, E9; the next `AJ` number; `EntryVoidHolds`, E10); releases the line's claim when it has one; sets the return `ANULADA` with the reason, who and when, and the receipt `CONTABILIZADO`, raising its version (the balance trigger lowers `customer_balance`; the sales' receipts hold checks the applications at commit); inserts the `audit_event` `receipt.return_void` |
+| 6 | System | Answers `200` with the receipt and the new `ETag` |
+| 7 | Web | Shows "Se anuló la devolución del cobro {REC}; el cobro vuelve a aplicarse a sus facturas." and the page |
+
+#### Error Flows
+
+Every refusal changes nothing and takes no number.
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `receipt.void` |
+
+**E2: Not found** (at Step 4) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An unknown id, another tenant's, or not a UUID: `404` |
+
+**E3: No reason** (at Step 3) [api] `VALIDATION_FAILED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A missing, `null` or blank `reason`: `REQUIRED`; over 500: `TOO_LONG`; any other field: `UNKNOWN_FIELD`. Answers `400` |
+
+**E4: No live return** (at Step 4) `SAL_RECEIPT_STATUS_INVALID` (BR-SAL-022)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The receipt is `CONTABILIZADO` (no return, or its return already voided, also when two voids run at once) or `ANULADO`. Answers `409` with `params.status` |
+
+**E5: Stale or missing version** (at Steps 3 and 4) `VERSION_CONFLICT`, [api] `VERSION_REQUIRED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `If-Match` differs from the receipt's version while it is still `DEVUELTO`: `412` with `params.current`. No `If-Match`: `428` |
+
+**E6: The return's author voids it** (at Step 4) `JRN_VOID_BY_AUTHOR` (BR-APR-007)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The caller recorded the return (`created_by`), the administrator included. Answers `422` with `params.document` `RECEIPT_RETURN`. The database refuses it too (the return's guard) |
+| 2 | Web | "Anular devolución" disabled with "Usted registró esta devolución: debe anularla otra persona." |
+
+**E7: A sale collected again since** (at Step 4) `SAL_RECEIPT_ABOVE_BALANCE` (BR-SAL-017, BR-SAL-022)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A sale's balance, read under its lock, is below the receipt's application to it (another receipt collected it after the return). Answers `422` with `params.line` (the application's, 1-based), `params.sale`, `params.balance` and `params.amount`. The database refuses it too (the sale's receipts hold at commit). The later receipt is voided first, or the return stays |
+
+**E8: A sale no longer collectable** (at Step 4) `SAL_SALE_NOT_COLLECTABLE` (BR-SAL-011, BR-SAL-022)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A sale the receipt applies to was voided since the return, or its void is pending (UC-SAL-011 A4). Answers `409` with `params.line`, `params.sale`, `params.status` and `params.felStatus`. The return stays |
+
+**E9: Period closed** (at Step 5) `JRN_PERIOD_CLOSED` (BR-JRN-004, BR-JRN-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The period of the return's date is closed. Answers `409` with `year` and `month` |
+
+**E10: Matched in a closed bank reconciliation** (at Step 5) `TRE_ENTRY_RECONCILED` (BR-TRE-013)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The return's entry has a line in a live match of a `CERRADO` statement: `Postings.voidFor` asks treasury's `EntryVoidHolds` after locking the entry. Answers `409` with `params.year` and `params.month`, and `params.bankAccountId` and `params.statementId` only for `bank.read`. The database refuses it too |
+| 2 | Web | Says the bank reconciliation of that month must be reopened first (UC-TRE-024) |
+
+**E11: Waited too long for a lock** (at Steps 4 and 5) [api] `SERVICE_UNAVAILABLE`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A receipt or a void of one of the sales, a writer of the customer, the `AJ` counter or a close of the period held past the lock timeout: `503` with `Retry-After: 1`; nothing changes |
+
+#### Alternative Flows
+
+**A1: A return matched in an open statement** (at Step 5) (BR-TRE-013, BR-TRE-016)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The void goes on; the match stays and shows the item `VOIDED`, so that month does not close until the treasurer removes it (UC-TRE-023); the line is no longer claimed |
+
+**A2: The cheque is returned again later** (after Step 7) (BR-SAL-022)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | A new return is recorded (UC-SAL-011); the receipt's `returns` keeps the voided one with its reversal |
+
+#### API Endpoint
+
+`POST /api/v1/receipts/{id}/return/void`: synchronous. `@RequiresPermission("receipt.void")`. **`If-Match` required** (the receipt's version). `Idempotency-Key` not used: the version guards it (a repeat finds the receipt `CONTABILIZADO` and answers `409 SAL_RECEIPT_STATUS_INVALID`), as a receipt's void (UC-SAL-010). Body `{ "reason": "…" }` (1 to 500).
+
+**Headers Required:** `Content-Type: application/json`, `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Request** `If-Match: "2"`
+
+```json
+{ "reason": "El banco reversó la devolución: el cheque 004512 sí tenía fondos (nota de crédito NC-90211)." }
+```
+
+**Sample Response** `200`, `ETag: "3"`: the receipt `CONTABILIZADO`, `return` `null`, and in `returns` the voided one `{ "status": "ANULADA", "voidReason": "…", "voidedBy": { … }, "entry": { "status": "VOIDED" }, "reversal": { "number": "AJ-2026-000044" } }`; its `applications` with each sale's `balance` lowered again.
+
+**Error codes:** `SAL_RECEIPT_STATUS_INVALID` (409), `JRN_VOID_BY_AUTHOR` (422), `SAL_RECEIPT_ABOVE_BALANCE` (422), `SAL_SALE_NOT_COLLECTABLE` (409), `JRN_PERIOD_CLOSED` (409), `TRE_ENTRY_RECONCILED` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SAL-012-01 | Void on screen | A cheque receipt the spec records and returns as the treasurer | The finance manager: "Anular devolución", a reason, confirm | The notice; the receipt "Contabilizado" again, the voided return listed with its reversal | The sale's balance back to what the receipt left; in `finally` the finance manager voids the receipt and the sale | e2e |
+| TC-SAL-012-02 | The void undoes the return | A returned receipt of two sales (TC-SAL-011-02) | The finance manager voids the return | `200`, `ETag: "3"` | The return's entry `VOIDED` with an `AJ` reversal on its date mirroring it; the receipt `CONTABILIZADO`, `return` `null`, `returns` one `ANULADA`; the receipt's own entry `POSTED` throughout; the sales' balances 0 and 250000 again; `customer_balance` 1400000 lower; one `audit_event` `receipt.return_void` INFO with the fields of the postconditions | api |
+| TC-SAL-012-03 | The return's author cannot void it (E1, E6) | A return recorded by an administrator; the treasurer (no `receipt.void`) | The administrator voids it; the treasurer; then the finance manager | `422 JRN_VOID_BY_AUTHOR` with `document` `RECEIPT_RETURN`; `403 AUTH_FORBIDDEN` with `receipt.void`; `200` | Nothing changed by the refusals; as the owner role the guard refuses `voided_by` equal to `created_by` | api |
+| TC-SAL-012-04 | A sale collected again since (E7) | A sale of 100 000 collected in full by a cheque receipt R, R returned, then a transfer receipt T of 100 000 on the sale | Void R's return; void T (UC-SAL-010); void R's return again | `422 SAL_RECEIPT_ABOVE_BALANCE` with `line` 1, `balance` 0, `amount` 100000; `200`; `200` | The sale's balance 0 at the end; no posted receipts above its total | api |
+| TC-SAL-012-05 | A sale voided since (E8, UC-SAL-011 A4) | A returned receipt of a certified sale within its cancellation window; another whose sale's void is pending (the certifier unreachable) | The finance manager voids the first sale (UC-SAL-004: no `SAL_HAS_COLLECTIONS`); then the return's void; the second return's void | `200`; `409 SAL_SALE_NOT_COLLECTABLE` with `ANULADA` / `ANULADO`; `409` with `EMITIDA` / `ANULACION_PENDIENTE` | The returns stay `REGISTRADA` | api |
+| TC-SAL-012-06 | The void frees the line (BR-TRE-016, A1) | A return recorded from a line of an open statement | Void it; remove the match (UC-TRE-023); a bank movement from the line (UC-TRE-012) | `200`; `200`; `201` | Before the removal the month does not close (`409 TRE_RECONCILIATION_MATCH_VOIDED`); the claim released at the void | api |
+| TC-SAL-012-07 | Reconciled, period closed (E9, E10) | A return matched in a closed reconciliation; another dated in a month closed since | A void of each | `409 TRE_ENTRY_RECONCILED` with `year` and `month`; `409 JRN_PERIOD_CLOSED` | No number taken | api |
+| TC-SAL-012-08 | States, two at once (E4) | A posted receipt never returned; a voided one; a returned one voided by two requests at once | A void of each | `409 SAL_RECEIPT_STATUS_INVALID` with `CONTABILIZADO`, then `ANULADO`; one `200` and one `409` or `412` | One reversal only; `customer_balance` lowered once | api |
+| TC-SAL-012-09 | Body and versions (E3, E5) | A returned receipt at version 2 | No reason; 501 characters; an extra field; `If-Match: "1"`; no `If-Match` | `400` (`REQUIRED`, `TOO_LONG`, `UNKNOWN_FIELD`); `412` with `current` 2; `428` | Unchanged | api |
+| TC-SAL-012-10 | Tenant isolation | A returned receipt of tenant A | A void as a finance manager of B | `404 RESOURCE_NOT_FOUND` | Nothing changes in either tenant | api |
+| TC-SAL-012-11 | At once (the races) | A returned receipt R of a sale of 100 000; another returned receipt S of a certified sale within its window | R's return void and a new receipt of 100 000 on the sale at once; S's return void and S's sale's void (UC-SAL-004) at once | Exactly one of the void `200` and the receipt `201`, the other `422 SAL_RECEIPT_ABOVE_BALANCE`; either the void `200` and then the sale's void `409 SAL_HAS_COLLECTIONS`, or the sale's void request and then the return's void `409 SAL_SALE_NOT_COLLECTABLE` | No deadlock; no sale's posted receipts above its total; `customer_balance_drift()` empty | api |
+| TC-SAL-012-12 | Returned again (A2) | A return voided | A second return (UC-SAL-011); `GET /receipts/{id}` | `200`; `200` | `returns` two, newest first, the first `ANULADA` with its reversal; one live return at a time (as the owner role a second live one is refused) | api |
 
 ---
 
@@ -2121,6 +2514,10 @@ Departures of the web, for the user:
 | UC-SAL-008 | Implemented (backend and web, 2026-11-25, increment 7b-2); `cashSession` (TC-POS-002-07): 7d implemented (backend and web, 2026-11-26) |
 | UC-SAL-009 | Implemented (backend and web, 2026-11-25, increment 7b-2); `branchId` and the session (E12): 7d implemented (backend and web, 2026-11-26) |
 | UC-SAL-010 | Implemented (backend and web, 2026-11-25, increment 7b-2); E9, the recorder cannot void it (BR-APR-007), built in the 7b-2 fix round (committed 41155f2); the void of a counted receipt (BR-POS-005): 7d implemented (backend and web, 2026-11-26); E10, a receipt matched in a closed bank reconciliation (BR-TRE-013), designed with increment 10a (2026-11-26), backend built 2026-11-26 (10a stage 1), tested under UC-TRE-013 (TC-TRE-013-09); E10's refusal (`TRE_ENTRY_RECONCILED`) links to the month's reconciliation for `bank.read` (web, 2026-11-27) |
+| UC-SAL-011 | Designed (2026-11-27, increment 10a-2) |
+| UC-SAL-012 | Designed (2026-11-27, increment 10a-2) |
+
+**Increment 10a-2** (designed 2026-11-27, the user's approved list; not built): UC-SAL-011 and UC-SAL-012, with changes to the built UC-SAL-006 (a returned receipt at `asOf`), UC-SAL-007 (the status `DEVUELTO`), UC-SAL-008 (the return, its actions and the link to stop the customer) and UC-SAL-010 (E3 with `DEVUELTO`), and through the balance to UC-SAL-001, UC-SAL-002, UC-SAL-004 (a sale whose receipts are all returned or voided can be voided) and UC-CLI-002, all tested under UC-SAL-011 and UC-SAL-012 so those keep their built status. For the build: the table `receipt_return`, the receipt's `DEVUELTO` and its checks ("Entities", "The returned cheques"), the ledger's migration (`RECEIPT_RETURN` copying its debits, BR-JRN-016 as widened), `treasury.api.StatementPostings` and the line's claim (BR-TRE-016), `SAL_RETURN_NOT_CHEQUE` and `receipt.return` moved from their "SAL (planned)" headings into the module's enums, the seeds' grants (`TESORERIA`, `FIN_GER`), `BookItemDetails` for `RECEIPT_RETURN`, and the web's "Registrar cheque devuelto" and "Anular devolución" on the receipt's page and on a statement's debit line. **The user's decisions of 2026-11-27** (answers to the design): the receipt's own recorder may record its return (a return raises what the customer owes), while the return's void stays barred to the return's author (BR-APR-007); the customer is stopped by hand with `customer.block` (UC-CLI-008; the list's "customer.stop" is that code). **Claude's choices to confirm** (the user's defaults): only `CHEQUE` receipts are returned (a payment by a customer's cheque is recorded as `CHEQUE`, the form names how the customer paid, rather than `DEPOSITO`); one claim per statement line (BR-TRE-016), the backend stage decides with the db-reviewer.
 
 Increment 7b-1 also changes built use cases, each marked "7b-1" in its text, whose test cases live here (UC-SAL-003, "Test Cases"), backend built with it:
 
@@ -2186,25 +2583,29 @@ Departures of the web, for the user:
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `AUTH_FORBIDDEN` | 403 | UC-SAL-001..010 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-SAL-001..010 |
-| `CSRF_TOKEN_INVALID` | 403 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010 |
+| `AUTH_FORBIDDEN` | 403 | UC-SAL-001..012 (UC-SAL-011 also with `bank.read` and `bank.reconcile`) |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-SAL-001..012 |
+| `CSRF_TOKEN_INVALID` | 403 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010, UC-SAL-011, UC-SAL-012 |
 | `FIN_EXPORT_TOO_LARGE` | 422 | UC-SAL-005 |
-| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-SAL-003, UC-SAL-004, UC-SAL-009 |
-| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-SAL-003, UC-SAL-004, UC-SAL-009 |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-011 |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-011 |
 | `INV_INSUFFICIENT_STOCK` | 422 | UC-SAL-003 |
 | `INV_MOVEMENT_BEFORE_LAST` | 409 | UC-SAL-003, UC-SAL-004 |
-| `JRN_ACCOUNT_INACTIVE` | 422 | UC-SAL-003, UC-SAL-009 |
+| `JRN_ACCOUNT_INACTIVE` | 422 | UC-SAL-003, UC-SAL-009, UC-SAL-011 |
 | `JRN_LINE_DIMENSION_INACTIVE` | 422 | UC-SAL-003 |
-| `JRN_LINE_DIMENSION_REQUIRED` | 422 | UC-SAL-003, UC-SAL-009 |
-| `JRN_PERIOD_CLOSED` | 409 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010 |
-| `JRN_PERIOD_MISSING` | 409 | UC-SAL-003, UC-SAL-009 |
-| `JRN_VOID_BY_AUTHOR` | 422 | UC-SAL-004, UC-SAL-010 (BR-APR-007) |
-| `TRE_ENTRY_RECONCILED` | 409 | UC-SAL-004, UC-SAL-010 (BR-TRE-013, raised by treasury through `ledger.api.EntryVoidHolds`; built with 10a) |
+| `JRN_LINE_DIMENSION_REQUIRED` | 422 | UC-SAL-003, UC-SAL-009, UC-SAL-011 |
+| `JRN_PERIOD_CLOSED` | 409 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010, UC-SAL-011, UC-SAL-012 |
+| `JRN_PERIOD_MISSING` | 409 | UC-SAL-003, UC-SAL-009, UC-SAL-011 |
+| `JRN_VOID_BY_AUTHOR` | 422 | UC-SAL-004, UC-SAL-010 (BR-APR-007); UC-SAL-012 (`RECEIPT_RETURN`, 10a-2) |
+| `TRE_ENTRY_RECONCILED` | 409 | UC-SAL-004, UC-SAL-010 (BR-TRE-013, raised by treasury through `ledger.api.EntryVoidHolds`; built with 10a); UC-SAL-012 (10a-2) |
+| `TRE_LINE_AMOUNT_MISMATCH` | 422 | UC-SAL-011 (10a-2, raised by treasury) |
+| `TRE_LINE_STATUS_INVALID` | 409 | UC-SAL-011 (10a-2, raised by treasury) |
+| `TRE_STATEMENT_PREVIOUS_OPEN` | 409 | UC-SAL-011 (10a-2) |
+| `TRE_STATEMENT_STATUS_INVALID` | 409 | UC-SAL-011 (10a-2) |
 | `PAGE_SIZE_INVALID` | 400 | UC-SAL-001, UC-SAL-005, UC-SAL-006, UC-SAL-007 |
 | `POS_SESSION_REQUIRED` | 409 | UC-SAL-003, UC-SAL-009 (7d, built; BR-POS-004) |
 | `QUERY_PARAM_INVALID` | 400 | UC-SAL-001, UC-SAL-005, UC-SAL-006, UC-SAL-007 |
-| `RESOURCE_NOT_FOUND` | 404 | UC-SAL-002, UC-SAL-004, UC-SAL-008, UC-SAL-010 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-SAL-002, UC-SAL-004, UC-SAL-008, UC-SAL-010, UC-SAL-011, UC-SAL-012 |
 | `SAL_CERTIFIER_NOT_CONFIGURED` | 503 | UC-SAL-003, UC-SAL-004 |
 | `SAL_CREDIT_LIMIT_EXCEEDED` | 422 | UC-SAL-003 |
 | `SAL_CREDIT_NOT_ALLOWED` | 422 | UC-SAL-003 |
@@ -2215,20 +2616,21 @@ Departures of the web, for the user:
 | `SAL_FEL_PENDING` | 409 | UC-SAL-004 |
 | `SAL_FINAL_CONSUMER_LIMIT` | 422 | UC-SAL-003 |
 | `SAL_HAS_COLLECTIONS` | 409 | UC-SAL-004 (live with 7b-2) |
-| `SAL_RECEIPT_ABOVE_BALANCE` | 422 | UC-SAL-009 |
-| `SAL_RECEIPT_STATUS_INVALID` | 409 | UC-SAL-010 |
+| `SAL_RECEIPT_ABOVE_BALANCE` | 422 | UC-SAL-009; UC-SAL-012 (10a-2) |
+| `SAL_RECEIPT_STATUS_INVALID` | 409 | UC-SAL-010; UC-SAL-011, UC-SAL-012 (10a-2, `DEVUELTO`, `CONTABILIZADO`) |
 | `SAL_RECEIPT_UNAPPLIED` | 422 | UC-SAL-009 |
-| `SAL_SALE_NOT_COLLECTABLE` | 409 | UC-SAL-009 |
+| `SAL_RETURN_NOT_CHEQUE` | 422 | UC-SAL-011 (10a-2, "SAL (planned)" in `ERROR_CODES.md` until the build) |
+| `SAL_SALE_NOT_COLLECTABLE` | 409 | UC-SAL-009; UC-SAL-012 (10a-2) |
 | `SAL_STATUS_INVALID` | 409 | UC-SAL-004 |
 | `SAL_SYSTEM_ACCOUNT_MISSING` | 422 | UC-SAL-003, UC-SAL-009 (`CASH`) |
 | `SAL_VOID_WINDOW_CLOSED` | 422 | UC-SAL-004 |
-| `SERVICE_UNAVAILABLE` | 503 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010 |
+| `SERVICE_UNAVAILABLE` | 503 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010, UC-SAL-011, UC-SAL-012 |
 | `SORT_FIELD_INVALID` | 400 | UC-SAL-001, UC-SAL-006, UC-SAL-007 |
-| `VALIDATION_FAILED` | 400 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010 |
-| `VERSION_CONFLICT` | 412 | UC-SAL-004, UC-SAL-010 |
-| `VERSION_REQUIRED` | 428 | UC-SAL-004, UC-SAL-010 |
+| `VALIDATION_FAILED` | 400 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010, UC-SAL-011, UC-SAL-012 |
+| `VERSION_CONFLICT` | 412 | UC-SAL-004, UC-SAL-010, UC-SAL-011, UC-SAL-012 |
+| `VERSION_REQUIRED` | 428 | UC-SAL-004, UC-SAL-010, UC-SAL-011, UC-SAL-012 |
 
-`PER_DOCUMENTS_PENDING` (409) is raised by UC-PER-003 (E7, 7b-1), asked of this module. `CLI_HAS_BALANCE` (409) is raised by UC-CLI-008 (E5), asked of this module's `CustomerHolds`; `JRN_ENTRY_BELONGS_TO_DOCUMENT` (409) by UC-JRN-004 for a sale's or a receipt's entry.
+`PER_DOCUMENTS_PENDING` (409) is raised by UC-PER-003 (E7, 7b-1), asked of this module. `CLI_HAS_BALANCE` (409) is raised by UC-CLI-008 (E5), asked of this module's `CustomerHolds`; `JRN_ENTRY_BELONGS_TO_DOCUMENT` (409) by UC-JRN-004 for a sale's, a receipt's or (10a-2) a return's entry (TC-SAL-011-15).
 
 Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`, `TOO_LONG`, `OUT_OF_RANGE`, `NOT_ALLOWED_VALUE`, `NOT_UNIQUE` (7b-2: a sale named twice in a receipt), `REFERENCE_INACTIVE`, `REFERENCE_NOT_ALLOWED`, `REFERENCE_NOT_FOUND`, `UNKNOWN_FIELD`. None is added: a bank account in another currency is `REFERENCE_NOT_ALLOWED` on `receivedIn.bankAccountId`, a discount above the subtotal `OUT_OF_RANGE` with `params.max`, a sale date beyond the certifier's tolerance `OUT_OF_RANGE` with `params.min`.
 
@@ -2242,7 +2644,8 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 | `report.read` | UC-SAL-005 | `ADMIN`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
 | `receipt.read` | UC-SAL-007, UC-SAL-008 (new with 7b-2); a sale's `receipts` (UC-SAL-002) and the customer's receipts (UC-CLI-002) | `ADMIN`, `TESORERIA`, `CONTADOR`, `FIN_GER`, `AUDITOR`; from 7d `CAJERO` |
 | `receipt.create` | UC-SAL-009 (new with 7b-2); a bank form needs `bank.read` too; from 7d a cash receipt needs an open cash session (`cash.operate`, BR-POS-004; `TESORERIA` holds it, the user's decision 2026-11-26) | `ADMIN`, `TESORERIA`, `CONTADOR`; from 7d `CAJERO` |
-| `receipt.void` | UC-SAL-010 (new with 7b-2) | `ADMIN`, `FIN_GER` |
+| `receipt.void` | UC-SAL-010 (new with 7b-2); UC-SAL-012 (10a-2, never the return's author) | `ADMIN`, `FIN_GER` |
+| `receipt.return` | UC-SAL-011 (new with the design of 10a-2; "SAL (planned)" in `PERMISSIONS.md` until the build); from a statement line also `bank.read` and `bank.reconcile` | `ADMIN`, `TESORERIA`, `FIN_GER` |
 
 `sale.review` and `sale.approve` are not used: a sale needs no approval (`PERMISSIONS.md`).
 
@@ -2252,6 +2655,6 @@ Audit actions written by this module, entity type `sale`:
 - `sale.reject` (WARNING), `sale.void_request` (WARNING), `sale.void_refused` (WARNING);
 - `sale.void` (CRITICAL, BR-AUD-002).
 
-From 7b-2, entity type `receipt`: `receipt.record` and `receipt.void` (INFO, as the supplier payment's `supplier_payment.void`; BR-AUD-002 names no receipt event); and `report.export` (entity type `report`) for the aging's CSV (UC-SAL-006 A4).
+From 7b-2, entity type `receipt`: `receipt.record` and `receipt.void` (INFO, as the supplier payment's `supplier_payment.void`; BR-AUD-002 names no receipt event); designed with 10a-2, `receipt.return` and `receipt.return_void` (INFO, entity type `receipt`, the return's id in `after`), and treasury's `bank_match.create` for a return recorded from a line; and `report.export` (entity type `report`) for the aging's CSV (UC-SAL-006 A4).
 
 The lines are summarised (the totals and the number of lines), never copied whole. The worker writes with actor type `system`. The ledger writes `journal_entry.post` and `journal_entry.void` for the entries (UC-JRN).

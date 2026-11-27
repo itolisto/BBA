@@ -43,12 +43,12 @@
 ### BR-CLI-005: Customer balance
 | Field | Value |
 |---|---|
-| Statement | A customer's balance is the sum of the open balances of its EMITIDA credit sales, those pending certification included (a sale's open balance is its total less its collections); a cash sale is never part of it. It is stored and changes in the same transaction as the sale that changes it, and from increment 7b-2 as the receipt or the receipt's void that changes it. |
+| Statement | A customer's balance is the sum of the open balances of its EMITIDA credit sales, those pending certification included (a sale's open balance is its total less its collections); a cash sale is never part of it. It is stored and changes in the same transaction as the sale that changes it, and from increment 7b-2 as the receipt or the receipt's void that changes it, and from increment 10a-2 (designed) as a returned cheque or the void of its return (BR-SAL-022). |
 | Source | Prototype `saldoCliente` L1043-1046, `bal29` L6971. Revised with the design of increment 7b-1 (2026-11-24): only credit sales are receivables (the user's decision on the 7b proposal, 2026-11-24); pending sales count (ADR-0018, BR-SAL-011); stored as the counter C-005 (`customer_balance`, `db/COUNTERS.md`), the stance of the suppliers' C-004 |
 | Status | Draft |
-| Enforced by | UC-SAL-003 (step 6 and step 12: the balance trigger; TC-SAL-003-27), UC-CLI-001 and UC-CLI-002 (the balance shown, increment 7b-1, A3; TC-SAL-003-21), UC-CLI-008 (E5); the receipts that lower it and their void that raises it again: UC-SAL-009 (step 10), UC-SAL-010 (step 4), and the aging that equals it at today, UC-SAL-006 (TC-SAL-006-09, TC-SAL-009-19), designed and built with increment 7b-2 (2026-11-25, backend and web); backend built 2026-11-25 (increment 7b-1) |
-| Related / Conflicts | BR-SAL-004, BR-SAL-011, BR-CLI-009 (the balance that keeps a customer from being stopped), BR-SAL-017 (a sale's open balance), BR-SAL-021 |
-| Last reviewed | 2026-11-25; 2026-11-24 |
+| Enforced by | UC-SAL-003 (step 6 and step 12: the balance trigger; TC-SAL-003-27), UC-CLI-001 and UC-CLI-002 (the balance shown, increment 7b-1, A3; TC-SAL-003-21), UC-CLI-008 (E5); the receipts that lower it and their void that raises it again: UC-SAL-009 (step 10), UC-SAL-010 (step 4), and the aging that equals it at today, UC-SAL-006 (TC-SAL-006-09, TC-SAL-009-19), designed and built with increment 7b-2 (2026-11-25, backend and web); backend built 2026-11-25 (increment 7b-1); UC-SAL-011 (the return raises it), UC-SAL-012 (its void lowers it again), designed with increment 10a-2 (2026-11-27; TC-SAL-011-02, TC-SAL-011-10) |
+| Related / Conflicts | BR-SAL-004, BR-SAL-011, BR-CLI-009 (the balance that keeps a customer from being stopped), BR-SAL-017 (a sale's open balance), BR-SAL-021, BR-SAL-022 (10a-2) |
+| Last reviewed | 2026-11-27 (10a-2); 2026-11-25; 2026-11-24 |
 
 ### BR-CLI-006: Receivables aging
 | Field | Value |
