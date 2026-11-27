@@ -119,7 +119,7 @@ Final-consumer limit: BR-TAX-004. Legal identity of a DTE: BR-INT-001.
 | Source | ADR-0018, "Void (UC-SAL-004)" (accepted by the user 2026-11-24): never cancel at the certifier before the local checks pass, since a DTE's cancellation cannot be undone and the local void can still be refused. The refusal of a void while the certification is unknown is the design's (increment 7b-1, 2026-11-24): a local void of a sale that may still get a DTE would leave a DTE with no sale; accepted by the user 2026-11-25 (ADR-0018, amendment 1 (c)) |
 | Status | Draft |
 | Enforced by | UC-SAL-004 (steps 4 to 6, E4 `SAL_FEL_PENDING`, E12, A2, A3; TC-SAL-004-03 to TC-SAL-004-06) |
-| Related / Conflicts | BR-SAL-001, BR-SAL-009, BR-SAL-010, BR-PER-005 (the period of a sale whose cancellation is pending cannot close), BR-JRN-005; BR-APR-007 (its author cannot void it, the user's decision 2026-11-25); BR-TRE-013 (from 10a, designed 2026-11-26: the local checks also refuse a sale whose entry is matched in a closed bank reconciliation, before the certifier is asked; UC-SAL-004 E16); BR-TRE-012 (a reconciliation does not close while a matched sale waits for the certifier) |
+| Related / Conflicts | BR-SAL-001, BR-SAL-009, BR-SAL-010, BR-PER-005 (the period of a sale whose cancellation is pending cannot close), BR-JRN-005; BR-APR-007 (its author cannot void it, the user's decision 2026-11-25); BR-TRE-013 (from 10a, built 2026-11-26: the local checks also refuse a sale whose entry is matched in a closed bank reconciliation, before the certifier is asked; UC-SAL-004 E16); BR-TRE-012 (a reconciliation does not close while a matched sale waits for the certifier) |
 | Last reviewed | 2026-11-24 |
 
 ### BR-SAL-013: A rejected sale is voided by the system at once

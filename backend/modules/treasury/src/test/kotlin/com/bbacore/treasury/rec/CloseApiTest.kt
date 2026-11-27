@@ -129,6 +129,95 @@ class CloseApiTest : ReconciliationTestBase() {
     }
 
     @Test
+    fun `TC-TRE-013-12 the close reads the books at one moment`() {
+        // Security review LOW-1: a posting on the bank's ledger account that commits while the close reads its figures is in the
+        // book balance and in the outstanding items, or in neither. The interleave is forced: a second session holds journal_entry
+        // (ACCESS EXCLUSIVE) with the posting written and not committed, the close starts and waits for that table (nothing it reads
+        // before its figures touches journal_entry: the statement has no match), and the session commits once the close waits.
+        // Read in two statements, the balance would be read before the wait without the posting, the outstanding items after it
+        // with it, and the close would answer TRE_RECONCILIATION_UNBALANCED.
+        val c = Company()
+        val s = c.imported(11, listOf(L("2026-11-10", 1_000)), opening = 300)
+        c.movement(1_000, "2026-11-10")
+        val waiting = CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(2)
+        val posted =
+            pool.submit {
+                TestTenants.asOwner(c.tenant) { cn ->
+                    cn.createStatement().use { st ->
+                        val entry = UUID.randomUUID()
+                        val user = UUID.randomUUID()
+                        st.execute("LOCK TABLE journal_entry IN ACCESS EXCLUSIVE MODE")
+                        st.execute("INSERT INTO number_sequence (tenant_id, type, year, last_value) VALUES ('${c.tenant}', 'DI', 2026, 1)")
+                        st.execute(
+                            "INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, concept, status, " +
+                                "currency, total, line_count, created_at, created_by, updated_at, updated_by) VALUES ('$entry', " +
+                                "'${c.tenant}', 'DI-2026-000001', 'DI', 'MANUAL', '2026-11-12', '${c.periods.getValue(11)}', 'Depósito', " +
+                                "'POSTED', 'GTQ', 500, 2, now(), '$user', now(), '$user')",
+                        )
+                        st.execute(
+                            "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit) VALUES " +
+                                "('${c.tenant}', '$entry', 1, '${c.account("111020101")}', 500, 0), " +
+                                "('${c.tenant}', '$entry', 2, '${c.account("311010101")}', 0, 500)",
+                        )
+                        waiting.countDown()
+                        // Commit once the close waits for journal_entry (pg_locks shows every session's waits).
+                        var polls = 0
+                        while (polls++ < POLLS) {
+                            val blocked =
+                                st
+                                    .executeQuery(
+                                        "SELECT count(*) FROM pg_locks WHERE relation = 'journal_entry'::regclass AND NOT granted",
+                                    ).use { rows ->
+                                        rows.next()
+                                        rows.getLong(1)
+                                    }
+                            if (blocked > 0) break
+                            Thread.sleep(POLL_MS)
+                        }
+                        check(polls < POLLS) { "the close never waited for journal_entry" }
+                    }
+                }
+            }
+        waiting.await(30, TimeUnit.SECONDS)
+        val close = pool.submit<Pair<Int, String>> { c.close(s, 1_300).let { it.andReturn().response.status to it.body() } }
+        posted.get(60, TimeUnit.SECONDS)
+        val answer = close.get(60, TimeUnit.SECONDS)
+        pool.shutdown()
+        assertEquals(200, answer.first, answer.second)
+        val frozen = c.rows("SELECT book_balance, outstanding_book_debits FROM bank_statement WHERE id = ?", s).single()
+        assertEquals(1_500L, (frozen["book_balance"] as Number).toLong(), "the posting in the balance")
+        assertEquals(1_500L, (frozen["outstanding_book_debits"] as Number).toLong(), "and among the outstanding items")
+    }
+
+    @Test
+    fun `TC-TRE-013-13 the frozen book balance is the ledger's, a voided entry included`() {
+        // bookFigures sums the book items (a voided entry and its reversal left out); the ledger's balance sums every line: equal,
+        // since the reversal is dated as its entry (db-reviewer 2026-11-27, N5).
+        val c = Company()
+        val s = c.imported(11, listOf(L("2026-11-10", 1_000)), opening = 0)
+        c.movement(1_000, "2026-11-10")
+        val voided = c.movement(7_000, "2026-11-12")
+        c.manager
+            .post("/api/v1/bank-movements/$voided/void", """{"reason":"Error"}""", mapOf("If-Match" to "\"1\""))
+            .andExpect(status().isOk)
+        c.closed(s, 1_000)
+        val ledger =
+            (
+                c
+                    .rows(
+                        "SELECT coalesce(sum(debit - credit), 0) AS b FROM journal_entry_line WHERE account_id = ? AND entry_date <= '2026-11-30'",
+                        c.account("111020101"),
+                    ).single()["b"] as Number
+            ).toLong()
+        assertEquals(1_000L, ledger)
+        assertEquals(
+            ledger,
+            (c.rows("SELECT book_balance FROM bank_statement WHERE id = ?", s).single()["book_balance"] as Number).toLong(),
+        )
+    }
+
+    @Test
     fun `TC-TRE-013-06 a void and the close at once`() {
         repeat(RACES) {
             val c = Company()
@@ -496,5 +585,7 @@ class CloseApiTest : ReconciliationTestBase() {
 
     private companion object {
         const val RACES = 5
+        const val POLLS = 500
+        const val POLL_MS = 10L
     }
 }

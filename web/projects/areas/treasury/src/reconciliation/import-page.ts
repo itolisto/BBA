@@ -61,6 +61,8 @@ import {
   FILE_NAME_LENGTH,
   LINE_REFERENCE_LENGTH,
   MAX_LINES,
+  MAX_REQUEST_BYTES,
+  requestBytes,
   MAX_SKIP_ROWS,
   type LineIssue,
   type Preview,
@@ -362,6 +364,8 @@ export class ImportPage implements OnInit {
     () => (this.preview()?.lines.length ?? 0) - (this.preview() ? importable(this.preview()!.lines).length : 0)
   );
   protected readonly tooMany = computed(() => this.lines().length > MAX_LINES);
+  /** Within the line cap but above the body the API takes (long, accented descriptions): split as for too many lines. */
+  protected readonly tooLarge = computed(() => !this.tooMany() && requestBytes(this.lines()) > MAX_REQUEST_BYTES);
 
   ngOnInit(): void {
     const { account, period, source } = this.form.controls;
@@ -571,7 +575,7 @@ export class ImportPage implements OnInit {
     const value = this.form.getRawValue();
     const account = this.account();
     const period = this.period();
-    if (!account || !period || this.form.invalid || this.monthProblem() || this.tooMany()) return;
+    if (!account || !period || this.form.invalid || this.monthProblem() || this.tooMany() || this.tooLarge()) return;
     const csv = value.source === 'CSV';
     if (csv && (!this.file() || !this.formatReady())) return;
     if (!csv && this.manual.invalid) return;

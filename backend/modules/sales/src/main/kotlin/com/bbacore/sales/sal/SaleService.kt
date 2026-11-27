@@ -438,6 +438,8 @@ internal class SaleService(
         )
 
         // Step 9: the sale entry: the debit of the total, a credit per line with a base, the IVA.
+        // A card sale's debit says what it waits for, as the prototype writes it (postSale38 L10974; parity-7d P9, parity-10a P8).
+        val debitDescription = CARD_DEBIT_DESCRIPTION.takeIf { command.receivedIn is ReceivedIn.Card }
         val concept =
             ("Venta $number · $receiverName" + if (customer.vatExempt) " · Cliente exento IVA" else "").take(MAX_CONCEPT)
         val entry =
@@ -450,7 +452,7 @@ internal class SaleService(
                     concept = concept,
                     reference = number,
                     lines =
-                        listOf(posting(debitAccount, total, 0, null)) +
+                        listOf(posting(debitAccount, total, 0, debitDescription)) +
                             priced.filter { it.figures.base > 0 }.map { posting(salesAccount, 0, it.figures.base, it.name) } +
                             listOfNotNull(vatAccount?.let { posting(it, 0, vatTotal, null) }),
                     actor = session.userId,
@@ -736,6 +738,7 @@ internal class SaleService(
         private const val ROLE_RECEIVABLES = "RECEIVABLES"
         private const val ROLE_CASH = "CASH"
         private const val ROLE_CARD_RECEIVABLES = "CARD_RECEIVABLES"
+        private const val CARD_DEBIT_DESCRIPTION = "Cobro tarjeta pendiente de liquidación"
         private const val ROLE_SALES = "SALES"
         private const val ROLE_VAT_DEBIT = "VAT_DEBIT"
         private const val ROLE_COST_OF_SALES = "COST_OF_SALES"

@@ -17,10 +17,10 @@ Written 2026-11-24 (roadmap increment 7b-1). The user approved the split and the
 Not written yet, with where each belongs:
 
 - Customer IVA and ISR withholdings on a receipt (a-09, above): after the accountant's answer.
-- Card receipts and the card processor's settlement of the card receivable (the `CXC_CARD` account of the prototype's POS, the role `CARD_RECEIVABLES` from 7d): the settlement with the bank reconciliation (increment 10); card receipts not planned. Card sales at the counter and cash receipts inside a cash session are built with increment 7d (UC-SAL-003 A11, UC-SAL-009 E12, `UseCase-POS.md`).
+- Card receipts and the card processor's settlement of the card receivable (the `CXC_CARD` account of the prototype's POS, the role `CARD_RECEIVABLES` from 7d): the settlement built with the bank reconciliation (increment 10a, UC-TRE-015); card receipts not planned. Card sales at the counter and cash receipts inside a cash session are built with increment 7d (UC-SAL-003 A11, UC-SAL-009 E12, `UseCase-POS.md`).
 - Advances and overpayments (a customer paying before its invoice, or above it), and applying a credit balance later: not planned; a receipt is always applied in full.
 - A customer statement of account (not in the prototype, which has only the supplier's, L5795): a later increment.
-- Cheque clearing (a received cheque returned by the bank): with the bank reconciliation (increment 10); until then a returned cheque's receipt is voided.
+- Cheque clearing (a received cheque returned by the bank): increment 10a-2 (designed next); until then a returned cheque's receipt is voided.
 - Credit and debit notes, and the annulment by note once the cancellation window is over (BR-SAL-002, BR-SAL-003, conflicts #3 and #6; a-02, a-05, a-12): increment 7c.
 - The user's default branch (BR-SAL-016) is not ported: the issue page and the counter propose the branch of the user's open cash session instead.
 - Quotes (the prototype's `Cotizaciones` L2688, a sketch whose `quoteToSale` only flips a status): later, not planned.
@@ -731,7 +731,7 @@ After the commit the request asks the certifier. The sale becomes `CERTIFICADO`,
 | 6 | System | For the consumer final, checks the total is below `SalesParameters.finalConsumerLimit(saleDate)` (E9, BR-TAX-004). On credit, checks the customer's stored balance (`customer_balance`, read under its lock; pending sales count, BR-SAL-011) plus the total is not above its credit limit (E7, BR-SAL-004), and sets the due date to the sale date plus its credit days. For cash the due date is the sale date |
 | 7 | System | Resolves the accounts (BR-SAL-014, BR-SAL-015):<br>- the debit: on credit the customer's own receivables account or else the `RECEIVABLES` role's; for cash the bank account's ledger account (read, then locked as "Lock order" says, active and in GTQ, BR-TRE-008), (7d) by card the `CARD_RECEIVABLES` role's (BR-POS-003), or else the `CASH` role's;<br>- the sales credit: the customer's own sales account or else the `SALES` role's;<br>- the IVA credit: the customer's own IVA debit account (only the role's own, BR-CLI-012) or else the `VAT_DEBIT` role's, when the IVA is above 0;<br>- with a product line, the `COST_OF_SALES` and `INVENTORY` roles' (`SystemAccounts.accountFor`).<br>Tests the customer's own accounts the posting uses against BR-CLI-012 (`partners.api.CustomerAccounts`), the IVA debit one first (E11) |
 | 8 | System | Sets the stock date (today's business date in Guatemala, BR-INV-013); takes the next `VTA` number of the sale date's year (`NumberSequences.next`) |
-| 9 | System | Posts the sale entry through `Postings.post` with UC-JRN-001's checks: accounts posting and active; the dimensions each line requires and their state; the period of the sale date open, under a shared lock; the next `VE` number of the year (BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-PER-004, BR-NUM-001). The entry:<br>- dated the sale date; `reference` the VTA number; `concept` "Venta {VTA} · {receiver's name}", plus " · Cliente exento IVA" when exempt, cut at 200 characters;<br>- line 1 the debit of the total;<br>- then the credits of each sale line's base, in line order (description: the product's name); a line whose base is 0 (its net taken whole by the discount) gives no credit line;<br>- then the IVA credit, when above 0;<br>- every line carries the sale's branch, cost centre, business line and project, and nothing is filled in by the server (BR-DIM-002) |
+| 9 | System | Posts the sale entry through `Postings.post` with UC-JRN-001's checks: accounts posting and active; the dimensions each line requires and their state; the period of the sale date open, under a shared lock; the next `VE` number of the year (BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-PER-004, BR-NUM-001). The entry:<br>- dated the sale date; `reference` the VTA number; `concept` "Venta {VTA} · {receiver's name}", plus " · Cliente exento IVA" when exempt, cut at 200 characters;<br>- line 1 the debit of the total (for a card sale described "Cobro tarjeta pendiente de liquidación", as the prototype, since the fix round of 10a, 2026-11-27; no description for the other forms);<br>- then the credits of each sale line's base, in line order (description: the product's name); a line whose base is 0 (its net taken whole by the discount) gives no credit line;<br>- then the IVA credit, when above 0;<br>- every line carries the sale's branch, cost centre, business line and project, and nothing is filled in by the server (BR-DIM-002) |
 | 10 | System | With `PRODUCTO` lines, takes their stock out through `StockEntries.saleOut`: a `VENTA` movement per line in product id order, at the branch, dated the stock date, with the document `SALE`, the sale's id and number. Each line's value is the average cost the trigger computes (BR-INV-001), and is answered as the line's `cost` |
 | 11 | System | When some cost is above 0, posts the cost entry through `Postings.post`, purpose `COST`, dated the sale date, `reference` the VTA number, `concept` "Costo de venta {VTA}". One debit to the `COST_OF_SALES` role's account per product line with a cost above 0, then one credit of their sum to the `INVENTORY` role's account, each with the sale's dimensions (BR-SAL-015) |
 | 12 | System | Inserts the sale `EMITIDA` / `PENDIENTE` with its entries and lines (on credit the balance trigger raises `customer_balance`; 7d: with `received_in`, its cash session and the cash tendered), and its `CERTIFY` outbox row. Inserts the `audit_event` `sale.issue`, and stores the answer for the `Idempotency-Key`. Commits |
@@ -939,7 +939,7 @@ Every refusal of steps 3 to 11 saves nothing, takes no number and calls no certi
 |---|---|---|
 | 1 | User | Sells at the counter (`UseCase-POS.md`, "Module Overview"): the branch is the open session's, the condition Contado, the payment "Efectivo" with "Efectivo recibido" and "Vuelto", "Tarjeta", or "Transferencia" for `bank.read` |
 | 2 | Web | Sends this use case's body with `receivedIn` `{ "kind": "CASH" }` and `cashTendered`, `{ "kind": "CARD" }`, or `{ "kind": "BANK_ACCOUNT", … }` |
-| 3 | System | A `CASH` or `CARD` sale is stored with the session (step 5). A `CARD` sale debits the `CARD_RECEIVABLES` role's account, pending its settlement by the card processor (increment 10); it is counted in the session's card total, not in its expected cash. The answer carries `cashSession`, `cashTendered` and `change` |
+| 3 | System | A `CASH` or `CARD` sale is stored with the session (step 5). A `CARD` sale debits the `CARD_RECEIVABLES` role's account, pending its settlement by the card processor (UC-TRE-015, built with increment 10a); it is counted in the session's card total, not in its expected cash. The answer carries `cashSession`, `cashTendered` and `change` |
 
 #### API Endpoint
 
@@ -1058,7 +1058,7 @@ A refused cancellation returns the sale to `CERTIFICADO`. An unreachable certifi
 
 **Prototype:** `anularVenta` L1018 with `pedirAnular` L1772, unreachable from the live screen. Deliberate differences: the parity table "Anular venta".
 
-**Lock order:** the first transaction: the sale `FOR NO KEY UPDATE`, then `Postings.checkVoid` (the period shared; **10a**, designed: then the sale's live entries `FOR NO KEY UPDATE` and treasury's `EntryVoidHolds`, read without a lock). The reversal: the sale, the customer (credit), (7d) the session of a sale it counted `FOR SHARE`, `Postings.voidFor`, then `StockEntries.saleReturn` ("Entities", "Lock order").
+**Lock order:** the first transaction: the sale `FOR NO KEY UPDATE`, then `Postings.checkVoid` (the period shared; **10a**, built: then the sale's live entries `FOR NO KEY UPDATE` and treasury's `EntryVoidHolds`, read without a lock). The reversal: the sale, the customer (credit), (7d) the session of a sale it counted `FOR SHARE`, `Postings.voidFor`, then `StockEntries.saleReturn` ("Entities", "Lock order").
 
 **7d** (built 2026-11-26, BR-POS-005; tested under UC-POS-005, TC-POS-005-08, TC-POS-005-09): a cash sale counted in an open cash session drops out of its expected cash once `ANULADA` (its money is handed back from the drawer); one counted in a closed session leaves the session's frozen figures as they are, and its reversal credits the cash account outside any session. The issuer, the session's cashier, still cannot void it (E15). The same holds for the system's void of a rejected sale (UC-SAL-003 A2).
 
@@ -1179,11 +1179,11 @@ Every refusal of steps 3 and 4 changes nothing and calls no certifier.
 |---|---|---|
 | 1 | System | A close of the period, or another writer of the sale, the customer or a product, holds it past the lock timeout. At step 4: `503` with `Retry-After`, nothing changes. At step 6: the sale stays `ANULACION_PENDIENTE` with the DTE cancelled, and the worker completes the reversal (A2) |
 
-**E16: Matched in a closed bank reconciliation** (at Step 4) `TRE_ENTRY_RECONCILED` (BR-TRE-013), designed with increment 10a (2026-11-26)
+**E16: Matched in a closed bank reconciliation** (at Step 4) `TRE_ENTRY_RECONCILED` (BR-TRE-013), built with increment 10a (2026-11-26)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | A sale received on a bank account whose bank line is matched in a `CERRADO` bank reconciliation: `Postings.checkVoid` locks the sale's live entries `FOR NO KEY UPDATE` and asks treasury's `ledger.api.EntryVoidHolds`, among the local checks of step 4, so the certifier is never asked to cancel the DTE. A reconciliation cannot close while the sale is `ANULACION_PENDIENTE` (UC-TRE-013 E8), so the reversal of step 6 is never refused by it. Tested under UC-TRE-013 (TC-TRE-013-10; the close's hold, TC-TRE-013-04). Answers `409` with `params.bankAccountId`, `params.statementId`, `params.year` and `params.month`; nothing changes and no number is taken. The database refuses it too (treasury's guard on `journal_entry`). A match in an `ABIERTO` reconciliation does not stop the void (the match then names a voided entry, UC-TRE-011 A2) |
+| 1 | System | A sale received on a bank account whose bank line is matched in a `CERRADO` bank reconciliation: `Postings.checkVoid` locks the sale's live entries `FOR NO KEY UPDATE` and asks treasury's `ledger.api.EntryVoidHolds`, among the local checks of step 4, so the certifier is never asked to cancel the DTE. A reconciliation cannot close while the sale is `ANULACION_PENDIENTE` (UC-TRE-013 E8), so the reversal of step 6 is never refused by it. Tested under UC-TRE-013 (TC-TRE-013-10; the close's hold, TC-TRE-013-04). Answers `409` with `params.year` and `params.month`, and `params.bankAccountId` and `params.statementId` only for a holder of `bank.read` (the user's rule "bank detail only with bank.read", fix round of 10a); nothing changes and no number is taken. The database refuses it too (treasury's guard on `journal_entry`). A match in an `ABIERTO` reconciliation does not stop the void (the match then names a voided entry, UC-TRE-011 A2) |
 | 2 | Web | Says the bank reconciliation of that month must be reopened first (UC-TRE-024, by a holder of `bank.approve`) |
 
 #### Alternative Flows
@@ -2004,11 +2004,11 @@ Every refusal saves nothing and takes no number.
 | 1 | System | The user recorded the receipt (`created_by`), administrator included. Answers `422` with `params.document` `RECEIPT`; nothing changes. The database refuses it too (`receipt_guard`: `voided_by` equal to `created_by`) |
 | 2 | Web | For its recorder, the receipt's page shows "Anular cobro" disabled with "Usted registró este cobro: debe anularlo otra persona." (UC-SAL-008) |
 
-**E10: Matched in a closed bank reconciliation** (at Step 4) `TRE_ENTRY_RECONCILED` (BR-TRE-013), designed with increment 10a (2026-11-26)
+**E10: Matched in a closed bank reconciliation** (at Step 4) `TRE_ENTRY_RECONCILED` (BR-TRE-013), built with increment 10a (2026-11-26)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | A receipt into a bank account whose bank line is matched in a `CERRADO` bank reconciliation: `Postings.voidFor` asks treasury's `ledger.api.EntryVoidHolds` after locking the entry. Tested under UC-TRE-013 (TC-TRE-013-09). Answers `409` with `params.bankAccountId`, `params.statementId`, `params.year` and `params.month`; nothing changes and no number is taken. The database refuses it too (treasury's guard on `journal_entry`). A match in an `ABIERTO` reconciliation does not stop the void (the match then names a voided entry, UC-TRE-011 A2) |
+| 1 | System | A receipt into a bank account whose bank line is matched in a `CERRADO` bank reconciliation: `Postings.voidFor` asks treasury's `ledger.api.EntryVoidHolds` after locking the entry. Tested under UC-TRE-013 (TC-TRE-013-09). Answers `409` with `params.year` and `params.month`, and `params.bankAccountId` and `params.statementId` only for a holder of `bank.read` (the user's rule "bank detail only with bank.read", fix round of 10a); nothing changes and no number is taken. The database refuses it too (treasury's guard on `journal_entry`). A match in an `ABIERTO` reconciliation does not stop the void (the match then names a voided entry, UC-TRE-011 A2) |
 | 2 | Web | Says the bank reconciliation of that month must be reopened first (UC-TRE-024, by a holder of `bank.approve`) |
 
 #### Alternative Flows
@@ -2200,7 +2200,7 @@ Departures of the web, for the user:
 | `JRN_PERIOD_CLOSED` | 409 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010 |
 | `JRN_PERIOD_MISSING` | 409 | UC-SAL-003, UC-SAL-009 |
 | `JRN_VOID_BY_AUTHOR` | 422 | UC-SAL-004, UC-SAL-010 (BR-APR-007) |
-| `TRE_ENTRY_RECONCILED` | 409 | UC-SAL-004, UC-SAL-010 (BR-TRE-013, raised by treasury through `ledger.api.EntryVoidHolds`; designed with 10a) |
+| `TRE_ENTRY_RECONCILED` | 409 | UC-SAL-004, UC-SAL-010 (BR-TRE-013, raised by treasury through `ledger.api.EntryVoidHolds`; built with 10a) |
 | `PAGE_SIZE_INVALID` | 400 | UC-SAL-001, UC-SAL-005, UC-SAL-006, UC-SAL-007 |
 | `POS_SESSION_REQUIRED` | 409 | UC-SAL-003, UC-SAL-009 (7d, built; BR-POS-004) |
 | `QUERY_PARAM_INVALID` | 400 | UC-SAL-001, UC-SAL-005, UC-SAL-006, UC-SAL-007 |

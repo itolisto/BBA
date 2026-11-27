@@ -182,6 +182,8 @@ internal class BankMovementCommand(
     val counterpartAccountId: UUID?,
     val destinationBankAccountId: UUID?,
     val dimensions: Map<DimensionKind, UUID>,
+    /** The statement line it is recorded from (UC-TRE-012, BR-TRE-016), null for UC-TRE-007. */
+    val statementLineId: UUID? = null,
 )
 
 /** The filters of UC-TRE-005, already checked by the controller. */
@@ -377,9 +379,12 @@ internal class BankMovementService(
             .sql(
                 "INSERT INTO bank_movement (id, tenant_id, kind, bank_account_id, destination_bank_account_id, counterpart_account_id, " +
                     "movement_date, amount, bank_reference, concept, branch_id, cost_center_id, business_line_id, project_id, entry_id, " +
-                    "created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, :kind, :bank, :destination, :counterpart, " +
-                    ":date, :amount, :reference, :concept, :branch, :costCenter, :businessLine, :project, :entry, :now, :user, :now, :user)",
+                    "statement_line_id, created_at, created_by, updated_at, updated_by) " +
+                    "VALUES (:id, :tenant, :kind, :bank, :destination, " +
+                    ":counterpart, :date, :amount, :reference, :concept, :branch, :costCenter, :businessLine, :project, :entry, :line, " +
+                    ":now, :user, :now, :user)",
             ).param("id", id)
+            .param("line", command.statementLineId)
             .param("tenant", TenantContext.require())
             .param("kind", command.kind.name)
             .param("bank", command.bankAccountId)

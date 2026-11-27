@@ -47,6 +47,18 @@ class ReconciliationIndexPlanTest : AbstractApiTest() {
         return text
     }
 
+    private fun jdbcLine(
+        tenant: UUID,
+        sql: String,
+    ): UUID =
+        tenantTransaction.execute(tenant) {
+            jdbc
+                .sql(sql)
+                .param("tenant", tenant)
+                .query(UUID::class.java)
+                .single()
+        }
+
     private fun ms(plan: String): Double = Regex("Execution Time: ([0-9.]+) ms").find(plan)!!.groupValues[1].toDouble()
 
     @Test
@@ -55,6 +67,9 @@ class ReconciliationIndexPlanTest : AbstractApiTest() {
         val accounts = LedgerSeed.chart(tenant)
         LedgerSeed.openYear(tenant, 2026)
         val bankLedger = accounts.getValue("111020101")
+        val skewLedger = accounts.getValue("111020102")
+        val skewBank = UUID.randomUUID()
+        val skewStatement = UUID.randomUUID()
         val other = accounts.getValue("311010101")
         val bank = UUID.randomUUID()
         val statement = UUID.randomUUID()
@@ -68,6 +83,8 @@ class ReconciliationIndexPlanTest : AbstractApiTest() {
                     "bank_statement_line",
                     "bank_match",
                     "bank_match_item",
+                    "bank_movement",
+                    "card_settlement",
                 ).forEach { s.execute("ALTER TABLE $it DISABLE TRIGGER USER") }
                 s.execute(
                     "INSERT INTO bank_account (id, tenant_id, name, bank_name, account_type, account_number, " +
@@ -156,6 +173,73 @@ class ReconciliationIndexPlanTest : AbstractApiTest() {
                     WHERE e.tenant_id = '$tenant' AND right(e.number, 6)::int % 5 < 2
                     """.trimIndent(),
                 )
+                // The fix round of 10a: 20 000 card settlements (UC-TRE-016's list; its indexes owed from stage 2) and 20 000 bank
+                // movements recorded from a line (BR-TRE-016), on the earlier statements' lines and on entries of their own.
+                s.execute(
+                    """
+                    WITH l AS (SELECT id, line_date, amount, row_number() OVER (ORDER BY id) AS n FROM bank_statement_line
+                                WHERE tenant_id = '$tenant' AND statement_id <> '$statement'),
+                         e AS (SELECT id, row_number() OVER (ORDER BY id) AS n FROM journal_entry WHERE tenant_id = '$tenant')
+                    INSERT INTO card_settlement (id, tenant_id, bank_account_id, settlement_date, processor, processor_reference, gross,
+                      fee, net, concept, statement_line_id, receivable_account_id, entry_id, status, void_reason, voided_at, voided_by)
+                    SELECT gen_random_uuid(), '$tenant', '$bank', l.line_date, CASE WHEN l.n % 2 = 0 THEN 'VisaNet' ELSE 'Credomatic' END,
+                           'LIQ-' || l.n, l.amount, 0, l.amount, 'Liquidación', l.id, '$other', e.id,
+                           CASE WHEN l.n % 10 = 0 THEN 'ANULADA' ELSE 'REGISTRADA' END, CASE WHEN l.n % 10 = 0 THEN 'x' END,
+                           CASE WHEN l.n % 10 = 0 THEN now() END, CASE WHEN l.n % 10 = 0 THEN gen_random_uuid() END
+                    FROM l JOIN e ON e.n = l.n WHERE l.n <= $SETTLEMENTS
+                    """.trimIndent(),
+                )
+                s.execute(
+                    """
+                    WITH l AS (SELECT id, line_date, amount, row_number() OVER (ORDER BY id) AS n FROM bank_statement_line
+                                WHERE tenant_id = '$tenant' AND statement_id <> '$statement'),
+                         e AS (SELECT id, row_number() OVER (ORDER BY id) AS n FROM journal_entry WHERE tenant_id = '$tenant')
+                    INSERT INTO bank_movement (id, tenant_id, kind, bank_account_id, counterpart_account_id, movement_date, amount,
+                      bank_reference, concept, entry_id, statement_line_id)
+                    SELECT gen_random_uuid(), '$tenant', 'DEPOSITO', '$bank', '$other', l.line_date, l.amount, 'D-' || l.n, 'Depósito',
+                           e.id, l.id
+                    FROM l JOIN e ON e.n = l.n WHERE l.n > $SETTLEMENTS AND l.n <= ${SETTLEMENTS * 2}
+                    """.trimIndent(),
+                )
+                // MEDIUM-1's skew: a second bank account whose November holds 3 000 lines of 777.00 and 3 000 book items of it.
+                s.execute(
+                    "INSERT INTO bank_account (id, tenant_id, name, bank_name, account_type, account_number, ledger_account_id, " +
+                        "has_movements) VALUES ('$skewBank', '$tenant', 'BAC', 'BAC Credomatic', 'MONETARIA', '2', '$skewLedger', true)",
+                )
+                s.execute(
+                    "INSERT INTO bank_statement (id, tenant_id, bank_account_id, year, month, is_first, opening_balance) " +
+                        "VALUES ('$skewStatement', '$tenant', '$skewBank', 2026, 11, true, 0)",
+                )
+                s.execute(
+                    """
+                    INSERT INTO bank_statement_line (id, tenant_id, statement_id, bank_account_id, kind, batch_no, position, line_date, amount,
+                      dedupe_key, source, reference)
+                    SELECT gen_random_uuid(), '$tenant', '$skewStatement', '$skewBank', 'MOVIMIENTO', 1, n, DATE '2026-11-10', 77700,
+                           '2026-11-10|77700|N' || n || '|1', 'CSV', 'N' || n
+                    FROM generate_series(1, $LINES) AS n
+                    """.trimIndent(),
+                )
+                s.execute(
+                    """
+                    INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, concept, status, currency, total,
+                      line_count, created_at, created_by, updated_at, updated_by, posting_seq)
+                    SELECT md5('skew' || n)::uuid, '$tenant', 'DI-2026-' || lpad((100000 + n)::text, 6, '0'), 'DI', 'MANUAL', DATE '2026-11-10', p.id,
+                           'Planilla ' || n, 'POSTED', 'GTQ', 77700, 2, now(), gen_random_uuid(), now(), gen_random_uuid(),
+                           nextval('journal_entry_posting_seq')
+                    FROM generate_series(1, $LINES) AS n
+                    JOIN accounting_period p ON p.tenant_id = '$tenant' AND p.year = 2026 AND p.month = 11
+                    """.trimIndent(),
+                )
+                s.execute(
+                    """
+                    INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit, entry_date, period_id, entry_number,
+                      posting_seq)
+                    SELECT e.tenant_id, e.id, l.n, CASE WHEN l.n = 1 THEN '$skewLedger'::uuid ELSE '$other'::uuid END,
+                           CASE WHEN l.n = 1 THEN 77700 ELSE 0 END, CASE WHEN l.n = 1 THEN 0 ELSE 77700 END, e.entry_date, e.period_id,
+                           e.number, e.posting_seq
+                    FROM journal_entry e CROSS JOIN generate_series(1, 2) AS l(n) WHERE e.tenant_id = '$tenant' AND e.concept LIKE 'Planilla %'
+                    """.trimIndent(),
+                )
                 listOf(
                     "journal_entry",
                     "journal_entry_line",
@@ -164,6 +248,8 @@ class ReconciliationIndexPlanTest : AbstractApiTest() {
                     "bank_statement_line",
                     "bank_match",
                     "bank_match_item",
+                    "bank_movement",
+                    "card_settlement",
                 ).forEach {
                     s.execute("ALTER TABLE $it ENABLE TRIGGER USER")
                     s.execute("ANALYZE $it")
@@ -320,6 +406,97 @@ class ReconciliationIndexPlanTest : AbstractApiTest() {
                     "AND s.status = ANY('{ABIERTO,CERRADO}') ORDER BY s.year DESC, s.month DESC, b.name, s.id LIMIT 51",
                 report,
             )
+        // The fix round of 10a (security review LOW-1): the close's book balance and outstanding items in one statement.
+        val figures =
+            plan(
+                tenant,
+                "UC-TRE-013, the book balance and the outstanding items in one statement (bookFigures)",
+                "SELECT x.entry_id FROM (SELECT b.entry_id, b.line_no, sum(b.debit - b.credit) OVER () AS book_balance, " +
+                    "${StatementReads.UNMATCHED} AS outstanding, b.entry_date, b.posting_seq, row_number() OVER () AS n " +
+                    "FROM account_book_lines(:ledger, :through) b) x WHERE x.outstanding OR x.n = 1 " +
+                    "ORDER BY x.entry_date, x.posting_seq, x.line_no",
+                report,
+                ledger,
+                through,
+            )
+        // Security review MEDIUM-1: the suggestions bounded and ranked in the database: the service's own text, at the account
+        // above (distinct amounts) and at a second one whose November holds 3 000 lines and 3 000 items of one amount.
+        val candidates = StatementQueryService.candidatesSql("l.id")
+        val bounded =
+            plan(
+                tenant,
+                "UC-TRE-022, the candidates bounded and ranked (distinct amounts)",
+                candidates,
+                report,
+                ledger,
+                through,
+                "bank" to bank,
+                "ordinal" to 24_322,
+                "perSide" to StatementQueryService.PER_SIDE,
+                "perAmount" to StatementQueryService.PER_AMOUNT,
+                "limit" to StatementQueryService.MAX_PAIRS + 1,
+            )
+        val skewed =
+            plan(
+                tenant,
+                "UC-TRE-022, the candidates bounded and ranked (3 000 lines and 3 000 items of one amount)",
+                candidates,
+                report,
+                "ledger" to skewLedger,
+                through,
+                "bank" to skewBank,
+                "ordinal" to 24_322,
+                "perSide" to StatementQueryService.PER_SIDE,
+                "perAmount" to StatementQueryService.PER_AMOUNT,
+                "limit" to StatementQueryService.MAX_PAIRS + 1,
+            )
+        // UC-TRE-016 (owed from stage 2): the default page, a bank account's, by gross, a deep page.
+        val settlementColumns = "id, settlement_date, gross, status"
+        val settlements =
+            plan(
+                tenant,
+                "UC-TRE-016, the default page (-date)",
+                "SELECT $settlementColumns FROM card_settlement WHERE tenant_id = :tenant ORDER BY settlement_date DESC, id DESC LIMIT 51",
+                report,
+            )
+        val byAccount =
+            plan(
+                tenant,
+                "UC-TRE-016, one bank account's in a date range",
+                "SELECT $settlementColumns FROM card_settlement WHERE tenant_id = :tenant AND bank_account_id = :bank " +
+                    "AND settlement_date " +
+                    ">= '2026-01-01' AND settlement_date <= '2026-03-31' ORDER BY settlement_date DESC, id DESC LIMIT 51",
+                report,
+                "bank" to bank,
+            )
+        val byGross =
+            plan(
+                tenant,
+                "UC-TRE-016, by gross",
+                "SELECT $settlementColumns FROM card_settlement WHERE tenant_id = :tenant ORDER BY gross DESC, id DESC LIMIT 51",
+                report,
+            )
+        val settlementsDeep =
+            plan(
+                tenant,
+                "UC-TRE-016, the deepest page allowed (offset 9 950)",
+                "SELECT $settlementColumns FROM card_settlement WHERE tenant_id = :tenant ORDER BY settlement_date DESC, id DESC " +
+                    "LIMIT 51 OFFSET 9950",
+                report,
+            )
+        // UC-TRE-012 E9 and UC-TRE-015 E8 (BR-TRE-016): the live document recorded from a line (MatchService.postedFrom).
+        val postedLine =
+            jdbcLine(tenant, "SELECT statement_line_id FROM bank_movement WHERE tenant_id = :tenant ORDER BY id LIMIT 1")
+        val posted =
+            plan(
+                tenant,
+                "UC-TRE-012 and UC-TRE-015, the live posting of a line",
+                "SELECT 'BANK_MOVEMENT' AS type, id FROM bank_movement WHERE tenant_id = :tenant AND statement_line_id = :line " +
+                    "AND status = 'REGISTRADO' UNION ALL SELECT 'CARD_SETTLEMENT', id FROM card_settlement WHERE tenant_id = :tenant " +
+                    "AND statement_line_id = :line AND status = 'REGISTRADA' ORDER BY 1, 2 LIMIT 1",
+                report,
+                "line" to postedLine,
+            )
         File("build").mkdirs()
         File("build/reconciliation-plans.txt").writeText(report.toString())
 
@@ -340,11 +517,31 @@ class ReconciliationIndexPlanTest : AbstractApiTest() {
         assertTrue(carried.contains("bank_statement_line_") && ms(carried) < BUDGET_MS, carried)
         assertTrue(dedupe.contains("bank_statement_line_dedupe_uq") && ms(dedupe) < BUDGET_MS, dedupe)
         assertTrue(ms(pendingTotals) < BUDGET_MS && ms(statements) < BUDGET_MS, "$pendingTotals\n$statements")
+        // A close reads every book line of the account once (it did twice before); here 30 000 of 50 000 are outstanding, far more
+        // than a real month, and a close is a monthly write, so its budget is the write's, not a screen's.
+        assertTrue(!figures.contains("Function Scan") && ms(figures) < CLOSE_MS, figures)
+        // The account above carries 6 600 pending lines from 22 earlier months besides November's 3 000, a backlog no real account
+        // keeps, and reads its whole book history for their amounts: measured 26 to 63 ms across runs (fix round of 10a), so the
+        // suggestions, one button on the statement's page, get a budget of their own.
+        assertTrue(!bounded.contains("Function Scan") && ms(bounded) < SUGGEST_MS, bounded)
+        assertTrue(!skewed.contains("Function Scan") && ms(skewed) < BUDGET_MS, skewed)
+        assertTrue(settlements.contains("card_settlement_date_idx") && ms(settlements) < LOOKUP_MS, settlements)
+        // One bank account holds every settlement here, so its filter selects nothing and the date's index may serve it as well.
+        assertTrue(byAccount.contains("card_settlement_") && ms(byAccount) < LOOKUP_MS, byAccount)
+        assertTrue(byGross.contains("card_settlement_gross_idx") && ms(byGross) < LOOKUP_MS, byGross)
+        assertTrue(ms(settlementsDeep) < BUDGET_MS, settlementsDeep)
+        assertTrue(
+            posted.contains("bank_movement_line_uq") && posted.contains("card_settlement_line_uq") && ms(posted) < LOOKUP_MS,
+            posted,
+        )
     }
 
     private companion object {
         const val ENTRIES = 50_000
         const val LINES = 3_000
+        const val SETTLEMENTS = 20_000
+        const val CLOSE_MS = 200.0
+        const val SUGGEST_MS = 120.0
         const val BUDGET_MS = 60.0
         const val LOOKUP_MS = 5.0
     }

@@ -1,5 +1,8 @@
 package com.bbacore.platform.api.security
 
+import com.bbacore.platform.web.SessionFilter
+import org.springframework.web.context.request.RequestContextHolder
+import org.springframework.web.context.request.ServletRequestAttributes
 import java.util.UUID
 
 /**
@@ -30,4 +33,14 @@ object SessionCookies {
     const val REFRESH = "bba_refresh"
     const val XSRF = "XSRF-TOKEN"
     const val XSRF_HEADER = "X-XSRF-TOKEN"
+}
+
+/**
+ * The session of the HTTP request the current thread serves, for code a controller does not call with its [CurrentSession]
+ * (first: treasury's void hold, which names a bank statement only to a holder of `bank.read`); null outside a request (a job, the
+ * certification worker) or before the session filter ran. A decision on it treats null as no permission at all.
+ */
+object RequestSessions {
+    fun current(): CurrentSession? =
+        (RequestContextHolder.getRequestAttributes() as? ServletRequestAttributes)?.request?.let { SessionFilter.sessionOf(it) }
 }

@@ -294,32 +294,37 @@ internal class StatementQueryService(
         return ListResponse(reads.itemResponses(page.take(request.size)), PageInfo(size = request.size, hasNext = page.size > request.size))
     }
 
-    /** UC-TRE-022: the mutual best pairs of one pending line and one unmatched item of the same amount (BR-TRE-011). */
+    /**
+     * UC-TRE-022: the mutual best pairs of one pending line and one unmatched item of the same amount (BR-TRE-011), weighed among a
+     * bounded set (security review MEDIUM-1): the database ranks each line's candidates and each item's by the entry's own reference
+     * (equal once normalised) and then the nearer date, keeps the pairs within the first [PER_SIDE] of both, and at most [MAX_PAIRS]
+     * of them in the bank's order; an amount held by more than [PER_AMOUNT] lines or items is not proposed at all
+     * ([candidatesSql]), so a month of equal amounts never builds or loads every pair. The document's bank reference
+     * (`BookItemDetails`) then ranks within what was kept. The answer says `truncated` when anything was left out.
+     */
     @Transactional(readOnly = true)
     fun suggestions(id: UUID): SuggestionsResponse {
         val row = reads.statement(id, Lock.NONE) ?: throw notFound()
         if (row.status != StatementStatus.ABIERTO) return SuggestionsResponse(emptyList()) // A1
         val bank = checkNotNull(reads.bank(row.bankAccountId, Lock.NONE))
         // The candidates: each pending line of the account up to this statement with each unmatched item of its amount dated from 45
-        // days before to 5 days after it, in one query (a hash join on the amount).
+        // days before to 5 days after it, in one query, bounded and ranked on both sides there.
+        var truncated = false
         val pairs =
             jdbc
-                .sql(
-                    "SELECT ${columns("l")}, b.entry_id, b.line_no, b.entry_date, b.posting_seq, b.debit, b.credit, " +
-                        "b.description AS item_description, b.entry_number, b.entry_type, b.origin, b.document_type, b.document_id, " +
-                        "b.reference AS item_reference, b.concept FROM bank_statement_line l " +
-                        "JOIN bank_statement s ON s.tenant_id = l.tenant_id AND s.id = l.statement_id " +
-                        "JOIN account_book_lines(:ledger, :through) b ON b.debit - b.credit = l.amount " +
-                        "AND b.entry_date BETWEEN l.line_date - $WINDOW_BEFORE AND l.line_date + $WINDOW_AFTER " +
-                        "WHERE l.tenant_id = :tenant AND l.bank_account_id = :bank AND l.status = 'PENDIENTE' " +
-                        "AND s.year * 12 + s.month - 1 <= :ordinal AND ${StatementReads.UNMATCHED} " +
-                        "ORDER BY l.id, b.entry_id, b.line_no",
-                ).param("tenant", TenantContext.require())
+                .sql(candidatesSql(columns("l")))
+                .param("tenant", TenantContext.require())
                 .param("ledger", bank.ledgerAccountId)
                 .param("through", row.monthEnd)
                 .param("bank", row.bankAccountId)
                 .param("ordinal", row.ordinal)
+                .param("perSide", PER_SIDE)
+                .param("perAmount", PER_AMOUNT)
+                .param("limit", MAX_PAIRS + 1)
                 .query { rs, _ ->
+                    if (rs.getBoolean("left_out")) truncated = true
+                    // The flag's row comes alone, with no pair, when nothing is kept.
+                    if (rs.getObject("id") == null) return@query null
                     reads.lineRow(rs) to
                         BookRow(
                             entryId = rs.getObject("entry_id", UUID::class.java),
@@ -338,7 +343,12 @@ internal class StatementQueryService(
                             concept = rs.getString("concept"),
                         )
                 }.list()
-        if (pairs.isEmpty()) return SuggestionsResponse(emptyList())
+                .filterNotNull()
+                .let { found ->
+                    if (found.size > MAX_PAIRS) truncated = true
+                    found.take(MAX_PAIRS)
+                }
+        if (pairs.isEmpty()) return SuggestionsResponse(emptyList(), truncated)
         val details = reads.detailsOf(pairs.map { it.second })
 
         class Candidate(
@@ -396,10 +406,16 @@ internal class StatementQueryService(
                 SuggestionResponse(
                     line = lines.getValue(it.line.id),
                     item = items.getValue(it.itemKey),
-                    reason = if (it.referenceScore > 0) SuggestionReason.REFERENCE else SuggestionReason.DATE,
+                    reason =
+                        when (it.referenceScore) {
+                            2 -> SuggestionReason.REFERENCE
+                            1 -> SuggestionReason.REFERENCE_PARTIAL
+                            else -> SuggestionReason.DATE
+                        },
                     days = it.days,
                 )
             },
+            truncated,
         )
     }
 
@@ -423,6 +439,71 @@ internal class StatementQueryService(
         /** UC-TRE-022's window: the item from 45 days before the line to 5 days after it. */
         const val WINDOW_BEFORE = 45
         const val WINDOW_AFTER = 5
+
+        /** UC-TRE-022's bound: the candidates weighed per line and per item, and the pairs read in all. */
+        const val PER_SIDE = 5
+        const val PER_AMOUNT = 20
+        const val MAX_PAIRS = 2_000
+
+        /** A reference normalised in SQL as [StatementImportService.normalise] does (for the ranking only). */
+        fun normalised(column: String) = "ltrim(regexp_replace(upper(coalesce($column, '')), '[^A-Z0-9]', '', 'g'), '0')"
+
+        /**
+         * UC-TRE-022's candidates (security review MEDIUM-1; db-reviewer 2026-11-27, W2 and N6), the one text the service runs and
+         * the volume test measures, over narrow columns until the end:
+         * - `pending`: the account's pending lines up to the statement (`:ordinal`); `books`: its unmatched items of those amounts
+         *   dated no earlier than the oldest pending line's window (an older one never pairs);
+         * - `amounts`: how many of each amount each side holds, `allowed` those within the bound. An amount held by more than
+         *   `:perAmount` lines or items (a payroll
+         *   paid by transfer, a fixed fee) is too common to propose by amount and is left out whole, so no amount can make more than
+         *   `:perAmount` squared pairs;
+         * - `ranked`: each line with the items of its amount in the window, each line's candidates and each item's ranked by the
+         *   entry's own reference (equal once normalised) and then the nearer date, with fixed tie-breaks;
+         * - `flag`: whether anything was left out (a common amount, or a line or item with more than `:perSide` candidates), one
+         *   row even when no pair is kept;
+         * - the answer: the pairs within the first `:perSide` of both sides, in the bank's order, at most `:limit`, with their wide
+         *   columns joined back. [lineColumns] is the line's columns on `l`.
+         */
+        fun candidatesSql(lineColumns: String): String {
+            val same =
+                "CASE WHEN ${normalised("l.reference")} <> '' AND ${normalised("l.reference")} = ${normalised("b.reference")} " +
+                    "THEN 0 ELSE 1 END"
+            val nearer = "abs(b.entry_date - l.line_date)"
+            return "WITH pending AS MATERIALIZED (SELECT l.id, l.amount, l.line_date, l.batch_no, l.position, l.reference " +
+                "FROM bank_statement_line l JOIN bank_statement s ON s.tenant_id = l.tenant_id AND s.id = l.statement_id " +
+                "WHERE l.tenant_id = :tenant AND l.bank_account_id = :bank AND l.status = 'PENDIENTE' " +
+                "AND s.year * 12 + s.month - 1 <= :ordinal), " +
+                "books AS MATERIALIZED (SELECT b.entry_id, b.line_no, b.entry_date, b.posting_seq, b.reference, " +
+                "b.debit - b.credit AS amount FROM account_book_lines(:ledger, :through) b " +
+                "WHERE b.debit - b.credit IN (SELECT DISTINCT amount FROM pending) " +
+                "AND b.entry_date >= (SELECT min(line_date) FROM pending) - $WINDOW_BEFORE AND ${StatementReads.UNMATCHED}), " +
+                "amounts AS (SELECT p.amount, p.n AS lines, k.n AS items " +
+                "FROM (SELECT amount, count(*) AS n FROM pending GROUP BY amount) p " +
+                "JOIN (SELECT amount, count(*) AS n FROM books GROUP BY amount) k ON k.amount = p.amount), " +
+                "allowed AS MATERIALIZED (SELECT amount FROM amounts WHERE lines <= :perAmount AND items <= :perAmount), " +
+                "ranked AS (SELECT l.id AS line_id, b.entry_id AS item_entry, b.line_no AS item_line, l.line_date AS at_date, " +
+                "l.batch_no AS at_batch, l.position AS at_position, " +
+                "row_number() OVER (PARTITION BY l.id ORDER BY $same, $nearer, b.entry_date, b.posting_seq, b.entry_id, b.line_no) " +
+                "AS line_rank, " +
+                "row_number() OVER (PARTITION BY b.entry_id, b.line_no ORDER BY $same, $nearer, l.line_date, l.batch_no, l.position, " +
+                "l.id) AS item_rank, " +
+                "count(*) OVER (PARTITION BY l.id) AS line_candidates, " +
+                "count(*) OVER (PARTITION BY b.entry_id, b.line_no) AS item_candidates " +
+                "FROM (SELECT * FROM pending WHERE amount IN (SELECT amount FROM allowed)) l " +
+                "JOIN (SELECT * FROM books WHERE amount IN (SELECT amount FROM allowed)) b ON b.amount = l.amount " +
+                "AND b.entry_date BETWEEN l.line_date - $WINDOW_BEFORE AND l.line_date + $WINDOW_AFTER), " +
+                "flag AS (SELECT EXISTS (SELECT 1 FROM amounts WHERE lines > :perAmount OR items > :perAmount) " +
+                "OR EXISTS (SELECT 1 FROM ranked WHERE line_candidates > :perSide OR item_candidates > :perSide) AS left_out), " +
+                "kept AS (SELECT k.line_id, k.item_entry, k.item_line, k.at_date, k.at_batch, k.at_position, k.line_rank FROM ranked k " +
+                "WHERE k.line_rank <= :perSide AND k.item_rank <= :perSide " +
+                "ORDER BY k.at_date, k.at_batch, k.at_position, k.line_id, k.line_rank LIMIT :limit) " +
+                "SELECT f.left_out, $lineColumns, b.entry_id, b.line_no, b.entry_date, b.posting_seq, b.debit, b.credit, " +
+                "b.description AS item_description, b.entry_number, b.entry_type, b.origin, b.document_type, b.document_id, " +
+                "b.reference AS item_reference, b.concept FROM flag f LEFT JOIN (kept k " +
+                "JOIN bank_statement_line l ON l.tenant_id = :tenant AND l.id = k.line_id " +
+                "JOIN account_book_lines(:ledger, :through) b ON b.entry_id = k.item_entry AND b.line_no = k.item_line) ON true " +
+                "ORDER BY k.at_date, k.at_batch, k.at_position, k.line_id, k.line_rank"
+        }
 
         /**
          * How well two references agree once normalised as BR-TRE-010 normalises them: 2 equal, 1 one ending with the other's digits,

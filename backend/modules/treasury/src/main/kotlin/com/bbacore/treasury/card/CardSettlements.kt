@@ -314,23 +314,13 @@ internal class CardSettlementService(
         val line = checkNotNull(reads.lines(listOf(line0.id), Lock.UPDATE)[line0.id])
         matches.checkLine(row, line) // E8: matched, discarded
         // E8: the opening line is no payout; a line whose settlement's match was removed (UC-TRE-023) keeps that settlement
-        // (one live settlement per line, card_settlement_line_uq; db-reviewer 2026-11-26, B1 and W3).
-        val settled =
-            jdbc
-                .sql(
-                    "SELECT count(*) FROM card_settlement WHERE tenant_id = :tenant AND statement_line_id = :line AND status = 'REGISTRADA'",
-                ).param("tenant", TenantContext.require())
-                .param("line", line.id)
-                .query(Long::class.java)
-                .single() > 0
-        val refused =
-            when {
-                line.kind == StatementLineKind.SALDO_INICIAL -> OPENING
-                settled -> SETTLED
-                else -> null
-            }
-        if (refused != null) {
-            throw ApiException(TreErrorCode.TRE_LINE_STATUS_INVALID, mapOf("lineId" to line.id.toString(), "reason" to refused))
+        // (one live settlement per line, card_settlement_line_uq; db-reviewer 2026-11-26, B1 and W3), and one that gave a live bank
+        // movement (UC-TRE-012) keeps that movement (BR-TRE-016).
+        if (line.kind == StatementLineKind.SALDO_INICIAL) {
+            throw ApiException(TreErrorCode.TRE_LINE_STATUS_INVALID, mapOf("lineId" to line.id.toString(), "reason" to OPENING))
+        }
+        matches.postedFrom(line)?.let { document ->
+            throw matches.posted(line, document, if (document.first == KIND) SETTLED else MatchService.POSTED)
         }
         if (line.amount <= 0 || line.amount != command.net) {
             throw ApiException(
@@ -338,10 +328,10 @@ internal class CardSettlementService(
                 mapOf("lineAmount" to line.amount, "amount" to command.net, "kind" to KIND),
             )
         }
-        // BR-TRE-015: from the line's date to the month end of the statement it is matched in, within that month (a carried line
-        // is dated in the later month).
-        val earliest = maxOf(line.date, row.monthStart)
-        if (command.date.isBefore(earliest) || command.date.isAfter(row.monthEnd)) {
+        // BR-TRE-015: within the month of the statement it is matched in, not before the line (a carried line is dated in the later
+        // month); the window UC-TRE-012 shares.
+        val window = row.lineDateWindow(line.date)
+        if (command.date !in window) {
             throw ApiException(
                 GenericErrorCode.VALIDATION_FAILED,
                 fieldErrors =
@@ -349,7 +339,7 @@ internal class CardSettlementService(
                         FieldError(
                             DATE,
                             FieldErrorCode.OUT_OF_RANGE,
-                            mapOf("min" to earliest.toString(), "max" to row.monthEnd.toString()),
+                            mapOf("min" to window.start.toString(), "max" to window.endInclusive.toString()),
                         ),
                     ),
             )
@@ -361,9 +351,14 @@ internal class CardSettlementService(
         lockSettlements()
         val available = minOf(accountLines.balance(receivable, command.date), accountLines.balance(receivable, null))
         if (command.gross > available) {
+            // The account's balance only for who reads balances (report.read, the fix round of 10a, security review INFO-4).
             throw ApiException(
                 TreErrorCode.TRE_CARD_SETTLEMENT_ABOVE_RECEIVABLE,
-                mapOf("gross" to command.gross, "available" to available),
+                if (REPORT_READ in session.permissions) {
+                    mapOf("gross" to command.gross, "available" to available)
+                } else {
+                    mapOf("gross" to command.gross)
+                },
             )
         }
 
@@ -671,6 +666,7 @@ internal class CardSettlementService(
         const val OTHER_ACCOUNT = "OTHER_ACCOUNT"
         const val OPENING = "OPENING"
         const val SETTLED = "SETTLED"
+        const val REPORT_READ = "report.read"
         const val ROLE_RECEIVABLES = "CARD_RECEIVABLES"
         const val ROLE_FEES = "CARD_FEES"
         const val BANK_ACCOUNT_ID = "bankAccountId"

@@ -4,6 +4,8 @@ import {
   cleanText,
   columnsOf,
   decimalToCents,
+  MAX_REQUEST_BYTES,
+  requestBytes,
   decodeBytes,
   detectDelimiter,
   formatComplete,
@@ -42,6 +44,18 @@ describe('decimalToCents (UC-TRE-009: integer cents from the text, never a float
     expect(decimalToCents('-Q45.00', '.')).toBe(-4500);
   });
 
+  it('takes the thousands separator only between groups of three digits (security review LOW-3)', () => {
+    expect(decimalToCents('1,500.00', '.')).toBe(150000);
+    expect(decimalToCents('12,345,678.90', '.')).toBe(1234567890);
+    expect(decimalToCents('1.500,00', ',')).toBe(150000);
+    // A European Q1.50 read with "." for the cents is not 15 000 cents: it is not an amount.
+    expect(decimalToCents('1,50', '.')).toBeUndefined();
+    expect(decimalToCents('1,5000.00', '.')).toBeUndefined();
+    expect(decimalToCents('1234,567.00', '.')).toBeUndefined();
+    expect(decimalToCents(',500.00', '.')).toBeUndefined();
+    expect(decimalToCents('1.50', ',')).toBeUndefined();
+  });
+
   it('keeps exact cents where floating point would not (0.1 + 0.2, 1.005, 19.99)', () => {
     expect(decimalToCents('0.30', '.')).toBe(30);
     expect(decimalToCents('1.005', '.')).toBeUndefined();
@@ -54,7 +68,7 @@ describe('decimalToCents (UC-TRE-009: integer cents from the text, never a float
     expect(decimalToCents('  ', '.')).toBeNull();
     expect(decimalToCents('abc', '.')).toBeUndefined();
     expect(decimalToCents('1.2.3', '.')).toBeUndefined();
-    expect(decimalToCents('1,23', '.')).toBe(123 * 100);
+    expect(decimalToCents('1,23', '.')).toBeUndefined();
     expect(decimalToCents('99999999999999999999', '.')).toBeUndefined();
   });
 });
@@ -241,5 +255,25 @@ describe('guessFormat and columnsOf', () => {
         unnamed
       )
     ).toEqual(['Columna 1', 'Columna 2', 'Columna 3']);
+  });
+});
+
+describe('requestBytes (UC-TRE-009, security review INFO-6: the request under the 1 MB body limit)', () => {
+  const line = (description: string) => ({
+    date: '2026-11-30',
+    description,
+    reference: 'R'.repeat(40),
+    amount: -1_000_000_000_000,
+    balance: -1_000_000_000_000
+  });
+
+  it('fits 3 000 lines of a typical export and refuses 3 000 at the maximums with accented text', () => {
+    expect(requestBytes(Array.from({ length: 3000 }, () => line('TRANSFERENCIA RECIBIDA 0001234')))).toBeLessThan(MAX_REQUEST_BYTES);
+    expect(requestBytes(Array.from({ length: 3000 }, () => line('á'.repeat(200))))).toBeGreaterThan(MAX_REQUEST_BYTES);
+    expect(requestBytes(Array.from({ length: 1700 }, () => line('á'.repeat(200))))).toBeLessThan(MAX_REQUEST_BYTES);
+  });
+
+  it('counts UTF-8 bytes, not characters', () => {
+    expect(requestBytes([{ d: 'á' }])).toBe(JSON.stringify([{ d: 'a' }]).length + 1);
   });
 });

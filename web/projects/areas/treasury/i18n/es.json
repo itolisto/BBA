@@ -119,7 +119,7 @@
       "save": "Guardar",
       "created": "Se creó la cuenta bancaria.",
       "saved": "Se guardó la cuenta bancaria.",
-      "ledgerLocked": "La cuenta ya tiene movimientos, pagos a proveedores, ventas de contado, cobros o depósitos de caja contabilizados: su cuenta contable no se puede cambiar."
+      "ledgerLocked": "La cuenta ya tiene movimientos, pagos a proveedores, ventas de contado, cobros, depósitos de caja, liquidaciones de tarjetas o estados de cuenta: su cuenta contable no se puede cambiar."
     },
     "movementKind": {
       "DEPOSITO": "Depósito",
@@ -274,7 +274,12 @@
     },
     "suggestionReason": {
       "REFERENCE": "Misma referencia",
-      "DATE": "Mismo monto, {{days}} días de diferencia"
+      "REFERENCE_PARTIAL": "Referencia parecida",
+      "DATE_SAME": "Mismo monto, el mismo día",
+      "DATE_BEFORE_ONE": "Mismo monto, en libros 1 día antes",
+      "DATE_BEFORE": "Mismo monto, en libros {{days}} días antes",
+      "DATE_AFTER_ONE": "Mismo monto, en libros 1 día después",
+      "DATE_AFTER": "Mismo monto, en libros {{days}} días después"
     },
     "selectionProblem": {
       "NO_LINES": "Elija al menos una línea del banco.",
@@ -296,6 +301,7 @@
         "OTHER_ACCOUNT": "Una de las líneas es de otra cuenta bancaria.",
         "LATER_STATEMENT": "Una de las líneas es de un mes posterior: se concilia en el estado de cuenta de ese mes.",
         "SETTLED": "Esa línea ya tiene una liquidación de tarjetas registrada.",
+        "POSTED": "De esa línea ya se registró un movimiento o una liquidación que sigue vigente: concílielo de nuevo con ella en «Pendientes», o anúlelo antes de registrar otro.",
         "OPENING": "La línea del saldo inicial no se descarta ni se usa así: se corrige importando de nuevo el saldo inicial o descartando todo el estado de cuenta."
       },
       "TRE_MATCH_ITEM_INVALID": {
@@ -324,6 +330,7 @@
       "TRE_STATEMENT_PREVIOUS_MISSING": "Falta el estado de cuenta de {{month}}/{{year}}: impórtelo primero.",
       "TRE_STATEMENT_BEFORE_FIRST": "El mes es anterior al primer estado de cuenta de la cuenta ({{month}}/{{year}}).",
       "TRE_CARD_SETTLEMENT_ABOVE_RECEIVABLE": "El bruto (Q {{gross}}) supera las ventas con tarjeta pendientes de liquidar (Q {{available}}). Revise el monto o la fecha.",
+      "TRE_CARD_SETTLEMENT_ABOVE_RECEIVABLE_GROSS": "El bruto (Q {{gross}}) supera las ventas con tarjeta pendientes de liquidar. Revise el monto o la fecha.",
       "TRE_ENTRY_RECONCILED": "No se puede anular: la partida está conciliada en la conciliación bancaria cerrada de {{month}}/{{year}}. Quien tenga permiso de aprobar en bancos debe reabrir ese mes primero.",
       "TRE_MATCH_STATUS_INVALID": "La conciliación ya fue deshecha o cambió mientras tanto. Recargue la página e intente de nuevo.",
       "TRE_SYSTEM_ACCOUNT_MISSING": "Falta configurar la cuenta del sistema «{{role}}»: sin ella la liquidación no se puede contabilizar.",
@@ -414,6 +421,7 @@
       "hideSuggestions": "Ocultar",
       "suggesting": "Buscando pares…",
       "noSuggestions": "No hay pares evidentes: concilie a mano.",
+      "suggestionsTruncated": "No se evaluaron todos los candidatos: los montos muy repetidos (por ejemplo, una planilla) se concilian a mano. Al confirmar estos pares pueden aparecer otros.",
       "bankSide": "Estado de cuenta",
       "bookSide": "Libros",
       "why": "Por qué",
@@ -619,6 +627,7 @@
       "removeLineN": "Quitar la línea {{n}}",
       "addLine": "Agregar línea",
       "tooMany": "Hay {{count}} líneas: se importan hasta {{max}} por vez. Divida el archivo por fechas, sin partir un mismo día.",
+      "tooLarge": "El archivo es demasiado grande para importarlo de una vez (descripciones largas). Divida el archivo por fechas, sin partir un mismo día.",
       "duplicates": "{{count}} línea(s) ya se importaron antes en esta cuenta; están marcadas «Ya importada».",
       "skipDuplicates": "Omitir las ya importadas e importar las demás",
       "skipDuplicatesSwitch": "Omitir las líneas ya importadas",

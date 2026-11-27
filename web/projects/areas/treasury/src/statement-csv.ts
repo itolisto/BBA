@@ -14,6 +14,11 @@ export const DATE_FORMATS: readonly DateFormat[] = ['DD/MM/YYYY', 'D/M/YYYY', 'Y
 export const DECIMAL_SEPARATORS: readonly DecimalSeparator[] = ['.', ','];
 /** The limits of UC-TRE-009 E2. */
 export const MAX_LINES = 3000;
+/**
+ * The largest request the page sends, in UTF-8 bytes, under the API's 1 MB body limit with a margin (fix round of 10a, security
+ * review INFO-6): 3 000 lines at the field maximums with accented text do not fit 1 MB (about 1 900 do); a typical export does.
+ */
+export const MAX_REQUEST_BYTES = 960_000;
 export const MAX_COLUMNS = 100;
 export const MAX_SKIP_ROWS = 50;
 export const DESCRIPTION_LENGTH = 200;
@@ -103,9 +108,10 @@ export function parseCsv(text: string, delimiter: Delimiter): string[][] {
 }
 
 /**
- * Integer cents from an amount as a bank writes it, with the given decimal separator: the other separator, spaces and a currency
- * mark ("Q", "GTQ", "$") are ignored; a sign before or after the digits, or parentheses, make it negative; at most two decimals that
- * are not zero. Answers null for an empty cell and undefined for text that is not an amount. No floating point is involved.
+ * Integer cents from an amount as a bank writes it, with the given decimal separator: the other separator between groups of
+ * exactly three digits, spaces and a currency mark ("Q", "GTQ", "$") are ignored; a sign before or after the digits, or parentheses,
+ * make it negative; at most two decimals that are not zero. Answers null for an empty cell and undefined for text that is not an
+ * amount. No floating point is involved.
  */
 export function decimalToCents(text: string, separator: DecimalSeparator): number | null | undefined {
   let value = text
@@ -127,16 +133,26 @@ export function decimalToCents(text: string, separator: DecimalSeparator): numbe
   }
   value = value.replace(/^(gtq|q|\$)\s*/i, '');
   const thousands = separator === '.' ? ',' : '.';
-  value = value.replace(/[\s ]/g, '').split(thousands).join('');
+  value = value.replace(/[\s ]/g, '');
   const parts = value.split(separator);
   if (parts.length > 2) return undefined;
-  const [whole, fraction = ''] = parts;
+  const [grouped, fraction = ''] = parts;
+  // The other separator only between groups of exactly three digits (1,500.00; never 1,50 with "." for the cents, which a European
+  // file means as Q1.50 and this would read as Q150.00): otherwise the cell is not an amount (security review LOW-3).
+  const groups = thousands === ',' ? /^\d{1,3}(,\d{3})+$/ : /^\d{1,3}(\.\d{3})+$/;
+  if (grouped.includes(thousands) && !groups.test(grouped)) return undefined;
+  const whole = grouped.split(thousands).join('');
   if (!/^\d*$/.test(whole) || !/^\d*$/.test(fraction) || (whole === '' && fraction === '')) return undefined;
   // Decimals beyond the cents are accepted only when they are zeros (12.500): a statement holds cents.
   if (fraction.length > 2 && !/^0*$/.test(fraction.slice(2))) return undefined;
   const cents = Number(whole === '' ? '0' : whole) * 100 + Number(fraction.slice(0, 2).padEnd(2, '0'));
   if (!Number.isSafeInteger(cents)) return undefined;
   return negative && cents !== 0 ? -cents : cents;
+}
+
+/** The UTF-8 size of [lines] as the request carries them (JSON). */
+export function requestBytes(lines: readonly unknown[]): number {
+  return new TextEncoder().encode(JSON.stringify(lines)).length;
 }
 
 /** An ISO date from a cell in [format] (a time after the date is ignored), or null when it is not a real date. */

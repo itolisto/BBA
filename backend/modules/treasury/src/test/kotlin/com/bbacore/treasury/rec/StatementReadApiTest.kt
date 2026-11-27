@@ -1,6 +1,7 @@
 package com.bbacore.treasury.rec
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
@@ -174,6 +175,12 @@ class StatementReadApiTest : ReconciliationTestBase() {
         a.auditor.get(path, "carried" to "si").expectError(400, "QUERY_PARAM_INVALID")
         a.auditor.get(path, "q" to "x".repeat(51)).expectError(400, "QUERY_PARAM_INVALID")
         a.auditor.get(path, "size" to "201").expectError(400, "PAGE_SIZE_INVALID")
+        // A page past the first 10 000 rows, as UC-TRE-016 (fix round of 10a, security review LOW-5); the last one allowed answers.
+        a.auditor
+            .get(path, "page" to "201", "size" to "50")
+            .expectError(400, "QUERY_PARAM_INVALID")
+            .andExpect(jsonPath("$.params.param").value("page"))
+        a.auditor.get(path, "page" to "200", "size" to "50").andExpect(status().isOk)
         a.auditor.get(path, "foo" to "1").expectError(400, "QUERY_PARAM_INVALID")
         Company().auditor.get(path).expectError(404, "RESOURCE_NOT_FOUND")
         a.nobody.get(path).expectError(403, "AUTH_FORBIDDEN")
@@ -224,6 +231,10 @@ class StatementReadApiTest : ReconciliationTestBase() {
         a.auditor.get(path, "matched" to "si").expectError(400, "QUERY_PARAM_INVALID")
         a.auditor.get(path, "from" to "2026-13-01").expectError(400, "QUERY_PARAM_INVALID")
         a.auditor.get(path, "foo" to "1").expectError(400, "QUERY_PARAM_INVALID")
+        a.auditor
+            .get(path, "page" to "201", "size" to "50")
+            .expectError(400, "QUERY_PARAM_INVALID")
+            .andExpect(jsonPath("$.params.param").value("page"))
         Company().auditor.get(path).expectError(404, "RESOURCE_NOT_FOUND")
         a.nobody.get(path).expectError(403, "AUTH_FORBIDDEN")
     }
@@ -254,5 +265,39 @@ class StatementReadApiTest : ReconciliationTestBase() {
             .get(path)
             .expectError(403, "AUTH_FORBIDDEN")
             .andExpect(jsonPath("$.params.permission").value("bank.reconcile"))
+    }
+
+    @Test
+    fun `TC-TRE-022-04 many equal amounts are bounded`() {
+        // Security review MEDIUM-1: 300 lines and 300 book items of one amount on one day (a payroll by transfer) are weighed five per
+        // line and five per item, never as 90 000 pairs; they tie, so none is proposed, and the answer says it left pairs out. A
+        // line and an item of their own amount are still proposed, a reference ending with the other's digits as such (P7).
+        val c = Company()
+        val equal = (1..EQUAL).map { L("2026-11-10", 1_000, "N$it") }
+        val s = c.imported(11, equal + L("2026-11-12", 7_777, "TRANSF987654"), opening = 0)
+        val bank = """{"accountId":"${c.account("111020101")}","debit":1000,"credit":0}"""
+        val other = """{"accountId":"${c.account("311010101")}","debit":0,"credit":${EQUAL * 1_000}}"""
+        c.accountant
+            .post(
+                "/api/v1/journal-entries",
+                """{"date":"2026-11-10","concept":"Planilla","lines":[${List(EQUAL) { bank }.joinToString(",")},$other]}""",
+                mapOf("Idempotency-Key" to UUID.randomUUID().toString()),
+            ).andExpect(status().isCreated)
+        c.movement(7_777, "2026-11-11", reference = "987654")
+        val started = System.nanoTime()
+        val answer = c.treasurer.get("$list/$s/suggestions").andExpect(status().isOk)
+        val millis = (System.nanoTime() - started) / 1_000_000
+        answer
+            .andExpect(jsonPath("$.truncated").value(true))
+            .andExpect(jsonPath("$.items.length()").value(1))
+            .andExpect(jsonPath("$.items[0].line.amount").value(7_777))
+            .andExpect(jsonPath("$.items[0].reason").value("REFERENCE_PARTIAL"))
+            .andExpect(jsonPath("$.items[0].days").value(-1))
+        assertTrue(millis < BUDGET_MS, "the suggestions took $millis ms")
+    }
+
+    private companion object {
+        const val EQUAL = 300
+        const val BUDGET_MS = 5_000L
     }
 }

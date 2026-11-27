@@ -260,6 +260,8 @@ internal class MatchService(
         openForMatching(row) // E4
         val line = reads.lines(listOf(lineId), Lock.UPDATE)[lineId] ?: throw notFound() // E2
         checkLine(row, line) // E4
+        // E9 (BR-TRE-016): a line that gave a live movement or settlement, matched or not since, takes no second posting.
+        postedFrom(line)?.let { throw posted(line, it, POSTED) }
         // E3: the kind against the line's sign.
         val amount = kotlin.math.abs(line.amount)
         if (command.kind.moneyIn != (line.amount > 0)) {
@@ -268,11 +270,18 @@ internal class MatchService(
                 mapOf("lineAmount" to line.amount, "amount" to amount, "kind" to command.kind.name),
             )
         }
-        // E5 (the date's window) and E2 (the bank's reference, the line's by default), in one answer.
-        val date = command.date ?: line.date
+        // E5 (the date's window, BR-TRE-015: a carried line dated in this statement's month) and E2 (the bank's reference, the line's
+        // by default), in one answer. The default date is the window's first day.
+        val window = row.lineDateWindow(line.date)
+        val date = command.date ?: window.start
         val errors = mutableListOf<FieldError>()
-        if (date.isBefore(line.date) || date.isAfter(row.monthEnd)) {
-            errors += FieldError(DATE, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to line.date.toString(), "max" to row.monthEnd.toString()))
+        if (date !in window) {
+            errors +=
+                FieldError(
+                    DATE,
+                    FieldErrorCode.OUT_OF_RANGE,
+                    mapOf("min" to window.start.toString(), "max" to window.endInclusive.toString()),
+                )
         }
         val reference = command.bankReference ?: line.reference
         when {
@@ -296,6 +305,7 @@ internal class MatchService(
                     counterpartAccountId = command.counterpartAccountId,
                     destinationBankAccountId = command.destinationBankAccountId,
                     dimensions = command.dimensions,
+                    statementLineId = line.id,
                 ),
                 session,
             )
@@ -348,6 +358,39 @@ internal class MatchService(
             }
         throw ApiException(TreErrorCode.TRE_LINE_STATUS_INVALID, mapOf("lineId" to line.id.toString(), "reason" to reason))
     }
+
+    /**
+     * BR-TRE-016: the live document recorded from [line], a bank movement `REGISTRADO` (UC-TRE-012) or a card settlement
+     * `REGISTRADA` (UC-TRE-015), whatever became of its match (UC-TRE-023 leaves it); null when none. Read under the line's lock,
+     * which every writer of a posting from it takes first (`bank_movement_line_uq`, `card_settlement_line_uq`). Asked only by the
+     * two postings: a match (UC-TRE-011) may still tie the line to its own document again.
+     */
+    internal fun postedFrom(line: LineRow): Pair<String, UUID>? =
+        jdbc
+            .sql(
+                "SELECT 'BANK_MOVEMENT' AS type, id FROM bank_movement WHERE tenant_id = :tenant AND statement_line_id = :line " +
+                    "AND status = 'REGISTRADO' UNION ALL SELECT 'CARD_SETTLEMENT', id FROM card_settlement WHERE tenant_id = :tenant " +
+                    "AND statement_line_id = :line AND status = 'REGISTRADA' ORDER BY 1, 2 LIMIT 1",
+            ).param("tenant", TenantContext.require())
+            .param("line", line.id)
+            .query { rs, _ -> rs.getString("type") to rs.getObject("id", UUID::class.java) }
+            .optional()
+            .orElse(null)
+
+    /** `TRE_LINE_STATUS_INVALID` for a line already posted ([reason] `POSTED`, or `SETTLED` for a settlement's second settlement). */
+    internal fun posted(
+        line: LineRow,
+        document: Pair<String, UUID>,
+        reason: String,
+    ) = ApiException(
+        TreErrorCode.TRE_LINE_STATUS_INVALID,
+        mapOf(
+            "lineId" to line.id.toString(),
+            "reason" to reason,
+            "documentType" to document.first,
+            "documentId" to document.second.toString(),
+        ),
+    )
 
     /** UC-TRE-011 E5: a line of the bank's ledger account, of a posted entry that is not a reversal, in the month, unmatched. */
     private fun checkItem(
@@ -492,6 +535,7 @@ internal class MatchService(
         const val BANK_REFERENCE = "bankReference"
         const val MOVEMENT_REFERENCE_LENGTH = 30
         const val ORIGIN_REVERSAL = "REVERSAL"
+        const val POSTED = "POSTED"
         const val RELEASE_ATTEMPTS = 3
     }
 }

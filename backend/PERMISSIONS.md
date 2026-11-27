@@ -208,7 +208,7 @@ From the patch profiles below; used by UC-SAL-001..005 (sale invoices, increment
 | Code | Meaning |
 |---|---|
 | `bank.approve` | Reopen a closed month's bank reconciliation, never one the person closed (UC-TRE-024, BR-TRE-012) |
-| `bank.read` | Read bank accounts (UC-TRE-001, UC-TRE-002), bank movements, bank statements and their reconciliation (UC-TRE-010, UC-TRE-014, UC-TRE-019..021), and card settlements (UC-TRE-016, UC-TRE-017) |
+| `bank.read` | Read bank accounts (UC-TRE-001, UC-TRE-002), bank movements, bank statements and their reconciliation (UC-TRE-010, UC-TRE-014, UC-TRE-019..021), and card settlements (UC-TRE-016, UC-TRE-017). **Decided by the user on 2026-11-27** (security review of 10a, LOW-4): the reconciliation's book items show, to `bank.read` alone, the party a document names (supplier, customer or consumer) and its bank reference, and UC-TRE-021 lists every journal line on the bank's ledger account (concept, entry number, amount) without `supplier.read`, `customer.read` or `journal.read`. In the other direction, bank detail goes only with `bank.read`: a void refused by a closed reconciliation names its bank account and statement only to `bank.read` (`TRE_ENTRY_RECONCILED`, fix round of 10a) |
 | `bank.reconcile` | Import a bank statement, match and unmatch its lines, discard lines and close a month's reconciliation (UC-TRE-009, UC-TRE-011, UC-TRE-013, UC-TRE-022, UC-TRE-023, UC-TRE-025); recording a movement or a card settlement from a statement line also needs it |
 | `bank_account.create` | Register a bank account of the company (UC-TRE-003) |
 | `bank_account.update` | Change a bank account or deactivate it (UC-TRE-004) |

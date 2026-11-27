@@ -111,17 +111,18 @@ class CardSettlementApiTest : CardTestBase() {
                 opening = 0,
             )
         val lines = c.lines(s).filter { it["kind"] == "MOVIMIENTO" }.map { it["id"] as UUID }
+        // The balance only for who reads balances (report.read; the fix round of 10a, security review INFO-4): the treasurer of this
+        // fixture has none, so the refusals carry the gross only (the balance itself: TC-TRE-015-10).
         // Up to the 4th only 70 000 is unsettled; over all dates 100 000: the lower one is available.
         k
             .settle(k.body(lines[0], 100_000, 0))
             .expectError(422, "TRE_CARD_SETTLEMENT_ABOVE_RECEIVABLE")
             .andExpect(jsonPath("$.params.gross").value(100_000))
-            .andExpect(jsonPath("$.params.available").value(70_000))
+            .andExpect(jsonPath("$.params.available").doesNotExist())
         k.settled(lines[1], 70_000, 0)
         k
             .settle(k.body(lines[2], 30_001, 0, date = "2026-11-26"))
             .expectError(422, "TRE_CARD_SETTLEMENT_ABOVE_RECEIVABLE")
-            .andExpect(jsonPath("$.params.available").value(30_000))
         // Two settlements of 20 000 at once on the 30 000 left, from the statements of two bank accounts (so no statement lock
         // orders them): the company's settlement lock serialises them, so never both.
         val bac = c.imported(11, listOf(L("2026-11-26", 20_000, "E")), opening = 0, bank = c.bac)
@@ -147,7 +148,7 @@ class CardSettlementApiTest : CardTestBase() {
         k
             .settle(k.body(lines[5], 1, 0, date = "2026-11-26"))
             .expectError(422, "TRE_CARD_SETTLEMENT_ABOVE_RECEIVABLE")
-            .andExpect(jsonPath("$.params.available").value(-5_000))
+            .andExpect(jsonPath("$.params.gross").value(1))
         assertEquals(2, c.rows("SELECT 1 FROM card_settlement").size)
     }
 
@@ -262,7 +263,41 @@ class CardSettlementApiTest : CardTestBase() {
             .settle(k.body(line, 9_000, 0))
             .expectError(409, "TRE_LINE_STATUS_INVALID")
             .andExpect(jsonPath("$.params.reason").value("SETTLED"))
+            .andExpect(jsonPath("$.params.documentType").value("CARD_SETTLEMENT"))
+            .andExpect(jsonPath("$.params.documentId").value(id.toString()))
+        // BR-TRE-016: nor a bank movement from it (the bank's ledger account would be debited twice, security review LOW-2).
+        val deposit = """{"kind":"DEPOSITO","concept":"Depósito","counterpartAccountId":"${c.account("111020115")}"}"""
+        c.treasurer
+            .post("/api/v1/bank-statements/$s/lines/$line/movement", deposit, mapOf("Idempotency-Key" to UUID.randomUUID().toString()))
+            .expectError(409, "TRE_LINE_STATUS_INVALID")
+            .andExpect(jsonPath("$.params.reason").value("POSTED"))
+            .andExpect(jsonPath("$.params.documentType").value("CARD_SETTLEMENT"))
+        assertEquals(0, c.rows("SELECT 1 FROM bank_movement").size)
         c.matched(s, listOf(line), listOf(k.entryOf(id) to 1))
+    }
+
+    @Test
+    fun `TC-TRE-015-09 a voided settlement frees its line for a movement`() {
+        // BR-TRE-016: the void (which removes its match, UC-TRE-018) frees the line; then a bank movement may be recorded from it,
+        // and the line no longer takes a settlement while that movement lives.
+        val k = Card()
+        val c = k.c
+        k.sales(100_000, "2026-11-01")
+        val s = c.imported(11, listOf(L("2026-11-04", 9_000, "LIQ-9")), opening = 0)
+        val line = c.lineId(s, 9_000)
+        val id = k.settled(line, 9_000, 0)
+        k.void(id).andExpect(status().isOk)
+        val deposit = """{"kind":"DEPOSITO","concept":"Depósito","counterpartAccountId":"${c.account("111020115")}"}"""
+        val movement =
+            c.treasurer
+                .post("/api/v1/bank-statements/$s/lines/$line/movement", deposit, mapOf("Idempotency-Key" to UUID.randomUUID().toString()))
+                .andExpect(status().isCreated)
+        c.removeMatch(s, UUID.fromString(movement.read("$.match.id"))).andExpect(status().isOk)
+        k
+            .settle(k.body(line, 9_000, 0))
+            .expectError(409, "TRE_LINE_STATUS_INVALID")
+            .andExpect(jsonPath("$.params.reason").value("POSTED"))
+            .andExpect(jsonPath("$.params.documentType").value("BANK_MOVEMENT"))
     }
 
     @Test

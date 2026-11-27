@@ -11,7 +11,8 @@ import java.util.UUID
 
 /**
  * What the card settlements' tests share (UC-TRE-015..018): a company of the reconciliation's fixture whose `CARD_RECEIVABLES`
- * names `112010103` and whose `CARD_FEES` names a company sub-account `613010109`, the card sales stood in for by manual entries
+ * names `112010103` and whose `CARD_FEES` names V41's `613010104` "Comisiones Tarjeta de credito" (the seeds' account since the fix
+ * round of 10a, parity-10a P4), the card sales stood in for by manual entries
  * on `112010103` (a test of `treasury` reaches no sale, `ModuleDependencyTest`; the card sales of the counter are matched in
  * `integrations`), payout lines imported as statements, and calls to the endpoints. The clock is fixed at noon of 2026-11-26 in
  * Guatemala.
@@ -27,7 +28,7 @@ abstract class CardTestBase : ReconciliationTestBase() {
         fees: Boolean = true,
     ) {
         val receivable: UUID = c.account(RECEIVABLE)
-        val feeAccount: UUID = companyAccount(FEES, "Comisiones por tarjetas")
+        val feeAccount: UUID = c.account(FEES)
 
         /** Records and voids: a finance manager who also reconciles (the void is by another person than the recorder). */
         val admin: TestClient =
@@ -157,6 +158,6 @@ abstract class CardTestBase : ReconciliationTestBase() {
 
     protected companion object {
         const val RECEIVABLE = "112010103"
-        const val FEES = "613010109"
+        const val FEES = "613010104"
     }
 }

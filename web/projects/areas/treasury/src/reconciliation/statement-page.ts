@@ -46,6 +46,7 @@ import {
   isCarried,
   itemKey,
   lineDateWindow,
+  suggestionReason,
   matchGroups,
   reconciliationError,
   reconciliationParams,
@@ -62,7 +63,8 @@ type Page<T> =
   | { state: 'loading' }
   | { state: 'error'; error: ApiError }
   | { state: 'ready'; items: T[]; page: number; hasNext: boolean; total: number | null };
-type Suggestions = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: SuggestionResponse[] };
+type Suggestions =
+  { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: SuggestionResponse[]; truncated: boolean };
 
 /** The largest page the lists answer; a statement's pending lines and items are listed 200 at a time. */
 const SIZE = 200;
@@ -130,6 +132,7 @@ export class StatementPage {
   protected readonly lines = signal<Page<StatementLineResponse>>({ state: 'loading' });
   protected readonly items = signal<Page<BookItemResponse>>({ state: 'loading' });
   protected readonly suggestions = signal<Suggestions | null>(null);
+  protected readonly reasonOf = suggestionReason;
   protected readonly selectedLines = signal<ReadonlyMap<string, StatementLineResponse>>(new Map());
   protected readonly selectedItems = signal<ReadonlyMap<string, BookItemResponse>>(new Map());
   protected readonly matching = signal(false);
@@ -410,7 +413,7 @@ export class StatementPage {
     this.suggestions.set({ state: 'loading' });
     try {
       const answer = await firstValueFrom(this.api.suggestBankMatches({ path: { id: this.id() } }));
-      this.suggestions.set({ state: 'ready', items: answer.items });
+      this.suggestions.set({ state: 'ready', items: answer.items, truncated: answer.truncated });
     } catch (error) {
       this.suggestions.set({ state: 'error', error: toApiError(error) });
     }
@@ -491,7 +494,7 @@ export class StatementPage {
   private removeSuggestion(suggestion: SuggestionResponse): void {
     const current = this.suggestions();
     if (current?.state === 'ready') {
-      this.suggestions.set({ state: 'ready', items: current.items.filter((item) => item.line.id !== suggestion.line.id) });
+      this.suggestions.set({ ...current, items: current.items.filter((item) => item.line.id !== suggestion.line.id) });
     }
   }
 

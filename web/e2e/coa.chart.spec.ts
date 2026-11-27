@@ -23,14 +23,14 @@ test.describe('UC-COA-006 and UC-COA-007 System accounts', () => {
     await expect(page.getByRole('heading', { name: 'Cuentas del sistema', level: 1 })).toBeVisible();
     const table = page.getByTestId('system-accounts');
     // 7d (UC-COA-006): CASH_DIFFERENCE (since the 7d fix round on the seeded provisional 613010108, pending a-32) and
-    // CARD_RECEIVABLES (112010103); 10a stage 2: fourteen roles, CARD_FEES on the seeded provisional 613010109 (pending a-33).
+    // CARD_RECEIVABLES (112010103); 10a stage 2: fourteen roles; since the fix round of 10a CARD_FEES on V41's 613010104 (a-33).
     await expect(table.locator('tbody tr')).toHaveCount(14);
     await expect(table.locator('tr[data-role="CASH"]').getByTestId('role-account')).toContainText('111010101');
     await expect(table.locator('tr[data-role="CASH"]').getByTestId('role-account')).toContainText('Caja Tienda');
     await expect(table.locator('tr[data-role="ISR_WITHHELD"]').getByTestId('role-account')).toHaveText('Sin cuenta');
     await expect(table.locator('tr[data-role="CASH_DIFFERENCE"]').getByTestId('role-account')).toContainText('613010108');
     await expect(table.locator('tr[data-role="CARD_RECEIVABLES"]').getByTestId('role-account')).toContainText('112010103');
-    await expect(table.locator('tr[data-role="CARD_FEES"]').getByTestId('role-account')).toContainText('613010109');
+    await expect(table.locator('tr[data-role="CARD_FEES"]').getByTestId('role-account')).toContainText('613010104');
   });
 
   test('TC-COA-006-05 read only for a reader', async ({ page }) => {
@@ -93,9 +93,9 @@ test.describe('UC-COA-001 List account families', () => {
     await expect(rail(page).getByRole('button')).toHaveCount(7);
     const catalogue = rail(page).getByRole('button').first();
     await expect(catalogue).toContainText('Catálogo');
-    // The V41 catalogue's 364 accounts (251 posting) plus the provisional "Diferencias de caja" 613010108 the seeds add (7d fix round)
-    // and the provisional "Comisiones por tarjetas" 613010109 (10a stage 2, pending a-33).
-    await expect(catalogue).toContainText('366 cuentas · 253 de movimiento');
+    // The V41 catalogue's 364 accounts (251 posting) plus the provisional "Diferencias de caja" 613010108 the seeds add (7d fix round);
+    // CARD_FEES names V41's own 613010104 since the fix round of 10a, so the seeds no longer add 613010109.
+    await expect(catalogue).toContainText('365 cuentas · 252 de movimiento');
     await expect(rail(page).getByRole('button', { name: /Activo/ })).toContainText('124 cuentas · 86 de movimiento');
   });
 });

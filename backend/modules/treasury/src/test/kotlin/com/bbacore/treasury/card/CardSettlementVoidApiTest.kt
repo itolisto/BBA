@@ -163,6 +163,14 @@ class CardSettlementVoidApiTest : CardTestBase() {
             .andExpect(jsonPath("$.params.statementId").value(s.toString()))
             .andExpect(jsonPath("$.params.year").value(2026))
             .andExpect(jsonPath("$.params.month").value(11))
+        // A voider without bank.read is told the month only (the user's rule "bank detail only with bank.read", fix round of 10a).
+        k
+            .void(id, by = signedIn(c.tenant, "bank_movement.void"))
+            .expectError(409, "TRE_ENTRY_RECONCILED")
+            .andExpect(jsonPath("$.params.bankAccountId").doesNotExist())
+            .andExpect(jsonPath("$.params.statementId").doesNotExist())
+            .andExpect(jsonPath("$.params.year").value(2026))
+            .andExpect(jsonPath("$.params.month").value(11))
         assertEquals(aj, counter(c, "AJ"), "no number taken")
         assertEquals("REGISTRADA", c.rows("SELECT status FROM card_settlement WHERE id = ?", id).single()["status"])
         assertEquals("POSTED", c.rows("SELECT status FROM journal_entry WHERE id = ?", entry).single()["status"])
@@ -208,7 +216,7 @@ class CardSettlementVoidApiTest : CardTestBase() {
         val k = Card()
         val c = k.c
         val (id, _) = k.recorded()
-        k.role("CARD_FEES", c.account("613010104"))
+        k.role("CARD_FEES", k.companyAccount("613010109", "Otras comisiones por tarjetas"))
         k.role("CARD_RECEIVABLES", c.account("112010102"))
         k.void(id).andExpect(status().isOk)
     }

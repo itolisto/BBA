@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.util.UUID
 
 /**
@@ -47,6 +48,7 @@ class CardSettlementDatabaseApiTest : CardTestBase() {
             bankLine: UUID = c.account("111020101"),
             entryOf: UUID? = null,
             match: Boolean = true,
+            savepoint: Boolean = false,
         ): Array<String> {
             val settlement = UUID.randomUUID()
             val entry = UUID.randomUUID()
@@ -79,6 +81,12 @@ class CardSettlementDatabaseApiTest : CardTestBase() {
                     "fee, net, concept, statement_line_id, receivable_account_id, fee_account_id, entry_id, created_by, updated_by) " +
                     "VALUES ('$settlement', '$t', '${c.bi}', '2026-11-04', 'VisaNet', 'LIQ-F', $gross, $fee, $net, 'Liquidación', " +
                     "'$line', '$receivable', ${value(k.feeAccount.takeIf { fee > 0 })}, '${entryOf ?: entry}', '$user', '$user')",
+                // The match's and the line's own guards refuse a match of another (sub)transaction first; with them off (in this
+                // transaction only), the settlement's own xmin test is what refuses it.
+                if (savepoint) "ALTER TABLE bank_match DISABLE TRIGGER USER" else null,
+                if (savepoint) "ALTER TABLE bank_statement_line DISABLE TRIGGER USER" else null,
+                if (savepoint) "ALTER TABLE bank_match_item DISABLE TRIGGER USER" else null,
+                if (savepoint) "SAVEPOINT earlier" else null,
                 if (match) {
                     "INSERT INTO bank_match (id, tenant_id, statement_id, total, line_count, item_count, created_by, updated_by) " +
                         "VALUES ('$matchId', '$t', '$s', $amount, 1, 1, '$user', '$user')"
@@ -92,6 +100,11 @@ class CardSettlementDatabaseApiTest : CardTestBase() {
                     null
                 },
                 if (match) "UPDATE bank_statement_line SET status = 'CONCILIADA', match_id = '$matchId' WHERE id = '$line'" else null,
+                if (savepoint) "RELEASE SAVEPOINT earlier" else null,
+                // Restored in the same transaction, whatever the outcome (a refusal rolls the whole forge back, the ALTERs with it).
+                if (savepoint) "ALTER TABLE bank_match ENABLE TRIGGER USER" else null,
+                if (savepoint) "ALTER TABLE bank_statement_line ENABLE TRIGGER USER" else null,
+                if (savepoint) "ALTER TABLE bank_match_item ENABLE TRIGGER USER" else null,
                 // The settlement's own check first, so each break names its own cause.
                 "SET CONSTRAINTS card_settlement_check_tg IMMEDIATE",
             ).toTypedArray()
@@ -127,8 +140,20 @@ class CardSettlementDatabaseApiTest : CardTestBase() {
         refused(*forge(c.lineId(s, 10_000), 10_000, 0, entryOf = c.entryOf(c.movement(3, "2026-11-04"))), expect = "must be its own")
         refused(*forge(c.lineId(s, 10_000), 10_000, 0, bankLine = c.account("111020104")), expect = "debits the net to the bank on line 1")
         refused(*forge(c.lineId(s, 10_000), 10_000, 0, match = false), expect = "matched with its payout line when it is recorded")
+        // The match written in another (sub)transaction than the settlement: its xmin is not the settlement's transaction, so it is
+        // not the match "made when it is recorded" (the xmin test; owed from 10a stage 2).
+        refused(*forge(c.lineId(s, 10_000), 10_000, 0, savepoint = true), expect = "matched with its payout line when it is recorded")
         // A second live settlement of one line.
         refused(*forge(c.lineId(s, 12_000), 12_000, 0), expect = "card_settlement_line_uq")
+        // BR-TRE-016: a line that gave a live bank movement (UC-TRE-012) takes no settlement, whoever writes it.
+        val moved = c.lineId(s, 9_000)
+        c.treasurer
+            .post(
+                "/api/v1/bank-statements/$s/lines/$moved/movement",
+                """{"kind":"DEPOSITO","concept":"Depósito","counterpartAccountId":"${c.account("111020115")}"}""",
+                mapOf("Idempotency-Key" to UUID.randomUUID().toString()),
+            ).andExpect(status().isCreated)
+        refused(*forge(moved, 9_000, 0), expect = "already gave a live bank movement")
 
         // The update guard: only a void changes it, not by its recorder; no delete.
         refused("UPDATE card_settlement SET gross = gross + 1, version = version + 1 WHERE id = '$recorded'", expect = "the only change is")

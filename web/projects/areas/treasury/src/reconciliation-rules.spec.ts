@@ -7,6 +7,7 @@ import {
   matchGroups,
   monthEnd,
   parseSignedMoney,
+  suggestionReason,
   proposedClosing,
   reconciliationError,
   selectionOf,
@@ -79,6 +80,15 @@ describe('parseSignedMoney', () => {
     expect(parseSignedMoney('1.234')).toBeNull();
     expect(parseSignedMoney('')).toBeNull();
     expect(parseSignedMoney('-')).toBeNull();
+  });
+
+  it('takes a thousands separator only between groups of three digits (security review LOW-3)', () => {
+    expect(parseSignedMoney('1,500.00')).toBe(150_000);
+    expect(parseSignedMoney('-12,345,678.90')).toBe(-1_234_567_890);
+    expect(parseSignedMoney('1,50')).toBeNull();
+    expect(parseSignedMoney('1,5000')).toBeNull();
+    expect(parseSignedMoney('1234,567')).toBeNull();
+    expect(parseSignedMoney(',500')).toBeNull();
   });
 });
 
@@ -206,5 +216,23 @@ describe('matchGroups (UC-TRE-019 "Conciliadas")', () => {
 
   it('totals a match by its items while none of its lines is on screen', () => {
     expect(matchGroups([], [item('e1', '2026-11-02', -20000, 'M3')])[0].total).toBe(-20000);
+  });
+});
+
+describe('suggestionReason (UC-TRE-022, parity-10a P6 and P7)', () => {
+  it('names the reference, exact or partial', () => {
+    expect(suggestionReason({ reason: 'REFERENCE', days: -3 })).toEqual({ key: 'treasury.suggestionReason.REFERENCE', params: {} });
+    expect(suggestionReason({ reason: 'REFERENCE_PARTIAL', days: 0 }).key).toBe('treasury.suggestionReason.REFERENCE_PARTIAL');
+  });
+
+  it('says the day, one day or the days, and the direction', () => {
+    expect(suggestionReason({ reason: 'DATE', days: 0 }).key).toBe('treasury.suggestionReason.DATE_SAME');
+    expect(suggestionReason({ reason: 'DATE', days: -1 })).toEqual({
+      key: 'treasury.suggestionReason.DATE_BEFORE_ONE',
+      params: { days: 1 }
+    });
+    expect(suggestionReason({ reason: 'DATE', days: 1 }).key).toBe('treasury.suggestionReason.DATE_AFTER_ONE');
+    expect(suggestionReason({ reason: 'DATE', days: -19 })).toEqual({ key: 'treasury.suggestionReason.DATE_BEFORE', params: { days: 19 } });
+    expect(suggestionReason({ reason: 'DATE', days: 4 })).toEqual({ key: 'treasury.suggestionReason.DATE_AFTER', params: { days: 4 } });
   });
 });

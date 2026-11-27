@@ -7403,7 +7403,7 @@
             "$ref" : "#/components/schemas/StatementLineResponse"
           },
           "reason" : {
-            "enum" : [ "REFERENCE", "DATE" ],
+            "enum" : [ "REFERENCE", "REFERENCE_PARTIAL", "DATE" ],
             "type" : "string"
           }
         },
@@ -7418,9 +7418,13 @@
               "$ref" : "#/components/schemas/SuggestionResponse"
             },
             "type" : "array"
+          },
+          "truncated" : {
+            "description" : "True when candidates were left out (an amount held by more than 20 lines or items, more than five per line or per item, or the overall cap): the pairs shown are still each the other's best among those weighed, and others may come once these are matched",
+            "type" : "boolean"
           }
         },
-        "required" : [ "items" ],
+        "required" : [ "items", "truncated" ],
         "type" : "object"
       },
       "SupplierInvoiceLineRequest" : {

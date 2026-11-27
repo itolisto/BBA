@@ -475,8 +475,14 @@ class ReconciliationDocumentsApiTest : SaleTestBase() {
                     runCatching { answer.read<Int>("$.params.month") }.getOrNull(),
                 )
             }
+        // The bank account and the statement only for a voider with bank.read (the treasurer voids the deposits); the month to all
+        // (the fix round of 10a, security review INFO-2).
         val refused = listOf(409, "TRE_ENTRY_RECONCILED", c.bank.toString(), s.toString(), 2026, 11)
-        assertEquals(answers.keys.associateWith { refused }, answers)
+        val monthOnly = listOf(409, "TRE_ENTRY_RECONCILED", null, null, 2026, 11)
+        assertEquals(
+            answers.keys.associateWith { if (it == "openDeposit" || it == "afterClose") refused else monthOnly },
+            answers,
+        )
         entries.forEach { (name, entry) ->
             assertEquals("POSTED", c.query("SELECT status FROM journal_entry WHERE id = ?", entry).single()["status"], name)
         }

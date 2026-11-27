@@ -593,6 +593,135 @@ class MatchApiTest : ReconciliationTestBase() {
         // A1: October closes with its fees outstanding; the carried line is recorded from November's statement, dated in it.
         c.closed(october, -1_200)
         c.fromLine(november, c.lineId(october, -900), c.fee(""","date":"2026-11-05"""")).andExpect(status().isCreated)
+        // BR-TRE-015 (the user's decision of 2026-11-27): a carried line is dated from November's first day, by default too; an
+        // October date is out of the window.
+        val carried = c.lineId(october, -100)
+        val refused = c.fromLine(november, carried, c.fee(""","date":"2026-10-21"""")).expectError(400, "VALIDATION_FAILED")
+        assertEquals(listOf("date" to "OUT_OF_RANGE"), refused.fieldErrors())
+        refused
+            .andExpect(jsonPath("$.fieldErrors[0].params.min").value("2026-11-01"))
+            .andExpect(jsonPath("$.fieldErrors[0].params.max").value("2026-11-30"))
+        c.fromLine(november, carried, c.fee()).andExpect(status().isCreated).andExpect(jsonPath("$.date").value("2026-11-01"))
+    }
+
+    @Test
+    fun `TC-TRE-012-04 a carried line while the earlier period is open`() {
+        // October's reconciliation closed with the line outstanding, October's period still open: the carried line takes no October
+        // date, so October's frozen figures keep agreeing with its ledger (BR-TRE-015, parity-10a P3). A line of the month itself
+        // keeps its own date as the default (TC-TRE-012-02).
+        val c = Company()
+        val october = c.imported(10, listOf(L("2026-10-20", -900, "F1")), opening = 0)
+        c.closed(october, -900)
+        val november = c.imported(11, listOf(L("2026-11-03", 50)))
+        val line = c.lineId(october, -900)
+        c.fromLine(november, line, c.fee(""","date":"2026-10-25"""")).expectError(400, "VALIDATION_FAILED")
+        assertEquals(0, c.rows("SELECT 1 FROM bank_movement").size)
+        c.fromLine(november, line, c.fee()).andExpect(status().isCreated).andExpect(jsonPath("$.date").value("2026-11-01"))
+    }
+
+    @Test
+    fun `TC-TRE-012-06 a line posts once`() {
+        // BR-TRE-016: a line that gave a live movement takes no second posting once its match is removed, neither a movement nor a
+        // card settlement; it is matched again with its own movement; the movement's void frees it.
+        val c = Company()
+        val s = c.imported(11, listOf(L("2026-11-10", 1_000, "DEP-1")), opening = 0)
+        val line = c.lineId(s, 1_000)
+        val deposit = """{"kind":"DEPOSITO","concept":"Depósito","counterpartAccountId":"${c.account("111020115")}"}"""
+        val first = c.fromLine(s, line, deposit).andExpect(status().isCreated)
+        val movement = UUID.fromString(first.read("$.id"))
+        val entry = UUID.fromString(first.read("$.entry.id"))
+        assertEquals(line, c.rows("SELECT statement_line_id FROM bank_movement WHERE id = ?", movement).single()["statement_line_id"])
+        c.removeMatch(s, UUID.fromString(first.read("$.match.id"))).andExpect(status().isOk)
+        c
+            .fromLine(s, line, deposit)
+            .expectError(409, "TRE_LINE_STATUS_INVALID")
+            .andExpect(jsonPath("$.params.reason").value("POSTED"))
+            .andExpect(jsonPath("$.params.documentType").value("BANK_MOVEMENT"))
+            .andExpect(jsonPath("$.params.documentId").value(movement.toString()))
+        val settlement =
+            """{"statementLineId":"$line","bankAccountId":"${c.bi}","date":"2026-11-10","processor":"VisaNet",""" +
+                """"processorReference":"LIQ-1","gross":1000,"fee":0,"concept":"Liquidación"}"""
+        c.treasurer
+            .post("/api/v1/card-settlements", settlement, mapOf("Idempotency-Key" to UUID.randomUUID().toString()))
+            .expectError(409, "TRE_LINE_STATUS_INVALID")
+            .andExpect(jsonPath("$.params.reason").value("POSTED"))
+            .andExpect(jsonPath("$.params.documentType").value("BANK_MOVEMENT"))
+        assertEquals(1, c.rows("SELECT 1 FROM bank_movement").size)
+        assertEquals(0, c.rows("SELECT 1 FROM card_settlement").size)
+        // Its own movement again (UC-TRE-011), then the movement voided by another person, and the line free.
+        val again = c.matched(s, listOf(line), listOf(entry to 1))
+        c.removeMatch(s, again).andExpect(status().isOk)
+        c.manager
+            .post("/api/v1/bank-movements/$movement/void", """{"reason":"Duplicado"}""", mapOf("If-Match" to "\"1\""))
+            .andExpect(status().isOk)
+        c.fromLine(s, line, deposit).andExpect(status().isCreated)
+    }
+
+    @Test
+    fun `TC-TRE-012-07 the database keeps one posting per line`() {
+        // BR-TRE-016 behind the application: movements written by hand as the owner. A second live movement of one line meets the
+        // unique index, a movement of a line that gave a live settlement the guard, a line of another sign the guard too; a void
+        // cannot change the line.
+        val c = Company()
+        val s = c.imported(11, listOf(L("2026-11-10", 1_000, "DEP-1"), L("2026-11-11", 2_000, "DEP-2")), opening = 0)
+        val line = c.lineId(s, 1_000)
+        val deposit = """{"kind":"DEPOSITO","concept":"Depósito","counterpartAccountId":"${c.account("111020115")}"}"""
+        val movement = UUID.fromString(c.fromLine(s, line, deposit).andExpect(status().isCreated).read("$.id"))
+
+        fun forged(
+            line: UUID,
+            kind: String = "DEPOSITO",
+            amount: Long = 1_000,
+        ): String? =
+            runCatching {
+                c.owner(
+                    "INSERT INTO bank_movement (id, tenant_id, kind, bank_account_id, counterpart_account_id, movement_date, amount, " +
+                        "bank_reference, concept, entry_id, statement_line_id) SELECT '${UUID.randomUUID()}', tenant_id, '$kind', " +
+                        "bank_account_id, '${c.account("111020115")}', movement_date, $amount, 'X', 'Forjado', '${UUID.randomUUID()}', " +
+                        "'$line' " +
+                        "FROM bank_movement WHERE id = '$movement'",
+                )
+            }.exceptionOrNull()?.message
+        assertTrue(forged(line).orEmpty().contains("bank_movement_line_uq"), "a second live movement of one line")
+        val other = c.lineId(s, 2_000)
+        assertTrue(forged(other, "NOTA_DEBITO_BANCARIA", 2_000).orEmpty().contains("signed amount"), "a line of another sign")
+        // A live settlement of the line: the movement's guard refuses (the settlement written as the guard sees it, its own
+        // agreement deferred and never reached: the transaction fails first).
+        val settled =
+            runCatching {
+                TestTenants.asOwner(c.tenant) { cn ->
+                    cn.createStatement().use { st ->
+                        st.execute("SET CONSTRAINTS ALL DEFERRED")
+                        st.execute(
+                            "INSERT INTO system_account (tenant_id, role, account_id) VALUES ('${c.tenant}', 'CARD_RECEIVABLES', " +
+                                "'${c.account("112010103")}')",
+                        )
+                        st.execute(
+                            "INSERT INTO card_settlement (id, tenant_id, bank_account_id, settlement_date, processor, " +
+                                "processor_reference, " +
+                                "gross, fee, net, concept, statement_line_id, receivable_account_id, entry_id) SELECT " +
+                                "'${UUID.randomUUID()}', tenant_id, bank_account_id, movement_date, 'VisaNet', 'L', 2000, 0, 2000, 'C', " +
+                                "'$other', '${c.account("112010103")}', entry_id FROM bank_movement WHERE id = '$movement'",
+                        )
+                        st.execute(
+                            "INSERT INTO bank_movement (id, tenant_id, kind, bank_account_id, counterpart_account_id, movement_date, " +
+                                "amount, bank_reference, concept, entry_id, statement_line_id) SELECT '${UUID.randomUUID()}', tenant_id, " +
+                                "'DEPOSITO', bank_account_id, '${c.account("111020115")}', movement_date, 2000, 'X', 'F', entry_id, " +
+                                "'$other' FROM bank_movement WHERE id = '$movement'",
+                        )
+                    }
+                }
+            }.exceptionOrNull()?.message
+        assertTrue(settled.orEmpty().contains("already gave a live card settlement"), "a movement of a settled line: $settled")
+        val voider = UUID.randomUUID()
+        val changed =
+            runCatching {
+                c.owner(
+                    "UPDATE bank_movement SET status = 'ANULADO', void_reason = 'x', voided_at = now(), voided_by = '$voider', " +
+                        "updated_by = '$voider', statement_line_id = '$other', version = version + 1 WHERE id = '$movement'",
+                )
+            }.exceptionOrNull()?.message
+        assertTrue(changed.orEmpty().contains("a void changes only"), "the line frozen: $changed")
     }
 
     @Test

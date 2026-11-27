@@ -19,8 +19,11 @@ internal enum class StatementSource { CSV, MANUAL }
 
 internal enum class MatchStatus { ACTIVA, DESHECHA }
 
-/** Why a suggested pair was proposed (UC-TRE-022): the references agree, or only the amount and the nearest date. */
-internal enum class SuggestionReason { REFERENCE, DATE }
+/**
+ * Why a suggested pair was proposed (UC-TRE-022): `REFERENCE` equal references, `REFERENCE_PARTIAL` one ending with the other's
+ * digits, `DATE` only the amount and the nearest date.
+ */
+internal enum class SuggestionReason { REFERENCE, REFERENCE_PARTIAL, DATE }
 
 /** The date formats a CSV mapping names (UC-TRE-009, "API Endpoint"). */
 internal val DATE_FORMATS = listOf("DD/MM/YYYY", "D/M/YYYY", "YYYY-MM-DD", "DD-MM-YYYY", "MM/DD/YYYY")
@@ -206,6 +209,13 @@ internal data class SuggestionResponse(
 @Schema(description = "The pairs proposed for a statement (UC-TRE-022)")
 internal data class SuggestionsResponse(
     val items: List<SuggestionResponse>,
+    @field:Schema(
+        description =
+            "True when candidates were left out (an amount held by more than 20 lines or items, more than five per line or per item, " +
+                "or the overall cap): the pairs shown are " +
+                "still each the other's best among those weighed, and others may come once these are matched",
+    )
+    val truncated: Boolean = false,
 )
 
 @Schema(description = "A CSV column mapping (UC-TRE-009), columns numbered from 1")

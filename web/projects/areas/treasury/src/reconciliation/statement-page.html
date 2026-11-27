@@ -223,7 +223,17 @@
                         <p class="text-secondary note" data-testid="no-suggestions">
                           {{ 'treasury.statementPage.noSuggestions' | translate }}
                         </p>
+                        @if ($any(sug).truncated) {
+                          <p class="text-secondary note" data-testid="suggestions-truncated">
+                            {{ 'treasury.statementPage.suggestionsTruncated' | translate }}
+                          </p>
+                        }
                       } @else {
+                        @if ($any(sug).truncated) {
+                          <p class="text-secondary note" data-testid="suggestions-truncated">
+                            {{ 'treasury.statementPage.suggestionsTruncated' | translate }}
+                          </p>
+                        }
                         <bba-table [label]="'treasury.statementPage.suggestions' | translate">
                           <thead>
                             <tr>
@@ -254,9 +264,8 @@
                                 </td>
                                 <td class="num cell-nowrap">{{ money(pair.line.amount) }}</td>
                                 <td class="hide-xs">
-                                  {{
-                                    'treasury.suggestionReason.' + pair.reason | translate: { days: pair.days < 0 ? -pair.days : pair.days }
-                                  }}
+                                  @let why = reasonOf(pair);
+                                  {{ why.key | translate: why.params }}
                                 </td>
                                 <td class="actions">
                                   <bba-button

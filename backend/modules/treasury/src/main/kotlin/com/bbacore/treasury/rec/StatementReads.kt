@@ -58,6 +58,13 @@ internal class StatementRow(
     /** The month as one comparable number (`2026 * 12 + 10`). */
     val ordinal: Int get() = year * MONTHS + month - 1
 
+    /**
+     * BR-TRE-015 (the user's decision of 2026-11-27): the dates a bank movement (UC-TRE-012) or a card settlement (UC-TRE-015)
+     * recorded from a line dated [lineDate] and matched in this statement may take, from the later of the line's date and this
+     * month's first day to this month's end; the first is a movement's default. The one window both use, so they cannot drift.
+     */
+    fun lineDateWindow(lineDate: LocalDate): ClosedRange<LocalDate> = maxOf(lineDate, monthStart)..monthEnd
+
     companion object {
         const val MONTHS = 12
     }
@@ -424,6 +431,34 @@ internal class StatementReads(
             .param("through", through)
             .query { rs, _ -> bookRow(rs) }
             .list()
+
+    /**
+     * UC-TRE-013 (security review LOW-1): the ledger account's book balance at [through] and its unmatched book items up to it, read
+     * in ONE statement, so both are of one moment of the books (a posting committing meanwhile is in both or in neither; the close
+     * does not hold the account's postings). The balance is the sum of `account_book_lines`, which equals the account's balance
+     * (`AccountLines.balance`): the lines it leaves out are a voided entry's and its reversal's, which the ledger dates alike and
+     * which cancel out (BR-JRN-005, BR-TRE-011). One row of the books always comes back (`n = 1`, matched or not), so the balance
+     * is there with no outstanding item; with no book line at all the balance is 0.
+     */
+    fun bookFigures(
+        ledgerAccountId: UUID,
+        through: LocalDate,
+    ): Pair<Long, List<BookRow>> {
+        val read =
+            jdbc
+                .sql(
+                    "SELECT x.* FROM (SELECT b.entry_id, b.line_no, b.entry_date, b.posting_seq, b.debit, b.credit, b.description, " +
+                        "b.entry_number, b.entry_type, b.origin, b.document_type, b.document_id, b.reference, b.concept, " +
+                        "sum(b.debit - b.credit) OVER () AS book_balance, $UNMATCHED AS outstanding, row_number() OVER () AS n " +
+                        "FROM account_book_lines(:ledger, :through) b) x WHERE x.outstanding OR x.n = 1 " +
+                        "ORDER BY x.entry_date, x.posting_seq, x.line_no",
+                ).param("tenant", TenantContext.require())
+                .param("ledger", ledgerAccountId)
+                .param("through", through)
+                .query { rs, _ -> Triple(rs.getLong("book_balance"), rs.getBoolean("outstanding"), bookRow(rs)) }
+                .list()
+        return (read.firstOrNull()?.first ?: 0L) to read.filter { it.second }.map { it.third }
+    }
 
     /** The bank account's pending lines of [row] and its earlier statements, in the bank's order (a close freezes them). */
     fun outstandingBankLines(row: StatementRow): List<LineRow> =

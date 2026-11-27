@@ -123,13 +123,8 @@ internal class CloseService(
                 throw ApiException(TreErrorCode.TRE_RECONCILIATION_DOCUMENT_PENDING, mapOf("holder" to hold.holder, "entries" to numbers))
             }
         }
-        // E6: the book balance at the month end and the outstanding items, as they stand now.
-        var figures = figures(row, bank)
-        if (!figures.balances(closingBalance)) {
-            // A posting on the account committed between the two reads (the close does not hold the account's postings): read once
-            // more, so the equation compares one moment of the books (UC-TRE-013, "Description"; implementation note).
-            figures = figures(row, bank)
-        }
+        // E6: the book balance at the month end and the outstanding items, as they stand now, of one moment of the books.
+        val figures = figures(row, bank)
         if (!figures.balances(closingBalance)) {
             val outstandingBook = figures.bookDebits - figures.bookCredits
             val outstandingBank = figures.bankCredits - figures.bankDebits
@@ -444,15 +439,18 @@ internal class CloseService(
         fun balances(closingBalance: Long) = bookBalance - (bookDebits - bookCredits) + (bankCredits - bankDebits) == closingBalance
     }
 
+    /**
+     * The book balance and the outstanding book items in one statement (`bookFigures`, security review LOW-1: one moment of the
+     * books, whatever commits meanwhile). The pending bank lines are read after it: they change only by a match or a discard, which
+     * this statement's lock (and its previous one's, for a carried line) holds off until the close commits.
+     */
     private fun figures(
         row: StatementRow,
         bank: StatementBank,
-    ): Figures =
-        Figures(
-            accountLines.balance(bank.ledgerAccountId, row.monthEnd),
-            reads.outstandingBookItems(bank.ledgerAccountId, row.monthEnd),
-            reads.outstandingBankLines(row),
-        )
+    ): Figures {
+        val (balance, book) = reads.bookFigures(bank.ledgerAccountId, row.monthEnd)
+        return Figures(balance, book, reads.outstandingBankLines(row))
+    }
 
     private fun insertOutstanding(
         row: StatementRow,

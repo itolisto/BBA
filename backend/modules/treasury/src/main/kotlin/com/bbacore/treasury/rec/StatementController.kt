@@ -199,6 +199,7 @@ internal class StatementController(
         request: HttpServletRequest,
     ): ListResponse<StatementLineResponse> {
         val list = lineSpec.parse(request.parameterMap)
+        if (list.offset + list.size > MAX_ROWS_DEEP) throw invalid("page") // as UC-TRE-016 (security review LOW-5)
         val statuses =
             list.filter(STATUS).map { value -> StatementLineStatus.entries.firstOrNull { it.name == value } ?: throw invalid(STATUS) }
         return queries.lines(uuid(id), list, LineFilter(statuses, text(list), bool(list, CARRIED) ?: false))
@@ -234,6 +235,7 @@ internal class StatementController(
         request: HttpServletRequest,
     ): ListResponse<BookItemResponse> {
         val list = bookSpec.parse(request.parameterMap)
+        if (list.offset + list.size > MAX_ROWS_DEEP) throw invalid("page") // as UC-TRE-016 (security review LOW-5)
         val from = date(list, FROM)
         val to = date(list, TO)
         val amount =
@@ -852,6 +854,9 @@ internal class StatementController(
         const val MONTH = "month"
         const val STATUS = "status"
         const val Q = "q"
+
+        /** The deepest row a page may reach, as the card settlements' list (UC-TRE-016). */
+        const val MAX_ROWS_DEEP = 10_000
         const val CARRIED = "carried"
         const val MATCHED = "matched"
         const val FROM = "from"

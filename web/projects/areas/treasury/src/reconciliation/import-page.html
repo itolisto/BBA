@@ -281,6 +281,9 @@
         'treasury.import.tooMany' | translate: { count: count(lines().length), max: count(maxLines) }
       }}</bba-banner>
     }
+    @if (tooLarge()) {
+      <bba-banner tone="danger" data-testid="import-too-large">{{ 'treasury.import.tooLarge' | translate }}</bba-banner>
+    }
     @if (duplicateCount() > 0) {
       <bba-banner tone="warning" data-testid="import-duplicates">
         {{ 'treasury.import.duplicates' | translate: { count: duplicateCount() } }}

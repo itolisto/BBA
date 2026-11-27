@@ -2,10 +2,12 @@ package com.bbacore.treasury.rec
 
 import com.bbacore.ledger.api.EntryVoidHolds
 import com.bbacore.platform.api.error.ApiException
+import com.bbacore.platform.api.security.RequestSessions
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.treasury.api.BankReconciliations
 import com.bbacore.treasury.api.EntryReconciliation
 import com.bbacore.treasury.tre.TreErrorCode
+import com.bbacore.treasury.tre.TrePermissions
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Component
@@ -17,7 +19,9 @@ import java.util.UUID
  * BR-TRE-013 (ADR-0016, amendment 2): the ledger asks this in every void, with the entries it has locked: an entry with a line in a
  * live match of a `CERRADO` statement is not voided until that month is reopened (UC-TRE-024). Read without a lock, by entry id on
  * `bank_match_item_line_uq`: the close holds the matched entries `FOR SHARE`, so a void that locked its entry after a close committed
- * reads the close here. The database refuses the same void (treasury's `journal_entry_reconciled_tg`).
+ * reads the close here. The database refuses the same void (treasury's `journal_entry_reconciled_tg`). The refusal names the month
+ * to every voider, and the bank account and the statement only to a holder of `bank.read` (the user's standing rule "bank detail
+ * only with bank.read", the fix round of 10a): a void outside a request (the certification worker's) gets the month only.
  */
 @Component
 @Transactional(propagation = Propagation.MANDATORY)
@@ -37,7 +41,7 @@ internal class ReconciliationVoidHolds(
                 ).param("tenant", TenantContext.require())
                 .param("ids", SqlArrayValue("uuid", *entryIds.distinct().toTypedArray()))
                 .query { rs, _ ->
-                    mapOf(
+                    linkedMapOf<String, Any>(
                         "bankAccountId" to rs.getObject("bank_account_id", UUID::class.java).toString(),
                         "statementId" to rs.getObject("id", UUID::class.java).toString(),
                         "year" to rs.getInt("year"),
@@ -45,7 +49,12 @@ internal class ReconciliationVoidHolds(
                     )
                 }.optional()
                 .orElse(null) ?: return
-        throw ApiException(TreErrorCode.TRE_ENTRY_RECONCILED, held)
+        val bankReader = RequestSessions.current()?.permissions?.contains(TrePermissions.BANK_READ) == true
+        throw ApiException(TreErrorCode.TRE_ENTRY_RECONCILED, if (bankReader) held else held.filterKeys { it in MONTH_ONLY })
+    }
+
+    private companion object {
+        val MONTH_ONLY = setOf("year", "month")
     }
 }
 

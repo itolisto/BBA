@@ -282,12 +282,28 @@ export function parseSignedMoney(text: string): number | null {
   return negative && cents !== 0 ? -cents : cents;
 }
 
+/**
+ * UC-TRE-022: the translation key and values of a suggestion's reason. `days` is the book item's date less the line's: below zero the
+ * books recorded it before the bank (parity-10a P6, P7).
+ */
+export function suggestionReason(pair: { reason: string; days: number }): { key: string; params: Record<string, number> } {
+  const base = 'treasury.suggestionReason.';
+  if (pair.reason !== 'DATE') return { key: base + pair.reason, params: {} };
+  const days = Math.abs(pair.days);
+  if (days === 0) return { key: base + 'DATE_SAME', params: {} };
+  const side = pair.days < 0 ? 'BEFORE' : 'AFTER';
+  return { key: base + 'DATE_' + side + (days === 1 ? '_ONE' : ''), params: { days } };
+}
+
 /** UC-TRE-012: the kinds a line's sign allows, the default first (a debit note below zero, a deposit above). */
 export function lineKinds(amount: number): MovementKind[] {
   return amount > 0 ? ['DEPOSITO', 'NOTA_CREDITO_BANCARIA'] : ['NOTA_DEBITO_BANCARIA', 'TRANSFERENCIA'];
 }
 
-/** UC-TRE-012 step 1 and UC-TRE-015: a movement or settlement recorded from a line is dated from the line's date to the month end. */
+/**
+ * UC-TRE-012 step 1 and UC-TRE-015 (BR-TRE-015): a movement or settlement recorded from a line is dated within the statement's month,
+ * from the later of the line's date and the month's first day (a carried line) to the month end; the server shares one window too.
+ */
 export function lineDateWindow(line: Pick<StatementLineResponse, 'date'>, statement: Period): { min: string; max: string } {
   const start = monthStart(statement);
   return { min: line.date > start ? line.date : start, max: monthEnd(statement) };
@@ -344,6 +360,10 @@ export function reconciliationError(error: Pick<ApiError, 'code' | 'params'>): {
   const status = error.params['status'];
   if (BY_REASON.has(error.code) && typeof reason === 'string') return { key: `treasury.errors.${error.code}.${reason}`, params };
   if (BY_STATUS.has(error.code) && typeof status === 'string') return { key: `treasury.errors.${error.code}.${status}`, params };
+  // The receivables' balance comes only to a holder of report.read (fix round of 10a): without it, the text names the gross alone.
+  if (error.code === 'TRE_CARD_SETTLEMENT_ABOVE_RECEIVABLE' && params['available'] === undefined) {
+    return { key: 'treasury.errors.TRE_CARD_SETTLEMENT_ABOVE_RECEIVABLE_GROSS', params };
+  }
   if (OWN_TEXTS.has(error.code)) return { key: `treasury.errors.${error.code}`, params };
   return { key: errorKey(error.code), params };
 }

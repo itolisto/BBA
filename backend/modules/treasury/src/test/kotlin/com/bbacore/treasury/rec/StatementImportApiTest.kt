@@ -439,6 +439,48 @@ class StatementImportApiTest : ReconciliationTestBase() {
         }
     }
 
+    @Test
+    fun `TC-TRE-009-13 a first import and the account's deactivation at once`() {
+        // E11's race (owed from 10a stage 2): an active account without movements, its first import and its deactivation at once.
+        // The import marks the account under its lock only while it is active (markUsed), so it either marks it first (the import
+        // 201; the deactivation then 200, or 412 on the version the mark moved) or meets it inactive (409 E11). Never a 500, and
+        // never a statement of an unmarked account.
+        repeat(4) {
+            val c = Company()
+            val fresh = c.bankAccount("111020105", "Internacional", "Banco Internacional", "000-5")
+            val start = CountDownLatch(1)
+            val pool = Executors.newFixedThreadPool(2)
+            val import =
+                pool.submit<Pair<Int, String>> {
+                    start.await()
+                    c.import(c.importBody(11, sample, opening = 0), bank = fresh).let { it.andReturn().response.status to it.body() }
+                }
+            val deactivate =
+                pool.submit<Pair<Int, String>> {
+                    start.await()
+                    c.manager
+                        .patch("/api/v1/bank-accounts/$fresh", """{"active":false}""", "\"1\"")
+                        .let { it.andReturn().response.status to it.body() }
+                }
+            start.countDown()
+            val imported = import.get(30, TimeUnit.SECONDS)
+            val deactivated = deactivate.get(30, TimeUnit.SECONDS)
+            pool.shutdown()
+            when (imported.first) {
+                201 -> assertTrue(deactivated.first == 200 || deactivated.first == 412, "$imported / $deactivated")
+                409 -> {
+                    assertTrue(imported.second.contains("TRE_BANK_ACCOUNT_INACTIVE"), imported.second)
+                    assertEquals(200, deactivated.first, deactivated.second)
+                }
+                else -> error("the import answered $imported (the deactivation $deactivated)")
+            }
+            val statements = c.rows("SELECT 1 FROM bank_statement WHERE bank_account_id = ?", fresh).size
+            val marked = c.auditor.get("/api/v1/bank-accounts/$fresh").read<Boolean>("$.hasMovements")
+            assertEquals(imported.first == 201, statements == 1)
+            assertEquals(statements == 1, marked, "a statement exactly when the account is marked")
+        }
+    }
+
     /** Two imports of [body] at the same moment; answers both statuses. */
     private fun race(
         c: Company,
