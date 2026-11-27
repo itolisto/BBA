@@ -333,11 +333,7 @@
                   <td class="mono cell-nowrap hide-sm" data-testid="deposit-slip">{{ deposit.slipReference }}</td>
                   <td class="num cell-nowrap" data-testid="deposit-amount">{{ money(deposit.amount) }}</td>
                   <td class="state">
-                    <bba-status-tag
-                      data-testid="deposit-status"
-                      [tone]="depositTone(deposit.status)"
-                      [label]="label('cash.depositStatus.' + deposit.status, deposit.status)"
-                    />
+                    <bba-status-tag data-testid="deposit-status" [tone]="depositTone(deposit)" [label]="depositLabel(deposit)" />
                     @if (deposit.status === 'ANULADO') {
                       <span class="caption text-secondary" data-testid="deposit-voided">{{
                         'sales.cash.depositVoided'

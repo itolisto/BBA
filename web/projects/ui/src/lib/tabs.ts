@@ -7,6 +7,12 @@ export interface TabLink {
   readonly id: string;
   readonly label: string;
   readonly route: string;
+  /**
+   * The views of one page in its query string (`?vista=conciliadas`): the link sets them, `null` removes one, and the page is not
+   * rebuilt. Such a tab says whether it is the chosen one through `active`, which the page computes from the query.
+   */
+  readonly queryParams?: Readonly<Record<string, string | null>>;
+  readonly active?: boolean;
 }
 
 /**
@@ -24,10 +30,12 @@ export interface TabLink {
         <a
           mat-tab-link
           [routerLink]="tab.route"
+          [queryParams]="tab.queryParams ?? null"
+          [queryParamsHandling]="tab.queryParams ? 'merge' : null"
           routerLinkActive
           #active="routerLinkActive"
           [routerLinkActiveOptions]="{ exact: true }"
-          [active]="active.isActive"
+          [active]="tab.active ?? active.isActive"
           [attr.data-testid]="'tab-' + tab.id"
           >{{ tab.label }}</a
         >

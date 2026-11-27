@@ -1,0 +1,686 @@
+@switch (load().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'treasury.statementPage.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-page-header [title]="'treasury.statements.title' | translate">
+      <div actions>
+        <bba-button variant="text" icon="arrow_back" [label]="'treasury.statementPage.back' | translate" (clicked)="back()" />
+      </div>
+    </bba-page-header>
+    <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
+  }
+  @default {
+    @if (statement(); as s) {
+      <bba-page-header [title]="title(s)" [subtitle]="s.bankAccount.bankName">
+        <div meta>
+          <bba-status-tag data-testid="statement-status" [tone]="statusTone(s)" [label]="label('statementStatus.' + s.status, s.status)" />
+        </div>
+        <div actions class="header-actions">
+          <bba-button variant="text" icon="arrow_back" [label]="'treasury.statementPage.back' | translate" (clicked)="back()" />
+          <a
+            class="report-link"
+            data-testid="open-report"
+            [routerLink]="['/tesoreria/conciliacion/estado']"
+            [queryParams]="reportQuery(s)"
+            >{{ 'treasury.statementPage.report' | translate }}</a
+          >
+        </div>
+      </bba-page-header>
+
+      @if (s.status === 'ABIERTO' && canReconcile) {
+        <div class="button-row" data-testid="statement-actions">
+          <bba-button
+            variant="outlined"
+            icon="lock"
+            data-testid="close-statement"
+            [label]="'treasury.statementPage.close' | translate"
+            [disabled]="!matchable()"
+            (clicked)="close(s)"
+          />
+          <bba-button
+            variant="outlined"
+            icon="upload"
+            data-testid="import-more"
+            [label]="'treasury.statementPage.importMore' | translate"
+            (clicked)="importMore(s)"
+          />
+          <bba-button
+            variant="outlined"
+            tone="warn"
+            icon="playlist_remove"
+            data-testid="discard-statement"
+            [label]="'treasury.statementPage.discardAll.action' | translate"
+            (clicked)="discardAll(s)"
+          />
+        </div>
+      }
+      @if (s.status === 'CERRADO' && canApprove) {
+        <div class="button-row">
+          <bba-button
+            variant="outlined"
+            icon="lock_open"
+            data-testid="reopen-statement"
+            [label]="'treasury.statementPage.reopen.action' | translate"
+            [disabled]="closedByMe()"
+            (clicked)="reopen(s)"
+          />
+        </div>
+        @if (closedByMe()) {
+          <!-- UC-TRE-024 E4: whoever closed the month cannot reopen it. -->
+          <p class="text-secondary text-caption note" data-testid="reopen-barred">
+            {{ 'treasury.statementPage.reopen.barred' | translate }}
+          </p>
+        }
+      }
+
+      @if (previousOpen(); as previous) {
+        <bba-banner tone="warning" data-testid="previous-open">
+          {{ 'treasury.statementPage.previousOpen' | translate: { period: period(previous) } }}
+          <a action class="banner-link" [routerLink]="['/tesoreria/conciliacion', previous.id]">{{
+            'treasury.statementPage.openPrevious' | translate: { period: period(previous) }
+          }}</a>
+        </bba-banner>
+      }
+      @if (s.status === 'CERRADO') {
+        <bba-banner tone="success" data-testid="closed-note">
+          {{ 'treasury.statementPage.closedNote' | translate: { when: instant(s.closedAt), who: s.closedByName ?? '—' } }}
+        </bba-banner>
+      }
+      @if (s.status === 'DESCARTADO') {
+        <bba-banner tone="info" data-testid="discarded-note">{{ 'treasury.statementPage.discardedNote' | translate }}</bba-banner>
+      }
+      @if (s.status === 'ABIERTO' && s.difference !== null && s.difference !== undefined && s.difference !== 0) {
+        <bba-banner tone="warning" data-testid="difference-note">
+          {{ 'treasury.statementPage.differenceNote' | translate: { last: money(s.lastBalance), difference: money(s.difference) } }}
+        </bba-banner>
+      }
+
+      <div class="tiles" data-testid="statement-figures">
+        <bba-kpi-tile
+          data-testid="figure-opening"
+          [label]="'treasury.statement.opening' | translate"
+          [value]="'Q ' + money(s.openingBalance)"
+        />
+        <bba-kpi-tile
+          data-testid="figure-lines"
+          [label]="'treasury.statement.linesTotal' | translate"
+          [value]="'Q ' + money(s.linesTotal)"
+          [caption]="'treasury.statement.linesCaption' | translate: { count: count(s.lineCount), pending: count(s.unmatchedCount) }"
+        />
+        <bba-kpi-tile
+          data-testid="figure-final"
+          [label]="(s.status === 'CERRADO' ? 'treasury.statement.closing' : 'treasury.statement.computed') | translate"
+          [value]="'Q ' + money(finalBalance(s))"
+          [caption]="
+            s.lastBalance !== null && s.lastBalance !== undefined && s.status !== 'CERRADO'
+              ? ('treasury.statement.lastBalance' | translate: { amount: money(s.lastBalance) })
+              : null
+          "
+        />
+        <bba-kpi-tile
+          data-testid="figure-book"
+          [label]="'treasury.statement.bookBalance' | translate"
+          [value]="'Q ' + money(s.bookBalance)"
+        />
+        <bba-kpi-tile
+          data-testid="figure-outstanding-book"
+          [label]="'treasury.statement.outstandingBook' | translate"
+          [value]="'Q ' + money(s.outstanding.bookDebits - s.outstanding.bookCredits)"
+          [caption]="
+            'treasury.statement.outstandingBookCaption'
+              | translate: { debits: money(s.outstanding.bookDebits), credits: money(s.outstanding.bookCredits) }
+          "
+        />
+        <bba-kpi-tile
+          data-testid="figure-outstanding-bank"
+          [label]="'treasury.statement.outstandingBank' | translate"
+          [value]="'Q ' + money(s.outstanding.bankCredits - s.outstanding.bankDebits)"
+          [caption]="
+            'treasury.statement.outstandingBankCaption'
+              | translate: { credits: money(s.outstanding.bankCredits), debits: money(s.outstanding.bankDebits) }
+          "
+        />
+      </div>
+
+      @if (s.reopenings.length > 0) {
+        <details class="history" data-testid="reopenings">
+          <summary>{{ 'treasury.statementPage.reopenings' | translate: { count: s.reopenings.length } }}</summary>
+          <ul>
+            @for (reopening of s.reopenings; track reopening.at) {
+              <li>
+                {{
+                  'treasury.statementPage.reopening'
+                    | translate: { when: instant(reopening.at), who: reopening.byName ?? '—', reason: reopening.reason }
+                }}
+              </li>
+            }
+          </ul>
+        </details>
+      }
+
+      <bba-tabs [label]="'treasury.statementPage.tabs.label' | translate" [tabs]="tabs()">
+        <div class="view">
+          <bba-search
+            class="search"
+            [label]="'treasury.statementPage.search' | translate"
+            [value]="query()"
+            (valueChange)="searchChanged($event)"
+          />
+
+          @switch (view()) {
+            @case ('pendientes') {
+              @if (failure(); as failed) {
+                <bba-banner tone="danger" data-testid="match-failure">{{ failed.key | translate: failed.params }}</bba-banner>
+              }
+              @if (open() && canReconcile && matchable()) {
+                <div class="toolbar">
+                  <bba-button
+                    variant="outlined"
+                    icon="lightbulb"
+                    data-testid="suggest"
+                    [label]="'treasury.statementPage.suggest' | translate"
+                    [loading]="suggestions()?.state === 'loading'"
+                    (clicked)="suggest()"
+                  />
+                </div>
+              }
+
+              @if (suggestions(); as sug) {
+                <section class="suggestions" data-testid="suggestions" [attr.aria-label]="'treasury.statementPage.suggestions' | translate">
+                  <div class="section-head">
+                    <h2 class="text-subheading">{{ 'treasury.statementPage.suggestions' | translate }}</h2>
+                    <div class="button-row">
+                      @if (sug.state === 'ready' && sug.items.length > 1) {
+                        <bba-button
+                          variant="outlined"
+                          size="sm"
+                          icon="link"
+                          data-testid="confirm-all"
+                          [label]="'treasury.statementPage.confirmAll' | translate: { count: sug.items.length }"
+                          [loading]="confirming() === 'all'"
+                          (clicked)="confirmAll()"
+                        />
+                      }
+                      <bba-button
+                        variant="text"
+                        size="sm"
+                        icon="close"
+                        [label]="'treasury.statementPage.hideSuggestions' | translate"
+                        (clicked)="closeSuggestions()"
+                      />
+                    </div>
+                  </div>
+                  @switch (sug.state) {
+                    @case ('loading') {
+                      <bba-spinner [label]="'treasury.statementPage.suggesting' | translate" />
+                    }
+                    @case ('error') {
+                      <bba-error-state [error]="$any(sug).error" [compact]="true" (retry)="suggest()" />
+                    }
+                    @default {
+                      @if ($any(sug).items.length === 0) {
+                        <p class="text-secondary note" data-testid="no-suggestions">
+                          {{ 'treasury.statementPage.noSuggestions' | translate }}
+                        </p>
+                      } @else {
+                        <bba-table [label]="'treasury.statementPage.suggestions' | translate">
+                          <thead>
+                            <tr>
+                              <th scope="col">{{ 'treasury.statementPage.bankSide' | translate }}</th>
+                              <th scope="col">{{ 'treasury.statementPage.bookSide' | translate }}</th>
+                              <th scope="col" class="num">{{ 'treasury.statement.amount' | translate }}</th>
+                              <th scope="col" class="hide-xs">{{ 'treasury.statementPage.why' | translate }}</th>
+                              <th scope="col" class="actions">
+                                <span class="sr-only">{{ 'treasury.statementPage.actions' | translate }}</span>
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            @for (pair of $any(sug).items; track pair.line.id) {
+                              <tr data-testid="suggestion" [attr.data-line]="pair.line.id">
+                                <td>
+                                  <span class="cell-nowrap">{{ date(pair.line.date) }}</span>
+                                  <span class="caption text-secondary"
+                                    >{{ pair.line.description }} <span class="mono">{{ pair.line.reference }}</span></span
+                                  >
+                                </td>
+                                <td>
+                                  <span class="mono cell-nowrap">{{ pair.item.entryNumber }}</span>
+                                  <span class="caption text-secondary"
+                                    >{{ date(pair.item.date) }} · {{ documentLabel(pair.item)
+                                    }}{{ pair.item.party ? ' · ' + pair.item.party : '' }}</span
+                                  >
+                                </td>
+                                <td class="num cell-nowrap">{{ money(pair.line.amount) }}</td>
+                                <td class="hide-xs">
+                                  {{
+                                    'treasury.suggestionReason.' + pair.reason | translate: { days: pair.days < 0 ? -pair.days : pair.days }
+                                  }}
+                                </td>
+                                <td class="actions">
+                                  <bba-button
+                                    variant="text"
+                                    size="sm"
+                                    icon="link"
+                                    data-testid="confirm-suggestion"
+                                    [label]="'treasury.statementPage.confirmSuggestion' | translate"
+                                    [loading]="confirming() === pair.line.id"
+                                    [disabled]="!!confirming() && confirming() !== pair.line.id"
+                                    (clicked)="confirmSuggestion(pair)"
+                                  />
+                                </td>
+                              </tr>
+                            }
+                          </tbody>
+                        </bba-table>
+                      }
+                    }
+                  }
+                </section>
+              }
+
+              <div class="panes">
+                <section class="pane" data-testid="pending-lines" [attr.aria-label]="'treasury.statementPage.bankSide' | translate">
+                  <h2 class="text-subheading">{{ 'treasury.statementPage.bankSide' | translate }}</h2>
+                  @switch (lines().state) {
+                    @case ('loading') {
+                      <bba-spinner [label]="'treasury.statementPage.loadingLines' | translate" />
+                    }
+                    @case ('error') {
+                      <bba-error-state [error]="$any(lines()).error" [compact]="true" (retry)="retryLists()" />
+                    }
+                    @default {
+                      @if ($any(lines()).items.length === 0 && $any(lines()).page === 1) {
+                        <p class="text-secondary note" data-testid="no-pending-lines">
+                          {{ (query() ? 'treasury.statementPage.noLinesFound' : 'treasury.statementPage.noPendingLines') | translate }}
+                        </p>
+                      } @else {
+                        <bba-table
+                          [label]="'treasury.statementPage.bankSide' | translate"
+                          [paged]="$any(lines()).hasNext || $any(lines()).page > 1"
+                          [page]="$any(lines()).page"
+                          [hasNext]="$any(lines()).hasNext"
+                          (pageChange)="goToPage('lines', $event)"
+                        >
+                          <thead>
+                            <tr>
+                              @if (canReconcile && matchable()) {
+                                <th scope="col" class="pick">
+                                  <span class="sr-only">{{ 'treasury.statementPage.pick' | translate }}</span>
+                                </th>
+                              }
+                              <th scope="col" class="hide-xs">{{ 'treasury.statement.date' | translate }}</th>
+                              <th scope="col">{{ 'treasury.statement.description' | translate }}</th>
+                              <th scope="col" class="num">{{ 'treasury.statement.amount' | translate }}</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            @for (line of $any(lines()).items; track line.id) {
+                              <tr
+                                data-testid="line"
+                                [attr.data-reference]="line.reference"
+                                [attr.data-amount]="line.amount"
+                                [class.selected]="lineChecked(line)"
+                              >
+                                @if (canReconcile && matchable()) {
+                                  <td class="pick">
+                                    <bba-checkbox
+                                      [labelHidden]="true"
+                                      [label]="
+                                        'treasury.statementPage.pickLine' | translate: { date: date(line.date), amount: money(line.amount) }
+                                      "
+                                      [checked]="lineChecked(line)"
+                                      (checkedChange)="toggleLine(line, $event)"
+                                    />
+                                  </td>
+                                }
+                                <td class="cell-nowrap hide-xs">
+                                  {{ date(line.date) }}
+                                  @if (carried(line)) {
+                                    <span class="tag"
+                                      ><bba-status-tag tone="info" [label]="'treasury.statementPage.carried' | translate"
+                                    /></span>
+                                  }
+                                </td>
+                                <td>
+                                  <!-- On a phone the date goes above the description, so the amount stays in view. -->
+                                  <span class="caption text-secondary show-xs"
+                                    >{{ date(line.date)
+                                    }}{{ carried(line) ? ' · ' + ('treasury.statementPage.carried' | translate) : '' }}</span
+                                  >
+                                  @if (line.kind === 'SALDO_INICIAL') {
+                                    <bba-status-tag tone="info" [label]="'treasury.lineKind.SALDO_INICIAL' | translate" />
+                                  } @else {
+                                    {{ line.description || '—' }}
+                                  }
+                                  @if (line.reference) {
+                                    <span class="caption text-secondary mono">{{ line.reference }}</span>
+                                  }
+                                  @if (canRecord && matchable() && line.kind === 'MOVIMIENTO') {
+                                    <!-- UC-TRE-012 and UC-TRE-015: what the books lack is recorded from the line and matched at once. -->
+                                    <div class="row-actions">
+                                      <bba-button
+                                        variant="text"
+                                        size="sm"
+                                        icon="add"
+                                        data-testid="record-from-line"
+                                        [label]="'treasury.statementPage.recordMovement' | translate"
+                                        [ariaLabel]="
+                                          'treasury.statementPage.recordMovementOf'
+                                            | translate: { date: date(line.date), amount: money(line.amount) }
+                                        "
+                                        (clicked)="recordMovement(s, line)"
+                                      />
+                                      @if (line.amount > 0) {
+                                        <bba-button
+                                          variant="text"
+                                          size="sm"
+                                          icon="credit_card"
+                                          data-testid="settle-from-line"
+                                          [label]="'treasury.statementPage.recordSettlement' | translate"
+                                          [ariaLabel]="
+                                            'treasury.statementPage.recordSettlementOf'
+                                              | translate: { date: date(line.date), amount: money(line.amount) }
+                                          "
+                                          (clicked)="recordSettlement(s, line)"
+                                        />
+                                      }
+                                    </div>
+                                  }
+                                </td>
+                                <td class="num cell-nowrap" data-testid="line-amount">{{ money(line.amount) }}</td>
+                              </tr>
+                            }
+                          </tbody>
+                        </bba-table>
+                      }
+                    }
+                  }
+                </section>
+
+                <section class="pane" data-testid="pending-items" [attr.aria-label]="'treasury.statementPage.bookSide' | translate">
+                  <h2 class="text-subheading">{{ 'treasury.statementPage.bookSide' | translate }}</h2>
+                  @switch (items().state) {
+                    @case ('loading') {
+                      <bba-spinner [label]="'treasury.statementPage.loadingItems' | translate" />
+                    }
+                    @case ('error') {
+                      <bba-error-state [error]="$any(items()).error" [compact]="true" (retry)="retryLists()" />
+                    }
+                    @default {
+                      @if ($any(items()).items.length === 0 && $any(items()).page === 1) {
+                        <p class="text-secondary note" data-testid="no-pending-items">
+                          {{ (query() ? 'treasury.statementPage.noItemsFound' : 'treasury.statementPage.noPendingItems') | translate }}
+                        </p>
+                      } @else {
+                        <bba-table
+                          [label]="'treasury.statementPage.bookSide' | translate"
+                          [paged]="$any(items()).hasNext || $any(items()).page > 1"
+                          [page]="$any(items()).page"
+                          [hasNext]="$any(items()).hasNext"
+                          (pageChange)="goToPage('items', $event)"
+                        >
+                          <thead>
+                            <tr>
+                              @if (canReconcile && matchable()) {
+                                <th scope="col" class="pick">
+                                  <span class="sr-only">{{ 'treasury.statementPage.pick' | translate }}</span>
+                                </th>
+                              }
+                              <th scope="col" class="hide-xs">{{ 'treasury.statement.date' | translate }}</th>
+                              <th scope="col">{{ 'treasury.statement.entry' | translate }}</th>
+                              <th scope="col" class="num">{{ 'treasury.statement.amount' | translate }}</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            @for (item of $any(items()).items; track key(item)) {
+                              <tr
+                                data-testid="item"
+                                [attr.data-entry]="item.entryNumber"
+                                [attr.data-amount]="item.amount"
+                                [class.selected]="itemChecked(item)"
+                              >
+                                @if (canReconcile && matchable()) {
+                                  <td class="pick">
+                                    <bba-checkbox
+                                      [labelHidden]="true"
+                                      [label]="
+                                        'treasury.statementPage.pickItem'
+                                          | translate: { number: item.entryNumber, amount: money(item.amount) }
+                                      "
+                                      [checked]="itemChecked(item)"
+                                      (checkedChange)="toggleItem(item, $event)"
+                                    />
+                                  </td>
+                                }
+                                <td class="cell-nowrap hide-xs">{{ date(item.date) }}</td>
+                                <td>
+                                  <span class="caption text-secondary show-xs">{{ date(item.date) }}</span>
+                                  @if (canJournal) {
+                                    <a class="mono link" [routerLink]="['/contabilidad/partidas', item.entryId]">{{ item.entryNumber }}</a>
+                                  } @else {
+                                    <span class="mono">{{ item.entryNumber }}</span>
+                                  }
+                                  <span class="caption text-secondary">
+                                    {{ documentLabel(item) }}{{ item.party ? ' · ' + item.party : '' }}
+                                    @if (item.bankReference || item.reference) {
+                                      · <span class="mono">{{ item.bankReference || item.reference }}</span>
+                                    }
+                                  </span>
+                                </td>
+                                <td class="num cell-nowrap" data-testid="item-amount">{{ money(item.amount) }}</td>
+                              </tr>
+                            }
+                          </tbody>
+                        </bba-table>
+                      }
+                    }
+                  }
+                </section>
+              </div>
+
+              @if (canReconcile && matchable()) {
+                <div
+                  class="selection"
+                  data-testid="selection"
+                  role="group"
+                  [attr.aria-label]="'treasury.statementPage.selectionLabel' | translate"
+                >
+                  <dl class="totals" aria-live="polite">
+                    <div>
+                      <dt class="text-caption text-secondary">
+                        {{ 'treasury.statementPage.selectedLines' | translate: { count: selection().lineCount } }}
+                      </dt>
+                      <dd class="mono" data-testid="selected-lines-total">Q {{ money(selection().linesTotal) }}</dd>
+                    </div>
+                    <div>
+                      <dt class="text-caption text-secondary">
+                        {{ 'treasury.statementPage.selectedItems' | translate: { count: selection().itemCount } }}
+                      </dt>
+                      <dd class="mono" data-testid="selected-items-total">Q {{ money(selection().itemsTotal) }}</dd>
+                    </div>
+                    <div>
+                      <dt class="text-caption text-secondary">{{ 'treasury.statementPage.difference' | translate }}</dt>
+                      <dd class="mono" data-testid="selection-difference">Q {{ money(selection().difference) }}</dd>
+                    </div>
+                  </dl>
+                  @if (openingPicked() && selection().itemCount === 0) {
+                    <p class="text-secondary text-caption why" data-testid="opening-picked">
+                      {{ 'treasury.statementPage.openingPicked' | translate }}
+                    </p>
+                  }
+                  @if (selection().problem; as problem) {
+                    <p class="text-secondary text-caption why" data-testid="selection-problem">
+                      {{ 'treasury.selectionProblem.' + problem | translate }}
+                    </p>
+                  }
+                  <div class="button-row">
+                    @if (selection().lineCount > 0 || selection().itemCount > 0) {
+                      <bba-button
+                        variant="text"
+                        [label]="'treasury.statementPage.clearSelection' | translate"
+                        (clicked)="clearSelection()"
+                      />
+                    }
+                    @if (selection().lineCount > 0 && selection().itemCount === 0 && !openingPicked()) {
+                      <bba-button
+                        variant="outlined"
+                        tone="warn"
+                        icon="playlist_remove"
+                        data-testid="discard-lines"
+                        [label]="'treasury.statementPage.discard.action' | translate: { count: selection().lineCount }"
+                        (clicked)="discardSelected(s)"
+                      />
+                    }
+                    <bba-button
+                      variant="filled"
+                      icon="link"
+                      data-testid="match"
+                      [label]="'treasury.statementPage.match' | translate"
+                      [disabled]="selection().problem !== null"
+                      [loading]="matching()"
+                      (clicked)="match()"
+                    />
+                  </div>
+                </div>
+              }
+            }
+
+            @case ('conciliadas') {
+              @if (lines().state === 'loading' || items().state === 'loading') {
+                <bba-spinner [label]="'treasury.statementPage.loadingMatches' | translate" />
+              } @else if (lines().state === 'error' || items().state === 'error') {
+                <bba-error-state [error]="$any(lines()).error ?? $any(items()).error" (retry)="retryLists()" />
+              } @else if (groups().length === 0) {
+                <bba-empty-state
+                  icon="link"
+                  [title]="(query() ? 'treasury.statementPage.noMatchesFound' : 'treasury.statementPage.noMatches') | translate"
+                />
+              } @else {
+                <bba-table data-testid="matches" [label]="'treasury.statementPage.tabs.matched' | translate">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'treasury.statementPage.bankSide' | translate }}</th>
+                      <th scope="col">{{ 'treasury.statementPage.bookSide' | translate }}</th>
+                      <th scope="col" class="num">{{ 'treasury.statement.amount' | translate }}</th>
+                      <th scope="col" class="actions">
+                        <span class="sr-only">{{ 'treasury.statementPage.actions' | translate }}</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (group of groups(); track group.matchId) {
+                      <tr data-testid="match-row" [attr.data-match]="group.matchId">
+                        <td>
+                          @for (line of group.lines; track line.id) {
+                            <span class="stack" data-testid="match-line" [attr.data-reference]="line.reference">
+                              {{ date(line.date) }} ·
+                              {{
+                                line.kind === 'SALDO_INICIAL' ? ('treasury.lineKind.SALDO_INICIAL' | translate) : line.description || '—'
+                              }}
+                              @if (line.reference) {
+                                · <span class="mono">{{ line.reference }}</span>
+                              }
+                              · <span class="text-secondary">Q {{ money(line.amount) }}</span>
+                            </span>
+                          } @empty {
+                            <span class="text-secondary caption">{{ 'treasury.statementPage.lineElsewhere' | translate }}</span>
+                          }
+                        </td>
+                        <td>
+                          @for (item of group.items; track key(item)) {
+                            <span class="stack" data-testid="match-item">
+                              <span class="mono">{{ item.entryNumber }}</span> · {{ date(item.date) }} · {{ documentLabel(item) }} ·
+                              <span class="text-secondary">Q {{ money(item.amount) }}</span>
+                              @if (item.entryStatus === 'VOIDED') {
+                                <bba-status-tag tone="danger" [label]="'treasury.statementPage.itemVoided' | translate" />
+                              }
+                            </span>
+                          } @empty {
+                            <span class="text-secondary caption">{{ 'treasury.statementPage.itemsElsewhere' | translate }}</span>
+                          }
+                        </td>
+                        <td class="num cell-nowrap">{{ money(group.total) }}</td>
+                        <td class="actions">
+                          @if (group.statementId !== s.id) {
+                            <a class="link caption" [routerLink]="['/tesoreria/conciliacion', group.statementId]">{{
+                              'treasury.statementPage.matchedIn' | translate: { period: short(group) }
+                            }}</a>
+                          } @else if (open() && canReconcile) {
+                            <bba-button
+                              variant="text"
+                              size="sm"
+                              icon="link_off"
+                              data-testid="unmatch"
+                              [label]="'treasury.statementPage.unmatch.action' | translate"
+                              (clicked)="removeMatch(group)"
+                            />
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </bba-table>
+              }
+            }
+
+            @default {
+              @switch (lines().state) {
+                @case ('loading') {
+                  <bba-spinner [label]="'treasury.statementPage.loadingLines' | translate" />
+                }
+                @case ('error') {
+                  <bba-error-state [error]="$any(lines()).error" (retry)="retryLists()" />
+                }
+                @default {
+                  @if ($any(lines()).items.length === 0 && $any(lines()).page === 1) {
+                    <bba-empty-state icon="playlist_remove" [title]="'treasury.statementPage.noDiscarded' | translate" />
+                  } @else {
+                    <bba-table
+                      data-testid="discarded-lines"
+                      [label]="'treasury.statementPage.tabs.discarded' | translate"
+                      [paged]="$any(lines()).hasNext || $any(lines()).page > 1"
+                      [page]="$any(lines()).page"
+                      [hasNext]="$any(lines()).hasNext"
+                      (pageChange)="goToPage('lines', $event)"
+                    >
+                      <thead>
+                        <tr>
+                          <th scope="col">{{ 'treasury.statement.date' | translate }}</th>
+                          <th scope="col">{{ 'treasury.statement.description' | translate }}</th>
+                          <th scope="col" class="num">{{ 'treasury.statement.amount' | translate }}</th>
+                          <th scope="col">{{ 'treasury.statementPage.discardReason' | translate }}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (line of $any(lines()).items; track line.id) {
+                          <tr data-testid="discarded-line" [attr.data-reference]="line.reference">
+                            <td class="cell-nowrap">{{ date(line.date) }}</td>
+                            <td>
+                              {{
+                                line.kind === 'SALDO_INICIAL' ? ('treasury.lineKind.SALDO_INICIAL' | translate) : line.description || '—'
+                              }}
+                              @if (line.reference) {
+                                <span class="caption text-secondary mono">{{ line.reference }}</span>
+                              }
+                            </td>
+                            <td class="num cell-nowrap">{{ money(line.amount) }}</td>
+                            <td>
+                              {{ line.discardReason }}
+                              <span class="caption text-secondary">{{ instant(line.discardedAt) }}</span>
+                            </td>
+                          </tr>
+                        }
+                      </tbody>
+                    </bba-table>
+                  }
+                }
+              }
+            }
+          }
+        </div>
+      </bba-tabs>
+    }
+  }
+}

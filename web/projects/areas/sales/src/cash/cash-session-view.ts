@@ -22,6 +22,7 @@ import {
   formatInstant,
   formatMoney
 } from '@bba/ui';
+import { reconciledVoidLink, reconciledVoidParams } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import {
@@ -176,8 +177,27 @@ export class CashSessionView {
     return CASH_SESSION_TONE[status] ?? 'neutral';
   }
 
-  protected depositTone(status: CashSessionDeposit['status']) {
-    return CASH_DEPOSIT_TONE[status] ?? 'neutral';
+  /**
+   * A deposit's state (UC-POS-002, 10a): "Anulado", else "Conciliado en {mes}" once its bank line is matched (success when that
+   * month's reconciliation is closed, info while it is open), else "Pendiente de conciliación".
+   */
+  protected depositTone(deposit: CashSessionDeposit) {
+    if (deposit.status === 'PENDIENTE_CONCILIACION' && deposit.reconciliation) {
+      return deposit.reconciliation.statementStatus === 'CERRADO' ? 'success' : 'info';
+    }
+    return CASH_DEPOSIT_TONE[deposit.status] ?? 'neutral';
+  }
+
+  protected depositLabel(deposit: CashSessionDeposit): string {
+    const reconciliation = deposit.reconciliation;
+    if (deposit.status === 'PENDIENTE_CONCILIACION' && reconciliation) {
+      const period = this.translate.instant('sales.cash.reconciledPeriod', {
+        month: this.translate.instant(`ui.monthsShort.${reconciliation.month}`),
+        year: reconciliation.year
+      }) as string;
+      return this.translate.instant(`sales.cash.reconciled.${reconciliation.statementStatus}`, { period }) as string;
+    }
+    return this.label('cash.depositStatus.' + deposit.status, deposit.status);
   }
 
   protected felTone(status: keyof typeof FEL_TONE) {
@@ -341,8 +361,10 @@ export class CashSessionView {
         errorParams: (error) => {
           const params = { ...error.params } as Record<string, unknown>;
           if (typeof params['month'] === 'number') params['period'] = period(params);
-          return params;
+          return error.code === 'TRE_ENTRY_RECONCILED' ? reconciledVoidParams(error) : params;
         },
+        // 10a (UC-POS-006 E10): a deposit matched in a closed bank reconciliation links to that month for who reads it.
+        errorLink: reconciledVoidLink(this.store.can('bank.read')),
         action: async (reason) => {
           try {
             // The deposit's own version (UC-POS-006 E7): the generated client names the session's id, so it is sent here.

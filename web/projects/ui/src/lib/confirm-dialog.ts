@@ -3,6 +3,7 @@ import { MAT_DIALOG_DATA, MatDialog, MatDialogActions, MatDialogContent, MatDial
 import { FormControl, Validators } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatIcon } from '@angular/material/icon';
+import { Router } from '@angular/router';
 import { type ApiError, errorKey, toApiError } from '@bba/core';
 import { TranslatePipe } from '@ngx-translate/core';
 import { Observable, firstValueFrom, from, isObservable, map } from 'rxjs';
@@ -43,6 +44,19 @@ export interface ConfirmOptions {
    * as money or a date (the API sends cents and ISO dates).
    */
   readonly errorParams?: (error: ApiError) => Record<string, unknown>;
+  /**
+   * A link under a refusal's text to where it is resolved (the month's bank reconciliation of `TRE_ENTRY_RECONCILED`), or null for
+   * none. Following it closes the dialog, answering `false`, and navigates.
+   */
+  readonly errorLink?: (error: ApiError) => ConfirmErrorLink | null;
+}
+
+/** Where a refusal is resolved: a translation key for the link's text, its params, and the route it opens. */
+export interface ConfirmErrorLink {
+  readonly label: string;
+  readonly params?: Record<string, unknown>;
+  readonly route: readonly (string | number)[];
+  readonly queryParams?: Readonly<Record<string, string>>;
 }
 
 @Component({
@@ -71,6 +85,11 @@ export interface ConfirmOptions {
           <mat-icon aria-hidden="true">error</mat-icon>
           <span>{{ failed.key | translate: failed.params }}</span>
         </div>
+        @if (failed.link; as link) {
+          <a class="error-link" data-testid="confirm-error-link" [href]="href(link)" (click)="follow($event, link)">{{
+            link.label | translate: link.params
+          }}</a>
+        }
       }
     </mat-dialog-content>
     <mat-dialog-actions align="end">
@@ -99,18 +118,37 @@ export interface ConfirmOptions {
     .reason {
       margin-top: var(--space-3);
     }
+    .error-link {
+      display: inline-block;
+      margin-top: var(--space-2);
+      color: var(--text-primary);
+      font-weight: var(--font-weight-semibold);
+    }
   `
 })
 export class ConfirmDialogComponent {
   protected readonly data = inject<ConfirmOptions>(MAT_DIALOG_DATA);
   private readonly ref = inject<MatDialogRef<ConfirmDialogComponent, boolean>>(MatDialogRef);
+  private readonly router = inject(Router);
   protected readonly running = signal(false);
-  protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
+  protected readonly failure = signal<{ key: string; params: Record<string, unknown>; link: ConfirmErrorLink | null } | null>(null);
   protected readonly reasonControl = new FormControl('', {
     nonNullable: true,
     validators: [Validators.maxLength(this.data.reason?.maxLength ?? 0)]
   });
   protected readonly reasonText = toSignal(this.reasonControl.valueChanges.pipe(map((value) => value.trim())), { initialValue: '' });
+
+  protected href(link: ConfirmErrorLink): string {
+    return this.router.serializeUrl(this.router.createUrlTree([...link.route], { queryParams: link.queryParams ?? {} }));
+  }
+
+  /** The refusal's way out: the dialog closes (nothing was done) and the app goes where it is resolved. */
+  protected follow(event: MouseEvent, link: ConfirmErrorLink): void {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;
+    event.preventDefault();
+    this.ref.close(false);
+    void this.router.navigate([...link.route], { queryParams: link.queryParams ?? {} });
+  }
 
   protected cancel(): void {
     if (!this.running()) this.ref.close(false);
@@ -133,7 +171,11 @@ export class ConfirmDialogComponent {
     } catch (error) {
       // The code's text with the API's params (the line and product of a refused void), shaped by the screen when it asks to.
       const failure = toApiError(error);
-      this.failure.set({ key: errorKey(failure.code), params: this.data.errorParams?.(failure) ?? { ...failure.params } });
+      this.failure.set({
+        key: errorKey(failure.code),
+        params: this.data.errorParams?.(failure) ?? { ...failure.params },
+        link: this.data.errorLink?.(failure) ?? null
+      });
       this.running.set(false);
       this.ref.disableClose = false;
     }

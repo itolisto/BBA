@@ -161,6 +161,16 @@
         "prepare": "Pago a proveedor preparado y enviado a aprobación",
         "reject": "Pago a proveedor rechazado",
         "void": "Pago a proveedor anulado"
+      },
+      "bank_statement": {
+        "import": "Estado de cuenta importado",
+        "discard": "Líneas del estado de cuenta descartadas",
+        "close": "Conciliación bancaria cerrada",
+        "reopen": "Conciliación bancaria reabierta"
+      },
+      "bank_match": {
+        "create": "Líneas y partidas conciliadas",
+        "remove": "Conciliación deshecha"
       }
     },
     "entity": {
@@ -191,7 +201,9 @@
       "supplier": "Proveedor",
       "system_account": "Cuenta del sistema",
       "supplier_invoice": "Factura de proveedor",
-      "supplier_payment": "Pago a proveedor"
+      "supplier_payment": "Pago a proveedor",
+      "bank_statement": "Estado de cuenta",
+      "bank_match": "Conciliación bancaria"
     },
     "record": {
       "accountCode": "Cuenta {{code}}",
@@ -232,7 +244,10 @@
       "userName": "Usuario {{name}}",
       "yearNumber": "Ejercicio {{year}}",
       "supplierInvoiceNumber": "Factura de proveedor {{number}}",
-      "supplierPaymentNumber": "Pago {{number}}"
+      "supplierPaymentNumber": "Pago {{number}}",
+      "bankStatement": "Estado de cuenta {{account}} {{month}}/{{year}}",
+      "bankMatch": "Conciliación {{account}} {{month}}/{{year}}",
+      "cardSettlement": "Liquidación {{processor}} {{reference}}"
     },
     "field": {
       "account": "Cuenta",

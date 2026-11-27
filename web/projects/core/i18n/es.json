@@ -130,7 +130,7 @@
       "PUR_SUPPLIER_NOT_ACTIVE": "El proveedor {{supplier}} no está activo.",
       "TRE_CARD_SETTLEMENT_ABOVE_RECEIVABLE": "El monto bruto (Q {{gross}}) supera lo pendiente de liquidar en ventas con tarjeta (Q {{available}}).",
       "TRE_CARD_SETTLEMENT_STATUS_INVALID": "La liquidación de tarjetas ya está anulada.",
-      "TRE_ENTRY_RECONCILED": "No se puede anular: su partida está conciliada en la conciliación bancaria cerrada de {{month}}/{{year}}. Debe reabrirse primero.",
+      "TRE_ENTRY_RECONCILED": "No se puede anular: la partida está conciliada en la conciliación bancaria cerrada de {{month}}/{{year}}. Quien tenga permiso de aprobar en bancos debe reabrir ese mes primero.",
       "TRE_LINE_AMOUNT_MISMATCH": "El monto no corresponde a la línea del estado de cuenta (Q {{lineAmount}}).",
       "TRE_LINE_STATUS_INVALID": "Una línea del estado de cuenta ya está conciliada, descartada o no corresponde a esta conciliación.",
       "TRE_MATCH_ITEM_INVALID": "Una partida en libros no se puede conciliar: no es de la cuenta bancaria, está anulada, es posterior al mes o ya está conciliada.",
@@ -169,6 +169,9 @@
       "TOO_LONG": "Admite como máximo {{max}} caracteres.",
       "TOO_SHORT": "Debe tener al menos {{min}} caracteres.",
       "UNKNOWN_FIELD": "Este campo no se puede cambiar aquí."
+    },
+    "errorLinks": {
+      "TRE_ENTRY_RECONCILED": "Abrir la conciliación bancaria de {{month}}/{{year}}"
     }
   }
 }

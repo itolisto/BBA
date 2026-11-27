@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DEFAULT_OPTIONS, MatDialog } from '@angular/material/dialog';
+import { Router } from '@angular/router';
 import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { ConfirmDialogService, type ConfirmOptions } from './confirm-dialog';
 
@@ -109,5 +110,31 @@ describe('ConfirmDialogService (destructive-actions.md)', () => {
     button('x.confirm').click();
     await settle();
     expect(document.querySelector('mat-dialog-content [role="alert"]')?.textContent).toContain('Línea 2: Agua');
+  });
+
+  it('links a refusal to where it is resolved, and following the link closes the dialog and navigates', async () => {
+    const router = TestBed.inject(Router);
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const refusal = () =>
+      Promise.reject(
+        new HttpErrorResponse({
+          status: 409,
+          error: { code: 'TRE_ENTRY_RECONCILED', params: { statementId: 's1', year: 2026, month: 11 }, traceId: 't' }
+        })
+      );
+    open({
+      ...options,
+      action: refusal,
+      errorLink: (error) => (error.code === 'TRE_ENTRY_RECONCILED' ? { label: 'x.link', route: ['/tesoreria/conciliacion', 's1'] } : null)
+    });
+    await settle();
+    button('x.confirm').click();
+    await settle();
+    const link = document.querySelector<HTMLAnchorElement>('[data-testid="confirm-error-link"]');
+    expect(link?.getAttribute('href')).toBe('/tesoreria/conciliacion/s1');
+    link!.click();
+    await settle();
+    expect(answer).toBe(false);
+    expect(navigate).toHaveBeenCalledWith(['/tesoreria/conciliacion', 's1'], { queryParams: {} });
   });
 });

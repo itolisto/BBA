@@ -19,6 +19,20 @@ export const TREASURY_MENU: MenuGroup = {
       icon: 'payments',
       route: '/tesoreria/movimientos',
       permission: 'bank.read'
+    },
+    {
+      id: 'bank-reconciliation',
+      label: 'treasury.menu.reconciliation',
+      icon: 'rule',
+      route: '/tesoreria/conciliacion',
+      permission: 'bank.read'
+    },
+    {
+      id: 'card-settlements',
+      label: 'treasury.menu.cardSettlements',
+      icon: 'credit_card',
+      route: '/tesoreria/liquidaciones',
+      permission: 'bank.read'
     }
   ]
 };

@@ -1,0 +1,95 @@
+@use 'breakpoints' as bp;
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.import {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr));
+  gap: var(--space-3) var(--space-4);
+  align-items: start;
+}
+
+.mapping,
+.manual-line {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.mapping legend,
+.manual-line legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+}
+
+.manual-line + .manual-line {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.line-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.grow {
+  flex: 1 1 18rem;
+}
+
+.note,
+.summary {
+  margin: 0;
+}
+
+.summary {
+  font-weight: var(--font-weight-semibold);
+}
+
+.summary span {
+  display: block;
+  font-weight: var(--font-weight-regular);
+}
+
+.link {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.caption {
+  display: block;
+  font-size: var(--font-size-caption);
+}
+
+tr.marked td {
+  color: var(--text-secondary);
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.buttons {
+  display: flex;
+  gap: var(--space-2);
+  margin-left: auto;
+}

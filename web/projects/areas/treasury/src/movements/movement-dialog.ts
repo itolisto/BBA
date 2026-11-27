@@ -3,7 +3,16 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { type AbstractControl, FormControl, FormGroup, ReactiveFormsModule, type ValidationErrors, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
-import { type AccountResponse, type BankAccountResponse, type BankMovementResponse, CoaApi, DimApi, TreApi } from '@bba/api';
+import {
+  type AccountResponse,
+  type BankAccountResponse,
+  type BankMovementRequest,
+  type BankMovementResponse,
+  CoaApi,
+  type LineMovementRequest,
+  DimApi,
+  TreApi
+} from '@bba/api';
 import { IdempotencyKey, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
@@ -12,14 +21,18 @@ import {
   ComboboxComponent,
   DateInputComponent,
   FieldComponent,
+  KeyValueComponent,
   MoneyInputComponent,
   type SelectOption,
+  formatDate,
+  formatMoney,
   SelectComponent,
   todayInGuatemala
 } from '@bba/ui';
 import { type DimensionOptions, NO_DIMENSIONS, loadDimensionOptions } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, startWith } from 'rxjs';
+import { lineKinds, reconciliationError } from '../reconciliation-rules';
 import {
   CONCEPT_LENGTH,
   MAX_AMOUNT,
@@ -36,6 +49,26 @@ import {
 export interface MovementDialogData {
   /** The bank account to prefill (the page's, or the list's filter), or null. */
   readonly bankAccountId: string | null;
+  /**
+   * UC-TRE-012: the movement is recorded from a pending statement line and matched with it. The bank account and the amount are the
+   * line's, fixed; the kinds are the ones its sign allows; the date runs from [min] to [max]; the reference and the concept start as
+   * the line's.
+   */
+  readonly line?: MovementLine;
+}
+
+export interface MovementLine {
+  readonly statementId: string;
+  readonly lineId: string;
+  /** Cents with the bank's sign: above zero money in, below zero money out. */
+  readonly amount: number;
+  /** The line's own date (a carried line's is in an earlier month than [min]). */
+  readonly lineDate: string;
+  readonly reference: string;
+  readonly description: string;
+  readonly bankAccountName: string;
+  readonly min: string;
+  readonly max: string;
 }
 
 const PAGE_SIZE = 200;
@@ -72,11 +105,12 @@ function amountRange(control: AbstractControl<number | null>): ValidationErrors 
     ComboboxComponent,
     DateInputComponent,
     MoneyInputComponent,
+    KeyValueComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h2 mat-dialog-title>{{ 'treasury.movementDialog.title' | translate }}</h2>
+    <h2 mat-dialog-title>{{ (line ? 'treasury.movementDialog.lineTitle' : 'treasury.movementDialog.title') | translate }}</h2>
     <form [formGroup]="form" (ngSubmit)="save()" novalidate>
       <mat-dialog-content>
         <div class="form-stack">
@@ -86,16 +120,29 @@ function amountRange(control: AbstractControl<number | null>): ValidationErrors 
               <bba-button variant="text" icon="refresh" [label]="'treasury.dialog.retry' | translate" (clicked)="loadChoices()" />
             </div>
           }
-          <bba-select
-            data-field="bankAccountId"
-            [label]="'treasury.movement.bankAccount' | translate"
-            [control]="form.controls.bankAccountId"
-            [options]="banks()"
-          />
+          @if (line) {
+            <bba-key-value data-testid="movement-line" [items]="lineFacts" />
+            <p class="text-secondary text-caption note">{{ 'treasury.movementDialog.lineNote' | translate }}</p>
+          } @else {
+            <bba-select
+              data-field="bankAccountId"
+              [label]="'treasury.movement.bankAccount' | translate"
+              [control]="form.controls.bankAccountId"
+              [options]="banks()"
+            />
+          }
           <div class="grid">
             <bba-select [label]="'treasury.movement.kind' | translate" [control]="form.controls.kind" [options]="kinds" />
-            <bba-date-input [label]="'treasury.movement.date' | translate" [control]="form.controls.date" name="date" />
-            <bba-money-input [label]="'treasury.movement.amount' | translate" [control]="form.controls.amount" name="amount" />
+            <bba-date-input
+              [label]="'treasury.movement.date' | translate"
+              [control]="form.controls.date"
+              name="date"
+              [min]="line?.min ?? null"
+              [max]="line?.max ?? null"
+            />
+            @if (!line) {
+              <bba-money-input [label]="'treasury.movement.amount' | translate" [control]="form.controls.amount" name="amount" />
+            }
             <bba-field
               [label]="'treasury.movement.reference' | translate"
               [control]="form.controls.bankReference"
@@ -205,6 +252,9 @@ function amountRange(control: AbstractControl<number | null>): ValidationErrors 
     .form-error {
       margin-top: var(--space-4);
     }
+    .note {
+      margin: 0;
+    }
   `
 })
 export class MovementDialog implements OnInit {
@@ -222,21 +272,35 @@ export class MovementDialog implements OnInit {
   protected readonly conceptLength = CONCEPT_LENGTH;
   protected readonly canAccounts = this.session.can('account.read');
   protected readonly canDimensions = this.session.can('dimension.read');
-  protected readonly kinds: SelectOption[] = MOVEMENT_KINDS.map((value) => ({
+  protected readonly line = this.data.line ?? null;
+  protected readonly kinds: SelectOption[] = (this.line ? lineKinds(this.line.amount) : [...MOVEMENT_KINDS]).map((value) => ({
     value,
     label: this.translate.instant(`treasury.movementKind.${value}`) as string
   }));
+  /** UC-TRE-012 step 1: what comes from the line and cannot change. */
+  protected readonly lineFacts = this.line
+    ? [
+        { label: this.translate.instant('treasury.movement.bankAccount') as string, value: this.line.bankAccountName },
+        { label: this.translate.instant('treasury.movementDialog.lineAmount') as string, value: `Q ${formatMoney(this.line.amount)}` },
+        { label: this.translate.instant('treasury.movementDialog.lineDate') as string, value: formatDate(this.line.lineDate) }
+      ]
+    : [];
 
   protected readonly form = new FormGroup({
-    kind: new FormControl<string | null>('DEPOSITO', { validators: [Validators.required] }),
+    kind: new FormControl<string | null>(this.kinds[0].value, { validators: [Validators.required] }),
     bankAccountId: new FormControl<string | null>(this.data.bankAccountId, { validators: [Validators.required] }),
-    date: new FormControl(todayInGuatemala(), { nonNullable: true, validators: [Validators.required] }),
-    amount: new FormControl<number | null>(null, { validators: [Validators.required, amountRange] }),
-    bankReference: new FormControl('', {
+    date: new FormControl(this.line?.min ?? todayInGuatemala(), { nonNullable: true, validators: [Validators.required] }),
+    amount: new FormControl<number | null>(this.line ? Math.abs(this.line.amount) : null, {
+      validators: [Validators.required, amountRange]
+    }),
+    bankReference: new FormControl(this.line?.reference ?? '', {
       nonNullable: true,
       validators: [Validators.required, Validators.maxLength(REFERENCE_LENGTH)]
     }),
-    concept: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(CONCEPT_LENGTH)] }),
+    concept: new FormControl((this.line?.description ?? '').slice(0, CONCEPT_LENGTH), {
+      nonNullable: true,
+      validators: [Validators.required, Validators.maxLength(CONCEPT_LENGTH)]
+    }),
     counterpartAccountId: new FormControl<string | null>(null, { validators: [Validators.required] }),
     destinationBankAccountId: new FormControl<string | null>(null),
     branchId: new FormControl<string | null>(null),
@@ -246,7 +310,7 @@ export class MovementDialog implements OnInit {
   });
 
   protected readonly kind = toSignal(this.form.controls.kind.valueChanges.pipe(startWith(this.form.controls.kind.value)), {
-    initialValue: 'DEPOSITO'
+    initialValue: this.kinds[0].value
   });
   private readonly source = toSignal(
     this.form.controls.bankAccountId.valueChanges.pipe(startWith(this.form.controls.bankAccountId.value)),
@@ -341,6 +405,19 @@ export class MovementDialog implements OnInit {
     }
   }
 
+  /** UC-TRE-012: the body of UC-TRE-007 without the bank account and the amount, which are the line's; matched in the same request. */
+  private recordFromLine(line: MovementLine, body: BankMovementRequest): Promise<BankMovementResponse> {
+    const rest: Partial<BankMovementRequest> = { ...body };
+    delete rest.bankAccountId;
+    delete rest.amount;
+    return firstValueFrom(
+      this.api.recordBankMovementFromLine(
+        { path: { id: line.statementId, lineId: line.lineId }, header: { 'Idempotency-Key': this.key.current() } },
+        rest as LineMovementRequest
+      )
+    );
+  }
+
   protected async save(): Promise<void> {
     if (this.saving()) return;
     this.form.markAllAsTouched();
@@ -364,7 +441,9 @@ export class MovementDialog implements OnInit {
     this.failure.set(null);
     this.dialogRef.disableClose = true;
     try {
-      const saved = await firstValueFrom(this.api.recordBankMovement({ header: { 'Idempotency-Key': this.key.current() } }, body));
+      const saved = this.line
+        ? await this.recordFromLine(this.line, body)
+        : await firstValueFrom(this.api.recordBankMovement({ header: { 'Idempotency-Key': this.key.current() } }, body));
       this.dialogRef.close(saved);
     } catch (error) {
       const failure = toApiError(error);
@@ -376,6 +455,9 @@ export class MovementDialog implements OnInit {
         }
         const first = failure.fieldErrors[0];
         this.failure.set({ key: movementFieldErrorKey(first.field, first.code), params: first.params });
+      } else if (this.line) {
+        // UC-TRE-012 E3, E4, E6: the line's and the reconciliation's refusals in their own words, the values kept.
+        this.failure.set(reconciliationError(failure));
       } else {
         // The ledger's refusals (UC-TRE-007 E5) and the rest: the code's text, the values kept.
         this.failure.set({ key: errorKey(failure.code), params: failure.params });

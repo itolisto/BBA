@@ -1,0 +1,174 @@
+@use 'breakpoints' as bp;
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.header-actions,
+.button-row,
+.toolbar,
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.row-actions {
+  gap: 0;
+  margin-top: var(--space-1);
+}
+
+.report-link,
+.banner-link,
+.link {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.report-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  padding: 0 var(--space-2);
+}
+
+.note {
+  margin: 0;
+}
+
+/* Six figures: three a row beside the menu, all six from xl, two a row on a tablet, one on a phone. */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  @include bp.up(xl) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  @include bp.down(sm) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  @include bp.down(xs) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.history {
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
+}
+
+.history ul {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-4);
+}
+
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.search {
+  max-width: 28rem;
+}
+
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.text-subheading {
+  margin: 0;
+  font-size: var(--font-size-subheading);
+  font-weight: var(--font-weight-semibold);
+}
+
+.suggestions,
+.pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+/* The bank's lines beside the books' items from lg; one above the other below it. */
+.panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  @include bp.up(lg) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.caption {
+  display: block;
+  font-size: var(--font-size-caption);
+}
+
+.stack {
+  display: block;
+}
+
+.stack + .stack {
+  margin-top: var(--space-1);
+}
+
+.tag {
+  display: block;
+  margin-top: var(--space-1);
+}
+
+.pick {
+  width: var(--control-height);
+}
+
+tr.selected td,
+tr.selected th {
+  background: var(--bg-selected);
+}
+
+.selection {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-md);
+}
+
+.totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin: 0;
+}
+
+.totals dd {
+  margin: 0;
+  font-weight: var(--font-weight-semibold);
+}
+
+.why {
+  flex: 1 1 14rem;
+  margin: 0;
+}
+
+.show-xs {
+  display: none;
+  @include bp.down(xs) {
+    display: block;
+  }
+}

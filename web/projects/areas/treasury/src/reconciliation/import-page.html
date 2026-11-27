@@ -1,0 +1,320 @@
+<bba-page-header [title]="'treasury.import.title' | translate" [subtitle]="'treasury.import.subtitle' | translate">
+  <div actions>
+    <bba-button variant="text" icon="arrow_back" [label]="'treasury.statementPage.back' | translate" (clicked)="cancel()" />
+  </div>
+</bba-page-header>
+
+@if (loading()) {
+  <bba-spinner [label]="'treasury.import.loading' | translate" />
+} @else if (loadError(); as error) {
+  <bba-error-state [error]="error" (retry)="retryLoad()" />
+} @else {
+  <form class="import" [formGroup]="form" (ngSubmit)="save()" novalidate>
+    <bba-card [heading]="'treasury.import.statement' | translate">
+      <div class="grid">
+        <bba-select
+          data-testid="import-account"
+          [label]="'treasury.statement.bankAccount' | translate"
+          [control]="form.controls.account"
+          [options]="accountOptions()"
+        />
+        <bba-select
+          data-testid="import-period"
+          [label]="'treasury.statement.month' | translate"
+          [control]="form.controls.period"
+          [options]="periodOptions"
+        />
+        <bba-select
+          data-testid="import-source"
+          [label]="'treasury.import.source' | translate"
+          [control]="form.controls.source"
+          [options]="sourceOptions"
+        />
+        @if (first()) {
+          <bba-field
+            data-testid="import-opening"
+            [label]="'treasury.import.opening' | translate"
+            [control]="form.controls.opening"
+            inputMode="decimal"
+            name="openingBalance"
+            [hint]="'treasury.import.openingHint' | translate"
+          />
+        }
+      </div>
+      @if (existing(); as e) {
+        <p class="text-secondary text-caption note" data-testid="import-appends">
+          {{ 'treasury.import.appends' | translate: { count: count(e.lineCount) } }}
+          <a class="link" [routerLink]="['/tesoreria/conciliacion', e.id]">{{ 'treasury.import.openStatement' | translate }}</a>
+        </p>
+      }
+      @if (monthProblem(); as problem) {
+        <bba-banner tone="warning" data-testid="import-month-problem">{{ problem.key | translate: problem.params }}</bba-banner>
+      }
+    </bba-card>
+
+    @if (form.controls.source.value === 'CSV') {
+      <bba-card [heading]="'treasury.import.file' | translate">
+        <div class="form-stack">
+          <bba-file-upload
+            data-testid="import-file"
+            [label]="'treasury.import.fileLabel' | translate"
+            [hint]="file()?.name ?? ('treasury.import.fileHint' | translate)"
+            accept=".csv,.txt,text/csv,text/plain"
+            [extensions]="['.csv', '.txt']"
+            [maxBytes]="maxFileBytes"
+            (fileChange)="fileChosen($event)"
+          />
+          @if (fileError(); as error) {
+            <bba-banner tone="danger">{{ error | translate }}</bba-banner>
+          }
+          @if (file()) {
+            <fieldset class="mapping" data-testid="import-mapping">
+              <legend class="text-caption text-secondary">{{ 'treasury.import.mapping' | translate }}</legend>
+              @if (account()?.statementFormat) {
+                <p class="text-secondary text-caption note">{{ 'treasury.import.savedMapping' | translate }}</p>
+              }
+              <div class="grid">
+                <bba-select
+                  [label]="'treasury.import.skipRows' | translate"
+                  [control]="mapping.controls.skipRows"
+                  [options]="skipOptions"
+                />
+                <bba-switch [label]="'treasury.import.headerRow' | translate" [control]="mapping.controls.headerRow" />
+                <bba-select
+                  [label]="'treasury.import.dateFormat' | translate"
+                  [control]="mapping.controls.dateFormat"
+                  [options]="dateFormats"
+                />
+                <bba-select
+                  [label]="'treasury.import.separator' | translate"
+                  [control]="mapping.controls.decimalSeparator"
+                  [options]="separators"
+                />
+              </div>
+              <div class="grid">
+                <bba-select
+                  data-testid="map-date"
+                  [label]="'treasury.import.dateColumn' | translate"
+                  [control]="mapping.controls.dateColumn"
+                  [options]="columnOptions()"
+                />
+                <bba-select
+                  data-testid="map-description"
+                  [label]="'treasury.import.descriptionColumn' | translate"
+                  [control]="mapping.controls.descriptionColumn"
+                  [options]="columnOptions()"
+                  [emptyLabel]="'treasury.import.none' | translate"
+                />
+                <bba-select
+                  data-testid="map-reference"
+                  [label]="'treasury.import.referenceColumn' | translate"
+                  [control]="mapping.controls.referenceColumn"
+                  [options]="columnOptions()"
+                  [emptyLabel]="'treasury.import.none' | translate"
+                />
+                <bba-select
+                  data-testid="map-balance"
+                  [label]="'treasury.import.balanceColumn' | translate"
+                  [control]="mapping.controls.balanceColumn"
+                  [options]="columnOptions()"
+                  [emptyLabel]="'treasury.import.none' | translate"
+                />
+              </div>
+              <div class="grid">
+                <bba-select
+                  [label]="'treasury.import.amountMode' | translate"
+                  [control]="mapping.controls.amountMode"
+                  [options]="amountModes"
+                />
+                @if (mapping.controls.amountMode.value === 'SIGNED') {
+                  <bba-select
+                    data-testid="map-amount"
+                    [label]="'treasury.import.amountColumn' | translate"
+                    [control]="mapping.controls.amountColumn"
+                    [options]="columnOptions()"
+                  />
+                  <bba-switch [label]="'treasury.import.debitPositive' | translate" [control]="mapping.controls.debitPositive" />
+                } @else {
+                  <bba-select
+                    data-testid="map-debit"
+                    [label]="'treasury.import.debitColumn' | translate"
+                    [control]="mapping.controls.debitColumn"
+                    [options]="columnOptions()"
+                  />
+                  <bba-select
+                    data-testid="map-credit"
+                    [label]="'treasury.import.creditColumn' | translate"
+                    [control]="mapping.controls.creditColumn"
+                    [options]="columnOptions()"
+                  />
+                }
+              </div>
+              @if (!formatReady()) {
+                <p class="text-secondary text-caption note" data-testid="mapping-incomplete">
+                  {{ 'treasury.import.mappingIncomplete' | translate }}
+                </p>
+              }
+            </fieldset>
+          }
+        </div>
+      </bba-card>
+
+      @if (preview(); as p) {
+        <bba-card [heading]="'treasury.import.preview' | translate">
+          <div class="form-stack">
+            <p class="summary" data-testid="import-summary" aria-live="polite">
+              {{ 'treasury.import.summary' | translate: { count: count(totals().count), total: money(totals().total) } }}
+              @if (marked() > 0) {
+                <span class="text-secondary">{{ 'treasury.import.marked' | translate: { count: count(marked()) } }}</span>
+              }
+            </p>
+            <bba-table
+              data-testid="import-preview"
+              [label]="'treasury.import.preview' | translate"
+              [paged]="shown().length > 100"
+              [page]="previewPage()"
+              [hasNext]="previewHasNext()"
+              (pageChange)="previewGo($event)"
+            >
+              <thead>
+                <tr>
+                  <th scope="col" class="num hide-xs">{{ 'treasury.import.row' | translate }}</th>
+                  <th scope="col">{{ 'treasury.statement.date' | translate }}</th>
+                  <th scope="col">{{ 'treasury.statement.description' | translate }}</th>
+                  <th scope="col" class="num">{{ 'treasury.statement.amount' | translate }}</th>
+                  <th scope="col" class="num hide-xs">{{ 'treasury.statement.balance' | translate }}</th>
+                  <th scope="col">{{ 'treasury.import.state' | translate }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (line of previewRows(); track line.row) {
+                  <tr data-testid="preview-line" [class.marked]="line.issues.length > 0 || line.duplicate">
+                    <td class="num hide-xs">{{ line.row }}</td>
+                    <td class="cell-nowrap">{{ date(line.date) }}</td>
+                    <td>
+                      {{ line.description || '—' }}
+                      @if (line.reference) {
+                        <span class="caption text-secondary mono">{{ line.reference }}</span>
+                      }
+                    </td>
+                    <td class="num cell-nowrap">{{ money(line.amount) }}</td>
+                    <td class="num cell-nowrap hide-xs">{{ money(line.balance) }}</td>
+                    <td>
+                      @for (issue of line.issues; track issue) {
+                        <bba-status-tag tone="warning" [label]="issueLabel(issue)" />
+                      }
+                      @if (line.duplicate) {
+                        <bba-status-tag tone="warning" data-testid="preview-duplicate" [label]="'treasury.import.duplicate' | translate" />
+                      }
+                      @if (line.issues.length === 0 && !line.duplicate) {
+                        <bba-status-tag tone="success" [label]="'treasury.import.ok' | translate" />
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </bba-table>
+          </div>
+        </bba-card>
+      }
+    } @else {
+      <bba-card [heading]="'treasury.import.manualLines' | translate">
+        <div class="form-stack" data-testid="manual-lines">
+          @for (line of manual.controls; track line; let i = $index) {
+            <fieldset class="manual-line">
+              <legend class="text-caption text-secondary">{{ 'treasury.import.lineNumber' | translate: { n: i + 1 } }}</legend>
+              <div class="grid">
+                <bba-date-input
+                  [label]="'treasury.statement.date' | translate"
+                  [control]="line.controls.date"
+                  [min]="monthMin()"
+                  [max]="monthMax()"
+                  [name]="'date' + i"
+                />
+                <bba-select [label]="'treasury.import.side' | translate" [control]="line.controls.side" [options]="sideOptions" />
+                <bba-money-input [label]="'treasury.statement.amount' | translate" [control]="line.controls.amount" [name]="'amount' + i" />
+                <bba-field
+                  [label]="'treasury.statement.reference' | translate"
+                  [control]="line.controls.reference"
+                  [maxLength]="40"
+                  [name]="'reference' + i"
+                />
+              </div>
+              <div class="line-end">
+                <bba-field
+                  class="grow"
+                  [label]="'treasury.statement.description' | translate"
+                  [control]="line.controls.description"
+                  [maxLength]="200"
+                  [name]="'description' + i"
+                />
+                @if (manual.length > 1) {
+                  <bba-button
+                    variant="text"
+                    icon="close"
+                    [label]="'treasury.import.removeLine' | translate"
+                    [ariaLabel]="'treasury.import.removeLineN' | translate: { n: i + 1 }"
+                    (clicked)="removeLine(i)"
+                  />
+                }
+              </div>
+            </fieldset>
+          }
+          <div>
+            <bba-button
+              variant="outlined"
+              icon="add"
+              data-testid="add-line"
+              [label]="'treasury.import.addLine' | translate"
+              (clicked)="addLine()"
+            />
+          </div>
+          <p class="summary" aria-live="polite">
+            {{ 'treasury.import.summary' | translate: { count: count(totals().count), total: money(totals().total) } }}
+          </p>
+        </div>
+      </bba-card>
+    }
+
+    @if (tooMany()) {
+      <bba-banner tone="danger" data-testid="import-too-many">{{
+        'treasury.import.tooMany' | translate: { count: count(lines().length), max: count(maxLines) }
+      }}</bba-banner>
+    }
+    @if (duplicateCount() > 0) {
+      <bba-banner tone="warning" data-testid="import-duplicates">
+        {{ 'treasury.import.duplicates' | translate: { count: duplicateCount() } }}
+        <bba-button
+          action
+          variant="outlined"
+          size="sm"
+          data-testid="skip-duplicates"
+          [label]="'treasury.import.skipDuplicates' | translate"
+          [loading]="saving()"
+          (clicked)="skipAndImport()"
+        />
+      </bba-banner>
+    }
+    @if (failure(); as failed) {
+      <div class="form-error" role="alert" data-testid="import-failure">
+        <mat-icon aria-hidden="true">error</mat-icon>
+        <span>{{ failed.key | translate: failed.params }}</span>
+      </div>
+    }
+
+    <div class="footer">
+      <bba-switch [label]="'treasury.import.skipDuplicatesSwitch' | translate" [control]="form.controls.skipDuplicates" />
+      <div class="buttons">
+        <bba-button variant="text" [label]="'treasury.dialog.cancel' | translate" [disabled]="saving()" (clicked)="cancel()" />
+        <bba-button
+          type="submit"
+          variant="filled"
+          icon="upload"
+          data-testid="do-import"
+          [label]="'treasury.import.import' | translate"
+          [loading]="saving()"
+        />
+      </div>
+    </div>
+  </form>
+}

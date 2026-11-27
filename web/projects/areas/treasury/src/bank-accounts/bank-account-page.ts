@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
-import { type BankAccountResponse, type BankMovementResponse, FinApi, TreApi } from '@bba/api';
+import { type BankAccountResponse, type BankMovementResponse, type BankStatementResponse, FinApi, TreApi } from '@bba/api';
 import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
@@ -27,12 +27,18 @@ import { firstValueFrom } from 'rxjs';
 import { loadBankBalances } from '../bank-balances';
 import { bankFieldErrorKey } from '../bank-rules';
 import { MOVEMENT_TONE, type MovementStatus, bankBalance, sideOf } from '../movement-rules';
+import { STATEMENT_TONE, type StatementStatus } from '../reconciliation-rules';
+import { periodText } from '../reconciliation/shared';
 import { MovementDialog, type MovementDialogData } from '../movements/movement-dialog';
 import { BankAccountDialog, type BankAccountDialogData } from './bank-account-dialog';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; account: BankAccountResponse };
 type Movements =
   { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: BankMovementResponse[]; hasNext: boolean };
+type Statements = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: BankStatementResponse[] };
+
+/** The latest months the page shows of the account's reconciliation; the rest are on "Conciliación bancaria" filtered by it. */
+const RECENT_STATEMENTS = 6;
 
 /** The latest movements the page shows; the rest are on the list filtered by the account. */
 const RECENT = 10;
@@ -246,6 +252,73 @@ const RECENT = 10;
             </div>
           </bba-card>
 
+          <bba-card [heading]="'treasury.page.statements' | translate">
+            <div class="movements" data-testid="account-statements">
+              @switch (statements().state) {
+                @case ('loading') {
+                  <bba-spinner [label]="'treasury.statements.loading' | translate" />
+                }
+                @case ('error') {
+                  <bba-error-state [error]="$any(statements()).error" (retry)="loadStatements()" />
+                }
+                @default {
+                  @if ($any(statements()).items.length === 0) {
+                    <p class="text-secondary note" data-testid="no-statements">{{ 'treasury.page.noStatements' | translate }}</p>
+                  } @else {
+                    <bba-table [label]="'treasury.page.statements' | translate">
+                      <thead>
+                        <tr>
+                          <th scope="col">{{ 'treasury.statement.month' | translate }}</th>
+                          <th scope="col">{{ 'treasury.statement.status' | translate }}</th>
+                          <th scope="col" class="num">{{ 'treasury.statement.pending' | translate }}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (statement of $any(statements()).items; track statement.id) {
+                          <tr>
+                            <th scope="row">
+                              <a
+                                class="link"
+                                data-testid="account-statement-link"
+                                [routerLink]="['/tesoreria/conciliacion', statement.id]"
+                                >{{ period(statement) }}</a
+                              >
+                            </th>
+                            <td>
+                              <bba-status-tag
+                                [tone]="statementTone(statement.status)"
+                                [label]="label('statementStatus.' + statement.status, statement.status)"
+                              />
+                            </td>
+                            <td class="num">{{ statement.unmatchedCount }}</td>
+                          </tr>
+                        }
+                      </tbody>
+                    </bba-table>
+                  }
+                  <div class="actions">
+                    <a
+                      class="all-link"
+                      data-testid="all-statements"
+                      [routerLink]="['/tesoreria/conciliacion']"
+                      [queryParams]="{ cuenta: a.id }"
+                      >{{ 'treasury.page.allStatements' | translate }}</a
+                    >
+                    @if (canReconcile && (a.active || a.hasMovements)) {
+                      <a
+                        class="all-link"
+                        data-testid="import-statement"
+                        [routerLink]="['/tesoreria/conciliacion/importar']"
+                        [queryParams]="{ cuenta: a.id }"
+                        >{{ 'treasury.statements.import' | translate }}</a
+                      >
+                    }
+                  </div>
+                }
+              }
+            </div>
+          </bba-card>
+
           <p class="text-secondary text-caption trail" data-testid="trail">
             {{ 'treasury.page.trail' | translate: { created: instant(a.createdAt), updated: instant(a.updatedAt) } }}
           </p>
@@ -325,6 +398,8 @@ export class BankAccountPage {
   protected readonly canReport = this.session.can('report.read');
   protected readonly canPayments = this.session.can('payment.read');
   protected readonly canRecord = this.session.can('bank_movement.create');
+  protected readonly canReconcile = this.session.can('bank.reconcile');
+  protected readonly statements = signal<Statements>({ state: 'loading' });
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly movements = signal<Movements>({ state: 'loading' });
   /** The account's balance in cents; undefined while loading, null when the read failed. */
@@ -366,6 +441,7 @@ export class BankAccountPage {
   private async refresh(): Promise<void> {
     await this.reload();
     void this.loadMovements();
+    void this.loadStatements();
     void this.loadBalance();
   }
 
@@ -400,6 +476,25 @@ export class BankAccountPage {
     } catch (error) {
       this.movements.set({ state: 'error', error: toApiError(error) });
     }
+  }
+
+  /** UC-TRE-002 (10a): the account's latest statements (UC-TRE-010 filtered by it) and how far each month is reconciled. */
+  protected async loadStatements(): Promise<void> {
+    if (this.statements().state !== 'ready') this.statements.set({ state: 'loading' });
+    try {
+      const answer = await firstValueFrom(this.api.listBankStatements({ query: { bankAccountId: this.id(), size: RECENT_STATEMENTS } }));
+      this.statements.set({ state: 'ready', items: answer.items });
+    } catch (error) {
+      this.statements.set({ state: 'error', error: toApiError(error) });
+    }
+  }
+
+  protected period(statement: BankStatementResponse): string {
+    return periodText(this.translate, statement);
+  }
+
+  protected statementTone(status: StatementStatus) {
+    return STATEMENT_TONE[status] ?? 'neutral';
   }
 
   /** The balance of the ledger account (UC-TRE-002); a failure only shows "—". */

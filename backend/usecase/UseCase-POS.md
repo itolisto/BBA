@@ -1457,11 +1457,11 @@ Designed 2026-11-26 (roadmap increment 7d; the list and its choices approved by 
 | UC | Status |
 |---|---|
 | UC-POS-001 | Implemented (backend and web, 2026-11-26); the list is "Sesiones de caja" `/ventas/caja/sesiones` (departure below) |
-| UC-POS-002 | Implemented (backend and web, 2026-11-26) |
+| UC-POS-002 | Implemented (backend and web, 2026-11-26); each deposit's `reconciliation` shown on the session's page ("Conciliado en {mes}", in the success tone once that month is closed, "Conciliado en {mes}, mes abierto" while it is open, else "Pendiente de conciliación"), web 2026-11-27 (10a) |
 | UC-POS-003 | Implemented (backend and web, 2026-11-26); the counter "Punto de venta" (UC-SAL-003 A11) with it |
 | UC-POS-004 | Implemented (backend and web, 2026-11-26); A3, a closed session's deposit, the same day (backend and web) |
 | UC-POS-005 | Implemented (backend and web, 2026-11-26) |
-| UC-POS-006 | Implemented (backend and web, 2026-11-26); A3, a deposit made after the close, the same day; E10, a deposit matched in a closed bank reconciliation (BR-TRE-013), designed with increment 10a (2026-11-26), backend built 2026-11-26 (10a stage 1), tested under UC-TRE-013 (TC-TRE-013-09) |
+| UC-POS-006 | Implemented (backend and web, 2026-11-26); A3, a deposit made after the close, the same day; E10, a deposit matched in a closed bank reconciliation (BR-TRE-013), designed with increment 10a (2026-11-26), backend built 2026-11-26 (10a stage 1), tested under UC-TRE-013 (TC-TRE-013-09); E10's refusal links to the month's reconciliation for `bank.read` (web, 2026-11-27) |
 | UC-POS-007 | Implemented (backend and web, fix round 2026-11-26) |
 | UC-POS-008 | Implemented (backend and web, fix round 2026-11-26) |
 | UC-POS-009 | Implemented (backend and web, fix round 2026-11-26) |

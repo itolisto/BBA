@@ -4,6 +4,12 @@ import { BankAccountPage } from './bank-accounts/bank-account-page';
 import { BankAccountsPage } from './bank-accounts/bank-accounts-page';
 import { MovementPage } from './movements/movement-page';
 import { MovementsPage } from './movements/movements-page';
+import { ImportPage } from './reconciliation/import-page';
+import { ReconciliationReportPage } from './reconciliation/report-page';
+import { StatementPage } from './reconciliation/statement-page';
+import { StatementsPage } from './reconciliation/statements-page';
+import { SettlementPage } from './settlements/settlement-page';
+import { SettlementsPage } from './settlements/settlements-page';
 
 const canRead = [requirePermission('bank.read')];
 
@@ -12,5 +18,12 @@ export const TREASURY_ROUTES: Routes = [
   { path: 'cuentas-bancarias', component: BankAccountsPage, canActivate: canRead },
   { path: 'cuentas-bancarias/:id', component: BankAccountPage, canActivate: canRead },
   { path: 'movimientos', component: MovementsPage, canActivate: canRead },
-  { path: 'movimientos/:id', component: MovementPage, canActivate: canRead }
+  { path: 'movimientos/:id', component: MovementPage, canActivate: canRead },
+  // Increment 10a: the bank reconciliation (UC-TRE-009..014, UC-TRE-019..025) and the card settlements (UC-TRE-015..018).
+  { path: 'conciliacion', component: StatementsPage, canActivate: canRead },
+  { path: 'conciliacion/importar', component: ImportPage, canActivate: [requirePermission('bank.reconcile')] },
+  { path: 'conciliacion/estado', component: ReconciliationReportPage, canActivate: canRead },
+  { path: 'conciliacion/:id', component: StatementPage, canActivate: canRead },
+  { path: 'liquidaciones', component: SettlementsPage, canActivate: canRead },
+  { path: 'liquidaciones/:id', component: SettlementPage, canActivate: canRead }
 ];

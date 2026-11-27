@@ -3,7 +3,7 @@ import type { StatusTone } from '@bba/ui';
 /** The actions the backend writes today (each use case's "Audit actions"); one not listed shows its raw code. */
 export const ACTIONS: readonly string[] =
   // One string, not a list of literals: these are codes of the API, not translation keys (npm run i18n:check reads literals).
-  'account.create account.update auth.password_change auth.password_check_failed auth.password_reset auth.password_reset_requested auth.session_revoked auth.sign_in auth.sign_in_failed auth.sign_in_locked auth.sign_out bank_account.create bank_account.update bank_movement.create bank_movement.void cash_deposit.record cash_deposit.void cash_session.close cash_session.open cash_session.review cash_setting.update customer.approve customer.create customer.reactivate customer.reject customer.stop customer.update customer.validate dimension.create dimension.delete dimension.update fiscal_year.open journal_entry.post journal_entry.void period.close period.reopen product.create product.update purchase_order.approve purchase_order.cancel purchase_order.create purchase_order.reject purchase_order.review purchase_order.submit purchase_order.update receipt.record receipt.void report.export sale.certify sale.issue sale.reject sale.void sale.void_refused sale.void_request stock_transfer.approve stock_transfer.create stock_transfer.reject supplier.approve supplier.create supplier.deactivate supplier.reactivate supplier.reject supplier.update supplier.validate supplier_invoice.record supplier_invoice.void supplier_payment.approve supplier_payment.prepare supplier_payment.reject supplier_payment.void system_account.update user.accept user.invitation_resend user.invite user.update'.split(
+  'account.create account.update auth.password_change auth.password_check_failed auth.password_reset auth.password_reset_requested auth.session_revoked auth.sign_in auth.sign_in_failed auth.sign_in_locked auth.sign_out bank_account.create bank_account.update bank_match.create bank_match.remove bank_movement.create bank_movement.void bank_statement.close bank_statement.discard bank_statement.import bank_statement.reopen card_settlement.create card_settlement.void cash_deposit.record cash_deposit.void cash_session.close cash_session.open cash_session.review cash_setting.update customer.approve customer.create customer.reactivate customer.reject customer.stop customer.update customer.validate dimension.create dimension.delete dimension.update fiscal_year.open journal_entry.post journal_entry.void period.close period.reopen product.create product.update purchase_order.approve purchase_order.cancel purchase_order.create purchase_order.reject purchase_order.review purchase_order.submit purchase_order.update receipt.record receipt.void report.export sale.certify sale.issue sale.reject sale.void sale.void_refused sale.void_request stock_transfer.approve stock_transfer.create stock_transfer.reject supplier.approve supplier.create supplier.deactivate supplier.reactivate supplier.reject supplier.update supplier.validate supplier_invoice.record supplier_invoice.void supplier_payment.approve supplier_payment.prepare supplier_payment.reject supplier_payment.void system_account.update user.accept user.invitation_resend user.invite user.update'.split(
     ' '
   );
 
@@ -14,9 +14,12 @@ export const ENTITY_TYPES = [
   'app_user',
   'auth_session',
   'bank_account',
+  'bank_match',
   'bank_movement',
+  'bank_statement',
   'branch',
   'business_line',
+  'card_settlement',
   'cash_deposit',
   'cash_session',
   'cash_setting',
@@ -83,6 +86,27 @@ export function recordText(entityType: string, summary: Record<string, unknown>)
     stock_transfer: () => (value('number') ? { key: 'audit.record.transferNumber', params: { number: value('number') } } : null),
     bank_account: () => (value('name') ? { key: 'audit.record.bankAccountName', params: { name: value('name') } } : null),
     bank_movement: () => (value('entry') ? { key: 'audit.record.bankMovementEntry', params: { number: value('entry') } } : null),
+    // 10a: a statement's and a match's events name the bank account and the month (UC-TRE-009, -011, -013, -023..025).
+    bank_statement: () =>
+      value('bankAccount') && value('month')
+        ? {
+            key: 'audit.record.bankStatement',
+            params: { account: value('bankAccount'), month: value('month')!.padStart(2, '0'), year: value('year') }
+          }
+        : null,
+    bank_match: () =>
+      value('bankAccount') && value('month')
+        ? {
+            key: 'audit.record.bankMatch',
+            params: { account: value('bankAccount'), month: value('month')!.padStart(2, '0'), year: value('year') }
+          }
+        : null,
+    card_settlement: () =>
+      value('processorReference')
+        ? { key: 'audit.record.cardSettlement', params: { processor: value('processor') ?? '', reference: value('processorReference') } }
+        : value('entry')
+          ? { key: 'audit.record.entryNumber', params: { number: value('entry') } }
+          : null,
     system_account: () => (value('role') ? { key: `audit.record.systemAccount.${value('role')}`, params: {} } : null),
     app_user: () =>
       value('name') || value('email') ? { key: 'audit.record.userName', params: { name: value('name') ?? value('email') } } : null

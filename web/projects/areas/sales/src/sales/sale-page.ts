@@ -21,6 +21,7 @@ import {
   formatQuantity,
   todayInGuatemala
 } from '@bba/ui';
+import { reconciledVoidLink } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { RECEIPT_TONE } from '../receipt-rules';
@@ -666,6 +667,8 @@ export class SalePage {
         confirmLabel: 'sales.page.confirm.confirm',
         icon: 'block',
         reason: { label: 'sales.page.confirm.reason', maxLength: VOID_REASON_LENGTH },
+        // 10a (BR-TRE-013): a void refused because its entry is reconciled in a closed month links to that month's reconciliation.
+        errorLink: reconciledVoidLink(this.session.can('bank.read')),
         errorParams: (error) => ({
           ...error.params,
           ...(typeof error.params['until'] === 'string' ? { until: formatDate(error.params['until'] as string) } : {})

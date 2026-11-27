@@ -651,7 +651,12 @@
         "reject": "Rechazar cierre",
         "confirmAction": "Confirmar cierre",
         "reasonRequired": "Escriba el motivo de la revisión."
-      }
+      },
+      "reconciled": {
+        "CERRADO": "Conciliado en {{period}}",
+        "ABIERTO": "Conciliado en {{period}}, mes abierto"
+      },
+      "reconciledPeriod": "{{month}} {{year}}"
     },
     "counter": {
       "title": "Punto de venta",

@@ -1,0 +1,210 @@
+import {
+  closeFigures,
+  defaultImportPeriod,
+  importablePeriods,
+  lineDateWindow,
+  lineKinds,
+  matchGroups,
+  monthEnd,
+  parseSignedMoney,
+  proposedClosing,
+  reconciliationError,
+  selectionOf,
+  settlementListQuery,
+  statementListQuery,
+  viewOf
+} from './reconciliation-rules';
+
+const A = '0193c1a0-2b00-7a10-8c01-0000000000a1';
+
+describe('selectionOf (UC-TRE-011 step 1, E6, E7)', () => {
+  it('takes one to one, one to many and many to one when the totals agree to the cent', () => {
+    expect(selectionOf([500000], [500000]).problem).toBeNull();
+    expect(selectionOf([300000], [100000, 200000])).toMatchObject({ problem: null, linesTotal: 300000, itemsTotal: 300000, difference: 0 });
+    expect(selectionOf([-50000, -30000], [-80000]).problem).toBeNull();
+  });
+
+  it('says why "Conciliar" is off', () => {
+    expect(selectionOf([], [1]).problem).toBe('NO_LINES');
+    expect(selectionOf([1], []).problem).toBe('NO_ITEMS');
+    expect(selectionOf([1, 2], [1, 2]).problem).toBe('MANY_TO_MANY');
+    expect(selectionOf([500000], [499999])).toMatchObject({ problem: 'UNBALANCED', difference: 1 });
+    expect(selectionOf(Array(201).fill(1), [201]).problem).toBe('TOO_MANY');
+  });
+});
+
+describe('closeFigures (UC-TRE-013 step 1, E5, E6)', () => {
+  const statement = {
+    openingBalance: 1_000_000,
+    linesTotal: -154_500,
+    bookBalance: 1_050_000,
+    outstanding: { bookDebits: 200_000, bookCredits: 150_000, bankCredits: 0, bankDebits: 4_500 }
+  };
+
+  it('shows the equation of TC-TRE-013-02: book less outstanding book items plus outstanding bank lines is the bank', () => {
+    expect(closeFigures(statement, 845_500)).toEqual({
+      opening: 1_000_000,
+      linesTotal: -154_500,
+      computed: 845_500,
+      bookBalance: 1_050_000,
+      outstandingBook: 50_000,
+      outstandingBank: -4_500,
+      adjustedBook: 995_500,
+      linesDifference: 0,
+      bookDifference: -150_000
+    });
+  });
+
+  it('has no difference while nothing is typed, and no computed balance without an opening', () => {
+    expect(closeFigures({ ...statement, openingBalance: null }, null)).toMatchObject({
+      computed: null,
+      linesDifference: null,
+      bookDifference: null
+    });
+  });
+
+  it('proposes the last running balance, else the opening plus the lines', () => {
+    expect(proposedClosing({ lastBalance: 16_504_00, openingBalance: 0, linesTotal: 1 })).toBe(16_504_00);
+    expect(proposedClosing({ lastBalance: null, openingBalance: 100, linesTotal: -40 })).toBe(60);
+    expect(proposedClosing({ lastBalance: null, openingBalance: null, linesTotal: -40 })).toBeNull();
+  });
+});
+
+describe('parseSignedMoney', () => {
+  it('reads a signed amount into cents', () => {
+    expect(parseSignedMoney('16,504.00')).toBe(1_650_400);
+    expect(parseSignedMoney('-45.5')).toBe(-4550);
+    expect(parseSignedMoney('Q 0.07')).toBe(7);
+    expect(parseSignedMoney('0')).toBe(0);
+    expect(parseSignedMoney('1.234')).toBeNull();
+    expect(parseSignedMoney('')).toBeNull();
+    expect(parseSignedMoney('-')).toBeNull();
+  });
+});
+
+describe('periods (UC-TRE-009 step 1, E2)', () => {
+  it('proposes the month after the latest statement, never after the current month', () => {
+    expect(defaultImportPeriod(null, '2026-11-27')).toEqual({ year: 2026, month: 11 });
+    expect(defaultImportPeriod({ year: 2026, month: 10 }, '2026-11-27')).toEqual({ year: 2026, month: 11 });
+    expect(defaultImportPeriod({ year: 2026, month: 11 }, '2026-11-27')).toEqual({ year: 2026, month: 11 });
+    expect(defaultImportPeriod({ year: 2026, month: 12 }, '2027-01-03')).toEqual({ year: 2027, month: 1 });
+  });
+
+  it('lists the months from January 2026, newest first, and knows month ends', () => {
+    const periods = importablePeriods('2026-03-15');
+    expect(periods).toEqual([
+      { year: 2026, month: 3 },
+      { year: 2026, month: 2 },
+      { year: 2026, month: 1 }
+    ]);
+    expect(monthEnd({ year: 2026, month: 2 })).toBe('2026-02-28');
+    expect(monthEnd({ year: 2028, month: 2 })).toBe('2028-02-29');
+  });
+
+  it('dates a movement from a line between the line and the month end; a carried line from the month start', () => {
+    expect(lineDateWindow({ date: '2026-11-05' }, { year: 2026, month: 11 })).toEqual({ min: '2026-11-05', max: '2026-11-30' });
+    expect(lineDateWindow({ date: '2026-10-20' }, { year: 2026, month: 11 })).toEqual({ min: '2026-11-01', max: '2026-11-30' });
+  });
+
+  it('offers the kinds the sign allows (UC-TRE-012 E3)', () => {
+    expect(lineKinds(4500)).toEqual(['DEPOSITO', 'NOTA_CREDITO_BANCARIA']);
+    expect(lineKinds(-4500)).toEqual(['NOTA_DEBITO_BANCARIA', 'TRANSFERENCIA']);
+  });
+});
+
+describe('the lists in the URL', () => {
+  it('reads the statements list, leaving out what the API would refuse', () => {
+    expect(statementListQuery({ cuenta: A, anio: '2026', estado: 'CERRADO', orden: 'bankAccount', pagina: '2' }, '2026-11-27', 50)).toEqual(
+      {
+        bankAccountId: A,
+        year: 2026,
+        status: ['CERRADO'],
+        sort: 'bankAccount',
+        page: 2,
+        size: 50
+      }
+    );
+    expect(statementListQuery({ cuenta: 'x', anio: '2025', estado: 'OTRO', orden: 'closingBalance' }, '2026-11-27', 50)).toEqual({
+      sort: '-period',
+      page: 1,
+      size: 50
+    });
+  });
+
+  it('reads the settlements list', () => {
+    expect(settlementListQuery({ procesador: ' Visa ', estado: 'ANULADA', desde: '2026-11-10', hasta: '2026-11-01' }, 50)).toEqual({
+      processor: 'Visa',
+      status: ['ANULADA'],
+      from: '2026-11-10',
+      sort: '-date',
+      page: 1,
+      size: 50
+    });
+  });
+
+  it('reads the view of the statement page', () => {
+    expect(viewOf('conciliadas')).toBe('conciliadas');
+    expect(viewOf('otra')).toBe('pendientes');
+    expect(viewOf(undefined)).toBe('pendientes');
+  });
+});
+
+describe('reconciliationError', () => {
+  it('says a line or item refusal by its reason, and a state refusal by its state', () => {
+    expect(reconciliationError({ code: 'TRE_LINE_STATUS_INVALID', params: { reason: 'MATCHED', lineId: A } }).key).toBe(
+      'treasury.errors.TRE_LINE_STATUS_INVALID.MATCHED'
+    );
+    expect(reconciliationError({ code: 'TRE_MATCH_ITEM_INVALID', params: { reason: 'AFTER_MONTH' } }).key).toBe(
+      'treasury.errors.TRE_MATCH_ITEM_INVALID.AFTER_MONTH'
+    );
+    expect(reconciliationError({ code: 'TRE_STATEMENT_STATUS_INVALID', params: { status: 'CERRADO' } }).key).toBe(
+      'treasury.errors.TRE_STATEMENT_STATUS_INVALID.CERRADO'
+    );
+  });
+
+  it('formats money, months, lines and entry lists for the text', () => {
+    expect(reconciliationError({ code: 'TRE_MATCH_UNBALANCED', params: { linesTotal: -849600, itemsTotal: -849599 } })).toEqual({
+      key: 'treasury.errors.TRE_MATCH_UNBALANCED',
+      params: { linesTotal: '-8,496.00', itemsTotal: '-8,495.99' }
+    });
+    expect(reconciliationError({ code: 'TRE_STATEMENT_PREVIOUS_OPEN', params: { month: 10, year: 2026 } }).params).toEqual({
+      month: '10',
+      year: 2026
+    });
+    expect(reconciliationError({ code: 'TRE_STATEMENT_BALANCE_CHAIN', params: { index: 1, expected: 100, balance: 200 } }).params).toEqual({
+      index: 2,
+      expected: '1.00',
+      balance: '2.00'
+    });
+    expect(reconciliationError({ code: 'TRE_RECONCILIATION_MATCH_VOIDED', params: { entries: ['EG-1', 'EG-2'] } }).params).toEqual({
+      entries: 'EG-1, EG-2'
+    });
+  });
+
+  it('falls back to the code of core', () => {
+    expect(reconciliationError({ code: 'VERSION_CONFLICT', params: {} }).key).toBe('core.errors.VERSION_CONFLICT');
+  });
+});
+
+describe('matchGroups (UC-TRE-019 "Conciliadas")', () => {
+  const ref = (id: string) => ({ id, statementId: 'S11', year: 2026, month: 11 });
+  const line = (id: string, date: string, amount: number, match: string | null) =>
+    ({ id, statementId: 'S11', date, amount, match: match ? ref(match) : null }) as never;
+  const item = (entryId: string, date: string, amount: number, match: string, entryStatus = 'POSTED') =>
+    ({ entryId, lineNo: 1, date, amount, entryStatus, match: ref(match) }) as never;
+
+  it("puts each match's lines beside its items, by date, and marks a voided item", () => {
+    const groups = matchGroups(
+      [line('l2', '2026-11-10', 300000, 'M2'), line('l1', '2026-11-05', -849600, 'M1'), line('l3', '2026-11-12', 1, null)],
+      [item('e1', '2026-11-02', -849600, 'M1', 'VOIDED'), item('e2', '2026-11-09', 100000, 'M2'), item('e3', '2026-11-09', 200000, 'M2')]
+    );
+    expect(groups.map((g) => [g.matchId, g.lines.length, g.items.length, g.total, g.voided])).toEqual([
+      ['M1', 1, 1, -849600, true],
+      ['M2', 1, 2, 300000, false]
+    ]);
+  });
+
+  it('totals a match by its items while none of its lines is on screen', () => {
+    expect(matchGroups([], [item('e1', '2026-11-02', -20000, 'M3')])[0].total).toBe(-20000);
+  });
+});

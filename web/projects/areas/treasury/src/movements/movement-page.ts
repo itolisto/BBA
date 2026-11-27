@@ -18,6 +18,7 @@ import {
   formatInstant,
   formatMoney
 } from '@bba/ui';
+import { reconciledVoidLink } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { MOVEMENT_TONE, VOID_REASON_LENGTH } from '../movement-rules';
@@ -297,6 +298,8 @@ export class MovementPage {
         confirmLabel: 'treasury.movementPage.confirm.confirm',
         icon: 'block',
         reason: { label: 'treasury.movementPage.confirm.reason', maxLength: VOID_REASON_LENGTH },
+        // 10a (BR-TRE-013): a void refused because its entry is reconciled in a closed month links to that month's reconciliation.
+        errorLink: reconciledVoidLink(this.session.can('bank.read')),
         action: (reason) =>
           firstValueFrom(this.api.voidBankMovement({ path: { id: m.id }, header: { 'If-Match': `"${m.version}"` } }, { reason }))
       })

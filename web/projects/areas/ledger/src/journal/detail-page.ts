@@ -17,6 +17,7 @@ import {
   formatMoney,
   TableComponent
 } from '@bba/ui';
+import { reconciledVoidLink } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 
@@ -122,6 +123,8 @@ export class EntryDetailPage implements OnInit {
     const document = entry.document;
     if (!document) return null;
     if (document.type === 'BANK_MOVEMENT') return this.session.can('bank.read') ? ['/tesoreria/movimientos', document.id] : null;
+    // 10a: a card settlement's entry names the settlement (UC-TRE-017, `bank.read`).
+    if (document.type === 'CARD_SETTLEMENT') return this.session.can('bank.read') ? ['/tesoreria/liquidaciones', document.id] : null;
     if (document.type === 'SUPPLIER_INVOICE') return this.session.can('supplier_invoice.read') ? ['/compras/facturas', document.id] : null;
     if (document.type === 'SUPPLIER_PAYMENT') return this.session.can('payment.read') ? ['/compras/pagos', document.id] : null;
     if (document.type === 'SALE') return this.session.can('sale.read') ? ['/ventas', document.id] : null;
@@ -169,6 +172,8 @@ export class EntryDetailPage implements OnInit {
         confirmLabel: 'ledger.detail.void',
         icon: 'block',
         reason: { label: 'ledger.detail.reason', maxLength: REASON_LENGTH },
+        // 10a (BR-TRE-013): a void refused because its entry is reconciled in a closed month links to that month's reconciliation.
+        errorLink: reconciledVoidLink(this.session.can('bank.read')),
         action: (reason) => firstValueFrom(this.api.voidJournalEntry({ path: { id: entry.id } }, { reason }))
       })
       .subscribe((done) => {

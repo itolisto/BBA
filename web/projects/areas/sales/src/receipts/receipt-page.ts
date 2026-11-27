@@ -19,6 +19,7 @@ import {
   formatInstant,
   formatMoney
 } from '@bba/ui';
+import { reconciledVoidLink } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { RECEIPT_REASON_LENGTH, RECEIPT_TONE, isBankForm } from '../receipt-rules';
@@ -412,6 +413,8 @@ export class ReceiptPage {
         confirmLabel: 'sales.receiptPage.confirm.confirm',
         icon: 'block',
         reason: { label: 'sales.receiptPage.confirm.reason', maxLength: RECEIPT_REASON_LENGTH },
+        // 10a (BR-TRE-013): a void refused because its entry is reconciled in a closed month links to that month's reconciliation.
+        errorLink: reconciledVoidLink(this.session.can('bank.read')),
         errorParams: (error) => this.refusalParams(error),
         action: async (reason) => {
           try {
