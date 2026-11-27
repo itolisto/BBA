@@ -11,7 +11,9 @@ export const RECEIPT_STATUSES: readonly ReceiptStatus[] = ['CONTABILIZADO', 'ANU
 /** The status tones of components.md, "Status tone table" (Receipt). */
 export const RECEIPT_TONE: Readonly<Record<ReceiptStatus, StatusTone>> = {
   CONTABILIZADO: 'success',
-  ANULADO: 'neutral'
+  ANULADO: 'neutral',
+  // 10a-2 (UC-SAL-011): its cheque returned, the sales owed again; the screens of the return come with the web stage.
+  DEVUELTO: 'warning'
 };
 
 /** BR-SAL-018: cash, then the three bank forms, in the order of the page's select. */

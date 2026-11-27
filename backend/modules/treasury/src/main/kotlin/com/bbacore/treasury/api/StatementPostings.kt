@@ -41,7 +41,8 @@ data class HeldStatementLine(
 /**
  * A document of another module recorded from a bank statement line and matched with it in its own transaction (increment 10a-2,
  * `UseCase-TRE.md`, "What 10a-2 asks of treasury"; first caller `sales`, a cash deposit's correction, UC-POS-010 A1, and its void,
- * UC-POS-011). Treasury's own postings from a line (UC-TRE-012, UC-TRE-015) take the same claim. It joins the caller's transaction.
+ * UC-POS-011; since stage 2 a cheque's return, UC-SAL-011 A1, and its void, UC-SAL-012). Treasury's own postings from a line (UC-TRE-012,
+ * UC-TRE-015) take the same claim. It joins the caller's transaction.
  *
  * BR-TRE-016: a line feeds one live posting of any kind; the claim is treasury's row (`bank_statement_line_claim`), written only
  * here; the caller's database check proves its document holds it (a sales-owned trigger on the claim table).

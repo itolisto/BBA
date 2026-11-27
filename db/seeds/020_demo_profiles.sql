@@ -28,6 +28,8 @@
 -- (cash.operate, sale.create, sale.read, customer.read, product.read, stock.read, account.read, dimension.read, receipt.create,
 -- receipt.read), PERMISSIONS.md, "Seeded profiles".
 -- The fix round of 7d (2026-11-26): cash.configure, the company's cash-difference limit (UC-POS-009), for ADMIN only.
+-- The returned-cheque code (the user's approved 10a-2 list, 2026-11-27, built with stage 2): receipt.return for ADMIN, TESORERIA and
+-- FIN_GER (UC-SAL-011); its void is receipt.void (UC-SAL-012).
 -- The profile names are working names for the demo; the prototype shows only the codes.
 --
 -- When PERMISSIONS.md changes, change this file with it. A code no backend module declares yet is stored
@@ -108,6 +110,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'purchase_order.review'),
   ('ADMIN', 'receipt.create'),
   ('ADMIN', 'receipt.read'),
+  ('ADMIN', 'receipt.return'),
   ('ADMIN', 'receipt.void'),
   ('ADMIN', 'report.read'),
   ('ADMIN', 'sale.approve'),
@@ -222,6 +225,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('TESORERIA', 'payment.read'),
   ('TESORERIA', 'receipt.create'),
   ('TESORERIA', 'receipt.read'),
+  ('TESORERIA', 'receipt.return'),
   ('TESORERIA', 'report.read'),
   ('TESORERIA', 'sale.read'),
   ('TESORERIA', 'supplier.read'),
@@ -254,6 +258,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('FIN_GER', 'period.reopen'),
   ('FIN_GER', 'purchase_order.read'),
   ('FIN_GER', 'receipt.read'),
+  ('FIN_GER', 'receipt.return'),
   ('FIN_GER', 'receipt.void'),
   ('FIN_GER', 'report.read'),
   ('FIN_GER', 'sale.read'),

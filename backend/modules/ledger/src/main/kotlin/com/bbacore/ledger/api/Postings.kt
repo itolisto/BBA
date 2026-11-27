@@ -17,7 +17,8 @@ enum class DocumentType(
      * BR-JRN-015: the debit lines of this document's entry copy the account and the dimension values of another entry's credit
      * lines (a supplier payment's, its invoices'), so the ledger does not refuse them because that account or those values are
      * inactive now, or because the account requires a dimension now that the copied line does not carry (2026-11-24); the
-     * document module's deferred check proves the copy (migration `pay_supplier_payment`).
+     * document module's deferred check proves the copy (migration `pay_supplier_payment`). Since 10a-2 also a cheque's return
+     * ([RECEIPT_RETURN]), whose debit lines copy its receipt's credit lines (BR-JRN-016 as widened; migration `sal_receipt_return`).
      */
     val copiesDebits: Boolean = false,
     /**
@@ -51,6 +52,13 @@ enum class DocumentType(
      * account the bank credited, `EG` posts a shortage and `IN` an overage against "Diferencias de caja" (BR-POS-009).
      */
     CASH_DEPOSIT_CORRECTION(PostingOrigin.SALES),
+
+    /**
+     * A cheque receipt's return (UC-SAL-011, increment 10a-2): its entry `EG` credits the bank the receipt debited and debits, line by
+     * line, the receivables the receipt credited, copying those credit lines (BR-SAL-022, BR-JRN-016 as widened; the proof is the
+     * migration `sal_receipt_return`).
+     */
+    RECEIPT_RETURN(PostingOrigin.SALES, copiesDebits = true),
 }
 
 /** Why a document posts an entry: one document may post more than one (a sale and its cost). One live entry per purpose. */
@@ -83,7 +91,7 @@ data class PostingLine(
 )
 
 /**
- * A module's posting. [type] is the entry type from the catalogue (BR-NUM-001: `IN`, `EG`, `TB` for treasury, `CO` and `EG` for purchasing, `VE`, `IN` and `EG` for sales), [reference] what
+ * A module's posting. [type] is the entry type from the catalogue (BR-NUM-001: `IN`, `EG`, `TB` for treasury, `CO` and `EG` for purchasing, `VE`, `IN`, `EG` and `TB` for sales), [reference] what
  * the books show beside the number (the document's number, or the bank's reference), [actor] the user the entry is recorded for.
  */
 data class PostingCommand(

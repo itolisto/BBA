@@ -45,13 +45,14 @@ import java.util.UUID
 import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiBody
 
 /**
- * UC-SAL-006..010: the receivables aged by customer and the customers' receipts. The aging answers JSON by default and, asked with
+ * UC-SAL-006..012: the receivables aged by customer, the customers' receipts and (10a-2) their returned cheques. The aging answers JSON by default and, asked with
  * `Accept: text/csv`, the same rows as a file (the CSV handler is left out of the OpenAPI document, as the books', ReportController).
  */
 @RestController
 @Tag(name = "SAL")
 internal class ReceiptController(
     private val receipts: ReceiptService,
+    private val returns: ReceiptReturnService,
     private val receivables: ReceivablesService,
     private val idempotency: Idempotency,
     private val clock: Clock,
@@ -250,6 +251,90 @@ internal class ReceiptController(
         return answer(receipts.void(receiptId, version, checkNotNull(reason), session))
     }
 
+    // ---- UC-SAL-011, UC-SAL-012 (increment 10a-2) -------------------------------------------------------------------------------
+
+    @RequiresPermission(SalPermissions.RECEIPT_RETURN)
+    @PostMapping("$PATH/{id}/return")
+    @Operation(
+        operationId = "returnReceipt",
+        summary =
+            "UC-SAL-011: Record a returned cheque on a cheque receipt, which posts the return's entry and reopens its sales " +
+                "(bank.read and bank.reconcile too from a statement line)",
+        responses = [
+            ApiResponse(
+                responseCode = "200",
+                description = "The receipt, DEVUELTO, with its return",
+                headers = [Header(name = HttpHeaders.ETAG, schema = Schema(type = "string"))],
+                content = [Content(schema = Schema(implementation = ReceiptResponse::class))],
+            ),
+        ],
+    )
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = ReturnReceiptRequest::class))])
+    fun returnCheque(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(description = "The receipt's version the client read, quoted: `\"1\"`", required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @Parameter(description = "A UUID chosen by the client for this attempt", required = true)
+        @RequestHeader(name = Idempotency.HEADER, required = false) key: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<JsonNode> {
+        val receiptId = uuid(id)
+        val command = parseReturn(body) // E3
+        val version = IfMatch.parse(ifMatch) // E6
+        return idempotency
+            .run(key, "POST", "$PATH/$receiptId/return", body, session.userId) {
+                val returned = returns.record(receiptId, version, command, session)
+                Created(200, mapOf(HttpHeaders.ETAG to IfMatch.etag(returned.version)), returned)
+            }.toResponseEntity()
+    }
+
+    @RequiresPermission(SalPermissions.RECEIPT_VOID)
+    @PostMapping("$PATH/{id}/return/void")
+    @Operation(
+        operationId = "voidReceiptReturn",
+        summary = "UC-SAL-012: Void a returned cheque's record, which reverses its entry and applies the receipt again (never its author)",
+    )
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = VoidReceiptReturnRequest::class))])
+    fun voidReturn(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(description = "The receipt's version the client read, quoted: `\"2\"`", required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<ReceiptResponse> {
+        val receiptId = uuid(id)
+        val fields = JsonBody.of(body, REASON)
+        val reason = fields.string(REASON, required = true, maxLength = MAX_REASON, trim = true)
+        fields.validate() // E3
+        val version = IfMatch.parse(ifMatch) // E5
+        return answer(returns.void(receiptId, version, checkNotNull(reason), session))
+    }
+
+    /** UC-SAL-011 E3: every fault of the body in one answer (BR-SAL-022). */
+    private fun parseReturn(body: JsonNode?): ReturnCommand {
+        val fields = JsonBody.of(body, REASON, STATEMENT_LINE_ID, DATE)
+        val extra = mutableListOf<FieldError>()
+        val reason = fields.string(REASON, required = true, maxLength = MAX_REASON, trim = true)
+        val line = fields.optionalUuid(STATEMENT_LINE_ID)
+        val fromLine = body?.get(STATEMENT_LINE_ID)?.isNull == false
+        // The date: with a line only (a return is dated today otherwise).
+        val dateSent = body?.get(DATE)?.isNull == false
+        val date =
+            when {
+                dateSent && !fromLine -> null.also { extra += FieldError(DATE, FieldErrorCode.NOT_ALLOWED_VALUE) }
+                dateSent -> fields.date(DATE)
+                else -> null
+            }
+        try {
+            fields.validate()
+        } catch (refused: ApiException) {
+            throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = refused.fieldErrors + extra)
+        }
+        if (extra.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = extra)
+        return ReturnCommand(checkNotNull(reason), line, date)
+    }
+
     /** UC-SAL-009 step 3, E2: every fault of the body in one answer (BR-SAL-017, BR-SAL-018). */
     private fun parse(body: JsonNode?): ReceiptCommand {
         val fields =
@@ -407,6 +492,8 @@ internal class ReceiptController(
         const val APPLICATIONS = "applications"
         const val SALE_ID = "saleId"
         const val REASON = "reason"
+        const val STATEMENT_LINE_ID = "statementLineId"
+        const val DATE = "date"
         const val MAX_Q = 50
         const val MAX_CODE = 30
         const val MAX_REFERENCE = 40

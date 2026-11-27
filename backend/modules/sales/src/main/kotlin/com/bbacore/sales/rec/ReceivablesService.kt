@@ -187,17 +187,22 @@ internal class ReceivablesService(
 
         /**
          * The customers with a balance at `:asOf`, one row each: their credit sales with a balance at `:asOf` (the total less the
-         * applications of the receipts dated on or before `:asOf` and posted, or voided after it; BR-SAL-021), summed by bucket of
+         * applications of the receipts dated on or before `:asOf` and posted, or voided after it; BR-SAL-021; 10a-2: and not returned
+         * at `:asOf`, by a return dated on or before it and not voided by then, BR-SAL-022), summed by bucket of
          * days past due (0 or less: current). As measured, a scan of the tenant's sales (one customer's through `sale_customer_idx`),
-         * the applications through `receipt_application_sale_idx` (plans in the migration `sal_receipt`). `:customer` null means every customer.
+         * the applications through `receipt_application_sale_idx` (plans in the migration `sal_receipt`), a receipt's returns by a hash anti
+         * join over `receipt_return` (ReceiptReturnIndexPlanTest). `:customer` null means every customer.
          */
         const val AGGREGATE_TEMPLATE =
             "WITH paid AS (" +
                 "SELECT x.sale_id, sum(x.amount) AS amount FROM receipt_application x " +
                 "JOIN receipt r ON r.tenant_id = x.tenant_id AND r.id = x.receipt_id " +
                 "WHERE x.tenant_id = :tenant AND r.receipt_date <= :asOf RECEIPT_FILTER" +
-                "AND (r.status = 'CONTABILIZADO' " +
+                "AND (r.status IN ('CONTABILIZADO', 'DEVUELTO') " +
                 "OR (r.status = 'ANULADO' AND (r.voided_at AT TIME ZONE 'America/Guatemala')::date > :asOf)) " +
+                "AND NOT EXISTS (SELECT 1 FROM receipt_return t WHERE t.tenant_id = r.tenant_id AND t.receipt_id = r.id " +
+                "AND t.return_date <= :asOf " +
+                "AND (t.status = 'REGISTRADA' OR (t.voided_at AT TIME ZONE 'America/Guatemala')::date > :asOf)) " +
                 "GROUP BY x.sale_id" +
                 "), open AS (" +
                 "SELECT s.customer_id, s.total - coalesce(pd.amount, 0) AS balance, :asOf - s.due_date AS days FROM sale s " +

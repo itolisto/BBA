@@ -1,0 +1,580 @@
+package com.bbacore.sales.rec
+
+import com.bbacore.audit.api.ActorDirectory
+import com.bbacore.audit.api.AuditActor
+import com.bbacore.audit.api.AuditEvent
+import com.bbacore.audit.api.AuditWriter
+import com.bbacore.kernel.UuidV7
+import com.bbacore.ledger.api.BookLineRef
+import com.bbacore.ledger.api.DocumentRef
+import com.bbacore.ledger.api.DocumentType
+import com.bbacore.ledger.api.PostingCommand
+import com.bbacore.ledger.api.PostingLine
+import com.bbacore.ledger.api.PostingPurpose
+import com.bbacore.ledger.api.Postings
+import com.bbacore.ledger.api.refuseVoidByAuthor
+import com.bbacore.partners.api.Customers
+import com.bbacore.platform.api.error.AccessErrorCode
+import com.bbacore.platform.api.error.ApiException
+import com.bbacore.platform.api.error.FieldError
+import com.bbacore.platform.api.error.FieldErrorCode
+import com.bbacore.platform.api.error.GenericErrorCode
+import com.bbacore.platform.api.persistence.instantOrNull
+import com.bbacore.platform.api.persistence.toSqlTimestamp
+import com.bbacore.platform.api.security.CurrentSession
+import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.platform.api.time.BusinessDate
+import com.bbacore.sales.sal.FelStatus
+import com.bbacore.sales.sal.SalErrorCode
+import com.bbacore.sales.sal.SalPermissions
+import com.bbacore.sales.sal.SaleCollections
+import com.bbacore.sales.sal.SaleCondition
+import com.bbacore.sales.sal.SaleStatus
+import com.bbacore.treasury.api.BankAccounts
+import com.bbacore.treasury.api.BankReconciliations
+import com.bbacore.treasury.api.StatementPostings
+import com.bbacore.treasury.api.lineAmountMismatch
+import com.bbacore.treasury.api.lineOtherAccount
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.jdbc.support.SqlArrayValue
+import org.springframework.stereotype.Component
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+
+/**
+ * UC-SAL-011 and UC-SAL-012 (increment 10a-2, BR-SAL-022): a cheque receipt the bank returned, and the void of that return. A return
+ * posts its entry `EG` through `ledger.api.Postings` in its own transaction (ADR-0016), the receipt's entry mirrored; recorded from the
+ * bank's debit line it is matched with that line and claims it through `treasury.api.StatementPostings` (BR-TRE-015, BR-TRE-016).
+ * Plain SQL with a lock and a conditional update, as the receipts; the database keeps the same rules (migration `sal_receipt_return`).
+ *
+ * Lock order (UseCase-SAL.md, "The returned cheques", "Lock order", as built). A return: the receipt `FOR NO KEY UPDATE`, its sales in
+ * id order `FOR NO KEY UPDATE`, the customer (`Customers.lock`), the receipt's bank account `FOR SHARE`, from a line the line read
+ * without a lock then `StatementPostings.lockLine` (the bank account again `FOR SHARE`, the statement's previous `FOR SHARE`, the
+ * statement `FOR NO KEY UPDATE`, the line `FOR UPDATE`), `Postings.post` (the accounts and values shared, the period shared, the `EG`
+ * counter), `claimAndMatch`, the insert of the return and the receipt's update (the balance trigger under the customer's lock). Its
+ * void: the receipt, its live return `FOR NO KEY UPDATE`, its sales in id order, the customer, `Postings.voidFor` (the period shared,
+ * the `AJ` counter, the entry `FOR NO KEY UPDATE`, `EntryVoidHolds`), `StatementPostings.release` (the claim's row, never the line),
+ * the updates. Both take the receipt first, as its void does (UC-SAL-010), and the sales before the customer, as every receipt writer.
+ */
+@Service
+internal class ReceiptReturnService(
+    private val jdbc: JdbcClient,
+    private val receipts: ReceiptService,
+    private val customers: Customers,
+    private val bankAccounts: BankAccounts,
+    private val statementPostings: StatementPostings,
+    private val postings: Postings,
+    private val collections: SaleCollections,
+    private val audit: AuditWriter,
+    private val clock: Clock,
+) {
+    private class ReceiptRow(
+        val id: UUID,
+        val number: String,
+        val status: ReceiptStatus,
+        val customerId: UUID,
+        val receiptDate: LocalDate,
+        val form: ReceiptForm,
+        val bankAccountId: UUID?,
+        val debitAccountId: UUID,
+        val reference: String?,
+        val amount: Long,
+        val entryId: UUID,
+        val version: Long,
+    )
+
+    private class Application(
+        val lineNo: Int,
+        val saleId: UUID,
+        val amount: Long,
+    )
+
+    private class SaleRow(
+        val id: UUID,
+        val number: String,
+        val condition: SaleCondition,
+        val status: SaleStatus,
+        val felStatus: FelStatus,
+        val total: Long,
+    )
+
+    private class LiveReturn(
+        val id: UUID,
+        val statementLineId: UUID?,
+        val entryId: UUID,
+        val createdBy: UUID,
+        val version: Long,
+    )
+
+    /** UC-SAL-011 steps 3 to 7, in the transaction of the idempotent request. The step and flow numbers are the use case's. */
+    @Transactional
+    @Suppress("LongMethod")
+    fun record(
+        receiptId: UUID,
+        expectedVersion: Long,
+        command: ReturnCommand,
+        session: CurrentSession,
+    ): ReceiptResponse {
+        // Step 3, E7: a statement line needs bank.read, then bank.reconcile, before any lock.
+        if (command.statementLineId != null) {
+            for (code in listOf(SalPermissions.BANK_READ, BANK_RECONCILE)) {
+                if (code !in session.permissions) throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to code))
+            }
+        }
+        // Step 4: the receipt FOR NO KEY UPDATE (E2), a cheque (E4), posted (E5), at the version the client read (E6).
+        val receipt = lockReceipt(receiptId) ?: throw notFound()
+        if (receipt.form != ReceiptForm.CHEQUE) {
+            throw ApiException(SalErrorCode.SAL_RETURN_NOT_CHEQUE, mapOf("form" to receipt.form.name))
+        }
+        if (receipt.status != ReceiptStatus.CONTABILIZADO) {
+            throw ApiException(SalErrorCode.SAL_RECEIPT_STATUS_INVALID, mapOf("status" to receipt.status.name))
+        }
+        if (receipt.version != expectedVersion) {
+            throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to receipt.version))
+        }
+        // Step 4: its sales in id order, the customer, the receipt's bank account FOR SHARE (it has movements since the receipt).
+        val applications = applications(receiptId)
+        val sales = lockSales(applications.map { it.saleId })
+        val customer = checkNotNull(customers.lock(receipt.customerId)) { "a receipt's customer exists (a foreign key)" }
+        val bankAccountId = checkNotNull(receipt.bankAccountId) { "a cheque receipt names its bank account (receipt_form_bank_ck)" }
+        bankAccounts.find(listOf(bankAccountId), forShare = true)
+
+        // A1 step 3 (E8): the line, read first to tell another account's (OTHER_ACCOUNT), then held in treasury's order; the bank's
+        // debit of the receipt's amount; the date a day of its window, not before the receipt.
+        val held =
+            command.statementLineId?.let { lineId ->
+                val seen =
+                    statementPostings.lines(listOf(lineId))[lineId]
+                        ?: throw ApiException(
+                            GenericErrorCode.VALIDATION_FAILED,
+                            fieldErrors = listOf(FieldError(STATEMENT_LINE_ID, FieldErrorCode.REFERENCE_NOT_FOUND)),
+                        )
+                if (seen.bankAccountId != bankAccountId) throw lineOtherAccount(seen.id)
+                statementPostings.lockLine(lineId)
+            }
+        if (held != null && held.amount != -receipt.amount) throw lineAmountMismatch(held.amount, receipt.amount, KIND)
+        val date =
+            if (held == null) {
+                BusinessDate.today(clock)
+            } else {
+                // The window's end capped at today (db-reviewer 2026-11-27, W1): a return dated later would leave the aging at today
+                // short of the stored balance (C-005) until that day.
+                val start = maxOf(held.windowStart, receipt.receiptDate)
+                val end = minOf(held.windowEnd, BusinessDate.today(clock))
+                val chosen = command.date ?: start
+                if (chosen.isBefore(start) || chosen.isAfter(end)) {
+                    throw ApiException(
+                        GenericErrorCode.VALIDATION_FAILED,
+                        fieldErrors =
+                            listOf(
+                                FieldError(
+                                    DATE,
+                                    FieldErrorCode.OUT_OF_RANGE,
+                                    mapOf("min" to start.toString(), "max" to end.toString()),
+                                ),
+                            ),
+                    )
+                }
+                chosen
+            }
+
+        // Steps 5 and 6 (BR-SAL-022, BR-JRN-016): line 1 the credit of the amount on the account the receipt debited, with no
+        // dimension; then the debit of each application, copying the receipt's credit line for it (its account and dimensions).
+        val receiptLines = postings.lines(receipt.entryId).associateBy { it.lineNo }
+        val cheque = receipt.reference.orEmpty()
+        val debits =
+            applications.map { application ->
+                val credit =
+                    receiptLines[application.lineNo + 1]?.takeIf { it.credit == application.amount && it.debit == 0L }
+                        ?: error("a receipt's line n + 1 credits application n (receipt_entry_agrees)")
+                PostingLine(
+                    accountId = credit.accountId,
+                    debit = credit.credit,
+                    credit = 0,
+                    description = "Cheque devuelto, factura ${sales.getValue(application.saleId).number}",
+                    branchId = credit.branchId,
+                    costCenterId = credit.costCenterId,
+                    businessLineId = credit.businessLineId,
+                    projectId = credit.projectId,
+                )
+            }
+        val now = clock.instant()
+        val id = UuidV7.generate(now)
+        val document = DocumentRef(DocumentType.RECEIPT_RETURN, id)
+        val entry =
+            postings.post(
+                PostingCommand(
+                    document = document,
+                    purpose = PostingPurpose.MAIN,
+                    type = ENTRY_TYPE,
+                    date = date,
+                    concept = "Cheque devuelto ${receipt.number} · ${customer.legalName} · cheque $cheque".take(MAX_CONCEPT),
+                    reference = receipt.number,
+                    lines =
+                        listOf(
+                            PostingLine(
+                                accountId = receipt.debitAccountId,
+                                debit = 0,
+                                credit = receipt.amount,
+                                description = "Cheque $cheque devuelto",
+                            ),
+                        ) + debits,
+                    actor = session.userId,
+                ),
+            )
+        // A1 step 3: the match of the line with the return's line 1, and the line's claim (BR-TRE-016).
+        held?.let { statementPostings.claimAndMatch(it.id, document, entry.id, listOf(BookLineRef(entry.id, 1)), session.userId) }
+
+        // Step 7: the return (its guard checks the receipt again), the receipt DEVUELTO (the balance trigger raises customer_balance).
+        val tenant = TenantContext.require()
+        jdbc
+            .sql(
+                "INSERT INTO receipt_return (id, tenant_id, receipt_id, return_date, amount, credit_account_id, reason, " +
+                    "statement_line_id, entry_id, created_at, created_by, updated_at, updated_by) " +
+                    "VALUES (:id, :tenant, :receipt, :date, :amount, :credit, :reason, :line, :entry, :now, :user, :now, :user)",
+            ).param("id", id)
+            .param("tenant", tenant)
+            .param("receipt", receipt.id)
+            .param("date", date)
+            .param("amount", receipt.amount)
+            .param("credit", receipt.debitAccountId)
+            .param("reason", command.reason)
+            .param("line", held?.id)
+            .param("entry", entry.id)
+            .param("now", now.toSqlTimestamp())
+            .param("user", session.userId)
+            .update()
+        setStatus(receipt, ReceiptStatus.CONTABILIZADO, ReceiptStatus.DEVUELTO, now, session.userId)
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "receipt.return",
+                entityType = ReceiptService.ENTITY,
+                entityId = receipt.id,
+                before = mapOf("number" to receipt.number, "status" to receipt.status.name),
+                after =
+                    linkedMapOf(
+                        "number" to receipt.number,
+                        "status" to ReceiptStatus.DEVUELTO.name,
+                        "return" to id.toString(),
+                        "customer" to customer.code,
+                        "cheque" to receipt.reference,
+                        "amount" to receipt.amount,
+                        "returnDate" to date.toString(),
+                        "reason" to command.reason,
+                        "entry" to entry.number,
+                        "sales" to applications.map { mapOf("sale" to sales.getValue(it.saleId).number, "amount" to it.amount) },
+                    ),
+            ),
+        )
+        return receipts.detailOf(receipt.id, session.permissions)
+    }
+
+    /** UC-SAL-012 steps 4 and 5. The step and flow numbers are the use case's. */
+    @Transactional
+    fun void(
+        receiptId: UUID,
+        expectedVersion: Long,
+        reason: String,
+        session: CurrentSession,
+    ): ReceiptResponse {
+        // Step 4: the receipt (E2), returned (E4), at the version the client read (E5); its live return, not voided by its author (E6).
+        val receipt = lockReceipt(receiptId) ?: throw notFound()
+        if (receipt.status != ReceiptStatus.DEVUELTO) {
+            throw ApiException(SalErrorCode.SAL_RECEIPT_STATUS_INVALID, mapOf("status" to receipt.status.name))
+        }
+        if (receipt.version != expectedVersion) {
+            throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to receipt.version))
+        }
+        val live = lockLiveReturn(receiptId) ?: error("a DEVUELTO receipt has its live return (receipt_return_state_agrees)")
+        refuseVoidByAuthor(DocumentType.RECEIPT_RETURN, live.createdBy, session.userId)
+        // Step 4: its sales in id order, each a live certified sale (E8) whose balance, read under its lock, takes its application
+        // again (E7); then the customer.
+        val applications = applications(receiptId)
+        val sales = lockSales(applications.map { it.saleId })
+        applications.forEach { application ->
+            val sale = sales.getValue(application.saleId)
+            if (sale.status != SaleStatus.EMITIDA || sale.felStatus != FelStatus.CERTIFICADO) {
+                throw ApiException(
+                    SalErrorCode.SAL_SALE_NOT_COLLECTABLE,
+                    mapOf(
+                        "line" to application.lineNo,
+                        "sale" to sale.number,
+                        "status" to sale.status.name,
+                        "felStatus" to sale.felStatus.name,
+                    ),
+                )
+            }
+        }
+        val collected = collections.collected(sales.keys)
+        applications.forEach { application ->
+            val sale = sales.getValue(application.saleId)
+            val balance = if (sale.condition == SaleCondition.CREDITO) sale.total - (collected[sale.id] ?: 0) else 0
+            if (application.amount > balance) {
+                throw ApiException(
+                    SalErrorCode.SAL_RECEIPT_ABOVE_BALANCE,
+                    mapOf("line" to application.lineNo, "sale" to sale.number, "balance" to balance, "amount" to application.amount),
+                )
+            }
+        }
+        checkNotNull(customers.lock(receipt.customerId)) { "a receipt's customer exists (a foreign key)" }
+
+        // Step 5: the reversal (E9, E10), the line's claim released (BR-TRE-016; its match stays, A1), the updates.
+        val document = DocumentRef(DocumentType.RECEIPT_RETURN, live.id)
+        val voided = postings.voidFor(document, reason, session.userId)
+        check(voided.size == 1 && voided.single().id == live.entryId) { "a registered return has exactly its one live entry" }
+        if (live.statementLineId !=
+            null
+        ) {
+            check(statementPostings.release(document, session.userId)) { "a return from a line holds its claim" }
+        }
+        val now = clock.instant()
+        val updated =
+            jdbc
+                .sql(
+                    "UPDATE receipt_return SET status = 'ANULADA', void_reason = :reason, voided_at = :now, voided_by = :user, " +
+                        "updated_at = :now, updated_by = :user, version = version + 1 " +
+                        "WHERE tenant_id = :tenant AND id = :id AND version = :version AND status = 'REGISTRADA'",
+                ).param("reason", reason)
+                .param("now", now.toSqlTimestamp())
+                .param("user", session.userId)
+                .param("tenant", TenantContext.require())
+                .param("id", live.id)
+                .param("version", live.version)
+                .update()
+        check(updated == 1) { "the return was locked, so the conditional update must find it" }
+        setStatus(receipt, ReceiptStatus.DEVUELTO, ReceiptStatus.CONTABILIZADO, now, session.userId)
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "receipt.return_void",
+                entityType = ReceiptService.ENTITY,
+                entityId = receipt.id,
+                before = mapOf("number" to receipt.number, "status" to receipt.status.name, "entry" to voided.single().number),
+                after =
+                    linkedMapOf(
+                        "number" to receipt.number,
+                        "status" to ReceiptStatus.CONTABILIZADO.name,
+                        "return" to live.id.toString(),
+                        "reason" to reason,
+                        "reversal" to voided.single().reversalNumber,
+                    ),
+            ),
+        )
+        return receipts.detailOf(receipt.id, session.permissions)
+    }
+
+    // ---- helpers ------------------------------------------------------------------------------------------------------------------
+
+    /** The receipt's status [from] to [to], its version one higher, under the lock this transaction holds. */
+    private fun setStatus(
+        receipt: ReceiptRow,
+        from: ReceiptStatus,
+        to: ReceiptStatus,
+        now: Instant,
+        user: UUID,
+    ) {
+        val updated =
+            jdbc
+                .sql(
+                    "UPDATE receipt SET status = :to, updated_at = :now, updated_by = :user, version = version + 1 " +
+                        "WHERE tenant_id = :tenant AND id = :id AND version = :version AND status = :from",
+                ).param("to", to.name)
+                .param("now", now.toSqlTimestamp())
+                .param("user", user)
+                .param("tenant", TenantContext.require())
+                .param("id", receipt.id)
+                .param("version", receipt.version)
+                .param("from", from.name)
+                .update()
+        check(updated == 1) { "the receipt was locked, so the conditional update must find it" }
+    }
+
+    private fun lockReceipt(id: UUID): ReceiptRow? =
+        jdbc
+            .sql(
+                "SELECT id, number, status, customer_id, receipt_date, form, bank_account_id, debit_account_id, reference, amount, " +
+                    "entry_id, version FROM receipt WHERE tenant_id = :tenant AND id = :id FOR NO KEY UPDATE",
+            ).param("tenant", TenantContext.require())
+            .param("id", id)
+            .query { rs, _ ->
+                ReceiptRow(
+                    id = rs.getObject("id", UUID::class.java),
+                    number = rs.getString("number"),
+                    status = ReceiptStatus.valueOf(rs.getString("status")),
+                    customerId = rs.getObject("customer_id", UUID::class.java),
+                    receiptDate = rs.getObject("receipt_date", LocalDate::class.java),
+                    form = ReceiptForm.valueOf(rs.getString("form")),
+                    bankAccountId = rs.getObject("bank_account_id", UUID::class.java),
+                    debitAccountId = rs.getObject("debit_account_id", UUID::class.java),
+                    reference = rs.getString("reference"),
+                    amount = rs.getLong("amount"),
+                    entryId = rs.getObject("entry_id", UUID::class.java),
+                    version = rs.getLong("version"),
+                )
+            }.optional()
+            .orElse(null)
+
+    /** The receipt's live return `FOR NO KEY UPDATE` (`receipt_return_live_key`). */
+    private fun lockLiveReturn(receiptId: UUID): LiveReturn? =
+        jdbc
+            .sql(
+                "SELECT id, statement_line_id, entry_id, created_by, version FROM receipt_return " +
+                    "WHERE tenant_id = :tenant AND receipt_id = :receipt AND status = 'REGISTRADA' FOR NO KEY UPDATE",
+            ).param("tenant", TenantContext.require())
+            .param("receipt", receiptId)
+            .query { rs, _ ->
+                LiveReturn(
+                    id = rs.getObject("id", UUID::class.java),
+                    statementLineId = rs.getObject("statement_line_id", UUID::class.java),
+                    entryId = rs.getObject("entry_id", UUID::class.java),
+                    createdBy = rs.getObject("created_by", UUID::class.java),
+                    version = rs.getLong("version"),
+                )
+            }.optional()
+            .orElse(null)
+
+    private fun applications(receiptId: UUID): List<Application> =
+        jdbc
+            .sql(
+                "SELECT line_no, sale_id, amount FROM receipt_application WHERE tenant_id = :tenant AND receipt_id = :receipt " +
+                    "ORDER BY line_no",
+            ).param("tenant", TenantContext.require())
+            .param("receipt", receiptId)
+            .query { rs, _ -> Application(rs.getInt("line_no"), rs.getObject("sale_id", UUID::class.java), rs.getLong("amount")) }
+            .list()
+
+    /** The sales [ids], locked `FOR NO KEY UPDATE` in id order (every receipt writer's order). */
+    private fun lockSales(ids: Collection<UUID>): Map<UUID, SaleRow> =
+        jdbc
+            .sql(
+                "SELECT id, number, condition, status, fel_status, total FROM sale WHERE tenant_id = :tenant AND id = ANY(:ids) " +
+                    "ORDER BY id FOR NO KEY UPDATE",
+            ).param("tenant", TenantContext.require())
+            .param("ids", SqlArrayValue("uuid", *ids.distinct().toTypedArray()))
+            .query { rs, _ ->
+                SaleRow(
+                    id = rs.getObject("id", UUID::class.java),
+                    number = rs.getString("number"),
+                    condition = SaleCondition.valueOf(rs.getString("condition")),
+                    status = SaleStatus.valueOf(rs.getString("status")),
+                    felStatus = FelStatus.valueOf(rs.getString("fel_status")),
+                    total = rs.getLong("total"),
+                )
+            }.list()
+            .associateBy { it.id }
+
+    private fun notFound() = ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
+
+    companion object {
+        const val ENTRY_TYPE = "EG"
+        const val BANK_RECONCILE = "bank.reconcile"
+        const val STATEMENT_LINE_ID = "statementLineId"
+        const val DATE = "date"
+        const val KIND = "RECEIPT_RETURN"
+        private const val MAX_CONCEPT = 200
+    }
+}
+
+/**
+ * The returns of receipts as their answers show them (UC-SAL-007, UC-SAL-008, the writes): the live one of a page's `DEVUELTO`
+ * receipts, every one of a single receipt. The statement line is named only for `bank.read` (TC-SAL-011-16); the reconciliation
+ * of each return's entry is read through `treasury.api.BankReconciliations`. Joins the caller's transaction; reads without a lock.
+ */
+@Component
+@Transactional(propagation = Propagation.MANDATORY)
+internal class ReceiptReturnReads(
+    private val jdbc: JdbcClient,
+    private val postings: Postings,
+    private val statementPostings: StatementPostings,
+    private val reconciliations: BankReconciliations,
+    private val actors: ActorDirectory,
+) {
+    internal class Row(
+        val id: UUID,
+        val receiptId: UUID,
+        val returnDate: LocalDate,
+        val reason: String,
+        val statementLineId: UUID?,
+        val status: ReceiptReturnStatus,
+        val entryId: UUID,
+        val voidReason: String?,
+        val voidedAt: Instant?,
+        val voidedBy: UUID?,
+        val createdAt: Instant,
+        val createdBy: UUID,
+    )
+
+    /** The returns of [receiptIds], newest first within each receipt; with [liveOnly] the `REGISTRADA` one of each only. */
+    fun of(
+        receiptIds: Collection<UUID>,
+        liveOnly: Boolean,
+    ): List<Row> {
+        if (receiptIds.isEmpty()) return emptyList()
+        return jdbc
+            .sql(
+                "SELECT id, receipt_id, return_date, reason, statement_line_id, status, entry_id, void_reason, voided_at, voided_by, " +
+                    "created_at, created_by FROM receipt_return WHERE tenant_id = :tenant AND receipt_id = ANY(:ids)" +
+                    (if (liveOnly) " AND status = 'REGISTRADA'" else "") + " ORDER BY receipt_id, created_at DESC, id DESC",
+            ).param("tenant", TenantContext.require())
+            .param("ids", SqlArrayValue("uuid", *receiptIds.distinct().toTypedArray()))
+            .query { rs, _ ->
+                Row(
+                    id = rs.getObject("id", UUID::class.java),
+                    receiptId = rs.getObject("receipt_id", UUID::class.java),
+                    returnDate = rs.getObject("return_date", LocalDate::class.java),
+                    reason = rs.getString("reason"),
+                    statementLineId = rs.getObject("statement_line_id", UUID::class.java),
+                    status = ReceiptReturnStatus.valueOf(rs.getString("status")),
+                    entryId = rs.getObject("entry_id", UUID::class.java),
+                    voidReason = rs.getString("void_reason"),
+                    voidedAt = rs.instantOrNull("voided_at"),
+                    voidedBy = rs.getObject("voided_by", UUID::class.java),
+                    createdAt = checkNotNull(rs.instantOrNull("created_at")),
+                    createdBy = rs.getObject("created_by", UUID::class.java),
+                )
+            }.list()
+    }
+
+    /** The answers of [rows], in their order, with what they name read in one call per kind. */
+    fun views(
+        rows: List<Row>,
+        permissions: Set<String>,
+    ): List<Pair<Row, ReceiptReturnView>> {
+        if (rows.isEmpty()) return emptyList()
+        val namesLines = SalPermissions.BANK_READ in permissions
+        val entries = postings.states(rows.map { it.entryId })
+        val matches = reconciliations.matches(rows.map { it.entryId })
+        val lines = if (namesLines) statementPostings.lines(rows.mapNotNull { it.statementLineId }) else emptyMap()
+        val people = actors.namesOf((rows.map { it.createdBy } + rows.mapNotNull { it.voidedBy }).toSet())
+        return rows.map { row ->
+            val entry = checkNotNull(entries[row.entryId]) { "a return's entry exists (a foreign key)" }
+            row to
+                ReceiptReturnView(
+                    id = row.id,
+                    returnDate = row.returnDate,
+                    reason = row.reason,
+                    status = row.status,
+                    entry = ReceiptEntryRef(entry.id, entry.number, entry.status),
+                    reversal = entry.reversalId?.let { ReceiptReversalRef(it, checkNotNull(entry.reversalNumber)) },
+                    statementLine =
+                        when {
+                            row.statementLineId == null -> null
+                            !namesLines -> ReceiptReturnLineRef.WITHHELD
+                            else -> lines.getValue(row.statementLineId).let { ReceiptReturnLineRef(it.statementId, it.year, it.month) }
+                        },
+                    reconciliation = matches[row.entryId]?.let { ReceiptReturnReconciliationRef(it.year, it.month, it.statementStatus) },
+                    recordedBy = ReceiptPerson(row.createdBy, people[row.createdBy]),
+                    createdAt = row.createdAt,
+                    voidReason = row.voidReason,
+                    voidedAt = row.voidedAt,
+                    voidedBy = row.voidedBy?.let { ReceiptPerson(it, people[it]) },
+                )
+        }
+    }
+}

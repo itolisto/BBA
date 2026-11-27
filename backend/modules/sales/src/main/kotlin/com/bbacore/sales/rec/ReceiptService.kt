@@ -43,6 +43,7 @@ import com.bbacore.treasury.api.BankAccounts
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.sql.ResultSet
 import java.time.Clock
@@ -60,7 +61,8 @@ import java.util.UUID
  * (`Customers.lock`) before anything that references it, the bank account (`markUsed` on its first movement, else `FOR SHARE`), the
  * `REC` counter, the posting; (7d) an EFECTIVO receipt takes its recorder's open cash session `FOR SHARE` after the customer. Void:
  * the receipt, its sales in id order, the customer, (7d) the session of an EFECTIVO receipt, the void of the entry. The sales come before
- * the customer because a sale's reversal (its void or rejection) locks the sale and then the customer.
+ * the customer because a sale's reversal (its void or rejection) locks the sale and then the customer. A cheque's return and its void
+ * (UC-SAL-011, UC-SAL-012, 10a-2) are [ReceiptReturnService]'s; the answers here carry the live return and, on one receipt, every one.
  */
 @Service
 internal class ReceiptService(
@@ -74,6 +76,7 @@ internal class ReceiptService(
     private val collections: SaleCollections,
     private val cashSessions: CashSessions,
     private val dimensions: Dimensions,
+    private val returnReads: ReceiptReturnReads,
     private val actors: ActorDirectory,
     private val audit: AuditWriter,
     private val clock: Clock,
@@ -209,6 +212,13 @@ internal class ReceiptService(
         id: UUID,
         permissions: Set<String>,
     ): ReceiptResponse = detail(find(id, lock = false) ?: throw notFound(), permissions)
+
+    /** The receipt [id] as UC-SAL-008 answers it, in the caller's transaction (10a-2: the answer of a return and of its void). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun detailOf(
+        id: UUID,
+        permissions: Set<String>,
+    ): ReceiptResponse = detail(checkNotNull(find(id, lock = false)) { "the caller holds the receipt" }, permissions)
 
     // ---- UC-SAL-009 ---------------------------------------------------------------------------------------------------------------
 
@@ -586,6 +596,8 @@ internal class ReceiptService(
         val sales = saleRows(stored.map { it.saleId }, lock = false)
         val collected = collections.collected(sales.keys)
         return responses(listOf(row), permissions).single().copy(
+            // 10a-2 (UC-SAL-008): every return of the receipt, newest first.
+            returns = returnReads.views(returnReads.of(listOf(row.id), liveOnly = false), permissions).map { it.second },
             applications =
                 stored.map { application ->
                     val sale = sales.getValue(application.saleId)
@@ -628,6 +640,11 @@ internal class ReceiptService(
         val people = actors.namesOf((rows.map { it.createdBy } + rows.mapNotNull { it.voidedBy }).toSet())
         val sessions = cashSessions.refs(rows.mapNotNull { it.cashSessionId }.distinct())
         val branches = dimensions.find(DimensionKind.BRANCH, sessions.values.map { it.branchId }.distinct())
+        // 10a-2 (BR-SAL-022): the live return of each DEVUELTO receipt.
+        val live =
+            returnReads
+                .views(returnReads.of(rows.filter { it.status == ReceiptStatus.DEVUELTO }.map { it.id }, liveOnly = true), permissions)
+                .associate { (stored, view) -> stored.receiptId to view }
         return rows.map { row ->
             val customer = customerMap.getValue(row.customerId)
             val account = if (row.bankAccountId != null && !namesBanks) null else ledger.getValue(row.debitAccountId)
@@ -666,6 +683,7 @@ internal class ReceiptService(
                 voidReason = row.voidReason,
                 voidedAt = row.voidedAt,
                 voidedBy = row.voidedBy?.let { ReceiptPerson(it, people[it]) },
+                liveReturn = live[row.id],
                 version = row.version,
                 createdAt = row.createdAt,
                 createdBy = row.createdBy,

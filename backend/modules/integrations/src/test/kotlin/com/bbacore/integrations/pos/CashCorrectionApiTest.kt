@@ -333,6 +333,8 @@ class CashCorrectionApiTest : SaleTestBase() {
         assertTrue(("reason" to "REQUIRED") in refused("""{"kind":"FALTANTE","amount":1,"reason":"   "}"""))
         assertTrue(("reason" to "TOO_LONG") in refused("""{"kind":"FALTANTE","amount":1,"reason":"${"x".repeat(501)}"}"""))
         assertTrue(("amount" to "REQUIRED") in refused("""{"kind":"FALTANTE","reason":"x"}"""))
+        // One line, as the database keeps it (cash_deposit_correction_reason_ck refuses control characters).
+        assertTrue(("reason" to "INVALID_FORMAT") in refused("""{"kind":"FALTANTE","amount":1,"reason":"a\nb"}"""))
         assertTrue(("amount" to "OUT_OF_RANGE") in refused("""{"kind":"FALTANTE","reason":"x","amount":0}"""))
         assertTrue(("targetBankAccountId" to "NOT_ALLOWED_VALUE") in refused(k.body("FALTANTE", 1, target = k.other)))
         assertTrue(("date" to "NOT_ALLOWED_VALUE") in refused(k.body("FALTANTE", 1, date = day(26))))

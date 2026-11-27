@@ -138,6 +138,7 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Supplier payment | `ANULADO` (its entry reversed, BR-PAY-019) | neutral | Anulado (UC-PAY-010) |
 | Receipt (cobro) | `CONTABILIZADO` (its entry `IN` posted at once, BR-SAL-019) | success | Contabilizado (UC-SAL-007, UC-SAL-008) |
 | Receipt (cobro) | `ANULADO` (its entry reversed, the sales' balances restored, BR-SAL-020) | neutral | Anulado (UC-SAL-010) |
+| Receipt (cobro) | `DEVUELTO` (its cheque returned by the bank, the sales owed again, BR-SAL-022; 10a-2) | warning | Devuelto (UC-SAL-011) |
 | Cash session | `ABIERTA` (its figures computed now, BR-POS-001) | success | Abierta (UC-POS-001, UC-POS-002) |
 | Cash session | `EN_REVISION` (counted above the company's limit, nothing posted, waits for a second person's review; BR-POS-007, 7d fix round) | warning | Pendiente de revisión (UC-POS-001, UC-POS-002, UC-POS-007) |
 | Cash session | `CERRADA` (its figures frozen at the close, BR-POS-006) | neutral | Cerrada (UC-POS-001, UC-POS-002) |

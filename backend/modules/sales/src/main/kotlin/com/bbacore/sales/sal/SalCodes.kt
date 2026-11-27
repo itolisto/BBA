@@ -8,14 +8,15 @@ import org.springframework.stereotype.Component
 /**
  * Registry: PERMISSIONS.md, "SAL". [SalPermissions] holds the same codes as constants, which is what `@RequiresPermission` takes.
  * `sale.review` and `sale.approve` are declared and gate nothing: a sale needs no approval (the user's decision, 2026-11-24). The
- * `receipt.*` codes gate the receipts of `sales.rec` (UC-SAL-007..010, increment 7b-2); one enum for the module, as the registry
- * tests read it.
+ * `receipt.*` codes gate the receipts of `sales.rec` (UC-SAL-007..010, increment 7b-2; `receipt.return`, a returned cheque, UC-SAL-011,
+ * increment 10a-2); one enum for the module, as the registry tests read it.
  */
 internal enum class SalPermission(
     override val code: String,
 ) : PermissionCode {
     RECEIPT_CREATE(SalPermissions.RECEIPT_CREATE),
     RECEIPT_READ(SalPermissions.RECEIPT_READ),
+    RECEIPT_RETURN(SalPermissions.RECEIPT_RETURN),
     RECEIPT_VOID(SalPermissions.RECEIPT_VOID),
     SALE_APPROVE(SalPermissions.SALE_APPROVE),
     SALE_CREATE(SalPermissions.SALE_CREATE),
@@ -27,6 +28,7 @@ internal enum class SalPermission(
 internal object SalPermissions {
     const val RECEIPT_CREATE = "receipt.create"
     const val RECEIPT_READ = "receipt.read"
+    const val RECEIPT_RETURN = "receipt.return"
     const val RECEIPT_VOID = "receipt.void"
     const val SALE_APPROVE = "sale.approve"
     const val SALE_CREATE = "sale.create"
@@ -49,7 +51,10 @@ internal class SalPermissionCatalog : PermissionCatalog {
     override val permissions = SalPermission.entries
 }
 
-/** Registry: ERROR_CODES.md, "SAL": the sale invoices' (UC-SAL-001..005, `sales.sal`) and the receipts' (UC-SAL-006..010, `sales.rec`). */
+/**
+ * Registry: ERROR_CODES.md, "SAL": the sale invoices' (UC-SAL-001..005, `sales.sal`) and the receipts' (UC-SAL-006..010, and their
+ * returned cheques, UC-SAL-011..012, `sales.rec`).
+ */
 internal enum class SalErrorCode(
     override val httpStatus: Int,
 ) : ErrorCode {
@@ -86,11 +91,17 @@ internal enum class SalErrorCode(
     /** BR-SAL-017: an application is above the sale's open balance (UC-SAL-009); `params.line`, `sale`, `balance`, `amount`. */
     SAL_RECEIPT_ABOVE_BALANCE(422),
 
-    /** BR-SAL-020: not allowed in the receipt's status (UC-SAL-010); `params.status`. */
+    /**
+     * BR-SAL-020, BR-SAL-022: not allowed in the receipt's status (UC-SAL-010; 10a-2: a return of one not `CONTABILIZADO`, UC-SAL-011
+     * E5, and a return's void of one not `DEVUELTO`, UC-SAL-012 E4); `params.status`.
+     */
     SAL_RECEIPT_STATUS_INVALID(409),
 
     /** BR-SAL-017: the amount differs from the sum of the applications (UC-SAL-009); `params.amount`, `params.applied` (cents). */
     SAL_RECEIPT_UNAPPLIED(422),
+
+    /** BR-SAL-018, BR-SAL-022: only a receipt received by cheque is returned by the bank (UC-SAL-011 E4); `params.form`. */
+    SAL_RETURN_NOT_CHEQUE(422),
 
     /** BR-SAL-011, BR-SAL-017: a sale a receipt names is not a live certified sale (UC-SAL-009); `params.line`, `sale`, `status`, `felStatus`. */
     SAL_SALE_NOT_COLLECTABLE(409),

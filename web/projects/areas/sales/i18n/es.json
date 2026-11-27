@@ -249,7 +249,8 @@
     "paid": "Pagada",
     "receiptStatus": {
       "CONTABILIZADO": "Contabilizado",
-      "ANULADO": "Anulado"
+      "ANULADO": "Anulado",
+      "DEVUELTO": "Devuelto"
     },
     "receiptForm": {
       "EFECTIVO": "Efectivo",

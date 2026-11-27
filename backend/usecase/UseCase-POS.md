@@ -1559,7 +1559,7 @@ Every refusal saves nothing and takes no number.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | Every field error in one answer: `REQUIRED` on `kind`, on a missing, `null` or blank `reason`, on `amount` without `statementLineId`, and on `targetBankAccountId` for `OTRA_CUENTA` without `statementLineId`; `NOT_ALLOWED_VALUE` on a `kind` outside the three, on `targetBankAccountId` for another kind or with `statementLineId` (the line's bank account is the other account), on `amount` with `statementLineId` (the line gives it), and on `date` without `statementLineId` (a correction is dated today); the dimensions are accepted for every kind; `INVALID_FORMAT` on a UUID, a date or a non-integer amount; `OUT_OF_RANGE` on `amount` below 1 or above 1 000 000 000 000; `TOO_LONG` on `reason` over 500; `UNKNOWN_FIELD` on `status`, `entryId`, `bankAccountId` or an unknown field. Answers `400` |
+| 1 | System | Every field error in one answer: `REQUIRED` on `kind`, on a missing, `null` or blank `reason`, on `amount` without `statementLineId`, and on `targetBankAccountId` for `OTRA_CUENTA` without `statementLineId`; `NOT_ALLOWED_VALUE` on a `kind` outside the three, on `targetBankAccountId` for another kind or with `statementLineId` (the line's bank account is the other account), on `amount` with `statementLineId` (the line gives it), and on `date` without `statementLineId` (a correction is dated today); the dimensions are accepted for every kind; `INVALID_FORMAT` on a UUID, a date or a non-integer amount; `OUT_OF_RANGE` on `amount` below 1 or above 1 000 000 000 000; `TOO_LONG` on `reason` over 500; `INVALID_FORMAT` on a `reason` with a line break or another control character (one line, as the database keeps it); `UNKNOWN_FIELD` on `status`, `entryId`, `bankAccountId` or an unknown field. Answers `400` |
 | 2 | Web | Shows each error under its field; the dialog keeps the confirm button disabled until there is a kind, an amount and a reason |
 
 **E4: Bank detail without its permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005; the user's standing rule "bank detail only with `bank.read`")
@@ -1782,7 +1782,7 @@ Every refusal changes nothing and takes no number.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | A missing, `null` or blank `reason`: `REQUIRED`; over 500: `TOO_LONG`; any other field: `UNKNOWN_FIELD`. Answers `400` |
+| 1 | System | A missing, `null` or blank `reason`: `REQUIRED`; over 500: `TOO_LONG`; a line break or another control character: `INVALID_FORMAT` (one line); any other field: `UNKNOWN_FIELD`. Answers `400` |
 
 **E4: Its author voids it** (at Step 4) `JRN_VOID_BY_AUTHOR` (BR-APR-007)
 

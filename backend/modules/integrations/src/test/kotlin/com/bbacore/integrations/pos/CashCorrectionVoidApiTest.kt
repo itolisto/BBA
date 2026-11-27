@@ -246,6 +246,10 @@ class CashCorrectionVoidApiTest : SaleTestBase() {
             by.post(path, "{}", mapOf("If-Match" to "\"1\"")).expectError(400, "VALIDATION_FAILED").fieldErrors(),
         )
         assertEquals(
+            setOf("reason" to "INVALID_FORMAT"),
+            by.post(path, """{"reason":"a\nb"}""", mapOf("If-Match" to "\"1\"")).expectError(400, "VALIDATION_FAILED").fieldErrors(),
+        )
+        assertEquals(
             setOf("reason" to "TOO_LONG"),
             by
                 .post(

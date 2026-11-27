@@ -4,13 +4,17 @@ import com.bbacore.platform.api.list.PageInfo
 import com.bbacore.sales.sal.FelStatus
 import com.bbacore.sales.sal.SaleStatus
 import com.fasterxml.jackson.annotation.JsonInclude
+import com.fasterxml.jackson.annotation.JsonProperty
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
-/** BR-SAL-020: a receipt posts at once and is voided, never deleted. */
-internal enum class ReceiptStatus { CONTABILIZADO, ANULADO }
+/**
+ * BR-SAL-020: a receipt posts at once and is voided, never deleted. BR-SAL-022 (10a-2): a cheque receipt the bank returned is DEVUELTO
+ * while its return is live, and CONTABILIZADO again once the return is voided.
+ */
+internal enum class ReceiptStatus { CONTABILIZADO, ANULADO, DEVUELTO }
 
 /** BR-SAL-018: where the money was received: cash into the CASH role's account, or a bank form into one of the company's accounts. */
 internal enum class ReceiptForm {
@@ -179,11 +183,89 @@ internal data class ReceiptResponse(
     val voidedBy: ReceiptPerson?,
     @field:Schema(description = "UC-SAL-008 and the writes only: the applications in order; null in the list")
     val applications: List<ReceiptApplicationView>? = null,
+    @field:Schema(description = "10a-2: the live return of a DEVUELTO receipt (UC-SAL-011), else null")
+    @field:JsonProperty("return")
+    val liveReturn: ReceiptReturnView? = null,
+    @field:Schema(description = "10a-2, UC-SAL-008 and the writes only: every return of the receipt, newest first; null in the list")
+    val returns: List<ReceiptReturnView>? = null,
     val version: Long,
     val createdAt: Instant,
     val createdBy: UUID,
     val updatedAt: Instant,
     val updatedBy: UUID?,
+)
+
+/** BR-SAL-022 (10a-2): a return is registered at once and voided by another person, never deleted. */
+internal enum class ReceiptReturnStatus { REGISTRADA, ANULADA }
+
+@Schema(description = "The statement a return was recorded from, with its month (UC-SAL-011 A1); named only for bank.read")
+internal data class ReceiptReturnLineRef(
+    val statementId: UUID,
+    val year: Int,
+    val month: Int,
+) {
+    companion object {
+        /** A return's line in an answer to a session without `bank.read` (TC-SAL-011-16): [WithheldStatementLine] leaves it out. */
+        val WITHHELD = ReceiptReturnLineRef(UUID(0, 0), 0, 0)
+    }
+}
+
+/** The JSON filter of `statementLine`: leaves out [ReceiptReturnLineRef.WITHHELD] and keeps the `null` of a return without a line. */
+internal class WithheldStatementLine {
+    override fun equals(other: Any?): Boolean = other === ReceiptReturnLineRef.WITHHELD
+
+    override fun hashCode(): Int = 0
+}
+
+@Schema(description = "The live match of the return's bank line and the month of the statement it was made in")
+internal data class ReceiptReturnReconciliationRef(
+    val year: Int,
+    val month: Int,
+    @field:Schema(allowableValues = ["ABIERTO", "CERRADO"]) val statementStatus: String,
+)
+
+@Schema(description = "A returned cheque's record (UC-SAL-011, UC-SAL-012; BR-SAL-022)")
+internal data class ReceiptReturnView(
+    val id: UUID,
+    @field:Schema(description = "The day it was recorded, or a day of its statement line's window") val returnDate: LocalDate,
+    val reason: String,
+    val status: ReceiptReturnStatus,
+    @field:Schema(description = "The return's entry EG") val entry: ReceiptEntryRef,
+    @field:Schema(description = "Its reversal once the return is voided, else null") val reversal: ReceiptReversalRef?,
+    @field:Schema(
+        description =
+            "The statement line it was recorded from: named only for a holder of bank.read and absent otherwise; null when recorded " +
+                "without one",
+    )
+    @field:JsonInclude(JsonInclude.Include.CUSTOM, valueFilter = WithheldStatementLine::class)
+    val statementLine: ReceiptReturnLineRef?,
+    @field:Schema(description = "The live match of its entry's bank line, else null")
+    val reconciliation: ReceiptReturnReconciliationRef?,
+    val recordedBy: ReceiptPerson,
+    val createdAt: Instant,
+    val voidReason: String?,
+    val voidedAt: Instant?,
+    val voidedBy: ReceiptPerson?,
+)
+
+/** The body of UC-SAL-011, for the OpenAPI document (the endpoint reads it field by field). */
+internal data class ReturnReceiptRequest(
+    @field:Schema(maxLength = 500) val reason: String,
+    @field:Schema(description = "UC-SAL-011 A1: the bank's debit line of the receipt's account (bank.read and bank.reconcile)")
+    val statementLineId: UUID?,
+    @field:Schema(description = "With statementLineId only: a day of its window (default its first day)") val date: LocalDate?,
+)
+
+/** UC-SAL-011's body, parsed. */
+internal class ReturnCommand(
+    val reason: String,
+    val statementLineId: UUID?,
+    val date: LocalDate?,
+)
+
+/** The body of UC-SAL-012, for the OpenAPI document. */
+internal data class VoidReceiptReturnRequest(
+    @field:Schema(maxLength = 500) val reason: String,
 )
 
 /** The body of UC-SAL-009, for the OpenAPI document (the endpoint reads it field by field). */

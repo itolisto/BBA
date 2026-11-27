@@ -13,8 +13,8 @@ data class BookItemDetail(
 
 /**
  * Implemented by an upper module that owns documents whose entries reach a bank account's ledger account (`purchasing`: the
- * supplier payments; `sales`: the sales, the receipts and the cash deposits), asked by the reconciliation for a page of book items
- * (UC-TRE-021) and for the suggestions (UC-TRE-022). It joins the caller's transaction and reads under the request's tenant, without
+ * supplier payments; `sales`: the sales, the receipts, the cash deposits and, since 10a-2, their corrections and the cheques'
+ * returns), asked by the reconciliation for a page of book items (UC-TRE-021) and for the suggestions (UC-TRE-022). It joins the caller's transaction and reads under the request's tenant, without
  * a lock. A document type no implementation answers shows its entry's reference only.
  */
 interface BookItemDetails {

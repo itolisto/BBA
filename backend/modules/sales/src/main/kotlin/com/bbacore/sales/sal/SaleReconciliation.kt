@@ -17,7 +17,8 @@ import java.util.UUID
 /**
  * `treasury.api.BookItemDetails` for the documents of `sales` that reach a bank account (UC-TRE-021, UC-TRE-022): a sale received on
  * it (the name it was issued to), a receipt into it (its reference and the customer's legal name), a cash session's deposit (its
- * slip's number) and, since 10a-2, a deposit's correction (its deposit's slip). Read without a lock, by id.
+ * slip's number) and, since 10a-2, a deposit's correction (its deposit's slip) and a cheque's return (its receipt's cheque number and
+ * the customer's legal name). Read without a lock, by id.
  */
 @Component
 @Transactional(propagation = Propagation.MANDATORY)
@@ -53,6 +54,21 @@ internal class SalesBookItems(
                 alias = "c.",
             ).forEach { (id, slip, _) ->
                 found[DocumentRef(DocumentType.CASH_DEPOSIT_CORRECTION, id)] = BookItemDetail(slip, null)
+            }
+        }
+        // 10a-2 (UC-SAL-011): a cheque's return shows its receipt's cheque number and the customer's legal name.
+        ids(documents, DocumentType.RECEIPT_RETURN).takeIf { it.isNotEmpty() }?.let { ids ->
+            val returns =
+                rows(
+                    "SELECT t.id, r.reference AS a, r.customer_id::text AS b FROM receipt_return t JOIN receipt r " +
+                        "ON r.tenant_id = t.tenant_id AND r.id = t.receipt_id",
+                    ids,
+                    alias = "t.",
+                )
+            val names = customers.find(returns.mapNotNull { it.third?.let(UUID::fromString) }.distinct()).mapValues { it.value.legalName }
+            returns.forEach { (id, reference, customer) ->
+                found[DocumentRef(DocumentType.RECEIPT_RETURN, id)] =
+                    BookItemDetail(reference, customer?.let { names[UUID.fromString(it)] })
             }
         }
         return found

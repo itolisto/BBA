@@ -683,7 +683,7 @@ internal class CashDepositCorrectionController(
         val deposit = uuid(depositId)
         val correction = uuid(correctionId)
         val fields = JsonBody.of(body, REASON)
-        val reason = fields.string(REASON, required = true, maxLength = MAX_REASON, trim = true)
+        val reason = fields.string(REASON, required = true, maxLength = MAX_REASON, trim = true, singleLine = true)
         fields.validate() // E3
         val version = IfMatch.parse(ifMatch) // E10
         val answer = service.void(sessionId, deposit, correction, version, checkNotNull(reason), session)
@@ -700,7 +700,7 @@ internal class CashDepositCorrectionController(
         if (kindText != null && kind == null) {
             extra += FieldError(KIND, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to CorrectionKind.entries.map { it.name }))
         }
-        val reason = fields.string(REASON, required = true, maxLength = MAX_REASON, trim = true)
+        val reason = fields.string(REASON, required = true, maxLength = MAX_REASON, trim = true, singleLine = true)
         val line = fields.optionalUuid(LINE)
         val fromLine = body?.get(LINE)?.isNull == false
         // The amount: without a line only (the line gives it).

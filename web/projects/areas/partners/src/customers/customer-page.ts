@@ -48,7 +48,11 @@ type Sales = { state: 'loading' } | { state: 'error' } | { state: 'ready'; items
 type Receipts = { state: 'loading' } | { state: 'error' } | { state: 'ready'; items: ReceiptResponse[] };
 
 /** The receipts' tones of components.md, "Status tone table" (Receipt). */
-const RECEIPT_TONE: Readonly<Record<ReceiptResponse['status'], StatusTone>> = { CONTABILIZADO: 'success', ANULADO: 'neutral' };
+const RECEIPT_TONE: Readonly<Record<ReceiptResponse['status'], StatusTone>> = {
+  CONTABILIZADO: 'success',
+  ANULADO: 'neutral',
+  DEVUELTO: 'warning'
+};
 
 /** The FEL states' tones of components.md, "Status tone table" (Sale invoice). */
 const FEL_TONE: Readonly<Record<SaleResponse['felStatus'], StatusTone>> = {

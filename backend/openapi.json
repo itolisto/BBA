@@ -1735,7 +1735,7 @@
             "type" : "string"
           },
           "status" : {
-            "enum" : [ "CONTABILIZADO", "ANULADO" ],
+            "enum" : [ "CONTABILIZADO", "ANULADO", "DEVUELTO" ],
             "type" : "string"
           },
           "voidedAfterClose" : {
@@ -2696,7 +2696,7 @@
             "type" : "string"
           },
           "type" : {
-            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION" ],
+            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN" ],
             "type" : "string"
           }
         },
@@ -5940,6 +5940,17 @@
           "reference" : {
             "type" : [ "string", "null" ]
           },
+          "return" : {
+            "$ref" : "#/components/schemas/ReceiptReturnView",
+            "description" : "10a-2: the live return of a DEVUELTO receipt (UC-SAL-011), else null"
+          },
+          "returns" : {
+            "description" : "10a-2, UC-SAL-008 and the writes only: every return of the receipt, newest first; null in the list",
+            "items" : {
+              "$ref" : "#/components/schemas/ReceiptReturnView"
+            },
+            "type" : [ "array", "null" ]
+          },
           "reversal" : {
             "oneOf" : [ {
               "$ref" : "#/components/schemas/ReceiptReversalRef"
@@ -5948,7 +5959,7 @@
             } ]
           },
           "status" : {
-            "enum" : [ "CONTABILIZADO", "ANULADO" ],
+            "enum" : [ "CONTABILIZADO", "ANULADO", "DEVUELTO" ],
             "type" : "string"
           },
           "updatedAt" : {
@@ -5979,6 +5990,113 @@
           }
         },
         "required" : [ "amount", "applicationCount", "createdAt", "createdBy", "currency", "customer", "entry", "form", "id", "number", "receiptDate", "recordedBy", "status", "updatedAt", "version" ],
+        "type" : "object"
+      },
+      "ReceiptReturnLineRef" : {
+        "description" : "The statement a return was recorded from, with its month (UC-SAL-011 A1); named only for bank.read",
+        "properties" : {
+          "month" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "statementId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "month", "statementId", "year" ],
+        "type" : "object"
+      },
+      "ReceiptReturnReconciliationRef" : {
+        "description" : "The live match of the return's bank line and the month of the statement it was made in",
+        "properties" : {
+          "month" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "statementStatus" : {
+            "enum" : [ "ABIERTO", "CERRADO" ],
+            "type" : "string"
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "month", "statementStatus", "year" ],
+        "type" : "object"
+      },
+      "ReceiptReturnView" : {
+        "description" : "A returned cheque's record (UC-SAL-011, UC-SAL-012; BR-SAL-022)",
+        "properties" : {
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "entry" : {
+            "$ref" : "#/components/schemas/ReceiptEntryRef",
+            "description" : "The return's entry EG"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "reconciliation" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/ReceiptReturnReconciliationRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "recordedBy" : {
+            "$ref" : "#/components/schemas/ReceiptPerson"
+          },
+          "returnDate" : {
+            "description" : "The day it was recorded, or a day of its statement line's window",
+            "format" : "date",
+            "type" : "string"
+          },
+          "reversal" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/ReceiptReversalRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "statementLine" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/ReceiptReturnLineRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "status" : {
+            "enum" : [ "REGISTRADA", "ANULADA" ],
+            "type" : "string"
+          },
+          "voidReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "voidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "voidedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/ReceiptPerson"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "createdAt", "entry", "id", "reason", "recordedBy", "returnDate", "status" ],
         "type" : "object"
       },
       "ReceiptReversalRef" : {
@@ -6254,6 +6372,26 @@
           }
         },
         "required" : [ "motive" ],
+        "type" : "object"
+      },
+      "ReturnReceiptRequest" : {
+        "properties" : {
+          "date" : {
+            "description" : "With statementLineId only: a day of its window (default its first day)",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "reason" : {
+            "maxLength" : 500,
+            "type" : "string"
+          },
+          "statementLineId" : {
+            "description" : "UC-SAL-011 A1: the bank's debit line of the receipt's account (bank.read and bank.reconcile)",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "reason" ],
         "type" : "object"
       },
       "ReviewCashCloseRequest" : {
@@ -6600,7 +6738,7 @@
             "type" : [ "string", "null" ]
           },
           "status" : {
-            "enum" : [ "CONTABILIZADO", "ANULADO" ],
+            "enum" : [ "CONTABILIZADO", "ANULADO", "DEVUELTO" ],
             "type" : "string"
           }
         },
@@ -8941,6 +9079,16 @@
       "VoidReceiptRequest" : {
         "properties" : {
           "reason" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "VoidReceiptReturnRequest" : {
+        "properties" : {
+          "reason" : {
+            "maxLength" : 500,
             "type" : "string"
           }
         },
@@ -13196,7 +13344,7 @@
           "name" : "status",
           "schema" : {
             "items" : {
-              "enum" : [ "CONTABILIZADO", "ANULADO" ],
+              "enum" : [ "CONTABILIZADO", "ANULADO", "DEVUELTO" ],
               "type" : "string"
             },
             "type" : "array"
@@ -13359,6 +13507,114 @@
           }
         },
         "summary" : "UC-SAL-008: See a receipt",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/receipts/{id}/return" : {
+      "post" : {
+        "operationId" : "returnReceipt",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The receipt's version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReturnReceiptRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReceiptResponse"
+                }
+              }
+            },
+            "description" : "The receipt, DEVUELTO, with its return",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-SAL-011: Record a returned cheque on a cheque receipt, which posts the return's entry and reopens its sales (bank.read and bank.reconcile too from a statement line)",
+        "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/receipts/{id}/return/void" : {
+      "post" : {
+        "operationId" : "voidReceiptReturn",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The receipt's version the client read, quoted: `\"2\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/VoidReceiptReturnRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReceiptResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-012: Void a returned cheque's record, which reverses its entry and applies the receipt again (never its author)",
         "tags" : [ "SAL" ]
       }
     },

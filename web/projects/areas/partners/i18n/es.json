@@ -505,7 +505,8 @@
         },
         "statusValue": {
           "CONTABILIZADO": "Contabilizado",
-          "ANULADO": "Anulado"
+          "ANULADO": "Anulado",
+          "DEVUELTO": "Devuelto"
         }
       }
     }
