@@ -660,8 +660,8 @@ class MatchApiTest : ReconciliationTestBase() {
     @Test
     fun `TC-TRE-012-07 the database keeps one posting per line`() {
         // BR-TRE-016 behind the application: movements written by hand as the owner. A second live movement of one line meets the
-        // unique index, a movement of a line that gave a live settlement the guard, a line of another sign the guard too; a void
-        // cannot change the line.
+        // unique index, a movement of a line that gave a live settlement the line's live claim (10a-2; the guard before), a line of
+        // another sign the guard; a live movement's claim is not released alone; a void cannot change the line.
         val c = Company()
         val s = c.imported(11, listOf(L("2026-11-10", 1_000, "DEP-1"), L("2026-11-11", 2_000, "DEP-2")), opening = 0)
         val line = c.lineId(s, 1_000)
@@ -685,13 +685,17 @@ class MatchApiTest : ReconciliationTestBase() {
         assertTrue(forged(line).orEmpty().contains("bank_movement_line_uq"), "a second live movement of one line")
         val other = c.lineId(s, 2_000)
         assertTrue(forged(other, "NOTA_DEBITO_BANCARIA", 2_000).orEmpty().contains("signed amount"), "a line of another sign")
-        // A live settlement of the line: the movement's guard refuses (the settlement written as the guard sees it, its own
-        // agreement deferred and never reached: the transaction fails first).
+        // A live settlement of the line (10a-2, BR-TRE-016 as one claim per line): the settlement and its claim written as the
+        // application writes them, then a movement's claim of the same line: the line's live claim refuses the second at its insert,
+        // whatever the two kinds (before 10a-2 the movement's guard refused the movement, by a pairwise check now removed; the
+        // claim is written before the movement's row, which a forge reusing an entry would make meet the entry's unique index first).
         val settled =
             runCatching {
                 TestTenants.asOwner(c.tenant) { cn ->
                     cn.createStatement().use { st ->
                         st.execute("SET CONSTRAINTS ALL DEFERRED")
+                        val settlement = UUID.randomUUID()
+                        val moved = UUID.randomUUID()
                         st.execute(
                             "INSERT INTO system_account (tenant_id, role, account_id) VALUES ('${c.tenant}', 'CARD_RECEIVABLES', " +
                                 "'${c.account("112010103")}')",
@@ -700,19 +704,86 @@ class MatchApiTest : ReconciliationTestBase() {
                             "INSERT INTO card_settlement (id, tenant_id, bank_account_id, settlement_date, processor, " +
                                 "processor_reference, " +
                                 "gross, fee, net, concept, statement_line_id, receivable_account_id, entry_id) SELECT " +
-                                "'${UUID.randomUUID()}', tenant_id, bank_account_id, movement_date, 'VisaNet', 'L', 2000, 0, 2000, 'C', " +
+                                "'$settlement', tenant_id, bank_account_id, movement_date, 'VisaNet', 'L', 2000, 0, 2000, 'C', " +
                                 "'$other', '${c.account("112010103")}', entry_id FROM bank_movement WHERE id = '$movement'",
                         )
                         st.execute(
-                            "INSERT INTO bank_movement (id, tenant_id, kind, bank_account_id, counterpart_account_id, movement_date, " +
-                                "amount, bank_reference, concept, entry_id, statement_line_id) SELECT '${UUID.randomUUID()}', tenant_id, " +
-                                "'DEPOSITO', bank_account_id, '${c.account("111020115")}', movement_date, 2000, 'X', 'F', entry_id, " +
-                                "'$other' FROM bank_movement WHERE id = '$movement'",
+                            "INSERT INTO bank_statement_line_claim (id, tenant_id, statement_line_id, document_type, document_id, " +
+                                "entry_id) SELECT '${UUID.randomUUID()}', tenant_id, '$other', 'CARD_SETTLEMENT', '$settlement', " +
+                                "entry_id FROM bank_movement WHERE id = '$movement'",
+                        )
+                        st.execute(
+                            "INSERT INTO bank_statement_line_claim (id, tenant_id, statement_line_id, document_type, document_id, " +
+                                "entry_id) SELECT '${UUID.randomUUID()}', tenant_id, '$other', 'BANK_MOVEMENT', '$moved', entry_id " +
+                                "FROM bank_movement WHERE id = '$movement'",
                         )
                     }
                 }
             }.exceptionOrNull()?.message
-        assertTrue(settled.orEmpty().contains("already gave a live card settlement"), "a movement of a settled line: $settled")
+        assertTrue(settled.orEmpty().contains("bank_statement_line_claim_line_uq"), "a movement of a settled line: $settled")
+        // The claim released while its movement lives (the agreement both ways: no document recorded from a line without that
+        // line's live claim), and a second claim of the movement: refused at commit, and by the document's unique claim.
+        val released =
+            runCatching {
+                c.owner(
+                    "UPDATE bank_statement_line_claim SET status = 'LIBERADA', released_at = now(), released_by = '${UUID.randomUUID()}' " +
+                        "WHERE document_id = '$movement'",
+                )
+            }.exceptionOrNull()?.message
+        assertTrue(released.orEmpty().contains("holds the line's claim"), "a live movement's claim released: $released")
+        val twice =
+            runCatching {
+                c.owner(
+                    "INSERT INTO bank_statement_line_claim (id, tenant_id, statement_line_id, document_type, document_id, entry_id) " +
+                        "SELECT '${UUID.randomUUID()}', tenant_id, '$other', 'BANK_MOVEMENT', id, entry_id FROM bank_movement " +
+                        "WHERE id = '$movement'",
+                )
+            }.exceptionOrNull()?.message
+        assertTrue(twice.orEmpty().contains("bank_statement_line_claim_document_uq"), "a second claim of one movement: $twice")
+        // A movement recorded from a line with no claim at all (its entry its own and agreeing): refused at commit by the
+        // movement's agreement (the claim side never fires, as no claim is written).
+        val claimless =
+            runCatching {
+                TestTenants.asOwner(c.tenant) { cn ->
+                    cn.createStatement().use { st ->
+                        st.execute("SET CONSTRAINTS ALL DEFERRED")
+                        val moved = UUID.randomUUID()
+                        val entry = UUID.randomUUID()
+                        val last =
+                            (
+                                c
+                                    .rows(
+                                        "SELECT last_value FROM number_sequence WHERE type = 'IN' AND year = 2026",
+                                    ).single()["last_value"] as Number
+                            ).toLong()
+                        st.execute("UPDATE number_sequence SET last_value = last_value + 1 WHERE type = 'IN' AND year = 2026")
+                        st.execute(
+                            "INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, status, " +
+                                "currency, total, line_count, reference, created_at, created_by, updated_at, updated_by, " +
+                                "document_type, document_id, document_purpose) SELECT '$entry', tenant_id, " +
+                                "'IN-2026-${"%06d".format(last + 1)}', 'IN', 'TREASURY', movement_date, " +
+                                "(SELECT id FROM accounting_period WHERE year = 2026 AND month = 11), 'POSTED', 'GTQ', 2000, 2, " +
+                                "'F', now(), created_by, now(), created_by, 'BANK_MOVEMENT', '$moved', 'MAIN' FROM bank_movement " +
+                                "WHERE id = '$movement'",
+                        )
+                        st.execute(
+                            "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit) " +
+                                "VALUES ('${c.tenant}', '$entry', 1, '${c.account("111020101")}', 2000, 0)",
+                        )
+                        st.execute(
+                            "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit) " +
+                                "VALUES ('${c.tenant}', '$entry', 2, '${c.account("111020115")}', 0, 2000)",
+                        )
+                        st.execute(
+                            "INSERT INTO bank_movement (id, tenant_id, kind, bank_account_id, counterpart_account_id, movement_date, " +
+                                "amount, bank_reference, concept, entry_id, statement_line_id, created_by, updated_by) SELECT '$moved', " +
+                                "tenant_id, 'DEPOSITO', bank_account_id, '${c.account("111020115")}', movement_date, 2000, 'X', 'F', " +
+                                "'$entry', '$other', created_by, created_by FROM bank_movement WHERE id = '$movement'",
+                        )
+                    }
+                }
+            }.exceptionOrNull()?.message
+        assertTrue(claimless.orEmpty().contains("holds the line's claim"), "a movement from a line with no claim: $claimless")
         val voider = UUID.randomUUID()
         val changed =
             runCatching {

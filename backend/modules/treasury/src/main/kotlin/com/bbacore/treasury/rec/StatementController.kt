@@ -627,8 +627,8 @@ internal class StatementController(
         }
         validate(fields, extra)
         val lines = checkNotNull(lineIds)
-        // E6 (BR-TRE-011): neither side empty, never many to many.
-        if (lines.isEmpty() || items.isEmpty() || (lines.size > 1 && items.size > 1)) {
+        // E6 (BR-TRE-011): an item at least, never many to many; no line only with two or more items (A5, 10a-2).
+        if (items.isEmpty() || (lines.size > 1 && items.size > 1) || (lines.isEmpty() && items.size < 2)) {
             throw ApiException(
                 com.bbacore.treasury.tre.TreErrorCode.TRE_MATCH_SHAPE_INVALID,
                 mapOf("lines" to lines.size, "items" to items.size),

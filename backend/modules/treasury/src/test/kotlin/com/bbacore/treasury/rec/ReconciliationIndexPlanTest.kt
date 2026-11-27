@@ -85,6 +85,7 @@ class ReconciliationIndexPlanTest : AbstractApiTest() {
                     "bank_match_item",
                     "bank_movement",
                     "card_settlement",
+                    "bank_statement_line_claim",
                 ).forEach { s.execute("ALTER TABLE $it DISABLE TRIGGER USER") }
                 s.execute(
                     "INSERT INTO bank_account (id, tenant_id, name, bank_name, account_type, account_number, " +
@@ -201,6 +202,20 @@ class ReconciliationIndexPlanTest : AbstractApiTest() {
                     FROM l JOIN e ON e.n = l.n WHERE l.n > $SETTLEMENTS AND l.n <= ${SETTLEMENTS * 2}
                     """.trimIndent(),
                 )
+                // 10a-2 (BR-TRE-016, one claim per line): the claims of those 40 000 documents, as the migration's backfill writes
+                // them; a voided settlement's claim released.
+                s.execute(
+                    """
+                    INSERT INTO bank_statement_line_claim (id, tenant_id, statement_line_id, document_type, document_id, entry_id, status,
+                      released_at, released_by)
+                    SELECT gen_random_uuid(), tenant_id, statement_line_id, 'CARD_SETTLEMENT', id, entry_id,
+                           CASE status WHEN 'REGISTRADA' THEN 'ACTIVA' ELSE 'LIBERADA' END, voided_at, voided_by
+                    FROM card_settlement WHERE tenant_id = '$tenant'
+                    UNION ALL
+                    SELECT gen_random_uuid(), tenant_id, statement_line_id, 'BANK_MOVEMENT', id, entry_id, 'ACTIVA', NULL, NULL
+                    FROM bank_movement WHERE tenant_id = '$tenant' AND statement_line_id IS NOT NULL
+                    """.trimIndent(),
+                )
                 // MEDIUM-1's skew: a second bank account whose November holds 3 000 lines of 777.00 and 3 000 book items of it.
                 s.execute(
                     "INSERT INTO bank_account (id, tenant_id, name, bank_name, account_type, account_number, ledger_account_id, " +
@@ -250,6 +265,7 @@ class ReconciliationIndexPlanTest : AbstractApiTest() {
                     "bank_match_item",
                     "bank_movement",
                     "card_settlement",
+                    "bank_statement_line_claim",
                 ).forEach {
                     s.execute("ALTER TABLE $it ENABLE TRIGGER USER")
                     s.execute("ANALYZE $it")
@@ -484,21 +500,57 @@ class ReconciliationIndexPlanTest : AbstractApiTest() {
                     "LIMIT 51 OFFSET 9950",
                 report,
             )
-        // UC-TRE-012 E9 and UC-TRE-015 E8 (BR-TRE-016): the live document recorded from a line (MatchService.postedFrom).
+        // UC-TRE-012 E9, UC-TRE-015 E8 and UC-POS-010 E11 (BR-TRE-016, 10a-2): the live claim of a line (LineClaims.live, read under
+        // the line's lock by every posting from a line).
         val postedLine =
             jdbcLine(tenant, "SELECT statement_line_id FROM bank_movement WHERE tenant_id = :tenant ORDER BY id LIMIT 1")
         val posted =
             plan(
                 tenant,
-                "UC-TRE-012 and UC-TRE-015, the live posting of a line",
-                "SELECT 'BANK_MOVEMENT' AS type, id FROM bank_movement WHERE tenant_id = :tenant AND statement_line_id = :line " +
-                    "AND status = 'REGISTRADO' UNION ALL SELECT 'CARD_SETTLEMENT', id FROM card_settlement WHERE tenant_id = :tenant " +
-                    "AND statement_line_id = :line AND status = 'REGISTRADA' ORDER BY 1, 2 LIMIT 1",
+                "UC-TRE-012, UC-TRE-015 and UC-POS-010, the live claim of a line",
+                "SELECT document_type, document_id FROM bank_statement_line_claim " +
+                    "WHERE tenant_id = :tenant AND statement_line_id = :line " +
+                    "AND status = 'ACTIVA'",
+                report,
+                "line" to postedLine,
+            )
+        // A void's release (LineClaims.release, the claim's row locked) and every agreement's read of its document's claim.
+        val claimedDocument =
+            jdbcLine(tenant, "SELECT id FROM card_settlement WHERE tenant_id = :tenant AND status = 'REGISTRADA' ORDER BY id LIMIT 1")
+        val released =
+            plan(
+                tenant,
+                "UC-TRE-008, UC-TRE-018 and UC-POS-011, a document's live claim locked for its release",
+                "SELECT id FROM bank_statement_line_claim WHERE tenant_id = :tenant AND document_type = 'CARD_SETTLEMENT' " +
+                    "AND document_id = :document AND status = 'ACTIVA' FOR UPDATE",
+                report,
+                "document" to claimedDocument,
+            )
+        val agreement =
+            plan(
+                tenant,
+                "The agreements (bank_movement_agrees, card_settlement_entry_agrees, cash_deposit_correction_agrees): a document's claim",
+                "SELECT statement_line_id, entry_id, status FROM bank_statement_line_claim WHERE tenant_id = :tenant " +
+                    "AND document_type = 'CARD_SETTLEMENT' AND document_id = :document",
+                report,
+                "document" to claimedDocument,
+            )
+        val peek =
+            plan(
+                tenant,
+                "StatementPostings.lines: a line with its statement's month, read before any lock (UC-POS-010 A1)",
+                "SELECT l.id, l.statement_id, s.year, s.month, l.bank_account_id, l.line_date, l.amount, l.reference " +
+                    "FROM bank_statement_line l JOIN bank_statement s ON s.tenant_id = l.tenant_id AND s.id = l.statement_id " +
+                    "WHERE l.tenant_id = :tenant AND l.id = ANY(ARRAY[:line]::uuid[]) ORDER BY l.id",
                 report,
                 "line" to postedLine,
             )
         File("build").mkdirs()
         File("build/reconciliation-plans.txt").writeText(report.toString())
+        // 10a-2: the claim's lookups by line and by document are index probes.
+        assertTrue(posted.contains("bank_statement_line_claim_line_uq") && ms(posted) < LOOKUP_MS, posted)
+        for (p in listOf(released, agreement)) assertTrue(p.contains("bank_statement_line_claim_document_uq") && ms(p) < LOOKUP_MS, p)
+        assertTrue(Regex("Index Scan using bank_statement_line_(pkey|tenant_id_uq)").containsMatchIn(peek) && ms(peek) < LOOKUP_MS, peek)
 
         // account_book_lines is inlined: no Function Scan, the account's book index serves it.
         for (p in listOf(page, deep, amount, totals, suggestions)) assertTrue(!p.contains("Function Scan"), p)
@@ -530,10 +582,6 @@ class ReconciliationIndexPlanTest : AbstractApiTest() {
         assertTrue(byAccount.contains("card_settlement_") && ms(byAccount) < LOOKUP_MS, byAccount)
         assertTrue(byGross.contains("card_settlement_gross_idx") && ms(byGross) < LOOKUP_MS, byGross)
         assertTrue(ms(settlementsDeep) < BUDGET_MS, settlementsDeep)
-        assertTrue(
-            posted.contains("bank_movement_line_uq") && posted.contains("card_settlement_line_uq") && ms(posted) < LOOKUP_MS,
-            posted,
-        )
     }
 
     private companion object {

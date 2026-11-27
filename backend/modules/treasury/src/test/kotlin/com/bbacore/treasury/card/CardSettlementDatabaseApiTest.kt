@@ -49,6 +49,7 @@ class CardSettlementDatabaseApiTest : CardTestBase() {
             entryOf: UUID? = null,
             match: Boolean = true,
             savepoint: Boolean = false,
+            claim: Boolean = true,
         ): Array<String> {
             val settlement = UUID.randomUUID()
             val entry = UUID.randomUUID()
@@ -105,6 +106,13 @@ class CardSettlementDatabaseApiTest : CardTestBase() {
                 if (savepoint) "ALTER TABLE bank_match ENABLE TRIGGER USER" else null,
                 if (savepoint) "ALTER TABLE bank_statement_line ENABLE TRIGGER USER" else null,
                 if (savepoint) "ALTER TABLE bank_match_item ENABLE TRIGGER USER" else null,
+                // BR-TRE-016 (10a-2): the payout line's claim, as StatementPostings writes it.
+                if (claim) {
+                    "INSERT INTO bank_statement_line_claim (id, tenant_id, statement_line_id, document_type, document_id, entry_id) " +
+                        "VALUES ('${UUID.randomUUID()}', '$t', '$line', 'CARD_SETTLEMENT', '$settlement', '${entryOf ?: entry}')"
+                } else {
+                    null
+                },
                 // The settlement's own check first, so each break names its own cause.
                 "SET CONSTRAINTS card_settlement_check_tg IMMEDIATE",
             ).toTypedArray()
@@ -145,15 +153,22 @@ class CardSettlementDatabaseApiTest : CardTestBase() {
         refused(*forge(c.lineId(s, 10_000), 10_000, 0, savepoint = true), expect = "matched with its payout line when it is recorded")
         // A second live settlement of one line.
         refused(*forge(c.lineId(s, 12_000), 12_000, 0), expect = "card_settlement_line_uq")
-        // BR-TRE-016: a line that gave a live bank movement (UC-TRE-012) takes no settlement, whoever writes it.
+        // BR-TRE-016: a line that gave a live bank movement (UC-TRE-012) takes no settlement, whoever writes it: since 10a-2 the
+        // line's live claim refuses the settlement's at its insert (before, the settlement's guard, by a pairwise check now removed).
+        // The movement's match removed first, so the line is pending again and the whole forge reaches the claim.
         val moved = c.lineId(s, 9_000)
-        c.treasurer
-            .post(
-                "/api/v1/bank-statements/$s/lines/$moved/movement",
-                """{"kind":"DEPOSITO","concept":"Depósito","counterpartAccountId":"${c.account("111020115")}"}""",
-                mapOf("Idempotency-Key" to UUID.randomUUID().toString()),
-            ).andExpect(status().isCreated)
-        refused(*forge(moved, 9_000, 0), expect = "already gave a live bank movement")
+        val movedMatch =
+            c.treasurer
+                .post(
+                    "/api/v1/bank-statements/$s/lines/$moved/movement",
+                    """{"kind":"DEPOSITO","concept":"Depósito","counterpartAccountId":"${c.account("111020115")}"}""",
+                    mapOf("Idempotency-Key" to UUID.randomUUID().toString()),
+                ).andExpect(status().isCreated)
+                .read<String>("$.match.id")
+        c.removeMatch(s, UUID.fromString(movedMatch)).andExpect(status().isOk)
+        refused(*forge(moved, 9_000, 0), expect = "bank_statement_line_claim_line_uq")
+        // A settlement without its line's claim: its agreement refuses it at commit (no document recorded from a line without it).
+        refused(*forge(c.lineId(s, 10_000), 10_000, 0, claim = false), expect = "holds its payout line's claim")
 
         // The update guard: only a void changes it, not by its recorder; no delete.
         refused("UPDATE card_settlement SET gross = gross + 1, version = version + 1 WHERE id = '$recorded'", expect = "the only change is")
@@ -204,5 +219,56 @@ class CardSettlementDatabaseApiTest : CardTestBase() {
             expect = "its void removes the match",
         )
         assertEquals("REGISTRADA", c.rows("SELECT status FROM card_settlement WHERE id = ?", recorded).single()["status"])
+    }
+
+    @Test
+    fun `TC-TRE-015-08 the migration's backfill gives the claims the application writes`() {
+        // V20261127120100__tre_statement_line_claim gives every movement recorded from a line and every settlement its claim from
+        // the documents' own columns. Its two SELECTs, run here over documents the application recorded (a live and a voided one of
+        // each kind), answer exactly the claims the application wrote for them (the migration ran over an empty database here).
+        val k = Card()
+        val c = k.c
+        k.sales(100_000, "2026-11-02")
+        val s =
+            c.imported(
+                11,
+                listOf(L("2026-11-04", 9_000), L("2026-11-04", 8_000), L("2026-11-04", 7_000), L("2026-11-04", 6_000)),
+                opening = 0,
+            )
+        val live = k.settled(c.lineId(s, 9_000), 9_000, 0)
+        val voided = k.settled(c.lineId(s, 8_000), 8_000, 0)
+        k.void(voided).andExpect(status().isOk)
+        val deposit = """{"kind":"DEPOSITO","concept":"Depósito","bankReference":"DEP-B","counterpartAccountId":"${c.account(
+            "111020115",
+        )}"}"""
+        for (amount in listOf(7_000L, 6_000L)) {
+            c.treasurer
+                .post(
+                    "/api/v1/bank-statements/$s/lines/${c.lineId(s, amount)}/movement",
+                    deposit,
+                    mapOf("Idempotency-Key" to UUID.randomUUID().toString()),
+                ).andExpect(status().isCreated)
+        }
+        val undone = c.rows("SELECT id FROM bank_movement WHERE amount = 6000").single()["id"] as UUID
+        c.manager
+            .post("/api/v1/bank-movements/$undone/void", """{"reason":"Duplicado"}""", mapOf("If-Match" to "\"1\""))
+            .andExpect(status().isOk)
+        val columns = "statement_line_id, document_type, document_id, entry_id, status, released_at IS NOT NULL AS released"
+        val backfill =
+            c.rows(
+                "SELECT $columns FROM (" +
+                    "SELECT m.statement_line_id, 'BANK_MOVEMENT' AS document_type, m.id AS document_id, m.entry_id, " +
+                    "CASE m.status WHEN 'REGISTRADO' THEN 'ACTIVA' ELSE 'LIBERADA' END AS status, " +
+                    "CASE m.status WHEN 'REGISTRADO' THEN NULL ELSE m.voided_at END AS released_at " +
+                    "FROM bank_movement m WHERE m.statement_line_id IS NOT NULL " +
+                    "UNION ALL SELECT x.statement_line_id, 'CARD_SETTLEMENT', x.id, x.entry_id, " +
+                    "CASE x.status WHEN 'REGISTRADA' THEN 'ACTIVA' ELSE 'LIBERADA' END, " +
+                    "CASE x.status WHEN 'REGISTRADA' THEN NULL ELSE x.voided_at END FROM card_settlement x) b " +
+                    "ORDER BY document_id",
+            )
+        val written = c.rows("SELECT $columns FROM bank_statement_line_claim ORDER BY document_id")
+        assertEquals(4, written.size)
+        assertEquals(written, backfill)
+        assertEquals(setOf(live, voided), written.filter { it["document_type"] == "CARD_SETTLEMENT" }.map { it["document_id"] }.toSet())
     }
 }

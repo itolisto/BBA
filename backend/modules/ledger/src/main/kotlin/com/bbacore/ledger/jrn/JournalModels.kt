@@ -31,6 +31,7 @@ internal data class EntryDocumentResponse(
     @field:Schema(
         allowableValues = [
             "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION",
+            "CASH_DEPOSIT_CORRECTION",
         ],
     )
     val type: String,

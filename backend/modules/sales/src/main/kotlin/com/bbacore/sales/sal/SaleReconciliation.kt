@@ -17,7 +17,7 @@ import java.util.UUID
 /**
  * `treasury.api.BookItemDetails` for the documents of `sales` that reach a bank account (UC-TRE-021, UC-TRE-022): a sale received on
  * it (the name it was issued to), a receipt into it (its reference and the customer's legal name), a cash session's deposit (its
- * slip's number). Read without a lock, by id.
+ * slip's number) and, since 10a-2, a deposit's correction (its deposit's slip). Read without a lock, by id.
  */
 @Component
 @Transactional(propagation = Propagation.MANDATORY)
@@ -44,6 +44,17 @@ internal class SalesBookItems(
                 found[DocumentRef(DocumentType.CASH_DEPOSIT, id)] = BookItemDetail(slip, null)
             }
         }
+        // 10a-2 (UC-POS-010): a deposit's correction shows its deposit's slip and no party.
+        ids(documents, DocumentType.CASH_DEPOSIT_CORRECTION).takeIf { it.isNotEmpty() }?.let { ids ->
+            rows(
+                "SELECT c.id, d.slip_reference AS a, NULL::text AS b FROM cash_deposit_correction c JOIN cash_deposit d " +
+                    "ON d.tenant_id = c.tenant_id AND d.id = c.cash_deposit_id",
+                ids,
+                alias = "c.",
+            ).forEach { (id, slip, _) ->
+                found[DocumentRef(DocumentType.CASH_DEPOSIT_CORRECTION, id)] = BookItemDetail(slip, null)
+            }
+        }
         return found
     }
 
@@ -56,9 +67,10 @@ internal class SalesBookItems(
     private fun rows(
         select: String,
         ids: List<UUID>,
+        alias: String = "",
     ): List<Triple<UUID, String?, String?>> =
         jdbc
-            .sql("$select WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id")
+            .sql("$select WHERE ${alias}tenant_id = :tenant AND ${alias}id = ANY(:ids) ORDER BY ${alias}id")
             .param("tenant", TenantContext.require())
             .param("ids", SqlArrayValue("uuid", *ids.toTypedArray()))
             .query { rs, _ -> Triple(rs.getObject("id", UUID::class.java), rs.getString("a"), rs.getString("b")) }

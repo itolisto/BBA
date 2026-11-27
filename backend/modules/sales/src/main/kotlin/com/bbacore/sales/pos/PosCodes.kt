@@ -30,12 +30,33 @@ internal class PosPermissionCatalog : PermissionCatalog {
     override val permissions = PosPermission.entries
 }
 
-/** Registry: ERROR_CODES.md, "POS": the cash sessions' (UC-POS-001..006) and the session gate of UC-SAL-003 and UC-SAL-009. */
+/**
+ * Registry: ERROR_CODES.md, "POS": the cash sessions' (UC-POS-001..009), the session gate of UC-SAL-003 and UC-SAL-009, and since
+ * 10a-2 the deposit corrections' (UC-POS-010, UC-POS-011).
+ */
 internal enum class PosErrorCode(
     override val httpStatus: Int,
 ) : ErrorCode {
+    /**
+     * BR-POS-009: a correction above what the deposit still credits its bank account, overages above its amount, or an overage's
+     * void that would leave it below zero; `params.available`, `params.amount` (cents), `params.kind`.
+     */
+    POS_CORRECTION_ABOVE_DEPOSIT(422),
+
+    /** BR-POS-009: the session's cashier neither corrects its deposits nor voids their corrections; `params.role` (`CASHIER`). */
+    POS_CORRECTION_SAME_PERSON(422),
+
+    /** BR-POS-009: the correction is already voided; `params.status`. */
+    POS_CORRECTION_STATUS_INVALID(409),
+
     /** BR-POS-002: a deposit above the session's document cash now (without the float); `params.available`, `params.amount` (cents). */
     POS_DEPOSIT_ABOVE_EXPECTED(422),
+
+    /**
+     * BR-POS-002, BR-POS-009: the deposit has live corrections: not voided, nor corrected for its amount from a statement line;
+     * `params.count`.
+     */
+    POS_DEPOSIT_HAS_CORRECTIONS(409),
 
     /** BR-POS-002: the deposit is already voided; `params.status`. */
     POS_DEPOSIT_STATUS_INVALID(409),
@@ -51,6 +72,9 @@ internal enum class PosErrorCode(
 
     /** BR-POS-001, BR-POS-007: an open or in-review session at the branch; `params.session` (number), `params.sessionId`, `params.status`. */
     POS_SESSION_ALREADY_OPEN(409),
+
+    /** BR-POS-009: a deposit is corrected only once its session is closed; `params.status` (`ABIERTA`, `EN_REVISION`). */
+    POS_SESSION_NOT_CLOSED(409),
 
     /** BR-POS-007: the session's close does not wait for review; `params.status`. */
     POS_SESSION_NOT_IN_REVIEW(409),

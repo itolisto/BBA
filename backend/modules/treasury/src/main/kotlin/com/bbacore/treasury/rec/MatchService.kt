@@ -7,6 +7,8 @@ import com.bbacore.kernel.UuidV7
 import com.bbacore.ledger.api.AccountLines
 import com.bbacore.ledger.api.BookLine
 import com.bbacore.ledger.api.BookLineRef
+import com.bbacore.ledger.api.DocumentRef
+import com.bbacore.ledger.api.DocumentType
 import com.bbacore.org.api.DimensionKind
 import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
@@ -55,6 +57,7 @@ internal class MatchService(
     private val reads: StatementReads,
     private val accountLines: AccountLines,
     private val movements: BankMovementService,
+    private val claims: LineClaims,
     private val audit: AuditWriter,
     private val clock: Clock,
 ) {
@@ -88,7 +91,7 @@ internal class MatchService(
         if (linesTotal != itemsTotal) {
             throw ApiException(TreErrorCode.TRE_MATCH_UNBALANCED, mapOf("linesTotal" to linesTotal, "itemsTotal" to itemsTotal))
         }
-        val matchId = insertMatch(row, lineIds.map { lines.getValue(it) }, items.map { books.getValue(it) }, linesTotal, session)
+        val matchId = insertMatch(row, lineIds.map { lines.getValue(it) }, items.map { books.getValue(it) }, linesTotal, session.userId)
         return checkNotNull(reads.matchResponse(matchId))
     }
 
@@ -207,7 +210,7 @@ internal class MatchService(
             .param("ids", SqlArrayValue("uuid", *lines.keys.toTypedArray()))
             .param("match", matchId)
             .update()
-        bumpStatement(row, session, now)
+        bumpStatement(row, session.userId, now)
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
@@ -311,7 +314,9 @@ internal class MatchService(
             )
         // Step 6: the match of the line and the entry's line 1, the bank account's (BR-TRE-006).
         val first = checkNotNull(accountLines.find(listOf(BookLineRef(movement.entry.id, 1)))[BookLineRef(movement.entry.id, 1)])
-        val matchId = insertMatch(row, listOf(line), listOf(first), line.amount, session)
+        val matchId = insertMatch(row, listOf(line), listOf(first), line.amount, session.userId)
+        // BR-TRE-016: the line's claim for the movement (its void releases it, UC-TRE-008).
+        claims.claim(line.id, DocumentRef(DocumentType.BANK_MOVEMENT, movement.id), movement.entry.id, session.userId)
         return movement.copy(match = MovementMatchRef(matchId))
     }
 
@@ -360,22 +365,23 @@ internal class MatchService(
     }
 
     /**
-     * BR-TRE-016: the live document recorded from [line], a bank movement `REGISTRADO` (UC-TRE-012) or a card settlement
-     * `REGISTRADA` (UC-TRE-015), whatever became of its match (UC-TRE-023 leaves it); null when none. Read under the line's lock,
-     * which every writer of a posting from it takes first (`bank_movement_line_uq`, `card_settlement_line_uq`). Asked only by the
-     * two postings: a match (UC-TRE-011) may still tie the line to its own document again.
+     * BR-TRE-016: the live document recorded from [line], whatever its kind (a bank movement, UC-TRE-012; a card settlement,
+     * UC-TRE-015; a deposit correction, UC-POS-010) and whatever became of its match (UC-TRE-023 leaves it): the line's live claim
+     * (`bank_statement_line_claim`); null when none. Read under the line's lock, which every posting from it takes first. Asked only
+     * by the postings: a match (UC-TRE-011) may still tie the line to its own document again.
      */
-    internal fun postedFrom(line: LineRow): Pair<String, UUID>? =
-        jdbc
-            .sql(
-                "SELECT 'BANK_MOVEMENT' AS type, id FROM bank_movement WHERE tenant_id = :tenant AND statement_line_id = :line " +
-                    "AND status = 'REGISTRADO' UNION ALL SELECT 'CARD_SETTLEMENT', id FROM card_settlement WHERE tenant_id = :tenant " +
-                    "AND statement_line_id = :line AND status = 'REGISTRADA' ORDER BY 1, 2 LIMIT 1",
-            ).param("tenant", TenantContext.require())
-            .param("line", line.id)
-            .query { rs, _ -> rs.getString("type") to rs.getObject("id", UUID::class.java) }
-            .optional()
-            .orElse(null)
+    internal fun postedFrom(line: LineRow): Pair<String, UUID>? = claims.live(line.id)
+
+    /**
+     * The statement [line] is matched in: its own while it is not `CERRADO`; a line of a closed statement (carried), the bank
+     * account's first live statement after it that is not `CERRADO` (the one where matching is allowed, BR-TRE-011), else its own
+     * (which then answers `TRE_STATEMENT_STATUS_INVALID`).
+     */
+    internal fun statementFor(line: LineRow): StatementRow {
+        val own = checkNotNull(reads.statement(line.statementId, Lock.NONE))
+        if (own.status != StatementStatus.CERRADO) return own
+        return reads.statementsAfter(own, Lock.NONE).firstOrNull { it.status != StatementStatus.CERRADO } ?: own
+    }
 
     /** `TRE_LINE_STATUS_INVALID` for a line already posted ([reason] `POSTED`, or `SETTLED` for a settlement's second settlement). */
     internal fun posted(
@@ -393,7 +399,7 @@ internal class MatchService(
     )
 
     /** UC-TRE-011 E5: a line of the bank's ledger account, of a posted entry that is not a reversal, in the month, unmatched. */
-    private fun checkItem(
+    internal fun checkItem(
         row: StatementRow,
         bank: StatementBank,
         item: BookLine,
@@ -415,7 +421,7 @@ internal class MatchService(
     }
 
     /** The items among [refs] in a live match, through `bank_match_item_line_uq`. */
-    private fun liveItems(refs: Collection<BookLineRef>): Set<BookLineRef> =
+    internal fun liveItems(refs: Collection<BookLineRef>): Set<BookLineRef> =
         jdbc
             .sql(
                 "SELECT i.entry_id, i.line_no FROM unnest(:entries, :lines) AS w(entry_id, line_no) JOIN bank_match_item i " +
@@ -433,7 +439,7 @@ internal class MatchService(
         lines: List<LineRow>,
         items: List<BookLine>,
         total: Long,
-        session: CurrentSession,
+        actor: UUID,
     ): UUID {
         val tenant = TenantContext.require()
         val now = clock.instant()
@@ -449,7 +455,7 @@ internal class MatchService(
             .param("lines", lines.size)
             .param("items", items.size)
             .param("now", now.toSqlTimestamp())
-            .param("user", session.userId)
+            .param("user", actor)
             .update()
         jdbc
             .sql(
@@ -475,11 +481,11 @@ internal class MatchService(
                 .param("ids", SqlArrayValue("uuid", *lines.map { it.id }.toTypedArray()))
                 .update()
         check(marked == lines.size) { "the lines were locked pending, so the conditional update must find them" }
-        bumpStatement(row, session, now)
+        bumpStatement(row, actor, now)
         val bank = checkNotNull(reads.bank(row.bankAccountId, Lock.NONE))
         audit.write(
             AuditEvent(
-                actor = AuditActor.User(session.userId),
+                actor = AuditActor.User(actor),
                 action = "bank_match.create",
                 entityType = ENTITY,
                 entityId = matchId,
@@ -502,7 +508,7 @@ internal class MatchService(
 
     private fun bumpStatement(
         row: StatementRow,
-        session: CurrentSession,
+        actor: UUID,
         now: Instant,
     ) {
         val updated =
@@ -511,7 +517,7 @@ internal class MatchService(
                     "UPDATE bank_statement SET updated_at = :now, updated_by = :user, version = version + 1 " +
                         "WHERE tenant_id = :tenant AND id = :id AND version = :version AND status = 'ABIERTO'",
                 ).param("now", now.toSqlTimestamp())
-                .param("user", session.userId)
+                .param("user", actor)
                 .param("tenant", TenantContext.require())
                 .param("id", row.id)
                 .param("version", row.version)

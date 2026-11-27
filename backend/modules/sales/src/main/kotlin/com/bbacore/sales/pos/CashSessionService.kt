@@ -38,6 +38,7 @@ import com.bbacore.sales.sal.SalPermissions
 import com.bbacore.sales.sal.SaleStatus
 import com.bbacore.treasury.api.BankAccounts
 import com.bbacore.treasury.api.BankReconciliations
+import com.bbacore.treasury.api.StatementPostings
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Service
@@ -67,6 +68,7 @@ internal class CashSessionService(
     private val dimensions: Dimensions,
     private val bankAccounts: BankAccounts,
     private val reconciliations: BankReconciliations,
+    private val statementPostings: StatementPostings,
     private val customers: Customers,
     private val systemAccounts: SystemAccounts,
     private val numbers: NumberSequences,
@@ -611,6 +613,11 @@ internal class CashSessionService(
         if (deposit.version != expectedVersion) {
             throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to deposit.version)) // E7
         }
+        // E11 (10a-2, BR-POS-009): a deposit with live corrections is not voided, read under the deposit's lock, which every writer of
+        // its corrections takes too; its corrections are voided first (UC-POS-011).
+        liveCorrections(depositId).takeIf { it > 0 }?.let {
+            throw ApiException(PosErrorCode.POS_DEPOSIT_HAS_CORRECTIONS, mapOf("count" to it))
+        }
         val voided = postings.voidFor(DocumentRef(DocumentType.CASH_DEPOSIT, depositId), reason, session.userId) // E8
         check(voided.size == 1) { "a pending deposit has exactly one live entry (the database checks it at commit)" }
         val now = clock.instant()
@@ -657,6 +664,23 @@ internal class CashSessionService(
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------------------------------
+
+    /** The session's answer (UC-POS-002's shape) for a write of another class of this package (UC-POS-010, UC-POS-011). */
+    internal fun detailOf(
+        id: UUID,
+        session: CurrentSession,
+    ): CashSessionResponse = detail(checkNotNull(find(id, lock = false)), session)
+
+    /** BR-POS-009: the number of the deposit's live (REGISTRADA) corrections, through cash_deposit_correction_deposit_idx. */
+    internal fun liveCorrections(depositId: UUID): Int =
+        jdbc
+            .sql(
+                "SELECT count(*) FROM cash_deposit_correction WHERE tenant_id = :tenant AND cash_deposit_id = :deposit " +
+                    "AND status = 'REGISTRADA'",
+            ).param("tenant", TenantContext.require())
+            .param("deposit", depositId)
+            .query(Int::class.java)
+            .single()
 
     /** "Who sees a session": true for `cash.read` (every session), false for `cash.operate` alone (one's own); 403 for neither. */
     private fun readsEvery(session: CurrentSession): Boolean =
@@ -949,12 +973,27 @@ internal class CashSessionService(
                 }
             }
         val deposits = deposits(row.id)
-        val namesBanks = SalPermissions.BANK_READ in session.permissions || own
-        val banks = if (namesBanks) bankAccounts.find(deposits.map { it.bankAccountId }.distinct()) else emptyMap()
-        val entries = postings.states(deposits.map { it.entryId })
-        // BR-POS-002 as revised (10a): whether the bank reconciliation matched each deposit, and in which month.
-        val reconciled = reconciliations.matches(deposits.map { it.entryId })
-        val people = actors.namesOf(deposits.mapNotNull { it.voidedBy }.toSet())
+        // 10a-2 (UC-POS-010): each deposit's corrections, newest first; bank detail only for bank.read (UC-POS-002 A4).
+        val corrections = corrections(deposits.map { it.id })
+        val bankRead = SalPermissions.BANK_READ in session.permissions
+        val namesBanks = bankRead || own
+        val banks =
+            bankAccounts.find(
+                (if (namesBanks) deposits.map { it.bankAccountId } else emptyList()) +
+                    (if (bankRead) corrections.mapNotNull { it.targetBankAccountId } else emptyList()),
+            )
+        val lines = if (bankRead) statementPostings.lines(corrections.mapNotNull { it.statementLineId }) else emptyMap()
+        val entries = postings.states(deposits.map { it.entryId } + corrections.map { it.entryId })
+        // BR-POS-002 as revised (10a): whether the bank reconciliation matched each deposit, and in which month; 10a-2 each correction.
+        val reconciled = reconciliations.matches(deposits.map { it.entryId } + corrections.map { it.entryId })
+        val people =
+            actors.namesOf(
+                (deposits.mapNotNull { it.voidedBy } + corrections.map { it.createdBy } + corrections.mapNotNull { it.voidedBy }).toSet(),
+            )
+        val byDeposit = corrections.groupBy { it.depositId }
+
+        fun reconciliationOf(entryId: UUID) =
+            reconciled[entryId]?.let { CashDepositReconciliation(it.year, it.month, CashReconciliationStatus.valueOf(it.statementStatus)) }
         val base = responses(listOf(row)).single()
         return base.copy(
             // BR-POS-008: whether a supervisor may close it, for who reads every session.
@@ -981,9 +1020,38 @@ internal class CashSessionService(
                         voidedBy = d.voidedBy?.let { CashPerson(it, people[it]) },
                         createdAt = d.createdAt,
                         createdBy = d.createdBy,
-                        reconciliation =
-                            reconciled[d.entryId]?.let {
-                                CashDepositReconciliation(it.year, it.month, CashReconciliationStatus.valueOf(it.statementStatus))
+                        reconciliation = reconciliationOf(d.entryId),
+                        credited = credited(d.amount, byDeposit[d.id].orEmpty()),
+                        corrections =
+                            byDeposit[d.id].orEmpty().map { c ->
+                                val ce = checkNotNull(entries[c.entryId]) { "a correction's entry exists (a foreign key)" }
+                                CashDepositCorrectionResponse(
+                                    id = c.id,
+                                    version = c.version,
+                                    kind = c.kind,
+                                    amount = c.amount,
+                                    correctionDate = c.date,
+                                    reason = c.reason,
+                                    status = c.status,
+                                    targetBankAccount =
+                                        c.targetBankAccountId?.let { banks[it] }?.let { CashBankAccountRef(it.id, it.name, it.bankName) },
+                                    entry = CashEntryRef(ce.id, ce.number, ce.status),
+                                    reversal = ce.reversalId?.let { CashReversalRef(it, checkNotNull(ce.reversalNumber)) },
+                                    statementLine =
+                                        c.statementLineId?.let { lines[it] }?.let {
+                                            CorrectionLineRef(
+                                                it.statementId,
+                                                it.year,
+                                                it.month,
+                                            )
+                                        },
+                                    reconciliation = reconciliationOf(c.entryId),
+                                    createdAt = c.createdAt,
+                                    createdBy = CashPerson(c.createdBy, people[c.createdBy]),
+                                    voidReason = c.voidReason,
+                                    voidedAt = c.voidedAt,
+                                    voidedBy = c.voidedBy?.let { CashPerson(it, people[it]) },
+                                )
                             },
                     )
                 },
@@ -1000,6 +1068,58 @@ internal class CashSessionService(
                     null
                 },
         )
+    }
+
+    /** A deposit's correction as stored (UC-POS-010), for the session's page. */
+    internal class CorrectionRow(
+        val id: UUID,
+        val depositId: UUID,
+        val kind: CorrectionKind,
+        val amount: Long,
+        val date: LocalDate,
+        val reason: String,
+        val status: CorrectionStatus,
+        val targetBankAccountId: UUID?,
+        val statementLineId: UUID?,
+        val entryId: UUID,
+        val voidReason: String?,
+        val voidedAt: Instant?,
+        val voidedBy: UUID?,
+        val version: Long,
+        val createdAt: Instant,
+        val createdBy: UUID,
+    )
+
+    /** The corrections of [depositIds], each deposit's newest first (cash_deposit_correction_deposit_idx). */
+    internal fun corrections(depositIds: Collection<UUID>): List<CorrectionRow> {
+        if (depositIds.isEmpty()) return emptyList()
+        return jdbc
+            .sql(
+                "SELECT id, cash_deposit_id, kind, amount, correction_date, reason, status, target_bank_account_id, statement_line_id, " +
+                    "entry_id, void_reason, voided_at, voided_by, version, created_at, created_by FROM cash_deposit_correction " +
+                    "WHERE tenant_id = :tenant AND cash_deposit_id = ANY(:ids) ORDER BY cash_deposit_id, created_at DESC, id DESC",
+            ).param("tenant", TenantContext.require())
+            .param("ids", SqlArrayValue("uuid", *depositIds.distinct().toTypedArray()))
+            .query { rs, _ ->
+                CorrectionRow(
+                    id = rs.getObject("id", UUID::class.java),
+                    depositId = rs.getObject("cash_deposit_id", UUID::class.java),
+                    kind = CorrectionKind.valueOf(rs.getString("kind")),
+                    amount = rs.getLong("amount"),
+                    date = rs.getObject("correction_date", LocalDate::class.java),
+                    reason = rs.getString("reason"),
+                    status = CorrectionStatus.valueOf(rs.getString("status")),
+                    targetBankAccountId = rs.getObject("target_bank_account_id", UUID::class.java),
+                    statementLineId = rs.getObject("statement_line_id", UUID::class.java),
+                    entryId = rs.getObject("entry_id", UUID::class.java),
+                    voidReason = rs.getString("void_reason"),
+                    voidedAt = rs.instantOrNull("voided_at"),
+                    voidedBy = rs.getObject("voided_by", UUID::class.java),
+                    version = rs.getLong("version"),
+                    createdAt = checkNotNull(rs.instantOrNull("created_at")),
+                    createdBy = rs.getObject("created_by", UUID::class.java),
+                )
+            }.list()
     }
 
     /** A receipt of a session, its customer named later. */
@@ -1130,6 +1250,16 @@ internal class CashSessionService(
     }
 
     companion object {
+        /** BR-POS-009: what a deposit of [amount] still credits its own bank account, given its [corrections]. */
+        fun credited(
+            amount: Long,
+            corrections: List<CorrectionRow>,
+        ): Long =
+            amount +
+                corrections.filter { it.status == CorrectionStatus.REGISTRADA }.sumOf {
+                    if (it.kind == CorrectionKind.SOBRANTE) it.amount else -it.amount
+                }
+
         const val ENTITY = "cash_session"
         const val DEPOSIT_ENTITY = "cash_deposit"
         const val SERIES = "CAJ"

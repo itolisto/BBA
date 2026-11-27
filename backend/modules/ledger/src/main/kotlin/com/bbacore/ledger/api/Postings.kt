@@ -45,6 +45,12 @@ enum class DocumentType(
 
     /** A cash session's close with a difference (UC-POS-005): its entry `EG` for a shortage, `IN` for an overage (BR-POS-006). */
     CASH_SESSION(PostingOrigin.SALES),
+
+    /**
+     * A correction of a closed cash session's deposit (UC-POS-010, increment 10a-2): its entry `TB` moves the deposit to the bank
+     * account the bank credited, `EG` posts a shortage and `IN` an overage against "Diferencias de caja" (BR-POS-009).
+     */
+    CASH_DEPOSIT_CORRECTION(PostingOrigin.SALES),
 }
 
 /** Why a document posts an entry: one document may post more than one (a sale and its cost). One live entry per purpose. */

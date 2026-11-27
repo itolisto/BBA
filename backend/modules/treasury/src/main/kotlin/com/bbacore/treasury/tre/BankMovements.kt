@@ -34,6 +34,7 @@ import com.bbacore.platform.api.request.JsonBody
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.security.RequiresPermission
 import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.treasury.rec.LineClaims
 import com.fasterxml.jackson.annotation.JsonInclude
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
@@ -210,6 +211,7 @@ internal class BankMovementService(
     private val accounts: Accounts,
     private val dimensions: Dimensions,
     private val postings: Postings,
+    private val claims: LineClaims,
     private val actors: ActorDirectory,
     private val audit: AuditWriter,
     private val clock: Clock,
@@ -438,6 +440,8 @@ internal class BankMovementService(
         if (row.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version)) // E6
         val voided = postings.voidFor(DocumentRef(DocumentType.BANK_MOVEMENT, id), reason, session.userId) // E4: a closed period
         check(voided.size == 1) { "a registered movement has exactly one live entry (the database checks it at commit)" }
+        // BR-TRE-016: a movement recorded from a line frees it (the claim's row locked, never the line).
+        claims.release(DocumentRef(DocumentType.BANK_MOVEMENT, id), session.userId)
         val now = clock.instant().toSqlTimestamp()
         val updated =
             jdbc

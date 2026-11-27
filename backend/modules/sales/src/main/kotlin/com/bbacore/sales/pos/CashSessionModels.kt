@@ -153,6 +153,101 @@ internal data class CashSessionDeposit(
                 "matched in and whether that month is closed; null while it is not matched",
     )
     val reconciliation: CashDepositReconciliation?,
+    @field:Schema(
+        description =
+            "Cents (10a-2, BR-POS-009): what the deposit still credits its own bank account: its amount less its live OTRA_CUENTA " +
+                "and FALTANTE corrections plus its live SOBRANTE ones",
+    )
+    val credited: Long,
+    @field:Schema(description = "Its corrections (UC-POS-010), newest first; [] when none")
+    val corrections: List<CashDepositCorrectionResponse>,
+)
+
+/** BR-POS-009: what the bank did with a closed session's deposit (UC-POS-010), and the entry type each kind posts (BR-NUM-001). */
+internal enum class CorrectionKind(
+    val entryType: String,
+) {
+    /** Credited to another of the company's bank accounts: `TB` from the deposit's bank account to that one. */
+    OTRA_CUENTA("TB"),
+
+    /** Credited less, or nothing: `EG` against "Diferencias de caja". */
+    FALTANTE("EG"),
+
+    /** Credited more: `IN` against "Diferencias de caja". */
+    SOBRANTE("IN"),
+}
+
+/** BR-POS-009: a correction's state. */
+internal enum class CorrectionStatus { REGISTRADA, ANULADA }
+
+/** UC-POS-010's body, parsed. */
+internal class CorrectionCommand(
+    val kind: CorrectionKind,
+    /** Without a statement line only; from a line, the line gives it. */
+    val amount: Long?,
+    /** OTRA_CUENTA without a statement line only; from a line, the line's bank account is the other one. */
+    val targetBankAccountId: UUID?,
+    val reason: String,
+    val statementLineId: UUID?,
+    /** With a statement line only: a day of its window; by default the window's first day. */
+    val date: LocalDate?,
+    val costCenterId: UUID?,
+    val businessLineId: UUID?,
+    val projectId: UUID?,
+)
+
+@Schema(description = "The statement line a correction was recorded from (UC-POS-010 A1), named only for bank.read")
+internal data class CorrectionLineRef(
+    val statementId: UUID,
+    val year: Int,
+    val month: Int,
+)
+
+@Schema(description = "A correction of a closed session's deposit (UC-POS-010, UC-POS-011), in its deposit's corrections")
+internal data class CashDepositCorrectionResponse(
+    val id: UUID,
+    @field:Schema(description = "The If-Match of UC-POS-011") val version: Long,
+    val kind: CorrectionKind,
+    @field:Schema(description = "Cents") val amount: Long,
+    val correctionDate: LocalDate,
+    val reason: String,
+    val status: CorrectionStatus,
+    @field:Schema(description = "OTRA_CUENTA: the bank account the bank credited; named only for bank.read, absent otherwise")
+    @field:JsonInclude(JsonInclude.Include.NON_NULL)
+    val targetBankAccount: CashBankAccountRef?,
+    val entry: CashEntryRef,
+    val reversal: CashReversalRef?,
+    @field:Schema(description = "The statement line it was recorded from; null without one, and for a reader without bank.read")
+    val statementLine: CorrectionLineRef?,
+    @field:Schema(
+        description = "The live match of its entry's line 1 (treasury.api.BankReconciliations), for every reader; null while none",
+    )
+    val reconciliation: CashDepositReconciliation?,
+    val createdAt: Instant,
+    val createdBy: CashPerson,
+    val voidReason: String?,
+    val voidedAt: Instant?,
+    val voidedBy: CashPerson?,
+)
+
+/** The body of UC-POS-010. */
+internal data class CashDepositCorrectionRequest(
+    @field:Schema(allowableValues = ["OTRA_CUENTA", "FALTANTE", "SOBRANTE"]) val kind: String,
+    @field:Schema(description = "Cents, 1 to 1 000 000 000 000; without statementLineId only") val amount: Long?,
+    @field:Schema(description = "OTRA_CUENTA without statementLineId only: the bank account the bank credited") val targetBankAccountId:
+        UUID?,
+    @field:Schema(description = "1 to 500 characters") val reason: String,
+    @field:Schema(description = "A pending line of an open statement the correction is recorded from and matched with (A1)")
+    val statementLineId: UUID?,
+    @field:Schema(description = "With statementLineId only: a day of the line's window; by default its first day") val date: LocalDate?,
+    val costCenterId: UUID?,
+    val businessLineId: UUID?,
+    val projectId: UUID?,
+)
+
+/** The body of UC-POS-011. */
+internal data class VoidCashDepositCorrectionRequest(
+    val reason: String,
 )
 
 @Schema(description = "Where the bank reconciliation matched a deposit (treasury.api.BankReconciliations)")

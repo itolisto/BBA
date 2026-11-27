@@ -1359,6 +1359,140 @@
         "required" : [ "code", "id", "legalName" ],
         "type" : "object"
       },
+      "CashDepositCorrectionRequest" : {
+        "properties" : {
+          "amount" : {
+            "description" : "Cents, 1 to 1 000 000 000 000; without statementLineId only",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "businessLineId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "costCenterId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "date" : {
+            "description" : "With statementLineId only: a day of the line's window; by default its first day",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "kind" : {
+            "enum" : [ "OTRA_CUENTA", "FALTANTE", "SOBRANTE" ],
+            "type" : "string"
+          },
+          "projectId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "reason" : {
+            "description" : "1 to 500 characters",
+            "type" : "string"
+          },
+          "statementLineId" : {
+            "description" : "A pending line of an open statement the correction is recorded from and matched with (A1)",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "targetBankAccountId" : {
+            "description" : "OTRA_CUENTA without statementLineId only: the bank account the bank credited",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "kind", "reason" ],
+        "type" : "object"
+      },
+      "CashDepositCorrectionResponse" : {
+        "description" : "A correction of a closed session's deposit (UC-POS-010, UC-POS-011), in its deposit's corrections",
+        "properties" : {
+          "amount" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "correctionDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "$ref" : "#/components/schemas/CashPerson"
+          },
+          "entry" : {
+            "$ref" : "#/components/schemas/CashEntryRef"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "OTRA_CUENTA", "FALTANTE", "SOBRANTE" ],
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "reconciliation" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CashDepositReconciliation"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "reversal" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CashReversalRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "statementLine" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CorrectionLineRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "status" : {
+            "enum" : [ "REGISTRADA", "ANULADA" ],
+            "type" : "string"
+          },
+          "targetBankAccount" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CashBankAccountRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "version" : {
+            "description" : "The If-Match of UC-POS-011",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "voidReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "voidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "voidedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CashPerson"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "amount", "correctionDate", "createdAt", "createdBy", "entry", "id", "kind", "reason", "status", "version" ],
+        "type" : "object"
+      },
       "CashDepositReconciliation" : {
         "description" : "Where the bank reconciliation matched a deposit (treasury.api.BankReconciliations)",
         "properties" : {
@@ -1480,6 +1614,13 @@
               "type" : "null"
             } ]
           },
+          "corrections" : {
+            "description" : "Its corrections (UC-POS-010), newest first; [] when none",
+            "items" : {
+              "$ref" : "#/components/schemas/CashDepositCorrectionResponse"
+            },
+            "type" : "array"
+          },
           "createdAt" : {
             "format" : "date-time",
             "type" : "string"
@@ -1487,6 +1628,11 @@
           "createdBy" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "credited" : {
+            "description" : "Cents (10a-2, BR-POS-009): what the deposit still credits its own bank account: its amount less its live OTRA_CUENTA and FALTANTE corrections plus its live SOBRANTE ones",
+            "format" : "int64",
+            "type" : "integer"
           },
           "depositDate" : {
             "format" : "date",
@@ -1540,7 +1686,7 @@
             } ]
           }
         },
-        "required" : [ "afterClose", "amount", "createdAt", "createdBy", "depositDate", "entry", "id", "slipReference", "status", "version" ],
+        "required" : [ "afterClose", "amount", "corrections", "createdAt", "createdBy", "credited", "depositDate", "entry", "id", "slipReference", "status", "version" ],
         "type" : "object"
       },
       "CashSessionListResponse" : {
@@ -1929,6 +2075,25 @@
           }
         },
         "required" : [ "closingBalance" ],
+        "type" : "object"
+      },
+      "CorrectionLineRef" : {
+        "description" : "The statement line a correction was recorded from (UC-POS-010 A1), named only for bank.read",
+        "properties" : {
+          "month" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "statementId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "month", "statementId", "year" ],
         "type" : "object"
       },
       "CreateMatchRequest" : {
@@ -2531,7 +2696,7 @@
             "type" : "string"
           },
           "type" : {
-            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION" ],
+            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION" ],
             "type" : "string"
           }
         },
@@ -8746,6 +8911,15 @@
         "required" : [ "reason" ],
         "type" : "object"
       },
+      "VoidCashDepositCorrectionRequest" : {
+        "properties" : {
+          "reason" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
       "VoidCashDepositRequest" : {
         "properties" : {
           "reason" : {
@@ -10820,6 +10994,136 @@
           }
         },
         "summary" : "UC-POS-004: Deposit cash from one's open session into a bank account, which posts its entry",
+        "tags" : [ "POS" ]
+      }
+    },
+    "/api/v1/cash-sessions/{id}/deposits/{depositId}/corrections" : {
+      "post" : {
+        "operationId" : "correctCashDeposit",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "depositId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CashDepositCorrectionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CashSessionResponse"
+                }
+              }
+            },
+            "description" : "The session with the deposit's new correction",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-POS-010: Correct a deposit of a closed session (another bank account, a shortage or an overage), which posts its entry (cash.read too, never the session's cashier)",
+        "tags" : [ "POS" ]
+      }
+    },
+    "/api/v1/cash-sessions/{id}/deposits/{depositId}/corrections/{correctionId}/void" : {
+      "post" : {
+        "operationId" : "voidCashDepositCorrection",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "depositId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "correctionId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The correction's version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/VoidCashDepositCorrectionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CashSessionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-POS-011: Void a deposit correction, which reverses its entry (cash.read too; neither its author nor the cashier)",
         "tags" : [ "POS" ]
       }
     },

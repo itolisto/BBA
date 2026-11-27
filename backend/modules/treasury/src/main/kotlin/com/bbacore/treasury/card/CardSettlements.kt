@@ -31,14 +31,12 @@ import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.treasury.api.BankAccounts
+import com.bbacore.treasury.rec.LineClaims
 import com.bbacore.treasury.rec.LineMatchRef
-import com.bbacore.treasury.rec.LineRow
 import com.bbacore.treasury.rec.Lock
 import com.bbacore.treasury.rec.MatchService
 import com.bbacore.treasury.rec.StatementLineKind
 import com.bbacore.treasury.rec.StatementReads
-import com.bbacore.treasury.rec.StatementRow
-import com.bbacore.treasury.rec.StatementStatus
 import com.bbacore.treasury.tre.BankAccountService
 import com.bbacore.treasury.tre.TreErrorCode
 import com.bbacore.treasury.tre.TrePermissions
@@ -176,6 +174,7 @@ internal class CardSettlementService(
     private val jdbc: JdbcClient,
     private val reads: StatementReads,
     private val matches: MatchService,
+    private val claims: LineClaims,
     private val bankAccounts: BankAccounts,
     private val accountLines: AccountLines,
     private val systemAccounts: SystemAccounts,
@@ -308,7 +307,7 @@ internal class CardSettlementService(
         if (!held.active) throw field(BANK_ACCOUNT_ID, FieldErrorCode.REFERENCE_INACTIVE)
         // The statement the line is matched in (departure recorded in UC-TRE-015): its own while not closed; a line carried from a
         // closed month, in the account's next statement that is not closed (BR-TRE-015, a line of a closed period).
-        val target = statementFor(line0)
+        val target = matches.statementFor(line0)
         val (row, _) = matches.lockStatement(target.id)
         matches.openForMatching(row) // E8
         val line = checkNotNull(reads.lines(listOf(line0.id), Lock.UPDATE)[line0.id])
@@ -426,7 +425,9 @@ internal class CardSettlementService(
             .param("user", session.userId)
             .update()
         val first = checkNotNull(accountLines.find(listOf(BookLineRef(entry.id, 1)))[BookLineRef(entry.id, 1)])
-        matches.insertMatch(row, listOf(line), listOf(first), line.amount, session)
+        matches.insertMatch(row, listOf(line), listOf(first), line.amount, session.userId)
+        // BR-TRE-016: the payout line's claim for the settlement (its void releases it, UC-TRE-018).
+        claims.claim(line.id, DocumentRef(DocumentType.CARD_SETTLEMENT, id), entry.id, session.userId)
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
@@ -473,6 +474,10 @@ internal class CardSettlementService(
         matches.liveMatchOf(BookLineRef(row.entryId, 1))?.let {
             throw ApiException(TreErrorCode.TRE_MATCH_STATUS_INVALID, mapOf("status" to "ACTIVA", "matchId" to it.first.toString()))
         }
+        // BR-TRE-016: the payout line is free again (the claim's row locked, never the line).
+        check(
+            claims.release(DocumentRef(DocumentType.CARD_SETTLEMENT, id), session.userId),
+        ) { "a registered settlement holds its line's claim" }
         val now = clock.instant().toSqlTimestamp()
         val updated =
             jdbc
@@ -507,17 +512,6 @@ internal class CardSettlementService(
     }
 
     // ---- shared -------------------------------------------------------------------------------------------------------------
-
-    /**
-     * The statement [line] is matched in: its own while it is not `CERRADO`; a line of a closed statement (carried), the bank
-     * account's first live statement after it that is not `CERRADO` (the one where matching is allowed, BR-TRE-011), else its own
-     * (which then answers `TRE_STATEMENT_STATUS_INVALID`).
-     */
-    private fun statementFor(line: LineRow): StatementRow {
-        val own = checkNotNull(reads.statement(line.statementId, Lock.NONE))
-        if (own.status != StatementStatus.CERRADO) return own
-        return reads.statementsAfter(own, Lock.NONE).firstOrNull { it.status != StatementStatus.CERRADO } ?: own
-    }
 
     /** The company's card settlements one at a time ("Lock order of 10a", 5), until the end of the transaction. */
     private fun lockSettlements() {
