@@ -117,17 +117,30 @@ internal class RoleSiblingAccounts(
     fun allowed(
         role: String,
         accountId: UUID,
-    ): Boolean {
-        val roleAccountId = systemAccounts.accountFor(role) ?: return false
-        val found = accounts.find(setOf(accountId, roleAccountId))
-        val candidate = found[accountId] ?: return false
-        val beside =
-            accountId == roleAccountId ||
-                (role !in ROLE_ONLY && candidate.parentId != null && candidate.parentId == found[roleAccountId]?.parentId)
-        return candidate.role == POSTING &&
-            beside &&
-            (candidate.systemRoles - role).isEmpty() &&
-            holds.none { it.holder(HOLD_ROLE, accountId) != null }
+    ): Boolean = allowedAmong(role, setOf(accountId)).isNotEmpty()
+
+    /**
+     * [allowed] for many accounts at once: the role's account (one statement), the candidates with it (one), the holders (one each,
+     * `AccountHolds.heldAmong`), whatever the number of [accountIds].
+     */
+    fun allowedAmong(
+        role: String,
+        accountIds: Collection<UUID>,
+    ): Set<UUID> {
+        if (accountIds.isEmpty()) return emptySet()
+        val roleAccountId = systemAccounts.accountFor(role) ?: return emptySet()
+        val found = accounts.find(accountIds.toSet() + roleAccountId)
+        val candidates =
+            accountIds.toSet().filter { accountId ->
+                val candidate = found[accountId] ?: return@filter false
+                val beside =
+                    accountId == roleAccountId ||
+                        (role !in ROLE_ONLY && candidate.parentId != null && candidate.parentId == found[roleAccountId]?.parentId)
+                candidate.role == POSTING && beside && (candidate.systemRoles - role).isEmpty()
+            }
+        if (candidates.isEmpty()) return emptySet()
+        val held = holds.flatMapTo(mutableSetOf()) { it.heldAmong(HOLD_ROLE, candidates) }
+        return candidates.filterNotTo(mutableSetOf()) { it in held }
     }
 
     private companion object {

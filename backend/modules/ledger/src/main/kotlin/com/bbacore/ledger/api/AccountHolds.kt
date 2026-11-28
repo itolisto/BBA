@@ -16,4 +16,14 @@ interface AccountHolds {
         role: String,
         accountId: UUID,
     ): String?
+
+    /**
+     * Those of [accountIds] the implementation holds against [role], as [holder] answers each, for a caller that checks many accounts
+     * at once (since 10b: the analysis of received DTEs, `purchasing.api.ReceivedDteChecks`). The default asks [holder] per account;
+     * an implementation answers in one statement.
+     */
+    fun heldAmong(
+        role: String,
+        accountIds: Collection<UUID>,
+    ): Set<UUID> = accountIds.filterTo(mutableSetOf()) { holder(role, it) != null }
 }

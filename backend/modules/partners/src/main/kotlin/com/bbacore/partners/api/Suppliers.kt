@@ -72,4 +72,11 @@ interface Suppliers {
 
     /** The supplier [id] with its terms, read without a lock (for a read-only answer: a payment's payee, UC-PAY-007). */
     fun terms(id: UUID): SupplierTerms?
+
+    /**
+     * The suppliers whose NIT is one of [nits], each with the terms [terms] answers, keyed by the NIT, read without a lock in one
+     * statement through the unique `(tenant_id, nit)` (since 10b: the analysis of received DTEs, `purchasing.api.ReceivedDteChecks`).
+     * The NITs are compared as stored, normalised (BR-SUP-007): the caller normalises; a NIT no supplier has is missing.
+     */
+    fun byNits(nits: Collection<String>): Map<String, SupplierTerms>
 }

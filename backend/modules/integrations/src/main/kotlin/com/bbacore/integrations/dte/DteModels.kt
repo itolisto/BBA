@@ -1,0 +1,203 @@
+package com.bbacore.integrations.dte
+
+import com.bbacore.platform.api.list.ListResponse
+import com.fasterxml.jackson.annotation.JsonInclude
+import com.fasterxml.jackson.annotation.JsonProperty
+import io.swagger.v3.oas.annotations.media.Schema
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+
+/** The row's state of the analysis (BR-INT-004; UseCase-INT.md, "The row analysis"), in the order the first that applies wins. */
+internal enum class DteRowState {
+    DESCARTADA,
+    REGISTRADA,
+    ANULADA_SAT,
+    DUPLICADA,
+    EXCEPCION,
+    BLOQUEADA,
+    CON_OC,
+    LISTA,
+}
+
+/** What was done with a row, as stored (`dte_import_row.status`); the screens show the analysis' [DteRowState]. */
+internal enum class DteStoredStatus { PENDIENTE, REGISTRADA, DESCARTADA }
+
+internal data class DtePerson(
+    val id: UUID,
+    @field:Schema(description = "Null when the user no longer exists in the company")
+    val name: String?,
+)
+
+internal data class DteAnnulled(
+    val position: Int,
+    val rowId: UUID,
+    val batchId: UUID,
+)
+
+/** UC-INT-002's `import`: the request's rows stored, the positions skipped, the earlier rows found annulled. */
+internal data class DteImportResult(
+    val imported: Int,
+    val skipped: List<Int>,
+    val annulled: List<DteAnnulled>,
+)
+
+/** UseCase-INT.md, "The batch's shape" (UC-INT-001, UC-INT-002, UC-INT-003). */
+internal data class DteBatchResponse(
+    val id: UUID,
+    val version: Long,
+    @field:Schema(allowableValues = ["CSV"])
+    val source: String,
+    val fileName: String,
+    val fileSha256: String?,
+    val rowCount: Int,
+    val skippedCount: Int,
+    val omittedCount: Int,
+    val annulledCount: Int,
+    val dateFrom: LocalDate?,
+    val dateTo: LocalDate?,
+    val total: Long,
+    val recordedCount: Int,
+    val discardedCount: Int,
+    val importedBy: DtePerson,
+    val createdAt: Instant,
+    val createdBy: UUID?,
+    val updatedAt: Instant,
+    val updatedBy: UUID?,
+    @field:Schema(description = "Only in the answer of an import (UC-INT-002)")
+    @field:JsonInclude(JsonInclude.Include.NON_NULL)
+    @field:JsonProperty("import")
+    val importResult: DteImportResult? = null,
+    @field:Schema(description = "Only on the batch's page (UC-INT-003): a count per state of the whole batch, `bulkReady` and `alert`")
+    @field:JsonInclude(JsonInclude.Include.NON_NULL)
+    val counts: Map<String, Int>? = null,
+    @field:Schema(description = "Only on the batch's page (UC-INT-003): its analysed rows, filtered, sorted and paged")
+    @field:JsonInclude(JsonInclude.Include.NON_NULL)
+    val rows: ListResponse<DteRowResponse>? = null,
+)
+
+internal data class DteIssuer(
+    val nit: String,
+    val name: String,
+)
+
+/** A finding of the analysis: a code of a success payload (UseCase-INT.md, "Error Codes Used"), with machine params. */
+internal data class DteIssue(
+    val code: String,
+    val params: Map<String, Any?> = emptyMap(),
+)
+
+internal data class DteSupplierView(
+    val id: UUID,
+    val code: String,
+    val legalName: String,
+    val status: String,
+)
+
+internal data class DteInvoiceView(
+    val id: UUID,
+    val number: String,
+    @field:Schema(allowableValues = ["CONTABILIZADA", "ANULADA"])
+    val status: String,
+)
+
+internal data class DteOrderView(
+    val id: UUID,
+    val number: String,
+    val pendingAmount: Long,
+)
+
+internal data class DteNamedView(
+    val id: UUID,
+    val code: String,
+    val name: String,
+)
+
+/** What UC-INT-005 would record for a `LISTA` row (BR-INT-005). */
+internal data class DteExpenseView(
+    val account: DteNamedView,
+    val costCenter: DteNamedView?,
+    val vatCredit: Boolean,
+    val base: Long,
+    val vat: Long,
+)
+
+/** UseCase-INT.md, "The row's shape". */
+internal data class DteRowResponse(
+    val id: UUID,
+    val version: Long,
+    val position: Int,
+    val issuer: DteIssuer,
+    val dteType: String,
+    val series: String,
+    val number: String,
+    val authorization: UUID?,
+    val issueDate: LocalDate,
+    @field:Schema(allowableValues = ["VIGENTE", "ANULADO"])
+    val satStatus: String,
+    val satStatusChangedAt: Instant?,
+    val currency: String,
+    val total: Long,
+    val vat: Long?,
+    val idp: Long?,
+    val status: DteRowState,
+    val bulkReady: Boolean,
+    val issues: List<DteIssue>,
+    @field:Schema(allowableValues = ["ANULADA_SAT_REGISTRADA"])
+    val alert: String?,
+    @field:Schema(description = "Null without `supplier.read`")
+    val supplier: DteSupplierView?,
+    @field:Schema(description = "Null without `supplier_invoice.read`")
+    val invoice: DteInvoiceView?,
+    @field:Schema(description = "Empty without `purchase_order.read`")
+    val orders: List<DteOrderView>,
+    val expense: DteExpenseView?,
+    val recordedAt: Instant?,
+    val recordedBy: DtePerson?,
+    val discardReason: String?,
+    val discardedAt: Instant?,
+    val discardedBy: DtePerson?,
+)
+
+// ---- request bodies, for the OpenAPI document (the controllers read the JSON with JsonBody) -----------------------------------
+
+internal data class DteRowRequest(
+    @field:Schema(description = "Normalised as BR-SUP-007", maxLength = 20)
+    val issuerNit: String,
+    @field:Schema(maxLength = 200)
+    val issuerName: String,
+    @field:Schema(description = "SAT's code, 2 to 10 letters", example = "FACT")
+    val dteType: String,
+    @field:Schema(maxLength = 20, pattern = "^[A-Za-z0-9-]{1,20}$")
+    val series: String,
+    @field:Schema(maxLength = 20, pattern = "^[A-Za-z0-9-]{1,20}$")
+    val number: String,
+    val authorization: UUID?,
+    val issueDate: LocalDate,
+    @field:Schema(allowableValues = ["VIGENTE", "ANULADO"])
+    val satStatus: String,
+    @field:Schema(description = "Default GTQ", example = "GTQ")
+    val currency: String?,
+    @field:Schema(minimum = "1", maximum = "1000000000000")
+    val total: Long,
+    val vat: Long?,
+    val idp: Long?,
+)
+
+internal data class ImportDteBatchRequest(
+    @field:Schema(allowableValues = ["CSV"])
+    val source: String,
+    @field:Schema(maxLength = 200)
+    val fileName: String,
+    @field:Schema(pattern = "^[0-9a-fA-F]{64}$")
+    val fileSha256: String?,
+    @field:Schema(minimum = "0", maximum = "1000000")
+    val omittedRows: Int?,
+    @field:Schema(description = "1 to 2 000 rows")
+    val rows: List<DteRowRequest>,
+)
+
+internal data class DiscardDteRowRequest(
+    @field:Schema(maxLength = 500)
+    val reason: String,
+)

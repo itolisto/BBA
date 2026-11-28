@@ -645,6 +645,27 @@ internal class BankAccountHolds(
         return if (held) "BANK_ACCOUNT" else null
     }
 
+    /** [holder] for many accounts in one statement: each account of [accountIds] the bank accounts hold against [role]. */
+    override fun heldAmong(
+        role: String,
+        accountIds: Collection<UUID>,
+    ): Set<UUID> {
+        if (role == "BANK" || accountIds.isEmpty()) return emptySet()
+        return jdbc
+            .sql(
+                "SELECT a.id FROM account a WHERE a.tenant_id = :tenant AND a.id IN (:ids) AND (EXISTS (SELECT 1 FROM bank_account b " +
+                    "WHERE b.tenant_id = a.tenant_id AND b.ledger_account_id = a.id) OR (:subledger AND EXISTS (SELECT 1 " +
+                    "FROM bank_account b " +
+                    "JOIN account l ON l.tenant_id = b.tenant_id AND l.id = b.ledger_account_id WHERE b.tenant_id = a.tenant_id " +
+                    "AND l.parent_id = a.parent_id))) ORDER BY a.id",
+            ).param("tenant", TenantContext.require())
+            .param("ids", accountIds.toSet())
+            .param("subledger", role in SUBLEDGER_ROLES)
+            .query { rs, _ -> rs.getObject("id", UUID::class.java) }
+            .list()
+            .toSet()
+    }
+
     private companion object {
         val SUBLEDGER_ROLES = setOf("RECEIVABLES", "SUPPLIERS", "INVENTORY")
     }

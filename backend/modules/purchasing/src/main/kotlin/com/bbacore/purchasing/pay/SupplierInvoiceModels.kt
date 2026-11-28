@@ -1,5 +1,8 @@
 package com.bbacore.purchasing.pay
 
+import com.bbacore.ledger.api.AccountRef
+import com.bbacore.partners.api.SupplierTerms
+import com.bbacore.platform.api.error.FieldErrorCode
 import com.bbacore.purchasing.pur.LineKind
 import io.swagger.v3.oas.annotations.media.Schema
 import java.math.BigInteger
@@ -262,3 +265,33 @@ private const val BASIS = 10_000L
 private val HALF = BigInteger.valueOf(500)
 private val THOUSAND = BigInteger.valueOf(1000)
 private val TWO = BigInteger.valueOf(2)
+
+/** BR-PAY-010: the supplier's ISR must be withheld (its mode or its regime) unless it pays it directly. */
+internal fun withholdingRequired(supplier: SupplierTerms): Boolean =
+    !supplier.isrPaidDirectly && (supplier.isrWithholdingMode in WITHHELD_MODES || supplier.isrRegime in WITHHELD_REGIMES)
+
+private val WITHHELD_MODES = setOf("AUTO", "MANUAL")
+private val WITHHELD_REGIMES = setOf("OPCIONAL_SIMPLIFICADO", "NO_RESIDENTE")
+
+/**
+ * BR-PAY-009 (BR-TRE-005's rule for a document's own account), for an invoice line's account and, since 10b, a received DTE's
+ * expense (`ReceivedDteChecks`): an active posting account no system role names, not beside the receivables, suppliers or inventory
+ * account, and not a bank account's ledger account ([held], asked of `AccountHolds` with [EXPENSE_HOLD_ROLE]). Null when allowed.
+ */
+internal fun expenseAccountError(
+    account: AccountRef,
+    held: Boolean,
+): FieldErrorCode? =
+    when {
+        account.role != "POSTING" || account.systemRoles.isNotEmpty() || account.subledgerGroup || held ->
+            FieldErrorCode.REFERENCE_NOT_ALLOWED
+        account.status != "ACTIVE" -> FieldErrorCode.REFERENCE_INACTIVE
+        else -> null
+    }
+
+/**
+ * The role an expense account is asked of `AccountHolds` with: a role outside the subledger roles, so the holders answer for the
+ * account itself (a bank account's ledger account, active or not), not for the accounts beside it, which [expenseAccountError]'s
+ * subledger test already covers for the three roles.
+ */
+internal const val EXPENSE_HOLD_ROLE = "CASH"

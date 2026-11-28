@@ -98,16 +98,23 @@ The codes of UC-CLI-001..009 (customers, increment 7a, designed and built 2026-1
 |---|---|---|---|---|---|
 | `FIN_EXPORT_TOO_LARGE` | 422 | A CSV of a book would hold more lines than one download allows | `max` (lines) | none (a limit of the export, UseCase-FIN.md) | UC-FIN-002, UC-FIN-003 |
 
+### INT
+
+The codes of the received DTEs built with increment 10b, stage 1 (UC-INT-001..003, UC-INT-006). The row's analysis findings (`SUPPLIER_UNKNOWN`, `VAT_DIFFERS`, …) are values of a success payload, not codes of this registry (`UseCase-INT.md`, "Error Codes Used").
+
+| Code | HTTP | Meaning | Params | Rule | Raised by |
+|---|---|---|---|---|---|
+| `INT_ROW_STATUS_INVALID` | 409 | The row's state now does not allow the action: it is recorded only when `LISTA` or `CON_OC`, and discarded unless already discarded or recorded with a live invoice | `status`, `issues` (codes) | BR-INT-004, BR-INT-005 | UC-INT-006 (E4); UC-INT-004 (E3) with stage 2 |
+
 ### INT (planned)
 
-Designed with increment 10b (2026-11-27; UC-INT-001..006, the received DTEs imported from SAT): raised by nothing yet. The rows move under `INT` with the build, in the same change that declares them in the module's error enum (the heading "(planned)" keeps the registry test from asking an enum for them until then). Recording a row also answers UC-PAY-003's codes unchanged (UC-INT-004), and a bulk record carries them inside `INT_BULK_ROW_REFUSED` (UC-INT-005). The row's analysis findings (`SUPPLIER_UNKNOWN`, `VAT_DIFFERS`, …) are values of a success payload, not codes of this registry (`UseCase-INT.md`, "Error Codes Used").
+Designed with increment 10b (2026-11-27; UC-INT-004 and UC-INT-005, the record of received DTEs, stage 2): raised by nothing yet. The rows move under `INT` with stage 2, in the same change that declares them in the module's error enum (the heading "(planned)" keeps the registry test from asking an enum for them until then). Recording a row also answers UC-PAY-003's codes unchanged (UC-INT-004), and a bulk record carries them inside `INT_BULK_ROW_REFUSED` (UC-INT-005).
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
 | `INT_BULK_ROW_REFUSED` | 422 | One invoice of a bulk record was refused by purchasing or the ledger, so nothing of the request was recorded | `row` (its position in the batch), `rowId`, `reason` (the refusing code, e.g. `PAY_CREDIT_LIMIT_EXCEEDED`), `reasonParams` (that code's params) | BR-INT-005 | UC-INT-005 (E5) |
 | `INT_ROW_MISMATCH` | 422 | The invoice sent is not the row's DTE: its supplier, series, number, authorisation, date or total differs from the row's, or it claims IVA credit on a small taxpayer's DTE (`FPEQ`) | `field` (`supplierId`, `dteSeries`, `dteNumber`, `dteAuthorization`, `invoiceDate`, `total`, `vatCredit`), `expected` (the row's value; `false` for `vatCredit` on an `FPEQ`) | BR-INT-005 | UC-INT-004 (E4) |
 | `INT_ROW_NOT_READY` | 409 | A row of a bulk record is no longer ready for it (its analysis now is not `LISTA` with `bulkReady`), so nothing was recorded | `row` (position), `rowId`, `status`, `issues` (codes) | BR-INT-004, BR-INT-005 | UC-INT-005 (E4) |
-| `INT_ROW_STATUS_INVALID` | 409 | The row's state now does not allow the action: it is recorded only when `LISTA` or `CON_OC`, and discarded unless already discarded or recorded with a live invoice | `status`, `issues` (codes) | BR-INT-004, BR-INT-005 | UC-INT-004 (E3), UC-INT-006 (E4) |
 
 ### INV
 

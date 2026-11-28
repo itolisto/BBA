@@ -30,6 +30,8 @@
 -- The fix round of 7d (2026-11-26): cash.configure, the company's cash-difference limit (UC-POS-009), for ADMIN only.
 -- The returned-cheque code (the user's approved 10a-2 list, 2026-11-27, built with stage 2): receipt.return for ADMIN, TESORERIA and
 -- FIN_GER (UC-SAL-011); its void is receipt.void (UC-SAL-012).
+-- The received-DTE codes (the user's approved 10b list, 2026-11-27, built with stage 1): dte_import.read for ADMIN, CONTADOR and
+-- AUDITOR; dte_import.create for ADMIN and CONTADOR (UC-INT-001..006). The prototype's sat.* codes stay as they were.
 -- The profile names are working names for the demo; the prototype shows only the codes.
 --
 -- When PERMISSIONS.md changes, change this file with it. A code no backend module declares yet is stored
@@ -118,6 +120,8 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'sale.read'),
   ('ADMIN', 'sale.review'),
   ('ADMIN', 'sale.void'),
+  ('ADMIN', 'dte_import.create'),
+  ('ADMIN', 'dte_import.read'),
   ('ADMIN', 'sat.approve'),
   ('ADMIN', 'sat.import'),
   ('ADMIN', 'sat.post'),
@@ -195,6 +199,8 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('CONTADOR', 'dimension.read'),
   ('CONTADOR', 'account.read'),
   ('CONTADOR', 'customer.read'),
+  ('CONTADOR', 'dte_import.create'),
+  ('CONTADOR', 'dte_import.read'),
   ('CONTADOR', 'journal.create'),
   ('CONTADOR', 'journal.post'),
   ('CONTADOR', 'journal.read'),
@@ -279,6 +285,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('AUDITOR', 'audit.read'),
   ('AUDITOR', 'bank.read'),
   ('AUDITOR', 'customer.read'),
+  ('AUDITOR', 'dte_import.read'),
   ('AUDITOR', 'journal.read'),
   ('AUDITOR', 'payment.read'),
   ('AUDITOR', 'period.read'),

@@ -101,7 +101,7 @@ Indexes (all start with `tenant_id`, ADR-0004), named by the query they serve:
 | Accountant | Imports SAT's file of received DTEs, records its rows as supplier invoices, one at a time or the ready ones in bulk, and discards the rows that are not the company's purchases (`dte_import.create`, and `supplier_invoice.post` to record); profile `CONTADOR` (and `ADMIN`) |
 | Reader | Sees the batches and their analysed rows (`dte_import.read`): `CONTADOR`, `AUDITOR`, `ADMIN` |
 
-The administrator holds every permission. `dte_import.read` assumes `supplier.read`, `supplier_invoice.read` and `purchase_order.read`, since a row shows the supplier, the invoice and the orders it matches: every profile that holds it holds them (`PERMISSIONS.md`, "INT (planned)").
+The administrator holds every permission. `dte_import.read` assumes `supplier.read`, `supplier_invoice.read` and `purchase_order.read`, since a row shows the supplier, the invoice and the orders it matches: every profile that holds it holds them (`PERMISSIONS.md`, "INT"); a caller without one gets that field omitted ("Implementation Status", **Visibility**).
 
 ## Prototype parity
 
@@ -326,7 +326,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | Every field error in one answer: `REQUIRED` (`source`, `fileName`, `rows`; `rows[n].issuerNit`, `issuerName`, `dteType`, `series`, `number`, `issueDate`, `satStatus`, `total`), `INVALID_FORMAT` (a date; an amount that is not an integer; `fileSha256` not 64 hexadecimal characters; `authorization` not a UUID; `series` or `number` with a character outside letters, digits and dashes; `issuerNit` with no digit left once normalised; `dteType` outside 2 to 10 letters; `currency` not 3 letters; a text with a control character other than a tab), `TOO_LONG` (`fileName` or `issuerName` over 200, `series` or `number` over 20, `issuerNit` over 20), `OUT_OF_RANGE` (`rows` empty or over 2 000; `issueDate` after today in Guatemala with `params.max`, or before 2026-01-01 with `params.min`, as an invoice's date, BR-PAY-009; `total` below 1 or above 1 000 000 000 000; `vat` or `idp` below 0 or above the total, or their sum above it; `omittedRows` below 0), `NOT_ALLOWED_VALUE` (`source` other than `CSV`; `satStatus` outside `VIGENTE`, `ANULADO`), `UNKNOWN_FIELD` (`status`, `position`, `invoiceId` or an unknown field) |
+| 1 | System | Every field error in one answer: `REQUIRED` (`source`, `fileName`, `rows`; `rows[n].issuerNit`, `issuerName`, `dteType`, `series`, `number`, `issueDate`, `satStatus`, `total`), `INVALID_FORMAT` (a date; an amount that is not an integer; `fileSha256` not 64 hexadecimal characters; `authorization` not a UUID; `series` or `number` with a character outside letters, digits and dashes; `issuerNit` with no digit left once normalised; `dteType` outside 2 to 10 letters; `currency` not 3 letters; `issuerName` with a control character other than a tab; `fileName` with any control character, a tab included: a single line), `TOO_LONG` (`fileName` or `issuerName` over 200, `series` or `number` over 20, `issuerNit` over 20), `OUT_OF_RANGE` (`rows` empty or over 2 000; `issueDate` after today in Guatemala with `params.max`, or before 2026-01-01 with `params.min`, as an invoice's date, BR-PAY-009; `total` below 1 or above 1 000 000 000 000; `vat` or `idp` below 0 or above the total, or their sum above it; `omittedRows` below 0), `NOT_ALLOWED_VALUE` (`source` other than `CSV`; `satStatus` outside `VIGENTE`, `ANULADO`), `UNKNOWN_FIELD` (`status`, `position`, `invoiceId` or an unknown field) |
 | 2 | Web | The preview marks the same rows before anything is sent |
 
 **E3: Missing, replayed or reused key** (at Step 2) [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
@@ -858,7 +858,7 @@ A refusal (E5) `422`: `{ "code": "INT_BULK_ROW_REFUSED", "params": { "row": 5, "
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `REQUIRED` (`reason`, blank after trimming), `TOO_LONG` (over 500), `INVALID_FORMAT` (a control character other than a tab or a line break), `UNKNOWN_FIELD` (any other field) |
+| 1 | System | `REQUIRED` (`reason`, blank after trimming), `TOO_LONG` (over 500), `INVALID_FORMAT` (any control character, a tab or a line break included: a single line, as every reason of the schema), `UNKNOWN_FIELD` (any other field) |
 
 **E3: Batch or row not found** (at Step 4) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
 
@@ -917,7 +917,7 @@ A refusal (E5) `422`: `{ "code": "INT_BULK_ROW_REFUSED", "params": { "row": 5, "
 | TC-INT-006-01 | Discard a row on screen | The accountant; a batch the spec imports | "Descartar" on a row, the reason, confirm | The notice; the row "Descartada" with its reason | The confirmation required the reason; "Descartar" no longer offered on it | e2e |
 | TC-INT-006-02 | The discard and its audit | A `LISTA` row at version 1; an `ANULADA_SAT` row; an `EXCEPCION` row | Discard each with a reason | `200` each, `ETag: "2"` | `DESCARTADA` with the reason, who and when; the batch's version raised each time; one `dte_import_row.discard` INFO each with the state it had (`LISTA`, `ANULADA_SAT`, `EXCEPCION`) and the reason | api |
 | TC-INT-006-03 | Rows that cannot be discarded, and one that can | A `DESCARTADA` row; a `REGISTRADA` row with a live invoice; a `REGISTRADA` row whose invoice was voided | Discard each | `409 INT_ROW_STATUS_INVALID` with `status` `DESCARTADA`; `409` with `REGISTRADA`; `200` | The voided invoice stays linked to the discarded row | api |
-| TC-INT-006-04 | Validation | none | No reason; spaces only; 501 characters; a control character; another field | `400 VALIDATION_FAILED` each | `REQUIRED`, `REQUIRED`, `TOO_LONG`, `INVALID_FORMAT`, `UNKNOWN_FIELD` on their fields | api |
+| TC-INT-006-04 | Validation | none | No reason; spaces only; 501 characters; a control character; a tab; a line break; another field | `400 VALIDATION_FAILED` each | `REQUIRED`, `REQUIRED`, `TOO_LONG`, `INVALID_FORMAT` (the control character, the tab and the line break), `UNKNOWN_FIELD` on their fields | api |
 | TC-INT-006-05 | Stale and missing version | A row at version 1 recorded by another user since (version 2) | Discard with `If-Match: "1"`; without it | `412 VERSION_CONFLICT`; `428 VERSION_REQUIRED` | Nothing saved | api |
 | TC-INT-006-06 | Tenant isolation and no permission | A row of tenant A; the auditor | As B, discard A's row; as the auditor | `404 RESOURCE_NOT_FOUND`; `403 AUTH_FORBIDDEN` with `dte_import.create` | Nothing saved | api |
 | TC-INT-006-07 | A discarded DTE is not imported again | A discarded row | Import a file with its DTE | `201` with its position in `skipped` | The row stays `DESCARTADA` | api |
@@ -926,16 +926,28 @@ A refusal (E5) `422`: `{ "code": "INT_BULK_ROW_REFUSED", "params": { "row": 5, "
 
 ## Implementation Status
 
-**Increment 10b**: designed 2026-11-27 (the user's approved list of that day), not built. The build needs, besides this module's code: the migration `int_dte_import` (the two tables, their guards and checks, their grants; the db-reviewer's review), purchasing's migration with `supplier_invoice_dte_authorization_idx`, the new `purchasing.api` (`ReceivedDteChecks`, `SupplierInvoices`, `UseCase-PAY.md`, "What increment 10b adds") and `partners.api.Suppliers.byNits`, the permission codes in the module's enum and in `db/seeds/020_demo_profiles.sql`, the error codes moved from "INT (planned)" to "INT" in `ERROR_CODES.md` with the module's enum, and the web area `integrations` (menu "Integraciones", "DTE recibidos (SAT)"); the invoice form of UC-PAY-003 becomes a piece of `@bba/widgets`, since `integrations` may not import `purchasing`'s area (`web/CLAUDE.md`, "Workspace layout"). Before the web's reader is built, a real SAT export confirms the header aliases (backlog).
+**Increment 10b**: designed 2026-11-27 (the user's approved list of that day). **Stage 1 built 2026-11-27** (backend; no posting): the migrations `pay_dte_authorization_idx` (purchasing's `supplier_invoice_dte_authorization_idx`) and `int_dte_import` (the two tables, their guards, the batch's commit-time check against its rows, the row-invoice agreement check, RLS, the grants of stage 1; db-reviewer), `purchasing.api.ReceivedDteChecks` and `purchasing.api.SupplierInvoices.states` (purchasing's first `api` package), `partners.api.Suppliers.byNits`, the set versions `partners.api.SupplierAccounts.allowedAmong` and `ledger.api.AccountHolds.heldAmong`, `ledger.api.AccountRef.requiredDimensions`, the permission codes (declared and seeded) and `INT_ROW_STATUS_INVALID`, and UC-INT-001, 002, 003 and 006 in `integrations.dte`. **Stage 2** (not built): `purchasing.api.SupplierInvoices.parse`, `record`, `recordExpenses` (UC-PAY-003's code extracted), UC-INT-004 and UC-INT-005 with their codes (`ERROR_CODES.md`, "INT (planned)") and the grant on the record's columns. The web area `integrations` (menu "Integraciones", "DTE recibidos (SAT)") comes with the web stage; the invoice form of UC-PAY-003 becomes a piece of `@bba/widgets`, since `integrations` may not import `purchasing`'s area (`web/CLAUDE.md`, "Workspace layout"). Before the web's reader is built, a real SAT export confirms the header aliases (backlog).
+
+What stage 1 decided where this file was silent or differs (for the user's review):
+
+- **Visibility** (Claude's choice): a reader without a code `dte_import.read` assumes gets the field it guards omitted, never a `403`: `supplier` `null` without `supplier.read`, `invoice` `null` without `supplier_invoice.read`, `orders` `[]` without `purchase_order.read`; the state, the issues (their params included), `bulkReady` and `expense` are the analysis and are always answered.
+- The column `authorization` is `dte_authorization` (a reserved word of PostgreSQL), as on `supplier_invoice`; the API field keeps its name.
+- `fileName` and a discard's `reason` are single lines: a tab or a line break is `INVALID_FORMAT`, as every other reason of the schema; the issuer's name keeps its tab (the design allowed a tab in the file name and a tab or a line break in the reason; E2 of UC-INT-002 and UC-INT-006 amended at the stage-1 commit).
+- `issuerNit` is the supplier's form once normalised (BR-SUP-007: 2 to 13 characters, digits with an optional final K, no leading zero), else `INVALID_FORMAT`; over 20 characters as sent is `TOO_LONG`. `omittedRows` is at most 1 000 000.
+- `recordedCount` reads the linked invoices' states through `purchasing.api.SupplierInvoices.states` (two statements per page), not by a join of `supplier_invoice` from this module's SQL.
+- A `DESCARTADA` row shows in `invoice` the voided invoice it keeps (UC-INT-006 A1), as history.
+- An earlier row found annulled is the one the request's row matches by key, else by authorisation (one per request row, so `annulledCount <= skippedCount`).
+- The expense check also requires the dimensions the payables and IVA accounts of the posting require (the record's lines all carry the same dimensions), not only the debit account's.
+- The analysis of a batch runs 23 statements whatever its size (TC-INT-003-10: 20 rows over 10 suppliers and 2 000 rows over 300 suppliers, 90 cost centres, ten debit accounts and 60 dates alike; 30 ms for the 2 000).
 
 | UC | Status |
 |---|---|
-| UC-INT-001 | Designed (2026-11-27, increment 10b) |
-| UC-INT-002 | Designed (2026-11-27, increment 10b) |
-| UC-INT-003 | Designed (2026-11-27, increment 10b) |
+| UC-INT-001 | Backend implemented (2026-11-27, increment 10b stage 1) |
+| UC-INT-002 | Backend implemented (2026-11-27, increment 10b stage 1) |
+| UC-INT-003 | Backend implemented (2026-11-27, increment 10b stage 1) |
 | UC-INT-004 | Designed (2026-11-27, increment 10b) |
 | UC-INT-005 | Designed (2026-11-27, increment 10b) |
-| UC-INT-006 | Designed (2026-11-27, increment 10b) |
+| UC-INT-006 | Backend implemented (2026-11-27, increment 10b stage 1) |
 
 ## Error Codes Used
 

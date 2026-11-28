@@ -30,4 +30,13 @@ interface SupplierAccounts {
         account: SupplierAccount,
         accountId: UUID,
     ): Boolean
+
+    /**
+     * Those of [accountIds] [allowed] answers true for, in a fixed number of statements whatever their count (since 10b: the
+     * analysis of received DTEs checks every supplier's own accounts at once, `purchasing.api.ReceivedDteChecks`).
+     */
+    fun allowedAmong(
+        account: SupplierAccount,
+        accountIds: Collection<UUID>,
+    ): Set<UUID>
 }

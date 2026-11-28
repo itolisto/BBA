@@ -243,9 +243,7 @@ internal class SupplierInvoiceService(
         if (supplier.status != SUPPLIER_ACTIVE) {
             throw ApiException(PayErrorCode.PAY_SUPPLIER_NOT_ACTIVE, mapOf("supplier" to supplier.code, "status" to supplier.status)) // E4
         }
-        if (!supplier.isrPaidDirectly &&
-            (supplier.isrWithholdingMode in WITHHELD_MODES || supplier.isrRegime in WITHHELD_REGIMES)
-        ) {
+        if (withholdingRequired(supplier)) {
             throw ApiException(
                 PayErrorCode.PAY_WITHHOLDING_NOT_AVAILABLE,
                 mapOf("mode" to supplier.isrWithholdingMode, "regime" to supplier.isrRegime),
@@ -578,15 +576,7 @@ internal class SupplierInvoiceService(
         found: Map<UUID, com.bbacore.ledger.api.AccountRef>,
     ): FieldErrorCode? {
         val account = found[id] ?: return FieldErrorCode.REFERENCE_NOT_FOUND
-        // A role outside the subledger roles: the holders answer for the account itself (a bank account's ledger account, active
-        // or not), not for the accounts beside it, which the subledger test below already covers for the three roles.
-        val held = holds.any { it.holder(HOLD_ROLE, id) != null }
-        return when {
-            account.role != "POSTING" || account.systemRoles.isNotEmpty() || account.subledgerGroup || held ->
-                FieldErrorCode.REFERENCE_NOT_ALLOWED
-            account.status != "ACTIVE" -> FieldErrorCode.REFERENCE_INACTIVE
-            else -> null
-        }
+        return expenseAccountError(account, held = holds.any { it.holder(EXPENSE_HOLD_ROLE, id) != null })
     }
 
     private fun roleAccount(role: String): UUID =
@@ -929,13 +919,7 @@ internal class SupplierInvoiceService(
         private const val ROLE_VAT_CREDIT = "VAT_CREDIT"
         private const val ROLE_SUPPLIERS = "SUPPLIERS"
 
-        /** The role the line account is asked of `AccountHolds` with (see [accountError]). */
-        private const val HOLD_ROLE = "CASH"
         private const val MAX_CONCEPT = 200
-
-        /** BR-PAY-010: who must have their ISR withheld, unless they pay it directly. */
-        private val WITHHELD_MODES = setOf("AUTO", "MANUAL")
-        private val WITHHELD_REGIMES = setOf("OPCIONAL_SIMPLIFICADO", "NO_RESIDENTE")
 
         /** The body field of each dimension kind. */
         val DIMENSION_FIELD =

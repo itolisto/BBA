@@ -9,13 +9,15 @@ plugins {
 dependencies {
     implementation(project(":modules:kernel"))
     implementation(project(":modules:platform"))
+    // The received DTEs' audit events and the names of who imported, recorded or discarded (UC-INT-001..006).
+    implementation(project(":modules:audit"))
+    // The received DTEs are analysed and recorded through purchasing.api (ReceivedDteChecks, SupplierInvoices; increment 10b): the
+    // suppliers, invoices, orders and accounts all come through it, never from partners, ledger or org directly.
+    implementation(project(":modules:purchasing"))
     // The simulated FEL certifier implements sales.api.FelCertifier (ADR-0018).
     implementation(project(":modules:sales"))
 
     testImplementation(project(":modules:test-support"))
-    // A purchase void and a sale of its product (UC-PAY-004, BR-INV-012 as widened 2026-11-25): the supplier invoice is recorded and
-    // voided through purchasing's API.
-    testImplementation(project(":modules:purchasing"))
     // The sale invoices' api tests run here, where the simulated certifier is (a sales test cannot reach integrations). They read
     // the ledger's and the stock's answers through those modules' endpoints, which run in the test application through sales.
 }

@@ -2658,6 +2658,16 @@
         "required" : [ "active", "code", "createdAt", "id", "name", "updatedAt", "version" ],
         "type" : "object"
       },
+      "DiscardDteRowRequest" : {
+        "properties" : {
+          "reason" : {
+            "maxLength" : 500,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
       "DiscardLinesRequest" : {
         "description" : "The body of UC-TRE-025: exactly one of lineIds, batch and all",
         "properties" : {
@@ -2681,6 +2691,472 @@
           }
         },
         "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "DteAnnulled" : {
+        "properties" : {
+          "batchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "position" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rowId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "batchId", "position", "rowId" ],
+        "type" : "object"
+      },
+      "DteBatchResponse" : {
+        "properties" : {
+          "annulledCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "counts" : {
+            "additionalProperties" : {
+              "format" : "int32",
+              "type" : "integer"
+            },
+            "description" : "Only on the batch's page (UC-INT-003): a count per state of the whole batch, `bulkReady` and `alert`",
+            "type" : [ "object", "null" ]
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "dateFrom" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "dateTo" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "discardedCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "fileName" : {
+            "type" : "string"
+          },
+          "fileSha256" : {
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "import" : {
+            "$ref" : "#/components/schemas/DteImportResult",
+            "description" : "Only in the answer of an import (UC-INT-002)"
+          },
+          "importedBy" : {
+            "$ref" : "#/components/schemas/DtePerson"
+          },
+          "omittedCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "recordedCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rowCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rows" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/ListResponseDteRowResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "skippedCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "source" : {
+            "enum" : [ "CSV" ],
+            "type" : "string"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "annulledCount", "createdAt", "discardedCount", "fileName", "id", "importedBy", "omittedCount", "recordedCount", "rowCount", "skippedCount", "source", "total", "updatedAt", "version" ],
+        "type" : "object"
+      },
+      "DteExpenseView" : {
+        "properties" : {
+          "account" : {
+            "$ref" : "#/components/schemas/DteNamedView"
+          },
+          "base" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "costCenter" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/DteNamedView"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "vat" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "vatCredit" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "account", "base", "vat", "vatCredit" ],
+        "type" : "object"
+      },
+      "DteImportResult" : {
+        "properties" : {
+          "annulled" : {
+            "items" : {
+              "$ref" : "#/components/schemas/DteAnnulled"
+            },
+            "type" : "array"
+          },
+          "imported" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "skipped" : {
+            "items" : {
+              "format" : "int32",
+              "type" : "integer"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "annulled", "imported", "skipped" ],
+        "type" : "object"
+      },
+      "DteInvoiceView" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "CONTABILIZADA", "ANULADA" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "number", "status" ],
+        "type" : "object"
+      },
+      "DteIssue" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "params" : {
+            "additionalProperties" : { },
+            "type" : "object"
+          }
+        },
+        "required" : [ "code", "params" ],
+        "type" : "object"
+      },
+      "DteIssuer" : {
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "nit" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "name", "nit" ],
+        "type" : "object"
+      },
+      "DteNamedView" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name" ],
+        "type" : "object"
+      },
+      "DteOrderView" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "pendingAmount" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "id", "number", "pendingAmount" ],
+        "type" : "object"
+      },
+      "DtePerson" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "description" : "Null when the user no longer exists in the company",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "id" ],
+        "type" : "object"
+      },
+      "DteRowRequest" : {
+        "properties" : {
+          "authorization" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "currency" : {
+            "description" : "Default GTQ",
+            "example" : "GTQ",
+            "type" : [ "string", "null" ]
+          },
+          "dteType" : {
+            "description" : "SAT's code, 2 to 10 letters",
+            "example" : "FACT",
+            "type" : "string"
+          },
+          "idp" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "issueDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "issuerName" : {
+            "maxLength" : 200,
+            "type" : "string"
+          },
+          "issuerNit" : {
+            "description" : "Normalised as BR-SUP-007",
+            "maxLength" : 20,
+            "type" : "string"
+          },
+          "number" : {
+            "maxLength" : 20,
+            "pattern" : "^[A-Za-z0-9-]{1,20}$",
+            "type" : "string"
+          },
+          "satStatus" : {
+            "enum" : [ "VIGENTE", "ANULADO" ],
+            "type" : "string"
+          },
+          "series" : {
+            "maxLength" : 20,
+            "pattern" : "^[A-Za-z0-9-]{1,20}$",
+            "type" : "string"
+          },
+          "total" : {
+            "format" : "int64",
+            "maximum" : 1000000000000,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "vat" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "dteType", "issueDate", "issuerName", "issuerNit", "number", "satStatus", "series", "total" ],
+        "type" : "object"
+      },
+      "DteRowResponse" : {
+        "properties" : {
+          "alert" : {
+            "enum" : [ "ANULADA_SAT_REGISTRADA" ],
+            "type" : [ "string", "null" ]
+          },
+          "authorization" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "bulkReady" : {
+            "type" : "boolean"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "discardReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "discardedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "discardedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/DtePerson"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "dteType" : {
+            "type" : "string"
+          },
+          "expense" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/DteExpenseView"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "idp" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "invoice" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/DteInvoiceView"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "issueDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "issuer" : {
+            "$ref" : "#/components/schemas/DteIssuer"
+          },
+          "issues" : {
+            "items" : {
+              "$ref" : "#/components/schemas/DteIssue"
+            },
+            "type" : "array"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "orders" : {
+            "description" : "Empty without `purchase_order.read`",
+            "items" : {
+              "$ref" : "#/components/schemas/DteOrderView"
+            },
+            "type" : "array"
+          },
+          "position" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "recordedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "recordedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/DtePerson"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "satStatus" : {
+            "enum" : [ "VIGENTE", "ANULADO" ],
+            "type" : "string"
+          },
+          "satStatusChangedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "series" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "DESCARTADA", "REGISTRADA", "ANULADA_SAT", "DUPLICADA", "EXCEPCION", "BLOQUEADA", "CON_OC", "LISTA" ],
+            "type" : "string"
+          },
+          "supplier" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/DteSupplierView"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "vat" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "bulkReady", "currency", "dteType", "id", "issueDate", "issuer", "issues", "number", "orders", "position", "satStatus", "series", "status", "total", "version" ],
+        "type" : "object"
+      },
+      "DteSupplierView" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "legalName" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "legalName", "status" ],
         "type" : "object"
       },
       "EntryAccountResponse" : {
@@ -3031,6 +3507,37 @@
           }
         },
         "required" : [ "account", "from", "items", "opening", "page", "to", "totals" ],
+        "type" : "object"
+      },
+      "ImportDteBatchRequest" : {
+        "properties" : {
+          "fileName" : {
+            "maxLength" : 200,
+            "type" : "string"
+          },
+          "fileSha256" : {
+            "pattern" : "^[0-9a-fA-F]{64}$",
+            "type" : [ "string", "null" ]
+          },
+          "omittedRows" : {
+            "format" : "int32",
+            "maximum" : 1000000,
+            "minimum" : 0,
+            "type" : [ "integer", "null" ]
+          },
+          "rows" : {
+            "description" : "1 to 2 000 rows",
+            "items" : {
+              "$ref" : "#/components/schemas/DteRowRequest"
+            },
+            "type" : "array"
+          },
+          "source" : {
+            "enum" : [ "CSV" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "fileName", "rows", "source" ],
         "type" : "object"
       },
       "ImportLineRequest" : {
@@ -3859,6 +4366,36 @@
           "items" : {
             "items" : {
               "$ref" : "#/components/schemas/DimensionValueResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "ListResponseDteBatchResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/DteBatchResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "ListResponseDteRowResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/DteRowResponse"
             },
             "type" : "array"
           },
@@ -12134,6 +12671,259 @@
         },
         "summary" : "UC-DIM-003: Change a value",
         "tags" : [ "DIM" ]
+      }
+    },
+    "/api/v1/dte-batches" : {
+      "get" : {
+        "operationId" : "listDteBatches",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "importedFrom",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "importedTo",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The file name, contains",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 100,
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`importedAt`, `dateFrom`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseDteBatchResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INT-001: List the batches of received DTEs",
+        "tags" : [ "INT" ]
+      },
+      "post" : {
+        "operationId" : "importDteBatch",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ImportDteBatchRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DteBatchResponse"
+                }
+              }
+            },
+            "description" : "The batch, with `import`",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-INT-002: Import a SAT file of received DTEs",
+        "tags" : [ "INT" ]
+      }
+    },
+    "/api/v1/dte-batches/{id}" : {
+      "get" : {
+        "operationId" : "getDteBatch",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Repeatable: a state of the analysis",
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "DESCARTADA", "REGISTRADA", "ANULADA_SAT", "DUPLICADA", "EXCEPCION", "BLOQUEADA", "CON_OC", "LISTA" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "bulkReady",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "alert",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "description" : "The NIT, the issuer's name, the series or the number, contains, ignoring case and accents",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 100,
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`issueDate`, `position`, `issuer`, `total`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DteBatchResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INT-003: See a batch and its analysed rows",
+        "tags" : [ "INT" ]
+      }
+    },
+    "/api/v1/dte-batches/{id}/rows/{rowId}/discard" : {
+      "post" : {
+        "operationId" : "discardDteRow",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "rowId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The row's version, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DiscardDteRowRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DteRowResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INT-006: Discard a row",
+        "tags" : [ "INT" ]
       }
     },
     "/api/v1/fiscal-years" : {

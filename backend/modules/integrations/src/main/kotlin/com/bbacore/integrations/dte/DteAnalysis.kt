@@ -1,0 +1,187 @@
+package com.bbacore.integrations.dte
+
+import com.bbacore.audit.api.ActorDirectory
+import com.bbacore.purchasing.api.DteCandidate
+import com.bbacore.purchasing.api.DteCheck
+import com.bbacore.purchasing.api.ReceivedDteChecks
+import com.bbacore.purchasing.api.SupplierInvoices
+import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.annotation.Transactional
+
+/**
+ * The row analysis of UseCase-INT.md (BR-INT-004, BR-INT-005): computed on every read, never stored. One call to
+ * `purchasing.api.ReceivedDteChecks` for every row of the batch, one to `SupplierInvoices.states` for the linked invoices and one
+ * for the names of who recorded or discarded: a fixed number of statements whatever the number of rows (TC-INT-003-10).
+ *
+ * **Visibility** (UseCase-INT.md is silent on a caller without the codes `dte_import.read` assumes; Claude's choice, stage 1): the
+ * state, the issues and `bulkReady` are the analysis and are always answered; the supplier is `null` without `supplier.read`, the
+ * invoice `null` without `supplier_invoice.read` and the orders `[]` without `purchase_order.read`.
+ */
+@Component
+@Transactional(propagation = Propagation.MANDATORY)
+internal class DteAnalysis(
+    private val checks: ReceivedDteChecks,
+    private val invoices: SupplierInvoices,
+    private val actors: ActorDirectory,
+) {
+    /** [rows] analysed now, in their order, shown to a session holding [permissions]. */
+    fun analyse(
+        rows: List<StoredRow>,
+        permissions: Set<String>,
+    ): List<DteRowResponse> {
+        if (rows.isEmpty()) return emptyList()
+        val found =
+            checks.check(
+                rows.map {
+                    DteCandidate(it.id, it.issuerNit, it.series, it.number, it.authorization, it.issueDate, it.dteType, it.total, it.vat)
+                },
+            )
+        val linked = invoices.states(rows.mapNotNull { it.invoiceId })
+        val names = actors.namesOf((rows.mapNotNull { it.recordedBy } + rows.mapNotNull { it.discardedBy }).toSet())
+        val seeSuppliers = IntPermissions.SUPPLIER_READ in permissions
+        val seeInvoices = IntPermissions.SUPPLIER_INVOICE_READ in permissions
+        val seeOrders = IntPermissions.PURCHASE_ORDER_READ in permissions
+        return rows.map { row ->
+            val check = checkNotNull(found[row.id]) { "every candidate is answered" }
+            val linkedInvoice = row.invoiceId?.let { linked[it] }?.let { DteInvoiceView(it.id, it.number, it.status) }
+            val result = state(row, check, linkedInvoice)
+            DteRowResponse(
+                id = row.id,
+                version = row.version,
+                position = row.position,
+                issuer = DteIssuer(row.issuerNit, row.issuerName),
+                dteType = row.dteType,
+                series = row.series,
+                number = row.number,
+                authorization = row.authorization,
+                issueDate = row.issueDate,
+                satStatus = row.satStatus,
+                satStatusChangedAt = row.satStatusChangedAt,
+                currency = row.currency,
+                total = row.total,
+                vat = row.vat,
+                idp = row.idp,
+                status = result.state,
+                bulkReady = result.bulkReady,
+                issues = result.issues,
+                alert = result.alert,
+                supplier = check.supplier?.takeIf { seeSuppliers }?.let { DteSupplierView(it.id, it.code, it.legalName, it.status) },
+                invoice = result.invoice?.takeIf { seeInvoices },
+                orders = if (seeOrders) result.orders else emptyList(),
+                expense = result.expense,
+                recordedAt = row.recordedAt,
+                recordedBy = row.recordedBy?.let { DtePerson(it, names[it]) },
+                discardReason = row.discardReason,
+                discardedAt = row.discardedAt,
+                discardedBy = row.discardedBy?.let { DtePerson(it, names[it]) },
+            )
+        }
+    }
+
+    private class Result(
+        val state: DteRowState,
+        val issues: List<DteIssue>,
+        val bulkReady: Boolean = false,
+        val alert: String? = null,
+        val invoice: DteInvoiceView? = null,
+        val orders: List<DteOrderView> = emptyList(),
+        val expense: DteExpenseView? = null,
+    )
+
+    /** The first state that applies, in the order of UseCase-INT.md, "The row analysis"; every finding in the issues. */
+    @Suppress("CyclomaticComplexMethod")
+    private fun state(
+        row: StoredRow,
+        check: DteCheck,
+        linked: DteInvoiceView?,
+    ): Result {
+        val annulled = row.satStatus == ANULADO
+        // 1. Discarded: what the user did is final (UC-INT-006); the voided invoice it may keep is shown as history.
+        if (row.status == DteStoredStatus.DESCARTADA) return Result(DteRowState.DESCARTADA, emptyList(), invoice = linked)
+        // 2. Recorded, its invoice live; flagged when SAT shows it annulled since (BR-INT-007).
+        if (row.status == DteStoredStatus.REGISTRADA && linked?.status == LIVE) {
+            return Result(
+                DteRowState.REGISTRADA,
+                if (annulled) listOf(DteIssue(SAT_ANNULLED)) else emptyList(),
+                alert = if (annulled) ALERT else null,
+                invoice = linked,
+            )
+        }
+        // Pending, or recorded with its invoice voided since: analysed as pending (A2 of UC-INT-003).
+        val issues = mutableListOf<DteIssue>()
+        val supplier = check.supplier
+        val duplicate = check.duplicate?.let { DteInvoiceView(it.id, it.number, LIVE) }
+        if (annulled) issues += DteIssue(SAT_ANNULLED)
+        check.duplicate?.let { issues += DteIssue(DUPLICATE_INVOICE, mapOf("by" to it.by.name)) }
+        val exceptions = mutableListOf<DteIssue>()
+        if (supplier == null) exceptions += DteIssue(SUPPLIER_UNKNOWN)
+        when (row.dteType) {
+            in ACCEPTED_TYPES -> Unit
+            in NOTES -> exceptions += DteIssue(NOTE_NOT_SUPPORTED, mapOf("type" to row.dteType))
+            else -> exceptions += DteIssue(TYPE_NOT_SUPPORTED, mapOf("type" to row.dteType))
+        }
+        if (row.currency != GTQ) exceptions += DteIssue(CURRENCY_NOT_GTQ, mapOf("currency" to row.currency))
+        if ((row.idp ?: 0) > 0) exceptions += DteIssue(IDP_PRESENT, mapOf("idp" to row.idp))
+        issues += exceptions
+        val blocks = mutableListOf<DteIssue>()
+        if (supplier != null && supplier.status != ACTIVE) blocks += DteIssue(SUPPLIER_NOT_ACTIVE, mapOf("status" to supplier.status))
+        if (supplier != null && supplier.withholdingRequired) {
+            blocks += DteIssue(SUPPLIER_WITHHOLDING, mapOf("mode" to supplier.isrWithholdingMode, "regime" to supplier.isrRegime))
+        }
+        issues += blocks
+        val orders = check.matchingOrders.map { DteOrderView(it.id, it.number, it.pendingAmount) }
+        if (orders.isNotEmpty()) issues += DteIssue(ORDER_MATCH, mapOf("count" to orders.size))
+        val previous = linked // a voided invoice of a row analysed again
+        return when {
+            annulled -> Result(DteRowState.ANULADA_SAT, issues, alert = duplicate?.let { ALERT }, invoice = duplicate ?: previous)
+            duplicate != null -> Result(DteRowState.DUPLICADA, issues, invoice = duplicate)
+            exceptions.isNotEmpty() -> Result(DteRowState.EXCEPCION, issues, invoice = previous)
+            blocks.isNotEmpty() -> Result(DteRowState.BLOQUEADA, issues, invoice = previous)
+            orders.isNotEmpty() -> Result(DteRowState.CON_OC, issues, invoice = previous, orders = orders)
+            else -> {
+                // 8. Ready; for bulk only when the expense check of BR-INT-005 finds nothing (the open orders do not keep it out).
+                val expense = checkNotNull(check.expense) { "a row with a supplier has its expense check" }
+                issues += expense.findings.map { DteIssue(it.code, it.params) }
+                if (check.openOrders > 0) issues += DteIssue(OPEN_ORDERS, mapOf("count" to check.openOrders))
+                Result(
+                    DteRowState.LISTA,
+                    issues,
+                    bulkReady = expense.findings.isEmpty(),
+                    invoice = previous,
+                    expense =
+                        expense.account?.let { account ->
+                            DteExpenseView(
+                                account = DteNamedView(account.id, account.code, account.name),
+                                costCenter = expense.costCenter?.let { DteNamedView(it.id, it.code, it.name) },
+                                vatCredit = expense.vatCredit,
+                                base = expense.base,
+                                vat = expense.vat,
+                            )
+                        },
+                )
+            }
+        }
+    }
+
+    companion object {
+        const val LIVE = "CONTABILIZADA"
+        const val ANULADO = "ANULADO"
+        const val ACTIVE = "ACTIVO"
+        const val GTQ = "GTQ"
+        const val ALERT = "ANULADA_SAT_REGISTRADA"
+        val ACCEPTED_TYPES = setOf("FACT", "FCAM", "FPEQ")
+        val NOTES = setOf("NCRE", "NDEB")
+        const val SAT_ANNULLED = "SAT_ANNULLED"
+        const val DUPLICATE_INVOICE = "DUPLICATE_INVOICE"
+        const val SUPPLIER_UNKNOWN = "SUPPLIER_UNKNOWN"
+        const val NOTE_NOT_SUPPORTED = "NOTE_NOT_SUPPORTED"
+        const val TYPE_NOT_SUPPORTED = "TYPE_NOT_SUPPORTED"
+        const val CURRENCY_NOT_GTQ = "CURRENCY_NOT_GTQ"
+        const val IDP_PRESENT = "IDP_PRESENT"
+        const val SUPPLIER_NOT_ACTIVE = "SUPPLIER_NOT_ACTIVE"
+        const val SUPPLIER_WITHHOLDING = "SUPPLIER_WITHHOLDING"
+        const val ORDER_MATCH = "ORDER_MATCH"
+        const val OPEN_ORDERS = "OPEN_ORDERS"
+    }
+}

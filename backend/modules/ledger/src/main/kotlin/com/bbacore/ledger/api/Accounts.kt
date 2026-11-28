@@ -8,7 +8,9 @@ import java.util.UUID
  * (BR-COA-007: `CASH`, `BANK`, `RECEIVABLES`...), empty for most accounts. [subledgerGroup] is true when the account sits in the
  * group (same parent) of an account the role `RECEIVABLES`, `SUPPLIERS` or `INVENTORY` names: its movements belong to the
  * documents of the modules that keep those subledgers (BR-TRE-005). [parentId] is the account's parent (null for a family's top
- * account), so a caller can tell the accounts beside another (BR-SUP-010).
+ * account), so a caller can tell the accounts beside another (BR-SUP-010). [requiredDimensions] are the dimension kinds a line on
+ * the account must carry (`COST_CENTER`, `BUSINESS_LINE`, `PROJECT`; BR-JRN-013), for a caller that checks a posting before it posts
+ * (since 10b: `purchasing.api.ReceivedDteChecks`, BR-INT-005).
  */
 data class AccountRef(
     val id: UUID,
@@ -20,6 +22,7 @@ data class AccountRef(
     val systemRoles: Set<String> = emptySet(),
     val subledgerGroup: Boolean = false,
     val parentId: UUID? = null,
+    val requiredDimensions: Set<String> = emptySet(),
 ) {
     /** An account a document may name for its postings (BR-COA-002, BR-COA-003). */
     val usable: Boolean get() = role == "POSTING" && status == "ACTIVE"

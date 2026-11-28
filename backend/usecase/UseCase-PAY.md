@@ -18,7 +18,7 @@ Not written yet, with where each belongs:
 - IVA withholding (a-09, BR-TAX-011) and IDP on fuel (a-13, a-14, BR-TAX-024): later; an invoice here has no IDP line.
 - Expenses without a supplier invoice (the prototype's "Gastos", L1161) and the Libro de Compras (UC-REP): later increments.
 - The fixed-asset record of an `ACTIVO_FIJO` line: UC-AST; until then the line posts its base to the account it names and no asset is created.
-- Importing DTEs from SAT: designed with increment 10b (2026-11-27, `UseCase-INT.md`, UC-INT-001..006), not built; it records invoices through this module's record, unchanged, by the `purchasing.api` described in "What increment 10b adds" below, so every check of UC-PAY-003 applies to it.
+- Importing DTEs from SAT: designed with increment 10b (2026-11-27, `UseCase-INT.md`, UC-INT-001..006), the import and the analysis built with its stage 1 (UC-INT-001..003, UC-INT-006), the record with stage 2; it records invoices through this module's record, unchanged, by the `purchasing.api` described in "What increment 10b adds" below, so every check of UC-PAY-003 applies to it.
 - Opening stock, adjustments and counts: the inventory module's own use cases (increment 6); until then a void refused because the stock moved (UC-PAY-004 E5) has no correction but a supplier credit note.
 
 ## Entities
@@ -80,7 +80,7 @@ Indexes (all start with `tenant_id`, ADR-0004), named by the query they serve: `
 
 Read by other modules, later, through `purchasing.api` (the fixed assets of UC-AST, the Libro de Compras of UC-REP); the first `purchasing.api` is the SAT import's, below.
 
-**What increment 10b adds** (designed 2026-11-27 with `UseCase-INT.md`, not built; a change to this module, not to its use cases: **UC-PAY-003's rules, steps, codes and audit apply unchanged**, and no use case of this file changes its status). The module's first `api` package, `com.bbacore.purchasing.api`, used by `integrations` (the edge `integrations` → `purchasing` is in the module table; `purchasing` never learns that a row exists):
+**What increment 10b adds** (designed 2026-11-27 with `UseCase-INT.md`; stage 1 built 2026-11-27: `ReceivedDteChecks`, `SupplierInvoices.states`, `Suppliers.byNits` and the index below, in `purchasing.pay.ReceivedDtes`; `parse`, `record` and `recordExpenses` come with stage 2; a change to this module, not to its use cases: **UC-PAY-003's rules, steps, codes and audit apply unchanged**, and no use case of this file changes its status). The module's first `api` package, `com.bbacore.purchasing.api`, used by `integrations` (the edge `integrations` → `purchasing` is in the module table; `purchasing` never learns that a row exists):
 
 - `SupplierInvoices` (implemented in `purchasing.pay`):
   - `parse(body: JsonNode): SupplierInvoiceCommand`: UC-PAY-003's body read and validated exactly as `POST /api/v1/supplier-invoices` does (its E2, every field error in one answer), with the total of its lines (BR-PAY-009); no lock, no write. The controller of UC-PAY-003 uses the same parser, so the two bodies cannot drift.

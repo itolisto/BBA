@@ -18,4 +18,9 @@ internal class JdbcSupplierAccounts(
         account: SupplierAccount,
         accountId: UUID,
     ): Boolean = siblings.allowed(account.role, accountId)
+
+    override fun allowedAmong(
+        account: SupplierAccount,
+        accountIds: Collection<UUID>,
+    ): Set<UUID> = siblings.allowedAmong(account.role, accountIds)
 }
