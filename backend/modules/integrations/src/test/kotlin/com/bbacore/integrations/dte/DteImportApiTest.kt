@@ -134,15 +134,19 @@ class DteImportApiTest : DteTestBase() {
             .andExpect(status().isCreated)
             .also { assertEquals(listOf(1), it.read<List<Int>>("$.import.skipped")) }
 
-        // A discarded DTE stays discarded (TC-INT-006-07 too).
+        // A discarded DTE is imported again (BR-INT-007 as revised by the user, 2026-11-28; TC-INT-006-07 too): the discarded row
+        // frees it, and a new pending row holds it.
         c.discard(batch, c.rowId(batch, 2)).andExpect(status().isOk)
         c
             .import(c.file(listOf(second)))
             .andExpect(status().isCreated)
-            .also { assertEquals(listOf(1), it.read<List<Int>>("$.import.skipped")) }
+            .also {
+                assertEquals(emptyList<Int>(), it.read<List<Int>>("$.import.skipped"))
+                assertEquals(1, it.read<Int>("$.rowCount"))
+            }
         assertEquals(
-            1,
-            c.query("SELECT count(*) AS n FROM dte_import_row WHERE issuer_nit = '7654321'").single()["n"].let { (it as Number).toInt() },
+            listOf("DESCARTADA", "PENDIENTE"),
+            c.query("SELECT status FROM dte_import_row WHERE issuer_nit = '7654321' ORDER BY status").map { it["status"] },
         )
 
         // The owner role cannot store a second row of one DTE either: the unique indexes refuse it.
@@ -163,6 +167,94 @@ class DteImportApiTest : DteTestBase() {
         assertTrue(byKey.contains("dte_import_row_dte_uq"), byKey)
         val byAuthorization = ownerBatchWith("'1234567', 'Emisor', 'FACT', 'NUEVA', 'NUEVO', '$firstAuthorization'")
         assertTrue(byAuthorization.contains("dte_import_row_authorization_uq"), byAuthorization)
+        // The live row of the re-imported DTE holds its key again: a third row of it is refused too.
+        val third = ownerBatchWith("'7654321', 'Emisor', 'FACT', 's2', 'n2', NULL")
+        assertTrue(third.contains("dte_import_row_dte_uq"), third)
+    }
+
+    @Test
+    fun `TC-INT-002-10 a discarded DTE frees its key and its authorisation (BR-INT-007, revised 2026-11-28)`() {
+        val c = company()
+        val authorization = UUID.randomUUID()
+        val nit = uniqueNit()
+        val row = c.row(nit, series = "F1", number = "1", authorization = authorization)
+        val batch = c.imported(c.file(listOf(row)))
+        val first = c.rowId(batch, 1)
+        c.discard(batch, first).andExpect(status().isOk)
+
+        // By its key and by its authorisation alone (another series and number): each brings the DTE in again once.
+        val again = c.imported(c.file(listOf(row)))
+        val second = c.rowId(again, 1)
+        c.discard(again, second).andExpect(status().isOk)
+        c
+            .import(
+                c.file(listOf(c.row(nit, series = "F2", number = "2", authorization = authorization))),
+            ).andExpect(status().isCreated)
+            .also {
+                assertEquals(1, it.read<Int>("$.rowCount"))
+                assertEquals(emptyList<Int>(), it.read<List<Int>>("$.import.skipped"))
+            }
+        // The live one now holds the authorisation: a fourth import of it is skipped.
+        c.import(c.file(listOf(row))).andExpect(status().isCreated).also { assertEquals(listOf(1), it.read<List<Int>>("$.import.skipped")) }
+        assertEquals(
+            listOf("DESCARTADA", "DESCARTADA", "PENDIENTE"),
+            c.query("SELECT status FROM dte_import_row WHERE dte_authorization = ? ORDER BY status", authorization).map { it["status"] },
+        )
+
+        // The partial indexes as the owner role: a row beside discarded twins is accepted, beside a live one refused.
+        fun ownerBatchWith(values: String): String? {
+            val id = UUID.randomUUID()
+            return c.ownerError(
+                "INSERT INTO dte_import_batch (id, tenant_id, source, file_name, row_count, skipped_count, omitted_count, " +
+                    "annulled_count, date_from, date_to, total) VALUES ('$id', '${c.tenant}', 'CSV', 'f.csv', 1, 0, 0, 0, " +
+                    "'${c.today()}', '${c.today()}', 100)",
+                "INSERT INTO dte_import_row (id, tenant_id, batch_id, position, issuer_nit, issuer_name, dte_type, series, number, " +
+                    "dte_authorization, issue_date, sat_status, currency, total) VALUES ('${UUID.randomUUID()}', '${c.tenant}', " +
+                    "'$id', 1, " +
+                    "$values, '${c.today()}', 'VIGENTE', 'GTQ', 100)",
+            )
+        }
+        val discardedOnly = UUID.randomUUID()
+        val (b2, r2) = c.batchOf(listOf(c.row(nit, series = "G1", number = "1", authorization = discardedOnly)))
+        c.discard(b2, r2[0]).andExpect(status().isOk)
+        assertNull(ownerBatchWith("'$nit', 'Emisor', 'FACT', 'g1', '1', '$discardedOnly'"))
+        val refused = ownerBatchWith("'$nit', 'Emisor', 'FACT', 'H9', 'H9', '$authorization'")
+        assertTrue(refused!!.contains("dte_import_row_authorization_uq"), refused)
+        // A discarded row stays discarded (the guard: DESCARTADA is terminal), so it can never come back into the indexes.
+        val back = c.ownerError("UPDATE dte_import_row SET status = 'PENDIENTE', version = version + 1 WHERE id = '$first'")
+        assertTrue(back != null && back.contains("is not a change a row makes"), back)
+    }
+
+    @Test
+    fun `TC-INT-002-11 an annulment by authorisation alone reaches a stored row only under its own NIT`() {
+        val c = company()
+        val authorization = UUID.randomUUID()
+        val nit = uniqueNit()
+        val batch = c.imported(c.file(listOf(c.row(nit, series = "J1", number = "1", authorization = authorization))))
+        val stored = c.rowId(batch, 1)
+        val version = c.rowVersion(stored)
+
+        // Another NIT with the stored row's authorisation, ANULADO: skipped (the authorisation index holds it), annuls nothing.
+        c
+            .import(c.file(listOf(c.row(uniqueNit(), series = "J9", number = "9", authorization = authorization, sat = "ANULADO"))))
+            .andExpect(status().isCreated)
+            .also {
+                assertEquals(listOf(1), it.read<List<Int>>("$.import.skipped"))
+                assertEquals(0, it.read<Int>("$.rowCount"))
+                assertEquals(0, it.read<Int>("$.annulledCount"))
+                assertEquals(emptyList<Any>(), it.read<List<Any>>("$.import.annulled"))
+            }
+        assertEquals("VIGENTE", c.query("SELECT sat_status FROM dte_import_row WHERE id = ?", stored).single()["sat_status"])
+        assertEquals(version, c.rowVersion(stored))
+        assertEquals(0, auditEvents(c.tenant, "dte_import_row.sat_annulled").size)
+
+        // The same NIT with the authorisation under another series and number: the stored row is annulled.
+        c
+            .import(c.file(listOf(c.row(nit, series = "J8", number = "8", authorization = authorization, sat = "ANULADO"))))
+            .andExpect(status().isCreated)
+            .also { assertEquals(1, it.read<Int>("$.annulledCount")) }
+        assertEquals("ANULADO", c.query("SELECT sat_status FROM dte_import_row WHERE id = ?", stored).single()["sat_status"])
+        assertEquals(1, auditEvents(c.tenant, "dte_import_row.sat_annulled").size)
     }
 
     @Test

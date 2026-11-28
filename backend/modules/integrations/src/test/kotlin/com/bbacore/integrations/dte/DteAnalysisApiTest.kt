@@ -418,4 +418,98 @@ class DteAnalysisApiTest : DteTestBase() {
         assertNotNull(full.getValue(2)["invoice"])
         assertNull(limited.getValue(2)["invoice"])
     }
+
+    @Test
+    fun `TC-INT-003-11 what a reader without the assumed codes sees (Claude's choice 2026-11-28, L2)`() {
+        val c = company()
+        val withOrders = c.supplier()
+        c.approvedOrder(withOrders, 99_900)
+        val ordered = c.supplier()
+        c.approvedOrder(ordered, 112_000)
+        val pending = c.supplier(status = "PENDIENTE_VALIDACION")
+        val withholding = c.supplier(mode = "AUTO")
+        val s = c.supplier(costCenter = c.cc)
+        val date = c.today().minusDays(1)
+        c.invoice(s, "W1", "1", date = date)
+        c.invoice(s, "W2", "2", date = date)
+        val batch =
+            c.imported(
+                c.file(
+                    listOf(
+                        c.row(c.nitOf(withOrders)), // 1 LISTA with OPEN_ORDERS and its expense
+                        c.row(c.nitOf(ordered)), // 2 CON_OC
+                        c.row(c.nitOf(pending)), // 3 BLOQUEADA, SUPPLIER_NOT_ACTIVE
+                        c.row(c.nitOf(withholding)), // 4 BLOQUEADA, SUPPLIER_WITHHOLDING
+                        c.row(c.nitOf(s), series = "W1", number = "1", date = date), // 5 DUPLICADA
+                        c.row(c.nitOf(s), series = "W2", number = "2", date = date, sat = "ANULADO"), // 6 ANULADA_SAT with its alert
+                        c.row(c.nitOf(s), vat = 11_999), // 7 LISTA, VAT_DIFFERS
+                        c.row(c.nitOf(s), idp = 4_700, vat = 3_915, total = 45_000), // 8 EXCEPCION, IDP_PRESENT (the file's)
+                        c.row(uniqueNit(), currency = "USD"), // 9 EXCEPCION, CURRENCY_NOT_GTQ (the file's)
+                    ),
+                ),
+            )
+        val bare = signedIn(c.tenant, READ)
+        val suppliersOnly = signedIn(c.tenant, READ, "supplier.read")
+        val full = c.rows(batch)
+        val none = c.rows(batch, bare)
+        val some = c.rows(batch, suppliersOnly)
+
+        // The analysis is the same for every reader: states, issue codes, bulkReady and the batch's counts.
+        listOf(none, some).forEach { seen ->
+            assertEquals(full.mapValues { it.value["status"] }, seen.mapValues { it.value["status"] })
+            assertEquals(full.mapValues { it.value["bulkReady"] }, seen.mapValues { it.value["bulkReady"] })
+            assertEquals(full.mapValues { it.value.codes() }, seen.mapValues { it.value.codes() })
+        }
+
+        fun counts(by: com.bbacore.testsupport.TestClient) = c.batch(batch, by).andExpect(status().isOk).read<Map<String, Int>>("$.counts")
+        assertEquals(counts(c.accountant), counts(bare))
+        assertEquals(1, counts(bare)["alert"])
+        assertEquals(
+            listOf("LISTA", "CON_OC", "BLOQUEADA", "BLOQUEADA", "DUPLICADA", "ANULADA_SAT", "LISTA", "EXCEPCION", "EXCEPCION"),
+            (1..9).map { full.getValue(it)["status"] },
+        )
+
+        // The full reader sees every fact.
+        assertNotNull(full.getValue(1)["expense"])
+        assertEquals(1, (full.getValue(1).issue("OPEN_ORDERS")["count"] as Number).toInt())
+        assertEquals(1, (full.getValue(2).issue("ORDER_MATCH")["count"] as Number).toInt())
+        assertEquals("PENDIENTE_VALIDACION", full.getValue(3).issue("SUPPLIER_NOT_ACTIVE")["status"])
+        assertEquals("AUTO", full.getValue(4).issue("SUPPLIER_WITHHOLDING")["mode"])
+        assertEquals("SERIES_NUMBER", full.getValue(5).issue("DUPLICATE_INVOICE")["by"])
+        assertEquals("ANULADA_SAT_REGISTRADA", full.getValue(6)["alert"])
+        assertEquals(12_000, (full.getValue(7).issue("VAT_DIFFERS")["computed"] as Number).toInt())
+
+        // Without supplier.read, supplier_invoice.read and purchase_order.read: no supplier, expense, invoice, alert or orders, and
+        // the issues of those facts without their params; the file's own facts stay.
+        none.values.forEach {
+            assertNull(it["supplier"])
+            assertNull(it["expense"])
+            assertNull(it["invoice"])
+            assertNull(it["alert"])
+            assertEquals(emptyList<Any>(), it["orders"])
+        }
+        listOf(
+            1 to "OPEN_ORDERS",
+            2 to "ORDER_MATCH",
+            3 to "SUPPLIER_NOT_ACTIVE",
+            4 to "SUPPLIER_WITHHOLDING",
+            5 to "DUPLICATE_INVOICE",
+            7 to "VAT_DIFFERS",
+        ).forEach { (position, code) ->
+            assertEquals(emptyMap<String, Any?>(), none.getValue(position).issue(code), "$code of row $position")
+        }
+        assertEquals(4_700, (none.getValue(8).issue("IDP_PRESENT")["idp"] as Number).toInt())
+        assertEquals("USD", none.getValue(9).issue("CURRENCY_NOT_GTQ")["currency"])
+
+        // With supplier.read only: the supplier's facts and the expense, not the invoice's or the orders'.
+        assertNotNull(some.getValue(1)["supplier"])
+        assertNotNull(some.getValue(1)["expense"])
+        assertEquals("PENDIENTE_VALIDACION", some.getValue(3).issue("SUPPLIER_NOT_ACTIVE")["status"])
+        assertEquals(12_000, (some.getValue(7).issue("VAT_DIFFERS")["computed"] as Number).toInt())
+        assertEquals(emptyMap<String, Any?>(), some.getValue(5).issue("DUPLICATE_INVOICE"))
+        assertEquals(emptyMap<String, Any?>(), some.getValue(2).issue("ORDER_MATCH"))
+        assertNull(some.getValue(5)["invoice"])
+        assertNull(some.getValue(6)["alert"])
+        assertEquals(emptyList<Any>(), some.getValue(2)["orders"])
+    }
 }

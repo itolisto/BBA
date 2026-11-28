@@ -160,16 +160,24 @@ class DteDiscardApiTest : DteTestBase() {
     }
 
     @Test
-    fun `TC-INT-006-07 a discarded DTE is not imported again`() {
+    fun `TC-INT-006-07 a discarded DTE is imported again (BR-INT-007, revised 2026-11-28)`() {
         val c = company()
-        val row = c.row(uniqueNit())
+        val supplier = c.supplier()
+        val row = c.row(c.nitOf(supplier))
         val batch = c.imported(c.file(listOf(row)))
         val id = c.rowId(batch, 1)
         c.discard(batch, id).andExpect(status().isOk)
-        c.import(c.file(listOf(row))).andExpect(status().isCreated).also {
-            assertEquals(listOf(1), it.read<List<Int>>("$.import.skipped"))
-            assertEquals(0, it.read<Int>("$.rowCount"))
-        }
+        val again =
+            c
+                .import(c.file(listOf(row)))
+                .andExpect(status().isCreated)
+                .also {
+                    assertEquals(emptyList<Int>(), it.read<List<Int>>("$.import.skipped"))
+                    assertEquals(1, it.read<Int>("$.rowCount"))
+                }.read<String>("$.id")
         assertEquals("DESCARTADA", c.query("SELECT status FROM dte_import_row WHERE id = ?", id).single()["status"])
+        // The new row is the DTE's live one: pending, analysed and recordable as any other.
+        assertEquals("LISTA", c.rows(again).getValue(1)["status"])
+        assertEquals("DESCARTADA", c.rows(batch).getValue(1)["status"])
     }
 }

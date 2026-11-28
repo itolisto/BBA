@@ -33,10 +33,11 @@ import java.util.UUID
  *
  * Lock order (UseCase-INT.md, "Lock order"): the batch `FOR NO KEY UPDATE`, then its rows in id order, then purchasing's (the
  * order, the supplier, the branch and the cost centres, the counters, the posting). Under the batch's and the rows' locks every row
- * is analysed again (BR-INT-004); purchasing then checks its own rules under its locks. What can still change between the analysis
- * and the supplier's lock (a supplier's NIT, an invoice of the same authorisation recorded by hand) is checked again once the
- * invoices are recorded, with the supplier still locked: so whatever the deferred `dte_import_row_invoice_check` would refuse at
- * commit is answered first with a code (`INT_ROW_MISMATCH`, `INT_ROW_STATUS_INVALID`, `INT_ROW_NOT_READY`), never a `500`.
+ * is analysed again (BR-INT-004); purchasing then checks its own rules under its locks, an invoice of the same authorisation
+ * recorded by hand meanwhile included (`PAY_DUPLICATE_AUTHORIZATION`, BR-PAY-002 as widened 2026-11-28, its check and its unique
+ * index). What can still change between the analysis and the supplier's lock (a supplier's NIT) is checked again once the invoices
+ * are recorded, with the supplier still locked: so whatever the deferred `dte_import_row_invoice_check` would refuse at commit is
+ * answered first with a code (`INT_ROW_MISMATCH`, `INT_ROW_NOT_READY`), never a `500`.
  */
 @Service
 internal class DteRecordService(
@@ -61,7 +62,7 @@ internal class DteRecordService(
         val batch = store.batch(batchId, DteLock.NO_KEY_UPDATE) ?: throw notFound() // E2
         val row = store.row(batchId, rowId, DteLock.NO_KEY_UPDATE) ?: throw notFound()
         if (row.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version)) // E5
-        val had = analysis.analysed(listOf(row), session.permissions).single()
+        val had = analysis.analysed(listOf(row)).single()
         if (had.row.status != DteRowState.LISTA && had.row.status != DteRowState.CON_OC) throw statusInvalid(had.row) // E3
 
         // Step 5: the body is the row's DTE (E4).
@@ -113,7 +114,7 @@ internal class DteRecordService(
             ) // E2
         }
         val rows = locked.values.sortedBy { it.position }
-        val analysed = analysis.analysed(rows, session.permissions)
+        val analysed = analysis.analysed(rows)
         analysed.firstOrNull { it.row.status != DteRowState.LISTA || !it.row.bulkReady }?.let { throw notReady(it.row) } // E4
 
         // Step 5: one one-line expense invoice per row, in row order, through purchasing (all or none, E5).
@@ -206,6 +207,9 @@ internal class DteRecordService(
             command.total != row.total -> mismatch(TOTAL, row.total)
             // A small taxpayer's invoice gives no IVA credit (BR-TAX-016), whatever the supplier's regime on record.
             command.vatCredit && row.dteType == SMALL_TAXPAYER -> mismatch(VAT_CREDIT, false)
+            // SAT's file gives the IVA as 0 (the user, 2026-11-28, M1; BR-INT-005): no IVA credit the DTE does not carry. An absent IVA
+            // (null: the file has no such column) is never a reason; any other difference is recorded in the audit event instead.
+            command.vatCredit && row.vat == 0L -> mismatch(VAT_CREDIT, false)
             else -> null
         }
     }
@@ -213,9 +217,11 @@ internal class DteRecordService(
     /**
      * What the deferred `dte_import_row_invoice_check` proves at commit, checked now with the suppliers still locked by purchasing,
      * so a change since the analysis is a code and not a `500`: each invoice's supplier, read under its lock, still has the row's
-     * NIT; and no other live invoice records the DTE (one recorded by hand meanwhile with the row's authorisation: purchasing refuses
-     * only the same series and number of the supplier, BR-PAY-002). The invoice's series, number, authorisation, date and total
-     * are the row's by construction (E4 above, or built from the row). One call to purchasing for every row.
+     * NIT; and no other live invoice records the DTE. Since the 10b fix round purchasing refuses another live invoice of the
+     * authorisation itself (`PAY_DUPLICATE_AUTHORIZATION`, and `supplier_invoice_dte_authorization_uq` behind it) and of the
+     * supplier's series and number (`PAY_DUPLICATE_INVOICE`), so the duplicate branch is a second line that no interleaving is known
+     * to reach. The invoice's series, number, authorisation, date and total are the row's by construction (E4 above, or built from
+     * the row). One call to purchasing for every row.
      */
     private fun verify(pairs: List<Pair<StoredRow, RecordedInvoice>>): List<Pair<StoredRow, Change>> {
         val again = checks.check(pairs.map { DteAnalysis.candidate(it.first) })
@@ -302,17 +308,34 @@ internal class DteRecordService(
                     "invoice" to invoice.number,
                     "previousInvoice" to previous,
                     "mode" to mode,
+                    // The IVA the invoice computed and the one SAT's file gives (null when it gives none), so a difference that
+                    // UC-INT-004 allows stays on record (the user, 2026-11-28, M1; BR-INT-005).
+                    "vat" to invoice.vat,
+                    "fileVat" to row.vat,
+                    "vatDiffers" to (row.vat != null && row.vat != invoice.vat),
                 ),
         ),
     )
 
-    /** UC-INT-005: "DTE {serie}-{número} {emisor}", one line (the issuer's tab becomes a space), cut at 200. */
-    private fun description(row: StoredRow): String =
-        "DTE ${row.series}-${row.number} ${row.issuerName}"
-            .map { if (Character.isISOControl(it)) ' ' else it }
-            .joinToString("")
-            .take(MAX_DESCRIPTION)
-            .trimEnd()
+    /**
+     * UC-INT-005: "DTE {serie}-{número} {emisor}", one line: a control character (the issuer's tab) and a Unicode format character
+     * (category Cf: the bidirectional controls, the zero-width ones) become a space (Claude's choice, 2026-11-28, L4), then cut at 200
+     * code points (the columns' `char_length`), never inside a surrogate pair.
+     */
+    private fun description(row: StoredRow): String {
+        val text = "DTE ${row.series}-${row.number} ${row.issuerName}"
+        val out = StringBuilder()
+        var points = 0
+        var index = 0
+        while (index < text.length && points < MAX_DESCRIPTION) {
+            val point = text.codePointAt(index)
+            val blank = Character.isISOControl(point) || Character.getType(point) == Character.FORMAT.toInt()
+            if (blank) out.append(' ') else out.appendCodePoint(point)
+            points++
+            index += Character.charCount(point)
+        }
+        return out.toString().trimEnd()
+    }
 
     /** The refusal's params; a `VALIDATION_FAILED` carries its field errors there (it has no params of its own). */
     private fun reasonParams(refusal: ApiException): Map<String, Any?> =

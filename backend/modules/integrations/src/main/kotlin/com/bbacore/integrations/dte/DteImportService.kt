@@ -65,6 +65,7 @@ internal class DteImportService(
     private class Earlier(
         val id: UUID,
         val batchId: UUID,
+        val nit: String,
         val key: String,
         val authorization: UUID?,
         val satStatus: String,
@@ -84,7 +85,8 @@ internal class DteImportService(
             .query { _, _ -> 1 }
             .single()
 
-        // Step 4: the request's DTEs already stored, by their key and by their authorisation.
+        // Step 4: the request's DTEs already stored, by their key and by their authorisation, among the rows that are not discarded
+        // (BR-INT-007 as revised 2026-11-28: a discarded row frees its DTE, which this import brings in again).
         val earlier = earlier(command.rows)
         val byKey = earlier.associateBy { it.key }
         val byAuthorization = earlier.filter { it.authorization != null }.associateBy { checkNotNull(it.authorization) }
@@ -99,8 +101,12 @@ internal class DteImportService(
             when {
                 stored != null -> {
                     skipped += position
+                    // SAT's annulment reaches the stored row only when the NIT agrees too (Claude's choice, 2026-11-28, L1b): a file row
+                    // that has a stored row's authorisation under another NIT is skipped (the authorisation index would refuse it) but
+                    // annuls nothing, so a hand-made file cannot flag another issuer's DTE.
                     if (row.satStatus == ANULADO &&
                         stored.satStatus == VIGENTE &&
+                        stored.nit == row.issuerNit &&
                         stored.id !in annul
                     ) {
                         annul[stored.id] = position to stored
@@ -259,7 +265,11 @@ internal class DteImportService(
         )
     }
 
-    /** The stored rows that have one of the request's keys or authorisations (`dte_import_row_dte_uq`, `_authorization_uq`). */
+    /**
+     * The stored rows that are not `DESCARTADA` and have one of the request's keys or authorisations (`dte_import_row_dte_uq`,
+     * `_authorization_uq`, both partial on `status <> 'DESCARTADA'`: the predicate is written literally in both halves so the planner
+     * can use them).
+     */
     private fun earlier(rows: List<DteImportRow>): List<Earlier> {
         val keys = rows.map { Triple(it.issuerNit, it.series.uppercase(Locale.ROOT), it.number.uppercase(Locale.ROOT)) }.distinct()
         val authorizations = rows.mapNotNull { it.authorization }.distinct()
@@ -270,8 +280,10 @@ internal class DteImportService(
                     "JOIN unnest(CAST(:nits AS text[]), CAST(:series AS text[]), CAST(:numbers AS text[])) " +
                     "AS k (nit, series_key, number_key) " +
                     "ON r.issuer_nit = k.nit AND r.series_key = k.series_key AND r.number_key = k.number_key WHERE r.tenant_id = :tenant " +
+                    "AND r.status <> 'DESCARTADA' " +
                     "UNION SELECT r.id, r.batch_id, r.issuer_nit, r.series_key, r.number_key, r.dte_authorization, r.sat_status " +
-                    "FROM dte_import_row r WHERE r.tenant_id = :tenant AND r.dte_authorization = ANY(:authorizations) ORDER BY 1",
+                    "FROM dte_import_row r WHERE r.tenant_id = :tenant AND r.dte_authorization = ANY(:authorizations) " +
+                    "AND r.status <> 'DESCARTADA' ORDER BY 1",
             ).param("tenant", TenantContext.require())
             .param("nits", SqlArrayValue("text", *keys.map { it.first }.toTypedArray()))
             .param("series", SqlArrayValue("text", *keys.map { it.second }.toTypedArray()))
@@ -281,6 +293,7 @@ internal class DteImportService(
                 Earlier(
                     id = rs.getObject("id", UUID::class.java),
                     batchId = rs.getObject("batch_id", UUID::class.java),
+                    nit = rs.getString("issuer_nit"),
                     key = "${rs.getString("issuer_nit")}|${rs.getString("series_key")}|${rs.getString("number_key")}",
                     authorization = rs.getObject("dte_authorization", UUID::class.java),
                     satStatus = rs.getString("sat_status"),

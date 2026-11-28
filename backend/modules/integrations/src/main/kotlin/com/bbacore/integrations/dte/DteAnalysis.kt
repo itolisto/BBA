@@ -14,9 +14,13 @@ import org.springframework.transaction.annotation.Transactional
  * `purchasing.api.ReceivedDteChecks` for every row of the batch, one to `SupplierInvoices.states` for the linked invoices and one
  * for the names of who recorded or discarded: a fixed number of statements whatever the number of rows (TC-INT-003-10).
  *
- * **Visibility** (UseCase-INT.md is silent on a caller without the codes `dte_import.read` assumes; Claude's choice, stage 1): the
- * state, the issues and `bulkReady` are the analysis and are always answered; the supplier is `null` without `supplier.read`, the
- * invoice `null` without `supplier_invoice.read` and the orders `[]` without `purchase_order.read`.
+ * **Visibility** (UseCase-INT.md, "Implementation Status"; Claude's choice, stage 1, widened in the 10b fix round, L2): the analysis
+ * is always computed whole ([analysed]), and the record and the bulk decide on it; only the answer a session sees is cut ([visible],
+ * through [analyse]): the state, the issue codes and `bulkReady` are the same for every reader, and so are the batch's counts. The
+ * fields that tell a supplier's, an invoice's or an order's facts are left out without the code that reads them: without
+ * `supplier.read` the supplier, the expense and the params of the supplier's and the expense's issues; without
+ * `supplier_invoice.read` the invoice, the alert and `DUPLICATE_INVOICE`'s `by`; without `purchase_order.read` the orders and
+ * the counts of `ORDER_MATCH` and `OPEN_ORDERS`.
  */
 @Component
 @Transactional(propagation = Propagation.MANDATORY)
@@ -25,30 +29,24 @@ internal class DteAnalysis(
     private val invoices: SupplierInvoices,
     private val actors: ActorDirectory,
 ) {
-    /** One row analysed: its answer as the session sees it, and purchasing's [check] the record decides with (UC-INT-004, 005). */
+    /** One row analysed: its whole answer (no field cut), and purchasing's [check] the record decides with (UC-INT-004, 005). */
     class Analysed(
         val row: DteRowResponse,
         val check: DteCheck,
     )
 
-    /** [rows] analysed now, in their order, shown to a session holding [permissions]. */
+    /** [rows] analysed now, in their order, shown to a session holding [permissions] ([visible]). */
     fun analyse(
         rows: List<StoredRow>,
         permissions: Set<String>,
-    ): List<DteRowResponse> = analysed(rows, permissions).map { it.row }
+    ): List<DteRowResponse> = analysed(rows).map { visible(it.row, permissions) }
 
-    /** [rows] analysed now, in their order, each with its check (the same statements as [analyse]). */
-    fun analysed(
-        rows: List<StoredRow>,
-        permissions: Set<String>,
-    ): List<Analysed> {
+    /** [rows] analysed now, in their order, each whole with its check (the same statements as [analyse]); never answered as is. */
+    fun analysed(rows: List<StoredRow>): List<Analysed> {
         if (rows.isEmpty()) return emptyList()
         val found = checks.check(rows.map(::candidate))
         val linked = invoices.states(rows.mapNotNull { it.invoiceId })
         val names = actors.namesOf((rows.mapNotNull { it.recordedBy } + rows.mapNotNull { it.discardedBy }).toSet())
-        val seeSuppliers = IntPermissions.SUPPLIER_READ in permissions
-        val seeInvoices = IntPermissions.SUPPLIER_INVOICE_READ in permissions
-        val seeOrders = IntPermissions.PURCHASE_ORDER_READ in permissions
         return rows.map { row ->
             val check = checkNotNull(found[row.id]) { "every candidate is answered" }
             val linkedInvoice = row.invoiceId?.let { linked[it] }?.let { DteInvoiceView(it.id, it.number, it.status) }
@@ -75,17 +73,9 @@ internal class DteAnalysis(
                         bulkReady = result.bulkReady,
                         issues = result.issues,
                         alert = result.alert,
-                        supplier =
-                            check.supplier?.takeIf { seeSuppliers }?.let {
-                                DteSupplierView(
-                                    it.id,
-                                    it.code,
-                                    it.legalName,
-                                    it.status,
-                                )
-                            },
-                        invoice = result.invoice?.takeIf { seeInvoices },
-                        orders = if (seeOrders) result.orders else emptyList(),
+                        supplier = check.supplier?.let { DteSupplierView(it.id, it.code, it.legalName, it.status) },
+                        invoice = result.invoice,
+                        orders = result.orders,
                         expense = result.expense,
                         recordedAt = row.recordedAt,
                         recordedBy = row.recordedBy?.let { DtePerson(it, names[it]) },
@@ -96,6 +86,39 @@ internal class DteAnalysis(
                 check = check,
             )
         }
+    }
+
+    /**
+     * [row] as a session holding [permissions] sees it (the class's **Visibility**): its state, issue codes and `bulkReady` unchanged,
+     * the facts of a supplier, an invoice or an order left out without the code that reads them. An issue code this class does not
+     * name is the expense check's (purchasing's) and is cut with the supplier's facts: a new code is hidden until it is named.
+     */
+    fun visible(
+        row: DteRowResponse,
+        permissions: Set<String>,
+    ): DteRowResponse {
+        val seeSuppliers = IntPermissions.SUPPLIER_READ in permissions
+        val seeInvoices = IntPermissions.SUPPLIER_INVOICE_READ in permissions
+        val seeOrders = IntPermissions.PURCHASE_ORDER_READ in permissions
+        if (seeSuppliers && seeInvoices && seeOrders) return row
+        return row.copy(
+            supplier = row.supplier?.takeIf { seeSuppliers },
+            invoice = row.invoice?.takeIf { seeInvoices },
+            alert = row.alert?.takeIf { seeInvoices },
+            orders = if (seeOrders) row.orders else emptyList(),
+            expense = row.expense?.takeIf { seeSuppliers },
+            issues =
+                row.issues.map { issue ->
+                    val seen =
+                        when (issue.code) {
+                            in ROW_ISSUES -> true
+                            DUPLICATE_INVOICE -> seeInvoices
+                            ORDER_MATCH, OPEN_ORDERS -> seeOrders
+                            else -> seeSuppliers
+                        }
+                    if (seen || issue.params.isEmpty()) issue else issue.copy(params = emptyMap())
+                },
+        )
     }
 
     private class Result(
@@ -206,5 +229,8 @@ internal class DteAnalysis(
         const val SUPPLIER_WITHHOLDING = "SUPPLIER_WITHHOLDING"
         const val ORDER_MATCH = "ORDER_MATCH"
         const val OPEN_ORDERS = "OPEN_ORDERS"
+
+        /** The issues whose params come from the row itself (the file's own facts), shown to every reader. */
+        val ROW_ISSUES = setOf(SAT_ANNULLED, SUPPLIER_UNKNOWN, NOTE_NOT_SUPPORTED, TYPE_NOT_SUPPORTED, CURRENCY_NOT_GTQ, IDP_PRESENT)
     }
 }

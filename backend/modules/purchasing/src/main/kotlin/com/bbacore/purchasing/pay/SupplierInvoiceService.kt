@@ -36,6 +36,7 @@ import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.list.ListRequest
 import com.bbacore.platform.api.list.ListResponse
 import com.bbacore.platform.api.list.PageInfo
+import com.bbacore.platform.api.persistence.Constraints
 import com.bbacore.platform.api.persistence.instantOrNull
 import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
@@ -47,6 +48,7 @@ import com.bbacore.purchasing.pur.LineKind
 import com.bbacore.purchasing.pur.OrderStatus
 import com.bbacore.purchasing.pur.PurPermissions
 import com.bbacore.tax.api.TaxRates
+import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Service
@@ -148,13 +150,14 @@ internal class SupplierInvoiceService(
         val quantity: Long,
     )
 
-    /** What a record leaves (`purchasing.api.RecordedInvoice`): the invoice, its entry, and its supplier as locked. */
+    /** What a record leaves (`purchasing.api.RecordedInvoice`): the invoice, its entry, its IVA, and its supplier as locked. */
     class Recorded(
         val id: UUID,
         val number: String,
         val entryId: UUID,
         val entryNumber: String,
         val total: Long,
+        val vat: Long,
         val supplierId: UUID,
         val supplierNit: String,
     )
@@ -431,6 +434,14 @@ internal class SupplierInvoiceService(
         duplicateOf(supplier.id, command.dteSeries, command.dteNumber)?.let {
             throw ApiException(PayErrorCode.PAY_DUPLICATE_INVOICE, mapOf("invoice" to it)) // E9
         }
+        // E17 (BR-PAY-002 as widened 2026-11-28): no other live invoice of the company, of any supplier, carries the authorisation.
+        // Another supplier's invoice does not wait for this supplier's lock, so the insert below may still meet one recorded at the
+        // same moment: the unique index refuses it there, and the same code answers.
+        command.dteAuthorization?.let { authorization ->
+            liveWithAuthorization(authorization)?.let {
+                throw ApiException(PayErrorCode.PAY_DUPLICATE_AUTHORIZATION, mapOf("invoice" to it))
+            }
+        }
         if (supplier.creditLimit > 0) {
             val balance = balanceOf(supplier.id)
             if (balance + total > supplier.creditLimit) {
@@ -496,43 +507,51 @@ internal class SupplierInvoiceService(
 
         // Step 10: the invoice and its lines (the balance trigger raises supplier_balance), then the order.
         val tenant = TenantContext.require()
-        jdbc
-            .sql(
-                "INSERT INTO supplier_invoice (id, tenant_id, number, supplier_id, dte_series, dte_number, dte_authorization, " +
-                    "invoice_date, due_date, stock_date, branch_id, cost_center_id, business_line_id, project_id, purchase_order_id, " +
-                    "vat_credit, vat_rate_bp, total, base_total, vat_total, line_count, notes, entry_id, created_at, created_by, " +
-                    "updated_at, updated_by) VALUES (:id, :tenant, :number, :supplier, :series, :dteNumber, :authorization, :date, " +
-                    ":due, :stock, :branch, :costCenter, :businessLine, :project, :order, :vatCredit, :rate, :total, :base, :vat, " +
-                    ":lineCount, :notes, :entry, :now, :user, :now, :user)",
-            ).params(
-                mapOf(
-                    "id" to id,
-                    "tenant" to tenant,
-                    "number" to number,
-                    "supplier" to supplier.id,
-                    "series" to command.dteSeries,
-                    "dteNumber" to command.dteNumber,
-                    "authorization" to command.dteAuthorization,
-                    "date" to command.invoiceDate,
-                    "due" to dueDate,
-                    "stock" to stockDate,
-                    "branch" to command.branchId,
-                    "costCenter" to command.costCenterId,
-                    "businessLine" to command.businessLineId,
-                    "project" to command.projectId,
-                    "order" to command.purchaseOrderId,
-                    "vatCredit" to command.vatCredit,
-                    "rate" to rate,
-                    "total" to total,
-                    "base" to baseTotal,
-                    "vat" to vatTotal,
-                    "lineCount" to priced.size,
-                    "notes" to command.notes,
-                    "entry" to entry.id,
-                    "now" to now.toSqlTimestamp(),
-                    "user" to session.userId,
-                ),
-            ).update()
+        try {
+            jdbc
+                .sql(
+                    "INSERT INTO supplier_invoice (id, tenant_id, number, supplier_id, dte_series, dte_number, dte_authorization, " +
+                        "invoice_date, due_date, stock_date, branch_id, cost_center_id, business_line_id, project_id, purchase_order_id, " +
+                        "vat_credit, vat_rate_bp, total, base_total, vat_total, line_count, notes, entry_id, created_at, created_by, " +
+                        "updated_at, updated_by) VALUES (:id, :tenant, :number, :supplier, :series, :dteNumber, :authorization, :date, " +
+                        ":due, :stock, :branch, :costCenter, :businessLine, :project, :order, :vatCredit, :rate, :total, :base, :vat, " +
+                        ":lineCount, :notes, :entry, :now, :user, :now, :user)",
+                ).params(
+                    mapOf(
+                        "id" to id,
+                        "tenant" to tenant,
+                        "number" to number,
+                        "supplier" to supplier.id,
+                        "series" to command.dteSeries,
+                        "dteNumber" to command.dteNumber,
+                        "authorization" to command.dteAuthorization,
+                        "date" to command.invoiceDate,
+                        "due" to dueDate,
+                        "stock" to stockDate,
+                        "branch" to command.branchId,
+                        "costCenter" to command.costCenterId,
+                        "businessLine" to command.businessLineId,
+                        "project" to command.projectId,
+                        "order" to command.purchaseOrderId,
+                        "vatCredit" to command.vatCredit,
+                        "rate" to rate,
+                        "total" to total,
+                        "base" to baseTotal,
+                        "vat" to vatTotal,
+                        "lineCount" to priced.size,
+                        "notes" to command.notes,
+                        "entry" to entry.id,
+                        "now" to now.toSqlTimestamp(),
+                        "user" to session.userId,
+                    ),
+                ).update()
+        } catch (duplicate: DuplicateKeyException) {
+            // E17: another supplier's live invoice of the authorisation, recorded at the same moment, committed while this insert waited
+            // on the index. The failed insert aborts the transaction, so the other invoice's number cannot be read here: no params
+            // (as PAY_CHEQUE_DUPLICATE). In a bulk record this is the refusal of this invoice (BulkInvoiceRefused, UC-INT-005 E5).
+            if (Constraints.violated(duplicate) == AUTHORIZATION_INDEX) throw ApiException(PayErrorCode.PAY_DUPLICATE_AUTHORIZATION)
+            throw duplicate
+        }
         priced.forEachIndexed { index, it ->
             jdbc
                 .sql(
@@ -602,7 +621,7 @@ internal class SupplierInvoiceService(
                     ),
             ),
         )
-        return Recorded(id, number, entry.id, entry.number, total, supplier.id, supplier.nit)
+        return Recorded(id, number, entry.id, entry.number, total, vatTotal, supplier.id, supplier.nit)
     }
 
     // ---- UC-PAY-004 ---------------------------------------------------------------------------------------------------------------
@@ -844,6 +863,21 @@ internal class SupplierInvoiceService(
             .optional()
             .orElse(null)
 
+    /**
+     * BR-PAY-002 as widened (2026-11-28): the number of the company's live invoice, of any supplier, that carries [authorization]
+     * (`supplier_invoice_dte_authorization_uq`, partial on the literal `status <> 'ANULADA'`).
+     */
+    private fun liveWithAuthorization(authorization: UUID): String? =
+        jdbc
+            .sql(
+                "SELECT number FROM supplier_invoice WHERE tenant_id = :tenant AND dte_authorization = :authorization " +
+                    "AND status <> 'ANULADA'",
+            ).param("tenant", TenantContext.require())
+            .param("authorization", authorization)
+            .query(String::class.java)
+            .optional()
+            .orElse(null)
+
     private fun balanceOf(supplierId: UUID): Long = storedBalance(jdbc, supplierId)
 
     private fun notFound() = ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
@@ -1034,6 +1068,7 @@ internal class SupplierInvoiceService(
         const val ENTRY_TYPE = "CO"
         const val SUPPLIER_ID = "supplierId"
         const val PURCHASE_ORDER_ID = "purchaseOrderId"
+        private const val AUTHORIZATION_INDEX = "supplier_invoice_dte_authorization_uq"
         private const val SUPPLIER_ACTIVE = "ACTIVO"
         private const val PRODUCT_KIND = "PRODUCTO"
         private const val VAT_GENERAL = "GENERAL_12"

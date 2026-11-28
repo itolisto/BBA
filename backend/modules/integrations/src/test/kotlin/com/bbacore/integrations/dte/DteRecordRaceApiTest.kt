@@ -123,8 +123,8 @@ class DteRecordRaceApiTest : DteTestBase() {
         assertEquals(201, hand.httpStatus(), hand.body())
         assertEquals(409, row.httpStatus(), row.body())
         assertEquals("PAY_DUPLICATE_INVOICE", row.code())
-        // By authorisation with another series (purchasing does not refuse it): the check after the record, the supplier still
-        // locked, sees the other live invoice of the DTE.
+        // By authorisation with another series: since the 10b fix round purchasing refuses it itself under the supplier's lock
+        // (BR-PAY-002 as widened 2026-11-28, UC-INT-004 E6), with the hand invoice's number.
         val (hand2, row2) =
             c.whileHeld(
                 listOf(lockSupplier(s)),
@@ -134,8 +134,8 @@ class DteRecordRaceApiTest : DteTestBase() {
             )
         assertEquals(201, hand2.httpStatus(), hand2.body())
         assertEquals(409, row2.httpStatus(), row2.body())
-        assertEquals("INT_ROW_STATUS_INVALID", row2.code())
-        assertEquals("DUPLICADA", row2.read<String>("$.params.status"))
+        assertEquals("PAY_DUPLICATE_AUTHORIZATION", row2.code())
+        assertEquals(hand2.read<String>("$.number"), row2.read<String>("$.params.invoice"))
         assertEquals(2L, c.invoiceCount())
         rows.forEach { assertEquals("PENDIENTE", c.storedStatus(it)) }
     }
@@ -209,8 +209,8 @@ class DteRecordRaceApiTest : DteTestBase() {
         assertEquals(1L, c.invoiceCount())
         rows.forEach { assertEquals("PENDIENTE", c.storedStatus(it)) }
 
-        // The same DTE by authorisation with another series, recorded by hand while the bulk waits for the supplier: purchasing does
-        // not refuse it, the check after the record does (the row is no longer ready: E4).
+        // The same DTE by authorisation with another series, recorded by hand while the bulk waits for the supplier: since the 10b fix
+        // round purchasing refuses the row's invoice itself (BR-PAY-002 as widened 2026-11-28), so the bulk answers E5 for it.
         val auth = UUID.randomUUID()
         val (authBatch, authRows) = c.batchOf(listOf(c.row(c.nitOf(s2), series = "K4", number = "1", date = date, authorization = auth)))
         val (byHand, refused) =
@@ -221,9 +221,10 @@ class DteRecordRaceApiTest : DteTestBase() {
                 { c.bulk(authBatch, authRows, version = 1) },
             )
         assertEquals(201, byHand.httpStatus(), byHand.body())
-        assertEquals(409, refused.httpStatus(), refused.body())
-        assertEquals("INT_ROW_NOT_READY", refused.code())
-        assertEquals("DUPLICADA", refused.read<String>("$.params.status"))
+        assertEquals(422, refused.httpStatus(), refused.body())
+        assertEquals("INT_BULK_ROW_REFUSED", refused.code())
+        assertEquals("PAY_DUPLICATE_AUTHORIZATION", refused.read<String>("$.params.reason"))
+        assertEquals(byHand.read<String>("$.number"), refused.read<String>("$.params.reasonParams.invoice"))
         assertEquals("PENDIENTE", c.storedStatus(authRows[0]))
 
         // At once, several times, in either order: the bulk records both or is refused; the manual record passes or is a duplicate.
@@ -343,6 +344,129 @@ class DteRecordRaceApiTest : DteTestBase() {
             assertEquals(6L, c.lastCmp(2026))
             assertEquals(6L, c.lastCmp(2027))
         }
+    }
+
+    /** The year's `CMP` counter held: every record of the company waits for it after its checks, before its insert. */
+    private fun DteCompany.counterLock() = "SELECT last_value FROM number_sequence WHERE type = 'CMP' AND year = ${today().year} FOR UPDATE"
+
+    @Test
+    fun `TC-INT-004-15 a hand record and a DTE record of one authorisation at once`() {
+        val c = company()
+        val s1 = c.supplier()
+        val s2 = c.supplier()
+        val date = c.today().minusDays(1)
+        c.invoice(s2, unique("F"), "1", date = date) // the CMP counter of the year exists, so it can be held
+        listOf(c.accountant, c.recorder).forEach { it.hashCode() }
+
+        // Both pass their checks (neither invoice exists yet) and wait for the counter; the first records and commits, and the
+        // second's insert meets supplier_invoice_dte_authorization_uq (BR-PAY-002 as widened 2026-11-28): the code, never a 500.
+        fun hand(auth: UUID) =
+            { c.recorder.post("/api/v1/supplier-invoices", c.recordBody(s2, unique("H"), "1", date, authorization = auth), key()) }
+
+        // The DTE's record first: it wins; the hand record is refused.
+        val a = UUID.randomUUID()
+        val (batchA, rowsA) = c.batchOf(listOf(c.row(c.nitOf(s1), series = "Q1", number = "1", date = date, authorization = a)))
+        val (recordedA, handA) =
+            c.whileHeld(listOf(c.counterLock()), emptyList(), {
+                c.record(batchA, rowsA[0], c.recordBody(s1, "Q1", "1", date, authorization = a))
+            }, hand(a))
+        assertEquals(200, recordedA.httpStatus(), recordedA.body())
+        assertEquals(409, handA.httpStatus(), handA.body())
+        assertEquals("PAY_DUPLICATE_AUTHORIZATION", handA.code())
+        assertTrue("invoice" !in handA.read<Map<String, Any?>>("$.params"), handA.body())
+        assertEquals("REGISTRADA", c.storedStatus(rowsA[0]))
+
+        // The hand record first: it wins; the row's record is refused by purchasing (E6) and the row stays pending.
+        val b = UUID.randomUUID()
+        val (batchB, rowsB) = c.batchOf(listOf(c.row(c.nitOf(s1), series = "Q2", number = "1", date = date, authorization = b)))
+        val (handB, recordedB) =
+            c.whileHeld(listOf(c.counterLock()), emptyList(), hand(b), {
+                c.record(batchB, rowsB[0], c.recordBody(s1, "Q2", "1", date, authorization = b))
+            })
+        assertEquals(201, handB.httpStatus(), handB.body())
+        assertEquals(409, recordedB.httpStatus(), recordedB.body())
+        assertEquals("PAY_DUPLICATE_AUTHORIZATION", recordedB.code())
+        assertTrue("invoice" !in recordedB.read<Map<String, Any?>>("$.params"), recordedB.body())
+        assertEquals("PENDIENTE", c.storedStatus(rowsB[0]))
+
+        // At once, several times: one invoice of the authorisation, the other request its code.
+        repeat(RACES) { round ->
+            val auth = UUID.randomUUID()
+            val (batch, rows) = c.batchOf(listOf(c.row(c.nitOf(s1), series = "Q3", number = "$round", date = date, authorization = auth)))
+            val both =
+                concurrently(
+                    { c.record(batch, rows[0], c.recordBody(s1, "Q3", "$round", date, authorization = auth), version = 1) },
+                    hand(auth),
+                )
+            never500or503(both)
+            assertEquals(1, both.count { it.httpStatus() in setOf(200, 201) }, both.joinToString { it.body() })
+            assertEquals(
+                1L,
+                (c.query("SELECT count(*) AS n FROM supplier_invoice WHERE dte_authorization = ?", auth).single()["n"] as Number).toLong(),
+            )
+        }
+        assertEquals(emptyList<Map<String, Any?>>(), c.drift())
+    }
+
+    @Test
+    fun `TC-INT-005-13 a hand record and a bulk of one authorisation at once`() {
+        val c = company()
+        val s1 = c.supplier()
+        val s2 = c.supplier()
+        val s3 = c.supplier()
+        val date = c.today().minusDays(1)
+        c.invoice(s3, unique("F"), "1", date = date)
+        listOf(c.accountant, c.recorder).forEach { it.hashCode() }
+
+        fun hand(auth: UUID) =
+            {
+                c.recorder.post("/api/v1/supplier-invoices", c.recordBody(s3, unique("H"), "1", date, authorization = auth), key())
+            }
+
+        // The row of the authorisation first: its check runs before the bulk waits for the counter, so it meets the index.
+        fun batch(auth: UUID) =
+            c.batchOf(
+                listOf(
+                    c.row(c.nitOf(s2), series = unique("B"), number = "1", date = date, authorization = auth),
+                    c.row(c.nitOf(s1), series = unique("B"), number = "2", date = date),
+                ),
+            )
+
+        // The bulk first: it records both rows; the hand record is refused.
+        val a = UUID.randomUUID()
+        val (batchA, rowsA) = batch(a)
+        val (bulkA, handA) = c.whileHeld(listOf(c.counterLock()), emptyList(), { c.bulk(batchA, rowsA, version = 1) }, hand(a))
+        assertEquals(200, bulkA.httpStatus(), bulkA.body())
+        assertEquals(409, handA.httpStatus(), handA.body())
+        assertEquals("PAY_DUPLICATE_AUTHORIZATION", handA.code())
+
+        // The hand record first: the bulk's first row is refused at its insert (E5), the whole request rolls back.
+        val b = UUID.randomUUID()
+        val (batchB, rowsB) = batch(b)
+        val before = c.invoiceCount()
+        val (handB, bulkB) = c.whileHeld(listOf(c.counterLock()), emptyList(), hand(b), { c.bulk(batchB, rowsB, version = 1) })
+        assertEquals(201, handB.httpStatus(), handB.body())
+        assertEquals(422, bulkB.httpStatus(), bulkB.body())
+        assertEquals("INT_BULK_ROW_REFUSED", bulkB.code())
+        assertEquals(1, bulkB.read<Int>("$.params.row"))
+        assertEquals("PAY_DUPLICATE_AUTHORIZATION", bulkB.read<String>("$.params.reason"))
+        // Refused by the index, not by the check: the aborted transaction cannot name the other invoice.
+        assertTrue("invoice" !in bulkB.read<Map<String, Any?>>("$.params.reasonParams"), bulkB.body())
+        assertEquals(before + 1, c.invoiceCount())
+        rowsB.forEach { assertEquals("PENDIENTE", c.storedStatus(it)) }
+
+        // At once, several times: never a 500.
+        repeat(RACES) {
+            val auth = UUID.randomUUID()
+            val (batchN, rowsN) = batch(auth)
+            val both = concurrently({ c.bulk(batchN, rowsN, version = 1) }, hand(auth))
+            never500or503(both)
+            assertEquals(
+                1L,
+                (c.query("SELECT count(*) AS n FROM supplier_invoice WHERE dte_authorization = ?", auth).single()["n"] as Number).toLong(),
+            )
+        }
+        assertEquals(emptyList<Map<String, Any?>>(), c.drift())
     }
 
     private companion object {

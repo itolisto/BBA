@@ -168,7 +168,8 @@ data class RecordedEntry(
 )
 
 /**
- * What a record answers its caller: the invoice's [id], [number], [status] (`CONTABILIZADA`), its [entry] and [total], and its
+ * What a record answers its caller: the invoice's [id], [number], [status] (`CONTABILIZADA`), its [entry], [total] and [vat] (the IVA
+ * credit it posted, cents: 0 without IVA credit; since the 10b fix round, so UC-INT-004 can record it against the DTE's), and its
  * supplier's [supplierId] and [supplierNit] as read under the supplier's lock, which the caller holds until it commits.
  */
 data class RecordedInvoice(
@@ -177,6 +178,7 @@ data class RecordedInvoice(
     val status: String,
     val entry: RecordedEntry,
     val total: Long,
+    val vat: Long,
     val supplierId: UUID,
     val supplierNit: String,
 )

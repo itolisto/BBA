@@ -158,8 +158,14 @@ internal data class DteRowResponse(
     val idp: Long?,
     val status: DteRowState,
     val bulkReady: Boolean,
+    @field:Schema(
+        description =
+            "The codes for every reader; the params of a supplier's or the expense's issue only with `supplier.read`, " +
+                "of `DUPLICATE_INVOICE` only with `supplier_invoice.read`, " +
+                "of `ORDER_MATCH` and `OPEN_ORDERS` only with `purchase_order.read`",
+    )
     val issues: List<DteIssue>,
-    @field:Schema(allowableValues = ["ANULADA_SAT_REGISTRADA"])
+    @field:Schema(allowableValues = ["ANULADA_SAT_REGISTRADA"], description = "Null without `supplier_invoice.read`")
     val alert: String?,
     @field:Schema(description = "Null without `supplier.read`")
     val supplier: DteSupplierView?,
@@ -167,6 +173,7 @@ internal data class DteRowResponse(
     val invoice: DteInvoiceView?,
     @field:Schema(description = "Empty without `purchase_order.read`")
     val orders: List<DteOrderView>,
+    @field:Schema(description = "Null without `supplier.read`")
     val expense: DteExpenseView?,
     val recordedAt: Instant?,
     val recordedBy: DtePerson?,

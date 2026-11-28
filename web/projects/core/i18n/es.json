@@ -72,6 +72,7 @@
       "PAY_BANK_NOT_VERIFIED": "Los datos bancarios del proveedor no están verificados: no se le puede pagar por {{method}}. Puede pagarle con cheque.",
       "PAY_CHEQUE_DUPLICATE": "Ese número de cheque ya se usó en la cuenta bancaria ({{payment}}).",
       "PAY_CREDIT_LIMIT_EXCEEDED": "La factura excede el límite de crédito del proveedor (límite Q {{limit}}, saldo Q {{balance}}, esta factura Q {{total}}).",
+      "PAY_DUPLICATE_AUTHORIZATION": "Ya hay una factura registrada con esa autorización del DTE.",
       "PAY_DUPLICATE_INVOICE": "Esta factura ya fue registrada para el proveedor ({{invoice}}).",
       "PAY_INVOICE_PAID": "La factura tiene pagos aplicados: no se puede anular. Anule primero sus pagos.",
       "PAY_INVOICE_PAYMENT_PENDING": "La factura tiene un pago pendiente de aprobación ({{payment}}): no se puede anular hasta que ese pago se rechace.",

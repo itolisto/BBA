@@ -58,6 +58,12 @@ internal enum class PayErrorCode(
     /** BR-PAY-003: the balance plus the invoice's total is above the credit limit; `params.limit`, `balance`, `total` (cents). */
     PAY_CREDIT_LIMIT_EXCEEDED(422),
 
+    /**
+     * BR-PAY-002 (widened 2026-11-28): a live invoice of the company, of any supplier, carries the DTE authorisation;
+     * `params.invoice` (its number), absent when two records raced and `supplier_invoice_dte_authorization_uq` refused the second.
+     */
+    PAY_DUPLICATE_AUTHORIZATION(409),
+
     /** BR-PAY-002: a live invoice of the supplier has the DTE series and number; `params.invoice` (its number). */
     PAY_DUPLICATE_INVOICE(409),
 

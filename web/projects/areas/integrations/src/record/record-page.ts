@@ -163,8 +163,9 @@ export class RecordPage implements OnInit {
       dteNumber: row.number,
       dteAuthorization: row.authorization ?? null,
       invoiceDate: row.issueDate,
-      // A small taxpayer's invoice gives no IVA credit, whatever the supplier's regime on record (BR-TAX-016, UC-INT-004 step 5).
-      vatCredit: row.dteType !== 'FPEQ',
+      // A small taxpayer's invoice gives no IVA credit, whatever the supplier's regime on record (BR-TAX-016, UC-INT-004 step 5);
+      // nor a DTE whose file gives its IVA as 0 (BR-INT-005, UC-INT-004 E4; an absent IVA does not count).
+      vatCredit: row.dteType !== 'FPEQ' && row.vat !== 0,
       order: row.orders.length === 1 ? row.orders[0].id : null,
       suggestedOrders: row.orders.map((order) => order.id),
       line: { description: dteLineDescription(row), total: row.total }

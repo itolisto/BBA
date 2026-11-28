@@ -37,7 +37,7 @@ import java.util.UUID
  * batch of received DTEs needs, read set-based, one statement per kind of lookup whatever the number of candidates:
  *
  * 1. the suppliers of the distinct NITs (`Suppliers.byNits`, `supplier_nit_uq`);
- * 2. the live invoices of the authorisations (`supplier_invoice_dte_authorization_idx`);
+ * 2. the live invoices of the authorisations (`supplier_invoice_dte_authorization_uq`, partial on live invoices);
  * 3. the live invoices of the matched suppliers' series and numbers (`supplier_invoice_dte_uq`, joined with the candidates);
  * 4. the open orders of the matched suppliers with their lines and what the live invoices billed of each (UC-PUR-010's sums,
  *    `purchase_order_supplier_idx`, `supplier_invoice_line_order_idx`), the pending amount per line rounded as UC-PUR-010 does;

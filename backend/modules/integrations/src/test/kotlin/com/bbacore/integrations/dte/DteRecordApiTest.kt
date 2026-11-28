@@ -179,6 +179,50 @@ class DteRecordApiTest : DteTestBase() {
     }
 
     @Test
+    fun `TC-INT-004-16 no IVA credit the DTE gives as 0, and the IVA on record (the user, 2026-11-28, M1)`() {
+        val c = company()
+        val s = c.supplier()
+        val nit = c.nitOf(s)
+        val date = c.today().minusDays(1)
+        val (batch, rows) =
+            c.batchOf(
+                listOf(
+                    c.row(nit, series = "Z1", number = "1", date = date, vat = 0), // the file gives the IVA as 0
+                    c.row(nit, series = "Z1", number = "2", date = date, vat = null), // the file has no IVA column for it
+                    c.row(nit, series = "Z1", number = "3", date = date, vat = 11_999), // another IVA than the one computed
+                ),
+            )
+        val cmp = c.lastCmp(date.year)
+
+        // The file says 0: IVA credit is refused, before any number is taken.
+        c.record(batch, rows[0], c.recordBody(s, "Z1", "1", date, vatCredit = true)).expectError(422, "INT_ROW_MISMATCH").also {
+            assertEquals("vatCredit", it.read<String>("$.params.field"))
+            assertEquals(false, it.read<Boolean>("$.params.expected"))
+        }
+        assertEquals(cmp, c.lastCmp(date.year))
+        c.record(batch, rows[0], c.recordBody(s, "Z1", "1", date, vatCredit = false)).andExpect(status().isOk)
+        // Absent is not 0: never refused.
+        c.record(batch, rows[1], c.recordBody(s, "Z1", "2", date, vatCredit = true)).andExpect(status().isOk)
+        // Any other difference is allowed and kept in the audit event: the invoice's IVA and the file's.
+        c.record(batch, rows[2], c.recordBody(s, "Z1", "3", date, vatCredit = true)).andExpect(status().isOk)
+
+        val events = auditEvents(c.tenant, "dte_import_row.record").associateBy { it.entityId }
+
+        fun after(row: UUID) = checkNotNull(events.getValue(row).after)
+        listOf("\"vat\": 0", "\"fileVat\": 0", "\"vatDiffers\": false").forEach { assertTrue(after(rows[0]).contains(it), after(rows[0])) }
+        listOf(
+            "\"vat\": 12000",
+            "\"fileVat\": null",
+            "\"vatDiffers\": false",
+        ).forEach { assertTrue(after(rows[1]).contains(it), after(rows[1])) }
+        listOf(
+            "\"vat\": 12000",
+            "\"fileVat\": 11999",
+            "\"vatDiffers\": true",
+        ).forEach { assertTrue(after(rows[2]).contains(it), after(rows[2])) }
+    }
+
+    @Test
     fun `TC-INT-004-05 rows that cannot be recorded`() {
         val c = company()
         val s = c.supplier()

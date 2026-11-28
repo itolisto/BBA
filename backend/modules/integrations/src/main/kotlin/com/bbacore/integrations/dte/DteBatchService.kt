@@ -113,7 +113,9 @@ internal class DteBatchService(
         session: CurrentSession,
     ): DteBatchResponse {
         val batch = store.batch(id, DteLock.NONE) ?: throw notFound()
-        val analysed = analysis.analyse(store.rows(id), session.permissions)
+        // The counts and the filters read the whole analysis, so they are the same for every reader; the page's rows are then cut to
+        // what the session may see (DteAnalysis, "Visibility").
+        val analysed = analysis.analysed(store.rows(id)).map { it.row }
         val counts = linkedMapOf<String, Int>()
         DteRowState.entries.forEach { state -> counts[state.name] = analysed.count { it.status == state } }
         counts[BULK_READY] = analysed.count { it.bulkReady }
@@ -130,7 +132,7 @@ internal class DteBatchService(
                     )
             }
         val sorted = matching.sortedWith(comparator(request))
-        val page = sorted.drop(request.offset).take(request.size)
+        val page = sorted.drop(request.offset).take(request.size).map { analysis.visible(it, session.permissions) }
         return store.responses(listOf(batch)).single().copy(
             counts = counts,
             rows =

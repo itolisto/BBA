@@ -92,6 +92,29 @@ class DteBulkRecordApiTest : DteTestBase() {
     }
 
     @Test
+    fun `TC-INT-005-14 format characters become spaces and the cut never splits a character (Claude's choice 2026-11-28, L4)`() {
+        val c = company()
+        val supplier = c.supplier(costCenter = c.cc)
+        // A right-to-left override, a zero-width space and a left-to-right isolate (category Cf), then an emoji (a surrogate pair)
+        // as the description's 200th code point: "DTE L2-78 " is 10, the seven marked characters 17, the o's 182.
+        val name = "A\u202EB\u200BC\u2066D" + "o".repeat(182) + "\uD83D\uDE00" + "zz"
+        val (batch, rows) = c.batchOf(listOf(c.row(c.nitOf(supplier), series = "L2", number = "78", name = name)))
+        val recorded = c.bulk(batch, rows).andExpect(status().isOk).read<List<Map<String, Any?>>>("$.recorded")
+        val invoice = c.invoiceJson((recorded.single()["invoice"] as Map<*, *>)["id"]!!)
+        val description = invoice.read<List<Map<String, Any?>>>("$.lines")[0]["description"] as String
+        val expected = "DTE L2-78 A B C D" + "o".repeat(182) + "\uD83D\uDE00"
+        assertEquals(expected, description)
+        assertEquals(200, description.codePointCount(0, description.length))
+        assertTrue(description.none { Character.getType(it) == Character.FORMAT.toInt() }, description)
+        // The journal line carries the same text, whole.
+        val entry = UUID.fromString(invoice.read<String>("$.entry.id"))
+        assertEquals(
+            expected,
+            c.query("SELECT description FROM journal_entry_line WHERE entry_id = ? AND line_no = 1", entry).single()["description"],
+        )
+    }
+
+    @Test
     fun `TC-INT-005-03 a row no longer ready refuses the request`() {
         val c = company()
         val s = c.supplier()

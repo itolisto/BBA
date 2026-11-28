@@ -61,6 +61,7 @@ internal class SupplierInvoicesApi(
             status = InvoiceStatus.CONTABILIZADA.name,
             entry = RecordedEntry(recorded.entryId, recorded.entryNumber),
             total = recorded.total,
+            vat = recorded.vat,
             supplierId = recorded.supplierId,
             supplierNit = recorded.supplierNit,
         )

@@ -238,8 +238,9 @@ class DteIndexPlanTest : DteTestBase() {
                 "UC-INT-002, a request's 2 000 DTEs among the stored rows, by key and by authorisation",
                 "SELECT r.id FROM dte_import_row r JOIN unnest(CAST(:nits AS text[]), CAST(:series AS text[]), CAST(:numbers AS text[])) " +
                     "AS k (nit, series_key, number_key) ON r.issuer_nit = k.nit AND r.series_key = k.series_key " +
-                    "AND r.number_key = k.number_key WHERE r.tenant_id = :tenant UNION SELECT r.id FROM dte_import_row r " +
-                    "WHERE r.tenant_id = :tenant AND r.dte_authorization = ANY(:authorizations) ORDER BY 1",
+                    "AND r.number_key = k.number_key WHERE r.tenant_id = :tenant AND r.status <> 'DESCARTADA' UNION SELECT r.id " +
+                    "FROM dte_import_row r WHERE r.tenant_id = :tenant AND r.dte_authorization = ANY(:authorizations) " +
+                    "AND r.status <> 'DESCARTADA' ORDER BY 1",
                 report,
                 "nits" to SqlArrayValue("text", *nits.toTypedArray()),
                 "series" to SqlArrayValue("text", *keys.map { "A${it % 7}" }.toTypedArray()),
@@ -254,6 +255,26 @@ class DteIndexPlanTest : DteTestBase() {
                     "ANY(:authorizations) AND status <> 'ANULADA' ORDER BY dte_authorization, id",
                 report,
                 "authorizations" to SqlArrayValue("uuid", *keys.map { md5(t, "au$it") }.toTypedArray()),
+            )
+        val oneAuthorization =
+            plan(
+                t,
+                "UC-PAY-003 step 8 (E17), the live invoice of one authorisation (SupplierInvoiceService.liveWithAuthorization)",
+                "SELECT number FROM supplier_invoice WHERE tenant_id = :tenant AND dte_authorization = :authorization " +
+                    "AND status <> 'ANULADA'",
+                report,
+                "authorization" to md5(t, "au${keys[1]}"),
+            )
+        val genericOneAuthorization =
+            generic(
+                t,
+                "UC-PAY-003 step 8 (E17), generic plan",
+                "SELECT number FROM supplier_invoice WHERE tenant_id = CAST(${'$'}1 AS uuid) " +
+                    "AND dte_authorization = CAST(${'$'}2 AS uuid) " +
+                    "AND status <> 'ANULADA'",
+                "uuid, uuid",
+                "'$t'::uuid, '${md5(t, "au${keys[1]}")}'::uuid",
+                report,
             )
         val bySeries =
             plan(
@@ -304,8 +325,9 @@ class DteIndexPlanTest : DteTestBase() {
                 "SELECT r.id FROM dte_import_row r JOIN unnest(CAST(${'$'}2 AS text[]), CAST(${'$'}3 AS text[]), CAST(${'$'}4 AS " +
                     "text[])) " +
                     "AS k (nit, series_key, number_key) ON r.issuer_nit = k.nit AND r.series_key = k.series_key " +
-                    "AND r.number_key = k.number_key WHERE r.tenant_id = CAST(${'$'}1 AS uuid) UNION SELECT r.id FROM dte_import_row r " +
-                    "WHERE r.tenant_id = CAST(${'$'}1 AS uuid) AND r.dte_authorization = ANY(CAST(${'$'}5 AS uuid[])) ORDER BY 1",
+                    "AND r.number_key = k.number_key WHERE r.tenant_id = CAST(${'$'}1 AS uuid) AND r.status <> 'DESCARTADA' UNION " +
+                    "SELECT r.id FROM dte_import_row r WHERE r.tenant_id = CAST(${'$'}1 AS uuid) " +
+                    "AND r.dte_authorization = ANY(CAST(${'$'}5 AS uuid[])) AND r.status <> 'DESCARTADA' ORDER BY 1",
                 "uuid, text[], text[], text[], uuid[]",
                 "'$t'::uuid, ${literal(nits)}, ${literal(keys.map { "A${it % 7}" })}, ${literal(keys.map { "N$it" })}, " +
                     "${literal(authorizations.map { it.toString() }, "uuid")}",
@@ -337,13 +359,16 @@ class DteIndexPlanTest : DteTestBase() {
         assertTrue(ms(tallies) < BUDGET_MS, tallies)
         assertTrue(rows.contains("dte_import_row_batch_key") && !rows.contains("Sort Method") && ms(rows) < BUDGET_MS, rows)
         // 2 000 keys against 120 000 rows: the planner hashes the rows rather than probe dte_import_row_dte_uq 2 000 times (the
-        // unique index still holds BR-INT-007); the authorisations go through their index. The generic plan probes the indexes.
+        // unique index still holds BR-INT-007); the authorisations go through their index. The generic plan probes the indexes, both
+        // partial on status <> 'DESCARTADA' since the 10b fix round (the lookup carries the predicate literally).
         assertTrue(earlier.contains("dte_import_row_authorization_uq") && ms(earlier) < BUDGET_MS, earlier)
         assertTrue(
             genericEarlier.contains("dte_import_row_dte_uq") && genericEarlier.contains("dte_import_row_authorization_uq"),
             genericEarlier,
         )
-        assertTrue(byAuthorization.contains("supplier_invoice_dte_authorization_idx") && ms(byAuthorization) < LOOKUP_MS, byAuthorization)
+        assertTrue(byAuthorization.contains("supplier_invoice_dte_authorization_uq") && ms(byAuthorization) < LOOKUP_MS, byAuthorization)
+        assertTrue(oneAuthorization.contains("supplier_invoice_dte_authorization_uq") && ms(oneAuthorization) < LOOKUP_MS, oneAuthorization)
+        assertTrue(genericOneAuthorization.contains("supplier_invoice_dte_authorization_uq"), genericOneAuthorization)
         // 2 000 keys against 20 000 invoices: a hash join over the live invoices; the generic plan probes supplier_invoice_dte_uq.
         assertTrue(ms(bySeries) < BUDGET_MS, bySeries)
         assertTrue(genericSeries.contains("supplier_invoice_dte_uq"), genericSeries)
