@@ -1,5 +1,9 @@
 package com.bbacore.purchasing.api
 
+import com.bbacore.platform.api.error.ApiException
+import com.bbacore.platform.api.security.CurrentSession
+import com.bbacore.purchasing.pay.InvoiceCommand
+import tools.jackson.databind.JsonNode
 import java.time.LocalDate
 import java.util.UUID
 
@@ -90,6 +94,8 @@ data class DteExpense(
  * The checks of one candidate: its [supplier] (null when no supplier of the company has the NIT), the live invoice it [duplicate]s,
  * the supplier's open orders whose pending amount equals the total to the cent ([matchingOrders], oldest first), how many open
  * orders with something pending the supplier has in all ([openOrders]), and the [expense] check (null without a supplier).
+ * [duplicates] holds every live invoice of the DTE (by authorisation, then by series and number, each once), [duplicate] being its
+ * first: since 10b stage 2 the record checks after purchasing's locks that the only one is the invoice it has just recorded.
  */
 data class DteCheck(
     val supplier: DteSupplier?,
@@ -97,6 +103,7 @@ data class DteCheck(
     val matchingOrders: List<DteOrderMatch>,
     val openOrders: Int,
     val expense: DteExpense?,
+    val duplicates: List<DteInvoiceMatch> = listOfNotNull(duplicate),
 )
 
 /**
@@ -117,11 +124,102 @@ data class InvoiceState(
 )
 
 /**
- * The supplier invoices as another module sees them (implemented in `purchasing.pay`). Stage 1 of 10b reads their states; the
- * record of a received DTE (UC-INT-004, UC-INT-005) adds `parse`, `record` and `recordExpenses` with stage 2. It joins the caller's
- * transaction.
+ * A valid body of UC-PAY-003 (`SupplierInvoices.parse`), read exactly as `POST /api/v1/supplier-invoices` reads it. Its lines stay
+ * purchasing's; a caller reads the header and the [total] to compare them with its own document (UC-INT-004 E4).
+ */
+class SupplierInvoiceCommand internal constructor(
+    internal val command: InvoiceCommand,
+) {
+    val supplierId: UUID get() = command.supplierId
+    val dteSeries: String get() = command.dteSeries
+    val dteNumber: String get() = command.dteNumber
+    val dteAuthorization: UUID? get() = command.dteAuthorization
+    val invoiceDate: LocalDate get() = command.invoiceDate
+    val branchId: UUID get() = command.branchId
+    val purchaseOrderId: UUID? get() = command.purchaseOrderId
+    val vatCredit: Boolean get() = command.vatCredit
+
+    /** BR-PAY-009: the invoice's total, the sum of its lines' amounts (cents). */
+    val total: Long get() = command.lines.sumOf { it.amount }
+}
+
+/**
+ * One one-line `GASTO` invoice of a bulk record (UC-INT-005, BR-INT-005): quantity 1 (1 000 thousandths) at the unit price [total],
+ * on [accountId], with [description], the branch and the cost centre given, no business line, project, order or notes.
+ */
+data class ExpenseInvoiceCommand(
+    val supplierId: UUID,
+    val dteSeries: String,
+    val dteNumber: String,
+    val dteAuthorization: UUID?,
+    val invoiceDate: LocalDate,
+    val branchId: UUID,
+    val costCenterId: UUID?,
+    val vatCredit: Boolean,
+    val accountId: UUID,
+    val description: String,
+    val total: Long,
+)
+
+/** A recorded invoice's entry. */
+data class RecordedEntry(
+    val id: UUID,
+    val number: String,
+)
+
+/**
+ * What a record answers its caller: the invoice's [id], [number], [status] (`CONTABILIZADA`), its [entry] and [total], and its
+ * supplier's [supplierId] and [supplierNit] as read under the supplier's lock, which the caller holds until it commits.
+ */
+data class RecordedInvoice(
+    val id: UUID,
+    val number: String,
+    val status: String,
+    val entry: RecordedEntry,
+    val total: Long,
+    val supplierId: UUID,
+    val supplierNit: String,
+)
+
+/**
+ * `recordExpenses` refused the invoice at [index] of its commands with [refusal], one of UC-PAY-003's or the ledger's refusals with
+ * its own code, params and field errors; nothing of the call stands (the caller's transaction rolls back).
+ */
+class BulkInvoiceRefused(
+    val index: Int,
+    val refusal: ApiException,
+) : RuntimeException(refusal)
+
+/**
+ * The supplier invoices as another module sees them (implemented in `purchasing.pay`; UseCase-PAY.md, "What increment 10b adds").
+ * `states` since 10b stage 1; `parse`, `record` and `recordExpenses` since stage 2 (UC-INT-004, UC-INT-005), each running UC-PAY-003's
+ * own code. The writes join the caller's transaction and check themselves that [CurrentSession] holds `supplier_invoice.post`.
  */
 interface SupplierInvoices {
     /** The number and status of each of [ids] that is an invoice of the tenant, in one statement; plain read. */
     fun states(ids: Collection<UUID>): Map<UUID, InvoiceState>
+
+    /** UC-PAY-003 E2: [body] read and validated as `POST /api/v1/supplier-invoices` does (the same parser); no lock, no write. */
+    fun parse(body: JsonNode?): SupplierInvoiceCommand
+
+    /**
+     * UC-PAY-003 steps 4 to 12 in the caller's transaction: the same service method as its controller's, with its lock order, its
+     * refusals (codes and params unchanged) and its audit event. `403 AUTH_FORBIDDEN` without `supplier_invoice.post`.
+     */
+    fun record(
+        command: SupplierInvoiceCommand,
+        session: CurrentSession,
+    ): RecordedInvoice
+
+    /**
+     * 1 to 50 one-line expense invoices in the caller's transaction, all or none: every supplier of [commands] locked
+     * `FOR NO KEY UPDATE` in id order first, the branches and cost centres `FOR SHARE`, then each invoice as UC-PAY-003 records it,
+     * ordered by the year of its date and then as given (the `CMP` and `CO` counters are per year, so every caller takes them in
+     * ascending year order). A refusal of one invoice throws [BulkInvoiceRefused] with its index in [commands]; a branch that is not
+     * the company's or is inactive is the request's `VALIDATION_FAILED` on `branchId`. Answers in the order of [commands].
+     */
+    fun recordExpenses(
+        commands: List<ExpenseInvoiceCommand>,
+        session: CurrentSession,
+    ): List<RecordedInvoice>
 }

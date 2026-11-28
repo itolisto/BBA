@@ -507,14 +507,31 @@ class DteImportApiTest : DteTestBase() {
             )
         assertTrue(wrong?.contains("are those of its rows") == true, wrong)
 
-        // The application role holds no delete, nor the record's columns before stage 2.
+        // The application role holds no delete, and updates only the record's, the discard's and SAT's columns (the record's since
+        // stage 2, V20261128100000__int_dte_record): the DTE as the file gave it is never written after its insert.
         val grants =
             c
                 .query(
                     "SELECT privilege_type, column_name FROM information_schema.column_privileges WHERE grantee = 'bba_app' " +
                         "AND table_name = 'dte_import_row' AND privilege_type = 'UPDATE' ORDER BY column_name",
                 ).map { it["column_name"] }
-        assertTrue("invoice_id" !in grants && "status" in grants, grants.toString())
+        assertEquals(
+            listOf(
+                "discard_reason",
+                "discarded_at",
+                "discarded_by",
+                "invoice_id",
+                "recorded_at",
+                "recorded_by",
+                "sat_status",
+                "sat_status_changed_at",
+                "status",
+                "updated_at",
+                "updated_by",
+                "version",
+            ),
+            grants,
+        )
         assertTrue(
             c
                 .query(

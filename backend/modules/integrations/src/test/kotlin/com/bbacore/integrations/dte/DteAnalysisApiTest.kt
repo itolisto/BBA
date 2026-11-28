@@ -262,6 +262,38 @@ class DteAnalysisApiTest : DteTestBase() {
     }
 
     @Test
+    fun `TC-INT-003-05 an inactive payables account keeps a ready row out of bulk`() {
+        // Since 10b stage 2: the posting would refuse it (JRN_ACCOUNT_INACTIVE), so the analysis says so first and a bulk record
+        // answers INT_ROW_NOT_READY instead of a refusal at posting.
+        val c = company()
+        val own = c.supplier(payables = DteCodes.SUPPLIERS_SIBLING)
+        val plain = c.supplier()
+        val (batch, rows) = c.batchOf(listOf(c.row(c.nitOf(own)), c.row(c.nitOf(plain)), c.row(c.nitOf(plain), vat = 0, type = "FPEQ")))
+        assertEquals(listOf(true, true, true), c.rows(batch).values.map { it["bulkReady"] })
+        c.owner("UPDATE account SET status = 'INACTIVE', version = version + 1 WHERE id = '${c.account(DteCodes.SUPPLIERS_SIBLING)}'")
+        c.rows(batch).getValue(1).also {
+            assertEquals("LISTA", it["status"])
+            assertEquals(false, it["bulkReady"])
+            assertEquals(DteCodes.SUPPLIERS_SIBLING, it.issue("ACCOUNT_INACTIVE")["account"])
+        }
+        c.bulk(batch, rows.take(2)).expectError(409, "INT_ROW_NOT_READY").also {
+            assertEquals(1, it.read<Int>("$.params.row"))
+            assertEquals(listOf("ACCOUNT_INACTIVE"), it.read<List<String>>("$.params.issues"))
+        }
+        // A role's account (SUPPLIERS, VAT_CREDIT) cannot be inactive while the role names it (BR-COA-007, account_system_role_guard),
+        // and a supplier's own IVA account is the role's own (BR-SUP-010): the supplier's own payables account is the one case.
+        assertTrue(
+            c
+                .ownerError(
+                    "UPDATE account SET status = 'INACTIVE', version = version + 1 WHERE id = '${c.account(DteCodes.VAT_CREDIT)}'",
+                )!!
+                .contains("BR-COA-007"),
+        )
+        assertEquals(listOf(true, true), c.rows(batch).let { r -> listOf(r.getValue(2)["bulkReady"], r.getValue(3)["bulkReady"]) })
+        c.bulk(batch, rows.drop(2)).andExpect(status().isOk)
+    }
+
+    @Test
     fun `TC-INT-003-06 an annulled DTE recorded as a live invoice`() {
         val c = company()
         val s = c.supplier()

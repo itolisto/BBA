@@ -1,6 +1,7 @@
 package com.bbacore.integrations.dte
 
 import com.bbacore.kernel.SortKey
+import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
@@ -15,6 +16,7 @@ import com.bbacore.platform.api.request.JsonBody
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.security.RequiresPermission
 import com.bbacore.platform.api.time.BusinessDate
+import com.bbacore.purchasing.api.SupplierInvoices
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.enums.ParameterIn
@@ -42,8 +44,8 @@ import java.util.UUID
 import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiBody
 
 /**
- * UC-INT-001, UC-INT-002, UC-INT-003 and UC-INT-006: the DTEs the company received, imported from SAT (increment 10b, stage 1;
- * UC-INT-004 and UC-INT-005, which record, come with stage 2).
+ * UC-INT-001..006: the DTEs the company received, imported from SAT (increment 10b; the import, the analysis and the discard with
+ * stage 1, the records UC-INT-004 and UC-INT-005 with stage 2).
  *
  * The import's body comes from the browser, so every field is checked against the database's own check on its column before
  * anything is written (no input reaches a `500`): the NIT normalised as BR-SUP-007 and then in the supplier's form, the codes
@@ -56,6 +58,8 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiBody
 internal class DteController(
     private val imports: DteImportService,
     private val batches: DteBatchService,
+    private val records: DteRecordService,
+    private val invoices: SupplierInvoices,
     private val idempotency: Idempotency,
     private val clock: Clock,
 ) {
@@ -207,6 +211,111 @@ internal class DteController(
         val version = IfMatch.parse(ifMatch)
         val discarded = batches.discard(batchId, row, version, checkNotNull(reason), session)
         return ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(discarded.version)).body(discarded)
+    }
+
+    @RequiresPermission(IntPermissions.DTE_IMPORT_CREATE)
+    @PostMapping("/{id}/rows/{rowId}/record")
+    @Operation(
+        operationId = "recordDteRow",
+        summary = "UC-INT-004: Record a row as a supplier invoice, with UC-PAY-003's body; also needs `supplier_invoice.post`",
+        responses = [
+            ApiResponse(
+                responseCode = "200",
+                description = "The row, `REGISTRADA` with its invoice",
+                headers = [Header(name = HttpHeaders.ETAG, schema = Schema(type = "string"))],
+                content = [Content(schema = Schema(implementation = DteRowResponse::class))],
+            ),
+        ],
+    )
+    @OpenApiBody(required = true, content = [Content(schema = Schema(ref = "#/components/schemas/SupplierInvoiceRequest"))])
+    fun record(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable rowId: String,
+        @Parameter(description = "The row's version, quoted: `\"1\"`", required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @Parameter(description = "A UUID chosen by the client for this attempt", required = true)
+        @RequestHeader(name = Idempotency.HEADER, required = false) key: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<JsonNode> {
+        requirePost(session) // E1, before the body (step 3)
+        val batchId = uuid(id)
+        val row = uuid(rowId)
+        val version = IfMatch.parse(ifMatch) // E5
+        val command = invoices.parse(body) // E2: UC-PAY-003's parser
+        return idempotency
+            .run(key, "POST", "/api/v1/dte-batches/$batchId/rows/$row/record", body, session.userId) {
+                val recorded = records.record(batchId, row, version, command, session)
+                Created(OK, mapOf(HttpHeaders.ETAG to IfMatch.etag(recorded.version)), recorded)
+            }.toResponseEntity()
+    }
+
+    @RequiresPermission(IntPermissions.DTE_IMPORT_CREATE)
+    @PostMapping("/{id}/record")
+    @Operation(
+        operationId = "recordDteRows",
+        summary = "UC-INT-005: Record the ready rows in bulk as one-line expense invoices; also needs `supplier_invoice.post`",
+        responses = [
+            ApiResponse(
+                responseCode = "200",
+                description = "The batch, with `recorded`",
+                headers = [Header(name = HttpHeaders.ETAG, schema = Schema(type = "string"))],
+                content = [Content(schema = Schema(implementation = DteBatchResponse::class))],
+            ),
+        ],
+    )
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = RecordDteRowsRequest::class))])
+    fun recordBulk(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(description = "The batch's version, quoted: `\"1\"`", required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @Parameter(description = "A UUID chosen by the client for this attempt", required = true)
+        @RequestHeader(name = Idempotency.HEADER, required = false) key: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<JsonNode> {
+        requirePost(session) // E1, before the body (step 3)
+        val batchId = uuid(id)
+        val version = IfMatch.parse(ifMatch) // E6
+        // E2: the branch and 1 to 50 distinct row ids; nothing else (the lines, the accounts and the dates are the rows').
+        val fields = JsonBody.of(body, BRANCH_ID, ROW_IDS)
+        val extra = mutableListOf<FieldError>()
+        val branch = fields.uuid(BRANCH_ID)
+        val raw = body?.get(ROW_IDS)
+        val rowIds = mutableListOf<UUID>()
+        when {
+            raw == null || raw.isNull -> extra += FieldError(ROW_IDS, FieldErrorCode.REQUIRED)
+            !raw.isArray -> extra += FieldError(ROW_IDS, FieldErrorCode.INVALID_FORMAT, mapOf("format" to "array"))
+            raw.size() == 0 || raw.size() > MAX_BULK ->
+                extra += FieldError(ROW_IDS, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1, "max" to MAX_BULK))
+            else ->
+                raw.forEachIndexed { index, item ->
+                    val parsed = item.takeIf { it.isString }?.let { JsonBody.parseUuid(it.stringValue()) }
+                    when {
+                        parsed == null -> extra += FieldError("$ROW_IDS[$index]", FieldErrorCode.INVALID_FORMAT, mapOf("format" to "uuid"))
+                        parsed in rowIds -> extra += FieldError("$ROW_IDS[$index]", FieldErrorCode.NOT_UNIQUE)
+                        else -> rowIds += parsed
+                    }
+                }
+        }
+        try {
+            fields.validate()
+        } catch (refused: ApiException) {
+            throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = refused.fieldErrors + extra)
+        }
+        if (extra.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = extra)
+        return idempotency
+            .run(key, "POST", "/api/v1/dte-batches/$batchId/record", body, session.userId) {
+                val batch = records.recordBulk(batchId, version, checkNotNull(branch), rowIds, session)
+                Created(OK, mapOf(HttpHeaders.ETAG to IfMatch.etag(batch.version)), batch)
+            }.toResponseEntity()
+    }
+
+    /** UC-INT-004 and UC-INT-005 E1: recording also needs `supplier_invoice.post` (purchasing checks it again). */
+    private fun requirePost(session: CurrentSession) {
+        if (IntPermissions.SUPPLIER_INVOICE_POST !in session.permissions) {
+            throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to IntPermissions.SUPPLIER_INVOICE_POST))
+        }
     }
 
     // ---- UC-INT-002's body ------------------------------------------------------------------------------------------------------
@@ -383,6 +492,10 @@ internal class DteController(
 
     companion object {
         private const val CREATED = 201
+        private const val OK = 200
+        private const val MAX_BULK = 50
+        const val BRANCH_ID = "branchId"
+        const val ROW_IDS = "rowIds"
         const val IMPORTED_FROM = "importedFrom"
         const val IMPORTED_TO = "importedTo"
         const val Q = "q"

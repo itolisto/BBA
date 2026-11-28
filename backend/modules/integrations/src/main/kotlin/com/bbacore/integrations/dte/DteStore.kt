@@ -117,6 +117,25 @@ internal class DteStore(
             .optional()
             .orElse(null)
 
+    /**
+     * The rows among [ids] of the batch [batchId], in id order: with [lock] they are locked in that order (UseCase-INT.md, "Lock
+     * order": the batch, then its rows in id order). An id that is not a row of the batch is missing.
+     */
+    fun rowsByIds(
+        batchId: UUID,
+        ids: Collection<UUID>,
+        lock: DteLock,
+    ): List<StoredRow> =
+        jdbc
+            .sql(
+                "SELECT $ROW_COLUMNS FROM dte_import_row WHERE tenant_id = :tenant AND batch_id = :batch AND id = ANY(:ids) " +
+                    "ORDER BY id${lock.sql}",
+            ).param("tenant", TenantContext.require())
+            .param("batch", batchId)
+            .param("ids", SqlArrayValue("uuid", *ids.toSet().toTypedArray()))
+            .query { rs, _ -> rowOf(rs) }
+            .list()
+
     /** Raises the batch's version, which it holds locked: a change of one of its rows (UseCase-INT.md, "Entities"). */
     fun touch(
         batch: StoredBatch,

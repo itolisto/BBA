@@ -1,0 +1,18 @@
+-- The record of received DTEs as supplier invoices (increment 10b, stage 2). Owning module: integrations (package
+-- integrations.dte). Implements: UC-INT-004 (record one row through UC-PAY-003's body), UC-INT-005 (record the ready rows in bulk as
+-- one-line expense invoices); BR-INT-005 (a row linked to the live invoice of its own DTE), BR-INT-004 (an annulled DTE never
+-- recorded).
+--
+-- Only a grant: the application role may now set the record's columns of dte_import_row (invoice_id, recorded_at, recorded_by),
+-- which V20261127180100__int_dte_import kept back until the record was built. The transitions they take part in are that
+-- migration's, unchanged: the row's guard (dte_import_row_guard) allows PENDIENTE to REGISTRADA, and REGISTRADA to REGISTRADA with
+-- another invoice and a new record time only once the previous invoice is ANULADA (UC-INT-004 A2), and refuses either while SAT
+-- shows the DTE annulled; the deferred dte_import_row_invoice_check proves at commit that the invoice is CONTABILIZADA, of the
+-- supplier whose NIT is the row's, with its series, number, authorisation (when the row has one), date and total. No function is
+-- replaced, no trigger, index or policy added; no definer.
+--
+-- Writers (UseCase-INT.md, "Lock order"): the batch FOR NO KEY UPDATE, the rows in id order FOR NO KEY UPDATE, then purchasing's
+-- order (the order when billing one, the suppliers in id order, the branch and cost centres FOR SHARE, the CMP counter, the
+-- posting). The application answers everything the deferred check refuses before it writes the link (integrations.dte,
+-- DteRecordService), with the suppliers still locked by purchasing, so the check is a second line and never a client's 500.
+GRANT UPDATE (invoice_id, recorded_at, recorded_by) ON dte_import_row TO bba_app;

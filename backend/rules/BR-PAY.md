@@ -16,7 +16,7 @@
 | Statement | A supplier invoice is refused when a live (not voided) invoice of the same supplier has the same DTE series and the same DTE number, both compared ignoring case; a voided invoice's series and number can be recorded again. |
 | Source | Prototype `postInvoice20` L6055 (same supplier and document text, case-insensitive). Law: a FEL document is identified by serie and número (Reglamento IVA art. 30, SAT). Revised with increment 6c: user, 2026-11-23 (approved the 6c list): series and number as two fields, live invoices only |
 | Status | Draft |
-| Enforced by | UC-PAY-003 (E9); database: the partial unique index `supplier_invoice_dte_uq` on `(tenant_id, supplier_id, dte_series_key, dte_number_key) WHERE status <> 'ANULADA'`, the keys the upper-cased series and number (TC-PAY-003-13); UC-INT-003 (`DUPLICADA`), UC-INT-004 (E3, E6), UC-INT-005 (E4, E5), designed with increment 10b (2026-11-27): a received DTE is checked by its series and number, and by its authorisation (BR-INT-004) |
+| Enforced by | UC-PAY-003 (E9); database: the partial unique index `supplier_invoice_dte_uq` on `(tenant_id, supplier_id, dte_series_key, dte_number_key) WHERE status <> 'ANULADA'`, the keys the upper-cased series and number (TC-PAY-003-13); UC-INT-003 (`DUPLICADA`), UC-INT-004 (E3, E6), UC-INT-005 (E4, E5), designed with increment 10b (2026-11-27), backend built 2026-11-28 (stage 2: UC-PAY-003's check under the supplier's lock, and the record's check after it of another live invoice of the DTE by its authorisation; TC-INT-004-11, TC-INT-005-03): a received DTE is checked by its series and number, and by its authorisation (BR-INT-004) |
 | Related / Conflicts | BR-PAY-011 (a void frees the series and number); refined by BR-INT-004 (a received DTE is a duplicate of a live invoice with its authorisation too; this rule and UC-PAY-003 unchanged) |
 | Last reviewed | 2026-11-27 (10b: Enforced by, Related) |
 
@@ -76,7 +76,7 @@
 | Statement | A supplier invoice claims IVA credit only when its supplier's IVA regime is GENERAL_12 and the invoice says so. Each line's amount (quantity times unit price, IVA included, rounded half up to the cent) is split per line: with IVA credit, the line's base is round half up (amount × 10 000 / (10 000 + rate in basis points)) and its IVA is the amount minus the base; without it, the base is the whole amount and the IVA is 0 (the IVA is part of the cost). The rate is the IVA rate in force on the invoice date, read from the tax parameters (`tax.api`), and the invoice stores the rate it used. The invoice's base, IVA and total are the sums of its lines'. |
 | Source | Prototype `splitTax20` L6005, `desglosar` L694-697 (base = round(gross / 1.12), per line in the bba20 path L6046), default "Sí" for GENERAL_12 (L6039). Revised with increment 6c: user, 2026-11-23 (approved the 6c list). **Rests on two answers still pending on the answer page: a-04 (whether the split is per line or per document) and c-14 (how the IVA rate is kept as a dated parameter)**; this rule stays Draft until both are answered, and a different answer changes the rounding or where the rate is read, not the regime condition |
 | Status | Draft |
-| Enforced by | UC-PAY-003 (step 5, E6), UC-PAY-002 (the split shown per line); database: the line checks with the stored rate (TC-PAY-003-23) |
+| Enforced by | UC-PAY-003 (step 5, E6), UC-PAY-002 (the split shown per line); UC-INT-005 (each bulk invoice through UC-PAY-003's own code, since 10b stage 2; TC-INT-005-02); database: the line checks with the stored rate (TC-PAY-003-23) |
 | Related / Conflicts | BR-TAX-001 (the rate), BR-TAX-006 (a small taxpayer's invoice gives no credit), BR-TAX-016 (no credit from simplified regimes), BR-SAL-005 (sales back IVA out of a total the same way; conflict #4 is about batch billing), BR-INV-011 (the base is the stock's value) |
 | Last reviewed | 2026-11-23 |
 
@@ -86,7 +86,7 @@
 | Statement | A supplier invoice is in quetzales (GTQ) and has a supplier, a DTE series and number (each 1 to 20 of letters, digits and dashes), an optional DTE authorisation (a UUID), an invoice date not after today (Guatemala) and not before 2026-01-01 (the first date of the IVA rate on record) whose year is the year of its number, an active branch, an optional active cost centre, an optional active business line and an optional active project, and 1 to 50 lines. Each line is INVENTARIO (naming an active product of kind PRODUCTO, no account), ACTIVO_FIJO or GASTO (each with a description and an account); its quantity and unit price are above zero, and its amount is from 1 cent to Q10,000,000,000.00. The account of an ACTIVO_FIJO or GASTO line is an active posting account of the chart that no system role names, that is not in the group (same parent account) of the account the role RECEIVABLES, SUPPLIERS or INVENTORY names, and that is not a bank account's ledger account (active or not). The period of the invoice date must be open. |
 | Source | Prototype `invoiceWorkspace20` L6049 ("hasta 50 líneas"), `postInvoice20` L6054-6058, `validateLine20` L6052. Revised with increment 6c: user, 2026-11-23 (approved the 6c list): the line account's test is the bank-movement counterpart test (BR-TRE-005) with cash refused too; the date floor follows the IVA rate on record (BR-TAX-001); business line and project added by the user, 2026-11-23 (the header names them, optional, as the cost centre, and they reach every entry line) |
 | Status | Draft |
-| Enforced by | UC-PAY-003 (E2, E3, E12) |
+| Enforced by | UC-PAY-003 (E2, E3, E12); UC-INT-004 (UC-PAY-003's parser, `purchasing.api.SupplierInvoices.parse`) and UC-INT-005 (each bulk invoice through UC-PAY-003's own code), since 10b stage 2 |
 | Related / Conflicts | BR-JRN-004 (open period), BR-TRE-005 (the same account test for a bank movement's other side), BR-PUR-006 (the content of a purchase order), BR-INV-003, BR-NUM-002 (the number's year), BR-TAX-001, BR-SUP-010 (the same stance for the supplier's own payables and IVA accounts) |
 | Last reviewed | 2026-11-23 |
 
@@ -96,7 +96,7 @@
 | Statement | Until ISR withholding is built, a supplier invoice is refused when the supplier does not pay its ISR directly (`isrPaidDirectly` false) and either its ISR withholding mode is AUTO or MANUAL or its ISR regime is OPCIONAL_SIMPLIFICADO or NO_RESIDENTE. |
 | Source | User, 2026-11-23 (approved the 6c list; confirmed the regime clause): the 6c fork answered, a supplier that needs ISR withholding is refused until withholding is built, so no invoice is posted without the withholding the law asks for (BR-TAX-009). Stays Draft: when it ends rests on the unanswered a-01 and a-15..a-17 (the withholding questions) |
 | Status | Draft |
-| Enforced by | UC-PAY-003 (E5) |
+| Enforced by | UC-PAY-003 (E5); UC-INT-003 (`BLOQUEADA`), UC-INT-004 and UC-INT-005 (the analysis, and UC-PAY-003's check under the supplier's lock), since 10b stage 2 |
 | Related / Conflicts | BR-PAY-004 (the withholding this rule waits for; when it is built this rule is retired), BR-TAX-009, BR-SUP-008 |
 | Last reviewed | 2026-11-23 |
 
@@ -116,7 +116,7 @@
 | Statement | Recording a supplier invoice posts one journal entry of type CO in the same transaction, dated the invoice date: one debit line per invoice line for its base (an INVENTARIO line on the account of the INVENTORY role, an ACTIVO_FIJO or GASTO line on its own account), one debit line for the invoice's IVA (when above zero) on the supplier's own IVA credit account or, when it has none, the account of the VAT_CREDIT role, and one credit line for the total on the supplier's own payables account or, when it has none, the account of the SUPPLIERS role; lines of the same account are not merged. A role the posting needs that names no account refuses the invoice. |
 | Source | Prototype `postInvoice20` L6060-6066 (debit per account of the line base, IVA to `p.ctaIVA` or `CTA.IVA_CREDITO`, credit `p.ctaCXP` or `CTA.PROVEEDORES`); the prototype groups lines by account, not ported (one journal line per invoice line keeps the audit trail line by line). Designed with increment 6c: user, 2026-11-23 (approved the 6c list; the supplier's own accounts per BR-SUP-006 as written) |
 | Status | Draft |
-| Enforced by | UC-PAY-003 (step 9, E11, E16) |
+| Enforced by | UC-PAY-003 (step 9, E11, E16); UC-INT-005 (each bulk invoice through UC-PAY-003's own code, since 10b stage 2) |
 | Related / Conflicts | BR-COA-007 (refines it: a supplier's own payables or IVA account, when set, is posted instead of the role's; empty means the role's at posting time), BR-SUP-006 (the supplier's accounts are optional), BR-SUP-010 (which own accounts may be posted: beside the role's), BR-NUM-001 (type CO), BR-JRN-014 |
 | Last reviewed | 2026-11-23 |
 

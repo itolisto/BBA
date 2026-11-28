@@ -2766,6 +2766,13 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "recorded" : {
+            "description" : "Only in the answer of a bulk record (UC-INT-005): each row recorded and its invoice, in row order",
+            "items" : {
+              "$ref" : "#/components/schemas/DteRecordedView"
+            },
+            "type" : [ "array", "null" ]
+          },
           "recordedCount" : {
             "format" : "int32",
             "type" : "integer"
@@ -2946,6 +2953,36 @@
           }
         },
         "required" : [ "id" ],
+        "type" : "object"
+      },
+      "DteRecordedInvoice" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "number" ],
+        "type" : "object"
+      },
+      "DteRecordedView" : {
+        "properties" : {
+          "invoice" : {
+            "$ref" : "#/components/schemas/DteRecordedInvoice"
+          },
+          "position" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rowId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "invoice", "position", "rowId" ],
         "type" : "object"
       },
       "DteRowRequest" : {
@@ -6965,6 +7002,24 @@
           }
         },
         "required" : [ "createdAt", "items", "matchId" ],
+        "type" : "object"
+      },
+      "RecordDteRowsRequest" : {
+        "properties" : {
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "rowIds" : {
+            "description" : "1 to 50 distinct row ids of the batch",
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "branchId", "rowIds" ],
         "type" : "object"
       },
       "RejectRequest" : {
@@ -12872,6 +12927,68 @@
         "tags" : [ "INT" ]
       }
     },
+    "/api/v1/dte-batches/{id}/record" : {
+      "post" : {
+        "operationId" : "recordDteRows",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The batch's version, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RecordDteRowsRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DteBatchResponse"
+                }
+              }
+            },
+            "description" : "The batch, with `recorded`",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-INT-005: Record the ready rows in bulk as one-line expense invoices; also needs `supplier_invoice.post`",
+        "tags" : [ "INT" ]
+      }
+    },
     "/api/v1/dte-batches/{id}/rows/{rowId}/discard" : {
       "post" : {
         "operationId" : "discardDteRow",
@@ -12923,6 +13040,76 @@
           }
         },
         "summary" : "UC-INT-006: Discard a row",
+        "tags" : [ "INT" ]
+      }
+    },
+    "/api/v1/dte-batches/{id}/rows/{rowId}/record" : {
+      "post" : {
+        "operationId" : "recordDteRow",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "rowId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The row's version, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SupplierInvoiceRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DteRowResponse"
+                }
+              }
+            },
+            "description" : "The row, `REGISTRADA` with its invoice",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-INT-004: Record a row as a supplier invoice, with UC-PAY-003's body; also needs `supplier_invoice.post`",
         "tags" : [ "INT" ]
       }
     },

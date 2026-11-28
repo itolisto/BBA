@@ -74,6 +74,22 @@ internal data class DteBatchResponse(
     @field:Schema(description = "Only on the batch's page (UC-INT-003): its analysed rows, filtered, sorted and paged")
     @field:JsonInclude(JsonInclude.Include.NON_NULL)
     val rows: ListResponse<DteRowResponse>? = null,
+    @field:Schema(description = "Only in the answer of a bulk record (UC-INT-005): each row recorded and its invoice, in row order")
+    @field:JsonInclude(JsonInclude.Include.NON_NULL)
+    val recorded: List<DteRecordedView>? = null,
+)
+
+/** An invoice a bulk record made (UC-INT-005). */
+internal data class DteRecordedInvoice(
+    val id: UUID,
+    val number: String,
+)
+
+/** A row a bulk record recorded, with its invoice (UC-INT-005's `recorded`). */
+internal data class DteRecordedView(
+    val rowId: UUID,
+    val position: Int,
+    val invoice: DteRecordedInvoice,
 )
 
 internal data class DteIssuer(
@@ -195,6 +211,13 @@ internal data class ImportDteBatchRequest(
     val omittedRows: Int?,
     @field:Schema(description = "1 to 2 000 rows")
     val rows: List<DteRowRequest>,
+)
+
+/** UC-INT-005's body. */
+internal data class RecordDteRowsRequest(
+    val branchId: UUID,
+    @field:Schema(description = "1 to 50 distinct row ids of the batch")
+    val rowIds: List<UUID>,
 )
 
 internal data class DiscardDteRowRequest(

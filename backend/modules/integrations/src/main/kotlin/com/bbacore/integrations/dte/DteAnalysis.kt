@@ -25,18 +25,25 @@ internal class DteAnalysis(
     private val invoices: SupplierInvoices,
     private val actors: ActorDirectory,
 ) {
+    /** One row analysed: its answer as the session sees it, and purchasing's [check] the record decides with (UC-INT-004, 005). */
+    class Analysed(
+        val row: DteRowResponse,
+        val check: DteCheck,
+    )
+
     /** [rows] analysed now, in their order, shown to a session holding [permissions]. */
     fun analyse(
         rows: List<StoredRow>,
         permissions: Set<String>,
-    ): List<DteRowResponse> {
+    ): List<DteRowResponse> = analysed(rows, permissions).map { it.row }
+
+    /** [rows] analysed now, in their order, each with its check (the same statements as [analyse]). */
+    fun analysed(
+        rows: List<StoredRow>,
+        permissions: Set<String>,
+    ): List<Analysed> {
         if (rows.isEmpty()) return emptyList()
-        val found =
-            checks.check(
-                rows.map {
-                    DteCandidate(it.id, it.issuerNit, it.series, it.number, it.authorization, it.issueDate, it.dteType, it.total, it.vat)
-                },
-            )
+        val found = checks.check(rows.map(::candidate))
         val linked = invoices.states(rows.mapNotNull { it.invoiceId })
         val names = actors.namesOf((rows.mapNotNull { it.recordedBy } + rows.mapNotNull { it.discardedBy }).toSet())
         val seeSuppliers = IntPermissions.SUPPLIER_READ in permissions
@@ -46,35 +53,47 @@ internal class DteAnalysis(
             val check = checkNotNull(found[row.id]) { "every candidate is answered" }
             val linkedInvoice = row.invoiceId?.let { linked[it] }?.let { DteInvoiceView(it.id, it.number, it.status) }
             val result = state(row, check, linkedInvoice)
-            DteRowResponse(
-                id = row.id,
-                version = row.version,
-                position = row.position,
-                issuer = DteIssuer(row.issuerNit, row.issuerName),
-                dteType = row.dteType,
-                series = row.series,
-                number = row.number,
-                authorization = row.authorization,
-                issueDate = row.issueDate,
-                satStatus = row.satStatus,
-                satStatusChangedAt = row.satStatusChangedAt,
-                currency = row.currency,
-                total = row.total,
-                vat = row.vat,
-                idp = row.idp,
-                status = result.state,
-                bulkReady = result.bulkReady,
-                issues = result.issues,
-                alert = result.alert,
-                supplier = check.supplier?.takeIf { seeSuppliers }?.let { DteSupplierView(it.id, it.code, it.legalName, it.status) },
-                invoice = result.invoice?.takeIf { seeInvoices },
-                orders = if (seeOrders) result.orders else emptyList(),
-                expense = result.expense,
-                recordedAt = row.recordedAt,
-                recordedBy = row.recordedBy?.let { DtePerson(it, names[it]) },
-                discardReason = row.discardReason,
-                discardedAt = row.discardedAt,
-                discardedBy = row.discardedBy?.let { DtePerson(it, names[it]) },
+            Analysed(
+                row =
+                    DteRowResponse(
+                        id = row.id,
+                        version = row.version,
+                        position = row.position,
+                        issuer = DteIssuer(row.issuerNit, row.issuerName),
+                        dteType = row.dteType,
+                        series = row.series,
+                        number = row.number,
+                        authorization = row.authorization,
+                        issueDate = row.issueDate,
+                        satStatus = row.satStatus,
+                        satStatusChangedAt = row.satStatusChangedAt,
+                        currency = row.currency,
+                        total = row.total,
+                        vat = row.vat,
+                        idp = row.idp,
+                        status = result.state,
+                        bulkReady = result.bulkReady,
+                        issues = result.issues,
+                        alert = result.alert,
+                        supplier =
+                            check.supplier?.takeIf { seeSuppliers }?.let {
+                                DteSupplierView(
+                                    it.id,
+                                    it.code,
+                                    it.legalName,
+                                    it.status,
+                                )
+                            },
+                        invoice = result.invoice?.takeIf { seeInvoices },
+                        orders = if (seeOrders) result.orders else emptyList(),
+                        expense = result.expense,
+                        recordedAt = row.recordedAt,
+                        recordedBy = row.recordedBy?.let { DtePerson(it, names[it]) },
+                        discardReason = row.discardReason,
+                        discardedAt = row.discardedAt,
+                        discardedBy = row.discardedBy?.let { DtePerson(it, names[it]) },
+                    ),
+                check = check,
             )
         }
     }
@@ -165,6 +184,10 @@ internal class DteAnalysis(
     }
 
     companion object {
+        /** A stored row as purchasing's candidate (its id the key). */
+        fun candidate(row: StoredRow) =
+            DteCandidate(row.id, row.issuerNit, row.series, row.number, row.authorization, row.issueDate, row.dteType, row.total, row.vat)
+
         const val LIVE = "CONTABILIZADA"
         const val ANULADO = "ANULADO"
         const val ACTIVE = "ACTIVO"

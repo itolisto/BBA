@@ -20,9 +20,7 @@ import com.bbacore.purchasing.api.DteOrderMatch
 import com.bbacore.purchasing.api.DteRef
 import com.bbacore.purchasing.api.DteSupplier
 import com.bbacore.purchasing.api.DuplicateBy
-import com.bbacore.purchasing.api.InvoiceState
 import com.bbacore.purchasing.api.ReceivedDteChecks
-import com.bbacore.purchasing.api.SupplierInvoices
 import com.bbacore.purchasing.pur.amountOf
 import com.bbacore.tax.api.TaxRates
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -61,8 +59,7 @@ internal class ReceivedDtes(
     private val holds: List<AccountHolds>,
     private val dimensions: Dimensions,
     private val taxRates: TaxRates,
-) : ReceivedDteChecks,
-    SupplierInvoices {
+) : ReceivedDteChecks {
     private class Live(
         val id: UUID,
         val number: String,
@@ -90,7 +87,6 @@ internal class ReceivedDtes(
                             Live(rs.getObject("id", UUID::class.java), rs.getString("number"))
                     }.list()
                     .groupBy({ it.first }, { it.second })
-                    .mapValues { it.value.first() }
             }
 
         // 3: the live invoices of the matched suppliers' series and numbers, ignoring case (BR-PAY-002).
@@ -126,11 +122,23 @@ internal class ReceivedDtes(
 
         return candidates.associate { c ->
             val supplier = found[c.issuerNit]
-            val duplicate =
-                c.authorization?.let { byAuthorization[it] }?.let { DteInvoiceMatch(it.id, it.number, DuplicateBy.AUTHORIZATION) }
-                    ?: supplier?.let { bySeries[Triple(it.id, upper(c.series), upper(c.number))] }?.let {
-                        DteInvoiceMatch(it.id, it.number, DuplicateBy.SERIES_NUMBER)
-                    }
+            // Every live invoice of the DTE, the first its duplicate: by authorisation, then by the supplier's series and number.
+            val byAuth =
+                c.authorization?.let { byAuthorization[it] }.orEmpty().map {
+                    DteInvoiceMatch(
+                        it.id,
+                        it.number,
+                        DuplicateBy.AUTHORIZATION,
+                    )
+                }
+            val bySeriesNumber =
+                supplier
+                    ?.let { bySeries[Triple(it.id, upper(c.series), upper(c.number))] }
+                    ?.takeIf { live ->
+                        byAuth.none { it.id == live.id }
+                    }?.let { DteInvoiceMatch(it.id, it.number, DuplicateBy.SERIES_NUMBER) }
+            val duplicates = byAuth + listOfNotNull(bySeriesNumber)
+            val duplicate = duplicates.firstOrNull()
             val orders = supplier?.let { openOrders[it.id] }.orEmpty()
             c.key to
                 DteCheck(
@@ -148,22 +156,12 @@ internal class ReceivedDtes(
                             )
                         },
                     duplicate = duplicate,
+                    duplicates = duplicates,
                     matchingOrders = orders.filter { it.pendingAmount == c.total },
                     openOrders = orders.size,
                     expense = expenses[c.key],
                 )
         }
-    }
-
-    override fun states(ids: Collection<UUID>): Map<UUID, InvoiceState> {
-        if (ids.isEmpty()) return emptyMap()
-        return jdbc
-            .sql("SELECT id, number, status FROM supplier_invoice WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id")
-            .param("tenant", TenantContext.require())
-            .param("ids", SqlArrayValue("uuid", *ids.toSet().toTypedArray()))
-            .query { rs, _ -> InvoiceState(rs.getObject("id", UUID::class.java), rs.getString("number"), rs.getString("status")) }
-            .list()
-            .associateBy { it.id }
     }
 
     /**
@@ -273,6 +271,11 @@ internal class ReceivedDtes(
                     findings +=
                         DteFinding(SUPPLIER_ACCOUNT_NOT_ALLOWED, mapOf("field" to SupplierAccount.PAYABLES.field, "account" to code(it)))
                 }
+                // The payables and IVA accounts the posting would use are active (the ledger refuses an inactive one, JRN_ACCOUNT_INACTIVE,
+                // which a bulk record would answer as a refusal of the whole request; since 10b stage 2). Read in `named` above.
+                listOfNotNull(payables, vatAccount).distinct().forEach { id ->
+                    named[id]?.takeIf { it.status != ACTIVE }?.let { findings += DteFinding(ACCOUNT_INACTIVE, mapOf("account" to it.code)) }
+                }
                 // The dimensions every account of the posting requires (BR-JRN-013): the record gives the branch and the supplier's
                 // cost centre only.
                 val costCenter = supplier.suggestedCostCenterId?.let { costCenters[it] }
@@ -321,5 +324,7 @@ internal class ReceivedDtes(
         const val SYSTEM_ACCOUNT_MISSING = "SYSTEM_ACCOUNT_MISSING"
         const val SUPPLIER_ACCOUNT_NOT_ALLOWED = "SUPPLIER_ACCOUNT_NOT_ALLOWED"
         const val VAT_DIFFERS = "VAT_DIFFERS"
+        const val ACCOUNT_INACTIVE = "ACCOUNT_INACTIVE"
+        const val ACTIVE = "ACTIVE"
     }
 }

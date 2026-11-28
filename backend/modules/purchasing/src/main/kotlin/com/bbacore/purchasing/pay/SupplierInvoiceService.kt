@@ -28,6 +28,7 @@ import com.bbacore.partners.api.SupplierAccount
 import com.bbacore.partners.api.SupplierAccounts
 import com.bbacore.partners.api.SupplierTerms
 import com.bbacore.partners.api.Suppliers
+import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
@@ -40,8 +41,11 @@ import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.platform.api.time.BusinessDate
+import com.bbacore.purchasing.api.BulkInvoiceRefused
+import com.bbacore.purchasing.api.ExpenseInvoiceCommand
 import com.bbacore.purchasing.pur.LineKind
 import com.bbacore.purchasing.pur.OrderStatus
+import com.bbacore.purchasing.pur.PurPermissions
 import com.bbacore.tax.api.TaxRates
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
@@ -144,6 +148,17 @@ internal class SupplierInvoiceService(
         val quantity: Long,
     )
 
+    /** What a record leaves (`purchasing.api.RecordedInvoice`): the invoice, its entry, and its supplier as locked. */
+    class Recorded(
+        val id: UUID,
+        val number: String,
+        val entryId: UUID,
+        val entryNumber: String,
+        val total: Long,
+        val supplierId: UUID,
+        val supplierNit: String,
+    )
+
     /** A line with its split (BR-PAY-008). */
     private class Priced(
         val line: InvoiceLineCommand,
@@ -219,12 +234,18 @@ internal class SupplierInvoiceService(
 
     // ---- UC-PAY-003 ---------------------------------------------------------------------------------------------------------------
 
-    /** UC-PAY-003. Runs in the transaction of the idempotent request. The step and flow numbers are the use case's. */
+    /**
+     * UC-PAY-003. Runs in the caller's transaction: the idempotent request of its controller, or a record of a received DTE through
+     * `purchasing.api.SupplierInvoices.record` (UC-INT-004), which call this same method; the controller then reads the invoice's
+     * answer (`get`). The step and flow numbers are the use case's. The session must hold `supplier_invoice.post` (E1): the controller
+     * checks it before the body, and this method again for a caller in another module.
+     */
     @Transactional
     fun record(
         command: InvoiceCommand,
         session: CurrentSession,
-    ): SupplierInvoiceResponse {
+    ): Recorded {
+        requirePost(session)
         // Step 4: the order first, then the supplier, both locked.
         val order = command.purchaseOrderId?.let { lockOrder(it) }
         val supplier = suppliers.lock(command.supplierId)
@@ -240,6 +261,73 @@ internal class SupplierInvoiceService(
                     ),
             )
         }
+        acceptSupplier(supplier, command.vatCredit)
+        return post(command, order, supplier, session)
+    }
+
+    /**
+     * `purchasing.api.SupplierInvoices.recordExpenses` (UC-INT-005; UseCase-PAY.md, "What increment 10b adds"): one-line `GASTO`
+     * invoices in the caller's transaction, all or none. Every supplier `FOR NO KEY UPDATE` in id order first (the byte order of the
+     * database's `uuid`), then the branches and the cost centres `FOR SHARE`, then each invoice as [record] does from its step 4's
+     * checks on, ordered by the year of its date and then as given: the `CMP` and `CO` counters are rows per year, so a request that
+     * took December's and then January's while another took them the other way round would deadlock. A refusal of one invoice is
+     * [BulkInvoiceRefused] with its index; a lock timeout (503) and a missing permission (403) pass as they are.
+     */
+    @Transactional
+    fun recordExpenses(
+        commands: List<ExpenseInvoiceCommand>,
+        session: CurrentSession,
+    ): List<Recorded> {
+        requirePost(session)
+        require(commands.size in 1..MAX_BULK) { "a bulk record holds 1 to $MAX_BULK invoices" }
+        val locked =
+            commands
+                .map { it.supplierId }
+                .distinct()
+                .sortedBy { it.toString() }
+                .associateWith { suppliers.lock(it) }
+        val branches = commands.map { it.branchId }.distinct()
+        val values =
+            dimensions.findAll(
+                mapOf(
+                    DimensionKind.BRANCH to branches,
+                    DimensionKind.COST_CENTER to commands.mapNotNull { it.costCenterId }.distinct(),
+                ),
+                forShare = true,
+            )
+        branches.forEach { id ->
+            val branch = values[DimensionKind.BRANCH]?.get(id)
+            when {
+                branch == null -> FieldErrorCode.REFERENCE_NOT_FOUND
+                !branch.active -> FieldErrorCode.REFERENCE_INACTIVE
+                else -> null
+            }?.let { throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = listOf(FieldError("branchId", it))) }
+        }
+        val recorded = arrayOfNulls<Recorded>(commands.size)
+        commands.indices.sortedWith(compareBy({ commands[it].invoiceDate.year }, { it })).forEach { index ->
+            val command = commands[index]
+            try {
+                val supplier =
+                    locked[command.supplierId]
+                        ?: throw ApiException(
+                            GenericErrorCode.VALIDATION_FAILED,
+                            fieldErrors = listOf(FieldError(SUPPLIER_ID, FieldErrorCode.REFERENCE_NOT_FOUND)),
+                        )
+                acceptSupplier(supplier, command.vatCredit)
+                recorded[index] = post(expense(command), null, supplier, session)
+            } catch (refused: ApiException) {
+                if (refused.errorCode == GenericErrorCode.SERVICE_UNAVAILABLE || refused.errorCode is AccessErrorCode) throw refused
+                throw BulkInvoiceRefused(index, refused)
+            }
+        }
+        return recorded.map { checkNotNull(it) }
+    }
+
+    /** UC-PAY-003 step 4's checks of the locked supplier: E4, E5, E6. */
+    private fun acceptSupplier(
+        supplier: SupplierTerms,
+        vatCredit: Boolean,
+    ) {
         if (supplier.status != SUPPLIER_ACTIVE) {
             throw ApiException(PayErrorCode.PAY_SUPPLIER_NOT_ACTIVE, mapOf("supplier" to supplier.code, "status" to supplier.status)) // E4
         }
@@ -249,10 +337,44 @@ internal class SupplierInvoiceService(
                 mapOf("mode" to supplier.isrWithholdingMode, "regime" to supplier.isrRegime),
             ) // E5
         }
-        if (command.vatCredit && supplier.vatRegime != VAT_GENERAL) {
+        if (vatCredit && supplier.vatRegime != VAT_GENERAL) {
             throw ApiException(PayErrorCode.PAY_VAT_CREDIT_NOT_ALLOWED, mapOf("vatRegime" to supplier.vatRegime)) // E6
         }
+    }
 
+    /** UC-PAY-003 E1, checked by the service too, so a caller in another module cannot record without the permission. */
+    private fun requirePost(session: CurrentSession) {
+        if (PurPermissions.SUPPLIER_INVOICE_POST !in session.permissions) {
+            throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to PurPermissions.SUPPLIER_INVOICE_POST))
+        }
+    }
+
+    /** A bulk record's one-line expense invoice as UC-PAY-003's command (quantity 1, the total its unit price). */
+    private fun expense(command: ExpenseInvoiceCommand) =
+        InvoiceCommand(
+            supplierId = command.supplierId,
+            dteSeries = command.dteSeries,
+            dteNumber = command.dteNumber,
+            dteAuthorization = command.dteAuthorization,
+            invoiceDate = command.invoiceDate,
+            branchId = command.branchId,
+            costCenterId = command.costCenterId,
+            businessLineId = null,
+            projectId = null,
+            purchaseOrderId = null,
+            vatCredit = command.vatCredit,
+            notes = null,
+            lines = listOf(InvoiceLineCommand(LineKind.GASTO, null, null, command.description, command.accountId, ONE, command.total)),
+        )
+
+    /** UC-PAY-003 steps 5 to 12, under the locks of step 4: the order (when billing one) and the supplier. */
+    @Suppress("CyclomaticComplexMethod", "LongMethod")
+    private fun post(
+        command: InvoiceCommand,
+        order: OrderRow?,
+        supplier: SupplierTerms,
+        session: CurrentSession,
+    ): Recorded {
         // Step 5: the dimension values shared, the products and the accounts read (the ledger and the stock check them again).
         val errors = mutableListOf<FieldError>()
         if (command.purchaseOrderId != null && order == null) errors += FieldError(PURCHASE_ORDER_ID, FieldErrorCode.REFERENCE_NOT_FOUND)
@@ -480,7 +602,7 @@ internal class SupplierInvoiceService(
                     ),
             ),
         )
-        return get(id, session.permissions)
+        return Recorded(id, number, entry.id, entry.number, total, supplier.id, supplier.nit)
     }
 
     // ---- UC-PAY-004 ---------------------------------------------------------------------------------------------------------------
@@ -920,6 +1042,10 @@ internal class SupplierInvoiceService(
         private const val ROLE_SUPPLIERS = "SUPPLIERS"
 
         private const val MAX_CONCEPT = 200
+        private const val MAX_BULK = 50
+
+        /** One unit, in thousandths. */
+        private const val ONE = 1000L
 
         /** The body field of each dimension kind. */
         val DIMENSION_FIELD =

@@ -2,8 +2,6 @@ package com.bbacore.purchasing.pay
 
 import com.bbacore.kernel.SortKey
 import com.bbacore.platform.api.error.ApiException
-import com.bbacore.platform.api.error.FieldError
-import com.bbacore.platform.api.error.FieldErrorCode
 import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.http.IfMatch
 import com.bbacore.platform.api.idempotency.Created
@@ -15,7 +13,6 @@ import com.bbacore.platform.api.request.JsonBody
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.security.RequiresPermission
 import com.bbacore.platform.api.time.BusinessDate
-import com.bbacore.purchasing.pur.LineKind
 import com.bbacore.purchasing.pur.PurPermissions
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
@@ -45,6 +42,7 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiBody
 @Tag(name = "PAY")
 internal class SupplierInvoiceController(
     private val invoices: SupplierInvoiceService,
+    private val parser: SupplierInvoiceParser,
     private val payables: PayablesService,
     private val idempotency: Idempotency,
     private val clock: Clock,
@@ -159,10 +157,11 @@ internal class SupplierInvoiceController(
         @RequestBody(required = false) body: JsonNode?,
         @Parameter(hidden = true) session: CurrentSession,
     ): ResponseEntity<JsonNode> {
-        val command = parse(body)
+        val command = parser.parse(body)
         return idempotency
             .run(key, "POST", PATH, body, session.userId) {
-                val created = invoices.record(command, session)
+                // The same service method as purchasing.api.SupplierInvoices.record (UC-INT-004), then the invoice's answer.
+                val created = invoices.get(invoices.record(command, session).id, session.permissions)
                 Created(
                     201,
                     mapOf(HttpHeaders.LOCATION to "$PATH/${created.id}", HttpHeaders.ETAG to IfMatch.etag(created.version)),
@@ -220,156 +219,6 @@ internal class SupplierInvoiceController(
         return payables.aging(list, asOf, supplier)
     }
 
-    /** UC-PAY-003 E2: every fault of the body in one answer (BR-PAY-009). */
-    private fun parse(body: JsonNode?): InvoiceCommand {
-        val fields =
-            JsonBody.of(
-                body,
-                SUPPLIER_ID,
-                DTE_SERIES,
-                DTE_NUMBER,
-                DTE_AUTHORIZATION,
-                INVOICE_DATE,
-                BRANCH_ID,
-                COST_CENTER_ID,
-                BUSINESS_LINE_ID,
-                PROJECT_ID,
-                PURCHASE_ORDER_ID,
-                VAT_CREDIT,
-                CURRENCY,
-                NOTES,
-                LINES,
-            )
-        val extra = mutableListOf<FieldError>()
-        val today = BusinessDate.today(clock)
-        val supplier = fields.uuid(SUPPLIER_ID)
-        val series = fields.string(DTE_SERIES, required = true, maxLength = MAX_DTE, trim = true, singleLine = true, pattern = DTE)
-        val number = fields.string(DTE_NUMBER, required = true, maxLength = MAX_DTE, trim = true, singleLine = true, pattern = DTE)
-        val authorization = fields.optionalUuid(DTE_AUTHORIZATION)
-        val invoiceDate =
-            fields.date(INVOICE_DATE)?.also {
-                if (it.isAfter(today)) extra += FieldError(INVOICE_DATE, FieldErrorCode.OUT_OF_RANGE, mapOf("max" to today.toString()))
-                // BR-PAY-009: no IVA rate on record before it (tax.api.TaxRates).
-                if (it.isBefore(MIN_INVOICE_DATE)) {
-                    extra += FieldError(INVOICE_DATE, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to MIN_INVOICE_DATE.toString()))
-                }
-            }
-        val branch = fields.uuid(BRANCH_ID)
-        val costCenter = fields.optionalUuid(COST_CENTER_ID)
-        val businessLine = fields.optionalUuid(BUSINESS_LINE_ID)
-        val project = fields.optionalUuid(PROJECT_ID)
-        val order = fields.optionalUuid(PURCHASE_ORDER_ID)
-        val vatCredit =
-            body?.get(VAT_CREDIT).let {
-                when {
-                    it == null || it.isNull -> null.also { extra += FieldError(VAT_CREDIT, FieldErrorCode.REQUIRED) }
-                    !it.isBoolean ->
-                        null.also {
-                            extra +=
-                                FieldError(VAT_CREDIT, FieldErrorCode.INVALID_FORMAT, mapOf("format" to "boolean"))
-                        }
-                    else -> it.booleanValue()
-                }
-            }
-        body?.get(CURRENCY)?.takeUnless { it.isNull }?.let {
-            if (!it.isString || it.stringValue() != CURRENCY_GTQ) {
-                extra += FieldError(CURRENCY, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to listOf(CURRENCY_GTQ)))
-            }
-        }
-        val notes = fields.string(NOTES, required = false, maxLength = MAX_NOTES, trim = true)
-        // 1 to 50 lines: an empty list and one of more than 50 are both OUT_OF_RANGE on `lines`.
-        val raw = body?.get(LINES)
-        val billing = body?.get(PURCHASE_ORDER_ID)?.let { !it.isNull } ?: false
-        val lineFields =
-            if (billing) {
-                arrayOf(KIND, ORDER_LINE_NO, PRODUCT_ID, DESCRIPTION, ACCOUNT_ID, QUANTITY, UNIT_PRICE)
-            } else {
-                arrayOf(KIND, PRODUCT_ID, DESCRIPTION, ACCOUNT_ID, QUANTITY, UNIT_PRICE)
-            }
-        val lines =
-            if (raw != null && raw.isArray && raw.size() > MAX_LINES) {
-                extra += linesOutOfRange()
-                null
-            } else {
-                fields.objects(LINES, MAX_LINES, *lineFields)?.also { if (it.isEmpty()) extra += linesOutOfRange() }
-            }
-        val parsed =
-            lines?.mapIndexed { index, line ->
-                val path = "$LINES[$index]"
-                val sent = raw?.get(index)
-                val kind =
-                    line.string(KIND, required = true, maxLength = MAX_KIND)?.let { value ->
-                        LineKind.entries.firstOrNull { it.name == value }
-                            ?: null.also {
-                                extra +=
-                                    FieldError(
-                                        "$path.$KIND",
-                                        FieldErrorCode.NOT_ALLOWED_VALUE,
-                                        mapOf(
-                                            "allowed" to LineKind.entries.map { k -> k.name },
-                                        ),
-                                    )
-                            }
-                    }
-                val orderLineNo = if (billing) line.integer(ORDER_LINE_NO, 1, MAX_LINES.toLong())?.toInt() else null
-
-                fun refused(field: String) {
-                    val value = sent?.get(field)
-                    if (value != null && !value.isNull) extra += FieldError("$path.$field", FieldErrorCode.NOT_ALLOWED_VALUE)
-                }
-                val inventory = kind == LineKind.INVENTARIO
-                val product =
-                    when {
-                        kind == null -> line.optionalUuid(PRODUCT_ID)
-                        inventory -> line.uuid(PRODUCT_ID)
-                        else -> null.also { refused(PRODUCT_ID) }
-                    }
-                val account =
-                    when {
-                        kind == null -> line.optionalUuid(ACCOUNT_ID)
-                        inventory -> null.also { refused(ACCOUNT_ID) }
-                        else -> line.uuid(ACCOUNT_ID)
-                    }
-                val description =
-                    line.string(
-                        DESCRIPTION,
-                        required = kind != null && !inventory,
-                        maxLength = MAX_DESCRIPTION,
-                        trim = true,
-                        singleLine = true,
-                    )
-                val quantity = line.integer(QUANTITY, 1, MAX_QUANTITY)
-                val unitPrice = line.integer(UNIT_PRICE, 1, MAX_UNIT_PRICE)
-                if (quantity != null && unitPrice != null && invoiceAmountOf(quantity, unitPrice) !in 1..MAX_AMOUNT) {
-                    extra += FieldError(path, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1, "max" to MAX_AMOUNT))
-                }
-                kind?.let { k -> InvoiceLineCommand(k, orderLineNo, product, description, account, quantity ?: 0, unitPrice ?: 0) }
-            }
-        try {
-            fields.validate()
-        } catch (refused: ApiException) {
-            throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = refused.fieldErrors + extra)
-        }
-        if (extra.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = extra)
-        return InvoiceCommand(
-            supplierId = checkNotNull(supplier),
-            dteSeries = checkNotNull(series),
-            dteNumber = checkNotNull(number),
-            dteAuthorization = authorization,
-            invoiceDate = checkNotNull(invoiceDate),
-            branchId = checkNotNull(branch),
-            costCenterId = costCenter,
-            businessLineId = businessLine,
-            projectId = project,
-            purchaseOrderId = order,
-            vatCredit = checkNotNull(vatCredit),
-            notes = notes,
-            lines = checkNotNull(parsed).map { checkNotNull(it) },
-        )
-    }
-
-    private fun linesOutOfRange() = FieldError(LINES, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1, "max" to MAX_LINES))
-
     private fun single(
         list: ListRequest,
         name: String,
@@ -396,8 +245,6 @@ internal class SupplierInvoiceController(
     private fun invalid(param: String) = ApiException(GenericErrorCode.QUERY_PARAM_INVALID, mapOf("param" to param))
 
     private companion object {
-        /** BR-PAY-009: the first date with an IVA rate on record (`tax.api.TaxRates`). */
-        val MIN_INVOICE_DATE: LocalDate = LocalDate.of(2026, 1, 1)
         const val PATH = "/api/v1/supplier-invoices"
         const val SUPPLIER_ID = "supplierId"
         const val STATUS = "status"
@@ -407,38 +254,9 @@ internal class SupplierInvoiceController(
         const val Q = "q"
         const val OPEN = "open"
         const val AS_OF = "asOf"
-        const val DTE_SERIES = "dteSeries"
-        const val DTE_NUMBER = "dteNumber"
-        const val DTE_AUTHORIZATION = "dteAuthorization"
-        const val INVOICE_DATE = "invoiceDate"
-        const val BRANCH_ID = "branchId"
-        const val COST_CENTER_ID = "costCenterId"
-        const val BUSINESS_LINE_ID = "businessLineId"
-        const val PROJECT_ID = "projectId"
-        const val VAT_CREDIT = "vatCredit"
-        const val CURRENCY = "currency"
-        const val NOTES = "notes"
-        const val LINES = "lines"
-        const val KIND = "kind"
-        const val ORDER_LINE_NO = "orderLineNo"
-        const val PRODUCT_ID = "productId"
-        const val DESCRIPTION = "description"
-        const val ACCOUNT_ID = "accountId"
-        const val QUANTITY = "quantity"
-        const val UNIT_PRICE = "unitPrice"
         const val REASON = "reason"
-        const val CURRENCY_GTQ = "GTQ"
         const val MAX_Q = 50
-        const val MAX_DTE = 20
-        const val MAX_NOTES = 500
         const val MAX_REASON = 500
-        const val MAX_DESCRIPTION = 200
-        const val MAX_KIND = 30
-        const val MAX_LINES = 50
-        const val MAX_QUANTITY = 1_000_000_000L
-        const val MAX_UNIT_PRICE = 1_000_000_000_000L
-        const val MAX_AMOUNT = 1_000_000_000_000L
-        val DTE = Regex("^[A-Za-z0-9-]+$")
         val DATE_FORMAT = Regex("^\\d{4}-\\d{2}-\\d{2}$")
     }
 }
