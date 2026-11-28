@@ -2,7 +2,7 @@
 
 **Destinatario:** Dirección de Tecnología (CTO) y equipos de Arquitectura, Seguridad e Infraestructura
 **Objeto:** Descripción de la tecnología, arquitectura, hospedaje, seguridad, escalabilidad y tolerancia a fallos de la plataforma BBA CORE
-**Versión:** 1.16 · **Fecha:** 27 de noviembre de 2026 · **Clasificación:** Confidencial — uso interno y de cliente
+**Versión:** 1.17 · **Fecha:** 27 de noviembre de 2026 · **Clasificación:** Confidencial — uso interno y de cliente
 
 ---
 
@@ -116,7 +116,7 @@ flowchart TB
 - **Protección CSRF** en toda operación de escritura: `SameSite`, verificación del encabezado `Origin` y doble envío de token (XSRF).
 - **Idempotencia** en operaciones de escritura críticas (contabilizar una partida, abrir un ejercicio): cada intención del usuario lleva una clave única; la respuesta se conserva 24 horas y un reintento con la misma clave recibe esa misma respuesta sin repetir la operación. Dos envíos simultáneos de la misma clave se resuelven en la base de datos, de modo que solo uno se ejecuta.
 - **Control de concurrencia optimista:** cada recurso lleva un número de versión; toda modificación debe indicar la versión que el usuario vio y se rechaza si otra persona la cambió antes.
-- **Operaciones largas asíncronas** (facturación masiva, importaciones, exportaciones voluminosas): la API responde de inmediato con un identificador de tarea cuyo avance se consulta; los archivos se transfieren con URL prefirmadas de corta vigencia. Una exportación acotada —un libro o un estado financiero en CSV— se entrega en la misma petición, con un límite de tamaño; por encima de él se rechaza con un código que invita a acortar el rango.
+- **Operaciones largas asíncronas** (facturación masiva, importaciones grandes, exportaciones voluminosas; las importaciones acotadas de estados de cuenta y de DTE recibidos se responden en línea, §6.5): la API responde de inmediato con un identificador de tarea cuyo avance se consulta; los archivos se transfieren con URL prefirmadas de corta vigencia. Una exportación acotada —un libro o un estado financiero en CSV— se entrega en la misma petición, con un límite de tamaño; por encima de él se rechaza con un código que invita a acortar el rango.
 - **Bitácora de auditoría** inmutable, escrita en la misma transacción que cada cambio; cada evento lleva una severidad (informativa, advertencia o crítica). También se registra cada descarga de un reporte.
 - **Paginación obligatoria** en todas las colecciones y límites de tamaño de respuesta, con **orden explícito y determinista** (criterio por defecto documentado, campos ordenables acotados y desempate por identificador único). Las tablas que crecen sin límite —los libros contables— se recorren con un cursor que continúa desde la última fila leída, de modo que una página cuesta lo mismo al inicio que al final del rango.
 - **Errores como códigos estables**, sin texto dirigido a personas: la API responde con un código, parámetros y el identificador de trazabilidad, y la interfaz los traduce al idioma del usuario. Esto permite añadir idiomas sin modificar el backend.
@@ -302,7 +302,7 @@ La invalidación es **explícita por evento de negocio**, no únicamente por exp
 
 ### 6.5 Procesamiento asíncrono
 
-Las operaciones de larga duración —facturación masiva, cierres contables, generación de reportes extensos— se ejecutan de forma **asíncrona mediante colas (SQS)** con trabajadores dedicados y escalado independiente. La interfaz responde de inmediato y notifica al concluir; un pico de trabajo pesado nunca degrada la operación interactiva. Los libros y los estados financieros contables no lo necesitan: se responden en línea, en milisegundos, a partir de los saldos almacenados por cuenta y período, con descarga en CSV y un diseño de impresión propio. Tampoco la conciliación bancaria (incremento 10a): la importación del estado de cuenta (hasta 3 000 líneas por envío), la conciliación de líneas, el cierre del mes y su reporte se responden en línea, de forma síncrona.
+Las operaciones de larga duración —facturación masiva, cierres contables, generación de reportes extensos— se ejecutan de forma **asíncrona mediante colas (SQS)** con trabajadores dedicados y escalado independiente. La interfaz responde de inmediato y notifica al concluir; un pico de trabajo pesado nunca degrada la operación interactiva. Los libros y los estados financieros contables no lo necesitan: se responden en línea, en milisegundos, a partir de los saldos almacenados por cuenta y período, con descarga en CSV y un diseño de impresión propio. Tampoco la conciliación bancaria (incremento 10a): la importación del estado de cuenta (hasta 3 000 líneas por envío), la conciliación de líneas, el cierre del mes y su reporte se responden en línea, de forma síncrona. Tampoco la importación de los DTE recibidos de SAT (incremento 10b, en diseño): el archivo se lee en el navegador y se envía como filas (hasta 2 000 por lote); el análisis de cada DTE y su registro como factura de proveedor, uno a uno o hasta 50 a la vez, se responden en línea.
 
 ---
 

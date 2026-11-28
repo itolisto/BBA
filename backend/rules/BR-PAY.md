@@ -16,9 +16,9 @@
 | Statement | A supplier invoice is refused when a live (not voided) invoice of the same supplier has the same DTE series and the same DTE number, both compared ignoring case; a voided invoice's series and number can be recorded again. |
 | Source | Prototype `postInvoice20` L6055 (same supplier and document text, case-insensitive). Law: a FEL document is identified by serie and número (Reglamento IVA art. 30, SAT). Revised with increment 6c: user, 2026-11-23 (approved the 6c list): series and number as two fields, live invoices only |
 | Status | Draft |
-| Enforced by | UC-PAY-003 (E9); database: the partial unique index `supplier_invoice_dte_uq` on `(tenant_id, supplier_id, dte_series_key, dte_number_key) WHERE status <> 'ANULADA'`, the keys the upper-cased series and number (TC-PAY-003-13) |
-| Related / Conflicts | BR-PAY-011 (a void frees the series and number) |
-| Last reviewed | 2026-11-23 |
+| Enforced by | UC-PAY-003 (E9); database: the partial unique index `supplier_invoice_dte_uq` on `(tenant_id, supplier_id, dte_series_key, dte_number_key) WHERE status <> 'ANULADA'`, the keys the upper-cased series and number (TC-PAY-003-13); UC-INT-003 (`DUPLICADA`), UC-INT-004 (E3, E6), UC-INT-005 (E4, E5), designed with increment 10b (2026-11-27): a received DTE is checked by its series and number, and by its authorisation (BR-INT-004) |
+| Related / Conflicts | BR-PAY-011 (a void frees the series and number); refined by BR-INT-004 (a received DTE is a duplicate of a live invoice with its authorisation too; this rule and UC-PAY-003 unchanged) |
+| Last reviewed | 2026-11-27 (10b: Enforced by, Related) |
 
 ### BR-PAY-003: Credit check on credit purchases
 | Field | Value |

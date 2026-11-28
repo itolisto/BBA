@@ -79,7 +79,7 @@ Every persisted resource carries `id`, `version`, `createdAt`, `createdBy`, `upd
 
 ## 9. Async jobs
 
-A use case that can exceed a request (batch billing, SAT import, large exports, reports) answers `202` with `Location: /api/v1/jobs/{id}`.
+A use case that can exceed a request (batch billing, large exports, reports) answers `202` with `Location: /api/v1/jobs/{id}`. A bounded import whose file the web reads and sends as rows, with a row cap and a request byte cap, answers in the request: a bank statement (UC-TRE-009) and a file of received DTEs (UC-INT-002).
 
 ```json
 { "id": "...", "type": "BATCH_BILLING", "status": "RUNNING",

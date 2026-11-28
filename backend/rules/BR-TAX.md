@@ -243,5 +243,5 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Source | Prototype: SAT import posts IDP to account 6115 but displays 6109 (L8149 vs L7862). Law: Decreto 38-92 art. 15 (SAT, VERIFIED, not re-read); Reglamento IVA art. 42 (SAT copy 2024-05-27) |
 | Status | Draft |
 | Enforced by | none yet |
-| Related / Conflicts | A temporary IDP and IVA exemption on fuel from 2026-10-01 to 2026-12-31 (Decreto 22-2026) is reported but the text was not read: pending. IDP rates are not recorded until verified for the posting date |
-| Last reviewed | 2026-11-09 |
+| Related / Conflicts | A temporary IDP and IVA exemption on fuel from 2026-10-01 to 2026-12-31 (Decreto 22-2026) is reported but the text was not read: pending. IDP rates are not recorded until verified for the posting date. BR-INT-004 (designed with increment 10b, 2026-11-27): a received DTE with IDP above zero is an exception, not recorded from the import, until the accountant's answer a-13 |
+| Last reviewed | 2026-11-27 (10b: Related) |

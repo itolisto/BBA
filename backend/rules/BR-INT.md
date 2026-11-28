@@ -30,25 +30,25 @@
 | Related / Conflicts | Banguat states its web service is not official; the official rate is the one on its home page. Which rate general accounting remeasurement uses is pending |
 | Last reviewed | 2026-11-09 |
 
-### BR-INT-004: Analysing an imported DTE
+### BR-INT-004: Analysing a received DTE
 | Field | Value |
 |---|---|
-| Statement | An imported received DTE is blocked when it duplicates a posted one (same NIT and document), is not valid, or belongs to a supplier that is not ACTIVO; it is ready when the supplier exists and a single PO matches by NIT and an amount within Q1.00, and it goes to payables if the supplier has credit days, otherwise to cash. |
-| Source | Prototype `duplicate` L7831, `analyze` L7832-7839, route L7843 |
+| Statement | Each DTE of a batch imported from SAT's "DTE recibidos" is analysed against the company's data whenever its batch is read and again, under the row's lock, before it is recorded, and its state is the first that applies: DESCARTADA (discarded with a reason); REGISTRADA (linked to a live supplier invoice); ANULADA_SAT (annulled in SAT: never recorded, and flagged when a live supplier invoice records it); DUPLICADA (a live supplier invoice has its authorisation, or the supplier its NIT names has a live invoice with its series and number ignoring case); EXCEPCION (no supplier of the company has the NIT, the supplier being never created by the import; the type is not FACT, FCAM or FPEQ, notes NCRE and NDEB waiting for increment 7c; the currency is not GTQ; or the IDP is above zero); BLOQUEADA (the supplier is not ACTIVO, or its ISR must be withheld); CON_OC (one or more open purchase orders of the supplier have a pending amount equal to the DTE's total to the cent: suggested, recorded one at a time with the order); otherwise LISTA. Only LISTA and CON_OC rows are recorded. A REGISTRADA row whose invoice was voided since is analysed again as pending. |
+| Source | User, 2026-11-27 (approved 10b list: the analysis, the states, the duplicate by authorisation else supplier, series and number against live invoices and other batches' rows, vigente/anulado, the accepted types, GTQ, the supplier by NIT never auto-created, not ACTIVO blocked, IDP an exception until a-13, the order whose remaining amount equals the total suggested, the re-analysis when the batch is opened or before recording). Revised from the prototype's reading (`duplicate` L7831, `analyze` L7832-7839, route L7843: a duplicate by NIT and document text, a single order within Q1.00 ready, payables or cash by credit days), which is not ported: every invoice is a payable, and the order must match to the cent. Claude's choices (Draft, for the user's review): the state names and their order, the analysis computed and never stored, the ISR withholding among BLOQUEADA (BR-PAY-010 refuses such an invoice anyway) |
 | Status | Draft |
-| Enforced by | none yet |
-| Related / Conflicts | BR-PAY-002, BR-PUR-005 |
-| Last reviewed | 2026-11-09 |
+| Enforced by | UC-INT-003 (main flow, A2; TC-INT-003-02..06), UC-INT-002 (A3: an annulled DTE stored, never recorded), UC-INT-004 (E3), UC-INT-005 (E4), designed with increment 10b (2026-11-27) |
+| Related / Conflicts | Refines BR-PAY-002 (a received DTE is also a duplicate of a live invoice with its authorisation, whatever the series and number typed; UC-PAY-003 itself is unchanged); BR-SUP-003 and BR-PAY-001 (only an ACTIVO supplier), BR-PAY-010, BR-PUR-004 and BR-PUR-005 (the order's pending amount and its billing), BR-SUP-007 (the NIT's normalisation), BR-TAX-024 (IDP), BR-INT-003 (currency), BR-INT-005 (recording), BR-INT-007 (imported once; an earlier row annulled by a later import) |
+| Last reviewed | 2026-11-27 |
 
-### BR-INT-005: Posting from imported DTEs
+### BR-INT-005: Recording received DTEs as supplier invoices
 | Field | Value |
 |---|---|
-| Statement | An entry is created from an imported DTE only from a reviewed pre-entry that balances and has at least two lines, and never from a duplicate. |
-| Source | Prototype L8121-8124, L8148-8149 |
+| Statement | A received DTE becomes accounting only as a regular supplier invoice recorded through purchasing with every rule of a supplier invoice, never as a raw journal entry, and the row is linked to that invoice. One row is recorded at a time from the invoice form, whose supplier, series, number, authorisation, invoice date and total must be the row's, and which claims no IVA credit on an FPEQ. Rows are recorded in bulk, at most 50 per request and all or none, only when each is LISTA and ready: its supplier is ACTIVO with no ISR withholding, has a debit account an expense line may post to whose required dimensions the supplier's cost centre covers (no business line or project), and the accounts the posting uses resolve; no order is suggested; no IDP; GTQ; vigente; type FACT, FCAM or FPEQ; not a duplicate; and the IVA the record computes equals the DTE's IVA when the file gives it. A bulk invoice has one GASTO line of the DTE's total on the supplier's debit account, IVA credit when the supplier is GENERAL_12 and the type is not FPEQ, the DTE's date, the branch the request names and the supplier's cost centre. A row in any state but DESCARTADA or REGISTRADA with a live invoice may be discarded with a reason of 1 to 500 characters; a discard is final. |
+| Source | User, 2026-11-27 (approved 10b list: a row recorded as a REGULAR supplier invoice through a new `purchasing.api`, one at a time prefilled or the ready ones in bulk as one-line expense invoices; the "ready" conditions; a row discarded with a reason). Replaces the prototype's reading (L8121-8124, L8148-8149: an entry of type PM only from a reviewed pre-entry that balances, never from a duplicate), not ported: there is no pre-entry, the invoice's own entry posts (BR-PAY-012). Claude's choices (Draft, for the user's review): the body checked against the row, the bulk's cap of 50 and all or none, the IVA agreement and the dimensions among "ready", FPEQ without IVA credit, the bulk line's description and quantity, a discard final |
 | Status | Draft |
-| Enforced by | none yet |
-| Related / Conflicts | BR-JRN-001, BR-JRN-002. The pre-entry shows IDP account 6109 but posts to 6115 (BR-TAX-024) |
-| Last reviewed | 2026-11-09 |
+| Enforced by | UC-INT-004 (E3, E4, E6; TC-INT-004-04), UC-INT-005 (E2, E4, E5; TC-INT-005-02..04), UC-INT-006 (E2, E4), UC-INT-003 (`bulkReady`; TC-INT-003-05), designed with increment 10b (2026-11-27) |
+| Related / Conflicts | BR-PAY-001..003, BR-PAY-008, BR-PAY-009, BR-PAY-010, BR-PAY-012 (the invoice's rules, applied unchanged by purchasing), BR-TAX-016 (no IVA credit from a small taxpayer's invoice), BR-SUP-010 (the supplier's own accounts), BR-JRN-001, BR-JRN-002 (the entry balances: the invoice's own), BR-TAX-024 (the prototype's pre-entry showed IDP account 6109 and posted 6115; no IDP line is posted here), BR-INT-004 |
+| Last reviewed | 2026-11-27 |
 
 ### BR-INT-006: Sales are certified only by a configured certifier
 | Field | Value |
@@ -59,3 +59,13 @@
 | Enforced by | UC-SAL-003 (E4 `SAL_CERTIFIER_NOT_CONFIGURED`; TC-SAL-003-20), UC-SAL-004 (E13) |
 | Related / Conflicts | BR-INT-001, BR-INT-002 (contingency, deferred until a certifier is chosen) |
 | Last reviewed | 2026-11-24 |
+
+### BR-INT-007: A received DTE is imported once
+| Field | Value |
+|---|---|
+| Statement | A received DTE is stored once per company, identified by its issuer's NIT (normalised as BR-SUP-007), its series and its number, ignoring case, and by its authorisation when it has one; an import skips and names the DTEs already imported, in an earlier batch in any state (a discarded one included) or earlier in the same file, and when SAT now shows annulled a DTE stored as vigente it marks the stored one annulled, recording when, so an invoice recorded from it is flagged. A batch is one file of at most 2 000 rows, kept with its name, its SHA-256 and its counts, the file itself not kept. |
+| Source | User, 2026-11-27 (approved 10b list: the duplicate "against other batches' rows"; the CSV read by header name). Claude's choices (Draft, for the user's review): skipping at import instead of storing a duplicate row (as a bank statement line, BR-TRE-010, for overlapping exports), a discarded DTE not imported again, the update of an earlier row to annulled (how a DTE annulled by its supplier after it was recorded comes to light), the 2 000-row cap |
+| Status | Draft |
+| Enforced by | UC-INT-002 (step 4, A1, A2; TC-INT-002-03, TC-INT-002-04, TC-INT-002-08; a discarded DTE not imported again, TC-INT-006-07), designed with increment 10b (2026-11-27); database: the unique indexes `dte_import_row_dte_uq` and `dte_import_row_authorization_uq` and the row's guard (TC-INT-002-09) |
+| Related / Conflicts | BR-PAY-002 (the same identity of a DTE for a supplier invoice), BR-SUP-007, BR-INT-004 (ANULADA_SAT, the alert) |
+| Last reviewed | 2026-11-27 |
