@@ -13,7 +13,7 @@ Not written yet, with where each belongs:
 - Opening stock, manual adjustments (in and out), physical counts and the valuation postings of ADR-0016: increment 6, use cases of this module. Until then the only movement kinds are `APERTURA` (written by the demo seeds only, no endpoint) and the two kinds of a transfer; the prototype has no screen for the first three either.
 - Stock going out with credit notes, and customer returns (BR-INV-007): UC-SAL (notes, 7c). A sale at the counter is a sale invoice (UC-SAL-003, 7d, built 2026-11-26), so it moves stock as `VENTA`; UC-POS adds no movement kind. They will call `inventory.api`. A sale invoice's stock exit (`VENTA`) and its return at a void or rejection (`ANULACION_VENTA`) are designed with increment 7b-1 (UC-SAL-003, UC-SAL-004; BR-INV-013) through `StockEntries.saleOut` and `saleReturn`, marked "7b-1" below. Stock coming in from supplier invoices, and going back out when one is voided, is built with increment 6c-1 (UC-PAY-003, UC-PAY-004; BR-INV-011, BR-INV-012) through `inventory.api.StockEntries` ("Entities").
 - Reading the volume prices to price a sale: designed with UC-SAL (7b-1): `inventory.api.Products.tierPrices` answers the tier price of a quantity (BR-INV-006, UC-SAL-003 step 5); this module stores the tiers (UC-INV-004, UC-INV-005). Branch price tables (`preciosSucursal`, read at L904 and never written) are not ported.
-- Stock alerts across the company and their notification: UC-REP; the low flag itself is here (BR-INV-004).
+- Stock alerts across the company and their notification: slice 11a-2 of reporting, if a written KPI definition names them (user, 2026-11-28); the low flag itself is here (BR-INV-004).
 - Cancelling or editing a pending transfer: not in the prototype and not asked for; a wrong request is rejected (UC-INV-011) and asked again.
 
 ## Entities
@@ -98,7 +98,7 @@ From the prototype inventory of 2026-11-21 (`prototype-scout`): `VISTAS.producto
 | The last movement on or before the cut date per product and branch; zero quantity and zero value skipped | UC-INV-007, BR-INV-008 | same; deliberate: "last" follows the movement sequence (BR-INV-009) |
 | Empty state "Sin existencias" / "No hay inventario a la fecha y filtros seleccionados." | UC-INV-007 | same text in Spanish (UI string) |
 | No permission check | UC-INV-007 | deliberate: `report.read`, like the other books (BR-APR-005) |
-| "Imprimir" (`window.print()`, L2897); no CSV | UC-INV-007 | "Imprimir" same, through the web's print layout; deliberate: a CSV `libro-de-inventarios-<date>.csv`; the formal folio and the habilitación (BR-REP-001) are not designed yet: deferred: UC-REP |
+| "Imprimir" (`window.print()`, L2897); no CSV | UC-INV-007 | "Imprimir" same, through the web's print layout; deliberate: a CSV `libro-de-inventarios-<date>.csv`; the formal folio and the habilitación (BR-REP-001) are not designed yet: deferred: the law on authorised folios (a later reporting slice) |
 
 ### Traspasos ("Traslados")
 

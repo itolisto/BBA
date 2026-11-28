@@ -179,7 +179,7 @@ Supplier invoices are shared with UC-PAY. `purchase_order.approve_unlimited` and
 
 | Code | Meaning |
 |---|---|
-| `report.read` | Read reports and financial statements (UC-REP, UC-FIN) |
+| `report.read` | Read reports and financial statements (UC-FIN; the books served by `reporting`: UC-INV-007, UC-SAL-005, UC-REP-001; the result by dimension, UC-REP-002) |
 
 ### SAL
 

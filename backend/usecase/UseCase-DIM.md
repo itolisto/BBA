@@ -10,7 +10,7 @@ Not written yet, with where each belongs:
 
 - The company's profile (legal name, NIT, FEL establishment): increment 7, with FEL, its first reader. The tenant's name is `auth`'s.
 - The default branch of a user: not ported (decided with the design of increment 7d, 2026-11-26). Its only readers in the prototype (L7002, L7006, L10977) are the counter and the sale's posting; here the counter's branch is the cashier's open cash session's, which a cash sale in Caja must match (BR-POS-004), and "Nueva factura" proposes it (BR-SAL-016). A user's branch assignment (which branches a cashier may open a session at) is not written either: any active branch (`UseCase-POS.md`).
-- Statements and reports by dimension (P8): increment 11 (Resultado por Región L4081, por Línea L4092). They need an "unassigned" row, since a line may carry no business line (BR-DIM-002).
+- Statements and reports by dimension (P8): the result by dimension (Resultado por Región L4081, por Línea L4092) is UC-REP-002, designed 2026-11-28 (slice 11a-1), with its "Sin asignar" row, since a line may carry no value of a kind (BR-DIM-002, BR-REP-005); the balance sheet and the changes in equity by dimension with slice 11a-2 (user, 2026-11-28; `UseCase-REP.md`, "Not written yet").
 - Profit centres: not ported. No winning screen edits or reads them (`ENT` L2570).
 
 ## Entities
@@ -78,7 +78,7 @@ Screen "Estructura Organizacional": `corrOrganization` L4490 (`VISTAS.organizaci
 | Table "Regiones y Departamentos", one row per department with its region, agencies and an "Operación" badge ("N SUCURSALES" or "EN OPERACIÓN", the latter also with no branch) | UC-DIM-001 (overview) | deliberate: one block per region with its branches and each branch's department; a department with no branch is not listed (the prototype's rows lose their region after its first run, L11433-11436, so it shows blank columns) |
 | "N agencias · M sucursales" | UC-DIM-001 (overview) | deliberate: branches only (BR-ORG-001) |
 | Cards "Centros de Costo" (Código, Centro, Responsable, "Por definir") and "Líneas de Negocio" (Código, Línea) | UC-DIM-001 (their own tabs) | deliberate: on their tabs, where they can be changed; an owner not set reads "Por definir" there |
-| "Imprimir / PDF" (`bbaPrint` L4412) | none | deferred: UC-REP, with the other printed masters |
+| "Imprimir / PDF" (`bbaPrint` L4412) | none | deferred: a later reporting slice, with the other printed masters (not in 11a-1 or 11a-2) |
 
 ---
 
@@ -573,7 +573,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 ## Implementation Status
 
-The web leaves out the overview's print (deferred to UC-REP) and keeps the dimension pickers in the `ledger` area, their only user (`web/CLAUDE.md`: a piece moves to `widgets` when a second area needs it).
+The web leaves out the overview's print (deferred to a later reporting slice, with the other printed masters) and keeps the dimension pickers in the `ledger` area, their only user (`web/CLAUDE.md`: a piece moves to `widgets` when a second area needs it).
 
 | UC | Status |
 |---|---|

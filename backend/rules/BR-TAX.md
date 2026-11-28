@@ -62,9 +62,9 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Statement | A small taxpayer (pequeño contribuyente) pays 5 % on gross monthly income, and invoices it issues give the buyer no IVA credit. |
 | Source | Prototype supplier IVA regime option `PEQUENO` L5917, L7636. Law: LIVA art. 47 as reformed by Decreto 4-2012 art. 15 (SAT, VERIFIED); Reglamento IVA art. 22 num. 5 (SAT copy 2024-05-27, PARTIAL: predates Decreto 31-2024) |
 | Status | Draft |
-| Enforced by | none yet |
+| Enforced by | UC-REP-001 (a supplier invoice of type FPEQ claims no IVA credit, by hand too, UC-PAY-003 E6 as widened, TC-REP-001-08; the purchases book's small taxpayer column), designed 2026-11-28 (slice 11a-1), not built |
 | Related / Conflicts | Qualification limit is 125 monthly non-agricultural minimum wages without the incentive bonus per calendar year (Decreto 31-2024 art. 15, SAT, VERIFIED; its effective date is not verified); the old Q150,000 figure is superseded. The electronic small-taxpayer regimes were repealed (Decreto 31-2024 art. 25). BR-TAX-016, BR-PAY-008 |
-| Last reviewed | 2026-11-23 |
+| Last reviewed | 2026-11-28 (slice 11a-1: Enforced by); 2026-11-23 |
 
 ### BR-TAX-007: Credit/debit note registration term
 | Field | Value |

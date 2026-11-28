@@ -8,9 +8,9 @@ The statements are the formal ones installed by `install()` at L12351, which ove
 | Statement | Statements and books include both CONTABILIZADA and ANULADA entries, so an original and its reversal both appear and net to zero. |
 | Source | Prototype `postings` L12093-12096 (same rule in `enLibros` L777 and `ledgerLines` L2858); journal book `journalRecords` L12238 |
 | Status | Draft |
-| Enforced by | UC-JRN-002 (a voided entry and its reversal are both listed); UC-FIN-001 (TC-FIN-001-06), UC-FIN-002 (main flow), UC-FIN-003 (main flow) |
+| Enforced by | UC-JRN-002 (a voided entry and its reversal are both listed); UC-FIN-001 (TC-FIN-001-06), UC-FIN-002 (main flow), UC-FIN-003 (main flow); UC-REP-002 (the lines of an entry and of its reversal both summed, so they net to zero; TC-REP-002-03), designed 2026-11-28 (slice 11a-1) |
 | Related / Conflicts | BR-JRN-005. Gross debits and credits therefore show the voided amounts in the trial balance and the journal book: confirm this is wanted |
-| Last reviewed | 2026-11-19 |
+| Last reviewed | 2026-11-28 (slice 11a-1 designed: Enforced by); 2026-11-19 |
 ### BR-FIN-002: Only official postable accounts reach the statements
 | Field | Value |
 |---|---|
@@ -35,9 +35,9 @@ The statements are the formal ones installed by `install()` at L12351, which ove
 | Statement | Net sales are the credits of family 41 less the discount accounts 4110105 and 4110205; gross profit is net sales less family 5; the result before ISR is the operating result plus family 42 and 6130102 minus 6130101; no ISR is computed. |
 | Source | Prototype `renderER` L12181, `resultRows` L12162, `finance` L12109-12119, note L12184. Two other views estimate ISR (L3339, L4481) but are overridden |
 | Status | Draft |
-| Enforced by | UC-FIN-004 (main flow, the sections table) |
+| Enforced by | UC-FIN-004 (main flow, the sections table); UC-REP-002 (the same sections by dimension, its totals equal to UC-FIN-004's: BR-REP-005; TC-REP-002-03), designed 2026-11-28 (slice 11a-1) |
 | Related / Conflicts | BR-FIN-006, BR-TAX-005 |
-| Last reviewed | 2026-11-19 |
+| Last reviewed | 2026-11-28 (slice 11a-1 designed: Enforced by); 2026-11-19 |
 ### BR-FIN-005: Balance sheet
 | Field | Value |
 |---|---|
@@ -63,7 +63,7 @@ The statements are the formal ones installed by `install()` at L12351, which ove
 | Statement | No closing entry is posted at year end. In every report, accounts of families 4, 5 and 6 open each fiscal year at zero, accounts of families 1, 2 and 3 carry everything before, and the net result of all earlier years appears once in equity as "Resultados de ejercicios anteriores". |
 | Source | User decision 2026-11-18. The prototype has no closing entry either and never resets: `renderBC` L12219 and `renderMA` L12270 sum everything since 1900 (`FIRST` L12080), and `renderBG` L12192-12209 shows only the cut-off year's result, so earlier results surface as a difference |
 | Status | Confirmed (user, 2026-11-18) |
-| Enforced by | UC-FIN-001 (TC-FIN-001-04), UC-FIN-003 (TC-FIN-003-04; E2: a range is one fiscal year), UC-FIN-004 (the range is one year), UC-FIN-005 (TC-FIN-005-03), UC-FIN-006 (the opening) |
+| Enforced by | UC-FIN-001 (TC-FIN-001-04), UC-FIN-003 (TC-FIN-003-04; E2: a range is one fiscal year), UC-FIN-004 (the range is one year), UC-FIN-005 (TC-FIN-005-03), UC-FIN-006 (the opening); UC-REP-002 (E1: the range is one fiscal year; TC-REP-002-06), designed 2026-11-28 (slice 11a-1) |
 | Related / Conflicts | BR-FIN-003, BR-FIN-005, BR-FIN-006, BR-TAX-014 (the fiscal year is the calendar year). A real closing entry, if the accountant wants one in the books, is a later use case and must not change these reports' answers |
-| Last reviewed | 2026-11-19 |
+| Last reviewed | 2026-11-28 (slice 11a-1 designed: Enforced by); 2026-11-19 |
 

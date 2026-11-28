@@ -96,7 +96,7 @@ The codes of UC-CLI-001..009 (customers, increment 7a, designed and built 2026-1
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
-| `FIN_EXPORT_TOO_LARGE` | 422 | A CSV of a book would hold more lines than one download allows | `max` (lines) | none (a limit of the export, UseCase-FIN.md) | UC-FIN-002, UC-FIN-003 |
+| `FIN_EXPORT_TOO_LARGE` | 422 | A CSV of a book would hold more lines than one download allows | `max` (lines) | none (a limit of the export, UseCase-FIN.md) | UC-FIN-002, UC-FIN-003, UC-REP-001 |
 
 ### INT
 
@@ -105,7 +105,7 @@ The codes of the received DTEs (increment 10b: UC-INT-001..003 and UC-INT-006 bu
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
 | `INT_BULK_ROW_REFUSED` | 422 | One invoice of a bulk record was refused by purchasing or the ledger, so nothing of the request was recorded | `row` (its position in the batch), `rowId`, `reason` (the refusing code, e.g. `PAY_CREDIT_LIMIT_EXCEEDED`), `reasonParams` (that code's params; for `VALIDATION_FAILED`, its `fieldErrors`) | BR-INT-005 | UC-INT-005 (E5) |
-| `INT_ROW_MISMATCH` | 422 | The invoice sent is not the row's DTE: its supplier, series, number, authorisation, date or total differs from the row's, or it claims IVA credit on a small taxpayer's DTE (`FPEQ`); also when the supplier's NIT changed between the analysis and the supplier's lock | `field` (`supplierId`, `dteSeries`, `dteNumber`, `dteAuthorization`, `invoiceDate`, `total`, `vatCredit`), `expected` (the row's value; `false` for `vatCredit` on an `FPEQ`; for `supplierId` the supplier the NIT names now, or `null`) | BR-INT-005 | UC-INT-004 (E4) |
+| `INT_ROW_MISMATCH` | 422 | The invoice sent is not the row's DTE: its supplier, series, number, authorisation, date, total or (since slice 11a-1, designed) DTE type differs from the row's, or it claims IVA credit on a small taxpayer's DTE (`FPEQ`); also when the supplier's NIT changed between the analysis and the supplier's lock | `field` (`supplierId`, `dteSeries`, `dteNumber`, `dteAuthorization`, `invoiceDate`, `total`, `dteType`, `vatCredit`), `expected` (the row's value; `false` for `vatCredit` on an `FPEQ`; for `supplierId` the supplier the NIT names now, or `null`) | BR-INT-005 | UC-INT-004 (E4) |
 | `INT_ROW_NOT_READY` | 409 | A row of a bulk record is no longer ready for it (its analysis now is not `LISTA` with `bulkReady`), so nothing was recorded | `row` (position), `rowId`, `status`, `issues` (codes) | BR-INT-004, BR-INT-005 | UC-INT-005 (E4) |
 | `INT_ROW_STATUS_INVALID` | 409 | The row's state now does not allow the action: it is recorded only when `LISTA` or `CON_OC`, and discarded unless already discarded or recorded with a live invoice | `status`, `issues` (codes) | BR-INT-004, BR-INT-005 | UC-INT-004 (E3), UC-INT-006 (E4) |
 
@@ -164,7 +164,7 @@ The codes of UC-PAY-001..005 (supplier invoices and payables, increment 6c-1; mo
 | `PAY_SUPPLIER_ACCOUNT_NOT_ALLOWED` | 422 | The supplier's own payables or IVA credit account that the invoice would post to is not allowed by BR-SUP-010 (a payables account not its role's or beside it, an IVA credit account not its role's itself; or another role names it, a bank account holds it, or the role names none), so it must be corrected on the supplier | `field` (`payablesAccountId`, `vatCreditAccountId`), `account` (code) | BR-SUP-010, BR-PAY-012 | UC-PAY-003 |
 | `PAY_SUPPLIER_NOT_ACTIVE` | 422 | The invoice's or the payment's supplier is not `ACTIVO` | `supplier` (code), `status` | BR-PAY-001; BR-PAY-014 for a payment | UC-PAY-003; UC-PAY-008, UC-PAY-009 |
 | `PAY_SYSTEM_ACCOUNT_MISSING` | 422 | A system role the posting needs names no account | `role` (`INVENTORY`, `VAT_CREDIT`, `SUPPLIERS`) | BR-PAY-012, BR-COA-007 | UC-PAY-003 |
-| `PAY_VAT_CREDIT_NOT_ALLOWED` | 422 | IVA credit asked for a supplier whose IVA regime is not `GENERAL_12` | `vatRegime` | BR-PAY-008 | UC-PAY-003 |
+| `PAY_VAT_CREDIT_NOT_ALLOWED` | 422 | IVA credit asked for a supplier whose IVA regime is not `GENERAL_12`, or (since slice 11a-1, designed) on a small taxpayer's DTE (`FPEQ`) | `vatRegime`, or `dteType` (`FPEQ`) | BR-PAY-008 | UC-PAY-003 |
 | `PAY_WITHHOLDING_NOT_AVAILABLE` | 422 | The supplier's ISR must be withheld, which is not built yet | `mode` (`isrWithholdingMode`), `regime` (`isrRegime`) | BR-PAY-010 | UC-PAY-003 |
 
 ### PER

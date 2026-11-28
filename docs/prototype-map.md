@@ -36,11 +36,11 @@ What a signed-in user sees after every patch: `MENU22` (L6368-6381, built by `bu
 
 | Group | Entry | View | Winning definition | Here |
 |---|---|---|---|---|
-| Dashboards | Inicio Ejecutivo | `bbaHome` | `homeExecutive` L5624 (L5646) | UC-REP |
-| Dashboards | Panel de Control | `panel` | L3035 (wrapper L9890) | UC-REP |
-| Dashboards | Junta Directiva | `junta` | L4804 (wraps L4495, L4288) | UC-REP |
-| Dashboards | Gerencia | `gerencia` | L5585 | UC-REP |
-| Dashboards | Rentabilidad por Cliente | `rentabilidadClientes` | `rbView` L4800 (L4802); a static list, not ledger data | UC-REP (to design) |
+| Dashboards | Inicio Ejecutivo | `bbaHome` | `homeExecutive` L5624 (L5646) | UC-REP, slice 11a-2: one home dashboard with Panel de Control and Gerencia, once each KPI has a written definition (user, 2026-11-28) |
+| Dashboards | Panel de Control | `panel` | L3035 (wrapper L9890) | UC-REP, slice 11a-2 (merged into the home dashboard) |
+| Dashboards | Junta Directiva | `junta` | L4804 (wraps L4495, L4288) | UC-REP, slice 11a-2 (the board view) |
+| Dashboards | Gerencia | `gerencia` | L5585 | UC-REP, slice 11a-2 (merged into the home dashboard) |
+| Dashboards | Rentabilidad por Cliente | `rentabilidadClientes` | `rbView` L4800 (L4802); a static list, not ledger data | UC-REP, deferred by the user (2026-11-28, no slice) |
 | Finanzas y Contabilidad | Partidas Masivas · SAT/FEL (inserted L6637) | `partidasMasivasSAT` | L7919 (wrapper L8036; v44 L8091-8149, v47 L8318-8346; its import never runs: SheetJS is not in the file) | **Built** with increment 10b (designed 2026-11-27, backend 2026-11-27/28, web 2026-11-28): "DTE recibidos (SAT)" under Integraciones, `/integraciones/dte-recibidos` (UC-INT-001..006: the batches, the import of SAT's CSV read in the browser by header name, the batch's analysed rows, "Registrar" through the invoice form, "Registrar listas", "Descartar"); each DTE becomes a supplier invoice, not a PM entry (`UseCase-INT.md`, "Prototype parity"); XLSX and the per-DTE XML later |
 | Finanzas y Contabilidad | Tipo de Cambio · Banguat (inserted L7215) | `tipoCambioBanguat` | L7214; rate hard-coded | UC-INT |
 | Finanzas y Contabilidad | Partida de Diario | `partidaManual` | click listener L9018 opens the overlay `open18` L9016 | **Built**: `/contabilidad/nueva-partida` (UC-JRN-001) |
@@ -72,7 +72,7 @@ What a signed-in user sees after every patch: `MENU22` (L6368-6381, built by `bu
 | Ventas y Facturación | Notas de Crédito / Débito | `notasSocios` | `notesView` L3786 (L3900) | UC-SAL |
 | Tesorería y Bancos | Caja y Bancos | `caja` | L1976; a POS till session | **Built** (UC-POS, web 2026-11-26): "Caja" `/ventas/caja` under "Ventas" (the cashier's open session: deposits, close / arqueo; `cash.operate`), "Sesiones de caja" `/ventas/caja/sesiones` and a session's page `/ventas/caja/{id}` (`cash.read`, or one's own); since 10a-2 (2026-11-27) a closed session's deposit the bank credited otherwise is corrected on the session's page, "Corregir depósito" and "Anular corrección" (UC-POS-010..011; not in the prototype, whose deposit stays pending for ever, L10993) |
 | Tesorería y Bancos | Conciliación Bancaria | `bbaConciliacion` | `reconciliation` L5332 (L5375); fixed pairs and scores | UC-TRE. The prototype has no bank-account screen or master (a bank account is a ledger account picked by a name filter, `bankOptions` L5833): UC-TRE-001..004 "Cuentas bancarias" and UC-TRE-005..008 "Movimientos bancarios" are **Built** (new screens, `/tesoreria/cuentas-bancarias`, `/tesoreria/movimientos`); the reconciliation is **Built** (increment 10a, UC-TRE-009..025, backend 2026-11-26, web 2026-11-27): "Conciliación bancaria" `/tesoreria/conciliacion` (the statements, the statement's page `/tesoreria/conciliacion/{id}` with the bank's lines beside the books' items, matching, suggestions, the close and the reopening), "Importar estado de cuenta" `/tesoreria/conciliacion/importar`, "Estado de conciliación bancaria" `/tesoreria/conciliacion/estado`, and "Liquidaciones de tarjetas" `/tesoreria/liquidaciones`; the sketch's fixed pairs and scores are not ported (UseCase-TRE.md, "Prototype parity", "Conciliación bancaria"); since 10a-2 (2026-11-27) book items adding up to zero are matched with no line, "Conciliar sin línea del banco" (UC-TRE-011 A5: free within one document chain, else with `bank.approve`; listed apart in the report), and a pending line offers "Corregir depósito de caja" and "Cheque devuelto" (UC-POS-010 A1, UC-SAL-011 A1) |
-| Tesorería y Bancos | Flujo de Efectivo | `flujo` | `cashFlowView` L3829 (L3900); reads legacy 6-digit cash accounts | UC-REP (to design) |
+| Tesorería y Bancos | Flujo de Efectivo | `flujo` | `cashFlowView` L3829 (L3900); reads legacy 6-digit cash accounts | UC-REP, deferred by the user (2026-11-28, no slice; BR-TRE-001) |
 | Inventarios y Activos | Artículos / Productos | `productos` | L1787 | **Built**: `/inventario/articulos` and `/inventario/articulos/:id` (UC-INV-001..005): the list, the product's page and kardex, create and change (the prototype has no create or edit) |
 | Inventarios y Activos | Existencias | `inventario` | L1854 (wrapper L4457) | **Built**: `/inventario/existencias` (UC-INV-006) |
 | Inventarios y Activos | Libro de Inventarios | `libroInventarios` | `ledgerInventoryBook` L2897 (L2927) | **Built**: `/inventario/libro` (UC-INV-007) |
@@ -82,16 +82,16 @@ What a signed-in user sees after every patch: `MENU22` (L6368-6381, built by `bu
 | Nómina y Operación | Nómina y Operación de Guardias | `nomina` | `btPayrollView` L4704 (L4720) | UC-PRL |
 | Integraciones | Centro de Integraciones | `bbaIntegraciones` | `integrations` L5322 (L5374); three cards | UC-INT (to design) |
 | Integraciones | SAT / FEL / DTE | `fel` | L2718; queue shows "Pendiente integración" only | UC-INT (to design) |
-| Reportería | Centro de Reportería | `bbaReportes` | `reportCenter` L5307 (L5373) | UC-REP |
-| Reportería | Libro de Compras | `bbaLibroCompras` | `purchaseBook` L5272 (wrapper L6092) | UC-REP |
+| Reportería | Centro de Reportería | `bbaReportes` | `reportCenter` L5307 (L5373) | Not ported: a static index of nine report cards, no data; the menu group "Reportes" lists the reports (`UseCase-REP.md`, parity) |
+| Reportería | Libro de Compras | `bbaLibroCompras` | `purchaseBook` L5272 (wrapper L6092) | **Designed** (slice 11a-1, 2026-11-28): `/reportes/libro-de-compras` under "Reportes" (UC-REP-001) |
 | Reportería | Libro de Ventas | `bbaLibroVentas` | `salesBook` L5289 (wrapper L6092) | **Built**: `/reportes/libro-de-ventas` under "Reportes" (UC-SAL-005, 2026-11-25) |
-| Reportería | Resultado por Región | `resultRegion` | `bbafRegion` L4081 (L4289) | UC-REP |
-| Reportería | Resultado por Línea de Negocio | `resultBL` | `bbafBusinessLine` L4092 (L4290) | UC-REP |
-| Auditoría y Control | Centro de Control | `bbaControl` | `controlCenter` L5350 (L5376); a hard-coded period | UC-AUD (to design) |
+| Reportería | Resultado por Región | `resultRegion` | `bbafRegion` L4081 (L4289) | **Designed** (slice 11a-1, 2026-11-28): "Resultado por dimensión" with the kind `regions` (UC-REP-002) |
+| Reportería | Resultado por Línea de Negocio | `resultBL` | `bbafBusinessLine` L4092 (L4290) | **Designed** (slice 11a-1, 2026-11-28): the same screen with the kind `business-lines` (UC-REP-002) |
+| Auditoría y Control | Centro de Control | `bbaControl` | `controlCenter` L5350 (L5376); a hard-coded period | UC-REP, slice 11a-2 (the control centre: it reads the other modules' states, like the dashboards; user and coordinator, 2026-11-28; formerly listed under UC-AUD) |
 | Auditoría y Control | Bitácora de Auditoría | `bitacora` | L2360 | **Built**: `/bitacora` (UC-AUD-001..002) |
 | Configuración | Usuarios y Perfiles (inserted L6837) | `seguridadUsuarios` | L6817 | **Built**: `/usuarios`, `/usuarios/perfiles` (UC-AUTH-005..014); the tabs Planes de autorización and Segregación wait for UC-APR |
 | Configuración | Planes de Autorización (inserted L6837) | `planesAutorizacionERP` | L6818 | UC-APR |
-| Configuración | Organización y Centros | `organizacion` | `corrOrganization` L4490 (L4491) | **Built** as the tab "Estructura" of `/organizacion/dimensiones` (UC-DIM-001, 2026-11-20); its print waits for UC-REP |
+| Configuración | Organización y Centros | `organizacion` | `corrOrganization` L4490 (L4491) | **Built** as the tab "Estructura" of `/organizacion/dimensiones` (UC-DIM-001, 2026-11-20); its print waits for a later reporting slice, with the other printed masters |
 | Configuración | Configuración y Respaldos | `configEnt` | L3381; backups are infrastructure here | UC-ORG (to design) |
 
 Not in the final menu but defined: the entries list `partidas` (L2157), `pos` (L1421), `presupuestos` (L4293), `direccion` (L4487), `analisisCruzado` (L4291), `dimensionesAnaliticas` (L4292), `repDiario`, `rankings`, `disenador`, `comprasUI`, `asociados`, `facturaProveedorNueva`, and the books' `libroVentas` / `libroCompras` remaps of L12351 (the menu links `bbaLibroVentas` / `bbaLibroCompras`).
