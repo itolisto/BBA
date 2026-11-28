@@ -259,6 +259,28 @@ class ReceiptReturnApiTest : SaleTestBase() {
     }
 
     @Test
+    fun `TC-SAL-011-06 never dated after today`() {
+        // BR-TRE-015 (the user's decision of 2026-11-27): treasury's window ends at the earlier of the month's end and today (the
+        // clock's noon of the 26th); a line dated after today has an empty window, its default date refused too.
+        val c = company()
+        val r = returns(c)
+        val a = r.cheque(listOf(r.sale(1_400_000, date = day(22)) to 1_400_000L), date = day(22))
+        val b = r.cheque(listOf(r.sale(1_300_000, date = day(22)) to 1_300_000L), date = day(22))
+        val s = r.statement(listOf(day(24) to -1_400_000L, day(28) to -1_300_000L))
+        val line = r.lineId(s, -1_400_000)
+        r.returnOf(a, r.body(line = line, date = day(27))).expectError(400, "VALIDATION_FAILED").also {
+            assertEquals(setOf("date" to "OUT_OF_RANGE"), it.fieldErrors())
+            it.andExpect(jsonPath("$.fieldErrors[0].params.min").value("2026-11-24"))
+            it.andExpect(jsonPath("$.fieldErrors[0].params.max").value("2026-11-26"))
+        }
+        r.returnOf(b, r.body(line = r.lineId(s, -1_300_000))).expectError(400, "VALIDATION_FAILED").also {
+            assertEquals(setOf("date" to "OUT_OF_RANGE"), it.fieldErrors())
+        }
+        assertEquals(0L, r.returnCount(), "nothing recorded by the refusals")
+        r.returned(a, r.body(line = line, date = day(26))).andExpect(jsonPath("$.return.returnDate").value("2026-11-26"))
+    }
+
+    @Test
     fun `TC-SAL-011-07 one posting per line, both ways (BR-TRE-016)`() {
         val c = company()
         val r = returns(c)

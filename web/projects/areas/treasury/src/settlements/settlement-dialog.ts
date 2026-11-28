@@ -46,7 +46,7 @@ export interface SettlementDialogData {
 
 /**
  * "Registrar liquidación de tarjetas" (UC-TRE-015), from a pending payout line above zero: the bank account and the net are the
- * line's, fixed; the date starts as the line's (up to the month end) and the processor's reference as the line's; the user types the
+ * line's, fixed; the date starts as the line's (up to the month end or today, whichever is earlier, BR-TRE-015) and the processor's reference as the line's; the user types the
  * processor, the gross (the card sales settled) and the concept, and the commission is the gross less the net, never below zero. The
  * card sales pending settlement (the `CARD_RECEIVABLES` account's balance) are shown for who reads the reports and the chart; a gross
  * above them is refused by the server with what is available (E5). One `Idempotency-Key` for the dialog's life. Closes with the

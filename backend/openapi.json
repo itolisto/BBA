@@ -3730,7 +3730,7 @@
             "type" : [ "string", "null" ]
           },
           "date" : {
-            "description" : "The line's date by default; up to the statement's month end",
+            "description" : "The line's date by default; up to the statement's month end, not after today",
             "format" : "date",
             "type" : [ "string", "null" ]
           },

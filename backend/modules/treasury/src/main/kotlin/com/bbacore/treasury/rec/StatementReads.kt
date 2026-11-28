@@ -60,11 +60,17 @@ internal class StatementRow(
     val ordinal: Int get() = year * MONTHS + month - 1
 
     /**
-     * BR-TRE-015 (the user's decision of 2026-11-27): the dates a bank movement (UC-TRE-012) or a card settlement (UC-TRE-015)
-     * recorded from a line dated [lineDate] and matched in this statement may take, from the later of the line's date and this
-     * month's first day to this month's end; the first is a movement's default. The one window both use, so they cannot drift.
+     * BR-TRE-015 (the user's decisions of 2026-11-27): the dates a document recorded from a line dated [lineDate] and matched in this
+     * statement may take (a bank movement, UC-TRE-012; a card settlement, UC-TRE-015; and through `StatementPostings.lockLine` a
+     * deposit correction, UC-POS-010 A1, and a cheque's return, UC-SAL-011 A1), from the later of the line's date and this month's
+     * first day to the earlier of this month's end and [today], the business date of the injected clock; the first is a movement's
+     * default. Empty when [today] is before its start (a line dated later). The one window every path uses, so they cannot drift;
+     * the database's checks keep the month only (a database `current_date` would not see the tests' clock).
      */
-    fun lineDateWindow(lineDate: LocalDate): ClosedRange<LocalDate> = maxOf(lineDate, monthStart)..monthEnd
+    fun lineDateWindow(
+        lineDate: LocalDate,
+        today: LocalDate,
+    ): ClosedRange<LocalDate> = maxOf(lineDate, monthStart)..minOf(monthEnd, today)
 
     companion object {
         const val MONTHS = 12

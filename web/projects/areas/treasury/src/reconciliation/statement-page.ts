@@ -32,7 +32,8 @@ import {
   formatCount,
   formatDate,
   formatInstant,
-  formatMoney
+  formatMoney,
+  todayInGuatemala
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
@@ -528,7 +529,7 @@ export class StatementPage {
               reference: line.reference ?? '',
               description: line.description ?? '',
               bankAccountName: `${s.bankAccount.name} · ${s.bankAccount.bankName}`,
-              ...lineDateWindow(line, s)
+              ...lineDateWindow(line, s, todayInGuatemala())
             }
           },
           autoFocus: 'first-tabbable'
@@ -556,7 +557,7 @@ export class StatementPage {
             net: line.amount,
             reference: line.reference ?? '',
             description: line.description ?? '',
-            ...lineDateWindow(line, s)
+            ...lineDateWindow(line, s, todayInGuatemala())
           },
           autoFocus: 'first-tabbable'
         })
@@ -579,7 +580,7 @@ export class StatementPage {
       lineAmount: line.amount,
       reference: line.reference ?? '',
       description: line.description ?? '',
-      ...lineDateWindow(line, s)
+      ...lineDateWindow(line, s, todayInGuatemala())
     };
   }
 

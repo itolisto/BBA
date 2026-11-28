@@ -446,6 +446,8 @@ class MatchApiTest : ReconciliationTestBase() {
 
     @Test
     fun `TC-TRE-012-02 a debit note from a line`() {
+        // A day after November (BR-TRE-015: a document from a line is never dated after today), so the month's whole window is open.
+        clock.setTo(Instant.parse("2026-12-15T18:00:00Z"))
         val c = Company()
         val s = c.imported(11, listOf(L("2026-11-30", -4_500, "ND-77")), opening = 0)
         val line = c.lineId(s, -4_500)
@@ -481,6 +483,8 @@ class MatchApiTest : ReconciliationTestBase() {
 
     @Test
     fun `TC-TRE-012-03 kinds and the line's sign, dates`() {
+        // A day after November (BR-TRE-015: a document from a line is never dated after today), so the month's whole window is open.
+        clock.setTo(Instant.parse("2026-12-15T18:00:00Z"))
         val c = Company()
         val s =
             c.imported(
@@ -552,7 +556,33 @@ class MatchApiTest : ReconciliationTestBase() {
     }
 
     @Test
+    fun `TC-TRE-012-03 never dated after today`() {
+        // BR-TRE-015 (the user's decision of 2026-11-27): the window ends at the earlier of the month's end and today, the business
+        // date of the clock; a line dated after today has an empty window, its default date refused too.
+        clock.setTo(Instant.parse("2026-11-20T18:00:00Z"))
+        val c = Company()
+        val s = c.imported(11, listOf(L("2026-11-10", -700, "ND-8"), L("2026-11-25", -800, "ND-9")), opening = 0)
+        val line = c.lineId(s, -700)
+        val refused = c.fromLine(s, line, c.fee(""","date":"2026-11-21"""")).expectError(400, "VALIDATION_FAILED")
+        assertEquals(listOf("date" to "OUT_OF_RANGE"), refused.fieldErrors())
+        refused
+            .andExpect(jsonPath("$.fieldErrors[0].params.min").value("2026-11-10"))
+            .andExpect(jsonPath("$.fieldErrors[0].params.max").value("2026-11-20"))
+        assertEquals(
+            listOf("date" to "OUT_OF_RANGE"),
+            c.fromLine(s, c.lineId(s, -800), c.fee()).expectError(400, "VALIDATION_FAILED").fieldErrors(),
+        )
+        assertEquals(0, c.rows("SELECT 1 FROM bank_movement").size)
+        c
+            .fromLine(s, line, c.fee(""","date":"2026-11-20""""))
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.date").value("2026-11-20"))
+    }
+
+    @Test
     fun `TC-TRE-012-04 UC-TRE-007's checks and the period`() {
+        // A day after November (BR-TRE-015: a document from a line is never dated after today), so the month's whole window is open.
+        clock.setTo(Instant.parse("2026-12-15T18:00:00Z"))
         val c = Company()
         val october =
             c.imported(
@@ -797,6 +827,8 @@ class MatchApiTest : ReconciliationTestBase() {
 
     @Test
     fun `TC-TRE-012-05 permissions, replay, tenant isolation`() {
+        // A day after November (BR-TRE-015: a document from a line is never dated after today), so the month's whole window is open.
+        clock.setTo(Instant.parse("2026-12-15T18:00:00Z"))
         val a = Company()
         val s = a.imported(11, listOf(L("2026-11-30", -4_500, "ND")), opening = 0)
         val line = a.lineId(s, -4_500)

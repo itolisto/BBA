@@ -34,7 +34,10 @@ data class HeldStatementLine(
     val reference: String?,
     /** The later of the line's date and the month's first day (BR-TRE-015). */
     val windowStart: LocalDate,
-    /** The month's last day. */
+    /**
+     * The earlier of the month's last day and today, the business date of treasury's clock (BR-TRE-015); before [windowStart] when
+     * the line is dated after today (an empty window).
+     */
     val windowEnd: LocalDate,
 )
 

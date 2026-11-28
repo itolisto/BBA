@@ -30,6 +30,7 @@ import com.bbacore.platform.api.persistence.instantOrNull
 import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.platform.api.time.BusinessDate
 import com.bbacore.treasury.api.BankAccounts
 import com.bbacore.treasury.rec.LineClaims
 import com.bbacore.treasury.rec.LineMatchRef
@@ -328,8 +329,8 @@ internal class CardSettlementService(
             )
         }
         // BR-TRE-015: within the month of the statement it is matched in, not before the line (a carried line is dated in the later
-        // month); the window UC-TRE-012 shares.
-        val window = row.lineDateWindow(line.date)
+        // month) and not after today; the window UC-TRE-012 shares.
+        val window = row.lineDateWindow(line.date, BusinessDate.today(clock))
         if (command.date !in window) {
             throw ApiException(
                 GenericErrorCode.VALIDATION_FAILED,

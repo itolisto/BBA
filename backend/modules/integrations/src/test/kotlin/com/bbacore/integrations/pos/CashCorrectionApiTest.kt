@@ -555,6 +555,35 @@ class CashCorrectionApiTest : SaleTestBase() {
     }
 
     @Test
+    fun `TC-POS-010-10 never dated after today`() {
+        // BR-TRE-015 (the user's decision of 2026-11-27): the line's window ends at the earlier of the month's end and today (the
+        // clock's noon of the 26th, the deposits' day); a line dated after today has an empty window, its default date refused too.
+        val k = corrections()
+        val (session, deposit) = k.closedWithDeposit()
+        val (session2, deposit2) = k.closedWithDeposit()
+        val a = k.statement(listOf(day(26) to 90_000L, day(28) to 95_000L))
+        val line = k.lineId(a, 90_000)
+        k
+            .correct(session, deposit, k.body("FALTANTE", line = line, date = day(27)), by = k.reconciler)
+            .expectError(400, "VALIDATION_FAILED")
+            .also { assertEquals(setOf("date" to "OUT_OF_RANGE"), it.fieldErrors()) }
+            .andExpect(jsonPath("$.fieldErrors[0].params.min").value("2026-11-26"))
+            .andExpect(jsonPath("$.fieldErrors[0].params.max").value("2026-11-26"))
+        k
+            .correct(session2, deposit2, k.body("FALTANTE", line = k.lineId(a, 95_000)), by = k.reconciler)
+            .expectError(400, "VALIDATION_FAILED")
+            .also { assertEquals(setOf("date" to "OUT_OF_RANGE"), it.fieldErrors()) }
+        assertEquals(0, k.c.query("SELECT 1 FROM cash_deposit_correction").size, "nothing recorded by the refusals")
+        val shortage =
+            k
+                .correct(session, deposit, k.body("FALTANTE", line = line, date = day(26)), by = k.reconciler)
+                .andExpect(status().isCreated)
+                .read<List<Map<String, Any?>>>(k.depositPath(deposit) + ".corrections[0]")
+                .single()
+        assertEquals("2026-11-26", shortage["correctionDate"])
+    }
+
+    @Test
     fun `TC-POS-010-11 one posting per line, both ways`() {
         val k = corrections()
         val (session, deposit) = k.closedWithDeposit()

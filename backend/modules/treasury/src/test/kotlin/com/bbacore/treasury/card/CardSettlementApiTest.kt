@@ -227,6 +227,24 @@ class CardSettlementApiTest : CardTestBase() {
     }
 
     @Test
+    fun `TC-TRE-015-05 never dated after today`() {
+        // BR-TRE-015 (the user's decision of 2026-11-27): the window UC-TRE-012 shares ends at the earlier of the month's end and today
+        // (the clock's noon of the 26th); the body's check (E2, `max` today) refuses a later date before the window does (E8).
+        val k = Card()
+        val c = k.c
+        k.sales(500_000, "2026-11-02")
+        val s = c.imported(11, listOf(L("2026-11-20", 96_500)), opening = 0)
+        val line = c.lineId(s, 96_500)
+        k.settle(k.body(line, 100_000, 3_500, date = "2026-11-27")).expectError(400, "VALIDATION_FAILED").also {
+            assertEquals(listOf("date" to "OUT_OF_RANGE"), it.fieldErrors())
+            it.andExpect(jsonPath("$.fieldErrors[0].params.max").value("2026-11-26"))
+        }
+        assertEquals(0, c.rows("SELECT 1 FROM card_settlement").size)
+        val id = k.settled(line, 100_000, 3_500, date = "2026-11-26")
+        k.get(id).andExpect(jsonPath("$.date").value("2026-11-26"))
+    }
+
+    @Test
     fun `TC-TRE-015-05 a payout line carried from a closed month is matched in the next open one`() {
         val k = Card()
         val c = k.c

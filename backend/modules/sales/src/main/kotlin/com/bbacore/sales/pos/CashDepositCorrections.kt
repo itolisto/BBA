@@ -215,7 +215,7 @@ internal class CashDepositCorrectionService(
                 checkBound(command.kind, given, credited, overages, deposit.amount) // E8
                 given
             }
-        // E12: from a line, a day of its window, not before the deposit; else today in Guatemala.
+        // E12: from a line, a day of its window (never after today, BR-TRE-015), not before the deposit; else today in Guatemala.
         val date =
             if (held == null) {
                 BusinessDate.today(clock)

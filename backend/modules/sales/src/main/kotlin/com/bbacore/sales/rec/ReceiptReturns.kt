@@ -162,10 +162,10 @@ internal class ReceiptReturnService(
             if (held == null) {
                 BusinessDate.today(clock)
             } else {
-                // The window's end capped at today (db-reviewer 2026-11-27, W1): a return dated later would leave the aging at today
-                // short of the stored balance (C-005) until that day.
+                // The window's end is today at the latest (BR-TRE-015, treasury's window; db-reviewer 2026-11-27, W1): a return dated
+                // later would leave the aging at today short of the stored balance (C-005) until that day.
                 val start = maxOf(held.windowStart, receipt.receiptDate)
-                val end = minOf(held.windowEnd, BusinessDate.today(clock))
+                val end = held.windowEnd
                 val chosen = command.date ?: start
                 if (chosen.isBefore(start) || chosen.isAfter(end)) {
                     throw ApiException(

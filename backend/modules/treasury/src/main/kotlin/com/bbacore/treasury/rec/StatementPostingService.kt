@@ -8,6 +8,7 @@ import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.platform.api.time.BusinessDate
 import com.bbacore.treasury.api.HeldStatementLine
 import com.bbacore.treasury.api.StatementLineInfo
 import com.bbacore.treasury.api.StatementPostings
@@ -98,6 +99,7 @@ internal class StatementPostingService(
     private val matches: MatchService,
     private val claims: LineClaims,
     private val accountLines: AccountLines,
+    private val clock: Clock,
 ) : StatementPostings {
     @Transactional(propagation = Propagation.MANDATORY)
     override fun lines(ids: Collection<UUID>): Map<UUID, StatementLineInfo> {
@@ -139,7 +141,7 @@ internal class StatementPostingService(
                 matches.checkItem(row, bank, book, ref in matched) // UC-TRE-011 E5
             }
         }
-        val window = row.lineDateWindow(line.date)
+        val window = row.lineDateWindow(line.date, BusinessDate.today(clock))
         return HeldStatementLine(
             id = line.id,
             statementId = row.id,

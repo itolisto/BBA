@@ -325,12 +325,15 @@ export function lineKinds(amount: number): MovementKind[] {
 }
 
 /**
- * UC-TRE-012 step 1 and UC-TRE-015 (BR-TRE-015): a movement or settlement recorded from a line is dated within the statement's month,
- * from the later of the line's date and the month's first day (a carried line) to the month end; the server shares one window too.
+ * BR-TRE-015 (UC-TRE-012 step 1, UC-TRE-015, UC-POS-010 A1, UC-SAL-011 A1): a document recorded from a line is dated within the
+ * statement's month, from the later of the line's date and the month's first day (a carried line) to the earlier of the month end and
+ * [today] (the user's decision of 2026-11-27: never after today); the server shares one window too. `min` is after `max` for a line
+ * dated after today (an empty window, which the server refuses too).
  */
-export function lineDateWindow(line: Pick<StatementLineResponse, 'date'>, statement: Period): { min: string; max: string } {
+export function lineDateWindow(line: Pick<StatementLineResponse, 'date'>, statement: Period, today: string): { min: string; max: string } {
   const start = monthStart(statement);
-  return { min: line.date > start ? line.date : start, max: monthEnd(statement) };
+  const end = monthEnd(statement);
+  return { min: line.date > start ? line.date : start, max: today < end ? today : end };
 }
 
 /** UC-TRE-015 step 1: the commission is the gross less the line's amount, which is the net; null until the gross is typed. */
@@ -518,16 +521,11 @@ export function lineCorrection(lineAmount: number, statementBankAccountId: strin
 
 /**
  * BR-TRE-015 for a document recorded from a line: from the later of the line's window start and the document's own date, to the
- * window's end, or today when earlier (a cheque's return, as built); null when the window is empty (the document is later).
+ * window's end (today at the latest, [lineDateWindow]); null when the window is empty (the document or the line is later).
  */
-export function documentWindow(
-  window: { min: string; max: string },
-  documentDate: string,
-  today?: string
-): { min: string; max: string } | null {
+export function documentWindow(window: { min: string; max: string }, documentDate: string): { min: string; max: string } | null {
   const min = documentDate > window.min ? documentDate : window.min;
-  const max = today !== undefined && today < window.max ? today : window.max;
-  return min > max ? null : { min, max };
+  return min > window.max ? null : { min, max: window.max };
 }
 
 /** UC-SAL-011 A1 step 1: the live cheque receipts of the account whose amount is the line's below zero, the newest first. */

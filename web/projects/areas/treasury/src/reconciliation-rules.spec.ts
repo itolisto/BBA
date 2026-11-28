@@ -137,11 +137,9 @@ describe('documentWindow (BR-TRE-015 for a document from a line)', () => {
   it('starts at the later of the window and the document, and ends at the window or today', () => {
     expect(documentWindow({ min: '2026-11-01', max: '2026-11-30' }, '2026-10-20')).toEqual({ min: '2026-11-01', max: '2026-11-30' });
     expect(documentWindow({ min: '2026-11-29', max: '2026-11-30' }, '2026-11-28')).toEqual({ min: '2026-11-29', max: '2026-11-30' });
-    expect(documentWindow({ min: '2026-11-01', max: '2026-11-30' }, '2026-11-10', '2026-11-27')).toEqual({
-      min: '2026-11-10',
-      max: '2026-11-27'
-    });
+    expect(documentWindow({ min: '2026-11-01', max: '2026-11-27' }, '2026-11-10')).toEqual({ min: '2026-11-10', max: '2026-11-27' });
     expect(documentWindow({ min: '2026-11-01', max: '2026-11-30' }, '2026-12-01')).toBeNull();
+    expect(documentWindow({ min: '2026-11-28', max: '2026-11-27' }, '2026-11-10')).toBeNull();
   });
 });
 
@@ -234,9 +232,13 @@ describe('periods (UC-TRE-009 step 1, E2)', () => {
     expect(monthEnd({ year: 2028, month: 2 })).toBe('2028-02-29');
   });
 
-  it('dates a movement from a line between the line and the month end; a carried line from the month start', () => {
-    expect(lineDateWindow({ date: '2026-11-05' }, { year: 2026, month: 11 })).toEqual({ min: '2026-11-05', max: '2026-11-30' });
-    expect(lineDateWindow({ date: '2026-10-20' }, { year: 2026, month: 11 })).toEqual({ min: '2026-11-01', max: '2026-11-30' });
+  it('dates a document from a line between the line and the month end or today; a carried line from the month start', () => {
+    const november = { year: 2026, month: 11 };
+    expect(lineDateWindow({ date: '2026-11-05' }, november, '2026-12-03')).toEqual({ min: '2026-11-05', max: '2026-11-30' });
+    expect(lineDateWindow({ date: '2026-10-20' }, november, '2026-12-03')).toEqual({ min: '2026-11-01', max: '2026-11-30' });
+    // BR-TRE-015 (the user's decision of 2026-11-27): never after today; a line dated after today leaves the window empty.
+    expect(lineDateWindow({ date: '2026-11-05' }, november, '2026-11-27')).toEqual({ min: '2026-11-05', max: '2026-11-27' });
+    expect(lineDateWindow({ date: '2026-11-28' }, november, '2026-11-27')).toEqual({ min: '2026-11-28', max: '2026-11-27' });
   });
 
   it('offers the kinds the sign allows (UC-TRE-012 E3)', () => {

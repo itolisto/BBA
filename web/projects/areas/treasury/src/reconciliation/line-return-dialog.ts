@@ -15,8 +15,7 @@ import {
   SelectComponent,
   SpinnerComponent,
   formatDate,
-  formatMoney,
-  todayInGuatemala
+  formatMoney
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, startWith } from 'rxjs';
@@ -49,7 +48,7 @@ const RECEIPTS = 200;
  * `receipt.read` and `receipt.return`: the treasurer picks the receipt among the account's posted cheque receipts whose amount is the
  * line's (the latest 200 of the account are read, the list filters by account, form and status, not by amount), the date the window's
  * first day (the later of the line's date, the month's first day and the receipt's date), changeable up to the month end or today,
- * whichever is earlier, and the reason. The return is matched with the line in the same request. Sends the receipt's version as
+ * whichever is earlier (BR-TRE-015, the line's window), and the reason. The return is matched with the line in the same request. Sends the receipt's version as
  * `If-Match` and one `Idempotency-Key` per body.
  */
 @Component({
@@ -158,7 +157,6 @@ export class LineReturnDialog implements OnInit {
   private readonly destroy = inject(DestroyRef);
   private readonly key = new IdempotencyKey();
   private sentBody: string | null = null;
-  private readonly today = todayInGuatemala();
 
   protected readonly reasonLength = REASON_LENGTH;
   protected readonly facts: KeyValueItem[] = [
@@ -201,10 +199,10 @@ export class LineReturnDialog implements OnInit {
     const id = this.form.controls.receiptId.value;
     return (this.receipts() ?? []).find((receipt) => receipt.id === id) ?? null;
   });
-  /** UC-SAL-011 E8 (as built): from the later of the window start and the receipt's date, to the month end or today. */
+  /** UC-SAL-011 E8: from the later of the window start and the receipt's date, to the window's end (the month end or today). */
   protected readonly window = computed(() => {
     const receipt = this.receipt();
-    return receipt ? documentWindow({ min: this.data.min, max: this.data.max }, receipt.receiptDate, this.today) : null;
+    return receipt ? documentWindow({ min: this.data.min, max: this.data.max }, receipt.receiptDate) : null;
   });
   protected readonly ready = computed(() => {
     this.values();
@@ -214,7 +212,7 @@ export class LineReturnDialog implements OnInit {
   ngOnInit(): void {
     this.form.controls.receiptId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((id) => {
       const picked = (this.receipts() ?? []).find((receipt) => receipt.id === id);
-      const window = picked ? documentWindow({ min: this.data.min, max: this.data.max }, picked.receiptDate, this.today) : null;
+      const window = picked ? documentWindow({ min: this.data.min, max: this.data.max }, picked.receiptDate) : null;
       if (window) this.form.controls.date.setValue(window.min);
       this.failure.set(null);
     });

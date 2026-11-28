@@ -298,7 +298,7 @@ internal data class DiscardLinesRequest(
 @Schema(description = "The body of UC-TRE-012: UC-TRE-007's without bankAccountId and amount")
 internal data class LineMovementRequest(
     val kind: String,
-    @field:Schema(description = "The line's date by default; up to the statement's month end") val date: LocalDate?,
+    @field:Schema(description = "The line's date by default; up to the statement's month end, not after today") val date: LocalDate?,
     @field:Schema(maxLength = 200) val concept: String,
     val counterpartAccountId: UUID?,
     val destinationBankAccountId: UUID?,

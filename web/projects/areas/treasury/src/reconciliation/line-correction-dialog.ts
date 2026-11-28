@@ -65,7 +65,7 @@ type Dimension = 'costCenterId' | 'businessLineId' | 'projectId';
  * exists, so the session first and then its live deposits), then the deposit; the dialog proposes the kind from the line and the
  * deposit ("Se acreditó en otra cuenta" on another account's statement, for the line's amount; on the deposit's own account a
  * shortage or an overage of the difference), the date the window's first day (the later of the line's date, the month's first day
- * and the deposit's date), changeable up to the month end, and asks for the reason on one line and, for a shortage or an overage,
+ * and the deposit's date), changeable up to the month end or today, whichever is earlier (BR-TRE-015), and asks for the reason on one line and, for a shortage or an overage,
  * the dimensions of "Diferencias de caja". The correction is matched with the line in the same request (one line to two items for an
  * amount: the deposit's and the correction's). One `Idempotency-Key` per body.
  */
@@ -312,7 +312,7 @@ export class LineCorrectionDialog implements OnInit {
       barred: this.barOf(deposit)
     });
   });
-  /** E12: the date from the later of the line's window start and the deposit's date, to the month end. */
+  /** E12: the date from the later of the line's window start and the deposit's date, to the window's end (the month end or today). */
   protected readonly window = computed(() => {
     const deposit = this.deposit();
     return deposit ? documentWindow({ min: this.data.min, max: this.data.max }, deposit.depositDate) : null;

@@ -18,6 +18,7 @@ import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.platform.api.time.BusinessDate
 import com.bbacore.treasury.tre.BankMovementCommand
 import com.bbacore.treasury.tre.BankMovementKind
 import com.bbacore.treasury.tre.BankMovementResponse
@@ -301,9 +302,9 @@ internal class MatchService(
                 mapOf("lineAmount" to line.amount, "amount" to amount, "kind" to command.kind.name),
             )
         }
-        // E5 (the date's window, BR-TRE-015: a carried line dated in this statement's month) and E2 (the bank's reference, the line's
-        // by default), in one answer. The default date is the window's first day.
-        val window = row.lineDateWindow(line.date)
+        // E5 (the date's window, BR-TRE-015: a carried line dated in this statement's month, never after today) and E2 (the bank's
+        // reference, the line's by default), in one answer. The default date is the window's first day.
+        val window = row.lineDateWindow(line.date, BusinessDate.today(clock))
         val date = command.date ?: window.start
         val errors = mutableListOf<FieldError>()
         if (date !in window) {
