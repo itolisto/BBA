@@ -1,0 +1,6 @@
+NIT emisor;Nombre emisor;Tipo de DTE;Serie;Número DTE;Número de autorización;Fecha emisión;Estado;Moneda;Total;IVA;IDP
+1234567K;Papelería y Suministros El Estudiante;FACT;E2E;201-{RUN};;{TODAY};Vigente;GTQ;112.00;12.00;
+{UNKNOWN_NIT};Proveedor Sintético Desconocido;FACT;E2E;202-{RUN};;{TODAY};Vigente;GTQ;224.00;24.00;
+45871236;Distribuidora La Económica, S.A.;FACT;E2E;203-{RUN};;{TODAY};Vigente;GTQ;336.00;31.00;30.00
+1234567K;Papelería y Suministros El Estudiante;FACT;E2E;204-{RUN};;{TODAY};Anulado;GTQ;56.00;6.00;
+98765432;Servicios de Limpieza Brillante, S.A.;FACT;E2E;205-{RUN};;{TODAY};Vigente;GTQ;448.00;48.00;

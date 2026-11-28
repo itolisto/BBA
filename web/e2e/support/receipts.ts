@@ -36,6 +36,8 @@ export async function recordReceipt(
     applications: readonly { saleId: string; amount: number }[];
     form?: 'EFECTIVO' | 'TRANSFERENCIA' | 'CHEQUE';
     reference?: string;
+    /** Another bank account than the paying one (a cheque returned from the reconciliation's account, TC-SAL-011-18). */
+    bankAccountId?: string;
   }
 ): Promise<ReceiptJson> {
   const form = options.form ?? 'TRANSFERENCIA';
@@ -49,7 +51,7 @@ export async function recordReceipt(
       form,
       ...(form === 'EFECTIVO'
         ? { branchId: branch }
-        : { bankAccountId: await payingBankId(page), reference: options.reference ?? freshReceiptReference() }),
+        : { bankAccountId: options.bankAccountId ?? (await payingBankId(page)), reference: options.reference ?? freshReceiptReference() }),
       amount: options.applications.reduce((sum, application) => sum + application.amount, 0),
       applications: options.applications
     },

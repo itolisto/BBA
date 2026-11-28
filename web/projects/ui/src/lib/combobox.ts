@@ -1,4 +1,16 @@
-import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DoCheck,
+  ElementRef,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild
+} from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatAutocomplete, MatAutocompleteTrigger, type MatAutocompleteSelectedEvent } from '@angular/material/autocomplete';
@@ -117,7 +129,7 @@ export function enterChoiceOf(options: readonly ComboOption[], typed: string): E
     }
   `
 })
-export class ComboboxComponent {
+export class ComboboxComponent implements DoCheck {
   readonly label = input.required<string>();
   /** The id of the chosen option, or null. */
   readonly control = input.required<FormControl<string | null>>();
@@ -151,6 +163,20 @@ export class ComboboxComponent {
   private readonly events = toSignal(toObservable(this.control).pipe(switchMap((control) => control.events.pipe(startWith(null)))), {
     initialValue: null
   });
+
+  /**
+   * The box follows the model's disabled state: a field the page fixes is shown disabled (components.md, every state). Checked on
+   * every change detection, since a control disabled or enabled without its events (`emitEvent: false`) emits nothing to follow.
+   */
+  protected readonly disabledState = signal(false);
+
+  ngDoCheck(): void {
+    const disabled = this.control().disabled;
+    if (disabled === this.text.disabled) return;
+    if (disabled) this.text.disable({ emitEvent: false });
+    else this.text.enable({ emitEvent: false });
+    this.disabledState.set(disabled);
+  }
 
   protected readonly error = computed<FieldErrorText | null>(() => {
     this.events();

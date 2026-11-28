@@ -40,7 +40,7 @@ import {
 } from '../invoice-rules';
 import { dateFilterOf, idFilterOf, orderPageOf } from '../order-rules';
 import { isPaid } from '../payment-rules';
-import { loadSuppliers, supplierOptions } from '../orders/order-choices';
+import { loadSuppliers, supplierOptions } from '@bba/widgets';
 
 type Load =
   { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: SupplierInvoiceResponse[]; hasNext: boolean };

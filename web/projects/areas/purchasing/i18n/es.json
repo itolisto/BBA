@@ -282,52 +282,7 @@
     "invoiceForm": {
       "title": "Registrar factura de proveedor",
       "subtitle": "Los precios son los del DTE del proveedor, con IVA incluido",
-      "back": "Volver",
-      "loading": "Cargando proveedores, artículos, cuentas y dimensiones…",
-      "header": "Encabezado de la factura",
-      "date": "Fecha de la factura",
-      "series": "Serie del DTE",
-      "number": "Número del DTE",
-      "authorization": "Número de autorización",
-      "authorizationHint": "Opcional: el UUID que certificó la SAT",
-      "order": "Facturar una OC",
-      "orderNoSupplier": "Elija primero el proveedor",
-      "orderLoading": "Buscando las órdenes abiertas del proveedor…",
-      "orderNone": "El proveedor no tiene órdenes aprobadas pendientes de facturar: la factura es directa",
-      "orderHint": "Opcional: sin orden, la factura es directa",
-      "orderOption": "{{date}} · {{branch}} · pendiente Q {{pending}}",
-      "vatHint": "Base e IVA a la tasa de {{rate}} % de la fecha de la factura",
-      "vatNotAllowed": "El régimen de IVA del proveedor no da derecho a crédito fiscal",
-      "itemAccount": "Artículo, o descripción y cuenta",
-      "orderLinesNote": "Las líneas son las de la orden: puede bajar la cantidad, cambiar el precio o quitar una línea.",
-      "post": "Contabilizar",
-      "supplierInfo": "NIT {{nit}} · {{days}} días de crédito · límite {{limit}} · IVA {{regime}}",
-      "noLimit": "sin límite",
-      "pending": "Línea {{line}} de la orden · pendiente {{pending}}",
-      "dteInvalid": "Use solo letras, números y guiones.",
-      "authorizationInvalid": "Escriba el número de autorización completo (formato UUID) o déjelo vacío.",
-      "dateTooEarly": "La fecha no puede ser anterior al {{date}}.",
-      "abovePending": "Supera lo pendiente de la orden: {{pending}}.",
-      "seeDuplicate": "Ver la factura registrada",
-      "systemAccounts": "Ir a Cuentas del sistema",
-      "done": "Se contabilizó la factura {{number}} con la partida {{entry}}.",
-      "confirm": {
-        "title": "¿Contabilizar la factura {{dte}}?",
-        "message": "{{supplier}}, total Q {{total}} (IVA incluido). La factura se contabiliza al confirmar y queda en cuentas por pagar; después solo se corrige anulándola.",
-        "stock": "Sus líneas de inventario ingresan hoy a la existencia de la sucursal.",
-        "noStock": "No tiene líneas de inventario: no mueve existencias.",
-        "confirm": "Contabilizar"
-      }
-    },
-    "vatRegime": {
-      "GENERAL_12": "general 12 %",
-      "PEQUENO": "pequeño contribuyente",
-      "EXENTO": "exento"
-    },
-    "role": {
-      "INVENTORY": "Inventario",
-      "VAT_CREDIT": "IVA crédito fiscal",
-      "SUPPLIERS": "Proveedores"
+      "back": "Volver"
     },
     "supplierStatus": {
       "PENDIENTE_VALIDACION": "pendiente de revisión",
@@ -336,18 +291,6 @@
       "RECHAZADO": "rechazado",
       "INACTIVO": "inactivo",
       "BLOQUEADO": "bloqueado"
-    },
-    "preview": {
-      "title": "Vista previa de la partida",
-      "empty": "La partida aparece aquí cuando una línea tiene cantidad y precio.",
-      "account": "Cuenta",
-      "description": "Descripción",
-      "debit": "Debe",
-      "credit": "Haber",
-      "noAccount": "Sin cuenta",
-      "vat": "IVA crédito fiscal",
-      "payables": "Cuentas por pagar al proveedor",
-      "note": "Es una vista previa: la partida la arma el sistema al contabilizar, con las cuentas del sistema o las del proveedor."
     },
     "payables": {
       "title": "Cuentas por pagar",

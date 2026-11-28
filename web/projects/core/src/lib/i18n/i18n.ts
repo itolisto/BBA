@@ -15,14 +15,14 @@ import { Observable, firstValueFrom, forkJoin, map } from 'rxjs';
 export const LANGUAGE = 'es';
 
 /**
- * Translations are split into namespace files that each project owns (web/CLAUDE.md, i18n): `core`, `ui` and `web` load at start;
+ * Translations are split into namespace files that each project owns (web/CLAUDE.md, i18n): `core`, `ui`, `widgets` and `web` load at start;
  * an area loads its own with its routes (`withNamespace`). A file holds its keys under its own name (`{ "ledger": { ... } }`).
  * Namespace `areas/<area>` is served from `/i18n/areas/<area>/i18n/<lang>.json` (angular.json assets).
  */
 @Injectable({ providedIn: 'root' })
 export class NamespaceLoader extends TranslateLoader {
   private readonly http = inject(HttpClient);
-  private readonly namespaces = new Set<string>(['core', 'ui', 'web']);
+  private readonly namespaces = new Set<string>(['core', 'ui', 'widgets', 'web']);
 
   has(namespace: string): boolean {
     return this.namespaces.has(namespace);

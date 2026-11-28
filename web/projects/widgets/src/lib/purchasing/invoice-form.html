@@ -1,24 +1,18 @@
-<bba-page-header [title]="'purchasing.invoiceForm.title' | translate" [subtitle]="'purchasing.invoiceForm.subtitle' | translate">
-  <div actions>
-    <bba-button variant="text" icon="arrow_back" [label]="'purchasing.invoiceForm.back' | translate" (clicked)="back()" />
-  </div>
-</bba-page-header>
-
 @switch (load().state) {
   @case ('loading') {
-    <bba-spinner [label]="'purchasing.invoiceForm.loading' | translate" />
+    <bba-spinner [label]="'widgets.invoiceForm.loading' | translate" />
   }
   @case ('error') {
     <bba-error-state [error]="$any(load()).error" (retry)="start()" />
   }
   @default {
     <form class="form-stack" [formGroup]="form" (ngSubmit)="save()" novalidate>
-      <section class="header" [attr.aria-label]="'purchasing.invoiceForm.header' | translate">
+      <section class="header" [attr.aria-label]="'widgets.invoiceForm.header' | translate">
         <div class="form-row">
           <bba-combobox
             class="supplier"
             data-testid="invoice-supplier"
-            [label]="'purchasing.invoice.supplier' | translate"
+            [label]="'widgets.invoiceForm.field.supplier' | translate"
             [control]="supplierId"
             [options]="choiceList('supplierOptions')"
             [hint]="supplierInfo()"
@@ -26,7 +20,7 @@
           <bba-date-input
             class="date"
             data-testid="invoice-date"
-            [label]="'purchasing.invoiceForm.date' | translate"
+            [label]="'widgets.invoiceForm.date' | translate"
             [control]="invoiceDate"
             [min]="firstDate"
             [max]="today"
@@ -37,7 +31,7 @@
           <bba-field
             class="dte"
             data-testid="dte-series"
-            [label]="'purchasing.invoiceForm.series' | translate"
+            [label]="'widgets.invoiceForm.series' | translate"
             [control]="dteSeries"
             [maxLength]="dteLength"
             name="dteSeries"
@@ -45,7 +39,7 @@
           <bba-field
             class="dte"
             data-testid="dte-number"
-            [label]="'purchasing.invoiceForm.number' | translate"
+            [label]="'widgets.invoiceForm.number' | translate"
             [control]="dteNumber"
             [maxLength]="dteLength"
             name="dteNumber"
@@ -53,9 +47,9 @@
           <bba-field
             class="authorization"
             data-testid="dte-authorization"
-            [label]="'purchasing.invoiceForm.authorization' | translate"
+            [label]="'widgets.invoiceForm.authorization' | translate"
             [control]="dteAuthorization"
-            [hint]="'purchasing.invoiceForm.authorizationHint' | translate"
+            [hint]="'widgets.invoiceForm.authorizationHint' | translate"
             name="dteAuthorization"
           />
         </div>
@@ -63,7 +57,7 @@
           <bba-combobox
             class="dimension"
             data-testid="invoice-branch"
-            [label]="'purchasing.invoice.branch' | translate"
+            [label]="'widgets.invoiceForm.field.branch' | translate"
             [control]="branchId"
             [options]="choiceList('branchOptions')"
           />
@@ -71,26 +65,26 @@
             <bba-combobox
               class="dimension"
               data-testid="invoice-cost-center"
-              [label]="'purchasing.invoice.costCenter' | translate"
+              [label]="'widgets.invoiceForm.field.costCenter' | translate"
               [control]="costCenterId"
               [options]="choiceList('costCenterOptions')"
-              [hint]="'purchasing.form.optional' | translate"
+              [hint]="'widgets.invoiceForm.optional' | translate"
             />
             <bba-combobox
               class="dimension"
               data-testid="invoice-business-line"
-              [label]="'purchasing.invoice.businessLine' | translate"
+              [label]="'widgets.invoiceForm.field.businessLine' | translate"
               [control]="businessLineId"
               [options]="choiceList('businessLineOptions')"
-              [hint]="'purchasing.form.optional' | translate"
+              [hint]="'widgets.invoiceForm.optional' | translate"
             />
             <bba-combobox
               class="dimension"
               data-testid="invoice-project"
-              [label]="'purchasing.invoice.project' | translate"
+              [label]="'widgets.invoiceForm.field.project' | translate"
               [control]="projectId"
               [options]="choiceList('projectOptions')"
-              [hint]="'purchasing.form.optional' | translate"
+              [hint]="'widgets.invoiceForm.optional' | translate"
             />
           }
         </div>
@@ -98,34 +92,31 @@
           <bba-combobox
             class="order"
             data-testid="invoice-order"
-            [label]="'purchasing.invoiceForm.order' | translate"
+            [label]="'widgets.invoiceForm.order' | translate"
             [control]="purchaseOrderId"
             [options]="orderChoices()"
             [hint]="
               (!supplierId.value
-                ? 'purchasing.invoiceForm.orderNoSupplier'
+                ? 'widgets.invoiceForm.orderNoSupplier'
                 : ordersLoading()
-                  ? 'purchasing.invoiceForm.orderLoading'
+                  ? 'widgets.invoiceForm.orderLoading'
                   : openOrders().length === 0
-                    ? 'purchasing.invoiceForm.orderNone'
-                    : 'purchasing.invoiceForm.orderHint'
+                    ? 'widgets.invoiceForm.orderNone'
+                    : 'widgets.invoiceForm.orderHint'
               ) | translate
             "
           />
           <div class="vat" data-testid="vat-credit">
             <bba-switch
-              [label]="'purchasing.invoice.vatCredit' | translate"
+              [label]="'widgets.invoiceForm.field.vatCredit' | translate"
               [control]="vatCredit"
-              [hint]="
-                (vatCredit.disabled && supplierId.value ? 'purchasing.invoiceForm.vatNotAllowed' : 'purchasing.invoiceForm.vatHint')
-                  | translate: { rate: rateText() }
-              "
+              [hint]="vatHintKey() | translate: { rate: rateText() }"
             />
           </div>
         </div>
         <bba-field
           data-testid="invoice-notes"
-          [label]="'purchasing.order.notes' | translate"
+          [label]="'widgets.invoiceForm.field.notes' | translate"
           [control]="notes"
           [multiline]="true"
           [rows]="2"
@@ -138,21 +129,21 @@
         <table class="data-table lines" data-testid="form-lines">
           <caption class="sr-only">
             {{
-              'purchasing.invoicePage.lines' | translate
+              'widgets.invoiceForm.lines' | translate
             }}
           </caption>
           <thead>
             <tr>
-              <th scope="col" class="num col-no">{{ 'purchasing.line.no' | translate }}</th>
-              <th scope="col" class="col-kind">{{ 'purchasing.line.kind' | translate }}</th>
-              <th scope="col" class="col-item">{{ 'purchasing.invoiceForm.itemAccount' | translate }}</th>
-              <th scope="col" class="num col-quantity">{{ 'purchasing.line.quantity' | translate }}</th>
-              <th scope="col" class="num col-price">{{ 'purchasing.line.unitPrice' | translate }}</th>
-              <th scope="col" class="num col-figure">{{ 'purchasing.line.amount' | translate }}</th>
-              <th scope="col" class="num col-figure">{{ 'purchasing.invoiceLine.base' | translate }}</th>
-              <th scope="col" class="num col-figure">{{ 'purchasing.invoiceLine.vat' | translate }}</th>
+              <th scope="col" class="num col-no">{{ 'widgets.invoiceForm.line.no' | translate }}</th>
+              <th scope="col" class="col-kind">{{ 'widgets.invoiceForm.line.kind' | translate }}</th>
+              <th scope="col" class="col-item">{{ 'widgets.invoiceForm.itemAccount' | translate }}</th>
+              <th scope="col" class="num col-quantity">{{ 'widgets.invoiceForm.line.quantity' | translate }}</th>
+              <th scope="col" class="num col-price">{{ 'widgets.invoiceForm.line.unitPrice' | translate }}</th>
+              <th scope="col" class="num col-figure">{{ 'widgets.invoiceForm.line.amount' | translate }}</th>
+              <th scope="col" class="num col-figure">{{ 'widgets.invoiceForm.line.base' | translate }}</th>
+              <th scope="col" class="num col-figure">{{ 'widgets.invoiceForm.line.vat' | translate }}</th>
               <th scope="col" class="actions col-actions">
-                <span class="sr-only">{{ 'purchasing.form.lineActions' | translate }}</span>
+                <span class="sr-only">{{ 'widgets.invoiceForm.line.actions' | translate }}</span>
               </th>
             </tr>
           </thead>
@@ -163,7 +154,7 @@
                 <td>
                   <bba-select
                     data-testid="line-kind"
-                    [label]="'purchasing.line.kind' | translate"
+                    [label]="'widgets.invoiceForm.line.kind' | translate"
                     [control]="row.controls.kind"
                     [options]="kindOptions"
                   />
@@ -173,20 +164,20 @@
                     @if (kindOf(row) === 'INVENTARIO') {
                       <bba-combobox
                         data-testid="line-product"
-                        [label]="'purchasing.form.product' | translate"
+                        [label]="'widgets.invoiceForm.line.product' | translate"
                         [control]="row.controls.productId"
                         [options]="choiceList('productOptions')"
                       />
                     } @else {
                       <bba-field
                         data-testid="line-description"
-                        [label]="'purchasing.form.description' | translate"
+                        [label]="'widgets.invoiceForm.line.description' | translate"
                         [control]="row.controls.description"
                         [maxLength]="descriptionLength"
                       />
                       <bba-combobox
                         data-testid="line-account"
-                        [label]="'purchasing.invoiceLine.account' | translate"
+                        [label]="'widgets.invoiceForm.line.account' | translate"
                         [control]="row.controls.accountId"
                         [options]="choiceList('accountOptions')"
                       />
@@ -199,7 +190,7 @@
                 <td>
                   <bba-field
                     data-testid="line-quantity"
-                    [label]="'purchasing.line.quantity' | translate"
+                    [label]="'widgets.invoiceForm.line.quantity' | translate"
                     [control]="row.controls.quantity"
                     inputMode="decimal"
                   />
@@ -207,7 +198,7 @@
                 <td>
                   <bba-money-input
                     data-testid="line-price"
-                    [label]="'purchasing.form.price' | translate"
+                    [label]="'widgets.invoiceForm.line.price' | translate"
                     [control]="row.controls.unitPrice"
                   />
                 </td>
@@ -219,7 +210,7 @@
                     variant="icon"
                     icon="close"
                     data-testid="remove-line"
-                    [ariaLabel]="'purchasing.form.removeLine' | translate: { line: index + 1 }"
+                    [ariaLabel]="'widgets.invoiceForm.line.remove' | translate: { line: index + 1 }"
                     [disabled]="lines.length <= 1"
                     (clicked)="removeLine(index)"
                   />
@@ -229,7 +220,7 @@
           </tbody>
           <tfoot>
             <tr class="totals">
-              <th scope="row" colspan="5">{{ 'purchasing.invoicePage.totals' | translate }}</th>
+              <th scope="row" colspan="5">{{ 'widgets.invoiceForm.totals' | translate }}</th>
               <td class="num cell-nowrap" data-testid="form-total">Q {{ formatMoney(summary().total) }}</td>
               <td class="num cell-nowrap" data-testid="form-base">Q {{ formatMoney(summary().base) }}</td>
               <td class="num cell-nowrap" data-testid="form-vat">Q {{ formatMoney(summary().vat) }}</td>
@@ -244,32 +235,32 @@
           variant="text"
           icon="add"
           data-testid="add-line"
-          [label]="'purchasing.form.addLine' | translate"
+          [label]="'widgets.invoiceForm.line.add' | translate"
           [disabled]="lines.length >= maxLines || billing()"
           (clicked)="addLine()"
         />
         @if (billing()) {
-          <p class="text-secondary note">{{ 'purchasing.invoiceForm.orderLinesNote' | translate }}</p>
+          <p class="text-secondary note">{{ 'widgets.invoiceForm.orderLinesNote' | translate }}</p>
         }
       </div>
 
-      <bba-card [heading]="'purchasing.preview.title' | translate">
+      <bba-card [heading]="'widgets.invoiceForm.preview.title' | translate">
         @if (summary().preview.length === 0) {
-          <p class="text-secondary note" data-testid="preview-empty">{{ 'purchasing.preview.empty' | translate }}</p>
+          <p class="text-secondary note" data-testid="preview-empty">{{ 'widgets.invoiceForm.preview.empty' | translate }}</p>
         } @else {
           <div class="table-wrap">
             <table class="data-table preview" data-testid="entry-preview">
               <caption class="sr-only">
                 {{
-                  'purchasing.preview.title' | translate
+                  'widgets.invoiceForm.preview.title' | translate
                 }}
               </caption>
               <thead>
                 <tr>
-                  <th scope="col">{{ 'purchasing.preview.account' | translate }}</th>
-                  <th scope="col">{{ 'purchasing.preview.description' | translate }}</th>
-                  <th scope="col" class="num">{{ 'purchasing.preview.debit' | translate }}</th>
-                  <th scope="col" class="num">{{ 'purchasing.preview.credit' | translate }}</th>
+                  <th scope="col">{{ 'widgets.invoiceForm.preview.account' | translate }}</th>
+                  <th scope="col">{{ 'widgets.invoiceForm.preview.description' | translate }}</th>
+                  <th scope="col" class="num">{{ 'widgets.invoiceForm.preview.debit' | translate }}</th>
+                  <th scope="col" class="num">{{ 'widgets.invoiceForm.preview.credit' | translate }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -279,7 +270,7 @@
                       @if (line.account; as account) {
                         <span class="mono">{{ account.code }}</span> {{ account.name }}
                       } @else {
-                        <span class="text-secondary">{{ 'purchasing.preview.noAccount' | translate }}</span>
+                        <span class="text-secondary">{{ 'widgets.invoiceForm.preview.noAccount' | translate }}</span>
                       }
                     </td>
                     <td>{{ line.text ? (line.text.key | translate: line.text.params) : (line.description ?? '') }}</td>
@@ -290,7 +281,7 @@
               </tbody>
             </table>
           </div>
-          <p class="text-secondary text-caption note">{{ 'purchasing.preview.note' | translate }}</p>
+          <p class="text-secondary text-caption note">{{ 'widgets.invoiceForm.preview.note' | translate }}</p>
         }
       </bba-card>
 
@@ -303,15 +294,29 @@
         </div>
       }
 
+      @if (difference(); as difference) {
+        <bba-banner tone="warning" data-testid="expected-difference">
+          {{
+            'widgets.invoiceForm.expected.differs'
+              | translate
+                : { total: formatMoney(summary().total), expected: formatMoney(expected() ?? 0), difference: formatMoney(difference) }
+          }}
+        </bba-banner>
+      } @else if (expected() !== null) {
+        <p class="text-secondary note" data-testid="expected-matches">
+          {{ 'widgets.invoiceForm.expected.matches' | translate: { expected: formatMoney(expected() ?? 0) } }}
+        </p>
+      }
+
       <div class="submit">
         <bba-button
           variant="filled"
           type="submit"
           icon="task_alt"
           data-testid="post-invoice"
-          [label]="'purchasing.invoiceForm.post' | translate"
+          [label]="'widgets.invoiceForm.post' | translate"
           [loading]="saving()"
-          [disabled]="saving()"
+          [disabled]="saving() || (difference() ?? 0) !== 0"
         />
       </div>
     </form>

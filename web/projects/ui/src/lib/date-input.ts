@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DoCheck, ElementRef, computed, inject, input, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MAT_DATE_LOCALE, provideNativeDateAdapter } from '@angular/material/core';
@@ -64,7 +64,7 @@ let nextId = 0;
         [max]="toDate(max())"
         (dateChange)="picked($event.value)"
       />
-      <mat-datepicker-toggle matIconSuffix [for]="picker" [aria-label]="'ui.date.openCalendar' | translate" />
+      <mat-datepicker-toggle matIconSuffix [for]="picker" [disabled]="disabledState()" [aria-label]="'ui.date.openCalendar' | translate" />
       <mat-datepicker #picker />
       @if (hint()) {
         <mat-hint>{{ hint() }}</mat-hint>
@@ -83,7 +83,7 @@ let nextId = 0;
     }
   `
 })
-export class DateInputComponent {
+export class DateInputComponent implements DoCheck {
   readonly label = input.required<string>();
   /** ISO `YYYY-MM-DD`, or `''`. */
   readonly control = input.required<FormControl<string>>();
@@ -101,6 +101,20 @@ export class DateInputComponent {
   private readonly events = toSignal(toObservable(this.control).pipe(switchMap((control) => control.events.pipe(startWith(null)))), {
     initialValue: null
   });
+
+  /**
+   * The box follows the model's disabled state: a field the page fixes is shown disabled (components.md, every state). Checked on
+   * every change detection, since a control disabled or enabled without its events (`emitEvent: false`) emits nothing to follow.
+   */
+  protected readonly disabledState = signal(false);
+
+  ngDoCheck(): void {
+    const disabled = this.control().disabled;
+    if (disabled === this.text.disabled) return;
+    if (disabled) this.text.disable({ emitEvent: false });
+    else this.text.enable({ emitEvent: false });
+    this.disabledState.set(disabled);
+  }
 
   protected readonly error = computed<FieldErrorText | null>(() => {
     this.events();
@@ -126,7 +140,7 @@ export class DateInputComponent {
 
   /** A day chosen in the calendar: its local year, month and day, never its UTC ones. */
   protected picked(date: Date | null): void {
-    if (!date) return;
+    if (!date || this.control().disabled) return;
     const control = this.control();
     control.setValue(toIso(date.getFullYear(), date.getMonth() + 1, date.getDate()));
     control.markAsDirty();

@@ -6,6 +6,7 @@ export * from './lib/card';
 export * from './lib/checkbox';
 export * from './lib/combobox';
 export * from './lib/confirm-dialog';
+export * from './lib/csv';
 export * from './lib/date-input';
 export * from './lib/date-text';
 export * from './lib/dialog';

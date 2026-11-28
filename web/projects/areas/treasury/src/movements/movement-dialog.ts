@@ -32,7 +32,7 @@ import {
 import { type DimensionOptions, NO_DIMENSIONS, loadDimensionOptions } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, startWith } from 'rxjs';
-import { lineKinds, reconciliationError } from '../reconciliation-rules';
+import { lineKinds, lineWindowEmpty, reconciliationError } from '../reconciliation-rules';
 import {
   CONCEPT_LENGTH,
   MAX_AMOUNT,
@@ -122,6 +122,11 @@ function amountRange(control: AbstractControl<number | null>): ValidationErrors 
           }
           @if (line) {
             <bba-key-value data-testid="movement-line" [items]="lineFacts" />
+            @if (afterToday) {
+              <bba-banner tone="warning" data-testid="line-after-today">{{
+                'treasury.lineWindow.afterToday' | translate: { date: lineDateText }
+              }}</bba-banner>
+            }
             <p class="text-secondary text-caption note">{{ 'treasury.movementDialog.lineNote' | translate }}</p>
           } @else {
             <bba-select
@@ -218,6 +223,7 @@ function amountRange(control: AbstractControl<number | null>): ValidationErrors 
           variant="filled"
           icon="check"
           data-testid="save-movement"
+          [disabled]="afterToday"
           [label]="'treasury.movementDialog.save' | translate"
           [loading]="saving()"
         />
@@ -277,6 +283,10 @@ export class MovementDialog implements OnInit {
     value,
     label: this.translate.instant(`treasury.movementKind.${value}`) as string
   }));
+  /** BR-TRE-015: a line dated after today has an empty window; the dialog says so and records nothing until that day. */
+  protected readonly afterToday = !!this.line && lineWindowEmpty(this.line);
+  protected readonly lineDateText = this.line ? formatDate(this.line.lineDate) : '';
+
   /** UC-TRE-012 step 1: what comes from the line and cannot change. */
   protected readonly lineFacts = this.line
     ? [
@@ -419,7 +429,7 @@ export class MovementDialog implements OnInit {
   }
 
   protected async save(): Promise<void> {
-    if (this.saving()) return;
+    if (this.saving() || this.afterToday) return;
     this.form.markAllAsTouched();
     if (this.form.invalid) return;
     const value = this.form.getRawValue();

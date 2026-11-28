@@ -1,8 +1,8 @@
 // Checks the translation catalogues (web/CLAUDE.md, i18n).
 //   node scripts/i18n-check.mjs
 //
-//   1. Every namespace file holds its keys under its own name: projects/<core|ui|web>/i18n/<lang>.json under "core", "ui",
-//      "web"; projects/areas/<area>/i18n/<lang>.json under "<area>".
+//   1. Every namespace file holds its keys under its own name: projects/<core|ui|widgets|web>/i18n/<lang>.json under "core", "ui",
+//      "widgets", "web"; projects/areas/<area>/i18n/<lang>.json under "<area>".
 //   2. Every error code and field error code in ../backend/ERROR_CODES.md has a translation (core.errors.<CODE>,
 //      core.fieldErrors.<CODE>), and so do the web's own codes (CLIENT_ERROR_CODES in core). A code without one is a bug.
 //   3. Every literal translation key in the code ('ledger.card.save', "web.signIn.title") exists. Keys built at run time
@@ -18,7 +18,7 @@ const REGISTRY = join(ROOT, '..', 'backend', 'ERROR_CODES.md');
 const problems = [];
 
 function namespaceDirs() {
-  const dirs = ['core', 'ui', 'web'].map((name) => ({ name, dir: join(ROOT, 'projects', name, 'i18n') }));
+  const dirs = ['core', 'ui', 'widgets', 'web'].map((name) => ({ name, dir: join(ROOT, 'projects', name, 'i18n') }));
   const areas = join(ROOT, 'projects', 'areas');
   for (const area of readdirSync(areas)) {
     const dir = join(areas, area, 'i18n');

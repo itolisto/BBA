@@ -734,6 +734,9 @@
       "amountMismatch": "La línea no es el monto del cobro (Q {{amount}}) en negativo.",
       "periodClosed": "El período contable de {{month}}/{{year}} está cerrado: elija una fecha de un período abierto.",
       "save": "Registrar cheque devuelto"
+    },
+    "lineWindow": {
+      "afterToday": "La línea tiene fecha {{date}}, posterior a hoy: no se puede registrar nada desde ella hasta ese día."
     }
   }
 }

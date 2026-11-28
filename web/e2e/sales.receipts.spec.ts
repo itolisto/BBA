@@ -2,6 +2,8 @@ import { type Page, expect, test } from '@playwright/test';
 import { today } from './support/api';
 import { choose } from './support/inventory';
 import { confirmDialog } from './support/purchase-orders';
+import { bankAccountByName } from './support/bank-movements';
+import { RECON_BANK, importLines, lineReference, resetStatements } from './support/reconciliation';
 import {
   type ReceiptJson,
   freshReceiptReference,
@@ -452,6 +454,64 @@ test.describe('UC-SAL-011 Record a returned cheque', () => {
       await expect(finance.getByTestId('void-receipt').getByRole('button')).toBeDisabled();
       await expect(finance.getByTestId('void-barred')).toHaveText('El cheque fue devuelto: anule primero la devolución.');
     } finally {
+      await voidReturns(finance, [receipt?.id ?? null]);
+      await voidReceipts(finance, [receipt?.id ?? null]);
+      await voidSales(finance, [sale?.id ?? null]);
+    }
+  });
+  test("TC-SAL-011-18 a return from the bank's debit line on screen", async ({ page, browser }) => {
+    // UC-SAL-011 A1: a cheque receipt into "BAC Monetaria quetzales" (the reconciliation's account, support/reconciliation.ts),
+    // the bank's debit of the same amount on BAC's statement, and the return recorded from that line, matched with it at once.
+    const seller = await personPage(browser, USERS.sales);
+    const finance = await personPage(browser, USERS.finance);
+    const reference = lineReference('DEV');
+    let sale: SaleJson | null = null;
+    let receipt: ReceiptJson | null = null;
+    await resetStatements(browser);
+    try {
+      const customer = await customerByName(seller, CREDIT_CUSTOMER);
+      sale = await creditSale(seller, customer.id, 3);
+      await signIn(page, USERS.treasury);
+      const cheque = freshCheque();
+      receipt = await recordReceipt(page, {
+        customerId: customer.id,
+        form: 'CHEQUE',
+        reference: cheque,
+        bankAccountId: (await bankAccountByName(page, RECON_BANK)).id,
+        applications: [{ saleId: sale.id, amount: sale.total }]
+      });
+      const statement = await importLines(page, [{ amount: -sale.total, reference, description: `CHEQUE DEVUELTO ${cheque}` }]);
+      await page.goto(`/tesoreria/conciliacion/${statement.id}`);
+      const line = page.locator(`[data-testid="line"][data-reference="${reference}"]`);
+      await line.getByTestId('return-from-line').click();
+      const dialog = page.locator('mat-dialog-container');
+      await expect(dialog.getByRole('heading', { name: 'Registrar cheque devuelto' })).toBeVisible();
+      // The account's posted cheque receipts of the line's amount; the only one is proposed.
+      await expect(dialog).toContainText(cheque);
+      await dialog.getByTestId('line-return-reason').getByRole('textbox').fill('El banco devolvió el cheque (e2e).');
+      await dialog.getByTestId('save-line-return').click();
+
+      await expect(
+        page.getByText(
+          new RegExp(
+            `Se registró el cheque devuelto del cobro ${receipt.number} con la partida EG-\\d{4}-\\d{6} y se concilió con la línea\\.`
+          )
+        )
+      ).toBeVisible();
+      await expect(dialog).toHaveCount(0);
+      await expect(line).toHaveCount(0);
+      await page.getByTestId('tab-conciliadas').click();
+      await expect(page.locator(`[data-testid="match-line"][data-reference="${reference}"]`)).toHaveCount(1);
+
+      // The receipt is "Devuelto" with its return, and its sale owes again.
+      await page.goto(`/ventas/cobros/${receipt.id}`);
+      await expect(page.getByTestId('receipt-status')).toHaveText('Devuelto');
+      await expect(page.getByTestId('receipt-returns').getByTestId('return-status')).toHaveText('Registrada');
+      await page.goto(`/ventas/${sale.id}`);
+      await expect(page.getByTestId('sale-balance')).toContainText(money(sale.total));
+    } finally {
+      // The statement first (its match removed), then the return, the receipt and the sale, as the finance manager.
+      await resetStatements(browser);
       await voidReturns(finance, [receipt?.id ?? null]);
       await voidReceipts(finance, [receipt?.id ?? null]);
       await voidSales(finance, [sale?.id ?? null]);

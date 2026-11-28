@@ -38,7 +38,7 @@ import {
   searchOf,
   statusFilterOf
 } from '../order-rules';
-import { branchOptions, loadBranches, loadSuppliers, supplierOptions } from './order-choices';
+import { branchOptions, loadBranches, loadSuppliers, supplierOptions } from '@bba/widgets';
 
 type Load =
   { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: PurchaseOrderResponse[]; hasNext: boolean };

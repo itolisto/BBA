@@ -1,8 +1,11 @@
-import type { OrderRoundView, OrderStepView, PurchaseOrderLineRequest, PurchaseOrderRequest, PurchaseOrderResponse } from '@bba/api';
+import type { OrderRoundView, OrderStepView, PurchaseOrderRequest, PurchaseOrderResponse } from '@bba/api';
 import { type StatusTone, parseQuantity } from '@bba/ui';
+import { type LineKind, lineAmount } from '@bba/widgets';
+
+// The line's kinds, limits, amount and the field path of an API error are the invoice form's too (`@bba/widgets`, invoice-draft.ts).
+export { LINE_KINDS, type LineKind, MAX_LINE_QUANTITY, MAX_UNIT_PRICE, fieldPath, lineAmount } from '@bba/widgets';
 
 export type OrderStatus = PurchaseOrderResponse['status'];
-export type LineKind = PurchaseOrderLineRequest['kind'];
 
 /** BR-PUR-002 and BR-PUR-004 (the invoiced statuses, set by the supplier invoices), in the order of the list's chips. */
 export const ORDER_STATUSES: readonly OrderStatus[] = [
@@ -31,9 +34,6 @@ export const ORDER_TONE: Readonly<Record<OrderStatus, StatusTone>> = {
   FACTURADA: 'neutral'
 };
 
-/** BR-PUR-006: the three kinds of line, the inventory one first (the form's default). */
-export const LINE_KINDS: readonly LineKind[] = ['INVENTARIO', 'ACTIVO_FIJO', 'GASTO'];
-
 /** UC-PUR-001: the sortable fields; order date descending by default. */
 export const ORDER_SORTS = ['-orderDate', 'orderDate', 'number', '-number', 'total', '-total'] as const;
 export const DEFAULT_ORDER_SORT = '-orderDate';
@@ -45,8 +45,6 @@ export const NOTES_LENGTH = 500;
 export const DESCRIPTION_LENGTH = 200;
 export const REASON_LENGTH = 500;
 export const SEARCH_LENGTH = 50;
-export const MAX_LINE_QUANTITY = 1_000_000_000;
-export const MAX_UNIT_PRICE = 1_000_000_000_000;
 
 /** BR-PUR-001: the limits of levels 1 and 2 in cents, IVA included; level 1 is also the quote threshold (BR-PUR-003). */
 export const LEVEL_1_LIMIT = 500_000;
@@ -131,14 +129,6 @@ export function orderListQuery(url: OrderListUrl, size: number): OrderQuery {
   };
 }
 
-/**
- * A line's amount in cents (BR-PUR-006): quantity in thousandths times the unit price in cents, over 1000, rounded half up once.
- * BigInt, because the limits reach 10^21, past the integers a double holds exactly.
- */
-export function lineAmount(quantity: number, unitPrice: number): number {
-  return Number((BigInt(quantity) * BigInt(unitPrice) + 500n) / 1000n);
-}
-
 /** BR-PUR-001: 1 up to Q5,000.00, 2 up to Q25,000.00, 3 above; the total includes IVA. */
 export function approvalLevel(total: number): 1 | 2 | 3 {
   return total <= LEVEL_1_LIMIT ? 1 : total <= LEVEL_2_LIMIT ? 2 : 3;
@@ -208,13 +198,6 @@ export function draftBody(header: DraftHeader, lines: readonly DraftLine[]): Pur
       };
     })
   };
-}
-
-/** A field error's path split into the line it names (0-based) and the field, or the header field alone. */
-export function fieldPath(path: string): { line: number | null; field: string } {
-  const match = /^lines\[(\d+)\](?:\.(\w+))?$/.exec(path);
-  if (match) return { line: Number(match[1]), field: match[2] ?? '' };
-  return { line: null, field: path };
 }
 
 /** Why the signed-in user may not take an action the page shows (BR-APR-002, BR-PUR-001); the API decides. */

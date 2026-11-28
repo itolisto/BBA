@@ -1,0 +1,8 @@
+Consulta de DTE recibidos - datos sintéticos de prueba e2e
+Vigencia,Número de documento,Fecha de emisión,NIT del emisor,Nombre del emisor,Tipo,Serie,Total,IVA,Moneda
+Vigente,101-{RUN},{TODAY},1234567-K,Papelería y Suministros El Estudiante,Factura,E2E,112.00,12.00,GTQ
+Vigente,102-{RUN},{TODAY},45871236,"Distribuidora La Económica, S.A.",FACT,E2E,224.00,24.00,GTQ
+Vigente,103-{RUN},{TODAY},45871236,"Distribuidora La Económica, S.A.",FACT,E2E,336.00,36.00,GTQ
+Anulado,104-{RUN},{TODAY},1234567K,Papelería y Suministros El Estudiante,Factura,E2E,56.00,6.00,GTQ
+Vigente,105-{RUN},{TODAY},98765432,"Servicios de Limpieza Brillante, S.A.",Factura,E2E,448.00,48.00,GTQ
+Vigente,106-{RUN},{TODAY},45871236,"Distribuidora La Económica, S.A.",FACT,E2E,,,GTQ

@@ -28,7 +28,7 @@ import {
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { debounceTime, firstValueFrom } from 'rxjs';
 import { dateFilterOf, idFilterOf, orderPageOf } from '../order-rules';
-import { loadSuppliers, supplierOptions } from '../orders/order-choices';
+import { loadSuppliers, supplierOptions } from '@bba/widgets';
 import {
   ALL_STATUSES,
   DEFAULT_PAYMENT_SORT,

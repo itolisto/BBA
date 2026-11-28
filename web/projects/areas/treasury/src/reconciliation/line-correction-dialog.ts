@@ -32,7 +32,14 @@ import {
 import { type DimensionOptions, NO_DIMENSIONS, loadDimensionOptions } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, startWith } from 'rxjs';
-import { REASON_LENGTH, type LineCorrection, documentWindow, lineCorrection, reconciliationError } from '../reconciliation-rules';
+import {
+  REASON_LENGTH,
+  type LineCorrection,
+  documentWindow,
+  lineCorrection,
+  lineWindowEmpty,
+  reconciliationError
+} from '../reconciliation-rules';
 
 export interface LineCorrectionDialogData {
   readonly statementBankAccountId: string;
@@ -94,6 +101,11 @@ type Dimension = 'costCenterId' | 'businessLineId' | 'projectId';
       <mat-dialog-content>
         <div class="form-stack">
           <bba-key-value data-testid="line-correction-line" [items]="facts" />
+          @if (afterToday) {
+            <bba-banner tone="warning" data-testid="line-after-today">{{
+              'treasury.lineWindow.afterToday' | translate: { date: lineDateText }
+            }}</bba-banner>
+          }
           @if (sessions() === null) {
             <bba-spinner [label]="'treasury.lineCorrection.loadingSessions' | translate" />
           } @else {
@@ -249,6 +261,9 @@ export class LineCorrectionDialog implements OnInit {
 
   protected readonly reasonLength = REASON_LENGTH;
   protected readonly canDimensions = this.store.can('dimension.read');
+  /** BR-TRE-015: a line dated after today has an empty window; the dialog says so and records nothing until that day. */
+  protected readonly afterToday = lineWindowEmpty(this.data);
+  protected readonly lineDateText = formatDate(this.data.lineDate);
   protected readonly facts: KeyValueItem[] = [
     { label: this.t('lineCorrection.bankAccount'), value: this.data.bankAccountName },
     { label: this.t('settlementDialog.lineDate'), value: formatDate(this.data.lineDate) },

@@ -81,6 +81,7 @@
       "report": "Reportes y estados financieros",
       "sale": "Ventas",
       "sat": "Documentos SAT y FEL",
+      "dte_import": "DTE recibidos (SAT)",
       "supplier": "Proveedores",
       "supplier_invoice": "Facturas de proveedor",
       "user": "Usuarios"

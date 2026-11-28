@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DoCheck, ElementRef, computed, inject, input, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatError, MatFormField, MatHint, MatLabel, MatPrefix } from '@angular/material/form-field';
@@ -63,7 +63,7 @@ let nextId = 0;
     }
   `
 })
-export class MoneyInputComponent {
+export class MoneyInputComponent implements DoCheck {
   readonly label = input.required<string>();
   /** Integer cents, or null when empty or not an amount. */
   readonly control = input.required<FormControl<number | null>>();
@@ -81,6 +81,20 @@ export class MoneyInputComponent {
   private readonly events = toSignal(toObservable(this.control).pipe(switchMap((control) => control.events.pipe(startWith(null)))), {
     initialValue: null
   });
+
+  /**
+   * The box follows the model's disabled state: a field the page fixes is shown disabled (components.md, every state). Checked on
+   * every change detection, since a control disabled or enabled without its events (`emitEvent: false`) emits nothing to follow.
+   */
+  protected readonly disabledState = signal(false);
+
+  ngDoCheck(): void {
+    const disabled = this.control().disabled;
+    if (disabled === this.text.disabled) return;
+    if (disabled) this.text.disable({ emitEvent: false });
+    else this.text.enable({ emitEvent: false });
+    this.disabledState.set(disabled);
+  }
 
   protected readonly error = computed<FieldErrorText | null>(() => {
     this.events();

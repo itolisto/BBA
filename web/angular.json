@@ -43,6 +43,11 @@
                 "output": "/i18n/ui"
               },
               {
+                "glob": "*.json",
+                "input": "projects/widgets/i18n",
+                "output": "/i18n/widgets"
+              },
+              {
                 "glob": "*/i18n/*.json",
                 "input": "projects/areas",
                 "output": "/i18n/areas"
@@ -139,6 +144,22 @@
           "builder": "@angular/build:unit-test",
           "options": {
             "tsConfig": "projects/ui/tsconfig.spec.json",
+            "buildTarget": "web:build:development",
+            "runnerConfig": "vitest-base.config.mts"
+          }
+        }
+      }
+    },
+    "widgets": {
+      "projectType": "library",
+      "root": "projects/widgets",
+      "sourceRoot": "projects/widgets/src",
+      "prefix": "bba",
+      "architect": {
+        "test": {
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "tsConfig": "projects/widgets/tsconfig.spec.json",
             "buildTarget": "web:build:development",
             "runnerConfig": "vitest-base.config.mts"
           }
@@ -299,6 +320,22 @@
           "builder": "@angular/build:unit-test",
           "options": {
             "tsConfig": "projects/areas/audit/tsconfig.spec.json",
+            "buildTarget": "web:build:development",
+            "runnerConfig": "vitest-base.config.mts"
+          }
+        }
+      }
+    },
+    "integrations": {
+      "projectType": "library",
+      "root": "projects/areas/integrations",
+      "sourceRoot": "projects/areas/integrations/src",
+      "prefix": "bba",
+      "architect": {
+        "test": {
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "tsConfig": "projects/areas/integrations/tsconfig.spec.json",
             "buildTarget": "web:build:development",
             "runnerConfig": "vitest-base.config.mts"
           }

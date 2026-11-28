@@ -336,6 +336,14 @@ export function lineDateWindow(line: Pick<StatementLineResponse, 'date'>, statem
   return { min: line.date > start ? line.date : start, max: today < end ? today : end };
 }
 
+/**
+ * Whether a line's window is empty: the line is dated after today (BR-TRE-015 as revised 2026-11-27), so nothing can be recorded
+ * from it until that day. The dialogs say so in words and keep their submit off, instead of a range that reads backwards.
+ */
+export function lineWindowEmpty(window: { readonly min: string; readonly max: string }): boolean {
+  return window.min > window.max;
+}
+
 /** UC-TRE-015 step 1: the commission is the gross less the line's amount, which is the net; null until the gross is typed. */
 export function settlementFee(gross: number | null, net: number): number | null {
   return gross === null ? null : gross - net;

@@ -36,9 +36,14 @@ import {
   SwitchComponent,
   TableComponent,
   ToastService,
+  decodeBytes,
+  detectDelimiter,
   formatCount,
   formatDate,
   formatMoney,
+  parseCsv,
+  requestBytes,
+  sha256Hex,
   todayInGuatemala
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -62,7 +67,6 @@ import {
   LINE_REFERENCE_LENGTH,
   MAX_LINES,
   MAX_REQUEST_BYTES,
-  requestBytes,
   MAX_SKIP_ROWS,
   type LineIssue,
   type Preview,
@@ -70,14 +74,11 @@ import {
   type StatementFormat,
   applyFormat,
   columnsOf,
-  decodeBytes,
-  detectDelimiter,
   formatComplete,
   formatRequest,
   guessFormat,
   importable,
   lineRequest,
-  parseCsv,
   totalsOf
 } from '../statement-csv';
 import { loadAllBankAccounts, periodText } from './shared';
@@ -464,8 +465,7 @@ export class ImportPage implements OnInit {
         this.file.set(null);
         return;
       }
-      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-      const sha256 = [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+      const sha256 = await sha256Hex(bytes);
       this.file.set({ name: file.name.slice(0, FILE_NAME_LENGTH), sha256, rows });
       const id = this.form.controls.account.value;
       if (!this.accounts().find((account) => account.id === id)?.statementFormat) this.proposeMapping(rows);

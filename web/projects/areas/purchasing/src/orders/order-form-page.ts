@@ -31,7 +31,6 @@ import {
   quantityText,
   todayInGuatemala
 } from '@bba/ui';
-import { loadDimensionOptions } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, startWith } from 'rxjs';
 import {
@@ -49,7 +48,16 @@ import {
   fieldPath,
   quoteNeeded
 } from '../order-rules';
-import { branchOptions, loadBranches, loadProducts, loadSuppliers, productOptions, supplierOptions, withSaved } from './order-choices';
+import {
+  branchOptions,
+  loadBranches,
+  loadDimensionOptions,
+  loadProducts,
+  loadSuppliers,
+  productOptions,
+  supplierOptions,
+  withSaved
+} from '@bba/widgets';
 import type { SubmitRefusal } from './order-page';
 
 type Choices =
@@ -96,7 +104,7 @@ type Line = ReturnType<typeof newLine>;
  * description, quantity, unit price with IVA, amount), with the total, the level it falls in and the steps it needs, and a warning
  * when the quote is missing above Q5,000.00. "Guardar borrador" creates or replaces the draft; "Guardar y enviar a revisión" then
  * submits it with the version of that answer (UC-PUR-005), and when the submission is refused it opens the saved draft with the
- * reason. The choices come from the readers' own endpoints (`order-choices.ts`). One `Idempotency-Key` per new order, renewed after
+ * reason. The choices come from the readers' own endpoints (`@bba/widgets`, `purchase-choices.ts`). One `Idempotency-Key` per new order, renewed after
  * a success; an edit sends the version it loaded as `If-Match`, and a `412` reloads it and keeps the user's values to save again.
  */
 @Component({

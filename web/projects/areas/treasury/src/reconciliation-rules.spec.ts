@@ -3,6 +3,7 @@ import {
   defaultImportPeriod,
   importablePeriods,
   lineDateWindow,
+  lineWindowEmpty,
   lineKinds,
   matchGroups,
   monthEnd,
@@ -239,6 +240,8 @@ describe('periods (UC-TRE-009 step 1, E2)', () => {
     // BR-TRE-015 (the user's decision of 2026-11-27): never after today; a line dated after today leaves the window empty.
     expect(lineDateWindow({ date: '2026-11-05' }, november, '2026-11-27')).toEqual({ min: '2026-11-05', max: '2026-11-27' });
     expect(lineDateWindow({ date: '2026-11-28' }, november, '2026-11-27')).toEqual({ min: '2026-11-28', max: '2026-11-27' });
+    expect(lineWindowEmpty(lineDateWindow({ date: '2026-11-28' }, november, '2026-11-27'))).toBe(true);
+    expect(lineWindowEmpty(lineDateWindow({ date: '2026-11-27' }, november, '2026-11-27'))).toBe(false);
   });
 
   it('offers the kinds the sign allows (UC-TRE-012 E3)', () => {

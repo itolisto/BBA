@@ -26,6 +26,7 @@ import {
   PROCESSOR_LENGTH,
   PROCESSOR_REFERENCE_LENGTH,
   reconciliationError,
+  lineWindowEmpty,
   reconciliationParams,
   settlementFee
 } from '../reconciliation-rules';
@@ -76,6 +77,11 @@ export interface SettlementDialogData {
       <mat-dialog-content>
         <div class="form-stack">
           <bba-key-value data-testid="settlement-line" [items]="facts" />
+          @if (afterToday) {
+            <bba-banner tone="warning" data-testid="line-after-today">{{
+              'treasury.lineWindow.afterToday' | translate: { date: lineDateText }
+            }}</bba-banner>
+          }
           @if (available() !== undefined) {
             <p class="text-secondary text-caption note" data-testid="settlement-available">
               {{ 'treasury.settlementDialog.available' | translate: { amount: money(available()) } }}
@@ -180,6 +186,7 @@ export interface SettlementDialogData {
           variant="filled"
           icon="check"
           data-testid="save-settlement"
+          [disabled]="afterToday"
           [label]="'treasury.settlementDialog.save' | translate"
           [loading]="saving()"
         />
@@ -240,6 +247,9 @@ export class SettlementDialog implements OnInit {
   private readonly router = inject(Router);
   private readonly key = new IdempotencyKey();
 
+  /** BR-TRE-015: a line dated after today has an empty window; the dialog says so and records nothing until that day. */
+  protected readonly afterToday = lineWindowEmpty(this.data);
+  protected readonly lineDateText = formatDate(this.data.lineDate);
   protected readonly processorLength = PROCESSOR_LENGTH;
   protected readonly referenceLength = PROCESSOR_REFERENCE_LENGTH;
   protected readonly conceptLength = CONCEPT_LENGTH;
@@ -315,7 +325,7 @@ export class SettlementDialog implements OnInit {
   }
 
   protected async save(): Promise<void> {
-    if (this.saving()) return;
+    if (this.saving() || this.afterToday) return;
     this.form.markAllAsTouched();
     if (this.form.invalid || this.feeNegative()) return;
     const value = this.form.getRawValue();

@@ -14,6 +14,7 @@ export const RESOURCES = [
   'payment',
   'bank',
   'sat',
+  'dte_import',
   'customer',
   'sale'
 ] as const;

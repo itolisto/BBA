@@ -27,7 +27,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { debounceTime, firstValueFrom } from 'rxjs';
 import { BUCKETS, type Bucket, DEFAULT_PAYABLE_SORT, asOfFilterOf, payableSortOf, payablesQuery } from '../invoice-rules';
 import { dateFilterOf, idFilterOf, orderPageOf } from '../order-rules';
-import { loadSuppliers, supplierOptions } from '../orders/order-choices';
+import { loadSuppliers, supplierOptions } from '@bba/widgets';
 
 /** `whole`: every row is on screen (loaded for print), so the pager is off. */
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; answer: PayablesResponse; whole: boolean };

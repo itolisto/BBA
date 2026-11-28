@@ -1,0 +1,5 @@
+NIT;Razón social;Tipo;Serie;Número;Autorización;Fecha;Estado;Total;Monto IVA
+1234567K;Papelería y Suministros El Estudiante;FACT;E2E;301-{RUN};{AUTH};{TODAY};Vigente;112.00;12.00
+1234567K;Papelería y Suministros El Estudiante;FACT;E2E;302-{RUN};;{TODAY};Vigente;224.00;24.00
+45871236;Distribuidora La Económica, S.A.;FACT;E2E;303-{RUN};;{TODAY};Vigente;336.00;36.00
+{UNKNOWN_NIT};Proveedor Sintético Desconocido;FACT;E2E;304-{RUN};;{TODAY};Vigente;448.00;48.00

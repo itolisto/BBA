@@ -17,6 +17,14 @@ describe('groupPermissions', () => {
     ]);
   });
 
+  it('lists the received DTEs after the SAT documents (10b)', () => {
+    expect(groupPermissions(['dte_import.create', 'sat.view', 'dte_import.read']).map((group) => group.resource)).toEqual([
+      'sat',
+      'dte_import'
+    ]);
+    expect(groupPermissions(['dte_import.create', 'dte_import.read'])[0].actions).toEqual(['read', 'create']);
+  });
+
   it('answers nothing for no codes', () => {
     expect(groupPermissions([])).toEqual([]);
   });

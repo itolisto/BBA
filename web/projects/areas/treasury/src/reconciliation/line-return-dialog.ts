@@ -6,6 +6,7 @@ import { MatIcon } from '@angular/material/icon';
 import { type ReceiptResponse, SalApi } from '@bba/api';
 import { type ApiError, IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
+  BannerComponent,
   ButtonComponent,
   DateInputComponent,
   FieldComponent,
@@ -19,7 +20,7 @@ import {
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, startWith } from 'rxjs';
-import { REASON_LENGTH, documentWindow, reconciliationError, returnCandidates } from '../reconciliation-rules';
+import { REASON_LENGTH, documentWindow, lineWindowEmpty, reconciliationError, returnCandidates } from '../reconciliation-rules';
 
 export interface LineReturnDialogData {
   readonly bankAccountId: string;
@@ -59,6 +60,7 @@ const RECEIPTS = 200;
     MatDialogActions,
     MatIcon,
     ReactiveFormsModule,
+    BannerComponent,
     ButtonComponent,
     DateInputComponent,
     FieldComponent,
@@ -74,6 +76,11 @@ const RECEIPTS = 200;
       <mat-dialog-content>
         <div class="form-stack">
           <bba-key-value data-testid="line-return-line" [items]="facts" />
+          @if (afterToday) {
+            <bba-banner tone="warning" data-testid="line-after-today">{{
+              'treasury.lineWindow.afterToday' | translate: { date: lineDateText }
+            }}</bba-banner>
+          }
           @if (receipts() === null) {
             <bba-spinner [label]="'treasury.lineReturn.loading' | translate" />
           } @else {
@@ -159,6 +166,9 @@ export class LineReturnDialog implements OnInit {
   private sentBody: string | null = null;
 
   protected readonly reasonLength = REASON_LENGTH;
+  /** BR-TRE-015: a line dated after today has an empty window; the dialog says so and records nothing until that day. */
+  protected readonly afterToday = lineWindowEmpty(this.data);
+  protected readonly lineDateText = formatDate(this.data.lineDate);
   protected readonly facts: KeyValueItem[] = [
     { label: this.t('lineCorrection.bankAccount'), value: this.data.bankAccountName },
     { label: this.t('settlementDialog.lineDate'), value: formatDate(this.data.lineDate) },

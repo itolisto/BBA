@@ -36,6 +36,8 @@
       "@bba/sales/menu": ["./projects/areas/sales/src/sales.menu.ts"],
       "@bba/treasury": ["./projects/areas/treasury/src/public-api.ts"],
       "@bba/treasury/menu": ["./projects/areas/treasury/src/treasury.menu.ts"],
+      "@bba/integrations": ["./projects/areas/integrations/src/public-api.ts"],
+      "@bba/integrations/menu": ["./projects/areas/integrations/src/integrations.menu.ts"],
       "@bba/org/menu": ["./projects/areas/org/src/org.menu.ts"],
       "@bba/reporting": ["./projects/areas/reporting/src/public-api.ts"],
       "@bba/reporting/menu": ["./projects/areas/reporting/src/reporting.menu.ts"]

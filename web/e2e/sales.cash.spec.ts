@@ -14,7 +14,8 @@ import {
   setDifferenceLimit,
   voidCorrections
 } from './support/cash';
-import { confirmDialog } from './support/purchase-orders';
+import { confirmDialog, pick } from './support/purchase-orders';
+import { importLines, lineReference, resetStatements } from './support/reconciliation';
 import { type SaleJson, money, voidSales } from './support/sales';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
@@ -502,6 +503,69 @@ test.describe('UC-POS-010 Correct a deposit of a closed session', () => {
       await auditor.context().close();
     } finally {
       // The accountant voids the correction (neither its author nor the cashier); then the sales are voided after the close.
+      await voidCorrections(accountant, sessionId);
+      await closeOpenSessions(cashier);
+      await voidSales(
+        finance,
+        sales.map((sale) => sale.id)
+      );
+    }
+  });
+  test('TC-POS-010-24 a correction from a statement line on screen', async ({ page, browser }) => {
+    // UC-POS-010 A1: the bank credited the deposit (on "BI Monetaria principal") in "BAC Monetaria quetzales", the reconciliation's
+    // account (support/reconciliation.ts); the treasurer corrects it from that line of BAC's statement, which matches it at once.
+    const cashier = await personPage(browser, USERS.cashier);
+    const finance = await personPage(browser, USERS.finance);
+    const accountant = await personPage(browser, USERS.contador);
+    const reference = lineReference('DEP');
+    let sessionId: string | null = null;
+    const sales: SaleJson[] = [];
+    await resetStatements(browser);
+    try {
+      const closed = await closedSessionWithDeposit(cashier);
+      sessionId = closed.sessionId;
+      sales.push(...closed.sales);
+      await signIn(page, USERS.treasury);
+      const statement = await importLines(page, [{ amount: 1_000, reference, description: `DEPOSITO ${closed.slip}` }]);
+      await page.goto(`/tesoreria/conciliacion/${statement.id}`);
+      const line = page.locator(`[data-testid="line"][data-reference="${reference}"]`);
+      await line.getByTestId('correct-from-line').click();
+      const dialog = page.locator('mat-dialog-container');
+      await expect(dialog.getByRole('heading', { name: 'Corregir depósito de caja' })).toBeVisible();
+      await pick(page, dialog, 'Sesión de caja (cerrada)', closed.number);
+      await dialog.getByTestId('line-correction-deposit').locator('mat-form-field').click();
+      await page.getByRole('option').filter({ hasText: closed.slip }).click();
+      await expect(dialog.getByTestId('line-correction-kind')).toContainText(
+        `Se acreditó en otra cuenta: la partida pasa Q ${money(1_000)}`
+      );
+      await dialog.getByTestId('line-correction-reason').getByRole('textbox').fill('El banco acreditó la boleta en BAC (e2e).');
+      await dialog.getByTestId('save-line-correction').click();
+
+      await expect(
+        page.getByText(
+          new RegExp(
+            `Se registró la corrección del depósito ${closed.slip} con la partida [A-Z]{2}-\\d{4}-\\d{6} y se concilió con la línea\\.`
+          )
+        )
+      ).toBeVisible();
+      await expect(dialog).toHaveCount(0);
+      await expect(line).toHaveCount(0);
+      await page.getByTestId('tab-conciliadas').click();
+      await expect(page.locator(`[data-testid="match-line"][data-reference="${reference}"]`)).toHaveCount(1);
+
+      // The session's page shows the correction: the deposit no longer credits its own account.
+      await page.goto(`/ventas/caja/${closed.sessionId}`);
+      const correction = page.locator(`[data-corrections-of="${closed.slip}"]`).getByTestId('correction');
+      await expect(correction).toHaveCount(1);
+      await expect(correction.getByTestId('correction-kind')).toHaveText('Acreditado en otra cuenta');
+      await expect(correction.getByTestId('correction-status')).toHaveText('Registrada');
+      await expect(
+        page.getByTestId('session-deposits').locator(`tr[data-slip="${closed.slip}"]`).getByTestId('deposit-credited')
+      ).toHaveText(money(0));
+    } finally {
+      // The statement first (its match removed, the line discarded), then the correction voided by the accountant (neither its
+      // author nor the cashier), then the sales after the close.
+      await resetStatements(browser);
       await voidCorrections(accountant, sessionId);
       await closeOpenSessions(cashier);
       await voidSales(

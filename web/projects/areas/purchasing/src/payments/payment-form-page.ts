@@ -35,7 +35,7 @@ import {
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, startWith } from 'rxjs';
 import { fieldPath } from '../order-rules';
-import { loadSuppliers, supplierOptions } from '../orders/order-choices';
+import { loadSuppliers, supplierOptions } from '@bba/widgets';
 import {
   MAX_PAYMENT_LINES,
   MAX_PAYMENT_TOTAL,

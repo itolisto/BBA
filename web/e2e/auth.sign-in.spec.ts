@@ -45,6 +45,8 @@ test.describe('UC-AUTH-001 Sign in', () => {
       // 10a (UC-TRE-010, UC-TRE-016): the bank reconciliation and the card settlements.
       'bank-reconciliation',
       'card-settlements',
+      // 10b (UC-INT-001): the received DTEs.
+      'received-dtes',
       'products',
       'stock',
       'inventory-book',
