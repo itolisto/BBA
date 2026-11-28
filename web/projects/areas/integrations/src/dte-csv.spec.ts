@@ -4,6 +4,8 @@ import {
   type Header,
   REQUIRED_FIELDS,
   ROW_ISSUES,
+  cleanFileName,
+  cleanName,
   dteDateOf,
   dteTypeOf,
   fieldOfHeader,
@@ -110,6 +112,33 @@ describe('the values', () => {
     expect(dteTypeOf('Nota de Crédito')).toBe('NCRE');
     expect(dteTypeOf('fact')).toBe('FACT');
     expect(dteTypeOf('rdon')).toBe('RDON');
+  });
+
+  it('maps the other SAT names to their codes, and keeps an unknown name as a code the API stores (P4)', () => {
+    expect(dteTypeOf('Factura especial')).toBe('FESP');
+    expect(dteTypeOf('Recibo por donación')).toBe('RDON');
+    expect(dteTypeOf('Recibo')).toBe('RECI');
+    expect(dteTypeOf('Nota de abono')).toBe('NABN');
+    // An unknown name: its letters, upper-cased and cut at 10, which pass the API's `^[A-Z]{2,10}$`.
+    expect(dteTypeOf('Factura cambiaria pequeño contribuyente')).toBe('FACTURACAM');
+    expect(dteTypeOf('Factura de exportación')).toBe('FACTURADEE');
+    expect(dteTypeOf('Constancia de exención de IVA')).toMatch(/^[A-Z]{2,10}$/);
+    // Never a known code by the fallback: "F.A.C.T." stays as it is and the reader marks it.
+    expect(dteTypeOf('F.A.C.T.')).toBe('F.A.C.T.');
+    expect(dteTypeOf('Fact 1')).toBe('FACT 1');
+    expect(dteTypeOf('1')).toBe('1');
+    expect(dteTypeOf('')).toBe('');
+  });
+
+  it('cleans the C1 control characters the API refuses, as the C0 ones (security review I3)', () => {
+    expect(cleanName('La\u0085Económica\u009f S.A.')).toBe('La Económica S.A.');
+    expect(cleanName('A\u0000B\u007fC\tD')).toBe('A B C\tD');
+    expect(cleanFileName('dte\u0080 nov\u009b.csv')).toBe('dte  nov .csv');
+    expect(cleanFileName('\u0090\u0001')).toBe('archivo.csv');
+    expect(cleanFileName('x'.repeat(250))).toHaveLength(200);
+  });
+
+  it('reads the state and the date', () => {
     expect(satStatusOf('Anulada')).toBe('ANULADO');
     expect(satStatusOf(' vigente ')).toBe('VIGENTE');
     expect(satStatusOf('Pendiente')).toBeNull();
@@ -142,7 +171,9 @@ describe('readRows (UC-INT-002 step 1: the preview)', () => {
 
   it('marks what the API would refuse', () => {
     expect(rows[2].issues).toEqual(['TOTAL']);
-    expect(rows[3].issues).toEqual(['NIT', 'NAME', 'TYPE', 'SERIES', 'DATE', 'CURRENCY', 'TOTAL']);
+    // "Recibo por donación" is RDON now (P4): stored, and shown by the analysis as a type it does not record.
+    expect(rows[3].dteType).toBe('RDON');
+    expect(rows[3].issues).toEqual(['NIT', 'NAME', 'SERIES', 'DATE', 'CURRENCY', 'TOTAL']);
   });
 
   it('marks dates outside 2026-01-01 to today, and taxes above the total', () => {
@@ -160,6 +191,18 @@ describe('readRows (UC-INT-002 step 1: the preview)', () => {
       ['TAXES_ABOVE_TOTAL'],
       ['VAT', 'IDP']
     ]);
+  });
+
+  it('sends a row whose name holds a C1 character, cleaned, and a type named in other words', () => {
+    const file = [
+      ['NIT', 'Nombre emisor', 'Tipo', 'Serie', 'Número', 'Fecha', 'Estado', 'Total'],
+      ['45871236', 'La\u0085Económica', 'Factura especial', 'A', '1', '01/11/2026', 'Vigente', '10.00'],
+      ['45871236', 'La Económica', 'Constancia de exención de IVA', 'A', '2', '01/11/2026', 'Vigente', '10.00']
+    ];
+    const read = readRows(file, header(file), '.', TODAY);
+    expect(read.map((row) => row.issues)).toEqual([[], []]);
+    expect(rowRequest(read[0])).toMatchObject({ issuerName: 'La Económica', dteType: 'FESP' });
+    expect(read[1].dteType).toBe('CONSTANCIA');
   });
 
   it('reads a comma as the decimal separator when chosen', () => {

@@ -177,6 +177,14 @@
       "cash_deposit_correction": {
         "record": "Corrección de depósito de caja registrada y contabilizada",
         "void": "Corrección de depósito de caja anulada"
+      },
+      "dte_import_batch": {
+        "import": "Archivo de DTE recibidos de la SAT importado"
+      },
+      "dte_import_row": {
+        "record": "DTE recibido registrado como factura de proveedor",
+        "discard": "DTE recibido descartado",
+        "sat_annulled": "DTE recibido anulado en la SAT"
       }
     },
     "entity": {
@@ -210,7 +218,9 @@
       "supplier_payment": "Pago a proveedor",
       "bank_statement": "Estado de cuenta",
       "bank_match": "Conciliación bancaria",
-      "cash_deposit_correction": "Corrección de depósito de caja"
+      "cash_deposit_correction": "Corrección de depósito de caja",
+      "dte_import_batch": "Lote de DTE recibidos",
+      "dte_import_row": "DTE recibido"
     },
     "record": {
       "accountCode": "Cuenta {{code}}",
@@ -255,18 +265,21 @@
       "bankStatement": "Estado de cuenta {{account}} {{month}}/{{year}}",
       "bankMatch": "Conciliación {{account}} {{month}}/{{year}}",
       "cardSettlement": "Liquidación {{processor}} {{reference}}",
-      "cashDepositCorrection": "Corrección del depósito de la caja {{session}}, boleta {{slip}}"
+      "cashDepositCorrection": "Corrección del depósito de la caja {{session}}, boleta {{slip}}",
+      "dteNumber": "DTE recibido {{number}}"
     },
     "field": {
       "account": "Cuenta",
       "active": "Activo",
       "address": "Dirección",
+      "annulled": "Anulados en la SAT",
       "approvalLevel": "Nivel de aprobación",
       "bankAccountNumber": "Número de cuenta",
       "bankAccountType": "Tipo de cuenta",
       "bankName": "Banco",
       "bankVerified": "Datos bancarios verificados",
       "base": "Base imponible",
+      "batch": "Lote (identificador)",
       "beneficiary": "Beneficiario",
       "branch": "Sucursal",
       "branchId": "Sucursal (identificador)",
@@ -284,6 +297,8 @@
       "creditLimit": "Límite de crédito",
       "currency": "Moneda",
       "customer": "Cliente",
+      "dateFrom": "Desde",
+      "dateTo": "Hasta",
       "debitAccount": "DEBE · Cuenta principal",
       "debitAccountId": "DEBE · Cuenta principal",
       "defaultBusinessLine": "Línea de negocio predeterminada",
@@ -298,8 +313,13 @@
       "entry": "Partida",
       "felCode": "Código del certificador",
       "felStatus": "Estado FEL",
+      "fileName": "Archivo",
+      "fileSha256": "Huella del archivo (SHA-256)",
+      "fileVat": "IVA según la SAT",
       "fiscalVerified": "Perfil fiscal (RTU) verificado",
       "fromStatus": "Estado anterior",
+      "imported": "Importados",
+      "invoice": "Factura",
       "isrPaidDirectly": "Pago directo de ISR",
       "isrRegime": "Régimen de ISR",
       "isrWithheldAccount": "HABER · ISR retenido",
@@ -309,12 +329,14 @@
       "legalDocsReviewed": "Documentación legal revisada",
       "legalName": "Razón social",
       "lineCount": "Líneas",
+      "mode": "Modo de registro",
       "month": "Mes",
       "motive": "Motivo",
       "name": "Nombre",
       "nit": "NIT",
       "notes": "Observaciones",
       "number": "Número",
+      "omitted": "Filas que no se pudieron leer",
       "orderDate": "Fecha de la orden",
       "owner": "Responsable",
       "payablesAccount": "HABER · Proveedores",
@@ -323,6 +345,8 @@
       "paymentAccountId": "PAGO · Cuenta bancaria",
       "paymentMethod": "Método de pago",
       "phone": "Teléfono",
+      "position": "Fila del lote",
+      "previousInvoice": "Factura anterior",
       "products": "Productos o servicios que suministra",
       "profile": "Perfil",
       "profileId": "Perfil (identificador)",
@@ -341,8 +365,12 @@
       "reversals": "Partidas de reversión",
       "role": "Uso",
       "saleDate": "Fecha de la venta",
+      "satStatus": "Estado en la SAT",
       "series": "Serie del DTE",
       "sessionsEnded": "Sesiones cerradas",
+      "skipped": "Ya importados antes",
+      "source": "Origen",
+      "state": "Estado del análisis",
       "status": "Estado",
       "stepCount": "Pasos de aprobación",
       "suggestedCostCenter": "Centro de costo sugerido",
@@ -356,6 +384,7 @@
       "vat": "IVA",
       "vatCreditAccount": "DEBE · IVA crédito",
       "vatCreditAccountId": "DEBE · IVA crédito",
+      "vatDiffers": "El IVA difiere del de la SAT",
       "vatRegime": "Régimen de IVA",
       "year": "Año"
     },

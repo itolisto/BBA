@@ -1,5 +1,6 @@
 import type { DteBatchResponse, DteIssue, DteRowResponse } from '@bba/api';
 import { type StatusTone, formatDate, formatMoney } from '@bba/ui';
+import type { InvoicePrefill } from '@bba/widgets';
 
 /**
  * The received DTEs' screens (UC-INT-001, UC-INT-003..006) as pure functions: the states and their tones, the URLs' filters, what
@@ -243,6 +244,39 @@ export function rowActions(row: Pick<DteRowResponse, 'status' | 'issues'>): RowA
   };
 }
 
+/**
+ * The params each issue's text reads (`integrations.issue.<CODE>`). A reader without `supplier.read`, `supplier_invoice.read` or
+ * `purchase_order.read` gets the supplier's, the expense's, the duplicate's and the orders' issues with empty params (UC-INT-003,
+ * "Visibility", the 10b fix round): such an issue is said by its generic text (`integrations.issueHidden.<CODE>`), never with an
+ * empty placeholder.
+ */
+export const ISSUE_PARAMS: Readonly<Partial<Record<(typeof ISSUE_CODES)[number], readonly string[]>>> = {
+  DUPLICATE_INVOICE: ['by'],
+  NOTE_NOT_SUPPORTED: ['type'],
+  TYPE_NOT_SUPPORTED: ['type'],
+  CURRENCY_NOT_GTQ: ['currency'],
+  IDP_PRESENT: ['idp'],
+  SUPPLIER_NOT_ACTIVE: ['status'],
+  SUPPLIER_WITHHOLDING: ['mode', 'regime'],
+  ORDER_MATCH: ['count'],
+  OPEN_ORDERS: ['count'],
+  DEBIT_ACCOUNT_NOT_ALLOWED: ['account'],
+  DIMENSION_REQUIRED: ['dimension'],
+  COST_CENTER_INACTIVE: ['costCenter'],
+  SYSTEM_ACCOUNT_MISSING: ['role'],
+  SUPPLIER_ACCOUNT_NOT_ALLOWED: ['field', 'account'],
+  ACCOUNT_INACTIVE: ['account'],
+  VAT_DIFFERS: ['computed', 'file']
+};
+
+/** The translation key of an issue's text: its own when the params it reads came, else its generic one (above). */
+export function issueTextKey(issue: DteIssue): string {
+  const needed = ISSUE_PARAMS[issue.code as (typeof ISSUE_CODES)[number]] ?? [];
+  const params = (issue.params ?? {}) as Record<string, unknown>;
+  const complete = needed.every((name) => params[name] !== undefined && params[name] !== null);
+  return complete ? `integrations.issue.${issue.code}` : `integrations.issueHidden.${issue.code}`;
+}
+
 /** The money params of the issues (cents in the API), shown as quetzales. */
 const MONEY_PARAMS = ['idp', 'computed', 'file'];
 
@@ -268,31 +302,99 @@ export function issueParams(issue: DteIssue, label: (group: string, code: string
   return params;
 }
 
-/** The ready rows' sums for the bulk's dialog (UC-INT-005 step 1): count, base, IVA and total, and per supplier. */
+/**
+ * The rows' sums for the bulk's dialog (UC-INT-005 step 1): count, base, IVA and total, and per supplier (by its NIT). The base and
+ * the IVA are the expense's the record would post; a reader who cannot see the expense (no `supplier.read`, "Visibility") gets
+ * null for them rather than a base equal to the total and no IVA.
+ */
+export interface BulkSupplierSum {
+  readonly nit: string;
+  readonly name: string;
+  readonly count: number;
+  readonly base: number | null;
+  readonly vat: number | null;
+  readonly total: number;
+}
+
 export interface BulkSummary {
   readonly count: number;
-  readonly base: number;
-  readonly vat: number;
+  readonly base: number | null;
+  readonly vat: number | null;
   readonly total: number;
-  readonly suppliers: readonly { readonly name: string; readonly count: number; readonly total: number }[];
+  readonly suppliers: readonly BulkSupplierSum[];
 }
 
 export function bulkSummary(rows: readonly DteRowResponse[]): BulkSummary {
-  const suppliers = new Map<string, { name: string; count: number; total: number }>();
-  let base = 0;
-  let vat = 0;
+  const suppliers = new Map<string, { nit: string; name: string; count: number; base: number | null; vat: number | null; total: number }>();
+  const add = (sum: number | null, value: number | null | undefined) => (sum === null || value == null ? null : sum + value);
+  let base: number | null = 0;
+  let vat: number | null = 0;
   let total = 0;
   for (const row of rows) {
-    base += row.expense?.base ?? row.total;
-    vat += row.expense?.vat ?? 0;
+    base = add(base, row.expense?.base);
+    vat = add(vat, row.expense?.vat);
     total += row.total;
-    const key = row.supplier?.id ?? row.issuer.nit;
-    const entry = suppliers.get(key) ?? { name: row.supplier?.legalName ?? row.issuer.name, count: 0, total: 0 };
+    const key = row.issuer.nit;
+    const entry = suppliers.get(key) ?? { nit: key, name: row.supplier?.legalName ?? row.issuer.name, count: 0, base: 0, vat: 0, total: 0 };
     entry.count += 1;
+    entry.base = add(entry.base, row.expense?.base);
+    entry.vat = add(entry.vat, row.expense?.vat);
     entry.total += row.total;
     suppliers.set(key, entry);
   }
   return { count: rows.length, base, vat, total, suppliers: [...suppliers.values()].sort((a, b) => a.name.localeCompare(b.name, 'es')) };
+}
+
+// ---- UC-INT-005: the rows the user picks (P1, the user's decision 2026-11-28) ----------------------------------------------------
+
+/** The rows of a page the user may pick for "Registrar listas": the ones ready for bulk. */
+export function pickableIds(rows: readonly Pick<DteRowResponse, 'id' | 'bulkReady'>[]): string[] {
+  return rows.filter((row) => row.bulkReady).map((row) => row.id);
+}
+
+/** The header checkbox of a page: every pickable row of it picked, some, or none (none too when the page has none). */
+export function pageSelection(pageIds: readonly string[], selected: ReadonlySet<string>): 'all' | 'some' | 'none' {
+  const picked = pageIds.filter((id) => selected.has(id)).length;
+  return picked === 0 ? 'none' : picked === pageIds.length ? 'all' : 'some';
+}
+
+/** The header checkbox clicked: the page's pickable rows all added, or, when all were picked, all taken out. */
+export function togglePage(pageIds: readonly string[], selected: ReadonlySet<string>): Set<string> {
+  const next = new Set(selected);
+  if (pageSelection(pageIds, selected) === 'all') for (const id of pageIds) next.delete(id);
+  else for (const id of pageIds) next.add(id);
+  return next;
+}
+
+/**
+ * The picks after a read of the batch: a shown row that is no longer ready (discarded, recorded or changed since) is unpicked, and
+ * every pick goes when the batch has no ready row left ([readyCount], its `counts.bulkReady`). The same set when nothing changes.
+ */
+export function prunePicked(
+  selected: ReadonlySet<string>,
+  shown: readonly Pick<DteRowResponse, 'id' | 'bulkReady'>[],
+  readyCount: number
+): ReadonlySet<string> {
+  if (selected.size === 0) return selected;
+  if (readyCount === 0) return new Set();
+  const stale = shown.filter((row) => !row.bulkReady && selected.has(row.id));
+  if (stale.length === 0) return selected;
+  const next = new Set(selected);
+  for (const row of stale) next.delete(row.id);
+  return next;
+}
+
+/**
+ * What "Registrar listas" records: the picked rows that are still ready for bulk now, in the order the API read them; with nothing
+ * picked, every ready row. `dropped` counts the picked rows that are no longer ready (recorded, discarded or changed since).
+ */
+export function bulkPick<T extends Pick<DteRowResponse, 'id'>>(
+  ready: readonly T[],
+  selected: ReadonlySet<string>
+): { readonly rows: T[]; readonly picked: boolean; readonly dropped: number } {
+  if (selected.size === 0) return { rows: [...ready], picked: false, dropped: 0 };
+  const rows = ready.filter((row) => selected.has(row.id));
+  return { rows, picked: true, dropped: selected.size - rows.length };
 }
 
 /** UC-INT-005 A1: the ready rows' ids in requests of 50, in row order (by position). */
@@ -325,6 +427,45 @@ export function bulkReasonParams(reasonParams: unknown): Record<string, unknown>
 /** The direct line's description, as the bulk writes it (UC-INT-005): "DTE {serie}-{número} {emisor}", cut at 200, one line. */
 export function dteLineDescription(row: Pick<DteRowResponse, 'series' | 'number' | 'issuer'>): string {
   return `DTE ${row.series}-${row.number} ${row.issuer.name}`.replace(/\t/g, ' ').slice(0, 200);
+}
+
+/** Why a received DTE's invoice is prefilled without IVA credit, the form's hint saying it (UC-INT-004 step 5). */
+export type VatCreditOff = 'SMALL_TAXPAYER' | 'FILE_VAT_ZERO';
+
+/**
+ * Whether the invoice of a received DTE may claim IVA credit (UC-INT-004 step 5, E4): never for a small taxpayer's `FPEQ`, whatever
+ * the supplier's regime on record (BR-TAX-016), nor when SAT's file gives the DTE's IVA as 0 (BR-INT-005, the user's decision
+ * 2026-11-28); a file without the IVA (`vat` null) is no reason. `FPEQ` is said first: it holds whatever the IVA.
+ */
+export function vatCreditOf(row: Pick<DteRowResponse, 'dteType' | 'vat'>): {
+  readonly vatCredit: boolean;
+  readonly off: VatCreditOff | null;
+} {
+  if (row.dteType === 'FPEQ') return { vatCredit: false, off: 'SMALL_TAXPAYER' };
+  if (row.vat === 0) return { vatCredit: false, off: 'FILE_VAT_ZERO' };
+  return { vatCredit: true, off: null };
+}
+
+/**
+ * The invoice form's prefill from a row (UC-INT-004 step 1): the supplier its NIT names, the DTE's series, number, authorisation and
+ * date, the IVA credit as [vatCreditOf] says with its reason for the hint, the one suggested order or none, the suggested ones, and
+ * the direct line. Null when the row names no supplier the reader can see.
+ */
+export function invoicePrefill(row: DteRowResponse): InvoicePrefill | null {
+  if (!row.supplier) return null;
+  const vat = vatCreditOf(row);
+  return {
+    supplierId: row.supplier.id,
+    dteSeries: row.series,
+    dteNumber: row.number,
+    dteAuthorization: row.authorization ?? null,
+    invoiceDate: row.issueDate,
+    vatCredit: vat.vatCredit,
+    vatCreditOff: vat.off,
+    order: row.orders.length === 1 ? row.orders[0].id : null,
+    suggestedOrders: row.orders.map((order) => order.id),
+    line: { description: dteLineDescription(row), total: row.total }
+  };
 }
 
 /** The DTE above the form: what the row says, as key and value pairs. */

@@ -2,21 +2,30 @@ import type { DteRowResponse } from '@bba/api';
 import catalogue from '../i18n/es.json';
 import {
   ISSUE_CODES,
+  ISSUE_PARAMS,
   ROW_STATUSES,
   ROW_TONE,
   TILES,
   batchListQuery,
   bulkChunks,
+  bulkPick,
   bulkReasonParams,
   bulkSummary,
   dteLineDescription,
+  invoicePrefill,
   issueParams,
+  issueTextKey,
+  pageSelection,
   pendingOf,
+  pickableIds,
+  prunePicked,
   rowActions,
   rowQuery,
   rowsFiltered,
   tileOn,
-  tileParams
+  tileParams,
+  togglePage,
+  vatCreditOf
 } from './dte-rules';
 
 const ID = '00000000-0000-7000-8000-000000000001';
@@ -53,6 +62,8 @@ describe('the labels (dynamic keys escape i18n:check)', () => {
     for (const tile of TILES) expect(text['tile'][tile.key], tile.key).toBeTruthy();
     expect(ISSUE_CODES).toHaveLength(19);
     for (const code of ISSUE_CODES) expect(text['issue'][code], code).toBeTruthy();
+    // An issue whose text reads params has a generic text for a reader the API gives them empty ("Visibility").
+    for (const code of Object.keys(ISSUE_PARAMS)) expect(text['issueHidden'][code], code).toBeTruthy();
   });
 });
 
@@ -125,6 +136,86 @@ describe('issueParams', () => {
   });
 });
 
+describe('issueTextKey (UC-INT-003, "Visibility" as widened in the 10b fix round)', () => {
+  it('takes the generic text when the params the text reads were left out', () => {
+    expect(issueTextKey({ code: 'SUPPLIER_NOT_ACTIVE', params: { status: 'BLOQUEADO' } })).toBe('integrations.issue.SUPPLIER_NOT_ACTIVE');
+    expect(issueTextKey({ code: 'SUPPLIER_NOT_ACTIVE', params: {} })).toBe('integrations.issueHidden.SUPPLIER_NOT_ACTIVE');
+    expect(issueTextKey({ code: 'VAT_DIFFERS', params: { computed: 1 } })).toBe('integrations.issueHidden.VAT_DIFFERS');
+    expect(issueTextKey({ code: 'DUPLICATE_INVOICE', params: {} })).toBe('integrations.issueHidden.DUPLICATE_INVOICE');
+    expect(issueTextKey({ code: 'ORDER_MATCH', params: {} })).toBe('integrations.issueHidden.ORDER_MATCH');
+    // A code whose text reads nothing keeps it, params or not; an unknown code keeps its own key (it shows raw).
+    expect(issueTextKey({ code: 'SUPPLIER_UNKNOWN', params: {} })).toBe('integrations.issue.SUPPLIER_UNKNOWN');
+    expect(issueTextKey({ code: 'NO_DEBIT_ACCOUNT', params: {} })).toBe('integrations.issue.NO_DEBIT_ACCOUNT');
+    expect(issueTextKey({ code: 'NUEVO', params: {} })).toBe('integrations.issue.NUEVO');
+  });
+});
+
+describe("the record's prefill (UC-INT-004, M1)", () => {
+  const supplier = { id: ID, code: 'PRV-1', legalName: 'X', status: 'ACTIVO' } as DteRowResponse['supplier'];
+
+  it('claims no IVA credit on an FPEQ nor on a file IVA of 0, saying why; a missing IVA is no reason', () => {
+    expect(vatCreditOf({ dteType: 'FACT', vat: 12_000 })).toEqual({ vatCredit: true, off: null });
+    expect(vatCreditOf({ dteType: 'FACT', vat: null })).toEqual({ vatCredit: true, off: null });
+    expect(vatCreditOf({ dteType: 'FACT', vat: undefined })).toEqual({ vatCredit: true, off: null });
+    expect(vatCreditOf({ dteType: 'FACT', vat: 0 })).toEqual({ vatCredit: false, off: 'FILE_VAT_ZERO' });
+    expect(vatCreditOf({ dteType: 'FPEQ', vat: 0 })).toEqual({ vatCredit: false, off: 'SMALL_TAXPAYER' });
+    expect(vatCreditOf({ dteType: 'FPEQ', vat: null })).toEqual({ vatCredit: false, off: 'SMALL_TAXPAYER' });
+  });
+
+  it('prefills the form from the row, and not without its supplier', () => {
+    const order = { id: 'o1', number: 'OC-1', pendingAmount: 112_000 };
+    expect(invoicePrefill(row({ supplier, vat: 0, authorization: null, orders: [order] }))).toEqual({
+      supplierId: ID,
+      dteSeries: 'A1',
+      dteNumber: '1001',
+      dteAuthorization: null,
+      invoiceDate: '2026-11-03',
+      vatCredit: false,
+      vatCreditOff: 'FILE_VAT_ZERO',
+      order: 'o1',
+      suggestedOrders: ['o1'],
+      line: { description: 'DTE A1-1001 Papelería El Estudiante', total: 112_000 }
+    });
+    expect(invoicePrefill(row({ supplier, orders: [order, { ...order, id: 'o2' }] }))).toMatchObject({ order: null, vatCredit: true });
+    // A reader without supplier.read gets no supplier (and no orders without purchase_order.read): nothing to prefill.
+    expect(invoicePrefill(row({ supplier: null, orders: [] }))).toBeNull();
+  });
+});
+
+describe('picking the rows of "Registrar listas" (UC-INT-005, P1)', () => {
+  const page = [row({ id: 'a' }), row({ id: 'b', bulkReady: false }), row({ id: 'c' })];
+
+  it('picks the ready rows of a page, and the header box all of them or none', () => {
+    expect(pickableIds(page)).toEqual(['a', 'c']);
+    expect(pageSelection(['a', 'c'], new Set())).toBe('none');
+    expect(pageSelection(['a', 'c'], new Set(['a', 'z']))).toBe('some');
+    expect(pageSelection(['a', 'c'], new Set(['c', 'a']))).toBe('all');
+    expect(pageSelection([], new Set(['a']))).toBe('none');
+    // Picked rows of other pages stay picked.
+    expect([...togglePage(['a', 'c'], new Set(['z', 'a']))].sort()).toEqual(['a', 'c', 'z']);
+    expect([...togglePage(['a', 'c'], new Set(['z', 'a', 'c']))]).toEqual(['z']);
+  });
+
+  it('unpicks the shown rows no longer ready, and every pick when none is ready', () => {
+    const picked = new Set(['a', 'b', 'z']);
+    expect([...prunePicked(picked, page, 2)]).toEqual(['a', 'z']);
+    expect(prunePicked(picked, [row({ id: 'a' })], 2)).toBe(picked);
+    expect(prunePicked(picked, page, 0).size).toBe(0);
+    const none = new Set<string>();
+    expect(prunePicked(none, page, 0)).toBe(none);
+  });
+
+  it('records the picked rows still ready, or every ready row when none is picked', () => {
+    const ready = [row({ id: 'a' }), row({ id: 'c' }), row({ id: 'd' })];
+    expect(bulkPick(ready, new Set())).toEqual({ rows: ready, picked: false, dropped: 0 });
+    const picked = bulkPick(ready, new Set(['d', 'a', 'gone']));
+    expect(picked.rows.map((item) => item.id)).toEqual(['a', 'd']);
+    expect(picked).toMatchObject({ picked: true, dropped: 1 });
+    // Every picked row gone: nothing to record, never the whole batch instead.
+    expect(bulkPick(ready, new Set(['gone']))).toMatchObject({ rows: [], picked: true, dropped: 1 });
+  });
+});
+
 describe('the bulk (UC-INT-005)', () => {
   it('sums the ready rows and sends them by 50 in row order', () => {
     const rows = [
@@ -140,6 +231,32 @@ describe('the bulk (UC-INT-005)', () => {
     expect(bulkChunks(rows)).toEqual([['a', 'b']]);
     const many = Array.from({ length: 101 }, (_, i) => ({ id: String(i), position: i + 1 }));
     expect(bulkChunks(many).map((chunk) => chunk.length)).toEqual([50, 50, 1]);
+  });
+
+  it('sums by supplier, and says no base nor IVA it cannot see (no supplier.read)', () => {
+    const expense = (base: number, vat: number) => ({ account: { id: ID, code: '1', name: 'x' }, vatCredit: true, base, vat });
+    const rows = [
+      row({
+        id: 'a',
+        total: 112_000,
+        supplier: { id: 's1', code: 'P1', legalName: 'Zeta', status: 'ACTIVO' },
+        expense: expense(100_000, 12_000)
+      }),
+      row({ id: 'b', total: 56_000, issuer: { nit: '45871236', name: 'La Económica' }, expense: expense(50_000, 6_000) }),
+      row({
+        id: 'c',
+        total: 224_000,
+        supplier: { id: 's1', code: 'P1', legalName: 'Zeta', status: 'ACTIVO' },
+        expense: expense(200_000, 24_000)
+      })
+    ];
+    expect(bulkSummary(rows).suppliers).toEqual([
+      { nit: '45871236', name: 'La Económica', count: 1, base: 50_000, vat: 6_000, total: 56_000 },
+      { nit: '1234567K', name: 'Zeta', count: 2, base: 300_000, vat: 36_000, total: 336_000 }
+    ]);
+    const hidden = bulkSummary([row({ id: 'a', expense: null }), row({ id: 'b', expense: expense(1, 0) })]);
+    expect(hidden).toMatchObject({ count: 2, base: null, vat: null, total: 224_000 });
+    expect(hidden.suppliers[0]).toMatchObject({ count: 2, base: null, vat: null, total: 224_000 });
   });
 
   it("reads a refusal's reason params, a validation's first field error included", () => {

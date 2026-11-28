@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { type DteRowResponse, IntApi, PayApi, type SupplierInvoiceRequest } from '@bba/api';
-import { type ApiError, toApiError } from '@bba/core';
+import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -17,12 +17,13 @@ import {
 import { type InvoiceFormFailure, InvoiceFormComponent, type InvoicePrefill, type InvoiceRefusal } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { dteFacts, dteLineDescription, idOf, ifMatch } from '../dte-rules';
+import { dteFacts, idOf, ifMatch, invoicePrefill } from '../dte-rules';
 
 type Load =
   | { state: 'loading' }
   | { state: 'error'; error: ApiError }
   | { state: 'gone' }
+  | { state: 'noSupplier' }
   | { state: 'ready'; row: DteRowResponse; prefill: InvoicePrefill };
 
 const PAGE = 200;
@@ -34,12 +35,15 @@ const DATE_FIELDS = new Set(['invoiceDate']);
 /**
  * "Registrar DTE como factura" (UC-INT-004, `/integraciones/dte-recibidos/{id}/filas/{rowId}/registrar`): the row's DTE above the
  * invoice form of UC-PAY-003 (`@bba/widgets`), prefilled from the row: the supplier its NIT names, the series, number, authorisation
- * and date, "Crédito fiscal IVA" as the regime and the type allow (never for an `FPEQ`), read-only; for a `CON_OC` row with one
+ * and date, "Crédito fiscal IVA" as the regime and the DTE allow (never for an `FPEQ` nor when SAT's file gives the IVA as 0,
+ * `vatCreditOf`), read-only; for a `CON_OC` row with one
  * suggested order that order picked, with several the suggested ones first in "Facturar una OC"; otherwise one `GASTO` line of the
  * DTE's total on the supplier's debit account. The form's total is shown against the DTE's and "Contabilizar" waits until they agree.
  * It records through `POST …/rows/{rowId}/record` with the row's version and one `Idempotency-Key`, says the invoice's and its
  * entry's numbers and returns to the batch. A row that is no longer recordable (E3) or changed since (E5) returns to the batch
- * with the reason; the other refusals are the form's.
+ * with the reason; the other refusals are the form's (a DTE authorisation already on a live invoice, `PAY_DUPLICATE_AUTHORIZATION`,
+ * with the invoice's link for `supplier_invoice.read`). A reader who cannot see the row's supplier (no `supplier.read`,
+ * UseCase-INT.md "Visibility") is told so instead of the form.
  */
 @Component({
   selector: 'bba-dte-record-page',
@@ -71,6 +75,9 @@ const DATE_FIELDS = new Set(['invoiceDate']);
       }
       @case ('gone') {
         <bba-banner tone="warning" data-testid="record-gone">{{ 'integrations.record.gone' | translate }}</bba-banner>
+      }
+      @case ('noSupplier') {
+        <bba-banner tone="warning" data-testid="record-no-supplier">{{ 'integrations.record.noSupplier' | translate }}</bba-banner>
       }
       @default {
         @if (ready(); as r) {
@@ -107,6 +114,7 @@ export class RecordPage implements OnInit {
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  private readonly session = inject(SessionStore);
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly ready = computed(() => {
@@ -141,11 +149,10 @@ export class RecordPage implements OnInit {
         );
         const row = answer.rows?.items.find((item) => item.id === rowId);
         if (row) {
-          if (!row.supplier) {
-            this.load.set({ state: 'gone' });
-            return;
-          }
-          this.load.set({ state: 'ready', row, prefill: this.prefillOf(row) });
+          const prefill = invoicePrefill(row);
+          // A recordable row names its supplier; without it here the reader cannot see suppliers (the API leaves it out).
+          if (!prefill) this.load.set({ state: this.session.can('supplier.read') ? 'gone' : 'noSupplier' });
+          else this.load.set({ state: 'ready', row, prefill });
           return;
         }
         if (!answer.rows?.page.hasNext) break;
@@ -154,22 +161,6 @@ export class RecordPage implements OnInit {
     } catch (error) {
       this.load.set({ state: 'error', error: toApiError(error) });
     }
-  }
-
-  private prefillOf(row: DteRowResponse): InvoicePrefill {
-    return {
-      supplierId: row.supplier!.id,
-      dteSeries: row.series,
-      dteNumber: row.number,
-      dteAuthorization: row.authorization ?? null,
-      invoiceDate: row.issueDate,
-      // A small taxpayer's invoice gives no IVA credit, whatever the supplier's regime on record (BR-TAX-016, UC-INT-004 step 5);
-      // nor a DTE whose file gives its IVA as 0 (BR-INT-005, UC-INT-004 E4; an absent IVA does not count).
-      vatCredit: row.dteType !== 'FPEQ' && row.vat !== 0,
-      order: row.orders.length === 1 ? row.orders[0].id : null,
-      suggestedOrders: row.orders.map((order) => order.id),
-      line: { description: dteLineDescription(row), total: row.total }
-    };
   }
 
   /** Records the row as its invoice, then reads the invoice for its entry's number (the row's answer names the invoice only). */

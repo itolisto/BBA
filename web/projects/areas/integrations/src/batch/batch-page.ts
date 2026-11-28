@@ -8,6 +8,7 @@ import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
+  CheckboxComponent,
   ConfirmDialogService,
   EmptyStateComponent,
   ErrorStateComponent,
@@ -43,7 +44,11 @@ import {
   idOf,
   ifMatch,
   issueParams,
+  issueTextKey,
   pageOf,
+  pageSelection,
+  pickableIds,
+  prunePicked,
   rowActions,
   rowQuery,
   rowSortOf,
@@ -51,7 +56,8 @@ import {
   searchOf,
   statusFilterOf,
   tileOn,
-  tileParams
+  tileParams,
+  togglePage
 } from '../dte-rules';
 import { BulkDialog, type BulkDialogData, type BulkDialogResult } from './bulk-dialog';
 
@@ -63,8 +69,10 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
  * the banner of DTEs recorded as invoices that SAT shows annulled, the search, and the table: the state, the issuer and NIT, the
  * type, the DTE, the date, the total, the IVA and the issues of the row in words, with its invoice and suggested orders; a row's
  * actions by its state: "Registrar" (UC-INT-004), "Descartar" (UC-INT-006) and "Crear proveedor" (the suppliers' list: partners has
- * no route that opens "Nuevo proveedor" prefilled). "Registrar listas" (UC-INT-005) for the rows ready for bulk. Filters, sort and
- * page in the URL (`?estado=&masivo=si&alerta=si&q=&orden=&pagina=`); the analysis runs on every read.
+ * no route that opens "Nuevo proveedor" prefilled); a recorded row names who recorded it and when. "Registrar listas" (UC-INT-005)
+ * for the rows ready for bulk: a box on each such row and one in the header for the shown page's (the user's decision 2026-11-28);
+ * the picked rows are kept across pages and filters until recorded or cleared, and with none picked the bulk takes every ready row.
+ * Filters, sort and page in the URL (`?estado=&masivo=si&alerta=si&q=&orden=&pagina=`); the analysis runs on every read.
  */
 @Component({
   selector: 'bba-dte-batch-page',
@@ -73,6 +81,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     PageHeaderComponent,
     ButtonComponent,
     BannerComponent,
+    CheckboxComponent,
     KeyValueComponent,
     KpiTileComponent,
     FiltersBarComponent,
@@ -96,7 +105,11 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             variant="filled"
             icon="task_alt"
             data-testid="record-ready"
-            [label]="'integrations.batchPage.recordReady' | translate: { count: bulkCount() }"
+            [label]="
+              selected().size > 0
+                ? ('integrations.batchPage.recordPicked' | translate: { count: selected().size })
+                : ('integrations.batchPage.recordReady' | translate: { count: bulkCount() })
+            "
             (clicked)="recordReady()"
           />
         }
@@ -175,12 +188,27 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 />
               }
             } @else {
-              <p class="text-secondary count" data-testid="row-count">
-                {{
-                  (filtered() ? 'integrations.batchPage.countFiltered' : 'integrations.batchPage.count')
-                    | translate: { count: formatCount(rows.page.total ?? rows.items.length) }
-                }}
-              </p>
+              <div class="count-line">
+                <p class="text-secondary count" data-testid="row-count">
+                  {{
+                    (filtered() ? 'integrations.batchPage.countFiltered' : 'integrations.batchPage.count')
+                      | translate: { count: formatCount(rows.page.total ?? rows.items.length) }
+                  }}
+                </p>
+                @if (selected().size > 0) {
+                  <p class="count" data-testid="picked-count" aria-live="polite">
+                    {{ 'integrations.batchPage.picked' | translate: { count: formatCount(selected().size) } }}
+                  </p>
+                  <bba-button
+                    size="sm"
+                    variant="text"
+                    icon="close"
+                    data-testid="clear-picked"
+                    [label]="'integrations.batchPage.clearPicked' | translate"
+                    (clicked)="clearPicked()"
+                  />
+                }
+              </div>
               <bba-table
                 data-testid="rows"
                 [label]="'integrations.batchPage.rows' | translate"
@@ -193,6 +221,22 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               >
                 <thead>
                   <tr>
+                    @if (picking()) {
+                      <th scope="col" class="pick">
+                        @if (pageIds().length > 0) {
+                          <bba-checkbox
+                            data-testid="pick-page"
+                            [labelHidden]="true"
+                            [label]="'integrations.batchPage.pickPage' | translate: { count: pageIds().length }"
+                            [checked]="pageState() === 'all'"
+                            [indeterminate]="pageState() === 'some'"
+                            (checkedChange)="togglePage()"
+                          />
+                        } @else {
+                          <span class="sr-only">{{ 'integrations.batchPage.pick' | translate }}</span>
+                        }
+                      </th>
+                    }
                     <th scope="col" class="hide-xs">{{ 'integrations.row.status' | translate }}</th>
                     <th bba-sort-header="issuer" [label]="'integrations.row.issuer' | translate"></th>
                     <th scope="col" class="wide-col">{{ 'integrations.row.type' | translate }}</th>
@@ -210,7 +254,25 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 </thead>
                 <tbody>
                   @for (row of rows.items; track row.id) {
-                    <tr data-testid="dte-row" [attr.data-position]="row.position" [attr.data-status]="row.status">
+                    <tr
+                      data-testid="dte-row"
+                      [attr.data-position]="row.position"
+                      [attr.data-status]="row.status"
+                      [class.selected]="selected().has(row.id)"
+                    >
+                      @if (picking()) {
+                        <td class="pick">
+                          @if (row.bulkReady) {
+                            <bba-checkbox
+                              data-testid="row-pick"
+                              [labelHidden]="true"
+                              [label]="'integrations.batchPage.pickRow' | translate: { dte: dte(row) }"
+                              [checked]="selected().has(row.id)"
+                              (checkedChange)="pickRow(row, $event)"
+                            />
+                          }
+                        </td>
+                      }
                       <td class="hide-xs">
                         <div class="tags">
                           <bba-status-tag data-testid="row-status" [tone]="tone(row.status)" [label]="statusLabel(row.status)" />
@@ -254,6 +316,18 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                                   'integrations.row.invoice' | translate: { number: invoice.number, status: invoiceStatus(invoice.status) }
                                 }}</span>
                               }
+                            </li>
+                          }
+                          @if (row.recordedAt) {
+                            <li class="text-secondary" data-testid="row-recorded-by">
+                              {{
+                                'integrations.row.recordedBy'
+                                  | translate
+                                    : {
+                                        name: row.recordedBy?.name ?? ('integrations.batch.unknownUser' | translate),
+                                        at: instant(row.recordedAt)
+                                      }
+                              }}
                             </li>
                           }
                           @for (order of row.orders; track order.id) {
@@ -352,6 +426,20 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     .count {
       margin: 0;
     }
+    .count-line {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-1) var(--space-3);
+    }
+    .pick {
+      width: var(--control-height);
+      padding-right: 0;
+    }
+    tr.selected td,
+    tr.selected th {
+      background: var(--bg-selected);
+    }
     .tags {
       display: flex;
       flex-wrap: wrap;
@@ -365,10 +453,14 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       font-size: var(--font-size-caption);
       font-weight: var(--font-weight-regular);
     }
+    /* Below xl the issuer and the issues wrap sooner: the pick column must leave the row's actions in view at 1280 px. */
     .issuer {
-      min-width: 11rem;
+      min-width: 9rem;
       @include bp.down(sm) {
         min-width: 8rem;
+      }
+      @include bp.up(xl) {
+        min-width: 11rem;
       }
     }
     .tag-inline {
@@ -389,9 +481,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       font-size: var(--font-size-caption);
     }
     .issues-col {
-      min-width: 12rem;
-      @include bp.down(sm) {
-        min-width: 10rem;
+      min-width: 10rem;
+      @include bp.up(xl) {
+        min-width: 12rem;
       }
     }
     .row-actions {
@@ -474,12 +566,24 @@ export class BatchPage implements OnInit {
     return load.state === 'ready' ? load.batch : null;
   });
   protected readonly bulkCount = computed(() => this.batch()?.counts?.['bulkReady'] ?? 0);
+  /** The rows picked for "Registrar listas", by id, kept across pages and filters (UC-INT-005 step 1). */
+  protected readonly selected = signal<ReadonlySet<string>>(new Set());
+  /** The pick column: for who may record, while the batch has rows ready for bulk or some are picked. */
+  protected readonly picking = computed(() => this.canRecord && (this.bulkCount() > 0 || this.selected().size > 0));
+  protected readonly pageIds = computed(() => pickableIds(this.batch()?.rows?.items ?? []));
+  protected readonly pageState = computed(() => pageSelection(this.pageIds(), this.selected()));
+  private batchId: string | undefined;
 
   constructor() {
     effect(() => {
-      this.id();
+      const id = this.id();
       this.url();
-      untracked(() => void this.reload());
+      untracked(() => {
+        // Another batch: what was picked belongs to the previous one.
+        if (id !== this.batchId) this.selected.set(new Set());
+        this.batchId = id;
+        void this.reload();
+      });
     });
   }
 
@@ -526,9 +630,12 @@ export class BatchPage implements OnInit {
     return this.label(`invoiceStatus.${status}`, status);
   }
 
-  /** An issue in words (`integrations.issue.<CODE>` with its params); an unknown code shows as it comes. */
+  /**
+   * An issue in words (`integrations.issue.<CODE>` with its params, or its generic text when the API left the params out for this
+   * reader, `issueTextKey`); an unknown code shows as it comes.
+   */
   protected issueText(issue: DteIssue): string {
-    const key = `integrations.issue.${issue.code}`;
+    const key = issueTextKey(issue);
     const text = this.translate.instant(
       key,
       issueParams(issue, (group, code) => this.label(`${group}.${code}`, code))
@@ -550,6 +657,28 @@ export class BatchPage implements OnInit {
 
   protected date(iso: string): string {
     return formatDate(iso);
+  }
+
+  protected instant(iso: string): string {
+    return formatInstant(iso);
+  }
+
+  protected pickRow(row: DteRowResponse, checked: boolean): void {
+    this.selected.update((set) => {
+      const next = new Set(set);
+      if (checked) next.add(row.id);
+      else next.delete(row.id);
+      return next;
+    });
+  }
+
+  /** The header's box: the shown page's ready rows all picked, or all taken out when they were. */
+  protected togglePage(): void {
+    this.selected.update((set) => togglePage(this.pageIds(), set));
+  }
+
+  protected clearPicked(): void {
+    this.selected.set(new Set());
   }
 
   protected tilePressed(tile: (typeof TILES)[number]): boolean {
@@ -635,7 +764,7 @@ export class BatchPage implements OnInit {
       this.dialog
         .open<BulkDialog, BulkDialogData, BulkDialogResult>(BulkDialog, {
           ...dialogSize('lg'),
-          data: { batchId: batch.id, version: batch.version },
+          data: { batchId: batch.id, version: batch.version, selected: [...this.selected()] },
           // The title first: the branch's list would open over the rows and the sums.
           autoFocus: 'first-heading'
         })
@@ -643,6 +772,8 @@ export class BatchPage implements OnInit {
     );
     if (result && result.recorded > 0) {
       this.toast.success(result.stopped ? 'integrations.bulk.donePartial' : 'integrations.bulk.done', { count: result.recorded });
+      // What was picked is recorded, or was refused and said: the next "Registrar listas" starts from the ready rows again.
+      this.selected.set(new Set());
     }
     await this.reload();
   }
@@ -661,7 +792,10 @@ export class BatchPage implements OnInit {
     if (this.load().state !== 'ready') this.load.set({ state: 'loading' });
     try {
       const batch = await firstValueFrom(this.api.getDteBatch({ path: { id }, query: rowQuery(this.url(), PAGE_SIZE) }));
-      if (generation === this.generation) this.load.set({ state: 'ready', batch });
+      if (generation === this.generation) {
+        this.load.set({ state: 'ready', batch });
+        this.selected.update((set) => prunePicked(set, batch.rows?.items ?? [], batch.counts?.['bulkReady'] ?? 0));
+      }
     } catch (error) {
       if (generation === this.generation) this.load.set({ state: 'error', error: toApiError(error) });
     }

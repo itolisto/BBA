@@ -106,7 +106,9 @@
         "differs": "Las líneas suman Q {{total}} y el DTE dice Q {{expected}} (diferencia Q {{difference}}): ajústelas para contabilizar.",
         "matches": "Las líneas suman el total del DTE, Q {{expected}}."
       },
-      "vatSmallTaxpayer": "Una factura de pequeño contribuyente (FPEQ) no da crédito fiscal."
+      "vatSmallTaxpayer": "Una factura de pequeño contribuyente (FPEQ) no da crédito fiscal.",
+      "vatFileZero": "La SAT registra este DTE con IVA de Q 0.00: la factura no da crédito fiscal.",
+      "duplicateAuthorization": "Ya hay una factura vigente con esa autorización del DTE ({{invoice}})."
     }
   }
 }

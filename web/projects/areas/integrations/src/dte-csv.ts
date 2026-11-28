@@ -56,14 +56,24 @@ export const REQUIRED_FIELDS: readonly DteField[] = [
 ];
 const FIELDS = Object.keys(DTE_HEADER_ALIASES) as DteField[];
 
-/** The DTE types by their Spanish name (BR-INT-004); a SAT code is taken as it comes. */
+/**
+ * The DTE types by their Spanish name (BR-INT-004, the FEL document types), compared as [normalName] compares them; a SAT code is
+ * taken as it comes. The three the analysis records (FACT, FCAM, FPEQ), the two notes, and the other types SAT lists as received
+ * DTEs, which the analysis shows as `TYPE_NOT_SUPPORTED` (the names to confirm against SAT's real export, the open backlog item).
+ */
 const TYPE_NAMES: Readonly<Record<string, string>> = {
   factura: 'FACT',
   'factura cambiaria': 'FCAM',
   'factura pequeno contribuyente': 'FPEQ',
   'nota de credito': 'NCRE',
-  'nota de debito': 'NDEB'
+  'nota de debito': 'NDEB',
+  'factura especial': 'FESP',
+  'recibo por donacion': 'RDON',
+  recibo: 'RECI',
+  'nota de abono': 'NABN'
 };
+/** Every code [TYPE_NAMES] gives: a name outside the table never falls back onto one of them. */
+const KNOWN_TYPES: ReadonlySet<string> = new Set(Object.values(TYPE_NAMES));
 
 /** The limits of UC-INT-002 E2 and E5. */
 export const MAX_ROWS = 2000;
@@ -215,18 +225,42 @@ export function normaliseNit(text: string): string | null {
   return NIT_FORM.test(nit) ? nit : null;
 }
 
-/** The issuer's name as the API takes it: control characters but the tab turned into spaces, spaces collapsed, trimmed. */
+/**
+ * The issuer's name as the API takes it: control characters (C0 but the tab, DEL and C1, which the API refuses, UC-INT-002 E2)
+ * turned into spaces, spaces collapsed, trimmed.
+ */
 export function cleanName(text: string): string {
   return text
-    .replace(/[\u0000-\u0008\u000a-\u001f\u007f]/g, ' ')
+    .replace(/[\u0000-\u0008\u000a-\u001f\u007f-\u009f]/g, ' ')
     .replace(/ {2,}/g, ' ')
     .trim();
 }
 
-/** The DTE type's code: a Spanish name by [TYPE_NAMES], else the text upper-cased without accents (a SAT code, `FACT`). */
+/** The file's name as the API takes it (a single line, UC-INT-002 E2): every control character a space, at most 200, trimmed. */
+export function cleanFileName(text: string): string {
+  return (
+    text
+      .replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
+      .slice(0, FILE_NAME_LENGTH)
+      .trim() || 'archivo.csv'
+  );
+}
+
+/**
+ * The DTE type's code (the API's form, `^[A-Z]{2,10}$`): a Spanish name by [TYPE_NAMES]; a SAT code as it comes, upper-cased
+ * (`fact`, `RDON`); any other name as its letters without accents, upper-cased and cut at 10 ("Factura de exportación" →
+ * `FACTURADEE`), so the row is stored and the analysis shows it as a type it does not record (`TYPE_NOT_SUPPORTED`) instead of the
+ * reader leaving it out. That fallback never lands on a known code: a name that would becomes its text upper-cased, which the reader
+ * marks as an invalid type. A text with fewer than two letters is kept as it is, and marked.
+ */
 export function dteTypeOf(text: string): string {
   const name = normalName(text);
-  return TYPE_NAMES[name] ?? name.toUpperCase().replace(/\s+/g, ' ');
+  const named = TYPE_NAMES[name];
+  if (named) return named;
+  const code = name.toUpperCase();
+  if (TYPE_FORMAT.test(code)) return code;
+  const letters = code.replace(/[^A-Z]/g, '').slice(0, 10);
+  return letters.length >= 2 && !KNOWN_TYPES.has(letters) ? letters : code.replace(/\s+/g, ' ');
 }
 
 /** "Vigente" and "Anulado"/"Anulada" (any case, accents aside); anything else is null. */

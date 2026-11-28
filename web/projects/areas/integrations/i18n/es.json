@@ -132,7 +132,8 @@
       "discard": "Descartar",
       "discardAria": "Descartar el DTE {{dte}}",
       "createSupplier": "Crear proveedor",
-      "dteDate": "Serie-número y fecha"
+      "dteDate": "Serie-número y fecha",
+      "recordedBy": "Registrado por {{name}}, {{at}}"
     },
     "batchPage": {
       "title": "Lote de DTE recibidos",
@@ -149,7 +150,13 @@
       "emptyBody": "Todos los DTE del archivo ya estaban importados ({{skipped}}).",
       "countFiltered": "{{count}} DTE coinciden",
       "count": "{{count}} DTE",
-      "rows": "DTE del lote"
+      "rows": "DTE del lote",
+      "recordPicked": "Registrar elegidas ({{count}})",
+      "picked": "DTE elegidos para registrar: {{count}}",
+      "clearPicked": "Quitar la selección",
+      "pick": "Elegir para registrar",
+      "pickPage": "Elegir los {{count}} DTE listos de esta página",
+      "pickRow": "Elegir el DTE {{dte}} para registrar"
     },
     "tile": {
       "LISTA": "Listas",
@@ -197,6 +204,24 @@
       "ACCOUNT_INACTIVE": "La cuenta {{account}} que usaría la partida está inactiva.",
       "VAT_DIFFERS": "El IVA calculado (Q {{computed}}) no es el del DTE (Q {{file}}): regístrelo con el formulario."
     },
+    "issueHidden": {
+      "DUPLICATE_INVOICE": "Ya hay una factura vigente de este DTE.",
+      "NOTE_NOT_SUPPORTED": "Las notas de crédito y de débito todavía no se registran.",
+      "TYPE_NOT_SUPPORTED": "Este tipo de DTE no se registra como factura de proveedor.",
+      "CURRENCY_NOT_GTQ": "Está en otra moneda: por ahora solo se registran DTE en quetzales.",
+      "IDP_PRESENT": "Trae IDP: las facturas de combustible todavía no se registran desde aquí.",
+      "SUPPLIER_NOT_ACTIVE": "El proveedor no está activo.",
+      "SUPPLIER_WITHHOLDING": "Al proveedor se le retiene ISR y la retención todavía no está disponible.",
+      "ORDER_MATCH": "Hay órdenes de compra del proveedor pendientes por este mismo total.",
+      "OPEN_ORDERS": "El proveedor tiene órdenes abiertas, ninguna por este total.",
+      "DEBIT_ACCOUNT_NOT_ALLOWED": "La cuenta de gasto del proveedor no admite líneas de gasto.",
+      "DIMENSION_REQUIRED": "La partida pide una dimensión que el registro masivo no pone.",
+      "COST_CENTER_INACTIVE": "El centro de costo sugerido del proveedor está inactivo.",
+      "SYSTEM_ACCOUNT_MISSING": "Falta configurar una cuenta del sistema.",
+      "SUPPLIER_ACCOUNT_NOT_ALLOWED": "Una cuenta propia del proveedor no está permitida.",
+      "ACCOUNT_INACTIVE": "Una cuenta que usaría la partida está inactiva.",
+      "VAT_DIFFERS": "El IVA calculado no es el del DTE: regístrelo con el formulario."
+    },
     "supplierStatus": {
       "PENDIENTE_VALIDACION": "pendiente de revisión",
       "PENDIENTE_APROBACION": "pendiente de aprobación",
@@ -237,8 +262,8 @@
     },
     "discard": {
       "title": "¿Descartar el DTE {{dte}}?",
-      "message": "{{issuer}}, por Q {{total}}. El DTE sale de los pendientes del lote y no se vuelve a importar.",
-      "warning": "El descarte no se deshace. Si después hubiera que registrarlo, la factura se registra desde Compras.",
+      "message": "{{issuer}}, por Q {{total}}. El DTE sale de los pendientes del lote; si un archivo posterior de la SAT lo trae otra vez, se importa de nuevo como pendiente.",
+      "warning": "El descarte no se deshace. Si después hubiera que registrarlo, impórtelo de nuevo o registre la factura desde Compras.",
       "confirm": "Descartar",
       "reason": "Motivo",
       "done": "Se descartó el DTE {{dte}}."
@@ -271,7 +296,13 @@
         "confirm": "Registrar facturas"
       },
       "done": "Se registraron {{count}} facturas.",
-      "donePartial": "Se registraron {{count}} facturas; las demás no."
+      "donePartial": "Se registraron {{count}} facturas; las demás no.",
+      "scopePicked": "Se registrarán los {{count}} DTE que eligió y siguen listos.",
+      "scopeAll": "No eligió DTE en el lote: se registrarán todos los listos ({{count}}).",
+      "dropped": "DTE elegidos que ya no están listos y se dejaron fuera: {{count}}.",
+      "bySupplier": "Sumas por proveedor",
+      "duplicateAuthorization": "Ya hay una factura vigente con esa autorización del DTE ({{invoice}}).",
+      "nonePicked": "Ninguno de los DTE que eligió sigue listo para registro masivo: cierre, quite la selección y vuelva a elegir."
     },
     "record": {
       "title": "Registrar DTE como factura",
@@ -296,7 +327,8 @@
         "invoiceDate": "la fecha",
         "total": "el total",
         "vatCredit": "el crédito fiscal IVA"
-      }
+      },
+      "noSupplier": "Su perfil no puede ver proveedores, y la factura necesita el del DTE: pida ese permiso o que otra persona lo registre."
     },
     "dte": {
       "nit": "NIT del emisor",

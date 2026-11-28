@@ -263,6 +263,66 @@ test.describe('UC-INT-005 Record the ready rows in bulk as expense invoices', ()
       }
     }
   });
+
+  test('TC-INT-005-15 record the rows picked on screen', async ({ page, browser }) => {
+    await signIn(page, USERS.contador);
+    const finance = await personPage(browser, USERS.finance);
+    const admin = await personPage(browser, USERS.admin);
+    const file = stamped('dte-recibidos-registro');
+    let id: string | null = null;
+    try {
+      await giveDebitAccount(admin, [STUDENT.nit, ECONOMICA.nit]);
+      id = await importOnScreen(page, file);
+      await expect(page.getByTestId('record-ready')).toHaveText(/Registrar listas \(3\)/);
+      // Only the rows ready for bulk have a box; the exception has none.
+      await expect(page.getByTestId('row-pick')).toHaveCount(3);
+      await expect(row(page, `304-${file.run}`).getByTestId('row-pick')).toHaveCount(0);
+
+      // The header's box picks the page's ready rows; one taken out leaves it mixed.
+      const header = page.getByTestId('pick-page').getByRole('checkbox');
+      await header.check();
+      await expect(page.getByTestId('picked-count')).toHaveText('DTE elegidos para registrar: 3');
+      await row(page, `302-${file.run}`).getByTestId('row-pick').getByRole('checkbox').uncheck();
+      await expect(header).toHaveAttribute('aria-checked', 'mixed');
+      await expect(page.getByTestId('record-ready')).toHaveText(/Registrar elegidas \(2\)/);
+
+      // The dialog takes the two picked rows, says so, and sums them by supplier.
+      await page.getByTestId('record-ready').click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog.getByTestId('bulk-scope')).toHaveText('Se registrarán los 2 DTE que eligió y siguen listos.');
+      await expect(dialog.getByTestId('bulk-row')).toHaveCount(2);
+      await expect(dialog.getByTestId('bulk-row').filter({ hasText: `302-${file.run}` })).toHaveCount(0);
+      const supplier = (nit: string) => dialog.locator(`[data-testid="bulk-supplier"][data-nit="${nit}"]`);
+      await expect(supplier(STUDENT.nit).getByTestId('bulk-supplier-count')).toHaveText('1');
+      await expect(supplier(STUDENT.nit).getByTestId('bulk-supplier-total')).toHaveText('112.00');
+      await expect(supplier(ECONOMICA.nit).getByTestId('bulk-supplier-total')).toHaveText('336.00');
+      await expect(dialog.getByTestId('bulk-total')).toHaveText('Q 448.00');
+      await pick(page, dialog, 'Sucursal', 'ASTRA Zona 12');
+      await dialog.getByTestId('bulk-save').click();
+      const confirm = page.getByRole('dialog').filter({ hasText: '¿Registrar 2 facturas?' });
+      await confirm.getByRole('button', { name: 'Registrar facturas', exact: true }).click();
+      await expect(page.getByText('Se registraron 2 facturas.')).toBeVisible();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+
+      // The picked rows are recorded and the other ready row waits; the pick is cleared.
+      await expect(row(page, `301-${file.run}`).getByTestId('row-status')).toHaveText('Registrada');
+      await expect(row(page, `303-${file.run}`).getByTestId('row-status')).toHaveText('Registrada');
+      await expect(row(page, `301-${file.run}`).getByTestId('row-recorded-by')).toContainText('Registrado por');
+      await expect(row(page, `302-${file.run}`).getByTestId('row-status')).toHaveText('Lista');
+      await expect(page.getByTestId('picked-count')).toHaveCount(0);
+      await expect(page.getByTestId('record-ready')).toHaveText(/Registrar listas \(1\)/);
+      const batch = await batchOf(page, id);
+      expect(rowByNumber(batch, '302-').status).toBe('LISTA');
+      expect(rowByNumber(batch, '303-').invoice?.status).toBe('CONTABILIZADA');
+    } finally {
+      try {
+        await cleanBatches(page, finance, [id]);
+      } finally {
+        await takeDebitAccount(admin, [STUDENT.nit, ECONOMICA.nit]);
+        await Promise.all([finance.context().close(), admin.context().close()]);
+      }
+    }
+  });
 });
 
 test.describe('UC-INT-006 Discard a row', () => {

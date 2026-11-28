@@ -17,11 +17,13 @@ import {
 import { branchOptions, loadBranches } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { type BulkSummary, bulkChunks, bulkReasonParams, bulkSummary, ifMatch } from '../dte-rules';
+import { type BulkSummary, bulkChunks, bulkPick, bulkReasonParams, bulkSummary, ifMatch } from '../dte-rules';
 
 export interface BulkDialogData {
   readonly batchId: string;
   readonly version: number;
+  /** The rows the user picked on the batch's page; empty: every ready row (UC-INT-005 step 1, the user's decision 2026-11-28). */
+  readonly selected: readonly string[];
 }
 
 /** What the dialog did: how many invoices it recorded, and whether a refusal stopped it. */
@@ -34,7 +36,9 @@ const PAGE = 200;
 
 /**
  * "Registrar listas" (UC-INT-005): the branch (Sucursal, required) and the rows ready for bulk now, read whole (every page of
- * `bulkReady=true`), with their supplier, account, cost centre, base, IVA and total, and the sums. "Registrar" asks first (each DTE
+ * `bulkReady=true`): the ones the user picked on the batch's page that are still ready, or every ready row when none was picked (the
+ * dialog says which, and how many picked rows are no longer ready), with their supplier, account, cost centre, base, IVA and total,
+ * the sums by supplier and the grand sums (base and IVA "—" for a reader who cannot see the expense). "Registrar" asks first (each DTE
  * becomes a posted invoice), then sends the rows in requests of 50 in row order, each with its own key and the batch's version the
  * previous answer gave (A1). A refusal stops the requests: the reason is said (the row and why, E4 and E5), the ready rows are read
  * again, a row purchasing refused is left out, and "Registrar" offers the rest. Closes with how many were recorded.
@@ -60,6 +64,16 @@ const PAGE = 200;
       <mat-dialog-content>
         <div class="form-stack">
           <p class="note">{{ 'integrations.bulk.intro' | translate }}</p>
+          @if (!loading() && !loadError() && rows().length > 0) {
+            <p class="note" data-testid="bulk-scope">
+              {{ (pick().picked ? 'integrations.bulk.scopePicked' : 'integrations.bulk.scopeAll') | translate: { count: rows().length } }}
+            </p>
+            @if (dropped() > 0) {
+              <p class="text-secondary note" data-testid="bulk-dropped">
+                {{ 'integrations.bulk.dropped' | translate: { count: dropped() } }}
+              </p>
+            }
+          }
           <bba-combobox
             data-testid="bulk-branch"
             [label]="'integrations.bulk.branch' | translate"
@@ -74,7 +88,9 @@ const PAGE = 200;
               <bba-button variant="text" icon="refresh" [label]="'integrations.common.retry' | translate" (clicked)="loadRows()" />
             </div>
           } @else if (rows().length === 0) {
-            <bba-banner tone="info" data-testid="bulk-none">{{ 'integrations.bulk.none' | translate }}</bba-banner>
+            <bba-banner tone="info" data-testid="bulk-none">{{
+              (pick().picked && recorded() === 0 ? 'integrations.bulk.nonePicked' : 'integrations.bulk.none') | translate
+            }}</bba-banner>
           } @else {
             <dl class="sums" data-testid="bulk-sums">
               <div>
@@ -83,17 +99,49 @@ const PAGE = 200;
               </div>
               <div>
                 <dt>{{ 'integrations.bulk.base' | translate }}</dt>
-                <dd data-testid="bulk-base">Q {{ money(summary().base) }}</dd>
+                <dd data-testid="bulk-base">{{ amount(summary().base) }}</dd>
               </div>
               <div>
                 <dt>{{ 'integrations.bulk.vat' | translate }}</dt>
-                <dd data-testid="bulk-vat">Q {{ money(summary().vat) }}</dd>
+                <dd data-testid="bulk-vat">{{ amount(summary().vat) }}</dd>
               </div>
               <div>
                 <dt>{{ 'integrations.bulk.total' | translate }}</dt>
                 <dd data-testid="bulk-total">Q {{ money(summary().total) }}</dd>
               </div>
             </dl>
+            <div class="table-wrap suppliers-wrap">
+              <table class="data-table" data-testid="bulk-suppliers">
+                <caption class="sr-only">
+                  {{
+                    'integrations.bulk.bySupplier' | translate
+                  }}
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">{{ 'integrations.row.supplier' | translate }}</th>
+                    <th scope="col" class="num">{{ 'integrations.bulk.count' | translate }}</th>
+                    <th scope="col" class="num hide-xs">{{ 'integrations.bulk.base' | translate }}</th>
+                    <th scope="col" class="num hide-xs">{{ 'integrations.bulk.vat' | translate }}</th>
+                    <th scope="col" class="num">{{ 'integrations.bulk.total' | translate }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (supplier of summary().suppliers; track supplier.nit) {
+                    <tr data-testid="bulk-supplier" [attr.data-nit]="supplier.nit">
+                      <th scope="row">
+                        <span class="block">{{ supplier.name }}</span>
+                        <span class="caption text-secondary mono">{{ supplier.nit }}</span>
+                      </th>
+                      <td class="num" data-testid="bulk-supplier-count">{{ count(supplier.count) }}</td>
+                      <td class="num cell-nowrap hide-xs">{{ figure(supplier.base) }}</td>
+                      <td class="num cell-nowrap hide-xs">{{ figure(supplier.vat) }}</td>
+                      <td class="num cell-nowrap" data-testid="bulk-supplier-total">{{ money(supplier.total) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
             <div class="table-wrap">
               <table class="data-table" data-testid="bulk-rows">
                 <caption class="sr-only">
@@ -129,8 +177,8 @@ const PAGE = 200;
                           }
                         }
                       </td>
-                      <td class="num cell-nowrap hide-xs">{{ money(row.expense?.base ?? row.total) }}</td>
-                      <td class="num cell-nowrap hide-xs">{{ money(row.expense?.vat ?? 0) }}</td>
+                      <td class="num cell-nowrap hide-xs">{{ figure(row.expense?.base) }}</td>
+                      <td class="num cell-nowrap hide-xs">{{ figure(row.expense?.vat) }}</td>
                       <td class="num cell-nowrap">{{ money(row.total) }}</td>
                     </tr>
                   }
@@ -203,9 +251,15 @@ const PAGE = 200;
         display: block;
       }
     }
+    .block {
+      display: block;
+    }
     .table-wrap {
       max-height: 40vh;
       overflow: auto;
+    }
+    .suppliers-wrap {
+      max-height: 25vh;
     }
     .form-error {
       margin-top: var(--space-4);
@@ -226,7 +280,17 @@ export class BulkDialog implements OnInit {
   private readonly ready = signal<DteRowResponse[]>([]);
   /** Rows purchasing refused (E5), left out of the next "Registrar". */
   protected readonly excluded = signal<ReadonlySet<string>>(new Set());
-  protected readonly rows = computed(() => this.ready().filter((row) => !this.excluded().has(row.id)));
+  private readonly selected: ReadonlySet<string> = new Set(this.data.selected);
+  /** The rows recorded by an earlier request of this dialog: no longer ready, and not "dropped" either. */
+  private readonly recordedIds = signal<ReadonlySet<string>>(new Set());
+  /** The picked rows still ready, or every ready row (UC-INT-005 step 1). */
+  protected readonly pick = computed(() => bulkPick(this.ready(), this.selected));
+  protected readonly rows = computed(() => this.pick().rows.filter((row) => !this.excluded().has(row.id)));
+  /** Picked rows that are not ready now and were neither recorded here nor refused (recorded, discarded or changed elsewhere). */
+  protected readonly dropped = computed(() => {
+    const ready = new Set(this.ready().map((row) => row.id));
+    return [...this.selected].filter((id) => !ready.has(id) && !this.recordedIds().has(id) && !this.excluded().has(id)).length;
+  });
   protected readonly summary = computed<BulkSummary>(() => bulkSummary(this.rows()));
   protected readonly loading = signal(true);
   protected readonly loadError = signal<ApiError | null>(null);
@@ -247,6 +311,15 @@ export class BulkDialog implements OnInit {
 
   protected money(cents: number): string {
     return formatMoney(cents);
+  }
+
+  /** A base or an IVA the reader may not see (null: no `supplier.read`, UseCase-INT.md "Visibility"). */
+  protected figure(cents: number | null | undefined): string {
+    return cents === null || cents === undefined ? '—' : formatMoney(cents);
+  }
+
+  protected amount(cents: number | null): string {
+    return cents === null ? '—' : `Q ${formatMoney(cents)}`;
   }
 
   protected errorText(error: ApiError): string {
@@ -322,6 +395,7 @@ export class BulkDialog implements OnInit {
         );
         this.version = answer.version;
         this.recorded.update((count) => count + (answer.recorded?.length ?? ids.length));
+        this.recordedIds.update((set) => new Set([...set, ...ids]));
       }
       this.dialogRef.disableClose = false;
       this.dialogRef.close({ recorded: this.recorded(), stopped: false });
@@ -350,7 +424,9 @@ export class BulkDialog implements OnInit {
                 field: reasonParams['field'],
                 error: this.translate.instant(fieldErrorKey(String(reasonParams['code'] ?? '')))
               })
-            : (this.translate.instant(errorKey(reason), reasonParams) as string);
+            : reason === 'PAY_DUPLICATE_AUTHORIZATION' && typeof reasonParams['invoice'] === 'string'
+              ? this.t('bulk.duplicateAuthorization', { invoice: reasonParams['invoice'] })
+              : (this.translate.instant(errorKey(reason), reasonParams) as string);
         this.failure.set(this.t('bulk.refused', { row: params['row'], reason: text }));
         const rowId = params['rowId'];
         if (typeof rowId === 'string') this.excluded.update((set) => new Set([...set, rowId]));

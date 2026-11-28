@@ -50,6 +50,9 @@ test.describe('UC-COA-006 and UC-COA-007 System accounts', () => {
       await row.getByTestId('change').click({ timeout: 8_000 });
       const dialog = page.locator('mat-dialog-container');
       const box = dialog.getByRole('combobox');
+      // The dialog's box shows the role's account once its bindings ran: typing before its first change detection reached an
+      // autocomplete without its panel ("undefined instance of mat-autocomplete", seen in every e2e run until 2026-11-28).
+      await expect(box).toHaveValue(/^411010501 /);
       // One role per account (UC-COA-007 E7, the 7d fix round): the sales role's own account is refused, so another one is chosen.
       await box.fill('ventas de abarrotes');
       await page.getByRole('option').filter({ hasText: '411010101' }).click({ timeout: 8_000 });
@@ -63,7 +66,10 @@ test.describe('UC-COA-006 and UC-COA-007 System accounts', () => {
 
       // Grouping accounts are not offered.
       await row.getByTestId('change').click({ timeout: 8_000 });
+      await expect(box).toHaveValue(/^411010502 /);
       await box.fill('11101');
+      // The list is open with the typed text (a match of the search would show here), and no grouping account is in it.
+      await expect(page.getByRole('option').first()).toBeVisible();
       await expect(page.getByRole('option').filter({ hasText: /^\s*11101\s/ })).toHaveCount(0);
       await box.fill('descuento sobre ventas de abarrotes');
       await page.getByRole('option').filter({ hasText: '411010501' }).click({ timeout: 8_000 });

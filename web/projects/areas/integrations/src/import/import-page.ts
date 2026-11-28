@@ -33,6 +33,7 @@ import {
   MAX_ROWS,
   type PreviewRow,
   type RowIssue,
+  cleanFileName,
   findHeader,
   isHeaderProblem,
   readRows,
@@ -417,8 +418,8 @@ export class ImportPage {
     if (!file || rows.length === 0 || this.tooMany() || this.tooBig()) return;
     const body: ImportDteBatchRequest = {
       source: 'CSV',
-      // The file's name is a single line (UC-INT-002 E2): a control character in it becomes a space.
-      fileName: file.name.replace(/[\u0000-\u001f\u007f]/g, ' ').trim() || 'archivo.csv',
+      // The file's name is a single line (UC-INT-002 E2): a control character in it (C0, DEL or C1) becomes a space.
+      fileName: cleanFileName(file.name),
       fileSha256: file.sha256,
       omittedRows: this.marked(),
       rows

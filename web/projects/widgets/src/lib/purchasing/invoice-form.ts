@@ -101,7 +101,8 @@ export interface InvoiceFormFailure {
 
 /**
  * What a received DTE fixes on the form (UC-INT-004): the supplier its NIT names, the DTE's series, number and authorisation, the
- * invoice date and whether the invoice may claim IVA credit (false for a small taxpayer's `FPEQ`, BR-TAX-016). With no order the
+ * invoice date and whether the invoice may claim IVA credit (false for a small taxpayer's `FPEQ`, BR-TAX-016, and for a DTE whose
+ * IVA SAT's file gives as 0, BR-INT-005), with the reason the hint says. With no order the
  * form starts with one `GASTO` line of the DTE's total on the supplier's debit account; with `order` it starts billing that order;
  * `suggestedOrders` come first in "Facturar una OC". Those fields are read-only; the lines, the branch, the dimensions, the order and
  * the notes stay editable.
@@ -114,6 +115,11 @@ export interface InvoicePrefill {
   readonly invoiceDate: string;
   /** False forces "Crédito fiscal IVA" off whatever the supplier's regime; true follows the regime (BR-PAY-008). */
   readonly vatCredit: boolean;
+  /**
+   * Why `vatCredit` is false, for the hint under the switch: a small taxpayer's `FPEQ` (BR-TAX-016, the default) or SAT's file giving
+   * the DTE's IVA as 0 (BR-INT-005, UC-INT-004 E4).
+   */
+  readonly vatCreditOff?: 'SMALL_TAXPAYER' | 'FILE_VAT_ZERO' | null;
   readonly order: string | null;
   readonly suggestedOrders: readonly string[];
   /** The direct line: its description and its total (cents), quantity 1. */
@@ -364,12 +370,16 @@ export class InvoiceFormComponent implements OnInit {
 
   /**
    * The hint under "Crédito fiscal IVA": the rate it splits at; why it is off when the supplier's regime gives none (BR-PAY-008); and,
-   * for a received DTE, that a small taxpayer's invoice gives none whatever the regime (BR-TAX-016).
+   * for a received DTE, why it is off whatever the regime: a small taxpayer's invoice (BR-TAX-016) or a DTE whose IVA SAT gives as 0
+   * (BR-INT-005). Without a prefill (purchasing's own form) only the first two apply.
    */
   protected readonly vatHintKey = computed(() => {
     this.formChanges();
     const allowed = vatCreditAllowed(this.supplier());
-    if (this.prefill() && allowed && !this.prefill()!.vatCredit) return 'widgets.invoiceForm.vatSmallTaxpayer';
+    const prefill = this.prefill();
+    if (prefill && allowed && !prefill.vatCredit) {
+      return prefill.vatCreditOff === 'FILE_VAT_ZERO' ? 'widgets.invoiceForm.vatFileZero' : 'widgets.invoiceForm.vatSmallTaxpayer';
+    }
     if (this.supplierId.value && !allowed) return 'widgets.invoiceForm.vatNotAllowed';
     return 'widgets.invoiceForm.vatHint';
   });
@@ -447,7 +457,7 @@ export class InvoiceFormComponent implements OnInit {
 
   /**
    * UC-INT-004 step 1, in this order because the supplier's change resets what depends on it: the supplier (its IVA credit, cost
-   * centre and open orders), the DTE's fields, the order or the one direct line, then the IVA credit a small taxpayer's DTE forbids;
+   * centre and open orders), the DTE's fields, the order or the one direct line, then the IVA credit the DTE forbids (`vatCredit`);
    * the DTE's fields are disabled last, so nothing resets them.
    */
   private async applyPrefill(prefill: InvoicePrefill, suppliers: readonly SupplierResponse[]): Promise<void> {
@@ -784,6 +794,19 @@ export class InvoiceFormComponent implements OnInit {
             : {})
         });
         return;
+      case 'PAY_DUPLICATE_AUTHORIZATION': {
+        // UC-PAY-003 E17 (BR-PAY-002 as widened 2026-11-28): the invoice that carries the authorisation, linked when the check named it;
+        // two records at once refused by the index answer without it, and the text then names none.
+        const invoice = typeof params['invoice'] === 'string' && params['invoice'] !== '' ? (params['invoice'] as string) : null;
+        this.failure.set({
+          key: invoice ? 'widgets.invoiceForm.duplicateAuthorization' : errorKey(error.code),
+          params: invoice ? { invoice } : {},
+          ...(invoice && this.session.can('supplier_invoice.read')
+            ? { link: { route: ['/compras/facturas'], query: { q: invoice }, label: 'widgets.invoiceForm.seeDuplicate' } }
+            : {})
+        });
+        return;
+      }
       case 'PAY_SYSTEM_ACCOUNT_MISSING':
         this.failure.set({
           key: errorKey(error.code),

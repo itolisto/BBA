@@ -1,4 +1,5 @@
-import { actionText, changeRows, recordText, severityTone } from './describe';
+import catalogue from '../../i18n/es.json';
+import { ACTIONS, ENTITY_TYPES, actionText, changeRows, recordText, severityTone } from './describe';
 
 describe('the words of an audit event', () => {
   it('names a known action and keeps an unknown one raw', () => {
@@ -63,7 +64,34 @@ describe('the words of an audit event', () => {
     expect(actionText('cash_deposit_correction.void').key).toBe('audit.action.cash_deposit_correction.void');
     expect(actionText('receipt.return').key).toBe('audit.action.receipt.return');
     expect(actionText('receipt.return_void').key).toBe('audit.action.receipt.return_void');
+    // 10b (UC-INT-002, -004..006): the four events of the received DTEs; a row by its DTE number, a batch by its kind.
+    for (const action of ['dte_import_batch.import', 'dte_import_row.record', 'dte_import_row.discard', 'dte_import_row.sat_annulled']) {
+      expect(actionText(action).key).toBe(`audit.action.${action}`);
+    }
+    expect(recordText('dte_import_row', { number: '301-ABC' })).toEqual({ key: 'audit.record.dteNumber', params: { number: '301-ABC' } });
+    expect(recordText('dte_import_row', {}).key).toBe('audit.entity.dte_import_row');
+    expect(recordText('dte_import_batch', {}).key).toBe('audit.entity.dte_import_batch');
     expect(recordText('otra_tabla', {}).key).toBe('otra_tabla');
+  });
+
+  it('labels every action, kind and named record it lists (dynamic keys escape i18n:check)', () => {
+    const text = catalogue.audit as unknown as Record<string, unknown>;
+    const at = (path: string): unknown =>
+      path.split('.').reduce<unknown>((node, part) => {
+        if (node && typeof node === 'object') {
+          const map = node as Record<string, unknown>;
+          return part in map ? map[part] : undefined;
+        }
+        return undefined;
+      }, text);
+    // An action is either a nested key (`customer.approve`) or a dotted one (`bank_account.create`).
+    const action = (code: string) => at(`action.${code}`) ?? (text['action'] as Record<string, unknown>)[code];
+    for (const code of ACTIONS) expect(action(code), code).toBeTruthy();
+    for (const kind of ENTITY_TYPES) expect(at(`entity.${kind}`), kind).toBeTruthy();
+    expect(at('record.dteNumber')).toBeTruthy();
+    for (const field of ['batch', 'position', 'invoice', 'previousInvoice', 'mode', 'vat', 'fileVat', 'vatDiffers', 'fileName', 'state']) {
+      expect(at(`field.${field}`), field).toBeTruthy();
+    }
   });
 
   it('gives each severity its tone', () => {
