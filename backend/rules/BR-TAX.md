@@ -162,9 +162,9 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Statement | IVA credit is taken only on acquisitions linked to the economic activity that are backed by an invoice in the taxpayer's name and NIT with a detailed concept and recorded in the purchases book; there is none for personal use, assets outside the business, or purchases from simplified regimes. |
 | Source | Prototype supplier-invoice option "IVA crédito" SI/NO L5812, `splitTax20` L6005. Law: LIVA art. 16 as reformed by Decreto 10-2012 art. 152 and art. 18 as reformed by Decreto 4-2012 art. 8 (SAT, VERIFIED); Reglamento IVA art. 22 (SAT copy 2024-05-27, VERIFIED) |
 | Status | Draft |
-| Enforced by | UC-PAY-003 (E6: a supplier invoice claims IVA credit only from a supplier in the GENERAL_12 regime, BR-PAY-008) |
+| Enforced by | UC-PAY-003 (E6: a supplier invoice claims IVA credit only from a supplier in the GENERAL_12 regime, BR-PAY-008); UC-INT-004 (step 5 and E4: `vatCredit` false on an `FPEQ` whatever the regime; TC-INT-004-04), UC-INT-003 and UC-INT-005 (an `FPEQ` without IVA credit; TC-INT-003-05, TC-INT-005-02), increment 10b, built 2026-11-28 |
 | Related / Conflicts | BR-TAX-006, BR-AST-003, BR-PAY-008. Mixed taxpayers must apportion credit between taxable and exempt sales |
-| Last reviewed | 2026-11-23 |
+| Last reviewed | 2026-11-28 (10b built: Enforced by) |
 
 ### BR-TAX-017: IGSS employer contribution
 | Field | Value |
@@ -242,6 +242,6 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Statement | IDP is not part of the IVA taxable base and is itemised separately on fuel purchases and in the purchases book. |
 | Source | Prototype: SAT import posts IDP to account 6115 but displays 6109 (L8149 vs L7862). Law: Decreto 38-92 art. 15 (SAT, VERIFIED, not re-read); Reglamento IVA art. 42 (SAT copy 2024-05-27) |
 | Status | Draft |
-| Enforced by | none yet |
-| Related / Conflicts | A temporary IDP and IVA exemption on fuel from 2026-10-01 to 2026-12-31 (Decreto 22-2026) is reported but the text was not read: pending. IDP rates are not recorded until verified for the posting date. BR-INT-004 (designed with increment 10b, 2026-11-27): a received DTE with IDP above zero is an exception, not recorded from the import, until the accountant's answer a-13 |
-| Last reviewed | 2026-11-27 (10b: Related) |
+| Enforced by | UC-INT-003 (`IDP_PRESENT`: a received DTE with IDP is an exception, never recorded from the import, until a-13; TC-INT-003-02), increment 10b, built 2026-11-28; no IDP posting yet |
+| Related / Conflicts | A temporary IDP and IVA exemption on fuel from 2026-10-01 to 2026-12-31 (Decreto 22-2026) is reported but the text was not read: pending. IDP rates are not recorded until verified for the posting date. BR-INT-004 (increment 10b, built 2026-11-28): a received DTE with IDP above zero is an exception, not recorded from the import, until the accountant's answer a-13 |
+| Last reviewed | 2026-11-28 (10b built: Enforced by) |

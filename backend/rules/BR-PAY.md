@@ -6,9 +6,9 @@
 | Statement | A supplier invoice is recorded only for a supplier of the company whose status is ACTIVO at the moment of recording, read under the supplier's lock; a supplier in any other status refuses the invoice. |
 | Source | Prototype `postInvoice20` L6055 (chain `invoiceWorkspace` L6049, `bba20PostInvoice` L6070), the entry guard L6268 ("Proveedor no autorizado…") and the modal's guards L5938, L5939. Revised with increment 6c: user, 2026-11-23 (approved the 6c list): checked under the supplier's lock, so a deactivation and an invoice serialise (BR-SUP-002) |
 | Status | Draft |
-| Enforced by | UC-PAY-003 (E4) |
+| Enforced by | UC-PAY-003 (E4); UC-INT-003 (`BLOQUEADA`, `SUPPLIER_NOT_ACTIVE`: a row of a supplier not `ACTIVO` is not recordable; TC-INT-003-02), increment 10b, built 2026-11-27 |
 | Related / Conflicts | BR-SUP-003, BR-PUR-007 (its sibling for purchase orders), BR-SUP-002 (the other side of the same lock), BR-PAY-014 (its sibling for payments) |
-| Last reviewed | 2026-11-23 |
+| Last reviewed | 2026-11-28 (10b built: Enforced by) |
 
 ### BR-PAY-002: Duplicate supplier invoices are rejected
 | Field | Value |

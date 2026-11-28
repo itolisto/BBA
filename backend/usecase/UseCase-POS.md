@@ -1929,7 +1929,7 @@ Departures of the build from the design, for the user:
 - "Anular corrección" (UC-POS-011 step 1): `ConfirmDialogService` with the reason on one line (its new `reason.singleLine`), the correction's own version as `If-Match`; E8 links to the month's reconciliation for `bank.read`; a closed period is said under the header afterwards.
 - "Corregir depósito de caja" on a pending statement line above zero (A1, `treasury`'s `reconciliation/line-correction-dialog.ts`, for `bank.reconcile`, `cash.read` and `cash.operate`): the closed session, then its live deposit (below), the kind proposed from the line and the deposit (`lineCorrection` in `reconciliation-rules.ts`, with its spec: another account's statement gives `OTRA_CUENTA` of the line's amount; the deposit's own a shortage or an overage of the difference; a line equal to the deposit, a deposit already corrected or already matched, or a line above what the deposit credits are said before sending, E11, E8), the date from the window's first day (the later of the line's date, the month's first day and the deposit's date) to the month end or today, whichever is earlier (BR-TRE-015 as revised 2026-11-27), the reason on one line and the dimensions. The notice names the slip and the entry; the statement is read again.
 - The journal entry's page names a correction's entry "Corrección de depósito de caja" (with no link at first; linked to its session since the fix round, below); the audit log names `cash_deposit_correction.record` and `.void` and the correction as "Corrección del depósito de la caja {CAJ}, boleta {slip}"; the statement's book items name the document.
-- e2e: `web/e2e/sales.cash.spec.ts` (TC-POS-010-01, TC-POS-011-01), the seeded cashier's session closed balanced by the spec, the correction voided by the accountant in `finally`.
+- e2e: `web/e2e/sales.cash.spec.ts` (TC-POS-010-01, TC-POS-011-01, and TC-POS-010-24, A1 from a statement line, added with the web stage of 10b), the seeded cashier's session closed balanced by the spec, the correction voided by the accountant in `finally`.
 
 Departures of the web of 10a-2, for the user:
 
@@ -1939,7 +1939,7 @@ Departures of the web of 10a-2, for the user:
 - **A correction's journal entry links to its session** since the fix round of 2026-11-27: UC-POS-001's `correctionId` filter, as P14 added `depositId`.
 - **The corrections are listed under the deposits' table**, a block per deposit, not as rows of it, so they wrap at any width. On a phone the table itself still scrolls inside its frame when a deposit carries its actions ("Corregir depósito", "Anular depósito"), as before 10a-2; a disabled action's reason wraps under its button.
 - **A refusal that closes a dialog says so on the page**: E6 and E7 of UC-POS-010 (and a change of state or a `412` of a cheque's return or its void) close the dialog, read the record again and leave a notice under the header asking to review it.
-- **Not covered by e2e:** A1 (from a statement line) has no e2e test case in the use case; it is covered by the unit specs of `reconciliation-rules.ts` and was looked at on the e2e stack (both themes, 375 to 1600 px).
+- **Covered by e2e since the web stage of 10b (2026-11-28):** A1 (from a statement line), TC-POS-010-24; before, only the unit specs of `reconciliation-rules.ts` and a look on the e2e stack (both themes, 375 to 1600 px).
 
 **Web implemented 2026-11-26** (committed 1e2e533), area `sales`:
 

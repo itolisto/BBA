@@ -14,9 +14,17 @@ import java.util.UUID
 /**
  * The plans of the received DTEs' queries (UC-INT-001..003, UC-INT-006, increment 10b stage 1; db/CLAUDE.md, "Indexes") at the
  * volume of several busy years: 60 batches of 2 000 rows (120 000 rows, one in ten discarded), 20 000 supplier invoices of 50
- * suppliers (half with an authorisation, one in twenty voided), loaded in bulk with the user triggers off, then analysed. Run as the
- * application role, tenant bound, parallel workers off. Written to `build/dte-plans.txt` (the migration `int_dte_import` records the
- * figures); the index each query needs is asserted. A volume test (`-PvolumeTests`).
+ * suppliers (half with an authorisation, one in twenty voided) among the company's 5 050, loaded in bulk with the user triggers off,
+ * then analysed, `supplier` included. Run as the application role, tenant bound, parallel workers off. Written to
+ * `build/dte-plans.txt` (the migrations `int_dte_import`, `pay_dte_authorization_uq` and `int_dte_row_discard_frees` record the
+ * figures of their day; migrations are never edited, so the figures since are here); the index each query needs is asserted. A
+ * volume test (`-PvolumeTests`).
+ *
+ * Stable after other tests (10b fix round, 2026-11-28): the container is shared, so a plan must not turn on what earlier tests left.
+ * `supplier` was not analysed (no statistics at all) and held the tenant's 50 suppliers only, so any index on `tenant_id` read them
+ * as cheaply as `supplier_nit_uq` and the planner took `supplier_round_idx` after TC-INT-003-10's 300 suppliers; with 5 050 and
+ * fresh statistics, `supplier_nit_uq` in nine runs of nine (eight beside TC-INT-003-10, one of the whole module; 0.03 to 0.06 ms).
+ * The batch's rows: see their assertion; 0.30 to 0.32 ms (Index Scan) or 0.53 to 0.62 ms (bitmap and sort), 2026-11-28.
  */
 @Tag("volume")
 class DteIndexPlanTest : DteTestBase() {
@@ -90,6 +98,7 @@ class DteIndexPlanTest : DteTestBase() {
         val user = UUID.randomUUID()
         val tables =
             listOf(
+                "supplier",
                 "journal_entry",
                 "supplier_invoice",
                 "supplier_invoice_line",
@@ -103,6 +112,27 @@ class DteIndexPlanTest : DteTestBase() {
         TestTenants.asOwner(t) { connection ->
             connection.createStatement().use { s ->
                 tables.forEach { s.execute("ALTER TABLE $it DISABLE TRIGGER USER") }
+                // The company's other suppliers, each approved through its own round: Suppliers.byNits looks up 50 NITs among
+                // 5 050, not among the tenant's only 50 (where any index on tenant_id reads them all as cheaply; see the KDoc).
+                s.execute(
+                    """
+                    INSERT INTO approval_round (id, tenant_id, subject_type, subject_id, number, opened_at, status, closed_at, step_count)
+                    SELECT md5('sr' || n)::uuid, '$t', 'SUPPLIER', md5('sp' || n)::uuid, 1, now(), 'APPROVED', now(), 2
+                    FROM generate_series(1, $OTHER_SUPPLIERS) AS n
+                    """.trimIndent(),
+                )
+                s.execute(
+                    """
+                    INSERT INTO supplier (id, tenant_id, code, status, current_round_id, legal_name, nit, isr_regime, vat_regime,
+                      isr_withholding_mode, isr_paid_directly, usual_purchase_type, currency, payment_method, bank_account_type,
+                      credit_limit, credit_days, fiscal_verified, legal_docs_reviewed, due_diligence_done, conflict_of_interest_reviewed,
+                      created_by, updated_by)
+                    SELECT md5('sp' || n)::uuid, '$t', 'PRV-2025-' || lpad(n::text, 6, '0'), 'ACTIVO', md5('sr' || n)::uuid,
+                           'Proveedor ' || n || ', S.A.', (8000000 + n)::text, 'UTILIDADES', 'GENERAL_12', 'NO_APLICA', false, 'GASTO',
+                           'GTQ', 'CHEQUE', 'MONETARIA', 0, 30, true, true, true, true, '$user', '$user'
+                    FROM generate_series(1, $OTHER_SUPPLIERS) AS n
+                    """.trimIndent(),
+                )
                 s.execute(
                     """
                     INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, concept, status, currency, total,
@@ -192,6 +222,17 @@ class DteIndexPlanTest : DteTestBase() {
             }
         }
         val report = StringBuilder()
+        // The rows the analysed tables hold for every tenant: the other tests' companies share the container (see the batch's rows).
+        TestTenants.asOwner(t) { connection ->
+            connection.createStatement().use { s ->
+                s
+                    .executeQuery(
+                        "SELECT relname, reltuples::bigint FROM pg_class WHERE relname IN ('dte_import_row', 'supplier') ORDER BY relname",
+                    ).use { r ->
+                        while (r.next()) report.append("-- rows ${r.getString(1)}: ${r.getLong(2)} (every tenant)\n")
+                    }
+            }
+        }
         val batch = md5(t, "b1")
         val keys = (1..ROWS).map { it * 37 }
         val nits = keys.map { (9_000_001 + it % SUPPLIERS).toString() }
@@ -357,7 +398,13 @@ class DteIndexPlanTest : DteTestBase() {
         assertTrue(ms(range) < LOOKUP_MS, range)
         // Fifty batches of 2 000 rows are most of the table: read whole, inside the budget (a page of real batches holds far fewer).
         assertTrue(ms(tallies) < BUDGET_MS, tallies)
-        assertTrue(rows.contains("dte_import_row_batch_key") && !rows.contains("Sort Method") && ms(rows) < BUDGET_MS, rows)
+        // A batch's rows come through dte_import_row_batch_key, which reads the batch alone either way: an Index Scan in position
+        // order (0.31 ms), or a Bitmap Index Scan of the same index and a quicksort of the batch's own 2 000 rows (0.53 to 0.62 ms;
+        // 2026-11-28). The planner picks between them on tenant_id's physical correlation (the index's first column), which other
+        // tenants' rows lower: here the 2 020 rows TC-INT-003-10 leaves before these, the choice following how the two tenants'
+        // ids sort (bitmap and sort in four of seven runs after it); in production, companies interleaved. int_dte_import's
+        // "no sort" was measured with one tenant in the table. So the index and the time are asserted, not the absence of a sort.
+        assertTrue(rows.contains("dte_import_row_batch_key") && !rows.contains("Seq Scan") && ms(rows) < BUDGET_MS, rows)
         // 2 000 keys against 120 000 rows: the planner hashes the rows rather than probe dte_import_row_dte_uq 2 000 times (the
         // unique index still holds BR-INT-007); the authorisations go through their index. The generic plan probes the indexes, both
         // partial on status <> 'DESCARTADA' since the 10b fix round (the lookup carries the predicate literally).
@@ -397,6 +444,7 @@ class DteIndexPlanTest : DteTestBase() {
 
     private companion object {
         const val SUPPLIERS = 50
+        const val OTHER_SUPPLIERS = 5_000
         const val INVOICES = 20_000
         const val BATCHES = 60
         const val ROWS = 2_000

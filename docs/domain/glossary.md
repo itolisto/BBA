@@ -227,7 +227,7 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Pre-factura / lote | `preInvoice` / `billingBatch` | Batch billing stages |
 | Quincena | `halfMonth` | Pay period, days 1-15 or 16 to month end |
 | Prepartida | `draftEntry` | The prototype's entry prepared from an imported DTE, reviewed before posting; not ported: a received DTE is recorded as a supplier invoice, whose own entry posts (BR-INT-005, increment 10b) |
-| DTE recibidos (SAT) / importación de DTE recibidos | `dteImport`; permission resource `dte_import` | SAT's query of the DTEs issued to the company's NIT, exported as a file and imported to record them as supplier invoices (UC-INT-001..006, designed with increment 10b, 2026-11-27); screen "DTE recibidos (SAT)" under Integraciones |
+| DTE recibidos (SAT) / importación de DTE recibidos | `dteImport`; permission resource `dte_import` | SAT's query of the DTEs issued to the company's NIT, exported as a file and imported to record them as supplier invoices (UC-INT-001..006, designed with increment 10b, 2026-11-27, built 2026-11-28); screen "DTE recibidos (SAT)" under Integraciones |
 | Lote de DTE recibidos | `dteImportBatch`, table `dte_import_batch` | One imported file: its name, SHA-256 and counts (rows, skipped because already imported, omitted by the web, earlier rows found annulled); the file itself is not kept (UC-INT-002) |
 | DTE recibido / fila del lote | `dteImportRow`, table `dte_import_row`; `position` | One DTE of a batch as SAT listed it; stored once per company (BR-INT-007) |
 | Emisor (del DTE recibido) | `issuer` (`nit`, `name`) | The supplier that issued the DTE, as the file names it; matched to a supplier by NIT, never created from it (BR-INT-004) |

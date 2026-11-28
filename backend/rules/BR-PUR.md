@@ -36,9 +36,9 @@
 | Statement | An order line's pending quantity is its quantity minus the quantities of the lines of live (not voided) supplier invoices that name it, computed from those lines (never stored), in thousandths exactly; an invoice line cannot bill more than its order line's pending quantity, read under the order's lock. After an invoice is recorded or voided, the order is FACTURADA when every line's pending quantity is 0, FACTURADA_PARCIAL when some quantity is invoiced and some is pending, and APROBADA again when no live invoice names it; no order line is ever invoiced above its quantity. |
 | Source | Prototype `pendingQty` L7720, `isComplete` L7723, `normalizeOrder` L7727, `bba20PostInvoice` L7762 and L7764 (the pending check read the screen's rows by index, inventory 11.19). Revised with increment 6c: user, 2026-11-23 (approved the 6c list): computed from live invoice lines, checked by the server under the order's lock, back to FACTURADA_PARCIAL or APROBADA on a void |
 | Status | Draft |
-| Enforced by | UC-PAY-003 (E8, step 10: the order's new status), UC-PAY-004 (step 4: the order's lines get their quantity back), UC-PUR-002 (the invoiced quantity per line), UC-PUR-010 (the pending quantity per line); database: the deferred check on `purchase_order` that its status agrees with its lines' invoiced sums and no line is over-invoiced (TC-PAY-003-23) |
+| Enforced by | UC-PAY-003 (E8, step 10: the order's new status), UC-PAY-004 (step 4: the order's lines get their quantity back), UC-PUR-002 (the invoiced quantity per line), UC-PUR-010 (the pending quantity per line); database: the deferred check on `purchase_order` that its status agrees with its lines' invoiced sums and no line is over-invoiced (TC-PAY-003-23); UC-INT-003 (`CON_OC`: the orders whose pending amount equals the total; TC-INT-003-04), UC-INT-004 (A1: the row recorded with the order bills it; TC-INT-004-03), increment 10b, built 2026-11-27/28 |
 | Related / Conflicts | BR-PUR-002, BR-PUR-005, BR-PAY-011. The prototype compares decimal quantities with an epsilon of 1e-6; quantities are integer thousandths here (ADR-0005, already decided) |
-| Last reviewed | 2026-11-23 |
+| Last reviewed | 2026-11-28 (10b built: Enforced by) |
 
 ### BR-PUR-005: Matching a PO to an invoice
 | Field | Value |
@@ -46,9 +46,9 @@
 | Statement | A supplier invoice bills a purchase order only when the order names the same supplier (by its id), its status is APROBADA or FACTURADA_PARCIAL and it has a pending quantity above zero; each invoice line then names one line of the order, at most once per invoice, with the same kind and product; the price may differ from the order's. |
 | Source | Prototype `openOrdersForSupplier` L7724 (compares the normalised NIT), `bba20ConvertPO` L7755 ("La OC debe estar APROBADA o FACTURADA PARCIALMENTE.", "La orden ya está facturada completamente."); no price variance is checked there (inventory 11.20). Revised with increment 6c: user, 2026-11-23 (approved the 6c list): the supplier id, not the NIT (two suppliers never share a NIT, BR-SUP-007, but the id is what the order names) |
 | Status | Draft |
-| Enforced by | UC-PAY-003 (E3: the order of another supplier, a line that does not match, E7: the order not open), UC-PUR-010 (only APROBADA and FACTURADA_PARCIAL orders with a pending quantity are listed); database: the commit-time check of an invoice and its lines, which also refuses an invoice naming another supplier's order (`V20261123150100__pay_invoice_order_supplier`, security review of 6c-1, L1; TC-PAY-003-23) |
+| Enforced by | UC-PAY-003 (E3: the order of another supplier, a line that does not match, E7: the order not open), UC-PUR-010 (only APROBADA and FACTURADA_PARCIAL orders with a pending quantity are listed); database: the commit-time check of an invoice and its lines, which also refuses an invoice naming another supplier's order (`V20261123150100__pay_invoice_order_supplier`, security review of 6c-1, L1; TC-PAY-003-23); UC-INT-003 (`CON_OC`: only the supplier's own `APROBADA` and `FACTURADA_PARCIAL` orders are suggested; TC-INT-003-04), UC-INT-004 (A1; TC-INT-004-03), increment 10b, built 2026-11-27/28 |
 | Related / Conflicts | BR-PUR-004, BR-SUP-007 |
-| Last reviewed | 2026-11-23 |
+| Last reviewed | 2026-11-28 (10b built: Enforced by) |
 
 ### BR-PUR-006: Content of a purchase order
 | Field | Value |

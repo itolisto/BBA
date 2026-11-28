@@ -2,7 +2,7 @@
 
 **Destinatario:** Dirección de Tecnología (CTO) y equipos de Arquitectura, Seguridad e Infraestructura
 **Objeto:** Descripción de la tecnología, arquitectura, hospedaje, seguridad, escalabilidad y tolerancia a fallos de la plataforma BBA CORE
-**Versión:** 1.17 · **Fecha:** 27 de noviembre de 2026 · **Clasificación:** Confidencial — uso interno y de cliente
+**Versión:** 1.18 · **Fecha:** 28 de noviembre de 2026 · **Clasificación:** Confidencial — uso interno y de cliente
 
 ---
 
@@ -302,7 +302,7 @@ La invalidación es **explícita por evento de negocio**, no únicamente por exp
 
 ### 6.5 Procesamiento asíncrono
 
-Las operaciones de larga duración —facturación masiva, cierres contables, generación de reportes extensos— se ejecutan de forma **asíncrona mediante colas (SQS)** con trabajadores dedicados y escalado independiente. La interfaz responde de inmediato y notifica al concluir; un pico de trabajo pesado nunca degrada la operación interactiva. Los libros y los estados financieros contables no lo necesitan: se responden en línea, en milisegundos, a partir de los saldos almacenados por cuenta y período, con descarga en CSV y un diseño de impresión propio. Tampoco la conciliación bancaria (incremento 10a): la importación del estado de cuenta (hasta 3 000 líneas por envío), la conciliación de líneas, el cierre del mes y su reporte se responden en línea, de forma síncrona. Tampoco la importación de los DTE recibidos de SAT (incremento 10b, en diseño): el archivo se lee en el navegador y se envía como filas (hasta 2 000 por lote); el análisis de cada DTE y su registro como factura de proveedor, uno a uno o hasta 50 a la vez, se responden en línea.
+Las operaciones de larga duración —facturación masiva, cierres contables, generación de reportes extensos— se ejecutan de forma **asíncrona mediante colas (SQS)** con trabajadores dedicados y escalado independiente. La interfaz responde de inmediato y notifica al concluir; un pico de trabajo pesado nunca degrada la operación interactiva. Los libros y los estados financieros contables no lo necesitan: se responden en línea, en milisegundos, a partir de los saldos almacenados por cuenta y período, con descarga en CSV y un diseño de impresión propio. Tampoco la conciliación bancaria (incremento 10a): la importación del estado de cuenta (hasta 3 000 líneas por envío), la conciliación de líneas, el cierre del mes y su reporte se responden en línea, de forma síncrona. Tampoco la importación de los DTE recibidos de SAT (incremento 10b, construido el 28 de noviembre de 2026): el archivo se lee en el navegador y se envía como filas (hasta 2 000 por lote); el análisis de cada DTE y su registro como factura de proveedor, uno a uno o hasta 50 a la vez, se responden en línea.
 
 ---
 

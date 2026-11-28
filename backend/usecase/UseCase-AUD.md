@@ -275,6 +275,11 @@ The costliest shape is a filter that matches nothing behind a large index: it re
 
 Built on 2026-11-20: backend in `audit` (`AuditController`, `AuditLogService`; the users' names through `ActorDirectory`, implemented by `auth`), web in the area `audit` (`/bitacora`). Notes: the severity filter offers each severity and "Alerta y crítico" (two at once); the user filter is a list of the company's users for an auditor who may read them, and a click on a user's name in a row for one who may not. The period events now record the period's year and month, and a profile change the profiles' names, so the log names them (parity check of 2026-11-20); events written before keep their old shape.
 
+**Known gaps** (recorded, not fixed; each a choice for the user):
+
+- **A received DTE's and a batch's events name little in the list** (10b fix round, 2026-11-28): `summary` carries only the keys above, so a row's events read "DTE recibido {número}" and a batch's its kind alone; the series, the issuer and the batch's file name are in the event's detail only (UC-AUD-002). Naming them in the list means a key added to `summary` (`UseCase-INT.md`, "Implementation Status", P2).
+- **Six record texts of the web read keys `summary` never carries** (found 2026-11-28, pre-existing: each text was written with its record's increment): `cash_deposit` and `cash_deposit_correction` (`session`, `slipReference`), `bank_movement` (`entry`), `bank_statement` and `bank_match` (`bankAccount`) and `card_settlement` (`processor`, `processorReference`, `entry`) in `web/projects/areas/audit/src/log/describe.ts`, so the list shows those records by their kind alone ("Depósito de caja", "Estado de cuenta", "Liquidación de tarjetas"); their detail shows every field. Either `summary` carries those keys or the texts use only the ones it has.
+
 ## Error Codes Used
 
 | Code | HTTP | Used by |
