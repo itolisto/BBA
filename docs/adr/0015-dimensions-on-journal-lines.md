@@ -70,3 +70,4 @@ Measured by `JournalPostingCostTest` (figures: migration `jrn_line_dimensions`; 
 - The demo seeds give 411010101 and 511010101 the prototype's defaults and required flags (P5) together with every fixture, test and spec that posts to them.
 - Reports by dimension in increment 11 need an "unassigned" row: a line with no business line has none, since there is no fallback value.
 - The approved plan's P8 moves from increment 2 to increment 11 (approved 2026-11-20).
+- Follow-up (2026-11-30): P8 was settled with UC-REP-002, the result by dimension (slice 11a-1): option 2 kept, an aggregate over the journal lines by date, with no stored balance per dimension and no `journal_entry_line_result_idx` (a year read in 55-71 ms at volume; the user's decision of 2026-11-30). The figures: `backend/usecase/UseCase-REP.md`, "Volume plan".

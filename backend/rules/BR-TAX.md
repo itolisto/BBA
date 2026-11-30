@@ -62,9 +62,9 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Statement | A small taxpayer (pequeño contribuyente) pays 5 % on gross monthly income, and invoices it issues give the buyer no IVA credit. |
 | Source | Prototype supplier IVA regime option `PEQUENO` L5917, L7636. Law: LIVA art. 47 as reformed by Decreto 4-2012 art. 15 (SAT, VERIFIED); Reglamento IVA art. 22 num. 5 (SAT copy 2024-05-27, PARTIAL: predates Decreto 31-2024) |
 | Status | Draft |
-| Enforced by | UC-REP-001 (a supplier invoice of type FPEQ claims no IVA credit, by hand too, UC-PAY-003 E6 as widened, TC-REP-001-08; the purchases book's small taxpayer column), designed 2026-11-28 (slice 11a-1); the invoice's refusal and the database check `supplier_invoice_fpeq_vat_ck` built 2026-11-28 (stage 1 of slice 11a-1, migration `pay_invoice_dte_type_supplier`); the book's column backend built 2026-11-30 (slice 11a-1 stage 2) (TC-REP-001-02) |
+| Enforced by | UC-REP-001 (a supplier invoice of type FPEQ claims no IVA credit, by hand too, UC-PAY-003 E6 as widened, TC-REP-001-08; the purchases book's small taxpayer column), designed 2026-11-28 (slice 11a-1); the invoice's refusal and the database check `supplier_invoice_fpeq_vat_ck` built 2026-11-28 (stage 1 of slice 11a-1, migration `pay_invoice_dte_type_supplier`); the book's column backend built 2026-11-30 (slice 11a-1 stage 2) (TC-REP-001-02); the form's "Factura pequeño contribuyente" turns the credit off, web 2026-11-28 (stage 1, TC-REP-001-14); the book's columns on screen 2026-11-30 (TC-REP-001-01) |
 | Related / Conflicts | Qualification limit is 125 monthly non-agricultural minimum wages without the incentive bonus per calendar year (Decreto 31-2024 art. 15, SAT, VERIFIED; its effective date is not verified); the old Q150,000 figure is superseded. The electronic small-taxpayer regimes were repealed (Decreto 31-2024 art. 25). BR-TAX-016, BR-PAY-008 |
-| Last reviewed | 2026-11-30 (slice 11a-1 stage 2 built: Enforced by); 2026-11-28 (slice 11a-1 stage 1 built: Enforced by); 2026-11-28 (slice 11a-1: Enforced by); 2026-11-23 |
+| Last reviewed | 2026-11-30 (fix round of slice 11a-1, parity D7: Enforced by, the web of stages 1 and 3); 2026-11-30 (slice 11a-1 stage 2 built: Enforced by); 2026-11-28 (slice 11a-1 stage 1 built: Enforced by); 2026-11-28 (slice 11a-1: Enforced by); 2026-11-23 |
 
 ### BR-TAX-007: Credit/debit note registration term
 | Field | Value |
@@ -162,9 +162,9 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Statement | IVA credit is taken only on acquisitions linked to the economic activity that are backed by an invoice in the taxpayer's name and NIT with a detailed concept and recorded in the purchases book; there is none for personal use, assets outside the business, or purchases from simplified regimes. |
 | Source | Prototype supplier-invoice option "IVA crédito" SI/NO L5812, `splitTax20` L6005. Law: LIVA art. 16 as reformed by Decreto 10-2012 art. 152 and art. 18 as reformed by Decreto 4-2012 art. 8 (SAT, VERIFIED); Reglamento IVA art. 22 (SAT copy 2024-05-27, VERIFIED) |
 | Status | Draft |
-| Enforced by | UC-PAY-003 (E6: a supplier invoice claims IVA credit only from a supplier in the GENERAL_12 regime, BR-PAY-008); UC-INT-004 (step 5 and E4: `vatCredit` false on an `FPEQ` whatever the regime; TC-INT-004-04), UC-INT-003 and UC-INT-005 (an `FPEQ` without IVA credit; TC-INT-003-05, TC-INT-005-02), increment 10b, built 2026-11-28 |
+| Enforced by | UC-PAY-003 (E6: a supplier invoice claims IVA credit only from a supplier in the GENERAL_12 regime, BR-PAY-008); UC-INT-004 (step 5 and E4: `vatCredit` false on an `FPEQ` whatever the regime; TC-INT-004-04), UC-INT-003 and UC-INT-005 (an `FPEQ` without IVA credit; TC-INT-003-05, TC-INT-005-02), increment 10b, built 2026-11-28; UC-PAY-003 E6 as widened by slice 11a-1 (an `FPEQ` recorded by hand claims no credit whatever the regime; the database check `supplier_invoice_fpeq_vat_ck`; TC-REP-001-08), built 2026-11-28 |
 | Related / Conflicts | BR-TAX-006, BR-AST-003, BR-PAY-008. Mixed taxpayers must apportion credit between taxable and exempt sales |
-| Last reviewed | 2026-11-28 (10b built: Enforced by) |
+| Last reviewed | 2026-11-30 (fix round of slice 11a-1, parity D8: Enforced by); 2026-11-28 (10b built: Enforced by) |
 
 ### BR-TAX-017: IGSS employer contribution
 | Field | Value |

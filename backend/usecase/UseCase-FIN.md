@@ -21,7 +21,7 @@ Not written yet, with where each belongs:
 - A year-end closing entry: not needed by these reports (BR-FIN-007); if the accountant wants one in the books it is a new use case here.
 - The legal books in the format SAT authorises (folios, authorised sheets): a later reporting slice, after the law is researched (`docs/domain/guatemala.md`; BR-REP-001, BR-REP-002; `UseCase-REP.md`, "Not written yet").
 - Cash flow statement, budgets, comparisons between years: deferred by the user on 2026-11-28, with no slice yet (`UseCase-REP.md`, "Not written yet"; no data before 2026-01-01 to compare with).
-- Filters by dimension (region, agency, branch, cost centre, business line): the prototype's changes in equity has them and they change its figures (`equityView` L3823, `getFinalFilters` L3692). Lines carry dimensions since 2026-11-20 (ADR-0015); how a statement is answered by dimension (P8) is decided with the first report that needs it, in increment 11 (approved 2026-11-20), and a line with no value there needs an "unassigned" row (BR-DIM-002). That report is UC-REP-002, the result by dimension (designed 2026-11-28, slice 11a-1; read from the lines, its plan measured at build, BR-REP-005); the balance sheet and the changes in equity by dimension with slice 11a-2 (user, 2026-11-28).
+- Filters by dimension (region, agency, branch, cost centre, business line): the prototype's changes in equity has them and they change its figures (`equityView` L3823, `getFinalFilters` L3692). Lines carry dimensions since 2026-11-20 (ADR-0015); how a statement is answered by dimension (P8) is decided with the first report that needs it, in increment 11 (approved 2026-11-20), and a line with no value there needs an "unassigned" row (BR-DIM-002). That report is UC-REP-002, the result by dimension (designed 2026-11-28 and built 2026-11-30, slice 11a-1; read from the lines with no new index, the plan measured, BR-REP-005); the balance sheet and the changes in equity by dimension with slice 11a-2 (user, 2026-11-28).
 - Dimensions on the books: the winning journal book and general ledger show none (`diaryViewV6` L5228, `renderMayor41` L11763, also `renderDI` L12239 and `renderMA` L12267), so none here. The only export with a branch, cost centre and business line, `ledgerExportDaily` L2888, belongs to a chain the winning views replaced. The entry's detail shows them (UC-JRN-003).
 - Server-made PDF: not chosen (2026-11-18); the browser prints the print layout.
 
@@ -62,7 +62,7 @@ One prototype screen holds the books and two statements: the IIFE of L12066-1235
 
 | Prototype (element and line) | Here | Status |
 |---|---|---|
-| "Informe contable": seven reports in one screen (L12321), including "REGISTRO DE VENTAS" and "REGISTRO DE COMPRAS" | one menu entry per report | deliberate: one screen each; the two registers are UC-SAL-005 (built) and UC-REP-001 (designed 2026-11-28, slice 11a-1) |
+| "Informe contable": seven reports in one screen (L12321), including "REGISTRO DE VENTAS" and "REGISTRO DE COMPRAS" | one menu entry per report | deliberate: one screen each; the two registers are UC-SAL-005 and UC-REP-001 (both built) |
 | "Fecha inicial", "Fecha final": any two dates | UC-FIN-002, UC-FIN-003 | same (at most 366 days) |
 | The same dates for the trial balance and the statements | UC-FIN-001, UC-FIN-004..006 | deliberate: whole months of one year (stored balances; to confirm) |
 | "Nivel de presentación" 1 to 6, default 4, for the trial balance and the balance sheet (L12332, L12197) | UC-FIN-001, UC-FIN-005 | same; deliberate: only the rows of that level (the prototype lists every level down to it) |
@@ -89,7 +89,7 @@ One prototype screen holds the books and two statements: the IIFE of L12066-1235
 | Balance sheet groups 11; 12 and 13; 21; 22 and 23; 3; "Resultado del ejercicio no trasladado"; both totals; "DIFERENCIA DE CUADRE" (L12196-12213) | UC-FIN-005 | same; deliberate: the result of earlier years is its own line of equity |
 | Balance sheet "Fecha de corte": any date | UC-FIN-005 | deliberate: the end of a month |
 | Changes in equity: "Saldo patrimonial inicial", "Aportes, retiros y movimientos directos", "Resultado integral del período", "PATRIMONIO AL CIERRE" (L3826-3827) | UC-FIN-006 | same; deliberate: earlier years' results are in the opening |
-| Changes in equity filters by company, region, agency, branch, cost centre and business line (L3823, L3689-3692) | UC-REP-002 (the result by dimension) | deferred: the period result by dimension is UC-REP-002 (slice 11a-1, review P8); the changes in equity by dimension with slice 11a-2 (user, 2026-11-28; `UseCase-REP.md`, "Not written yet") |
+| Changes in equity filters by company, region, agency, branch, cost centre and business line (L3823, L3689-3692) | UC-REP-002 (the result by dimension) | deliberate: the period result by dimension is UC-REP-002 (built 2026-11-30, slice 11a-1, review P8); deferred: the changes in equity by dimension, slice 11a-2 (user, 2026-11-28; `UseCase-REP.md`, "Not written yet") |
 | Cash flow by activity and month (L3829-3836) | none | deferred: the cash flow statement, by the user (2026-11-28, no slice; it reads legacy cash accounts the V41 chart lacks, BR-TRE-001) |
 
 ---

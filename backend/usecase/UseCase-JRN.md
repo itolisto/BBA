@@ -12,7 +12,7 @@ Not written yet, with where each belongs:
 
 - Drafts, review and approval before posting: UC-APR (BR-JRN-006, BR-APR-001). `journal.create`, `journal.review` and `journal.approve` wait for it.
 - Folios and the legal format of the journal book and the general ledger: a later reporting slice, after the law on authorised folios (BR-REP-001). The books themselves are UC-FIN-002 and UC-FIN-003; here only a register and the detail of an entry.
-- Filters and totals by dimension: the result by dimension is UC-REP-002 (designed 2026-11-28, slice 11a-1: regions, branches, cost centres, business lines, projects). The books do not show dimensions, as in the prototype (UseCase-FIN.md).
+- Filters and totals by dimension: the result by dimension is UC-REP-002 (slice 11a-1, built 2026-11-30: regions, branches, cost centres, business lines, projects). The books do not show dimensions, as in the prototype (UseCase-FIN.md).
 - A partner (customer or supplier) on the entry and on its lines: the prototype's entry form passes one (L9008) and its engine stores it (L2851, L2853); both kinds of partner exist (suppliers since 2026-11-21, customers since 2026-11-24); a partner on an entry and its lines waited for UC-SAL, the first module that posts a customer's document; increment 7b-1 (designed 2026-11-24) puts none on the sale's entries: the entry names its document, the sale, which names the customer (as the supplier invoices do), so a partner on a line stays unported until a use case asks for one.
 - Foreign currency lines and attachments: not in the winning prototype code for entries.
 - Importing entries, recurring entries, templates.

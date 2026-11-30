@@ -38,7 +38,7 @@ Not written yet, with where each belongs:
 - Foreign-currency DTEs: an exception until increment 10 (the exchange rate, BR-INT-003).
 - The XLSX export and the per-DTE XML (with its lines): a later increment of UC-INT, once a real export is seen.
 - Whether the receiver's NIT is the company's: the company profile (UC-ORG) is not written, so the company's NIT is not on record; the SAT query is the company's own, so every row is taken as received by it. To add with UC-ORG.
-- The Libro de Compras is UC-REP-001 (designed 2026-11-28, slice 11a-1); its comparison with the DTEs received: a later reporting slice (`UseCase-REP.md`, "Not written yet").
+- The Libro de Compras is UC-REP-001 (slice 11a-1, built 2026-11-30); its comparison with the DTEs received: a later reporting slice (`UseCase-REP.md`, "Not written yet").
 
 ## Entities
 

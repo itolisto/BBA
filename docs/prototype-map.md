@@ -94,7 +94,7 @@ What a signed-in user sees after every patch: `MENU22` (L6368-6381, built by `bu
 | Configuración | Organización y Centros | `organizacion` | `corrOrganization` L4490 (L4491) | **Built** as the tab "Estructura" of `/organizacion/dimensiones` (UC-DIM-001, 2026-11-20); its print waits for a later reporting slice, with the other printed masters |
 | Configuración | Configuración y Respaldos | `configEnt` | L3381; backups are infrastructure here | UC-ORG (to design) |
 
-Not in the final menu but defined: the entries list `partidas` (L2157), `pos` (L1421), `presupuestos` (L4293), `direccion` (L4487), `analisisCruzado` (L4291), `dimensionesAnaliticas` (L4292), `repDiario`, `rankings`, `disenador`, `comprasUI`, `asociados`, `facturaProveedorNueva`, and the books' `libroVentas` / `libroCompras` remaps of L12351 (the menu links `bbaLibroVentas` / `bbaLibroCompras`).
+Not in the final menu but defined: the entries list `partidas` (L2157), `pos` (L1421), `presupuestos` (L4293), `direccion` (L4487), `analisisCruzado` (L4291), `dimensionesAnaliticas` (L4292), `repDiario`, `rankings`, `disenador`, `comprasUI`, `asociados`, `facturaProveedorNueva`, and the books' `libroVentas` / `libroCompras` remaps of L12351 (the menu links are `bbaLibroVentas` / `bbaLibroCompras`, which show `salesBook` and `purchaseBook`; the V46 registers `salesRegister` L12292 and `purchasesRegister` L12309 are exported on `BBA46`, L12353, and called nowhere: prototype-scout, 2026-11-30).
 
 ## Key screens (winning definitions, located 2026-11-09)
 

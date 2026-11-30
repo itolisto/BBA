@@ -10,7 +10,7 @@ Not written yet, with where each belongs:
 
 - The company's profile (legal name, NIT, FEL establishment): increment 7, with FEL, its first reader. The tenant's name is `auth`'s.
 - The default branch of a user: not ported (decided with the design of increment 7d, 2026-11-26). Its only readers in the prototype (L7002, L7006, L10977) are the counter and the sale's posting; here the counter's branch is the cashier's open cash session's, which a cash sale in Caja must match (BR-POS-004), and "Nueva factura" proposes it (BR-SAL-016). A user's branch assignment (which branches a cashier may open a session at) is not written either: any active branch (`UseCase-POS.md`).
-- Statements and reports by dimension (P8): the result by dimension (Resultado por Región L4081, por Línea L4092) is UC-REP-002, designed 2026-11-28 (slice 11a-1), with its "Sin asignar" row, since a line may carry no value of a kind (BR-DIM-002, BR-REP-005); the balance sheet and the changes in equity by dimension with slice 11a-2 (user, 2026-11-28; `UseCase-REP.md`, "Not written yet").
+- Statements and reports by dimension (P8): the result by dimension (Resultado por Región L4081, por Línea L4092) is UC-REP-002, built 2026-11-30 (slice 11a-1), with its "Sin asignar" row, since a line may carry no value of a kind (BR-DIM-002, BR-REP-005); the balance sheet and the changes in equity by dimension with slice 11a-2 (user, 2026-11-28; `UseCase-REP.md`, "Not written yet").
 - Profit centres: not ported. No winning screen edits or reads them (`ENT` L2570).
 
 ## Entities
