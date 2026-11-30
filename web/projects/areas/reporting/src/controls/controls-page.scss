@@ -1,0 +1,63 @@
+@use 'breakpoints' as bp;
+@use '../shared/dashboard';
+
+@include dashboard.page;
+
+// The periods beside the check and the waiting documents from lg; one column below.
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+  @include bp.up(lg) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.month {
+  font-weight: var(--font-weight-regular);
+}
+bba-card bba-status-tag[meta] {
+  align-self: flex-start;
+  white-space: normal;
+}
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.count {
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.detail,
+.link.minor {
+  font-size: var(--font-size-caption);
+}
+.link.minor {
+  font-weight: var(--font-weight-regular);
+}
+
+@media print {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  bba-card {
+    break-inside: avoid;
+  }
+}

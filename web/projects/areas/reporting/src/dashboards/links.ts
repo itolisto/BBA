@@ -1,0 +1,127 @@
+import type { ApprovalRoundsRow, PendingBatch, PendingLine } from '@bba/api';
+import { dayBefore } from './params';
+
+/** A link the web builds from codes (the API sends no route, UC-REP-004 "API Endpoint"): a path and its query. */
+export interface ScreenLink {
+  readonly route: string;
+  readonly query: Readonly<Record<string, string>>;
+}
+
+export type PendingKind = PendingLine['kind'];
+export type ApprovalSubject = ApprovalRoundsRow['subject'];
+
+const link = (route: string, query: Record<string, string> = {}): ScreenLink => ({ route, query });
+
+/**
+ * The list each line of "Por atender" opens (UC-REP-004, "The lines"), with the filter it already reads. `DTE_ALERTS` has no single
+ * list: its batches link one by one (`batchLink`) and the older ones through `olderBatchesLink`; its own link is the import list.
+ */
+export function pendingLink(line: Pick<PendingLine, 'kind' | 'since'>): ScreenLink {
+  switch (line.kind) {
+    case 'SUPPLIER_VALIDATION':
+      return link('/socios/proveedores/aprobaciones/por-revisar');
+    case 'SUPPLIER_APPROVAL':
+      return link('/socios/proveedores/aprobaciones/por-aprobar');
+    case 'CUSTOMER_VALIDATION':
+      return link('/socios/clientes/aprobaciones/por-revisar');
+    case 'CUSTOMER_APPROVAL':
+      return link('/socios/clientes/aprobaciones/por-aprobar');
+    case 'PURCHASE_ORDER_REVIEW':
+      return link('/compras/ordenes', { estado: 'PENDIENTE_REVISION' });
+    case 'PURCHASE_ORDER_AUTHORIZATION':
+      return link('/compras/ordenes', { estado: 'PENDIENTE_AUTORIZACION' });
+    case 'PAYMENT_APPROVAL':
+      return link('/compras/pagos', { estado: 'PENDIENTE_APROBACION' });
+    case 'STOCK_TRANSFER_APPROVAL':
+      return link('/inventario/traslados', { estado: 'PENDIENTE' });
+    case 'CASH_CLOSE_REVIEW':
+      return link('/ventas/caja/sesiones', { estado: 'EN_REVISION' });
+    case 'SALE_FEL_PENDING':
+      return link('/ventas', { fel: 'PENDIENTE' });
+    case 'SALE_FEL_REJECTED':
+      return link('/ventas', line.since ? { fel: 'RECHAZADO', desde: line.since } : { fel: 'RECHAZADO' });
+    case 'SALE_VOID_PENDING':
+      return link('/ventas', { fel: 'ANULACION_PENDIENTE' });
+    case 'DTE_ALERTS':
+      return link('/integraciones/dte-recibidos');
+    case 'LOW_STOCK':
+      return link('/inventario/existencias', { bajo: '1' });
+  }
+}
+
+/** One received DTE batch's rows with an alert (UC-INT-003's filter `?alerta=si`). */
+export function batchLink(batch: Pick<PendingBatch, 'id'>): ScreenLink {
+  return link(`/integraciones/dte-recibidos/${batch.id}`, { alerta: 'si' });
+}
+
+/** The batches imported before the 90-day window (UC-INT-001's list, imported up to the day before `since`). */
+export function olderBatchesLink(since: string): ScreenLink {
+  return link('/integraciones/dte-recibidos', { hasta: dayBefore(since) });
+}
+
+/** The batches of the 90-day window (the control centre's DTE line, which has counts but no batch ids). */
+export function windowBatchesLink(since: string): ScreenLink {
+  return link('/integraciones/dte-recibidos', { desde: since });
+}
+
+/** Whether a line of "Por atender" is shown: only with something to do (UC-REP-004 step 5). */
+export function shownLines<T extends Pick<PendingLine, 'count'>>(lines: readonly T[]): T[] {
+  return lines.filter((line) => line.count > 0);
+}
+
+/** How many wait for another person (segregation keeps them from this one), or null when the line has none to explain. */
+export function othersWaiting(line: Pick<PendingLine, 'count' | 'waiting'>): number | null {
+  if (line.waiting === null || line.waiting === undefined) return null;
+  const others = line.waiting - line.count;
+  return others > 0 ? others : null;
+}
+
+/**
+ * The approval list of each subject the control centre counts (UC-REP-006 "Documentos en espera"). Its count covers both steps of a
+ * round, so suppliers and customers open their approvals screen (the "Por revisar" tab first) and purchase orders open both
+ * pending statuses at once.
+ */
+export function approvalLink(subject: ApprovalSubject): ScreenLink {
+  switch (subject) {
+    case 'SUPPLIER':
+      return link('/socios/proveedores/aprobaciones');
+    case 'CUSTOMER':
+      return link('/socios/clientes/aprobaciones');
+    case 'PURCHASE_ORDER':
+      return link('/compras/ordenes', { estado: 'PENDIENTE_REVISION,PENDIENTE_AUTORIZACION' });
+    case 'PAYMENT':
+      return link('/compras/pagos', { estado: 'PENDIENTE_APROBACION' });
+    case 'STOCK_TRANSFER':
+      return link('/inventario/traslados', { estado: 'PENDIENTE' });
+  }
+}
+
+/** The bank statements still open (UC-TRE-010 with `estado=ABIERTO`). */
+export function openStatementsLink(): ScreenLink {
+  return link('/tesoreria/conciliacion', { estado: 'ABIERTO' });
+}
+
+/** The periods screen of a year (UC-PER-001), where a period's close is tried and its holds are named. */
+export function periodsLink(year: number): ScreenLink {
+  return link('/contabilidad/periodos', { anio: String(year) });
+}
+
+/** The receivables aging (UC-SAL-006) at a date; today's needs no date. */
+export function receivablesLink(asOf: string, today: string): ScreenLink {
+  return link('/ventas/cuentas-por-cobrar', asOf === today ? {} : { fecha: asOf });
+}
+
+/** The payables aging (UC-PAY-005) at a date; today's needs no date. */
+export function payablesLink(asOf: string, today: string): ScreenLink {
+  return link('/compras/cuentas-por-pagar', asOf === today ? {} : { fecha: asOf });
+}
+
+/** The income statement (UC-FIN-004) from January to the month of a date. */
+export function incomeStatementLink(asOf: string): ScreenLink {
+  return link('/reportes/estado-de-resultados', { anio: asOf.slice(0, 4), de: '1', a: String(Number(asOf.slice(5, 7))) });
+}
+
+/** The balance sheet (UC-FIN-005) at the close of the month of a date. */
+export function balanceSheetLink(asOf: string): ScreenLink {
+  return link('/reportes/balance-general', { anio: asOf.slice(0, 4), mes: String(Number(asOf.slice(5, 7))) });
+}

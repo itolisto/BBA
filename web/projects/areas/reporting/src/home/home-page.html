@@ -1,0 +1,170 @@
+<bba-page-header
+  [title]="'reporting.home.title' | translate"
+  [subtitle]="'reporting.home.welcome' | translate: { name: me()?.user?.name }"
+/>
+
+@if (noAccess()) {
+  <bba-banner tone="warning" data-testid="no-access-notice">{{ 'reporting.home.noAccess' | translate }}</bba-banner>
+}
+
+@if (showDate()) {
+  <div class="filters" role="search">
+    <bba-date-input
+      class="date"
+      data-testid="as-of"
+      name="fecha"
+      [label]="'reporting.home.date' | translate"
+      [control]="dateControl"
+      [min]="firstDate"
+      [max]="today"
+    />
+  </div>
+}
+
+<bba-pending-card />
+
+@switch (loader.load().state) {
+  @case ('loading') {
+    <bba-spinner data-testid="tiles-loading" [label]="'reporting.home.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state data-testid="tiles-error" [error]="$any(loader.load()).error" (retry)="reload()" />
+  }
+  @case ('ready') {
+    @if (answer(); as a) {
+      @if (a.results; as results) {
+        <section class="section" data-testid="results" aria-labelledby="results-heading">
+          <header class="section-head">
+            <h2 id="results-heading" class="text-section">{{ 'reporting.home.results' | translate }}</h2>
+            @if (a.preliminary) {
+              <bba-status-tag tone="warning" data-testid="preliminary" [label]="'reporting.common.preliminary' | translate" />
+            }
+            <p class="text-caption range">
+              {{ 'reporting.home.resultsRange' | translate: { from: date(results.from), to: date(a.asOf) } }}
+            </p>
+            @let income = incomeStatementLink(a.asOf);
+            <a class="link" data-testid="see-income-statement" [routerLink]="income.route" [queryParams]="income.query">{{
+              'reporting.home.seeIncomeStatement' | translate
+            }}</a>
+          </header>
+          <ul class="tiles">
+            @for (tile of resultTiles(); track tile.key) {
+              <li>
+                <bba-kpi-tile [attr.data-tile]="tile.key" [label]="tile.label" [value]="tile.value">
+                  @if (levelTone(tile.level); as tone) {
+                    <bba-status-tag data-testid="level" [tone]="tone" [label]="'reporting.figures.level.' + tile.level | translate" />
+                  }
+                </bba-kpi-tile>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
+      @if (a.liquidity) {
+        <section class="section" data-testid="liquidity" aria-labelledby="liquidity-heading">
+          <header class="section-head">
+            <h2 id="liquidity-heading" class="text-section">{{ 'reporting.home.liquidity' | translate }}</h2>
+            @if (a.preliminary) {
+              <bba-status-tag tone="warning" [label]="'reporting.common.preliminary' | translate" />
+            }
+            <p class="text-caption range">{{ 'reporting.home.liquidityAt' | translate: { date: date(a.asOf) } }}</p>
+            @let sheet = balanceSheetLink(a.asOf);
+            <a class="link" data-testid="see-balance-sheet" [routerLink]="sheet.route" [queryParams]="sheet.query">{{
+              'reporting.home.seeBalanceSheet' | translate
+            }}</a>
+          </header>
+          <ul class="tiles">
+            @for (tile of liquidityTiles(); track tile.key) {
+              <li>
+                <bba-kpi-tile [attr.data-tile]="tile.key" [label]="tile.label" [value]="tile.value">
+                  @if (levelTone(tile.level); as tone) {
+                    <bba-status-tag data-testid="level" [tone]="tone" [label]="'reporting.figures.level.' + tile.level | translate" />
+                  }
+                </bba-kpi-tile>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
+      @if (a.cashAndBanks || a.receivables || a.payables || a.inventory) {
+        <section class="section" data-testid="balances" aria-labelledby="balances-heading">
+          <header class="section-head">
+            <h2 id="balances-heading" class="text-section">{{ 'reporting.home.balances' | translate }}</h2>
+          </header>
+          <ul class="tiles">
+            @if (a.cashAndBanks; as cash) {
+              <li>
+                <bba-kpi-tile
+                  data-tile="cashAndBanks"
+                  [label]="'reporting.home.cashAndBanks' | translate"
+                  [value]="moneyText(cash.amount)"
+                  [caption]="
+                    'reporting.home.cashAccounts.' + plural(cash.accounts) | translate: { count: cash.accounts, date: date(a.asOf) }
+                  "
+                />
+              </li>
+            }
+            @if (a.receivables; as receivables) {
+              <li>
+                <bba-kpi-tile
+                  data-tile="receivables"
+                  [label]="'reporting.home.receivables' | translate"
+                  [value]="moneyText(receivables.amount)"
+                  [caption]="
+                    (receivables.source === 'AGING' ? 'reporting.home.agingAt' : 'reporting.home.at') | translate: { date: date(a.asOf) }
+                  "
+                >
+                  @let aging = receivablesLink(a.asOf, today);
+                  <a class="link" data-testid="see-receivables" [routerLink]="aging.route" [queryParams]="aging.query">{{
+                    'reporting.home.seeReceivables' | translate
+                  }}</a>
+                </bba-kpi-tile>
+              </li>
+            }
+            @if (a.payables; as payables) {
+              <li>
+                <bba-kpi-tile
+                  data-tile="payables"
+                  [label]="'reporting.home.payables' | translate"
+                  [value]="moneyText(payables.amount)"
+                  [caption]="
+                    (payables.source === 'AGING' ? 'reporting.home.agingAt' : 'reporting.home.at') | translate: { date: date(a.asOf) }
+                  "
+                >
+                  @if (canPayablesAging()) {
+                    @let aging = payablesLink(a.asOf, today);
+                    <a class="link" data-testid="see-payables" [routerLink]="aging.route" [queryParams]="aging.query">{{
+                      'reporting.home.seePayables' | translate
+                    }}</a>
+                  }
+                </bba-kpi-tile>
+              </li>
+            }
+            @if (a.inventory; as inventory) {
+              <li>
+                <bba-kpi-tile
+                  data-tile="inventory"
+                  [label]="'reporting.home.inventory' | translate"
+                  [value]="moneyText(inventory.amount)"
+                  [caption]="'reporting.home.at' | translate: { date: date(a.asOf) }"
+                >
+                  @if (canStock()) {
+                    <a class="link" data-testid="see-stock" routerLink="/inventario/existencias">{{
+                      'reporting.home.seeStock' | translate
+                    }}</a>
+                  }
+                </bba-kpi-tile>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+    }
+  }
+}
+
+<bba-card data-testid="session-card" [heading]="'reporting.home.sessionHeading' | translate">
+  <bba-key-value [items]="facts()" />
+</bba-card>

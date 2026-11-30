@@ -23,7 +23,12 @@ export const routes: Routes = [
     component: ShellLayout,
     canActivate: [signedIn],
     children: [
-      { path: '', pathMatch: 'full', loadComponent: () => import('./home/home-page').then((page) => page.HomePage) },
+      // "Inicio" is the reporting area's home page (UC-REP-003; UseCase-REP.md, "Web of slice 11a-2"): the one root path an area serves.
+      {
+        path: '',
+        pathMatch: 'full',
+        loadComponent: withNamespace('areas/reporting', () => import('@bba/reporting').then((area) => area.HomePage))
+      },
       { path: 'sin-acceso', loadComponent: () => import('./no-access/no-access-page').then((page) => page.NoAccessPage) },
       { path: 'contabilidad', loadChildren: withNamespace('areas/ledger', () => import('@bba/ledger').then((area) => area.LEDGER_ROUTES)) },
       {

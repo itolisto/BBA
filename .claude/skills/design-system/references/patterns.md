@@ -61,6 +61,8 @@ Three zones in `bba-workspace`: record card (selected node), main `bba-tree-tabl
 
 A grid of `bba-kpi-tile`s (value through `bba-amount` when monetary, label, optional delta with an icon and a status colour, click-through to the list that explains the number), then cards. Each tile owns its loading skeleton and error state. Charts follow the `dataviz` skill with theme tokens; the library is undecided (`SKILL.md`).
 
+As built for the home page "Inicio" and the board (slice 11a-2, 2026-11-30): each region that has its own request (the tiles of UC-REP-003, the card "Por atender" of UC-REP-004) owns its spinner and its `bba-error-state` with retry, so a slow or failing one never holds up the other; within one answer the tiles share their region's state (there is no per-tile skeleton yet). Tiles sit in sections under a `bba-text`-sized `h2` with the section's "Preliminar" tag and its links to the reports; the grid is `repeat(auto-fill, minmax(min(15rem, 100%), 1fr))` (one column on a phone). A tile the API did not send (BR-REP-008) is left out, never shown as zero; a margin or a ratio with no value reads "—" with no tag; a level is a status tag in words (Sano, Atención, Riesgo), never colour alone. A board or control centre that prints uses the reports' print layout (`Print`, below); the home page does not print.
+
 ## Settings pages
 
 A single column of at most 720 px, one `bba-card` per group with a heading and description, the form in `.form-stack`, each card with its own Save enabled when that group is dirty and valid, a toast on success. Display preferences (theme) apply immediately without Save. A "Zona de riesgo" card closes the page.

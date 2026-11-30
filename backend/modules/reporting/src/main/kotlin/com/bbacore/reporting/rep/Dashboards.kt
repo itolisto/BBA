@@ -425,6 +425,6 @@ internal class DashboardController(
     )
     fun dashboard(
         request: HttpServletRequest,
-        session: CurrentSession,
+        @Parameter(hidden = true) session: CurrentSession,
     ): DashboardResponse = dashboards.dashboard(RepQuery(request, RepQuery.AS_OF).asOf(clock), session)
 }

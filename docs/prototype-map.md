@@ -36,10 +36,10 @@ What a signed-in user sees after every patch: `MENU22` (L6368-6381, built by `bu
 
 | Group | Entry | View | Winning definition | Here |
 |---|---|---|---|---|
-| Dashboards | Inicio Ejecutivo | `bbaHome` | `homeExecutive` L5624 (L5646) | UC-REP-003 (designed 2026-11-30, slice 11a-2): one home page "Inicio" with Panel de Control and Gerencia, the landing after sign-in; the key figures BR-REP-006 (user, 2026-11-30) |
-| Dashboards | Panel de Control | `panel` | L3035 (wrapper L9890) | UC-REP-003 (designed 2026-11-30, slice 11a-2: merged into the home page) |
-| Dashboards | Junta Directiva | `junta` | L4804 (wraps L4495, L4288) | UC-REP-005 (designed 2026-11-30, slice 11a-2: the board view) |
-| Dashboards | Gerencia | `gerencia` | L5585 | UC-REP-003 (designed 2026-11-30, slice 11a-2: merged into the home page) |
+| Dashboards | Inicio Ejecutivo | `bbaHome` | `homeExecutive` L5624 (L5646) | **Built** (slice 11a-2, 2026-11-30): the home page "Inicio" at `/`, the landing after sign-in, with the card "Por atender" (UC-REP-003, UC-REP-004); one page with Panel de Control and Gerencia; the key figures BR-REP-006 (user, 2026-11-30) |
+| Dashboards | Panel de Control | `panel` | L3035 (wrapper L9890) | **Built** (slice 11a-2, 2026-11-30): merged into the home page "Inicio" (UC-REP-003) |
+| Dashboards | Junta Directiva | `junta` | L4804 (wraps L4495, L4288) | **Built** (slice 11a-2, 2026-11-30): `/reportes/junta-directiva` under "Reportes", "Junta directiva" (UC-REP-005) |
+| Dashboards | Gerencia | `gerencia` | L5585 | **Built** (slice 11a-2, 2026-11-30): merged into the home page "Inicio" (UC-REP-003) |
 | Dashboards | Rentabilidad por Cliente | `rentabilidadClientes` | `rbView` L4800 (L4802); a static list, not ledger data | UC-REP, deferred by the user (2026-11-28, no slice) |
 | Finanzas y Contabilidad | Partidas Masivas · SAT/FEL (inserted L6637) | `partidasMasivasSAT` | L7919 (wrapper L8036; v44 L8091-8149, v47 L8318-8346; its import never runs: SheetJS is not in the file) | **Built** with increment 10b (designed 2026-11-27, backend 2026-11-27/28, web 2026-11-28): "DTE recibidos (SAT)" under Integraciones, `/integraciones/dte-recibidos` (UC-INT-001..006: the batches, the import of SAT's CSV read in the browser by header name, the batch's analysed rows, "Registrar" through the invoice form, "Registrar listas", "Descartar"); each DTE becomes a supplier invoice, not a PM entry (`UseCase-INT.md`, "Prototype parity"); XLSX and the per-DTE XML later |
 | Finanzas y Contabilidad | Tipo de Cambio · Banguat (inserted L7215) | `tipoCambioBanguat` | L7214; rate hard-coded | UC-INT |
@@ -87,7 +87,7 @@ What a signed-in user sees after every patch: `MENU22` (L6368-6381, built by `bu
 | Reportería | Libro de Ventas | `bbaLibroVentas` | `salesBook` L5289 (wrapper L6092) | **Built**: `/reportes/libro-de-ventas` under "Reportes" (UC-SAL-005, 2026-11-25) |
 | Reportería | Resultado por Región | `resultRegion` | `bbafRegion` L4081 (L4289) | **Built** (slice 11a-1, 2026-11-30): "Resultado por dimensión" with the kind `regions`, menu "Resultado por región" (UC-REP-002) |
 | Reportería | Resultado por Línea de Negocio | `resultBL` | `bbafBusinessLine` L4092 (L4290) | **Built** (slice 11a-1, 2026-11-30): the same screen with the kind `business-lines`, menu "Resultado por línea de negocio" (UC-REP-002) |
-| Auditoría y Control | Centro de Control | `bbaControl` | `controlCenter` L5350 (L5376); a hard-coded period | UC-REP-006 (designed 2026-11-30, slice 11a-2, the control centre: it reads the other modules' states, like the dashboards; user and coordinator, 2026-11-28; formerly listed under UC-AUD) |
+| Auditoría y Control | Centro de Control | `bbaControl` | `controlCenter` L5350 (L5376); a hard-coded period | **Built** (slice 11a-2, 2026-11-30): `/reportes/centro-de-control` under "Reportes", "Centro de control" (UC-REP-006: it reads the other modules' states, like the dashboards; user and coordinator, 2026-11-28; formerly listed under UC-AUD) |
 | Auditoría y Control | Bitácora de Auditoría | `bitacora` | L2360 | **Built**: `/bitacora` (UC-AUD-001..002) |
 | Configuración | Usuarios y Perfiles (inserted L6837) | `seguridadUsuarios` | L6817 | **Built**: `/usuarios`, `/usuarios/perfiles` (UC-AUTH-005..014); the tabs Planes de autorización and Segregación wait for UC-APR |
 | Configuración | Planes de Autorización (inserted L6837) | `planesAutorizacionERP` | L6818 | UC-APR |

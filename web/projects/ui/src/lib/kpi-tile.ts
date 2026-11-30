@@ -3,7 +3,8 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
 
 /**
  * A count or figure with its label (components.md, "bba-kpi-tile"). With [pressed] set it is a toggle button that filters what it
- * counts (`aria-pressed`); the chosen tile carries the selection colour and a border, never colour alone.
+ * counts (`aria-pressed`); the chosen tile carries the selection colour and a border, never colour alone. A plain tile takes
+ * projected content under its caption: the figure's level (a status tag) and the link to what explains it (the dashboards).
  */
 @Component({
   selector: 'bba-kpi-tile',
@@ -12,6 +13,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
     @if (pressed() === null) {
       <div class="tile">
         <ng-container *ngTemplateOutlet="content" />
+        <ng-content />
       </div>
     } @else {
       <button type="button" class="tile toggle" [attr.aria-pressed]="pressed()" [class.on]="pressed()" (click)="toggled.emit()">

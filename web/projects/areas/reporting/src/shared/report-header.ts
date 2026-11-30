@@ -25,22 +25,24 @@ export interface CsvRequest {
         <bba-status-tag meta tone="warning" data-testid="preliminary" [label]="'reporting.common.preliminary' | translate" />
       }
       <div actions class="actions">
-        <bba-button
-          variant="outlined"
-          icon="download"
-          data-testid="csv"
-          [label]="'reporting.common.csv' | translate"
-          [loading]="downloading()"
-          [disabled]="!csv()"
-          (clicked)="download()"
-        />
+        @if (withCsv()) {
+          <bba-button
+            variant="outlined"
+            icon="download"
+            data-testid="csv"
+            [label]="'reporting.common.csv' | translate"
+            [loading]="downloading()"
+            [disabled]="!csv()"
+            (clicked)="download()"
+          />
+        }
         <bba-button
           variant="outlined"
           icon="print"
           data-testid="print"
           [label]="'reporting.common.print' | translate"
           [loading]="preparing()"
-          [disabled]="!csv()"
+          [disabled]="withCsv() ? !csv() : !printable()"
           (clicked)="print()"
         />
       </div>
@@ -98,6 +100,10 @@ export class ReportHeaderComponent {
   readonly csv = input<CsvRequest | null>(null);
   /** The statements are preliminary until the accountant reviews their composition (BR-FIN-004..006). */
   readonly preliminary = input(false);
+  /** False for a report with no CSV (the board and the control centre, UC-REP-005 and UC-REP-006): only "Imprimir" is offered. */
+  readonly withCsv = input(true);
+  /** Without a CSV, whether there is something to print yet (the answer came back). */
+  readonly printable = input(false);
   /** Runs before the print dialog: a paged book loads the rest. Answers false when it cannot (the range is too large). */
   readonly prepare = input<(() => Promise<boolean>) | null>(null);
 

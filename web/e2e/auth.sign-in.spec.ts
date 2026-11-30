@@ -3,6 +3,7 @@ import { USERS, fillSignIn, password, signIn } from './support/session';
 
 test.describe('UC-AUTH-001 Sign in', () => {
   test('TC-AUTH-001-01 sign in and land on home', async ({ page }) => {
+    // Since slice 11a-2 the landing "Inicio" is the reporting area's home page (UC-REP-003); its h1 is still "Inicio".
     await page.goto('/');
     await expect(page).toHaveURL(/\/ingresar/);
     await expect(page.getByLabel('Correo electrónico')).toHaveValue('');
@@ -28,6 +29,9 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'sales-book',
       'result-by-region',
       'result-by-business-line',
+      // 11a-2 (UC-REP-005, UC-REP-006): the board and the control centre, after the result by dimension.
+      'board',
+      'control-centre',
       'suppliers',
       'supplier-approvals',
       'customers',

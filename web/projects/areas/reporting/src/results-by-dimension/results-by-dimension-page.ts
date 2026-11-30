@@ -19,7 +19,7 @@ import { MonthsPage } from '../shared/months-page';
 import { monthsText } from '../shared/range-text';
 import { type CsvRequest, ReportHeaderComponent } from '../shared/report-header';
 import { DEFAULT_KIND, RESULT_KINDS, type ResultKind, resultKind } from './result-kind';
-import { shareText, totalShareText } from './share';
+import { shareText, totalShareText } from '../shared/share';
 
 /**
  * "Resultado por dimensión" (UC-REP-002): for a kind of dimension and a range of months of one year, each value's income, its share

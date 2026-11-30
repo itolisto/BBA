@@ -1,0 +1,103 @@
+<bba-report-header
+  [title]="title()"
+  [range]="asOfText()"
+  [withCsv]="false"
+  [printable]="!!report()"
+  [preliminary]="report()?.preliminary ?? true"
+/>
+
+<div class="filters no-print" role="search">
+  <bba-select class="year" data-testid="year" [label]="'reporting.board.year' | translate" [control]="yearControl" [options]="years" />
+</div>
+
+@switch (loader.load().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'reporting.board.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state [error]="$any(loader.load()).error" (retry)="reload()" />
+  }
+  @case ('ready') {
+    @if (report(); as report) {
+      <p class="note no-print" data-testid="as-of">{{ asOfText() }}</p>
+
+      <section class="section" data-testid="years" aria-labelledby="years-heading">
+        <h2 id="years-heading" class="text-section">{{ 'reporting.board.years' | translate }}</h2>
+        @if (report.years.length === 0) {
+          <p class="note" data-testid="no-years">{{ 'reporting.board.noYears' | translate: { year: report.year } }}</p>
+        } @else {
+          <ul class="tiles">
+            @for (year of report.years; track year.year) {
+              <li>
+                <bba-card [attr.data-year]="year.year" [heading]="'' + year.year">
+                  <p meta class="text-caption">
+                    {{ 'reporting.board.yearRange' | translate: { from: date(year.from), to: date(year.to) } }}
+                  </p>
+                  <bba-key-value [items]="yearFacts(year)" />
+                </bba-card>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+
+      <section class="section" data-testid="regions-section" aria-labelledby="regions-heading">
+        <h2 id="regions-heading" class="text-section">{{ regionsHeading() }}</h2>
+        @let regions = report.regions;
+        <bba-table data-testid="regions" [label]="regionsHeading()">
+          <thead>
+            <tr>
+              <th scope="col" class="value">{{ 'reporting.board.region' | translate }}</th>
+              <th scope="col" class="num">{{ 'reporting.board.income' | translate }}</th>
+              <th scope="col" class="num">{{ 'reporting.board.share' | translate }}</th>
+              <th scope="col" class="num">{{ 'reporting.board.result' | translate }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of regions.rows; track row.value?.id ?? 'unassigned') {
+              <tr [attr.data-code]="row.value?.code ?? 'unassigned'">
+                <th scope="row" class="value">
+                  @if (row.value; as value) {
+                    <span class="mono code">{{ value.code }}</span
+                    >{{ value.name }}
+                    @if (!value.active) {
+                      <bba-status-tag class="tag" tone="neutral" [label]="'reporting.board.inactive' | translate" />
+                    }
+                  } @else {
+                    <span class="unassigned">{{ 'reporting.board.unassigned' | translate }}</span>
+                  }
+                </th>
+                <td class="num cell-nowrap" data-testid="row-income">{{ formatMoney(row.income) }}</td>
+                <td class="num cell-nowrap" data-testid="row-share">{{ shareText(row.incomeShareBp) }}</td>
+                <td class="num cell-nowrap" data-testid="row-result" [class.negative]="row.result < 0">{{ formatMoney(row.result) }}</td>
+              </tr>
+            }
+          </tbody>
+          <tfoot>
+            <tr class="footer" data-testid="totals">
+              <th scope="row">{{ 'reporting.board.grandTotal' | translate }}</th>
+              <td class="num cell-nowrap" data-testid="total-income">{{ formatMoney(regions.totals.income) }}</td>
+              <td class="num cell-nowrap" data-testid="total-share">{{ totalShareText(regions.totals.income) }}</td>
+              <td class="num cell-nowrap" data-testid="total-result">{{ formatMoney(regions.totals.result) }}</td>
+            </tr>
+          </tfoot>
+        </bba-table>
+      </section>
+
+      <section class="section" data-testid="kpis" aria-labelledby="kpis-heading">
+        <h2 id="kpis-heading" class="text-section">{{ 'reporting.board.kpis' | translate: { date: date(report.asOf) } }}</h2>
+        <div class="cards">
+          <bba-card
+            data-testid="kpi-results"
+            [heading]="'reporting.board.resultsCard' | translate: { from: date(report.kpis.results.from), to: date(report.asOf) }"
+          >
+            <bba-key-value [items]="resultFacts(report.kpis)" />
+          </bba-card>
+          <bba-card data-testid="kpi-liquidity" [heading]="'reporting.board.liquidityCard' | translate: { date: date(report.asOf) }">
+            <bba-key-value [items]="liquidityFacts(report.kpis)" />
+          </bba-card>
+        </div>
+      </section>
+    }
+  }
+}

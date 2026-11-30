@@ -1,0 +1,56 @@
+@use 'breakpoints' as bp;
+@use '../shared/dashboard';
+
+@include dashboard.page;
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(24rem, 100%), 1fr));
+  gap: var(--space-3);
+}
+.tiles bba-card {
+  height: 100%;
+  box-sizing: border-box;
+}
+.value {
+  min-width: 12rem;
+  @include bp.down(xs) {
+    min-width: 8rem;
+  }
+}
+tbody .value {
+  font-weight: var(--font-weight-regular);
+}
+.code {
+  margin-right: var(--space-2);
+  color: var(--text-secondary);
+}
+.unassigned {
+  font-style: italic;
+}
+.tag {
+  display: inline-block;
+  margin-left: var(--space-2);
+}
+// A region's loss reads in the danger colour, the minus sign saying it in text too; the total stays text-primary (a total).
+.negative {
+  color: var(--danger);
+}
+.footer th,
+.footer td {
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+  background: var(--bg-sunken);
+  border-top: 2px solid var(--text-primary);
+}
+
+// On paper the three parts follow each other, the cards two to a row and never split between sheets.
+@media print {
+  .tiles,
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  bba-card {
+    break-inside: avoid;
+  }
+}

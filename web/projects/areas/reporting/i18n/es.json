@@ -11,7 +11,9 @@
       "purchaseBook": "Libro de compras",
       "salesBook": "Libro de ventas",
       "resultByRegion": "Resultado por región",
-      "resultByBusinessLine": "Resultado por línea de negocio"
+      "resultByBusinessLine": "Resultado por línea de negocio",
+      "board": "Junta directiva",
+      "controls": "Centro de control"
     },
     "month": {
       "1": "Enero",
@@ -231,6 +233,170 @@
       "inactive": "Inactivo",
       "grandTotal": "GRAN TOTAL",
       "noIncome": "No hay ingresos en el rango: la participación no se calcula."
+    },
+    "figures": {
+      "level": {
+        "GOOD": "Sano",
+        "WARNING": "Atención",
+        "BAD": "Riesgo"
+      },
+      "netSales": "Ventas netas",
+      "costOfSales": "Costo de ventas",
+      "operatingExpenses": "Gastos de operación",
+      "result": "Resultado",
+      "grossMargin": "Margen bruto",
+      "netMargin": "Margen neto",
+      "currentAssets": "Activo corriente",
+      "inventories": "Inventarios",
+      "currentLiabilities": "Pasivo corriente",
+      "currentRatio": "Liquidez corriente",
+      "quickRatio": "Prueba ácida"
+    },
+    "home": {
+      "title": "Inicio",
+      "welcome": "Le damos la bienvenida, {{name}}",
+      "noAccess": "Todavía no tiene accesos asignados en esta empresa. Pida a un administrador que le asigne un perfil.",
+      "date": "Fecha",
+      "loading": "Cargando las cifras…",
+      "results": "Resultado del año",
+      "resultsRange": "Del {{from}} al {{to}}",
+      "liquidity": "Liquidez",
+      "liquidityAt": "Al {{date}}",
+      "seeIncomeStatement": "Ver estado de resultados",
+      "seeBalanceSheet": "Ver balance general",
+      "balances": "Saldos",
+      "cashAndBanks": "Caja y bancos",
+      "cashAccounts": {
+        "one": "1 cuenta, al {{date}}",
+        "other": "{{count}} cuentas, al {{date}}"
+      },
+      "receivables": "Cuentas por cobrar",
+      "payables": "Cuentas por pagar",
+      "inventory": "Inventario valorizado",
+      "at": "Al {{date}}",
+      "agingAt": "Antigüedad al {{date}}",
+      "seeReceivables": "Ver antigüedad de cuentas por cobrar",
+      "seePayables": "Ver antigüedad de cuentas por pagar",
+      "seeStock": "Ver existencias",
+      "sessionHeading": "Su sesión",
+      "company": "Empresa",
+      "user": "Usuario",
+      "email": "Correo",
+      "profile": "Perfil"
+    },
+    "pending": {
+      "heading": "Por atender",
+      "loading": "Cargando lo pendiente…",
+      "nothing": "Nada por atender.",
+      "label": "{{text}}: {{count}}",
+      "othersWaiting": {
+        "one": "1 espera a otra persona",
+        "other": "{{count}} esperan a otra persona"
+      },
+      "kind": {
+        "SUPPLIER_VALIDATION": "Proveedores por revisar",
+        "SUPPLIER_APPROVAL": "Proveedores por aprobar",
+        "CUSTOMER_VALIDATION": "Clientes por revisar",
+        "CUSTOMER_APPROVAL": "Clientes por aprobar",
+        "PURCHASE_ORDER_REVIEW": "Órdenes de compra por revisar",
+        "PURCHASE_ORDER_AUTHORIZATION": "Órdenes de compra por autorizar",
+        "PAYMENT_APPROVAL": "Pagos por aprobar",
+        "STOCK_TRANSFER_APPROVAL": "Traslados por autorizar",
+        "CASH_CLOSE_REVIEW": "Cierres de caja por revisar",
+        "SALE_FEL_PENDING": "Ventas pendientes de certificar",
+        "SALE_FEL_REJECTED": "Ventas rechazadas por el certificador (últimos 30 días)",
+        "SALE_VOID_PENDING": "Anulaciones de venta pendientes",
+        "DTE_ALERTS": "Filas de DTE recibidos con alerta",
+        "LOW_STOCK": "Productos bajo el mínimo"
+      },
+      "batch": "Lote importado el {{date}}: {{count}}",
+      "batches": "Lotes con alerta",
+      "olderBatches": "Lotes importados antes del {{date}}"
+    },
+    "board": {
+      "title": "Junta directiva {{year}}",
+      "year": "Año",
+      "loading": "Cargando la junta directiva…",
+      "asOf": "Cifras al {{date}}",
+      "years": "Comparación de años",
+      "yearRange": "Del {{from}} al {{to}}",
+      "noYears": "Ningún año abierto hasta {{year}}.",
+      "regions": "Ingresos por región (ventas netas y otros ingresos), {{range}}",
+      "region": "Región",
+      "income": "Ingresos",
+      "share": "% participación",
+      "result": "Resultado",
+      "unassigned": "Sin asignar",
+      "inactive": "Inactiva",
+      "grandTotal": "GRAN TOTAL",
+      "kpis": "Indicadores al {{date}}",
+      "resultsCard": "Resultados del {{from}} al {{to}}",
+      "liquidityCard": "Liquidez al {{date}}"
+    },
+    "controls": {
+      "title": "Centro de control",
+      "subtitle": "Al {{date}}",
+      "loading": "Cargando el centro de control…",
+      "periods": "Períodos {{year}}",
+      "month": "Mes",
+      "status": "Estado",
+      "closedOn": "Cerrado el {{date}}",
+      "close": "Cierre",
+      "holds": {
+        "one": "1 documento impide el cierre",
+        "other": "{{count}} documentos impiden el cierre"
+      },
+      "periodStatus": {
+        "OPEN": "Abierto",
+        "CLOSED": "Cerrado"
+      },
+      "notOpened": "El año {{year}} no se ha abierto.",
+      "seePeriods": "Ver períodos",
+      "check": "Verificación semanal de saldos",
+      "checkStatus": {
+        "OK": "Sin diferencias",
+        "DIFFERENCES": {
+          "one": "1 saldo no coincide con sus partidas",
+          "other": "{{count}} saldos no coinciden con sus partidas"
+        },
+        "FAILED": "La verificación no pudo completarse",
+        "never": "Aún no se ha ejecutado"
+      },
+      "lastRun": "Última ejecución {{time}}",
+      "rowsChecked": {
+        "one": "1 saldo revisado",
+        "other": "{{count}} saldos revisados"
+      },
+      "stale": "La verificación no se ha ejecutado en más de 8 días",
+      "neverBody": "La verificación corre cada domingo; todavía no hay una ejecución para la empresa.",
+      "waiting": "Documentos en espera",
+      "none": "Ninguno",
+      "oldest": "El más antiguo del {{date}}",
+      "since": "Desde el {{date}}",
+      "felPending": "Ventas pendientes de certificar",
+      "felRejected": "Ventas rechazadas por el certificador (últimos 30 días)",
+      "voidPending": "Anulaciones de venta pendientes",
+      "cashReviews": "Cierres de caja por revisar",
+      "bankStatements": "Estados de cuenta abiertos",
+      "openBefore": {
+        "one": "1 de un mes anterior",
+        "other": "{{count}} de meses anteriores"
+      },
+      "dteAlerts": "Filas de DTE recibidos con alerta",
+      "dteBatches": {
+        "one": "En 1 lote importado desde el {{date}}",
+        "other": "En {{count}} lotes importados desde el {{date}}"
+      },
+      "olderBatches": "Lotes importados antes del {{date}}",
+      "approvals": {
+        "SUPPLIER": "Proveedores en aprobación",
+        "CUSTOMER": "Clientes en aprobación",
+        "PURCHASE_ORDER": "Órdenes de compra en aprobación",
+        "PAYMENT": "Pagos por aprobar",
+        "STOCK_TRANSFER": "Traslados por autorizar"
+      },
+      "openedSince": "La más antigua desde el {{date}}",
+      "nothingToShow": "Su perfil no lee ninguna de las secciones de esta página."
     }
   }
 }

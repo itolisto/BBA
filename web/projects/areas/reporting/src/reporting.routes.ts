@@ -1,6 +1,8 @@
 import { Routes } from '@angular/router';
 import { requirePermission } from '@bba/core';
 import { BalanceSheetPage } from './balance-sheet/balance-sheet-page';
+import { BoardPage } from './board/board-page';
+import { ControlsPage } from './controls/controls-page';
 import { EquityChangesPage } from './equity-changes/equity-changes-page';
 import { GeneralLedgerPage } from './general-ledger/general-ledger-page';
 import { IncomeStatementPage } from './income-statement/income-statement-page';
@@ -22,5 +24,7 @@ export const REPORTING_ROUTES: Routes = [
   { path: 'cambios-en-el-patrimonio', component: EquityChangesPage, canActivate: canRead },
   { path: 'libro-de-compras', component: PurchaseBookPage, canActivate: canRead },
   { path: 'libro-de-ventas', component: SalesBookPage, canActivate: canRead },
-  { path: 'resultado-por-dimension', component: ResultsByDimensionPage, canActivate: canRead }
+  { path: 'resultado-por-dimension', component: ResultsByDimensionPage, canActivate: canRead },
+  { path: 'junta-directiva', component: BoardPage, canActivate: canRead },
+  { path: 'centro-de-control', component: ControlsPage, canActivate: canRead }
 ];

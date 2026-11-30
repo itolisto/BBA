@@ -17,7 +17,7 @@ Built on 2026-11-14 for the first slice (sign-in and the chart of accounts), in 
 | `bba-page-header` | title (the one `h1` with the gold rule), subtitle, `[meta]`, `[actions]` | `showBack`, breadcrumbs |
 | `bba-card` | heading, `[meta]`, body, `[footer]` | `record` and `selectable` variants as named options |
 | `bba-key-value` | label/value grid, "—" when empty, mono values, a status tag beside a value (slice 11a-1) | |
-| `bba-kpi-tile` (2026-11-21, the supplier list) | label, a formatted value, an optional caption; with `pressed` a toggle button (`aria-pressed`, the selection colour and a gold border when on) that filters what it counts | delta, tone, loading skeleton, `bba-amount` values; the dimensions overview still draws its own tiles and moves to it when next touched |
+| `bba-kpi-tile` (2026-11-21, the supplier list) | label, a formatted value, an optional caption; with `pressed` a toggle button (`aria-pressed`, the selection colour and a gold border when on) that filters what it counts. Since 2026-11-30 (slice 11a-2, the home page "Inicio" and the board) a plain tile (no `pressed`) takes projected content under its caption: the figure's level as a `bba-status-tag` (a row of the tone table: "Key figure") and the link to the list or report that explains the figure (the dashboards' click-through, `patterns.md` "Dashboards"); a toggle tile takes none, since a link cannot sit inside its button | delta, tone on the tile itself, loading skeleton (the dashboard's region shows `bba-spinner` while it loads), `bba-amount` values; the dimensions overview still draws its own tiles and moves to it when next touched |
 | `bba-status-tag` | the six tones | |
 | `bba-print-header` (2026-11-25, the receivables aging; promoted from the purchasing area's copy, which the payables aging now uses) | the page header of a screen that prints, with "Imprimir" after the screen's own `[actions]` (a CSV download), `prepare` to load every row before the print dialog, and the `.print-only` heading (company, document, cut) | the reports' `bba-report-header` (`reporting`) and the inventory's document header keep their own copies and move to it when next touched |
 | `bba-banner` | four tones, `role` from the tone, `[action]` slot | |
@@ -235,6 +235,17 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Audit event | `CRITICAL` | danger | Crítico (UC-AUD-001) |
 | Balance check | balanced | success | Cuadra |
 | Balance check | unbalanced | danger | Descuadra |
+| Key figure (a margin or a ratio of the home page and the board, BR-REP-007) | `GOOD` | success | Sano (UC-REP-003, UC-REP-005) |
+| Key figure | `WARNING` | warning | Atención (UC-REP-003, UC-REP-005) |
+| Key figure | `BAD` | danger | Riesgo (UC-REP-003, UC-REP-005) |
+| Key figure | no value (`level` null: net sales or current liabilities at 0 or below); the figure reads "—" and carries no tag | — | — (UC-REP-003) |
+| Dashboard figures | `preliminary` (BR-FIN-004, BR-REP-006 Draft), beside the section heading or the page title, as the statements' | warning | Preliminar (UC-REP-003, UC-REP-005) |
+| Weekly balance check (`balance_check_run`, the control centre) | `OK` | success | Sin diferencias (UC-REP-006) |
+| Weekly balance check | `DIFFERENCES` | danger | {n} saldos no coinciden con sus partidas (UC-REP-006) |
+| Weekly balance check | `FAILED` | danger | La verificación no pudo completarse (UC-REP-006) |
+| Weekly balance check | never ran (`balanceCheck` null) | neutral | Aún no se ha ejecutado (UC-REP-006) |
+| Weekly balance check | `stale` (the last run more than eight days ago): a warning `bba-banner` under the status, not a second tag | warning | — (UC-REP-006) |
+| Accounting period (the control centre's `periods`, API codes) | `OPEN` / `CLOSED` | success / neutral | Abierto / Cerrado (UC-REP-006, as `ABIERTO` / `CERRADO` above) |
 | Job | running | info | En proceso |
 | Job | failed | danger | Falló |
 | Selection | selected | accent | — (the row's own text) |
@@ -322,6 +333,7 @@ One set: Material Symbols Outlined, weight 400, `FILL=1` only on the active navi
 | Remove a match (desconciliar) | `link_off` | | Suggest matches (sugerencias) | `lightbulb` |
 | Discard statement lines (descartar) | `playlist_remove` | | Close a month's reconciliation; reopen it | `lock`; `lock_open` |
 | Correct a cash deposit (corregir depósito; also from a statement line, 10a-2) | `edit` (on the session's page); `point_of_sale` (on a statement line, beside the other documents recorded from it) | | Record a returned cheque (cheque devuelto, 10a-2) | `undo` |
+| Board view (junta directiva, 11a-2) | `groups` | | Control centre (centro de control, 11a-2) | `monitor_heart` |
 
 ## Specialised
 

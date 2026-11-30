@@ -1,0 +1,56 @@
+// What the dashboards of slice 11a-2 share (the home page, the board, the control centre; patterns.md "Dashboards"): sections
+// under a heading with their tag and links, and the grid of tiles, one column on a phone. Tokens only.
+@mixin page {
+  :host {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+  }
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-3);
+  }
+  .filters .date {
+    flex: 0 0 11rem;
+  }
+  .filters .year {
+    flex: 0 0 8rem;
+  }
+  .section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+  .section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
+  .section-head .range {
+    flex: 1 1 auto;
+  }
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .tiles bba-kpi-tile {
+    height: 100%;
+  }
+  .link {
+    color: var(--text-primary);
+    font-weight: var(--font-weight-semibold);
+    overflow-wrap: anywhere;
+  }
+  .note {
+    margin: 0;
+    color: var(--text-secondary);
+  }
+}

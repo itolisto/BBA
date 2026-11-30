@@ -2415,31 +2415,6 @@
         "required" : [ "items", "lineIds" ],
         "type" : "object"
       },
-      "CurrentSession" : {
-        "properties" : {
-          "permissions" : {
-            "items" : {
-              "type" : "string"
-            },
-            "type" : "array",
-            "uniqueItems" : true
-          },
-          "sessionId" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "tenantId" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "userId" : {
-            "format" : "uuid",
-            "type" : "string"
-          }
-        },
-        "required" : [ "permissions", "sessionId", "tenantId", "userId" ],
-        "type" : "object"
-      },
       "CustomerAccountRef" : {
         "properties" : {
           "code" : {
@@ -15764,14 +15739,6 @@
     "/api/v1/reports/controls" : {
       "get" : {
         "operationId" : "getControls",
-        "parameters" : [ {
-          "in" : "query",
-          "name" : "session",
-          "required" : true,
-          "schema" : {
-            "$ref" : "#/components/schemas/CurrentSession"
-          }
-        } ],
         "responses" : {
           "200" : {
             "content" : {
@@ -15792,13 +15759,6 @@
       "get" : {
         "operationId" : "getDashboard",
         "parameters" : [ {
-          "in" : "query",
-          "name" : "session",
-          "required" : true,
-          "schema" : {
-            "$ref" : "#/components/schemas/CurrentSession"
-          }
-        }, {
           "description" : "YYYY-MM-DD, from 2026-01-01 to today; default today in America/Guatemala",
           "in" : "query",
           "name" : "asOf",
@@ -16010,14 +15970,6 @@
     "/api/v1/reports/pending" : {
       "get" : {
         "operationId" : "getPendingWork",
-        "parameters" : [ {
-          "in" : "query",
-          "name" : "session",
-          "required" : true,
-          "schema" : {
-            "$ref" : "#/components/schemas/CurrentSession"
-          }
-        } ],
         "responses" : {
           "200" : {
             "content" : {

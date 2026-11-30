@@ -1,0 +1,116 @@
+<bba-report-header
+  [title]="'reporting.controls.title' | translate"
+  [subtitle]="subtitle()"
+  [range]="subtitle() ?? ''"
+  [withCsv]="false"
+  [printable]="!!report()"
+/>
+
+@switch (loader.load().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'reporting.controls.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state [error]="$any(loader.load()).error" (retry)="reload()" />
+  }
+  @case ('ready') {
+    @if (report(); as report) {
+      <div class="columns">
+        @if (report.periods; as periods) {
+          <section class="section periods" data-testid="periods" aria-labelledby="periods-heading">
+            <header class="section-head">
+              <h2 id="periods-heading" class="text-section">{{ 'reporting.controls.periods' | translate: { year: report.year } }}</h2>
+              @let toPeriods = periodsLink(report.year);
+              <a class="link no-print" data-testid="see-periods" [routerLink]="toPeriods.route" [queryParams]="toPeriods.query">{{
+                'reporting.controls.seePeriods' | translate
+              }}</a>
+            </header>
+            @if (periods.length === 0) {
+              <p class="note" data-testid="not-opened">{{ 'reporting.controls.notOpened' | translate: { year: report.year } }}</p>
+            } @else {
+              <bba-table [label]="'reporting.controls.periods' | translate: { year: report.year }">
+                <thead>
+                  <tr>
+                    <th scope="col">{{ 'reporting.controls.month' | translate }}</th>
+                    <th scope="col">{{ 'reporting.controls.status' | translate }}</th>
+                    <th scope="col">{{ 'reporting.controls.close' | translate }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (period of periods; track period.month) {
+                    <tr [attr.data-month]="period.month">
+                      <th scope="row" class="month">{{ monthName(period.month) }}</th>
+                      <td>
+                        <bba-status-tag
+                          [tone]="period.status === 'OPEN' ? 'success' : 'neutral'"
+                          [label]="'reporting.controls.periodStatus.' + period.status | translate"
+                        />
+                      </td>
+                      <td data-testid="period-close">
+                        @if (period.status === 'CLOSED') {
+                          {{
+                            'reporting.controls.closedOn'
+                              | translate: { date: period.closedAt ? instant(period.closedAt).slice(0, 10) : '—' }
+                          }}
+                        } @else if (period.holds > 0) {
+                          <a class="link" data-testid="holds" [routerLink]="toPeriods.route" [queryParams]="toPeriods.query">{{
+                            'reporting.controls.holds.' + plural(period.holds) | translate: { count: count(period.holds) }
+                          }}</a>
+                        } @else {
+                          <span class="note">—</span>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </bba-table>
+            }
+          </section>
+        }
+
+        <div class="side">
+          @let check = report.balanceCheck;
+          <bba-card data-testid="balance-check" [heading]="'reporting.controls.check' | translate">
+            <bba-status-tag meta data-testid="check-status" [tone]="checkTone(check)" [label]="checkLabel(check)" />
+            @if (check) {
+              <p data-testid="check-ran-at">{{ 'reporting.controls.lastRun' | translate: { time: instant(check.ranAt) } }}</p>
+              @if (check.rowsChecked !== null && check.rowsChecked !== undefined) {
+                <p class="note" data-testid="check-rows">
+                  {{ 'reporting.controls.rowsChecked.' + plural(check.rowsChecked) | translate: { count: count(check.rowsChecked) } }}
+                </p>
+              }
+              @if (check.stale) {
+                <bba-banner tone="warning" data-testid="check-stale">{{ 'reporting.controls.stale' | translate }}</bba-banner>
+              }
+            } @else {
+              <p class="note">{{ 'reporting.controls.neverBody' | translate }}</p>
+            }
+          </bba-card>
+
+          @if (waiting().length > 0) {
+            <bba-card data-testid="waiting" [heading]="'reporting.controls.waiting' | translate">
+              <ul class="rows">
+                @for (row of waiting(); track row.key) {
+                  <li [attr.data-row]="row.key">
+                    <div class="line">
+                      <a class="link" [routerLink]="row.link.route" [queryParams]="row.link.query">{{ row.label }}</a>
+                      <span class="count" data-testid="waiting-count">{{
+                        row.count > 0 ? count(row.count) : ('reporting.controls.none' | translate)
+                      }}</span>
+                    </div>
+                    @if (row.detail) {
+                      <p class="note detail">{{ row.detail }}</p>
+                    }
+                    @if (row.extra; as extra) {
+                      <a class="link minor no-print" [routerLink]="extra.link.route" [queryParams]="extra.link.query">{{ extra.label }}</a>
+                    }
+                  </li>
+                }
+              </ul>
+            </bba-card>
+          }
+        </div>
+      </div>
+    }
+  }
+}

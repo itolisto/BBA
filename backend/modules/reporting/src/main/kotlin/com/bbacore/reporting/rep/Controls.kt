@@ -12,6 +12,7 @@ import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.platform.api.time.BusinessDate
 import com.bbacore.reporting.fin.RepPermissions
 import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.servlet.http.HttpServletRequest
@@ -242,7 +243,7 @@ internal class ControlsController(
     @Operation(operationId = "getControls", summary = "UC-REP-006: Control centre (\"Centro de control\")")
     fun controls(
         request: HttpServletRequest,
-        session: CurrentSession,
+        @Parameter(hidden = true) session: CurrentSession,
     ): ControlsResponse {
         RepQuery(request)
         return controls.controls(session)

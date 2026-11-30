@@ -1,15 +1,5 @@
 {
   "web": {
-    "home": {
-      "company": "Empresa",
-      "email": "Correo",
-      "noAccess": "Todavía no tiene accesos asignados en esta empresa. Pida a un administrador que le asigne un perfil.",
-      "profile": "Perfil",
-      "sessionHeading": "Su sesión",
-      "title": "Inicio",
-      "user": "Usuario",
-      "welcome": "Le damos la bienvenida, {{name}}"
-    },
     "noAccess": {
       "body": "Su perfil no incluye el permiso para abrir esta pantalla.",
       "home": "Ir al inicio",

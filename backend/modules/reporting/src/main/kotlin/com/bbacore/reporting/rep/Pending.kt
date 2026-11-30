@@ -12,6 +12,7 @@ import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.platform.api.time.BusinessDate
 import com.bbacore.purchasing.api.PurchaseOrderApprovals
 import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.servlet.http.HttpServletRequest
@@ -238,7 +239,7 @@ internal class PendingController(
     @Operation(operationId = "getPendingWork", summary = "UC-REP-004: The work waiting for me (\"Por atender\")")
     fun pending(
         request: HttpServletRequest,
-        session: CurrentSession,
+        @Parameter(hidden = true) session: CurrentSession,
     ): PendingResponse {
         RepQuery(request)
         return pending.pending(session)

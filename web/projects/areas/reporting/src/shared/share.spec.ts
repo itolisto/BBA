@@ -1,6 +1,6 @@
 import { shareText, totalShareText } from './share';
 
-describe('shareText (UC-REP-002)', () => {
+describe('shareText (UC-REP-002, UC-REP-003 margins)', () => {
   it('shows basis points as a percent with one decimal, half away from zero', () => {
     expect(shareText(6667)).toBe('66.7 %');
     expect(shareText(3333)).toBe('33.3 %');
