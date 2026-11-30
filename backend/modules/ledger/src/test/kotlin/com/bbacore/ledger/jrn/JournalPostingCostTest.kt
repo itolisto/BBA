@@ -69,6 +69,8 @@ class JournalPostingCostTest : AbstractApiTest() {
             )
         LedgerSeed.openYear(tenant, POSTING_YEAR)
         val session = CurrentSession(tenant, UUID.randomUUID(), UUID.randomUUID(), setOf("journal.post", "journal.void"))
+        // Whoever posted a manual entry cannot void it (BR-APR-007, since 2026-11-25): the voids are another person's.
+        val voider = CurrentSession(tenant, UUID.randomUUID(), UUID.randomUUID(), setOf("journal.void"))
         val report = StringBuilder("-- Posting cost, ${LocalDate.now()}: one tenant with $PER_YEAR entries of $VOLUME_YEAR loaded\n")
 
         fun command(
@@ -108,7 +110,7 @@ class JournalPostingCostTest : AbstractApiTest() {
             dimensions: Boolean,
         ): UUID = tenantTransaction.execute(tenant) { journal.post(command(lines, dimensions), session).id }
 
-        fun voidEntry(id: UUID) = tenantTransaction.execute(tenant) { journal.void(id, 1, "Medición", session) }
+        fun voidEntry(id: UUID) = tenantTransaction.execute(tenant) { journal.void(id, 1, "Medición", voider) }
 
         fun run(
             posters: Int,

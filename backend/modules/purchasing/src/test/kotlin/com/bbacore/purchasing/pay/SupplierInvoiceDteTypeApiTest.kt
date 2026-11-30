@@ -187,7 +187,7 @@ class SupplierInvoiceDteTypeApiTest : AbstractApiTest() {
             connection.commit()
         }
 
-        PostgresTestContainer.migrate(url)
+        PostgresTestContainer.migrate(url, MIGRATION)
 
         val typed =
             PostgresTestContainer.superuserConnection(url).use { connection ->
@@ -322,5 +322,8 @@ class SupplierInvoiceDteTypeApiTest : AbstractApiTest() {
 
         /** The last migration before `pay_invoice_dte_type_supplier`. */
         const val BEFORE = "20261128120100"
+
+        /** `pay_invoice_dte_type_supplier` itself: the test stops there, so a later migration cannot change what it checks. */
+        const val MIGRATION = "20261128140000"
     }
 }

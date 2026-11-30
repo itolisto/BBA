@@ -1,6 +1,10 @@
 package com.bbacore.reporting.fin
 
 import com.bbacore.platform.api.tenant.TenantTransaction
+import com.bbacore.reporting.rep.DimensionKind
+import com.bbacore.reporting.rep.PurchasesBookService
+import com.bbacore.reporting.rep.RepVolume
+import com.bbacore.reporting.rep.ResultsByDimensionService
 import com.bbacore.testsupport.AbstractApiTest
 import com.bbacore.testsupport.LedgerSeed
 import com.bbacore.testsupport.TestTenants
@@ -24,6 +28,9 @@ class ReportPlanTest : AbstractApiTest() {
 
     @Autowired private lateinit var tenantTransaction: TenantTransaction
 
+    /** While true, [plan] measures with sequential scans off: the plan the planner takes when the table holds many tenants. */
+    private var withoutSeqScan = false
+
     private fun plan(
         tenant: UUID,
         title: String,
@@ -34,6 +41,7 @@ class ReportPlanTest : AbstractApiTest() {
         val text =
             tenantTransaction.execute(tenant) {
                 jdbc.sql("SET LOCAL max_parallel_workers_per_gather = 0").update()
+                if (withoutSeqScan) jdbc.sql("SET LOCAL enable_seqscan = off").update()
                 // Measured warm: the statement runs once first, so the time is not that of the first read of pages the bulk
                 // load left unread or dirty (a 5 ms budget measured 8.7 ms cold in a full run, 2026-11-20).
                 var warm = jdbc.sql("EXPLAIN (ANALYZE) $sql").param("tenant", tenant)
@@ -232,7 +240,72 @@ class ReportPlanTest : AbstractApiTest() {
         assertTrue(monthOfLines.contains("journal_entry_line_account_book_idx") && ms(monthOfLines) < BUDGET_MS, monthOfLines)
     }
 
+    /**
+     * UseCase-REP.md, "Volume plan, measured at build": three years of a busy tenant (360 000 entries, 720 000 lines), half of the
+     * lines on accounts of families 4 to 6, each of those on a branch (9 in 4 regions), three in four on a cost centre (6) and a
+     * business line (7), one in ten on a project (20); and 15 000 supplier invoices of two lines (`INVOICES`). The result by dimension is
+     * read for a year and for one month by each kind through the existing indexes, the statement the service runs; the purchases
+     * book's page and summary of a month through `supplier_invoice_date_idx`. Written to `build/rep-plans.txt`.
+     */
+    @Test
+    fun `the result by dimension and the purchases book at three years of a busy tenant`() {
+        val busy = TestTenants.create()
+        val dims = RepVolume.load(busy, YEARS, PER_YEAR, INVOICES)
+        repeat(SMALL_TENANTS) { LedgerSeed.openYear(TestTenants.create(), YEARS.last()) }
+        val report = StringBuilder()
+        val year = arrayOf<Pair<String, Any?>>("first" to LocalDate.parse("2026-01-01"), "last" to LocalDate.parse("2026-12-31"))
+        val month = arrayOf<Pair<String, Any?>>("first" to LocalDate.parse("2026-07-01"), "last" to LocalDate.parse("2026-07-31"))
+        val results =
+            DimensionKind.entries.flatMap { kind ->
+                listOf("a year" to year, "one month" to month).map { (range, params) ->
+                    "${kind.token}, $range" to
+                        plan(busy, "Result by dimension, ${kind.token}, $range", ResultsByDimensionService.linesSql(kind), report, *params)
+                }
+            }
+        // A year through journal_entry_line_account_book_idx, recorded only: the plan of a table that holds other tenants' lines too.
+        withoutSeqScan = true
+        listOf(DimensionKind.BRANCHES, DimensionKind.PROJECTS).forEach { kind ->
+            plan(
+                busy,
+                "Result by dimension, ${kind.token}, a year, sequential scans off",
+                ResultsByDimensionService.linesSql(kind),
+                report,
+                *year,
+            )
+        }
+        withoutSeqScan = false
+        val monthOfInvoices = arrayOf<Pair<String, Any?>>("first" to LocalDate.parse("2026-07-01"), "last" to LocalDate.parse("2026-07-31"))
+        val bookPage =
+            plan(
+                busy,
+                "Purchases book, first page of a month",
+                PurchasesBookService.rowsSql(paged = true),
+                report,
+                *monthOfInvoices,
+                "limit" to 51,
+                "offset" to 0,
+            )
+        val bookSummary = plan(busy, "Purchases book, the month's summary", PurchasesBookService.SUMMARY_SQL, report, *monthOfInvoices)
+        File("build").mkdirs()
+        File("build/rep-plans.txt").writeText("-- ${dims.lines} lines, ${dims.invoices} invoices\n\n$report")
+
+        // The month is asserted. The year is recorded, not asserted: through the existing indexes it took 55-71 ms (the planner's
+        // Seq Scan), over the 60 ms list budget on some runs, and 49-55 ms (journal_entry_line_account_book_idx, sequential scans
+        // off), 2026-11-30. No index (user, 2026-11-30), accepted for a report read now and then; journal_entry_line_result_idx
+        // (28-33 ms) and its posting and WAL cost are recorded in UseCase-REP.md, "Volume plan", for when a tenant's year read grows.
+        results.filter { it.first.endsWith("one month") }.forEach { (title, text) -> assertTrue(ms(text) < BUDGET_MS, "$title\n$text") }
+        for (text in listOf(bookPage, bookSummary)) {
+            assertTrue(text.contains("supplier_invoice_date_idx") && !text.contains("Seq Scan on supplier_invoice"), text)
+            assertTrue(ms(text) < BUDGET_MS, text)
+        }
+    }
+
     private companion object {
+        /**
+         * Supplier invoices of the result-by-dimension tenant: three years of 5 000 ("a few thousand a year", UseCase-REP.md,
+         * "Entities"), all dated in 2026 since the table refuses an earlier date: 1 250 a month, three times a month of the use case.
+         */
+        const val INVOICES = 15_000
         val YEARS = listOf(2024, 2025, 2026)
         const val PER_YEAR = 120_000
         const val COMMON = 50

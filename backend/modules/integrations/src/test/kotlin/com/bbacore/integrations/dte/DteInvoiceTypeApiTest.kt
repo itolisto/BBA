@@ -4,12 +4,16 @@ import com.bbacore.integrations.sal.expectError
 import com.bbacore.integrations.sal.read
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.util.UUID
 
 /**
  * Slice 11a-1's change to UC-INT-004 and UC-INT-005 (UseCase-PAY.md, "What slice 11a-1 adds"; BR-INT-005): the invoice a row records
  * carries the row's DTE type and its supplier's NIT and name as copied at recording. The test cases are UC-REP-001's, which causes them.
+ * Stage 2 adds the database's half (`V20261130100000__int_dte_row_invoice_type`): the row-invoice agreement check compares the type
+ * and the NIT the invoice copied.
  */
 class DteInvoiceTypeApiTest : DteTestBase() {
     @Test
@@ -34,6 +38,78 @@ class DteInvoiceTypeApiTest : DteTestBase() {
         val invoice = c.invoiceJson(recorded.read<String>("$.invoice.id"))
         assertEquals("FCAM", invoice.read<String>("$.dteType"))
         assertFalse(invoice.read<Boolean>("$.dteTypeInferred"))
+    }
+
+    @Test
+    fun `TC-REP-001-12 the database refuses a row recorded as an invoice of another type`() {
+        // The row-invoice agreement check (V20261130100000): as the owner role, a link to an invoice that agrees with the row in
+        // everything but its type is refused at commit; the same link to an invoice of the row's type commits.
+        val c = company()
+        val s = c.supplier()
+        val date = c.today().minusDays(1)
+        val (_, rows) = c.batchOf(listOf(c.row(c.nitOf(s), series = "T12", number = "1", date = date, type = "FCAM")))
+        val fact = c.invoice(s, "T12", "1", date = date, dteType = "FACT")
+        val refused =
+            c.ownerError(
+                "UPDATE dte_import_row SET status = 'REGISTRADA', invoice_id = '$fact', recorded_at = now(), " +
+                    "recorded_by = '${UUID.randomUUID()}', version = version + 1 WHERE id = '${rows[0]}'",
+            )
+        assertTrue(refused?.contains("a row names a live invoice of its own DTE") == true, refused)
+        assertEquals("PENDIENTE", c.storedStatus(rows[0]))
+        c.voidInvoice(fact)
+        val fcam = c.invoice(s, "T12", "1", date = date, dteType = "FCAM")
+        c.link(rows[0], fcam)
+        assertEquals("REGISTRADA", c.storedStatus(rows[0]))
+        assertEquals(UUID.fromString(fcam), c.invoiceOf(rows[0]))
+    }
+
+    @Test
+    fun `TC-INT-004-17 the database compares the row's NIT with its supplier's and with the NIT its invoice copied`() {
+        // V20261130100000: the agreement check compares the row's NIT with the supplier's NIT now and with the NIT the invoice
+        // copied at recording (D3); each clause refuses on its own.
+        // As the owner role, only the invoice's copy is forged (its guard and check lifted for that one statement, as the backfill
+        // of V20261128140000 did); the supplier's NIT still matches the row, so only the copied-NIT clause can refuse the link.
+        val c = company()
+        val s = c.supplier()
+        val date = c.today().minusDays(1)
+        val (_, rows) =
+            c.batchOf(
+                listOf(
+                    c.row(c.nitOf(s), series = "N17", number = "1", date = date),
+                    c.row(c.nitOf(s), series = "N17", number = "2", date = date),
+                ),
+            )
+        val forged = c.invoice(s, "N17", "1", date = date)
+        val kept = c.invoice(s, "N17", "2", date = date)
+        c.owner(
+            "ALTER TABLE supplier_invoice DISABLE TRIGGER supplier_invoice_guard_tg",
+            "ALTER TABLE supplier_invoice DISABLE TRIGGER supplier_invoice_check_tg",
+            "UPDATE supplier_invoice SET supplier_nit = '${uniqueNit()}' WHERE id = '$forged'",
+            "ALTER TABLE supplier_invoice ENABLE TRIGGER supplier_invoice_check_tg",
+            "ALTER TABLE supplier_invoice ENABLE TRIGGER supplier_invoice_guard_tg",
+        )
+        val refused =
+            c.ownerError(
+                "UPDATE dte_import_row SET status = 'REGISTRADA', invoice_id = '$forged', recorded_at = now(), " +
+                    "recorded_by = '${UUID.randomUUID()}', version = version + 1 WHERE id = '${rows[0]}'",
+            )
+        assertTrue(refused?.contains("a row names a live invoice of its own DTE") == true, "the copy is not the row's NIT: $refused")
+        assertEquals("PENDIENTE", c.storedStatus(rows[0]))
+        c.link(rows[1], kept)
+        assertEquals(UUID.fromString(kept), c.invoiceOf(rows[1]), "the invoice whose copy is the row's NIT links")
+
+        // The other way round: the copy agrees with the row, the supplier's NIT changed since; the supplier's-NIT clause refuses.
+        val moved = c.supplier()
+        val (_, movedRows) = c.batchOf(listOf(c.row(c.nitOf(moved), series = "N17", number = "3", date = date)))
+        val movedInvoice = c.invoice(moved, "N17", "3", date = date)
+        c.owner("UPDATE supplier SET nit = '${uniqueNit()}', version = version + 1 WHERE id = '$moved'")
+        val stale =
+            c.ownerError(
+                "UPDATE dte_import_row SET status = 'REGISTRADA', invoice_id = '$movedInvoice', recorded_at = now(), " +
+                    "recorded_by = '${UUID.randomUUID()}', version = version + 1 WHERE id = '${movedRows[0]}'",
+            )
+        assertTrue(stale?.contains("a row names a live invoice of its own DTE") == true, "the supplier's NIT now is not the row's: $stale")
+        assertEquals("PENDIENTE", c.storedStatus(movedRows[0]))
     }
 
     @Test

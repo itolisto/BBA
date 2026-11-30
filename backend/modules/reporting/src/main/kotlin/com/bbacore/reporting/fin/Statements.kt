@@ -336,10 +336,13 @@ internal class StatementService(
         private const val INCOME_DETAIL_LEVEL = 5
         private const val EQUITY_DETAIL_LEVEL = 3
 
-        /** BR-FIN-004: the discount accounts inside family 41, and the financial accounts inside family 6. */
+        /**
+         * BR-FIN-004: the discount accounts inside family 41, and the financial accounts inside family 6. The result by dimension
+         * (UC-REP-002, `reporting.rep`) cuts its columns with the same two financial prefixes, so its totals stay this statement's.
+         */
         private val SALES_DISCOUNTS = arrayOf("4110105", "4110205")
-        private const val FINANCIAL_EXPENSES = "6130101"
-        private const val FINANCIAL_INCOME = "6130102"
+        internal const val FINANCIAL_EXPENSES = "6130101"
+        internal const val FINANCIAL_INCOME = "6130102"
 
         /** The code of the ancestor at [level], or the code itself when the account is at or above that level. */
         fun rollUp(

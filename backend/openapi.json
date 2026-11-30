@@ -2586,6 +2586,26 @@
         "required" : [ "active", "code", "id", "name" ],
         "type" : "object"
       },
+      "DimensionValueRef" : {
+        "description" : "A value of the kind chosen",
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "active", "code", "id", "name" ],
+        "type" : "object"
+      },
       "DimensionValueResponse" : {
         "properties" : {
           "active" : {
@@ -6243,6 +6263,159 @@
         "required" : [ "approvalLevel", "branch", "createdAt", "createdBy", "creator", "currency", "id", "lineCount", "number", "orderDate", "requiredDate", "status", "supplier", "total", "updatedAt", "version" ],
         "type" : "object"
       },
+      "PurchasesBookResponse" : {
+        "description" : "UC-REP-001: the purchases book of a month",
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PurchasesBookRow"
+            },
+            "type" : "array"
+          },
+          "month" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          },
+          "preliminary" : {
+            "description" : "True until the accountant answers a-24, the book's format",
+            "type" : "boolean"
+          },
+          "summary" : {
+            "$ref" : "#/components/schemas/PurchasesBookSummary"
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "items", "month", "page", "preliminary", "summary", "year" ],
+        "type" : "object"
+      },
+      "PurchasesBookRow" : {
+        "description" : "One live supplier invoice of the purchases book (UC-REP-001, BR-REP-004). goodsBase + servicesBase + fixedAssetsBase + vat + noCredit + smallTaxpayer = total",
+        "properties" : {
+          "dteNumber" : {
+            "type" : "string"
+          },
+          "dteSeries" : {
+            "type" : "string"
+          },
+          "dteType" : {
+            "enum" : [ "FACT", "FCAM", "FPEQ" ],
+            "type" : "string"
+          },
+          "dteTypeInferred" : {
+            "description" : "The type was inferred by the migration that typed the invoices recorded before (D1)",
+            "type" : "boolean"
+          },
+          "fixedAssetsBase" : {
+            "description" : "Cents: the bases of the ACTIVO_FIJO lines; 0 without IVA credit",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "goodsBase" : {
+            "description" : "Cents: the bases of the INVENTARIO lines; 0 without IVA credit",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "invoiceDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "invoiceId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "noCredit" : {
+            "description" : "Cents: the total of an invoice without IVA credit that is not an FPEQ",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "number" : {
+            "description" : "The internal CMP number",
+            "type" : "string"
+          },
+          "servicesBase" : {
+            "description" : "Cents: the bases of the GASTO lines; 0 without IVA credit",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "smallTaxpayer" : {
+            "description" : "Cents: the total of an FPEQ, which never claims credit",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "supplierId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "supplierName" : {
+            "description" : "The supplier's legal name as the invoice copied it at recording (D3)",
+            "type" : "string"
+          },
+          "supplierNit" : {
+            "description" : "The supplier's NIT as the invoice copied it at recording (D3)",
+            "type" : "string"
+          },
+          "total" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "vat" : {
+            "description" : "Cents: the invoice's IVA; 0 without IVA credit",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "vatCredit" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "dteNumber", "dteSeries", "dteType", "dteTypeInferred", "fixedAssetsBase", "goodsBase", "invoiceDate", "invoiceId", "noCredit", "number", "servicesBase", "smallTaxpayer", "supplierId", "supplierName", "supplierNit", "total", "vat", "vatCredit" ],
+        "type" : "object"
+      },
+      "PurchasesBookSummary" : {
+        "description" : "The month's summary over every row, whatever the page (BR-REP-002)",
+        "properties" : {
+          "documentCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "fixedAssetsBase" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "goodsBase" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "noCredit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "servicesBase" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "smallTaxpayer" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "vat" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "documentCount", "fixedAssetsBase", "goodsBase", "noCredit", "servicesBase", "smallTaxpayer", "total", "vat" ],
+        "type" : "object"
+      },
       "ReasonRequest" : {
         "description" : "The body of UC-TRE-023, UC-TRE-024",
         "properties" : {
@@ -7040,6 +7213,107 @@
           }
         },
         "required" : [ "motive" ],
+        "type" : "object"
+      },
+      "ResultByDimensionRow" : {
+        "description" : "One value's columns (UC-REP-002, BR-REP-005); `value` null is \"Sin asignar\"",
+        "properties" : {
+          "cost" : {
+            "description" : "Cents: COST_OF_SALES, debit less credit",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "expenses" : {
+            "description" : "Cents: OPERATING_EXPENSES, debit less credit",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "financial" : {
+            "description" : "Cents: FINANCIAL_INCOME - FINANCIAL_EXPENSES",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "income" : {
+            "description" : "Cents: NET_SALES + OTHER_INCOME, credit less debit",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "incomeShareBp" : {
+            "description" : "income x 10 000 / the total income, rounded half up; null when the total income is 0",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "result" : {
+            "description" : "Cents: income - cost - expenses + financial",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "value" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/DimensionValueRef"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "cost", "expenses", "financial", "income", "result" ],
+        "type" : "object"
+      },
+      "ResultByDimensionTotals" : {
+        "description" : "The sums of the rows: UC-FIN-004's for the same range",
+        "properties" : {
+          "cost" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "expenses" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "financial" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "income" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "result" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "cost", "expenses", "financial", "income", "result" ],
+        "type" : "object"
+      },
+      "ResultsByDimensionResponse" : {
+        "description" : "UC-REP-002: the result by dimension of a range of months",
+        "properties" : {
+          "from" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "regions", "branches", "cost-centers", "business-lines", "projects" ],
+            "type" : "string"
+          },
+          "preliminary" : {
+            "description" : "True while BR-FIN-004 is Draft, as the income statement",
+            "type" : "boolean"
+          },
+          "rows" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ResultByDimensionRow"
+            },
+            "type" : "array"
+          },
+          "to" : {
+            "type" : "string"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/ResultByDimensionTotals"
+          }
+        },
+        "required" : [ "from", "kind", "preliminary", "rows", "to", "totals" ],
         "type" : "object"
       },
       "ReturnReceiptRequest" : {
@@ -15069,6 +15343,104 @@
         },
         "summary" : "UC-FIN-002: Journal book of a date range",
         "tags" : [ "FIN" ]
+      }
+    },
+    "/api/v1/reports/purchase-book" : {
+      "get" : {
+        "operationId" : "getPurchaseBook",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "year",
+          "required" : true,
+          "schema" : {
+            "minimum" : 2026,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "month",
+          "required" : true,
+          "schema" : {
+            "maximum" : 12,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PurchasesBookResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-REP-001: Purchases book of a month",
+        "tags" : [ "REP" ]
+      }
+    },
+    "/api/v1/reports/results-by-dimension" : {
+      "get" : {
+        "operationId" : "getResultsByDimension",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "kind",
+          "required" : true,
+          "schema" : {
+            "enum" : [ "regions", "branches", "cost-centers", "business-lines", "projects" ],
+            "type" : "string"
+          }
+        }, {
+          "description" : "YYYY-MM",
+          "in" : "query",
+          "name" : "from",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "YYYY-MM, same year as `from`",
+          "in" : "query",
+          "name" : "to",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultsByDimensionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-REP-002: Result by dimension for a range of months",
+        "tags" : [ "REP" ]
       }
     },
     "/api/v1/reports/sales-book" : {
