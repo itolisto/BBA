@@ -33,6 +33,12 @@ export const ROW_TONE: Readonly<Record<RowStatus, StatusTone>> = {
   DESCARTADA: 'neutral'
 };
 
+/** The alerts a row may carry (UC-INT-003, the row's shape): each has its tag's label (`integrations.alert.<VALUE>`). */
+export const ROW_ALERTS: readonly NonNullable<DteRowResponse['alert']>[] = ['ANULADA_SAT_REGISTRADA', 'DUPLICADA_DIFIERE'];
+
+/** The fields a duplicate's live invoice may differ in (`DUPLICATE_DIFFERS`' `fields`), each labelled `integrations.duplicateField.*`. */
+export const DIFFER_FIELDS = ['dteType', 'vatCredit'] as const;
+
 /** Every issue code the analysis answers (UseCase-INT.md, "Error Codes Used", the row's issue codes). */
 export const ISSUE_CODES = [
   'SAT_ANNULLED',
@@ -53,7 +59,8 @@ export const ISSUE_CODES = [
   'SYSTEM_ACCOUNT_MISSING',
   'SUPPLIER_ACCOUNT_NOT_ALLOWED',
   'ACCOUNT_INACTIVE',
-  'VAT_DIFFERS'
+  'VAT_DIFFERS',
+  'DUPLICATE_DIFFERS'
 ] as const;
 
 /** The tiles of UC-INT-003, keys of `counts`: a count per state and "Listas para registro masivo". */
@@ -266,7 +273,8 @@ export const ISSUE_PARAMS: Readonly<Partial<Record<(typeof ISSUE_CODES)[number],
   SYSTEM_ACCOUNT_MISSING: ['role'],
   SUPPLIER_ACCOUNT_NOT_ALLOWED: ['field', 'account'],
   ACCOUNT_INACTIVE: ['account'],
-  VAT_DIFFERS: ['computed', 'file']
+  VAT_DIFFERS: ['computed', 'file'],
+  DUPLICATE_DIFFERS: ['fields']
 };
 
 /** The translation key of an issue's text: its own when the params it reads came, else its generic one (above). */
@@ -277,12 +285,18 @@ export function issueTextKey(issue: DteIssue): string {
   return complete ? `integrations.issue.${issue.code}` : `integrations.issueHidden.${issue.code}`;
 }
 
+/** Texts joined as a Spanish list: "a", "a y b", "a, b y c". */
+export function spanishList(items: readonly string[]): string {
+  return items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} y ${items[items.length - 1]}`;
+}
+
 /** The money params of the issues (cents in the API), shown as quetzales. */
 const MONEY_PARAMS = ['idp', 'computed', 'file'];
 
 /**
  * An issue's text params: amounts as quetzales; a supplier's status, its withholding mode and regime, a dimension, a role or a
- * supplier's account field through [label] (their own labels; an unknown code shows as it comes).
+ * supplier's account field through [label] (their own labels; an unknown code shows as it comes); the fields a duplicate's invoice
+ * differs in (`DUPLICATE_DIFFERS`, a list) each through its label, joined as a Spanish list ("a, b y c").
  */
 export function issueParams(issue: DteIssue, label: (group: string, code: string) => string): Record<string, unknown> {
   const params: Record<string, unknown> = { ...issue.params };
@@ -298,6 +312,9 @@ export function issueParams(issue: DteIssue, label: (group: string, code: string
   };
   for (const [name, group] of Object.entries(coded)) {
     if (typeof params[name] === 'string') params[name] = label(group, params[name] as string);
+  }
+  if (Array.isArray(params['fields'])) {
+    params['fields'] = spanishList((params['fields'] as unknown[]).map((field) => label('duplicateField', String(field))));
   }
   return params;
 }

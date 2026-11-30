@@ -162,6 +162,7 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Received DTE (row of a batch) | `DUPLICADA` (a live supplier invoice already records it) | neutral | Ya registrada (UC-INT-003) |
 | Received DTE (row of a batch) | `ANULADA_SAT` (SAT shows it annulled; never recorded) | danger | Anulada en SAT (UC-INT-003) |
 | Received DTE (row of a batch) | `ANULADA_SAT_REGISTRADA` alert (annulled in SAT and recorded as a live invoice), a tag beside the state | danger | Factura vigente (UC-INT-003) |
+| Received DTE (row of a batch) | `DUPLICADA_DIFIERE` alert (a `DUPLICADA` row whose live invoice has another DTE type or claims IVA credit the DTE does not give), a tag beside the state | danger | Factura distinta (UC-INT-003) |
 | Received DTE (row of a batch) | `REGISTRADA` (recorded as its supplier invoice, UC-INT-004, UC-INT-005) | success | Registrada (UC-INT-003) |
 | Received DTE (row of a batch) | `DESCARTADA` (taken out with a reason, for good, UC-INT-006) | neutral | Descartada (UC-INT-003) |
 | A row of SAT's file in the import's preview | read (sent) / not readable (left out, its reason as the tag's text) | success / warning | Se importa / the reason (UC-INT-002) |

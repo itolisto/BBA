@@ -79,6 +79,10 @@ object PostgresTestContainer {
     /**
      * A connection as the container's superuser to the database at [url], for the fixtures of a migration test only: they are rows
      * as an earlier version of the schema held them, written with `session_replication_role = replica` (no trigger, no foreign key).
+     *
+     * **Migration tests only.** A superuser bypasses row-level security, so a query on this connection sees and writes every
+     * tenant's rows: an `api` test that used it would pass while proving nothing about tenancy (ADR-0004). `api` tests connect as
+     * `bba_app` and write their fixtures as the owner role (`TestTenants`), both under RLS.
      */
     fun superuserConnection(url: String): Connection = DriverManager.getConnection(url, SUPERUSER, SUPERUSER_PASSWORD)
 

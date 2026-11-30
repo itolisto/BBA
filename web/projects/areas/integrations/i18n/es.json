@@ -123,7 +123,6 @@
       "actions": "Acciones",
       "supplier": "Proveedor",
       "bulkReady": "Para registro masivo",
-      "alert": "Factura vigente",
       "invoice": "Factura {{number}} ({{status}})",
       "order": "{{number}} · pendiente Q {{pending}}",
       "discarded": "Descartado por {{name}}: {{reason}}",
@@ -140,7 +139,7 @@
       "back": "Volver",
       "recordReady": "Registrar listas ({{count}})",
       "loading": "Analizando los DTE del lote…",
-      "alert": "{{count}} DTE registrados como factura aparecen anulados en SAT: anule la factura.",
+      "alert": "DTE con una factura vigente por revisar ({{count}}): anulados en SAT, o registrados con otro tipo de DTE o con un crédito fiscal que el DTE no da. Anule la factura.",
       "showAlert": "Ver cuáles",
       "tiles": "DTE por estado",
       "search": "Buscar por NIT, emisor, serie o número",
@@ -202,7 +201,8 @@
       "SYSTEM_ACCOUNT_MISSING": "Falta configurar la cuenta del sistema «{{role}}».",
       "SUPPLIER_ACCOUNT_NOT_ALLOWED": "La {{field}} del proveedor ({{account}}) no está permitida.",
       "ACCOUNT_INACTIVE": "La cuenta {{account}} que usaría la partida está inactiva.",
-      "VAT_DIFFERS": "El IVA calculado (Q {{computed}}) no es el del DTE (Q {{file}}): regístrelo con el formulario."
+      "VAT_DIFFERS": "El IVA calculado (Q {{computed}}) no es el del DTE (Q {{file}}): regístrelo con el formulario.",
+      "DUPLICATE_DIFFERS": "La factura vigente no coincide con la SAT en {{fields}}: anúlela y registre el DTE de nuevo."
     },
     "issueHidden": {
       "DUPLICATE_INVOICE": "Ya hay una factura vigente de este DTE.",
@@ -220,7 +220,16 @@
       "SYSTEM_ACCOUNT_MISSING": "Falta configurar una cuenta del sistema.",
       "SUPPLIER_ACCOUNT_NOT_ALLOWED": "Una cuenta propia del proveedor no está permitida.",
       "ACCOUNT_INACTIVE": "Una cuenta que usaría la partida está inactiva.",
-      "VAT_DIFFERS": "El IVA calculado no es el del DTE: regístrelo con el formulario."
+      "VAT_DIFFERS": "El IVA calculado no es el del DTE: regístrelo con el formulario.",
+      "DUPLICATE_DIFFERS": "La factura vigente no coincide con lo que dice la SAT de este DTE."
+    },
+    "alert": {
+      "ANULADA_SAT_REGISTRADA": "Factura vigente",
+      "DUPLICADA_DIFIERE": "Factura distinta"
+    },
+    "duplicateField": {
+      "dteType": "el tipo de DTE",
+      "vatCredit": "el crédito fiscal IVA (la SAT no da IVA en este DTE)"
     },
     "supplierStatus": {
       "PENDIENTE_VALIDACION": "pendiente de revisión",

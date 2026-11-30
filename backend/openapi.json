@@ -3070,7 +3070,7 @@
         "properties" : {
           "alert" : {
             "description" : "Null without `supplier_invoice.read`",
-            "enum" : [ "ANULADA_SAT_REGISTRADA" ],
+            "enum" : [ "ANULADA_SAT_REGISTRADA", "DUPLICADA_DIFIERE" ],
             "type" : [ "string", "null" ]
           },
           "authorization" : {
@@ -3130,7 +3130,7 @@
             "$ref" : "#/components/schemas/DteIssuer"
           },
           "issues" : {
-            "description" : "The codes for every reader; the params of a supplier's or the expense's issue only with `supplier.read`, of `DUPLICATE_INVOICE` only with `supplier_invoice.read`, of `ORDER_MATCH` and `OPEN_ORDERS` only with `purchase_order.read`",
+            "description" : "The codes for every reader; the params of a supplier's or the expense's issue only with `supplier.read`, of `DUPLICATE_INVOICE` and `DUPLICATE_DIFFERS` only with `supplier_invoice.read`, of `ORDER_MATCH` and `OPEN_ORDERS` only with `purchase_order.read`",
             "items" : {
               "$ref" : "#/components/schemas/DteIssue"
             },
@@ -6348,10 +6348,6 @@
             "format" : "int64",
             "type" : "integer"
           },
-          "supplierId" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
           "supplierName" : {
             "description" : "The supplier's legal name as the invoice copied it at recording (D3)",
             "type" : "string"
@@ -6374,7 +6370,7 @@
             "type" : "boolean"
           }
         },
-        "required" : [ "dteNumber", "dteSeries", "dteType", "dteTypeInferred", "fixedAssetsBase", "goodsBase", "invoiceDate", "invoiceId", "noCredit", "number", "servicesBase", "smallTaxpayer", "supplierId", "supplierName", "supplierNit", "total", "vat", "vatCredit" ],
+        "required" : [ "dteNumber", "dteSeries", "dteType", "dteTypeInferred", "fixedAssetsBase", "goodsBase", "invoiceDate", "invoiceId", "noCredit", "number", "servicesBase", "smallTaxpayer", "supplierName", "supplierNit", "total", "vat", "vatCredit" ],
         "type" : "object"
       },
       "PurchasesBookSummary" : {

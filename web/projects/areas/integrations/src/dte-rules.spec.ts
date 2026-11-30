@@ -14,6 +14,9 @@ import {
   dteLineDescription,
   invoicePrefill,
   issueParams,
+  ROW_ALERTS,
+  DIFFER_FIELDS,
+  spanishList,
   issueTextKey,
   pageSelection,
   pendingOf,
@@ -60,7 +63,9 @@ describe('the labels (dynamic keys escape i18n:check)', () => {
       expect(ROW_TONE[status], status).toBeTruthy();
     }
     for (const tile of TILES) expect(text['tile'][tile.key], tile.key).toBeTruthy();
-    expect(ISSUE_CODES).toHaveLength(19);
+    expect(ISSUE_CODES).toHaveLength(20);
+    for (const alert of ROW_ALERTS) expect(text['alert'][alert], alert).toBeTruthy();
+    for (const field of DIFFER_FIELDS) expect(text['duplicateField'][field], field).toBeTruthy();
     for (const code of ISSUE_CODES) expect(text['issue'][code], code).toBeTruthy();
     // An issue whose text reads params has a generic text for a reader the API gives them empty ("Visibility").
     for (const code of Object.keys(ISSUE_PARAMS)) expect(text['issueHidden'][code], code).toBeTruthy();
@@ -134,6 +139,18 @@ describe('issueParams', () => {
       regime: 'isrRegime:UTILIDADES'
     });
   });
+
+  it('labels the fields a duplicate differs in as a Spanish list (fix round of slice 11a-1)', () => {
+    const label = (group: string, code: string) => `${group}:${code}`;
+    expect(issueParams({ code: 'DUPLICATE_DIFFERS', params: { fields: ['dteType', 'vatCredit'] } }, label)).toEqual({
+      fields: 'duplicateField:dteType y duplicateField:vatCredit'
+    });
+    expect(issueParams({ code: 'DUPLICATE_DIFFERS', params: { fields: ['vatCredit'] } }, label)).toEqual({
+      fields: 'duplicateField:vatCredit'
+    });
+    expect(spanishList(['a', 'b', 'c'])).toBe('a, b y c');
+    expect(spanishList([])).toBe('');
+  });
 });
 
 describe('issueTextKey (UC-INT-003, "Visibility" as widened in the 10b fix round)', () => {
@@ -143,6 +160,8 @@ describe('issueTextKey (UC-INT-003, "Visibility" as widened in the 10b fix round
     expect(issueTextKey({ code: 'VAT_DIFFERS', params: { computed: 1 } })).toBe('integrations.issueHidden.VAT_DIFFERS');
     expect(issueTextKey({ code: 'DUPLICATE_INVOICE', params: {} })).toBe('integrations.issueHidden.DUPLICATE_INVOICE');
     expect(issueTextKey({ code: 'ORDER_MATCH', params: {} })).toBe('integrations.issueHidden.ORDER_MATCH');
+    expect(issueTextKey({ code: 'DUPLICATE_DIFFERS', params: {} })).toBe('integrations.issueHidden.DUPLICATE_DIFFERS');
+    expect(issueTextKey({ code: 'DUPLICATE_DIFFERS', params: { fields: ['dteType'] } })).toBe('integrations.issue.DUPLICATE_DIFFERS');
     // A code whose text reads nothing keeps it, params or not; an unknown code keeps its own key (it shows raw).
     expect(issueTextKey({ code: 'SUPPLIER_UNKNOWN', params: {} })).toBe('integrations.issue.SUPPLIER_UNKNOWN');
     expect(issueTextKey({ code: 'NO_DEBIT_ACCOUNT', params: {} })).toBe('integrations.issue.NO_DEBIT_ACCOUNT');

@@ -161,11 +161,14 @@ internal data class DteRowResponse(
     @field:Schema(
         description =
             "The codes for every reader; the params of a supplier's or the expense's issue only with `supplier.read`, " +
-                "of `DUPLICATE_INVOICE` only with `supplier_invoice.read`, " +
+                "of `DUPLICATE_INVOICE` and `DUPLICATE_DIFFERS` only with `supplier_invoice.read`, " +
                 "of `ORDER_MATCH` and `OPEN_ORDERS` only with `purchase_order.read`",
     )
     val issues: List<DteIssue>,
-    @field:Schema(allowableValues = ["ANULADA_SAT_REGISTRADA"], description = "Null without `supplier_invoice.read`")
+    @field:Schema(
+        allowableValues = ["ANULADA_SAT_REGISTRADA", "DUPLICADA_DIFIERE"],
+        description = "Null without `supplier_invoice.read`",
+    )
     val alert: String?,
     @field:Schema(description = "Null without `supplier.read`")
     val supplier: DteSupplierView?,

@@ -22,6 +22,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { amountOrDash } from '../shared/amounts';
 import { PRINT_MAX_ROWS } from '../shared/date-range-page';
+import { pagesAgree, readWholeMonth } from '../shared/print-pages';
 import { Loader } from '../shared/loader';
 import { lastOfMonth, yearMonth } from '../shared/months';
 import { type CsvRequest, ReportHeaderComponent } from '../shared/report-header';
@@ -150,24 +151,32 @@ export class SalesBookPage implements OnInit {
     await this.loader.run(async () => ({ answer: await this.fetch(this.page(), SIZE), whole: false }));
   }
 
-  /** Before printing: every row of the month on screen, or a refusal when there are too many to print from here. */
+  /**
+   * Before printing: every row of the month on screen, or a refusal when there are too many to print from here or when the month
+   * changed while its pages were read and again on a second reading (`readWholeMonth`: the pages must agree, so the paper never
+   * stitches two states of the month; the security review of slice 11a-1, L2).
+   */
   private async loadAll(): Promise<boolean> {
     const current = this.book();
     if (!current) return false;
     if (current.whole || (this.page() === 1 && !current.answer.page.hasNext)) return true;
     try {
-      const items: SalesBookResponse['items'] = [];
-      let last: SalesBookResponse | null = null;
-      for (let page = 1; ; page++) {
-        last = await this.fetch(page, ALL_SIZE);
-        items.push(...last.items);
-        if (items.length > PRINT_MAX_ROWS) {
-          this.toast.error('reporting.common.tooLargeToPrint');
-          return false;
-        }
-        if (!last.page.hasNext) break;
+      const read = await readWholeMonth(
+        (page) => this.fetch(page, ALL_SIZE),
+        (pages) =>
+          pagesAgree(
+            pages.map((answer) => ({ ids: answer.items.map((row) => row.saleId), summary: answer.summary })),
+            (summary) => summary.validCount + summary.cancelledCount
+          ),
+        PRINT_MAX_ROWS
+      );
+      if (read.kind !== 'pages') {
+        this.toast.error(read.kind === 'tooLarge' ? 'reporting.common.tooLargeToPrint' : 'reporting.common.changedWhilePrinting');
+        return false;
       }
-      this.loader.update(() => ({ answer: { ...last!, items, page: { ...last!.page, hasNext: false } }, whole: true }));
+      const last = read.pages[read.pages.length - 1];
+      const items = read.pages.flatMap((answer) => answer.items);
+      this.loader.update(() => ({ answer: { ...last, items, page: { ...last.page, hasNext: false } }, whole: true }));
       return true;
     } catch (error) {
       this.toast.error(errorKey(toApiError(error).code));

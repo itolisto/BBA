@@ -222,7 +222,7 @@ class PurchasesBookApiTest : ReportApiTest() {
                 .single { it["invoiceId"] == id }
         assertEquals(nit, row["supplierNit"], "the NIT the invoice copied at recording")
         assertEquals(name, row["supplierName"])
-        assertEquals(c.supplier.toString(), row["supplierId"])
+        assertTrue("supplierId" !in row, "no supplier id in the row (the fix round of slice 11a-1, security L3)")
     }
 
     @Test

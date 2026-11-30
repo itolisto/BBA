@@ -48,6 +48,7 @@
       "loadMore": "Cargar más",
       "moreNotLoaded": "Hay más movimientos en el rango que todavía no se cargaron.",
       "tooLargeToPrint": "El rango es demasiado grande para imprimirlo desde la pantalla. Acorte el rango o descargue el CSV.",
+      "changedWhilePrinting": "Los documentos del mes cambiaron mientras se preparaba la impresión. Vuelva a intentarlo en un momento.",
       "code": "Código",
       "account": "Cuenta",
       "description": "Descripción",

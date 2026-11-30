@@ -28,6 +28,7 @@ import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
+import java.sql.ResultSet
 import java.time.LocalDate
 import java.util.Locale
 import java.util.UUID
@@ -39,6 +40,7 @@ import java.util.UUID
  * 1. the suppliers of the distinct NITs (`Suppliers.byNits`, `supplier_nit_uq`);
  * 2. the live invoices of the authorisations (`supplier_invoice_dte_authorization_uq`, partial on live invoices);
  * 3. the live invoices of the matched suppliers' series and numbers (`supplier_invoice_dte_uq`, joined with the candidates);
+ *    both with the invoice's DTE type and IVA credit (since the fix round of slice 11a-1, so the analysis compares them with the DTE);
  * 4. the open orders of the matched suppliers with their lines and what the live invoices billed of each (UC-PUR-010's sums,
  *    `purchase_order_supplier_idx`, `supplier_invoice_line_order_idx`), the pending amount per line rounded as UC-PUR-010 does;
  * 5. the accounts the expense would post to (`Accounts.find`), the roles `SUPPLIERS` and `VAT_CREDIT`, the bank accounts' holds on
@@ -63,6 +65,8 @@ internal class ReceivedDtes(
     private class Live(
         val id: UUID,
         val number: String,
+        val dteType: String,
+        val vatCredit: Boolean,
     )
 
     override fun check(candidates: Collection<DteCandidate>): Map<UUID, DteCheck> {
@@ -78,13 +82,12 @@ internal class ReceivedDtes(
             } else {
                 jdbc
                     .sql(
-                        "SELECT id, number, dte_authorization FROM supplier_invoice WHERE tenant_id = :tenant " +
+                        "SELECT id, number, dte_type, vat_credit, dte_authorization FROM supplier_invoice WHERE tenant_id = :tenant " +
                             "AND dte_authorization = ANY(:authorizations) AND status <> 'ANULADA' ORDER BY dte_authorization, id",
                     ).param("tenant", tenant)
                     .param("authorizations", SqlArrayValue("uuid", *authorizations.toTypedArray()))
                     .query { rs, _ ->
-                        rs.getObject("dte_authorization", UUID::class.java) to
-                            Live(rs.getObject("id", UUID::class.java), rs.getString("number"))
+                        rs.getObject("dte_authorization", UUID::class.java) to live(rs)
                     }.list()
                     .groupBy({ it.first }, { it.second })
             }
@@ -97,7 +100,8 @@ internal class ReceivedDtes(
             } else {
                 jdbc
                     .sql(
-                        "SELECT i.id, i.number, i.supplier_id, i.dte_series_key, i.dte_number_key FROM supplier_invoice i " +
+                        "SELECT i.id, i.number, i.dte_type, i.vat_credit, i.supplier_id, i.dte_series_key, i.dte_number_key " +
+                            "FROM supplier_invoice i " +
                             "JOIN unnest(CAST(:suppliers AS uuid[]), CAST(:series AS text[]), CAST(:numbers AS text[])) " +
                             "AS c (supplier_id, series_key, number_key) ON i.supplier_id = c.supplier_id " +
                             "AND i.dte_series_key = c.series_key AND i.dte_number_key = c.number_key " +
@@ -111,7 +115,7 @@ internal class ReceivedDtes(
                             rs.getObject("supplier_id", UUID::class.java),
                             rs.getString("dte_series_key"),
                             rs.getString("dte_number_key"),
-                        ) to Live(rs.getObject("id", UUID::class.java), rs.getString("number"))
+                        ) to live(rs)
                     }.list()
                     .toMap()
             }
@@ -125,18 +129,14 @@ internal class ReceivedDtes(
             // Every live invoice of the DTE, the first its duplicate: by authorisation, then by the supplier's series and number.
             val byAuth =
                 c.authorization?.let { byAuthorization[it] }.orEmpty().map {
-                    DteInvoiceMatch(
-                        it.id,
-                        it.number,
-                        DuplicateBy.AUTHORIZATION,
-                    )
+                    DteInvoiceMatch(it.id, it.number, DuplicateBy.AUTHORIZATION, it.dteType, it.vatCredit)
                 }
             val bySeriesNumber =
                 supplier
                     ?.let { bySeries[Triple(it.id, upper(c.series), upper(c.number))] }
                     ?.takeIf { live ->
                         byAuth.none { it.id == live.id }
-                    }?.let { DteInvoiceMatch(it.id, it.number, DuplicateBy.SERIES_NUMBER) }
+                    }?.let { DteInvoiceMatch(it.id, it.number, DuplicateBy.SERIES_NUMBER, it.dteType, it.vatCredit) }
             val duplicates = byAuth + listOfNotNull(bySeriesNumber)
             val duplicate = duplicates.firstOrNull()
             val orders = supplier?.let { openOrders[it.id] }.orEmpty()
@@ -309,6 +309,10 @@ internal class ReceivedDtes(
     }
 
     private fun upper(text: String) = text.uppercase(Locale.ROOT)
+
+    /** A live invoice of statements 2 and 3, with the type it records and its IVA credit (read by the same statements). */
+    private fun live(rs: ResultSet) =
+        Live(rs.getObject("id", UUID::class.java), rs.getString("number"), rs.getString("dte_type"), rs.getBoolean("vat_credit"))
 
     private companion object {
         const val VAT_GENERAL = "GENERAL_12"

@@ -3,6 +3,7 @@ package com.bbacore.integrations.dte
 import com.bbacore.audit.api.ActorDirectory
 import com.bbacore.purchasing.api.DteCandidate
 import com.bbacore.purchasing.api.DteCheck
+import com.bbacore.purchasing.api.DteInvoiceMatch
 import com.bbacore.purchasing.api.ReceivedDteChecks
 import com.bbacore.purchasing.api.SupplierInvoices
 import org.springframework.stereotype.Component
@@ -19,8 +20,8 @@ import org.springframework.transaction.annotation.Transactional
  * through [analyse]): the state, the issue codes and `bulkReady` are the same for every reader, and so are the batch's counts. The
  * fields that tell a supplier's, an invoice's or an order's facts are left out without the code that reads them: without
  * `supplier.read` the supplier, the expense and the params of the supplier's and the expense's issues; without
- * `supplier_invoice.read` the invoice, the alert and `DUPLICATE_INVOICE`'s `by`; without `purchase_order.read` the orders and
- * the counts of `ORDER_MATCH` and `OPEN_ORDERS`.
+ * `supplier_invoice.read` the invoice, the alert and the params of `DUPLICATE_INVOICE` (`by`) and `DUPLICATE_DIFFERS` (`fields`);
+ * without `purchase_order.read` the orders and the counts of `ORDER_MATCH` and `OPEN_ORDERS`.
  */
 @Component
 @Transactional(propagation = Propagation.MANDATORY)
@@ -112,7 +113,7 @@ internal class DteAnalysis(
                     val seen =
                         when (issue.code) {
                             in ROW_ISSUES -> true
-                            DUPLICATE_INVOICE -> seeInvoices
+                            DUPLICATE_INVOICE, DUPLICATE_DIFFERS -> seeInvoices
                             ORDER_MATCH, OPEN_ORDERS -> seeOrders
                             else -> seeSuppliers
                         }
@@ -156,6 +157,10 @@ internal class DteAnalysis(
         val duplicate = check.duplicate?.let { DteInvoiceView(it.id, it.number, LIVE) }
         if (annulled) issues += DteIssue(SAT_ANNULLED)
         check.duplicate?.let { issues += DteIssue(DUPLICATE_INVOICE, mapOf("by" to it.by.name)) }
+        // 4. A duplicate whose live invoice says otherwise than SAT's file (the fix round of slice 11a-1, the user's decision
+        // 2026-11-30, BR-INT-005): flagged with an alert; the invoice is never changed, the accountant voids and records it again.
+        val differs = if (annulled) emptyList() else check.duplicate?.let { differences(row, it) }.orEmpty()
+        if (differs.isNotEmpty()) issues += DteIssue(DUPLICATE_DIFFERS, mapOf("fields" to differs))
         val exceptions = mutableListOf<DteIssue>()
         if (supplier == null) exceptions += DteIssue(SUPPLIER_UNKNOWN)
         when (row.dteType) {
@@ -177,7 +182,8 @@ internal class DteAnalysis(
         val previous = linked // a voided invoice of a row analysed again
         return when {
             annulled -> Result(DteRowState.ANULADA_SAT, issues, alert = duplicate?.let { ALERT }, invoice = duplicate ?: previous)
-            duplicate != null -> Result(DteRowState.DUPLICADA, issues, invoice = duplicate)
+            duplicate != null ->
+                Result(DteRowState.DUPLICADA, issues, alert = if (differs.isEmpty()) null else DIFFERS_ALERT, invoice = duplicate)
             exceptions.isNotEmpty() -> Result(DteRowState.EXCEPCION, issues, invoice = previous)
             blocks.isNotEmpty() -> Result(DteRowState.BLOQUEADA, issues, invoice = previous)
             orders.isNotEmpty() -> Result(DteRowState.CON_OC, issues, invoice = previous, orders = orders)
@@ -206,6 +212,20 @@ internal class DteAnalysis(
         }
     }
 
+    /**
+     * What a live [invoice] of the row's DTE says otherwise than SAT's file, in this order: `dteType`, its type is not the row's;
+     * `vatCredit`, it claims IVA credit while the file gives the DTE an IVA of 0 or the type `FPEQ` (a file without the IVA is no
+     * reason, as UC-INT-004 E4).
+     */
+    private fun differences(
+        row: StoredRow,
+        invoice: DteInvoiceMatch,
+    ): List<String> =
+        buildList {
+            if (invoice.dteType != row.dteType) add(FIELD_DTE_TYPE)
+            if (invoice.vatCredit && (row.vat == 0L || row.dteType == SMALL_TAXPAYER)) add(FIELD_VAT_CREDIT)
+        }
+
     companion object {
         /** A stored row as purchasing's candidate (its id the key). */
         fun candidate(row: StoredRow) =
@@ -216,10 +236,15 @@ internal class DteAnalysis(
         const val ACTIVE = "ACTIVO"
         const val GTQ = "GTQ"
         const val ALERT = "ANULADA_SAT_REGISTRADA"
+        const val DIFFERS_ALERT = "DUPLICADA_DIFIERE"
+        const val SMALL_TAXPAYER = "FPEQ"
+        const val FIELD_DTE_TYPE = "dteType"
+        const val FIELD_VAT_CREDIT = "vatCredit"
         val ACCEPTED_TYPES = setOf("FACT", "FCAM", "FPEQ")
         val NOTES = setOf("NCRE", "NDEB")
         const val SAT_ANNULLED = "SAT_ANNULLED"
         const val DUPLICATE_INVOICE = "DUPLICATE_INVOICE"
+        const val DUPLICATE_DIFFERS = "DUPLICATE_DIFFERS"
         const val SUPPLIER_UNKNOWN = "SUPPLIER_UNKNOWN"
         const val NOTE_NOT_SUPPORTED = "NOTE_NOT_SUPPORTED"
         const val TYPE_NOT_SUPPORTED = "TYPE_NOT_SUPPORTED"

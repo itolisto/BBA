@@ -280,7 +280,12 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                             <bba-status-tag tone="neutral" data-testid="row-bulk" [label]="'integrations.row.bulkReady' | translate" />
                           }
                           @if (row.alert) {
-                            <bba-status-tag tone="danger" data-testid="row-alert" [label]="'integrations.row.alert' | translate" />
+                            <bba-status-tag
+                              tone="danger"
+                              data-testid="row-alert"
+                              [attr.data-alert]="row.alert"
+                              [label]="alertLabel(row.alert)"
+                            />
                           }
                         </div>
                       </td>
@@ -288,6 +293,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                         <!-- On a phone the state goes above the issuer, the table one column narrower. -->
                         <span class="tag-inline">
                           <bba-status-tag [tone]="tone(row.status)" [label]="statusLabel(row.status)" />
+                          @if (row.alert) {
+                            <bba-status-tag tone="danger" [label]="alertLabel(row.alert)" />
+                          }
                         </span>
                         <span class="block">{{ row.issuer.name }}</span>
                         <span class="caption text-secondary mono" data-testid="row-nit">{{ row.issuer.nit }}</span>
@@ -624,6 +632,11 @@ export class BatchPage implements OnInit {
 
   protected statusLabel(status: string): string {
     return this.label(`status.${status}`, status);
+  }
+
+  /** A row's alert by its kind (`ANULADA_SAT_REGISTRADA`, `DUPLICADA_DIFIERE`); an unknown one shows as it comes. */
+  protected alertLabel(alert: string): string {
+    return this.label(`alert.${alert}`, alert);
   }
 
   protected invoiceStatus(status: string): string {

@@ -512,4 +512,81 @@ class DteAnalysisApiTest : DteTestBase() {
         assertNull(some.getValue(6)["alert"])
         assertEquals(emptyList<Any>(), some.getValue(2)["orders"])
     }
+
+    @Test
+    fun `TC-INT-003-12 a duplicate whose live invoice differs from the DTE is flagged (user 2026-11-30)`() {
+        val c = company()
+        val s = c.supplier()
+        val nit = c.nitOf(s)
+        val date = c.today().minusDays(1)
+        val u = UUID.randomUUID()
+        // The invoices recorded by hand (UC-PAY-003), each of the DTE of the row of the same position.
+        val invoices =
+            listOf(
+                c.invoice(s, "D1", "1", date = date), // FACT with credit; the file: FPEQ with IVA 0
+                c.invoice(s, "D2", "2", date = date), // FACT with credit; the file: FACT with IVA 0
+                c.invoice(s, "D3", "3", date = date, dteType = "FCAM"), // FCAM; the file: FACT
+                c.invoice(s, "D4", "4", date = date), // FACT with credit; the file: the same
+                c.invoice(s, "D5", "5", date = date, vatCredit = false), // FACT without credit; the file: FPEQ with IVA 0
+                c.invoice(s, "D6", "6", date = date), // FACT with credit; the file gives no IVA
+                c.invoice(s, "X7", "7", date = date, dteType = "FCAM", authorization = u), // by authorisation; the file: FACT
+                c.invoice(s, "D8", "8", date = date, dteType = "FCAM"), // the file: FACT, annulled in SAT
+            )
+
+        fun versions() = invoices.map { c.query("SELECT version FROM supplier_invoice WHERE id = ?", UUID.fromString(it)).single() }
+        val before = versions()
+        val batch =
+            c.imported(
+                c.file(
+                    listOf(
+                        c.row(nit, series = "D1", number = "1", date = date, type = "FPEQ", vat = 0),
+                        c.row(nit, series = "D2", number = "2", date = date, vat = 0),
+                        c.row(nit, series = "D3", number = "3", date = date),
+                        c.row(nit, series = "D4", number = "4", date = date),
+                        c.row(nit, series = "D5", number = "5", date = date, type = "FPEQ", vat = 0),
+                        c.row(nit, series = "D6", number = "6", date = date, vat = null),
+                        c.row(nit, series = "Y7", number = "70", date = date, authorization = u),
+                        c.row(nit, series = "D8", number = "8", date = date, sat = "ANULADO"),
+                    ),
+                ),
+            )
+
+        val r = c.rows(batch)
+        assertEquals(List(7) { "DUPLICADA" } + "ANULADA_SAT", (1..8).map { r.getValue(it)["status"] })
+        val type = listOf("dteType")
+        val fields = listOf(type + "vatCredit", listOf("vatCredit"), type, null, type, null, type, null)
+        fields.forEachIndexed { index, expected ->
+            val row = r.getValue(index + 1)
+            if (expected == null) {
+                assertTrue("DUPLICATE_DIFFERS" !in row.codes(), "row ${index + 1}")
+            } else {
+                assertEquals(listOf("DUPLICATE_INVOICE", "DUPLICATE_DIFFERS"), row.codes(), "row ${index + 1}")
+                assertEquals(expected, row.issue("DUPLICATE_DIFFERS")["fields"], "row ${index + 1}")
+                assertEquals("DUPLICADA_DIFIERE", row["alert"], "row ${index + 1}")
+                assertEquals(invoices[index], (row["invoice"] as Map<*, *>)["id"])
+            }
+        }
+        assertEquals("AUTHORIZATION", r.getValue(7).issue("DUPLICATE_INVOICE")["by"])
+        listOf(4, 6).forEach { assertNull(r.getValue(it)["alert"], "row $it") }
+        assertEquals("ANULADA_SAT_REGISTRADA", r.getValue(8)["alert"])
+
+        // The alert count and its filter take both kinds of alert.
+        assertEquals(6, c.batch(batch).read<Int>("$.counts.alert"))
+        assertEquals(
+            listOf(1, 2, 3, 5, 7, 8),
+            c.batch(batch, c.accountant, "alert" to "true").read<List<Int>>("$.rows.items[*].position").sorted(),
+        )
+
+        // A reader without supplier_invoice.read, with or without supplier.read: the code without its params, no alert.
+        listOf(signedIn(c.tenant, READ), signedIn(c.tenant, READ, "supplier.read")).forEach { reader ->
+            val seen = c.rows(batch, reader)
+            assertEquals(r.mapValues { it.value.codes() }, seen.mapValues { it.value.codes() })
+            assertEquals(emptyMap<String, Any?>(), seen.getValue(1).issue("DUPLICATE_DIFFERS"))
+            seen.values.forEach { assertNull(it["alert"]) }
+            assertEquals(6, c.batch(batch, reader).read<Int>("$.counts.alert"))
+        }
+
+        // The invoices are never changed.
+        assertEquals(before, versions())
+    }
 }

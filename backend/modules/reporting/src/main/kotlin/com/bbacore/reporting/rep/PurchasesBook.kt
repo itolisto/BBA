@@ -47,7 +47,6 @@ internal data class PurchasesBookRow(
     val dteSeries: String,
     val dteNumber: String,
     @field:Schema(description = "The internal CMP number") val number: String,
-    val supplierId: UUID,
     @field:Schema(description = "The supplier's NIT as the invoice copied it at recording (D3)") val supplierNit: String,
     @field:Schema(description = "The supplier's legal name as the invoice copied it at recording (D3)") val supplierName: String,
     val vatCredit: Boolean,
@@ -163,7 +162,6 @@ internal class PurchasesBookService(
             dteSeries = getString("dte_series"),
             dteNumber = getString("dte_number"),
             number = getString("number"),
-            supplierId = getObject("supplier_id", UUID::class.java),
             supplierNit = getString("supplier_nit"),
             supplierName = getString("supplier_name"),
             vatCredit = credit,
@@ -195,10 +193,10 @@ internal class PurchasesBookService(
 
         /** A page of the month's rows ([paged]: `:limit` and `:offset`), or every row, each with its bases. */
         fun rowsSql(paged: Boolean): String =
-            "SELECT i.id, i.invoice_date, i.dte_type, i.dte_type_inferred, i.dte_series, i.dte_number, i.number, i.supplier_id, " +
+            "SELECT i.id, i.invoice_date, i.dte_type, i.dte_type_inferred, i.dte_series, i.dte_number, i.number, " +
                 "i.supplier_nit, i.supplier_name, i.vat_credit, i.vat_total, i.total, b.goods, b.services, b.fixed_assets " +
                 "FROM (SELECT tenant_id, id, invoice_date, dte_type, dte_type_inferred, dte_series, dte_number, number, " +
-                "supplier_id, supplier_nit, supplier_name, vat_credit, vat_total, total $FROM " +
+                "supplier_nit, supplier_name, vat_credit, vat_total, total $FROM " +
                 "ORDER BY invoice_date, number, id" + (if (paged) " LIMIT :limit OFFSET :offset" else "") + ") i " +
                 "CROSS JOIN LATERAL ($BASES) b ORDER BY i.invoice_date, i.number, i.id"
 

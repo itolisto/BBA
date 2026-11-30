@@ -1373,6 +1373,14 @@ Beyond the common error flows of `UseCase-FIN.md`:
 |---|---|---|
 | 1 | Web | "Sin ventas en el período." with the summary at 0 |
 
+**A3: Print** (at Step 5)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | "Imprimir" |
+| 2 | Web | A month of one page prints as shown. Otherwise the web reads every page of 200 from page 1, at most 5 000 rows (else "El rango es demasiado grande para imprimirlo desde la pantalla…" and no print). Each page is its own request and its own snapshot, so the web checks that the pages agree before printing: every page answered the same `summary`, no `saleId` repeats, and the rows number `summary.validCount` plus `summary.cancelledCount`. When they do not (a sale recorded or voided while the pages were read shifts the offset pages, repeating or skipping a row), it reads again once from page 1; when they still do not, it says "Los documentos del mes cambiaron mientras se preparaba la impresión. Vuelva a intentarlo en un momento." and does not print (since the fix round of slice 11a-1, L2 of its security review; `readWholeMonth` and `pagesAgree` in `reporting`'s `shared/print-pages.ts`, unit spec) |
+| 3 | Web | Prints the print layout with the heading "REGISTRO DE VENTAS", "OPERACIÓN DEL MES · {01/MM/AAAA} AL {fin}" and the month's summary |
+
 #### API Endpoint
 
 `GET /api/v1/reports/sales-book`: synchronous, read-only.
@@ -2531,7 +2539,7 @@ Departures of the web, for the user:
 | UC-SAL-002 | Implemented (backend and web, 2026-11-25, 7b-1); `cashSession`, `receivedIn` `CARD`, `cashTendered`, `change` (TC-POS-002-07): 7d implemented (backend and web, 2026-11-26); 10a-2 (backend and web 2026-11-27): the sale's receipts list "Devuelto" and the balance comes back, tested under UC-SAL-011 |
 | UC-SAL-003 | Implemented (backend and web, 2026-11-25, 7b-1); the user's default branch not ported (7d: the branch of the user's open cash session is proposed, BR-SAL-016); the session (E18), the card form (A11) and `cashTendered` 7d implemented (backend and web, 2026-11-26), with the counter "Punto de venta" (A11, `UseCase-POS.md`) |
 | UC-SAL-004 | Implemented (backend and web, 2026-11-25, 7b-1); E15, the issuer cannot void it (BR-APR-007), built in the 7b-2 fix round (committed 41155f2); the void of a counted sale (its session `FOR SHARE`, BR-POS-005): 7d implemented (backend and web, 2026-11-26); E16, a sale matched in a closed bank reconciliation (BR-TRE-013), and `Postings.checkVoid` locking the entries, designed with increment 10a (2026-11-26), backend built 2026-11-26 (10a stage 1), tested under UC-TRE-013 (TC-TRE-013-10); E16's refusal (`TRE_ENTRY_RECONCILED`) links to the month's reconciliation for `bank.read` (web, 2026-11-27) |
-| UC-SAL-005 | Implemented (backend and web, 2026-11-25, 7b-1); the screen at `/reportes/libro-de-ventas` (departure above) |
+| UC-SAL-005 | Implemented (backend and web, 2026-11-25, 7b-1); the screen at `/reportes/libro-de-ventas` (departure above); since the fix round of slice 11a-1 (2026-11-30) the print checks that the pages it read agree before printing (A3; the security review of slice 11a-1, L2) |
 | UC-SAL-006 | Implemented (backend and web, 2026-11-25, increment 7b-2); 10a-2 (backend and web 2026-11-27): a receipt returned on or before `asOf` does not count, tested under UC-SAL-011 |
 | UC-SAL-007 | Implemented (backend and web, 2026-11-25, increment 7b-2); `cashSession`: 7d implemented (backend and web, 2026-11-26); 10a-2 (backend and web 2026-11-27): the status `DEVUELTO` and the "Devuelto" filter, tested under UC-SAL-011 |
 | UC-SAL-008 | Implemented (backend and web, 2026-11-25, increment 7b-2); `cashSession` (TC-POS-002-07): 7d implemented (backend and web, 2026-11-26); 10a-2 (web 2026-11-27): "Devuelto", the live return, the returns' history, "Registrar cheque devuelto", "Anular devolución", "Anular cobro" disabled while returned and "Bloquear cliente" (tested under UC-SAL-011 and UC-SAL-012) |

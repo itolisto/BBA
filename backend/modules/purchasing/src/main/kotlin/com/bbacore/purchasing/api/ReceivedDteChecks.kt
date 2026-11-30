@@ -48,11 +48,16 @@ enum class DuplicateBy {
     SERIES_NUMBER,
 }
 
-/** A live supplier invoice of the candidate's DTE. */
+/**
+ * A live supplier invoice of the candidate's DTE, with the DTE type it records and whether it claims IVA credit (since the fix round
+ * of slice 11a-1: the analysis flags a duplicate whose invoice differs from the DTE, UC-INT-003, BR-INT-005).
+ */
 data class DteInvoiceMatch(
     val id: UUID,
     val number: String,
     val by: DuplicateBy,
+    val dteType: String,
+    val vatCredit: Boolean,
 )
 
 /** An open purchase order of the supplier (`APROBADA` or `FACTURADA_PARCIAL`) and what it still has to bill (UC-PUR-010's sums). */
