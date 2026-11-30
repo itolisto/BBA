@@ -8,7 +8,10 @@
       "incomeStatement": "Estado de resultados",
       "balanceSheet": "Balance general",
       "equityChanges": "Cambios en el patrimonio",
-      "salesBook": "Libro de ventas"
+      "purchaseBook": "Libro de compras",
+      "salesBook": "Libro de ventas",
+      "resultByRegion": "Resultado por región",
+      "resultByBusinessLine": "Resultado por línea de negocio"
     },
     "month": {
       "1": "Enero",
@@ -28,7 +31,7 @@
       "csv": "Descargar CSV",
       "print": "Imprimir",
       "preliminary": "Preliminar",
-      "preliminaryNote": "Preliminar: pendiente de revisión del contador",
+      "preliminaryNote": "PRELIMINAR: pendiente de revisión del contador",
       "year": "Año",
       "fromMonth": "Desde el mes",
       "toMonth": "Hasta el mes",
@@ -160,6 +163,73 @@
       "footer": "TOTALES · {{valid}} VIGENTES · {{cancelled}} ANULADAS",
       "emptyTitle": "Sin ventas en el período.",
       "emptyBody": "No hay facturas de venta con DTE en este mes; el resumen está en cero."
+    },
+    "purchaseBook": {
+      "title": "Libro de compras",
+      "period": "REGISTRO DE COMPRAS · OPERACIÓN DEL MES · {{from}} AL {{to}}",
+      "month": "Mes",
+      "date": "Fecha",
+      "dteType": "Tipo Doc.",
+      "series": "Serie",
+      "number": "Número",
+      "internal": "Interno",
+      "nit": "NIT",
+      "supplier": "Proveedor",
+      "noCredit": "No genera crédito",
+      "smallTaxpayer": "Peq. contrib.",
+      "goods": "Compras",
+      "services": "Servicios",
+      "vat": "IVA",
+      "total": "Total",
+      "documents": "Documentos",
+      "footer": "TOTALES · {{count}} DOCUMENTOS",
+      "dteTypes": {
+        "FACT": "Factura",
+        "FCAM": "Factura cambiaria",
+        "FPEQ": "Factura pequeño contribuyente"
+      },
+      "inferredShort": "tipo inferido al migrar",
+      "inferredNote": "* Tipo de DTE inferido al migrar; verifíquelo contra el DTE",
+      "emptyTitle": "Sin compras en el período.",
+      "emptyBody": "No hay facturas de proveedor contabilizadas con fecha de este mes; el resumen está en cero.",
+      "pastEndTitle": "Esta página ya no tiene compras.",
+      "pastEndBody": "El mes tiene menos páginas que las que pide el enlace.",
+      "firstPage": "Ir a la primera página"
+    },
+    "resultsByDimension": {
+      "title": {
+        "regions": "Resultado por región",
+        "branches": "Resultado por sucursal",
+        "cost-centers": "Resultado por centro de costo",
+        "business-lines": "Resultado por línea de negocio",
+        "projects": "Resultado por proyecto"
+      },
+      "subtitle": "Ingresos, participación, costos, gastos y resultado de cada valor en el rango",
+      "kind": "Dimensión",
+      "kinds": {
+        "regions": "Regiones",
+        "branches": "Sucursales",
+        "cost-centers": "Centros de costo",
+        "business-lines": "Líneas de negocio",
+        "projects": "Proyectos"
+      },
+      "column": {
+        "regions": "Región",
+        "branches": "Sucursal",
+        "cost-centers": "Centro de costo",
+        "business-lines": "Línea de negocio",
+        "projects": "Proyecto"
+      },
+      "income": "Ingresos",
+      "share": "% participación",
+      "cost": "Costos",
+      "expenses": "Gastos",
+      "financial": "Financieros",
+      "result": "Resultado",
+      "unassigned": "Sin asignar",
+      "inactive": "Inactivo",
+      "grandTotal": "GRAN TOTAL",
+      "noIncome": "No hay ingresos en el rango: la participación no se calcula."
     }
   }
 }

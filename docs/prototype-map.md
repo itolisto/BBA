@@ -83,10 +83,10 @@ What a signed-in user sees after every patch: `MENU22` (L6368-6381, built by `bu
 | Integraciones | Centro de Integraciones | `bbaIntegraciones` | `integrations` L5322 (L5374); three cards | UC-INT (to design) |
 | Integraciones | SAT / FEL / DTE | `fel` | L2718; queue shows "Pendiente integración" only | UC-INT (to design) |
 | Reportería | Centro de Reportería | `bbaReportes` | `reportCenter` L5307 (L5373) | Not ported: a static index of nine report cards, no data; the menu group "Reportes" lists the reports (`UseCase-REP.md`, parity) |
-| Reportería | Libro de Compras | `bbaLibroCompras` | `purchaseBook` L5272 (wrapper L6092) | **Designed** (slice 11a-1, 2026-11-28): `/reportes/libro-de-compras` under "Reportes" (UC-REP-001) |
+| Reportería | Libro de Compras | `bbaLibroCompras` | `purchaseBook` L5272 (wrapper L6092) | **Built** (slice 11a-1, 2026-11-30): `/reportes/libro-de-compras` under "Reportes" (UC-REP-001) |
 | Reportería | Libro de Ventas | `bbaLibroVentas` | `salesBook` L5289 (wrapper L6092) | **Built**: `/reportes/libro-de-ventas` under "Reportes" (UC-SAL-005, 2026-11-25) |
-| Reportería | Resultado por Región | `resultRegion` | `bbafRegion` L4081 (L4289) | **Designed** (slice 11a-1, 2026-11-28): "Resultado por dimensión" with the kind `regions` (UC-REP-002) |
-| Reportería | Resultado por Línea de Negocio | `resultBL` | `bbafBusinessLine` L4092 (L4290) | **Designed** (slice 11a-1, 2026-11-28): the same screen with the kind `business-lines` (UC-REP-002) |
+| Reportería | Resultado por Región | `resultRegion` | `bbafRegion` L4081 (L4289) | **Built** (slice 11a-1, 2026-11-30): "Resultado por dimensión" with the kind `regions`, menu "Resultado por región" (UC-REP-002) |
+| Reportería | Resultado por Línea de Negocio | `resultBL` | `bbafBusinessLine` L4092 (L4290) | **Built** (slice 11a-1, 2026-11-30): the same screen with the kind `business-lines`, menu "Resultado por línea de negocio" (UC-REP-002) |
 | Auditoría y Control | Centro de Control | `bbaControl` | `controlCenter` L5350 (L5376); a hard-coded period | UC-REP, slice 11a-2 (the control centre: it reads the other modules' states, like the dashboards; user and coordinator, 2026-11-28; formerly listed under UC-AUD) |
 | Auditoría y Control | Bitácora de Auditoría | `bitacora` | L2360 | **Built**: `/bitacora` (UC-AUD-001..002) |
 | Configuración | Usuarios y Perfiles (inserted L6837) | `seguridadUsuarios` | L6817 | **Built**: `/usuarios`, `/usuarios/perfiles` (UC-AUTH-005..014); the tabs Planes de autorización and Segregación wait for UC-APR |

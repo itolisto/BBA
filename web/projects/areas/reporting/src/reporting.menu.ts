@@ -43,10 +43,33 @@ export const REPORTING_MENU: MenuGroup = {
       permission: 'report.read'
     },
     {
+      id: 'purchase-book',
+      label: 'reporting.menu.purchaseBook',
+      icon: 'description',
+      route: '/reportes/libro-de-compras',
+      permission: 'report.read'
+    },
+    {
       id: 'sales-book',
       label: 'reporting.menu.salesBook',
       icon: 'library_books',
       route: '/reportes/libro-de-ventas',
+      permission: 'report.read'
+    },
+    {
+      id: 'result-by-region',
+      label: 'reporting.menu.resultByRegion',
+      icon: 'domain',
+      route: '/reportes/resultado-por-dimension',
+      query: { tipo: 'regions' },
+      permission: 'report.read'
+    },
+    {
+      id: 'result-by-business-line',
+      label: 'reporting.menu.resultByBusinessLine',
+      icon: 'folder',
+      route: '/reportes/resultado-por-dimension',
+      query: { tipo: 'business-lines' },
       permission: 'report.read'
     }
   ]

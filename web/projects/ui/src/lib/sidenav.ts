@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatIcon } from '@angular/material/icon';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
-import type { MenuGroup } from '@bba/core';
+import type { MenuEntry, MenuGroup } from '@bba/core';
 import { TranslatePipe } from '@ngx-translate/core';
 import { filter, map } from 'rxjs';
 
@@ -37,11 +37,12 @@ import { filter, map } from 'rxjs';
           <a
             class="item"
             [routerLink]="entry.route"
-            [class.active]="entry.route === active()"
-            [attr.aria-current]="entry.route === active() ? 'page' : null"
+            [queryParams]="entry.query ?? null"
+            [class.active]="entry.id === active()"
+            [attr.aria-current]="entry.id === active() ? 'page' : null"
             [attr.data-menu]="entry.id"
           >
-            <mat-icon aria-hidden="true" [class.icon-filled]="entry.route === active()">{{ entry.icon }}</mat-icon>
+            <mat-icon aria-hidden="true" [class.icon-filled]="entry.id === active()">{{ entry.icon }}</mat-icon>
             <span>{{ entry.label | translate }}</span>
           </a>
         }
@@ -90,8 +91,10 @@ import { filter, map } from 'rxjs';
       display: flex;
       align-items: center;
       gap: var(--space-3);
+      box-sizing: border-box;
       min-height: var(--control-height);
-      padding: 0 var(--space-4);
+      // A label of two lines ("Resultado por línea de negocio") keeps clear of the active rule below it.
+      padding: var(--space-2) var(--space-4);
       color: var(--nav-text);
       font-size: var(--font-size-small);
       font-weight: var(--font-weight-medium);
@@ -141,19 +144,31 @@ export class SidenavComponent {
     { initialValue: this.router.url }
   );
 
-  /**
-   * The one active entry: the longest route the current path is, or is under (`/ventas/cobros/…` is "Cobros", not also "Facturas de
-   * venta", whose route `/ventas` it starts with too); the query and the fragment do not count.
-   */
-  protected readonly active = computed(() => {
-    const path = this.path().split(/[?#]/)[0];
-    let best: string | null = null;
-    for (const group of this.groups()) {
-      for (const entry of group.entries) {
-        const under = path === entry.route || path.startsWith(`${entry.route}/`);
-        if (under && (best === null || entry.route.length > best.length)) best = entry.route;
+  /** The id of the one active entry (`activeEntry`). */
+  protected readonly active = computed(() => activeEntry(this.path(), this.groups()));
+}
+
+/**
+ * The one active entry of the menu for a URL: the longest route the path is, or is under (`/ventas/cobros/…` is "Cobros", not also
+ * "Facturas de venta", whose route `/ventas` it starts with too). Among entries of that one route (a screen two entries open with
+ * different queries), the first whose query the URL holds wins, else the first of them. The fragment never counts.
+ */
+export function activeEntry(url: string, groups: readonly MenuGroup[]): string | null {
+  const [path, rest = ''] = url.split('#')[0].split('?');
+  const query = new URLSearchParams(rest);
+  let best: MenuEntry | null = null;
+  let bestMatches = false;
+  for (const group of groups) {
+    for (const entry of group.entries) {
+      if (path !== entry.route && !path.startsWith(`${entry.route}/`)) continue;
+      const matches = Object.entries(entry.query ?? {}).every(([key, value]) => query.get(key) === value);
+      const longer = best === null || entry.route.length > best.route.length;
+      const sameButMatches = best !== null && entry.route === best.route && matches && !bestMatches;
+      if (longer || sameButMatches) {
+        best = entry;
+        bestMatches = matches;
       }
     }
-    return best;
-  });
+  }
+  return best?.id ?? null;
 }

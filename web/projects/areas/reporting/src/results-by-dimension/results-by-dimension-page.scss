@@ -1,0 +1,44 @@
+@use 'breakpoints' as bp;
+@use '../shared/report';
+
+@include report.page;
+
+.filters .kind {
+  flex: 0 0 13rem;
+}
+.value {
+  min-width: 12rem;
+  // On a phone the name wraps narrower, so the first amount shows beside it before the table scrolls.
+  @include bp.down(xs) {
+    min-width: 8rem;
+  }
+}
+tbody .value {
+  font-weight: var(--font-weight-regular);
+}
+.code {
+  margin-right: var(--space-2);
+  color: var(--text-secondary);
+}
+.unassigned {
+  font-style: italic;
+}
+.tag {
+  display: inline-block;
+  margin-left: var(--space-2);
+}
+// A row's loss reads in the danger colour, the minus sign saying it in text too; the total stays text-primary (a total).
+.negative {
+  color: var(--danger);
+}
+.footer th,
+.footer td {
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+  background: var(--bg-sunken);
+  border-top: 2px solid var(--text-primary);
+}
+.note {
+  margin: 0;
+  color: var(--text-secondary);
+}

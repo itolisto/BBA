@@ -1,0 +1,139 @@
+<bba-report-header
+  [title]="'reporting.purchaseBook.title' | translate"
+  [range]="periodText()"
+  [csv]="book() ? csv() : null"
+  [prepare]="prepare"
+  [preliminary]="book()?.answer?.preliminary ?? true"
+/>
+
+<div class="filters no-print" role="search">
+  <bba-select class="year" data-testid="year" [label]="'reporting.common.year' | translate" [control]="year" [options]="years()" />
+  <bba-select
+    class="month"
+    data-testid="month"
+    [label]="'reporting.purchaseBook.month' | translate"
+    [control]="month"
+    [options]="months()"
+  />
+</div>
+
+@switch (loader.load().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'reporting.common.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state [error]="$any(loader.load()).error" (retry)="reload()" />
+  }
+  @case ('ready') {
+    @if (book(); as book) {
+      @let summary = book.answer.summary;
+      <dl class="summary" data-testid="book-summary">
+        <div>
+          <dt>{{ 'reporting.purchaseBook.documents' | translate }}</dt>
+          <dd data-testid="document-count">{{ formatCount(summary.documentCount) }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'reporting.purchaseBook.vat' | translate }}</dt>
+          <dd>{{ formatMoney(summary.vat) }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'reporting.purchaseBook.total' | translate }}</dt>
+          <dd data-testid="summary-total">{{ formatMoney(summary.total) }}</dd>
+        </div>
+      </dl>
+      @if (book.answer.items.length === 0 && page() === 1) {
+        <bba-empty-state
+          data-testid="book-empty"
+          icon="description"
+          [title]="'reporting.purchaseBook.emptyTitle' | translate"
+          [body]="'reporting.purchaseBook.emptyBody' | translate"
+        />
+      } @else if (book.answer.items.length === 0) {
+        <!-- A page past the end (a stale link, or rows voided since): back to the first page. -->
+        <bba-empty-state
+          data-testid="book-past-end"
+          icon="description"
+          [title]="'reporting.purchaseBook.pastEndTitle' | translate"
+          [body]="'reporting.purchaseBook.pastEndBody' | translate"
+        >
+          <bba-button variant="text" icon="chevron_left" [label]="'reporting.purchaseBook.firstPage' | translate" (clicked)="goToPage(1)" />
+        </bba-empty-state>
+      } @else {
+        <bba-table
+          data-testid="purchase-book"
+          [label]="('reporting.purchaseBook.title' | translate) + ', ' + periodText()"
+          [paged]="!book.whole"
+          [page]="page()"
+          [hasNext]="book.answer.page.hasNext"
+          (pageChange)="goToPage($event)"
+        >
+          <thead>
+            <tr>
+              <th scope="col">{{ 'reporting.purchaseBook.date' | translate }}</th>
+              <th scope="col">{{ 'reporting.purchaseBook.dteType' | translate }}</th>
+              <th scope="col">{{ 'reporting.purchaseBook.series' | translate }}</th>
+              <th scope="col">{{ 'reporting.purchaseBook.number' | translate }}</th>
+              <th scope="col">{{ 'reporting.purchaseBook.internal' | translate }}</th>
+              <th scope="col">{{ 'reporting.purchaseBook.nit' | translate }}</th>
+              <th scope="col" class="supplier">{{ 'reporting.purchaseBook.supplier' | translate }}</th>
+              <th scope="col" class="num">{{ 'reporting.purchaseBook.noCredit' | translate }}</th>
+              <th scope="col" class="num">{{ 'reporting.purchaseBook.smallTaxpayer' | translate }}</th>
+              <th scope="col" class="num">{{ 'reporting.purchaseBook.goods' | translate }}</th>
+              <th scope="col" class="num">{{ 'reporting.purchaseBook.services' | translate }}</th>
+              <th scope="col" class="num">{{ 'reporting.purchaseBook.vat' | translate }}</th>
+              <th scope="col" class="num">{{ 'reporting.purchaseBook.total' | translate }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of book.answer.items; track row.invoiceId) {
+              <tr [attr.data-number]="row.number">
+                <td class="cell-nowrap">{{ formatDate(row.invoiceDate) }}</td>
+                <td class="mono cell-nowrap" data-testid="row-type">
+                  <span aria-hidden="true">{{ row.dteType }}</span>
+                  <span class="sr-only">{{ 'reporting.purchaseBook.dteTypes.' + row.dteType | translate }}</span>
+                  @if (row.dteTypeInferred) {
+                    <span class="mark" aria-hidden="true" data-testid="row-inferred">*</span>
+                    <span class="sr-only">{{ 'reporting.purchaseBook.inferredShort' | translate }}</span>
+                  }
+                </td>
+                <td class="mono cell-nowrap" data-testid="row-series">{{ row.dteSeries }}</td>
+                <td class="mono cell-nowrap" data-testid="row-dte">{{ row.dteNumber }}</td>
+                <td class="mono cell-nowrap">
+                  @if (canInvoices) {
+                    <a class="link" data-testid="invoice-link" [routerLink]="['/compras/facturas', row.invoiceId]">{{ row.number }}</a>
+                  } @else {
+                    {{ row.number }}
+                  }
+                </td>
+                <td class="mono cell-nowrap">{{ row.supplierNit }}</td>
+                <th scope="row" class="supplier">{{ row.supplierName }}</th>
+                <td class="num cell-nowrap" data-testid="row-no-credit">{{ amount(row.noCredit) }}</td>
+                <td class="num cell-nowrap" data-testid="row-small-taxpayer">{{ amount(row.smallTaxpayer) }}</td>
+                <td class="num cell-nowrap" data-testid="row-goods">{{ amount(purchases(row)) }}</td>
+                <td class="num cell-nowrap" data-testid="row-services">{{ amount(row.servicesBase) }}</td>
+                <td class="num cell-nowrap" data-testid="row-vat">{{ amount(row.vat) }}</td>
+                <td class="num cell-nowrap" data-testid="row-total">{{ amount(row.total) }}</td>
+              </tr>
+            }
+          </tbody>
+          <tfoot>
+            <tr class="footer" data-testid="book-footer">
+              <th scope="row" colspan="7">
+                {{ 'reporting.purchaseBook.footer' | translate: { count: formatCount(summary.documentCount) } }}
+              </th>
+              <td class="num cell-nowrap">{{ formatMoney(summary.noCredit) }}</td>
+              <td class="num cell-nowrap">{{ formatMoney(summary.smallTaxpayer) }}</td>
+              <td class="num cell-nowrap">{{ formatMoney(purchases(summary)) }}</td>
+              <td class="num cell-nowrap">{{ formatMoney(summary.servicesBase) }}</td>
+              <td class="num cell-nowrap">{{ formatMoney(summary.vat) }}</td>
+              <td class="num cell-nowrap" data-testid="footer-total">{{ formatMoney(summary.total) }}</td>
+            </tr>
+          </tfoot>
+        </bba-table>
+        @if (anyInferred()) {
+          <p class="footnote" data-testid="inferred-note">{{ 'reporting.purchaseBook.inferredNote' | translate }}</p>
+        }
+      }
+    }
+  }
+}

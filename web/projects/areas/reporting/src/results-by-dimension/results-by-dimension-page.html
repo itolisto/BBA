@@ -1,0 +1,85 @@
+<bba-report-header
+  [title]="'reporting.resultsByDimension.title.' + kind() | translate"
+  [subtitle]="'reporting.resultsByDimension.subtitle' | translate"
+  [range]="rangeText()"
+  [csv]="report() ? csv() : null"
+  [preliminary]="report()?.preliminary ?? true"
+/>
+
+<div class="filters no-print" role="search">
+  <bba-select
+    class="kind"
+    data-testid="kind"
+    [label]="'reporting.resultsByDimension.kind' | translate"
+    [control]="kindControl"
+    [options]="kinds"
+  />
+  <bba-months-filter [range]="range()" (changed)="setRange($event)" />
+</div>
+
+@switch (loader.load().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'reporting.common.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state [error]="$any(loader.load()).error" (retry)="reload()" />
+  }
+  @case ('ready') {
+    @if (report(); as report) {
+      @let totals = report.totals;
+      @if (totals.income === 0) {
+        <p class="note" data-testid="no-income">{{ 'reporting.resultsByDimension.noIncome' | translate }}</p>
+      }
+      <bba-table
+        data-testid="results-by-dimension"
+        [label]="('reporting.resultsByDimension.title.' + kind() | translate) + ', ' + rangeText()"
+      >
+        <thead>
+          <tr>
+            <th scope="col" class="value">{{ 'reporting.resultsByDimension.column.' + kind() | translate }}</th>
+            <th scope="col" class="num">{{ 'reporting.resultsByDimension.income' | translate }}</th>
+            <th scope="col" class="num">{{ 'reporting.resultsByDimension.share' | translate }}</th>
+            <th scope="col" class="num">{{ 'reporting.resultsByDimension.cost' | translate }}</th>
+            <th scope="col" class="num">{{ 'reporting.resultsByDimension.expenses' | translate }}</th>
+            <th scope="col" class="num">{{ 'reporting.resultsByDimension.financial' | translate }}</th>
+            <th scope="col" class="num">{{ 'reporting.resultsByDimension.result' | translate }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of report.rows; track row.value?.id ?? 'unassigned') {
+            <tr [attr.data-code]="row.value?.code ?? 'unassigned'">
+              <th scope="row" class="value">
+                @if (row.value; as value) {
+                  <span class="mono code">{{ value.code }}</span
+                  >{{ value.name }}
+                  @if (!value.active) {
+                    <bba-status-tag class="tag" tone="neutral" [label]="'reporting.resultsByDimension.inactive' | translate" />
+                  }
+                } @else {
+                  <span class="unassigned">{{ 'reporting.resultsByDimension.unassigned' | translate }}</span>
+                }
+              </th>
+              <td class="num cell-nowrap" data-testid="row-income">{{ formatMoney(row.income) }}</td>
+              <td class="num cell-nowrap" data-testid="row-share">{{ shareText(row.incomeShareBp) }}</td>
+              <td class="num cell-nowrap" data-testid="row-cost">{{ formatMoney(row.cost) }}</td>
+              <td class="num cell-nowrap" data-testid="row-expenses">{{ formatMoney(row.expenses) }}</td>
+              <td class="num cell-nowrap" data-testid="row-financial">{{ formatMoney(row.financial) }}</td>
+              <td class="num cell-nowrap" data-testid="row-result" [class.negative]="row.result < 0">{{ formatMoney(row.result) }}</td>
+            </tr>
+          }
+        </tbody>
+        <tfoot>
+          <tr class="footer" data-testid="totals">
+            <th scope="row">{{ 'reporting.resultsByDimension.grandTotal' | translate }}</th>
+            <td class="num cell-nowrap" data-testid="total-income">{{ formatMoney(totals.income) }}</td>
+            <td class="num cell-nowrap" data-testid="total-share">{{ totalShareText(totals.income) }}</td>
+            <td class="num cell-nowrap" data-testid="total-cost">{{ formatMoney(totals.cost) }}</td>
+            <td class="num cell-nowrap" data-testid="total-expenses">{{ formatMoney(totals.expenses) }}</td>
+            <td class="num cell-nowrap" data-testid="total-financial">{{ formatMoney(totals.financial) }}</td>
+            <td class="num cell-nowrap" data-testid="total-result">{{ formatMoney(totals.result) }}</td>
+          </tr>
+        </tfoot>
+      </bba-table>
+    }
+  }
+}

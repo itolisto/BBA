@@ -58,6 +58,8 @@ const ALL_SIZE = 200;
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // Thirteen columns: the sheets are landscape (`_print.scss`).
+  host: { class: 'print-landscape' },
   templateUrl: './sales-book-page.html',
   styleUrl: './sales-book-page.scss'
 })

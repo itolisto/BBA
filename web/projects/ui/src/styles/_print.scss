@@ -20,7 +20,18 @@
   }
 }
 
+// A book too wide for a portrait sheet (the purchases and sales books, 13 columns) puts `.print-landscape` on its host: its sheets
+// turn to landscape, the margins and the sheet number staying those above.
+@page landscape {
+  size: letter landscape;
+}
+
 @media print {
+  // Named on the body, not on the host: a named page inside the shell would open with a blank portrait sheet.
+  body:has(.print-landscape) {
+    page: landscape;
+  }
+
   html,
   body {
     height: auto;

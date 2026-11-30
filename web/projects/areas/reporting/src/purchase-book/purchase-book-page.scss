@@ -1,0 +1,39 @@
+@use '../shared/report';
+
+@include report.page;
+
+.filters .year {
+  flex: 0 0 8rem;
+}
+.filters .month {
+  flex: 0 0 11rem;
+}
+.supplier {
+  min-width: 14rem;
+}
+tbody .supplier {
+  font-weight: var(--font-weight-regular);
+}
+.mark {
+  margin-left: var(--space-1);
+  font-weight: var(--font-weight-semibold);
+}
+.link {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+.footer th,
+.footer td {
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+  background: var(--bg-sunken);
+  border-top: 2px solid var(--text-primary);
+}
+.footer th {
+  text-align: right;
+}
+.footnote {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+}
