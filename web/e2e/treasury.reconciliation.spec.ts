@@ -232,6 +232,7 @@ test.describe('UC-TRE-012 Record a bank movement from a statement line', () => {
       await expect(page.getByText(/Se registró el movimiento EG-\d{4}-\d+ y se concilió con la línea\./)).toBeVisible();
       await expect(line).toHaveCount(0);
       await page.getByTestId('tab-conciliadas').click();
+      await expect(page).toHaveURL(/vista=conciliadas/);
       await expect(page.locator(`[data-testid="match-line"][data-reference="${reference}"]`)).toHaveCount(1);
 
       // The movement is a bank movement like any other (UC-TRE-005).
@@ -361,6 +362,7 @@ test.describe('UC-TRE-022 Suggest matches', () => {
       await expect(page.getByText('Se confirmó la sugerencia.')).toBeVisible();
       await expect(page.locator(`[data-testid="line"][data-reference="${reference}"]`)).toHaveCount(0);
       await page.getByTestId('tab-conciliadas').click();
+      await expect(page).toHaveURL(/vista=conciliadas/);
       await expect(page.locator(`[data-testid="match-line"][data-reference="${reference}"]`)).toHaveCount(1);
     } finally {
       await resetStatements(browser);

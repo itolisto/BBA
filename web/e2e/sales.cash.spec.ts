@@ -551,6 +551,7 @@ test.describe('UC-POS-010 Correct a deposit of a closed session', () => {
       await expect(dialog).toHaveCount(0);
       await expect(line).toHaveCount(0);
       await page.getByTestId('tab-conciliadas').click();
+      await expect(page).toHaveURL(/vista=conciliadas/);
       await expect(page.locator(`[data-testid="match-line"][data-reference="${reference}"]`)).toHaveCount(1);
 
       // The session's page shows the correction: the deposit no longer credits its own account.

@@ -88,6 +88,8 @@ test.describe('UC-TRE-015 Record a card settlement', () => {
       // Its payout line is matched with the settlement's entry (BR-TRE-015).
       await page.getByTestId('statement-line-link').click();
       await page.getByTestId('tab-conciliadas').click();
+      // The view is in the URL once the tab took the click (a click while the default view loads could be lost).
+      await expect(page).toHaveURL(/vista=conciliadas/);
       await expect(page.locator(`[data-testid="match-line"][data-reference="${reference}"]`)).toHaveCount(1);
     } finally {
       await cleanUp(browser, reference, sale, cashier);
