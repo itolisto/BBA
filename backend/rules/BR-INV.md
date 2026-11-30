@@ -8,9 +8,9 @@ Quantities are integer thousandths and money is integer cents (ADR-0005).
 | Statement | Inventory is valued at moving weighted-average cost: an outflow takes round(value × quantity / stock quantity) and an outflow of all the stock takes the remaining value. |
 | Source | Prototype `moverInventario` L864-868; label "costo promedio" L1862 |
 | Status | Draft |
-| Enforced by | UC-INV-010 (step 5: the outflow takes the average cost, the inflow takes its value), UC-INV-003 (the kardex shows it), UC-INV-006 (the stock is valued by it); database: the trigger on `stock_movement` (TC-INV-010-06); UC-SAL-003 (step 10: a sale's exit at the average cost, increment 7b-1); backend built 2026-11-25 (increment 7b-1) |
+| Enforced by | UC-INV-010 (step 5: the outflow takes the average cost, the inflow takes its value), UC-INV-003 (the kardex shows it), UC-INV-006 (the stock is valued by it); database: the trigger on `stock_movement` (TC-INV-010-06); UC-SAL-003 (step 10: a sale's exit at the average cost, increment 7b-1); backend built 2026-11-25 (increment 7b-1); UC-REP-003 (`inventory`: the stock's value, at an earlier date the kardex's balance; TC-REP-003-08), designed 2026-11-30 (slice 11a-2) |
 | Related / Conflicts | Which valuation methods the tax law accepts is not researched: pending. Unit-cost displays round differently (L839-842, L875, L2898). BR-INV-012 refines it for a purchase void: the outflow takes the value its purchase put in, not the average (increment 6c-1). BR-INV-011 (a purchase enters at its base) |
-| Last reviewed | 2026-11-24 |
+| Last reviewed | 2026-11-30 (slice 11a-2 designed: Enforced by); 2026-11-24 |
 
 ### BR-INV-002: No negative stock
 | Field | Value |
@@ -38,9 +38,9 @@ Quantities are integer thousandths and money is integer cents (ADR-0005).
 | Statement | A product is flagged low at a branch where it has a stock record (it has moved there) when its minimum is above zero and its quantity at that branch is at or below the minimum; a minimum of zero is never flagged, and neither is a branch where the product never moved. The flag is per branch, never on the total of all branches. |
 | Source | Prototype: per branch on Productos (L1801-1802), across all branches on Existencias and alerts (`inventarioGlobal` L1312, `alertasStock` L1296-1302). Scope decided by the user 2026-11-21 (c-09 a: per branch, stock is held per branch) |
 | Status | Confirmed (user, 2026-11-21: c-09 a) |
-| Enforced by | UC-INV-001 (the `low` filter and `lowBranches`), UC-INV-002 (`low` per branch), UC-INV-004 (E2: a service has no minimum), UC-INV-005 (E3), UC-INV-006 (`low` per cell, none on the total) |
+| Enforced by | UC-INV-001 (the `low` filter and `lowBranches`), UC-INV-002 (`low` per branch), UC-INV-004 (E2: a service has no minimum), UC-INV-005 (E3), UC-INV-006 (`low` per cell, none on the total); UC-REP-004 (`LOW_STOCK`: products low at one branch or more, never on the total; TC-REP-004-06), designed 2026-11-30 (slice 11a-2) |
 | Related / Conflicts | The prototype's total-of-branches flag on Existencias and alerts is not ported |
-| Last reviewed | 2026-11-21 |
+| Last reviewed | 2026-11-30 (slice 11a-2 designed: Enforced by); 2026-11-21 |
 
 ### BR-INV-005: Stock transfers
 | Field | Value |

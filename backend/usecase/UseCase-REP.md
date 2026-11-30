@@ -2,21 +2,23 @@
 
 ## Module Overview
 
-Management and tax reporting that is not one of the formal books and statements of `UseCase-FIN.md`. Every use case is a read. Backend module `reporting`, package `com.bbacore.reporting.rep`; web area `reporting`, menu group "Reportes": `/reportes/libro-de-compras` ("Libro de compras", UC-REP-001) and `/reportes/resultado-por-dimension` ("Resultado por dimensión", UC-REP-002; the menu entries "Resultado por región" and "Resultado por línea de negocio" open it with `?tipo=regions` or `?tipo=business-lines`). The module reads the tables of the modules below it with its own read-only SQL and writes none of them (`backend/CLAUDE.md`, "Modules": `reporting` only reads the modules below it).
+Management and tax reporting that is not one of the formal books and statements of `UseCase-FIN.md`. Every use case is a read. Backend module `reporting`, package `com.bbacore.reporting.rep`; web area `reporting`, menu group "Reportes": `/reportes/libro-de-compras` ("Libro de compras", UC-REP-001) and `/reportes/resultado-por-dimension` ("Resultado por dimensión", UC-REP-002; the menu entries "Resultado por región" and "Resultado por línea de negocio" open it with `?tipo=regions` or `?tipo=business-lines`); since slice 11a-2 (designed) `/reportes/junta-directiva` ("Junta directiva", UC-REP-005) and `/reportes/centro-de-control` ("Centro de control", UC-REP-006), and the home page at `/` ("Inicio", UC-REP-003 with the card "Por atender" of UC-REP-004; "Web" below). The module reads the tables of the modules below it with its own read-only SQL and writes none of them (`backend/CLAUDE.md`, "Modules": `reporting` only reads the modules below it).
 
 Written 2026-11-28, slice 11a-1 (user, 2026-11-28): UC-REP-001, the purchases book, and UC-REP-002, the result by dimension. `UseCase-FIN.md`, "Common to every report", applies to both: the CSV through `Accept: text/csv`, the print layout, `report.export`, and the common error flows (`AUTH_FORBIDDEN` with `report.read`, `QUERY_PARAM_INVALID`).
+
+Written 2026-11-30, slice 11a-2 (the user's approved list and decisions of 2026-11-30): UC-REP-003, the home page with the company's key figures; UC-REP-004, the work waiting for the person ("Por atender"), a card of the home page; UC-REP-005, the board view; UC-REP-006, the control centre. They replace the prototype's Inicio Ejecutivo, Panel de Control, Gerencia, Junta Directiva and Centro de Control (parity below). The key figures' definitions and levels are BR-REP-006 and BR-REP-007, Draft until the accountant answers question 11a-2-A ("Questions for the accountant"). Who sees what: BR-REP-008. "Common to every report" applies to UC-REP-005 and UC-REP-006 for the print and the common error flows; none of the four has a CSV (their figures are the statements' and the lists', each with its own CSV where it has one). With them, the ledger stores each run of its weekly check of the stored balances (`balance_check_run`, `UseCase-JRN.md`, "The weekly balance check"), which UC-REP-006 shows.
 
 **Why `reporting` serves the purchases book.** The precedent is the sales book. UC-SAL-005 is written in `UseCase-SAL.md`, but `reporting` serves it: it reads the `sale` table directly (`reporting.fin.SalesBook`), and its api tests live there. The inventory book (UC-INV-007) works the same way. The purchases book follows them. It reads `supplier_invoice` and `supplier_invoice_line` directly; the supplier's NIT and name are the invoice's copies (D3), so it does not read `supplier`. It needs no `purchasing.api` (the edge `reporting` → `purchasing` is in the module table; reads only). Its id is UC-REP-001 because this slice opens the module's file. The sales book keeps UC-SAL-005: ids are never moved.
 
 Not written yet, with where each belongs:
 
-- Slice 11a-2: the home dashboard that merges the prototype's Inicio Ejecutivo, Panel de Control and Gerencia, the board view (Junta Directiva) and the control centre. Each waits until every KPI it shows has a written definition (user, 2026-11-28).
-- Deferred by the user (2026-11-28), with no slice yet: charts (a chart library is not chosen), the cash flow statement (the prototype's reads legacy cash accounts that the V41 chart does not have, BR-TRE-001), budgets, profitability by customer (the prototype's is a static list), and the five-year comparison (no data before 2026-01-01).
+- Deferred by the user (2026-11-28, again 2026-11-30), with no slice yet: charts (a chart library is not chosen; the dashboards show figures and tables only); the cash flow statement (the prototype's reads legacy cash accounts that the V41 chart does not have, BR-TRE-001); budgets, and with them the board's budget tile and its semáforo (there is no budget model; the semáforo exists only in the superseded `renderBoard` L2646-2647); profitability by customer ("Rentabilidad por Cliente", the prototype's is a static list); a comparison of years before 2026 (no data before 2026-01-01: the board compares the years the company has opened from 2026, UC-REP-005).
+- The balance sheet and the changes in equity by dimension (the rest of the review's P8): deferred again by the user (2026-11-30), with no slice. Balance-sheet lines rarely carry a dimension, so such a statement would be mostly "Sin asignar"; it waits for the accountant's answer to question 11a-2-B. UC-REP-002 answers the result by dimension.
+- The thresholds of the key figures as company settings (BR-REP-007): later, with the company profile; fixed for every company until then (user, 2026-11-30).
+- A notice of low stock (an email or a message): later, with no slice. The count of products low at a branch is a line of "Por atender" (UC-REP-004, BR-INV-004).
+- The Panel de Dirección (`corrPanelDireccion` L4480-4487) and its "endeudamiento" (liabilities ÷ assets, at most 60 %): out of the scope of slice 11a-2 (user, 2026-11-30), with no slice.
 - The legal folios: the folios SAT authorises for the purchases and sales books (SAT-7121) and those the Registro Mercantil authorises for the commercial books. They wait for the law to be researched (BR-REP-001, BR-REP-002). Until then each book's print shows its page numbers.
 - A comparison of the purchases book with the DTEs received from SAT (the V46 note at L12319): later. The received DTEs are `integrations`' (UC-INT-001..006), and a DTE row already records which invoice recorded it.
-- The balance sheet and the changes in equity by dimension (the rest of the review's P8, which the user moved to increment 11 on 2026-11-20): slice 11a-2 (user, 2026-11-28). UC-REP-002 answers the result by dimension.
-- Stock alerts across the company and their notification (`UseCase-INV.md`): slice 11a-2, if a KPI definition names them (user, 2026-11-28).
-- The control centre (`controlCenter` L5350) belongs here, in slice 11a-2: it reads the other modules' states, like the dashboards (the coordinator's call, 2026-11-28; the prototype map had it under the audit log's prefix).
 
 ## Entities
 
@@ -52,11 +54,65 @@ Read only. No table of this module.
 
 Each report reads one snapshot (`REPEATABLE READ`, read only), so its rows and its totals agree.
 
+### Slice 11a-2: what the dashboards read
+
+Still no table of this module. The weekly check's runs are the ledger's (`balance_check_run`, below), written by its job and only read here.
+
+| Table | Owner | Used for |
+|---|---|---|
+| `account_period_balance` (C-001), `journal_entry_line`, `account`, `accounting_period` | ledger | The key figures at a date (UC-REP-003, UC-REP-005): the stored balances of whole months and the lines of the date's month up to the date; the years a company has opened (UC-REP-005); the periods and their state (UC-REP-006) |
+| `system_account` | ledger | The account the role `CASH` names (BR-COA-007), for "Caja y bancos" |
+| `balance_check_run` (new, designed with 11a-2) | ledger | The last run of the weekly check of the stored balances (UC-REP-006; `UseCase-JRN.md`, "The weekly balance check") |
+| `approval_round`, `approval_step` | approval | The open rounds, their next step and who took the earlier ones (UC-REP-004, UC-REP-006) |
+| `purchase_order` | purchasing | An open round's order: its status and approval level (BR-PUR-001), for who may authorise it |
+| `bank_account` | treasury | Every bank account's ledger account, for "Caja y bancos" |
+| `bank_statement` | treasury | The statements still open (UC-REP-006) |
+| `customer_balance` (C-005), `supplier_balance` (C-004) | sales, purchasing | Receivables and payables at today: not read directly. `sales.api` and `purchasing.api` answer the total (below) |
+| `stock_balance` (C-003), `stock_movement`, `product` | inventory | The stock's value at a date (UC-REP-003), as the inventory book reads it (UC-INV-007); the products low at a branch (UC-REP-004, BR-INV-004) |
+| `sale` | sales | Sales pending certification, rejected, or with their cancellation pending (UC-REP-004, UC-REP-006) |
+| `cash_session` | sales | Closes in review (UC-REP-004, UC-REP-006) |
+| `dte_import_row` | integrations | Not read directly: the rows with an alert come from `integrations.api` (below) |
+
+**Reads through a lower module's `api`** (new with 11a-2; built with the slice; their lines go into `backend/CLAUDE.md`, "Modules", when built). `reporting` reads tables directly as the books need (`backend/CLAUDE.md`); these three figures have one home elsewhere, so it asks their owner instead of copying the SQL:
+
+- `sales.api.ReceivablesTotal.at(asOf)`: what customers owe at a date. At today, the sum of `customer_balance.balance` (C-005); before today, the total of UC-SAL-006's aging at that date (BR-SAL-021), by that use case's own statement. The two agree at today (TC-SAL-009-19 asserts it).
+- `purchasing.api.PayablesTotal.at(asOf)`: what the company owes suppliers at a date. At today, the sum of `supplier_balance.balance` (C-004); before today, UC-PAY-005's total at that date (BR-PAY-007). They agree at today (TC-PAY-010-07).
+- `integrations.api.ReceivedDteAlerts.byBatch()`: the batches with rows whose `alert` is set and how many, by UC-INT-003's analysis (BR-INT-004) run once over the candidate rows of every batch. A candidate is a row that can carry an alert, that is every row but a discarded one and a `REGISTRADA` one whose invoice is live and whose DTE SAT still shows valid (those analyse as `DESCARTADA` and `REGISTRADA`, which carry none; "The row analysis", `UseCase-INT.md`). So the candidates are the rows `PENDIENTE`, the rows with `sat_status` `ANULADO`, and the `REGISTRADA` rows whose invoice was voided (they analyse again, and may be a `DUPLICADA` that differs). The batch's own page counts the same rows (`counts.alert`, UC-INT-003).
+
+**Queries and the index that serves each** (each measured at build, below):
+
+- **The key figures at a date** (UC-REP-003; UC-REP-005 at a year's end). A balance at `asOf` is the stored balances (C-001) of the periods before `asOf`'s month, through the primary key `(tenant_id, period_id, account_id)`, plus the lines of `asOf`'s month dated on or before `asOf`. The lines come one range per account through `journal_entry_line_account_book_idx (tenant_id, account_id, entry_date, posting_seq, line_no)`, as UC-REP-002's month (3.8 to 6.2 ms for 164 result accounts, measured 2026-11-30). When `asOf` is the last day of its month, no line is read. The result's sections take the periods of `asOf`'s year only (BR-FIN-007). Groups 11, 113 and 21 and the cash accounts take the periods of every year. No new index.
+- **The cash accounts**: the account `system_account` names for `CASH` (its unique `(tenant_id, role)`), and the ledger accounts of every bank account, active or not, through `bank_account_ledger_account_idx`. Each account counts once: an inactive bank account may share a ledger account with an active one, since `bank_account_ledger_account_uq` holds only `WHERE active`.
+- **The stock's value at a date**: at today, the sum of `stock_balance.value` (C-003; thousands of product and branch pairs at most). Before today, for each pair of `stock_balance`, the `balance_value` of its last movement dated on or before the date (the highest `sequence`), through `stock_movement_book_idx (tenant_id, product_id, branch_id, movement_date, sequence)`, one backward probe per pair. That is UC-INV-007's reading. No new index.
+- **The open rounds and their next step** (UC-REP-004, UC-REP-006): the tenant's rounds with `status = 'OPEN'` through `approval_round_one_open_uq (tenant_id, subject_type, subject_id) WHERE status = 'OPEN'`. Their steps come through `approval_step_round_idx (tenant_id, round_id, occurred_at, id)`, and a purchase order's level through its primary key. A company has tens of open rounds. No new index.
+- **Cash closes in review**: `cash_session_review_idx (tenant_id, close_date) WHERE status = 'EN_REVISION'`.
+- **Sales pending certification or cancellation**: `sale_fel_open_idx (tenant_id, sale_date) WHERE fel_status IN ('PENDIENTE', 'ANULACION_PENDIENTE')`; by month for a period's holds (UC-REP-006).
+- **Sales rejected in the last 30 days**: `sale_date_idx (tenant_id, sale_date, number, id)` over the 30 days, the status checked on the row. A month of a busy tenant is thousands of sales, and a rejection is rare. If the plan measured at build fails its budget, the fallback is a partial index `sale_fel_rejected_idx (tenant_id, sale_date) WHERE fel_status = 'RECHAZADO'`.
+- **Open statements**: `bank_statement_period_idx (tenant_id, year, month, id)`, the status checked on the row (a handful of accounts times the months not yet closed).
+- **The received DTEs' candidates** (`integrations.api.ReceivedDteAlerts`): no index serves the first two kinds today. The row indexes are by batch and position, by DTE and by invoice, so that read is a scan of the tenant's rows. The third kind is read from the voided supplier invoices (few) through `dte_import_row_invoice_key (tenant_id, invoice_id)`. They grow by a few thousand a year. **Proposed, only if the measurement asks:** `dte_import_row_open_idx (tenant_id, batch_id, position) WHERE status = 'PENDIENTE' OR sat_status = 'ANULADO'`, in an `integrations` migration. The analysis itself is UC-INT-003's: 23 statements whatever the number of rows, 30 ms for 2 000 rows (TC-INT-003-10).
+- **Products low at a branch** (BR-INV-004): `stock_balance` joined to `product` by its primary key, where `minimum > 0` and `quantity <= minimum`, counted by product. That is the rows of UC-INV-006 with `low=true`, a few thousand pairs at most. No new index.
+- **The periods of the year**: `accounting_period`'s unique `(tenant_id, year, month)`.
+- **The last balance check**: `balance_check_run_latest_idx (tenant_id, ran_at DESC, id DESC)`, new with the ledger's table (`UseCase-JRN.md`).
+
+**Volume plan, measured at build** (as slice 11a-1's, `ReportPlanTest` under `scripts/verify.sh --full`, `EXPLAIN (ANALYZE, BUFFERS)`, warm, as the application role, parallel workers off). The budget is the list budget of 60 ms for each request as a whole.
+
+1. UC-REP-003 at a mid-month `asOf` and at a month's end, on the volume of 11a-1 (720 000 lines), with 3 000 product and branch pairs and 500 000 stock movements (the stock at an earlier date), and the two agings at an earlier date as UC-SAL-006 and UC-PAY-005 measured them.
+2. UC-REP-004 for a person who holds every code: 200 open rounds, 50 000 sales a month with 20 rejected in the last 30 days (then the fallback index if it fails), 5 000 DTE candidates over 20 batches (then `dte_import_row_open_idx` if it fails), 3 000 stock pairs.
+3. UC-REP-005 for a year (UC-REP-002's year read, measured at 55 to 71 ms and accepted by the user on 2026-11-30 for a report read now and then). The board adds four statements of stored balances to it, so the board may pass the 60 ms budget by as much as the year read does. That is recorded, not asserted.
+4. UC-REP-006 with the same volume as 2.
+
+The figures and any index the plans ask for go into this section and into the migration's header. A new index on `sale` or `dte_import_row` goes to the user before it lands, as 11a-1's did.
+
+**Counts.** Every count of UC-REP-004 and UC-REP-006 is a `COUNT` over a bounded set, read when a person opens the home page or the control centre. `db/CLAUDE.md`, "Counters", rule 2 decides it: each is per person or per permission (the approvals a person may take now, the cash closes they did not open), so no counter can hold it. The sets are bounded by work not yet done: open rounds, sessions in review, sales waiting on the certifier, DTE candidates, low pairs. The one exception is the rejected sales, which are bounded by their 30-day window. The money figures are stored balances (C-001, C-003, C-004, C-005), as rule 1 asks. The prototype's candidate "pending approvals per profile" (`db/COUNTERS.md`) is decided by this: an aggregate, not a counter.
+
+Each of the four use cases reads one snapshot (`REPEATABLE READ`, read only), so its figures agree with each other. The calls to `sales.api`, `purchasing.api` and `integrations.api` run inside it.
+
 ## Actors
 
 | Actor | Description |
 |---|---|
 | Books reader | A user whose profile grants `report.read`: `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR`, `ADMIN` (`PERMISSIONS.md`), the holders of the sales book (UC-SAL-005) |
+| Signed-in user | Any user of the company (`@AuthenticatedOnly`): the home page (UC-REP-003) and the work waiting for them (UC-REP-004), each part by the permission behind it (BR-REP-008) |
 
 ## Prototype parity
 
@@ -121,18 +177,109 @@ The rows below come from the prototype-scout inventory of 2026-11-28 (the purcha
 | Card "Gerencial": Resultado por Región (L5318); none for the business line | UC-REP-002 | same, menu entries "Resultado por región" and "Resultado por línea de negocio" |
 | The tags Contabilidad, Financiero, Fiscal, Gerencial; the descriptions | none | deliberate: menu entries carry a label only (design system); the menu's order follows the tags |
 
-**Dashboards and deferred reports** (`docs/prototype-map.md`), for the record. Each waits for a named slice:
+**Deferred reports** (`docs/prototype-map.md`), for the record:
 
 | Prototype (element and line) | Here | Status |
 |---|---|---|
-| Inicio Ejecutivo `homeExecutive` L5624, Panel de Control L3035, Gerencia L5585 | none | deferred: 11a-2, one home dashboard, once each KPI has a written definition (user, 2026-11-28) |
-| Junta Directiva L4804 | none | deferred: 11a-2, the board view (user, 2026-11-28) |
-| Centro de Control `controlCenter` L5350 | none | deferred: 11a-2, the control centre, in reporting: it reads the other modules' states, like the dashboards (user and coordinator, 2026-11-28) |
-| Rentabilidad por Cliente `rbView` L4800 (a static list) | none | deferred: by the user, 2026-11-28 (no slice) |
+| Rentabilidad por Cliente `rbView` L4800 (a static list) | none | deferred: by the user, 2026-11-28 and 2026-11-30 (no slice) |
 | Flujo de Efectivo `cashFlowView` L3829 | none | deferred: by the user, 2026-11-28 (no slice; legacy cash accounts, BR-TRE-001) |
-| Budgets (`presupuestos` L4293, `bbafBudget` L4104; the account's "Presupuesto anual", UseCase-COA.md) | none | deferred: by the user, 2026-11-28 (no slice) |
-| Charts in the dashboards | none | deferred: by the user, 2026-11-28 (a chart library is not chosen) |
-| A five-year comparison | none | deferred: by the user, 2026-11-28 (no data before 2026-01-01) |
+| Budgets (`presupuestos` L4293, `bbafBudget` L4104; the account's "Presupuesto anual", UseCase-COA.md) | none | deferred: by the user, 2026-11-28 and 2026-11-30 (no slice; no budget model) |
+| Charts in the dashboards | none | deferred: by the user, 2026-11-28 and 2026-11-30 (a chart library is not chosen) |
+| Panel de Dirección `corrPanelDireccion` L4480-4487, "endeudamiento" = liabilities ÷ assets, at most 60 % | none | deliberate: out of the scope of slice 11a-2 (user, 2026-11-30), with no slice ("Not written yet") |
+
+The five dashboards below come from the prototype-scout inventory of 2026-11-30 (in the coordinator's brief for slice 11a-2). Common to all five, and not repeated in each table:
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| No permission check on any of the five in the final menu (only the Panel's three cards L3047-3050 behind `puede('reportes')`) | UC-REP-003..006 | deliberate: each tile, line or section only for the holder of the permission that shows its data (BR-REP-008); the board and the control centre need `report.read` |
+| No log events | UC-REP-003..006 | same: reads write no audit event (the board's print is not an export) |
+| Fixed dates: 2026 for the result, the balance and the cash; the Junta cuts at `BBAF_DATE` 2026-08-18; no date selector | UC-REP-003 (`asOf`), UC-REP-005 (`year`) | deliberate: the home page at a date, today by default; the board by year; the control centre at today |
+| "Caja y bancos" from `cashBalance('1101,1102')` or `'1101*'`, the Junta's inventories from `'1104*'` and its finance from `'9*'`: always 0 under V41 (broken) | UC-REP-003 | deliberate: cash from the `CASH` role's account and the bank accounts' ledger accounts (user, 2026-11-30); the stock's value from the stock (C-003, the kardex at an earlier date); the financial items are the income statement's (BR-FIN-004) |
+| Receivables from `S.ventas` (`EMITIDA` only on the Home; the Junta and the Centro do not filter by state) | UC-REP-003 | deliberate: the customers' balances (C-005), at an earlier date UC-SAL-006's aging (BR-SAL-021) |
+
+**Inicio Ejecutivo** (`homeExecutive` L5624-5645, the landing after sign-in) **and the tiles of the two home dashboards**. The scout's inventory lists the tiles below for the Inicio and the Panel together, without saying which of them shows which, except "Inventario valorizado" (`valorInventario`, on both). The Panel's own cards are in its table.
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| The landing after sign-in | UC-REP-003, the web's `/` | same: "Inicio" is the landing ("Web") |
+| Tile "Ventas acumuladas": `S.ventas` `EMITIDA` total, all dates | UC-REP-003 `results.netSales` | deliberate: the income statement's net sales from January 1 to `asOf` (BR-REP-006, user 2026-11-30), not the sum of sale documents of every year |
+| Tile "Resultado": `estadoResultados` 2026 with its margin | UC-REP-003 `results.result`, `netMarginBp` | same; deliberate: to `asOf`, the margin in basis points with its level (BR-REP-006, BR-REP-007) |
+| Tile "Partidas contabilizadas": a count of non-draft entries, `ANULADA` included | none | deliberate: not in the approved list (user, 2026-11-30); the periods screen counts each month's entries (UC-PER-001) |
+| Tile "Caja y bancos" | UC-REP-003 `cashAndBanks` | deliberate: the common row above; `bank.read` |
+| Tile "Cuentas por cobrar" | UC-REP-003 `receivables` | deliberate: the common row above; `sale.read` |
+| Tile "Cuentas por pagar": `S.compras` saldo | UC-REP-003 `payables` | deliberate: the suppliers' balances (C-004), at an earlier date UC-PAY-005's aging (BR-PAY-007); `supplier_invoice.read` |
+| Tile "Inventario valorizado": `valorInventario` | UC-REP-003 `inventory` | same figure (the stock's value); deliberate: at `asOf`; `stock.read` and `stock_cost.read` (BR-REP-008) |
+| Tile "Situación patrimonial": total assets only | UC-REP-003 `liquidity` | deliberate: current assets, inventories and current liabilities with the two ratios; the balance sheet (UC-FIN-005) is a link away |
+
+**Panel de Control**: `VISTAS.panel` L3035-3053, titled "Resumen Ejecutivo".
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| A second dashboard beside the Inicio | UC-REP-003 | deliberate: one home page replaces the Inicio, the Panel and Gerencia (user, 2026-11-28) |
+| Title "Resumen Ejecutivo" | UC-REP-003 | deliberate: the page is "Inicio" |
+| Card "Desempeño": ingresos, costos, gastos, utilidad o pérdida (behind `puede('reportes')`) | UC-REP-003 `results` | same: net sales, cost of sales, operating expenses and the result (BR-FIN-004), `report.read`; deliberate: the income statement (UC-FIN-004) is a link away for the rest |
+| Card "Situación financiera": activo, pasivo, patrimonio, pasivo + patrimonio (behind `puede('reportes')`) | UC-REP-003 `liquidity` | deliberate: the current groups and the ratios; the totals are the balance sheet's (UC-FIN-005), a link away |
+| "Control operativo", "Alertas de stock": a count from `alertasStock` L1296-1303 (minimum above 0 and the total across branches at or below it) | UC-REP-004 `LOW_STOCK` | deliberate: the products low at one branch or more (BR-INV-004: per branch, never the total), with a link to the low stock; only for who may buy or move stock (BR-REP-009) |
+| "Control operativo", "Ventas con saldo": a count | UC-REP-003 `receivables` | deliberate: the amount owed, not a count; the receivables aging (UC-SAL-006) lists who owes it |
+| "Control operativo", "Eventos críticos": a count of bitácora entries with severity CRITICO | none | deliberate: not in the approved list (user, 2026-11-30); the audit log filters by severity (UC-AUD-001), for `audit.read` |
+| "Control operativo", "Disponibilidad": cash, broken under V41 | UC-REP-003 `cashAndBanks` | deliberate: the common row above |
+| Stock alerts are a count only, with no list | UC-REP-004 | deliberate: the count opens the stock list with `bajo=1` (UC-INV-006) |
+
+**Gerencia**: `VISTAS.gerencia` L5585-5620.
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| A third dashboard | UC-REP-003 | deliberate: merged into the home page (user, 2026-11-28) |
+| "Liquidez corriente" = (cash + cxc + inv) ÷ max(total pasivo, 1), thresholds 1.2 / 0.9 | UC-REP-003 `liquidity.currentRatio` | deliberate: group 11 ÷ group 21 at `asOf` (BR-REP-006, user 2026-11-30), "—" when group 21 is 0 or below; same thresholds 1.20 / 0.90 (BR-REP-007) |
+| "Prueba ácida" = (cash + cxc) ÷ total pasivo, thresholds 0.85 / 0.65 | UC-REP-003 `liquidity.quickRatio` | deliberate: (group 11 − group 113) ÷ group 21 (BR-REP-006); same thresholds (BR-REP-007) |
+| "Margen bruto", thresholds 20 / 12 | UC-REP-003 `results.grossMarginBp` | same thresholds; deliberate: (net sales − cost of sales) ÷ net sales in basis points (BR-REP-006) |
+| "Margen neto", thresholds 10 / 5 | UC-REP-003 `results.netMarginBp` | same thresholds; deliberate: result ÷ net sales in basis points |
+| `metricClass` L5598-5607 (good, warning, bad) | UC-REP-003 `level` | same three levels as codes `GOOD`, `WARNING`, `BAD`, decided by the server (BR-REP-007) |
+| "Lectura financiera rápida" with links to the income statement and the balance sheet | UC-REP-003 | same links, shown with `report.read` |
+| "Imprimir / PDF" | none | deliberate: the home page is a working page and does not print; the board prints (UC-REP-005) |
+
+**Junta Directiva**: `bbafBoard` L4053-4077, stats `bbafStats` L4042-4051, wrappers L4494-4495 and L4804.
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| Cut at `BBAF_DATE` 2026-08-18 | UC-REP-005 | deliberate: a year, the current one by default; its figures as at its end, or today for the current year (user, 2026-11-30) |
+| Tiles "Ingresos YTD" and "Resultado" | UC-REP-005 `years`, `kpis` | same; deliberate: net sales and the result (BR-REP-006) |
+| Tiles "Caja" (broken), "CxC", "CxP", "Inventarios" (broken) | none | deliberate: the board is `report.read` and shows the books' figures; these four are the home page's, each by its own permission (UC-REP-003, BR-REP-008) |
+| "Presupuesto ingresos" from `ENT.budgets`, with "variación" | none | deferred: budgets, by the user (2026-11-30; no budget model) |
+| "Cobertura": the number of branches, plus a hard-coded "8 regiones · 22 departamentos" | none | deliberate: dropped, hard-coded; the regions table lists the company's regions |
+| Five-year cards (rev, result, margin), 2022-2026 | UC-REP-005 `years` | same three figures; deliberate: the years the company has opened, from 2026, up to five ending at the year chosen (user, 2026-11-30); a compare before 2026 deferred (no data) |
+| Regions share with "GRAN TOTAL" 100.0 % | UC-REP-005 `regions` | same; deliberate: UC-REP-002's figures for the year's range, "Sin asignar" included (BR-REP-005) |
+| "Controles ejecutivos": counts | UC-REP-006 | deliberate: the control centre holds them, each by its permission |
+| Hard-coded "Presupuesto cargado" and "Estado del sistema: OPERATIVO" | none | deliberate: dropped (hard-coded text) |
+| Finance `'9*'` (broken under V41) | UC-REP-005 `kpis.result` | deliberate: the financial items are inside the result (BR-FIN-004) |
+| The semáforo, only in the superseded `renderBoard` L2646-2647 | none | deferred: budgets (no budget model), by the user, 2026-11-30 |
+| Print | UC-REP-005 A2 | same through the print layout |
+
+**Centro de Control**: `controlCenter` L5350-5365.
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| "Integridad del diario": every partida balanced, "Débitos = Créditos" or "Revisar descuadres" | UC-REP-006 `balanceCheck` | deliberate: the database refuses an unbalanced entry when it is written (BR-AUD-003), so the control shown is the weekly check of the stored balances against the lines, its last run and its result (BR-REP-010, user 2026-11-30) |
+| "Período": static text "Septiembre 2026 · Abierto" | UC-REP-006 `periods` | deliberate: the twelve periods of the current year with their state and what holds each one's close (BR-PER-005), for `period.read` |
+| Cards CxC and CxP | none | deliberate: on the home page, each by its permission (UC-REP-003) |
+| A static card of four control principles | none | deliberate: not ported; the principles are enforced, not displayed (BR-APR-002, BR-APR-007, BR-JRN-001, ADR-0010) |
+| No pending approvals, FEL pending, cash reviews, reconciliation or weekly check | UC-REP-006 | deliberate: added (user, 2026-11-30): the documents waiting for an outside party or a second person, each by its permission (BR-REP-010, BR-REP-008) |
+
+## Web of slice 11a-2
+
+Designed 2026-11-30; built with the slice's web stage (`add-screen`).
+
+- **"Inicio" at `/`.** Today the shell's empty child route (`web/src/app/app.routes.ts`) loads the shell's own `HomePage` (`web/src/app/home/home-page.ts`). It shows a welcome line, the warning `web.home.noAccess` for a profile with no permission, and the card "Su sesión". The area `reporting` holds the home dashboards (`web/CLAUDE.md`, "Workspace layout"). So the home page becomes a page of `reporting`, exported by `@bba/reporting`'s `public-api.ts`, and the shell's empty route loads it in place of `HomePage`. That is a one-time edit of the shell's route, since an area cannot own the root path. The shell's `HomePage` is retired, and its welcome line, its warning and "Su sesión" move into the new page (UC-REP-003, step 5 and A1). Nothing else changes in the landing: sign-in still goes to `/` unless `?volver=` names another page, and the side menu's fixed "Inicio" link still points at `/`. The date is in the URL (`?fecha=`). The page asks UC-REP-003 and UC-REP-004 in parallel; a failure of one shows its error in its own card and leaves the other.
+- **"Reportes" gains two entries**, both `report.read`: "Junta directiva" at `/reportes/junta-directiva` (`?anio=`) and "Centro de control" at `/reportes/centro-de-control`. The menu's order follows the prototype's tags: the books, the statements, the result by dimension, then these two.
+- **Levels** are shown as status tags: `GOOD` "Sano", `WARNING` "Atención", `BAD` "Riesgo" (design system, status tag). An empty figure is "—".
+- No chart (deferred by the user), no CSV on the four pages. The board prints through the books' print layout.
+
+## Questions for the accountant (slice 11a-2)
+
+Two questions for ASTRA's accountant. They are written here and are not yet on the answer page; the user puts them there.
+
+- **11a-2-A, the key figures and their levels (BR-REP-006, BR-REP-007).** (1) Are these the definitions you want: net sales as the income statement's; gross margin (net sales − cost of sales) ÷ net sales; net margin = result before ISR ÷ net sales; current ratio = Activo corriente (11) ÷ Pasivo corriente (21); quick ratio = (11 − Inventarios 113) ÷ 21? (2) The prototype divided by total liabilities (all of family 2), and its thresholds were set for that: are 1.20 / 0.90 for the current ratio and 0.85 / 0.65 for the quick ratio right for current liabilities only, and are 20 % / 12 % (gross) and 10 % / 5 % (net) right for ASTRA? (3) When the denominator is negative (returns above sales, current liabilities with a debit balance), we show "—": agreed? (4) Should "Caja y bancos" be the main cash account and the bank accounts, as now, or the whole group 111 "Caja y bancos", including the petty-cash funds (1110102)?
+- **11a-2-B, statements by dimension.** The prototype filters the changes in equity by region, branch, cost centre and business line. Balance-sheet and equity lines rarely carry a dimension here (only the result accounts do), so a balance sheet or a statement of changes in equity by dimension would be almost all "Sin asignar". Do you need either? If you do, which accounts of families 1 to 3 should carry a dimension, and should the result of each region appear in its equity?
 
 ---
 
@@ -144,6 +291,15 @@ The rows below come from the prototype-scout inventory of 2026-11-28 (the purcha
 |---|---|---|---|---|
 | UC-REP-001 | Purchases book of a month | `GET /api/v1/reports/purchase-book` | `report.read` | BR-REP-002, BR-REP-004, BR-PAY-008, BR-APR-005 |
 | UC-REP-002 | Result by dimension for a range of months | `GET /api/v1/reports/results-by-dimension` | `report.read` | BR-REP-005, BR-FIN-001, BR-FIN-004, BR-FIN-007, BR-DIM-002, BR-ORG-001, BR-APR-005 |
+| UC-REP-005 | Board view of a year ("Junta directiva") | `GET /api/v1/reports/board` | `report.read` | BR-REP-006, BR-REP-007, BR-REP-005, BR-FIN-004, BR-FIN-007, BR-APR-005 |
+| UC-REP-006 | Control centre ("Centro de control") | `GET /api/v1/reports/controls` | `report.read` (each section also by its own code, BR-REP-008) | BR-REP-010, BR-REP-008, BR-PER-005, BR-SAL-010, BR-POS-007, BR-TRE-012, BR-INT-004, BR-APR-005 |
+
+### Signed-in user Use Cases
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-REP-003 | Home page with the company's key figures | `GET /api/v1/reports/dashboard` | signed in (`@AuthenticatedOnly`); each tile by its own code (BR-REP-008) | BR-REP-006, BR-REP-007, BR-REP-008, BR-FIN-001, BR-FIN-004, BR-FIN-005, BR-FIN-007, BR-COA-007, BR-SAL-021, BR-PAY-007, BR-INV-001, BR-APR-005 |
+| UC-REP-004 | The work waiting for me ("Por atender") | `GET /api/v1/reports/pending` | signed in (`@AuthenticatedOnly`); each line by the codes that act on it (BR-REP-009) | BR-REP-009, BR-REP-008, BR-APR-002, BR-PUR-002, BR-POS-007, BR-SAL-013, BR-INT-004, BR-INV-004 |
 
 ---
 
@@ -403,32 +559,465 @@ The api tests live in `reporting`. They post entries through the ledger's API wi
 
 ---
 
+### UC-REP-003: Home page with the company's key figures
+
+**Goal:** Whoever signs in sees, on the page they land on, the company's figures that their profile may read: how the year goes, how liquid the company is, its cash, what it is owed and what it owes, and what its stock is worth.
+
+**Description:** The home page "Inicio" is the landing after sign-in for every user (user, 2026-11-30). It replaces the prototype's Inicio Ejecutivo, Panel de Control and Gerencia with one page. The endpoint is `@AuthenticatedOnly`: every signed-in user gets an answer. Each tile is in it only for a holder of the permission that already shows its data elsewhere; otherwise the tile is `null`, never zero (BR-REP-008). The card "Por atender" of the same page is UC-REP-004.
+
+**The tiles.** All of them are at a date `asOf`, today in `America/Guatemala` by default, and belong to its fiscal year Y. A *balance at `asOf`* means: the stored balances (C-001) of the periods before `asOf`'s month, plus the journal lines of `asOf`'s month dated on or before `asOf`, posted and voided alike (BR-FIN-001). The "Entities" section says how each is read.
+
+| Tile (`field`) | Shown to | Computed as | From | Date |
+|---|---|---|---|---|
+| Ventas netas (`results.netSales`) | `report.read` | `NET_SALES` of BR-FIN-004: family 41 less the discount accounts under 4110105 and 4110205, credit less debit | Stored balances of the periods of Y before `asOf`'s month, plus the month's lines on accounts of family 4 | January 1 of Y to `asOf` |
+| Costo de ventas, Gastos de operación (`results.costOfSales`, `results.operatingExpenses`) | `report.read` | `COST_OF_SALES` and `OPERATING_EXPENSES` of BR-FIN-004 | The same, families 5 and 6 | January 1 of Y to `asOf` |
+| Resultado del año (`results.result`) | `report.read` | `RESULT_BEFORE_TAX` of BR-FIN-004, so equal to UC-FIN-004's `result` | The same, families 4 to 6 | January 1 of Y to `asOf` |
+| Margen bruto, margen neto (`results.grossMarginBp`, `results.netMarginBp`) | `report.read` | (net sales − cost of sales) × 10 000 ÷ net sales; result × 10 000 ÷ net sales; half away from zero; `value` `null` when net sales are 0 or below (BR-REP-006); `level` by BR-REP-007 | The figures above | As above |
+| Activo corriente, Inventarios, Pasivo corriente (`liquidity.currentAssets`, `.inventories`, `.currentLiabilities`) | `report.read` | Group 11 (debit less credit), group 113 (debit less credit), group 21 (credit less debit): UC-FIN-005's `CURRENT_ASSETS`, its row 113 at level 3, and `CURRENT_LIABILITIES` | Balance at `asOf` of every account under those codes, every year carried (BR-FIN-007) | `asOf` |
+| Liquidez corriente, Prueba ácida (`liquidity.currentRatio`, `.quickRatio`) | `report.read` | 11 × 10 000 ÷ 21; (11 − 113) × 10 000 ÷ 21; half away from zero; `value` `null` when group 21 is 0 or below (BR-REP-006); `level` by BR-REP-007 | The figures above | `asOf` |
+| Caja y bancos (`cashAndBanks.amount`, `.accounts`) | `bank.read` | Debit less credit of the account the role `CASH` names (BR-COA-007) and of the ledger account of every bank account, active or inactive, each account once; `accounts` is how many | Balance at `asOf` of those accounts | `asOf` |
+| Cuentas por cobrar (`receivables.amount`) | `sale.read` (which also reads UC-SAL-006's aging, so at any date) | What customers owe on their live credit sales less their receipts. At today, the sum of `customer_balance` (C-005); before today, UC-SAL-006's total at `asOf` (BR-SAL-021). Both through `sales.api.ReceivablesTotal` | C-005, or the aging | `asOf` |
+| Cuentas por pagar (`payables.amount`) | `supplier_invoice.read`; before today also `payment.read`, UC-PAY-005's own code (else `null`) | What the company owes suppliers on their live invoices less their posted payments. At today, the sum of `supplier_balance` (C-004); before today, UC-PAY-005's total at `asOf` (BR-PAY-007). Both through `purchasing.api.PayablesTotal` | C-004, or the aging | `asOf` |
+| Inventario valorizado (`inventory.amount`) | `stock.read` and `stock_cost.read` | The value of the stock of every product at every branch (BR-INV-001). At today, the sum of `stock_balance.value` (C-003), UC-INV-006's "Valor total del inventario". Before today, each product and branch's balance after its last movement dated on or before `asOf`, UC-INV-007's book at that date | C-003, or the kardex | `asOf` |
+
+The ledger's tiles and the subledgers' may differ: the inventory tile is the stock's own value and group 113 is the ledger's. Each is shown as its own figure. They are not reconciled here.
+
+`preliminary` is `true` while BR-FIN-004 and BR-REP-006 are Draft, and the screen tags the `report.read` tiles "Preliminar".
+
+**Dates.** `asOf` is a date (`YYYY-MM-DD`), from 2026-01-01 up to today. 2026-01-01 is the earliest date the two agings take (UC-SAL-006), and a figure of an earlier year is the statements' to read. The month's lines are read up to `asOf`, so an entry dated after `asOf` is left out, even in today's month. The tiles agree with UC-FIN-004 and UC-FIN-005 to the cent when `asOf` is the last day of a month (TC-REP-003-02, TC-REP-003-03).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Signed-in user |
+| Trigger | Signs in (the landing), opens "Inicio", or changes the date |
+
+**Preconditions:** Signed in.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-REP-006, BR-REP-007, BR-REP-008, BR-FIN-001, BR-FIN-004, BR-FIN-005, BR-FIN-007, BR-COA-007, BR-SAL-021, BR-PAY-007, BR-INV-001, BR-APR-005
+
+**Prototype:** `homeExecutive` L5624-5645, `VISTAS.panel` L3035-3053, `VISTAS.gerencia` L5585-5620. Deliberate differences: the parity tables "Inicio Ejecutivo", "Panel de Control" and "Gerencia".
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Signs in and lands on "Inicio" (`/`), or opens it from the menu |
+| 2 | Web | Sends `GET /api/v1/reports/dashboard` (no `asOf`: today), and `GET /api/v1/reports/pending` for the card "Por atender" (UC-REP-004) |
+| 3 | System | Validates the parameter. In one read-only transaction (one snapshot), for each tile the session's permissions allow (BR-REP-008), reads its figures as the table "The tiles" says; a tile the session may not read is not computed at all |
+| 4 | System | Computes the margins and ratios in integers and their levels (BR-REP-006, BR-REP-007); answers `200` |
+| 5 | Web | Shows "Inicio" with "Le damos la bienvenida, {nombre}" and the date picker "Fecha" (`?fecha=`, today by default). Then the card "Por atender" (UC-REP-004) and the tiles that came back. With `report.read`: "Resultado del año" (Ventas netas, Costo de ventas, Gastos de operación, Resultado, Margen bruto, Margen neto) and "Liquidez" (Activo corriente, Inventarios, Pasivo corriente, Liquidez corriente, Prueba ácida), each figure tagged by its level ("Sano", "Atención", "Riesgo") and "—" for an empty one, with the tag "Preliminar" and the links "Ver estado de resultados" and "Ver balance general". Then "Caja y bancos", "Cuentas por cobrar" (linking to the receivables aging, UC-SAL-006), "Cuentas por pagar" (linking to the payables aging for `payment.read`, UC-PAY-005) and "Inventario valorizado" (linking to the stock, UC-INV-006), each with its date. A ratio is shown with two decimals ("1.20"), a margin as a percentage with one ("20.0 %"). The card "Su sesión" (company, user, email, profile) stays as the last card |
+
+#### Error Flows
+
+**E1: Invalid date** (at Step 3) [api] `QUERY_PARAM_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `400` with `params.param` `asOf` when it is not a date `YYYY-MM-DD`, is before 2026-01-01, or is after today in `America/Guatemala`; with `params.param` naming it when the request has an unknown parameter |
+
+**E2: Not signed in** [api] `AUTH_UNAUTHENTICATED`: `401`, as every authenticated request (UseCase-AUTH.md).
+
+#### Alternative Flows
+
+**A1: A user who may read none of the tiles** (at Step 3)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `200` with every tile `null` (a cashier holding `sale.read` gets the receivables only, and so on) |
+| 2 | Web | Shows the tiles it got. With none, it shows only the card "Por atender" and "Su sesión"; a user with no permission at all also gets the warning the shell's home page shows today (`web.home.noAccess`, kept) |
+
+**A2: A year not opened** (at Step 3)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `asOf`'s year has no periods (a company that has not opened it), so nothing is posted in it. The ledger's tiles are 0 and every margin and ratio `null`, as a year not opened answers in UC-FIN-001 (A1). The subledgers' tiles answer as usual |
+
+**A3: An earlier date** (at Step 5)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Picks an earlier date in "Fecha" |
+| 2 | Web | Sends `?asOf=` with it and shows every tile at that date; "Cuentas por cobrar" and "Cuentas por pagar" then say "Antigüedad al {fecha}", since they come from the aging rather than the stored balances |
+
+#### API Endpoint
+
+`GET /api/v1/reports/dashboard`: `@AuthenticatedOnly`, synchronous, read-only, not a list.
+
+- **Parameters:** `asOf` (optional, `YYYY-MM-DD`, default today in `America/Guatemala`). Nothing else. No `If-Match`, no `Idempotency-Key` (a read).
+- **Answer:** `asOf`, `preliminary`, and six tiles, each an object or `null` when the session may not read it (BR-REP-008; every field present, `API_CONVENTIONS.md` section 1):
+  - `results`: `{ from, netSales, costOfSales, operatingExpenses, result, grossMarginBp, netMarginBp }`;
+  - `liquidity`: `{ currentAssets, inventories, currentLiabilities, currentRatio, quickRatio }`;
+  - `cashAndBanks`: `{ amount, accounts }`;
+  - `receivables`, `payables`: `{ amount, source }`, `source` `STORED` (at today) or `AGING` (before);
+  - `inventory`: `{ amount }`.
+
+  Amounts in cents. Each margin and ratio is a figure `{ value, level }`: `value` an integer in basis points or `null`, `level` `GOOD`, `WARNING`, `BAD` or `null` when `value` is `null`.
+- **Counts:** none. The figures are stored balances (C-001, C-003, C-004, C-005) plus at most one month of lines. Before today, the stock comes from one kardex row per product and branch and the agings from their own totals ("Entities").
+
+**Sample Response** `200`, for a user with `report.read` and `sale.read` only
+
+```json
+{ "asOf": "2026-11-30", "preliminary": true,
+  "results": { "from": "2026-01-01", "netSales": 5000000, "costOfSales": 3200000, "operatingExpenses": 1100000, "result": 700000,
+               "grossMarginBp": { "value": 3600, "level": "GOOD" }, "netMarginBp": { "value": 1400, "level": "GOOD" } },
+  "liquidity": { "currentAssets": 2600000, "inventories": 900000, "currentLiabilities": 2000000,
+                 "currentRatio": { "value": 13000, "level": "GOOD" }, "quickRatio": { "value": 8500, "level": "GOOD" } },
+  "cashAndBanks": null,
+  "receivables": { "amount": 450000, "source": "STORED" },
+  "payables": null,
+  "inventory": null }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `QUERY_PARAM_INVALID` (400).
+
+#### Test Cases
+
+The api tests live in `reporting`. They post through the modules' APIs (entries, sales, receipts, invoices, payments, transfers) and compare with the reports these figures repeat.
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-REP-003-01 | Home page on screen | The demo company with sales, invoices, stock and a bank account; signed in as `ADMIN` | Sign in; then choose an earlier date | The landing is "Inicio", with "Por atender", "Resultado del año", "Liquidez", "Caja y bancos", "Cuentas por cobrar", "Cuentas por pagar", "Inventario valorizado" and "Su sesión"; then the tiles at that date | The tag "Preliminar"; the date in the URL; "Ver estado de resultados" opens UC-FIN-004 | e2e |
+| TC-REP-003-02 | The year's results equal the income statement | This year: sales, a discount, a cost of sales, an expense, a financial expense, other income, a voided expense entry; an entry dated the 20th of this month | `asOf` the last day of last month; then the 15th of this month | `200` | At the month's end, `netSales`, `costOfSales`, `operatingExpenses` and `result` equal UC-FIN-004's `NET_SALES`, `COST_OF_SALES`, `OPERATING_EXPENSES` and `result` from January to last month, to the cent. At the 15th they add this month's lines up to the 15th only, not the entry of the 20th. The margins are the integer formulas of BR-REP-006 | api |
+| TC-REP-003-03 | Liquidity equals the balance sheet | Balances on groups 11, 113 and 21 last year and this year; a result last year | `asOf` the last day of last month | `200` | `currentAssets`, `currentLiabilities` and `inventories` equal UC-FIN-005's `CURRENT_ASSETS`, `CURRENT_LIABILITIES` and its row 113 at level 3 for that month; last year's balances carried, last year's result not in them (BR-FIN-007) | api |
+| TC-REP-003-04 | Basis points, empty figures and levels | Figures that give a current ratio of exactly 1.20, one of 1.1999, net sales of 3 with a gross profit of 2; then group 21 at 0; then net returns above sales | `GET` each time | `200` | `currentRatio` 12000 `GOOD`, then 11999 `WARNING`; `grossMarginBp` 6667 (half away from zero); with group 21 at 0 both ratios `{ value: null, level: null }`; with net sales below 0 both margins `null`; JSON numbers are integers | api |
+| TC-REP-003-05 | Each tile only for its reader (BR-REP-008) | Users with the seeded profiles `VENTAS_AUX`, `COMPRAS_AUX`, `LOG_GER`, `TESORERIA`, `FIN_GER`; a custom profile with `stock.read` only; a user with no permission | `GET` as each | `200` for every one | `VENTAS_AUX`: `receivables` only. `COMPRAS_AUX`: `payables` only (`stock.read` without `stock_cost.read`). `LOG_GER`: `payables` and `inventory`. `TESORERIA`: `results`, `liquidity`, `cashAndBanks`, `receivables`, `payables`, not `inventory`. `FIN_GER`: all six. `stock.read` only: none. No permission: every tile `null`, never 0 | api |
+| TC-REP-003-06 | Cash and banks | The `CASH` role's account; two bank accounts on two ledger accounts; an inactive bank account on the ledger account of an active one; a movement on a petty-cash account the role does not name | `asOf` today; then a date before the last movement | `200` | `amount` is the three ledger accounts' balance at each date, the shared account once, `accounts` 3; the petty-cash account not in it | api |
+| TC-REP-003-07 | Receivables and payables at a date | Credit sales, a receipt and its void; supplier invoices and a payment; a receipt and a payment dated after an earlier date D; a `FIN_GER` user and a `LOG_GER` user (`supplier_invoice.read` without `payment.read`) | `asOf` today; then D; as each | `200` | Today: the sum of the stored balances, equal to UC-SAL-006's and UC-PAY-005's totals at today, `source` `STORED`. At D: their totals at D, the later receipt and payment not subtracted, `source` `AGING`. `LOG_GER`: `payables` today, `null` at D | api |
+| TC-REP-003-08 | The stock's value at a date | Purchases, a sale and a transfer of two products at two branches, some after an earlier date D | `asOf` today; then D | `200` | Today: UC-INV-006's total value. At D: the total of UC-INV-007's book at D | api |
+| TC-REP-003-09 | A year not opened | A company whose year has no periods | `GET` | `200` | The ledger's tiles at 0, every margin and ratio `null`; the subledgers' tiles as usual (A2) | api |
+| TC-REP-003-10 | Invalid parameters | none | `asOf=2025-12-31`; tomorrow; `asOf=2026-13-01`; `asOf=x`; `sort=amount`; no session | `400 QUERY_PARAM_INVALID` with `params.param` naming each; `401 AUTH_UNAUTHENTICATED` | No `asOf` answers today's date | api |
+| TC-REP-003-11 | Tenant isolation | Entries, sales, invoices, stock and bank accounts in tenants A and B | `GET` as a `FIN_GER` of B | `200` | Every figure is B's; A's movements change none of them | api |
+
+---
+
+### UC-REP-004: The work waiting for me ("Por atender")
+
+**Goal:** Whoever signs in sees, on the home page, how many things wait for them to act, and opens each list from its count.
+
+**Description:** A card of the home page (UC-REP-003). The endpoint is `@AuthenticatedOnly`. Each line is a count with a link to the list where the work is done. A line is in the answer only for a person who can act on it, and its count holds only what that person may do now (BR-REP-009). Visibility follows BR-REP-008.
+
+**The lines** (`kind`, in this order; an approval line's next step is the round's next one: `VALIDATE` while a two-step round has no validation, else `APPROVE`; segregation of duties by user id, BR-APR-002: whoever submitted the round or changed the object during it never counts it, nor, for the final approval, whoever validated it):
+
+| `kind` | Shown to | Counts | `waiting` | Link (web) |
+|---|---|---|---|---|
+| `SUPPLIER_VALIDATION` | `supplier.review` and `supplier.read` | Open `SUPPLIER` rounds at `VALIDATE` the person did not submit or edit | Every open round at that step | `/socios/proveedores/aprobaciones/por-revisar` |
+| `SUPPLIER_APPROVAL` | `supplier.approve` and `supplier.read` | Open `SUPPLIER` rounds at `APPROVE` the person did not submit, edit or validate | As above | `/socios/proveedores/aprobaciones/por-aprobar` |
+| `CUSTOMER_VALIDATION`, `CUSTOMER_APPROVAL` | `customer.review`, `customer.approve`, each with `customer.read` | As for suppliers, on `CUSTOMER` rounds | As above | `/socios/clientes/aprobaciones/por-revisar`, `/por-aprobar` |
+| `PURCHASE_ORDER_REVIEW` | `purchase_order.review` and `purchase_order.read` | Open `PURCHASE_ORDER` rounds of orders `PENDIENTE_REVISION` (a level-1 order's single step, or a level-2 or level-3 order's validation) the person did not submit | As above | `/compras/ordenes?estado=PENDIENTE_REVISION` |
+| `PURCHASE_ORDER_AUTHORIZATION` | `purchase_order.approve` and `purchase_order.read` | Open rounds of orders `PENDIENTE_AUTORIZACION` the person did not submit or review (BR-PUR-002); a level-3 order only with `purchase_order.approve_unlimited` too (BR-PUR-001) | As above | `/compras/ordenes?estado=PENDIENTE_AUTORIZACION` |
+| `PAYMENT_APPROVAL` | `payment.approve` and `payment.read` | Open `PAYMENT` rounds (payments `PENDIENTE_APROBACION`) the person did not prepare | As above | `/compras/pagos?estado=PENDIENTE_APROBACION` |
+| `STOCK_TRANSFER_APPROVAL` | `stock_transfer.approve` and `stock_transfer.read` | Open `STOCK_TRANSFER` rounds (transfers `PENDIENTE`) the person did not request | As above | `/inventario/traslados?estado=PENDIENTE` |
+| `CASH_CLOSE_REVIEW` | `cash.read` and `cash.operate` | Sessions `EN_REVISION` whose cashier is not the person and that the person did not count (`closed_by`; BR-POS-007) | Every session in review | `/ventas/caja/sesiones?estado=EN_REVISION` |
+| `SALE_FEL_PENDING` | `sale.create` and `sale.read` | Sales `fel_status` `PENDIENTE` | null | `/ventas?fel=PENDIENTE` |
+| `SALE_FEL_REJECTED` | `sale.create` and `sale.read` | Sales `fel_status` `RECHAZADO` dated within the last 30 days, `since` the first of them (BR-SAL-013: a rejection is final, so the window keeps the line from never clearing) | null | `/ventas?fel=RECHAZADO&desde={since}` |
+| `SALE_VOID_PENDING` | `sale.void` and `sale.read` | Sales `fel_status` `ANULACION_PENDIENTE` (BR-SAL-012) | null | `/ventas?fel=ANULACION_PENDIENTE` |
+| `DTE_ALERTS` | `dte_import.create`, `dte_import.read` and `supplier_invoice.read` | Received DTE rows whose `alert` is set (BR-INT-004), from `integrations.api.ReceivedDteAlerts`; `batches` lists each batch with alerts, newest import first, at most 5, with its count | null | each batch, `/integraciones/dte-recibidos/{id}?alerta=si` |
+| `LOW_STOCK` | `stock.read`, and `purchase_order.create` or `stock_transfer.create` (who may buy or move stock) | Products of kind `PRODUCTO` low (BR-INV-004) at a branch the stock list shows (an active one, or an inactive one that still holds stock): UC-INV-006's `total` with `low=true` and no other filter | null | `/inventario/existencias?bajo=1` |
+
+**The links and the counts.** A line needs the code that acts on it and the code that reads its list, so no count reaches someone who cannot open the list it counts (BR-REP-008); every seeded profile that holds an acting code holds the reading one. Each link opens a list screen that exists, with a filter it already reads (no new filter is needed). Every line except the approvals and the cash reviews counts exactly the rows its list shows. An approval line or a cash review line counts what the person may do. Its list shows every item at that step, including the ones segregation keeps from them, whose action the server refuses them with its code (`APR_SEGREGATION_OF_DUTIES`, `POS_REVIEW_SAME_PERSON`). So the answer carries `waiting` beside `count`, and the card says "{count} por {acción} · {waiting − count} esperan a otra persona" when the two differ. A filter "only what I may act on" on each approval list would close the gap. It is the smallest addition, and it is not proposed now: the gap is explained on the card, and five lists would grow a filter for it.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Signed-in user |
+| Trigger | Lands on or opens "Inicio" |
+
+**Preconditions:** Signed in.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-REP-009, BR-REP-008, BR-APR-002, BR-PUR-002, BR-POS-007, BR-SAL-013, BR-INT-004, BR-INV-004
+
+**Prototype:** none (no pending-work item on any screen). The Panel's "Alertas de stock" (`alertasStock` L1296-1303) is its nearest element (parity table "Panel de Control").
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | With the home page (UC-REP-003 step 2), sends `GET /api/v1/reports/pending` |
+| 2 | System | Validates that the request has no parameter |
+| 3 | System | In one read-only transaction (one snapshot), for each line of "The lines" whose permissions the session holds, counts it ("Entities", the queries). An approval line counts the open rounds at its step and, among them, those the session's user may take (no `SUBMIT` or `EDIT` step of theirs; for `APPROVE` after a validation, no `VALIDATE` step of theirs; for a purchase order of level 3, the unlimited code). A line the session may not act on is left out |
+| 4 | System | Answers `200` with the lines in the order of the table, zero counts included |
+| 5 | Web | Shows the card "Por atender" with each line whose count is above 0: its text ("Proveedores por revisar", "Proveedores por aprobar", "Clientes por revisar", "Clientes por aprobar", "Órdenes de compra por revisar", "Órdenes de compra por autorizar", "Pagos por aprobar", "Traslados por autorizar", "Cierres de caja por revisar", "Ventas pendientes de certificar", "Ventas rechazadas por el certificador (últimos 30 días)", "Anulaciones de venta pendientes", "Filas de DTE recibidos con alerta", "Productos bajo el mínimo"), its count and its link. A DTE line links each batch (up to 5) by its import date. With every count at 0, or no line: "Nada por atender." |
+
+#### Error Flows
+
+**E1: A parameter** (at Step 2) [api] `QUERY_PARAM_INVALID`: `400` with `params.param` naming it; the endpoint takes none.
+
+**E2: Not signed in** [api] `AUTH_UNAUTHENTICATED`: `401`.
+
+#### Alternative Flows
+
+**A1: Nothing the person can act on** (at Step 3): a user whose profile holds none of the codes above gets `200` with `lines: []`; the card says "Nada por atender."
+
+#### API Endpoint
+
+`GET /api/v1/reports/pending`: `@AuthenticatedOnly`, synchronous, read-only.
+
+- **Parameters:** none. **Not paginated:** at most 14 lines. **Sort:** fixed, the order of "The lines". No `If-Match`, no `Idempotency-Key`.
+- **Line:** `{ kind, count, waiting, since, batches }`. `waiting` is set on the approval lines and `CASH_CLOSE_REVIEW`, else `null`. `since` (a date) is set on `SALE_FEL_REJECTED`, else `null`. `batches` is set on `DTE_ALERTS`: `[{ id, importedAt, dateFrom, dateTo, alerts }]`, else `null`. The web builds each link from `kind` and these fields; the API sends no route and no text.
+- **Counts:** `COUNT`, justified (`db/CLAUDE.md`, "Counters", rule 2): per person (segregation and permissions decide what counts), over bounded sets ("Entities", "Counts"), read when the home page opens.
+
+**Sample Response** `200`, for a user with `supplier.review` and `sale.create`
+
+```json
+{ "lines": [
+    { "kind": "SUPPLIER_VALIDATION", "count": 2, "waiting": 3, "since": null, "batches": null },
+    { "kind": "SALE_FEL_PENDING", "count": 1, "waiting": null, "since": null, "batches": null },
+    { "kind": "SALE_FEL_REJECTED", "count": 0, "waiting": null, "since": "2026-10-31", "batches": null } ] }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `QUERY_PARAM_INVALID` (400).
+
+#### Test Cases
+
+The api tests live in `reporting`. They create the documents through their modules' APIs, as different users of one company.
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-REP-004-01 | The card on the home page | A supplier requested by `COMPRAS_AUX`; a sale pending certification; signed in as `COMPRAS_REV` (supplier reviewer) | Open "Inicio"; click "Proveedores por revisar" | The card shows "Proveedores por revisar 1"; the link opens the approvals screen "Por revisar" with that supplier | A user with nothing to act on sees "Nada por atender." | e2e |
+| TC-REP-004-02 | Supplier and customer approvals respect segregation (BR-APR-002) | A supplier submitted by U and changed during its round by V; U, V and W hold `supplier.review`, W and X `supplier.approve`, all `supplier.read` | `GET` as U, V and W; W validates (UC-SUP-005); `GET` as W and X; X approves | U and V: `SUPPLIER_VALIDATION` `count` 0, `waiting` 1. W: `count` 1. After W validates, W: `SUPPLIER_APPROVAL` `count` 0, `waiting` 1. X: `count` 1. The same for a customer (UC-CLI-005, UC-CLI-006) | The step a count holds succeeds for that user (X's approval `200`); the one it leaves out is refused (W's approval `422 APR_SEGREGATION_OF_DUTIES` with `role` `VALIDATOR`) | api |
+| TC-REP-004-03 | Purchase orders by level (BR-PUR-001, BR-PUR-002) | A level-1 order and a level-3 order submitted by S; R reviews the level-3 one; approvers A (`purchase_order.approve`) and B (with `approve_unlimited`) | `GET` as R before and after; as A; as B | Before: R's `PURCHASE_ORDER_REVIEW` `count` 2. After: R's `count` 1 (the level-1 order). A: `PURCHASE_ORDER_AUTHORIZATION` `count` 0, `waiting` 1 (level 3). B: `count` 1 | S counts neither line | api |
+| TC-REP-004-04 | Payments and transfers | A payment prepared by P (who also holds `payment.approve`); a transfer requested by L (who also holds `stock_transfer.approve`) | `GET` as P, L and another approver of each | P: `PAYMENT_APPROVAL` `count` 0, `waiting` 1; L: `STOCK_TRANSFER_APPROVAL` `count` 0; the others 1 each | | api |
+| TC-REP-004-05 | Cash closes in review (BR-POS-007) | A session of cashier C closed above the limit by C; another of cashier D closed by supervisor S (UC-POS-005 A5); C, S and T hold `cash.read` and `cash.operate` | `GET` as C, S and T | C: `CASH_CLOSE_REVIEW` `count` 1 (D's), `waiting` 2. S: `count` 1 (C's). T: `count` 2 | A cashier with `cash.operate` only does not get the line | api |
+| TC-REP-004-06 | Sales, DTE alerts and low stock | Sales pending, rejected yesterday, rejected 31 days ago, with cancellation pending; two batches with alerts (an annulled DTE recorded, a duplicate that differs) and one without; three products low at one branch, one low at two branches, one low at one branch while its total across branches is above its minimum, and one with a minimum above 0 and no stock record anywhere | `GET` as `CONTADOR`; as `FIN_GER`; as `COMPRAS_AUX` | `CONTADOR`: `SALE_FEL_PENDING` 1, `SALE_FEL_REJECTED` 1 (`since` 30 days ago), `DTE_ALERTS` with each batch's count equal to UC-INT-003's `counts.alert`, newest first, the batch without alerts absent. `FIN_GER`: `SALE_VOID_PENDING` 1. `COMPRAS_AUX`: `LOW_STOCK` 5, UC-INV-006's `total` with `low=true` | The 31-day-old rejection is not counted; the product with no stock record is not low (BR-INV-004) | api |
+| TC-REP-004-07 | Lines only for who can act (BR-REP-008) | Every kind of waiting work; users with each seeded profile; a user with no permission | `GET` as each | `200` | Each profile gets exactly the lines of the table its codes allow, zero counts included (`AUDITOR`: none; `CAJERO`: the two sale lines); no permission: `lines` `[]` | api |
+| TC-REP-004-08 | Tenant isolation and parameters | Pending work in tenants A and B | `GET` as a user of B; `GET ?x=1`; no session | B's counts only; `400 QUERY_PARAM_INVALID` with `params.param` `x`; `401` | A's batches never appear in `batches` | api |
+
+---
+
+### UC-REP-005: Board view of a year ("Junta directiva")
+
+**Goal:** The finance manager prepares the board's view of a year: how the years compare, where the income came from by region, and the year's key figures, on screen and printed.
+
+**Description:** For a fiscal year Y, the current one by default, the answer has three parts:
+
+- **`years`:** for each fiscal year the company has opened (it has periods, UC-PER-002) from 2026 up to Y, at most the last five: its net sales, its other income (`OTHER_INCOME`), its result and its net margin (BR-REP-006). For a past year the figures are the income statement's (UC-FIN-004) over the whole year, January to December, from the stored balances. For the current year they run from January 1 to today, the same cut as `kpis` (the coordinator's call, 2026-11-30): the stored balances of the months before the current one plus the current month's lines dated on or before today, as UC-REP-003 reads them; a line dated after today is left out of both.
+- **`regions`:** UC-REP-002's answer for `kind=regions` over whole months: January to December for a past year, January to the current month for the current one (UC-REP-002 takes whole months only). The rows are the regions and "Sin asignar", each with its income, its share and its result, and the totals (BR-REP-005). The figures are the same to the cent, from the same statement. Its income is UC-REP-002's, net sales plus other income, with its own total, and the screen labels it so.
+- **`kpis`:** UC-REP-003's `results` and `liquidity` at the end of Y (December 31), or at today for the current year (user, 2026-11-30), with their levels (BR-REP-006, BR-REP-007).
+
+For the current year, the year card and `kpis` stop at today; only `regions` runs to the end of the current month, so a line dated after today counts there alone. The screen says "Cifras al {fecha}" over the cards and the key figures, and "Ingresos por región (ventas netas y otros ingresos), enero a {mes}" over the regions. Preliminary, as the statements are.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Books reader |
+| Trigger | Opens Reportes, Junta directiva, changes the year, or prints |
+
+**Preconditions:** Permission `report.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-REP-006, BR-REP-007, BR-REP-005, BR-FIN-004, BR-FIN-007, BR-APR-005
+
+**Prototype:** `bbafBoard` L4053-4077, `bbafStats` L4042-4051, wrappers L4494-4495 and L4804. Deliberate differences: the parity table "Junta Directiva".
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Junta directiva"; the year is the current one in `America/Guatemala` |
+| 2 | Web | Sends `GET /api/v1/reports/board?year=2026` |
+| 3 | System | Validates the parameter. In one read-only transaction (one snapshot), reads the company's opened years from 2026 to Y (`accounting_period`), keeps the last five, sums each one's figures into the sections of BR-FIN-004 (a past year from the stored balances, C-001; the current year to today, as UC-REP-003), runs UC-REP-002's statement for the regions over Y's whole months, and computes the key figures at Y's end or today as UC-REP-003 does |
+| 4 | System | Answers `200` |
+| 5 | Web | Shows "Junta directiva {año}" with the year picker (`?anio=`) and the tag "Preliminar". Then a card per year, oldest first (Ventas netas, Resultado, Margen neto with its level). Then "Ingresos por región (ventas netas y otros ingresos)" (Región, Ingresos, % participación, Resultado; "Sin asignar" last; footer "GRAN TOTAL" with "100.0 %" when the total income is not 0), and "Indicadores al {fecha}" (Margen bruto, Margen neto, Liquidez corriente, Prueba ácida, each with its level, and the figures behind them). "Imprimir" |
+
+#### Error Flows
+
+Beyond the common error flows of `UseCase-FIN.md` ("Common to every report": `AUTH_FORBIDDEN` with `report.read`):
+
+**E1: Invalid year** (at Step 3) [api] `QUERY_PARAM_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `400` with `params.param` `year` when it is not an integer, is before 2026, or is after the current year; with `params.param` naming it when the request has an unknown parameter |
+
+#### Alternative Flows
+
+**A1: A year not opened** (at Step 3)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Y has no periods: `years` holds only the opened years before it (none before 2026), `regions` answers as UC-REP-002's A1 (every active region and "Sin asignar" at zero), and `kpis` as UC-REP-003's A2 at Y's end or today |
+
+**A2: Print** (at Step 5)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | "Imprimir" |
+| 2 | Web | Prints the print layout (company, "Junta directiva {año}", "PRELIMINAR", the three parts); no request beyond the read |
+
+#### API Endpoint
+
+`GET /api/v1/reports/board`: synchronous, read-only, not a list.
+
+- **Parameters:** `year` (optional, integer, default the current year). **Filter whitelist:** `year`. No sort, no pagination. No `If-Match`, no `Idempotency-Key`.
+- **Answer:** `year`, `asOf` (the date of `kpis`), `preliminary`, and:
+  - `years`: `[{ year, from, to, netSales, otherIncome, result, netMarginBp }]`, oldest first, where `from` and `to` are dates (`YYYY-MM-DD`): January 1 and December 31, or today for the current year;
+  - `regions`: UC-REP-002's answer for its whole months `{ kind, from, to, rows, totals }` (`from`, `to` as `YYYY-MM`);
+  - `kpis`: `{ results, liquidity }` in UC-REP-003's shapes.
+- **Counts:** none. Stored balances (C-001), and UC-REP-002's lines for the regions (its plan, "Entities").
+
+**Sample Response** `200`, shortened
+
+```json
+{ "year": 2026, "asOf": "2026-11-30", "preliminary": true,
+  "years": [ { "year": 2026, "from": "2026-01-01", "to": "2026-11-30", "netSales": 5000000, "otherIncome": 0, "result": 700000,
+               "netMarginBp": { "value": 1400, "level": "GOOD" } } ],
+  "regions": { "kind": "regions", "from": "2026-01", "to": "2026-11",
+               "rows": [ { "value": { "id": "0193a5c2-…", "code": "01", "name": "Región Metropolitana", "active": true },
+                           "income": 4000000, "cost": 2500000, "expenses": 900000, "financial": 0, "result": 600000, "incomeShareBp": 8000 } ],
+               "totals": { "income": 5000000, "cost": 3200000, "expenses": 1100000, "financial": 0, "result": 700000 } },
+  "kpis": { "results": { "from": "2026-01-01", "netSales": 5000000, "costOfSales": 3200000, "operatingExpenses": 1100000, "result": 700000,
+                         "grossMarginBp": { "value": 3600, "level": "GOOD" }, "netMarginBp": { "value": 1400, "level": "GOOD" } },
+            "liquidity": { "currentAssets": 2600000, "inventories": 900000, "currentLiabilities": 2000000,
+                           "currentRatio": { "value": 13000, "level": "GOOD" }, "quickRatio": { "value": 8500, "level": "GOOD" } } } }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-REP-005-01 | Board on screen and in print | The demo company's year with sales on branches of two regions; signed in as `FIN_GER` | Open "Junta directiva"; print | The year's card, the regions with "GRAN TOTAL", the key figures with their levels | The tag "Preliminar"; the year in the URL; the print layout shows the company, the year and "PRELIMINAR" | e2e |
+| TC-REP-005-02 | The years and the key figures | Periods of 2026 and 2027 opened, the clock in November 2027; sales and costs in both | `year=2027`; `year=2026` | `200` | `years` 2026 (January 1 to December 31) and 2027 (January 1 to today); 2026's `netSales`, `otherIncome` and `result` equal UC-FIN-004's for the whole year; 2027's equal UC-REP-003's `results` at today, and a sale dated after today is in neither. `kpis` for 2027 equal UC-REP-003 at today, for 2026 UC-REP-003 at 2026-12-31. `asOf` says which | api |
+| TC-REP-005-03 | Regions equal the result by dimension | Income on branches of two regions and with no branch | `GET` | `200` | `regions` equals UC-REP-002's answer for `kind=regions` over the year's whole months: rows, shares and totals. Its `totals.income` equals the year card's `netSales` + `otherIncome` for a past year, and for the current year when no line is dated after today (a sale dated after today shows the difference: in the regions, not in the card) | api |
+| TC-REP-005-04 | At most five years, from 2026 | Every year 2026 to 2032 opened, the clock in 2032 | `year=2032`; `year=2029` | `200` | 2028 to 2032; then 2026 to 2029 | api |
+| TC-REP-005-05 | Parameters and a year not opened | 2026 opened; the clock in 2027, 2027 not opened | No `year`; `year=2025`; `year=2028`; `year=x`; `sort=year` | No `year` gives 2027 (A1: `years` holds 2026, the regions and the figures at zero); `400 QUERY_PARAM_INVALID` four times | | api |
+| TC-REP-005-06 | Permission and tenant isolation | Figures in tenants A and B; a user without `report.read` | `GET` as a reader of B; as the user | B's figures only; `403 AUTH_FORBIDDEN` with `params.permission` `report.read` | A's regions never appear | api |
+
+---
+
+### UC-REP-006: Control centre ("Centro de control")
+
+**Goal:** The accountant, the finance manager or the auditor sees at a glance whether the books can be trusted and closed: the state of the year's periods, whether the stored balances still match the journal, and which documents wait for an outside party or a second person.
+
+**Description:** At today in `America/Guatemala`, for the current year (BR-REP-010). The page needs `report.read`, and each section is also cut by the permission that shows its data (BR-REP-008; a section the person may not read is `null`):
+
+| Section (`field`) | Shown to | Holds | From |
+|---|---|---|---|
+| Períodos (`periods`) | `period.read` | The twelve periods of the year (`month`, `status` `OPEN` or `CLOSED`, `closedAt`) and, for each, `holds`: the documents that would refuse its close now (BR-PER-005), the sales dated in it pending certification or cancellation plus the cash sessions whose close date is in it and that wait for review. The same as UC-PER-003's refusal `PER_DOCUMENTS_PENDING`. A year not opened has `[]` | `accounting_period`; `sale_fel_open_idx`, `cash_session_review_idx` by month |
+| Verificación semanal (`balanceCheck`) | `report.read` | The last run of the ledger's weekly check of the stored balances (C-001) against the journal lines (`UseCase-JRN.md`, "The weekly balance check"): `ranAt`, `status` (`OK`, `DIFFERENCES`, `FAILED`), `rowsChecked`, `differences`, and `stale` (true when `ranAt` is more than eight days before now, by the application's clock). `null` when it never ran for the company | `balance_check_run` (ledger), read directly |
+| Ventas (`sales`) | `sale.read` | `felPending` (with `felPendingOldest`, the oldest sale date), `felRejected` (dated within the last 30 days, `since`), `voidPending` | `sale` |
+| Cierres de caja (`cashReviews`) | `cash.read` | `count` of sessions `EN_REVISION`, `oldest` close date | `cash_session` |
+| Conciliación bancaria (`bankStatements`) | `bank.read` | `open`: statements `ABIERTO`; `openBefore`: those of a month before the current one | `bank_statement` |
+| DTE recibidos (`dteBatches`) | `dte_import.read` and `supplier_invoice.read` | `batches` with alerts and `alerts`, their rows with an alert | `integrations.api.ReceivedDteAlerts` |
+| Aprobaciones (`approvalRounds`) | per subject: `supplier.read`, `customer.read`, `purchase_order.read`, `payment.read`, `stock_transfer.read` | For each subject the person may read, `{ subject, open, oldestOpenedAt }` over its open rounds; a subject the person may not read is left out of the list | `approval_round` |
+
+A count here is the company's: it is not cut by segregation of duties. The work a person may act on is UC-REP-004.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Books reader |
+| Trigger | Opens Reportes, Centro de control |
+
+**Preconditions:** Permission `report.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-REP-010, BR-REP-008, BR-PER-005, BR-SAL-010, BR-POS-007, BR-TRE-012, BR-INT-004, BR-APR-005
+
+**Prototype:** `controlCenter` L5350-5365. Deliberate differences: the parity table "Centro de Control".
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Centro de control" |
+| 2 | Web | Sends `GET /api/v1/reports/controls` |
+| 3 | System | Validates that the request has no parameter. In one read-only transaction (one snapshot), reads each section the session's permissions allow ("Entities", the queries); the others are `null` (the approvals: only the subjects it may read) |
+| 4 | System | Answers `200` |
+| 5 | Web | Shows "Centro de control" with: "Períodos {año}" (a row per month with its state, "Cerrado el {fecha}", and "{n} documentos impiden el cierre" when `holds` is above 0, linking to the periods screen, `/contabilidad/periodos?anio=`). "Verificación semanal de saldos": "Sin diferencias", "{n} saldos no coinciden con sus partidas" (error tone) or "La verificación no pudo completarse" (error tone), with "Última ejecución {fecha y hora}" and "{n} saldos revisados", plus a warning "La verificación no se ha ejecutado en más de 8 días" when `stale`, and "Aún no se ha ejecutado" when `null`. Then "Documentos en espera": each count with the link of UC-REP-004's lines (sales by FEL state, cash sessions in review, `/tesoreria/conciliacion?estado=ABIERTO`, each DTE batch with `?alerta=si`, the approval lists by status); a count of 0 shows "Ninguno" |
+
+#### Error Flows
+
+Beyond the common error flows of `UseCase-FIN.md` ("Common to every report": `AUTH_FORBIDDEN` with `report.read`):
+
+**E1: A parameter** (at Step 3) [api] `QUERY_PARAM_INVALID`: `400` with `params.param` naming it; the endpoint takes none.
+
+#### Alternative Flows
+
+**A1: The check never ran, or failed** (at Step 3): `balanceCheck` is `null` when the company has no run yet (a new company, or one with no user, which the job skips: `UseCase-JRN.md`); a run whose check failed (a time-out, an error) is `FAILED`, with `rowsChecked` and `differences` `null`.
+
+#### API Endpoint
+
+`GET /api/v1/reports/controls`: synchronous, read-only, not a list.
+
+- **Parameters:** none. No `If-Match`, no `Idempotency-Key`.
+- **Answer:** `year`, `today`, `periods`, `balanceCheck`, `sales`, `cashReviews`, `bankStatements`, `dteBatches`, `approvalRounds`, each as the table says, `null` when the session may not read it (`approvalRounds` is a list of the subjects it may read, possibly empty). `periods` comes in month order, and `approvalRounds` in the order `SUPPLIER`, `CUSTOMER`, `PURCHASE_ORDER`, `PAYMENT`, `STOCK_TRANSFER`.
+- **Counts:** `COUNT`, justified as UC-REP-004's ("Entities", "Counts"); the check's figures are stored by its run.
+
+**Sample Response** `200`, shortened, for a `CONTADOR` (no `bank.read`)
+
+```json
+{ "year": 2026, "today": "2026-11-30",
+  "periods": [ { "month": 10, "status": "CLOSED", "closedAt": "2026-11-05T22:10:00Z", "holds": 0 },
+               { "month": 11, "status": "OPEN", "closedAt": null, "holds": 2 } ],
+  "balanceCheck": { "ranAt": "2026-11-29T09:47:00Z", "status": "OK", "rowsChecked": 4218, "differences": 0, "stale": false },
+  "sales": { "felPending": 1, "felPendingOldest": "2026-11-30", "felRejected": 1, "since": "2026-10-31", "voidPending": 0 },
+  "cashReviews": { "count": 1, "oldest": "2026-11-29" },
+  "bankStatements": null,
+  "dteBatches": { "batches": 1, "alerts": 2 },
+  "approvalRounds": [ { "subject": "SUPPLIER", "open": 2, "oldestOpenedAt": "2026-11-27T15:02:00Z" },
+                      { "subject": "CUSTOMER", "open": 0, "oldestOpenedAt": null },
+                      { "subject": "PURCHASE_ORDER", "open": 1, "oldestOpenedAt": "2026-11-30T14:20:00Z" },
+                      { "subject": "PAYMENT", "open": 0, "oldestOpenedAt": null },
+                      { "subject": "STOCK_TRANSFER", "open": 0, "oldestOpenedAt": null } ] }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400).
+
+#### Test Cases
+
+The api tests live in `reporting`. The weekly check's own tests (its rows, its result, its failure, the grants) live in `ledger` with `BalanceDatabaseTest` and are named here (TC-REP-006-03), as 11a-1 named the changes it made to other modules.
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-REP-006-01 | Control centre on screen | The demo company, a run of the weekly check, a sale pending certification; signed in as `CONTADOR` | Open "Centro de control" | The periods of the year, "Sin diferencias" with the run's time, "Documentos en espera" with the sale | No "Conciliación bancaria" section (`CONTADOR` has no `bank.read`) | e2e |
+| TC-REP-006-02 | Periods and what holds their close (BR-PER-005) | October closed; a sale of November pending certification; a session of November in review | `GET` | `200` | The twelve months with UC-PER-001's states; November `holds` 2, the others 0; closing November is refused with `PER_DOCUMENTS_PENDING` (UC-PER-003) | api |
+| TC-REP-006-03 | The weekly check stored and shown (ledger and reporting) | A company with entries | No run: `GET`. Run the check (`BalanceCheck.run`); `GET`. Change a stored balance as the owner role; run; `GET`. Make the check fail (a statement time-out lowered for the test); run; `GET`. Move the clock nine days; `GET` | `balanceCheck` `null`; then `OK` with `rowsChecked` the company's `account_period_balance` rows and `differences` 0; then `DIFFERENCES` with 1; then `FAILED` with both figures `null`; then `stale` true | Each run is a new row (four rows); `ranAt` is the clock's; as the application role an `UPDATE` or `DELETE` of a run is refused (no grant); a company with no user gets no row | api |
+| TC-REP-006-04 | Each section by its permission (BR-REP-008) | Every kind of waiting document; users `CONTADOR`, `TESORERIA`, `AUDITOR`, `FIN_GER` | `GET` as each | `200` | `CONTADOR`: every section but `bankStatements` (`null`), the five subjects. `TESORERIA`: `periods` and `dteBatches` `null` (no `period.read`, no `dte_import.read`), subjects `SUPPLIER`, `CUSTOMER`, `PAYMENT`. `AUDITOR`: every section, the five subjects. `FIN_GER`: `dteBatches` `null`, subjects `PURCHASE_ORDER`, `PAYMENT`, `STOCK_TRANSFER` (no `supplier.read` or `customer.read`) | api |
+| TC-REP-006-05 | The waiting documents equal their lists | Sales pending, rejected (yesterday and 31 days ago) and with cancellation pending; two sessions in review; statements open for last month and this month; a batch with alerts; open rounds of each subject | `GET` as `ADMIN` | `200` | `sales` equals UC-SAL-001 filtered by `felStatus` (the rejected within 30 days); `cashReviews` UC-POS-001 with `status=EN_REVISION`; `bankStatements` `open` 2 and `openBefore` 1 (UC-TRE-010 with `status=ABIERTO`); `dteBatches` UC-INT-003's `counts.alert`; each subject's `open` its list with the pending statuses | api |
+| TC-REP-006-06 | Permission, parameters and tenant isolation | Documents and runs in tenants A and B; a user without `report.read` | `GET` as a reader of B; `?year=2026`; as the user | B's figures and B's last run only; `400 QUERY_PARAM_INVALID` with `params.param` `year`; `403 AUTH_FORBIDDEN` with `params.permission` `report.read` | | api |
+
+---
+
 ## Implementation Status
 
 | UC | Status |
 |---|---|
 | UC-REP-001 | Implemented (backend and web). Web 2026-11-30 (slice 11a-1 stage 3): `/reportes/libro-de-compras` ("Libro de compras" in "Reportes", `report.read`), the month in the URL, pages of 50, print loading every page, CSV; e2e TC-REP-001-01 (`web/e2e/reporting.purchase-book.spec.ts`). The web leaves out nothing of the use case; a page past the end (a stale link) says so with a way back to page 1; the book prints on letter landscape (13 columns), as the sales book now does. Backend implemented (2026-11-30, slice 11a-1 stage 2: `reporting.rep.PurchasesBook`, `GET /api/v1/reports/purchase-book` and its CSV; api tests TC-REP-001-02..06 in `reporting` (`rep.PurchasesBookApiTest`, `rep.PurchasesBookCapApiTest`), with the book's halves of TC-REP-001-09 and 11; the row-invoice agreement check compares the row's type and the NIT the invoice copied, `V20261130100000__int_dte_row_invoice_type`, TC-REP-001-12). Designed 2026-11-28 (D1..D4 decided the same day). The changes to UC-PAY-001..003, UC-INT-004 and UC-INT-005 built 2026-11-28 (stage 1; `UseCase-PAY.md`, "What slice 11a-1 adds"): TC-REP-001-07..14 built. Fix round of slice 11a-1 (2026-11-30): the row no longer carries `supplierId` (the user's decision on L3; TC-REP-001-09 asserts its absence), and the print checks that the pages it read agree (A3, L2, Claude's call on the coordinator's brief) |
 | UC-REP-002 | Implemented (backend and web). Web 2026-11-30 (slice 11a-1 stage 3): `/reportes/resultado-por-dimension` with the kind in `?tipo=` and the range in `?anio=&de=&a=`; the menu entries "Resultado por región" and "Resultado por línea de negocio" open it with their kind (a menu entry may carry a query since then, `bba-sidenav`); print and CSV; e2e TC-REP-002-01 (`web/e2e/reporting.results-by-dimension.spec.ts`). The web leaves out nothing of the use case; when the total income is 0 a note says the share is not computed. Backend implemented (2026-11-30, slice 11a-1 stage 2: `reporting.rep.ResultsByDimension`, `GET /api/v1/reports/results-by-dimension` and its CSV; api tests TC-REP-002-02..09 in `rep.ResultsByDimensionApiTest`; no new index, user 2026-11-30, the plan in "Entities"). Designed 2026-11-28 |
+| UC-REP-003 | Designed 2026-11-30 (slice 11a-2): `GET /api/v1/reports/dashboard`, the home page "Inicio" at `/` replacing the shell's `HomePage` ("Web of slice 11a-2"); with it `sales.api.ReceivablesTotal`, `purchasing.api.PayablesTotal` ("Entities") |
+| UC-REP-004 | Designed 2026-11-30 (slice 11a-2): `GET /api/v1/reports/pending`, the card "Por atender" of the home page; with it `integrations.api.ReceivedDteAlerts` ("Entities") |
+| UC-REP-005 | Designed 2026-11-30 (slice 11a-2): `GET /api/v1/reports/board`, `/reportes/junta-directiva` |
+| UC-REP-006 | Designed 2026-11-30 (slice 11a-2): `GET /api/v1/reports/controls`, `/reportes/centro-de-control`; with it the ledger's `balance_check_run`, written by its weekly check (`UseCase-JRN.md`, "The weekly balance check") |
 
 ## Error Codes Used
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `AUTH_FORBIDDEN` | 403 | UC-REP-001, UC-REP-002 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-REP-001, UC-REP-002 |
+| `AUTH_FORBIDDEN` | 403 | UC-REP-001, UC-REP-002, UC-REP-005, UC-REP-006 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-REP-001..006 |
 | `INT_ROW_MISMATCH` | 422 | UC-REP-001 (TC-REP-001-12: `field` `dteType`, raised by UC-INT-004) |
 | `PAY_VAT_CREDIT_NOT_ALLOWED` | 422 | UC-REP-001 (TC-REP-001-08: `dteType` `FPEQ`, raised by UC-PAY-003) |
 | `VALIDATION_FAILED` | 400 | UC-REP-001 (TC-REP-001-07, raised by UC-PAY-003) |
 | `FIN_EXPORT_TOO_LARGE` | 422 | UC-REP-001 |
 | `PAGE_SIZE_INVALID` | 400 | UC-REP-001 |
-| `QUERY_PARAM_INVALID` | 400 | UC-REP-001, UC-REP-002 |
+| `QUERY_PARAM_INVALID` | 400 | UC-REP-001..006 |
+| `APR_SEGREGATION_OF_DUTIES` | 422 | UC-REP-004 (TC-REP-004-02: the step a count leaves out, raised by UC-SUP-006) |
+| `PER_DOCUMENTS_PENDING` | 409 | UC-REP-006 (TC-REP-006-02: a period whose `holds` is above 0, raised by UC-PER-003) |
 
-No new code: the books' codes serve both; the codes the changes to UC-PAY-003 and UC-INT-004 raise are theirs, with a new `params` value each (`ERROR_CODES.md`).
+No new code: the books' codes serve both; the codes the changes to UC-PAY-003 and UC-INT-004 raise are theirs, with a new `params` value each (`ERROR_CODES.md`). Slice 11a-2 adds none either: its four reads refuse only a parameter (`QUERY_PARAM_INVALID`) and, for the board and the control centre, the missing `report.read`; a hidden tile, line or section is `null`, not an error (BR-REP-008).
 
 ## Permissions Summary
 
 | Permission | Use cases | Profiles |
 |---|---|---|
-| `report.read` | UC-REP-001, UC-REP-002, and their CSV downloads | `ADMIN`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
+| `report.read` | UC-REP-001, UC-REP-002, and their CSV downloads; UC-REP-005, UC-REP-006; the tiles `results` and `liquidity` of UC-REP-003 | `ADMIN`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
+| none (`@AuthenticatedOnly`) | UC-REP-003, UC-REP-004: every signed-in user; each tile, line or section by the code that shows its data, the tables of UC-REP-003 ("The tiles"), UC-REP-004 ("The lines") and UC-REP-006 (BR-REP-008) | every profile |
 
 The internal number's link to the invoice (UC-REP-001) is shown only for `supplier_invoice.read`, which every seeded profile holding `report.read` holds (`PERMISSIONS.md`, "Seeded profiles"). `report.read` itself shows suppliers' NITs, legal names and invoice numbers (the purchases book) and dimension values' codes and names (the result by dimension) to whoever holds it, even without `supplier_invoice.read`, `supplier.read` or `dimension.read` (the user, 2026-11-30, L3 of the security review of slice 11a-1; `PERMISSIONS.md`). No new permission. Audit actions written: `report.export` (`UseCase-FIN.md`, "Common to every report").
+
+Slice 11a-2 adds no permission (`PERMISSIONS.md`, "REP"). The home page answers every signed-in user; what each part needs is in its use case. Three choices go beyond the user's list, accepted as the coordinator's calls (2026-11-30): the inventory value needs `stock_cost.read` besides `stock.read`, the code that shows every stock value; the payables before today need `payment.read` too; and the control centre's sections are each cut by their own code under `report.read`, so a `TESORERIA` user does not see the periods and a `CONTADOR` user does not see the bank statements (BR-REP-008).

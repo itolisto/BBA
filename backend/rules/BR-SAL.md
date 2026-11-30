@@ -98,9 +98,9 @@ Final-consumer limit: BR-TAX-004. Legal identity of a DTE: BR-INT-001.
 | Statement | A sale is saved EMITIDA and PENDIENTE (of certification); the certifier's authorisation makes it CERTIFICADO, with the DTE's UUID, series, number and certification date; its rejection makes it RECHAZADO and ANULADA at once (BR-SAL-013); a void asked of a CERTIFICADO sale makes it ANULACION_PENDIENTE, which the certifier's cancellation turns into ANULADO and ANULADA and its refusal back into CERTIFICADO; ANULADA is terminal. No other change is allowed, and a sale's figures never change after its issue. |
 | Source | ADR-0018 (accepted by the user 2026-11-24): the consequences' states `PENDIENTE`, `CERTIFICADO`, `RECHAZADO`, `ANULACION_PENDIENTE`, `ANULADO`. The prototype certifies nothing (`felEstado` `DEMO_SIN_CERTIFICACION`, L10980). Designed with increment 7b-1 (2026-11-24) |
 | Status | Draft |
-| Enforced by | UC-SAL-003 (steps 12 to 14, A1 to A3), UC-SAL-004 (steps 4 to 6, E3, E12, A2), UC-SAL-001 (the filters), UC-SAL-002 (the labels); database: the status guard on `sale` (TC-SAL-003-24) |
+| Enforced by | UC-SAL-003 (steps 12 to 14, A1 to A3), UC-SAL-004 (steps 4 to 6, E3, E12, A2), UC-SAL-001 (the filters), UC-SAL-002 (the labels); database: the status guard on `sale` (TC-SAL-003-24); UC-REP-006 (`sales`: the FEL states pending, rejected and with cancellation pending; TC-REP-006-05), designed 2026-11-30 (slice 11a-2) |
 | Related / Conflicts | BR-INT-001 (a sale is a DTE only once certified), BR-SAL-011, BR-SAL-012, BR-SAL-013, ADR-0018 |
-| Last reviewed | 2026-11-24 |
+| Last reviewed | 2026-11-30 (slice 11a-2 designed: Enforced by); 2026-11-24 |
 
 ### BR-SAL-011: What a sale pending certification is
 | Field | Value |
@@ -128,9 +128,9 @@ Final-consumer limit: BR-TAX-004. Legal identity of a DTE: BR-INT-001.
 | Statement | When the certifier rejects a sale, the system voids it in the same step that records the rejection: its entries are reversed on the sale's date, its stock returns, its balance is lowered and it becomes RECHAZADO and ANULADA, with the certifier's code in the audit event; no person and no `sale.void` is needed, and a corrected sale is issued anew with its own number. |
 | Source | ADR-0018, "Rejection" (decided by the user 2026-11-24): a rejected sale has no legal document and must not stand. Designed with increment 7b-1 (2026-11-24); the stock's return dated the business date of the rejection rather than the sale's (BR-INV-013, BR-INV-009), a departure from the ADR's "on the sale's own date", which holds for the entries; accepted by the user 2026-11-25 (ADR-0018, amendment 1 (a)) |
 | Status | Draft |
-| Enforced by | UC-SAL-003 (A2; TC-SAL-003-16) |
+| Enforced by | UC-SAL-003 (A2; TC-SAL-003-16); UC-REP-004 (`SALE_FEL_REJECTED` over 30 days, a rejection being final; TC-REP-004-06), designed 2026-11-30 (slice 11a-2) |
 | Related / Conflicts | BR-SAL-010, BR-PER-005 (the period stays open while the sale is pending, so the reversal fits in it), BR-INV-013, BR-JRN-014 |
-| Last reviewed | 2026-11-24 |
+| Last reviewed | 2026-11-30 (slice 11a-2 designed: Enforced by); 2026-11-24 |
 
 ### BR-SAL-014: Posting a sale
 | Field | Value |
@@ -208,9 +208,9 @@ Final-consumer limit: BR-TAX-004. Legal identity of a DTE: BR-INT-001.
 | Statement | Refines BR-SAL-004. At a date `asOf`, each open credit sale is aged by the days past its due date: current (not yet due, 0 days or less), 1-30, 31-60, 61-90 or over 90 days. At `asOf`, a credit sale counts when it is dated on or before `asOf`, was never rejected by the certifier, and is not annulled on or before `asOf` (the business date of its annulment); pending certification or with its cancellation pending it counts, as in the customer's balance (BR-CLI-005). Such a sale counts though it cannot be collected yet (a receipt applies only to a certified sale, BR-SAL-011), because its receivable posts at issue; a sale the certifier rejected never counts, its entries reversed by the system (BR-SAL-013). Its balance at that date is its total less the applications of the receipts dated on or before `asOf` that are posted, or voided after `asOf` (the void's business date); from increment 10a-2 (built 2026-11-27) a receipt whose cheque was returned on or before `asOf` (the return's date) by a return not voided on or before `asOf` (the return void's business date) does not count, and one returned after `asOf` still does (BR-SAL-022). At today the total of the aging equals the customers' stored balances. |
 | Source | Prototype `VISTAS.cartera` L1933-1973 (EMITIDA credit sales with a balance, aged from the sale date plus a fixed 30 days against the constant HOY; not ported: BR-CLI-006 superseded). Conflict #7 decided by the user 2026-11-24 (c-02 (a)): from each sale's due date (BR-SAL-004). User, 2026-11-25 (approved the 7b-2 list): buckets Corriente, 1–30, 31–60, 61–90, +90 and Total, as of a date. The `asOf` clauses mirror the payables' (BR-PAY-007, increment 6c-2); leaving out a sale the certifier rejected (never a document the customer owes) is Claude's choice (Draft) |
 | Status | Draft |
-| Enforced by | UC-SAL-006 (main flow, A1; TC-SAL-006-02, TC-SAL-006-03, TC-SAL-006-09), designed and built with increment 7b-2 (2026-11-25, backend and web); UC-SAL-006 (the returns at `asOf`, A1), designed with increment 10a-2 (2026-11-27), tested under UC-SAL-011 (TC-SAL-011-09); the returns at `asOf` backend built 2026-11-27 (10a-2 stage 2, `ReceivablesService`, TC-SAL-011-09; plans in `ReceiptReturnIndexPlanTest`) |
+| Enforced by | UC-SAL-006 (main flow, A1; TC-SAL-006-02, TC-SAL-006-03, TC-SAL-006-09), designed and built with increment 7b-2 (2026-11-25, backend and web); UC-SAL-006 (the returns at `asOf`, A1), designed with increment 10a-2 (2026-11-27), tested under UC-SAL-011 (TC-SAL-011-09); the returns at `asOf` backend built 2026-11-27 (10a-2 stage 2, `ReceivablesService`, TC-SAL-011-09; plans in `ReceiptReturnIndexPlanTest`); UC-REP-003 (`receivables` before today: the aging's total at the date; TC-REP-003-07), designed 2026-11-30 (slice 11a-2) |
 | Related / Conflicts | BR-SAL-004 (refined: the due date), BR-CLI-005, BR-CLI-006 (superseded), BR-PAY-007 (the same for suppliers), BR-SAL-013 (a rejected sale is annulled by the system), BR-SAL-022 (a returned cheque at a date, 10a-2) |
-| Last reviewed | 2026-11-27 (10a-2 built and committed: Statement); 2026-11-27 (10a-2); 2026-11-25 |
+| Last reviewed | 2026-11-30 (slice 11a-2 designed: Enforced by); 2026-11-27 (10a-2 built and committed: Statement); 2026-11-27 (10a-2); 2026-11-25 |
 
 ### BR-SAL-022: A returned cheque
 | Field | Value |
