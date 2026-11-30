@@ -40,6 +40,14 @@ internal class SupplierInvoicesApi(
             .associateBy { it.id }
     }
 
+    @Transactional(propagation = Propagation.MANDATORY)
+    override fun voided(): List<UUID> =
+        jdbc
+            .sql("SELECT id FROM supplier_invoice WHERE tenant_id = :tenant AND status = 'ANULADA' ORDER BY id")
+            .param("tenant", TenantContext.require())
+            .query { rs, _ -> rs.getObject("id", UUID::class.java) }
+            .list()
+
     override fun parse(body: JsonNode?): SupplierInvoiceCommand = SupplierInvoiceCommand(parser.parse(body))
 
     @Transactional(propagation = Propagation.MANDATORY)

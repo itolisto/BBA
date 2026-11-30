@@ -1,5 +1,9 @@
 package com.bbacore.purchasing.pay
 
+import com.bbacore.platform.api.tenant.TenantTransaction
+import com.bbacore.purchasing.api.PayablesAt
+import com.bbacore.purchasing.api.PayablesSource
+import com.bbacore.purchasing.api.PayablesTotal
 import com.bbacore.purchasing.pur.fieldErrors
 import com.bbacore.purchasing.pur.ifMatch
 import com.bbacore.purchasing.pur.long
@@ -10,9 +14,12 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -20,6 +27,10 @@ import java.util.concurrent.TimeUnit
 
 /** UC-PAY-010: void a supplier payment (BR-PAY-019, BR-JRN-014); UC-PAY-004 E4 and UC-PAY-005 with payments (BR-PAY-007, C-004). */
 class SupplierPaymentVoidApiTest : AbstractApiTest() {
+    @Autowired private lateinit var payablesTotal: PayablesTotal
+
+    @Autowired private lateinit var tenantTransaction: TenantTransaction
+
     private fun desk(): PaymentDesk {
         val signer = { tenant: UUID, permissions: Array<out String> -> signedIn(tenant, *permissions) }
         return PaymentDesk(PayCompany(clock, signer), signer)
@@ -245,6 +256,48 @@ class SupplierPaymentVoidApiTest : AbstractApiTest() {
         assertEquals(50_000, at(12).read<Int>("$.totals.total"), "the voided payment counts at D + 12, voided after it")
         assertEquals(60_000, at(20).read<Int>("$.totals.total"), "and not at D + 20; the pending payment never counts")
         assertEquals(60_000L, c.balance(supplier))
+    }
+
+    /**
+     * `purchasing.api.PayablesTotal` (slice 11a-2, for UC-REP-003's "Cuentas por pagar"): at today the stored balances (C-004), equal to
+     * UC-PAY-005's total at today; at an earlier date UC-PAY-005's total at that date, to the cent, for every supplier of the company.
+     */
+    @Test
+    fun `PayablesTotal equals UC-PAY-005's total at today and at an earlier date`() {
+        val d = desk()
+        val c = d.c
+        val day0 = c.today().minusDays(20)
+        val supplier = c.supplier(creditDays = 0)
+        val invoice = d.invoiceOf(100_000, supplier = supplier, date = day0)
+        d.posted(d.body(listOf(invoice to 40_000L), supplier = supplier, date = day0.plusDays(5)))
+        val voided = d.posted(d.body(listOf(invoice to 10_000L), supplier = supplier, date = day0.plusDays(10)))
+        d.void(voided).andExpect(status().isOk)
+        d.prepared(d.body(listOf(invoice to 20_000L), supplier = supplier, date = day0.plusDays(3)))
+        d.invoiceOf(30_000, date = day0.plusDays(8))
+        desk().invoiceOf(999_000)
+
+        fun aging(asOf: LocalDate): Long =
+            checkNotNull(
+                d.reader
+                    .get(PAYABLES, "asOf" to asOf.toString())
+                    .read<Any>("$.totals.total")
+                    .long(),
+            )
+
+        fun total(asOf: LocalDate): PayablesAt = tenantTransaction.execute(c.tenant) { payablesTotal.at(asOf) }
+
+        val today = c.today()
+        val now = total(today)
+        assertEquals(PayablesAt(aging(today), PayablesSource.STORED), now)
+        assertEquals(c.balance(supplier) + c.balance(c.supplier), now.amount)
+        assertEquals(60_000L + 30_000, now.amount, "the pending payment never counts; the other company's invoice left out")
+        for (days in listOf(4L, 6L, 12L)) {
+            val at = day0.plusDays(days)
+            assertEquals(PayablesAt(aging(at), PayablesSource.AGING), total(at), "at D + $days")
+        }
+        assertEquals(100_000L, total(day0.plusDays(4)).amount)
+        assertEquals(50_000L + 30_000, total(day0.plusDays(12)).amount, "the payment voided after D + 12 still counts")
+        assertThrows<IllegalArgumentException> { total(today.plusDays(1)) }
     }
 
     @Test

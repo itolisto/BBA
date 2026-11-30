@@ -70,6 +70,37 @@ data class ApprovalRound(
 )
 
 /**
+ * An open round at its next step, as one person sees it (slice 11a-2: the work waiting for them, UC-REP-004, and the open rounds of
+ * the control centre, UC-REP-006). [next] is `VALIDATE` while a two-step round has no validation, else `APPROVE`. [barredAs] is why
+ * segregation of duties (BR-APR-002) keeps the person from [next], by the very rule [Approvals.validate] and [Approvals.approve]
+ * apply: the submitter, an editor, and for `APPROVE` the validator; null when the engine would take that step from them. A bar the
+ * subject adds on its own (a purchase order's level, BR-PUR-001) is the subject module's to apply.
+ */
+data class OpenRound(
+    val subject: Subject,
+    val roundId: UUID,
+    val stepCount: Int,
+    val next: StepKind,
+    val openedAt: Instant,
+    val barredAs: RoundRole?,
+)
+
+/** How many open rounds wait at a step ([waiting]) and how many of them one person may take ([count]). */
+data class PendingCount(
+    val count: Int,
+    val waiting: Int,
+)
+
+/** The rounds of [type] at the step [next] among these: all of them, and those segregation does not bar the person from. */
+fun List<OpenRound>.pending(
+    type: SubjectType,
+    next: StepKind,
+): PendingCount {
+    val at = filter { it.subject.type == type && it.next == next }
+    return PendingCount(count = at.count { it.barredAs == null }, waiting = at.size)
+}
+
+/**
  * The approval engine (ADR-0017): the rounds of a subject and their steps, in the caller's transaction. The caller has locked
  * the subject's row first and checked its own status and the permission of the step; the engine checks the order of the steps
  * and segregation of duties (BR-APR-002), which the database checks again.
@@ -117,6 +148,16 @@ interface Approvals {
 
     /** Every round of [subject], newest first, each with its steps in the order they happened. */
     fun history(subject: Subject): List<ApprovalRound>
+
+    /**
+     * The company's open rounds of [types], each at its next step with whether segregation bars [actor] from it ([OpenRound]); a
+     * read, nothing locked. Ordered by subject type, opening time and id. A company holds tens of open rounds (UseCase-REP.md,
+     * "Entities"): one statement through `approval_round_one_open_uq` and `approval_step_round_idx`.
+     */
+    fun open(
+        types: Set<SubjectType>,
+        actor: UUID,
+    ): List<OpenRound>
 }
 
 /** Who a person is in a round, the reason segregation bars them (`params.role` of `APR_SEGREGATION_OF_DUTIES`). */

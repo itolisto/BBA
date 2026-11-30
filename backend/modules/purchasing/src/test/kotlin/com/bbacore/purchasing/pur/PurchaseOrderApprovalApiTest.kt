@@ -1,17 +1,74 @@
 package com.bbacore.purchasing.pur
 
+import com.bbacore.approval.api.PendingCount
+import com.bbacore.platform.api.tenant.TenantTransaction
+import com.bbacore.purchasing.api.PurchaseOrderApprovals
+import com.bbacore.purchasing.api.PurchaseOrderPending
 import com.bbacore.testsupport.AbstractApiTest
+import com.bbacore.testsupport.TestClient
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.util.UUID
 
 /** UC-PUR-006..009: review, authorisation, rejection and cancellation (BR-PUR-001, BR-PUR-002, BR-APR-002; ADR-0017). */
 class PurchaseOrderApprovalApiTest : AbstractApiTest() {
+    @Autowired private lateinit var purchaseOrderApprovals: PurchaseOrderApprovals
+
+    @Autowired private lateinit var tenantTransaction: TenantTransaction
+
     private fun company() = PurchasingCompany(clock) { tenant, permissions -> signedIn(tenant, *permissions) }
+
+    /** The purchase-order lines of UC-REP-004 for [person], with `approve_unlimited` when [unlimited] (slice 11a-2). */
+    private fun PurchasingCompany.pendingFor(
+        person: TestClient,
+        unlimited: Boolean,
+    ): PurchaseOrderPending = tenantTransaction.execute(tenant) { purchaseOrderApprovals.pending(idOf(person), unlimited) }
+
+    /**
+     * `purchasing.api.PurchaseOrderApprovals` (slice 11a-2, for UC-REP-004's purchase-order lines): what it counts for a person is what
+     * the review and the authorisation accept from them; the submitter never counts (BR-APR-002), the reviewer does not count the
+     * authorisation (BR-PUR-002), and a level-3 order counts only with `purchase_order.approve_unlimited` (BR-PUR-001).
+     */
+    @Test
+    fun `the orders a person may review or authorise are the steps the endpoints accept from them`() {
+        val c = company()
+        val submitter = signedIn(c.tenant, READ, CREATE, REVIEW, APPROVE, UNLIMITED)
+        val reviewer = signedIn(c.tenant, READ, REVIEW, APPROVE, UNLIMITED)
+        val approver = c.manager
+        val director = c.director
+        val one = c.pending(10_000, submitter)
+        val three = c.pending(2_500_001, submitter)
+        company().pending(10_000)
+
+        assertEquals(PurchaseOrderPending(PendingCount(2, 2), PendingCount(0, 0)), c.pendingFor(reviewer, unlimited = true))
+        assertEquals(PurchaseOrderPending(PendingCount(0, 2), PendingCount(0, 0)), c.pendingFor(submitter, unlimited = true))
+        assertEquals("SUBMITTER", c.review(one, submitter).expectError(422, "APR_SEGREGATION_OF_DUTIES").read<String>("$.params.role"))
+        assertEquals("SUBMITTER", c.review(three, submitter).expectError(422, "APR_SEGREGATION_OF_DUTIES").read<String>("$.params.role"))
+        c.review(three, reviewer).andExpect(status().isOk)
+
+        assertEquals(PurchaseOrderPending(PendingCount(1, 1), PendingCount(0, 1)), c.pendingFor(reviewer, unlimited = true))
+        assertEquals(PurchaseOrderPending(PendingCount(0, 1), PendingCount(0, 1)), c.pendingFor(submitter, unlimited = true))
+        assertEquals(PendingCount(0, 1), c.pendingFor(approver, unlimited = false).authorization, "level 3 without the unlimited code")
+        assertEquals(PendingCount(1, 1), c.pendingFor(director, unlimited = true).authorization)
+        assertEquals("VALIDATOR", c.approve(three, reviewer).expectError(422, "APR_SEGREGATION_OF_DUTIES").read<String>("$.params.role"))
+        assertEquals("SUBMITTER", c.approve(three, submitter).expectError(422, "APR_SEGREGATION_OF_DUTIES").read<String>("$.params.role"))
+        assertEquals(UNLIMITED, c.approve(three, approver).expectError(403, "AUTH_FORBIDDEN").read<String>("$.params.permission"))
+        c.approve(three, director).andExpect(status().isOk)
+
+        // A level-2 order: the approver without the unlimited code counts it and authorises it.
+        val two = c.reviewed(500_001, submitter = submitter, by = reviewer)
+        assertEquals(PendingCount(1, 1), c.pendingFor(approver, unlimited = false).authorization)
+        assertEquals(PendingCount(0, 1), c.pendingFor(reviewer, unlimited = true).authorization)
+        c.approve(two, approver).andExpect(status().isOk)
+        c.review(one, reviewer).andExpect(status().isOk)
+        assertEquals(PurchaseOrderPending(PendingCount(0, 0), PendingCount(0, 0)), c.pendingFor(reviewer, unlimited = true))
+        assertEquals(PurchaseOrderPending(PendingCount(0, 0), PendingCount(0, 0)), c.pendingFor(director, unlimited = true))
+    }
 
     // ---- UC-PUR-006 -------------------------------------------------------------------------------------------------------------
 

@@ -1,12 +1,18 @@
 package com.bbacore.integrations.sal
 
 import com.bbacore.integrations.api.SimulatedMode
+import com.bbacore.platform.api.tenant.TenantTransaction
+import com.bbacore.sales.api.ReceivablesAt
+import com.bbacore.sales.api.ReceivablesSource
+import com.bbacore.sales.api.ReceivablesTotal
 import com.bbacore.testsupport.TestClient
 import com.jayway.jsonpath.JsonPath
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.nio.charset.StandardCharsets
@@ -16,6 +22,10 @@ import java.util.UUID
 
 /** UC-SAL-006: the receivables aged by customer at a date (increment 7b-2, BR-SAL-021). */
 class ReceivablesApiTest : SaleTestBase() {
+    @Autowired private lateinit var receivablesTotal: ReceivablesTotal
+
+    @Autowired private lateinit var tenantTransaction: TenantTransaction
+
     /** Moves the clock to noon of [day] in Guatemala. */
     private fun at(day: LocalDate) = clock.setTo(day.atTime(12, 0).atZone(ZoneId.of("America/Guatemala")).toInstant())
 
@@ -247,5 +257,50 @@ class ReceivablesApiTest : SaleTestBase() {
             assertEquals(c.balance(customer), rows.single { (it["customer"] as Map<*, *>)["id"] == customer.toString() }["total"].long())
         }
         assertEquals(customers.sumOf { c.balance(it) }, page.read<Any>("$.totals.total").long())
+    }
+
+    /**
+     * `sales.api.ReceivablesTotal` (slice 11a-2, for UC-REP-003's "Cuentas por cobrar"): at today the stored balances (C-005), equal to
+     * this use case's total at today; at an earlier date this use case's total at that date, to the cent.
+     */
+    @Test
+    fun `ReceivablesTotal equals the aging's total at today and at an earlier date`() {
+        val c = company()
+        val other = company()
+        val today = c.today()
+        val d0 = today.minusDays(10)
+        at(d0.minusDays(5))
+        val s1 = sold(c, 100_000)
+        sold(c, 30_000)
+        val s4 = sold(c, 40_000)
+        at(d0.minusDays(1))
+        var desk = desk(c)
+        desk.record(desk.body(listOf(s1 to 40_000L), date = d0.minusDays(1))).andExpect(status().isCreated)
+        at(d0.plusDays(2))
+        desk = desk(c)
+        desk.record(desk.body(listOf(s1 to 20_000L), date = d0.plusDays(2))).andExpect(status().isCreated)
+        c.void(s4, version = saleVersion(c, s4), by = desk.finance).andExpect(status().isOk)
+        sold(c, 7_000)
+        sold(other, 999_000)
+        clock.reset()
+        val reader = desk(c).treasurer
+
+        fun aging(asOf: LocalDate): Long =
+            reader
+                .get(RECEIVABLES, "asOf" to asOf.toString())
+                .andExpect(status().isOk)
+                .read<Any>("$.totals.total")
+                .long()
+
+        fun total(asOf: LocalDate): ReceivablesAt = tenantTransaction.execute(c.tenant) { receivablesTotal.at(asOf) }
+
+        val now = total(today)
+        assertEquals(ReceivablesAt(aging(today), ReceivablesSource.STORED), now)
+        assertEquals(c.balance(), now.amount)
+        assertEquals(100_000L - 60_000 + 30_000 + 7_000, now.amount, "the voided S4 and the other company's sale left out")
+        val earlier = total(d0)
+        assertEquals(ReceivablesAt(aging(d0), ReceivablesSource.AGING), earlier)
+        assertEquals(100_000L - 40_000 + 30_000 + 40_000, earlier.amount, "the later receipt not subtracted, S4 still live at D")
+        assertThrows<IllegalArgumentException> { total(today.plusDays(1)) }
     }
 }

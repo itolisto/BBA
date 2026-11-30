@@ -27,10 +27,7 @@ internal class PayablesService(
         asOf: LocalDate,
         supplierId: UUID?,
     ): PayablesResponse {
-        val aggregate =
-            AGGREGATE_TEMPLATE
-                .replace("SUPPLIER_FILTER", if (supplierId != null) "AND i.supplier_id = :supplier " else "")
-                .replace("PAYMENT_FILTER", if (supplierId != null) "AND p.supplier_id = :supplier " else "")
+        val aggregate = aggregate(supplierId)
         val params =
             mapOf(
                 "tenant" to TenantContext.require(),
@@ -57,25 +54,7 @@ internal class PayablesService(
                 ).params(params)
                 .query { rs, _ -> item(rs) }
                 .list()
-        val totals =
-            jdbc
-                .sql(
-                    "$aggregate SELECT count(*) AS suppliers, coalesce(sum(a.invoice_count), 0) AS invoice_count, " +
-                        "coalesce(sum(a.total), 0) AS total, coalesce(sum(a.current_), 0) AS current_, coalesce(sum(a.d30), 0) AS d30, " +
-                        "coalesce(sum(a.d60), 0) AS d60, coalesce(sum(a.d90), 0) AS d90, coalesce(sum(a.over90), 0) AS over90 FROM agg a",
-                ).params(params)
-                .query { rs, _ ->
-                    rs.getLong("suppliers") to
-                        PayablesAmounts(
-                            invoiceCount = rs.getLong("invoice_count"),
-                            total = rs.getLong("total"),
-                            current = rs.getLong("current_"),
-                            due1To30 = rs.getLong("d30"),
-                            due31To60 = rs.getLong("d60"),
-                            due61To90 = rs.getLong("d90"),
-                            dueOver90 = rs.getLong("over90"),
-                        )
-                }.single()
+        val totals = totals(asOf, supplierId)
         return PayablesResponse(
             asOf = asOf,
             items = rows.take(request.size),
@@ -83,6 +62,38 @@ internal class PayablesService(
             page = PageInfo(size = request.size, hasNext = rows.size > request.size, total = totals.first),
         )
     }
+
+    /**
+     * The totals row of the aging at [asOf] (of [supplierId], or of every supplier when null) and the number of suppliers in it: the
+     * statement of [aging], in the caller's transaction. `purchasing.api.PayablesTotal` reads the company's total before today here.
+     */
+    fun totals(
+        asOf: LocalDate,
+        supplierId: UUID?,
+    ): Pair<Long, PayablesAmounts> =
+        jdbc
+            .sql(
+                "${aggregate(supplierId)} SELECT count(*) AS suppliers, coalesce(sum(a.invoice_count), 0) AS invoice_count, " +
+                    "coalesce(sum(a.total), 0) AS total, coalesce(sum(a.current_), 0) AS current_, coalesce(sum(a.d30), 0) AS d30, " +
+                    "coalesce(sum(a.d60), 0) AS d60, coalesce(sum(a.d90), 0) AS d90, coalesce(sum(a.over90), 0) AS over90 FROM agg a",
+            ).params(mapOf("tenant" to TenantContext.require(), "asOf" to asOf, "supplier" to supplierId))
+            .query { rs, _ ->
+                rs.getLong("suppliers") to
+                    PayablesAmounts(
+                        invoiceCount = rs.getLong("invoice_count"),
+                        total = rs.getLong("total"),
+                        current = rs.getLong("current_"),
+                        due1To30 = rs.getLong("d30"),
+                        due31To60 = rs.getLong("d60"),
+                        due61To90 = rs.getLong("d90"),
+                        dueOver90 = rs.getLong("over90"),
+                    )
+            }.single()
+
+    private fun aggregate(supplierId: UUID?): String =
+        AGGREGATE_TEMPLATE
+            .replace("SUPPLIER_FILTER", if (supplierId != null) "AND i.supplier_id = :supplier " else "")
+            .replace("PAYMENT_FILTER", if (supplierId != null) "AND p.supplier_id = :supplier " else "")
 
     private fun item(rs: ResultSet) =
         PayablesItem(

@@ -215,6 +215,13 @@ interface SupplierInvoices {
     /** The number and status of each of [ids] that is an invoice of the tenant, in one statement; plain read. */
     fun states(ids: Collection<UUID>): Map<UUID, InvoiceState>
 
+    /**
+     * The ids of the tenant's voided invoices (`ANULADA`), in id order, in one statement; plain read. A void is rare, so they are few
+     * (slice 11a-2: `integrations.api.ReceivedDteAlerts` finds through them the recorded DTE rows whose invoice was voided, which
+     * UC-INT-003 analyses again, `UseCase-REP.md`, "Entities").
+     */
+    fun voided(): List<UUID>
+
     /** UC-PAY-003 E2: [body] read and validated as `POST /api/v1/supplier-invoices` does (the same parser); no lock, no write. */
     fun parse(body: JsonNode?): SupplierInvoiceCommand
 

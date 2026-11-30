@@ -1,5 +1,11 @@
 package com.bbacore.partners.cli
 
+import com.bbacore.approval.api.Approvals
+import com.bbacore.approval.api.PendingCount
+import com.bbacore.approval.api.StepKind
+import com.bbacore.approval.api.SubjectType
+import com.bbacore.approval.api.pending
+import com.bbacore.platform.api.tenant.TenantTransaction
 import com.bbacore.testsupport.TestClient
 import com.bbacore.testsupport.TestDimensions
 import com.bbacore.testsupport.TestTenants
@@ -9,6 +15,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
@@ -21,6 +28,10 @@ import java.util.concurrent.TimeUnit
 
 /** UC-CLI-001..009: customers and their approval (ADR-0017 amendment 4, BR-CLI, BR-APR-002). The database's guards: [CustomerDatabaseTest]. */
 class CustomerApiTest : CustomerTestBase() {
+    @Autowired private lateinit var approvals: Approvals
+
+    @Autowired private lateinit var tenantTransaction: TenantTransaction
+
     private fun Company.patch(
         id: String,
         json: String,
@@ -914,6 +925,51 @@ class CustomerApiTest : CustomerTestBase() {
             .andExpect(jsonPath("$.params.missing").value(contains("EXEMPTION_EXPIRED")))
         assertEquals(listOf("OPEN"), c.rounds(lastDay))
         assertTrue(auditEvents(c.tenant, "customer.approve").isEmpty())
+    }
+
+    /** What the approval engine's read of the open rounds counts for [person] at [next] (slice 11a-2, UC-REP-004's lines). */
+    private fun Company.pendingFor(
+        person: TestClient,
+        next: StepKind,
+    ): PendingCount =
+        tenantTransaction
+            .execute(tenant) { approvals.open(setOf(SubjectType.CUSTOMER), UUID.fromString(idOf(person))) }
+            .pending(SubjectType.CUSTOMER, next)
+
+    /**
+     * `approval.api.Approvals.open` (slice 11a-2, for UC-REP-004's customer lines): the round a person may take at its step is the one
+     * the endpoints accept from them, and the ones it leaves out are refused for segregation (BR-APR-002): the submitter, an editor,
+     * and at the final approval the validator.
+     */
+    @Test
+    fun `the open rounds a person may take are the steps the customer endpoints accept from them`() {
+        val c = Company()
+        val submitter = c.admin
+        val editor = signedIn(c.tenant, READ, UPDATE, REVIEW, APPROVE)
+        val validator = signedIn(c.tenant, READ, REVIEW, APPROVE)
+        val approver = c.manager
+        val id = c.request(by = submitter)
+        editor.patch("$path/$id", """{"phone":"1"}""", "\"${c.version(id)}\"").andExpect(status().isOk)
+        Company().request()
+
+        assertEquals(PendingCount(0, 1), c.pendingFor(submitter, StepKind.VALIDATE))
+        assertEquals(PendingCount(0, 1), c.pendingFor(editor, StepKind.VALIDATE))
+        assertEquals(PendingCount(1, 1), c.pendingFor(validator, StepKind.VALIDATE), "another company's round never counts")
+        assertEquals(PendingCount(0, 0), c.pendingFor(approver, StepKind.APPROVE))
+        c.validate(id, by = submitter).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("SUBMITTER"))
+        c.validate(id, by = editor).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("EDITOR"))
+        c.validate(id, by = validator).andExpect(status().isOk)
+
+        assertEquals(PendingCount(0, 0), c.pendingFor(validator, StepKind.VALIDATE))
+        assertEquals(PendingCount(0, 1), c.pendingFor(validator, StepKind.APPROVE))
+        assertEquals(PendingCount(0, 1), c.pendingFor(submitter, StepKind.APPROVE))
+        assertEquals(PendingCount(0, 1), c.pendingFor(editor, StepKind.APPROVE))
+        assertEquals(PendingCount(1, 1), c.pendingFor(approver, StepKind.APPROVE))
+        c.approve(id, by = validator).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("VALIDATOR"))
+        c.approve(id, by = submitter).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("SUBMITTER"))
+        c.approve(id, by = editor).expectError(422, "APR_SEGREGATION_OF_DUTIES").andExpect(jsonPath("$.params.role").value("EDITOR"))
+        c.approve(id, by = approver).andExpect(status().isOk)
+        assertEquals(PendingCount(0, 0), c.pendingFor(approver, StepKind.APPROVE))
     }
 
     @Test

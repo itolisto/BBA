@@ -1,5 +1,11 @@
 package com.bbacore.inventory.inv
 
+import com.bbacore.approval.api.Approvals
+import com.bbacore.approval.api.PendingCount
+import com.bbacore.approval.api.StepKind
+import com.bbacore.approval.api.SubjectType
+import com.bbacore.approval.api.pending
+import com.bbacore.platform.api.tenant.TenantTransaction
 import com.bbacore.testsupport.AbstractApiTest
 import com.bbacore.testsupport.TestClient
 import com.bbacore.testsupport.TestTenants
@@ -9,6 +15,7 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.sql.SQLException
@@ -23,6 +30,39 @@ import java.util.concurrent.TimeUnit
 class TransferApiTest : AbstractApiTest() {
     private val path = "/api/v1/stock-transfers"
     private val year get() = LocalDate.now(clock.withZone(ZoneId.of("America/Guatemala"))).year
+
+    @Autowired private lateinit var approvals: Approvals
+
+    @Autowired private lateinit var tenantTransaction: TenantTransaction
+
+    /** UC-REP-004's transfer line for [person] from the engine's read of the open rounds (slice 11a-2). */
+    private fun Company.pendingFor(person: TestClient): PendingCount {
+        val id = UUID.fromString(person.get("/api/v1/me").read<String>("$.user.id"))
+        return tenantTransaction
+            .execute(tenant) { approvals.open(setOf(SubjectType.STOCK_TRANSFER), id) }
+            .pending(SubjectType.STOCK_TRANSFER, StepKind.APPROVE)
+    }
+
+    /**
+     * `approval.api.Approvals.open` (slice 11a-2, for UC-REP-004's transfer line): a transfer counts for whoever may authorise it, never
+     * for whoever requested it (BR-APR-002), and the authorisation endpoint answers each person as the count says.
+     */
+    @Test
+    fun `the transfers a person may authorise are the ones the endpoint authorises for them`() {
+        val co = Company()
+        val p = co.stocked()
+        val own = co.request(p, 1000, by = co.manager).andExpect(status().isCreated).read<String>("$.id")
+        val other = signedIn(co.tenant, PRODUCT_READ, STOCK_READ, TRANSFER_READ, TRANSFER_APPROVE)
+        Company().let { it.pending(it.stocked(), 1000) }
+
+        assertEquals(PendingCount(0, 1), co.pendingFor(co.manager))
+        assertEquals(PendingCount(1, 1), co.pendingFor(other), "another company's transfer never counts")
+        val barred = co.approve(own).expectError(422, "APR_SEGREGATION_OF_DUTIES")
+        assertEquals("SUBMITTER", JsonPath.read<String>(barred.body(), "$.params.role"))
+        co.approve(own, by = other).andExpect(status().isOk)
+        assertEquals(PendingCount(0, 0), co.pendingFor(other))
+        assertEquals(PendingCount(0, 0), co.pendingFor(co.manager))
+    }
 
     private inner class Company {
         val c = InventoryCompany { tenant, permissions -> signedIn(tenant, *permissions) }

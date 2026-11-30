@@ -3,17 +3,20 @@ package com.bbacore.approval
 import com.bbacore.approval.api.ApprovalRound
 import com.bbacore.approval.api.ApprovalStep
 import com.bbacore.approval.api.Approvals
+import com.bbacore.approval.api.OpenRound
 import com.bbacore.approval.api.RoundRole
 import com.bbacore.approval.api.RoundStatus
 import com.bbacore.approval.api.RoundSummary
 import com.bbacore.approval.api.StepKind
 import com.bbacore.approval.api.Subject
+import com.bbacore.approval.api.SubjectType
 import com.bbacore.approval.api.segregationOfDuties
 import com.bbacore.kernel.UuidV7
 import com.bbacore.platform.api.persistence.instantOrNull
 import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.tenant.TenantContext
 import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
@@ -193,8 +196,56 @@ internal class JdbcApprovals(
             }.list()
     }
 
+    override fun open(
+        types: Set<SubjectType>,
+        actor: UUID,
+    ): List<OpenRound> {
+        if (types.isEmpty()) return emptyList()
+
+        class Row(
+            val id: UUID,
+            val subject: Subject,
+            val stepCount: Int,
+            val openedAt: java.time.Instant,
+            val step: Pair<StepKind, UUID>?,
+        )
+        val rows =
+            jdbc
+                .sql(
+                    "SELECT r.id, r.subject_type, r.subject_id, r.step_count, r.opened_at, s.kind, s.actor_id " +
+                        "FROM approval_round r LEFT JOIN approval_step s " +
+                        "ON s.tenant_id = r.tenant_id AND s.round_id = r.id AND s.kind IN ('SUBMIT', 'EDIT', 'VALIDATE') " +
+                        "WHERE r.tenant_id = :tenant AND r.status = 'OPEN' AND r.subject_type = ANY(:types) " +
+                        "ORDER BY r.subject_type, r.opened_at, r.id, s.occurred_at, s.id",
+                ).param("tenant", TenantContext.require())
+                .param("types", SqlArrayValue("text", *types.map { it.name }.toTypedArray()))
+                .query { rs, _ ->
+                    Row(
+                        id = rs.getObject("id", UUID::class.java),
+                        subject = Subject(SubjectType.valueOf(rs.getString("subject_type")), rs.getObject("subject_id", UUID::class.java)),
+                        stepCount = rs.getInt("step_count"),
+                        openedAt = checkNotNull(rs.instantOrNull("opened_at")),
+                        step = rs.getString("kind")?.let { StepKind.valueOf(it) to rs.getObject("actor_id", UUID::class.java) },
+                    )
+                }.list()
+        // The rows come grouped by round in the statement's order; LinkedHashMap keeps it.
+        return rows.groupBy { it.id }.values.map { steps ->
+            val round = steps.first()
+            val people = RoundPeople.of(round.stepCount, steps.mapNotNull { it.step })
+            val next = if (round.stepCount == 2 && people.validator == null) StepKind.VALIDATE else StepKind.APPROVE
+            OpenRound(
+                subject = round.subject,
+                roundId = round.id,
+                stepCount = round.stepCount,
+                next = next,
+                openedAt = round.openedAt,
+                barredAs = people.roleOf(actor, validatorBarred = next == StepKind.APPROVE),
+            )
+        }
+    }
+
     /** The open round [roundId], locked, with the people of its steps. */
-    private fun open(roundId: UUID): OpenRound {
+    private fun open(roundId: UUID): RoundPeople {
         val tenant = TenantContext.require()
         val (status, stepCount) =
             jdbc
@@ -212,12 +263,7 @@ internal class JdbcApprovals(
                 .param("id", roundId)
                 .query { rs, _ -> StepKind.valueOf(rs.getString("kind")) to rs.getObject("actor_id", UUID::class.java) }
                 .list()
-        return OpenRound(
-            steps = stepCount,
-            submitter = steps.firstOrNull { it.first == StepKind.SUBMIT }?.second,
-            editors = steps.filter { it.first == StepKind.EDIT }.map { it.second }.toSet(),
-            validator = steps.firstOrNull { it.first == StepKind.VALIDATE }?.second,
-        )
+        return RoundPeople.of(stepCount, steps)
     }
 
     private fun insertStep(
@@ -246,7 +292,11 @@ internal class JdbcApprovals(
         role: RoundRole,
     ) = segregationOfDuties(step, role)
 
-    private class OpenRound(
+    /**
+     * The people of a round's steps and who segregation bars (BR-APR-002): the one rule both the steps ([validate], [approve],
+     * [reject]) and the read of the open rounds ([open]) apply.
+     */
+    private class RoundPeople(
         val steps: Int,
         val submitter: UUID?,
         val editors: Set<UUID>,
@@ -262,6 +312,19 @@ internal class JdbcApprovals(
                 validatorBarred && actor == validator -> RoundRole.VALIDATOR
                 else -> null
             }
+
+        companion object {
+            /** From a round's step count and its steps (kind and actor) in the order they happened. */
+            fun of(
+                stepCount: Int,
+                steps: List<Pair<StepKind, UUID>>,
+            ) = RoundPeople(
+                steps = stepCount,
+                submitter = steps.firstOrNull { it.first == StepKind.SUBMIT }?.second,
+                editors = steps.filter { it.first == StepKind.EDIT }.map { it.second }.toSet(),
+                validator = steps.firstOrNull { it.first == StepKind.VALIDATE }?.second,
+            )
+        }
     }
 
     private companion object {

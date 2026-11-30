@@ -1,0 +1,75 @@
+package com.bbacore.purchasing.pur
+
+import com.bbacore.approval.api.Approvals
+import com.bbacore.approval.api.PendingCount
+import com.bbacore.approval.api.SubjectType
+import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.purchasing.api.PurchaseOrderApprovals
+import com.bbacore.purchasing.api.PurchaseOrderPending
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.jdbc.support.SqlArrayValue
+import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.annotation.Transactional
+import java.util.UUID
+
+/**
+ * `purchasing.api.PurchaseOrderApprovals`: the open `PURCHASE_ORDER` rounds from the engine, with the person's bar, and their orders'
+ * status and level through the primary key, kept only where the order still names the round (`current_round_id`). The step follows
+ * the order's status, as [PurchaseOrderService.review] and [PurchaseOrderService.approve] require it.
+ */
+@Component
+@Transactional(propagation = Propagation.MANDATORY)
+internal class PurchaseOrderPendingReader(
+    private val approvals: Approvals,
+    private val jdbc: JdbcClient,
+) : PurchaseOrderApprovals {
+    override fun pending(
+        actor: UUID,
+        mayApproveUnlimited: Boolean,
+    ): PurchaseOrderPending {
+        val rounds = approvals.open(setOf(SubjectType.PURCHASE_ORDER), actor)
+        if (rounds.isEmpty()) return PurchaseOrderPending(PendingCount(0, 0), PendingCount(0, 0))
+
+        class Order(
+            val status: OrderStatus,
+            val level: Int,
+            val roundId: UUID?,
+        )
+        val orders =
+            jdbc
+                .sql(
+                    "SELECT id, status, approval_level, current_round_id FROM purchase_order " +
+                        "WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id",
+                ).param("tenant", TenantContext.require())
+                .param("ids", SqlArrayValue("uuid", *rounds.map { it.subject.id }.toTypedArray()))
+                .query { rs, _ ->
+                    rs.getObject("id", UUID::class.java) to
+                        Order(
+                            OrderStatus.valueOf(rs.getString("status")),
+                            rs.getInt("approval_level"),
+                            rs.getObject("current_round_id", UUID::class.java),
+                        )
+                }.list()
+                .toMap()
+        val current = rounds.mapNotNull { round -> orders[round.subject.id]?.takeIf { it.roundId == round.roundId }?.let { round to it } }
+        val review = current.filter { (_, order) -> order.status == OrderStatus.PENDIENTE_REVISION }
+        val authorization = current.filter { (_, order) -> order.status == OrderStatus.PENDIENTE_AUTORIZACION }
+        return PurchaseOrderPending(
+            review = PendingCount(count = review.count { (round, _) -> round.barredAs == null }, waiting = review.size),
+            authorization =
+                PendingCount(
+                    count =
+                        authorization.count { (round, order) ->
+                            round.barredAs == null && (order.level != UNLIMITED_LEVEL || mayApproveUnlimited)
+                        },
+                    waiting = authorization.size,
+                ),
+        )
+    }
+
+    private companion object {
+        /** BR-PUR-001: the level whose authorisation also needs `purchase_order.approve_unlimited`. */
+        const val UNLIMITED_LEVEL = 3
+    }
+}

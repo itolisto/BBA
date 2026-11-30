@@ -129,7 +129,11 @@ internal class ReceivablesService(
             .list()
     }
 
-    private fun totals(
+    /**
+     * The totals row of the aging at [asOf] (of [customerId], or of every customer when null) and the number of customers in it: the
+     * statement of [aging], in the caller's transaction. `sales.api.ReceivablesTotal` reads the company's total before today here.
+     */
+    fun totals(
         asOf: LocalDate,
         customerId: UUID?,
     ): Pair<Long, ReceivablesAmounts> =

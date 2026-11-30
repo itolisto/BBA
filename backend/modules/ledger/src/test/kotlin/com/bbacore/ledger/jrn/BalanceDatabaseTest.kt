@@ -1,13 +1,19 @@
 package com.bbacore.ledger.jrn
 
+import com.bbacore.auth.api.TenantDirectory
+import com.bbacore.platform.api.tenant.TenantSteps
 import com.bbacore.platform.api.tenant.TenantTransaction
 import com.bbacore.testsupport.TestTenants
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -24,6 +30,8 @@ class BalanceDatabaseTest : JournalApiTest() {
     @Autowired private lateinit var tenantTransaction: TenantTransaction
 
     @Autowired private lateinit var balanceCheck: BalanceCheck
+
+    @Autowired private lateinit var tenants: TenantDirectory
 
     private fun World.balance(account: UUID): Pair<Long, Long> =
         rows("SELECT coalesce(sum(debit), 0) AS d, coalesce(sum(credit), 0) AS c FROM account_period_balance WHERE account_id = ?", account)
@@ -104,11 +112,11 @@ class BalanceDatabaseTest : JournalApiTest() {
         }
         assertEquals(0, drift(w.tenant))
 
-        assertTrue(w.tenant !in balanceCheck.run())
+        assertEquals(BalanceCheckStatus.OK, balanceCheck.runFor(w.tenant).status)
         // The owner can still damage it by hand; the check reports it, it does not repair it.
         w.owner("UPDATE account_period_balance SET debit = debit + 1 WHERE account_id = '${w.suppliers}'")
         assertEquals(1, drift(w.tenant))
-        assertEquals(1, balanceCheck.run()[w.tenant])
+        assertEquals(1, balanceCheck.runFor(w.tenant).differences)
         assertEquals(1, drift(w.tenant), "still there after the check")
         // A count of lines that no longer matches is reported the same way.
         w.owner("UPDATE account_period_balance SET debit = debit - 1, line_count = line_count + 1 WHERE account_id = '${w.suppliers}'")
@@ -151,6 +159,183 @@ class BalanceDatabaseTest : JournalApiTest() {
         assertEquals(ROUNDS.toLong(), w.lines(w.cash))
         assertEquals(0, drift(w.tenant))
         assertTrue(TestTenants.query(w.tenant, "SELECT 1 FROM account_period_balance").size == 2)
+    }
+
+    /** The company's stored runs, oldest first, read as the owner with the tenant bound. */
+    private fun storedRuns(tenant: UUID): List<Map<String, Any?>> =
+        TestTenants.query(tenant, "SELECT id, ran_at, status, rows_checked, differences FROM balance_check_run ORDER BY ran_at, id")
+
+    /** The message of the first refusal in [error]'s causes that contains [text], or null. */
+    private fun refusal(
+        error: Throwable?,
+        text: String,
+    ): String? = generateSequence(error) { it.cause }.mapNotNull { it.message }.firstOrNull { it.contains(text) }
+
+    /**
+     * The real tenant transaction, except that the first block it runs is preceded, inside that very transaction, by a statement
+     * time-out lowered to 50 ms and a statement that sleeps a second: the check's transaction fails by a statement time-out, every
+     * time, and the transactions after it run as usual.
+     */
+    private class TimingOut(
+        private val real: TenantTransaction,
+        private val jdbc: JdbcClient,
+    ) : TenantTransaction {
+        private var armed = true
+
+        override fun <T> execute(
+            tenantId: UUID,
+            block: () -> T,
+        ): T =
+            real.execute(tenantId) {
+                if (armed) {
+                    armed = false
+                    jdbc.sql("SET LOCAL statement_timeout = '50ms'").update()
+                    jdbc.sql("SELECT pg_sleep(1)").query().listOfRows()
+                }
+                block()
+            }
+
+        override fun <T> executeAcross(block: (TenantSteps) -> T): T = real.executeAcross(block)
+    }
+
+    @Test
+    fun `TC-REP-006-03 the weekly check stored, the ledger's half - a row per run, its three results, the clock's time, append-only`() {
+        val w = World()
+        w.posted("2026-03-10", total = 300)
+        w.posted("2026-04-02", total = 100)
+        val other = World()
+        other.posted(total = 7)
+        assertEquals(emptyList<Map<String, Any?>>(), storedRuns(w.tenant), "no run yet")
+        val balanceRows = (w.rows("SELECT count(*) AS n FROM account_period_balance").single()["n"] as Number).toLong()
+        assertEquals(4L, balanceRows, "two accounts in two periods")
+
+        // 1. OK, at the clock's time, never the database's.
+        val first = Instant.parse("2026-11-22T09:47:00Z")
+        clock.setTo(first)
+        val ok = balanceCheck.runFor(w.tenant)
+        assertEquals(BalanceCheckStatus.OK, ok.status)
+        assertEquals(balanceRows, ok.rowsChecked)
+        assertEquals(0, ok.differences)
+
+        // 2. DIFFERENCES: a stored balance forged as the owner role; reported, never repaired.
+        w.owner(
+            "UPDATE account_period_balance SET debit = debit + 1 WHERE account_id = '${w.suppliers}' AND period_id = '${w.periods.getValue(
+                3,
+            )}'",
+        )
+        clock.setTo(first.plusSeconds(7 * 86_400L))
+        val differing = balanceCheck.runFor(w.tenant)
+        assertEquals(BalanceCheckStatus.DIFFERENCES, differing.status)
+        assertEquals(balanceRows, differing.rowsChecked)
+        assertEquals(1, differing.differences)
+        assertEquals(1, drift(w.tenant), "the check does not repair")
+        w.owner(
+            "UPDATE account_period_balance SET debit = debit - 1 WHERE account_id = '${w.suppliers}' AND period_id = '${w.periods.getValue(
+                3,
+            )}'",
+        )
+
+        // 3. FAILED: the check's transaction ends by a statement time-out; a second transaction stores the run, figures null.
+        clock.setTo(first.plusSeconds(14 * 86_400L))
+        val failed = BalanceCheck(jdbc, tenants, TimingOut(tenantTransaction, jdbc), clock).runFor(w.tenant)
+        assertEquals(BalanceCheckStatus.FAILED, failed.status)
+        assertNull(failed.rowsChecked)
+        assertNull(failed.differences)
+
+        // 4. OK again: the history keeps every run, one new row each.
+        clock.setTo(first.plusSeconds(21 * 86_400L))
+        val again = balanceCheck.runFor(w.tenant)
+        assertEquals(BalanceCheckStatus.OK, again.status)
+        val runs = storedRuns(w.tenant)
+        assertEquals(listOf("OK", "DIFFERENCES", "FAILED", "OK"), runs.map { it["status"] })
+        assertEquals(listOf(ok.id, differing.id, failed.id), runs.take(3).map { it["id"] })
+        val stored = runs.map { (it["ran_at"] as java.sql.Timestamp).toInstant() }
+        assertEquals(listOf(ok, differing, failed, again).map { it.ranAt.truncatedTo(ChronoUnit.MICROS) }, stored)
+        stored.forEachIndexed { week, at ->
+            val set = first.plusSeconds(week * 7 * 86_400L)
+            assertTrue(!at.isBefore(set) && at.isBefore(set.plusSeconds(5)), "ran_at is the application's clock: $at, set to $set")
+        }
+        assertEquals(listOf(balanceRows, balanceRows, null, balanceRows), runs.map { (it["rows_checked"] as Number?)?.toLong() })
+        assertEquals(listOf(0, 1, null, 0), runs.map { (it["differences"] as Number?)?.toInt() })
+        assertEquals(emptyList<Map<String, Any?>>(), storedRuns(other.tenant), "a run is its company's only")
+
+        // The application role may not rewrite or remove a run (no grant).
+        for (sql in listOf(
+            "UPDATE balance_check_run SET status = 'OK', rows_checked = 0, differences = 0",
+            "DELETE FROM balance_check_run",
+            "TRUNCATE balance_check_run",
+        )) {
+            val refused = runCatching { tenantTransaction.execute(w.tenant) { jdbc.sql(sql).update() } }.exceptionOrNull()
+            assertTrue(refusal(refused, "permission denied") != null, "$sql: ${refused?.message}")
+        }
+        // Nor may the owner role: the append-only triggers.
+        assertTrue(
+            TestTenants
+                .ownerAttempt(w.tenant, "UPDATE balance_check_run SET differences = 0 WHERE status = 'DIFFERENCES'")
+                ?.contains("never updated") == true,
+        )
+        assertTrue(TestTenants.ownerAttempt(w.tenant, "DELETE FROM balance_check_run")?.contains("never deleted") == true)
+        assertTrue(TestTenants.ownerAttempt(w.tenant, "TRUNCATE balance_check_run")?.contains("never truncated") == true)
+        assertEquals(4, storedRuns(w.tenant).size)
+
+        // The status agrees with the figures, for the application role too.
+        for ((status, rows, differences) in listOf(
+            Triple("OK", 4L, 1),
+            Triple("OK", 4L, null),
+            Triple("OK", null, 0),
+            Triple("DIFFERENCES", 4L, 0),
+            Triple("DIFFERENCES", null, 1),
+            Triple("FAILED", 4L, null),
+            Triple("FAILED", null, 0),
+            Triple("REPAIRED", 4L, 0),
+        )) {
+            val refused =
+                runCatching {
+                    tenantTransaction.execute(w.tenant) {
+                        jdbc
+                            .sql(
+                                "INSERT INTO balance_check_run (tenant_id, ran_at, status, rows_checked, differences) " +
+                                    "VALUES (:tenant, :at, :status, :rows, :differences)",
+                            ).param("tenant", w.tenant)
+                            .param("at", java.sql.Timestamp.from(first))
+                            .param("status", status)
+                            .param("rows", rows)
+                            .param("differences", differences)
+                            .update()
+                    }
+                }.exceptionOrNull()
+            assertTrue(refusal(refused, "balance_check_run_") != null, "$status $rows $differences: ${refused?.message}")
+        }
+        // Tenancy: a run of another company is neither written nor seen (RLS, USING and WITH CHECK).
+        val foreign =
+            runCatching {
+                tenantTransaction.execute(other.tenant) {
+                    jdbc
+                        .sql(
+                            "INSERT INTO balance_check_run (tenant_id, ran_at, status, rows_checked, differences) " +
+                                "VALUES (:t, :at, 'OK', 0, 0)",
+                        ).param("t", w.tenant)
+                        .param("at", java.sql.Timestamp.from(first))
+                        .update()
+                }
+            }.exceptionOrNull()
+        assertTrue(refusal(foreign, "row-level security") != null, foreign?.message)
+        val seen =
+            tenantTransaction.execute(other.tenant) {
+                jdbc
+                    .sql(
+                        "SELECT count(*) FROM balance_check_run WHERE tenant_id = :t",
+                    ).param("t", w.tenant)
+                    .query(Long::class.java)
+                    .single()
+            }
+        assertEquals(0L, seen)
+        assertEquals(4, storedRuns(w.tenant).size)
+
+        // The job walks the companies with a user: one with none gets no run (BalanceCheck.run over TenantDirectory).
+        val empty = TestTenants.create()
+        assertFalse(empty in tenants.tenantsWithUsers())
+        assertTrue(w.tenant in tenants.tenantsWithUsers())
     }
 
     private companion object {

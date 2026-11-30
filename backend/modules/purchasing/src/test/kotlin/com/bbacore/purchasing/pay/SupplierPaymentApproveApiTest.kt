@@ -1,5 +1,11 @@
 package com.bbacore.purchasing.pay
 
+import com.bbacore.approval.api.Approvals
+import com.bbacore.approval.api.PendingCount
+import com.bbacore.approval.api.StepKind
+import com.bbacore.approval.api.SubjectType
+import com.bbacore.approval.api.pending
+import com.bbacore.platform.api.tenant.TenantTransaction
 import com.bbacore.purchasing.pur.ifMatch
 import com.bbacore.purchasing.pur.long
 import com.bbacore.purchasing.pur.read
@@ -10,6 +16,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.Instant
@@ -21,6 +28,38 @@ import java.util.concurrent.TimeUnit
 
 /** UC-PAY-009: approve a supplier payment, which posts it (BR-PAY-013..018, BR-TRE-008, BR-JRN-015, BR-APR-002). */
 class SupplierPaymentApproveApiTest : AbstractApiTest() {
+    @Autowired private lateinit var approvals: Approvals
+
+    @Autowired private lateinit var tenantTransaction: TenantTransaction
+
+    /** UC-REP-004's payment line for [person] from the engine's read of the open rounds (slice 11a-2). */
+    private fun PaymentDesk.pendingFor(person: TestClient): PendingCount {
+        val id = UUID.fromString(person.get("/api/v1/me").read<String>("$.user.id"))
+        return tenantTransaction
+            .execute(c.tenant) { approvals.open(setOf(SubjectType.PAYMENT), id) }
+            .pending(SubjectType.PAYMENT, StepKind.APPROVE)
+    }
+
+    /**
+     * `approval.api.Approvals.open` (slice 11a-2, for UC-REP-004's payment line): a payment counts for whoever may approve it, never for
+     * whoever prepared it (BR-APR-002), and the approval endpoint answers each person as the count says.
+     */
+    @Test
+    fun `the payments a person may approve are the ones the endpoint approves for them`() {
+        val d = desk()
+        val invoice = d.invoiceOf(50_000)
+        val preparer = d.person(PAY_READ, PAY_PREPARE, PAY_APPROVE)
+        val payment = d.prepare(d.body(listOf(invoice to 10_000L)), by = preparer).andExpect(status().isCreated).read<String>("$.id")
+        desk().let { other -> other.prepared(other.body(listOf(other.invoiceOf(5_000) to 1_000L))) }
+
+        assertEquals(PendingCount(0, 1), d.pendingFor(preparer))
+        assertEquals(PendingCount(1, 1), d.pendingFor(d.manager), "another company's payment never counts")
+        assertEquals("SUBMITTER", d.approve(payment, by = preparer).refused(422, "APR_SEGREGATION_OF_DUTIES").read<String>("$.params.role"))
+        d.approve(payment, by = d.manager).andExpect(status().isOk)
+        assertEquals(PendingCount(0, 0), d.pendingFor(d.manager))
+        assertEquals(PendingCount(0, 0), d.pendingFor(preparer))
+    }
+
     private fun desk(years: List<Int>? = null): PaymentDesk {
         val signer = { tenant: UUID, permissions: Array<out String> -> signedIn(tenant, *permissions) }
         val c = if (years == null) PayCompany(clock, signer) else PayCompany(clock, signer, years = years)
