@@ -6,6 +6,7 @@ import com.bbacore.platform.api.error.FieldErrorCode
 import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.request.JsonBody
 import com.bbacore.platform.api.time.BusinessDate
+import com.bbacore.purchasing.api.InvoiceDteType
 import com.bbacore.purchasing.pur.LineKind
 import org.springframework.stereotype.Component
 import tools.jackson.databind.JsonNode
@@ -27,6 +28,7 @@ internal class SupplierInvoiceParser(
             JsonBody.of(
                 body,
                 SUPPLIER_ID,
+                DTE_TYPE,
                 DTE_SERIES,
                 DTE_NUMBER,
                 DTE_AUTHORIZATION,
@@ -44,6 +46,21 @@ internal class SupplierInvoiceParser(
         val extra = mutableListOf<FieldError>()
         val today = BusinessDate.today(clock)
         val supplier = fields.uuid(SUPPLIER_ID)
+        // Slice 11a-1 (BR-PAY-009 as revised): the DTE's type, required, one of FACT, FCAM, FPEQ.
+        val dteType =
+            fields.string(DTE_TYPE, required = true, maxLength = MAX_KIND)?.let { value ->
+                InvoiceDteType.entries.firstOrNull { it.name == value }
+                    ?: null.also {
+                        extra +=
+                            FieldError(
+                                DTE_TYPE,
+                                FieldErrorCode.NOT_ALLOWED_VALUE,
+                                mapOf(
+                                    "allowed" to InvoiceDteType.entries.map { t -> t.name },
+                                ),
+                            )
+                    }
+            }
         val series = fields.string(DTE_SERIES, required = true, maxLength = MAX_DTE, trim = true, singleLine = true, pattern = DTE)
         val number = fields.string(DTE_NUMBER, required = true, maxLength = MAX_DTE, trim = true, singleLine = true, pattern = DTE)
         val authorization = fields.optionalUuid(DTE_AUTHORIZATION)
@@ -154,6 +171,7 @@ internal class SupplierInvoiceParser(
         if (extra.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = extra)
         return InvoiceCommand(
             supplierId = checkNotNull(supplier),
+            dteType = checkNotNull(dteType),
             dteSeries = checkNotNull(series),
             dteNumber = checkNotNull(number),
             dteAuthorization = authorization,
@@ -175,6 +193,7 @@ internal class SupplierInvoiceParser(
         /** BR-PAY-009: the first date with an IVA rate on record (`tax.api.TaxRates`). */
         val MIN_INVOICE_DATE: LocalDate = LocalDate.of(2026, 1, 1)
         const val SUPPLIER_ID = "supplierId"
+        const val DTE_TYPE = "dteType"
         const val PURCHASE_ORDER_ID = "purchaseOrderId"
         const val DTE_SERIES = "dteSeries"
         const val DTE_NUMBER = "dteNumber"

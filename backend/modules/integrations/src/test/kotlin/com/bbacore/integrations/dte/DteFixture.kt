@@ -264,12 +264,13 @@ internal class DteCompany(
         vatCredit: Boolean = true,
         order: String? = null,
         lines: String? = null,
+        dteType: String = "FACT",
     ): String =
         recorder
             .post(
                 "/api/v1/supplier-invoices",
-                """{"supplierId":"$supplier","dteSeries":"$series","dteNumber":"$number","invoiceDate":"$date","branchId":"$b1",""" +
-                    """"vatCredit":$vatCredit,""" + (authorization?.let { """"dteAuthorization":"$it",""" } ?: "") +
+                """{"supplierId":"$supplier","dteType":"$dteType","dteSeries":"$series","dteNumber":"$number","invoiceDate":"$date",""" +
+                    """"branchId":"$b1","vatCredit":$vatCredit,""" + (authorization?.let { """"dteAuthorization":"$it",""" } ?: "") +
                     (order?.let { """"purchaseOrderId":"$it",""" } ?: "") + """"lines":[""" +
                     (
                         lines

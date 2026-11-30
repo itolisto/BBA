@@ -236,9 +236,10 @@ internal class PayCompany(
         vatCredit: Boolean = true,
         order: String? = null,
         extra: String = "",
+        dteType: String = "FACT",
     ): String =
-        """{"supplierId":"$supplier","dteSeries":"$series","dteNumber":"$number","invoiceDate":"$date","branchId":"$branch",""" +
-            """"vatCredit":$vatCredit,""" + (order?.let { """"purchaseOrderId":"$it",""" } ?: "") +
+        """{"supplierId":"$supplier","dteType":"$dteType","dteSeries":"$series","dteNumber":"$number","invoiceDate":"$date",""" +
+            """"branchId":"$branch","vatCredit":$vatCredit,""" + (order?.let { """"purchaseOrderId":"$it",""" } ?: "") +
             (if (extra.isEmpty()) "" else "$extra,") + """"lines":[${lines.joinToString(",")}]}"""
 
     fun record(

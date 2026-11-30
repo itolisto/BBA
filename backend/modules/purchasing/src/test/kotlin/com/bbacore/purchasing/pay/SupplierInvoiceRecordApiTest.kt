@@ -307,11 +307,12 @@ class SupplierInvoiceRecordApiTest : AbstractApiTest() {
         val error =
             c.ownerError(
                 "INSERT INTO supplier_invoice (id, tenant_id, number, supplier_id, dte_series, dte_number, invoice_date, due_date, " +
-                    "stock_date, branch_id, vat_credit, vat_rate_bp, total, base_total, vat_total, line_count, entry_id, created_by) " +
+                    "stock_date, branch_id, vat_credit, vat_rate_bp, total, base_total, vat_total, line_count, entry_id, created_by, " +
+                    "dte_type, supplier_nit, supplier_name) " +
                     "SELECT '${UUID.randomUUID()}', tenant_id, 'CMP-${c.today().year}-999999', supplier_id, 'a1b2', dte_number, " +
                     "invoice_date, " +
                     "due_date, stock_date, branch_id, vat_credit, vat_rate_bp, total, base_total, vat_total, line_count, '$reversal', " +
-                    "created_by FROM supplier_invoice WHERE id = '$source'",
+                    "created_by, dte_type, supplier_nit, supplier_name FROM supplier_invoice WHERE id = '$source'",
             )
         assertTrue(error!!.contains("supplier_invoice_dte_uq"), error)
     }
@@ -402,7 +403,9 @@ class SupplierInvoiceRecordApiTest : AbstractApiTest() {
         c.record(c.body(listOf(c.expense(100, orderLine = 1)))).invalid("lines[0].orderLineNo" to "UNKNOWN_FIELD")
         c
             .record(
-                """{"supplierId":"${c.supplier}","dteSeries":"A 1","dteNumber":"${"1".repeat(21)}","invoiceDate":"2025-12-31",""" +
+                """{"supplierId":"${c.supplier}","dteType":"FACT","dteSeries":"A 1","dteNumber":"${"1".repeat(
+                    21,
+                )}","invoiceDate":"2025-12-31",""" +
                     """"branchId":"${c.b1}","lines":[${c.expense(100, quantity = 0)}]}""",
             ).invalid(
                 "dteSeries" to "INVALID_FORMAT",

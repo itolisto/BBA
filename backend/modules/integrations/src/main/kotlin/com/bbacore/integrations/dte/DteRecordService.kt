@@ -13,6 +13,7 @@ import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.purchasing.api.BulkInvoiceRefused
 import com.bbacore.purchasing.api.DteCheck
 import com.bbacore.purchasing.api.ExpenseInvoiceCommand
+import com.bbacore.purchasing.api.InvoiceDteType
 import com.bbacore.purchasing.api.ReceivedDteChecks
 import com.bbacore.purchasing.api.RecordedInvoice
 import com.bbacore.purchasing.api.SupplierInvoiceCommand
@@ -125,6 +126,8 @@ internal class DteRecordService(
                 val row = rows.single { it.id == a.row.id }
                 ExpenseInvoiceCommand(
                     supplierId = supplier.id,
+                    // Slice 11a-1 (BR-INT-005): the invoice takes the row's type; a bulk-ready row is FACT, FCAM or FPEQ (BR-INT-004).
+                    dteType = InvoiceDteType.valueOf(row.dteType),
                     dteSeries = row.series,
                     dteNumber = row.number,
                     dteAuthorization = row.authorization,
@@ -205,6 +208,8 @@ internal class DteRecordService(
             command.dteAuthorization != row.authorization -> mismatch(DTE_AUTHORIZATION, row.authorization)
             command.invoiceDate != row.issueDate -> mismatch(INVOICE_DATE, row.issueDate.toString())
             command.total != row.total -> mismatch(TOTAL, row.total)
+            // Slice 11a-1: the DTE type is the row's (prefilled read-only on the form).
+            command.dteType.name != row.dteType -> mismatch(DTE_TYPE, row.dteType)
             // A small taxpayer's invoice gives no IVA credit (BR-TAX-016), whatever the supplier's regime on record.
             command.vatCredit && row.dteType == SMALL_TAXPAYER -> mismatch(VAT_CREDIT, false)
             // SAT's file gives the IVA as 0 (the user, 2026-11-28, M1; BR-INT-005): no IVA credit the DTE does not carry. An absent IVA
@@ -377,6 +382,7 @@ internal class DteRecordService(
         const val DTE_AUTHORIZATION = "dteAuthorization"
         const val INVOICE_DATE = "invoiceDate"
         const val TOTAL = "total"
+        const val DTE_TYPE = "dteType"
         const val VAT_CREDIT = "vatCredit"
         const val SMALL_TAXPAYER = "FPEQ"
         const val DUPLICADA = "DUPLICADA"

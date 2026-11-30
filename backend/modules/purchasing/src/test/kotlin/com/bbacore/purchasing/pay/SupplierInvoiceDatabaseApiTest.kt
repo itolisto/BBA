@@ -55,14 +55,15 @@ class SupplierInvoiceDatabaseApiTest : AbstractApiTest() {
                 "INSERT INTO supplier_invoice (id, tenant_id, number, supplier_id, dte_series, dte_number, invoice_date, due_date, " +
                     "stock_date, " +
                     "branch_id, purchase_order_id, vat_credit, vat_rate_bp, total, base_total, vat_total, line_count, entry_id, " +
-                    "created_by) " +
+                    "created_by, dte_type, dte_type_inferred, supplier_nit, supplier_name) " +
                     "SELECT '$id', tenant_id, 'CMP-$year-9${(10_000..99_999).random()}', ${h(
                         "supplier_id",
                     )}, dte_series, 'F${id.toString().take(
                         8,
                     )}', " +
                     "invoice_date, due_date, stock_date, branch_id, purchase_order_id, ${h("vat_credit")}, vat_rate_bp, ${h("total")}, " +
-                    "${h("base_total")}, ${h("vat_total")}, line_count, '$entry', created_by FROM supplier_invoice WHERE id = '$source'",
+                    "${h("base_total")}, ${h("vat_total")}, line_count, '$entry', created_by, ${h("dte_type")}, " +
+                    "${h("dte_type_inferred")}, supplier_nit, supplier_name FROM supplier_invoice WHERE id = '$source'",
                 "INSERT INTO supplier_invoice_line (tenant_id, invoice_id, line_no, kind, purchase_order_id, order_line_no, product_id, " +
                     "description, account_id, quantity, unit_price, base, vat) SELECT tenant_id, '$id', line_no, kind, " +
                     "purchase_order_id, " +

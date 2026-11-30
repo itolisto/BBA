@@ -89,7 +89,9 @@ class PurchaseBookApiTest : AbstractApiTest() {
             accountant
                 .post(
                     "/api/v1/supplier-invoices",
-                    """{"supplierId":"$supplier","dteSeries":"A","dteNumber":"${UUID.randomUUID().toString().take(8)}",""" +
+                    """{"supplierId":"$supplier","dteType":"FACT","dteSeries":"A","dteNumber":"${UUID.randomUUID().toString().take(
+                        8,
+                    )}",""" +
                         """"invoiceDate":"$yesterday","branchId":"$branch","vatCredit":true,""" +
                         """"lines":[{"kind":"INVENTARIO","productId":"$product","quantity":2000,"unitPrice":2240}]}""",
                     mapOf("Idempotency-Key" to UUID.randomUUID().toString()),

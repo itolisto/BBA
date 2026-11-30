@@ -166,6 +166,7 @@ describe("the record's prefill (UC-INT-004, M1)", () => {
     const order = { id: 'o1', number: 'OC-1', pendingAmount: 112_000 };
     expect(invoicePrefill(row({ supplier, vat: 0, authorization: null, orders: [order] }))).toEqual({
       supplierId: ID,
+      dteType: 'FACT',
       dteSeries: 'A1',
       dteNumber: '1001',
       dteAuthorization: null,

@@ -447,7 +447,7 @@ export function vatCreditOf(row: Pick<DteRowResponse, 'dteType' | 'vat'>): {
 }
 
 /**
- * The invoice form's prefill from a row (UC-INT-004 step 1): the supplier its NIT names, the DTE's series, number, authorisation and
+ * The invoice form's prefill from a row (UC-INT-004 step 1): the supplier its NIT names, the DTE's type, series, number, authorisation and
  * date, the IVA credit as [vatCreditOf] says with its reason for the hint, the one suggested order or none, the suggested ones, and
  * the direct line. Null when the row names no supplier the reader can see.
  */
@@ -456,6 +456,8 @@ export function invoicePrefill(row: DteRowResponse): InvoicePrefill | null {
   const vat = vatCreditOf(row);
   return {
     supplierId: row.supplier.id,
+    // Only FACT, FCAM and FPEQ rows are recordable (BR-INT-004): the form shows the row's type, read-only (slice 11a-1).
+    dteType: row.dteType as InvoicePrefill['dteType'],
     dteSeries: row.series,
     dteNumber: row.number,
     dteAuthorization: row.authorization ?? null,

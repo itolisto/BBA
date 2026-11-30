@@ -254,7 +254,7 @@ Beyond the common error flows of `UseCase-FIN.md` ("Common to every report"):
 
 #### Test Cases
 
-The api tests of TC-REP-001-01..06 live in `reporting`, which serves the book. They record invoices through purchasing's API, as the inventory book's do (TC-PAY-003-27). TC-REP-001-07..14 test this slice's changes to UC-PAY-003, UC-INT-004 and UC-INT-005 and the migration: they live in `purchasing` (07..11, 14) and `integrations` (12, 13), the modules that implement them.
+The api tests of TC-REP-001-01..06 live in `reporting`, which serves the book. They record invoices through purchasing's API, as the inventory book's do (TC-PAY-003-27). TC-REP-001-07..14 test this slice's changes to UC-PAY-003, UC-INT-004 and UC-INT-005 and the migration: they live in `purchasing` (07..11; 14, an e2e case, in `web/e2e/pay.supplier-invoices.spec.ts`) and `integrations` (12, 13), the modules that implement them; built 2026-11-28 (stage 1), the book's halves of 09 and 11 with the book.
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
@@ -392,7 +392,7 @@ The api tests live in `reporting`. They post entries through the ledger's API wi
 
 | UC | Status |
 |---|---|
-| UC-REP-001 | Designed (2026-11-28, slice 11a-1; D1..D4 decided the same day), with the changes to UC-PAY-001..003, UC-INT-004 and UC-INT-005 (TC-REP-001-07..14) |
+| UC-REP-001 | Designed (2026-11-28, slice 11a-1; D1..D4 decided the same day). The changes to UC-PAY-001..003, UC-INT-004 and UC-INT-005 are built (2026-11-28, stage 1 of the slice; `UseCase-PAY.md`, "What slice 11a-1 adds"): TC-REP-001-07, 08, 10, 12, 13 and 14 built; TC-REP-001-09 and 11 built for the invoice, their book halves with the book (stage 2); TC-REP-001-01..06 with the book |
 | UC-REP-002 | Designed (2026-11-28, slice 11a-1); the index waits for the plan measured at build |
 
 ## Error Codes Used

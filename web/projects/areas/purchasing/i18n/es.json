@@ -223,10 +223,17 @@
       "POSTED": "Contabilizada",
       "VOIDED": "Anulada"
     },
+    "dteType": {
+      "FACT": "Factura",
+      "FCAM": "Factura cambiaria",
+      "FPEQ": "Factura pequeño contribuyente"
+    },
     "invoice": {
       "number": "Número",
       "date": "Fecha",
       "supplier": "Proveedor",
+      "dteType": "Tipo de DTE",
+      "dteTypeInferred": "Tipo inferido",
       "dte": "Factura (serie-número)",
       "authorization": "Número de autorización",
       "order": "Orden de compra",

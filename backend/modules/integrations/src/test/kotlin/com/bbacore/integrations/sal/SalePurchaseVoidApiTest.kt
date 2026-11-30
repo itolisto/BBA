@@ -23,7 +23,9 @@ class SalePurchaseVoidApiTest : SaleTestBase() {
             buyer
                 .post(
                     "/api/v1/supplier-invoices",
-                    """{"supplierId":"$supplier","dteSeries":"A1","dteNumber":"D${UUID.randomUUID().toString().take(8)}",""" +
+                    """{"supplierId":"$supplier","dteType":"FACT","dteSeries":"A1","dteNumber":"D${UUID.randomUUID().toString().take(
+                        8,
+                    )}",""" +
                         """"invoiceDate":"${c.today()}","branchId":"${c.b1}","vatCredit":false,""" +
                         """"lines":[{"kind":"INVENTARIO","productId":"$p","quantity":2000,"unitPrice":5000}]}""",
                     key(),
@@ -75,7 +77,9 @@ class SalePurchaseVoidApiTest : SaleTestBase() {
             buyer
                 .post(
                     "/api/v1/supplier-invoices",
-                    """{"supplierId":"$supplier","dteSeries":"A1","dteNumber":"D${UUID.randomUUID().toString().take(8)}",""" +
+                    """{"supplierId":"$supplier","dteType":"FACT","dteSeries":"A1","dteNumber":"D${UUID.randomUUID().toString().take(
+                        8,
+                    )}",""" +
                         """"invoiceDate":"${c.today()}","branchId":"${c.b1}","vatCredit":false,""" +
                         """"lines":[{"kind":"INVENTARIO","productId":"$p","quantity":2000,"unitPrice":5000}]}""",
                     key(),

@@ -124,6 +124,12 @@ data class InvoiceState(
 )
 
 /**
+ * The type of the DTE a supplier invoice records (BR-PAY-009 as revised, slice 11a-1): a regular invoice, an exchange invoice, or a
+ * small taxpayer's invoice, which gives no IVA credit (BR-PAY-008). The glossary's codes, the ones a received DTE row carries.
+ */
+enum class InvoiceDteType { FACT, FCAM, FPEQ }
+
+/**
  * A valid body of UC-PAY-003 (`SupplierInvoices.parse`), read exactly as `POST /api/v1/supplier-invoices` reads it. Its lines stay
  * purchasing's; a caller reads the header and the [total] to compare them with its own document (UC-INT-004 E4).
  */
@@ -131,6 +137,7 @@ class SupplierInvoiceCommand internal constructor(
     internal val command: InvoiceCommand,
 ) {
     val supplierId: UUID get() = command.supplierId
+    val dteType: InvoiceDteType get() = command.dteType
     val dteSeries: String get() = command.dteSeries
     val dteNumber: String get() = command.dteNumber
     val dteAuthorization: UUID? get() = command.dteAuthorization
@@ -145,10 +152,12 @@ class SupplierInvoiceCommand internal constructor(
 
 /**
  * One one-line `GASTO` invoice of a bulk record (UC-INT-005, BR-INT-005): quantity 1 (1 000 thousandths) at the unit price [total],
- * on [accountId], with [description], the branch and the cost centre given, no business line, project, order or notes.
+ * on [accountId], with [description], the branch and the cost centre given, no business line, project, order or notes; since slice
+ * 11a-1 the DTE's [dteType], the row's.
  */
 data class ExpenseInvoiceCommand(
     val supplierId: UUID,
+    val dteType: InvoiceDteType,
     val dteSeries: String,
     val dteNumber: String,
     val dteAuthorization: UUID?,

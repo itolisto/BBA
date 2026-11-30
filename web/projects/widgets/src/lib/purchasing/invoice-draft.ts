@@ -15,6 +15,18 @@ import { type ComboOption, parseQuantity, quantityText } from '@bba/ui';
  */
 
 export type InvoiceLineKind = SupplierInvoiceLineRequest['kind'];
+export type InvoiceDteType = SupplierInvoiceRequest['dteType'];
+
+/** BR-PAY-009 (slice 11a-1): the DTE types an invoice records, the regular invoice first (the form's default). */
+export const DTE_TYPES: readonly InvoiceDteType[] = ['FACT', 'FCAM', 'FPEQ'];
+
+/**
+ * The type the form preselects for a supplier (Claude's choice, UseCase-PAY.md, "What slice 11a-1 adds"): a small taxpayer's invoice
+ * for a `PEQUENO` supplier, a regular invoice otherwise; the user may change it.
+ */
+export function defaultDteType(supplier: Pick<SupplierResponse, 'vatRegime'> | null): InvoiceDteType {
+  return supplier?.vatRegime === 'PEQUENO' ? 'FPEQ' : 'FACT';
+}
 export type LineKind = PurchaseOrderLineRequest['kind'];
 
 /** BR-PUR-006: the three kinds of line, the inventory one first (the form's default). */
@@ -119,6 +131,7 @@ export function draftInvoiceTotals(
 /** The header of the record page, named like the API's fields. */
 export interface InvoiceDraftHeader {
   readonly supplierId: string;
+  readonly dteType: InvoiceDteType;
   readonly dteSeries: string;
   readonly dteNumber: string;
   readonly dteAuthorization: string;
@@ -141,6 +154,7 @@ export function invoiceBody(header: InvoiceDraftHeader, lines: readonly InvoiceD
   const notes = header.notes.trim();
   return {
     supplierId: header.supplierId,
+    dteType: header.dteType,
     dteSeries: header.dteSeries.trim(),
     dteNumber: header.dteNumber.trim(),
     ...(authorization ? { dteAuthorization: authorization } : {}),

@@ -28,7 +28,8 @@ import { PAYMENT_TONE, type PaymentStatus, invoiceVoidable, isPaid } from '../pa
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; invoice: SupplierInvoiceResponse };
 
 /**
- * A supplier invoice's page (UC-PAY-002): the header facts (supplier, DTE, dates, branch and the other dimensions, IVA credit), the
+ * A supplier invoice's page (UC-PAY-002): the header facts (the supplier with the NIT and name the invoice copied at recording, the
+ * DTE's type with "Tipo inferido" when the migration of slice 11a-1 inferred it, the DTE, dates, branch and the other dimensions, IVA credit), the
  * lines with their amount, base and IVA, the totals, the balance and due date, its entry (a link for who holds `journal.read`) and
  * the order it bills (a link for who holds `purchase_order.read`); once voided, the reason, who and when, and the reversal.
  * For who holds `payment.read` (the API answers `payments`), the section "Pagos" with each payment applied to it, a link to its page,
@@ -71,9 +72,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
         @if (invoice(); as i) {
           <bba-page-header
             [title]="i.number"
-            [subtitle]="
-              'purchasing.invoicePage.subtitle' | translate: { dte: i.dteSeries + '-' + i.dteNumber, supplier: i.supplier.legalName }
-            "
+            [subtitle]="'purchasing.invoicePage.subtitle' | translate: { dte: i.dteSeries + '-' + i.dteNumber, supplier: i.supplierName }"
           >
             <div meta class="tags">
               <bba-status-tag data-testid="invoice-status" [tone]="tone()" [label]="statusLabel(i.status)" />
@@ -388,7 +387,16 @@ export class InvoicePage {
     const ref = (value: { code: string; name: string; active: boolean } | null | undefined) =>
       value ? `${value.code} ${value.name}${value.active ? '' : ` (${this.t('page.inactive').toLowerCase()})`}` : null;
     return [
-      { label: this.t('invoice.supplier'), value: `${i.supplier.code} ${i.supplier.legalName} · NIT ${i.supplier.nit}` },
+      // Slice 11a-1 (D3): the supplier's NIT and name as the invoice copied them at recording, not the supplier's now.
+      { label: this.t('invoice.supplier'), value: `${i.supplier.code} ${i.supplierName} · NIT ${i.supplierNit}` },
+      {
+        label: this.t('invoice.dteType'),
+        value: `${this.label(`dteType.${i.dteType}`, i.dteType)} (${i.dteType})`,
+        // Slice 11a-1 (D1): a type the migration inferred, not read from the DTE.
+        ...(i.dteTypeInferred
+          ? { tag: { tone: 'warning' as const, label: this.t('invoice.dteTypeInferred'), testId: 'dte-type-inferred' } }
+          : {})
+      },
       { label: this.t('invoice.dte'), value: `${i.dteSeries}-${i.dteNumber}`, mono: true },
       { label: this.t('invoice.authorization'), value: i.dteAuthorization ?? null, mono: true },
       { label: this.t('invoice.date'), value: formatDate(i.invoiceDate) },

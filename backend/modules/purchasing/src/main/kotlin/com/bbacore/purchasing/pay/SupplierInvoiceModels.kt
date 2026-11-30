@@ -3,6 +3,7 @@ package com.bbacore.purchasing.pay
 import com.bbacore.ledger.api.AccountRef
 import com.bbacore.partners.api.SupplierTerms
 import com.bbacore.platform.api.error.FieldErrorCode
+import com.bbacore.purchasing.api.InvoiceDteType
 import com.bbacore.purchasing.pur.LineKind
 import io.swagger.v3.oas.annotations.media.Schema
 import java.math.BigInteger
@@ -93,6 +94,13 @@ internal data class SupplierInvoiceResponse(
     @field:Schema(description = "`CMP-YYYY-NNNNNN`") val number: String,
     val status: InvoiceStatus,
     val supplier: InvoiceSupplierRef,
+    @field:Schema(description = "The supplier's NIT as copied at recording (slice 11a-1); `supplier.nit` is its NIT now")
+    val supplierNit: String,
+    @field:Schema(description = "The supplier's legal name as copied at recording (slice 11a-1); `supplier.legalName` is its name now")
+    val supplierName: String,
+    @field:Schema(description = "BR-PAY-009: FACT, FCAM or FPEQ") val dteType: InvoiceDteType,
+    @field:Schema(description = "True only on an invoice recorded before slice 11a-1, whose type the migration inferred")
+    val dteTypeInferred: Boolean,
     val dteSeries: String,
     val dteNumber: String,
     val dteAuthorization: UUID?,
@@ -148,6 +156,7 @@ internal data class SupplierInvoiceLineRequest(
 @Schema(description = "The body of UC-PAY-003")
 internal data class SupplierInvoiceRequest(
     val supplierId: UUID,
+    @field:Schema(description = "BR-PAY-009: required; an FPEQ claims no IVA credit (BR-PAY-008)") val dteType: InvoiceDteType,
     @field:Schema(maxLength = 20, pattern = "^[A-Za-z0-9-]+$") val dteSeries: String,
     @field:Schema(maxLength = 20, pattern = "^[A-Za-z0-9-]+$") val dteNumber: String,
     val dteAuthorization: UUID?,
@@ -184,6 +193,7 @@ internal data class InvoiceLineCommand(
 /** A valid body of UC-PAY-003. */
 internal class InvoiceCommand(
     val supplierId: UUID,
+    val dteType: InvoiceDteType,
     val dteSeries: String,
     val dteNumber: String,
     val dteAuthorization: UUID?,

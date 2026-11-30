@@ -26,9 +26,10 @@ internal fun DteCompany.recordBody(
     order: String? = null,
     lines: String? = null,
     branch: UUID = b1,
+    dteType: String = "FACT",
 ): String =
-    """{"supplierId":"$supplier","dteSeries":"$series","dteNumber":"$number","invoiceDate":"$date","branchId":"$branch",""" +
-        """"vatCredit":$vatCredit,""" + (authorization?.let { """"dteAuthorization":"$it",""" } ?: "") +
+    """{"supplierId":"$supplier","dteType":"$dteType","dteSeries":"$series","dteNumber":"$number","invoiceDate":"$date",""" +
+        """"branchId":"$branch","vatCredit":$vatCredit,""" + (authorization?.let { """"dteAuthorization":"$it",""" } ?: "") +
         (order?.let { """"purchaseOrderId":"$it",""" } ?: "") + """"lines":[""" +
         (
             lines

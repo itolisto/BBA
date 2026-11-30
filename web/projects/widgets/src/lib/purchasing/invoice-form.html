@@ -28,6 +28,13 @@
           />
         </div>
         <div class="form-row">
+          <bba-select
+            class="dte-type"
+            data-testid="dte-type"
+            [label]="'widgets.invoiceForm.field.dteType' | translate"
+            [control]="dteType"
+            [options]="dteTypeOptions"
+          />
           <bba-field
             class="dte"
             data-testid="dte-series"

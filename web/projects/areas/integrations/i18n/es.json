@@ -326,6 +326,7 @@
         "dteAuthorization": "la autorización",
         "invoiceDate": "la fecha",
         "total": "el total",
+        "dteType": "el tipo de DTE",
         "vatCredit": "el crédito fiscal IVA"
       },
       "noSupplier": "Su perfil no puede ver proveedores, y la factura necesita el del DTE: pida ese permiso o que otra persona lo registre."

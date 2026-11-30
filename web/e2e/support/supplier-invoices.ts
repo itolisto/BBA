@@ -39,6 +39,7 @@ export async function recordExpenseInvoice(page: Page, unitPrice = 112_000): Pro
   const account = await accountByCode(page, EXPENSE_ACCOUNT, 'EXPENSE');
   return recordInvoice(page, {
     supplierId: await supplierId(page),
+    dteType: 'FACT',
     dteSeries: 'A',
     dteNumber: freshDte(),
     invoiceDate: todayGT(),

@@ -9,6 +9,7 @@ import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantTransaction
 import com.bbacore.purchasing.api.ExpenseInvoiceCommand
+import com.bbacore.purchasing.api.InvoiceDteType
 import com.bbacore.purchasing.api.SupplierInvoices
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
@@ -153,7 +154,7 @@ class DteRecordApiTest : DteTestBase() {
         refused(c.recordBody(s, "Ab1", "77", date, authorization = UUID.randomUUID()), "dteAuthorization", auth.toString())
         refused(c.recordBody(s, "Ab1", "77", date.minusDays(1), authorization = auth), "invoiceDate", date.toString())
         refused(c.recordBody(s, "Ab1", "77", date, total = 111_999, authorization = auth), "total", 112_000)
-        refused(c.recordBody(small, "P1", "5", date, vatCredit = true), "vatCredit", false, on = rows[1])
+        refused(c.recordBody(small, "P1", "5", date, vatCredit = true, dteType = "FPEQ"), "vatCredit", false, on = rows[1])
         // A row with no authorisation refuses one in the body.
         val (plain, plainRows) = c.batchOf(listOf(c.row(c.nitOf(other), series = "Q1", number = "1", date = date)))
         c
@@ -175,7 +176,7 @@ class DteRecordApiTest : DteTestBase() {
             assertEquals("CMP-${date.year}-${"%06d".format(cmp + 1)}", it.read<String>("$.invoice.number"))
         }
         // The FPEQ row without IVA credit is recorded.
-        c.record(batch, rows[1], c.recordBody(small, "P1", "5", date, vatCredit = false)).andExpect(status().isOk)
+        c.record(batch, rows[1], c.recordBody(small, "P1", "5", date, vatCredit = false, dteType = "FPEQ")).andExpect(status().isOk)
     }
 
     @Test
@@ -386,7 +387,20 @@ class DteRecordApiTest : DteTestBase() {
         assertEquals("AUTH_FORBIDDEN", refused.errorCode.code)
         assertEquals("supplier_invoice.post", refused.params["permission"])
         val bulk =
-            ExpenseInvoiceCommand(s, "P9", "1", null, date, c.b1, null, true, c.account(DteCodes.EXPENSE), "DTE P9-1", 112_000)
+            ExpenseInvoiceCommand(
+                s,
+                InvoiceDteType.FACT,
+                "P9",
+                "1",
+                null,
+                date,
+                c.b1,
+                null,
+                true,
+                c.account(DteCodes.EXPENSE),
+                "DTE P9-1",
+                112_000,
+            )
         val refusedBulk = assertThrows<ApiException> { transactions.execute(c.tenant) { invoices.recordExpenses(listOf(bulk), session) } }
         assertEquals("AUTH_FORBIDDEN", refusedBulk.errorCode.code)
         assertEquals(0L, c.invoiceCount())

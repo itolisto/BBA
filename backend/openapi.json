@@ -8472,6 +8472,11 @@
             "pattern" : "^[A-Za-z0-9-]+$",
             "type" : "string"
           },
+          "dteType" : {
+            "description" : "BR-PAY-009: required; an FPEQ claims no IVA credit (BR-PAY-008)",
+            "enum" : [ "FACT", "FCAM", "FPEQ" ],
+            "type" : "string"
+          },
           "invoiceDate" : {
             "description" : "Not after today in Guatemala, not before 2026-01-01",
             "format" : "date",
@@ -8505,7 +8510,7 @@
             "type" : "boolean"
           }
         },
-        "required" : [ "branchId", "dteNumber", "dteSeries", "invoiceDate", "lines", "supplierId", "vatCredit" ],
+        "required" : [ "branchId", "dteNumber", "dteSeries", "dteType", "invoiceDate", "lines", "supplierId", "vatCredit" ],
         "type" : "object"
       },
       "SupplierInvoiceResponse" : {
@@ -8559,6 +8564,15 @@
           },
           "dteSeries" : {
             "type" : "string"
+          },
+          "dteType" : {
+            "description" : "BR-PAY-009: FACT, FCAM or FPEQ",
+            "enum" : [ "FACT", "FCAM", "FPEQ" ],
+            "type" : "string"
+          },
+          "dteTypeInferred" : {
+            "description" : "True only on an invoice recorded before slice 11a-1, whose type the migration inferred",
+            "type" : "boolean"
           },
           "dueDate" : {
             "description" : "The invoice date plus the supplier's credit days at recording (BR-PAY-007)",
@@ -8641,6 +8655,14 @@
           "supplier" : {
             "$ref" : "#/components/schemas/InvoiceSupplierRef"
           },
+          "supplierName" : {
+            "description" : "The supplier's legal name as copied at recording (slice 11a-1); `supplier.legalName` is its name now",
+            "type" : "string"
+          },
+          "supplierNit" : {
+            "description" : "The supplier's NIT as copied at recording (slice 11a-1); `supplier.nit` is its NIT now",
+            "type" : "string"
+          },
           "total" : {
             "description" : "Cents, IVA included",
             "format" : "int64",
@@ -8686,7 +8708,7 @@
             } ]
           }
         },
-        "required" : [ "balance", "base", "branch", "createdAt", "createdBy", "currency", "dteNumber", "dteSeries", "dueDate", "entry", "id", "invoiceDate", "lineCount", "number", "pendingPayments", "recordedBy", "status", "stockDate", "supplier", "total", "updatedAt", "vat", "vatCredit", "vatRate", "version" ],
+        "required" : [ "balance", "base", "branch", "createdAt", "createdBy", "currency", "dteNumber", "dteSeries", "dteType", "dteTypeInferred", "dueDate", "entry", "id", "invoiceDate", "lineCount", "number", "pendingPayments", "recordedBy", "status", "stockDate", "supplier", "supplierName", "supplierNit", "total", "updatedAt", "vat", "vatCredit", "vatRate", "version" ],
         "type" : "object"
       },
       "SupplierListResponse" : {

@@ -39,6 +39,7 @@
       "orderSuggested": "Sugerida: {{date}} · {{branch}} · pendiente Q {{pending}}",
       "field": {
         "supplier": "Proveedor",
+        "dteType": "Tipo de DTE",
         "branch": "Sucursal",
         "costCenter": "Centro de costo",
         "businessLine": "Línea de negocio",
@@ -66,6 +67,11 @@
         "price": "Precio unitario",
         "remove": "Quitar la línea {{line}}",
         "add": "Agregar línea"
+      },
+      "dteType": {
+        "FACT": "Factura",
+        "FCAM": "Factura cambiaria",
+        "FPEQ": "Factura pequeño contribuyente"
       },
       "kind": {
         "INVENTARIO": "Inventario",

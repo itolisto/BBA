@@ -57,6 +57,9 @@ async function approvedOrder(browser: Browser): Promise<{ team: Team; id: string
 
 const status = (page: Page) => page.getByTestId('invoice-status');
 
+/** The second active seeded supplier, which TC-REP-001-14 shows as a small taxpayer. */
+const SMALL_SUPPLIER = 'Papelería y Suministros El Estudiante';
+
 test.describe('UC-PAY-001 List supplier invoices', () => {
   test('TC-PAY-001-01 list on screen', async ({ page, browser }) => {
     await signIn(page, USERS.contador);
@@ -104,6 +107,7 @@ test.describe('UC-PAY-002 See a supplier invoice', () => {
       const product = await productByCode(page, STOCK_PRODUCT_CODE);
       const invoice = await recordInvoice(page, {
         supplierId: await supplierId(page),
+        dteType: 'FACT',
         dteSeries: 'B',
         dteNumber: freshDte(),
         invoiceDate: todayGT(),
@@ -269,6 +273,62 @@ test.describe('UC-PAY-003 Record a supplier invoice', () => {
   });
 });
 
+test.describe("UC-REP-001 Purchase book: the invoice form's DTE type (slice 11a-1)", () => {
+  test("TC-REP-001-14 the form's type", async ({ page, browser }) => {
+    await signIn(page, USERS.contador);
+    const finance = await personPage(browser, USERS.finance);
+    // The seeds hold no supplier of the PEQUENO regime: the list the form reads marks the second active one, "Papelería y Suministros
+    // El Estudiante", as one (a state the seeds lack; nothing is recorded with it). Every other answer is the API's own.
+    await page.route('**/api/v1/suppliers?*', async (route) => {
+      const answer = await route.fetch();
+      const body = (await answer.json()) as { items: { legalName: string; vatRegime: string }[] };
+      for (const item of body.items) if (item.legalName === SMALL_SUPPLIER) item.vatRegime = 'PEQUENO';
+      await route.fulfill({ response: answer, json: body });
+    });
+    const dteType = page.getByTestId('dte-type').getByRole('combobox');
+    const vat = page.getByTestId('vat-credit').getByRole('switch');
+    let id: string | null = null;
+    try {
+      await page.goto('/compras/facturas/nueva');
+      await expect(page.getByTestId('form-lines')).toBeVisible();
+      await pick(page, page, 'Proveedor', SMALL_SUPPLIER);
+      await expect(dteType).toHaveText('Factura pequeño contribuyente');
+      await expect(vat).not.toBeChecked();
+      await expect(vat).toBeDisabled();
+
+      await pick(page, page, 'Proveedor', SUPPLIER);
+      await expect(dteType).toHaveText('Factura');
+      await expect(vat).toBeChecked();
+      await expect(vat).toBeEnabled();
+      // A small taxpayer's DTE gives no IVA credit, whatever the supplier's regime (BR-PAY-008).
+      await choose(page, page.getByTestId('dte-type'), 'Factura pequeño contribuyente');
+      await expect(vat).not.toBeChecked();
+      await expect(vat).toBeDisabled();
+      await expect(page.getByTestId('vat-credit')).toContainText('pequeño contribuyente (FPEQ) no da crédito fiscal');
+
+      await page.getByTestId('dte-series').getByRole('textbox').fill('P');
+      await page.getByTestId('dte-number').getByRole('textbox').fill(freshDte());
+      await pick(page, page, 'Sucursal', 'ASTRA Zona 12');
+      const line = page.getByTestId('form-lines').locator('tr[data-line="1"]');
+      await choose(page, line.getByTestId('line-kind'), 'Gasto o servicio');
+      await line.getByTestId('line-description').getByRole('textbox').fill('Papelería de pequeño contribuyente');
+      await pick(page, line, 'Cuenta', EXPENSE_ACCOUNT);
+      await line.getByTestId('line-price').getByRole('textbox').fill('300.00');
+      await expect(line.getByTestId('line-vat')).toHaveText('0.00');
+      await page.getByTestId('post-invoice').click();
+      await confirmDialog(page, 'Contabilizar');
+      await expect(page).toHaveURL(/\/compras\/facturas\/[0-9a-f-]{36}$/);
+      id = page.url().split('/').pop()!;
+      await expect(page.getByTestId('invoice-data')).toContainText('Factura pequeño contribuyente (FPEQ)');
+      await expect(page.getByTestId('invoice-data')).toContainText(`${SUPPLIER} · NIT 45871236`);
+      await expect(page.getByTestId('dte-type-inferred')).toHaveCount(0);
+      await expect(page.getByTestId('invoice-vat')).toHaveText('Q 0.00');
+    } finally {
+      await voidAll(finance, [id]);
+    }
+  });
+});
+
 test.describe('UC-PAY-004 Void a supplier invoice', () => {
   test('TC-PAY-004-01 void on screen', async ({ page, browser }) => {
     await signIn(page, USERS.contador);
@@ -281,6 +341,7 @@ test.describe('UC-PAY-004 Void a supplier invoice', () => {
       const before = (await stockByBranch(page, STOCK_PRODUCT_CODE))[STOCK_BRANCH_CODE];
       const invoice = await recordInvoice(page, {
         supplierId: await supplierId(page),
+        dteType: 'FACT',
         dteSeries: 'D',
         dteNumber: freshDte(),
         invoiceDate: todayGT(),

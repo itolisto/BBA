@@ -2,6 +2,7 @@ import type { AccountResponse, OpenOrderView } from '@bba/api';
 import {
   type InvoiceDraftHeader,
   authorizationValid,
+  defaultDteType,
   draftInvoiceTotals,
   invoiceBody,
   lineAccountOptions,
@@ -61,6 +62,7 @@ describe('draftInvoiceTotals', () => {
 
 const header: InvoiceDraftHeader = {
   supplierId: SUPPLIER,
+  dteType: 'FCAM',
   dteSeries: ' A1B2 ',
   dteNumber: '123',
   dteAuthorization: '',
@@ -82,6 +84,7 @@ describe('invoiceBody (UC-PAY-003)', () => {
     ]);
     expect(body).toEqual({
       supplierId: SUPPLIER,
+      dteType: 'FCAM',
       dteSeries: 'A1B2',
       dteNumber: '123',
       invoiceDate: '2026-11-23',
@@ -203,5 +206,14 @@ describe('vatCreditAllowed (BR-PAY-008)', () => {
     expect(vatCreditAllowed({ vatRegime: 'GENERAL_12' })).toBe(true);
     expect(vatCreditAllowed({ vatRegime: 'PEQUENO' })).toBe(false);
     expect(vatCreditAllowed(null)).toBe(false);
+  });
+});
+
+describe('defaultDteType (slice 11a-1)', () => {
+  it("a small taxpayer's invoice for a PEQUENO supplier, a regular invoice otherwise", () => {
+    expect(defaultDteType({ vatRegime: 'PEQUENO' })).toBe('FPEQ');
+    expect(defaultDteType({ vatRegime: 'GENERAL_12' })).toBe('FACT');
+    expect(defaultDteType({ vatRegime: 'EXENTO' })).toBe('FACT');
+    expect(defaultDteType(null)).toBe('FACT');
   });
 });

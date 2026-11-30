@@ -102,7 +102,9 @@ class ReconciliationDocumentsApiTest : SaleTestBase() {
                 buyer
                     .post(
                         "/api/v1/supplier-invoices",
-                        """{"supplierId":"$supplier","dteSeries":"A1","dteNumber":"D${UUID.randomUUID().toString().take(8)}",""" +
+                        """{"supplierId":"$supplier","dteType":"FACT","dteSeries":"A1","dteNumber":"D${UUID.randomUUID().toString().take(
+                            8,
+                        )}",""" +
                             """"invoiceDate":"${day(1)}","branchId":"${c.b1}","vatCredit":false,""" +
                             """"lines":[{"kind":"GASTO","description":"Servicio","accountId":"${c.account("612010109")}",""" +
                             """"quantity":1000,"unitPrice":$amount}]}""",

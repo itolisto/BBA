@@ -50,10 +50,12 @@ import { loadDimensionOptions } from '../dimension-options';
 import {
   DTE_LENGTH,
   DTE_PATTERN,
+  DTE_TYPES,
   FIRST_INVOICE_DATE,
   INVOICE_DESCRIPTION_LENGTH,
   INVOICE_NOTES_LENGTH,
   type InvoiceDraftLine,
+  type InvoiceDteType,
   type InvoiceLineKind,
   LINE_KINDS,
   MAX_INVOICE_LINES,
@@ -62,6 +64,7 @@ import {
   type PreviewLine,
   type RoleAccount,
   authorizationValid,
+  defaultDteType,
   draftInvoiceTotals,
   fieldPath,
   invoiceBody,
@@ -109,6 +112,8 @@ export interface InvoiceFormFailure {
  */
 export interface InvoicePrefill {
   readonly supplierId: string;
+  /** The row's DTE type (slice 11a-1, BR-INT-005): fixed on the form, checked against the row by the API. */
+  readonly dteType: InvoiceDteType;
   readonly dteSeries: string;
   readonly dteNumber: string;
   readonly dteAuthorization: string | null;
@@ -190,7 +195,8 @@ type Line = ReturnType<typeof newLine>;
 /**
  * The invoice form of UC-PAY-003, shared by purchasing's "Registrar factura" (`/compras/facturas/nueva`) and integrations'
  * "Registrar DTE como factura" (UC-INT-004), which may not import each other's area: the supplier with its info line, the DTE's
- * series, number and authorisation, the invoice date, the branch, the cost centre (the supplier's suggested one), the business line
+ * type (since slice 11a-1: preselected from the supplier's IVA regime, `PEQUENO` a small taxpayer's invoice, else "Factura"; a small
+ * taxpayer's turns "Crédito fiscal IVA" off and disables it, BR-PAY-008), series, number and authorisation, the invoice date, the branch, the cost centre (the supplier's suggested one), the business line
  * and the project, "Crédito fiscal IVA" (on for a `GENERAL_12` supplier, off and disabled otherwise), "Facturar una OC" (the
  * supplier's open orders, UC-PUR-010) and the lines: kind, product or description and account, quantity, unit price with IVA,
  * amount, base and IVA at the rate of the invoice date; the totals and the entry's preview. "Contabilizar" asks first, then hands the
@@ -252,8 +258,11 @@ export class InvoiceFormComponent implements OnInit {
   private readonly key = new IdempotencyKey();
   /** True while a received DTE's fields are being disabled (UC-INT-004): their events change nothing. */
   private locking = false;
+  /** The DTE type the credit was last synced for (slice 11a-1). */
+  private lastDteType: string | null = 'FACT';
 
   protected readonly supplierId = new FormControl<string | null>(null, Validators.required);
+  protected readonly dteType = new FormControl<string | null>('FACT', Validators.required);
   protected readonly dteSeries = new FormControl('', {
     nonNullable: true,
     validators: [Validators.required, Validators.maxLength(DTE_LENGTH), dteText]
@@ -274,6 +283,7 @@ export class InvoiceFormComponent implements OnInit {
   protected readonly lines = new FormArray<Line>([]);
   protected readonly form = new FormGroup({
     supplierId: this.supplierId,
+    dteType: this.dteType,
     dteSeries: this.dteSeries,
     dteNumber: this.dteNumber,
     dteAuthorization: this.dteAuthorization,
@@ -289,6 +299,7 @@ export class InvoiceFormComponent implements OnInit {
   });
 
   protected readonly kindOptions: SelectOption[] = LINE_KINDS.map((kind) => ({ value: kind, label: this.t(`kind.${kind}`) }));
+  protected readonly dteTypeOptions: SelectOption[] = DTE_TYPES.map((type) => ({ value: type, label: this.t(`dteType.${type}`) }));
   protected readonly maxLines = MAX_INVOICE_LINES;
   protected readonly dteLength = DTE_LENGTH;
   protected readonly notesLength = INVOICE_NOTES_LENGTH;
@@ -381,6 +392,8 @@ export class InvoiceFormComponent implements OnInit {
       return prefill.vatCreditOff === 'FILE_VAT_ZERO' ? 'widgets.invoiceForm.vatFileZero' : 'widgets.invoiceForm.vatSmallTaxpayer';
     }
     if (this.supplierId.value && !allowed) return 'widgets.invoiceForm.vatNotAllowed';
+    // Slice 11a-1: a small taxpayer's DTE gives no credit whatever the regime (BR-PAY-008, BR-TAX-006).
+    if (this.dteType.value === 'FPEQ') return 'widgets.invoiceForm.vatSmallTaxpayer';
     return 'widgets.invoiceForm.vatHint';
   });
 
@@ -394,6 +407,12 @@ export class InvoiceFormComponent implements OnInit {
     // The IVA credit follows the supplier's regime (BR-PAY-008): off and disabled until one is chosen.
     this.vatCredit.disable({ emitEvent: false });
     this.supplierId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.supplierChanged());
+    // Only a change to or from a small taxpayer's DTE re-syncs the credit: FACT to FCAM keeps what the user chose.
+    this.dteType.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((type) => {
+      const before = this.lastDteType;
+      this.lastDteType = type;
+      if (!this.locking && (type === 'FPEQ' || before === 'FPEQ')) this.syncVatCredit();
+    });
     this.purchaseOrderId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((id) => this.orderChanged(id));
     void this.start();
   }
@@ -466,6 +485,8 @@ export class InvoiceFormComponent implements OnInit {
       this.supplierId.setValue(prefill.supplierId);
       await this.loadOpenOrders();
     }
+    // The row's type, not the regime's preselection: an FCAM row of a GENERAL_12 supplier stays FCAM (UC-INT-004 E4).
+    this.dteType.setValue(prefill.dteType);
     this.dteSeries.setValue(prefill.dteSeries);
     this.dteNumber.setValue(prefill.dteNumber);
     this.dteAuthorization.setValue(prefill.dteAuthorization ?? '');
@@ -479,7 +500,15 @@ export class InvoiceFormComponent implements OnInit {
     if (!prefill.vatCredit) this.vatCredit.setValue(false);
     // Disabled with their events, so the fields show it; the supplier's and the order's handlers ignore the lock's own events.
     this.locking = true;
-    for (const control of [this.supplierId, this.dteSeries, this.dteNumber, this.dteAuthorization, this.invoiceDate, this.vatCredit]) {
+    for (const control of [
+      this.supplierId,
+      this.dteType,
+      this.dteSeries,
+      this.dteNumber,
+      this.dteAuthorization,
+      this.invoiceDate,
+      this.vatCredit
+    ]) {
       control.disable();
     }
     this.locking = false;
@@ -510,21 +539,18 @@ export class InvoiceFormComponent implements OnInit {
   }
 
   /**
-   * A new supplier re-syncs what depends on it (the prototype's re-sync, UC-PAY-003): the IVA credit (on for `GENERAL_12`, off and
-   * disabled otherwise, BR-PAY-008), the cost centre it suggests, the default account of the asset and expense lines without one,
+   * A new supplier re-syncs what depends on it (the prototype's re-sync, UC-PAY-003): the DTE type its IVA regime suggests (slice
+   * 11a-1), the IVA credit (on for `GENERAL_12` unless the type is a small taxpayer's, off and disabled otherwise, BR-PAY-008), the
+   * cost centre it suggests, the default account of the asset and expense lines without one,
    * and the open orders; an order of the previous supplier is dropped with its lines.
    */
   private supplierChanged(): void {
     if (this.locking) return;
     const supplier = this.supplier();
     const choices = this.choices();
-    if (vatCreditAllowed(supplier)) {
-      this.vatCredit.setValue(true);
-      this.vatCredit.enable();
-    } else {
-      this.vatCredit.setValue(false);
-      this.vatCredit.disable();
-    }
+    this.dteType.setValue(defaultDteType(supplier), { emitEvent: false });
+    this.lastDteType = this.dteType.value;
+    this.syncVatCredit();
     const suggested = supplier?.suggestedCostCenter?.id;
     if (suggested && choices?.costCenterOptions.some((option) => option.value === suggested)) this.costCenterId.setValue(suggested);
     if (this.purchaseOrderId.value !== null) {
@@ -539,6 +565,17 @@ export class InvoiceFormComponent implements OnInit {
     }
     this.openOrders.set([]);
     if (supplier) void this.loadOpenOrders();
+  }
+
+  /** "Crédito fiscal IVA" on and enabled only when the supplier's regime and the DTE type allow it (BR-PAY-008), else off and disabled. */
+  private syncVatCredit(): void {
+    if (vatCreditAllowed(this.supplier()) && this.dteType.value !== 'FPEQ') {
+      this.vatCredit.setValue(true);
+      this.vatCredit.enable();
+    } else {
+      this.vatCredit.setValue(false);
+      this.vatCredit.disable();
+    }
   }
 
   /** UC-PUR-010: the supplier's orders open for invoicing; a failure leaves "Facturar una OC" empty (the invoice is direct). */
@@ -721,6 +758,7 @@ export class InvoiceFormComponent implements OnInit {
     const body = invoiceBody(
       {
         supplierId: value.supplierId!,
+        dteType: value.dteType as InvoiceDteType,
         dteSeries: value.dteSeries,
         dteNumber: value.dteNumber,
         dteAuthorization: value.dteAuthorization,
@@ -815,6 +853,10 @@ export class InvoiceFormComponent implements OnInit {
             ? { link: { route: ['/contabilidad/cuentas-del-sistema'], query: {}, label: 'widgets.invoiceForm.systemAccounts' } }
             : {})
         });
+        return;
+      case 'PAY_VAT_CREDIT_NOT_ALLOWED':
+        // E6: the supplier's regime (params.vatRegime) or, since slice 11a-1, a small taxpayer's DTE (params.dteType).
+        this.failure.set({ key: params['dteType'] ? 'widgets.invoiceForm.vatSmallTaxpayer' : errorKey(error.code), params });
         return;
       case 'PAY_SUPPLIER_NOT_ACTIVE':
         this.failure.set({

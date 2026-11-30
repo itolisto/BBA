@@ -16,7 +16,7 @@ Built on 2026-11-14 for the first slice (sign-in and the chart of accounts), in 
 | `bba-search` | debounced 300 ms, clearable, compact height | |
 | `bba-page-header` | title (the one `h1` with the gold rule), subtitle, `[meta]`, `[actions]` | `showBack`, breadcrumbs |
 | `bba-card` | heading, `[meta]`, body, `[footer]` | `record` and `selectable` variants as named options |
-| `bba-key-value` | label/value grid, "—" when empty, mono values | |
+| `bba-key-value` | label/value grid, "—" when empty, mono values, a status tag beside a value (slice 11a-1) | |
 | `bba-kpi-tile` (2026-11-21, the supplier list) | label, a formatted value, an optional caption; with `pressed` a toggle button (`aria-pressed`, the selection colour and a gold border when on) that filters what it counts | delta, tone, loading skeleton, `bba-amount` values; the dimensions overview still draws its own tiles and moves to it when next touched |
 | `bba-status-tag` | the six tones | |
 | `bba-print-header` (2026-11-25, the receivables aging; promoted from the purchasing area's copy, which the payables aging now uses) | the page header of a screen that prints, with "Imprimir" after the screen's own `[actions]` (a CSV download), `prepare` to load every row before the print dialog, and the `.print-only` heading (company, document, cut) | the reports' `bba-report-header` (`reporting`) and the inventory's document header keep their own copies and move to it when next touched |
@@ -133,6 +133,7 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Supplier invoice | `CONTABILIZADA` (posted with its entry, UC-PAY-003) | success | Contabilizada (UC-PAY-001) |
 | Supplier invoice | `ANULADA` (its entry reversed and its stock taken out, BR-PAY-011) | neutral | Anulada (UC-PAY-004) |
 | Supplier invoice | paid in full (`CONTABILIZADA` with balance 0; computed, no stored status, BR-PAY-013), a tag beside the status | info | Pagada (UC-PAY-001, UC-PAY-002) |
+| Supplier invoice | DTE type inferred (`dteTypeInferred`: typed by the migration of slice 11a-1, not read from its DTE), a tag beside the type | warning | Tipo inferido (UC-PAY-002) |
 | Supplier payment | `PENDIENTE_APROBACION` (prepared, holds its invoices' amounts, BR-PAY-013) | warning | Pendiente de aprobación (UC-PAY-006) |
 | Supplier payment | `CONTABILIZADO` (approved, its entry posted, UC-PAY-009) | success | Contabilizado (UC-PAY-006) |
 | Supplier payment | `RECHAZADO` (terminal, its number kept, BR-PAY-017) | danger | Rechazado (UC-PAY-011) |

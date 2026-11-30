@@ -44,6 +44,7 @@ import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.platform.api.time.BusinessDate
 import com.bbacore.purchasing.api.BulkInvoiceRefused
 import com.bbacore.purchasing.api.ExpenseInvoiceCommand
+import com.bbacore.purchasing.api.InvoiceDteType
 import com.bbacore.purchasing.pur.LineKind
 import com.bbacore.purchasing.pur.OrderStatus
 import com.bbacore.purchasing.pur.PurPermissions
@@ -94,6 +95,10 @@ internal class SupplierInvoiceService(
         val number: String,
         val status: InvoiceStatus,
         val supplierId: UUID,
+        val supplierNit: String,
+        val supplierName: String,
+        val dteType: InvoiceDteType,
+        val dteTypeInferred: Boolean,
         val dteSeries: String,
         val dteNumber: String,
         val dteAuthorization: UUID?,
@@ -264,7 +269,7 @@ internal class SupplierInvoiceService(
                     ),
             )
         }
-        acceptSupplier(supplier, command.vatCredit)
+        acceptSupplier(supplier, command.vatCredit, command.dteType)
         return post(command, order, supplier, session)
     }
 
@@ -316,7 +321,7 @@ internal class SupplierInvoiceService(
                             GenericErrorCode.VALIDATION_FAILED,
                             fieldErrors = listOf(FieldError(SUPPLIER_ID, FieldErrorCode.REFERENCE_NOT_FOUND)),
                         )
-                acceptSupplier(supplier, command.vatCredit)
+                acceptSupplier(supplier, command.vatCredit, command.dteType)
                 recorded[index] = post(expense(command), null, supplier, session)
             } catch (refused: ApiException) {
                 if (refused.errorCode == GenericErrorCode.SERVICE_UNAVAILABLE || refused.errorCode is AccessErrorCode) throw refused
@@ -326,10 +331,11 @@ internal class SupplierInvoiceService(
         return recorded.map { checkNotNull(it) }
     }
 
-    /** UC-PAY-003 step 4's checks of the locked supplier: E4, E5, E6. */
+    /** UC-PAY-003 step 4's checks of the locked supplier: E4, E5, E6 (since slice 11a-1 also an FPEQ's credit). */
     private fun acceptSupplier(
         supplier: SupplierTerms,
         vatCredit: Boolean,
+        dteType: InvoiceDteType,
     ) {
         if (supplier.status != SUPPLIER_ACTIVE) {
             throw ApiException(PayErrorCode.PAY_SUPPLIER_NOT_ACTIVE, mapOf("supplier" to supplier.code, "status" to supplier.status)) // E4
@@ -342,6 +348,10 @@ internal class SupplierInvoiceService(
         }
         if (vatCredit && supplier.vatRegime != VAT_GENERAL) {
             throw ApiException(PayErrorCode.PAY_VAT_CREDIT_NOT_ALLOWED, mapOf("vatRegime" to supplier.vatRegime)) // E6
+        }
+        // E6 as widened (slice 11a-1; BR-PAY-008, BR-TAX-006): a small taxpayer's DTE gives no IVA credit, whatever the regime.
+        if (vatCredit && dteType == InvoiceDteType.FPEQ) {
+            throw ApiException(PayErrorCode.PAY_VAT_CREDIT_NOT_ALLOWED, mapOf("dteType" to dteType.name)) // E6
         }
     }
 
@@ -356,6 +366,7 @@ internal class SupplierInvoiceService(
     private fun expense(command: ExpenseInvoiceCommand) =
         InvoiceCommand(
             supplierId = command.supplierId,
+            dteType = command.dteType,
             dteSeries = command.dteSeries,
             dteNumber = command.dteNumber,
             dteAuthorization = command.dteAuthorization,
@@ -510,18 +521,23 @@ internal class SupplierInvoiceService(
         try {
             jdbc
                 .sql(
-                    "INSERT INTO supplier_invoice (id, tenant_id, number, supplier_id, dte_series, dte_number, dte_authorization, " +
-                        "invoice_date, due_date, stock_date, branch_id, cost_center_id, business_line_id, project_id, purchase_order_id, " +
-                        "vat_credit, vat_rate_bp, total, base_total, vat_total, line_count, notes, entry_id, created_at, created_by, " +
-                        "updated_at, updated_by) VALUES (:id, :tenant, :number, :supplier, :series, :dteNumber, :authorization, :date, " +
-                        ":due, :stock, :branch, :costCenter, :businessLine, :project, :order, :vatCredit, :rate, :total, :base, :vat, " +
-                        ":lineCount, :notes, :entry, :now, :user, :now, :user)",
+                    "INSERT INTO supplier_invoice (id, tenant_id, number, supplier_id, supplier_nit, supplier_name, dte_type, " +
+                        "dte_series, dte_number, dte_authorization, invoice_date, due_date, stock_date, branch_id, cost_center_id, " +
+                        "business_line_id, project_id, purchase_order_id, vat_credit, vat_rate_bp, total, base_total, vat_total, " +
+                        "line_count, notes, entry_id, created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, :number, " +
+                        ":supplier, :supplierNit, :supplierName, :dteType, :series, :dteNumber, :authorization, :date, :due, :stock, " +
+                        ":branch, :costCenter, :businessLine, :project, :order, :vatCredit, :rate, :total, :base, :vat, :lineCount, " +
+                        ":notes, :entry, :now, :user, :now, :user)",
                 ).params(
                     mapOf(
                         "id" to id,
                         "tenant" to tenant,
                         "number" to number,
                         "supplier" to supplier.id,
+                        // Step 4 (slice 11a-1, D3): the supplier's NIT and legal name as read under its lock, copied.
+                        "supplierNit" to supplier.nit,
+                        "supplierName" to supplier.legalName,
+                        "dteType" to command.dteType.name,
                         "series" to command.dteSeries,
                         "dteNumber" to command.dteNumber,
                         "authorization" to command.dteAuthorization,
@@ -604,6 +620,7 @@ internal class SupplierInvoiceService(
                     mapOf(
                         "number" to number,
                         "supplier" to supplier.code,
+                        "dteType" to command.dteType.name,
                         "dteSeries" to command.dteSeries,
                         "dteNumber" to command.dteNumber,
                         "invoiceDate" to command.invoiceDate.toString(),
@@ -923,6 +940,10 @@ internal class SupplierInvoiceService(
             number = rs.getString("number"),
             status = InvoiceStatus.valueOf(rs.getString("status")),
             supplierId = rs.getObject("supplier_id", UUID::class.java),
+            supplierNit = rs.getString("supplier_nit"),
+            supplierName = rs.getString("supplier_name"),
+            dteType = InvoiceDteType.valueOf(rs.getString("dte_type")),
+            dteTypeInferred = rs.getBoolean("dte_type_inferred"),
             dteSeries = rs.getString("dte_series"),
             dteNumber = rs.getString("dte_number"),
             dteAuthorization = rs.getObject("dte_authorization", UUID::class.java),
@@ -1026,6 +1047,10 @@ internal class SupplierInvoiceService(
                 number = row.number,
                 status = row.status,
                 supplier = InvoiceSupplierRef(supplier.id, supplier.code, supplier.legalName, supplier.nit, supplier.status),
+                supplierNit = row.supplierNit,
+                supplierName = row.supplierName,
+                dteType = row.dteType,
+                dteTypeInferred = row.dteTypeInferred,
                 dteSeries = row.dteSeries,
                 dteNumber = row.dteNumber,
                 dteAuthorization = row.dteAuthorization,
@@ -1107,7 +1132,8 @@ internal class SupplierInvoiceService(
                 "JOIN supplier_payment p ON p.tenant_id = l.tenant_id AND p.id = l.payment_id AND p.status = 'CONTABILIZADO' " +
                 "WHERE l.tenant_id = supplier_invoice.tenant_id AND l.invoice_id = supplier_invoice.id))"
         private const val COLUMNS =
-            "id, number, status, supplier_id, dte_series, dte_number, dte_authorization, invoice_date, due_date, stock_date, branch_id, " +
+            "id, number, status, supplier_id, supplier_nit, supplier_name, dte_type, dte_type_inferred, dte_series, dte_number, " +
+                "dte_authorization, invoice_date, due_date, stock_date, branch_id, " +
                 "cost_center_id, business_line_id, project_id, purchase_order_id, vat_credit, vat_rate_bp, currency, total, base_total, " +
                 "vat_total, line_count, notes, entry_id, void_reason, voided_at, voided_by, version, created_at, created_by, updated_at, " +
                 "updated_by"
