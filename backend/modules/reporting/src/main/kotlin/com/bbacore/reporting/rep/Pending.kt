@@ -1,0 +1,246 @@
+package com.bbacore.reporting.rep
+
+import com.bbacore.approval.api.Approvals
+import com.bbacore.approval.api.PendingCount
+import com.bbacore.approval.api.StepKind
+import com.bbacore.approval.api.SubjectType
+import com.bbacore.approval.api.pending
+import com.bbacore.integrations.api.ReceivedDteAlerts
+import com.bbacore.platform.api.security.AuthenticatedOnly
+import com.bbacore.platform.api.security.CurrentSession
+import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.platform.api.time.BusinessDate
+import com.bbacore.purchasing.api.PurchaseOrderApprovals
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.media.Schema
+import io.swagger.v3.oas.annotations.tags.Tag
+import jakarta.servlet.http.HttpServletRequest
+import org.springframework.http.MediaType
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Isolation
+import org.springframework.transaction.annotation.Transactional
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.RestController
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+
+/** UC-REP-004's lines, in the order the answer gives them ("The lines"). Each is shown by the [Part] of the same name. */
+internal enum class PendingKind {
+    SUPPLIER_VALIDATION,
+    SUPPLIER_APPROVAL,
+    CUSTOMER_VALIDATION,
+    CUSTOMER_APPROVAL,
+    PURCHASE_ORDER_REVIEW,
+    PURCHASE_ORDER_AUTHORIZATION,
+    PAYMENT_APPROVAL,
+    STOCK_TRANSFER_APPROVAL,
+    CASH_CLOSE_REVIEW,
+    SALE_FEL_PENDING,
+    SALE_FEL_REJECTED,
+    SALE_VOID_PENDING,
+    DTE_ALERTS,
+    LOW_STOCK,
+    ;
+
+    val part: Part get() = Part.valueOf(name)
+}
+
+@Schema(description = "A batch of received DTEs with alerts (UC-INT-003's `counts.alert`)")
+internal data class PendingBatch(
+    val id: UUID,
+    val importedAt: Instant,
+    val dateFrom: LocalDate?,
+    val dateTo: LocalDate?,
+    val alerts: Int,
+)
+
+@Schema(description = "A line of \"Por atender\"; the web builds its link from `kind` and these fields")
+internal data class PendingLine(
+    val kind: PendingKind,
+    @field:Schema(description = "What the person may act on now") val count: Long,
+    @field:Schema(description = "Every item at the step, the approval lines and CASH_CLOSE_REVIEW only; else null")
+    val waiting: Long?,
+    @field:Schema(description = "SALE_FEL_REJECTED: the first of its 30 days; DTE_ALERTS: the first of its 90 days; else null")
+    val since: LocalDate?,
+    @field:Schema(description = "DTE_ALERTS: the batches with alerts, newest import first, at most 5; else null")
+    val batches: List<PendingBatch>?,
+)
+
+@Schema(description = "UC-REP-004: the lines the session may act on, in a fixed order, zero counts included")
+internal data class PendingResponse(
+    val lines: List<PendingLine>,
+)
+
+/** UC-REP-004 (BR-REP-009, BR-REP-008): each line the session may act on, counted in one snapshot; the others are left out. */
+@Service
+internal class PendingService(
+    private val approvals: Approvals,
+    private val orders: PurchaseOrderApprovals,
+    private val dteAlerts: ReceivedDteAlerts,
+    private val jdbc: JdbcClient,
+    private val clock: Clock,
+) {
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    fun pending(session: CurrentSession): PendingResponse {
+        val shown = PendingKind.entries.filter { session.may(it.part) }.toSet()
+        if (shown.isEmpty()) return PendingResponse(emptyList())
+        val today = BusinessDate.today(clock)
+        val engine = ROUND_LINES.filterKeys { it in shown }
+        val rounds = if (engine.isEmpty()) emptyList() else approvals.open(engine.values.map { it.first }.toSet(), session.userId)
+        val purchaseOrders =
+            if (PendingKind.PURCHASE_ORDER_REVIEW in shown || PendingKind.PURCHASE_ORDER_AUTHORIZATION in shown) {
+                orders.pending(session.userId, RepCodes.PURCHASE_ORDER_APPROVE_UNLIMITED in session.permissions)
+            } else {
+                null
+            }
+        val sales = if (shown.any { it in SALE_LINES }) saleCounts(today) else null
+        val dte = if (PendingKind.DTE_ALERTS in shown) dteAlerts.byBatch() else null
+
+        fun round(count: PendingCount) = count.count.toLong() to count.waiting.toLong()
+        val lines =
+            shown.sortedBy { it.ordinal }.map { kind ->
+                when (kind) {
+                    in ROUND_LINES -> {
+                        val (type, step) = ROUND_LINES.getValue(kind)
+                        val (count, waiting) = round(rounds.pending(type, step))
+                        PendingLine(kind, count, waiting, null, null)
+                    }
+                    PendingKind.PURCHASE_ORDER_REVIEW -> {
+                        val (count, waiting) = round(checkNotNull(purchaseOrders).review)
+                        PendingLine(kind, count, waiting, null, null)
+                    }
+                    PendingKind.PURCHASE_ORDER_AUTHORIZATION -> {
+                        val (count, waiting) = round(checkNotNull(purchaseOrders).authorization)
+                        PendingLine(kind, count, waiting, null, null)
+                    }
+                    PendingKind.CASH_CLOSE_REVIEW -> {
+                        val (count, waiting) = cashReviews(session.userId)
+                        PendingLine(kind, count, waiting, null, null)
+                    }
+                    PendingKind.SALE_FEL_PENDING -> PendingLine(kind, checkNotNull(sales).felPending, null, null, null)
+                    PendingKind.SALE_FEL_REJECTED -> PendingLine(kind, checkNotNull(sales).felRejected, null, sales.since, null)
+                    PendingKind.SALE_VOID_PENDING -> PendingLine(kind, checkNotNull(sales).voidPending, null, null, null)
+                    PendingKind.DTE_ALERTS -> {
+                        val window = checkNotNull(dte)
+                        PendingLine(
+                            kind,
+                            window.batches.sumOf { it.alerts.toLong() },
+                            null,
+                            window.since,
+                            window.batches.take(DTE_BATCHES_SHOWN).map {
+                                PendingBatch(it.batchId, it.importedAt, it.dateFrom, it.dateTo, it.alerts)
+                            },
+                        )
+                    }
+                    PendingKind.LOW_STOCK -> PendingLine(kind, lowStock(), null, null, null)
+                    else -> error("line $kind has no count")
+                }
+            }
+        return PendingResponse(lines)
+    }
+
+    /** The sales waiting on the certifier, and those it rejected on or after [today] less 30 days (BR-SAL-013). */
+    internal class SaleCounts(
+        val felPending: Long,
+        val felPendingOldest: LocalDate?,
+        val voidPending: Long,
+        val felRejected: Long,
+        val since: LocalDate,
+    )
+
+    /** Shared with the control centre (UC-REP-006), which shows the same counts company-wide. */
+    fun saleCounts(today: LocalDate): SaleCounts {
+        val since = today.minusDays(REJECTED_DAYS)
+        val tenant = TenantContext.require()
+        val open =
+            jdbc
+                .sql(SALES_OPEN_SQL)
+                .param("tenant", tenant)
+                .query { rs, _ -> Triple(rs.getLong(1), rs.getObject(2, LocalDate::class.java), rs.getLong(3)) }
+                .single()
+        val rejected =
+            jdbc
+                .sql(SALES_REJECTED_SQL)
+                .param("tenant", tenant)
+                .param("since", since)
+                .query(Long::class.java)
+                .single()
+        return SaleCounts(open.first, open.second, open.third, rejected, since)
+    }
+
+    /** The sessions in review the person neither opened nor counted (BR-POS-007), and every session in review. */
+    private fun cashReviews(me: UUID): Pair<Long, Long> =
+        jdbc
+            .sql(CASH_REVIEW_SQL)
+            .param("tenant", TenantContext.require())
+            .param("me", me)
+            .query { rs, _ -> rs.getLong(1) to rs.getLong(2) }
+            .single()
+
+    /** UC-INV-006's `total` with `low=true` and no other filter (BR-INV-004): its stock list's predicate, read here. */
+    private fun lowStock(): Long =
+        jdbc
+            .sql(LOW_STOCK_SQL)
+            .param("tenant", TenantContext.require())
+            .query(Long::class.java)
+            .single()
+
+    internal companion object {
+        /** BR-REP-009: the rejected sales of the last 30 days. */
+        const val REJECTED_DAYS = 30L
+        private const val DTE_BATCHES_SHOWN = 5
+
+        /** The lines the approval engine counts (`Approvals.open`), with their subject and step. */
+        val ROUND_LINES: Map<PendingKind, Pair<SubjectType, StepKind>> =
+            mapOf(
+                PendingKind.SUPPLIER_VALIDATION to (SubjectType.SUPPLIER to StepKind.VALIDATE),
+                PendingKind.SUPPLIER_APPROVAL to (SubjectType.SUPPLIER to StepKind.APPROVE),
+                PendingKind.CUSTOMER_VALIDATION to (SubjectType.CUSTOMER to StepKind.VALIDATE),
+                PendingKind.CUSTOMER_APPROVAL to (SubjectType.CUSTOMER to StepKind.APPROVE),
+                PendingKind.PAYMENT_APPROVAL to (SubjectType.PAYMENT to StepKind.APPROVE),
+                PendingKind.STOCK_TRANSFER_APPROVAL to (SubjectType.STOCK_TRANSFER to StepKind.APPROVE),
+            )
+        private val SALE_LINES = setOf(PendingKind.SALE_FEL_PENDING, PendingKind.SALE_FEL_REJECTED, PendingKind.SALE_VOID_PENDING)
+
+        /** `sale_fel_open_idx (tenant_id, sale_date) WHERE fel_status IN ('PENDIENTE', 'ANULACION_PENDIENTE')`. */
+        const val SALES_OPEN_SQL =
+            "SELECT count(*) FILTER (WHERE fel_status = 'PENDIENTE'), min(sale_date) FILTER (WHERE fel_status = 'PENDIENTE'), " +
+                "count(*) FILTER (WHERE fel_status = 'ANULACION_PENDIENTE') FROM sale " +
+                "WHERE tenant_id = :tenant AND fel_status IN ('PENDIENTE', 'ANULACION_PENDIENTE')"
+
+        /** `sale_date_idx (tenant_id, sale_date, number, id)` over the 30 days, the state checked on the row. */
+        const val SALES_REJECTED_SQL =
+            "SELECT count(*) FROM sale WHERE tenant_id = :tenant AND sale_date >= :since AND fel_status = 'RECHAZADO'"
+
+        /** `cash_session_review_idx (tenant_id, close_date) WHERE status = 'EN_REVISION'`. */
+        const val CASH_REVIEW_SQL =
+            "SELECT count(*) FILTER (WHERE cashier_id <> :me AND closed_by <> :me), count(*) FROM cash_session " +
+                "WHERE tenant_id = :tenant AND status = 'EN_REVISION'"
+
+        /** The stock list's `low` predicate (UC-INV-006, `ProductService.where`): a few thousand pairs at most. */
+        const val LOW_STOCK_SQL =
+            "SELECT count(*) FROM product p WHERE p.tenant_id = :tenant AND p.kind = 'PRODUCTO' AND p.minimum > 0 AND EXISTS " +
+                "(SELECT 1 FROM stock_balance lb WHERE lb.tenant_id = p.tenant_id AND lb.product_id = p.id AND lb.quantity <= p.minimum)"
+    }
+}
+
+/** UC-REP-004. */
+@RestController
+@Tag(name = "REP")
+internal class PendingController(
+    private val pending: PendingService,
+) {
+    @AuthenticatedOnly
+    @GetMapping("/api/v1/reports/pending", produces = [MediaType.APPLICATION_JSON_VALUE])
+    @Operation(operationId = "getPendingWork", summary = "UC-REP-004: The work waiting for me (\"Por atender\")")
+    fun pending(
+        request: HttpServletRequest,
+        session: CurrentSession,
+    ): PendingResponse {
+        RepQuery(request)
+        return pending.pending(session)
+    }
+}

@@ -179,7 +179,20 @@ internal class StatementService(
         to: YearMonth,
     ): IncomeStatementResponse {
         val accounts = data.accountsByCode()
-        val balances = data.balances(from.year, from.monthValue, to.monthValue).filter { !it.account.carriesAcrossYears }
+        return income(data.balances(from.year, from.monthValue, to.monthValue), accounts, from.toString(), to.toString())
+    }
+
+    /**
+     * UC-FIN-004's sections over the [PostingBalance.range] of [all] (its income, cost and expense accounts only): the one cut of
+     * BR-FIN-004, shared by the income statement and the dashboards' key figures (UC-REP-003, UC-REP-005).
+     */
+    fun income(
+        all: List<PostingBalance>,
+        accounts: Map<String, AccountInfo>,
+        from: String,
+        to: String,
+    ): IncomeStatementResponse {
+        val balances = all.filter { !it.account.carriesAcrossYears }
 
         fun section(
             key: String,
@@ -209,8 +222,8 @@ internal class StatementService(
         val operatingResult = grossProfit - operating.amount
         val result = operatingResult + otherIncome.amount + financialIncome.amount - financialExpenses.amount
         return IncomeStatementResponse(
-            from = from.toString(),
-            to = to.toString(),
+            from = from,
+            to = to,
             preliminary = true,
             sections =
                 listOf(
@@ -237,7 +250,19 @@ internal class StatementService(
         level: Int = DEFAULT_LEVEL,
     ): BalanceSheetResponse {
         val accounts = data.accountsByCode()
-        val balances = data.balances(asOf.year, 1, asOf.monthValue)
+        return sheet(data.balances(asOf.year, 1, asOf.monthValue), accounts, asOf.toString(), level)
+    }
+
+    /**
+     * UC-FIN-005's groups at the end of the [PostingBalance.range] of [balances] (the range running from January of its year): the
+     * one cut of BR-FIN-005, shared by the balance sheet and the dashboards' liquidity (UC-REP-003, UC-REP-005).
+     */
+    fun sheet(
+        balances: List<PostingBalance>,
+        accounts: Map<String, AccountInfo>,
+        asOf: String,
+        level: Int,
+    ): BalanceSheetResponse {
         val carried = balances.filter { it.account.carriesAcrossYears }
 
         fun group(
@@ -262,7 +287,7 @@ internal class StatementService(
         val assets = currentAssets.amount + nonCurrentAssets.amount
         val other = currentLiabilities.amount + nonCurrentLiabilities.amount + equity.amount + yearResult + priorResult
         return BalanceSheetResponse(
-            asOf = asOf.toString(),
+            asOf = asOf,
             level = level,
             preliminary = true,
             groups = listOf(currentAssets, nonCurrentAssets, currentLiabilities, nonCurrentLiabilities, equity),

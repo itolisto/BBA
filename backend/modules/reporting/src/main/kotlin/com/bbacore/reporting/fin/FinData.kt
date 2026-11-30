@@ -4,6 +4,8 @@ import com.bbacore.platform.api.tenant.TenantContext
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 import java.sql.ResultSet
+import java.time.LocalDate
+import java.time.YearMonth
 import java.util.UUID
 
 internal data class AccountInfo(
@@ -112,6 +114,60 @@ internal class FinData(
                 )
             }.list()
 
+    /**
+     * The balances at the end of the day [asOf] (slice 11a-2: the dashboards' key figures, UC-REP-003 and UC-REP-005; UseCase-REP.md,
+     * "Entities"), split as [balances] splits them for the range January to [asOf]: [PostingBalance.priorYears] the years before
+     * [asOf]'s, [PostingBalance.range] January 1 to [asOf]. The stored balances (C-001) of the whole months before [asOf]'s month,
+     * plus, unless [asOf] is the last day of its month (then that month's stored balance), the lines of [asOf]'s month dated on or
+     * before it, posted and voided alike (BR-FIN-001). The lines are read only for the accounts with a stored balance in that
+     * month (every line updates one), one range of dates per account through `journal_entry_line_account_book_idx`
+     * ([MONTH_LINES_SQL]). So the statements at a month's end and these figures are the same sums.
+     */
+    fun balancesAt(asOf: LocalDate): List<PostingBalance> {
+        val month = YearMonth.from(asOf)
+        if (asOf == month.atEndOfMonth()) return balances(asOf.year, 1, asOf.monthValue)
+        val whole = balances(asOf.year, 1, asOf.monthValue - 1).associateBy { it.account.id }
+        val lines =
+            jdbc
+                .sql(MONTH_LINES_SQL)
+                .param("tenant", TenantContext.require())
+                .param("year", asOf.year)
+                .param("month", asOf.monthValue)
+                .param("first", month.atDay(1))
+                .param("asOf", asOf)
+                .query { row, _ -> row.toAccount() to Sides(row.getLong("debit"), row.getLong("credit")) }
+                .list()
+                .associateBy { it.first.id }
+        return (whole.keys + lines.keys)
+            .map { id ->
+                val stored = whole[id]
+                val line = lines[id]
+                PostingBalance(
+                    account = stored?.account ?: checkNotNull(line).first,
+                    priorYears = stored?.priorYears ?: Sides(),
+                    yearBefore = stored?.yearBefore ?: Sides(),
+                    range = (stored?.range ?: Sides()) + (line?.second ?: Sides()),
+                )
+            }.sortedBy { it.account.code }
+    }
+
     private fun ResultSet.toAccount() =
         AccountInfo(getObject("id", UUID::class.java), getString("code"), getString("name"), getString("family"), getInt("level"))
+
+    internal companion object {
+        /**
+         * The lines of a month (`:year`, `:month`) dated `:first` to `:asOf`, by account: the accounts with a stored balance in that
+         * month's period, each with one range of its lines (`journal_entry_line_account_book_idx`).
+         */
+        const val MONTH_LINES_SQL =
+            "SELECT a.id, a.code, a.name, a.family, a.level, s.debit, s.credit " +
+                "FROM account_period_balance b " +
+                "JOIN accounting_period p ON p.tenant_id = b.tenant_id AND p.id = b.period_id " +
+                "JOIN account a ON a.tenant_id = b.tenant_id AND a.id = b.account_id " +
+                "CROSS JOIN LATERAL (SELECT coalesce(sum(l.debit), 0)::bigint AS debit, coalesce(sum(l.credit), 0)::bigint AS credit " +
+                "FROM journal_entry_line l WHERE l.tenant_id = b.tenant_id AND l.account_id = b.account_id " +
+                "AND l.entry_date BETWEEN :first AND :asOf) s " +
+                "WHERE b.tenant_id = :tenant AND p.year = :year AND p.month = :month " +
+                "ORDER BY a.code"
+    }
 }

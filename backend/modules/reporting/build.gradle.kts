@@ -10,6 +10,14 @@ dependencies {
     implementation(project(":modules:kernel"))
     implementation(project(":modules:platform"))
     implementation(project(":modules:audit"))
+    // Slice 11a-2 (UC-REP-003, UC-REP-004, UC-REP-006): the figures and counts whose one home is a lower module's `api`: the period
+    // holds (ledger), the open approval rounds (approval), the payables and the purchase orders at their steps (purchasing), the
+    // receivables (sales), the received DTEs' alerts (integrations).
+    implementation(project(":modules:ledger"))
+    implementation(project(":modules:approval"))
+    implementation(project(":modules:purchasing"))
+    implementation(project(":modules:sales"))
+    implementation(project(":modules:integrations"))
 
     testImplementation(project(":modules:test-support"))
     // The reports are tested on entries posted through the API, so the ledger runs in the test application.

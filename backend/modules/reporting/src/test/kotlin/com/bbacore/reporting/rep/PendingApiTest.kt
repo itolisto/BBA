@@ -1,0 +1,309 @@
+package com.bbacore.reporting.rep
+
+import com.bbacore.integrations.api.SimulatedCertifier
+import com.bbacore.integrations.api.SimulatedMode
+import com.bbacore.testsupport.AbstractApiTest
+import com.bbacore.testsupport.TestClient
+import com.jayway.jsonpath.JsonPath
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.UUID
+
+/**
+ * UC-REP-004, the work waiting for a person (BR-REP-009, BR-REP-008): each line's count against what the endpoints that do the work
+ * accept from that person (the engine's read, `approval.api.Approvals.open`, and `purchasing.api.PurchaseOrderApprovals`, each tested
+ * per subject in its own module with stage 1), and against the lists the lines open. The clock is fixed at 2026-11-17.
+ */
+class PendingApiTest : AbstractApiTest() {
+    @Autowired private lateinit var certifier: SimulatedCertifier
+
+    @BeforeEach
+    fun fixedToday() {
+        clock.setTo(Instant.parse("2026-11-17T18:00:00Z"))
+    }
+
+    @BeforeEach
+    @AfterEach
+    fun resetCertifier() {
+        certifier.reset()
+    }
+
+    private fun today(): LocalDate = clock.instant().atZone(ZoneId.of("America/Guatemala")).toLocalDate()
+
+    private fun company() = Dash({ tenant, codes -> signedIn(tenant, *codes) }, ::today) { clock.instant().minusSeconds(60) }
+
+    private fun TestClient.lines(): List<Map<String, Any?>> = JsonPath.read(get(PATH).json(), "$.lines")
+
+    private fun TestClient.line(kind: String): Map<String, Any?> = lines().single { it["kind"] == kind }
+
+    private fun TestClient.count(kind: String): Pair<Long, Long?> =
+        line(kind).let { (it["count"] as Number).toLong() to (it["waiting"] as Number?)?.toLong() }
+
+    private fun TestClient.kinds(): List<String> = lines().map { it["kind"] as String }
+
+    private fun version(
+        client: TestClient,
+        path: String,
+    ): Number = JsonPath.read(client.get(path).json(), "$.version")
+
+    @Test
+    fun `TC-REP-004-02 supplier and customer approvals respect segregation of duties`() {
+        val c = company()
+        for ((type, path, read, review, approve) in listOf(
+            Subject("SUPPLIER", "/api/v1/suppliers", "supplier.read", "supplier.review", "supplier.approve"),
+            Subject("CUSTOMER", "/api/v1/customers", "customer.read", "customer.review", "customer.approve"),
+        )) {
+            val u = c.client(read, review)
+            val v = c.client(read, review)
+            val w = c.client(read, review, approve)
+            val x = c.client(read, approve)
+            val (uId, vId) = c.userId(u) to c.userId(v)
+            // Submitted by U and changed during its round by V, as the owner (the subject's own endpoints write the same steps).
+            val id = UUID.randomUUID()
+            val round = UUID.randomUUID()
+            val k = c.nextCode()
+            c.owner(
+                "INSERT INTO approval_round (id, tenant_id, subject_type, subject_id, number, opened_at) " +
+                    "VALUES ('$round', '${c.tenant}', '$type', '$id', 1, '${clock.instant().minusSeconds(60)}')",
+                c.step(round, "SUBMIT", uId),
+                if (type == "SUPPLIER") {
+                    c.supplierInsert(id, round, k, "${4_100_000 + k}", "PENDIENTE_VALIDACION")
+                } else {
+                    "INSERT INTO customer (id, tenant_id, code, status, current_round_id, legal_name, nit, customer_type, " +
+                        "fiscal_verified, " +
+                        "created_by, updated_by) VALUES ('$id', '${c.tenant}', 'CLI-2026-${"%06d".format(k)}', 'PENDIENTE_VALIDACION', " +
+                        "'$round', 'Cliente $k, S.A.', '${5_800_000 + k}', 'EMPRESA', true, '$uId', '$uId')"
+                },
+                c.step(round, "EDIT", vId),
+            )
+            val validation = "${type}_VALIDATION"
+            val approval = "${type}_APPROVAL"
+            assertEquals(0L to 1L, u.count(validation), "$type: the submitter")
+            assertEquals(0L to 1L, v.count(validation), "$type: the editor")
+            assertEquals(1L to 1L, w.count(validation), "$type: W")
+            w.post("$path/$id/validate", null, ifMatch(version(w, "$path/$id"))).andExpect(status().isOk)
+            assertEquals(0L to 1L, w.count(approval), "$type: the validator")
+            assertEquals(1L to 1L, x.count(approval), "$type: X")
+            w
+                .post("$path/$id/approve", null, ifMatch(version(w, "$path/$id")))
+                .andExpect(status().`is`(422))
+                .andExpect(jsonPath("$.code").value("APR_SEGREGATION_OF_DUTIES"))
+                .andExpect(jsonPath("$.params.role").value("VALIDATOR"))
+            x.post("$path/$id/approve", null, ifMatch(version(x, "$path/$id"))).andExpect(status().isOk)
+            assertEquals(0L to 0L, x.count(approval), "$type: approved")
+        }
+    }
+
+    private data class Subject(
+        val type: String,
+        val path: String,
+        val read: String,
+        val review: String,
+        val approve: String,
+    )
+
+    @Test
+    fun `TC-REP-004-03 purchase orders by level`() {
+        val c = company()
+        val all =
+            arrayOf("purchase_order.read", "purchase_order.create", "purchase_order.review", "purchase_order.approve", "supplier.read")
+        val s = c.client(*all, "purchase_order.approve_unlimited")
+        val r = c.client("purchase_order.read", "purchase_order.review")
+        val a = c.client("purchase_order.read", "purchase_order.approve")
+        val b = c.client("purchase_order.read", "purchase_order.approve", "purchase_order.approve_unlimited")
+        val path = "/api/v1/purchase-orders"
+
+        fun order(total: Long): String {
+            val body =
+                """{"orderDate":"${today()}","requiredDate":"${today()}","supplierId":"${c.supplier}","branchId":"${c.branch}",""" +
+                    """"quoteReference":"COT-1","lines":[{"kind":"GASTO","description":"Servicio","quantity":1000,"unitPrice":$total}]}"""
+            val id: String = JsonPath.read(s.post(path, body, key()).andExpect(status().isCreated).json(201), "$.id")
+            s.post("$path/$id/submit", null, ifMatch(version(s, "$path/$id"))).andExpect(status().isOk)
+            return id
+        }
+        order(10_000)
+        val big = order(3_000_000)
+        assertEquals(2L to 2L, r.count("PURCHASE_ORDER_REVIEW"))
+        assertEquals(0L to 2L, s.count("PURCHASE_ORDER_REVIEW"), "the submitter")
+        r.post("$path/$big/review", null, ifMatch(version(r, "$path/$big"))).andExpect(status().isOk)
+        assertEquals(1L to 1L, r.count("PURCHASE_ORDER_REVIEW"), "the level-1 order")
+        assertEquals(0L to 1L, a.count("PURCHASE_ORDER_AUTHORIZATION"), "level 3 needs approve_unlimited")
+        assertEquals(1L to 1L, b.count("PURCHASE_ORDER_AUTHORIZATION"))
+        assertEquals(0L to 1L, s.count("PURCHASE_ORDER_AUTHORIZATION"), "the submitter, though unlimited")
+        a.post("$path/$big/approve", null, ifMatch(version(a, "$path/$big"))).andExpect(status().`is`(403))
+        b.post("$path/$big/approve", null, ifMatch(version(b, "$path/$big"))).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `TC-REP-004-04 payments and transfers`() {
+        val c = company()
+        val p = c.client("payment.read", "payment.approve")
+        val q = c.client("payment.read", "payment.approve")
+        val l = c.client("stock_transfer.read", "stock_transfer.approve")
+        val m = c.client("stock_transfer.read", "stock_transfer.approve")
+        // The rounds as their subjects open them, written as the owner: each endpoint's agreement with the count is stage 1's test
+        // (SupplierPaymentApproveApiTest, TransferApiTest).
+        c.openRound("PAYMENT", c.userId(p))
+        c.openRound("STOCK_TRANSFER", c.userId(l))
+        assertEquals(0L to 1L, p.count("PAYMENT_APPROVAL"))
+        assertEquals(1L to 1L, q.count("PAYMENT_APPROVAL"))
+        assertEquals(0L to 1L, l.count("STOCK_TRANSFER_APPROVAL"))
+        assertEquals(1L to 1L, m.count("STOCK_TRANSFER_APPROVAL"))
+    }
+
+    @Test
+    fun `TC-REP-004-05 cash closes in review`() {
+        val c = company()
+        val cashierC = c.client("cash.read", "cash.operate")
+        val s = c.client("cash.read", "cash.operate")
+        val t = c.client("cash.read", "cash.operate")
+        val only = c.client("cash.operate")
+        val (cId, sId) = c.userId(cashierC) to c.userId(s)
+        c.sessionInReview(cashier = cId, closedBy = cId)
+        c.sessionInReview(cashier = UUID.randomUUID(), closedBy = sId)
+        assertEquals(1L to 2L, cashierC.count("CASH_CLOSE_REVIEW"), "D's only")
+        assertEquals(1L to 2L, s.count("CASH_CLOSE_REVIEW"), "C's only")
+        assertEquals(2L to 2L, t.count("CASH_CLOSE_REVIEW"))
+        assertEquals(emptyList<String>(), only.kinds())
+    }
+
+    @Test
+    fun `TC-REP-004-06 sales, received DTEs' alerts and low stock`() {
+        val c = company()
+        val today = today()
+        // A sale rejected 31 days ago, issued then (the certifier takes a sale of the last few days only).
+        clock.setTo(Instant.parse("2026-10-17T18:00:00Z"))
+        certifier.mode = SimulatedMode.REJECT
+        c.sale(date = LocalDate.parse("2026-10-17"), by = c.client("sale.read", "sale.create"))
+        clock.setTo(Instant.parse("2026-11-17T18:00:00Z"))
+        c.sale(date = today.minusDays(1))
+        certifier.mode = SimulatedMode.UNREACHABLE
+        c.sale()
+        certifier.mode = SimulatedMode.SUCCEED
+        val voiding = c.sale()
+        certifier.mode = SimulatedMode.UNREACHABLE
+        c.voidSale(voiding).andExpect(status().isOk)
+        certifier.mode = SimulatedMode.SUCCEED
+
+        // Received DTEs: two batches with an alert (a duplicate whose live invoice differs, DUPLICADA_DIFIERE), one without, and one
+        // with an alert imported 91 days ago.
+        val nit = c.nitOf(c.supplier)
+        val date = today.minusDays(1)
+        listOf("D3", "D4", "D5").forEach { c.invoice(11_200, date = date, series = it, number = "1", dteType = "FCAM") }
+        val first = c.dteBatch(listOf(c.dteRow(nit, "D3", "1", date), c.dteRow(nit, "P1", "1", date)))
+        val second = c.dteBatch(listOf(c.dteRow(nit, "D4", "1", date)))
+        val clean = c.dteBatch(listOf(c.dteRow(nit, "P2", "1", date)))
+        val old = c.dteBatch(listOf(c.dteRow(nit, "D5", "1", date)))
+        c.importedAt(old, clock.instant().minusSeconds(91L * 24 * 3600))
+
+        // Low stock: three products low at one branch, one at both, one low at one branch though its total is above its minimum, one
+        // with a minimum and no stock record, one above its minimum.
+        repeat(3) { c.opening(c.product(minimum = 5_000), 1_000, 1_000, today) }
+        c.product(minimum = 5_000).also {
+            c.opening(it, 1_000, 1_000, today)
+            c.opening(it, 2_000, 2_000, today, c.branch2)
+        }
+        c.product(minimum = 5_000).also {
+            c.opening(it, 1_000, 1_000, today)
+            c.opening(it, 9_000, 9_000, today, c.branch2)
+        }
+        c.product(minimum = 5_000)
+        c.opening(c.product(minimum = 1_000), 5_000, 5_000, today)
+
+        val contador = c.client(*Profiles.CONTADOR)
+        assertEquals(1L, contador.count("SALE_FEL_PENDING").first)
+        assertEquals(1L, contador.count("SALE_FEL_REJECTED").first, "the 31-day-old rejection is not counted")
+        assertEquals("${today.minusDays(30)}", contador.line("SALE_FEL_REJECTED")["since"])
+        val dte = contador.line("DTE_ALERTS")
+        assertEquals(2L, (dte["count"] as Number).toLong())
+        assertEquals("${today.minusDays(90)}", dte["since"])
+        @Suppress("UNCHECKED_CAST")
+        val batches = dte["batches"] as List<Map<String, Any?>>
+        assertEquals(listOf(second, first), batches.map { it["id"] }, "newest first; the clean and the 91-day-old batch absent")
+        batches.forEach { assertEquals(c.alertCount(it["id"] as String), (it["alerts"] as Number).toInt()) }
+        assertEquals(1, c.alertCount(old), "the old batch has its alert, out of the window")
+        assertEquals(0, c.alertCount(clean))
+        listOf("SALE_FEL_PENDING", "DTE_ALERTS").forEach {
+            assertNull(contador.line(it)["waiting"])
+            assertNull(contador.line(it)[if (it == "DTE_ALERTS") "waiting" else "batches"])
+        }
+
+        assertEquals(1L, c.client(*Profiles.FIN_GER).count("SALE_VOID_PENDING").first)
+        val buyer = c.client(*Profiles.COMPRAS_AUX)
+        val stockList: Number =
+            JsonPath.read(
+                c.client("stock.read", "product.read").get("/api/v1/stock", "low" to "true").json(),
+                "$.page.total",
+            )
+        assertEquals(5L, buyer.count("LOW_STOCK").first)
+        assertEquals(stockList.toLong(), buyer.count("LOW_STOCK").first, "UC-INV-006's total with low=true")
+    }
+
+    @Test
+    fun `TC-REP-004-07 lines only for who can act on them`() {
+        val c = company()
+        val expected =
+            mapOf(
+                "VENTAS_AUX" to (Profiles.VENTAS_AUX to listOf("SALE_FEL_PENDING", "SALE_FEL_REJECTED")),
+                "CAJERO" to (Profiles.CAJERO to listOf("SALE_FEL_PENDING", "SALE_FEL_REJECTED")),
+                "COMPRAS_AUX" to (Profiles.COMPRAS_AUX to listOf("LOW_STOCK")),
+                "COMPRAS_REV" to (Profiles.COMPRAS_REV to listOf("SUPPLIER_VALIDATION", "PURCHASE_ORDER_REVIEW")),
+                "LOG_GER" to
+                    (
+                        Profiles.LOG_GER to
+                            listOf("SUPPLIER_APPROVAL", "PURCHASE_ORDER_AUTHORIZATION", "STOCK_TRANSFER_APPROVAL", "LOW_STOCK")
+                    ),
+                "CONTADOR" to
+                    (Profiles.CONTADOR to listOf("CASH_CLOSE_REVIEW", "SALE_FEL_PENDING", "SALE_FEL_REJECTED", "DTE_ALERTS")),
+                "TESORERIA" to (Profiles.TESORERIA to listOf("CASH_CLOSE_REVIEW")),
+                "FIN_GER" to (Profiles.FIN_GER to listOf("PAYMENT_APPROVAL", "SALE_VOID_PENDING")),
+                "AUDITOR" to (Profiles.AUDITOR to emptyList()),
+                "ADMIN" to (Profiles.ADMIN to ALL_LINES),
+                "none" to (emptyArray<String>() to emptyList()),
+            )
+        expected.forEach { (profile, pair) ->
+            val (codes, lines) = pair
+            val answer = c.client(*codes).lines()
+            assertEquals(lines, answer.map { it["kind"] }, profile)
+            answer.forEach { assertEquals(0L, (it["count"] as Number).toLong(), "$profile ${it["kind"]}: zero counts included") }
+        }
+    }
+
+    @Test
+    fun `TC-REP-004-08 tenant isolation and parameters`() {
+        val a = company()
+        val b = company()
+        a.openRound("SUPPLIER", UUID.randomUUID())
+        a.openRound("SUPPLIER", UUID.randomUUID())
+        b.openRound("SUPPLIER", UUID.randomUUID())
+        val date = today().minusDays(1)
+        a.invoice(11_200, date = date, series = "D9", number = "1", dteType = "FCAM")
+        a.dteBatch(listOf(a.dteRow(a.nitOf(a.supplier), "D9", "1", date)))
+        val reader = b.client(*Profiles.ADMIN)
+        assertEquals(1L to 1L, reader.count("SUPPLIER_VALIDATION"))
+        assertEquals(0L, reader.count("DTE_ALERTS").first)
+        assertEquals(emptyList<Any>(), reader.line("DTE_ALERTS")["batches"], "A's batches never appear")
+        reader
+            .get(PATH, "x" to "1")
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.code").value("QUERY_PARAM_INVALID"))
+            .andExpect(jsonPath("$.params.param").value("x"))
+        client().get(PATH).andExpect(status().isUnauthorized).andExpect(jsonPath("$.code").value("AUTH_UNAUTHENTICATED"))
+    }
+
+    private companion object {
+        const val PATH = "/api/v1/reports/pending"
+        val ALL_LINES = PendingKind.entries.map { it.name }
+    }
+}
+
+private fun org.springframework.test.web.servlet.ResultActions.json(expected: Int): String = andReturn().response.contentAsString

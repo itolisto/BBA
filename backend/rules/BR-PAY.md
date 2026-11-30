@@ -66,9 +66,9 @@
 | Statement | A supplier invoice is due on its invoice date plus the supplier's credit days read when it is recorded, stored with the invoice and never recomputed (a supplier with 0 credit days is due on the invoice date); at a date `asOf`, each open invoice is aged by the days past its due date: current (not yet due, 0 days or less), 1-30, 31-60, 61-90 or over 90 days. At `asOf`, an invoice counts when it is dated on or before `asOf` and not voided on or before `asOf`, with its balance at that date: its total less the amounts of the payments applied to it that are dated on or before `asOf` and posted, and not voided on or before `asOf` (the void's business date); a payment pending approval or rejected never counts. |
 | Source | Prototype `dueInfo` L3791 via `apView` L3792 (`VISTAS.cxp` L5843); supplier detail L5761-5762. Revised with increment 6c: user, 2026-11-23 (approved the 6c list): the due date frozen at recording; the prototype's default of 30 days when `diasCredito` is 0 (a supplier with 0 days aged as 30) and its fixed reference date 2026-08-18 are not ported. Revised with the design of increment 6c-2 (2026-11-23): the payments' clause, mirroring the invoice's, so the aging at today equals the stored balance |
 | Status | Draft |
-| Enforced by | UC-PAY-003 (step 6: the due date is stored), UC-PAY-005 (main flow, A1); the payments' clause tested with increment 6c-2 under UC-PAY-010 (TC-PAY-010-08); UC-REP-003 (`payables` before today: the aging's total at the date; TC-REP-003-07), designed 2026-11-30 (slice 11a-2) |
+| Enforced by | UC-PAY-003 (step 6: the due date is stored), UC-PAY-005 (main flow, A1); the payments' clause tested with increment 6c-2 under UC-PAY-010 (TC-PAY-010-08); UC-REP-003 (`payables` before today: the aging's total at the date; TC-REP-003-07), designed 2026-11-30 (slice 11a-2), backend built 2026-11-30 (slice 11a-2 stage 2) |
 | Related / Conflicts | BR-CLI-006 ages receivables differently (conflict #7 is about receivables only) |
-| Last reviewed | 2026-11-30 (slice 11a-2 designed: Enforced by); 2026-11-23 |
+| Last reviewed | 2026-11-30 (slice 11a-2 stage 2 built: Enforced by); 2026-11-30 (slice 11a-2 designed: Enforced by); 2026-11-23 |
 
 ### BR-PAY-008: IVA on a supplier invoice
 | Field | Value |

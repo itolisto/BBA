@@ -7,6 +7,7 @@ import com.bbacore.platform.api.request.JsonBody
 import com.bbacore.platform.api.time.BusinessDate
 import jakarta.servlet.http.HttpServletRequest
 import java.time.Clock
+import java.time.LocalDate
 import java.time.YearMonth
 
 /**
@@ -63,6 +64,28 @@ internal class RepQuery(
         return from to to
     }
 
+    /**
+     * UC-REP-003 E1: `asOf`, a date `YYYY-MM-DD` from 2026-01-01 (the first date the agings take) to today in Guatemala; today when
+     * absent.
+     */
+    fun asOf(clock: Clock): LocalDate {
+        val today = BusinessDate.today(clock)
+        val text = one(AS_OF) ?: return today
+        if (!DATE_FORMAT.matches(text)) throw invalid(AS_OF)
+        val date = runCatching { LocalDate.parse(text) }.getOrElse { throw invalid(AS_OF) }
+        if (date.isBefore(FIRST_DASHBOARD_DATE) || date.isAfter(today)) throw invalid(AS_OF)
+        return date
+    }
+
+    /** UC-REP-005 E1: `year`, an integer from 2026 to the current year in Guatemala; the current year when absent. */
+    fun boardYear(clock: Clock): Int {
+        val current = BusinessDate.today(clock).year
+        val text = one(YEAR) ?: return current
+        val year = text.takeIf { INTEGER.matches(it) }?.toIntOrNull() ?: throw invalid(YEAR)
+        if (year < FIRST_DASHBOARD_DATE.year || year > current) throw invalid(YEAR)
+        return year
+    }
+
     private fun month(name: String): YearMonth {
         val text = required(name)
         if (!MONTH_FORMAT.matches(text)) throw invalid(name)
@@ -77,12 +100,17 @@ internal class RepQuery(
         const val KIND = "kind"
         const val FROM = "from"
         const val TO = "to"
+        const val AS_OF = "asOf"
         private const val MONTHS = 12
 
         /** The first month a supplier invoice can be dated (BR-PAY-009). */
         val FIRST_BOOK_MONTH: YearMonth = YearMonth.of(2026, 1)
         private val INTEGER = Regex("^[0-9]{1,4}$")
         private val MONTH_FORMAT = Regex("^\\d{4}-\\d{2}$")
+        private val DATE_FORMAT = Regex("^\\d{4}-\\d{2}-\\d{2}$")
+
+        /** The first date of the dashboards (UC-REP-003) and the first year of the board (UC-REP-005): no data before. */
+        val FIRST_DASHBOARD_DATE: LocalDate = LocalDate.of(2026, 1, 1)
 
         fun invalid(param: String) = ApiException(GenericErrorCode.QUERY_PARAM_INVALID, mapOf("param" to param))
     }

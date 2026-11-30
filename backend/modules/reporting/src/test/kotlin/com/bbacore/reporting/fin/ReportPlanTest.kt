@@ -1,7 +1,14 @@
 package com.bbacore.reporting.fin
 
+import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantTransaction
+import com.bbacore.reporting.rep.BoardService
+import com.bbacore.reporting.rep.ControlsService
+import com.bbacore.reporting.rep.DashVolume
+import com.bbacore.reporting.rep.DashboardService
 import com.bbacore.reporting.rep.DimensionKind
+import com.bbacore.reporting.rep.KeyFigures
+import com.bbacore.reporting.rep.PendingService
 import com.bbacore.reporting.rep.PurchasesBookService
 import com.bbacore.reporting.rep.RepVolume
 import com.bbacore.reporting.rep.ResultsByDimensionService
@@ -300,6 +307,140 @@ class ReportPlanTest : AbstractApiTest() {
         }
     }
 
+    @Autowired private lateinit var dashboards: DashboardService
+
+    @Autowired private lateinit var pendingWork: PendingService
+
+    @Autowired private lateinit var boards: BoardService
+
+    @Autowired private lateinit var controlCentre: ControlsService
+
+    /** [block]'s time in ms, warm: run once first, then [RUNS] times in its own transaction bound to [tenant]; min, median, max. */
+    private fun timed(
+        tenant: UUID,
+        block: () -> Any?,
+    ): List<Double> {
+        fun once(): Double =
+            tenantTransaction.execute(tenant) {
+                jdbc.sql("SET LOCAL max_parallel_workers_per_gather = 0").update()
+                val start = System.nanoTime()
+                block()
+                (System.nanoTime() - start) / 1_000_000.0
+            }
+        once()
+        val runs = (1..RUNS).map { once() }.sorted()
+        return listOf(runs.first(), runs[RUNS / 2], runs.last())
+    }
+
+    /**
+     * UseCase-REP.md, "Volume plan, measured at build" (slice 11a-2): the four dashboards on 11a-1's busy tenant ([RepVolume]) with
+     * the stock, sales, open rounds, cash sessions and received DTEs of [DashVolume]. Each request's service is timed whole, warm, for
+     * a person who holds every code (and without the received DTEs' codes, whose read alone was measured at 51-65 ms in stage 1 and
+     * is accepted, since the card loads in its own request), and the statements of `reporting` are planned. Written to
+     * `build/dash-plans.txt`. The clock is at 2026-11-17, a mid-month date.
+     */
+    @Test
+    fun `the dashboards at three years of a busy tenant`() {
+        clock.setTo(java.time.Instant.parse("2026-11-17T18:00:00Z"))
+        val today = LocalDate.parse("2026-11-17")
+        val busy = TestTenants.create()
+        val dims = RepVolume.load(busy, YEARS, PER_YEAR, INVOICES)
+        DashVolume.load(busy, today)
+        repeat(SMALL_TENANTS) { LedgerSeed.openYear(TestTenants.create(), YEARS.last()) }
+        val report =
+            StringBuilder(
+                "-- ${dims.lines} lines, ${dims.invoices} invoices; DashVolume: ${DashVolume.SALES} + ${DashVolume.OLDER_SALES} sales, " +
+                    "${DashVolume.PRODUCTS * DashVolume.STOCK_BRANCHES} stock pairs, ${DashVolume.MOVEMENTS} movements, " +
+                    "${DashVolume.ROUNDS} " +
+                    "open rounds, ${DashVolume.DTE_BATCHES * DashVolume.DTE_ROWS} DTE candidates\n\n",
+            )
+        val month =
+            arrayOf<Pair<String, Any?>>(
+                "year" to 2026,
+                "month" to 11,
+                "first" to LocalDate.parse("2026-11-01"),
+                "asOf" to today,
+            )
+        val statements =
+            listOf(
+                "UC-REP-003, the lines of the date's month by account" to
+                    plan(
+                        busy,
+                        "Month lines",
+                        FinData.MONTH_LINES_SQL,
+                        report,
+                        *month,
+                    ),
+                "UC-REP-003, the cash accounts" to plan(busy, "Cash accounts", KeyFigures.CASH_ACCOUNTS_SQL, report),
+                "UC-REP-003, the stock's value at today" to plan(busy, "Stock value", DashboardService.STOCK_VALUE_SQL, report),
+                "UC-REP-004/006, the sales pending" to plan(busy, "Sales pending", PendingService.SALES_OPEN_SQL, report),
+                "UC-REP-004/006, the sales rejected in 30 days" to
+                    plan(busy, "Sales rejected", PendingService.SALES_REJECTED_SQL, report, "since" to today.minusDays(30)),
+                "UC-REP-004, the cash closes in review" to
+                    plan(busy, "Cash review", PendingService.CASH_REVIEW_SQL, report, "me" to UUID.randomUUID()),
+                "UC-REP-004, the products low" to plan(busy, "Low stock", PendingService.LOW_STOCK_SQL, report),
+                "UC-REP-006, the periods" to plan(busy, "Periods", ControlsService.PERIODS_SQL, report, "year" to 2026),
+                "UC-REP-006, the last check" to plan(busy, "Last check", ControlsService.BALANCE_CHECK_SQL, report),
+                "UC-REP-006, the cash sessions in review" to plan(busy, "Cash reviews", ControlsService.CASH_REVIEWS_SQL, report),
+                "UC-REP-006, the open statements" to
+                    plan(busy, "Open statements", ControlsService.BANK_STATEMENTS_SQL, report, "year" to 2026, "month" to 11),
+                "UC-REP-005, the opened years" to
+                    plan(busy, "Opened years", BoardService.OPENED_YEARS_SQL, report, "first" to 2026, "year" to 2026),
+            )
+        // The rejected sales also with sequential scans off: with the year's history of sales behind the 30 days the planner reads
+        // their range of sale_date_idx either way (db-reviewer 2026-11-30, W1: measured with history, not with the 30 days alone).
+        withoutSeqScan = true
+        val rejectedByIndex =
+            plan(busy, "Sales rejected, sequential scans off", PendingService.SALES_REJECTED_SQL, report, "since" to today.minusDays(30))
+        withoutSeqScan = false
+        // The stock at an earlier date, recorded: UC-INV-007's own read, one probe per pair.
+        val stockBefore =
+            plan(
+                busy,
+                "Stock value at an earlier date (UC-INV-007's total)",
+                InventoryBookService.TOTAL_SQL,
+                report,
+                "date" to today.minusDays(30),
+            )
+
+        val all = PERMISSION_CODES
+        val withoutDte = all - setOf("dte_import.read", "dte_import.create")
+
+        fun session(codes: Set<String>) = CurrentSession(busy, UUID.randomUUID(), UUID.randomUUID(), codes)
+        val requests =
+            listOf(
+                "UC-REP-003 at today (mid-month)" to timed(busy) { dashboards.dashboard(today, session(all)) },
+                "UC-REP-003 at the last month's end (agings, the stock at a date)" to
+                    timed(busy) { dashboards.dashboard(LocalDate.parse("2026-10-31"), session(all)) },
+                "UC-REP-003 at an earlier mid-month date" to
+                    timed(busy) { dashboards.dashboard(LocalDate.parse("2026-10-15"), session(all)) },
+                "UC-REP-004 every code" to timed(busy) { pendingWork.pending(session(all)) },
+                "UC-REP-004 without the DTE codes" to timed(busy) { pendingWork.pending(session(withoutDte)) },
+                "UC-REP-005 the current year" to timed(busy) { boards.board(2026) },
+                "UC-REP-006 every code" to timed(busy) { controlCentre.controls(session(all)) },
+                "UC-REP-006 without the DTE codes" to timed(busy) { controlCentre.controls(session(withoutDte)) },
+            )
+        report.append("-- Whole requests (service, warm, $RUNS runs: min / median / max ms)\n")
+        requests.forEach { (title, ms) -> report.append("--   $title: ${ms.joinToString(" / ") { "%.1f".format(it) }}\n") }
+        File("build").mkdirs()
+        File("build/dash-plans.txt").writeText(report.toString())
+
+        statements.forEach { (title, text) -> assertTrue(ms(text) < BUDGET_MS, "$title\n$text") }
+        assertTrue(statements[0].second.contains("journal_entry_line_account_book_idx"), statements[0].second)
+        assertTrue(statements[3].second.contains("sale_fel_open_idx"), statements[3].second)
+        for (text in listOf(statements[4].second, rejectedByIndex)) {
+            assertTrue(text.contains("sale_date_idx") && ms(text) < BUDGET_MS * RULE_3_SHARE, text)
+        }
+        assertTrue(statements[5].second.contains("cash_session_review_idx"), statements[5].second)
+        assertTrue(statements[9].second.contains("cash_session_review_idx"), statements[9].second)
+        // The budget of a whole request, asserted where the UC sets it: UC-REP-003 at each date, UC-REP-004 and UC-REP-006 without
+        // the received DTEs' read (recorded with it), UC-REP-005 recorded (UC-REP-002's year read, accepted by the user 2026-11-30).
+        requests
+            .filter { (title, _) -> title.startsWith("UC-REP-003") || title.endsWith("without the DTE codes") }
+            .forEach { (title, ms) -> assertTrue(ms[1] < BUDGET_MS, "$title: $ms") }
+        assertTrue(ms(stockBefore) > 0)
+    }
+
     private companion object {
         /**
          * Supplier invoices of the result-by-dimension tenant: three years of 5 000 ("a few thousand a year", UseCase-REP.md,
@@ -318,6 +459,16 @@ class ReportPlanTest : AbstractApiTest() {
 
         /** The latency budget of a read (db/CLAUDE.md, "Counters"); a keyset page or a stored figure should take a fraction of it. */
         const val BUDGET_MS = 60.0
+        const val RUNS = 5
+
+        /** db/CLAUDE.md, "Counters", rule 3: an aggregate whose time passes a fifth of the budget is stored instead. */
+        const val RULE_3_SHARE = 0.2
+
+        /** Every code a gate of the dashboards names (UC-REP-003, UC-REP-004, UC-REP-006). */
+        val PERMISSION_CODES: Set<String> =
+            com.bbacore.reporting.rep.Part.entries
+                .flatMap { it.all + it.anyOf }
+                .toSet() + "purchase_order.approve_unlimited"
         const val PAGE_BUDGET_MS = 12.0
     }
 }

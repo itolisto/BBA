@@ -71,6 +71,18 @@ internal data class InventoryBookResponse(
 internal class InventoryBookService(
     private val jdbc: JdbcClient,
 ) {
+    /**
+     * The book's total value at [date] for every product and branch (no filter): the same rows and sum as [book]'s `totalValue`.
+     * Slice 11a-2: UC-REP-003's "Inventario valorizado" before today (at today it reads the stored balances, C-003).
+     */
+    fun totalValue(date: LocalDate): Long =
+        jdbc
+            .sql(TOTAL_SQL)
+            .param("tenant", TenantContext.require())
+            .param("date", date)
+            .query(Long::class.java)
+            .single()
+
     /** [size] null reads every row (the CSV). */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     fun book(
@@ -90,13 +102,7 @@ internal class InventoryBookService(
             conditions += "(${folded("p.code")} LIKE :q ESCAPE '\\' OR ${folded("p.name")} LIKE :q ESCAPE '\\')"
             params["q"] = like(fold(it))
         }
-        val from =
-            "FROM stock_balance b JOIN product p ON p.tenant_id = b.tenant_id AND p.id = b.product_id " +
-                "JOIN branch br ON br.tenant_id = b.tenant_id AND br.id = b.branch_id " +
-                "CROSS JOIN LATERAL (SELECT m.balance_quantity, m.balance_value FROM stock_movement m " +
-                "WHERE m.tenant_id = b.tenant_id AND m.product_id = b.product_id AND m.branch_id = b.branch_id " +
-                "AND m.movement_date <= :date ORDER BY m.movement_date DESC, m.sequence DESC LIMIT 1) m " +
-                "WHERE ${conditions.joinToString(" AND ")} AND (m.balance_quantity <> 0 OR m.balance_value <> 0)"
+        val from = bookFrom(conditions)
         val rows =
             jdbc
                 .sql(
@@ -150,14 +156,26 @@ internal class InventoryBookService(
         )
     }
 
-    private companion object {
-        val ACCENTS = mapOf('á' to 'a', 'é' to 'e', 'í' to 'i', 'ó' to 'o', 'ú' to 'u', 'ü' to 'u')
+    internal companion object {
+        private val ACCENTS = mapOf('á' to 'a', 'é' to 'e', 'í' to 'i', 'ó' to 'o', 'ú' to 'u', 'ü' to 'u')
 
-        fun fold(text: String): String = text.lowercase().map { ACCENTS[it] ?: it }.joinToString("")
+        private fun fold(text: String): String = text.lowercase().map { ACCENTS[it] ?: it }.joinToString("")
 
-        fun like(text: String) = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        private fun like(text: String) = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
-        fun folded(column: String) = "translate(lower(coalesce($column, '')), 'áéíóúü', 'aeiouu')"
+        private fun folded(column: String) = "translate(lower(coalesce($column, '')), 'áéíóúü', 'aeiouu')"
+
+        /** The book's rows at `:date`: each product and branch's last movement on or before it, what holds nothing left out. */
+        fun bookFrom(conditions: List<String>): String =
+            "FROM stock_balance b JOIN product p ON p.tenant_id = b.tenant_id AND p.id = b.product_id " +
+                "JOIN branch br ON br.tenant_id = b.tenant_id AND br.id = b.branch_id " +
+                "CROSS JOIN LATERAL (SELECT m.balance_quantity, m.balance_value FROM stock_movement m " +
+                "WHERE m.tenant_id = b.tenant_id AND m.product_id = b.product_id AND m.branch_id = b.branch_id " +
+                "AND m.movement_date <= :date ORDER BY m.movement_date DESC, m.sequence DESC LIMIT 1) m " +
+                "WHERE ${conditions.joinToString(" AND ")} AND (m.balance_quantity <> 0 OR m.balance_value <> 0)"
+
+        /** The book's total of every row at `:date` (one backward probe of `stock_movement_book_idx` per pair). */
+        val TOTAL_SQL = "SELECT coalesce(sum(m.balance_value), 0)::bigint ${bookFrom(listOf("b.tenant_id = :tenant"))}"
     }
 }
 
