@@ -205,10 +205,13 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Estado del traslado: Pendiente / Completado / Rechazado | `PENDIENTE` / `COMPLETADO` / `RECHAZADO` | Stock transfer `status` (BR-INV-005): requested, authorised and executed, rejected |
 | Origen / destino (de un traslado) | `originBranch` / `destinationBranch` (`originBranchId`, `destinationBranchId`) | The two branches of a transfer; they differ |
 | Artículo / producto | `product` | An item of the catalogue, a product or a service, with its prices and its stock per branch; "Artículos / Productos" in the menu (UC-INV) |
-| Tipo: Producto / Servicio | `kind`: `PRODUCTO` / `SERVICIO` | Whether the item holds stock; a service never does (BR-INV-003); fixed at creation (BR-INV-010) |
+| Tipo: Producto / Servicio | `kind`: `PRODUCTO` / `SERVICIO` | Whether the item holds stock; a service never does (BR-INV-003); changes only while the product has no history (BR-INV-010, revised 2026-12-01) |
 | Unidad (de medida) | `unit` | Free text up to 20 characters, "unidad" by default |
 | Mínimo | `minimum` | Stock level at or below which a product is low at a branch (thousandths; 0 means none, BR-INV-004) |
 | Precios por volumen | `priceTiers` (`fromQuantity`, `unitPrice`) | "Desde X o más, precio unitario": the unit price rises with the quantity bought; the first tier, from 0, is the base price `basePrice` (BR-INV-006) |
+| Clase / Familia / Subfamilia (de artículos) | `itemClass`; its `level` 1 `CLASS`, 2 `FAMILY`, 3 `SUBFAMILY`, `parentId`, `path` | The catalogue of a company's items in up to three levels, a tree of nodes; a product sits on any node (`classId`); "Clases y familias" is the screen (UC-INV-012..014). A node's `code` (1 to 6 letters or digits) never changes (BR-INV-014) |
+| Cuenta del artículo (de inventario, de ventas, de costo) | `inventoryAccount`, `salesAccount`, `costAccount` (`inventoryAccountId`, `salesAccountId`, `costAccountId`) | The ledger accounts an item or a catalogue node names; the effective one is the item's, else the nearest node's, else the system role's (BR-INV-015). From slice 12b the inventory account is fixed at the item's first movement (`inventoryAccountFixed`) |
+| Línea de negocio predeterminada (de un artículo o nodo) | `businessLine` (`businessLineId`) on `product` and `itemClass` | The business line the document lines of the item take by default (slice 12b) |
 | Existencia | `stockBalance`; its `quantity` | The stock of one product at one branch, stored and kept by the movement trigger (counter C-003); "existencias" is the screen (UC-INV-006) |
 | Valor (de la existencia) | `value` | The stock's worth at average cost, in cents; a whole inventory's is `totalValue` |
 | Bajo mínimo / Bajo | `low` | The flag of BR-INV-004, per branch |

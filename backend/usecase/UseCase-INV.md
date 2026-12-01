@@ -8,6 +8,8 @@ Written 2026-11-21 (roadmap increment 5, approved by the user: "continue with re
 
 **Nothing in this increment posts to the ledger.** A transfer moves stock between two branches of one company and the prototype posts nothing for it either (inventory notes, "Postings"). The postings of inventory (purchases into `INVENTARIO`, sales out to `COST_OF_SALES`, adjustments) come with the documents that cause them (ADR-0016, "Postings") in increment 6 and later.
 
+**Slice 12a, the item catalogue and the accounts of an item (designed 2026-12-01, not built; review `docs/reviews/2026-12-01-prototype-v136-and-manuals.md`, 4a and 4g).** A company classifies its items in a catalogue of up to three levels (class, family, subfamily), UC-INV-012..014 (BR-INV-014). A node or a product names an inventory, a sales and a cost account and a default business line (BR-INV-015); the effective account is the product's, else its nearest node's, else the system role's, and, from slice 12b, the inventory account is fixed at the product's first stock movement (the stamp comes with the posting it must agree with). **12a changes no posting:** purchases and sales keep using the system roles until slice 12b. A product's kind changes while the product has no history, and its class at any time (BR-INV-010 revised). Naming an account or a business line needs `item_account.update` (ADMIN only). The revisions of UC-INV-001, 002, 004 and 005 are marked "Revision 12a"; their new test cases are listed apart and join each table when the slice is built (the contract check counts a table row of an implemented use case as built).
+
 Not written yet, with where each belongs:
 
 - Opening stock, manual adjustments (in and out), physical counts and the valuation postings of ADR-0016: increment 6, use cases of this module. Until then the only movement kinds are `APERTURA` (written by the demo seeds only, no endpoint) and the two kinds of a transfer; the V52 prototype has no screen for the first three either. **V136 (2026-12-01) has an opening load ("Carga inicial", `INV60`, L13417: only where the warehouse has no movements, against an equity account) and the manual MT-IN-01 p.7 specifies it with an AP entry; neither is a decision of ours (`docs/reviews/2026-12-01-prototype-v136-and-manuals.md`, C).**
@@ -22,6 +24,7 @@ Not written yet, with where each belongs:
 |---|---|---|
 | `product` | tenant, RLS (owner `inventory`) | `code` (1 to 30 characters, `^[A-Z0-9][A-Z0-9._-]*$`, unique per tenant, immutable), `name` (1 to 200), `barcode` (null or 1 to 50, unique per tenant when set), `category` (null or 1 to 60, free text), `kind` (`PRODUCTO` or `SERVICIO`, immutable), `unit` (1 to 20, default `unidad`), `minimum` (thousandths, 0 or more; 0 means no minimum; always 0 for a `SERVICIO`), `active`; standard columns |
 | `product_price_tier` | tenant, RLS (owner `inventory`) | `product_id`, `from_quantity` (thousandths, 0 or more), `unit_price` (cents, 0 or more); primary key `(tenant_id, product_id, from_quantity)`; replaced as a whole by a change; every product has the tier from 0 (its base price); at most 10 per product |
+| `item_class` | tenant, RLS (owner `inventory`); since slice 12a (designed) | The catalogue's nodes: `code` (1 to 6 capital letters or digits, unique among the nodes of its parent, never changed), `name` (1 to 100), `level` (1 class, 2 family, 3 subfamily), `parent_id` (null for a class; a composite foreign key to this table, to a node of the level above), `path` (the codes from the class down joined with `/`, for example `AB/BEB`; set by the database, never changed, unique per tenant, which also makes a code unique among siblings), `active`, and the optional `inventory_account_id`, `sales_account_id`, `cost_account_id` (foreign keys to `account`) and `business_line_id` (the business-line dimension). `code`, `parent_id`, `level` and `path` never change; no delete grant, no truncate. Indexes: `(tenant_id, path)` unique serves the default sort and the code test; `(tenant_id, parent_id)` the children |
 | `stock_balance` | tenant, RLS (owner `inventory`); **stored counter C-003** | `product_id`, `branch_id`, `quantity` (thousandths, 0 or more), `value` (cents, 0 or more; `quantity` 0 means `value` 0), `last_sequence`, `last_date`; primary key `(tenant_id, product_id, branch_id)`. The application role may only read it; the movement trigger (`SECURITY DEFINER`, like `account_period_balance`) writes it. A row exists once the product has moved at the branch and stays when the quantity returns to 0 |
 | `stock_movement` | tenant, RLS (owner `inventory`) | The kardex, append-only (no update, delete or truncate): `product_id`, `branch_id`, `sequence` (1, 2, … per product and branch, set by the trigger), `movement_date`, `kind` (`APERTURA`, `TRASPASO_SALIDA`, `TRASPASO_ENTRADA`; with increment 6c-1 `COMPRA`, an inflow, and `ANULACION_COMPRA`, an outflow; designed with increment 7b-1 `VENTA`, an outflow, and `ANULACION_VENTA`, an inflow valued by the trigger at its `VENTA`'s value, migration `inv_sale_kinds`), `quantity_in`, `quantity_out` (exactly one above 0), `value_in` (given), `value_out` (computed by the trigger; for `ANULACION_COMPRA` the trigger takes it from the `COMPRA` it mirrors, and the application has no grant to send it, BR-INV-012), `balance_quantity`, `balance_value` (set by the trigger), `document_type` (`STOCK_TRANSFER`, with increment 6c-1 `SUPPLIER_INVOICE` for the two purchase kinds, with 7b-1 `SALE` for the two sale kinds, or null for `APERTURA`), `document_id`, `document_number`, `created_at`, `created_by` |
 | `stock_transfer` | tenant, RLS (owner `inventory`) | `number` (`TRA-YYYY-NNNNNN`, BR-NUM-002), `requested_on` (the business date, Guatemala, of the request), `origin_branch_id`, `destination_branch_id` (different), `product_id`, `quantity` (thousandths, above 0), `status` (`PENDIENTE`, `COMPLETADO`, `RECHAZADO`), `current_round_id` (a composite foreign key to `approval_round`), `value` (cents, set when `COMPLETADO`), `completed_on`; standard columns |
@@ -31,7 +34,7 @@ Not written yet, with where each belongs:
 
 - On `stock_movement` (before insert): the product must be a `PRODUCTO` (BR-INV-003); `movement_date` is not before the balance's `last_date` (BR-INV-009); an outflow is not above the balance's `quantity` (BR-INV-002); the outflow's `value_out` is the whole `value` when it empties the stock and `round(value × quantity_out / quantity)` otherwise, half away from zero (BR-INV-001), except an `ANULACION_COMPRA` (increment 6c-1, `V20261123140100__inv_purchase_kinds`), which takes the value of the `COMPRA` of its invoice it mirrors (the latest not yet undone at the product and branch, so two lines of one product leave newest first) and is refused unless no movement of another document follows the invoice's first `COMPRA` there, the movements of a supplier invoice whose `COMPRA` movements there are all undone aside (`V20261123150000__inv_purchase_void_undone`, BR-INV-012 as revised on 2026-11-23), and the stock after it equals the stock before that `COMPRA` (BR-INV-012); the trigger sets `sequence`, `balance_quantity`, `balance_value` and updates `stock_balance` in the same statement. Unique `(tenant_id, product_id, branch_id, sequence)`.
 - On `stock_transfer`: only `status`, `value`, `completed_on` and the standard columns change; `PENDIENTE` to `COMPLETADO` needs the current round `APPROVED`, to `RECHAZADO` needs it `REJECTED`; a closed transfer stays closed; an insert is `PENDIENTE` with an `OPEN` round of its own (the same guard pattern as `supplier`, ADR-0017).
-- `product`: `code` and `kind` cannot be changed (BR-INV-010); `minimum` is 0 for a `SERVICIO`. No delete grant on `product` for the application role.
+- `product`: `code` and `kind` cannot be changed (BR-INV-010); `minimum` is 0 for a `SERVICIO`. No delete grant on `product` for the application role. **Since slice 12a (designed, not built):** `kind` changes only while `product_has_history(id)` is false (no stock movement, transfer, purchase order line, supplier invoice line or sale line); `class_id` (to `item_class`, nullable) changes at any time; `inventory_account_id`, `sales_account_id`, `cost_account_id` and `business_line_id` are the product's own accounts and business line (BR-INV-015); from slice 12b the `stock_movement` trigger writes the account the stock is posted to into `inventory_account_id` at the product's first movement and no update changes it afterwards; a SERVICIO has no inventory and no cost account. Indexes: `(tenant_id, class_id)` serves the class filter and the product counts of a node (the subtree of a node is its descendants, at most three levels, read from `item_class (tenant_id, parent_id)`).
 - **Lock order.** A writer of stock locks the product rows it moves `FOR NO KEY UPDATE`, in id order, before inserting movements; the trigger then locks the balance row. A transfer: its row first (with the `If-Match` version), then the product, then the two movements. The order is the same for every transfer, so two opposite transfers of one product wait for each other and never deadlock.
 
 Indexes (all start with `tenant_id`, ADR-0004): `product (tenant_id, code)` unique serves the default sort and the code search; `(tenant_id, barcode)` unique where `barcode` is not null; `stock_movement (tenant_id, product_id, branch_id, movement_date, sequence)` serves the kardex newest first and the book's last movement at a cut date (dates never go backwards within a product and branch, BR-INV-009, so date then sequence is the sequence order), and `(tenant_id, product_id, branch_id, sequence)` unique numbers them; `stock_transfer (tenant_id, number)` unique serves the default sort, `(tenant_id, status, number)` the status filter; foreign keys have their indexes. A company has hundreds to a few thousand products and a handful of branches; the lists read them through the tenant's index. EXPLAIN evidence: the migration `inv_stock`.
@@ -125,6 +128,33 @@ From the prototype inventory of 2026-11-21 (`prototype-scout`): `VISTAS.producto
 | Menu: "Artículos / Productos", "Existencias", "Libro de Inventarios", "Traslados" under "Inventarios y Activos" | all | same names; deliberate: the group's Activos entries are UC-AST |
 | No inventory permission codes in `PROFILES27`; only the legacy cost and `anular` permissions | `product.*`, `stock.read`, `stock_cost.read`, `stock_transfer.*` | deliberate: BR-APR-005, new codes decided with increment 5 |
 
+### Clases y familias, cuentas del artículo (V136, `astra-inv60-js` L13367-13431; reference since 2026-12-01)
+
+From the inventory of the V136 item master (`prototype-scout`, 2026-12-01). V136 has no permission check and writes no `log(...)` event in this block.
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| "Clases y familias" (`categories()` L13424): a read-only modal "Clasificación propuesta" listing each class with its families, one button "Cerrar" | UC-INV-012 (list), UC-INV-013 (create), UC-INV-014 (change) | deliberate: ours is maintained by the company (BR-INV-014); V136's is a constant with no create, rename or deactivate |
+| The constant `groups` (L13371): classes AB Abarrotes, SO Souvenirs, RE Repuestos y llantas, IN Insumos y otros, SV Servicios with families and default accounts (inventory 113010201, 113010101, 113020101, 113020401; cost 511010101, 511010201; sale 411010101; business lines LN-05, LN-03) | The demo's catalogue, seeded in stage 5 of slice 12a, marked provisional for the accountant | deliberate: data, not code; the accounts are the company's to name (BR-INV-015) |
+| Family and subfamily: free text with a suggestions list (`classChanged()` L13411), not validated against the class | UC-INV-013: three levels of nodes; a product sits on one node | deliberate (BR-INV-014) |
+| Class selector tied to the kind: services only in SV, goods never (L13410, "La clase no corresponde al tipo.") | none | deliberate: no rule ties a node to the kind; a SERVICIO names no inventory or cost account (BR-INV-003, BR-INV-015) |
+| A class change refused once the item has a Kardex row (L13412, "No cambie la clase contable de un artículo con movimientos.") | UC-INV-005 A4: the class changes at any time | deliberate: the inventory account is fixed at the first movement (BR-INV-015), so a class change cannot move stock between accounts |
+| A type change refused when the item has a Kardex row or a sale or purchase line with its code (L13412) | UC-INV-005 E7 `INV_PRODUCT_HAS_HISTORY` | same, widened to transfers, order lines, invoice lines and sale lines (BR-INV-010) |
+| The accounts tab (L13409): inventory (asset under 113), sales (income under 41), cost (cost under 5); services have no inventory account | UC-INV-004/005 E6 and E8, UC-INV-013/014 E5 and E8; BR-INV-015 | deliberate: by family (1, 4, 5), not by chart group, so that no module names chart codes (ADR-0016) |
+| The item's accounts default from its class (`meta`, L13375) | BR-INV-015: the product's own, else its nearest node's, else the system role's | same, with the role as the last default |
+| The inventory account locked once there is a Kardex row (L13415, "La cuenta de inventario no puede cambiarse con movimientos registrados.") | UC-INV-005 E9 `INV_INVENTORY_ACCOUNT_FIXED`; the stamp at the first movement | same, plus the stamp; both from slice 12b |
+| The business line defaults from the class (`i61bl`, `meta`) | `businessLineId` on a node and a product (UC-INV-004/005, UC-INV-013/014) | same; the lines take it from slice 12b |
+| The service-purchase account `i61expense` and the internal-consumption account `i61consumeAcc` | none | deferred: UC-INV (nothing reads them: a GASTO line names its own account, BR-PAY-009; internal consumption is not asked) |
+| The item code generated from class and family, `AB-BEB-00001` (`autoCode62` L13389) | none | deferred: UC-INV (slice 12a-2) |
+| Flags "Disponible para ventas / compras", "Consumo interno", origin, main supplier and its purchase history, photo, coverage days (L13403) | none | deferred: UC-INV (slice 12a-2) |
+| Presentation and units per presentation (L13403) | none | deferred: UC-PUR (slice 12c) |
+| "Carga inicial" (opening load, L13417) | none | deferred: UC-INV (slice 12f) |
+| The prices tab read-only, prices set in "Fijación de precios" (L13409) | none | deferred: UC-INV (slice 12d) |
+| "Bodegas actuales": a read-only list of the branches (L13425) | UC-DIM-001 (the branches) | same |
+| "Cuentas del artículo": opens the item's accounts tab (L13427) | UC-INV-002 shows the effective accounts, UC-INV-005 changes them | same |
+| No permission check on any of it | `item_class.create`, `item_class.update`, `item_account.update`, `product.read` | deliberate: authorisation is decided on the server (BR-APR-005) |
+| No `log(...)` event | `audit_event` `item_class.create`, `item_class.update`, `product.create`, `product.update` (ADR-0010) | deliberate |
+
 ---
 
 ## Use Cases by Actor
@@ -133,8 +163,10 @@ From the prototype inventory of 2026-11-21 (`prototype-scout`): `VISTAS.producto
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-INV-004 | Create a product | `POST /api/v1/products` | `product.create` | BR-INV-003, BR-INV-004, BR-INV-006, BR-INV-010, BR-APR-005 |
-| UC-INV-005 | Change a product | `PATCH /api/v1/products/{id}` | `product.update` | BR-INV-004, BR-INV-006, BR-INV-010, BR-APR-005 |
+| UC-INV-004 | Create a product | `POST /api/v1/products` | `product.create` | BR-INV-003, BR-INV-004, BR-INV-006, BR-INV-010, BR-INV-014, BR-INV-015, BR-APR-005 |
+| UC-INV-005 | Change a product | `PATCH /api/v1/products/{id}` | `product.update` | BR-INV-004, BR-INV-006, BR-INV-010, BR-INV-014, BR-INV-015, BR-APR-005 |
+| UC-INV-013 | Create a class, family or subfamily | `POST /api/v1/item-classes` | `item_class.create` | BR-INV-014, BR-INV-015, BR-APR-005 |
+| UC-INV-014 | Change a catalogue node | `PATCH /api/v1/item-classes/{id}` | `item_class.update` | BR-INV-014, BR-INV-015, BR-APR-005 |
 | UC-INV-010 | Authorise a stock transfer | `POST /api/v1/stock-transfers/{id}/approve` | `stock_transfer.approve` | BR-INV-001, BR-INV-002, BR-INV-003, BR-INV-005, BR-INV-009, BR-APR-002, BR-APR-005 |
 | UC-INV-011 | Reject a stock transfer | `POST /api/v1/stock-transfers/{id}/reject` | `stock_transfer.approve` | BR-INV-005, BR-APR-002, BR-APR-005 |
 
@@ -148,8 +180,9 @@ From the prototype inventory of 2026-11-21 (`prototype-scout`): `VISTAS.producto
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-INV-001 | List products | `GET /api/v1/products` | `product.read` | BR-INV-004, BR-INV-010, BR-APR-005 |
-| UC-INV-002 | See a product with its prices and stock | `GET /api/v1/products/{id}` | `product.read` | BR-INV-004, BR-INV-006, BR-APR-005 |
+| UC-INV-001 | List products | `GET /api/v1/products` | `product.read` | BR-INV-004, BR-INV-010, BR-INV-014, BR-APR-005 |
+| UC-INV-002 | See a product with its prices and stock | `GET /api/v1/products/{id}` | `product.read` | BR-INV-004, BR-INV-006, BR-INV-014, BR-INV-015, BR-APR-005 |
+| UC-INV-012 | List the item catalogue | `GET /api/v1/item-classes` | `product.read` | BR-INV-014, BR-INV-015, BR-APR-005 |
 | UC-INV-003 | See a product's kardex at a branch | `GET /api/v1/products/{id}/movements` | `stock.read` | BR-INV-001, BR-INV-009, BR-APR-005 |
 | UC-INV-006 | See the stock of every branch | `GET /api/v1/stock` | `stock.read` | BR-INV-001, BR-INV-003, BR-INV-004, BR-APR-005 |
 | UC-INV-007 | See the inventory book at a date | `GET /api/v1/inventory-book` | `report.read` | BR-INV-008, BR-INV-009, BR-APR-005 |
@@ -192,7 +225,9 @@ The list adds `basePrice`, `quantity`, `lowBranches`, `averageCost`, `value` (UC
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-INV-004, BR-INV-010, BR-APR-005
+**Rules:** BR-INV-004, BR-INV-010, BR-INV-014, BR-APR-005
+
+**Revision 12a (designed 2026-12-01, not built):** the list filters by `classId` (the products on that node or on a node under it, served by `product (tenant_id, class_id)` and the node's descendants from `item_class (tenant_id, parent_id)`) and each item carries `class` (`{ id, code, name, path }` or `null`). A `classId` that is not a node of the company answers an empty list; the filter is a UUID (`QUERY_PARAM_INVALID` otherwise).
 
 **Prototype:** `VISTAS.productos` L1787-1809. Deliberate differences: rows of "Prototype parity".
 
@@ -288,7 +323,9 @@ Item: the product's shape plus `basePrice` (cents, the tier from 0), `quantity` 
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-INV-004, BR-INV-006, BR-APR-005
+**Rules:** BR-INV-004, BR-INV-006, BR-INV-014, BR-INV-015, BR-APR-005
+
+**Revision 12a (designed 2026-12-01, not built):** the product's shape gains `class` (`{ id, code, name, path }` or `null`), the product's own `inventoryAccount`, `salesAccount`, `costAccount` and `businessLine` (each `{ id, code, name }` or `null`), `effective` (the same four, each with a `source`: `PRODUCT`, `NODE` or, for an account, `ROLE`; `null` when nothing names one) and, from slice 12b, `inventoryAccountFixed` (true once the product has a stock movement). The accounts are shown to every holder of `product.read`.
 
 **Prototype:** `verProducto` L1811-1852. Deliberate differences: rows of "Prototype parity".
 
@@ -455,7 +492,9 @@ Item: `sequence`, `date` (ISO), `kind`, `documentType` (`STOCK_TRANSFER`; `SUPPL
 
 **Postconditions (Success):** A product and its tiers; an `audit_event` `product.create` with the code, the name, the kind and the tiers.
 
-**Rules:** BR-INV-003, BR-INV-004, BR-INV-006, BR-INV-010, BR-APR-005
+**Rules:** BR-INV-003, BR-INV-004, BR-INV-006, BR-INV-010, BR-INV-014, BR-INV-015, BR-APR-005
+
+**Revision 12a (designed 2026-12-01, not built):** the body gains `classId` (a node of the company, active; any level), `inventoryAccountId`, `salesAccountId`, `costAccountId` and `businessLineId`, all optional. A body that names an account or a business line also needs `item_account.update` (E7); a SERVICIO names no inventory and no cost account (E6). A new product has no stock, so its inventory account is not yet fixed (BR-INV-015). The dialog adds a class picker (the catalogue's tree) and, for who holds `item_account.update`, the four fields, with the effective value as a placeholder. The new flows E5 to E7 follow E4.
 
 **Prototype:** none in V52: it has no way to create a product (`S.productos` was seed data); V136 has `INV60` (see the review of 2026-12-01). Deliberate differences: rows of "Prototype parity".
 
@@ -498,6 +537,24 @@ Item: `sequence`, `date` (ISO), `kind`, `documentType` (`STOCK_TRANSFER`; `SUPPL
 |---|---|---|
 | 1 | System | No `Idempotency-Key` header, or one that is not a UUID: `400 VALIDATION_FAILED` with the field error on `Idempotency-Key`. The same key with the same body answers the stored `201` again, with no second product; with another body `422 IDEMPOTENCY_KEY_REUSED`; while the first is running `409 IDEMPOTENCY_IN_PROGRESS` (`API_CONVENTIONS.md`, section 8) |
 
+**E5: Class not usable** (at Step 4) `VALIDATION_FAILED` (BR-INV-014) (revision 12a)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `classId` is not a node of the company: `REFERENCE_NOT_FOUND`; the node is inactive: `REFERENCE_INACTIVE` (BR-INV-014); both on `classId` |
+
+**E6: Account or business line not allowed** (at Step 4) `INV_ITEM_ACCOUNT_NOT_ALLOWED`, `VALIDATION_FAILED` (BR-INV-015) (revision 12a)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An id that is not an account (or business line) of the company: `REFERENCE_NOT_FOUND`; an inactive one: `REFERENCE_INACTIVE`; on its field. An account BR-INV-015 does not allow answers `422 INV_ITEM_ACCOUNT_NOT_ALLOWED` with `params.field` and `params.reason`: `NOT_POSTING` (a grouping account), `NATURE` (an inventory account that is not an asset account (family 1), a sales account that is not an income account (family 4), a cost account that is not a cost account (family 5)), `OTHER_ROLE` (named by a system role other than its own kind's), `BANK_ACCOUNT` (a bank account's ledger account) or `SUBLEDGER_GROUP` (in the group of the account the role RECEIVABLES or SUPPLIERS names). An inventory or cost account on a SERVICIO: `NOT_ALLOWED_VALUE` on the field (BR-INV-003). Nothing is saved |
+
+**E7: No permission to name accounts** (at Step 3) `AUTH_FORBIDDEN` (BR-INV-015) (revision 12a)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The body names an account or a business line and the caller lacks `item_account.update`: `403` with `params.permission` = `item_account.update`; a body without them needs only `product.create` |
+
 #### Alternative Flows
 
 **A1: A service** (at Step 1)
@@ -534,6 +591,14 @@ Item: `sequence`, `date` (ISO), `kind`, `documentType` (`STOCK_TRANSFER`; `SUPPL
 | TC-INV-004-04 | Idempotent replay | none | The same key and body twice; the same key with another body | The stored `201` twice, one product; then `422 IDEMPOTENCY_KEY_REUSED` | One product | api |
 | TC-INV-004-05 | No permission | A user with `product.read` only | `POST /products` | `403 AUTH_FORBIDDEN` | `params.permission` is `product.create` | api |
 
+**Designed test cases of revision 12a** (they join the table above when the slice is built):
+
+- TC-INV-004-06 (api): created with a class and accounts; the answer shows `class`, the own accounts and `effective`; one `audit_event` `product.create` with them in `after`.
+- TC-INV-004-07 (api): a class that is unknown, from another tenant or inactive answers `REFERENCE_NOT_FOUND` or `REFERENCE_INACTIVE` on `classId`.
+- TC-INV-004-08 (api): each reason of `INV_ITEM_ACCOUNT_NOT_ALLOWED` (a grouping account, a sales account for inventory, an account of another role, a bank account's ledger account, the group of the receivables account); an inventory account on a SERVICIO.
+- TC-INV-004-09 (api): a user with `product.create` and without `item_account.update` creates a product with no accounts and is refused `403` with `params.permission` `item_account.update` when naming one.
+- TC-INV-004-10 (e2e): create a product with a class on the screen and see its effective accounts.
+
 ### UC-INV-005: Change a product
 
 **Goal:** The logistics manager corrects a product, changes its prices or minimum, or takes it out of use.
@@ -549,7 +614,9 @@ Item: `sequence`, `date` (ISO), `kind`, `documentType` (`STOCK_TRANSFER`; `SUPPL
 
 **Postconditions (Success):** The product changed, `version` one higher; an `audit_event` `product.update` with the code and the changed fields before and after (the tiers as a whole).
 
-**Rules:** BR-INV-004, BR-INV-006, BR-INV-010, BR-APR-005
+**Rules:** BR-INV-004, BR-INV-006, BR-INV-010, BR-INV-014, BR-INV-015, BR-APR-005
+
+**Revision 12a (designed 2026-12-01, not built):** the change also takes `kind` (only while the product has no history, E7), `classId` (at any time, A4), `inventoryAccountId` (at any time in slice 12a; from slice 12b until the product has a stock movement, E9), `salesAccountId`, `costAccountId` and `businessLineId` (at any time, for the postings to come). The code stays refused as an unknown field. Accounts and the business line need `item_account.update` (E10). In the main flow's step 1 the dialog shows the kind as editable only while the product has no history.
 
 **Prototype:** none: no product edit screen exists. Deliberate differences: rows of "Prototype parity".
 
@@ -598,6 +665,36 @@ Item: `sequence`, `date` (ISO), `kind`, `documentType` (`STOCK_TRANSFER`; `SUPPL
 |---|---|---|
 | 1 | System | Answers `428` |
 
+**E6: Class not usable** (at Step 4) `VALIDATION_FAILED` (BR-INV-014) (revision 12a)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-INV-004 E5 on `classId`; a product keeps an inactive class it already has (only a new choice is refused) |
+
+**E7: The kind of a product with history** (at Step 4) `INV_PRODUCT_HAS_HISTORY` (BR-INV-010) (revision 12a)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Under the product's lock (`FOR NO KEY UPDATE`; every writer of stock, orders, invoices and sales takes the product row at least `FOR SHARE` for each product it names, and slice 12a's stage 2 adds that lock wherever one is missing, a sale line of a SERVICIO included, which moves no stock), the product has a stock movement, a transfer, a purchase order line, a supplier invoice line or a sale line: `409` with `params.history`, the sources that exist (`STOCK_MOVEMENT`, `STOCK_TRANSFER`, `PURCHASE_ORDER`, `SUPPLIER_INVOICE`, `SALE`); nothing is saved. The database refuses the same change for the owner too |
+
+**E8: Account or business line not allowed** (at Step 4) `INV_ITEM_ACCOUNT_NOT_ALLOWED`, `VALIDATION_FAILED` (BR-INV-015) (revision 12a)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-INV-004 E6; changing the kind to SERVICIO needs `minimum` 0 and no inventory or cost account in the same request (`NOT_ALLOWED_VALUE`) |
+
+**E9: The inventory account is fixed** (at Step 4) `INV_INVENTORY_ACCOUNT_FIXED` (BR-INV-015) (from slice 12b)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The product has a stock movement (its inventory account was fixed at the first one) and the body names another inventory account, or clears it: `409` with `params.accountId`, the fixed account; nothing is saved. Repeating the fixed account is not a change |
+
+**E10: No permission to name accounts** (at Step 3) `AUTH_FORBIDDEN` (BR-INV-015) (revision 12a)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-INV-004 E7, with `product.update` |
+
 #### Alternative Flows
 
 **A1: Nothing changes** (at Step 4) [api]
@@ -611,6 +708,18 @@ Item: `sequence`, `date` (ISO), `kind`, `documentType` (`STOCK_TRANSFER`; `SUPPL
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | "Desactivar" or "Activar" sends `{ "active": false }` or `{ "active": true }`; an inactive product keeps its stock and stays in the lists with its state, and cannot be requested in a transfer (UC-INV-009 E3, BR-INV-010) |
+
+**A3: Change of kind** (at Step 1) (revision 12a)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | While the product has no history the kind can be switched; to SERVICIO the dialog also sets the minimum to 0 and clears the inventory and cost accounts, which the API requires in the same request (E8) |
+
+**A4: Change of class** (at Step 1) (revision 12a)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A product's class changes at any time, with or without stock: its sales and cost accounts and its business line follow the new class's from the next posting; from slice 12b its inventory account does not change when it is fixed (BR-INV-015), so no stock moves between accounts |
 
 #### API Endpoint
 
@@ -638,6 +747,16 @@ Item: `sequence`, `date` (ISO), `kind`, `documentType` (`STOCK_TRANSFER`; `SUPPL
 | TC-INV-005-04 | Stale and missing `If-Match` | A product at version 2 | `If-Match: "1"`; no header | `412 VERSION_CONFLICT` with `params.current` 2; `428 VERSION_REQUIRED` | Product unchanged; no audit event | api |
 | TC-INV-005-05 | Nothing changes | A product at version 1 | `{}`; the stored name again | `200`, `version` 1 | No audit event | api |
 | TC-INV-005-06 | Deactivate and the product still lists | A product with stock | `{ "active": false }` | `200`, inactive | Still returned by `GET /products` and its page with its stock; a transfer of it is refused (UC-INV-009 E3); not found for another tenant, no permission `403` with `product.update` | api |
+
+**Designed test cases of revision 12a** (they join the table above when the slice is built):
+
+- TC-INV-005-07 (api): the kind changes on a product with no history, and each source of history (a movement, a transfer, an order line, an invoice line, a sale line) refuses it `409 INV_PRODUCT_HAS_HISTORY` with that source in `params.history`; the code is still refused `UNKNOWN_FIELD`.
+- TC-INV-005-08 (api): the class changes on a product with stock; its inventory account stays; the sales account follows the new class at the next posting (slice 12b).
+- TC-INV-005-09 (api, slice 12b): the first stock movement writes the account the stock is posted to into the product; afterwards another inventory account, or clearing it, answers `409 INV_INVENTORY_ACCOUNT_FIXED`, and so does the owner's direct update (database); a product that already had movements when the stamp arrived carries the INVENTORY role's account.
+- TC-INV-005-10 (api): `INV_ITEM_ACCOUNT_NOT_ALLOWED` for each reason; a SERVICIO with an inventory or cost account; a kind change to SERVICIO with a minimum above 0.
+- TC-INV-005-11 (api): without `item_account.update` a body naming an account answers `403`; with `product.update` alone the other fields change.
+- TC-INV-005-12 (e2e): change a product's class on the screen and see the effective accounts change.
+- TC-INV-005-03 changes meaning at the build of slice 12a: `kind` is no longer an unknown field (only the code is), and the case keeps `{ "name": null }`.
 
 ### UC-INV-006: See the stock of every branch
 
@@ -1213,6 +1332,339 @@ none.
 | TC-INV-011-02 | Reject with a reason | A pending transfer requested by A | B rejects with a reason | `200`, `RECHAZADO`, `version` +1 | Round `REJECTED` with the reason on its `REJECT` step; one `audit_event` `stock_transfer.reject` WARNING with the reason; no movement, the balances unchanged | api |
 | TC-INV-011-03 | Requester cannot, reason required, wrong status | A transfer requested by A; a completed one | A rejects; B rejects with no reason, a blank one and 501 characters; B rejects the completed one; `If-Match: "0"`; another tenant's id; as a user without `stock_transfer.approve` | `422 APR_SEGREGATION_OF_DUTIES` with `params.step` `REJECT` and `params.role` `SUBMITTER`; `400 VALIDATION_FAILED` with `REQUIRED` and `TOO_LONG`; `409 INV_TRANSFER_STATUS_INVALID`; `412`; `404`; `403` with `stock_transfer.approve` | The pending transfer unchanged after each refusal | api |
 
+### UC-INV-012: List the item catalogue
+
+**Goal:** Anyone who reads products sees the company's classes, families and subfamilies with the accounts each names and the accounts that apply.
+
+**Description:** Lists the nodes of the catalogue, flat, in tree order, with the number of products that sit on each and the effective accounts after the inheritance of BR-INV-015. The screen builds the tree from `parentId`.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Any user with `product.read` |
+| Trigger | Opens "Clases y familias" under the inventory menu, or a class picker |
+
+**Preconditions:** Permission `product.read`.
+
+**Postconditions (Success):** None; a read.
+
+**Rules:** BR-INV-014, BR-INV-015, BR-APR-005
+
+**Prototype:** `INV60.categories()` (`astra-inv60-js` L13424): a read-only modal of the fixed classes and their families. Deliberate differences: rows of "Prototype parity".
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Clases y familias" |
+| 2 | Web | Sends `GET /api/v1/item-classes` (all pages, 200 at a time) |
+| 3 | System | Validates the parameters |
+| 4 | System | Reads the nodes under the filters in `path` order, with each node's own accounts and business line, the effective ones (its own, else its nearest ancestor's, else, for an account, the system role's) and the counts of children and products |
+| 5 | System | Answers `200` with `items` and `page` |
+| 6 | Web | Shows the tree with each node's code, name, state, effective accounts and product count |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `product.read` |
+
+**E2: Invalid parameters** (at Step 3) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`, `PAGE_SIZE_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An unknown parameter, a `level` outside 1 to 3, a `parentId` or `active` that is not a UUID or a boolean, a `q` over 50 characters, an unknown sort field or a page size over 200: `400` with the code and the parameter |
+
+#### Alternative Flows
+
+**A1: A node's effective accounts** (at Step 4)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `effective.inventoryAccount` (and the sales and cost accounts) is the node's own with `source` `NODE`, else its nearest ancestor's with `source` `ANCESTOR`, else the system role's with `source` `ROLE`; `null` when nothing names one. The business line has no role: `null` |
+
+#### API Endpoint
+
+`GET /api/v1/item-classes`: synchronous. **Offset pagination** (`page`, `size` up to 200; a catalogue has tens to a few hundred nodes and the screen loads all of them). Filter whitelist: `q` (at most 50 characters, on code or name, accents ignored), `level` (1 to 3, repeatable), `parentId` (a UUID: the children of that node), `active` (`true` or `false`). Sortable fields: `path`, `name`; default `path` ascending, the id last. `path` is served by the unique `(tenant_id, path)`.
+
+Item (`ItemClassResponse`): `id`, `version`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy`, `code`, `name`, `level`, `parentId`, `path`, `active`; `inventoryAccount`, `salesAccount`, `costAccount` (each `{ id, code, name }` or `null`, the node's own), `businessLine` (`{ id, code, name }` or `null`); `effective` (`inventoryAccount`, `salesAccount`, `costAccount` with their `source`, and `businessLine`); `childCount` (active children) and `productCount` (the products on the node itself).
+
+**Counts:** plain COUNT per node, one grouped statement over `product (tenant_id, class_id)` for the page's nodes and one over `item_class (tenant_id, parent_id)` (justified: a catalogue of tens to a few hundred nodes read when a person opens the screen; `db/CLAUDE.md`, "Counters", rule 5). `total` is always present.
+
+**Sample Response** `200`, shortened to one item
+
+```json
+{
+  "items": [
+    { "id": "0193c1a0-2b00-7a10-8c01-000000000c01", "code": "BEB", "name": "Bebidas", "level": 2, "parentId": "0193c1a0-2b00-7a10-8c01-000000000c00",
+      "path": "AB/BEB", "active": true, "inventoryAccount": null, "salesAccount": null, "costAccount": null, "businessLine": null,
+      "effective": { "inventoryAccount": { "id": "…", "code": "113010201", "name": "Inventario de Abarrotes", "source": "ANCESTOR" },
+                     "salesAccount": { "id": "…", "code": "411010101", "name": "Ventas", "source": "ROLE" },
+                     "costAccount": { "id": "…", "code": "511010101", "name": "Costo de ventas", "source": "ROLE" }, "businessLine": null },
+      "childCount": 0, "productCount": 12, "version": 1, "…": "the other fields" }
+  ],
+  "page": { "size": 200, "hasNext": false, "total": 9 }
+}
+```
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INV-012-01 | The tree on screen | The second demo company with the demo catalogue | Open "Clases y familias" | The classes with their families, product counts and effective accounts | A family sits under its class; an inactive node shows its state | e2e |
+| TC-INV-012-02 | Shape and effective accounts | A class with an inventory account, a family under it with none, a subfamily with its own sales account | `GET /item-classes` | `200` | The family's effective inventory account is the class's with `source` `ANCESTOR`; the subfamily's sales account `NODE`; a cost account nobody names is the role's with `ROLE`; `productCount` and `childCount` are right | api |
+| TC-INV-012-03 | Default order and a tie | Two classes whose names tie | No `sort` | `200` | `path` ascending, a class before its families; the tie broken by the id | api |
+| TC-INV-012-04 | Invalid sort field and parameters | none | `sort=color`; `level=4`; `size=500`; `parentId=x` | `400 SORT_FIELD_INVALID`, `QUERY_PARAM_INVALID`, `PAGE_SIZE_INVALID` | Each names its parameter | api |
+| TC-INV-012-05 | Filters | A catalogue with inactive nodes | `active=false`; `level=2`; `parentId`; `q=beb` | `200` | Each filter narrows as stated | api |
+| TC-INV-012-06 | No permission, tenant isolation | A user without `product.read`; a node of another company | `GET /item-classes`; `?parentId=<another tenant's id>` | `403`; `200` with no items | `params.permission` is `product.read`; nothing of the other company is listed | api |
+
+### UC-INV-013: Create a class, family or subfamily
+
+**Goal:** The logistics manager adds a node to the item catalogue, with the accounts items under it will use.
+
+**Description:** Creates a node under a parent (a class has none). Its code, parent and level never change (BR-INV-014). Naming an inventory, sales or cost account or a default business line also needs `item_account.update` (BR-INV-015).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Logistics manager |
+| Trigger | "Nuevo" on "Clases y familias", fills the dialog, "Crear" |
+
+**Preconditions:** Permissions `product.read` and `item_class.create` (and `item_account.update` to name accounts).
+
+**Postconditions (Success):** A node; an `audit_event` `item_class.create` with the code, name, level, parent and the accounts and business line named.
+
+**Rules:** BR-INV-014, BR-INV-015, BR-APR-005
+
+**Prototype:** none: V136's classes are a constant. Deliberate differences: rows of "Prototype parity".
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Nuevo": code, name, the parent (empty for a class) and, if allowed, the accounts and the business line; clicks "Crear" |
+| 2 | Web | Sends `POST /api/v1/item-classes` with the body and an `Idempotency-Key` |
+| 3 | System | Validates the body (types, limits, formats; unknown fields refused) |
+| 4 | System | Locks the parent `FOR SHARE`: it exists, is active and is not a subfamily; the code is not used by another child of the parent (a class: by another class) |
+| 5 | System | Checks each account and the business line under BR-INV-015, and that the caller holds `item_account.update` when any is named |
+| 6 | System | In one transaction: inserts the node (the database sets its level and `path`) and the `audit_event` `item_class.create` |
+| 7 | System | Answers `201` with the node, `Location` and `ETag` |
+| 8 | Web | Closes the dialog, shows "Se creó la clase." (or family, subfamily) and selects the node |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `item_class.create` |
+| 2 | Web | A user without it sees no "Nuevo" |
+
+**E2: Invalid body** (at Step 3) `VALIDATION_FAILED` (BR-INV-014)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Every field error in one answer: `REQUIRED` (`code`, `name`), `TOO_LONG`, `INVALID_FORMAT` (`code` not matching `^[A-Z0-9]{1,6}$`), `UNKNOWN_FIELD` (`level`, `path`, `active`, `id`, any other) |
+
+**E3: Code already used among siblings** (at Step 4) `VALIDATION_FAILED` (BR-INV-014)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Another child of the same parent (another class, for a class) has the code, active or not: `NOT_UNIQUE` on `code`. Two requests at once: the unique `(tenant_id, path)` refuses the second the same way |
+
+**E4: Parent not usable** (at Step 4) `VALIDATION_FAILED` (BR-INV-014)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `parentId` is not a node of the company (or another tenant's): `REFERENCE_NOT_FOUND`; the node is inactive: `REFERENCE_INACTIVE`; the node is a subfamily: `NOT_ALLOWED_VALUE` (a catalogue has three levels). All on `parentId` |
+
+**E5: Account or business line not allowed** (at Step 5) `INV_ITEM_ACCOUNT_NOT_ALLOWED`, `VALIDATION_FAILED` (BR-INV-015)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-INV-004 E6, for the three accounts and the business line of the node (a node has no kind, so `NOT_ALLOWED_VALUE` for a SERVICIO does not apply). Nothing is saved |
+
+**E6: No permission to name accounts** (at Step 5) `AUTH_FORBIDDEN` (BR-INV-015)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The body names an account or a business line and the caller lacks `item_account.update`: `403` with `params.permission` = `item_account.update` |
+
+**E7: Missing, replayed or reused key** (at Step 2) [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-INV-004 E4 |
+
+#### Alternative Flows
+
+**A1: A class** (at Step 1)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | With no parent the node is a class (level 1); with a class it is a family; with a family, a subfamily |
+
+#### API Endpoint
+
+`POST /api/v1/item-classes`: synchronous. **`Idempotency-Key` required** (a created row must not duplicate on a retry). Body: `code`, `name`, `parentId`? (absent or `null` for a class), `inventoryAccountId`?, `salesAccountId`?, `costAccountId`?, `businessLineId`?. The node starts active.
+
+**Headers Required:** `Content-Type: application/json`, `Idempotency-Key`, `X-XSRF-TOKEN`.
+
+**Sample Request**
+
+```json
+{ "code": "BEB", "name": "Bebidas", "parentId": "0193c1a0-2b00-7a10-8c01-000000000c00", "salesAccountId": "0193c1a0-2b00-7a10-8c01-000000000a41" }
+```
+
+**Sample Response** `201`, `Location: /api/v1/item-classes/{id}`, `ETag: "1"`: the node (`ItemClassResponse`, UC-INV-012) with `level` 2 and `path` `AB/BEB`.
+
+**Error codes:** `VALIDATION_FAILED` (400), `INV_ITEM_ACCOUNT_NOT_ALLOWED` (422), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INV-013-01 | Create on screen | The logistics manager of the second demo company | "Nuevo", a class `BE` "Bebidas", then a family under it | The notices; the tree shows both | The family sits under its class | e2e |
+| TC-INV-013-02 | Created, audit | A class `AB` | `{ "code": "BEB", "name": "Bebidas", "parentId": <AB> }` | `201`, `Location`, `ETag: "1"` | Level 2, `path` `AB/BEB`, active; one `audit_event` `item_class.create` | api |
+| TC-INV-013-03 | Validation | none | No name; `code` `be b`; `level` in the body; 7 characters | `400 VALIDATION_FAILED` for each | `REQUIRED`, `INVALID_FORMAT`, `UNKNOWN_FIELD`, `TOO_LONG`; one answer | api |
+| TC-INV-013-04 | Code among siblings | `AB/BEB`; another class `SO` | `BEB` under `AB` again; `BEB` under `SO`; a second class `AB` | `400 NOT_UNIQUE`; `201`; `400 NOT_UNIQUE` | The same code under another parent is allowed; two at once: one `201` | api |
+| TC-INV-013-05 | Parent not usable | An inactive class; a subfamily | The inactive class as parent; the subfamily; another tenant's node; an unknown id | `400`: `REFERENCE_INACTIVE`, `NOT_ALLOWED_VALUE`, `REFERENCE_NOT_FOUND` twice | All on `parentId` | api |
+| TC-INV-013-06 | Accounts | The chart | Each reason of `INV_ITEM_ACCOUNT_NOT_ALLOWED` on the three accounts; an unknown or inactive account; a valid set | `422`, `400`, `201` | `params.field` and `params.reason` | api |
+| TC-INV-013-07 | Permissions | A user with `item_class.create` only; one with `product.read` only | A body with an account; a body without; any body | `403` with `params.permission` `item_account.update`; `201`; `403` with `item_class.create` | Nothing saved on a refusal | api |
+| TC-INV-013-08 | Idempotent replay | none | The same key and body twice; the same key with another body | The stored `201` twice, one node; then `422 IDEMPOTENCY_KEY_REUSED` | One node | api |
+
+### UC-INV-014: Change a catalogue node
+
+**Goal:** The logistics manager renames a node, takes it out of use or brings it back, or changes the accounts and the business line its items inherit.
+
+**Description:** Changes the name, the active flag, the three accounts and the business line. The code, the parent and the level are refused as unknown fields (BR-INV-014). In slice 12a nothing posts through these accounts yet; from slice 12b a change of the inventory account reaches only the items that have no stock movement (BR-INV-015: an item's inventory account is fixed at its first movement), and the sales and cost accounts and the business line apply from the next posting.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Logistics manager |
+| Trigger | "Editar" on a node, changes, "Guardar"; or "Desactivar" / "Activar" |
+
+**Preconditions:** Permissions `product.read` and `item_class.update` (and `item_account.update` to change an account or the business line).
+
+**Postconditions (Success):** The node changed, `version` one higher; an `audit_event` `item_class.update` with the code and the changed fields before and after.
+
+**Rules:** BR-INV-014, BR-INV-015, BR-APR-005
+
+**Prototype:** none: V136's classes are a constant. Deliberate differences: rows of "Prototype parity".
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | "Editar" opens the dialog with the node (code, parent and level shown, not editable); changes fields; clicks "Guardar" |
+| 2 | Web | Sends `PATCH /api/v1/item-classes/{id}` with the changed fields and `If-Match: "<version>"` |
+| 3 | System | Validates the body (`null` clears an account or the business line; `name` and `active` cannot be `null`) |
+| 4 | System | In one transaction: locks the node where the id and the version match; for a deactivation checks the children, for a reactivation the parent; checks each account and the business line under BR-INV-015 and that the caller holds `item_account.update` when any changes |
+| 5 | System | Updates the node and inserts the `audit_event` `item_class.update` |
+| 6 | System | Answers `200` with the node and the new `ETag` |
+| 7 | Web | Shows "Se guardó la clase." and refreshes the tree |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `item_class.update` |
+
+**E2: Stale version** (at Step 4) `VERSION_CONFLICT`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | No row matches the id and the version. Answers `412` with `params.current` |
+
+**E3: Invalid body** (at Step 3) [api] `VALIDATION_FAILED` (BR-INV-014)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `code`, `parentId`, `level` and `path` give `UNKNOWN_FIELD`; `name` or `active` as `null` gives `REQUIRED`; `TOO_LONG` for a name over 100 |
+
+**E4: Not found** (at Step 3) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `404` for an unknown id, another tenant's, or not a UUID |
+
+**E5: Missing `If-Match`** (at Step 3) [api] `VERSION_REQUIRED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `428` |
+
+**E6: The node has active children** (at Step 4) `INV_CLASS_HAS_ACTIVE_CHILDREN` (BR-INV-014)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A deactivation of a node with active child nodes answers `409` with `params.count`; nothing is saved |
+
+**E7: The parent is inactive** (at Step 4) `INV_CLASS_PARENT_INACTIVE` (BR-INV-014)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A reactivation of a node whose parent is inactive answers `409`; nothing is saved |
+
+**E8: Account or business line not allowed** (at Step 4) `INV_ITEM_ACCOUNT_NOT_ALLOWED`, `VALIDATION_FAILED` (BR-INV-015)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-INV-013 E5 |
+
+**E9: No permission to name accounts** (at Step 4) `AUTH_FORBIDDEN` (BR-INV-015)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The body changes an account or the business line and the caller lacks `item_account.update`: `403` with `params.permission` = `item_account.update`; a body of the other fields needs only `item_class.update` |
+
+#### Alternative Flows
+
+**A1: Nothing changes** (at Step 5) [api]
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The body is `{}` or repeats the stored values. Answers `200` with the node as it is: same `version`, no `audit_event`. The `If-Match` check still applies |
+
+**A2: Deactivate a node with products** (at Step 4)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A node with active products may be deactivated (only active child nodes refuse it, E6): its products keep the class and keep working; the node can no longer be chosen for a new product, a new child or a change of class (BR-INV-014) |
+
+#### API Endpoint
+
+`PATCH /api/v1/item-classes/{id}`: synchronous, JSON merge patch. **`If-Match` required.** `Idempotency-Key` not used (guarded by the version).
+
+**Headers Required:** `Content-Type: application/json`, `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Request** `If-Match: "1"`
+
+```json
+{ "inventoryAccountId": "0193c1a0-2b00-7a10-8c01-000000000a13", "businessLineId": null }
+```
+
+**Sample Response** `200`, `ETag: "2"`: the node with the new account and no business line.
+
+**Error codes:** `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `VALIDATION_FAILED` (400), `INV_CLASS_HAS_ACTIVE_CHILDREN` (409), `INV_CLASS_PARENT_INACTIVE` (409), `INV_ITEM_ACCOUNT_NOT_ALLOWED` (422), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INV-014-01 | Rename and deactivate on screen | A family with no children | "Editar", a new name, "Guardar"; then "Desactivar" | The notices; the tree shows the name and the state | An inactive node is still listed | e2e |
+| TC-INV-014-02 | Change, audit | A class | `{ "name": "Abarrotes y más", "salesAccountId": <valid> }` | `200`, `version` +1 | One `audit_event` `item_class.update` with before and after | api |
+| TC-INV-014-03 | Code, parent, level refused | A family | `{ "code": "X" }`; `{ "parentId": null }`; `{ "level": 1 }`; `{ "name": null }` | `400 VALIDATION_FAILED` | `UNKNOWN_FIELD` three times; `REQUIRED` on `name`; the node unchanged | api |
+| TC-INV-014-04 | Stale and missing `If-Match` | A node at version 2 | `If-Match: "1"`; no header | `412 VERSION_CONFLICT` with `params.current` 2; `428 VERSION_REQUIRED` | Node unchanged; no audit event | api |
+| TC-INV-014-05 | Children and parent | A class with an active family; an inactive family under an inactive class | Deactivate the class; reactivate the family | `409 INV_CLASS_HAS_ACTIVE_CHILDREN` with `params.count` 1; `409 INV_CLASS_PARENT_INACTIVE` | Nothing changed | api |
+| TC-INV-014-06 | A node with products | A family with 3 active products | `{ "active": false }` | `200` | The products keep the class and their accounts; a new product cannot choose the node (`REFERENCE_INACTIVE`) | api |
+| TC-INV-014-07 | Accounts | The chart | Each reason of `INV_ITEM_ACCOUNT_NOT_ALLOWED`; `null` clears an account | `422`; `200` | `params.field` and `params.reason`; the cleared account falls back to the ancestor's or the role's in `effective` | api |
+| TC-INV-014-08 | Permissions | A user with `item_class.update` only | `{ "name": "X" }`; `{ "salesAccountId": <valid> }` | `200`; `403` with `params.permission` `item_account.update` | Nothing saved on the refusal | api |
+| TC-INV-014-09 | The effective accounts follow the change | A class with two items and a family under it, none with its own inventory account | Change the class's inventory account | `200` | `effective` of the class, the family and both items shows the new account with the right `source`; from slice 12b the case adds an item with movements whose account stays | api |
+| TC-INV-014-10 | Not found, nothing changes | Another tenant's node; a node | `PATCH` the other tenant's id; `{}` | `404`; `200` with the same version | No audit event for `{}` | api |
+
 ---
 
 ## Implementation Status
@@ -1232,17 +1684,20 @@ Web built 2026-11-21: the area `inventory` (`web/projects/areas/inventory`), rou
 
 | UC | Status |
 |---|---|
-| UC-INV-001 | Implemented (backend and web) |
-| UC-INV-002 | Implemented (backend and web) |
+| UC-INV-001 | Implemented (backend and web); revision 12a (item catalogue and accounts) designed 2026-12-01, not built |
+| UC-INV-002 | Implemented (backend and web); revision 12a (item catalogue and accounts) designed 2026-12-01, not built |
 | UC-INV-003 | Implemented (backend and web); the kinds `COMPRA` and `ANULACION_COMPRA`: backend and web (labels "Compra" and "Anulación de compra") with increment 6c-1; `VENTA` and `ANULACION_VENTA` designed with increment 7b-1, built 2026-11-25 (`V20261125100200__inv_sale_kinds`; the labels "Venta" and "Anulación de venta" with the web of 7b-1); the kardex row shows the sale's VTA number as text, as the invoice's; the kardex row shows the invoice's CMP number as text, not a link (the use case asks for none) |
-| UC-INV-004 | Implemented (backend and web) |
-| UC-INV-005 | Implemented (backend and web) |
+| UC-INV-004 | Implemented (backend and web); revision 12a (item catalogue and accounts) designed 2026-12-01, not built |
+| UC-INV-005 | Implemented (backend and web); revision 12a (item catalogue and accounts) designed 2026-12-01, not built |
 | UC-INV-006 | Implemented (backend and web) |
 | UC-INV-007 | Implemented (backend and web); the purchases' movements at their stock date: backend implemented with increment 6c-1 (TC-PAY-003-27); the sales' designed with increment 7b-1, backend built 2026-11-25 (TC-SAL-003-26, in `reporting`); the screen needed no change |
 | UC-INV-008 | Implemented (backend and web) |
 | UC-INV-009 | Implemented (backend and web) |
 | UC-INV-010 | Implemented (backend and web) |
 | UC-INV-011 | Implemented (backend and web) |
+| UC-INV-012 | Designed (slice 12a, 2026-12-01); backend and web not built |
+| UC-INV-013 | Designed (slice 12a, 2026-12-01); backend and web not built |
+| UC-INV-014 | Designed (slice 12a, 2026-12-01); backend and web not built |
 
 ## Error Codes Used
 
@@ -1255,7 +1710,12 @@ Web built 2026-11-21: the area `inventory` (`web/projects/areas/inventory`), rou
 | `CURSOR_INVALID` | 400 | UC-INV-003 |
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-INV-004, UC-INV-009 |
 | `IDEMPOTENCY_KEY_REUSED` | 422 | UC-INV-004, UC-INV-009 |
+| `INV_CLASS_HAS_ACTIVE_CHILDREN` | 409 | UC-INV-014 (designed) |
+| `INV_CLASS_PARENT_INACTIVE` | 409 | UC-INV-014 (designed) |
 | `INV_INSUFFICIENT_STOCK` | 422 | UC-INV-009, UC-INV-010 |
+| `INV_INVENTORY_ACCOUNT_FIXED` | 409 | UC-INV-005 (designed) |
+| `INV_ITEM_ACCOUNT_NOT_ALLOWED` | 422 | UC-INV-004, UC-INV-005, UC-INV-013, UC-INV-014 (designed) |
+| `INV_PRODUCT_HAS_HISTORY` | 409 | UC-INV-005 (designed) |
 | `INV_TRANSFER_STATUS_INVALID` | 409 | UC-INV-010, UC-INV-011 |
 | `PAGE_SIZE_INVALID` | 400 | UC-INV-001, UC-INV-003, UC-INV-006..008 |
 | `QUERY_PARAM_INVALID` | 400 | UC-INV-001, UC-INV-003, UC-INV-006..008 |
@@ -1272,7 +1732,10 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 
 | Permission | Use cases | Profiles |
 |---|---|---|
-| `product.read` | UC-INV-001, UC-INV-002 | `ADMIN`, `LOG_GER`, `COMPRAS_AUX`, `COMPRAS_REV`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
+| `item_account.update` | UC-INV-004, UC-INV-005, UC-INV-013, UC-INV-014 (designed; on top of the use case's own code) | `ADMIN` only |
+| `item_class.create` | UC-INV-013 (designed) | `ADMIN`, `LOG_GER` |
+| `item_class.update` | UC-INV-014 (designed) | `ADMIN`, `LOG_GER` |
+| `product.read` | UC-INV-001, UC-INV-002, UC-INV-012 (designed) | `ADMIN`, `LOG_GER`, `COMPRAS_AUX`, `COMPRAS_REV`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
 | `product.create` | UC-INV-004 | `ADMIN`, `LOG_GER` |
 | `product.update` | UC-INV-005 | `ADMIN`, `LOG_GER` |
 | `stock.read` | UC-INV-003, UC-INV-006 | `ADMIN`, `LOG_GER`, `COMPRAS_AUX`, `COMPRAS_REV`, `CONTADOR`, `FIN_GER`, `AUDITOR` |

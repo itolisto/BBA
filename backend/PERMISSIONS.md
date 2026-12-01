@@ -110,6 +110,16 @@ New with UC-INV (increment 5, 2026-11-21); the prototype has no inventory permis
 | `stock_transfer.create` | Request a stock transfer (UC-INV-009) |
 | `stock_transfer.read` | Read stock transfers (UC-INV-008) |
 
+### INV (planned)
+
+Designed 2026-12-01 with slice 12a, not built: the codes move under `INV` (sorted by code) with the build. No profile is seeded with them yet; the grants are in the paragraph "The catalogue codes" of "Seeded profiles".
+
+| Code | Meaning |
+|---|---|
+| `item_account.update` | Name the inventory, sales or cost account, or the default business line, of a catalogue node or of an item (UC-INV-013, UC-INV-014, UC-INV-004, UC-INV-005): on top of the code that opens the use case, so nobody who can only edit products steers the ledger postings |
+| `item_class.create` | Create a class, family or subfamily of the item catalogue (UC-INV-013) |
+| `item_class.update` | Rename, activate or deactivate a catalogue node (UC-INV-014) |
+
 ### JRN
 
 | Code | Meaning |
@@ -270,6 +280,8 @@ The `account.*` codes (UC-COA) reach `ADMIN` through "every code"; `account.crea
 The `user.*` and `profile.read` codes (UC-AUTH-005..009, UC-AUTH-014) go to `ADMIN` only (user decision 2026-11-20, seeded). `audit.read` stays with `ADMIN` and `AUDITOR`.
 
 The `dimension.*` codes (UC-DIM, user decision 2026-11-20 with increment 2): `dimension.read` goes to `ADMIN`, `CONTADOR`, `FIN_GER` and `AUDITOR` (`CONTADOR` posts, and a line on an account that requires a dimension needs a value picked from the list), and since 2026-11-24 to `VENTAS_AUX` (a customer's default dimensions, UC-CLI-003), and `dimension.create`, `dimension.update` and `dimension.delete` to `ADMIN` only. Seeded.
+
+The catalogue codes (UC-INV-012..014, user decision 2026-12-01, slice 12a; designed, seeded with the build): `item_class.create` and `item_class.update` go to `ADMIN` and `LOG_GER`; `item_account.update` goes to `ADMIN` only, like the system accounts and `account.create` (user decision 2026-11-20, increment 1: the accountant keeps neither). The catalogue is read with `product.read`.
 
 The inventory codes (UC-INV, user decision 2026-11-21 with increment 5): `product.read` and `stock.read` go to `ADMIN`, `LOG_GER`, `COMPRAS_AUX`, `COMPRAS_REV`, `CONTADOR`, `FIN_GER` and `AUDITOR`, and since 2026-11-25 to `VENTAS_AUX` (the sale's pickers, UC-SAL-003); `stock_cost.read` (average cost and value) to `ADMIN`, `LOG_GER`, `CONTADOR`, `FIN_GER` and `AUDITOR`, not to the purchasing profiles; `stock_transfer.read` to the same but `COMPRAS_REV`; `stock_transfer.create` to `ADMIN`, `LOG_GER` and `COMPRAS_AUX`; `product.create`, `product.update` and `stock_transfer.approve` to `ADMIN` and `LOG_GER`. The inventory book needs `report.read`. Seeded. The segregation of duties of BR-APR-002 still binds: a `LOG_GER` or `ADMIN` user who requested a transfer cannot authorise it.
 

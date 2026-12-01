@@ -72,7 +72,7 @@ The codes of UC-CLI-001..009 (customers, increment 7a, designed and built 2026-1
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
-| `COA_ACCOUNT_HELD` | 422 | A system role named an account another module holds: a bank account's ledger account, or one beside it for the receivables, suppliers or inventory role | `account` (code), `holder` (`BANK_ACCOUNT`) | BR-TRE-007 | UC-COA-007 |
+| `COA_ACCOUNT_HELD` | 422 | A system role named an account another module holds: a bank account's ledger account, or one beside it for the receivables, suppliers or inventory role; from slice 12a (designed, not built) also an account a catalogue node or a product names as inventory, sales or cost for a role of another kind | `account` (code), `holder` (`BANK_ACCOUNT`; `ITEM_ACCOUNT` from slice 12a) | BR-TRE-007, BR-INV-015 | UC-COA-007 |
 | `COA_ACCOUNT_INACTIVE` | 422 | A system role named an inactive account | `account` (code) | BR-COA-007 | UC-COA-007 |
 | `COA_ACCOUNT_NOT_POSTING` | 422 | Control settings sent for a grouping account, or a system role named one | none; `account` (code) for UC-COA-007 | BR-COA-004, BR-COA-007 | UC-COA-004, UC-COA-007 |
 | `COA_ACCOUNT_ROLE_TAKEN` | 422 | A system role named an account another role of the company already names (one role per account; fix round of 7d, 2026-11-26) | `account` (code), `role` (the role that names it) | BR-COA-007 | UC-COA-007 |
@@ -118,6 +118,18 @@ The codes of UC-INV-001..011.
 | `INV_INSUFFICIENT_STOCK` | 422 | The stock of the product at the branch is below the quantity asked | `product` (code), `branch` (code), `available`, `requested` (thousandths) | BR-INV-002 | UC-INV-009, UC-INV-010; UC-SAL-003 (through `inventory.api.StockEntries.saleOut`, increment 7b-1) |
 | `INV_MOVEMENT_BEFORE_LAST` | 409 | A stock movement would be dated before the last movement of its product and branch (one dated later exists); answered by `inventory.api.StockEntries` under the product's lock, never by the trigger | `product` (code), `lastDate` (ISO date) | BR-INV-009 | UC-PAY-003, UC-PAY-004; UC-SAL-003, UC-SAL-004 (increment 7b-1) |
 | `INV_TRANSFER_STATUS_INVALID` | 409 | The action is not allowed in the stock transfer's status | `status` | BR-INV-005 | UC-INV-010, UC-INV-011 |
+
+### INV (planned)
+
+The codes of UC-INV-012..014 and of the revised UC-INV-004 and UC-INV-005 (slice 12a, designed 2026-12-01, not built); they move under `INV` with the build. A body that names an unknown or inactive catalogue node, account or business line answers the generic field codes (`REFERENCE_NOT_FOUND`, `REFERENCE_INACTIVE`); the codes below are the ones with a rule of their own.
+
+| Code | HTTP | Meaning | Params | Rule | Raised by |
+|---|---|---|---|---|---|
+| `INV_CLASS_HAS_ACTIVE_CHILDREN` | 409 | A catalogue node with active child nodes is not deactivated | `count` (the active children) | BR-INV-014 | UC-INV-014 |
+| `INV_CLASS_PARENT_INACTIVE` | 409 | An inactive node whose parent is inactive is not reactivated | none | BR-INV-014 | UC-INV-014 |
+| `INV_INVENTORY_ACCOUNT_FIXED` | 409 | From slice 12b: the item has stock movements, its inventory account was fixed at the first one and does not change | `accountId` (the fixed account) | BR-INV-015 | UC-INV-005 |
+| `INV_ITEM_ACCOUNT_NOT_ALLOWED` | 422 | An account a node or an item names is not one BR-INV-015 allows | `field` (`inventoryAccountId`, `salesAccountId`, `costAccountId`), `reason` (`NOT_POSTING`, `NATURE`, `OTHER_ROLE`, `BANK_ACCOUNT`, `SUBLEDGER_GROUP`) | BR-INV-015 | UC-INV-004, UC-INV-005, UC-INV-013, UC-INV-014 |
+| `INV_PRODUCT_HAS_HISTORY` | 409 | The kind of a product with history does not change | `history` (any of `STOCK_MOVEMENT`, `STOCK_TRANSFER`, `PURCHASE_ORDER`, `SUPPLIER_INVOICE`, `SALE`) | BR-INV-010 | UC-INV-005 |
 
 ### JRN
 

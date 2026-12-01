@@ -91,7 +91,7 @@ Screen "Plan de Cuentas": `openPlan41` L11712, drawers `renderSide41` L11520, tr
 | UC-COA-004 | Update an account's control settings | `PATCH /api/v1/accounts/{id}` | `account.update` | BR-COA-004, BR-DIM-002, BR-APR-005 |
 | UC-COA-005 | Create a sub-account | `POST /api/v1/accounts` | `account.create` | BR-COA-006, BR-COA-001, BR-COA-005, BR-APR-005 |
 | UC-COA-006 | List the system accounts | `GET /api/v1/system-accounts` | `account.read` | BR-COA-007, BR-APR-005 |
-| UC-COA-007 | Change a system account | `PUT /api/v1/system-accounts/{role}` | `account.update` | BR-COA-007, BR-TRE-007, BR-APR-005 |
+| UC-COA-007 | Change a system account | `PUT /api/v1/system-accounts/{role}` | `account.update` | BR-COA-007, BR-TRE-007, BR-INV-015, BR-APR-005 |
 
 ---
 
@@ -776,7 +776,7 @@ The database keeps the defaults on posting accounts too (the check of BR-COA-004
 
 **Postconditions (Success):** The role names the account, or none; `version` one higher; an `audit_event` `system_account.update` holds the role and the account's code before and after.
 
-**Rules:** BR-COA-007, BR-TRE-007, BR-APR-005
+**Rules:** BR-COA-007, BR-TRE-007, BR-INV-015, BR-APR-005
 
 **Prototype:** `MAP41` L11377 is a constant; nothing changes it. Deliberate differences: a company can change it, with a permission and an audit event.
 
@@ -826,11 +826,11 @@ The database keeps the defaults on posting accounts too (the check of BR-COA-004
 |---|---|---|
 | 1 | System | A role outside the catalogue: `404`. A missing `accountId` gives `REQUIRED`, a value that is not a UUID `INVALID_FORMAT`, another field `UNKNOWN_FIELD`: `400`. Without `account.update`: `403` with `params.permission`. Without the XSRF header: `403` |
 
-**E6: Account held by a bank account** (at Step 4) `COA_ACCOUNT_HELD` (BR-TRE-007)
+**E6: Account held by a bank account or by an item** (at Step 4) `COA_ACCOUNT_HELD` (BR-TRE-007, BR-INV-015)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | A role other than `BANK` named an account a bank account of the company names (active or not), or the role `RECEIVABLES`, `SUPPLIERS` or `INVENTORY` named an account in the group of a bank account's ledger account. Answers `422` with `params.account` (code) and `params.holder` `BANK_ACCOUNT`; nothing is written. The database refuses the same change for the owner too (`system_account_bank_guard`) |
+| 1 | System | A role other than `BANK` named an account a bank account of the company names (active or not), or the role `RECEIVABLES`, `SUPPLIERS` or `INVENTORY` named an account in the group of a bank account's ledger account. Answers `422` with `params.account` (code) and `params.holder` `BANK_ACCOUNT`; nothing is written. The database refuses the same change for the owner too (`system_account_bank_guard`). **From slice 12a (designed 2026-12-01, not built):** a role also cannot name an account a catalogue node or a product names as inventory, sales or cost unless the role is that kind's (INVENTORY, SALES, COST_OF_SALES): `422` with `params.account` and `params.holder` `ITEM_ACCOUNT`; and a node or a product cannot name an account another role names (UC-INV-013 E5, reason `OTHER_ROLE`) |
 
 **E7: Another role names the account** (at Steps 4 and 5) `COA_ACCOUNT_ROLE_TAKEN` (BR-COA-007), fix round of 7d (2026-11-26)
 

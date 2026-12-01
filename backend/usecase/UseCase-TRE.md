@@ -172,8 +172,8 @@ From the prototype inventory of 2026-11-21 (`prototype-scout`, treasury section)
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-TRE-003 | Create a bank account | `POST /api/v1/bank-accounts` | `bank_account.create` | BR-TRE-002, BR-TRE-007, BR-APR-005 |
-| UC-TRE-004 | Change a bank account | `PATCH /api/v1/bank-accounts/{id}` | `bank_account.update` | BR-TRE-002, BR-TRE-003, BR-TRE-007, BR-TRE-008, BR-APR-005 |
+| UC-TRE-003 | Create a bank account | `POST /api/v1/bank-accounts` | `bank_account.create` | BR-TRE-002, BR-TRE-007, BR-INV-015, BR-APR-005 |
+| UC-TRE-004 | Change a bank account | `PATCH /api/v1/bank-accounts/{id}` | `bank_account.update` | BR-TRE-002, BR-TRE-003, BR-TRE-007, BR-TRE-008, BR-INV-015, BR-APR-005 |
 | UC-TRE-008 | Void a bank movement | `POST /api/v1/bank-movements/{id}/void` | `bank_movement.void` | BR-TRE-006, BR-TRE-013, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-APR-005, BR-APR-007 |
 | UC-TRE-018 | Void a card settlement | `POST /api/v1/card-settlements/{id}/void` | `bank_movement.void` | BR-TRE-014, BR-TRE-013, BR-JRN-014, BR-APR-005, BR-APR-007 |
 | UC-TRE-024 | Reopen a reconciliation | `POST /api/v1/bank-statements/{id}/reopen` | `bank.approve` | BR-TRE-012, BR-APR-005 |
@@ -182,7 +182,7 @@ From the prototype inventory of 2026-11-21 (`prototype-scout`, treasury section)
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-TRE-007 | Record a bank movement | `POST /api/v1/bank-movements` | `bank_movement.create` | BR-TRE-002, BR-TRE-004, BR-TRE-005, BR-TRE-006, BR-JRN-001, BR-JRN-003, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-NUM-001, BR-APR-005 |
+| UC-TRE-007 | Record a bank movement | `POST /api/v1/bank-movements` | `bank_movement.create` | BR-TRE-002, BR-TRE-004, BR-TRE-005, BR-TRE-006, BR-JRN-001, BR-JRN-003, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-NUM-001, BR-INV-015, BR-APR-005 |
 | UC-TRE-009 | Import a bank statement | `POST /api/v1/bank-accounts/{id}/statements` | `bank.reconcile` | BR-TRE-009, BR-TRE-010, BR-TRE-002, BR-TRE-008, BR-APR-005 |
 | UC-TRE-011 | Match statement lines with book items | `POST /api/v1/bank-statements/{id}/matches` | `bank.reconcile` | BR-TRE-011, BR-APR-005 |
 | UC-TRE-012 | Record a bank movement from a statement line | `POST /api/v1/bank-statements/{id}/lines/{lineId}/movement` | `bank_movement.create` | BR-TRE-015, BR-TRE-011, BR-TRE-004, BR-TRE-005, BR-TRE-006, BR-APR-005 |
@@ -388,7 +388,7 @@ none.
 
 **Postconditions (Success):** A bank account; an `audit_event` `bank_account.create` with the name, the bank, the number and the ledger account's code.
 
-**Rules:** BR-TRE-002, BR-TRE-007, BR-APR-005
+**Rules:** BR-TRE-002, BR-TRE-007, BR-INV-015, BR-APR-005
 
 **Prototype:** none: the prototype has no bank-account master (see "Prototype parity").
 
@@ -418,11 +418,11 @@ none.
 |---|---|---|
 | 1 | System | Every field error in one answer: `REQUIRED` (`name`, `bankName`, `accountNumber`, `ledgerAccountId`), `TOO_LONG`, `INVALID_FORMAT` (`accountNumber` with a character other than digits, spaces and dashes; a UUID), `NOT_ALLOWED_VALUE` (`accountType` outside the two; `currency` other than `GTQ`), `UNKNOWN_FIELD` (`active`, `id` or an unknown field) |
 
-**E3: Ledger account cannot be used** (at Step 3) `VALIDATION_FAILED` (BR-TRE-002, BR-TRE-007)
+**E3: Ledger account cannot be used** (at Step 3) `VALIDATION_FAILED` (BR-TRE-002, BR-TRE-007, BR-INV-015)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | An id that is not an account of the company: `REFERENCE_NOT_FOUND`; a grouping account, one that is not an asset account (not family 1), one named by a system role other than `BANK`, or one in the group of the receivables, suppliers or inventory account (BR-TRE-007): `REFERENCE_NOT_ALLOWED`; an inactive account: `REFERENCE_INACTIVE`; an account another bank account already names: `NOT_UNIQUE` on `ledgerAccountId`. All on `ledgerAccountId` |
+| 1 | System | An id that is not an account of the company: `REFERENCE_NOT_FOUND`; a grouping account, one that is not an asset account (not family 1), one named by a system role other than `BANK`, or one in the group of the receivables, suppliers or inventory account (BR-TRE-007): `REFERENCE_NOT_ALLOWED`; an inactive account: `REFERENCE_INACTIVE`; an account another bank account already names: `NOT_UNIQUE` on `ledgerAccountId`. All on `ledgerAccountId`. **From slice 12a (designed 2026-12-01, not built)** the same `REFERENCE_NOT_ALLOWED` for an account a catalogue node or a product names as inventory, sales or cost, or one in the group of an inventory account one names (BR-INV-015) |
 
 **E4: Number already used at the bank** (at Step 4) `VALIDATION_FAILED` (BR-TRE-002)
 
@@ -483,7 +483,7 @@ none.
 
 **Postconditions (Success):** The bank account changed, `version` one higher; an `audit_event` `bank_account.update` with the name and the changed fields before and after.
 
-**Rules:** BR-TRE-002, BR-TRE-003, BR-TRE-007, BR-TRE-008, BR-APR-005
+**Rules:** BR-TRE-002, BR-TRE-003, BR-TRE-007, BR-TRE-008, BR-INV-015, BR-APR-005
 
 **Prototype:** none (see "Prototype parity").
 
@@ -518,7 +518,7 @@ none.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | As UC-TRE-003 E2 to E4 for the fields that can change; `currency` gives `UNKNOWN_FIELD`; a field that is `null` gives `REQUIRED`; keeping the same ledger account is not a clash with itself; an inactive account's new ledger account may be shared with another inactive account without movements, never with one that has movements (`NOT_UNIQUE`) |
+| 1 | System | As UC-TRE-003 E2 to E4 for the fields that can change (BR-INV-015 too, from slice 12a); `currency` gives `UNKNOWN_FIELD`; a field that is `null` gives `REQUIRED`; keeping the same ledger account is not a clash with itself; an inactive account's new ledger account may be shared with another inactive account without movements, never with one that has movements (`NOT_UNIQUE`) |
 
 **E4: Not found** (at Step 3) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
 
@@ -765,7 +765,7 @@ none.
 
 **Postconditions (Success):** A movement `REGISTRADO`; its journal entry `POSTED` with origin `TREASURY`, the document `BANK_MOVEMENT` and purpose `MAIN`, the next number of its type and year, `reference` the bank's reference; the bank account (both, for a transfer) marked as having movements (BR-TRE-002); an `audit_event` `bank_movement.create` and the ledger's `journal_entry.post`.
 
-**Rules:** BR-TRE-002, BR-TRE-004, BR-TRE-005, BR-TRE-006, BR-JRN-001, BR-JRN-003, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-NUM-001, BR-APR-005
+**Rules:** BR-TRE-002, BR-TRE-004, BR-TRE-005, BR-TRE-006, BR-INV-015, BR-JRN-001, BR-JRN-003, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-NUM-001, BR-APR-005
 
 **Prototype:** none: no screen or function records a bank movement (see "Prototype parity"). The nearest are the supplier payment (`bba18PostPayment` L5837: date, amount, bank, method, reference required, "El período del pago no está abierto.", entry `EG`) and the customer receipt (L1049, entry `IN`), whose shape this follows.
 
@@ -802,11 +802,11 @@ none.
 |---|---|---|
 | 1 | System | On `bankAccountId` or `destinationBankAccountId`: `REFERENCE_NOT_FOUND` for an id that is not a bank account of the company, `REFERENCE_INACTIVE` for an inactive one; a transfer to the same account: `NOT_ALLOWED_VALUE` on `destinationBankAccountId` |
 
-**E4: The other account cannot be used** (at Step 4) `VALIDATION_FAILED` (BR-TRE-005)
+**E4: The other account cannot be used** (at Step 4) `VALIDATION_FAILED` (BR-TRE-005, BR-INV-015)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | On `counterpartAccountId`: `REFERENCE_NOT_FOUND` for an id that is not an account of the company; `REFERENCE_NOT_ALLOWED` for a grouping account, the ledger account of any bank account of the company (active or not), an account a system role other than `CASH` names (**7d**, built 2026-11-26, the user's decision: any system role, the cash account included, so cash reaches a bank only through a cash session's deposit, UC-POS-004; BR-TRE-005 as revised; tested under UC-POS-004, TC-POS-004-11), or an account in the group (same parent) of the account the role `RECEIVABLES`, `SUPPLIERS` or `INVENTORY` names; `REFERENCE_INACTIVE` for an inactive account. A dimension id that is not a value of its kind in the company: `REFERENCE_NOT_FOUND` on `branchId`, `costCenterId`, `businessLineId` or `projectId` |
+| 1 | System | On `counterpartAccountId`: `REFERENCE_NOT_FOUND` for an id that is not an account of the company; `REFERENCE_NOT_ALLOWED` for a grouping account, the ledger account of any bank account of the company (active or not), an account a system role other than `CASH` names (**7d**, built 2026-11-26, the user's decision: any system role, the cash account included, so cash reaches a bank only through a cash session's deposit, UC-POS-004; BR-TRE-005 as revised; tested under UC-POS-004, TC-POS-004-11), or an account in the group (same parent) of the account the role `RECEIVABLES`, `SUPPLIERS` or `INVENTORY` names, and, from slice 12a (designed 2026-12-01, not built), an account a catalogue node or a product names as inventory, sales or cost or in the group of one it names as inventory (BR-INV-015, BR-TRE-005 as widened); `REFERENCE_INACTIVE` for an inactive account. A dimension id that is not a value of its kind in the company: `REFERENCE_NOT_FOUND` on `branchId`, `costCenterId`, `businessLineId` or `projectId` |
 | 2 | Web | The picker offers active posting accounts and leaves out the bank accounts' and the system roles' (cash aside); a refusal reads "Esta cuenta no se puede usar en un movimiento bancario" |
 
 **E5: The posting is refused** (at Step 5) `JRN_PERIOD_MISSING`, `JRN_PERIOD_CLOSED`, `JRN_ACCOUNT_INACTIVE`, `JRN_LINE_DIMENSION_REQUIRED`, `JRN_LINE_DIMENSION_INACTIVE` (BR-PER-004, BR-JRN-004, BR-JRN-011, BR-JRN-013)
