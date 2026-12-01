@@ -29,6 +29,7 @@ Status: light values come from the prototype's original base block (`docs/protot
 | `focus-ring`, `focus-ring-on-dark` | The one focus indicator (light surfaces; navigation) |
 | `nav-*` | Side navigation background, text, muted group labels, active item |
 | `tooltip-bg`, `tooltip-text` | Inverted tooltip |
+| `chart-series-1`, `chart-series-2`, `chart-positive`, `chart-negative`, `chart-seq-1` … `chart-seq-5` | Data marks of `bba-column-chart` and `bba-bar-chart` only ("Chart colours", below); never text, never a status |
 
 Meaning: success = completed, paid, active, approved, balanced (*cuadra*); warning = pending, due, needs attention; danger = failed, rejected, unbalanced (*descuadra*), destructive; info = in progress, automatic. Always pair colour with text or an icon (`accessibility.md`).
 
@@ -44,6 +45,30 @@ Meaning: success = completed, paid, active, approved, balanced (*cuadra*); warni
 - No hex, `rgb()` or named colours in feature styles (only `transparent`); no `var(--token, #fallback)`; for a tint of an arbitrary token use `color-mix(in srgb, var(--token) 12%, transparent)`.
 - Contrast is proven by the script, not by eye: every pair in `tokens.json` `pairs` is checked in both themes on every run; `--report` prints the ratios. A new text-on-surface combination is added to `pairs` before it is used.
 - Never a left colour edge on a card, row or menu item: the active item is marked by its gold rule under the label and `nav-active-bg`, a selection by `bg-selected`.
+
+### Chart colours
+
+Added 2026-12-01 with slice 11b (ADR-0008, amendment of 2026-12-01). Charts follow the `dataviz` method: the form first, then each colour by its job. Gold, the status colours and debit/credit already have one meaning each and are never a series. The values are steps of the `dataviz` skill's documented palette (its `references/palette.md`), chosen for BBA's card surface (`bg-surface`, where every chart sits) and validated there.
+
+| Token | Job | Used for |
+|---|---|---|
+| `chart-series-1` (aqua) | categorical | Net sales and income: the columns of "Ventas y resultado por mes" and "Comparación de años", the bars of "Ingresos por región" (one colour for every bar: the regions are not ordered) |
+| `chart-series-2` (blue) | categorical | The result: the line over the monthly columns, the second column of each year |
+| `chart-positive` (blue), `chart-negative` (orange) | diverging | The two arms of a diverging bar chart (the result by dimension): above zero and below it. The neutral midpoint is the zero line in `border-strong`; red is not a pole, since it means danger |
+| `chart-seq-1` … `chart-seq-5` (one blue) | ordinal | Ordered categories, one step each in order: the aging buckets, Corriente (`seq-1`) to Más de 90 (`seq-5`). The anchor flips in dark: `seq-1` is the step nearest the surface in both themes |
+
+Chart chrome reuses tokens: gridlines `border` (hairline), the axis and the zero line `border-strong`, tick labels and value labels `text-secondary`, a legend's or the tooltip's text `text-primary` and `text-secondary`, the tooltip `tooltip-bg` and `tooltip-text`, a focused mark `focus-ring`. Text never wears a chart colour: a series is named by a swatch or a line key beside its text. A chart colour is never the only way to read a value: the legend (two series or more), the labels, the tooltip and "Ver tabla" carry it (`accessibility.md`, "Charts").
+
+**Validated 2026-12-01** with the `dataviz` skill's `scripts/validate_palette.js` against `bg-surface` (light `#FFFFFF`, dark `#111F36`); the three categorical and diverging hues as one set with `--pairs all`, since they appear across the same pages; every check passes, no WARN:
+
+| Run | Light (`#FFFFFF`) | Dark (`#111F36`) |
+|---|---|---|
+| `series-1`, `series-2`, `negative`, `--pairs all` | band, chroma PASS; CVD worst 8.4 (protan, orange↔aqua); normal-vision worst 21.6 (blue↔aqua); contrast all ≥ 3:1 | band, chroma PASS; CVD worst 9.4 (deutan, orange↔aqua); normal-vision worst 20.9; contrast all ≥ 3:1 |
+| `series-1`, `series-2` (adjacent) | CVD 20.6, normal 21.6, all PASS | CVD 19.6, normal 20.9, all PASS |
+| `positive`, `negative` (adjacent) | CVD 24.7, normal 33.6, all PASS | CVD 26.8, normal 31.8, all PASS |
+| `seq-1` … `seq-5`, `--ordinal` | monotone, every ΔL ≥ 0.06, light end 2.11:1, hue spread 3°: PASS | monotone, every ΔL ≥ 0.06, light end 2.04:1, hue spread 3°: PASS |
+
+Their distance from the colours that keep another meaning (normal-vision ΔE, the validator's measure): aqua is 15.4 / 16.2 from `success` and 15.2 / 18.8 from `accent` (light / dark); blue is 13.1 / 16.0 from `debit` and 14.8 / 16.6 from `info`; orange is 12.5 / 16.3 from `accent` and 19.6 / 13.9 from `danger`. The pairs under 15 never share a meaning on a screen: debit and credit are drawn only in accounting views, which have no chart; a status always carries its word (`bba-status-tag`); gold is a rule, a fill or a border, never a data mark. `contrast-check.py` holds each chart colour's pair on `bg-surface`: 3:1 for the series and the diverging arms (WCAG 1.4.11), 2:1 for the ordinal steps (the `dataviz` light-end floor; each value is also in the tooltip and the table view, and the agings' in their tiles).
 
 ## Typography
 
@@ -115,6 +140,15 @@ The audit (`scripts/design-audit.sh`) parses the block below: a `var(--x)` in fe
 --border-control
 --border-strong
 --brand
+--chart-negative
+--chart-positive
+--chart-seq-1
+--chart-seq-2
+--chart-seq-3
+--chart-seq-4
+--chart-seq-5
+--chart-series-1
+--chart-series-2
 --content-padding
 --control-height
 --control-height-compact

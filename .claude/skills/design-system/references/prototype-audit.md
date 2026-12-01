@@ -72,7 +72,7 @@ The original base block: palette (navy ink, warm paper, gold, debit/credit blues
 | Three-zone layout (chart of accounts, dimensions) | Kept as a pattern | `bba-workspace` |
 | Fullscreen module takeovers (`position:fixed;inset:0`, huge z-index) | **Dropped** | routed pages; optional focus mode |
 | Per-patch palettes (`--suite-*`, `--final-*`, `--s22-*`, ...) | **Dropped** | semantic tokens |
-| CSS div bar charts | **Deferred** | charts are decided with the reporting use cases (no library chosen) |
+| CSS div bar charts | Replaced | `bba-column-chart`, `bba-bar-chart` (our own SVG, no library; ADR-0008, amendment of 2026-12-01) |
 | Sidebar letter-abbreviation icons | **Dropped** | icon set |
 
 Missing in the prototype and added to the catalogue: toasts, accessible confirm and modal dialogs, slide-over drawer, combobox, date range, file upload, table sorting and pagination, selection with bulk actions, inline validation, tooltip, popover, loading indicators, error state, wizard, topbar, dark theme.

@@ -72,6 +72,7 @@ Where things live in the Angular project: components in `web/projects/ui/src/lib
 - **Something failed** → load: `bba-error-state` with retry; in a form: `.form-error` inline; elsewhere: `ToastService.error`. A `412 VERSION_CONFLICT` reloads and asks (`dialogs.md`).
 - **Something worked** → `ToastService.success(key)`, past tense, one sentence.
 - **A book or statement to print** → `patterns.md` "Print": same data, print layout, light theme, never a pop-up.
+- **A chart** → `components.md` "Charts" (`bba-column-chart` for ordered categories, `bba-bar-chart` ranked or diverging), the colours of `foundations.md` "Chart colours", the `dataviz` skill's method; always with "Ver tabla".
 
 ## Audit
 
@@ -96,4 +97,4 @@ The artifact is the review surface; the repository stays the source.
 
 ## Not yet decided
 
-Charts library (ask before fixing it in code). The questions of the current polish round: `artifact/open-questions.md`. Typeface (Inter, self-hosted) and icon set (Material Symbols Outlined) are decided (ADR-0008).
+The questions of the current polish round: `artifact/open-questions.md`. Typeface (Inter, self-hosted) and icon set (Material Symbols Outlined) are decided (ADR-0008). Charts are decided (user, 2026-12-01; ADR-0008, "Amendment (2026-12-01)"): our own SVG components `bba-column-chart` and `bba-bar-chart` in `@bba/ui`, no library, with the chart tokens (`references/components.md`, "Charts"; `references/foundations.md`, "Chart colours").

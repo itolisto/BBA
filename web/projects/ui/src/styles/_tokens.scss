@@ -47,6 +47,15 @@ body.light-theme {
   --nav-active-text: #FFFFFF;
   --tooltip-bg: #0E2647;
   --tooltip-text: #FFFFFF;
+  --chart-series-1: #199E70;
+  --chart-series-2: #2A78D6;
+  --chart-positive: #2A78D6;
+  --chart-negative: #EB6834;
+  --chart-seq-1: #86B6EF;
+  --chart-seq-2: #5598E7;
+  --chart-seq-3: #2A78D6;
+  --chart-seq-4: #1C5CAB;
+  --chart-seq-5: #104281;
 }
 
 body.dark-theme {
@@ -87,6 +96,15 @@ body.dark-theme {
   --nav-active-text: #FFFFFF;
   --tooltip-bg: #ECE8DE;
   --tooltip-text: #0A1628;
+  --chart-series-1: #199E70;
+  --chart-series-2: #3987E5;
+  --chart-positive: #3987E5;
+  --chart-negative: #D95926;
+  --chart-seq-1: #184F95;
+  --chart-seq-2: #256ABF;
+  --chart-seq-3: #3987E5;
+  --chart-seq-4: #6DA7EC;
+  --chart-seq-5: #9EC5F4;
 }
 
 :root {

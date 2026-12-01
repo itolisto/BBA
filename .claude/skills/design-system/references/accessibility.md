@@ -5,7 +5,7 @@ The bar is AA everywhere: contrast, keyboard, focus, names, semantics. Ratios ar
 ## Contrast
 
 - Text ≥ 4.5:1; large text (≥ 24 px, or ≥ 18.66 px bold) ≥ 3:1; UI component boundaries, focus indicators and meaningful icons ≥ 3:1.
-- Verified pairs (both themes): `text-primary` and `text-secondary` on every `bg-*`; `accent-text` on every `bg-*` and on `bg-selected`; `debit`, `credit`, `success`, `danger`, `warning`, `info` on `bg-surface` and `bg-page`, and each status on its own `-bg` tint; `on-brand` on `brand`; `on-accent` on `accent`; `on-solid` on every filled status; `nav-text`, `nav-text-muted`, `nav-active-text` on their navigation grounds; `tooltip-text` on `tooltip-bg`; `focus-ring` (3:1) on `bg-page`, `bg-surface`, `bg-sunken`; `focus-ring-on-dark` on `nav-bg`; `border-control` (3:1) on `bg-surface` and `bg-page`.
+- Verified pairs (both themes): `text-primary` and `text-secondary` on every `bg-*`; `accent-text` on every `bg-*` and on `bg-selected`; `debit`, `credit`, `success`, `danger`, `warning`, `info` on `bg-surface` and `bg-page`, and each status on its own `-bg` tint; `on-brand` on `brand`; `on-accent` on `accent`; `on-solid` on every filled status; `nav-text`, `nav-text-muted`, `nav-active-text` on their navigation grounds; `tooltip-text` on `tooltip-bg`; `focus-ring` (3:1) on `bg-page`, `bg-surface`, `bg-sunken`; `focus-ring-on-dark` on `nav-bg`; `border-control` (3:1) on `bg-surface` and `bg-page`; the chart colours on `bg-surface` (3:1 for the series and the diverging arms, 2:1 for the ordinal steps; "Charts", below).
 - **Fails as text, by design:** `text-muted` (icons, placeholders, disabled only), `accent` (gold fills and rules; text uses `accent-text`), `border` and `border-strong` (decorative hairlines, never the only edge of a control).
 - Disabled is never opacity: `text-muted` on `bg-sunken` with the outline kept.
 - A new pair is added to `tokens.json` before the colours are combined on a screen; the script, not a reviewer's eye, says whether it passes.
@@ -28,6 +28,16 @@ The bar is AA everywhere: contrast, keyboard, focus, names, semantics. Ratios ar
 - Tables are real tables (`mat-table` on a `<table>`) with header cells; the totals row is a `tfoot`.
 - Status is never colour alone: tags carry their text, amounts carry a sign and a word where it matters ("saldo a favor"), the balanced/unbalanced indicator says "Cuadra" / "Descuadra Q 0.05".
 - Images and the brand mark have `alt` (empty when decorative).
+
+## Charts
+
+`bba-column-chart` and `bba-bar-chart` (`components.md`, "Charts"), designed 2026-12-01:
+
+- The plot is one SVG with `role="img"` and an accessible name from the card's heading and the cut ("Ventas y resultado por mes, del 01/01/2026 al 17/11/2026"); its marks are `aria-hidden`, and the keyboard path below speaks through a polite live region that reads the focused category or row with its values, the same text as the tooltip.
+- The marks take one tab stop; the arrow keys move between categories (Left, Right) or rows (Up, Down), Home and End to the ends, with the `focus-ring` around the focused band or bar. Hover and focus show the same tooltip; nothing is only in it.
+- "Ver tabla" swaps the plot for a real table (`<table>`, header cells, the total in a `tfoot`) holding every figure the chart draws: the accessible equivalent, and the way to read a value without a pointer. Its toggle is a `bba-button` whose label says what it does ("Ver tabla", "Ver gráfica") and carries `aria-pressed`.
+- Colour is never the only channel: a legend with each series' name for two series or more, a series' line key or swatch beside its name in the tooltip, the sign of an amount written ("-Q 1,234.00"), a diverging bar's side of the zero line. Every chart colour clears 3:1 on its card, the ordinal steps 2:1 (`foundations.md`, "Chart colours").
+- `prefers-reduced-motion`: no transition when the data changes.
 
 ## Motion and time
 

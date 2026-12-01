@@ -10,4 +10,4 @@ Decide these on this page (a comment on the token, card or paragraph); the repos
 6. **Side navigation width.** 240 px expanded, 56 px collapsed (the prototype used 240, 274, 304 and 276 across patches). Confirm 240 / 56.
 7. **Dialog widths.** sm 400 / md 560 / lg 720 / xl 960 (the prototype used one 620 px modal, later 780, 1060 and 1500). Confirm, or follow the prototype's larger widths?
 8. **Spanish register.** «usted» ("Revise su conexión") or impersonal ("No se pudo guardar") for instructions and errors?
-9. **Charts library.** Undecided; it is fixed with the reporting use cases.
+9. **Charts library.** Decided by the user on 2026-12-01 (ADR-0008, amendment of 2026-12-01): no library; our own SVG components `bba-column-chart` and `bba-bar-chart`, with the chart tokens `chart-*`. Closed.
