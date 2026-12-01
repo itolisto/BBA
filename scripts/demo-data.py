@@ -7,21 +7,44 @@ approvals, segregation of duties, numbering and postings are the system's own.
 
     BBA_DEMO_PASSWORD=<from db/seeds/README.md> python3 -I scripts/demo-data.py
 
-What it leaves for the presenter to do live is listed in docs/demo/manual-demo.md ("Data the script leaves").
+It builds a year of history and leaves live acts for the presenter (docs/demo/manual-demo.md, section 1.3 lists
+the result):
+
+  * January to the month before today: summary journal entries by month (sales by region and business line, cost,
+    purchases of goods, expenses), as a migration of the earlier books would load them.
+  * Supplier invoices and payments spread over the last months, three left unpaid so the payables aging has older
+    buckets; the purchase orders at every approval level; one stock transfer.
+  * The last days: credit sales and their receipts, two counter sessions (one closed, one waiting for review),
+    a card settlement's gross, the bank statement of the previous month reconciled and closed.
+  * `docs/demo/out/`: the December bank statement (CSV) and the SAT received-DTE file (CSV), written from what was
+    recorded, for the presenter to import live.
+
+Dates are computed from today (America/Guatemala): a sale can be dated at most five days back, stock never moves
+back in time, and documents recorded from a bank statement line cannot be dated after today. For that reason the
+script records sales first, and only then the purchases that bring stock in.
+
 Nothing here is idempotent: a second run adds a second story (journal entries and invoices cannot be deleted).
+Run it on the development stack once; rehearse on the throwaway stack of scripts/e2e.sh.
 """
 
+import csv
+import datetime
 import json
 import os
 import sys
 import urllib.error
 import urllib.request
 import uuid
+from zoneinfo import ZoneInfo
 
 BASE = os.environ.get("BBA_API", "http://localhost:8080/api/v1")
 ORIGIN = os.environ.get("BBA_WEB_ORIGIN", "http://localhost:4200")
 PASSWORD = os.environ.get("BBA_DEMO_PASSWORD", "")
 DOMAIN = "@example.test"
+OUT_DIR = os.path.normpath(os.environ.get("BBA_DEMO_OUT", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "demo", "out")))
+TODAY = datetime.datetime.now(ZoneInfo("America/Guatemala")).date()
+SPANISH_MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
+                  "noviembre", "diciembre"]
 
 
 class Session:
@@ -67,14 +90,14 @@ class Session:
                 self.cookies[name] = value
         parsed = json.loads(raw) if raw else None
         if status not in ok:
-            sys.exit("FAILED %s %s %s as %s -> %s %s" % (method, path, json.dumps(body)[:300] if body else "", self.user, status, raw[:400]))
+            sys.exit("FAILED %s %s %s as %s -> %s %s" % (method, path, json.dumps(body)[:400] if body else "", self.user, status, raw[:500]))
         return parsed, headers
 
     def get(self, path):
         return self.call("GET", path)[0]
 
-    def post(self, path, body=None):
-        return self.call("POST", path, body)[0]
+    def post(self, path, body=None, version=None):
+        return self.call("POST", path, body, etag=version)[0]
 
     def act(self, path, body=None, version=None):
         """A state change: reads the resource for its version (or takes the one given), then posts with If-Match."""
@@ -83,24 +106,50 @@ class Session:
             version = (headers.get("ETag") or '""').strip('"')
         return self.call("POST", path, body or {}, etag=version)[0]
 
+    def patch(self, path, body):
+        _, headers = self.call("GET", path)
+        return self.call("PATCH", path, body, etag=(headers.get("ETag") or '""').strip('"'))[0]
+
 
 def money(quetzales):
     return round(quetzales * 100)
+
+
+def q(cents):
+    return "Q{:,.2f}".format(cents / 100)
 
 
 def items(data):
     return data["items"] if isinstance(data, dict) and "items" in data else data
 
 
+def ago(days):
+    return (TODAY - datetime.timedelta(days=days)).isoformat()
+
+
+def split(total, shares):
+    """Splits integer cents by shares (floats summing to 1); the remainder goes to the last part."""
+    parts = [int(total * s) for s in shares[:-1]]
+    return parts + [total - sum(parts)]
+
+
 def main():
     if not PASSWORD:
         sys.exit("Set BBA_DEMO_PASSWORD (the demo password is in db/seeds/README.md).")
+    if TODAY.year != 2026 or TODAY.month < 7:
+        sys.exit("The story is built for the months July to December 2026 (today is %s)." % TODAY)
+    prev_year, prev_month = TODAY.year, TODAY.month - 1  # the month the bank statement is reconciled for
+    pm = lambda day: datetime.date(prev_year, prev_month, day).isoformat()
+
     admin = Session("admin")
     contador = Session("contador")
     tesoreria = Session("tesoreria")
+    finanzas = Session("finanzas")
     compras = Session("compras")
     revisor = Session("revisor")
     logistica = Session("logistica")
+    ventas = Session("ventas")
+    cajero = Session("cajero")
 
     accounts = {}
     page = 1
@@ -112,94 +161,363 @@ def main():
             break
         page += 1
     branches = {b["code"]: b["id"] for b in items(admin.get("/dimensions/branches?size=200"))}
+    cost_centres = {c["code"]: c["id"] for c in items(admin.get("/dimensions/cost-centers?size=50"))}
+    lines_of_business = {c["code"]: c["id"] for c in items(admin.get("/dimensions/business-lines?size=50"))}
     bank = {b["name"]: b["id"] for b in items(admin.get("/bank-accounts?size=50"))}
-    suppliers = {s["code"]: s for s in items(admin.get("/suppliers?size=50"))}
+    suppliers = {s["nit"]: s for s in items(admin.get("/suppliers?size=50"))}
+    customers = {c["legalName"]: c for c in items(admin.get("/customers?size=50"))}
     products = {p["code"]: p["id"] for p in items(admin.get("/products?size=50"))}
-    year = "2026"
-    sup_economica = next(s for s in suppliers.values() if s["legalName"].startswith("Distribuidora La Econ"))["id"]
-    sup_estudiante = next(s for s in suppliers.values() if s["legalName"].startswith("Papeler"))["id"]
-
-    def entry(date, concept, reference, lines):
-        return contador.post("/journal-entries", {
-            "date": date, "concept": concept, "reference": reference,
-            "lines": [{"accountId": accounts[code], "debit": money(d), "credit": money(c), "description": desc}
-                      for code, d, c, desc in lines]})
-
-    # 1. Opening of the company's books, by hand (the accountant).
-    entry("2026-11-02", "Aporte inicial de los socios", "APORTE-001", [
-        ("111010101", 60000, 0, "Efectivo recibido en caja"), ("311010101", 0, 60000, "Aporte de capital")])
-    entry("2026-11-05", "Pago de alquiler de noviembre", "ALQ-1105", [
-        ("612010125", 4500, 0, "Alquiler de la oficina"), ("111010101", 0, 4500, "Pago en efectivo")])
-    entry("2026-11-09", "Compra de papelería de oficina", "CAJA-0911", [
-        ("612010109", 350, 0, "Resmas y folders"), ("111010101", 0, 350, "Pago en efectivo")])
-    print("journal entries: 3")
-
-    # 2. Bank movements (treasury).
+    sup_economica = suppliers["45871236"]["id"]
+    sup_estudiante = suppliers["1234567K"]["id"]
+    hotel = customers["Corporación Hotelera del Lago, S.A."]["id"]
+    fundacion = customers["Fundación Educativa Maya"]["id"]
+    consumer = next(c for c in customers.values() if c["nit"] == "CF")["id"]
     bi, bac = bank["BI Monetaria principal"], bank["BAC Monetaria quetzales"]
+    made = {}  # what the summary prints
 
-    def movement(kind, account, date, amount, ref, concept, counterpart=None, destination=None):
-        body = {"kind": kind, "bankAccountId": account, "date": date, "amount": money(amount),
-                "bankReference": ref, "concept": concept}
+    # ---- 1. Opening of the books, by hand (the accountant) -----------------------------------------------------------
+    def entry(date, concept, reference, lines):
+        """lines: (account code, debit, credit, extra) with amounts in cents; extra holds branch/cost centre/business line codes."""
+        body_lines = []
+        for code, debit, credit, extra in lines:
+            line = {"accountId": accounts[code], "debit": debit, "credit": credit}
+            if extra.get("branch"):
+                line["branchId"] = branches[extra["branch"]]
+            if extra.get("cc"):
+                line["costCenterId"] = cost_centres[extra["cc"]]
+            if extra.get("bl"):
+                line["businessLineId"] = lines_of_business[extra["bl"]]
+            body_lines.append(line)
+        return contador.post("/journal-entries", {"date": date, "concept": concept, "reference": reference, "lines": body_lines})
+
+    # The seeded stock posted nothing to the ledger (APERTURA moves stock only), so the books open with its value.
+    # Seed 090: sum of quantity x cost over the seven goods of the first company.
+    opening_stock = money(4066.40)
+    opening_bank, opening_cash = money(80000), money(5000)
+    entry("2026-01-02", "Saldos iniciales del ejercicio 2026", "APERTURA-2026", [
+        ("111020101", opening_bank, 0, {}), ("111010101", opening_cash, 0, {}), ("113010201", opening_stock, 0, {}),
+        ("311010101", 0, opening_bank + opening_cash + opening_stock, {})])
+    print("opening entry: bank %s, cash %s, stock %s" % (q(opening_bank), q(opening_cash), q(opening_stock)))
+
+    # ---- 2. Monthly summary entries, January to the month before today ---------------------------------------------
+    season = [0.85, 0.88, 0.95, 0.92, 1.00, 1.02, 1.05, 1.04, 1.08, 1.12, 1.20, 1.25]
+    retail_base = 32000
+    history = []
+    for month in range(1, TODAY.month):
+        name = "%s 2026" % SPANISH_MONTHS[month - 1]
+        last_day = (datetime.date(2026, month % 12 + 1, 1) - datetime.timedelta(days=1)).day if month < 12 else 31
+        date = datetime.date(2026, month, min(last_day, 28)).isoformat()
+        retail = money(round(retail_base * season[month - 1]))
+        mensajeria, transporte = money(round(retail_base * season[month - 1] * 0.26)), money(round(retail_base * season[month - 1] * 0.17))
+        by_branch = dict(zip(["0101", "0201", "0301", "0401"], split(retail, [0.40, 0.25, 0.20, 0.15])))
+        revenue_lines = [("411010101", 0, amount, {"branch": b, "cc": "02", "bl": "05"}) for b, amount in by_branch.items()]
+        revenue_lines += [("411020105", 0, mensajeria, {"branch": "0101", "cc": "03", "bl": "02"}),
+                          ("411020102", 0, transporte, {"branch": "0201", "cc": "03", "bl": "01"})]
+        total = retail + mensajeria + transporte
+        entry(date, "Resumen de ventas de %s" % name, "RES-VTA-%02d" % month,
+              [("111020101", total, 0, {})] + revenue_lines)
+        cost = {b: int(a * 0.60) for b, a in by_branch.items()}
+        cost_mens, cost_transp = int(mensajeria * 0.55), int(transporte * 0.55)
+        retail_cost = sum(cost.values())
+        entry(date, "Costo de ventas de %s" % name, "RES-COS-%02d" % month,
+              [("511010101", c, 0, {"branch": b, "cc": "02", "bl": "05"}) for b, c in cost.items()]
+              + [("511020501", cost_mens, 0, {"branch": "0101", "cc": "03", "bl": "02"}),
+                 ("511020301", cost_transp, 0, {"branch": "0201", "cc": "03", "bl": "01"}),
+                 ("113010201", 0, retail_cost, {}), ("111020101", 0, cost_mens + cost_transp, {})])
+        entry(date, "Compras de mercadería al contado de %s" % name, "RES-COM-%02d" % month,
+              [("113010201", retail_cost, 0, {}), ("111020101", 0, retail_cost, {})])
+        services = money(1250 + 40 * month)
+        entry(date, "Gastos de operación de %s" % name, "RES-GAS-%02d" % month,
+              [("612010125", money(4500), 0, {"branch": "0101", "cc": "01"}),
+               ("612010101", money(8200), 0, {"cc": "01"}),
+               ("612010121", services, 0, {"cc": "01"}),
+               ("111020101", 0, money(4500) + money(8200) + services, {})])
+        history.append((month, total))
+    print("monthly summaries: %d months, %d entries" % (len(history), 4 * len(history)))
+
+    # ---- 3. The last days: credit sales (stock leaves before any purchase brings it in) ----------------------------
+    def sale(session, customer, date, lines, condition="CREDITO", received=None, branch="0101"):
+        body = {"customerId": customer, "saleDate": date, "branchId": branches[branch], "costCenterId": cost_centres["02"],
+                "businessLineId": lines_of_business["05"], "condition": condition,
+                "lines": [{"productId": products[code], "quantity": int(qty * 1000)} for code, qty in lines]}
+        if received:
+            body["receivedIn"] = received
+        return session.post("/sales", body)
+
+    s1 = sale(ventas, hotel, ago(4), [("AB-001", 30), ("AB-002", 40), ("AB-005", 6), ("SV-001", 120)])
+    s5 = sale(ventas, fundacion, ago(3), [("AB-001", 20), ("SV-001", 60)])  # stays unpaid: a second customer in the aging
+    s2 = sale(ventas, fundacion, ago(2), [("AB-003", 25), ("AB-004", 20), ("SV-001", 100)])
+    s_void = sale(ventas, hotel, ago(2), [("AB-002", 10)])
+    s3 = sale(contador, hotel, ago(1), [("AB-004", 30), ("AB-005", 10), ("SV-001", 180)])
+    # The sale voided by another person (the one who issued it cannot void it, BR-APR-007).
+    finanzas.act("/sales/%s/void" % s_void["id"], {"reason": "Cliente equivocado: se emitió a nombre de otro cliente"})
+    made["sales"] = [s["number"] for s in (s1, s5, s2, s_void, s3)]
+    print("credit sales: %s (one voided)" % ", ".join(made["sales"]))
+
+    # ---- 4. Two counter sessions (the cashier) ----------------------------------------------------------------------
+    def counter_session(branch, float_cents, cash_sales, card_sales):
+        session = cajero.post("/cash-sessions", {"branchId": branches[branch], "openingFloat": float_cents})
+        for lines in cash_sales:
+            sale(cajero, consumer, TODAY.isoformat(), lines, "CONTADO", {"kind": "CASH"}, branch)
+        for lines in card_sales:
+            sale(cajero, consumer, TODAY.isoformat(), lines, "CONTADO", {"kind": "CARD"}, branch)
+        return session
+
+    first = counter_session("0101", money(500), [[("AB-001", 12), ("AB-002", 6)], [("AB-003", 10)], [("AB-005", 3)]],
+                            [[("AB-001", 20), ("AB-004", 5)], [("AB-005", 4)]])
+    state = cajero.get("/cash-sessions/" + first["id"])
+    cash_in = state["cashSales"]
+    deposit = (cash_in // 100) * 100  # a round deposit; the float stays in the drawer
+    cajero.post("/cash-sessions/%s/deposits" % first["id"], {"bankAccountId": bac, "amount": deposit, "slipReference": "BOL-%s" % TODAY.strftime("%d%m")})
+    state = cajero.get("/cash-sessions/" + first["id"])
+    expected = state["expectedCash"]
+    cajero.act("/cash-sessions/%s/close" % first["id"], {"countedCash": expected - money(20), "expectedCash": expected,
+                                                        "notes": "Faltante de Q20.00 en el cambio",
+                                                        "costCenterId": cost_centres["02"], "businessLineId": lines_of_business["05"]})
+    closed = cajero.get("/cash-sessions/" + first["id"])
+    card_gross = closed["cardSales"]
+    made["session1"] = (closed["number"], closed["status"], deposit, card_gross)
+
+    second = counter_session("0201", money(300), [[("AB-001", 5)], [("AB-002", 8)]], [])
+    state = cajero.get("/cash-sessions/" + second["id"])
+    expected = state["expectedCash"]
+    cajero.act("/cash-sessions/%s/close" % second["id"], {"countedCash": expected - money(350), "expectedCash": expected,
+                                                         "notes": "Diferencia por cambio mal entregado",
+                                                         "costCenterId": cost_centres["02"], "businessLineId": lines_of_business["05"]})
+    review = cajero.get("/cash-sessions/" + second["id"])
+    made["session2"] = (review["number"], review["status"])
+    print("cash sessions: %s %s (deposit %s, card %s), %s %s" % (made["session1"][0], made["session1"][1], q(deposit), q(card_gross),
+                                                                   made["session2"][0], made["session2"][1]))
+
+    # ---- 5. Receipts into the BAC account (treasury) ---------------------------------------------------------------
+    s1_total, s2_total = s1["total"], s2["total"]
+    cheque_no = "48213"
+    r1 = tesoreria.post("/receipts", {"customerId": hotel, "receiptDate": TODAY.isoformat(), "form": "TRANSFERENCIA", "bankAccountId": bac,
+                                      "reference": "TRF-HL-%s" % TODAY.strftime("%d%m"), "amount": s1_total,
+                                      "applications": [{"saleId": s1["id"], "amount": s1_total}]})
+    r2 = tesoreria.post("/receipts", {"customerId": fundacion, "receiptDate": TODAY.isoformat(), "form": "CHEQUE", "bankAccountId": bac,
+                                      "reference": cheque_no, "amount": s2_total,
+                                      "applications": [{"saleId": s2["id"], "amount": s2_total}]})
+    made["receipts"] = (r1["number"], s1_total, r2["number"], s2_total)
+    print("receipts: %s %s, %s %s" % (r1["number"], q(s1_total), r2["number"], q(s2_total)))
+
+    # ---- 6. Supplier invoices and payments over the last months ------------------------------------------------------
+    price = {"AB-001": 2.69, "AB-002": 2.97, "AB-003": 6.94, "AB-004": 8.74, "AB-005": 20.72}  # unit price with IVA, from the costs
+    serial = [1000]
+
+    def next_dte():
+        serial[0] += 1
+        return "DM", str(serial[0])
+
+    def invoice(supplier, date, lines, branch="0101", authorization=None, order=None, notes=None, dte_type="FACT"):
+        series, number = next_dte()
+        body = {"supplierId": supplier, "branchId": branches[branch], "invoiceDate": date, "dteType": dte_type,
+                "dteSeries": series, "dteNumber": number, "vatCredit": True, "lines": lines}
+        if authorization:
+            body["dteAuthorization"] = authorization
+        if order:
+            body["purchaseOrderId"] = order
+        if notes:
+            body["notes"] = notes
+        return contador.post("/supplier-invoices", body)
+
+    def goods(target_cents):
+        """Two goods lines worth about target_cents (IVA included): returns the request lines."""
+        lines = []
+        for code, share in (("AB-003", 0.5), ("AB-004", 0.3), ("AB-002", 0.2)):
+            qty = max(1, round(target_cents / 100 * share / price[code]))
+            lines.append({"kind": "INVENTARIO", "productId": products[code], "quantity": qty * 1000, "unitPrice": money(price[code])})
+        return lines
+
+    def expense(description, cents):
+        return [{"kind": "GASTO", "description": description, "accountId": accounts["612010109"], "quantity": 1000, "unitPrice": cents}]
+
+    cheque_seq = [20100]
+
+    def pay(supplier, account, date, invoices, method=None):
+        method = method or ("TRANSFERENCIA" if supplier == sup_economica else "CHEQUE")
+        cheque_seq[0] += 1
+        reference = str(cheque_seq[0]) if method == "CHEQUE" else "TRF-%d" % cheque_seq[0]
+        payment = tesoreria.post("/supplier-payments", {
+            "supplierId": supplier, "bankAccountId": account, "method": method, "reference": reference, "paymentDate": date,
+            "lines": [{"invoiceId": inv["id"], "amount": inv["total"]} for inv in invoices]})
+        return payment, reference
+
+    #  (days ago, supplier, kind, target cents, paid) - the unpaid ones age into the 1-30, 31-60 and 61-90 buckets
+    ledger_of_invoices = [
+        (170, sup_economica, "goods", 420000, True), (150, sup_estudiante, "expense", 135000, True),
+        (135, sup_economica, "goods", 510000, True), (120, sup_estudiante, "expense", 98000, True),
+        (105, sup_estudiante, "expense", 164000, False), (95, sup_economica, "goods", 465000, True),
+        (75, sup_economica, "goods", 390000, False), (60, sup_estudiante, "expense", 112000, True),
+        (40, sup_estudiante, "expense", 148000, False), (38, sup_economica, "goods", 530000, True),
+        (20, sup_economica, "goods", 480000, True)]
+    unpaid = []
+    branch_cycle = ["0101", "0201", "0301"]
+    for position, (days, supplier, kind, target, paid) in enumerate(ledger_of_invoices):
+        date = ago(days)
+        if date < "2026-01-02":
+            continue
+        branch = branch_cycle[position % 3]
+        lines = goods(target) if kind == "goods" else expense("Papelería y útiles", target)
+        inv = invoice(supplier, date, lines, branch)
+        if paid:
+            payment_date = min(ago(max(days - 12, 0)), TODAY.isoformat())
+            payment, _ = pay(supplier, bi, payment_date, [inv])
+            finanzas.act("/supplier-payments/%s/approve" % payment["id"])
+        else:
+            unpaid.append((days, inv))
+    pending_payment = None
+    if unpaid:
+        days, inv = unpaid[-1]  # the most recent unpaid: its payment waits for the finance manager's approval
+        pending_payment, _ = pay(sup_estudiante, bi, TODAY.isoformat(), [inv])
+        made["pending_payment"] = (pending_payment["number"], inv["number"], inv["total"])
+    made["unpaid"] = [(d, i["number"], i["total"]) for d, i in unpaid]
+    print("supplier invoices: %d (unpaid %s)" % (len(ledger_of_invoices), ", ".join("%s %s" % (n, q(t)) for _, n, t in made["unpaid"])))
+
+    # ---- 7. Purchase orders through their approval chain, their invoices and a transfer -----------------------------
+    def order(lines, quote=None, notes=None):
+        body = {"supplierId": sup_economica, "branchId": branches["0101"], "orderDate": pm(17),
+                "requiredDate": (TODAY + datetime.timedelta(days=14)).isoformat(), "quoteReference": quote, "notes": notes,
+                "lines": [{"kind": "INVENTARIO", "productId": products[code], "quantity": int(qty * 1000),
+                           "unitPrice": money(unit)} for code, qty, unit in lines]}
+        return compras.post("/purchase-orders", body)
+
+    # Level 1 (Q1,200.00): reviewed, approved and invoiced below.
+    o1 = order([("AB-001", 500, 2.40)], notes="Reposición de agua pura")
+    compras.act("/purchase-orders/%s/submit" % o1["id"])
+    revisor.act("/purchase-orders/%s/review" % o1["id"])
+    # Level 2 (Q12,000.00): reviewed and authorised, left approved and not invoiced (the live invoice).
+    o2 = order([("AB-003", 1500, 8.00)], quote="COT-2026-0142", notes="Arroz para la campaña de diciembre")
+    compras.act("/purchase-orders/%s/submit" % o2["id"])
+    revisor.act("/purchase-orders/%s/review" % o2["id"])
+    logistica.act("/purchase-orders/%s/approve" % o2["id"])
+    # Level 3 (Q28,800.00): reviewed, waits for the administrator (live).
+    o3 = order([("AB-005", 1200, 24.00)], quote="COT-2026-0150", notes="Aceite, compra grande")
+    compras.act("/purchase-orders/%s/submit" % o3["id"])
+    revisor.act("/purchase-orders/%s/review" % o3["id"])
+    # Level 1 (Q900.00): submitted, waits for the reviewer (live).
+    o4 = order([("AB-004", 150, 6.00)], notes="Frijol")
+    compras.act("/purchase-orders/%s/submit" % o4["id"])
+    # A draft (Q420.00), for the buyer to finish live.
+    o5 = order([("AB-002", 100, 4.20)], notes="Borrador de risitos")
+    # Level 1 (Q2,240.00), approved: the order the received-DTE file points at (live).
+    o6 = order([("AB-002", 800, 2.80)], notes="Risitos para diciembre")
+    compras.act("/purchase-orders/%s/submit" % o6["id"])
+    revisor.act("/purchase-orders/%s/review" % o6["id"])
+    made["orders"] = [o["number"] for o in (o1, o2, o3, o4, o5, o6)]
+
+    inv_o1 = invoice(sup_economica, pm(18), [{"kind": "INVENTARIO", "productId": products["AB-001"], "orderLineNo": 1,
+                                              "quantity": 500000, "unitPrice": money(2.40)}],
+                     authorization=str(uuid.uuid4()), order=o1["id"], notes="Factura de la orden " + o1["number"])
+    inv_direct = invoice(sup_estudiante, pm(20), expense("Papelería y útiles", money(1500)), notes="Útiles de oficina")
+    # The direct expense is paid by cheque from the BAC account (it appears on the reconciled statement).
+    cheque_payment, cheque_reference = pay(sup_estudiante, bac, pm(24), [inv_direct], method="CHEQUE")
+    finanzas.act("/supplier-payments/%s/approve" % cheque_payment["id"])
+    made["story_invoices"] = [(inv_o1["number"], inv_o1["total"]), (inv_direct["number"], inv_direct["total"], cheque_reference)]
+
+    t = compras.post("/stock-transfers", {"originBranchId": branches["0101"], "destinationBranchId": branches["0301"],
+                                         "productId": products["AB-003"], "quantity": 30000})
+    logistica.act("/stock-transfers/%s/approve" % t["id"], version=t["version"])  # no read-by-id for transfers
+    print("purchase orders: %s; story invoices: %s, %s; transfer: 1 completed" % (", ".join(made["orders"]), inv_o1["number"], inv_direct["number"]))
+
+    # ---- 8. Bank movements (treasury) and the reconciled statement of the previous month -----------------------
+    def movement(kind, account, date, amount_cents, ref, concept, counterpart=None, destination=None):
+        body = {"kind": kind, "bankAccountId": account, "date": date, "amount": amount_cents, "bankReference": ref, "concept": concept}
         if counterpart:
             body["counterpartAccountId"] = accounts[counterpart]
         if destination:
             body["destinationBankAccountId"] = destination
         return tesoreria.post("/bank-movements", body)
 
-    movement("DEPOSITO", bi, "2026-11-03", 45000, "BOL-884512", "Depósito del efectivo de caja", counterpart="111010101")
-    movement("TRANSFERENCIA", bi, "2026-11-10", 10000, "TRF-20261110", "Fondeo de la cuenta BAC", destination=bac)
-    movement("NOTA_DEBITO_BANCARIA", bi, "2026-11-15", 75, "ND-5561", "Comisión por manejo de cuenta", counterpart="613010102")
-    movement("NOTA_CREDITO_BANCARIA", bi, "2026-11-16", 120, "NC-2207", "Intereses del mes", counterpart="613010201")
-    print("bank movements: 4")
+    transfer_ref = "TRF-%s" % pm(10).replace("-", "")
+    movement("TRANSFERENCIA", bi, pm(10), money(10000), transfer_ref, "Fondeo de la cuenta BAC", destination=bac)
+    movement("NOTA_DEBITO_BANCARIA", bi, pm(15), money(75), "ND-5561", "Comisión por manejo de cuenta", counterpart="613010102")
+    movement("NOTA_CREDITO_BANCARIA", bi, pm(16), money(120), "NC-2207", "Intereses del mes", counterpart="613010201")
 
-    # 3. Purchase orders through their approval chain (compras -> revisor -> logistica / admin).
-    def order(supplier, lines, quote=None, notes=None, order_date="2026-11-17"):
-        body = {"supplierId": supplier, "branchId": branches["0101"], "orderDate": order_date,
-                "requiredDate": "2026-12-05", "quoteReference": quote, "notes": notes,
-                "lines": [{"kind": "INVENTARIO", "productId": products[code], "quantity": int(qty * 1000),
-                           "unitPrice": money(price)} for code, qty, price in lines]}
-        return compras.post("/purchase-orders", body)
+    statement = tesoreria.post("/bank-accounts/%s/statements" % bac, {
+        "year": prev_year, "month": prev_month, "source": "MANUAL", "openingBalance": 0,
+        "lines": [{"date": pm(10), "amount": money(10000), "description": "TRANSFERENCIA RECIBIDA", "reference": transfer_ref},
+                  {"date": pm(24), "amount": -inv_direct["total"], "description": "CHEQUE PAGADO %s" % cheque_reference,
+                   "reference": cheque_reference}]})
+    st_id = statement["id"]
+    suggestions = tesoreria.get("/bank-statements/%s/suggestions" % st_id)
+    for s in items(suggestions):
+        tesoreria.post("/bank-statements/%s/matches" % st_id, {
+            "lineIds": [s["line"]["id"]] if "line" in s else s["lineIds"],
+            "items": [{"entryId": it["entryId"], "lineNo": it["lineNo"]} for it in (s["items"] if "items" in s else [s["item"]])]})
+    closing = money(10000) - inv_direct["total"]
+    st_version = tesoreria.call("GET", "/bank-statements/%s" % st_id)[1].get("ETag", '""').strip('"')
+    tesoreria.post("/bank-statements/%s/close" % st_id, {"closingBalance": closing}, version=st_version)
+    made["statement"] = (SPANISH_MONTHS[prev_month - 1], closing)
+    print("bank statement of %s reconciled and closed: closing balance %s" % (made["statement"][0], q(closing)))
 
-    # Level 1 (Q1,200.00): reviewed -> approved, then invoiced below.
-    o1 = order(sup_economica, [("AB-001", 500, 2.40)], notes="Reposición de agua pura")
-    compras.act("/purchase-orders/%s/submit" % o1["id"])
-    revisor.act("/purchase-orders/%s/review" % o1["id"])
-    # Level 2 (Q12,000.00): reviewed and authorised, left approved and not invoiced.
-    o2 = order(sup_economica, [("AB-003", 1500, 8.00)], quote="COT-2026-0142", notes="Arroz para la campaña de diciembre")
-    compras.act("/purchase-orders/%s/submit" % o2["id"])
-    revisor.act("/purchase-orders/%s/review" % o2["id"])
-    logistica.act("/purchase-orders/%s/approve" % o2["id"])
-    # Level 3 (Q28,800.00): reviewed, waits for the director (admin) to authorise live.
-    o3 = order(sup_economica, [("AB-005", 1200, 24.00)], quote="COT-2026-0150", notes="Aceite, compra grande")
-    compras.act("/purchase-orders/%s/submit" % o3["id"])
-    revisor.act("/purchase-orders/%s/review" % o3["id"])
-    # Level 1 (Q900.00): submitted, waits for the reviewer live.
-    o4 = order(sup_economica, [("AB-004", 150, 6.00)], notes="Frijol")
-    compras.act("/purchase-orders/%s/submit" % o4["id"])
-    # A draft (Q420.00), for the buyer to finish live.
-    order(sup_economica, [("AB-002", 100, 4.20)], notes="Borrador de risitos")
-    print("purchase orders: 5")
+    # ---- 9. Debit accounts for the received-DTE bulk record (admin; no new approval round) ---------------------------
+    for supplier in (sup_economica, sup_estudiante):
+        admin.patch("/suppliers/" + supplier, {"debitAccountId": accounts["612010109"]})
 
-    # 4. Supplier invoices (accountant): one against order 1, one direct expense.
-    contador.post("/supplier-invoices", {
-        "supplierId": sup_economica, "branchId": branches["0101"], "invoiceDate": "2026-11-18",
-        "dteSeries": "A1B2", "dteNumber": "1234567890", "dteAuthorization": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
-        "purchaseOrderId": o1["id"], "vatCredit": True, "notes": "Factura de la orden " + o1.get("number", ""),
-        "lines": [{"kind": "INVENTARIO", "productId": products["AB-001"], "orderLineNo": 1,
-                   "quantity": 500000, "unitPrice": money(2.40)}]})
-    contador.post("/supplier-invoices", {
-        "supplierId": sup_estudiante, "branchId": branches["0101"], "invoiceDate": "2026-11-20",
-        "dteSeries": "C7D8", "dteNumber": "55120", "vatCredit": True, "notes": "Útiles de oficina",
-        "lines": [{"kind": "GASTO", "description": "Papelería y útiles", "accountId": accounts["612010109"],
-                   "quantity": 1000, "unitPrice": money(1500)}]})
-    print("supplier invoices: 2")
+    # ---- 10. Files for the live imports -----------------------------------------------------------------------------
+    os.makedirs(OUT_DIR, exist_ok=True)
+    fee = money(35)
+    payout_fee = round(card_gross * 0.035)
+    payout = card_gross - payout_fee
+    deposit_ref = "BOL-%s" % TODAY.strftime("%d%m")
+    lines = [("CREDITO", deposit, "DEPOSITO EFECTIVO CAJA", deposit_ref),
+             ("CREDITO", s1_total, "TRANSFERENCIA RECIBIDA HOTEL DEL LAGO", "TRF-HL-%s" % TODAY.strftime("%d%m")),
+             ("CREDITO", s2_total, "DEPOSITO CHEQUE %s" % cheque_no, cheque_no),
+             ("CREDITO", payout, "ABONO LIQUIDACION TARJETAS", "LIQ-%s" % TODAY.strftime("%d%m")),
+             ("DEBITO", s2_total, "CHEQUE RECHAZADO %s" % cheque_no, "DEV-%s" % cheque_no),
+             ("DEBITO", fee, "COMISION MANEJO DE CUENTA", "ND-9001")]
+    balance = closing
+    statement_path = os.path.join(OUT_DIR, "estado-de-cuenta-bac-%s.csv" % SPANISH_MONTHS[TODAY.month - 1])
+    with open(statement_path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["Fecha", "Descripción", "Referencia", "Débito", "Crédito", "Saldo"])
+        for kind, amount, description, reference in lines:
+            balance += amount if kind == "CREDITO" else -amount
+            w.writerow([TODAY.strftime("%d/%m/%Y"), description, reference,
+                        "" if kind == "CREDITO" else "%.2f" % (amount / 100), "%.2f" % (amount / 100) if kind == "CREDITO" else "",
+                        "%.2f" % (balance / 100)])
+    made["statement_file"] = (statement_path, [(k, a, d) for k, a, d, _ in lines], balance)
 
-    # 5. A completed transfer between branches (the seed leaves one pending).
-    t = compras.post("/stock-transfers", {"originBranchId": branches["0101"], "destinationBranchId": branches["0301"],
-                                         "productId": products["AB-003"], "quantity": 30000})
-    logistica.act("/stock-transfers/%s/approve" % t["id"], version=t["version"])  # no read-by-id for transfers
-    print("stock transfers: 1 completed")
+    run = uuid.uuid4().hex[:6].upper()
+    dte_rows = [
+        ("1234567K", "Papelería y Suministros El Estudiante", "FACT", "SAT", "A-%s-1" % run, str(uuid.uuid4()), "Vigente", 224.00, 24.00),
+        ("1234567K", "Papelería y Suministros El Estudiante", "FACT", "SAT", "A-%s-2" % run, str(uuid.uuid4()), "Vigente", 560.00, 60.00),
+        ("45871236", "Distribuidora La Económica, S.A.", "FACT", "SAT", "B-%s-1" % run, str(uuid.uuid4()), "Vigente", 2240.00, 240.00),
+        ("45871236", "Distribuidora La Económica, S.A.", "FACT", "SAT", "B-%s-2" % run, str(uuid.uuid4()), "Vigente", 896.00, 96.00),
+        ("8899776K", "Ferretería El Tornillo", "FACT", "SAT", "C-%s-1" % run, str(uuid.uuid4()), "Vigente", 336.00, 36.00),
+        ("1234567K", "Papelería y Suministros El Estudiante", "FACT", "SAT", "A-%s-3" % run, str(uuid.uuid4()), "Anulado", 112.00, 12.00)]
+    dte_path = os.path.join(OUT_DIR, "dte-recibidos-sat.csv")
+    with open(dte_path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f, delimiter=";")
+        w.writerow(["NIT emisor", "Nombre emisor", "Tipo de DTE", "Serie", "Número DTE", "Número de autorización", "Fecha emisión",
+                    "Estado", "Moneda", "Total", "IVA", "IDP"])
+        for nit, name, kind, series, number, auth, state, total, vat in dte_rows:
+            w.writerow([nit, name, kind, series, number, auth, TODAY.strftime("%d/%m/%Y"), state, "GTQ", "%.2f" % total, "%.2f" % vat, ""])
+    made["dte_file"] = dte_path
+    print("files: %s, %s" % (statement_path, dte_path))
+
+    summary(admin, made, TODAY)
     print("done")
+
+
+def summary(admin, made, today):
+    """Prints what the manual quotes: balances, agings, documents."""
+    print("\n==== SUMMARY (%s) ====" % today)
+    tb = admin.get("/reports/trial-balance?from=2026-01&to=2026-%02d&level=6" % today.month)
+    wanted = {"111010101": "Caja Tienda", "111020101": "Banco Industrial", "111020102": "BAC", "112010102": "Clientes",
+              "112010103": "Clientes tarjetas", "112020101": "IVA crédito", "113010201": "Inventario", "211010101": "Proveedores",
+              "211020201": "IVA débito", "311010101": "Socios"}
+    for row in tb["rows"]:
+        if row["code"] in wanted:
+            print("%-22s %-10s %s" % (wanted[row["code"]], row["code"], q(row["closingDebit"] - row["closingCredit"])))
+    for key in ("sales", "session1", "session2", "receipts", "unpaid", "pending_payment", "orders", "story_invoices", "statement"):
+        print(key, "=", made.get(key))
+    receivables = admin.get("/receivables")
+    print("receivables:", json.dumps(receivables)[:600])
+    payables = admin.get("/payables")
+    print("payables:", json.dumps(payables)[:600])
+    print("statement file lines:", made["statement_file"][1], "closing", q(made["statement_file"][2]))
 
 
 if __name__ == "__main__":

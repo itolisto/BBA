@@ -38,3 +38,6 @@ backend/**/.fel-simulator/
 
 # python
 __pycache__/
+
+# demo files the story script writes for the live imports (docs/demo/manual-demo.md)
+docs/demo/out/
