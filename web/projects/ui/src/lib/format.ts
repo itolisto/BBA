@@ -33,6 +33,38 @@ export function formatMoney(cents: number): string {
   return `${sign}${GROUPED.format(whole)}.${fraction}`;
 }
 
+/** Integer cents with the currency and the sign before it: `Q 1,234.56`, `-Q 1,234.56` (the charts, components.md "Charts"). */
+export function formatAmount(cents: number): string {
+  return cents < 0 ? `-Q ${formatMoney(-cents)}` : `Q ${formatMoney(cents)}`;
+}
+
+/**
+ * The labels of a money axis, one style for the whole axis (the `dataviz` method): in full under Q 10,000 (`Q 2,000`, or with
+ * cents when a tick has them), else compact in thousands (`Q 150 mil`) or millions (`Q 1.25 M`) with the fewest decimals that
+ * write every tick exactly. Integer arithmetic only: the ticks are integer cents.
+ */
+export function formatAxisMoney(ticks: readonly number[]): string[] {
+  const largest = ticks.reduce((max, tick) => Math.max(max, Math.abs(tick)), 0);
+  const signed = (tick: number, text: string) => (tick < 0 ? `-Q ${text}` : `Q ${text}`);
+  const full = () =>
+    ticks.map((tick) =>
+      signed(tick, ticks.every((t) => t % 100 === 0) ? GROUPED.format(Math.abs(tick) / 100) : formatMoney(Math.abs(tick)))
+    );
+  if (largest < 1_000_000) return full();
+  const [unit, suffix] = largest < 100_000_000 ? [100_000, 'mil'] : [100_000_000, 'M'];
+  for (let decimals = 0, scale = 1; decimals <= 3; decimals++, scale *= 10) {
+    const quantum = unit / scale;
+    if (!ticks.every((tick) => tick % quantum === 0)) continue;
+    return ticks.map((tick) => {
+      if (tick === 0) return 'Q 0';
+      const scaled = Math.abs(tick) / quantum;
+      const fraction = decimals ? `.${String(scaled % scale).padStart(decimals, '0')}` : '';
+      return signed(tick, `${GROUPED.format(Math.floor(scaled / scale))}${fraction} ${suffix}`);
+    });
+  }
+  return full();
+}
+
 /**
  * Integer thousandths as a quantity: `1,250` for whole units, `12.5` and `0.25` with the decimals it has (at most three), a minus
  * sign as text. Integer arithmetic only.

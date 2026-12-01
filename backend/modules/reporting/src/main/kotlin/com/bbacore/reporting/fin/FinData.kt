@@ -127,29 +127,35 @@ internal class FinData(
         val month = YearMonth.from(asOf)
         if (asOf == month.atEndOfMonth()) return balances(asOf.year, 1, asOf.monthValue)
         val whole = balances(asOf.year, 1, asOf.monthValue - 1).associateBy { it.account.id }
-        val lines =
-            jdbc
-                .sql(MONTH_LINES_SQL)
-                .param("tenant", TenantContext.require())
-                .param("year", asOf.year)
-                .param("month", asOf.monthValue)
-                .param("first", month.atDay(1))
-                .param("asOf", asOf)
-                .query { row, _ -> row.toAccount() to Sides(row.getLong("debit"), row.getLong("credit")) }
-                .list()
-                .associateBy { it.first.id }
+        val lines = monthLines(asOf).associateBy { it.account.id }
         return (whole.keys + lines.keys)
             .map { id ->
                 val stored = whole[id]
                 val line = lines[id]
                 PostingBalance(
-                    account = stored?.account ?: checkNotNull(line).first,
+                    account = stored?.account ?: checkNotNull(line).account,
                     priorYears = stored?.priorYears ?: Sides(),
                     yearBefore = stored?.yearBefore ?: Sides(),
-                    range = (stored?.range ?: Sides()) + (line?.second ?: Sides()),
+                    range = (stored?.range ?: Sides()) + (line?.range ?: Sides()),
                 )
             }.sortedBy { it.account.code }
     }
+
+    /**
+     * The lines of [asOf]'s month dated from its first day to [asOf], by account ([MONTH_LINES_SQL]), as [PostingBalance]s whose
+     * [PostingBalance.range] is those lines and whose earlier parts are zero: the part of [balancesAt] after the whole months, and
+     * the cut month of the monthly results (UC-REP-007).
+     */
+    fun monthLines(asOf: LocalDate): List<PostingBalance> =
+        jdbc
+            .sql(MONTH_LINES_SQL)
+            .param("tenant", TenantContext.require())
+            .param("year", asOf.year)
+            .param("month", asOf.monthValue)
+            .param("first", YearMonth.from(asOf).atDay(1))
+            .param("asOf", asOf)
+            .query { row, _ -> PostingBalance(row.toAccount(), Sides(), Sides(), Sides(row.getLong("debit"), row.getLong("credit"))) }
+            .list()
 
     private fun ResultSet.toAccount() =
         AccountInfo(getObject("id", UUID::class.java), getString("code"), getString("name"), getString("family"), getInt("level"))

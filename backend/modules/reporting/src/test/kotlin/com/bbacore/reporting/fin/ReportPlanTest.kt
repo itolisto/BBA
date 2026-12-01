@@ -8,6 +8,7 @@ import com.bbacore.reporting.rep.DashVolume
 import com.bbacore.reporting.rep.DashboardService
 import com.bbacore.reporting.rep.DimensionKind
 import com.bbacore.reporting.rep.KeyFigures
+import com.bbacore.reporting.rep.MonthlyResultsService
 import com.bbacore.reporting.rep.PendingService
 import com.bbacore.reporting.rep.PurchasesBookService
 import com.bbacore.reporting.rep.RepVolume
@@ -442,6 +443,69 @@ class ReportPlanTest : AbstractApiTest() {
             .filter { (title, _) -> title.startsWith("UC-REP-003") || title.endsWith("without the DTE codes") }
             .forEach { (title, ms) -> assertTrue(ms[1] < BUDGET_MS, "$title: $ms") }
         assertTrue(ms(stockBefore) > 0)
+    }
+
+    @Autowired private lateinit var monthly: MonthlyResultsService
+
+    /**
+     * UseCase-REP.md, "Slice 11b: what the monthly results read": UC-REP-007 on 11a-1's busy tenant ([RepVolume], 720 000 lines) at a
+     * mid-December date (eleven whole months of stored balances and December's lines to the date, the most a request reads) and at
+     * December 31 (twelve months of stored balances, no line). The service timed whole, warm, [RUNS] runs; the budget of 60 ms
+     * asserted on the median, as UC-REP-003's. The two statements it runs are planned. Written to `build/monthly-plans.txt`.
+     */
+    @Test
+    fun `the monthly results at three years of a busy tenant`() {
+        clock.setTo(java.time.Instant.parse("2026-12-31T18:00:00Z"))
+        val today = LocalDate.parse("2026-12-31")
+        val midDecember = LocalDate.parse("2026-12-15")
+        val busy = TestTenants.create()
+        val dims = RepVolume.load(busy, YEARS, PER_YEAR, INVOICES)
+        repeat(SMALL_TENANTS) { LedgerSeed.openYear(TestTenants.create(), YEARS.last()) }
+        val report = StringBuilder("-- ${dims.lines} lines\n\n")
+        val oneMonth =
+            plan(
+                busy,
+                "UC-REP-007, the stored balances of one month (FinData.balances(2026, 11, 11))",
+                """
+                SELECT a.id, a.code,
+                  coalesce(sum(b.debit) FILTER (WHERE p.year < :year), 0),
+                  coalesce(sum(b.debit) FILTER (WHERE p.year = :year AND p.month >= :from), 0)
+                FROM account_period_balance b
+                JOIN accounting_period p ON p.tenant_id = b.tenant_id AND p.id = b.period_id
+                JOIN account a ON a.tenant_id = b.tenant_id AND a.id = b.account_id
+                WHERE b.tenant_id = :tenant AND (p.year < :year OR (p.year = :year AND p.month <= :to))
+                GROUP BY a.id, a.code ORDER BY a.code
+                """.trimIndent(),
+                report,
+                "year" to 2026,
+                "from" to 11,
+                "to" to 11,
+            )
+        val lines =
+            plan(
+                busy,
+                "UC-REP-007, December's lines to the 15th (FinData.monthLines)",
+                FinData.MONTH_LINES_SQL,
+                report,
+                "year" to 2026,
+                "month" to 12,
+                "first" to LocalDate.parse("2026-12-01"),
+                "asOf" to midDecember,
+            )
+        val requests =
+            listOf(
+                "UC-REP-007 at 2026-12-15 (11 whole months + December's lines)" to
+                    timed(busy) { monthly.monthlyResults(midDecember, today) },
+                "UC-REP-007 at 2026-12-31 (12 whole months)" to timed(busy) { monthly.monthlyResults(today, today) },
+            )
+        report.append("-- Whole requests (service, warm, $RUNS runs: min / median / max ms)\n")
+        requests.forEach { (title, ms) -> report.append("--   $title: ${ms.joinToString(" / ") { "%.1f".format(it) }}\n") }
+        File("build").mkdirs()
+        File("build/monthly-plans.txt").writeText(report.toString())
+
+        assertTrue(ms(oneMonth) < BUDGET_MS, oneMonth)
+        assertTrue(lines.contains("journal_entry_line_account_book_idx") && ms(lines) < BUDGET_MS, lines)
+        requests.forEach { (title, ms) -> assertTrue(ms[1] < BUDGET_MS, "$title: $ms") }
     }
 
     private companion object {

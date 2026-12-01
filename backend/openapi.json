@@ -5252,6 +5252,131 @@
         "required" : [ "permissions", "session", "tenant", "user" ],
         "type" : "object"
       },
+      "MonthlyResult" : {
+        "description" : "UC-REP-007: one month of the income statement's sections (BR-FIN-004), in cents",
+        "properties" : {
+          "costOfSales" : {
+            "description" : "Cents, COST_OF_SALES, debit less credit",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "financial" : {
+            "description" : "Cents, FINANCIAL_INCOME less FINANCIAL_EXPENSES, signed",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "from" : {
+            "description" : "The month's first day",
+            "format" : "date",
+            "type" : "string"
+          },
+          "month" : {
+            "description" : "YYYY-MM",
+            "type" : "string"
+          },
+          "netSales" : {
+            "description" : "Cents, NET_SALES: family 41 less the discounts, credit less debit",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "operatingExpenses" : {
+            "description" : "Cents, OPERATING_EXPENSES, debit less credit",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "otherIncome" : {
+            "description" : "Cents, OTHER_INCOME, credit less debit",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "result" : {
+            "description" : "Cents, RESULT_BEFORE_TAX, signed",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "to" : {
+            "description" : "The month's last day, or `asOf` for `asOf`'s month",
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "costOfSales", "financial", "from", "month", "netSales", "operatingExpenses", "otherIncome", "result", "to" ],
+        "type" : "object"
+      },
+      "MonthlyResultsResponse" : {
+        "description" : "UC-REP-007: the results month by month, January of `asOf`'s year to `asOf`",
+        "properties" : {
+          "asOf" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "months" : {
+            "description" : "January to `asOf`'s month, in calendar order; the last one cut at `asOf`",
+            "items" : {
+              "$ref" : "#/components/schemas/MonthlyResult"
+            },
+            "type" : "array"
+          },
+          "preliminary" : {
+            "description" : "True while BR-FIN-004 is Draft",
+            "type" : "boolean"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/MonthlyTotals"
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "asOf", "months", "preliminary", "totals", "year" ],
+        "type" : "object"
+      },
+      "MonthlyTotals" : {
+        "description" : "UC-REP-007: the months' sums, the income statement of January 1 to `asOf`",
+        "properties" : {
+          "costOfSales" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "financial" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "netSales" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "operatingExpenses" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "otherIncome" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "result" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "to" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "costOfSales", "financial", "from", "netSales", "operatingExpenses", "otherIncome", "result", "to" ],
+        "type" : "object"
+      },
       "MovementAccountRef" : {
         "description" : "The account on the other side of a deposit or a bank note",
         "properties" : {
@@ -15999,6 +16124,34 @@
         },
         "summary" : "UC-FIN-002: Journal book of a date range",
         "tags" : [ "FIN" ]
+      }
+    },
+    "/api/v1/reports/monthly-results" : {
+      "get" : {
+        "operationId" : "getMonthlyResults",
+        "parameters" : [ {
+          "description" : "YYYY-MM-DD, from 2026-01-01 to today; default today in America/Guatemala",
+          "in" : "query",
+          "name" : "asOf",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MonthlyResultsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-REP-007: Results month by month (\"Resultados mensuales\")",
+        "tags" : [ "REP" ]
       }
     },
     "/api/v1/reports/pending" : {

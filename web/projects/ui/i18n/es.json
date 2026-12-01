@@ -96,6 +96,13 @@
       "10": "oct",
       "11": "nov",
       "12": "dic"
+    },
+    "chart": {
+      "showTable": "Ver tabla",
+      "hideTable": "Ver gráfica",
+      "empty": "No hay cifras que mostrar.",
+      "legend": "Leyenda",
+      "total": "Total"
     }
   }
 }
