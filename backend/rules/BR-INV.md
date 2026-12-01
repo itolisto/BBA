@@ -56,7 +56,7 @@ Quantities are integer thousandths and money is integer cents (ADR-0005).
 | Field | Value |
 |---|---|
 | Statement | Every product has a price tier from quantity 0 (its base price) and its tiers have distinct "desde" quantities, at most 10; the unit price of a sale is the tier with the largest "desde" that the quantity reaches. Branch price tables are not ported. |
-| Source | Prototype `precioAplicable` L902-909 (the branch table `preciosSucursal` is read at L904 and never written: a sketch, not ported); the tier from 0 and the limit of 10 are the design of increment 5, 2026-11-21 |
+| Source | Prototype `precioAplicable` L902-909 (V52: the branch table `preciosSucursal` is read at L904 and never written: a sketch, not ported; V136 writes it with a price history, `PRICE67` L15360, and the manual MT-IN-01 p.5 specifies prices per branch: open question for the user, `docs/reviews/2026-12-01-prototype-v136-and-manuals.md` B); the tier from 0 and the limit of 10 are the design of increment 5, 2026-11-21 |
 | Status | Draft (refined 2026-11-21) |
 | Enforced by | UC-INV-004 (E2: the tier from 0, distinct quantities, at most 10), UC-INV-005 (E3), UC-INV-002 (the tiers are shown); the application of a tier to a sale is UC-SAL (increment 7); UC-SAL-003 (step 5, A9: the tier price is the line's `listPrice` and its default price, through `inventory.api.Products.tierPrices`, increment 7b-1); backend built 2026-11-25 (increment 7b-1) |
 | Related / Conflicts | The tiers are stored by UC-INV-004 and UC-INV-005; sales read them from increment 7 (UC-SAL). Revised 2026-11-21: the branch-table clause of the first statement is dropped |

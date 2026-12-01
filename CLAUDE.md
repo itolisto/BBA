@@ -65,10 +65,10 @@ Off switch: `/advisor off` for one session, `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1`
 
 ## The prototype
 
-`docs/prototype/ASTRA_V52_CAJONES_LATERALES_CORREGIDOS.html` is a frozen functional reference (editing it is denied in `.claude/settings.json`).
+`docs/prototype2/ASTRA_V136.html` is the frozen functional reference since 2026-12-01 (editing it is denied in `.claude/settings.json`). `docs/prototype/ASTRA_V52_CAJONES_LATERALES_CORREGIDOS.html` is kept for history: older use cases and parity tables cite its line numbers. Beside V136 are five technical manuals from the client's CFO/CPA (`docs/prototype2/*.pdf`, written from V135, 2026-11-29); their statements are tagged V135 (what the prototype does) or PROPUESTA (a recommendation, not a requirement), and what they say against a Confirmed rule goes to the user as a decision, never into a rule silently (review: `docs/reviews/2026-12-01-prototype-v136-and-manuals.md`).
 
-- It is 1.9 MB of about 50 layered patches: **the last definition in the file wins**. Never read it whole; use the `prototype-scout` agent.
-- It contains plaintext demo passwords. Never copy them into any file.
+- V136 is 2.8 MB of about 55 layered patches (V52: 1.9 MB, about 50): **the last definition in the file wins**. Never read either whole; use the `prototype-scout` agent.
+- Both contain plaintext demo passwords. Never copy them into any file.
 - Port only the official V41 chart of accounts (9-digit); the 4-digit legacy codes are dead.
 
 ## Docs that drift

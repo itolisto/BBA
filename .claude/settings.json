@@ -4,7 +4,8 @@
   "effortLevel": "high",
   "permissions": {
     "deny": [
-      "Edit(docs/prototype/**)"
+      "Edit(docs/prototype/**)",
+      "Edit(docs/prototype2/**)"
     ]
   }
 }

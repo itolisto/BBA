@@ -1,0 +1,164 @@
+# Review: prototype V136 and the client's technical manuals (2026-12-01)
+
+**Why.** The client sent a new prototype, `docs/prototype2/ASTRA_V136.html`, and five technical manuals written by their CFO/CPA (`docs/prototype2/*.pdf`, dated 2026-11-29). The questions were: what differs from V52, what the manuals are, and what our implementation must change in functionality. The user decided on 2026-12-01 that V136 replaces V52 as the frozen reference (V52 stays for history, because older records cite its line numbers).
+
+**How.** Three read-only agents read the files without being told what to expect: one compared V136 with V52 (patch blocks, final menu, screens, state, rules in code); two read the five manuals and compared each with our use cases and rules. A second pass (section 2b) split both files into blocks, compared every block mechanically and had four more agents read every changed hunk and the new scripts' reach. I then checked against the files: the status and statement of the rules cited below (`backend/rules/`), the manual's reorder wording (MT-IN-01 p.10) against `replenish67` (V136 L13674), the page and image count of every PDF (`pdfinfo`: 15, 14, 14, 18 and 19 pages, each with 800 to 2,300 characters of text, and 2 to 4 embedded images per file), and the roadmap memory for what is already planned or deferred. Nothing was run in a browser. Prototype lines are V136 lines unless marked V52.
+
+**Limits.**
+- The manuals describe **V135**; the HTML is **V136**. Where they differ, the HTML wins as the prototype's behaviour, and the manual is the CFO/CPA's intent.
+- **The comparison of the two prototypes is complete at block level** (section 6, a second pass done before the first commit): both files were split into their 116 and 193 script and style blocks, every block was compared mechanically, and every hunk of every edited block was read. What remains unseen is only what no file shows: V135 itself (the manuals' source) is not among our files, so a difference between V135 and V136 cannot be listed.
+- The agents' summaries of the manuals were read from `pdftotext` output; the 2 to 4 images per PDF (diagrams, logos) were not viewed. The tables and entries are in the text.
+- Every manual statement is tagged **V135** (what the prototype does) or **PROPUESTA** (a recommendation to engineering). A difference from a PROPUESTA is a design input; a difference from V135 shows what the client already believes works. Each manual says the CPA must validate the tax rules.
+- Nothing here changes a rule. Where a manual says something against a Confirmed rule or a user decision, it is listed as a decision for the user, with no rule edited and no row added to `backend/rules/README.md` "Open conflicts" until the user says which are conflicts.
+
+## 1. V52 → V136
+
+Eight new patch blocks and about 25 blocks edited in place (so V52 line numbers no longer hold). Full list with lines: `docs/prototype-map.md`, section "V136". In one paragraph each:
+
+- **Purchases (`PUR66`).** Local orders with one authorization (creator cannot approve; up to Q5,000 `po.review`, up to Q25,000 `po.approve`, above that the administrator), local invoice with FEL checks, SAT DTE inbox, purchase advances on 112040105, imports with cost allocation and a closing entry, reorder and cost-history reports.
+- **Treasury (`T109`).** Cheque/ACH/transfer/receipt operations, bank book, CSV reconciliation (match on amount, reference, ±7 days), cash flow, ISR and VAT withholding, supplier offsets, cheque printing, import cost catalogue. Replaces the V52 till, reconciliation sketch and cash-flow screens.
+- **Item master (`INV60`) and price setting (`PRICE67`).** Class/family, accounts per item, buy/sell/consume flags, opening load, price per branch with history, margins.
+- **Partners.** One list of suppliers, customers, employees and foreign suppliers behind the journal entry's partner search.
+- **POS and posting.** Public and associate price (−5 %), mixed cash + card, credit for employees, "N×" scanning; purchases and sales post to each item's own accounts and business line.
+- **Menu.** Cuentas por pagar, Compras (operations, imports, reports), Inventarios, Fijación de precios and Activos fijos are groups of their own; Facturas de Proveedor, Gastos y Servicios and the supplier authorization plan left the menu. Nothing was deleted from the code.
+
+## 2. The manuals
+
+| Code | Title | Pages | Scope |
+|---|---|---|---|
+| MT-TS-01 | Pagos y cobros | 15 | Treasury: new payment, receipts and deposits, orders to pay, advances to settle, issued payments |
+| MT-IN-01 | Inventarios | 14 | Item master, stock and Kardex, opening load, purchases, imports and sales integration |
+| MT-VT-01 | Facturación tienda POS | 14 | Shift, ticket, prices, payment, the two entries, cash operations |
+| MT-CO-01/02 | Compras e importaciones | 18 | Local orders, authorization, DTE link, invoices, advances; import file, allocation, close; reports |
+| MT-CT-01 | Finanzas y contabilidad | 19 | Chart, account rules, dimensions, periods, entry engine, module postings, books, statements, SAT bulk entries |
+
+(Page counts from `pdfinfo`. The `file` command reports 36, 29, 27, 38 and 40 for the same PDFs; it is wrong.)
+
+Each gives the process, entries with worked examples, validations, a proposed data model, and acceptance tests (T01-T14, IN-01-IN-14, CO-01-10 and IM-01-06, tests 01-18).
+
+## 2b. The full comparison, block by block (second pass, 2026-12-01)
+
+**Method.** `<script>` and `<style>` blocks were cut out of both files (a script in the session scratchpad, not kept) and compared one by one with `diff`; the order of the shared blocks and, for every screen (`VISTAS.x =`), the block that defines it last were compared too. Four read-only agents then read every hunk of every changed block, and the new scripts' reach outside themselves, one area each. Every figure below is from that run.
+
+| | V52 | V136 |
+|---|---|---|
+| Blocks | 116 | 193 |
+| Identical in both | 90 | 90 |
+| Edited | 26 | 26 |
+| New | none | 77 (8 scripts, 69 style blocks) |
+| Removed | | none |
+
+- The 51 shared script blocks keep their relative order, so no unchanged block changed which definition wins.
+- Of 89 screens, **9 now resolve to a different block**, all known: `caja`, `flujo`, `bbaConciliacion` (Treasury), `productos`, `inventario` (item master), `ordenesCompra`, `facturasProveedores`, `comprasUI` (Purchases) and `partidasMasivasSAT` (the DTE inbox). The other screens keep their V52 code. 17 screens are new (the `purchase*67` views, the three price views, `existenciasAF63`, `trasladosAF63`).
+- **Unchanged in V136, so nothing to port or learn:** payroll (`nomina`), the audit log, authorization plans and permission matrix (RBAC definitions), dashboards (`bbaHome`, `gerencia`, `junta`, `panel`), quotes, transfers, the FEL view, fixed assets' code, credit/debit notes, expenses, the equity and cash-flow views, mass billing, the Diario, Mayor, trial balance, balance sheet, income statement, periods, dimensions, the chart of accounts and the SAT demo data. Their blocks are byte-identical, or differ only by a storage key or a button label.
+
+**What the 26 edited blocks change (the complete list).**
+
+| # | Change | Kind | V136 line |
+|---|---|---|---|
+| 1 | **POS**: price lists PUBLICO and ASOCIADO (5 % off the whole ticket, rounded once; the member test is a flag or type on the customer, **plus a hard-coded demo customer, not to be ported**); the discount is stored on the sale and revenue is posted net of it, with no discount account; scan "N×code" and quantity 1 to 999; stock checked at scan, edit and checkout; items not enabled for sale refused; mixed cash + card, exactly the total, no change, posted as two debits (cash, and card on 112010103); cash shift totals include the mixed sales' parts; cashier and Guatemala-time stamps on each sale; a "Revisar" preview | behaviour | 11354-11577 |
+| 2 | **Sale posting** (`registrarVenta29`): every line is validated before stock moves (item enabled for sale, price above zero, accounts active and postable, stock); revenue and cost post **per line** on the item's own accounts and business line, the net base split by each line's share, the last line taking the remainder; invoice lines carry goods/service `B`/`S` | behaviour | 7453 |
+| 3 | **Purchase posting** (`registrarCompra`): items not enabled for purchase refused; an exact line total allowed; one debit per line on the item's inventory or expense account, with branch, cost centre `CC-03`, business line and the supplier as partner; lines keep base, IVA and `B`/`S` | behaviour | 1496-1544 |
+| 4 | **Supplier payment** (`bba18PostPayment`): invoice and supplier checked in order, amount a safe integer at most the balance, optional import allocation, a duplicate bank reference refused **only when the payment carries an import allocation** (any other payment is not checked), a unique payment id, and a snapshot restored if posting fails; the entry itself (Dr suppliers / Cr bank, type EG) is unchanged | behaviour | 6228-6266 |
+| 5 | **Cash count**: expected cash counts the cash part of mixed sales | behaviour | 1598 |
+| 6 | **Manual journal entry**: the partner, once a customer or supplier chosen from a list of the company, is chosen by search among four categories (local customers `CL`, local suppliers `PL`, foreign suppliers `PE`, employees `EM`) scoped to the company chosen, required to be valid when a category is picked, and copied to every line (V52: header only); the rest of the overlay is unchanged | behaviour | 9461-9533 |
+| 7 | **Cost centre**: a posting can say `noCostCenter`, which stops one being inferred from the account; used by purchases of goods and by Treasury, not by the manual entry | behaviour | 3238 |
+| 8 | **Legacy ISR payment to SAT** is blocked when a pending retention came from Treasury (account 211020204) | behaviour | 6368 |
+| 9 | **Product pick list** on one capture screen offers only goods enabled for purchase | behaviour | about 3088 |
+| 10 | **Users and login**: a built-in demo reviewer with the purchasing-reviewer profile is seeded once per browser (overwriting a user with the same id or code); a user whose profile no longer exists cannot sign in; the login screen lists the demo users **and their passwords** (never copy them) | behaviour | 7335-7347 |
+| 11 | **Menu**: the groups listed in `docs/prototype-map.md`; all groups start closed; the "Regresar al ERP" buttons of the chart, Mayor and dimensions become "Menú principal", and the chart's goes to the home page | UI | 6799-6820 and others |
+| 12 | **Storage**: every localStorage key gets the prefix `ASTRA87_ENSAYO2_` (users, enterprise and core state, V41 chart state, FX rates, SAT demo seed, board marker): data saved by V52 is invisible to V136 | storage | 2948, 7279, 7642, 11966 and others |
+| 13 | **Print CSS**: 478 changed lines of the formal-books block and 135 of the invoice block are style sheets copied into the print window's template; no logic | cosmetic | 8610, 9325 |
+
+Findings that matter for us:
+- **The manuals describe what the code does.** Accounts per item (our section B), mixed payment, associate price, partner on journal lines and the ISR/VAT-withholding rules of Treasury are V135/V136 behaviour, not only proposals. Others stay proposals: a unique reference for every method (the code checks it only for import-linked payments), a Treasury-confirmed deposit (the code leaves a deposit pending with no bank entry, as V52 did), a separate goods receipt.
+- **The associate discount** is a ticket-level 5 %, posted by lowering revenue and the IVA, with no discount account and no discount line for the electronic invoice (the FEL fields are `DEMO_SIN_CERTIFICACION`, INFILE, no UUID). For the accountant: whether the discount shows as its own line on the DTE and in the ledger (our BR-SAL-006 has a header discount).
+- **The member test hard-codes a demo customer and the login screen shows passwords**: both are demo scaffolding, not rules.
+- **Dimensions:** the sale's cost centres stay `CC-02` (sale) and `CC-03` (cost); a purchase's cost line uses `CC-03` with the item's business line. Our dimensions come from the line's account and the user's choice (BR-JRN-013), not a fixed code.
+
+**What the eight new scripts do outside themselves.** None touches payroll, fixed assets' data, credit/debit notes, the dashboards or the audit log screen. What they do reach:
+- **Purchases (`PUR66`) does not use the old `registrarCompra`.** A local purchase builds its own `S.compras` record, posts through the entry engine (class `FC`, origin `COMPRAS`), moves stock as `COMPRA` and then edits the last Kardex row (receipt, value in, entry, previous balance); an advance posts Dr 112040105 / Cr the fund account with class **`AJ`** (so the prototype's `AJ` is an adjustment entry, as MT-CT-01 says, not a reversal as in our BR-NUM-001); the import close posts class `IM` and then moves each article into stock. Every step snapshots the state and restores it on error.
+- **Treasury (`T109`) `commit111`** posts real entries (classes `IN`, `EG`, `AJ`; origins `PAGOS_PROVEEDORES`, `COBROS`, `ANTICIPO_COMPRAS`, `GASTOS_TESORERIA`, `DEVOLUCION_CLIENTE`), lowers invoice and sale balances, writes the ISR retention (`PENDIENTE_SAT`, account 211020204) and the customer VAT withholding (112020106), numbers cheques `CH-nnnnnn` per bank, and requires an open period. Its rollback **also rewinds the global audit log**; it only supports GTQ bank accounts (accounts 111020101-106, USD ones are listed but never summed with GTQ).
+- **Item master (`INV60`)** writes `S.productos` (a `.inv60` object per item), blocks changing type, class or inventory account once the item has Kardex movements, and posts the opening load as `AJUSTE_ENTRADA` plus an `AP` entry (Dr inventory / Cr equity, origin `INVENTARIO_APERTURA`, no IVA). **It checks no permission and writes no audit event.** Its "can sell" and "can buy" flags gate the sale posting, the POS and the purchase pick lists.
+- **Price setting (`PRICE67`)** writes the branch price table and a history, logs `PRECIO_ACTUALIZADO`, checks a **profile** (`ADMIN`, `FIN_GER`) and no permission code, and hard-codes the member price as 95 % of the public one.
+- **Demo data written into the shared collections** (so the prototype's lists are not clean): `ensureDemo71` adds demo suppliers (`DEMO-NIT-`) and, when there are no products, 12 demo products, and is called **at login**; the import costing adds suppliers `IMP86-*` and products `IMP86-001..003`; demo imports keep their entries as `DEMO_NO_CONTABILIZADA` objects outside the ledger; one admin action deletes the demo rows.
+- **Menu and shell:** an accordion that wraps `ir`, `entrar`, `salir` and re-applies itself with a `MutationObserver`; entries are hidden only by the search text, **never by permission**; a "Menú principal" button is added to every screen except the home page. The V70 bank-reference screen is dead code (Treasury replaces it).
+- **Audit:** only three events reach the audit log, all `INFO`: `CIERRE_IMPORTACION`, `PRECIO_ACTUALIZADO`, `TESORERIA_111`. Orders, imports and Treasury keep their own trails (order actions, `linkAudit86`, `originAudit87`, the treasury `audit` list: statement imports, matches, reversals, plans, balance checks) that the audit screen never shows. Our audit rule (ADR-0010, every write) is stricter; nothing here is to be copied.
+- **Permission strings the prototype uses:** purchases `po.create`, `po.review`, `po.approve`, `invoice.post`, `payment.prepare`, `supplier.create`; Treasury `bank.view`, `journal.view`, `bank.reconcile`, `bank.approve`, `journal.post`. The profile table that grants them is at V136 L7207-7271 and was not tabulated here.
+- **Style blocks (69):** all scoped to one screen's root; none hides or reveals a screen by permission. Two hide old panels (`.sup18-flow`, `.sup19-flow` of the supplier screens; some POS helper texts). The class prefixes confirm the features already listed: item master, price setting, purchases, DTE inbox (`p72`), single authorization (`p75`), import costing (`p82`-`p98`, with a **foreign-supplier ledger** `p105` seen only as a style signal, not read in the code), local stock receipt (`p108`), Treasury, ISR (`t119`), customer VAT withholding (`t122`), the Treasury review of extra entry lines with a supporting-document reference per line (`t123`-`t130`), POS associate savings (`p57`) and the journal partner picker (`j136`).
+
+## 3. What we must update
+
+### A. Against a Confirmed rule or a recorded user decision (the user decides; nothing is changed)
+
+| # | Item | Our record | Manual / prototype | Tag |
+|---|---|---|---|---|
+| A1 | Year end | BR-FIN-007 Confirmed (user, 2026-11-18): no closing entry; the year opens by computation | MT-CT-01 pp.7, 10, 14, 18: class CI (cierre), "Cierre anual y traspaso del resultado requieren procedimiento aprobado", test 15 "Resultado trasladado una vez" | PROPUESTA, and V135 for the balance sheet's "not transferred" line |
+| A2 | Product kind and class | BR-INV-010 Confirmed (user, 2026-11-22): the code and kind never change | MT-IN-01 p.4 and test IN-12: the type changes until movements exist, the class until Kardex, "bloqueo o procedimiento formal autorizado" | V135 |
+| A3 | Cash deposits | BR-POS-002 (Draft) records the user's decision of 2026-11-26: a deposit posts at once; BR-TRE-005 Confirmed: cash reaches a bank only through a session's deposit | MT-VT-01 p.8: the deposit stays pending and Treasury confirms it, posting Caja → Banco or deposits in transit | PROPUESTA (V135 leaves it pending for ever, as V52 did). It breaks BR-TRE-005 only if Treasury posts a bank movement of its own |
+| A4 | Every invoice is a payable | Design decision in `UseCase-PAY.md`: an invoice, then a payment | MT-TS-01 pp.5, 8 and MT-CO-01 p.7: expense invoice and cash purchase paid in one step, crediting the bank | V135 |
+
+Not conflicts, to avoid re-asking: **BR-INV-004** (Confirmed: low when quantity is at or below the minimum) and the manual's "Por reabastecer" (strictly below the minimum, after pending orders; V136 `replenish67` L13674) are two different things: a per-branch flag and a replenishment report; the flag does not change. **BR-INV-011** (stock enters on the recording date) is only in tension with the manuals' release criterion that stock and ledger agree to the cent. **BR-APR-002** (Confirmed: the administrator is bound like anyone else) versus V136's DEMO-supplier self-approval (L13580): a demo exception, not to be ported. **BR-JRN-006** (no draft state) and **BR-NUM-002** (numbering) are compatible with the manuals' states and cheque sequences as long as the cheque number stays a reference.
+
+### B. Differs from a Draft rule (candidates to revise when the module is next touched)
+
+- **Purchase orders** (BR-PUR-001/002/005): one authorization step instead of review then authorization; a price different from the order blocks until corrected or authorized (we allow it); presentation and factor on the lines (2 boxes × 12 = 24 units).
+- **Supplier payments** (BR-PAY-004/006/010/016/018, BR-TAX-009): "Revisar partida" with adjustment and offset lines and an editable bank amount; a unique reference for every method (we: cheques only); the cheque number from a sequence per bank (we: typed); ISR withheld **at payment** (5 % up to Q30,000 and 7 % above, none under a Q2,500 base, account 211020204); ACH to another bank and "electrónico" to the same bank; BancaSAT; employees as payees.
+- **Prices and accounts** (BR-INV-006, BR-COA-007): price per branch with history and an associate price at 5 % off (we: volume tiers, "branch price tables not ported"); inventory, sales and cost accounts per item class (we: one account per system role).
+- **POS** (BR-POS-003): mixed cash + card (we: one form per sale); the deposit's expected cash includes the float (BR-POS-002 keeps the float in the drawer, the user's M1(a)); a Q10 short "con revisión" (ours posts under the Q100 review limit).
+- **Journal** (BR-NUM-001, BR-JRN-005/008, BR-DIM-002, UC-JRN): partner per line on manual entries; entry classes AJ (ajuste) and AP, CI, PM, NCC, NDC, ENI, SAI, TRI, NO (ours: AJ is a reversal, plus TB); a reversal dated in an open period (we: the original's date); the server fills missing dimensions from account rules (we: only the screen prefills).
+- **Reports:** the general ledger for all accounts at once (UC-FIN-003 is one account); trial balance over any interval (ours: whole months).
+- **SAT import:** XML and XLSX, and a map from DTE lines to our articles (UC-INT: CSV only).
+- **Multi-company** (ADR-0004: one company per tenant): MT-CT-01 has `empresa_id` everywhere and a test "two companies". **Not checked** whether V136's "company" is only the ERP/DEMO switch (the treasury store is keyed ERP|DEMO); do not raise it against ADR-0004 before that is read.
+
+### C. Missing: new use cases or modules (feeds the next use-case lists; no code before the use case)
+
+| Area | What the manuals ask for | Where it stands |
+|---|---|---|
+| **Advances** | Supplier, import and employee advances on 112040105 with their own record, applied to invoices without a second payout; customer advances as a liability and refund of a credit balance | Nothing in UC-PAY or UC-TRE; BR-SAL-017 (Draft) forbids a receipt that is not applied in full. The largest gap: all three of MT-TS-01, MT-CO-01 and MT-IN-01 rely on it |
+| **Imports** | IMP file, USD lines and exchange rate (up to 6 decimals), cost catalogue (7 base categories), allocation by value with largest-remainder cents, close Dr inventory / Cr 112040105, foreign supplier on 211010105, payments applied to cost documents | Roadmap increment 10; 10c (Banguat FX) is deferred by the user until the first USD document |
+| **Item master** | Class/family/subfamily catalogue, origin, use flags, main supplier, cost history, coverage days, photo, code generated from class and family | `category` is free text today |
+| **Price setting** | Price per branch, margins, history | Not planned |
+| **Opening stock** | "Carga inicial": movement plus an AP entry (Dr inventory / Cr equity), reference `INI-code-branch` | Seeds only |
+| **Internal consumption** | Outflow without a sale | Not planned |
+| **Treasury** | Cheque printing (amount in words, NO NEGOCIABLE, reprint log), one tray for issued payments and collections | Cheque printing was deferred in `UseCase-PAY.md` |
+| **Customer VAT withholding** | 15 % of the VAT on invoices of Q2,500 or more, account 112020106 | Waits for the accountant's a-09; this is the manual's proposed answer |
+| **Reports** | Reorder, cost history, purchases by supplier, comparatives, changes in equity by component | Comparatives deferred by the user (2026-11-28) |
+| **Smaller** | Account inactivation, annual budget amount (deferred 2026-11-28), foreign currency on entries, employee credit at the POS (waits for payroll, UC-PRL), the real certifier INFILE (a-11 open) | |
+
+### D. Our records that cite V52 and are now stale
+
+- `UseCase-INV.md`: the parity rows that say the prototype has no product create or edit screen and no opening-stock screen (V136 has both: `INV60`).
+- `BR-INV-006` and the UC-INV parity rows saying `preciosSucursal` is "never written" (V136 writes it, with history).
+- Parity rows for the three-stage purchase tiers, `caja`, `bbaConciliacion` and `flujo` (now `PUR66` / `T109`).
+- `docs/prototype-map.md` and `prototype-scout` (fixed in this change: V136 is the reference, V52 history).
+
+### E. Already covered, or ahead of the manuals
+
+Moving-average cost and rounding, blocked negative stock, append-only Kardex, transfers between branches (the manual says "next stage"), credit invoices and payables, supplier payment approval and void with segregation of duties, partial invoicing of orders, DTE duplicate and NIT checks, cash close with review, card settlements, bank reconciliation, FEL certification outside the transaction, idempotency, trial balance levels 1-6 with its checks, balance sheet, income statement, equity statement, audit log.
+
+## 4. Decisions needed
+
+Grouped by who answers. None is decided here.
+
+**The user (Mauricio)**
+1. A1-A4 above: for each, keep our Confirmed rule or decision, or change it. If kept, say so and the manual's item is answered "not adopted".
+2. Whether the PROPUESTA items in section B are wanted at all, or only what V136 actually does (V135).
+3. Order of the new work (section C). The roadmap's remaining items are 7c notes, 10c FX and go-live preparation; advances and imports would be new increments.
+
+**The ASTRA accountant / CPA (the manuals say they need their validation)**
+- ISR at payment: the Q2,500 threshold and the 5 % / 7 % scale against BR-TAX-009; whether the retention account is 211020204.
+- Customer VAT withholding at 15 % to 112020106 (a-09).
+- The year-end procedure (A1): is there a closing entry or not.
+- Whether a card processor withholds anything at settlement (a-34): the manual expects it and gives no rate.
+- Account per item class (B), and which inventory accounts apply.
+
+**The client's engineers / CFO**
+- Whether a separate goods receipt with a "received, not invoiced" account is wanted (MT-CO-01 p.7 leaves it open).
+- The certifier: the manual names INFILE.
+
+## 5. Next steps
+
+1. The user answers section 4. Then use cases and rules are written or revised (skills `write-usecase`, `add-business-rule`), one increment at a time. **Before opening a conflict row or proposing an ADR, consult the advisor.**
+2. Fix the stale parity rows (D) with wording only.
+3. Nothing is left unscanned at block level. When payroll, fixed assets, notes or the dashboards come up, their V52 parity tables stay valid for V136 (their blocks are identical); only the line numbers moved.

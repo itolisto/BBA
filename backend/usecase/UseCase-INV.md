@@ -10,7 +10,7 @@ Written 2026-11-21 (roadmap increment 5, approved by the user: "continue with re
 
 Not written yet, with where each belongs:
 
-- Opening stock, manual adjustments (in and out), physical counts and the valuation postings of ADR-0016: increment 6, use cases of this module. Until then the only movement kinds are `APERTURA` (written by the demo seeds only, no endpoint) and the two kinds of a transfer; the prototype has no screen for the first three either.
+- Opening stock, manual adjustments (in and out), physical counts and the valuation postings of ADR-0016: increment 6, use cases of this module. Until then the only movement kinds are `APERTURA` (written by the demo seeds only, no endpoint) and the two kinds of a transfer; the V52 prototype has no screen for the first three either. **V136 (2026-12-01) has an opening load ("Carga inicial", `INV60`, L13417: only where the warehouse has no movements, against an equity account) and the manual MT-IN-01 p.7 specifies it with an AP entry; neither is a decision of ours (`docs/reviews/2026-12-01-prototype-v136-and-manuals.md`, C).**
 - Stock going out with credit notes, and customer returns (BR-INV-007): UC-SAL (notes, 7c). A sale at the counter is a sale invoice (UC-SAL-003, 7d, built 2026-11-26), so it moves stock as `VENTA`; UC-POS adds no movement kind. They will call `inventory.api`. A sale invoice's stock exit (`VENTA`) and its return at a void or rejection (`ANULACION_VENTA`) are designed with increment 7b-1 (UC-SAL-003, UC-SAL-004; BR-INV-013) through `StockEntries.saleOut` and `saleReturn`, marked "7b-1" below. Stock coming in from supplier invoices, and going back out when one is voided, is built with increment 6c-1 (UC-PAY-003, UC-PAY-004; BR-INV-011, BR-INV-012) through `inventory.api.StockEntries` ("Entities").
 - Reading the volume prices to price a sale: designed with UC-SAL (7b-1): `inventory.api.Products.tierPrices` answers the tier price of a quantity (BR-INV-006, UC-SAL-003 step 5); this module stores the tiers (UC-INV-004, UC-INV-005). Branch price tables (`preciosSucursal`, read at L904 and never written) are not ported.
 - Stock alerts across the company: since slice 11a-2 (built 2026-11-30, backend and web) the count of products low at one branch or more is a line of the home page's "Por atender" (`UseCase-REP.md`, BR-REP-009), for who may buy or move stock; the low flag itself is here (BR-INV-004). A notice of low stock (an email or a message): later, with no slice.
@@ -62,8 +62,8 @@ From the prototype inventory of 2026-11-21 (`prototype-scout`): `VISTAS.producto
 | No filters, no search, no KPIs, no create button (L1787-1809) | UC-INV-001, UC-INV-004 | deliberate: search over code, name, barcode and category (accents ignored), filters kind, state and low, sort by code or name; "Nuevo producto" added because the prototype has no way to create a product at all (codes were seeded, AB-001..012 at L10766) |
 | No sort, no empty state | UC-INV-001 | deliberate: code order by default, sortable by name; the design system's empty states |
 | Product record: id, `codigo`, `nombre`, `barras`, `categoria` (free text), `tipo` PRODUCTO or SERVICIO, `minimo` (thousandths), `precios` [{desde, precio}] (`S.productos`, L5) | UC-INV-004, UC-INV-005 | same fields; deliberate: a `unit` (default "unidad") and an `active` flag added (the prototype has neither; a product is never deleted, BR-INV-010); the code is unique, upper case and immutable (BR-INV-010); the kind never changes |
-| No product create or edit screen at all | UC-INV-004, UC-INV-005 | deliberate: the dialog "Nuevo producto" and "Editar"; the prototype's catalogue was seed data |
-| `precioAplicable` L902-909: the tier whose "desde" the quantity reaches; a branch price table replaces it (`preciosSucursal`, never written) | UC-INV-004, UC-INV-005, BR-INV-006 | deliberate: every product has the tier from 0, distinct "desde" quantities, at most 10; the price is applied by UC-SAL (increment 7); branch price tables not ported (revision of BR-INV-006) |
+| No product create or edit screen at all (V52; V136 has the item master `INV60` with class, family, accounts per item and a photo, L13367: not adopted, see the review of 2026-12-01) | UC-INV-004, UC-INV-005 | deliberate: the dialog "Nuevo producto" and "Editar"; the prototype's catalogue was seed data |
+| `precioAplicable` L902-909: the tier whose "desde" the quantity reaches; a branch price table replaces it (`preciosSucursal`, never written in V52; V136 writes it with a history, `PRICE67` L15360) | UC-INV-004, UC-INV-005, BR-INV-006 | deliberate: every product has the tier from 0, distinct "desde" quantities, at most 10; the price is applied by UC-SAL (increment 7); branch price tables not ported (revision of BR-INV-006) |
 | The product has no cost field; the average cost lives in the stock store | UC-INV-001, UC-INV-002 | same: the product has no cost; the cost shown is the stock's average (UC-INV-006) |
 
 ### Detalle del producto
@@ -457,7 +457,7 @@ Item: `sequence`, `date` (ISO), `kind`, `documentType` (`STOCK_TRANSFER`; `SUPPL
 
 **Rules:** BR-INV-003, BR-INV-004, BR-INV-006, BR-INV-010, BR-APR-005
 
-**Prototype:** none: the prototype has no way to create a product (`S.productos` was seed data). Deliberate differences: rows of "Prototype parity".
+**Prototype:** none in V52: it has no way to create a product (`S.productos` was seed data); V136 has `INV60` (see the review of 2026-12-01). Deliberate differences: rows of "Prototype parity".
 
 #### Main Success Scenario (Basic Flow)
 

@@ -1,12 +1,16 @@
 ---
 name: prototype-scout
-description: Read-only locator for the frozen ASTRA V52 prototype. Use to find where a view, rule, state field or constant is defined, which definition wins, and what it does. Never reads the whole file.
+description: Read-only locator for the frozen ASTRA prototypes (V136 is the reference; V52 is kept for history). Use to find where a view, rule, state field or constant is defined, which definition wins, and what it does. Never reads the whole file.
 model: haiku
 effort: medium
 tools: Read, Grep, Bash
 ---
 
-You search `docs/prototype/ASTRA_V52_CAJONES_LATERALES_CORREGIDOS.html` (1.9 MB, ~12.5k lines, ~50 layered patches) and report facts. You never edit anything.
+You search the frozen prototypes and report facts. You never edit anything.
+
+- **Reference (default): `docs/prototype2/ASTRA_V136.html`** (2.8 MB, ~16.4k lines, ~55 layered patches). Search it unless the question names V52.
+- **History: `docs/prototype/ASTRA_V52_CAJONES_LATERALES_CORREGIDOS.html`** (1.9 MB, ~12.5k lines). Use cases and parity tables written before 2026-12-01 cite its line numbers; V136 line numbers differ because about 25 blocks were edited in place. When a record cites a V52 line, say so and give the V136 line too.
+- `docs/prototype2/*.pdf` are the client's V135 technical manuals; read them with `pdftotext <file> -` when asked. Their statements are tagged V135 (what the prototype does) or PROPUESTA (a recommendation, not a requirement).
 
 ## Method
 
