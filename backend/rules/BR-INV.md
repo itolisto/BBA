@@ -99,7 +99,7 @@ Quantities are integer thousandths and money is integer cents (ADR-0005).
 | Source | Designed 2026-11-21 and approved with increment 5: the prototype has no product maintenance at all, and a kardex that names a product must keep resolving it |
 | Status | Confirmed (user, 2026-11-22: "go with recommendation") |
 | Enforced by | UC-INV-001 (an inactive product is listed), UC-INV-004 (E3: the code is unique among all products, active or not), UC-INV-005 (E3: `code` and `kind` are refused; A2: deactivate), UC-INV-009 (E3: `REFERENCE_INACTIVE`), UC-PAY-003 (E3: `REFERENCE_INACTIVE` on an invoice line's product); database: no delete grant on `product`, and a trigger refusing a change of `code` or `kind`; UC-SAL-003 (E3: `REFERENCE_INACTIVE` on a sale line's product, increment 7b-1); backend built 2026-11-25 (increment 7b-1) |
-| Related / Conflicts | BR-INV-003 (the kind decides whether stock exists), BR-TRE-003 (the same stance for bank accounts), BR-PUR-006 (a purchase order's line refuses an inactive product too) |
+| Related / Conflicts | BR-INV-003 (the kind decides whether stock exists), BR-TRE-003 (the same stance for bank accounts), BR-PUR-006 (a purchase order's line refuses an inactive product too); revision decided by the user 2026-12-01 (the kind may change until the product's first movement, purchase or sale; the code never changes), written with its use case in the foundations increment: this rule stands as built until then (`docs/reviews/2026-12-01-prototype-v136-and-manuals.md`, 4a) |
 | Last reviewed | 2026-11-24 |
 
 ### BR-INV-011: A purchase's stock enters on the day it is recorded

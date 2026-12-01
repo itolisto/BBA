@@ -9,7 +9,7 @@
 - **The comparison of the two prototypes is complete at block level** (section 6, a second pass done before the first commit): both files were split into their 116 and 193 script and style blocks, every block was compared mechanically, and every hunk of every edited block was read. What remains unseen is only what no file shows: V135 itself (the manuals' source) is not among our files, so a difference between V135 and V136 cannot be listed.
 - The agents' summaries of the manuals were read from `pdftotext` output; the 2 to 4 images per PDF (diagrams, logos) were not viewed. The tables and entries are in the text.
 - Every manual statement is tagged **V135** (what the prototype does) or **PROPUESTA** (a recommendation to engineering). A difference from a PROPUESTA is a design input; a difference from V135 shows what the client already believes works. Each manual says the CPA must validate the tax rules.
-- Nothing here changes a rule. Where a manual says something against a Confirmed rule or a user decision, it is listed as a decision for the user, with no rule edited and no row added to `backend/rules/README.md` "Open conflicts" until the user says which are conflicts.
+- This record changes no rule. Where a manual said something against a Confirmed rule or a user decision, it was put to the user; the answers of 2026-12-01 are in section 4. Each rule changes only with the use case of the increment that designs it (add-business-rule, advisor 2026-12-01), so every rule stands as built until then, and no row is added to `backend/rules/README.md` "Open conflicts": nothing is open, it is decided and scheduled.
 
 ## 1. V52 → V136
 
@@ -89,13 +89,13 @@ Findings that matter for us:
 
 ## 3. What we must update
 
-### A. Against a Confirmed rule or a recorded user decision (the user decides; nothing is changed)
+### A. Against a Confirmed rule or a recorded user decision (put to the user; answers in section 4)
 
 | # | Item | Our record | Manual / prototype | Tag |
 |---|---|---|---|---|
-| A1 | Year end | BR-FIN-007 Confirmed (user, 2026-11-18): no closing entry; the year opens by computation | MT-CT-01 pp.7, 10, 14, 18: class CI (cierre), "Cierre anual y traspaso del resultado requieren procedimiento aprobado", test 15 "Resultado trasladado una vez" | PROPUESTA, and V135 for the balance sheet's "not transferred" line |
+| A1 | Year end | BR-FIN-007 Confirmed (user, 2026-11-18): no closing entry; the year opens by computation. Its own "Related" field already says a real closing entry "is a later use case and must not change these reports' answers" (checked 2026-12-01) | MT-CT-01 pp.7, 10, 14, 18: class CI (cierre), "Cierre anual y traspaso del resultado requieren procedimiento aprobado", test 15 "Resultado trasladado una vez" | PROPUESTA, and V135 for the balance sheet's "not transferred" line |
 | A2 | Product kind and class | BR-INV-010 Confirmed (user, 2026-11-22): the code and kind never change | MT-IN-01 p.4 and test IN-12: the type changes until movements exist, the class until Kardex, "bloqueo o procedimiento formal autorizado" | V135 |
-| A3 | Cash deposits | BR-POS-002 (Draft) records the user's decision of 2026-11-26: a deposit posts at once; BR-TRE-005 Confirmed: cash reaches a bank only through a session's deposit | MT-VT-01 p.8: the deposit stays pending and Treasury confirms it, posting Caja → Banco or deposits in transit | PROPUESTA (V135 leaves it pending for ever, as V52 did). It breaks BR-TRE-005 only if Treasury posts a bank movement of its own |
+| A3 | Cash deposits | BR-POS-002 (Draft) records the user's decision of 2026-11-26: a deposit posts at once; BR-TRE-005 Confirmed: cash reaches a bank only through a session's deposit | MT-VT-01 p.8: the deposit stays pending and Treasury confirms it, posting Caja → Banco or deposits in transit | PROPUESTA (V135 leaves it pending for ever, as V52 did). BR-TRE-005 (Confirmed) stands if the confirmation posts the session's own deposit: it already names "Depósitos en tránsito" as the other side of cash sent earlier (checked 2026-12-01); it would break only if Treasury posted a bank movement of its own |
 | A4 | Every invoice is a payable | Design decision in `UseCase-PAY.md`: an invoice, then a payment | MT-TS-01 pp.5, 8 and MT-CO-01 p.7: expense invoice and cash purchase paid in one step, crediting the bank | V135 |
 
 Not conflicts, to avoid re-asking: **BR-INV-004** (Confirmed: low when quantity is at or below the minimum) and the manual's "Por reabastecer" (strictly below the minimum, after pending orders; V136 `replenish67` L13674) are two different things: a per-branch flag and a replenishment report; the flag does not change. **BR-INV-011** (stock enters on the recording date) is only in tension with the manuals' release criterion that stock and ledger agree to the cent. **BR-APR-002** (Confirmed: the administrator is bound like anyone else) versus V136's DEMO-supplier self-approval (L13580): a demo exception, not to be ported. **BR-JRN-006** (no draft state) and **BR-NUM-002** (numbering) are compatible with the manuals' states and cheque sequences as long as the cheque number stays a reference.
@@ -137,28 +137,52 @@ Not conflicts, to avoid re-asking: **BR-INV-004** (Confirmed: low when quantity 
 
 Moving-average cost and rounding, blocked negative stock, append-only Kardex, transfers between branches (the manual says "next stage"), credit invoices and payables, supplier payment approval and void with segregation of duties, partial invoicing of orders, DTE duplicate and NIT checks, cash close with review, card settlements, bank reconciliation, FEL certification outside the transaction, idempotency, trial balance levels 1-6 with its checks, balance sheet, income statement, equity statement, audit log.
 
-## 4. Decisions needed
+## 4. Decisions
 
-Grouped by who answers. None is decided here.
+### 4a. Taken by the user, 2026-12-01
 
-**The user (Mauricio)**
-1. A1-A4 above: for each, keep our Confirmed rule or decision, or change it. If kept, say so and the manual's item is answered "not adopted".
-2. Whether the PROPUESTA items in section B are wanted at all, or only what V136 actually does (V135).
-3. Order of the new work (section C). The roadmap's remaining items are 7c notes, 10c FX and go-live preparation; advances and imports would be new increments.
+The user adopted the manuals' position on almost every item. **No rule is changed by this record**: each rule is revised, with its successor and its use cases, in the increment named in the last column (`add-business-rule`; advisor, 2026-12-01). Until then every rule and use case stands as built. Statuses were checked in `backend/rules/` on 2026-12-01.
 
-**The ASTRA accountant / CPA (the manuals say they need their validation)**
+| # | Decision | Rules affected (status) | Built use cases it reopens | Waits for the CPA | Increment |
+|---|---|---|---|---|---|
+| A1 | **Adopt a closing entry at year end** (class CI). The rule already allows it as a later use case that "must not change these reports' answers"; that constraint stays | BR-FIN-007 (Confirmed) is not contradicted, its "Related" note is what this builds; BR-NUM-001 (Draft) gets the class | UC-FIN-004..006 and UC-REP-002/003/005/007 (they compute the opening; the closing entry must give the same figures), UC-PER year close | **Yes**: the procedure (the manual leaves it undefined) | Own increment after the foundations |
+| A2 | **A product's kind (and later its class) may change until it has a movement, a purchase or a sale**; the code never changes | BR-INV-010 (**Confirmed**) is reopened: "code and kind never change" becomes "code never changes"; BR-INV-003 (the kind decides whether stock exists) | UC-INV-004, UC-INV-005 | No | Foundations (item master) |
+| A3 | **A cash deposit stays pending until Treasury confirms it**, then posts to the bank or to deposits in transit | BR-POS-002 (Draft) revised; BR-TRE-005 (Confirmed) stands if the confirmation posts the session's own deposit (to be settled in the design); BR-POS-009, BR-TRE-011/013 touch | UC-POS-004..006, UC-POS-010/011 (deposits, their void, their correction), UC-TRE-011 (matching), the close's period hold (BR-POS-007, BR-PER-005) | No ("según política" in the manual) | With treasury and payments, after the foundations |
+| A4 | **A "record and pay" screen over two documents** (invoice, then payment, in one action; the payment keeps its approval) | None: BR-PAY-018 and BR-APR-007 stand | UC-PAY-003, UC-PAY-008 (web only, or one new use case) | No | Advances and payments |
+| B1 | **Payments.** Adopted: a unique reference for every method; adjustment and offset lines on a payment; ISR withheld at payment. **Not adopted: the cheque number from a bank sequence** (it stays typed) | BR-PAY-016, BR-PAY-018, BR-PAY-004/006/010, BR-TAX-009 (all Draft) | UC-PAY-008..010 | ISR: **yes** (the Q2,500 base, 5 % to Q30,000 and 7 % above, account 211020204) | Advances and payments |
+| B2 | **Purchasing and inventory.** Adopted: a class and accounts per item; presentation and factor on order and invoice lines; prices per branch with history and an associate price; a price different from the order blocks | BR-COA-007, BR-INV-006, BR-PUR-005 (all Draft), BR-PUR-006 | UC-INV-004/005, UC-PUR-003.., UC-PAY-003, UC-SAL-003 and UC-POS (posting per item) | Accounts per class: **yes** | Foundations |
+| B3 | **Sales and journal.** Adopted: mixed cash + card; a partner on manual entry lines; the manual's entry classes (AJ = adjustment); a reversal dated in an open period | BR-POS-003, BR-NUM-001, BR-JRN-005, BR-JRN-008 (all Draft); BR-NUM-002 (Confirmed) is widened, as for CLI in 7a, by each new document series | UC-JRN-001, UC-JRN void flow, UC-NUM-001, UC-POS-003 | No | Foundations (journal); the POS part later |
+| B4 | **Reports and SAT.** Adopted: the general ledger for every account at once; a trial balance over any date range; SAT import from XML and XLSX; inactivating an account | UC level (UC-FIN-001/003, UC-INT-001/002, UC-COA); UC-FIN-003's one-fiscal-year range (BR-FIN-007) still holds | UC-FIN-001, UC-FIN-003, UC-INT-001/002, UC-COA | No | After the foundations |
+| O | **Order of work:** foundations, then advances and payments, then imports with 10c (Banguat FX) brought back. Items that wait for the CPA are designed now with the manual's values, marked Draft and listed as pending; the parts that do not depend on the answer are built first | | | | Roadmap |
+
+### 4b. Not asked yet
+
+The build order treats the **advances** (supplier, import, employee, customer) and the **imports** as adopted. These were not put to the user and stay open: the opening stock load, internal consumption, cheque printing, BancaSAT and the ACH destination-bank rule, employees as payees, customer VAT withholding at 15 % (a-09: CPA), comparatives, changes in equity by component, the annual budget amount, foreign currency on entries, employee credit at the POS (waits for payroll), the certifier INFILE (a-11) and a separate goods receipt. Each is asked when its increment is designed.
+
+### 4c. Design questions the decisions leave open (answered in the increment that designs them, with an ADR and a revision of the architecture document where they change it)
+
+- **AJ.** Today AJ is the reversal's type and existing entries are numbered AJ. If AJ becomes "adjustment", what number class do reversals take, and what happens to the numbers already issued?
+- **Partner on entries.** One partner copied to every line (what V136 does) or a partner per line (the manual's proposal, required when the account has a subledger).
+- **A3.** Does the confirmation post to the bank or to deposits in transit, and what becomes of the built deposit corrections, the statement matching and the period hold.
+- **Closing entry.** Which entries, which date, who may post it, how it is voided, and how every report keeps the same answer (BR-FIN-007).
+- **The associate discount.** Posted as lower revenue (as V136 does) or as a discount line on the invoice and the ledger (our BR-SAL-006 has a header discount).
+
+### 4d. For the ASTRA accountant / CPA (the manuals say they need their validation)
+
+- The year-end procedure (A1): which entries, which dates, who authorises, how it is reversed.
 - ISR at payment: the Q2,500 threshold and the 5 % / 7 % scale against BR-TAX-009; whether the retention account is 211020204.
 - Customer VAT withholding at 15 % to 112020106 (a-09).
-- The year-end procedure (A1): is there a closing entry or not.
 - Whether a card processor withholds anything at settlement (a-34): the manual expects it and gives no rate.
-- Account per item class (B), and which inventory accounts apply.
+- The inventory, sales and cost accounts per item class (the manual suggests 113010201, 113010101, 113020101 and 113020401 for inventory).
+- How the associate discount shows on the DTE and in the ledger.
 
-**The client's engineers / CFO**
+### 4e. For the client's engineers / CFO
+
 - Whether a separate goods receipt with a "received, not invoiced" account is wanted (MT-CO-01 p.7 leaves it open).
 - The certifier: the manual names INFILE.
 
 ## 5. Next steps
 
-1. The user answers section 4. Then use cases and rules are written or revised (skills `write-usecase`, `add-business-rule`), one increment at a time. **Before opening a conflict row or proposing an ADR, consult the advisor.**
-2. Fix the stale parity rows (D) with wording only.
+1. The user answered section 4a on 2026-12-01. Next: a proposal to split the **foundations** increment (item master with class and accounts per item, presentation and factor, price setting, opening stock load if asked, the journal's partner and entry classes, reversal date) and its use-case list, sent for approval. **No use case is edited before that approval.** Then use cases and rules are written or revised (skills `write-usecase`, `add-business-rule`), one increment at a time. Before proposing an ADR, consult the advisor.
+2. Fixed in the same commit as the first version of this record: the stale parity rows (D), with wording only.
 3. Nothing is left unscanned at block level. When payroll, fixed assets, notes or the dashboards come up, their V52 parity tables stay valid for V136 (their blocks are identical); only the line numbers moved.
