@@ -116,6 +116,16 @@ export function payablesLink(asOf: string, today: string): ScreenLink {
   return link('/compras/cuentas-por-pagar', asOf === today ? {} : { fecha: asOf });
 }
 
+/** The board view (UC-REP-005), from the home page's "Ver también" (`report.read`). */
+export function boardLink(): ScreenLink {
+  return link('/reportes/junta-directiva');
+}
+
+/** The control centre (UC-REP-006), from the home page's "Ver también" (`report.read`). */
+export function controlCentreLink(): ScreenLink {
+  return link('/reportes/centro-de-control');
+}
+
 /** The income statement (UC-FIN-004) from January to the month of a date. */
 export function incomeStatementLink(asOf: string): ScreenLink {
   return link('/reportes/estado-de-resultados', { anio: asOf.slice(0, 4), de: '1', a: String(Number(asOf.slice(5, 7))) });

@@ -90,6 +90,11 @@ test.describe('UC-REP-003 Home page with the company key figures', () => {
       await expect(balances.locator('[data-tile="payables"]')).toContainText('Cuentas por pagar');
       await expect(balances.locator('[data-tile="inventory"]')).toContainText('Inventario valorizado');
       await expect(balances.locator('[data-tile="inventory"]')).toContainText(quetzales(answer.inventory!.amount));
+      // "Ver también": the other dashboards, for a reader of reports (report.read).
+      const seeAlso = page.getByTestId('see-also');
+      await expect(seeAlso).toContainText('Ver también');
+      await expect(seeAlso.getByTestId('see-board')).toHaveAttribute('href', '/reportes/junta-directiva');
+      await expect(seeAlso.getByTestId('see-control-centre')).toHaveAttribute('href', '/reportes/centro-de-control');
       // "Su sesión" stays the last card.
       const session = page.getByTestId('session-card');
       await expect(session).toContainText('Su sesión');
@@ -142,6 +147,7 @@ test.describe('UC-REP-003 Home page with the company key figures', () => {
     }
     await expect(page.getByTestId('session-card')).toBeVisible();
     await expect(page.getByTestId('no-access-notice')).toHaveCount(0);
+    await expect(page.getByTestId('see-also')).toHaveCount(0);
 
     // A user with no profile: every tile null and no line, so the welcome, the warning, "Nada por atender." and "Su sesión".
     const nobody = await (await browser.newContext()).newPage();

@@ -18,8 +18,12 @@ data class ReceivablesAt(
  */
 interface ReceivablesTotal {
     /**
-     * At today in Guatemala, the sum of the stored balances (C-005, `customer_balance`); before today, UC-SAL-006's total at [asOf]
-     * (BR-SAL-021), by that use case's own statement. The two agree at today (TC-SAL-009-19). [asOf] is never after today.
+     * At [today] (the caller's today in Guatemala, read once per request so its other figures and this one agree at midnight), the sum
+     * of the stored balances (C-005, `customer_balance`); before [today], UC-SAL-006's total at [asOf] (BR-SAL-021), by that use case's
+     * own statement. The two agree at today (TC-SAL-009-19). [asOf] is never after [today].
      */
-    fun at(asOf: LocalDate): ReceivablesAt
+    fun at(
+        asOf: LocalDate,
+        today: LocalDate,
+    ): ReceivablesAt
 }

@@ -78,13 +78,22 @@ internal enum class Part(
     // UC-REP-003, the tiles.
     RESULTS(setOf(RepPermissions.REPORT_READ)),
     LIQUIDITY(setOf(RepPermissions.REPORT_READ)),
-    CASH_AND_BANKS(setOf(RepCodes.BANK_READ)),
+
+    /**
+     * "Caja y bancos" is ledger balances (the `CASH` account and the bank accounts' ledger accounts), which the bank accounts screen
+     * shows only with `report.read`: so `bank.read` and `report.read` (user, 2026-11-30, L1: nothing widened; the coordinator's
+     * reading).
+     */
+    CASH_AND_BANKS(setOf(RepCodes.BANK_READ, RepPermissions.REPORT_READ)),
     RECEIVABLES(setOf(RepCodes.SALE_READ)),
     PAYABLES(setOf(RepCodes.SUPPLIER_INVOICE_READ)),
 
     /** The payables before today are UC-PAY-005's total, which needs that use case's own code too. */
     PAYABLES_AGING(setOf(RepCodes.SUPPLIER_INVOICE_READ, RepCodes.PAYMENT_READ)),
     INVENTORY(setOf(RepCodes.STOCK_READ, RepCodes.STOCK_COST_READ)),
+
+    /** The stock's value before today is UC-INV-007's total, the inventory book's, which needs `report.read` too (user, 2026-11-30). */
+    INVENTORY_AT_DATE(setOf(RepCodes.STOCK_READ, RepCodes.STOCK_COST_READ, RepPermissions.REPORT_READ)),
 
     // UC-REP-004, the lines.
     SUPPLIER_VALIDATION(setOf(RepCodes.SUPPLIER_REVIEW, RepCodes.SUPPLIER_READ)),
@@ -103,7 +112,9 @@ internal enum class Part(
     LOW_STOCK(setOf(RepCodes.STOCK_READ), anyOf = setOf(RepCodes.PURCHASE_ORDER_CREATE, RepCodes.STOCK_TRANSFER_CREATE)),
 
     // UC-REP-006, the sections (under report.read, which the endpoint requires).
-    PERIODS(setOf(RepCodes.PERIOD_READ)),
+
+    /** The periods with their holds: the holds reach `period.read` only with `report.read`, which the endpoint requires (user, 2026-11-30). */
+    PERIODS(setOf(RepCodes.PERIOD_READ, RepPermissions.REPORT_READ)),
     BALANCE_CHECK(setOf(RepPermissions.REPORT_READ)),
     SALES(setOf(RepCodes.SALE_READ)),
     CASH_REVIEWS(setOf(RepCodes.CASH_READ)),
@@ -342,9 +353,18 @@ internal data class DashboardResponse(
     val receivables: BalanceTile?,
     val payables: BalanceTile?,
     val inventory: InventoryTile?,
+    @field:Schema(
+        description =
+            "True when `asOf` is before today and a tile the session reads at today is null at `asOf` (the payables without " +
+                "payment.read, the stock's value without report.read): the screen says some figures are shown at today only",
+    )
+    val todayOnly: Boolean,
 )
 
-/** UC-REP-003 (BR-REP-006..008): each tile the session may read, in one snapshot; the others are not computed. */
+/**
+ * UC-REP-003 (BR-REP-006..008): each tile the session may read, in one snapshot; the others are not computed. [today] is read once
+ * per request, by the controller, and passed to every gate and every figure that depends on it, so they agree at midnight.
+ */
 @Service
 internal class DashboardService(
     private val figures: KeyFigures,
@@ -352,14 +372,15 @@ internal class DashboardService(
     private val payables: PayablesTotal,
     private val inventoryBook: InventoryBookService,
     private val jdbc: JdbcClient,
-    private val clock: Clock,
 ) {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     fun dashboard(
         asOf: LocalDate,
+        today: LocalDate,
         session: CurrentSession,
     ): DashboardResponse {
-        val today = asOf == BusinessDate.today(clock)
+        require(!asOf.isAfter(today)) { "the dashboard is not known after today ($asOf > $today)" }
+        val atToday = asOf == today
         val ledger = setOf(Part.RESULTS, Part.LIQUIDITY, Part.CASH_AND_BANKS).any(session::may)
         val at = if (ledger) figures.at(asOf) else null
         return DashboardResponse(
@@ -370,25 +391,23 @@ internal class DashboardService(
             cashAndBanks = at?.takeIf { session.may(Part.CASH_AND_BANKS) }?.let(figures::cashAndBanks),
             receivables =
                 if (session.may(Part.RECEIVABLES)) {
-                    receivables.at(asOf).let { BalanceTile(it.amount, FigureSource.valueOf(it.source.name)) }
+                    receivables.at(asOf, today).let { BalanceTile(it.amount, FigureSource.valueOf(it.source.name)) }
                 } else {
                     null
                 },
             payables =
-                if (session.may(if (today) Part.PAYABLES else Part.PAYABLES_AGING)) {
-                    payables.at(asOf).let { BalanceTile(it.amount, FigureSource.valueOf(it.source.name)) }
+                if (session.may(if (atToday) Part.PAYABLES else Part.PAYABLES_AGING)) {
+                    payables.at(asOf, today).let { BalanceTile(it.amount, FigureSource.valueOf(it.source.name)) }
                 } else {
                     null
                 },
             inventory =
-                if (session.may(
-                        Part.INVENTORY,
-                    )
-                ) {
-                    InventoryTile(if (today) storedStockValue() else inventoryBook.totalValue(asOf))
+                if (session.may(if (atToday) Part.INVENTORY else Part.INVENTORY_AT_DATE)) {
+                    InventoryTile(if (atToday) storedStockValue() else inventoryBook.totalValue(asOf))
                 } else {
                     null
                 },
+            todayOnly = !atToday && TODAY_ONLY.any { (atTodayPart, beforePart) -> session.may(atTodayPart) && !session.may(beforePart) },
         )
     }
 
@@ -403,6 +422,9 @@ internal class DashboardService(
     internal companion object {
         /** BR-FIN-004 and BR-REP-006 are Draft. */
         const val PRELIMINARY = true
+
+        /** The tiles with a stricter gate before today: each one's part at today and its part before (BR-REP-008). */
+        val TODAY_ONLY: List<Pair<Part, Part>> = listOf(Part.PAYABLES to Part.PAYABLES_AGING, Part.INVENTORY to Part.INVENTORY_AT_DATE)
         const val STOCK_VALUE_SQL = "SELECT coalesce(sum(value), 0)::bigint FROM stock_balance WHERE tenant_id = :tenant"
     }
 }
@@ -426,5 +448,8 @@ internal class DashboardController(
     fun dashboard(
         request: HttpServletRequest,
         @Parameter(hidden = true) session: CurrentSession,
-    ): DashboardResponse = dashboards.dashboard(RepQuery(request, RepQuery.AS_OF).asOf(clock), session)
+    ): DashboardResponse {
+        val today = BusinessDate.today(clock)
+        return dashboards.dashboard(RepQuery(request, RepQuery.AS_OF).asOf(today), today, session)
+    }
 }

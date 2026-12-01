@@ -1,5 +1,6 @@
 package com.bbacore.purchasing.pay
 
+import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.purchasing.api.ExpenseInvoiceCommand
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import tools.jackson.databind.JsonNode
+import java.time.Instant
 import java.util.UUID
 
 /**
@@ -41,10 +43,11 @@ internal class SupplierInvoicesApi(
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    override fun voided(): List<UUID> =
+    override fun voided(since: Instant): List<UUID> =
         jdbc
-            .sql("SELECT id FROM supplier_invoice WHERE tenant_id = :tenant AND status = 'ANULADA' ORDER BY id")
+            .sql("SELECT id FROM supplier_invoice WHERE tenant_id = :tenant AND status = 'ANULADA' AND voided_at >= :since ORDER BY id")
             .param("tenant", TenantContext.require())
+            .param("since", since.toSqlTimestamp())
             .query { rs, _ -> rs.getObject("id", UUID::class.java) }
             .list()
 

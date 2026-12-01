@@ -40,6 +40,14 @@ internal data class ControlPeriod(
 
 internal enum class CheckStatus { OK, DIFFERENCES, FAILED }
 
+@Schema(description = "A run of the weekly check that completed: OK or DIFFERENCES, with its figures")
+internal data class CompletedCheck(
+    val ranAt: Instant,
+    val status: CheckStatus,
+    val rowsChecked: Long,
+    val differences: Int,
+)
+
 @Schema(description = "The last run of the ledger's weekly check of the stored balances")
 internal data class BalanceCheckSection(
     val ranAt: Instant,
@@ -47,6 +55,12 @@ internal data class BalanceCheckSection(
     @field:Schema(description = "Null when FAILED") val rowsChecked: Long?,
     @field:Schema(description = "Null when FAILED") val differences: Int?,
     @field:Schema(description = "True when `ranAt` is more than eight days before now") val stale: Boolean,
+    @field:Schema(
+        description =
+            "When `status` is FAILED, the last run that completed (OK or DIFFERENCES), so known differences stay shown; null when " +
+                "none ever completed, and null when `status` is not FAILED",
+    )
+    val lastCompleted: CompletedCheck?,
 )
 
 @Schema(description = "The sales waiting on the certifier")
@@ -171,21 +185,44 @@ internal class ControlsService(
             .list()
             .map { (month, status, closedAt) -> ControlPeriod(month, status, closedAt, periodHolds.sumOf { it.pending(year, month) }) }
 
-    private fun balanceCheck(): BalanceCheckSection? =
-        jdbc
-            .sql(BALANCE_CHECK_SQL)
-            .param("tenant", TenantContext.require())
-            .query { rs, _ ->
-                val ranAt = rs.instant("ran_at")
-                BalanceCheckSection(
-                    ranAt = ranAt,
-                    status = CheckStatus.valueOf(rs.getString("status")),
-                    rowsChecked = rs.getLong("rows_checked").takeUnless { rs.wasNull() },
-                    differences = rs.getInt("differences").takeUnless { rs.wasNull() },
-                    stale = ranAt.isBefore(clock.instant().minus(STALE_AFTER)),
-                )
-            }.optional()
-            .orElse(null)
+    /**
+     * The newest run; when it [CheckStatus.FAILED], also the newest run that completed (BR-REP-010: a failure does not hide the last
+     * known differences, which no job repairs, until a completed run replaces them).
+     */
+    private fun balanceCheck(): BalanceCheckSection? {
+        val tenant = TenantContext.require()
+        val latest =
+            jdbc
+                .sql(BALANCE_CHECK_SQL)
+                .param("tenant", tenant)
+                .query { rs, _ ->
+                    val ranAt = rs.instant("ran_at")
+                    BalanceCheckSection(
+                        ranAt = ranAt,
+                        status = CheckStatus.valueOf(rs.getString("status")),
+                        rowsChecked = rs.getLong("rows_checked").takeUnless { rs.wasNull() },
+                        differences = rs.getInt("differences").takeUnless { rs.wasNull() },
+                        stale = ranAt.isBefore(clock.instant().minus(STALE_AFTER)),
+                        lastCompleted = null,
+                    )
+                }.optional()
+                .orElse(null) ?: return null
+        if (latest.status != CheckStatus.FAILED) return latest
+        val completed =
+            jdbc
+                .sql(LAST_COMPLETED_CHECK_SQL)
+                .param("tenant", tenant)
+                .query { rs, _ ->
+                    CompletedCheck(
+                        ranAt = rs.instant("ran_at"),
+                        status = CheckStatus.valueOf(rs.getString("status")),
+                        rowsChecked = rs.getLong("rows_checked"),
+                        differences = rs.getInt("differences"),
+                    )
+                }.optional()
+                .orElse(null)
+        return latest.copy(lastCompleted = completed)
+    }
 
     /** The open rounds of each subject the session may read, company-wide (not cut by segregation), in [SUBJECTS]' order. */
     private fun approvalRounds(session: CurrentSession): List<ApprovalRoundsRow> {
@@ -219,6 +256,14 @@ internal class ControlsService(
         /** `balance_check_run_latest_idx (tenant_id, ran_at DESC, id DESC)`. */
         const val BALANCE_CHECK_SQL =
             "SELECT ran_at, status, rows_checked, differences FROM balance_check_run WHERE tenant_id = :tenant " +
+                "ORDER BY ran_at DESC, id DESC LIMIT 1"
+
+        /**
+         * The newest run that completed, read only when the newest one failed: the same index, walked back past the failed runs
+         * (`balance_check_run_figures_ck`: a completed run carries both figures).
+         */
+        const val LAST_COMPLETED_CHECK_SQL =
+            "SELECT ran_at, status, rows_checked, differences FROM balance_check_run WHERE tenant_id = :tenant AND status <> 'FAILED' " +
                 "ORDER BY ran_at DESC, id DESC LIMIT 1"
 
         /** `cash_session_review_idx (tenant_id, close_date) WHERE status = 'EN_REVISION'`. */

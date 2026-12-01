@@ -1,4 +1,4 @@
-import { asOfOf, boardYearOf, boardYears, dayBefore } from './params';
+import { asOfOf, boardYearOf, boardYears, dashboardQuery, dayBefore, showTodayOnly } from './params';
 
 describe('asOfOf (UC-REP-003 ?fecha=)', () => {
   const today = '2026-11-30';
@@ -16,6 +16,34 @@ describe('asOfOf (UC-REP-003 ?fecha=)', () => {
     expect(asOfOf('2026-12-01', today)).toBe(today);
     expect(asOfOf('2026-02-30', today)).toBe(today);
     expect(asOfOf('30/11/2026', today)).toBe(today);
+  });
+});
+
+describe('dashboardQuery (UC-REP-003 step 2)', () => {
+  it('sends no asOf at today, so the server decides today', () => {
+    expect(dashboardQuery('2026-11-30', '2026-11-30')).toEqual({});
+  });
+
+  it('sends an earlier date as asOf', () => {
+    expect(dashboardQuery('2026-10-15', '2026-11-30')).toEqual({ asOf: '2026-10-15' });
+    expect(dashboardQuery('2026-01-01', '2026-11-30')).toEqual({ asOf: '2026-01-01' });
+  });
+});
+
+describe('showTodayOnly (UC-REP-003 A3)', () => {
+  const today = '2026-11-30';
+  const earlier = '2026-11-01';
+
+  it('shows the note at an earlier date when the API says a tile of today is hidden', () => {
+    expect(showTodayOnly({ asOf: earlier, todayOnly: true }, earlier, today)).toBe(true);
+  });
+
+  it('shows no note at today, when nothing is hidden, without an answer, or for an answer of another date', () => {
+    expect(showTodayOnly({ asOf: today, todayOnly: true }, today, today)).toBe(false);
+    expect(showTodayOnly({ asOf: earlier, todayOnly: false }, earlier, today)).toBe(false);
+    expect(showTodayOnly(null, earlier, today)).toBe(false);
+    expect(showTodayOnly(undefined, earlier, today)).toBe(false);
+    expect(showTodayOnly({ asOf: '2026-10-15', todayOnly: true }, earlier, today)).toBe(false);
   });
 });
 

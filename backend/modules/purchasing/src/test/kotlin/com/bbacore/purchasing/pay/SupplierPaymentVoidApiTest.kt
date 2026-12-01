@@ -284,7 +284,7 @@ class SupplierPaymentVoidApiTest : AbstractApiTest() {
                     .long(),
             )
 
-        fun total(asOf: LocalDate): PayablesAt = tenantTransaction.execute(c.tenant) { payablesTotal.at(asOf) }
+        fun total(asOf: LocalDate): PayablesAt = tenantTransaction.execute(c.tenant) { payablesTotal.at(asOf, c.today()) }
 
         val today = c.today()
         val now = total(today)

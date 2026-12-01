@@ -292,7 +292,7 @@ class ReceivablesApiTest : SaleTestBase() {
                 .read<Any>("$.totals.total")
                 .long()
 
-        fun total(asOf: LocalDate): ReceivablesAt = tenantTransaction.execute(c.tenant) { receivablesTotal.at(asOf) }
+        fun total(asOf: LocalDate): ReceivablesAt = tenantTransaction.execute(c.tenant) { receivablesTotal.at(asOf, today) }
 
         val now = total(today)
         assertEquals(ReceivablesAt(aging(today), ReceivablesSource.STORED), now)

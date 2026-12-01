@@ -21,6 +21,10 @@
   </div>
 }
 
+@if (todayOnly()) {
+  <p class="note" data-testid="today-only">{{ 'reporting.home.todayOnly' | translate }}</p>
+}
+
 <bba-pending-card />
 
 @switch (loader.load().state) {
@@ -163,6 +167,22 @@
       }
     }
   }
+}
+
+@if (canReport()) {
+  <nav class="see-also" data-testid="see-also" aria-labelledby="see-also-heading">
+    <h2 id="see-also-heading" class="text-caption see-also-heading">{{ 'reporting.home.seeAlso' | translate }}</h2>
+    <ul>
+      <li>
+        <a class="link" data-testid="see-board" [routerLink]="boardLink.route">{{ 'reporting.home.board' | translate }}</a>
+      </li>
+      <li>
+        <a class="link" data-testid="see-control-centre" [routerLink]="controlCentreLink.route">{{
+          'reporting.home.controlCentre' | translate
+        }}</a>
+      </li>
+    </ul>
+  </nav>
 }
 
 <bba-card data-testid="session-card" [heading]="'reporting.home.sessionHeading' | translate">

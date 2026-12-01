@@ -4,8 +4,13 @@ import com.bbacore.testsupport.AbstractApiTest
 import com.bbacore.testsupport.TestClient
 import com.jayway.jsonpath.JsonPath
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -51,7 +56,6 @@ class DashboardGatesApiTest : AbstractApiTest() {
         val tilesOf =
             mapOf(
                 "report.read" to listOf("results", "liquidity"),
-                "bank.read" to listOf("cashAndBanks"),
                 "sale.read" to listOf("receivables"),
                 "supplier_invoice.read" to listOf("payables"),
             )
@@ -89,6 +93,7 @@ class DashboardGatesApiTest : AbstractApiTest() {
         val c = Dash({ tenant, codes -> signedIn(tenant, *codes) }, ::today)
         val earlier = "${today().minusDays(10)}"
         assertEquals(listOf("inventory"), c.client("stock.read", "stock_cost.read").tiles())
+        assertEquals(listOf("results", "liquidity", "cashAndBanks"), c.client("bank.read", "report.read").tiles())
         assertEquals(listOf("payables"), c.client("supplier_invoice.read", "payment.read").tiles("asOf" to earlier))
         assertEquals(
             emptyList<String>(),
@@ -123,6 +128,70 @@ class DashboardGatesApiTest : AbstractApiTest() {
                     r
             },
         )
+    }
+
+    /**
+     * The user's decisions of 2026-11-30 (security review of slice 11a-2, L1), so that nothing reaches a code that its source screen
+     * does not show: the stock's value before today needs `report.read` too (the inventory book's code); "Caja y bancos" needs
+     * `report.read` as well as `bank.read` (the bank accounts screen shows no balance without it); the periods' holds are the control
+     * centre's, so `report.read`. And `todayOnly` says when a tile shown at today is hidden at the earlier date.
+     */
+    @Test
+    fun `the decisions of 2026-11-30 - stock at a date, cash and banks and the holds each need report-read`() {
+        val c = Dash({ tenant, codes -> signedIn(tenant, *codes) }, ::today)
+        val earlier = "${today().minusDays(10)}"
+
+        // The stock's value: today with stock.read and stock_cost.read; before today also report.read.
+        assertEquals(listOf("inventory"), c.client("stock.read", "stock_cost.read").tiles())
+        assertEquals(emptyList<String>(), c.client("stock.read", "stock_cost.read").tiles("asOf" to earlier), "the book's total")
+        assertEquals(
+            listOf("results", "liquidity", "inventory"),
+            c.client("stock.read", "stock_cost.read", "report.read").tiles("asOf" to earlier),
+        )
+        assertEquals(listOf("results", "liquidity"), c.client("stock.read", "report.read").tiles("asOf" to earlier), "no stock_cost.read")
+
+        // todayOnly: true only before today, for a session that reads a tile at today that the earlier date hides.
+        fun todayOnly(
+            vararg codes: String,
+            asOf: String? = earlier,
+        ): Boolean {
+            val query = asOf?.let { arrayOf("asOf" to it) } ?: emptyArray()
+            return JsonPath.read(c.client(*codes).get("/api/v1/reports/dashboard", *query).json(), "$.todayOnly")
+        }
+        assertTrue(todayOnly("stock.read", "stock_cost.read"), "the stock's value hidden before today")
+        assertFalse(todayOnly("stock.read", "stock_cost.read", asOf = null), "at today nothing is hidden")
+        assertFalse(todayOnly("stock.read", "stock_cost.read", "report.read"), "with report.read the value is shown")
+        assertTrue(todayOnly("supplier_invoice.read"), "the payables hidden before today without payment.read")
+        assertFalse(todayOnly("supplier_invoice.read", "payment.read"))
+        assertFalse(todayOnly("sale.read"), "the receivables at any date")
+        assertFalse(todayOnly(), "no tile at all")
+
+        // "Caja y bancos": only with bank.read and report.read, the CASH account and the bank accounts' ledger accounts.
+        c.bankAccount("111020102")
+        c.post("2026-03-01", Dash.CASH, Dash.CAPITAL, 100_000)
+        c.post("2026-03-02", "111020102", Dash.CAPITAL, 30_000)
+
+        fun cash(vararg codes: String): Pair<Long, Int> {
+            val body = c.client(*codes).get("/api/v1/reports/dashboard").json()
+            return (JsonPath.read<Number>(body, "$.cashAndBanks.amount")).toLong() to JsonPath.read(body, "$.cashAndBanks.accounts")
+        }
+        assertEquals(emptyList<String>(), c.client("bank.read").tiles(), "bank.read alone: no cash tile")
+        assertEquals(130_000L to 2, cash("bank.read", "report.read"), "the CASH account and the bank account")
+        assertEquals(listOf("results", "liquidity"), c.client("report.read").tiles(), "report.read alone: no cash tile")
+
+        // The holds: on the control centre only, under report.read; period.read alone is refused there, and the periods list (its
+        // own screen, UC-PER-001) carries no holds.
+        c
+            .client("period.read")
+            .get("/api/v1/reports/controls")
+            .andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.params.permission").value("report.read"))
+        val periods = c.client("period.read").get("/api/v1/periods", "year" to "2026").json()
+        assertEquals(12, JsonPath.read<List<Any>>(periods, "$.items").size)
+        assertFalse(JsonPath.read<Map<String, Any?>>(periods, "$.items[0]").containsKey("holds"), "the periods list has no holds")
+        val controls = c.client("period.read", "report.read").get("/api/v1/reports/controls").json()
+        assertEquals(12, JsonPath.read<List<Any>>(controls, "$.periods[*].holds").size, "the control centre's periods carry them")
+        assertNull(JsonPath.read<Any?>(c.client("report.read").get("/api/v1/reports/controls").json(), "$.periods"))
     }
 
     private companion object {

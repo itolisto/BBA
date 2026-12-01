@@ -9,6 +9,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -110,29 +111,53 @@ class ControlsApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-REP-006-03 the weekly check shown in each of its states`() {
+    fun `TC-REP-006-03 the weekly check shown in each of its states, a failure keeping the last completed run`() {
         val c = company()
         val reader = c.client("report.read")
         assertNull(JsonPath.read<Any?>(reader.controls(), "$.balanceCheck"), "never ran")
 
+        // A first run that FAILED, with no completed run before it: lastCompleted says none (null).
+        val other = company()
+        run(other, clock.instant().minusSeconds(60), "FAILED", null, null)
+        val alone = JsonPath.read<Map<String, Any?>>(other.client("report.read").controls(), "$.balanceCheck")
+        assertEquals("FAILED", alone["status"])
+        assertTrue(alone.containsKey("lastCompleted"))
+        assertNull(alone["lastCompleted"], "no run ever completed")
+
         val first = clock.instant()
         run(c, first, "OK", 42, 0)
         assertEquals(
-            mapOf("ranAt" to "$first", "status" to "OK", "rowsChecked" to 42, "differences" to 0, "stale" to false),
+            mapOf(
+                "ranAt" to "$first",
+                "status" to "OK",
+                "rowsChecked" to 42,
+                "differences" to 0,
+                "stale" to false,
+                "lastCompleted" to null,
+            ),
             JsonPath.read<Map<String, Any?>>(reader.controls(), "$.balanceCheck"),
         )
         clock.advance(Duration.ofMinutes(1))
-        run(c, clock.instant(), "DIFFERENCES", 42, 1)
+        val differing = clock.instant()
+        run(c, differing, "DIFFERENCES", 42, 1)
         assertEquals("DIFFERENCES", JsonPath.read(reader.controls(), "$.balanceCheck.status"))
         assertEquals(1, JsonPath.read<Int>(reader.controls(), "$.balanceCheck.differences"))
+        assertNull(JsonPath.read<Any?>(reader.controls(), "$.balanceCheck.lastCompleted"), "only beside a FAILED run")
+        clock.advance(Duration.ofMinutes(1))
+        run(c, clock.instant(), "FAILED", null, null)
         clock.advance(Duration.ofMinutes(1))
         val failed = clock.instant()
         run(c, failed, "FAILED", null, null)
+        // DIFFERENCES, then FAILED twice: the newest run is FAILED and the differences stay shown beside it (BR-REP-010).
         val failure = JsonPath.read<Map<String, Any?>>(reader.controls(), "$.balanceCheck")
         assertEquals("FAILED", failure["status"])
         assertNull(failure["rowsChecked"])
         assertNull(failure["differences"])
         assertEquals(false, failure["stale"])
+        assertEquals(
+            mapOf("ranAt" to "$differing", "status" to "DIFFERENCES", "rowsChecked" to 42, "differences" to 1),
+            failure["lastCompleted"],
+        )
 
         // Stale when the last run is more than eight days old, by the application's clock.
         clock.setTo(failed.plus(Duration.ofDays(8)).minusSeconds(5))
@@ -141,7 +166,12 @@ class ControlsApiTest : AbstractApiTest() {
         assertEquals(true, JsonPath.read(c.client("report.read").controls(), "$.balanceCheck.stale"), "just over eight days")
         clock.setTo(failed.plus(Duration.ofDays(9)))
         assertEquals(true, JsonPath.read(c.client("report.read").controls(), "$.balanceCheck.stale"), "nine days")
-        assertEquals(3, c.query("SELECT id FROM balance_check_run").size, "each run a row")
+        assertEquals(4, c.query("SELECT id FROM balance_check_run").size, "each run a row")
+        // A completed run replaces the shown differences: OK again, no lastCompleted.
+        run(c, clock.instant(), "OK", 42, 0)
+        val again = JsonPath.read<Map<String, Any?>>(c.client("report.read").controls(), "$.balanceCheck")
+        assertEquals("OK", again["status"])
+        assertNull(again["lastCompleted"])
     }
 
     @Test

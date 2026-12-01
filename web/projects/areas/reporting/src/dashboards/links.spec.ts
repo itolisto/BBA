@@ -3,6 +3,8 @@ import {
   approvalLink,
   balanceSheetLink,
   batchLink,
+  boardLink,
+  controlCentreLink,
   incomeStatementLink,
   olderBatchesLink,
   openStatementsLink,
@@ -94,5 +96,10 @@ describe('the control centre and the tiles', () => {
       query: { anio: '2026', de: '1', a: '3' }
     });
     expect(balanceSheetLink('2026-11-30')).toEqual({ route: '/reportes/balance-general', query: { anio: '2026', mes: '11' } });
+  });
+
+  it('opens the board and the control centre from the home page', () => {
+    expect(boardLink()).toEqual({ route: '/reportes/junta-directiva', query: {} });
+    expect(controlCentreLink()).toEqual({ route: '/reportes/centro-de-control', query: {} });
   });
 });

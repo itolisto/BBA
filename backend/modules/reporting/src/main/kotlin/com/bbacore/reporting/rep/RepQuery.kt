@@ -65,11 +65,10 @@ internal class RepQuery(
     }
 
     /**
-     * UC-REP-003 E1: `asOf`, a date `YYYY-MM-DD` from 2026-01-01 (the first date the agings take) to today in Guatemala; today when
-     * absent.
+     * UC-REP-003 E1: `asOf`, a date `YYYY-MM-DD` from 2026-01-01 (the first date the agings take) to [today] in Guatemala; [today] when
+     * absent. The caller reads [today] once and passes the same day to the figures (their gates and sources agree at midnight).
      */
-    fun asOf(clock: Clock): LocalDate {
-        val today = BusinessDate.today(clock)
+    fun asOf(today: LocalDate): LocalDate {
         val text = one(AS_OF) ?: return today
         if (!DATE_FORMAT.matches(text)) throw invalid(AS_OF)
         val date = runCatching { LocalDate.parse(text) }.getOrElse { throw invalid(AS_OF) }

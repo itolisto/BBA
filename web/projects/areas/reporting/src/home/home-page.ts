@@ -21,8 +21,8 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { debounceTime, firstValueFrom } from 'rxjs';
 import { DashboardsApi } from '../dashboards/dashboards-api';
 import { plural, levelOf, levelTone, marginText, moneyText, ratioText } from '../dashboards/figures';
-import { balanceSheetLink, incomeStatementLink, payablesLink, receivablesLink } from '../dashboards/links';
-import { FIRST_DATE, asOfOf } from '../dashboards/params';
+import { balanceSheetLink, boardLink, controlCentreLink, incomeStatementLink, payablesLink, receivablesLink } from '../dashboards/links';
+import { FIRST_DATE, asOfOf, showTodayOnly } from '../dashboards/params';
 import { isIsoDate } from '../shared/months';
 import { Loader } from '../shared/loader';
 import { PendingCardComponent } from './pending-card';
@@ -83,10 +83,17 @@ export class HomePage implements OnInit {
     const a = this.answer();
     return !!a && [a.results, a.liquidity, a.cashAndBanks, a.receivables, a.payables, a.inventory].some((tile) => !!tile);
   });
-  /** The date picker is for the tiles: shown while they load or fail, and when one came back. */
-  protected readonly showDate = computed(() => this.loader.load().state !== 'ready' || this.anyTile());
+  /**
+   * The date picker is for the tiles: shown while they load or fail, when one came back, and at an earlier date (a tile shown at
+   * today may need a code more before it, the stock's value `report.read`: the way back to today stays).
+   */
+  protected readonly showDate = computed(() => this.loader.load().state !== 'ready' || this.anyTile() || this.asOf() !== this.today);
+  /** "Algunas cifras solo se muestran a la fecha de hoy.": a tile shown at today is hidden at this earlier date (BR-REP-008). */
+  protected readonly todayOnly = computed(() => showTodayOnly(this.answer(), this.asOf(), this.today));
   protected readonly canPayablesAging = computed(() => this.store.permissions().has('payment.read'));
   protected readonly canStock = computed(() => this.store.permissions().has('stock.read'));
+  /** `report.read`: the links to "Junta directiva" and "Centro de control" ("Ver también"). */
+  protected readonly canReport = computed(() => this.store.permissions().has('report.read'));
 
   protected readonly resultTiles = computed<Tile[]>(() => {
     const results = this.answer()?.results;
@@ -129,6 +136,8 @@ export class HomePage implements OnInit {
   protected readonly balanceSheetLink = balanceSheetLink;
   protected readonly receivablesLink = receivablesLink;
   protected readonly payablesLink = payablesLink;
+  protected readonly boardLink = boardLink();
+  protected readonly controlCentreLink = controlCentreLink();
 
   constructor() {
     effect(() => this.dateControl.setValue(this.asOf(), { emitEvent: false }));
@@ -148,7 +157,7 @@ export class HomePage implements OnInit {
 
   protected reload(): Promise<void> {
     const asOf = this.asOf();
-    return this.loader.run(() => firstValueFrom(this.api.dashboard(asOf)));
+    return this.loader.run(() => firstValueFrom(this.api.dashboard(asOf, this.today)));
   }
 
   protected date(iso: string): string {

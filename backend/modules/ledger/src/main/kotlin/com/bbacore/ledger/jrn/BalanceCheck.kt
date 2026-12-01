@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.Instant
 import java.util.UUID
+import javax.sql.DataSource
 
 /** The result of one run of the check for one company (`balance_check_run.status`). */
 internal enum class BalanceCheckStatus { OK, DIFFERENCES, FAILED }
@@ -26,14 +27,45 @@ internal data class BalanceCheckRun(
 )
 
 /**
+ * One pass of the check over the companies, or that it did not run because another instance held the lock ([ran] false). [runs] are
+ * the stored runs; [dropped] the companies whose run could not even be stored as `FAILED`.
+ */
+internal data class BalanceCheckSummary(
+    val ran: Boolean,
+    val runs: List<BalanceCheckRun> = emptyList(),
+    val dropped: List<UUID> = emptyList(),
+) {
+    private fun of(status: BalanceCheckStatus) = runs.filter { it.status == status }
+
+    /** True only when the pass ran and every company it listed returned `OK`: nothing failed, nothing was dropped. */
+    val allMatch: Boolean get() = ran && dropped.isEmpty() && runs.all { it.status == BalanceCheckStatus.OK }
+
+    /** The line the job logs: the companies counted by result, with the tenants that differ (and by how many) or failed. */
+    fun line(): String =
+        if (allMatch) {
+            "Balance check: every stored balance matches its lines (${runs.size} companies OK)"
+        } else {
+            "Balance check: ${of(BalanceCheckStatus.OK).size} OK, " +
+                "${of(BalanceCheckStatus.DIFFERENCES).size} with differences ${of(BalanceCheckStatus.DIFFERENCES).associate {
+                    it.tenant to it.differences
+                }}, " +
+                "${of(BalanceCheckStatus.FAILED).size} failed ${of(BalanceCheckStatus.FAILED).map { it.tenant }}, " +
+                "${dropped.size} not stored $dropped"
+        }
+}
+
+/**
  * The weekly reconciliation of the stored balances (db/COUNTERS.md, C-001 and C-002): for every company, the balance rows that differ
  * from the sum of their lines. It reports and never repairs: a difference means a write path skipped the trigger, which is a defect to
  * find. Since slice 11a-2 each company's run is stored in `balance_check_run` (UseCase-JRN.md, "The weekly balance check"), which the
- * control centre shows (UC-REP-006, BR-REP-010).
+ * control centre shows (UC-REP-006, BR-REP-010). One pass at a time across instances, as `Housekeeping`: a PostgreSQL advisory lock
+ * held on its own connection for the whole pass, so two instances never both write a company's run of the same week (a second one
+ * that starts after the first has finished still runs; the schedule is once a week).
  */
 @Component
 internal class BalanceCheck(
     private val jdbc: JdbcClient,
+    private val dataSource: DataSource,
     private val tenants: TenantDirectory,
     private val tenantTransaction: TenantTransaction,
     private val clock: Clock,
@@ -42,30 +74,52 @@ internal class BalanceCheck(
 
     @Scheduled(cron = "0 47 3 * * SUN", zone = "America/Guatemala")
     fun weekly() {
-        val runs = run()
-        val drift = runs.filter { it.status == BalanceCheckStatus.DIFFERENCES }.associate { it.tenant to checkNotNull(it.differences) }
-        if (drift.isEmpty()) {
-            log.info(
-                "Balance check: every stored balance matches its lines",
-            )
-        } else {
-            log.error("Balance check: stored balances differ from their lines in {}", drift)
+        val summary = run()
+        when {
+            !summary.ran -> log.info("Balance check skipped: another instance is running it")
+            summary.allMatch -> log.info(summary.line())
+            else -> log.error(summary.line())
         }
     }
 
     /**
-     * Every company `TenantDirectory.tenantsWithUsers()` lists, one after the other, each run stored ([runFor]). A company whose run
-     * could not even be stored as `FAILED` is logged and left out of the answer; the others still run.
+     * Every company `TenantDirectory.tenantsWithUsers()` lists, one after the other, each run stored ([runFor]), under the pass's
+     * advisory lock ([LOCK_KEY]); `ran` false, and nothing written, when another instance holds it. A company whose run could not even
+     * be stored as `FAILED` is logged and counted in `dropped`; the others still run.
      */
-    fun run(): List<BalanceCheckRun> =
-        tenants.tenantsWithUsers().mapNotNull { tenant ->
+    fun run(): BalanceCheckSummary {
+        // A session-level advisory lock on its own connection, held for the whole pass and released at the end (as Housekeeping).
+        dataSource.connection.use { lock ->
+            val acquired =
+                lock.prepareStatement("SELECT pg_try_advisory_lock(?)").use { statement ->
+                    statement.setLong(1, LOCK_KEY)
+                    statement.executeQuery().use { it.next() && it.getBoolean(1) }
+                }
+            if (!acquired) return BalanceCheckSummary(ran = false)
             try {
-                runFor(tenant)
-            } catch (e: RuntimeException) {
-                log.error("Balance check: the run of tenant {} could not be stored", tenant, e)
-                null
+                return pass()
+            } finally {
+                lock.prepareStatement("SELECT pg_advisory_unlock(?)").use { statement ->
+                    statement.setLong(1, LOCK_KEY)
+                    statement.execute()
+                }
             }
         }
+    }
+
+    private fun pass(): BalanceCheckSummary {
+        val runs = mutableListOf<BalanceCheckRun>()
+        val dropped = mutableListOf<UUID>()
+        for (tenant in tenants.tenantsWithUsers()) {
+            try {
+                runs += runFor(tenant)
+            } catch (e: RuntimeException) {
+                log.error("Balance check: the run of tenant {} could not be stored", tenant, e)
+                dropped += tenant
+            }
+        }
+        return BalanceCheckSummary(ran = true, runs = runs, dropped = dropped)
+    }
 
     /**
      * The check of one company, stored. In that company's own transaction: its `account_period_balance` rows and the rows
@@ -109,5 +163,10 @@ internal class BalanceCheck(
             .param("differences", run.differences)
             .update()
         return run
+    }
+
+    internal companion object {
+        /** The advisory lock of the weekly check's pass; any 64-bit constant no other code uses (Housekeeping's is `0x4242_0001`). */
+        const val LOCK_KEY = 0x4242_0002L
     }
 }

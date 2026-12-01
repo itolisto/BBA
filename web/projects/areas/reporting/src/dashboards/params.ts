@@ -14,6 +14,22 @@ export function asOfOf(fecha: string | undefined, today: string): string {
   return isIsoDate(fecha) && fecha >= FIRST_DATE && fecha <= today ? fecha : today;
 }
 
+/**
+ * The query of `GET /reports/dashboard` for the page's date: none at today, so the server decides today by its own clock and a
+ * browser clock ahead of it near midnight never sends a date the API refuses (UC-REP-003 step 2); an earlier date as `asOf`.
+ */
+export function dashboardQuery(asOf: string, today: string): { asOf?: string } {
+  return asOf === today ? {} : { asOf };
+}
+
+/**
+ * Whether the home page says some figures are shown at today only: the answer is at an earlier date and the API says a tile the
+ * session reads at today is hidden at it (`todayOnly`: the payables without `payment.read`, the stock's value without `report.read`).
+ */
+export function showTodayOnly(answer: { asOf: string; todayOnly: boolean } | null | undefined, asOf: string, today: string): boolean {
+  return !!answer && asOf !== today && answer.asOf === asOf && answer.todayOnly;
+}
+
 /** The board's year from `?anio=`: a whole number from 2026 up to the current year, else the current year (UC-REP-005 E1). */
 export function boardYearOf(anio: string | undefined, currentYear: number): number {
   if (!/^\d{4}$/.test(anio ?? '')) return currentYear;

@@ -370,6 +370,13 @@
             "format" : "int32",
             "type" : [ "integer", "null" ]
           },
+          "lastCompleted" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CompletedCheck"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "ranAt" : {
             "format" : "date-time",
             "type" : "string"
@@ -2288,6 +2295,29 @@
         "required" : [ "closingBalance" ],
         "type" : "object"
       },
+      "CompletedCheck" : {
+        "description" : "A run of the weekly check that completed: OK or DIFFERENCES, with its figures",
+        "properties" : {
+          "differences" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "ranAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "rowsChecked" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "status" : {
+            "enum" : [ "OK", "DIFFERENCES", "FAILED" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "differences", "ranAt", "rowsChecked", "status" ],
+        "type" : "object"
+      },
       "ControlPeriod" : {
         "description" : "A period of the year and what holds its close now (BR-PER-005)",
         "properties" : {
@@ -2817,9 +2847,13 @@
             }, {
               "type" : "null"
             } ]
+          },
+          "todayOnly" : {
+            "description" : "True when `asOf` is before today and a tile the session reads at today is null at `asOf` (the payables without payment.read, the stock's value without report.read): the screen says some figures are shown at today only",
+            "type" : "boolean"
           }
         },
-        "required" : [ "asOf", "preliminary" ],
+        "required" : [ "asOf", "preliminary", "todayOnly" ],
         "type" : "object"
       },
       "DeactivateRequest" : {

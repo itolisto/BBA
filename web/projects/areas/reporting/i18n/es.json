@@ -257,6 +257,7 @@
       "welcome": "Le damos la bienvenida, {{name}}",
       "noAccess": "Todavía no tiene accesos asignados en esta empresa. Pida a un administrador que le asigne un perfil.",
       "date": "Fecha",
+      "todayOnly": "Algunas cifras solo se muestran a la fecha de hoy.",
       "loading": "Cargando las cifras…",
       "results": "Resultado del año",
       "resultsRange": "Del {{from}} al {{to}}",
@@ -278,6 +279,9 @@
       "seeReceivables": "Ver antigüedad de cuentas por cobrar",
       "seePayables": "Ver antigüedad de cuentas por pagar",
       "seeStock": "Ver existencias",
+      "seeAlso": "Ver también",
+      "board": "Junta directiva",
+      "controlCentre": "Centro de control",
       "sessionHeading": "Su sesión",
       "company": "Empresa",
       "user": "Usuario",
@@ -288,7 +292,6 @@
       "heading": "Por atender",
       "loading": "Cargando lo pendiente…",
       "nothing": "Nada por atender.",
-      "label": "{{text}}: {{count}}",
       "othersWaiting": {
         "one": "1 espera a otra persona",
         "other": "{{count}} esperan a otra persona"
@@ -363,6 +366,8 @@
         "never": "Aún no se ha ejecutado"
       },
       "lastRun": "Última ejecución {{time}}",
+      "lastCompleted": "Última verificación completa: {{time}}, {{result}}",
+      "noneCompleted": "Ninguna verificación se ha completado todavía.",
       "rowsChecked": {
         "one": "1 saldo revisado",
         "other": "{{count}} saldos revisados"
@@ -395,8 +400,7 @@
         "PAYMENT": "Pagos por aprobar",
         "STOCK_TRANSFER": "Traslados por autorizar"
       },
-      "openedSince": "La más antigua desde el {{date}}",
-      "nothingToShow": "Su perfil no lee ninguna de las secciones de esta página."
+      "openedSince": "La más antigua desde el {{date}}"
     }
   }
 }

@@ -18,8 +18,12 @@ data class PayablesAt(
  */
 interface PayablesTotal {
     /**
-     * At today in Guatemala, the sum of the stored balances (C-004, `supplier_balance`); before today, UC-PAY-005's total at [asOf]
-     * (BR-PAY-007), by that use case's own statement. The two agree at today (TC-PAY-010-07). [asOf] is never after today.
+     * At [today] (the caller's today in Guatemala, read once per request so its gate and this figure agree at midnight), the sum of
+     * the stored balances (C-004, `supplier_balance`); before [today], UC-PAY-005's total at [asOf] (BR-PAY-007), by that use case's
+     * own statement. The two agree at today (TC-PAY-010-07). [asOf] is never after [today].
      */
-    fun at(asOf: LocalDate): PayablesAt
+    fun at(
+        asOf: LocalDate,
+        today: LocalDate,
+    ): PayablesAt
 }

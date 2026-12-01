@@ -4,6 +4,7 @@ import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.purchasing.pay.InvoiceCommand
 import tools.jackson.databind.JsonNode
+import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
@@ -216,11 +217,12 @@ interface SupplierInvoices {
     fun states(ids: Collection<UUID>): Map<UUID, InvoiceState>
 
     /**
-     * The ids of the tenant's voided invoices (`ANULADA`), in id order, in one statement; plain read. A void is rare, so they are few
-     * (slice 11a-2: `integrations.api.ReceivedDteAlerts` finds through them the recorded DTE rows whose invoice was voided, which
-     * UC-INT-003 analyses again, `UseCase-REP.md`, "Entities").
+     * The ids of the tenant's invoices voided (`ANULADA`) at or after [since] (`voided_at`), in id order, in one statement; plain
+     * read. A void is rare, so they are few, and bounded by the caller's window (slice 11a-2: `integrations.api.ReceivedDteAlerts`
+     * finds through them the recorded DTE rows of the window's batches whose invoice was voided, which UC-INT-003 analyses again,
+     * `UseCase-REP.md`, "Entities"; a row's invoice is recorded, and so voided, after its batch was imported).
      */
-    fun voided(): List<UUID>
+    fun voided(since: Instant): List<UUID>
 
     /** UC-PAY-003 E2: [body] read and validated as `POST /api/v1/supplier-invoices` does (the same parser); no lock, no write. */
     fun parse(body: JsonNode?): SupplierInvoiceCommand

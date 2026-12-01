@@ -74,6 +74,9 @@
             <bba-status-tag meta data-testid="check-status" [tone]="checkTone(check)" [label]="checkLabel(check)" />
             @if (check) {
               <p data-testid="check-ran-at">{{ 'reporting.controls.lastRun' | translate: { time: instant(check.ranAt) } }}</p>
+              @if (check.status === 'FAILED') {
+                <p data-testid="check-last-completed">{{ lastCompletedText(check) }}</p>
+              }
               @if (check.rowsChecked !== null && check.rowsChecked !== undefined) {
                 <p class="note" data-testid="check-rows">
                   {{ 'reporting.controls.rowsChecked.' + plural(check.rowsChecked) | translate: { count: count(check.rowsChecked) } }}

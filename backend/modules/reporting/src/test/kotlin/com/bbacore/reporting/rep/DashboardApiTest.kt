@@ -207,7 +207,7 @@ class DashboardApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-REP-003-06 cash and banks, each ledger account once`() {
+    fun `TC-REP-003-06 cash and banks, each ledger account once, only with bank-read and report-read`() {
         val c = company()
         c.bankAccount("111020101")
         c.bankAccount("111020102")
@@ -217,12 +217,14 @@ class DashboardApiTest : AbstractApiTest() {
         c.post("2026-03-03", "111020102", CAPITAL, 300_000)
         c.post("2026-11-10", "111020102", CAPITAL, 40_000)
         c.post("2026-03-04", "111010205", CAPITAL, 9_000)
-        val reader = c.client("bank.read")
+        val reader = c.client("bank.read", "report.read")
         val now = reader.dashboard()
         assertEquals(640_000L, cents(now, "$.cashAndBanks.amount"), "the petty-cash account is not in it")
         assertEquals(3, JsonPath.read<Int>(now, "$.cashAndBanks.accounts"))
         assertEquals(600_000L, cents(reader.dashboard("asOf" to "2026-11-09"), "$.cashAndBanks.amount"))
-        assertNull(JsonPath.read<Any?>(now, "$.results"))
+
+        // bank.read alone (user, 2026-11-30, L1: nothing widened): no tile, as the bank accounts screen shows it no balance.
+        assertNull(JsonPath.read<Any?>(c.client("bank.read").dashboard(), "$.cashAndBanks"))
     }
 
     @Test
@@ -286,6 +288,11 @@ class DashboardApiTest : AbstractApiTest() {
         val book = reader.get("/api/v1/inventory-book", "date" to "$d").json()
         assertEquals(cents(book, "$.totalValue"), cents(reader.dashboard("asOf" to "$d"), "$.inventory.amount"))
         assertEquals(160_000L, cents(reader.dashboard("asOf" to "$d"), "$.inventory.amount"))
+
+        // The value before today is the inventory book's, so it needs report.read too (user, 2026-11-30); today's does not.
+        val stock2 = c.client("stock.read", "stock_cost.read")
+        assertEquals(205_000L, cents(stock2.dashboard(), "$.inventory.amount"))
+        assertNull(JsonPath.read<Any?>(stock2.dashboard("asOf" to "$d"), "$.inventory"), "the inventory book's total needs report.read")
     }
 
     @Test

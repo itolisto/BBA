@@ -1,7 +1,6 @@
 package com.bbacore.purchasing.pay
 
 import com.bbacore.platform.api.tenant.TenantContext
-import com.bbacore.platform.api.time.BusinessDate
 import com.bbacore.purchasing.api.PayablesAt
 import com.bbacore.purchasing.api.PayablesSource
 import com.bbacore.purchasing.api.PayablesTotal
@@ -9,7 +8,6 @@ import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
-import java.time.Clock
 import java.time.LocalDate
 
 /** `purchasing.api.PayablesTotal`: C-004 at today (the tenant's `supplier_balance` rows), else [PayablesService.totals]. */
@@ -18,10 +16,11 @@ import java.time.LocalDate
 internal class PayablesTotals(
     private val jdbc: JdbcClient,
     private val payables: PayablesService,
-    private val clock: Clock,
 ) : PayablesTotal {
-    override fun at(asOf: LocalDate): PayablesAt {
-        val today = BusinessDate.today(clock)
+    override fun at(
+        asOf: LocalDate,
+        today: LocalDate,
+    ): PayablesAt {
         require(!asOf.isAfter(today)) { "the payables are not known after today ($asOf > $today)" }
         if (asOf.isBefore(today)) return PayablesAt(payables.totals(asOf, null).second.total, PayablesSource.AGING)
         val stored =

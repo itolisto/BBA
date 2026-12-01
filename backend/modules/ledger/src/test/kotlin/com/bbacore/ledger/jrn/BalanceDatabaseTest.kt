@@ -3,6 +3,7 @@ package com.bbacore.ledger.jrn
 import com.bbacore.auth.api.TenantDirectory
 import com.bbacore.platform.api.tenant.TenantSteps
 import com.bbacore.platform.api.tenant.TenantTransaction
+import com.bbacore.testsupport.PostgresTestContainer
 import com.bbacore.testsupport.TestTenants
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -18,6 +19,7 @@ import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import javax.sql.DataSource
 
 /**
  * The stored balances per account and period (db/COUNTERS.md, C-001) and the count of lines kept beside them (C-002): kept by the
@@ -32,6 +34,8 @@ class BalanceDatabaseTest : JournalApiTest() {
     @Autowired private lateinit var balanceCheck: BalanceCheck
 
     @Autowired private lateinit var tenants: TenantDirectory
+
+    @Autowired private lateinit var dataSource: DataSource
 
     private fun World.balance(account: UUID): Pair<Long, Long> =
         rows("SELECT coalesce(sum(debit), 0) AS d, coalesce(sum(credit), 0) AS c FROM account_period_balance WHERE account_id = ?", account)
@@ -237,7 +241,7 @@ class BalanceDatabaseTest : JournalApiTest() {
 
         // 3. FAILED: the check's transaction ends by a statement time-out; a second transaction stores the run, figures null.
         clock.setTo(first.plusSeconds(14 * 86_400L))
-        val failed = BalanceCheck(jdbc, tenants, TimingOut(tenantTransaction, jdbc), clock).runFor(w.tenant)
+        val failed = BalanceCheck(jdbc, dataSource, tenants, TimingOut(tenantTransaction, jdbc), clock).runFor(w.tenant)
         assertEquals(BalanceCheckStatus.FAILED, failed.status)
         assertNull(failed.rowsChecked)
         assertNull(failed.differences)
@@ -336,6 +340,62 @@ class BalanceDatabaseTest : JournalApiTest() {
         val empty = TestTenants.create()
         assertFalse(empty in tenants.tenantsWithUsers())
         assertTrue(w.tenant in tenants.tenantsWithUsers())
+    }
+
+    @Test
+    fun `the weekly pass runs on one instance at a time, writing nothing while another holds its lock`() {
+        val w = World()
+        w.posted(total = 50)
+        PostgresTestContainer.ownerConnection().use { other ->
+            other.prepareStatement("SELECT pg_advisory_lock(?)").use {
+                it.setLong(1, BalanceCheck.LOCK_KEY)
+                it.execute()
+            }
+            val skipped = balanceCheck.run()
+            assertFalse(skipped.ran)
+            assertEquals(emptyList<BalanceCheckRun>(), skipped.runs)
+            assertEquals(emptyList<Map<String, Any?>>(), storedRuns(w.tenant), "no row while another instance runs the pass")
+            // Released by name, as Housekeeping's test does: the server frees a closed connection's lock a moment later.
+            other.prepareStatement("SELECT pg_advisory_unlock(?)").use {
+                it.setLong(1, BalanceCheck.LOCK_KEY)
+                it.execute()
+            }
+        }
+    }
+
+    @Test
+    fun `the weekly summary says every balance matches only when every company returned OK`() {
+        val at = Instant.parse("2026-11-29T09:47:00Z")
+        val (a, b, c) = List(3) { UUID.randomUUID() }
+
+        fun run(
+            tenant: UUID,
+            status: BalanceCheckStatus,
+            differences: Int?,
+        ) = BalanceCheckRun(UUID.randomUUID(), tenant, at, status, differences?.let { 10L }, differences)
+        val ok = BalanceCheckSummary(true, listOf(run(a, BalanceCheckStatus.OK, 0), run(b, BalanceCheckStatus.OK, 0)))
+        assertTrue(ok.allMatch)
+        assertEquals("Balance check: every stored balance matches its lines (2 companies OK)", ok.line())
+
+        val failed = BalanceCheckSummary(true, listOf(run(a, BalanceCheckStatus.OK, 0), run(b, BalanceCheckStatus.FAILED, null)))
+        assertFalse(failed.allMatch, "a FAILED run is not a match")
+        assertEquals("Balance check: 1 OK, 0 with differences {}, 1 failed [$b], 0 not stored []", failed.line())
+
+        val dropped = BalanceCheckSummary(true, listOf(run(a, BalanceCheckStatus.OK, 0)), dropped = listOf(c))
+        assertFalse(dropped.allMatch, "a company whose run could not be stored is not a match")
+        assertEquals("Balance check: 1 OK, 0 with differences {}, 0 failed [], 1 not stored [$c]", dropped.line())
+
+        val mixed =
+            BalanceCheckSummary(
+                true,
+                listOf(
+                    run(a, BalanceCheckStatus.DIFFERENCES, 3),
+                    run(b, BalanceCheckStatus.FAILED, null),
+                    run(c, BalanceCheckStatus.OK, 0),
+                ),
+            )
+        assertEquals("Balance check: 1 OK, 1 with differences {$a=3}, 1 failed [$b], 0 not stored []", mixed.line())
+        assertFalse(BalanceCheckSummary(ran = false).allMatch, "a skipped pass matched nothing")
     }
 
     private companion object {

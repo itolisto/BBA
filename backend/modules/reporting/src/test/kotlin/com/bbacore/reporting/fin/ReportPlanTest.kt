@@ -386,6 +386,9 @@ class ReportPlanTest : AbstractApiTest() {
                     plan(busy, "Open statements", ControlsService.BANK_STATEMENTS_SQL, report, "year" to 2026, "month" to 11),
                 "UC-REP-005, the opened years" to
                     plan(busy, "Opened years", BoardService.OPENED_YEARS_SQL, report, "first" to 2026, "year" to 2026),
+                // Fix round of slice 11a-2: the last completed check.
+                "UC-REP-006, the last completed check" to
+                    plan(busy, "Last completed check", ControlsService.LAST_COMPLETED_CHECK_SQL, report),
             )
         // The rejected sales also with sequential scans off: with the year's history of sales behind the 30 days the planner reads
         // their range of sale_date_idx either way (db-reviewer 2026-11-30, W1: measured with history, not with the 30 days alone).
@@ -409,11 +412,11 @@ class ReportPlanTest : AbstractApiTest() {
         fun session(codes: Set<String>) = CurrentSession(busy, UUID.randomUUID(), UUID.randomUUID(), codes)
         val requests =
             listOf(
-                "UC-REP-003 at today (mid-month)" to timed(busy) { dashboards.dashboard(today, session(all)) },
+                "UC-REP-003 at today (mid-month)" to timed(busy) { dashboards.dashboard(today, today, session(all)) },
                 "UC-REP-003 at the last month's end (agings, the stock at a date)" to
-                    timed(busy) { dashboards.dashboard(LocalDate.parse("2026-10-31"), session(all)) },
+                    timed(busy) { dashboards.dashboard(LocalDate.parse("2026-10-31"), today, session(all)) },
                 "UC-REP-003 at an earlier mid-month date" to
-                    timed(busy) { dashboards.dashboard(LocalDate.parse("2026-10-15"), session(all)) },
+                    timed(busy) { dashboards.dashboard(LocalDate.parse("2026-10-15"), today, session(all)) },
                 "UC-REP-004 every code" to timed(busy) { pendingWork.pending(session(all)) },
                 "UC-REP-004 without the DTE codes" to timed(busy) { pendingWork.pending(session(withoutDte)) },
                 "UC-REP-005 the current year" to timed(busy) { boards.board(2026) },

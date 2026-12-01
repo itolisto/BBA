@@ -104,7 +104,7 @@ export class ControlsPage {
     return check.status === 'OK' ? 'success' : 'danger';
   }
 
-  protected checkLabel(check: BalanceCheckSection | null | undefined): string {
+  protected checkLabel(check: Pick<BalanceCheckSection, 'status' | 'differences'> | null | undefined): string {
     if (!check) return this.translate.instant('reporting.controls.checkStatus.never') as string;
     if (check.status === 'DIFFERENCES') {
       const differences = check.differences ?? 0;
@@ -113,6 +113,19 @@ export class ControlsPage {
       }) as string;
     }
     return this.translate.instant(`reporting.controls.checkStatus.${check.status}`) as string;
+  }
+
+  /**
+   * Under a FAILED run, the last run that completed (BR-REP-010): "Última verificación completa: {fecha y hora}, {resultado}", so
+   * known differences stay shown until a completed run replaces them; or that none ever completed.
+   */
+  protected lastCompletedText(check: BalanceCheckSection): string {
+    const completed = check.lastCompleted;
+    if (!completed) return this.translate.instant('reporting.controls.noneCompleted') as string;
+    return this.translate.instant('reporting.controls.lastCompleted', {
+      time: formatInstant(completed.ranAt),
+      result: this.checkLabel(completed)
+    }) as string;
   }
 
   private waitingRows(report: ControlsResponse): WaitingRow[] {

@@ -6,7 +6,14 @@ interface ControlsJson {
   year: number;
   today: string;
   periods: { month: number; status: 'OPEN' | 'CLOSED'; holds: number }[] | null;
-  balanceCheck: { ranAt: string; status: string; rowsChecked: number | null; differences: number | null; stale: boolean } | null;
+  balanceCheck: {
+    ranAt: string;
+    status: string;
+    rowsChecked: number | null;
+    differences: number | null;
+    stale: boolean;
+    lastCompleted: { ranAt: string; status: string; rowsChecked: number; differences: number } | null;
+  } | null;
   sales: { felPending: number; felPendingOldest: string | null; felRejected: number; since: string; voidPending: number } | null;
   bankStatements: { open: number; openBefore: number } | null;
 }
@@ -26,7 +33,7 @@ test.describe('UC-REP-006 Control centre', () => {
     await page.route('**/api/v1/reports/controls', async (route) => {
       const response = await route.fetch();
       const body = (await response.json()) as ControlsJson;
-      body.balanceCheck = { ranAt, status: 'OK', rowsChecked: 4218, differences: 0, stale: false };
+      body.balanceCheck = { ranAt, status: 'OK', rowsChecked: 4218, differences: 0, stale: false, lastCompleted: null };
       body.sales = { ...body.sales!, felPending: 1, felPendingOldest: body.today };
       await route.fulfill({ response, json: body });
     });
@@ -50,6 +57,7 @@ test.describe('UC-REP-006 Control centre', () => {
     await expect(check.getByTestId('check-ran-at')).toContainText('Última ejecución');
     await expect(check.getByTestId('check-rows')).toHaveText('4,218 saldos revisados');
     await expect(check.getByTestId('check-stale')).toHaveCount(0);
+    await expect(check.getByTestId('check-last-completed')).toHaveCount(0);
 
     // "Documentos en espera" with the sale, linking to the sales pending certification; a count of 0 reads "Ninguno".
     const waiting = page.getByTestId('waiting');
