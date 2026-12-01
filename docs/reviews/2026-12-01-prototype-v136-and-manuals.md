@@ -200,6 +200,17 @@ Proposed and not yet answered (changed at the slice's use-case list if the user 
 
 Slices: 12a item catalogue and accounts (L), 12a-2 item card (M), 12b posting per item (L), 12c presentation, factor and the price authorisation (L), 12d price setting and associate (M), 12e journal: AJ/RV, reversal date, partner (L), 12f opening stock (M). Proposal and facts: the plan file `increment-12-foundations-proposal.md` in `~/.claude/plans/`; each slice's use-case list goes to the user before any use case is edited.
 
+### 4g. Decisions taken for slice 12a, the item catalogue and accounts (user, 2026-12-01)
+
+The list was reviewed by the advisor, checked against `backend/rules/` (BR-TRE-007 and BR-PAY-009 are Draft; BR-TRE-005 Confirmed) and settled by the user. As before, no rule or use case is changed by this record; they change in the slice, with the user's approval of the final list first.
+
+- **Catalogue:** class, family and subfamily in one table; code 1 to 6 letters or digits, unique among siblings, immutable; parent and level never change; never deleted, only deactivated; a node with active items may be deactivated (the items keep their class).
+- **Accounts:** inventory, sales and cost of sales plus a default business line, on a node or overridden on an item, the system roles as the company default. **The item's inventory account is stamped when its first stock movement is inserted and never changes** (a node or role change reaches only items without movements); sales, cost and business line follow at each posting. No expense account (nothing reads it).
+- **Permissions:** `item_class.create` and `item_class.update` to ADMIN and LOG_GER; `item_account.update` (naming an account or a business line on a node **or an item**) to ADMIN only, as the system accounts (decision 2026-11-20).
+- **Controlled accounts (BR-TRE-005, Confirmed, widened by the user):** an account an item or node names as inventory, sales or cost, and the same-parent group of an inventory account, cannot be a bank account's ledger account, a bank movement's other side or a supplier invoice's expense-line account. Expense accounts stay out.
+- **Kind and class (BR-INV-010 revised; narrows D7):** the class may change at any time; the kind only while the product has no stock movement, transfer, order line, invoice line or sale line.
+- **12a changes no posting:** purchases and sales keep using the system roles until 12b. The use cases are UC-INV-012..014 (list, create, change a node) and revisions of UC-INV-001/002/004/005; two new rules (the catalogue, and an item's accounts) are written with them, their ids taken then from BR-INV. ADR-0016 gets an amendment (the advisor first).
+
 ## 5. Next steps
 
 1. The user answered section 4a on 2026-12-01. Next: a proposal to split the **foundations** increment (item master with class and accounts per item, presentation and factor, price setting, opening stock load if asked, the journal's partner and entry classes, reversal date) and its use-case list, sent for approval. **No use case is edited before that approval.** Then use cases and rules are written or revised (skills `write-usecase`, `add-business-rule`), one increment at a time. Before proposing an ADR, consult the advisor.
