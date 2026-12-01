@@ -117,8 +117,8 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Journal entry | posted | success | Contabilizada |
 | Journal entry | voided (reversed, BR-JRN-005) | neutral | Anulada |
 | Journal entry | reversal | info | Reversión |
-| Accounting period | `ABIERTO` | success | Abierto |
-| Accounting period | `CERRADO` | neutral | Cerrado |
+| Accounting period | `OPEN` | success | Abierto |
+| Accounting period | `CLOSED` | neutral | Cerrado |
 | Approval step | `PENDIENTE_VALIDACION`, `PENDIENTE_REVISION`, `PENDIENTE_AUTORIZACION`, `PENDIENTE_APROBACION` | warning | Pendiente de … |
 | Approval | `APROBADA` | success | Aprobada |
 | Approval | `RECHAZADA` / `RECHAZADO` | danger | Rechazada |
@@ -245,7 +245,6 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Weekly balance check | `FAILED` | danger | La verificación no pudo completarse (UC-REP-006) |
 | Weekly balance check | never ran (`balanceCheck` null) | neutral | Aún no se ha ejecutado (UC-REP-006) |
 | Weekly balance check | `stale` (the last run more than eight days ago): a warning `bba-banner` under the status, not a second tag | warning | — (UC-REP-006) |
-| Accounting period (the control centre's `periods`, API codes) | `OPEN` / `CLOSED` | success / neutral | Abierto / Cerrado (UC-REP-006, as `ABIERTO` / `CERRADO` above) |
 | Job | running | info | En proceso |
 | Job | failed | danger | Falló |
 | Selection | selected | accent | — (the row's own text) |

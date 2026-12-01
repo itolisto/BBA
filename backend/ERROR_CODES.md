@@ -23,7 +23,7 @@ Columns: Code, HTTP, Meaning, Params, Rule, Raised by.
 | `METHOD_NOT_ALLOWED` | 405 | HTTP method not supported on this path | `allowed` | | every endpoint |
 | `PAGE_SIZE_INVALID` | 400 | `size` is below 1 or above 200 | `max` | | every list endpoint |
 | `PAYLOAD_TOO_LARGE` | 413 | Request body over the size limit | `max` (bytes) | | every write |
-| `QUERY_PARAM_INVALID` | 400 | Unknown query parameter, or a value that does not parse | `param` | | every list endpoint |
+| `QUERY_PARAM_INVALID` | 400 | Unknown query parameter, or a value that does not parse | `param` | | every list endpoint and every report read (UC-FIN, UC-REP) |
 | `RATE_LIMITED` | 429 | Too many requests; see `Retry-After` | `retryAfterSeconds` | | every endpoint |
 | `RESOURCE_NOT_FOUND` | 404 | Id does not exist, or belongs to another tenant | none | ADR-0004 | every by-id endpoint |
 | `SERVICE_UNAVAILABLE` | 503 | A dependency is down or the service is shedding load | none | | every endpoint |

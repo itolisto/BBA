@@ -38,9 +38,9 @@ Quantities are integer thousandths and money is integer cents (ADR-0005).
 | Statement | A product is flagged low at a branch where it has a stock record (it has moved there) when its minimum is above zero and its quantity at that branch is at or below the minimum; a minimum of zero is never flagged, and neither is a branch where the product never moved. The flag is per branch, never on the total of all branches. |
 | Source | Prototype: per branch on Productos (L1801-1802), across all branches on Existencias and alerts (`inventarioGlobal` L1312, `alertasStock` L1296-1302). Scope decided by the user 2026-11-21 (c-09 a: per branch, stock is held per branch) |
 | Status | Confirmed (user, 2026-11-21: c-09 a) |
-| Enforced by | UC-INV-001 (the `low` filter and `lowBranches`), UC-INV-002 (`low` per branch), UC-INV-004 (E2: a service has no minimum), UC-INV-005 (E3), UC-INV-006 (`low` per cell, none on the total); UC-REP-004 (`LOW_STOCK`: products low at one branch or more, never on the total; TC-REP-004-06), designed 2026-11-30 (slice 11a-2), backend built 2026-11-30 (slice 11a-2 stage 2) |
+| Enforced by | UC-INV-001 (the `low` filter and `lowBranches`), UC-INV-002 (`low` per branch), UC-INV-004 (E2: a service has no minimum), UC-INV-005 (E3), UC-INV-006 (`low` per cell, none on the total); UC-REP-004 (`LOW_STOCK`: products low at one branch or more, never on the total; TC-REP-004-06), designed 2026-11-30 (slice 11a-2), backend built 2026-11-30 (slice 11a-2 stage 2); web 2026-11-30 (the `LOW_STOCK` line opens the stock list with `?bajo=1`) |
 | Related / Conflicts | The prototype's total-of-branches flag on Existencias and alerts is not ported |
-| Last reviewed | 2026-11-30 (slice 11a-2 stage 2 built: Enforced by); 2026-11-30 (slice 11a-2 designed: Enforced by); 2026-11-21 |
+| Last reviewed | 2026-11-30 (slice 11a-2 web built: Enforced by); 2026-11-30 (slice 11a-2 stage 2 built: Enforced by); 2026-11-30 (slice 11a-2 designed: Enforced by); 2026-11-21 |
 
 ### BR-INV-005: Stock transfers
 | Field | Value |

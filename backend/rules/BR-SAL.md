@@ -128,9 +128,9 @@ Final-consumer limit: BR-TAX-004. Legal identity of a DTE: BR-INT-001.
 | Statement | When the certifier rejects a sale, the system voids it in the same step that records the rejection: its entries are reversed on the sale's date, its stock returns, its balance is lowered and it becomes RECHAZADO and ANULADA, with the certifier's code in the audit event; no person and no `sale.void` is needed, and a corrected sale is issued anew with its own number. |
 | Source | ADR-0018, "Rejection" (decided by the user 2026-11-24): a rejected sale has no legal document and must not stand. Designed with increment 7b-1 (2026-11-24); the stock's return dated the business date of the rejection rather than the sale's (BR-INV-013, BR-INV-009), a departure from the ADR's "on the sale's own date", which holds for the entries; accepted by the user 2026-11-25 (ADR-0018, amendment 1 (a)) |
 | Status | Draft |
-| Enforced by | UC-SAL-003 (A2; TC-SAL-003-16); UC-REP-004 (`SALE_FEL_REJECTED` over 30 days, a rejection being final; TC-REP-004-06), designed 2026-11-30 (slice 11a-2), backend built 2026-11-30 (slice 11a-2 stage 2) |
+| Enforced by | UC-SAL-003 (A2; TC-SAL-003-16); UC-REP-004 (`SALE_FEL_REJECTED` over 30 days, a rejection being final; TC-REP-004-06), designed 2026-11-30 (slice 11a-2), backend built 2026-11-30 (slice 11a-2 stage 2); web 2026-11-30 (the rejected sales' line opens the sales list from `?desde=`) |
 | Related / Conflicts | BR-SAL-010, BR-PER-005 (the period stays open while the sale is pending, so the reversal fits in it), BR-INV-013, BR-JRN-014 |
-| Last reviewed | 2026-11-30 (slice 11a-2 stage 2 built: Enforced by); 2026-11-30 (slice 11a-2 designed: Enforced by); 2026-11-24 |
+| Last reviewed | 2026-11-30 (slice 11a-2 web built: Enforced by); 2026-11-30 (slice 11a-2 stage 2 built: Enforced by); 2026-11-30 (slice 11a-2 designed: Enforced by); 2026-11-24 |
 
 ### BR-SAL-014: Posting a sale
 | Field | Value |
