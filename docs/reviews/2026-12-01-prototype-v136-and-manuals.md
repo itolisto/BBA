@@ -181,6 +181,25 @@ The build order treats the **advances** (supplier, import, employee, customer) a
 - Whether a separate goods receipt with a "received, not invoiced" account is wanted (MT-CO-01 p.7 leaves it open).
 - The certifier: the manual names INFILE.
 
+### 4f. Decisions taken for the foundations increment (user, 2026-12-01, same day, answering the split proposal)
+
+Two read-only inventories of the code (journal and numbering; inventory, purchasing and sales posting) sized the work; the advisor reviewed the first draft of the proposal. As in 4a, **no rule is changed by this record**; each rule changes with its use case in its slice.
+
+| # | Decision | Rules and use cases it will revise (statuses checked) |
+|---|---|---|
+| D1 | **AJ becomes the adjustment class; reversals move to a new class RV.** An owner migration (db-reviewer) rewrites the demo reversals and counters; about 35 backend test files and 8 e2e specs change. Cheapest now, with no production data | BR-NUM-001 (Draft), BR-JRN-005/008 (Draft), UC-NUM-001, UC-JRN-001..004; ADR-0016 line 11 |
+| D6 | **A reversal's date is chosen only for manual entries.** An optional date in an open period, on or after the original's. Document voids keep the original's date; voids of documents in an open period get their own design (BR-INV-009 Confirmed, BR-INV-012/013, the DTE cancellation, BR-TRE-013, BR-FIN-001) | BR-JRN-005/008, UC-JRN-004; an ADR and architecture document section 3.6 |
+| D8 | **Opening stock load is inside the increment** (slice 12f) | BR-NUM-001 (AP), ADR-0016 caller list |
+| D9 | **Item card:** buy/sell/consume flags; origin and main supplier with a purchase history; the code generated from class and family; photo and coverage days | UC-INV-002/004/005 |
+| D3 | **A sale line's revenue account: the customer's own, then the item or class, then the role** (as built for the customer); a purchase line: the item or class, then the role | BR-SAL-014/015, BR-CLI-012, BR-PAY-012, BR-COA-007 (all Draft) |
+| D3b | **The item carries a default business line** that its lines take unless the user chose another | BR-DIM-002 (Draft) |
+| D4 | **A price different from the order's (to the cent) waits for another person's authorisation**: a new subject type in the approval engine; the invoice cannot post until then | BR-PUR-005 (Draft), BR-APR, ADR-0017 amended, UC-PAY-003, UC-INT-004/005 |
+| D5 | **The associate discount is an automatic header discount** through BR-SAL-006: an `associate` flag on the customer (sensitive field) and a company parameter (5 %); price: branch price, else volume tier, else base | BR-SAL-006, BR-INV-006, a new BR-CLI rule |
+
+Proposed and not yet answered (changed at the slice's use-case list if the user wishes): D2 a partner per line, optional unless the account is flagged, customer and supplier kinds now; D7 kind and class change only while the product has no history; accounts on the class, overridable per item, with the system roles as the company default.
+
+Slices: 12a item catalogue and accounts (L), 12a-2 item card (M), 12b posting per item (L), 12c presentation, factor and the price authorisation (L), 12d price setting and associate (M), 12e journal: AJ/RV, reversal date, partner (L), 12f opening stock (M). Proposal and facts: the plan file `increment-12-foundations-proposal.md` in `~/.claude/plans/`; each slice's use-case list goes to the user before any use case is edited.
+
 ## 5. Next steps
 
 1. The user answered section 4a on 2026-12-01. Next: a proposal to split the **foundations** increment (item master with class and accounts per item, presentation and factor, price setting, opening stock load if asked, the journal's partner and entry classes, reversal date) and its use-case list, sent for approval. **No use case is edited before that approval.** Then use cases and rules are written or revised (skills `write-usecase`, `add-business-rule`), one increment at a time. Before proposing an ADR, consult the advisor.
