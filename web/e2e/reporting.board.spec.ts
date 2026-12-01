@@ -2,7 +2,7 @@ import { type Page, expect, test } from '@playwright/test';
 import { type EntryJson, today, voidEntry } from './support/api';
 import { postIncome } from './support/income';
 import { branchId } from './support/purchase-orders';
-import { amount, bands, tableView } from './support/charts';
+import { amount, bands, ranked, share, tableView } from './support/charts';
 import { money } from './support/sales';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
@@ -15,7 +15,10 @@ interface BoardJson {
   year: number;
   asOf: string;
   years: { year: number; netSales: number; result: number }[];
-  regions: { rows: { value: { code: string } | null; income: number; result: number }[]; totals: { income: number; result: number } };
+  regions: {
+    rows: { value: { code: string; name: string } | null; income: number; result: number; incomeShareBp: number | null }[];
+    totals: { income: number; result: number };
+  };
   kpis: {
     results: { grossMarginBp: FigureJson; netMarginBp: FigureJson };
     liquidity: { currentRatio: FigureJson; quickRatio: FigureJson };
@@ -68,9 +71,8 @@ test.describe('UC-REP-005 Board view of a year', () => {
       await expect(page.getByTestId('years').locator(`[data-year="${year}"]`)).toContainText('Ventas netas');
 
       // The regions with "Sin asignar" last and the grand total at 100.0 %, labelled as income with other income.
-      await expect(page.getByTestId('regions-section').getByRole('heading', { level: 2 })).toContainText(
-        'Ingresos por región (ventas netas y otros ingresos)'
-      );
+      // The section's own heading (the chart's card beside the table has its heading too).
+      await expect(page.locator('#regions-heading')).toContainText('Ingresos por región (ventas netas y otros ingresos)');
       const table = page.getByTestId('regions');
       for (const code of ['01', '02']) {
         await expect(table.locator(`tr[data-code="${code}"]`).getByTestId('row-income')).toHaveText(money(regionIncome(code)));
@@ -111,9 +113,8 @@ test.describe('UC-REP-005 Board view of a year', () => {
   });
 
   test('TC-REP-005-07 the board charts', async ({ page, browser }) => {
-    // Slice 11b, the parts built so far: "Ventas y resultado por mes" and "Comparación de años". The bars of "Ingresos por región"
-    // (bba-bar-chart) come with the next stage and get their assertions then. As TC-REP-005-01: the accountant posts one income entry
-    // today and the finance manager reads the board and voids it in `finally`.
+    // Slice 11b: "Comparación de años", "Ventas y resultado por mes" and "Ingresos por región". As TC-REP-005-01: the accountant
+    // posts one income entry today (so the year has income to share) and the finance manager reads the board and voids it in `finally`.
     const accountant = await personPage(browser, USERS.contador);
     const finance = await personPage(browser, USERS.finance);
     const entries: EntryJson[] = [];
@@ -152,12 +153,37 @@ test.describe('UC-REP-005 Board view of a year', () => {
       expect(monthsTable.total).toEqual(['Total', amount(card.netSales), amount(card.result)]);
       await months.getByRole('button', { name: 'Ver gráfica' }).click();
 
-      // Print: both charts are on paper with the board, their toggles are not.
+      // "Ingresos por región": a bar per row of the regions table, "Sin asignar" included, the largest income first, each named
+      // with its income and share; the table view holds the regions table's income and share.
+      const regions = page.getByTestId('regions-chart');
+      await expect(regions.getByRole('heading', { name: 'Ingresos por región' })).toBeVisible();
+      const name = (row: BoardJson['regions']['rows'][number]) => row.value?.name ?? 'Sin asignar';
+      const order = ranked(board.regions.rows, (row) => row.income);
+      await expect(bands(regions)).toHaveCount(board.regions.rows.length);
+      for (const [i, row] of order.entries()) {
+        await expect(bands(regions).nth(i)).toHaveAttribute(
+          'aria-label',
+          `${name(row)}: Ingresos ${amount(row.income)}, % participación ${share(row.incomeShareBp)}`
+        );
+      }
+      const regionsTable = await tableView(regions);
+      expect(regionsTable.rows).toEqual(order.map((row) => [name(row), amount(row.income), share(row.incomeShareBp)]));
+      const boardRegions = page.getByTestId('regions');
+      for (const row of board.regions.rows) {
+        const line = boardRegions.locator(`tr[data-code="${row.value?.code ?? 'unassigned'}"]`);
+        await expect(line.getByTestId('row-income')).toHaveText(money(row.income));
+        await expect(line.getByTestId('row-share')).toHaveText(share(row.incomeShareBp));
+      }
+      await regions.getByRole('button', { name: 'Ver gráfica' }).click();
+
+      // Print: the three charts are on paper with the board, their toggles are not.
       await page.emulateMedia({ media: 'print' });
       await expect(years.getByRole('img')).toBeVisible();
       await expect(months.getByRole('img')).toBeVisible();
+      await expect(regions.getByRole('img')).toBeVisible();
       await expect(years.getByRole('button', { name: 'Ver tabla' })).toBeHidden();
       await expect(months.getByRole('button', { name: 'Ver tabla' })).toBeHidden();
+      await expect(regions.getByRole('button', { name: 'Ver tabla' })).toBeHidden();
       await page.emulateMedia({ media: 'screen' });
     } finally {
       for (const entry of entries) await voidEntry(finance, entry, 'Limpieza de la prueba e2e');

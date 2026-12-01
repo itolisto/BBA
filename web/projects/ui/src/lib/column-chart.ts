@@ -1,20 +1,9 @@
-import {
-  afterNextRender,
-  ChangeDetectionStrategy,
-  ChangeDetectorRef,
-  Component,
-  computed,
-  DestroyRef,
-  ElementRef,
-  inject,
-  input,
-  signal,
-  viewChild
-} from '@angular/core';
-import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, ElementRef, input, signal, viewChild } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { TranslatePipe } from '@ngx-translate/core';
 import { ButtonComponent } from './button';
 import { barPath, ChartColor, chartColor, labelStride, niceAxis, placeLabels, px, scaleLinear } from './chart-scale';
+import { ChartBands, chartWidth } from './chart-view';
 import { EmptyStateComponent } from './empty-state';
 import { formatAmount, formatAxisMoney } from './format';
 import { TableComponent } from './table';
@@ -110,10 +99,10 @@ const PRINT_WIDTH = 680;
         <div #plot class="plot">
           @let v = drawing();
           <svg role="img" [attr.aria-label]="accessibleName()" [attr.viewBox]="'0 0 ' + v.width + ' ' + v.height">
-            @if (active() !== null) {
+            @if (nav.active() !== null) {
               <rect
                 class="hover no-print"
-                [attr.x]="v.bands[active()!].x"
+                [attr.x]="v.bands[nav.active()!].x"
                 [attr.y]="v.top"
                 [attr.width]="v.band"
                 [attr.height]="v.plotHeight"
@@ -136,22 +125,29 @@ const PRINT_WIDTH = 680;
               <text class="tick" text-anchor="middle" [attr.x]="label.x" [attr.y]="labelBaseline">{{ label.text }}</text>
             }
           </svg>
-          <div class="bands" role="list" (keydown)="onKey($event)" (pointerleave)="hovered.set(null)" (focusout)="onFocusOut($event)">
+          <div
+            class="bands"
+            role="list"
+            (keydown)="nav.key($event)"
+            (pointerleave)="nav.hovered.set(null)"
+            (focusout)="nav.focusOut($event)"
+          >
             @for (band of v.bands; track $index; let i = $index) {
               <div
                 class="band"
                 role="listitem"
-                [attr.tabindex]="i === tabStop() ? 0 : -1"
+                [attr.tabindex]="i === nav.tabStop() ? 0 : -1"
                 [attr.aria-label]="bandLabel(i)"
                 [style.left.%]="band.startPct"
                 [style.width.%]="band.widthPct"
-                (pointerenter)="hover(i)"
-                (focus)="focusBand(i)"
+                (pointerenter)="nav.hover(i)"
+                (focus)="nav.focus(i)"
               ></div>
             }
           </div>
-          @if (active() !== null) {
-            @let band = v.bands[active()!];
+          @if (nav.active() !== null) {
+            @let index = nav.active()!;
+            @let band = v.bands[index];
             <div
               class="tip no-print"
               aria-hidden="true"
@@ -159,12 +155,12 @@ const PRINT_WIDTH = 680;
               [style.right.%]="band.flip ? 100 - band.startPct : null"
               [style.max-width.%]="band.flip ? band.startPct : 100 - band.startPct - band.widthPct"
             >
-              <strong>{{ categories()[active()!] }}</strong>
+              <strong>{{ categories()[index] }}</strong>
               @for (s of series(); track s.key) {
                 <span class="row">
                   <strong>
-                    <ng-container *ngTemplateOutlet="key; context: { $implicit: s, index: active() }" />
-                    {{ format()(value(s, active()!)) }}
+                    <ng-container *ngTemplateOutlet="key; context: { $implicit: s, index }" />
+                    {{ format()(value(s, index)) }}
                   </strong>
                   {{ s.label }}
                 </span>
@@ -274,6 +270,10 @@ const PRINT_WIDTH = 680;
       outline-offset: -2px;
       border-radius: var(--radius-sm);
     }
+    /* A swatch in the tooltip is ringed in the tooltip's text colour, so the darkest step still shows on the tooltip's ground. */
+    .tip rect {
+      stroke: var(--tooltip-text);
+    }
     .tip {
       position: absolute;
       top: 0;
@@ -318,26 +318,18 @@ export class ColumnChartComponent {
   readonly emptyTitle = input('');
   /** The axis labels from its ticks; by default compact money with the default `format`, else `format` on each tick. */
   readonly axisFormat = input<((ticks: readonly number[]) => string[]) | null>(null);
+  /** Shorter labels under the columns, one per category (a cut month "dic*"); the tooltip, the names and the table keep `categories`. */
+  readonly axisLabels = input<readonly string[]>([]);
 
   protected readonly labelBaseline = LABEL_BASELINE;
   protected readonly table = signal(false);
-  protected readonly hovered = signal<number | null>(null);
-  protected readonly focused = signal<number | null>(null);
-  protected readonly dismissed = signal(false);
-  protected readonly roving = signal(0);
-  /** The band that takes the tab stop, kept inside the categories when they change (a refetch with fewer months). */
-  protected readonly tabStop = computed(() => Math.max(0, Math.min(this.roving(), this.categories().length - 1)));
-  /** The band whose tooltip shows: hovered, else focused; none once dismissed or when it no longer exists. */
-  protected readonly active = computed(() => {
-    const index = this.dismissed() ? null : (this.hovered() ?? this.focused());
-    return index !== null && index < this.categories().length ? index : null;
-  });
-  private readonly width = signal(DEFAULT_WIDTH);
-  /** While the page prints: the browser lays out the paper without telling the `ResizeObserver` first, so the drawing would be the
-   * screen's, scaled down to the sheet with tiny labels; it is redrawn at `PRINT_WIDTH` instead. */
-  private readonly printing = signal(false);
+  protected readonly nav = new ChartBands(
+    () => this.categories().length,
+    { previous: 'ArrowLeft', next: 'ArrowRight' },
+    (index) => this.plot()?.nativeElement.querySelectorAll<HTMLElement>('.band')[index]?.focus()
+  );
+  private readonly width = chartWidth(DEFAULT_WIDTH, PRINT_WIDTH);
   private readonly plot = viewChild<ElementRef<HTMLElement>>('plot');
-  private readonly host: HTMLElement = inject(ElementRef).nativeElement;
 
   protected readonly empty = computed(
     () => this.categories().length === 0 || this.series().every((s) => this.categories().every((_, i) => this.value(s, i) === 0))
@@ -355,7 +347,7 @@ export class ColumnChartComponent {
     const categories = this.categories();
     const series = this.series();
     const count = Math.max(categories.length, 1);
-    const width = this.printing() ? PRINT_WIDTH : Math.max(this.width(), 200);
+    const width = this.width();
     const axis = niceAxis(series.flatMap((s) => categories.map((_, i) => this.value(s, i))));
     const tickLabels =
       this.axisFormat()?.(axis.ticks) ?? (this.format() === formatAmount ? formatAxisMoney(axis.ticks) : axis.ticks.map(this.format()));
@@ -387,13 +379,15 @@ export class ColumnChartComponent {
       ? { color: this.colorOf(lineSeries, 0), dots, d: dots.map((dot, i) => `${i ? 'L' : 'M'}${dot.x},${dot.y}`).join('') }
       : null;
 
-    // The stride leaves room for every label but the last, which is always written (a cut month's is the longest, "dic (al 1)").
-    const stride = labelStride(band, Math.max(...categories.slice(0, -1).map((c) => c.length), 1), CHAR);
+    // Under the columns, the shorter axis label where the caller gives one ("dic*" for "dic (al 1)").
+    const texts = categories.map((category, i) => this.axisLabels()[i] ?? category);
+    // The stride leaves room for every label but the last, which is always written (often a cut month).
+    const stride = labelStride(band, Math.max(...texts.slice(0, -1).map((c) => c.length), 1), CHAR);
     // A label is centred under its band, the last one pulled in so the drawing's right edge never cuts it.
-    const centers = categories.map((text, i) => Math.min(left + (i + 0.5) * band, width - (text.length * CHAR) / 2));
+    const centers = texts.map((text, i) => Math.min(left + (i + 0.5) * band, width - (text.length * CHAR) / 2));
     const written = placeLabels(
       centers,
-      categories.map((text) => text.length * CHAR),
+      texts.map((text) => text.length * CHAR),
       stride
     );
     return {
@@ -407,7 +401,7 @@ export class ColumnChartComponent {
       ticks: axis.ticks.map((tick, i) => ({ y: px(y(tick)) + 0.5, label: tickLabels[i], zero: tick === 0 })),
       columns,
       line,
-      labels: written.map((i) => ({ text: categories[i], x: px(centers[i]) })),
+      labels: written.map((i) => ({ text: texts[i], x: px(centers[i]) })),
       bands: categories.map((_, i) => ({
         x: px(left + i * band),
         startPct: ((left + i * band) / width) * 100,
@@ -417,34 +411,6 @@ export class ColumnChartComponent {
       stride
     };
   });
-
-  constructor() {
-    const destroyRef = inject(DestroyRef);
-    afterNextRender(() => {
-      if (typeof ResizeObserver === 'undefined') return;
-      const observer = new ResizeObserver(([entry]) => {
-        const width = Math.round(entry.contentRect.width);
-        if (width > 0) this.width.set(width);
-      });
-      observer.observe(this.host);
-      destroyRef.onDestroy(() => observer.disconnect());
-    });
-    // Redrawn for paper inside `beforeprint` itself (the change detection is run there, not scheduled), so the sheet gets it.
-    const view = inject(DOCUMENT).defaultView;
-    const changes = inject(ChangeDetectorRef);
-    const print = (printing: boolean) => () => {
-      this.printing.set(printing);
-      changes.detectChanges();
-    };
-    const before = print(true);
-    const after = print(false);
-    view?.addEventListener('beforeprint', before);
-    view?.addEventListener('afterprint', after);
-    destroyRef.onDestroy(() => {
-      view?.removeEventListener('beforeprint', before);
-      view?.removeEventListener('afterprint', after);
-    });
-  }
 
   /** A series' value at a category; a missing one is 0. */
   protected value(series: ColumnChartSeries, index: number): number {
@@ -460,45 +426,5 @@ export class ColumnChartComponent {
   protected bandLabel(index: number): string {
     const figures = this.series().map((s) => `${s.label} ${this.format()(this.value(s, index))}`);
     return `${this.categories()[index]}: ${figures.join(', ')}`;
-  }
-
-  protected hover(index: number): void {
-    this.dismissed.set(false);
-    this.hovered.set(index);
-  }
-
-  protected focusBand(index: number): void {
-    // The latest gesture wins: a band reached by the keyboard shows its own tooltip, not the one the pointer left behind.
-    this.dismissed.set(false);
-    this.hovered.set(null);
-    this.roving.set(index);
-    this.focused.set(index);
-  }
-
-  protected onFocusOut(event: FocusEvent): void {
-    if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) this.focused.set(null);
-  }
-
-  protected onKey(event: KeyboardEvent): void {
-    const last = this.categories().length - 1;
-    const current = this.tabStop();
-    const next =
-      event.key === 'ArrowRight'
-        ? Math.min(last, current + 1)
-        : event.key === 'ArrowLeft'
-          ? Math.max(0, current - 1)
-          : event.key === 'Home'
-            ? 0
-            : event.key === 'End'
-              ? last
-              : null;
-    if (event.key === 'Escape') {
-      this.dismissed.set(true);
-      return;
-    }
-    if (next === null) return;
-    event.preventDefault();
-    this.roving.set(next);
-    this.plot()?.nativeElement.querySelectorAll<HTMLElement>('.band')[next]?.focus();
   }
 }

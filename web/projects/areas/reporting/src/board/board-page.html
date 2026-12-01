@@ -61,45 +61,57 @@
 @if (report(); as report) {
   <section class="section" data-testid="regions-section" aria-labelledby="regions-heading">
     <h2 id="regions-heading" class="text-section">{{ regionsHeading() }}</h2>
-    @let regions = report.regions;
-    <bba-table data-testid="regions" [label]="regionsHeading()">
-      <thead>
-        <tr>
-          <th scope="col" class="value">{{ 'reporting.board.region' | translate }}</th>
-          <th scope="col" class="num">{{ 'reporting.board.income' | translate }}</th>
-          <th scope="col" class="num">{{ 'reporting.board.share' | translate }}</th>
-          <th scope="col" class="num">{{ 'reporting.board.result' | translate }}</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (row of regions.rows; track row.value?.id ?? 'unassigned') {
-          <tr [attr.data-code]="row.value?.code ?? 'unassigned'">
-            <th scope="row" class="value">
-              @if (row.value; as value) {
-                <span class="mono code">{{ value.code }}</span
-                >{{ value.name }}
-                @if (!value.active) {
-                  <bba-status-tag class="tag" tone="neutral" [label]="'reporting.board.inactive' | translate" />
-                }
-              } @else {
-                <span class="unassigned">{{ 'reporting.board.unassigned' | translate }}</span>
-              }
-            </th>
-            <td class="num cell-nowrap" data-testid="row-income">{{ formatMoney(row.income) }}</td>
-            <td class="num cell-nowrap" data-testid="row-share">{{ shareText(row.incomeShareBp) }}</td>
-            <td class="num cell-nowrap" data-testid="row-result" [class.negative]="row.result < 0">{{ formatMoney(row.result) }}</td>
+    <!-- The table and its chart side by side from lg; one above the other below it and on paper. -->
+    <div class="beside regions">
+      @let regions = report.regions;
+      <bba-table data-testid="regions" [label]="regionsHeading()">
+        <thead>
+          <tr>
+            <th scope="col" class="value">{{ 'reporting.board.region' | translate }}</th>
+            <th scope="col" class="num">{{ 'reporting.board.income' | translate }}</th>
+            <th scope="col" class="num">{{ 'reporting.board.share' | translate }}</th>
+            <th scope="col" class="num">{{ 'reporting.board.result' | translate }}</th>
           </tr>
-        }
-      </tbody>
-      <tfoot>
-        <tr class="footer" data-testid="totals">
-          <th scope="row">{{ 'reporting.board.grandTotal' | translate }}</th>
-          <td class="num cell-nowrap" data-testid="total-income">{{ formatMoney(regions.totals.income) }}</td>
-          <td class="num cell-nowrap" data-testid="total-share">{{ totalShareText(regions.totals.income) }}</td>
-          <td class="num cell-nowrap" data-testid="total-result">{{ formatMoney(regions.totals.result) }}</td>
-        </tr>
-      </tfoot>
-    </bba-table>
+        </thead>
+        <tbody>
+          @for (row of regions.rows; track row.value?.id ?? 'unassigned') {
+            <tr [attr.data-code]="row.value?.code ?? 'unassigned'">
+              <th scope="row" class="value">
+                @if (row.value; as value) {
+                  <span class="mono code">{{ value.code }}</span
+                  >{{ value.name }}
+                  @if (!value.active) {
+                    <bba-status-tag class="tag" tone="neutral" [label]="'reporting.board.inactive' | translate" />
+                  }
+                } @else {
+                  <span class="unassigned">{{ 'reporting.board.unassigned' | translate }}</span>
+                }
+              </th>
+              <td class="num cell-nowrap" data-testid="row-income">{{ formatMoney(row.income) }}</td>
+              <td class="num cell-nowrap" data-testid="row-share">{{ shareText(row.incomeShareBp) }}</td>
+              <td class="num cell-nowrap" data-testid="row-result" [class.negative]="row.result < 0">{{ formatMoney(row.result) }}</td>
+            </tr>
+          }
+        </tbody>
+        <tfoot>
+          <tr class="footer" data-testid="totals">
+            <th scope="row">{{ 'reporting.board.grandTotal' | translate }}</th>
+            <td class="num cell-nowrap" data-testid="total-income">{{ formatMoney(regions.totals.income) }}</td>
+            <td class="num cell-nowrap" data-testid="total-share">{{ totalShareText(regions.totals.income) }}</td>
+            <td class="num cell-nowrap" data-testid="total-result">{{ formatMoney(regions.totals.result) }}</td>
+          </tr>
+        </tfoot>
+      </bba-table>
+      <bba-card data-testid="regions-chart" [heading]="'reporting.board.regionsChart' | translate">
+        <bba-bar-chart
+          [rows]="regionsChart().rows"
+          [accessibleName]="regionsChart().name"
+          [caption]="regionsChart().caption"
+          [tableHeadings]="regionsChart().headings"
+          [emptyTitle]="regionsChart().empty"
+        />
+      </bba-card>
+    </div>
   </section>
 
   <section class="section" data-testid="kpis" aria-labelledby="kpis-heading">

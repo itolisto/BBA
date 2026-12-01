@@ -30,6 +30,16 @@
       @if (totals.income === 0) {
         <p class="note" data-testid="no-income">{{ 'reporting.resultsByDimension.noIncome' | translate }}</p>
       }
+      <bba-card data-testid="results-chart" [heading]="chart().heading">
+        <bba-bar-chart
+          variant="diverging"
+          [rows]="chart().rows"
+          [accessibleName]="chart().name"
+          [caption]="rangeText()"
+          [tableHeadings]="chart().headings"
+          [emptyTitle]="'reporting.resultsByDimension.chartEmpty' | translate"
+        />
+      </bba-card>
       <bba-table
         data-testid="results-by-dimension"
         [label]="('reporting.resultsByDimension.title.' + kind() | translate) + ', ' + rangeText()"

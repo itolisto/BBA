@@ -42,3 +42,9 @@ tbody .value {
   margin: 0;
   color: var(--text-secondary);
 }
+// On paper the chart stays whole on its sheet, above the table.
+@media print {
+  bba-card {
+    break-inside: avoid;
+  }
+}

@@ -1,4 +1,5 @@
 export * from './lib/banner';
+export * from './lib/bar-chart';
 export * from './lib/breakpoints';
 export * from './lib/button';
 export * from './lib/button-toggle-group';

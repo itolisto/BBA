@@ -24,10 +24,33 @@ export function lastDayOf(year: number, month: number): number {
  * "Web of slice 11b"). A month is cut when its `to` is not its last day.
  */
 export function monthLabel(month: MonthFigures, labels: MonthLabels): string {
+  const { short, day } = monthParts(month, labels);
+  return day === null ? short : labels.cut(short, day);
+}
+
+/**
+ * A month's label under its column: the short name, and the cut month's marked "dic*", short enough that the axis never drops its
+ * neighbour for it (stage 3; the caption says where the asterisk stops, `cutNote`). The tooltip and the table keep `monthLabel`.
+ */
+export function monthAxisLabel(month: MonthFigures, labels: MonthLabels): string {
+  const { short, day } = monthParts(month, labels);
+  return day === null ? short : `${short}*`;
+}
+
+/** The cut month's short name and day, for the caption's note on the asterisk; null when the last month is whole. */
+export function cutOf(months: readonly MonthFigures[], labels: MonthLabels): { month: string; day: number } | null {
+  const last = months.at(-1);
+  if (!last) return null;
+  const { short, day } = monthParts(last, labels);
+  return day === null ? null : { month: short, day };
+}
+
+/** The short name and, for a month `asOf` cuts before its end, the day it stops at. */
+function monthParts(month: MonthFigures, labels: MonthLabels): { short: string; day: number | null } {
   const [year, number] = month.month.split('-').map(Number);
   const short = labels.short[number - 1] ?? month.month;
   const day = Number(month.to.slice(8, 10));
-  return day === lastDayOf(year, number) ? short : labels.cut(short, day);
+  return { short, day: day === lastDayOf(year, number) ? null : day };
 }
 
 /**

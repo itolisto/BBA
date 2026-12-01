@@ -1,4 +1,4 @@
-import { boardMonthlyAsOf, lastDayOf, monthLabel, monthlySeries, yearsSeries } from './monthly';
+import { boardMonthlyAsOf, cutOf, lastDayOf, monthAxisLabel, monthLabel, monthlySeries, yearsSeries } from './monthly';
 
 const LABELS = {
   short: ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'],
@@ -32,6 +32,19 @@ describe('monthLabel (UseCase-REP.md, "Web of slice 11b")', () => {
 
   it('keeps the raw month when it has no name', () => {
     expect(monthLabel(month('2026-13', '2026-13-15'), LABELS)).toBe('2026-13 (al 15)');
+  });
+});
+
+describe('monthAxisLabel and cutOf (stage 3: the cut month under its column)', () => {
+  it('marks the cut month with an asterisk and leaves a whole month as it is', () => {
+    expect(monthAxisLabel(month('2026-12', '2026-12-01'), LABELS)).toBe('dic*');
+    expect(monthAxisLabel(month('2026-11', '2026-11-30'), LABELS)).toBe('nov');
+  });
+
+  it('names the cut month and its day for the caption, or nothing when the last month is whole', () => {
+    expect(cutOf([month('2026-11', '2026-11-30'), month('2026-12', '2026-12-01')], LABELS)).toEqual({ month: 'dic', day: 1 });
+    expect(cutOf([month('2026-12', '2026-12-31')], LABELS)).toBeNull();
+    expect(cutOf([], LABELS)).toBeNull();
   });
 });
 

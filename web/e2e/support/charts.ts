@@ -6,11 +6,38 @@ import { type Locator, type Page, expect } from '@playwright/test';
  * and "Ver tabla" swaps the drawing for a table of the very figures.
  */
 
+/** A whole number with a comma every three digits ("1,234"), as the app writes it (es-GT). */
+const grouped = (whole: number): string => String(whole).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
 /** Integer cents as a chart writes a value in full: "Q 1,234.56", "-Q 1,234.56". */
 export const amount = (cents: number): string => {
   const absolute = Math.abs(cents);
-  return `${cents < 0 ? '-' : ''}Q ${Math.floor(absolute / 100).toLocaleString('en-US')}.${String(absolute % 100).padStart(2, '0')}`;
+  return `${cents < 0 ? '-' : ''}Q ${grouped(Math.floor(absolute / 100))}.${String(absolute % 100).padStart(2, '0')}`;
 };
+
+/** A share in basis points as the board writes it, one decimal of a percent ("87.0 %"), "—" with none. */
+export const share = (basisPoints: number | null): string => {
+  if (basisPoints === null) return '—';
+  const tenths = Math.floor((Math.abs(basisPoints) + 5) / 10);
+  return `${basisPoints < 0 ? '-' : ''}${grouped(Math.floor(tenths / 10))}.${tenths % 10} %`;
+};
+
+/** The rows of a `bba-bar-chart` in the order it draws them: the highest value first, ties in the given order (a stable sort). */
+export const ranked = <T>(rows: readonly T[], value: (row: T) => number): T[] => [...rows].sort((a, b) => value(b) - value(a));
+
+/**
+ * Where each bar of a `bba-bar-chart` lies against the zero line, read from the drawing: its fill (a chart token) and whether it runs
+ * right of the line (a value above zero) or left of it.
+ */
+export async function barSides(chart: Locator): Promise<{ fill: string; side: 'right' | 'left' }[]> {
+  return chart.locator('svg[role="img"]').evaluate((svg) => {
+    const zero = Number(svg.querySelector('line.zero')!.getAttribute('x1'));
+    return [...svg.querySelectorAll<SVGPathElement>(':scope > path')].map((path) => {
+      const box = path.getBBox();
+      return { fill: path.style.fill, side: box.x >= zero - 1 ? ('right' as const) : ('left' as const) };
+    });
+  });
+}
 
 /** The chart's category bands, in order. */
 export const bands = (chart: Locator): Locator => chart.locator('.band');

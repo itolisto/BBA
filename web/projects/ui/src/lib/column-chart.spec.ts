@@ -142,6 +142,14 @@ describe('bba-column-chart', () => {
     expect(written.at(-1)).toBe('dic (al 1)');
   });
 
+  it('writes the shorter axis label under a column, the band, the tooltip and the table keeping the category', () => {
+    const months = ['oct', 'nov', 'dic (al 1)'];
+    const { host } = create(months, [{ ...SALES, values: [1000, 2000, 3000] }], { axisLabels: ['oct', 'nov', 'dic*'] });
+    const written = [...host.querySelectorAll('text.tick[text-anchor="middle"]')].map((text) => text.textContent);
+    expect(written).toEqual(['oct', 'nov', 'dic*']);
+    expect(host.querySelectorAll('.band')[2].getAttribute('aria-label')).toBe('dic (al 1): Ventas netas Q 30.00');
+  });
+
   it('redraws at the paper width while the page prints, and back after', async () => {
     const { fixture, host } = create(['ene', 'feb', 'mar'], [SALES, RESULT]);
     await fixture.whenStable();

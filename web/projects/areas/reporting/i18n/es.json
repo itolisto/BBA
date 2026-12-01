@@ -246,7 +246,9 @@
       "unassigned": "Sin asignar",
       "inactive": "Inactivo",
       "grandTotal": "GRAN TOTAL",
-      "noIncome": "No hay ingresos en el rango: la participación no se calcula."
+      "noIncome": "No hay ingresos en el rango: la participación no se calcula.",
+      "chartName": "{{title}}, {{range}}",
+      "chartEmpty": "Sin resultados en el rango."
     },
     "figures": {
       "level": {
@@ -308,7 +310,8 @@
       "loading": "Cargando los meses…",
       "empty": "Sin ventas ni resultados registrados en {{year}}.",
       "month": "Mes",
-      "cutMonth": "{{month}} (al {{day}})"
+      "cutMonth": "{{month}} (al {{day}})",
+      "cutNote": "*{{month}}: hasta el {{day}}"
     },
     "pending": {
       "heading": "Por atender",
@@ -349,6 +352,9 @@
       "yearsChart": "Ventas netas y resultado por año",
       "yearsChartName": "Ventas netas y resultado por año, cifras al {{date}}",
       "yearColumn": "Año",
+      "regionsChart": "Ingresos por región",
+      "regionsChartName": "Ingresos por región, {{range}}",
+      "regionsChartEmpty": "Sin ingresos en {{range}}.",
       "regions": "Ingresos por región (ventas netas y otros ingresos), {{range}}",
       "region": "Región",
       "income": "Ingresos",

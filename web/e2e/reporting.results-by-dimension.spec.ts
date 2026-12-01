@@ -1,12 +1,14 @@
 import { type Locator, type Page, expect, test } from '@playwright/test';
 import { type EntryJson, accountByCode, headers, today, voidEntry } from './support/api';
+import { amount, bands, barSides, ranked, tableView } from './support/charts';
 import { branchId } from './support/purchase-orders';
 import { money } from './support/sales';
 import { USERS, signIn } from './support/session';
+import { EXPENSE_ACCOUNT } from './support/supplier-invoices';
 import { personPage } from './support/suppliers';
 
 interface ResultJson {
-  rows: { value: { code: string } | null; income: number; result: number; incomeShareBp: number | null }[];
+  rows: { value: { code: string; name: string } | null; income: number; result: number; incomeShareBp: number | null }[];
   totals: { income: number; result: number };
 }
 
@@ -48,6 +50,25 @@ async function postIncome(page: Page, concept: string, lines: { branchId: string
       lines: [
         { accountId: cash.id, debit: total, credit: 0 },
         ...lines.map((line) => ({ accountId: income.id, debit: 0, credit: line.cents, branchId: line.branchId }))
+      ]
+    },
+    headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
+  });
+  if (!answer.ok()) throw new Error(`posting an entry answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as EntryJson;
+}
+
+/** Posts a balanced entry as [page]'s user: one expense debited on [branch] ("Papelería y útiles", no dimension required) against cash. */
+async function postExpense(page: Page, concept: string, branch: string, cents: number): Promise<EntryJson> {
+  const expense = await accountByCode(page, EXPENSE_ACCOUNT, 'EXPENSE');
+  const cash = await accountByCode(page, CASH_ACCOUNT, 'ASSET');
+  const answer = await page.request.post('/api/v1/journal-entries', {
+    data: {
+      date: today(),
+      concept,
+      lines: [
+        { accountId: expense.id, debit: cents, credit: 0, branchId: branch },
+        { accountId: cash.id, debit: 0, credit: cents }
       ]
     },
     headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
@@ -151,6 +172,82 @@ test.describe('UC-REP-002 Result by dimension for a range of months', () => {
       await page.emulateMedia({ media: 'screen' });
     } finally {
       for (const entry of entries) await voidEntry(finance, entry, 'Limpieza de la prueba e2e');
+    }
+  });
+
+  test('TC-REP-002-10 the chart of the result', async ({ page, browser }) => {
+    // As TC-REP-002-01, with a loss: the accountant posts income on 0101 (region 01) and an expense on 0201 (region 02) larger than
+    // region 02's result so far, so region 02 ends the range at a loss; the finance manager voids both in `finally`.
+    await signIn(page, USERS.contador);
+    const finance = await personPage(browser, USERS.finance);
+    const entries: EntryJson[] = [];
+    const [year, month] = today().split('-').map(Number);
+    const from = `${year}-01`;
+    const to = `${year}-${String(month).padStart(2, '0')}`;
+    try {
+      const before = await resultOf(page, 'regions', from, to);
+      const southBefore = before.rows.find((row) => row.value?.code === '02')!.result;
+      const stamp = Date.now();
+      entries.push(await postIncome(page, `e2e grafica resultado ${stamp}`, [{ branchId: await branchId(page, '0101'), cents: 40_000 }]));
+      entries.push(
+        await postExpense(page, `e2e grafica perdida ${stamp}`, await branchId(page, '0201'), Math.max(southBefore, 0) + 12_345)
+      );
+      const regions = await resultOf(page, 'regions', from, to);
+      const south = regions.rows.find((row) => row.value?.code === '02')!;
+      expect(south.result).toBe(-12_345 + Math.min(southBefore, 0));
+      const name = (row: ResultJson['rows'][number]) => row.value?.name ?? 'Sin asignar';
+      const order = ranked(regions.rows, (row) => row.result);
+
+      await page.locator('[data-menu="result-by-region"]').click();
+      await expect(page.getByRole('heading', { name: 'Resultado por región', level: 1 })).toBeVisible();
+      const chart = page.getByTestId('results-chart');
+      await expect(chart.getByRole('img', { name: /^Resultado por región, / })).toBeVisible();
+
+      // One bar per row, "Sin asignar" included, the highest result first; each band named with its row and result.
+      await expect(bands(chart)).toHaveCount(regions.rows.length);
+      for (const [i, row] of order.entries()) {
+        await expect(bands(chart).nth(i)).toHaveAttribute('aria-label', `${name(row)}: Resultado ${amount(row.result)}`);
+      }
+      // The profits to the right of the zero line in chart-positive, the loss to its left in chart-negative (a row at 0 has no bar).
+      const sides = await barSides(chart);
+      expect(sides).toEqual(
+        order
+          .filter((row) => row.result !== 0)
+          .map((row) =>
+            row.result > 0 ? { fill: 'var(--chart-positive)', side: 'right' } : { fill: 'var(--chart-negative)', side: 'left' }
+          )
+      );
+
+      // The keyboard reaches the loss: its tooltip gives the region and its result with the sign written.
+      const lossAt = order.indexOf(south);
+      await bands(chart).first().focus();
+      for (let step = 0; step < lossAt; step++) await page.keyboard.press('ArrowDown');
+      await expect(bands(chart).nth(lossAt)).toBeFocused();
+      const tip = chart.locator('.tip');
+      await expect(tip).toContainText(name(south));
+      await expect(tip).toContainText(amount(south.result));
+      await expect(tip).toContainText('Resultado');
+      await page.keyboard.press('Escape');
+      await expect(tip).toHaveCount(0);
+
+      // "Ver tabla": each value with the same result as the report's table, in the chart's order; "Ver gráfica" brings it back.
+      const table = await tableView(chart);
+      expect(table.rows).toEqual(order.map((row) => [name(row), amount(row.result)]));
+      expect(table.total).toBeNull();
+      const report = page.getByTestId('results-by-dimension');
+      await expect(report.locator('tr[data-code="02"]').getByTestId('row-result')).toHaveText(money(south.result));
+      await chart.getByRole('button', { name: 'Ver gráfica' }).click();
+      await expect(chart.getByRole('img')).toBeVisible();
+
+      // Print: the chart is on paper with the report, its toggle is not.
+      await page.emulateMedia({ media: 'print' });
+      await expect(chart.getByRole('img')).toBeVisible();
+      await expect(chart.getByRole('button', { name: 'Ver tabla' })).toBeHidden();
+      await expect(report).toBeVisible();
+      await page.emulateMedia({ media: 'screen' });
+    } finally {
+      for (const entry of entries) await voidEntry(finance, entry, 'Limpieza de la prueba e2e');
+      await finance.context().close();
     }
   });
 });

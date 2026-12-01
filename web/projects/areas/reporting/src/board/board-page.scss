@@ -18,6 +18,12 @@
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   }
 }
+// The regions' table needs the wider share (four columns), its bars the narrower.
+.beside.regions {
+  @include bp.up(lg) {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+}
 .tiles bba-card {
   height: 100%;
   box-sizing: border-box;

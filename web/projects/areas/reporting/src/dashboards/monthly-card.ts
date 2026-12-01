@@ -5,7 +5,7 @@ import { CardComponent, ColumnChartComponent, ErrorStateComponent, SpinnerCompon
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { DashboardsApi } from './dashboards-api';
-import { monthLabel, monthlySeries } from './monthly';
+import { cutOf, monthAxisLabel, monthLabel, monthlySeries } from './monthly';
 
 const MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
@@ -26,6 +26,7 @@ const MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
       } @else if (answer(); as a) {
         <bba-column-chart
           [categories]="categories()"
+          [axisLabels]="axisLabels()"
           [series]="series()"
           [accessibleName]="name()"
           [caption]="caption()"
@@ -75,14 +76,18 @@ export class MonthlyCardComponent {
   };
 
   protected readonly categories = computed(() => (this.answer()?.months ?? []).map((month) => monthLabel(month, this.labels)));
+  protected readonly axisLabels = computed(() => (this.answer()?.months ?? []).map((month) => monthAxisLabel(month, this.labels)));
   protected readonly series = computed(() =>
     monthlySeries(this.answer()?.months ?? [], { netSales: this.tableHeadings[1], result: this.tableHeadings[2] })
   );
+  /** The cut, and when the last month is cut, what its asterisk means ("Del 01/01/2026 al 01/12/2026 · *dic: hasta el 1"). */
   protected readonly caption = computed(() => {
-    const totals = this.answer()?.totals;
-    return totals
-      ? (this.translate.instant('reporting.common.dates', { from: formatDate(totals.from), to: formatDate(totals.to) }) as string)
-      : '';
+    const answer = this.answer();
+    if (!answer) return '';
+    const totals = answer.totals;
+    const dates = this.translate.instant('reporting.common.dates', { from: formatDate(totals.from), to: formatDate(totals.to) }) as string;
+    const cut = cutOf(answer.months, this.labels);
+    return cut ? `${dates} · ${this.translate.instant('reporting.monthly.cutNote', cut) as string}` : dates;
   });
   /** The SVG's and the table's name: the heading and the cut ("Ventas y resultado por mes, del 01/01/2026 al 17/11/2026"). */
   protected readonly name = computed(() => {

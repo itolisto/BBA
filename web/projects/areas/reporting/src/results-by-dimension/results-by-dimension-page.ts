@@ -3,6 +3,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { RepApi, type ResultsByDimensionResponse } from '@bba/api';
 import {
+  BarChartComponent,
+  type BarChartRow,
+  CardComponent,
   ErrorStateComponent,
   type SelectOption,
   SelectComponent,
@@ -34,6 +37,8 @@ import { shareText, totalShareText } from '../shared/share';
     ReportHeaderComponent,
     MonthsFilterComponent,
     SelectComponent,
+    CardComponent,
+    BarChartComponent,
     TableComponent,
     StatusTagComponent,
     SpinnerComponent,
@@ -63,6 +68,24 @@ export class ResultsByDimensionPage extends MonthsPage implements OnInit {
     path: 'results-by-dimension',
     query: { kind: this.kind(), from: this.from(), to: this.to() }
   }));
+  /**
+   * "Resultado por {tipo}" drawn (UseCase-REP.md, "Web of slice 11b"): one diverging bar per row of the table, "Sin asignar"
+   * included, by its result, from the highest to the lowest (ties in the table's order), a profit right and a loss left.
+   */
+  protected readonly chart = computed(() => {
+    const t = (key: string, params?: object) => this.translate.instant(key, params) as string;
+    const title = t(`reporting.resultsByDimension.title.${this.kind()}`);
+    const rows: BarChartRow[] = (this.report()?.rows ?? []).map((row) => ({
+      label: row.value?.name ?? t('reporting.resultsByDimension.unassigned'),
+      value: row.result
+    }));
+    return {
+      rows,
+      heading: title,
+      name: t('reporting.resultsByDimension.chartName', { title, range: this.rangeText() }),
+      headings: [t(`reporting.resultsByDimension.column.${this.kind()}`), t('reporting.resultsByDimension.result')]
+    };
+  });
   protected readonly formatMoney = formatMoney;
   protected readonly shareText = shareText;
   protected readonly totalShareText = totalShareText;

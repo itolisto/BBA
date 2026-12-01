@@ -4,6 +4,8 @@ import { FormControl } from '@angular/forms';
 import { Router } from '@angular/router';
 import { type BoardKpis, type BoardResponse, type BoardYear, type Figure, RepApi } from '@bba/api';
 import {
+  BarChartComponent,
+  type BarChartRow,
   CardComponent,
   ColumnChartComponent,
   ErrorStateComponent,
@@ -41,6 +43,7 @@ import { shareText, totalShareText } from '../shared/share';
     ReportHeaderComponent,
     SelectComponent,
     CardComponent,
+    BarChartComponent,
     ColumnChartComponent,
     MonthlyCardComponent,
     KeyValueComponent,
@@ -88,13 +91,44 @@ export class BoardPage implements OnInit {
     const report = this.report();
     return report ? (this.translate.instant('reporting.board.asOf', { date: formatDate(report.asOf) }) as string) : '';
   });
-  protected readonly regionsHeading = computed(() => {
+  /** The regions' months ("Enero a noviembre de 2026"): the table's heading and the chart's caption. */
+  private readonly regionsRange = computed(() => {
     const regions = this.report()?.regions;
     if (!regions) return '';
     const [fromYear, fromMonth] = regions.from.split('-').map(Number);
     const toMonth = Number(regions.to.split('-')[1]);
-    const range = monthsText(this.translate, { year: fromYear, from: fromMonth, to: toMonth });
-    return this.translate.instant('reporting.board.regions', { range: range.charAt(0).toLowerCase() + range.slice(1) }) as string;
+    return monthsText(this.translate, { year: fromYear, from: fromMonth, to: toMonth });
+  });
+  protected readonly regionsHeading = computed(() => {
+    const range = this.regionsRange();
+    return range
+      ? (this.translate.instant('reporting.board.regions', { range: range.charAt(0).toLowerCase() + range.slice(1) }) as string)
+      : '';
+  });
+  /**
+   * "Ingresos por región" drawn (UseCase-REP.md, "Web of slice 11b"): one bar per row of the table, "Sin asignar" included, by its
+   * income, the largest first, in one colour (the regions are not ordered), its share at the bar's end. No bars when the total income
+   * is 0: the chart's empty state.
+   */
+  protected readonly regionsChart = computed(() => {
+    const regions = this.report()?.regions;
+    const range = this.regionsRange();
+    const t = (key: string) => this.translate.instant(key) as string;
+    const rows: BarChartRow[] =
+      regions && regions.totals.income !== 0
+        ? regions.rows.map((row) => ({
+            label: row.value?.name ?? t('reporting.board.unassigned'),
+            value: row.income,
+            note: shareText(row.incomeShareBp)
+          }))
+        : [];
+    return {
+      rows,
+      caption: range,
+      name: this.translate.instant('reporting.board.regionsChartName', { range }) as string,
+      headings: [t('reporting.board.region'), t('reporting.board.income'), t('reporting.board.share')],
+      empty: this.translate.instant('reporting.board.regionsChartEmpty', { range }) as string
+    };
   });
 
   protected readonly formatMoney = formatMoney;
