@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Loads the demo story of "Empresa Demo, S.A." through the real API, as the demo users.
 
-Local use only: run it once on a freshly seeded database (docker compose run --rm seed) with the API
+Local use only: run it once on a freshly seeded database (docker compose --profile seed up -d) with the API
 running in the dev profile on http://localhost:8080. Every record goes through the real endpoints, so
 approvals, segregation of duties, numbering and postings are the system's own.
 

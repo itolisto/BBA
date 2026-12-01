@@ -26,7 +26,7 @@ Before a commit request, from the repository root: `scripts/verify.sh` (add `--e
 
 ## Running against the local stack (development)
 
-From the repository root: `docker compose up -d`, `docker compose run --rm migrate`, `docker compose run --rm seed`. Then the API from `backend/`: `./gradlew :app:bootRun --args='--spring.profiles.active=dev'`. Then `npm start` here and sign in with a demo user of `../db/seeds/README.md` ("Demo users").
+From the repository root: `docker compose --profile seed up -d && docker compose wait seed` (migrations, then the demo seeds; `../db/README.md`). Then the API from `backend/`: `./gradlew :app:bootRun --args='--spring.profiles.active=dev'`. Then `npm start` here and sign in with a demo user of `../db/seeds/README.md` ("Demo users").
 
 ## Running the e2e specs
 

@@ -10,7 +10,7 @@ Each section has **Say** (a short script for the audience), **Do** (steps with t
 
 ### 1.1 Run the stack
 
-The stack is already up on this machine after the preparation of 2026-11-23: PostgreSQL, Redis and Mailpit in Docker, the API on `http://localhost:8080` and the web app on `http://localhost:4200`. If it is not, see `README.md` and `web/README.md` (database with `docker compose up -d`, then `migrate` and `seed`, the API with `./gradlew :app:bootRun --args='--spring.profiles.active=dev'`, the web with `npm start`).
+The stack is already up on this machine after the preparation of 2026-11-23: PostgreSQL, Redis and Mailpit in Docker, the API on `http://localhost:8080` and the web app on `http://localhost:4200`. If it is not, see `README.md` and `web/README.md` (database, migrations and seeds with `docker compose --profile seed up -d`, the API with `./gradlew :app:bootRun --args='--spring.profiles.active=dev'`, the web with `npm start`).
 
 Open **http://localhost:4200**. Emails of the invitation and password flows land in Mailpit, **http://localhost:18025** (nothing leaves the machine).
 
@@ -57,8 +57,8 @@ Loaded by `db/seeds` (the base) and `scripts/demo-data.py` (the story). All amou
 Journal entries, invoices and orders are never deleted, so a second rehearsal needs a clean database. From the repository root, **with the owner's yes** (it deletes all local data):
 
 ```sh
-docker compose down -v && docker compose up -d
-docker compose run --rm migrate && docker compose run --rm seed
+docker compose down -v
+docker compose --profile seed up -d && docker compose wait seed
 # restart the API (it signs everyone out), then:
 BBA_DEMO_PASSWORD=<from db/seeds/README.md> python3 -I scripts/demo-data.py
 ```

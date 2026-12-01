@@ -21,7 +21,7 @@ The rules are in `db/CLAUDE.md` (tenancy, standard columns, definer functions, i
 4. **Grants:** `bba_app` gets exactly what the use cases need: column-level `UPDATE` when only some columns change, no `DELETE` unless a use case deletes.
 5. **Indexes:** each named after the query it serves, leading with `tenant_id`, ending with the unique tiebreaker when it backs a sort. Record the plan (`EXPLAIN (ANALYZE, BUFFERS)` at projected volume) at the end of the migration or in the use case.
 6. **Counts:** follow the use case's `**Counts:**` line; a stored counter needs its trigger, its row in `db/COUNTERS.md` and a test.
-7. **Apply locally:** `docker compose run --rm migrate`. An uncommitted migration edited after applying needs the local volume recreated (`db/README.md`); never edit a committed one.
+7. **Apply locally:** `docker compose up -d && docker compose wait migrate` (Flyway applies what is pending; `db/README.md`). An uncommitted migration edited after applying needs the local volume recreated (`db/README.md`); never edit a committed one.
 8. **Entity** in the owning module, `internal`, in the use case's sub-package (`ledger.coa`): JPA mapping that `ddl-auto: validate` accepts; mark it read-only and write with conditional JPQL (`UPDATE ... WHERE id = :id AND version = :version`) when the write is guarded by `If-Match`. Repository `internal`; every list query has an explicit order ending in `id`.
 9. **Seeds** only if the demo needs rows: a numbered file in `db/seeds/` that binds the tenant per statement, is idempotent, and only adds rows; data files in `db/seeds/data/`; document the source in `db/seeds/README.md`.
 10. **Review:** run the `db-reviewer` agent on the migration and any SQL; apply its findings and have it confirm by running them.

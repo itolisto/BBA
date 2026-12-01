@@ -1,10 +1,13 @@
 # Local development stack (ADR-0011). Everything here is local-only: the passwords below are throwaway values
 # for a database that listens on 127.0.0.1, and they are never used anywhere else.
 #
-#   docker compose up -d                 PostgreSQL, Redis and Mailpit
-#   docker compose run --rm migrate      apply db/migrations as the owner role (Flyway, ADR-0007)
-#   docker compose run --rm seed         load db/seeds (demo data; never in production)
-#   docker compose down -v               stop and delete the local data
+#   docker compose up -d                  PostgreSQL, Redis, Mailpit, then db/migrations as the owner role (Flyway, ADR-0007)
+#   docker compose --profile seed up -d   the same, then db/seeds (demo data; never in production)
+#   docker compose wait migrate           (or `wait seed`) block until the job ends and return its exit code
+#   docker compose down -v                stop and delete the local data
+#
+# `up -d` returns before the jobs end and answers 0 even if a migration fails; `--wait` does not wait for them either.
+# Stopping the migrations at a version (BBA_MIGRATE_TARGET) and testing them on a throwaway copy: db/README.md.
 #
 # The e2e specs run on their own copy of this stack (scripts/e2e.sh): the same file under the project name bba-e2e,
 # with the host ports moved by BBA_PG_PORT, BBA_MAILPIT_SMTP_PORT and BBA_MAILPIT_UI_PORT. Its containers and volume
@@ -66,10 +69,10 @@ services:
       timeout: 3s
       retries: 30
 
-  # Tools: they run once and exit, and start only when asked for (`docker compose run --rm <name>`).
+  # One-shot jobs: each runs once and exits. `migrate` runs on every `up` (Flyway does nothing when nothing is pending);
+  # `seed` only with `--profile seed`, and only after `migrate` succeeded. How to use them: db/README.md.
   migrate:
     image: flyway/flyway:11-alpine
-    profiles: ["tools"]
     depends_on:
       postgres:
         condition: service_healthy
@@ -82,14 +85,16 @@ services:
       - -locations=filesystem:/flyway/sql
       - -validateMigrationNaming=true
       - -cleanDisabled=true
+      # Stop at a version (its number without the V, e.g. 20261113100000) to test migrations; default: all of them.
+      - -target=${BBA_MIGRATE_TARGET:-latest}
       - migrate
 
   seed:
     image: postgres:18-alpine
-    profiles: ["tools"]
+    profiles: ["seed"]
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     environment:
       PGHOST: postgres
       PGDATABASE: bba
