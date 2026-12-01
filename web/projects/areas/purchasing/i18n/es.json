@@ -313,6 +313,10 @@
         "due61To90": "61–90 días",
         "dueOver90": "Más de 90 días"
       },
+      "chart": "Antigüedad",
+      "chartOf": "Antigüedad de {{supplier}}",
+      "chartName": "{{title}}, al {{date}}",
+      "chartBucket": "Antigüedad",
       "emptyTitle": "Sin saldos por pagar",
       "emptyBody": "A esa fecha ningún proveedor tiene facturas pendientes de pago.",
       "nit": "NIT",

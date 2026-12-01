@@ -8,6 +8,16 @@
   grid-template-columns: repeat(auto-fill, minmax(min(24rem, 100%), 1fr));
   gap: var(--space-3);
 }
+// The year cards and their chart side by side from lg; one above the other below it and on paper.
+.beside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+  @include bp.up(lg) {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+}
 .tiles bba-card {
   height: 100%;
   box-sizing: border-box;
@@ -46,11 +56,18 @@ tbody .value {
 
 // On paper the three parts follow each other, the cards two to a row and never split between sheets.
 @media print {
+  .beside {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .tiles,
   .cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   bba-card {
     break-inside: avoid;
+  }
+  // A section's heading stays with what it heads (the charts made the board longer than a sheet).
+  h2 {
+    break-after: avoid;
   }
 }

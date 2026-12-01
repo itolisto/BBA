@@ -424,6 +424,10 @@
         "due61To90": "61–90 días",
         "dueOver90": "Más de 90 días"
       },
+      "chart": "Antigüedad",
+      "chartOf": "Antigüedad de {{customer}}",
+      "chartName": "{{title}}, al {{date}}",
+      "chartBucket": "Antigüedad",
       "column": {
         "current": "Corriente",
         "due1To30": "1–30",

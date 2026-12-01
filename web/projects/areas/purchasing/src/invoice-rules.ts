@@ -1,5 +1,5 @@
 import type { PayablesResponse, SupplierInvoiceResponse } from '@bba/api';
-import type { StatusTone } from '@bba/ui';
+import type { ChartColor, ColumnChartSeries, StatusTone } from '@bba/ui';
 import { dateFilterOf, idFilterOf, orderPageOf } from './order-rules';
 
 export type InvoiceStatus = SupplierInvoiceResponse['status'];
@@ -140,3 +140,14 @@ export function payablesQuery(url: PayablesUrl, today: string, size: number): Pa
 export const BUCKETS = ['current', 'due1To30', 'due31To60', 'due61To90', 'dueOver90'] as const;
 export type Bucket = (typeof BUCKETS)[number];
 export type PayablesTotals = PayablesResponse['totals'];
+
+/** The chart "Antigüedad": the ordinal steps from the newest bucket to the oldest (foundations.md, "Chart colours"). */
+export const AGING_COLORS: readonly ChartColor[] = ['chart-seq-1', 'chart-seq-2', 'chart-seq-3', 'chart-seq-4', 'chart-seq-5'];
+
+/**
+ * UC-PAY-005 "Antigüedad" (slice 11b): one column per bucket in the tiles' order from the answer's `totals` (every row, not the page's),
+ * each its own step of one hue.
+ */
+export function agingSeries(totals: PayablesTotals, label: string): ColumnChartSeries[] {
+  return [{ key: 'balance', label, kind: 'column', color: AGING_COLORS, values: BUCKETS.map((bucket) => totals[bucket]) }];
+}

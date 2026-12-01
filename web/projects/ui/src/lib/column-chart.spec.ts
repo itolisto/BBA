@@ -84,6 +84,17 @@ describe('bba-column-chart', () => {
     expect(host.querySelector('.tip')).toBeNull();
   });
 
+  it('follows the keyboard after the pointer: a focused band shows its own tooltip, not the hovered one', () => {
+    const { fixture, host } = create(['ene', 'feb', 'mar'], [SALES, RESULT]);
+    const bands = host.querySelectorAll<HTMLElement>('.band');
+    bands[2].dispatchEvent(new PointerEvent('pointerenter'));
+    fixture.detectChanges();
+    expect(host.querySelector('.tip strong')!.textContent).toBe('mar');
+    bands[0].dispatchEvent(new FocusEvent('focus'));
+    fixture.detectChanges();
+    expect(host.querySelector('.tip strong')!.textContent).toBe('ene');
+  });
+
   it('shows the tooltip with every series on focus, and hides it on Escape', () => {
     const { fixture, host } = create(['ene', 'feb', 'mar'], [SALES, RESULT]);
     const band = host.querySelectorAll<HTMLElement>('.band')[1];
@@ -121,6 +132,25 @@ describe('bba-column-chart', () => {
     expect(written.length).toBeLessThan(12);
     expect(written[0]).toBe('mes número 1');
     expect(host.querySelectorAll('.band')).toHaveLength(12);
+  });
+
+  it('always writes the last label, a cut month, even when it is the longest', () => {
+    const months = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic (al 1)'];
+    const { host } = create(months, [{ ...SALES, values: months.map((_, i) => (i + 1) * 1000) }]);
+    const written = [...host.querySelectorAll('text.tick[text-anchor="middle"]')].map((text) => text.textContent);
+    expect(written[0]).toBe('ene');
+    expect(written.at(-1)).toBe('dic (al 1)');
+  });
+
+  it('redraws at the paper width while the page prints, and back after', async () => {
+    const { fixture, host } = create(['ene', 'feb', 'mar'], [SALES, RESULT]);
+    await fixture.whenStable();
+    const viewBox = () => host.querySelector('.plot > svg')!.getAttribute('viewBox');
+    const screen = viewBox();
+    window.dispatchEvent(new Event('beforeprint'));
+    expect(viewBox()).toBe('0 0 680 236');
+    window.dispatchEvent(new Event('afterprint'));
+    expect(viewBox()).toBe(screen);
   });
 
   it('swaps the drawing for a table of the very same figures, with its total row, and back', () => {

@@ -5,6 +5,7 @@ import { Router } from '@angular/router';
 import { type BoardKpis, type BoardResponse, type BoardYear, type Figure, RepApi } from '@bba/api';
 import {
   CardComponent,
+  ColumnChartComponent,
   ErrorStateComponent,
   type KeyValueItem,
   KeyValueComponent,
@@ -20,6 +21,8 @@ import {
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { levelOf, levelTone, marginText, moneyText, ratioText } from '../dashboards/figures';
+import { MonthlyCardComponent } from '../dashboards/monthly-card';
+import { boardMonthlyAsOf, yearsSeries } from '../dashboards/monthly';
 import { boardYearOf, boardYears } from '../dashboards/params';
 import { Loader } from '../shared/loader';
 import { monthsText } from '../shared/range-text';
@@ -38,6 +41,8 @@ import { shareText, totalShareText } from '../shared/share';
     ReportHeaderComponent,
     SelectComponent,
     CardComponent,
+    ColumnChartComponent,
+    MonthlyCardComponent,
     KeyValueComponent,
     TableComponent,
     StatusTagComponent,
@@ -64,6 +69,21 @@ export class BoardPage implements OnInit {
   protected readonly loader = new Loader<BoardResponse>();
   protected readonly report = computed(() => this.loader.data);
   protected readonly title = computed(() => this.translate.instant('reporting.board.title', { year: this.year() }) as string);
+  /** The monthly card's date: December 31 of a past year, none for the current one (UC-REP-005, "Web of slice 11b"). */
+  protected readonly monthlyAsOf = computed(() => boardMonthlyAsOf(this.year(), this.currentYear));
+  /** "Comparación de años" drawn: per year its net sales and its result, grouped, on one axis (the board's `years`). */
+  protected readonly yearsChart = computed(() => {
+    const report = this.report();
+    const years = report?.years ?? [];
+    const t = (key: string) => this.translate.instant(key) as string;
+    const headings = [t('reporting.board.yearColumn'), t('reporting.figures.netSales'), t('reporting.figures.result')];
+    return {
+      categories: years.map((year) => String(year.year)),
+      series: yearsSeries(years, { netSales: headings[1], result: headings[2] }),
+      headings,
+      name: this.translate.instant('reporting.board.yearsChartName', { date: report ? formatDate(report.asOf) : '' }) as string
+    };
+  });
   protected readonly asOfText = computed(() => {
     const report = this.report();
     return report ? (this.translate.instant('reporting.board.asOf', { date: formatDate(report.asOf) }) as string) : '';

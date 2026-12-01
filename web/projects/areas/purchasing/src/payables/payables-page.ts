@@ -6,6 +6,8 @@ import { PayApi, type PayablesResponse, SupApi } from '@bba/api';
 import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,
+  CardComponent,
+  ColumnChartComponent,
   type ComboOption,
   ComboboxComponent,
   DateInputComponent,
@@ -25,7 +27,7 @@ import {
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { debounceTime, firstValueFrom } from 'rxjs';
-import { BUCKETS, type Bucket, DEFAULT_PAYABLE_SORT, asOfFilterOf, payableSortOf, payablesQuery } from '../invoice-rules';
+import { BUCKETS, type Bucket, DEFAULT_PAYABLE_SORT, agingSeries, asOfFilterOf, payableSortOf, payablesQuery } from '../invoice-rules';
 import { dateFilterOf, idFilterOf, orderPageOf } from '../order-rules';
 import { loadSuppliers, supplierOptions } from '@bba/widgets';
 
@@ -53,6 +55,8 @@ const PRINT_MAX_ROWS = 5000;
     RouterLink,
     PrintHeaderComponent,
     ButtonComponent,
+    CardComponent,
+    ColumnChartComponent,
     FiltersBarComponent,
     ComboboxComponent,
     DateInputComponent,
@@ -130,6 +134,16 @@ const PRINT_MAX_ROWS = 5000;
               />
             }
           } @else {
+            <bba-card data-testid="aging-chart" [heading]="chartTitle()">
+              <bba-column-chart
+                [categories]="chartCategories()"
+                [series]="chartSeries()"
+                [accessibleName]="chartName()"
+                [caption]="'purchasing.payables.printCut' | translate: { date: date(asOfShown()) }"
+                [tableHeadings]="chartHeadings()"
+                [totalRow]="true"
+              />
+            </bba-card>
             <bba-table
               data-testid="payables"
               [label]="'purchasing.payables.title' | translate"
@@ -304,15 +318,41 @@ export class PayablesPage implements OnInit {
     const load = this.load();
     return load.state === 'ready' && load.whole;
   });
+  /** The chosen supplier's legal name (A2): the printed cut and the chart's title name it. */
+  protected readonly supplierName = computed(() => {
+    const id = this.supplierFilter();
+    if (!id) return null;
+    return (
+      this.answer()?.items.find((row) => row.supplier.id === id)?.supplier.legalName ??
+      this.supplierChoices().find((option) => option.value === id)?.label ??
+      null
+    );
+  });
   /** The printed heading's cut: the date, and the supplier when one is chosen. */
   protected readonly cut = computed(() => {
     const date = this.translate.instant('purchasing.payables.printCut', { date: formatDate(this.asOfShown()) }) as string;
-    const id = this.supplierFilter();
-    if (!id) return date;
-    const name =
-      this.answer()?.items.find((row) => row.supplier.id === id)?.supplier.legalName ??
-      this.supplierChoices().find((option) => option.value === id)?.label;
+    const name = this.supplierName();
     return name ? `${date} · ${name}` : date;
+  });
+  /** The chart "Antigüedad" (slice 11b): the five buckets of `totals`, the supplier's alone with its filter, the title naming it. */
+  protected readonly chartTitle = computed(() => {
+    const supplier = this.supplierName();
+    return this.translate.instant(supplier ? 'purchasing.payables.chartOf' : 'purchasing.payables.chart', { supplier }) as string;
+  });
+  protected readonly chartName = computed(
+    () =>
+      this.translate.instant('purchasing.payables.chartName', { title: this.chartTitle(), date: formatDate(this.asOfShown()) }) as string
+  );
+  protected readonly chartCategories = computed(() =>
+    this.buckets.map((bucket) => this.translate.instant(`purchasing.payables.bucket.${bucket}`) as string)
+  );
+  protected readonly chartHeadings = computed(() => [
+    this.translate.instant('purchasing.payables.chartBucket') as string,
+    this.translate.instant('purchasing.payables.balance') as string
+  ]);
+  protected readonly chartSeries = computed(() => {
+    const answer = this.answer();
+    return answer ? agingSeries(answer.totals, this.chartHeadings()[1]) : [];
   });
   /** Before printing: every row of the cut on screen (UC-PAY-005 A3). */
   protected readonly prepare = (): Promise<boolean> => this.loadAll();

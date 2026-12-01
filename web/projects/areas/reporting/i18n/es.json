@@ -29,6 +29,20 @@
       "11": "Noviembre",
       "12": "Diciembre"
     },
+    "monthShort": {
+      "1": "ene",
+      "2": "feb",
+      "3": "mar",
+      "4": "abr",
+      "5": "may",
+      "6": "jun",
+      "7": "jul",
+      "8": "ago",
+      "9": "sep",
+      "10": "oct",
+      "11": "nov",
+      "12": "dic"
+    },
     "common": {
       "csv": "Descargar CSV",
       "print": "Imprimir",
@@ -288,6 +302,14 @@
       "email": "Correo",
       "profile": "Perfil"
     },
+    "monthly": {
+      "heading": "Ventas y resultado por mes",
+      "name": "Ventas y resultado por mes, del {{from}} al {{to}}",
+      "loading": "Cargando los meses…",
+      "empty": "Sin ventas ni resultados registrados en {{year}}.",
+      "month": "Mes",
+      "cutMonth": "{{month}} (al {{day}})"
+    },
     "pending": {
       "heading": "Por atender",
       "loading": "Cargando lo pendiente…",
@@ -324,6 +346,9 @@
       "years": "Comparación de años",
       "yearRange": "Del {{from}} al {{to}}",
       "noYears": "Ningún año abierto hasta {{year}}.",
+      "yearsChart": "Ventas netas y resultado por año",
+      "yearsChartName": "Ventas netas y resultado por año, cifras al {{date}}",
+      "yearColumn": "Año",
       "regions": "Ingresos por región (ventas netas y otros ingresos), {{range}}",
       "region": "Región",
       "income": "Ingresos",

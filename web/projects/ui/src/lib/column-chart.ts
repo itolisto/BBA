@@ -1,6 +1,7 @@
 import {
   afterNextRender,
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
   computed,
   DestroyRef,
@@ -10,10 +11,10 @@ import {
   signal,
   viewChild
 } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { TranslatePipe } from '@ngx-translate/core';
 import { ButtonComponent } from './button';
-import { barPath, ChartColor, chartColor, labelStride, niceAxis, px, scaleLinear } from './chart-scale';
+import { barPath, ChartColor, chartColor, labelStride, niceAxis, placeLabels, px, scaleLinear } from './chart-scale';
 import { EmptyStateComponent } from './empty-state';
 import { formatAmount, formatAxisMoney } from './format';
 import { TableComponent } from './table';
@@ -38,6 +39,8 @@ const CHAR = 7;
 const COLUMN_MAX = 24;
 const GAP = 2;
 const DEFAULT_WIDTH = 640;
+/** The width drawn for paper: about a letter page's text width, so the printed chart scales near 1:1 and its labels stay legible. */
+const PRINT_WIDTH = 680;
 
 /**
  * Columns for ordered categories, with at most one line on the same axis (components.md, "Charts"; the `dataviz` method). One SVG
@@ -51,7 +54,7 @@ const DEFAULT_WIDTH = 640;
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (empty()) {
-      <bba-empty-state icon="inbox" [title]="'ui.chart.empty' | translate" />
+      <bba-empty-state icon="inbox" [title]="emptyTitle() || ('ui.chart.empty' | translate)" />
     } @else {
       <div class="head">
         <span class="text-caption">{{ caption() }}</span>
@@ -188,6 +191,11 @@ const DEFAULT_WIDTH = 640;
       gap: var(--space-3);
       min-width: 0;
     }
+    @media print {
+      :host {
+        break-inside: avoid;
+      }
+    }
     .head,
     .legend {
       display: flex;
@@ -282,8 +290,12 @@ const DEFAULT_WIDTH = 640;
       font-variant-numeric: tabular-nums;
       pointer-events: none;
     }
+    /* The total row reads as content, as the reports' totals rows: not as the column headers the table's header cells look like. */
     tfoot :is(th, td) {
+      font-size: inherit;
       font-weight: var(--font-weight-semibold);
+      color: var(--text-primary);
+      background: var(--bg-sunken);
     }
   `
 })
@@ -302,6 +314,8 @@ export class ColumnChartComponent {
   readonly totalRow = input(false);
   /** A value in full, for the tooltip, the names and the table: `Q 1,234.56` / `-Q 1,234.56` by default (integer cents). */
   readonly format = input<(value: number) => string>(formatAmount);
+  /** The empty state's title, naming what has no figures ("Sin ventas ni resultados registrados en 2026."); a generic one by default. */
+  readonly emptyTitle = input('');
   /** The axis labels from its ticks; by default compact money with the default `format`, else `format` on each tick. */
   readonly axisFormat = input<((ticks: readonly number[]) => string[]) | null>(null);
 
@@ -319,6 +333,9 @@ export class ColumnChartComponent {
     return index !== null && index < this.categories().length ? index : null;
   });
   private readonly width = signal(DEFAULT_WIDTH);
+  /** While the page prints: the browser lays out the paper without telling the `ResizeObserver` first, so the drawing would be the
+   * screen's, scaled down to the sheet with tiny labels; it is redrawn at `PRINT_WIDTH` instead. */
+  private readonly printing = signal(false);
   private readonly plot = viewChild<ElementRef<HTMLElement>>('plot');
   private readonly host: HTMLElement = inject(ElementRef).nativeElement;
 
@@ -338,7 +355,7 @@ export class ColumnChartComponent {
     const categories = this.categories();
     const series = this.series();
     const count = Math.max(categories.length, 1);
-    const width = Math.max(this.width(), 200);
+    const width = this.printing() ? PRINT_WIDTH : Math.max(this.width(), 200);
     const axis = niceAxis(series.flatMap((s) => categories.map((_, i) => this.value(s, i))));
     const tickLabels =
       this.axisFormat()?.(axis.ticks) ?? (this.format() === formatAmount ? formatAxisMoney(axis.ticks) : axis.ticks.map(this.format()));
@@ -370,7 +387,15 @@ export class ColumnChartComponent {
       ? { color: this.colorOf(lineSeries, 0), dots, d: dots.map((dot, i) => `${i ? 'L' : 'M'}${dot.x},${dot.y}`).join('') }
       : null;
 
-    const stride = labelStride(band, Math.max(...categories.map((c) => c.length)), CHAR);
+    // The stride leaves room for every label but the last, which is always written (a cut month's is the longest, "dic (al 1)").
+    const stride = labelStride(band, Math.max(...categories.slice(0, -1).map((c) => c.length), 1), CHAR);
+    // A label is centred under its band, the last one pulled in so the drawing's right edge never cuts it.
+    const centers = categories.map((text, i) => Math.min(left + (i + 0.5) * band, width - (text.length * CHAR) / 2));
+    const written = placeLabels(
+      centers,
+      categories.map((text) => text.length * CHAR),
+      stride
+    );
     return {
       width: px(width),
       height: HEIGHT,
@@ -382,10 +407,7 @@ export class ColumnChartComponent {
       ticks: axis.ticks.map((tick, i) => ({ y: px(y(tick)) + 0.5, label: tickLabels[i], zero: tick === 0 })),
       columns,
       line,
-      // A label is centred under its band, the last one pulled in so the drawing's right edge never cuts it.
-      labels: categories.flatMap((text, i) =>
-        i % stride === 0 ? [{ text, x: px(Math.min(left + (i + 0.5) * band, width - (text.length * CHAR) / 2)) }] : []
-      ),
+      labels: written.map((i) => ({ text: categories[i], x: px(centers[i]) })),
       bands: categories.map((_, i) => ({
         x: px(left + i * band),
         startPct: ((left + i * band) / width) * 100,
@@ -406,6 +428,21 @@ export class ColumnChartComponent {
       });
       observer.observe(this.host);
       destroyRef.onDestroy(() => observer.disconnect());
+    });
+    // Redrawn for paper inside `beforeprint` itself (the change detection is run there, not scheduled), so the sheet gets it.
+    const view = inject(DOCUMENT).defaultView;
+    const changes = inject(ChangeDetectorRef);
+    const print = (printing: boolean) => () => {
+      this.printing.set(printing);
+      changes.detectChanges();
+    };
+    const before = print(true);
+    const after = print(false);
+    view?.addEventListener('beforeprint', before);
+    view?.addEventListener('afterprint', after);
+    destroyRef.onDestroy(() => {
+      view?.removeEventListener('beforeprint', before);
+      view?.removeEventListener('afterprint', after);
     });
   }
 
@@ -431,7 +468,9 @@ export class ColumnChartComponent {
   }
 
   protected focusBand(index: number): void {
+    // The latest gesture wins: a band reached by the keyboard shows its own tooltip, not the one the pointer left behind.
     this.dismissed.set(false);
+    this.hovered.set(null);
     this.roving.set(index);
     this.focused.set(index);
   }

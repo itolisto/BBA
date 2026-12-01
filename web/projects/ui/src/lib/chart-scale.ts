@@ -111,3 +111,21 @@ export function labelStride(bandWidth: number, longestLabel: number, charWidth =
   if (bandWidth <= 0) return 1;
   return Math.max(1, Math.ceil((longestLabel * charWidth + gap) / bandWidth));
 }
+
+/**
+ * The categories whose labels are written, given each label's centre and estimated width: every `stride`th from the first, and the
+ * last always (the newest category, often a cut month, "dic (al 1)"), dropping a written label it would overlap. Walks from the last
+ * to the first and keeps a label only when it ends `gap` before the one kept to its right.
+ */
+export function placeLabels(centers: readonly number[], widths: readonly number[], stride: number, gap = 8): number[] {
+  const last = centers.length - 1;
+  const kept: number[] = [];
+  let edge = Infinity;
+  for (let i = last; i >= 0; i--) {
+    if (i !== last && i % stride !== 0) continue;
+    if (centers[i] + widths[i] / 2 + gap > edge) continue;
+    kept.unshift(i);
+    edge = centers[i] - widths[i] / 2;
+  }
+  return kept;
+}

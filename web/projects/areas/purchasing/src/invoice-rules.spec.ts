@@ -1,4 +1,4 @@
-import { asOfFilterOf, invoiceListQuery, payablesQuery } from './invoice-rules';
+import { AGING_COLORS, agingSeries, asOfFilterOf, invoiceListQuery, payablesQuery } from './invoice-rules';
 
 const SUPPLIER = '00000000-0000-7000-8000-00000000000a';
 describe('invoiceListQuery (UC-PAY-001)', () => {
@@ -39,5 +39,20 @@ describe('payablesQuery (UC-PAY-005)', () => {
       size: 50
     });
     expect(payablesQuery({ orden: 'nit' }, '2026-11-23', 50)).toEqual({ sort: '-total', page: 1, size: 50 });
+  });
+});
+
+describe('agingSeries (UC-PAY-005, the chart "Antigüedad")', () => {
+  it('draws the five buckets of the totals in order, one ordinal step each', () => {
+    const [series, ...others] = agingSeries(
+      { total: 1060000, invoiceCount: 4, current: 500000, due1To30: 0, due31To60: 250000, due61To90: 10000, dueOver90: 300000 },
+      'Saldo'
+    );
+    expect(others).toEqual([]);
+    expect(series.label).toBe('Saldo');
+    expect(series.kind).toBe('column');
+    expect(series.values).toEqual([500000, 0, 250000, 10000, 300000]);
+    expect(series.color).toEqual(['chart-seq-1', 'chart-seq-2', 'chart-seq-3', 'chart-seq-4', 'chart-seq-5']);
+    expect(series.color).toBe(AGING_COLORS);
   });
 });

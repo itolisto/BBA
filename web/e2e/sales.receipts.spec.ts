@@ -1,5 +1,6 @@
 import { type Page, expect, test } from '@playwright/test';
 import { today } from './support/api';
+import { type AgingTotals, expectAgingChart } from './support/charts';
 import { choose } from './support/inventory';
 import { confirmDialog } from './support/purchase-orders';
 import { bankAccountByName } from './support/bank-movements';
@@ -143,6 +144,38 @@ test.describe('UC-SAL-006 See the receivables aged by customer', () => {
       await treasury.context().close();
     } finally {
       await voidSales(finance, [sale?.id ?? null]);
+    }
+  });
+  test('TC-SAL-006-10 the chart of the buckets', async ({ page, browser }) => {
+    // Departure from the test case: no sale more than 30 days overdue can be issued on a fresh stack (a sale is dated within the
+    // certifier's tolerance of today, BR-SAL-008), so the second customer's sale is current too. The chart is compared with the
+    // API's `totals` whatever their buckets hold, and with a page of one row, which must not change them.
+    await signIn(page, USERS.sales);
+    const finance = await personPage(browser, USERS.finance);
+    const sales: (string | null)[] = [];
+    try {
+      const customer = await customerByName(page, CREDIT_CUSTOMER);
+      const second = await customerByName(page, 'Fundación Educativa Maya');
+      sales.push((await creditSale(page, customer.id, 2)).id);
+      sales.push((await creditSale(page, second.id, 1)).id);
+      const treasury = await personPage(browser, USERS.treasury);
+      const totalsOf = async (query: string): Promise<AgingTotals> =>
+        ((await (await treasury.request.get(`/api/v1/receivables${query}`)).json()) as { totals: AgingTotals }).totals;
+      const totals = await totalsOf('');
+      // `totals` are every row's, not the page's: a page of one row answers the same five amounts.
+      expect(await totalsOf('?size=1')).toEqual(totals);
+
+      await treasury.goto('/ventas/cuentas-por-cobrar');
+      await expect(treasury.getByTestId('aging-chart').getByRole('heading', { name: 'Antigüedad', exact: true })).toBeVisible();
+      await expectAgingChart(treasury, totals);
+
+      // Filtered by one customer (A2): the chart is that customer's, and its title names it.
+      await treasury.goto(`/ventas/cuentas-por-cobrar?cliente=${customer.id}`);
+      await expect(treasury.getByTestId('aging-chart').getByRole('heading', { name: `Antigüedad de ${CREDIT_CUSTOMER}` })).toBeVisible();
+      await expectAgingChart(treasury, await totalsOf(`?customerId=${customer.id}`));
+      await treasury.context().close();
+    } finally {
+      await voidSales(finance, sales);
     }
   });
 });

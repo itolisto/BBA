@@ -1,4 +1,4 @@
-import { barPath, labelStride, niceAxis, scaleLinear } from './chart-scale';
+import { barPath, labelStride, niceAxis, placeLabels, scaleLinear } from './chart-scale';
 
 describe('niceAxis (ticks chosen on integer cents)', () => {
   it('spans zero and the largest value with round steps when every value is positive', () => {
@@ -69,5 +69,29 @@ describe('labelStride (thinned, never rotated)', () => {
   it('writes every Nth label when the bands are narrow', () => {
     // "nov (al 17)" is 11 characters: 85 px with its gap, in bands of 25 px.
     expect(labelStride(25, 11)).toBe(4);
+  });
+});
+
+describe('placeLabels', () => {
+  const centers = (count: number, band: number) => Array.from({ length: count }, (_, i) => (i + 0.5) * band);
+
+  it('writes every label that fits', () => {
+    expect(placeLabels(centers(4, 40), [21, 21, 21, 21], 1)).toEqual([0, 1, 2, 3]);
+  });
+
+  it('writes every Nth and always the last', () => {
+    expect(placeLabels(centers(12, 25), Array(12).fill(21), 2)).toEqual([0, 2, 4, 6, 8, 11]);
+  });
+
+  it('drops the written labels a long last label would overlap', () => {
+    // Twelve months at 75 px, the last "dic (al 1)" 70 px wide: "nov" still fits beside it.
+    const widths = [...Array(11).fill(21), 70];
+    expect(placeLabels(centers(12, 75), widths, 1)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    // At 25 px a band, every second month, and the last label takes the room of "nov".
+    expect(placeLabels(centers(12, 25), widths, 2)).toEqual([0, 2, 4, 6, 8, 11]);
+  });
+
+  it('writes nothing for no category', () => {
+    expect(placeLabels([], [], 1)).toEqual([]);
   });
 });

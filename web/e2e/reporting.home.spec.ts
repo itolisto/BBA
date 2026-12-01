@@ -1,6 +1,7 @@
 import { type Page, expect, test } from '@playwright/test';
 import { type EntryJson, today, voidEntry } from './support/api';
 import { postIncome } from './support/income';
+import { amount, bands, focusCategory, tableView } from './support/charts';
 import { USERS, fillSignIn, signIn } from './support/session';
 import { personPage } from './support/suppliers';
 
@@ -11,12 +12,17 @@ interface FigureJson {
 interface DashboardJson {
   asOf: string;
   preliminary: boolean;
-  results: { netSales: number; grossMarginBp: FigureJson; netMarginBp: FigureJson } | null;
+  results: { netSales: number; result: number; grossMarginBp: FigureJson; netMarginBp: FigureJson } | null;
   liquidity: { currentRatio: FigureJson; quickRatio: FigureJson } | null;
   cashAndBanks: { amount: number; accounts: number } | null;
   receivables: { amount: number; source: 'STORED' | 'AGING' } | null;
   payables: { amount: number; source: 'STORED' | 'AGING' } | null;
   inventory: { amount: number } | null;
+}
+interface MonthlyJson {
+  asOf: string;
+  months: { month: string; to: string; netSales: number; result: number }[];
+  totals: { from: string; to: string; netSales: number; result: number };
 }
 interface PendingJson {
   lines: { kind: string; count: number; waiting: number | null }[];
@@ -36,6 +42,25 @@ const quetzales = (cents: number): string => {
 async function dashboardOf(page: Page, asOf?: string): Promise<DashboardJson> {
   return (await (await page.request.get(`/api/v1/reports/dashboard${asOf ? `?asOf=${asOf}` : ''}`)).json()) as DashboardJson;
 }
+
+async function monthlyOf(page: Page, asOf?: string): Promise<MonthlyJson> {
+  return (await (await page.request.get(`/api/v1/reports/monthly-results${asOf ? `?asOf=${asOf}` : ''}`)).json()) as MonthlyJson;
+}
+
+const SHORT = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+/** A month as the chart names it: "nov", or "dic (al 1)" when the answer cuts it before its last day. */
+const monthText = (month: { month: string; to: string }): string => {
+  const [year, number] = month.month.split('-').map(Number);
+  const day = Number(month.to.slice(8, 10));
+  return day === new Date(Date.UTC(year, number, 0)).getUTCDate() ? SHORT[number - 1] : `${SHORT[number - 1]} (al ${day})`;
+};
+
+/** An earlier date of this year the home page takes: the 1st of this month, or the 15th of the last one on a 1st. */
+const earlierDate = (): string | null => {
+  const [year, month, day] = today().split('-').map(Number);
+  return day > 1 ? `${year}-${String(month).padStart(2, '0')}-01` : month > 1 ? `${year}-${String(month - 1).padStart(2, '0')}-15` : null;
+};
 
 async function pendingOf(page: Page): Promise<PendingJson> {
   return (await (await page.request.get('/api/v1/reports/pending')).json()) as PendingJson;
@@ -160,6 +185,110 @@ test.describe('UC-REP-003 Home page with the company key figures', () => {
       await expect(nobody.locator('[data-tile]')).toHaveCount(0);
     } finally {
       await nobody.context().close();
+    }
+  });
+
+  test('TC-REP-003-12 the monthly chart on the home page', async ({ page, browser }) => {
+    // The accountant posts one income entry today and one on the earlier date the spec moves to, so both cuts have net sales and a
+    // result to draw; the finance manager (FIN_GER, report.read) reads the chart and voids both in `finally`. The chart is compared with the API's answers for the same session.
+    const accountant = await personPage(browser, USERS.contador);
+    const finance = await personPage(browser, USERS.finance);
+    const entries: EntryJson[] = [];
+    try {
+      entries.push(await postIncome(accountant, `e2e meses ${Date.now()}`, [{ branchId: null, cents: 64_000 }]));
+      // A second entry on the earlier date the spec moves to, so the cut month has figures to draw there too.
+      const earlier = earlierDate();
+      if (earlier)
+        entries.push(await postIncome(accountant, `e2e meses antes ${Date.now()}`, [{ branchId: null, cents: 21_000 }], earlier));
+      await signIn(page, USERS.finance);
+      const answer = await monthlyOf(page);
+      const dashboard = await dashboardOf(page);
+      const month = Number(today().slice(5, 7));
+      expect(answer.months).toHaveLength(month);
+      expect(answer.totals.netSales).toBe(dashboard.results!.netSales);
+      expect(answer.totals.result).toBe(dashboard.results!.result);
+
+      // The card after "Resultado del año": a column per month from January to this one, the result as a line, one named image.
+      const card = page.getByTestId('monthly');
+      await expect(card.getByRole('heading', { name: 'Ventas y resultado por mes' })).toBeVisible();
+      await expect(card.getByRole('img')).toHaveAttribute(
+        'aria-label',
+        `Ventas y resultado por mes, del ${display(answer.totals.from)} al ${display(answer.asOf)}`
+      );
+      await expect(card.locator('.legend')).toHaveText(/Ventas netas\s+Resultado/);
+      await expect(bands(card)).toHaveCount(month);
+      const current = answer.months[month - 1];
+      expect(current.netSales).toBeGreaterThanOrEqual(64_000);
+      await expect(bands(card).nth(month - 1)).toHaveAttribute(
+        'aria-label',
+        `${monthText(current)}: Ventas netas ${amount(current.netSales)}, Resultado ${amount(current.result)}`
+      );
+
+      // The keyboard: one tab stop, the arrows move along the months, the focused month's tooltip gives its figures.
+      const tip = await focusCategory(card, month - 1);
+      await expect(tip).toContainText(monthText(current));
+      await expect(tip).toContainText(`${amount(current.netSales)} Ventas netas`);
+      await expect(tip).toContainText(`${amount(current.result)} Resultado`);
+
+      // "Ver tabla": every month's figures, and the total equal to the tiles "Ventas netas" and "Resultado".
+      const table = await tableView(card);
+      expect(table.rows).toEqual(answer.months.map((item) => [monthText(item), amount(item.netSales), amount(item.result)]));
+      expect(table.total).toEqual(['Total', amount(dashboard.results!.netSales), amount(dashboard.results!.result)]);
+      await expect(page.locator('[data-tile="netSales"]')).toContainText(quetzales(dashboard.results!.netSales));
+      await expect(page.locator('[data-tile="result"]')).toContainText(quetzales(dashboard.results!.result));
+      await card.getByRole('button', { name: 'Ver gráfica' }).click();
+
+      // An earlier date (UC-REP-007 A2): the months stop at that date's month, cut at the date, and still add up to the tiles.
+      if (earlier) {
+        const read = page.waitForResponse((response) => response.url().includes(`/api/v1/reports/monthly-results?asOf=${earlier}`));
+        await page.getByLabel('Fecha').fill(display(earlier));
+        await page.getByLabel('Fecha').blur();
+        await read;
+        const before = await monthlyOf(page, earlier);
+        const dashboardBefore = await dashboardOf(page, earlier);
+        expect(before.months).toHaveLength(Number(earlier.slice(5, 7)));
+        expect(before.months.at(-1)!.to).toBe(earlier);
+        expect(before.months.at(-1)!.netSales).toBeGreaterThanOrEqual(21_000);
+        await expect(bands(card)).toHaveCount(before.months.length);
+        await expect(bands(card).last()).toHaveAttribute(
+          'aria-label',
+          `${monthText(before.months.at(-1)!)}: Ventas netas ${amount(before.months.at(-1)!.netSales)}, Resultado ${amount(before.months.at(-1)!.result)}`
+        );
+        const tableBefore = await tableView(card);
+        expect(tableBefore.rows).toEqual(before.months.map((item) => [monthText(item), amount(item.netSales), amount(item.result)]));
+        expect(tableBefore.total).toEqual(['Total', amount(dashboardBefore.results!.netSales), amount(dashboardBefore.results!.result)]);
+      }
+
+      // The chart's failure leaves the tiles shown. The seeds never make the read fail, so the browser gets a 500 for it here.
+      await page.route('**/api/v1/reports/monthly-results**', (route) =>
+        route.fulfill({ status: 500, json: { code: 'INTERNAL_ERROR', traceId: 'e2e-monthly' } })
+      );
+      await page.goto('/');
+      await expect(card.getByRole('button', { name: 'Reintentar' })).toBeVisible();
+      await expect(page.locator('[data-tile="netSales"]')).toBeVisible();
+      await page.unroute('**/api/v1/reports/monthly-results**');
+      await card.getByRole('button', { name: 'Reintentar' }).click();
+      await expect(bands(card)).toHaveCount(month);
+
+      // A cashier (CAJERO, no report.read): no card, and the page never asks for the months.
+      const cashier = await (await browser.newContext()).newPage();
+      try {
+        const asked: string[] = [];
+        cashier.on('request', (request) => {
+          if (request.url().includes('/api/v1/reports/monthly-results')) asked.push(request.url());
+        });
+        await signIn(cashier, USERS.cashier);
+        await expect(cashier.getByTestId('pending')).toBeVisible();
+        await expect(cashier.getByTestId('session-card')).toBeVisible();
+        await expect(cashier.getByTestId('monthly')).toHaveCount(0);
+        expect(asked).toEqual([]);
+      } finally {
+        await cashier.context().close();
+      }
+    } finally {
+      for (const entry of entries) await voidEntry(finance, entry, 'Limpieza de la prueba e2e');
+      await accountant.context().close();
+      await finance.context().close();
     }
   });
 });

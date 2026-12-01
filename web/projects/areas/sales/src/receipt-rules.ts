@@ -1,5 +1,5 @@
 import type { ReceiptRequest, ReceiptResponse, ReceivablesResponse, SaleResponse } from '@bba/api';
-import type { StatusTone } from '@bba/ui';
+import type { ChartColor, ColumnChartSeries, StatusTone } from '@bba/ui';
 import { dateFilterOf, idFilterOf, pageOf } from './sale-rules';
 
 export type ReceiptStatus = ReceiptResponse['status'];
@@ -274,6 +274,17 @@ export function applicationPath(path: string): { line: number | null; field: str
 export const BUCKETS = ['current', 'due1To30', 'due31To60', 'due61To90', 'dueOver90'] as const;
 export type Bucket = (typeof BUCKETS)[number];
 export type ReceivablesTotals = ReceivablesResponse['totals'];
+
+/** The chart "Antigüedad": the ordinal steps from the newest bucket to the oldest (foundations.md, "Chart colours"). */
+export const AGING_COLORS: readonly ChartColor[] = ['chart-seq-1', 'chart-seq-2', 'chart-seq-3', 'chart-seq-4', 'chart-seq-5'];
+
+/**
+ * UC-SAL-006 "Antigüedad" (slice 11b): one column per bucket in the tiles' order from the answer's `totals` (every row, not the page's),
+ * each its own step of one hue.
+ */
+export function agingSeries(totals: ReceivablesTotals, label: string): ColumnChartSeries[] {
+  return [{ key: 'balance', label, kind: 'column', color: AGING_COLORS, values: BUCKETS.map((bucket) => totals[bucket]) }];
+}
 
 /** UC-SAL-006 step 5: 61–90 in the warning tone and +90 in the error tone; the others plain. */
 export const BUCKET_TONE: Readonly<Partial<Record<Bucket, 'warning' | 'danger'>>> = { due61To90: 'warning', dueOver90: 'danger' };

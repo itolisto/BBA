@@ -6,6 +6,8 @@ import { CliApi, type ReceivablesResponse, SalApi } from '@bba/api';
 import { type ApiError, FileDownload, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,
+  CardComponent,
+  ColumnChartComponent,
   type ComboOption,
   ComboboxComponent,
   DateInputComponent,
@@ -29,6 +31,7 @@ import {
   BUCKETS,
   BUCKET_TONE,
   type Bucket,
+  agingSeries,
   DEFAULT_RECEIVABLE_SORT,
   asOfFilterOf,
   receivableSortOf,
@@ -61,6 +64,8 @@ const PRINT_MAX_ROWS = 5000;
     RouterLink,
     PrintHeaderComponent,
     ButtonComponent,
+    CardComponent,
+    ColumnChartComponent,
     FiltersBarComponent,
     ComboboxComponent,
     DateInputComponent,
@@ -150,6 +155,16 @@ const PRINT_MAX_ROWS = 5000;
               />
             }
           } @else {
+            <bba-card data-testid="aging-chart" [heading]="chartTitle()">
+              <bba-column-chart
+                [categories]="chartCategories()"
+                [series]="chartSeries()"
+                [accessibleName]="chartName()"
+                [caption]="'sales.receivables.printCut' | translate: { date: date(asOfShown()) }"
+                [tableHeadings]="chartHeadings()"
+                [totalRow]="true"
+              />
+            </bba-card>
             <bba-table
               data-testid="receivables"
               [label]="'sales.receivables.title' | translate"
@@ -358,16 +373,40 @@ export class ReceivablesPage implements OnInit {
     const load = this.load();
     return load.state === 'ready' && load.whole;
   });
+  /** The chosen customer's legal name (A2): the printed cut and the chart's title name it. */
+  protected readonly customerName = computed(() => {
+    const id = this.customerFilter();
+    if (!id) return null;
+    return (
+      this.answer()?.items.find((row) => row.customer.id === id)?.customer.legalName ??
+      this.customerChoices().find((option) => option.value === id)?.label ??
+      null
+    );
+  });
   /** The printed heading's cut: the report's name with the date, and the customer when one is chosen (A3). */
   protected readonly cut = computed(() => {
     const date = this.translate.instant('sales.receivables.printCut', { date: formatDate(this.asOfShown()) }) as string;
     const title = this.translate.instant('sales.receivables.printTitle') as string;
-    const id = this.customerFilter();
-    const name = id
-      ? (this.answer()?.items.find((row) => row.customer.id === id)?.customer.legalName ??
-        this.customerChoices().find((option) => option.value === id)?.label)
-      : null;
-    return [title, date, name].filter(Boolean).join(' · ');
+    return [title, date, this.customerName()].filter(Boolean).join(' · ');
+  });
+  /** The chart "Antigüedad" (slice 11b): the five buckets of `totals`, the customer's alone with its filter, the title naming it. */
+  protected readonly chartTitle = computed(() => {
+    const customer = this.customerName();
+    return this.translate.instant(customer ? 'sales.receivables.chartOf' : 'sales.receivables.chart', { customer }) as string;
+  });
+  protected readonly chartName = computed(
+    () => this.translate.instant('sales.receivables.chartName', { title: this.chartTitle(), date: formatDate(this.asOfShown()) }) as string
+  );
+  protected readonly chartCategories = computed(() =>
+    this.buckets.map((bucket) => this.translate.instant(`sales.receivables.bucket.${bucket}`) as string)
+  );
+  protected readonly chartHeadings = computed(() => [
+    this.translate.instant('sales.receivables.chartBucket') as string,
+    this.translate.instant('sales.receivables.balance') as string
+  ]);
+  protected readonly chartSeries = computed(() => {
+    const answer = this.answer();
+    return answer ? agingSeries(answer.totals, this.chartHeadings()[1]) : [];
   });
   /** Before printing: every row of the cut on screen (UC-SAL-006 A3). */
   protected readonly prepare = (): Promise<boolean> => this.loadAll();

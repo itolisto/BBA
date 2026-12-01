@@ -1,5 +1,6 @@
 import { type Browser, type Page, expect, test } from '@playwright/test';
 import { accountByCode } from './support/api';
+import { type AgingTotals, expectAgingChart } from './support/charts';
 import { choose, productByCode, stockByBranch } from './support/inventory';
 import { SUPPLIER, act, branchId, confirmDialog, finish, orderOf, pick, supplierId, todayGT } from './support/purchase-orders';
 import { USERS, signIn } from './support/session';
@@ -449,6 +450,58 @@ test.describe('UC-PAY-005 See the payables aged by supplier', () => {
       await expect(treasury.getByTestId('as-of')).toBeHidden();
     } finally {
       await voidAll(finance, [id]);
+    }
+  });
+  test('TC-PAY-005-08 the chart of the buckets', async ({ page, browser }) => {
+    // The accountant records an invoice today from the usual supplier and one dated 75 days ago from the second seeded supplier
+    // (30 credit days, so 45 days overdue: "31–60 días"); the finance manager voids both in `finally`, newest first.
+    await signIn(page, USERS.contador);
+    const finance = await personPage(browser, USERS.finance);
+    const ids: (string | null)[] = [];
+    try {
+      const account = await accountByCode(page, EXPENSE_ACCOUNT, 'EXPENSE');
+      const second = (
+        (await (await page.request.get(`/api/v1/suppliers?q=${encodeURIComponent(SMALL_SUPPLIER)}&size=200`)).json()) as {
+          items: { id: string; legalName: string }[];
+        }
+      ).items.find((item) => item.legalName === SMALL_SUPPLIER)!;
+      const [year, month, day] = todayGT().split('-').map(Number);
+      const overdue = new Date(Date.UTC(year, month - 1, day - 75)).toISOString().slice(0, 10);
+      ids.push(
+        (
+          await recordInvoice(page, {
+            supplierId: second.id,
+            dteType: 'FACT',
+            dteSeries: 'A',
+            dteNumber: freshDte(),
+            invoiceDate: overdue,
+            branchId: await branchId(page),
+            vatCredit: true,
+            lines: [{ kind: 'GASTO', description: 'Papelería atrasada e2e', accountId: account.id, quantity: 1_000, unitPrice: 56_000 }]
+          })
+        ).id
+      );
+      ids.push((await recordExpenseInvoice(page)).id);
+
+      const treasury = await personPage(browser, USERS.treasury);
+      const totalsOf = async (query: string): Promise<AgingTotals> =>
+        ((await (await treasury.request.get(`/api/v1/payables${query}`)).json()) as { totals: AgingTotals }).totals;
+      const totals = await totalsOf('');
+      expect(totals.due31To60).toBeGreaterThanOrEqual(56_000);
+      // `totals` are every row's, not the page's.
+      expect(await totalsOf('?size=1')).toEqual(totals);
+
+      await treasury.goto('/compras/cuentas-por-pagar');
+      await expect(treasury.getByTestId('aging-chart').getByRole('heading', { name: 'Antigüedad', exact: true })).toBeVisible();
+      await expectAgingChart(treasury, totals);
+
+      // Filtered by one supplier (A2): the chart is that supplier's, and its title names it.
+      await treasury.goto(`/compras/cuentas-por-pagar?proveedor=${second.id}`);
+      await expect(treasury.getByTestId('aging-chart').getByRole('heading', { name: `Antigüedad de ${SMALL_SUPPLIER}` })).toBeVisible();
+      await expectAgingChart(treasury, await totalsOf(`?supplierId=${second.id}`));
+      await treasury.context().close();
+    } finally {
+      await voidAll(finance, ids);
     }
   });
 });

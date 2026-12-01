@@ -22,7 +22,8 @@ import { debounceTime, firstValueFrom } from 'rxjs';
 import { DashboardsApi } from '../dashboards/dashboards-api';
 import { plural, levelOf, levelTone, marginText, moneyText, ratioText } from '../dashboards/figures';
 import { balanceSheetLink, boardLink, controlCentreLink, incomeStatementLink, payablesLink, receivablesLink } from '../dashboards/links';
-import { FIRST_DATE, asOfOf, showTodayOnly } from '../dashboards/params';
+import { MonthlyCardComponent } from '../dashboards/monthly-card';
+import { FIRST_DATE, asOfOf, dashboardQuery, showTodayOnly } from '../dashboards/params';
 import { isIsoDate } from '../shared/months';
 import { Loader } from '../shared/loader';
 import { PendingCardComponent } from './pending-card';
@@ -54,6 +55,7 @@ interface Tile {
     ErrorStateComponent,
     DateInputComponent,
     PendingCardComponent,
+    MonthlyCardComponent,
     RouterLink,
     TranslatePipe
   ],
@@ -94,6 +96,8 @@ export class HomePage implements OnInit {
   protected readonly canStock = computed(() => this.store.permissions().has('stock.read'));
   /** `report.read`: the links to "Junta directiva" and "Centro de control" ("Ver también"). */
   protected readonly canReport = computed(() => this.store.permissions().has('report.read'));
+  /** The monthly card's date: none at today, as the tiles' (UC-REP-007 step 2). */
+  protected readonly monthlyAsOf = computed(() => dashboardQuery(this.asOf(), this.today).asOf ?? null);
 
   protected readonly resultTiles = computed<Tile[]>(() => {
     const results = this.answer()?.results;

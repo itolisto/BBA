@@ -1,0 +1,120 @@
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import type { MonthlyResultsResponse } from '@bba/api';
+import { type ApiError, toApiError } from '@bba/core';
+import { CardComponent, ColumnChartComponent, ErrorStateComponent, SpinnerComponent, formatDate } from '@bba/ui';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { firstValueFrom } from 'rxjs';
+import { DashboardsApi } from './dashboards-api';
+import { monthLabel, monthlySeries } from './monthly';
+
+const MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+
+/**
+ * The card "Ventas y resultado por mes" (UC-REP-007 drawn on "Inicio", UC-REP-003, and on "Junta directiva", UC-REP-005): a column of
+ * net sales per month and a line of the result on one axis, with "Ver tabla" (UseCase-REP.md, "Web of slice 11b"). Its own request,
+ * loading and error states, so it never holds up the rest of the page; a refetch keeps the previous drawing until the answer comes.
+ * The page shows it only to a holder of `report.read`, so nobody else asks for it.
+ */
+@Component({
+  selector: 'bba-monthly-card',
+  imports: [CardComponent, ColumnChartComponent, ErrorStateComponent, SpinnerComponent, TranslatePipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <bba-card data-testid="monthly" [heading]="heading" [attr.aria-busy]="loading()">
+      @if (error(); as error) {
+        <bba-error-state [compact]="true" [error]="error" (retry)="reload()" />
+      } @else if (answer(); as a) {
+        <bba-column-chart
+          [categories]="categories()"
+          [series]="series()"
+          [accessibleName]="name()"
+          [caption]="caption()"
+          [tableHeadings]="tableHeadings"
+          [totalRow]="true"
+          [emptyTitle]="'reporting.monthly.empty' | translate: { year: a.year }"
+        />
+      } @else {
+        <bba-spinner [compact]="true" [label]="'reporting.monthly.loading' | translate" />
+      }
+    </bba-card>
+  `,
+  styles: `
+    :host {
+      display: block;
+      min-width: 0;
+    }
+    /* On paper the card stays whole on one sheet, as the board's other cards. */
+    @media print {
+      :host {
+        break-inside: avoid;
+      }
+    }
+  `
+})
+export class MonthlyCardComponent {
+  /** The date the months stop at; null for the server's today (no `asOf`, UC-REP-007 step 2). */
+  readonly asOf = input.required<string | null>();
+
+  private readonly api = inject(DashboardsApi);
+  private readonly translate = inject(TranslateService);
+  private generation = 0;
+
+  protected readonly answer = signal<MonthlyResultsResponse | null>(null);
+  protected readonly error = signal<ApiError | null>(null);
+  protected readonly loading = signal(true);
+
+  protected readonly heading = this.t('reporting.monthly.heading');
+  protected readonly tableHeadings = [
+    this.t('reporting.monthly.month'),
+    this.t('reporting.figures.netSales'),
+    this.t('reporting.figures.result')
+  ];
+  private readonly labels = {
+    short: MONTHS.map((month) => this.t(`reporting.monthShort.${month}`)),
+    cut: (month: string, day: number) => this.translate.instant('reporting.monthly.cutMonth', { month, day }) as string
+  };
+
+  protected readonly categories = computed(() => (this.answer()?.months ?? []).map((month) => monthLabel(month, this.labels)));
+  protected readonly series = computed(() =>
+    monthlySeries(this.answer()?.months ?? [], { netSales: this.tableHeadings[1], result: this.tableHeadings[2] })
+  );
+  protected readonly caption = computed(() => {
+    const totals = this.answer()?.totals;
+    return totals
+      ? (this.translate.instant('reporting.common.dates', { from: formatDate(totals.from), to: formatDate(totals.to) }) as string)
+      : '';
+  });
+  /** The SVG's and the table's name: the heading and the cut ("Ventas y resultado por mes, del 01/01/2026 al 17/11/2026"). */
+  protected readonly name = computed(() => {
+    const totals = this.answer()?.totals;
+    return totals
+      ? (this.translate.instant('reporting.monthly.name', { from: formatDate(totals.from), to: formatDate(totals.to) }) as string)
+      : this.heading;
+  });
+
+  constructor() {
+    effect(() => {
+      this.asOf();
+      untracked(() => void this.reload());
+    });
+  }
+
+  protected async reload(): Promise<void> {
+    const generation = ++this.generation;
+    const asOf = this.asOf();
+    this.loading.set(true);
+    this.error.set(null);
+    try {
+      const answer = await firstValueFrom(this.api.monthly(asOf));
+      if (generation === this.generation) this.answer.set(answer);
+    } catch (error) {
+      if (generation === this.generation) this.error.set(toApiError(error));
+    } finally {
+      if (generation === this.generation) this.loading.set(false);
+    }
+  }
+
+  private t(key: string): string {
+    return this.translate.instant(key) as string;
+  }
+}
