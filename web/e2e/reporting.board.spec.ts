@@ -26,6 +26,7 @@ interface BoardJson {
 }
 
 interface MonthlyJson {
+  preliminary: boolean;
   months: { month: string; netSales: number; result: number }[];
   totals: { netSales: number; result: number };
 }
@@ -146,6 +147,9 @@ test.describe('UC-REP-005 Board view of a year', () => {
       // "Ventas y resultado por mes": a column per month to the current one; its total equals the year card.
       const months = page.getByTestId('monthly');
       await expect(bands(months)).toHaveCount(Number(today().slice(5, 7)));
+      // The answer's `preliminary` as the tag "Preliminar" in the card's head (BR-FIN-004 Draft), on screen and on paper.
+      expect(monthly.preliminary).toBe(true);
+      await expect(months.getByTestId('monthly-preliminary')).toHaveText('Preliminar');
       const monthsTable = await tableView(months);
       expect(monthsTable.rows.map((row) => row.slice(1))).toEqual(
         monthly.months.map((item) => [amount(item.netSales), amount(item.result)])
@@ -180,6 +184,7 @@ test.describe('UC-REP-005 Board view of a year', () => {
       await page.emulateMedia({ media: 'print' });
       await expect(years.getByRole('img')).toBeVisible();
       await expect(months.getByRole('img')).toBeVisible();
+      await expect(months.getByTestId('monthly-preliminary')).toBeVisible();
       await expect(regions.getByRole('img')).toBeVisible();
       await expect(years.getByRole('button', { name: 'Ver tabla' })).toBeHidden();
       await expect(months.getByRole('button', { name: 'Ver tabla' })).toBeHidden();

@@ -234,8 +234,13 @@ test.describe('UC-REP-002 Result by dimension for a range of months', () => {
       const table = await tableView(chart);
       expect(table.rows).toEqual(order.map((row) => [name(row), amount(row.result)]));
       expect(table.total).toBeNull();
+      // Every row of the chart's table against the report's own row of the same value, "Sin asignar" included.
       const report = page.getByTestId('results-by-dimension');
-      await expect(report.locator('tr[data-code="02"]').getByTestId('row-result')).toHaveText(money(south.result));
+      for (const row of regions.rows) {
+        await expect(report.locator(`tr[data-code="${row.value?.code ?? 'unassigned'}"]`).getByTestId('row-result')).toHaveText(
+          money(row.result)
+        );
+      }
       await chart.getByRole('button', { name: 'Ver gráfica' }).click();
       await expect(chart.getByRole('img')).toBeVisible();
 

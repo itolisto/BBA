@@ -43,6 +43,6 @@ Status stays Accepted. Decided by the user on 2026-12-01, with the design of sli
 
 **Consequences.**
 
-- `components.md` catalogues `bba-column-chart` and `bba-bar-chart` (not built); `SKILL.md` no longer lists the charts library as undecided; `artifact/open-questions.md` item 9 is closed; `prototype-audit.md` maps the prototype's `div` bars to the two components; `tokens.json` gains the chart colours and `foundations.md` their section and inventory.
+- `components.md` catalogues `bba-column-chart` and `bba-bar-chart` (built 2026-12-01, slice 11b: `bba-column-chart` in stage 1, 9da2912, first used in stage 2, 0b830ba; `bba-bar-chart` in stage 3, 069126e); `SKILL.md` no longer lists the charts library as undecided; `artifact/open-questions.md` item 9 is closed; `prototype-audit.md` maps the prototype's `div` bars to the two components; `tokens.json` gains the chart colours and `foundations.md` their section and inventory.
 - A chart form the two components cannot draw is a change to the catalogue first, and a reason to look at a library again; this amendment does not forbid one later, it makes none needed now.
 - Staleness check (2026-12-01): `docs/architecture/arquitectura-tecnica.md` names no chart library and no chart (searched "gráfic", "chart"), so it is not stale; `web/CLAUDE.md` names none either; `UseCase-REP.md`'s lines that deferred charts for want of a library were rewritten with slice 11b. The generated `web/projects/ui/src/styles/_tokens.scss` was regenerated from `tokens.json` (`export-css.py`) in the same change.

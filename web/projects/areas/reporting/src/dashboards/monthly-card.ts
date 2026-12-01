@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import type { MonthlyResultsResponse } from '@bba/api';
 import { type ApiError, toApiError } from '@bba/core';
-import { CardComponent, ColumnChartComponent, ErrorStateComponent, SpinnerComponent, formatDate } from '@bba/ui';
+import { CardComponent, ColumnChartComponent, ErrorStateComponent, SpinnerComponent, StatusTagComponent, formatDate } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { DashboardsApi } from './dashboards-api';
@@ -13,14 +13,18 @@ const MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
  * The card "Ventas y resultado por mes" (UC-REP-007 drawn on "Inicio", UC-REP-003, and on "Junta directiva", UC-REP-005): a column of
  * net sales per month and a line of the result on one axis, with "Ver tabla" (UseCase-REP.md, "Web of slice 11b"). Its own request,
  * loading and error states, so it never holds up the rest of the page; a refetch keeps the previous drawing until the answer comes.
+ * The tag "Preliminar" in its head while the answer is preliminary (BR-FIN-004 Draft), as "Resultado del año" carries it; it prints.
  * The page shows it only to a holder of `report.read`, so nobody else asks for it.
  */
 @Component({
   selector: 'bba-monthly-card',
-  imports: [CardComponent, ColumnChartComponent, ErrorStateComponent, SpinnerComponent, TranslatePipe],
+  imports: [CardComponent, ColumnChartComponent, ErrorStateComponent, SpinnerComponent, StatusTagComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <bba-card data-testid="monthly" [heading]="heading" [attr.aria-busy]="loading()">
+      @if (answer()?.preliminary) {
+        <bba-status-tag meta tone="warning" data-testid="monthly-preliminary" [label]="'reporting.common.preliminary' | translate" />
+      }
       @if (error(); as error) {
         <bba-error-state [compact]="true" [error]="error" (retry)="reload()" />
       } @else if (answer(); as a) {
@@ -43,6 +47,10 @@ const MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
     :host {
       display: block;
       min-width: 0;
+    }
+    /* The card's head is a column: the tag keeps its own width, as in the reports' header. */
+    bba-status-tag {
+      align-self: flex-start;
     }
     /* On paper the card stays whole on one sheet, as the board's other cards. */
     @media print {

@@ -21,6 +21,7 @@ interface DashboardJson {
 }
 interface MonthlyJson {
   asOf: string;
+  preliminary: boolean;
   months: { month: string; to: string; netSales: number; result: number }[];
   totals: { from: string; to: string; netSales: number; result: number };
 }
@@ -211,6 +212,9 @@ test.describe('UC-REP-003 Home page with the company key figures', () => {
       // The card after "Resultado del año": a column per month from January to this one, the result as a line, one named image.
       const card = page.getByTestId('monthly');
       await expect(card.getByRole('heading', { name: 'Ventas y resultado por mes' })).toBeVisible();
+      // The answer's `preliminary` as the tag "Preliminar" in the card's head, as "Resultado del año" carries it (BR-FIN-004 Draft).
+      expect(answer.preliminary).toBe(true);
+      await expect(card.getByTestId('monthly-preliminary')).toHaveText('Preliminar');
       await expect(card.getByRole('img')).toHaveAttribute(
         'aria-label',
         `Ventas y resultado por mes, del ${display(answer.totals.from)} al ${display(answer.asOf)}`
@@ -253,6 +257,14 @@ test.describe('UC-REP-003 Home page with the company key figures', () => {
         await expect(bands(card).last()).toHaveAttribute(
           'aria-label',
           `${monthText(before.months.at(-1)!)}: Ventas netas ${amount(before.months.at(-1)!.netSales)}, Resultado ${amount(before.months.at(-1)!.result)}`
+        );
+        // The earlier date is the 1st or the 15th, never a month's last day, so its month is always cut: "dic*" under its column
+        // and "*dic: hasta el 1" in the caption (stage 3; the band, the tooltip and the table keep "dic (al 1)").
+        const cutMonth = SHORT[Number(earlier.slice(5, 7)) - 1];
+        const cutDay = Number(earlier.slice(8, 10));
+        await expect(card.locator('svg text.tick[text-anchor="middle"]').last()).toHaveText(`${cutMonth}*`);
+        await expect(card.locator('.head .text-caption')).toHaveText(
+          `Del ${display(before.totals.from)} al ${display(earlier)} · *${cutMonth}: hasta el ${cutDay}`
         );
         const tableBefore = await tableView(card);
         expect(tableBefore.rows).toEqual(before.months.map((item) => [monthText(item), amount(item.netSales), amount(item.result)]));

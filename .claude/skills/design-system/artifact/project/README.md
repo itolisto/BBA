@@ -26,9 +26,9 @@ Status: light values come from the prototype's original base block (`docs/protot
 
 - `body.light-theme` / `body.dark-theme`, set at startup by a `ThemeService` (first visit follows `prefers-color-scheme`, then the user's choice is remembered), so every page including login has tokens. Without the body class every colour token is undefined: the service is provided in `app.config.ts`, never per feature.
 - Light and dark define exactly the same token names (the script fails if they differ).
-- Angular Material reads its own `--mat-sys-*` colours from a Material 3 theme generated from the brand colours (`ng generate @angular/material:theme-color --primary-color=<brand> --neutral-color=<text-muted> --error-color=<danger> --is-scss`), scoped under the two body classes. Regenerate it when `brand`, `text-muted` or `danger` change. Features never use `--mat-sys-*`; Material components are re-skinned once through `mat.*-overrides` token APIs that read our tokens.
+- Angular Material reads its own `--mat-sys-*` colours from a Material 3 theme generated from the brand colours (`ng generate @angular/material:theme-color --primary-color=<brand> --neutral-color=<text-muted> --error-color=<danger> --is-scss --directory=projects/ui/src/styles/`, run in `web/`), scoped under the two body classes in `web/projects/ui/src/styles/_material.scss`. Regenerate it when `brand`, `text-muted` or `danger` change. Features never use `--mat-sys-*`; Material components are re-skinned once through `mat.*-overrides` token APIs that read our tokens.
 - Print uses the light theme (`patterns.md`, "Print").
-- CSS variables are generated from `tokens.json` and named as the inventory below lists them; they are never edited by hand and no other variable names exist.
+- CSS variables are generated from `tokens.json` and named as the inventory below lists them; they are never edited by hand and no other variable names exist. The generated file is `web/projects/ui/src/styles/_tokens.scss` (`python3 -I .claude/skills/design-system/scripts/export-css.py`; `--check` fails when it is stale).
 
 ### Colour roles
 
@@ -47,6 +47,7 @@ Status: light values come from the prototype's original base block (`docs/protot
 | `focus-ring`, `focus-ring-on-dark` | The one focus indicator (light surfaces; navigation) |
 | `nav-*` | Side navigation background, text, muted group labels, active item |
 | `tooltip-bg`, `tooltip-text` | Inverted tooltip |
+| `chart-series-1`, `chart-series-2`, `chart-positive`, `chart-negative`, `chart-seq-1` … `chart-seq-5` | Data marks of `bba-column-chart` and `bba-bar-chart` only ("Chart colours", below); never text, never a status |
 
 Meaning: success = completed, paid, active, approved, balanced (*cuadra*); warning = pending, due, needs attention; danger = failed, rejected, unbalanced (*descuadra*), destructive; info = in progress, automatic. Always pair colour with text or an icon (`accessibility.md`).
 
@@ -62,6 +63,30 @@ Meaning: success = completed, paid, active, approved, balanced (*cuadra*); warni
 - No hex, `rgb()` or named colours in feature styles (only `transparent`); no `var(--token, #fallback)`; for a tint of an arbitrary token use `color-mix(in srgb, var(--token) 12%, transparent)`.
 - Contrast is proven by the script, not by eye: every pair in `tokens.json` `pairs` is checked in both themes on every run; `--report` prints the ratios. A new text-on-surface combination is added to `pairs` before it is used.
 - Never a left colour edge on a card, row or menu item: the active item is marked by its gold rule under the label and `nav-active-bg`, a selection by `bg-selected`.
+
+#### Chart colours
+
+Added 2026-12-01 with slice 11b (ADR-0008, amendment of 2026-12-01). Charts follow the `dataviz` method: the form first, then each colour by its job. Gold, the status colours and debit/credit already have one meaning each and are never a series. The values are steps of the `dataviz` skill's documented palette (its `references/palette.md`), chosen for BBA's card surface (`bg-surface`, where every chart sits) and validated there.
+
+| Token | Job | Used for |
+|---|---|---|
+| `chart-series-1` (aqua) | categorical | Net sales and income: the columns of "Ventas y resultado por mes" and "Comparación de años", the bars of "Ingresos por región" (one colour for every bar: the regions are not ordered) |
+| `chart-series-2` (blue) | categorical | The result: the line over the monthly columns, the second column of each year |
+| `chart-positive` (blue), `chart-negative` (orange) | diverging | The two arms of a diverging bar chart (the result by dimension): above zero and below it. The neutral midpoint is the zero line in `border-strong`; red is not a pole, since it means danger |
+| `chart-seq-1` … `chart-seq-5` (one blue) | ordinal | Ordered categories, one step each in order: the aging buckets, Corriente (`seq-1`) to Más de 90 (`seq-5`). The anchor flips in dark: `seq-1` is the step nearest the surface in both themes |
+
+Chart chrome reuses tokens: gridlines `border` (hairline), the axis and the zero line `border-strong`, tick labels and value labels `text-secondary`, a legend's or the tooltip's text `text-primary` and `text-secondary`, the tooltip `tooltip-bg` and `tooltip-text`, a focused mark `focus-ring`. Text never wears a chart colour: a series is named by a swatch or a line key beside its text. A chart colour is never the only way to read a value: the legend (two series or more), the labels, the tooltip and "Ver tabla" carry it (`accessibility.md`, "Charts").
+
+**Validated 2026-12-01** with the `dataviz` skill's `scripts/validate_palette.js` against `bg-surface` (light `#FFFFFF`, dark `#111F36`); the three categorical and diverging hues as one set with `--pairs all`, since they appear across the same pages; every check passes, no WARN:
+
+| Run | Light (`#FFFFFF`) | Dark (`#111F36`) |
+|---|---|---|
+| `series-1`, `series-2`, `negative`, `--pairs all` | band, chroma PASS; CVD worst 8.4 (protan, orange↔aqua); normal-vision worst 21.6 (blue↔aqua); contrast all ≥ 3:1 | band, chroma PASS; CVD worst 9.4 (deutan, orange↔aqua); normal-vision worst 20.9; contrast all ≥ 3:1 |
+| `series-1`, `series-2` (adjacent) | CVD 20.6, normal 21.6, all PASS | CVD 19.6, normal 20.9, all PASS |
+| `positive`, `negative` (adjacent) | CVD 24.7, normal 33.6, all PASS | CVD 26.8, normal 31.8, all PASS |
+| `seq-1` … `seq-5`, `--ordinal` | monotone, every ΔL ≥ 0.06, light end 2.11:1, hue spread 3°: PASS | monotone, every ΔL ≥ 0.06, light end 2.04:1, hue spread 3°: PASS |
+
+Their distance from the colours that keep another meaning (normal-vision ΔE, the validator's measure): aqua is 15.4 / 16.2 from `success` and 15.2 / 18.8 from `accent` (light / dark); blue is 13.1 / 16.0 from `debit` and 14.8 / 16.6 from `info`; orange is 12.5 / 16.3 from `accent` and 19.6 / 13.9 from `danger`. The pairs under 15 never share a meaning on a screen: debit and credit are drawn only in accounting views, which have no chart; a status always carries its word (`bba-status-tag`); gold is a rule, a fill or a border, never a data mark. `contrast-check.py` holds each chart colour's pair on `bg-surface`: 3:1 for the series and the diverging arms (WCAG 1.4.11), 2:1 for the ordinal steps (the `dataviz` light-end floor; each value is also in the tooltip and the table view, and the agings' in their tiles).
 
 ### Typography
 
@@ -100,7 +125,7 @@ A feature never writes `height`, `min-height`, `font-size` or `line-height` in p
 
 - Z-index only from the `z-index` scale; Material/CDK overlays manage their own stacking. No raw numbers.
 - Breakpoints: xs ≤599, sm ≤959, md ≥960, lg ≥1280, xl ≥1600 (wide accounting grids). Same ranges in the SCSS mixins (`bp.down(xs|sm)`, `bp.up(md|lg|xl)`) and CDK `BreakpointObserver`; no literal widths in features (`responsive.md`).
-- Icons: Material Symbols Outlined via `mat-icon`, self-hosted subset listed in `web/src/index.html` (decided, ADR-0008); weight 400, `FILL=1` only on the active navigation item; sizes from `icon-size`; decorative icons `aria-hidden="true"`; icon-only controls carry an accessible name. The canonical names are in `components.md`, "Icons". The prototype's letter-abbreviation and Unicode glyph icons are not ported.
+- Icons: Material Symbols Outlined via `mat-icon`, self-hosted subset listed in `web/projects/web/src/index.html` and fetched by `npm run icons:fetch` (decided, ADR-0008); weight 400, `FILL=1` only on the active navigation item; sizes from `icon-size`; decorative icons `aria-hidden="true"`; icon-only controls carry an accessible name. The canonical names are in `components.md`, "Icons". The prototype's letter-abbreviation and Unicode glyph icons are not ported.
 
 ### Where a new token goes
 
@@ -133,6 +158,15 @@ The audit (`scripts/design-audit.sh`) parses the block below: a `var(--x)` in fe
 --border-control
 --border-strong
 --brand
+--chart-negative
+--chart-positive
+--chart-seq-1
+--chart-seq-2
+--chart-seq-3
+--chart-seq-4
+--chart-seq-5
+--chart-series-1
+--chart-series-2
 --content-padding
 --control-height
 --control-height-compact
@@ -251,6 +285,7 @@ Every pair the system relies on, in both themes. A pair below its minimum fails 
 | `text-secondary` | `bg-surface` | 4.5 | 7.75 | 8.96 |  |
 | `text-secondary` | `bg-sunken` | 4.5 | 6.45 | 10.42 |  |
 | `text-secondary` | `bg-selected` | 4.5 | 6.40 | 7.81 |  |
+| `danger` | `bg-sunken` | 4.5 | 5.88 | 7.95 | a loss in a report row under hover (UC-REP-002) |
 | `text-muted` | `bg-surface` | 3.0 | 3.44 | 5.02 | non-text and placeholders only |
 | `border-control` | `bg-surface` | 3.0 | 3.66 | 3.20 | control boundary, WCAG 1.4.11 |
 | `border-control` | `bg-page` | 3.0 | 3.36 | 3.52 | control boundary, WCAG 1.4.11 |
@@ -283,6 +318,22 @@ Every pair the system relies on, in both themes. A pair below its minimum fails 
 | `nav-text-muted` | `nav-bg` | 4.5 | 5.94 | 7.52 |  |
 | `nav-active-text` | `nav-active-bg` | 4.5 | 11.56 | 16.45 |  |
 | `tooltip-text` | `tooltip-bg` | 4.5 | 15.14 | 14.82 |  |
+| `text-primary` | `success-bg` | 4.5 | 13.23 | 11.69 | bba-banner body |
+| `text-primary` | `danger-bg` | 4.5 | 13.27 | 13.05 | bba-banner body |
+| `text-primary` | `warning-bg` | 4.5 | 13.70 | 11.52 | bba-banner body |
+| `text-primary` | `info-bg` | 4.5 | 13.08 | 12.17 | bba-banner body |
+| `text-secondary` | `warning-bg` | 4.5 | 7.01 | 7.66 | bba-banner supporting line (412 notice) |
+| `nav-text` | `nav-active-bg` | 4.5 | 7.55 | 10.74 | sidenav item on hover |
+| `nav-active-text` | `nav-bg` | 4.5 | 15.14 | 19.18 | company and user name in the sidenav |
+| `chart-series-1` | `bg-surface` | 3.0 | 3.41 | 4.84 | chart mark on its card (WCAG 1.4.11; dataviz check 5); ranked bars |
+| `chart-series-2` | `bg-surface` | 3.0 | 4.42 | 4.53 | chart mark on its card; a 2 px line |
+| `chart-positive` | `bg-surface` | 3.0 | 4.42 | 4.53 | diverging bar on its card |
+| `chart-negative` | `bg-surface` | 3.0 | 3.20 | 4.25 | diverging bar on its card |
+| `chart-seq-1` | `bg-surface` | 2.0 | 2.11 | 2.04 | ordinal ramp: the end nearest the surface still reads as a mark (dataviz light-end floor); each value also in the tooltip and the table view |
+| `chart-seq-2` | `bg-surface` | 2.0 | 2.99 | 3.06 | ordinal ramp |
+| `chart-seq-3` | `bg-surface` | 2.0 | 4.42 | 4.53 | ordinal ramp |
+| `chart-seq-4` | `bg-surface` | 2.0 | 6.63 | 6.59 | ordinal ramp |
+| `chart-seq-5` | `bg-surface` | 2.0 | 9.91 | 9.23 | ordinal ramp |
 
 ## Patterns
 
@@ -341,11 +392,13 @@ How components combine into screens. Components: `components.md`; values: `token
 
 ### Workspace (chart of accounts, dimensions)
 
-Three zones in `bba-workspace`: record card (selected node), main `bba-tree-table`, `bba-filter-rail` with counts per family (what the prototype calls "cajones laterales"). Selecting a family filters the tree and keeps the selection in the URL. Below md the rail becomes a row of toggle buttons above the tree and the record card becomes a `bba-drawer`. An optional focus mode hides the side navigation; there is no fullscreen takeover (`prototype-audit.md`).
+Three zones in `bba-workspace`: record card (selected node), main `bba-tree-table`, `bba-filter-rail` with counts per family (what the prototype calls "cajones laterales"). Selecting a family filters the tree and keeps the selection in the URL. From xl (1600 px) the three zones are columns; below xl the rail is a row of toggle buttons above the tree and the card, because three columns beside the side navigation leave the tree too narrow for account names (seen on the chart of accounts at 1280 px, 2026-11-14). Below md everything is one column: the rail scrolls sideways, then the tree, then the card; the card is meant to become a `bba-drawer` there, which is not built yet. An optional focus mode hides the side navigation; there is no fullscreen takeover (`prototype-audit.md`).
 
 ### Dashboards
 
-A grid of `bba-kpi-tile`s (value through `bba-amount` when monetary, label, optional delta with an icon and a status colour, click-through to the list that explains the number), then cards. Each tile owns its loading skeleton and error state. Charts follow the `dataviz` skill with theme tokens; the library is undecided (`SKILL.md`).
+A grid of `bba-kpi-tile`s (value through `bba-amount` when monetary, label, optional delta with an icon and a status colour, click-through to the list that explains the number), then cards. Each tile owns its loading skeleton and error state. Charts follow the `dataviz` skill's method (form first, one axis, a legend for two series or more, no number on every mark, the table view as the accessible twin) with the chart tokens (`foundations.md`, "Chart colours"), through our own SVG components `bba-column-chart` and `bba-bar-chart` (`components.md`, "Charts"; decided 2026-12-01, ADR-0008's amendment): no chart library. A chart sits in its own `bba-card` with a heading that names what it plots, "Ver tabla" in the chart's own top row beside the caption (the cut), not in the card's header, and owns its loading, error and empty states, so it never holds up the tiles; it prints with its page where the page prints, redrawn at the paper's width and kept whole on one sheet. As built in slice 11b (2026-12-01): "Ventas y resultado por mes" on "Inicio" (after "Resultado del año") and on "Junta directiva" is one component of the reporting area (`dashboards/monthly-card.ts`) with its own request, spinner, `bba-error-state` with retry and empty text; a refetch keeps the previous drawing until the answer comes (not dimmed: no opacity token exists), as the agings' pages keep theirs. A chart drawn from a report's own answer (the board's, the result by dimension's) shares its page's state: the page's spinner on a refetch, since `bba-progress`, which would show over the kept drawing (`states.md`, "Reloading"), is not built. A month cut before its end is "dic*" under its column, the caption saying where it stops ("*dic: hasta el 1"). The board's "Comparación de años" sits beside the year cards from lg (1280 px), below them under it and on paper. The agings' "Antigüedad" sits under the tiles, outside their `.no-print` row, so it prints with the report. Stage 3: the board's "Ingresos por región" (`bba-bar-chart` `ranked`) sits beside the regions table from lg (the table the wider, 3 : 2), below it under lg and on paper; "Resultado por {tipo}" (`diverging`) is a card above the result by dimension's table, inside the page's loaded state, so it follows the kind and the range and prints with the report. Sparklines on tiles are not used (deferred by the user, 2026-12-01).
+
+As built for the home page "Inicio" and the board (slice 11a-2, 2026-11-30): each region that has its own request (the tiles of UC-REP-003, the card "Por atender" of UC-REP-004) owns its spinner and its `bba-error-state` with retry, so a slow or failing one never holds up the other; within one answer the tiles share their region's state (there is no per-tile skeleton yet). Tiles sit in sections under a `bba-text`-sized `h2` with the section's "Preliminar" tag and its links to the reports; the grid is `repeat(auto-fill, minmax(min(15rem, 100%), 1fr))` (one column on a phone). A tile the API did not send (BR-REP-008) is left out, never shown as zero; a margin or a ratio with no value reads "—" with no tag; a level is a status tag in words (Sano, Atención, Riesgo), never colour alone. Money is a formatted string "Q 1,234.56" in the tile's value (`bba-kpi-tile` takes text; `bba-amount` in a tile is not built yet, `components.md`). A board or control centre that prints uses the reports' print layout (`Print`, below); the home page does not print. Links from one dashboard to the others sit in a "Ver también" row: a `nav` with a caption-sized heading in `text-secondary` and the links inline, wrapping on a phone, shown only to who may open them (the home page, for `report.read`; fix round of slice 11a-2).
 
 ### Settings pages
 
@@ -357,7 +410,7 @@ Tenant-neutral: the product name in plain type (no logo exists yet), the form in
 
 ### Print
 
-Books, statements and invoices use the print layout: light theme, `@page` size per document, folio and "Página x / y", repeating table header, no UI chrome. Print is generated from the same data as the screen, not a separate formatting path and never a pop-up window.
+Books, statements and invoices use the print layout: light theme, `@page` size per document, folio and "Página x / y", repeating table header, no UI chrome. Letter portrait by default; a book too wide for it (the purchases and sales books) puts the global class `.print-landscape` on its page's host and prints on letter landscape (`_print.scss`, since 2026-11-30). Print is generated from the same data as the screen, not a separate formatting path and never a pop-up window.
 
 ## Open questions for this round
 
@@ -371,4 +424,4 @@ Decide these on this page (a comment on the token, card or paragraph); the repos
 6. **Side navigation width.** 240 px expanded, 56 px collapsed (the prototype used 240, 274, 304 and 276 across patches). Confirm 240 / 56.
 7. **Dialog widths.** sm 400 / md 560 / lg 720 / xl 960 (the prototype used one 620 px modal, later 780, 1060 and 1500). Confirm, or follow the prototype's larger widths?
 8. **Spanish register.** «usted» ("Revise su conexión") or impersonal ("No se pudo guardar") for instructions and errors?
-9. **Charts library.** Undecided; it is fixed with the reporting use cases.
+9. **Charts library.** Decided by the user on 2026-12-01 (ADR-0008, amendment of 2026-12-01): no library; our own SVG components `bba-column-chart` and `bba-bar-chart`, with the chart tokens `chart-*`. Closed.

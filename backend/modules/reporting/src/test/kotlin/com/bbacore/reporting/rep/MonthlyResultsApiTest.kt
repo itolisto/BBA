@@ -195,17 +195,23 @@ class MonthlyResultsApiTest : AbstractApiTest() {
 
     @Test
     fun `TC-REP-007-05 a void and its reversal`() {
-        clock.setTo(Instant.parse("2026-02-27T18:00:00Z"))
+        // Voided in February, the reversal on the entry's own date (UC-JRN-004); read at February's last day, so both months are
+        // whole and come from their stored balances (C-001), not from a month's lines.
+        clock.setTo(Instant.parse("2026-02-28T18:00:00Z"))
         val c = company()
         val voided = c.post("2026-01-20", SALARIES, CASH, 50_000)
         c.post("2026-02-10", SALARIES, CASH, 12_000)
         c.void(voided)
         val reader = c.client("report.read")
 
-        val body = reader.monthly("asOf" to "2026-02-27")
+        val body = reader.monthly("asOf" to "2026-02-28")
+        assertEquals(listOf("2026-01", "2026-02"), months(body))
+        assertEquals("2026-02-28", JsonPath.read(body, "$.months[1].to"))
         assertEquals(0L, cents(body, "$.months[0].operatingExpenses"), "the voided entry and its reversal net to zero in January")
         assertEquals(reader.statement("2026-01", "2026-01"), figures(body, "$.months[0]"))
         assertEquals(12_000L, cents(body, "$.months[1].operatingExpenses"), "February holds only its own expense")
+        assertEquals(reader.statement("2026-02", "2026-02"), figures(body, "$.months[1]"))
+        assertEquals(reader.statement("2026-01", "2026-02"), figures(body, "$.totals"))
         assertEquals(-12_000L, cents(body, "$.totals.result"))
     }
 

@@ -74,7 +74,8 @@ internal class MonthlyResultsService(
         asOf: LocalDate,
         today: LocalDate,
     ): MonthlyResultsResponse {
-        require(!asOf.isAfter(today)) { "the monthly results are not known after today ($asOf > $today)" }
+        // RepQuery.asOf already refuses a date after today; a caller that skips it gets the same 400, not a generic 500.
+        if (asOf.isAfter(today)) throw RepQuery.invalid(RepQuery.AS_OF)
         val accounts = data.accountsByCode()
         val last = YearMonth.from(asOf)
         val months =

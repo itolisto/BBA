@@ -99,11 +99,14 @@ export class BoardPage implements OnInit {
     const toMonth = Number(regions.to.split('-')[1]);
     return monthsText(this.translate, { year: fromYear, from: fromMonth, to: toMonth });
   });
-  protected readonly regionsHeading = computed(() => {
+  /** The range inside a sentence (the section's heading, the chart's "Sin ingresos en enero a …"): its first letter lowercased. */
+  private readonly regionsRangeInText = computed(() => {
     const range = this.regionsRange();
-    return range
-      ? (this.translate.instant('reporting.board.regions', { range: range.charAt(0).toLowerCase() + range.slice(1) }) as string)
-      : '';
+    return range.charAt(0).toLowerCase() + range.slice(1);
+  });
+  protected readonly regionsHeading = computed(() => {
+    const range = this.regionsRangeInText();
+    return range ? (this.translate.instant('reporting.board.regions', { range }) as string) : '';
   });
   /**
    * "Ingresos por región" drawn (UseCase-REP.md, "Web of slice 11b"): one bar per row of the table, "Sin asignar" included, by its
@@ -127,7 +130,7 @@ export class BoardPage implements OnInit {
       caption: range,
       name: this.translate.instant('reporting.board.regionsChartName', { range }) as string,
       headings: [t('reporting.board.region'), t('reporting.board.income'), t('reporting.board.share')],
-      empty: this.translate.instant('reporting.board.regionsChartEmpty', { range }) as string
+      empty: this.translate.instant('reporting.board.regionsChartEmpty', { range: this.regionsRangeInText() }) as string
     };
   });
 
