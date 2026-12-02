@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { Router } from '@angular/router';
-import { InvApi, type MovementResponse, type ProductResponse } from '@bba/api';
+import { type EffectiveRef, InvApi, type MovementResponse, type ProductResponse } from '@bba/api';
 import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,
@@ -39,7 +39,8 @@ type Kardex =
 const KARDEX_SIZE = 50;
 
 /**
- * A product's page (UC-INV-002): its data, its volume prices, its stock per branch with the low flag (BR-INV-004), and for who holds
+ * A product's page (UC-INV-002): its data with its class, the accounts that apply and where each comes from (BR-INV-015), its volume
+ * prices, its stock per branch with the low flag (BR-INV-004), and for who holds
  * `stock.read` the kardex of one branch (UC-INV-003), newest first with "Cargar más"; the branch is one of the product's and is
  * in the URL (`?sucursal=<id>`), the first by default. Cost columns only with `stock_cost.read`. "Editar" and "Desactivar" /
  * "Activar" for who holds `product.update` (UC-INV-005); each sends the version on screen as `If-Match` itself.
@@ -121,6 +122,10 @@ const KARDEX_SIZE = 50;
           <div class="sections">
             <bba-card [heading]="'inventory.product.data' | translate">
               <bba-key-value data-testid="product-data" [items]="facts()" />
+            </bba-card>
+
+            <bba-card [heading]="'inventory.product.accounts' | translate">
+              <bba-key-value data-testid="product-accounts" [items]="accountItems()" />
             </bba-card>
 
             <bba-card [heading]="'inventory.product.prices' | translate">
@@ -366,6 +371,7 @@ export class ProductPage implements OnInit {
       { label: this.t('fields.barcode'), value: p.barcode ?? null, mono: true },
       { label: this.t('fields.category'), value: p.category ?? null },
       { label: this.t('fields.kind'), value: this.t(`kind.${p.kind}`) },
+      { label: this.t('fields.itemClass'), value: p.itemClass ? `${p.itemClass.path} ${p.itemClass.name}` : null },
       { label: this.t('fields.unit'), value: p.unit },
       {
         label: this.t('fields.minimum'),
@@ -374,6 +380,24 @@ export class ProductPage implements OnInit {
       ...(p.kind === 'PRODUCTO' && p.quantity !== null && p.quantity !== undefined
         ? [{ label: this.t('product.totalStock'), value: formatQuantity(p.quantity) }]
         : [])
+    ];
+  });
+
+  /** BR-INV-015: the accounts and the business line that apply, each with where it comes from (UC-INV-002, revision 12a). */
+  protected readonly accountItems = computed<KeyValueItem[]>(() => {
+    const p = this.product()!;
+    const keys: ('inventoryAccount' | 'salesAccount' | 'costAccount')[] =
+      p.kind === 'PRODUCTO' ? ['inventoryAccount', 'salesAccount', 'costAccount'] : ['salesAccount'];
+    const item = (key: string, ref: EffectiveRef | null | undefined, none: string): KeyValueItem => ({
+      label: this.t(`catalogue.fields.${key}`),
+      value: ref ? `${ref.code} ${ref.name}` : this.t(none),
+      ...(ref?.source
+        ? { tag: { tone: ref.source === 'PRODUCT' ? 'accent' : 'neutral', label: this.t(`product.source.${ref.source}`) } }
+        : {})
+    });
+    return [
+      ...keys.map((key) => item(key, p.effective?.[key], 'catalogue.card.noAccount')),
+      item('businessLine', p.effective?.businessLine, 'catalogue.card.noBusinessLine')
     ];
   });
 

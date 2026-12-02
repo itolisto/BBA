@@ -7,6 +7,8 @@ import { InvApi, type ProductResponse } from '@bba/api';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
+  type ComboOption,
+  ComboboxComponent,
   EmptyStateComponent,
   ErrorStateComponent,
   FiltersBarComponent,
@@ -27,6 +29,7 @@ import {
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
+import { loadCatalogue } from '../catalogue/item-account-choices';
 import { ProductDialog, type ProductDialogData } from './product-dialog';
 
 type Load =
@@ -41,7 +44,8 @@ const STATES = ['activo', 'inactivo'] as const;
 
 /**
  * "Artículos / Productos" (UC-INV-001): search over code, name, barcode and category; kind, state and "bajo mínimo" filters; code
- * order by default, sortable by name. All in the URL (`?q=&tipo=SERVICIO&estado=inactivo&bajo=1&orden=name&pagina=2`). The stock
+ * order by default, sortable by name; since slice 12a a catalogue node, its products and those under it (`?clase=<id>`). All in the
+ * URL (`?q=&tipo=SERVICIO&estado=inactivo&bajo=1&orden=name&pagina=2`). The stock
  * is the total of the branches, with how many are low; cost and value only for who holds `stock_cost.read`. "Nuevo producto" for
  * who may create one (UC-INV-004); a row opens the product.
  */
@@ -54,6 +58,7 @@ const STATES = ['activo', 'inactivo'] as const;
     FiltersBarComponent,
     SearchComponent,
     SelectComponent,
+    ComboboxComponent,
     SwitchComponent,
     TableComponent,
     SortHeaderComponent,
@@ -88,6 +93,14 @@ const STATES = ['activo', 'inactivo'] as const;
         [control]="kind"
         [options]="kindOptions"
         [emptyLabel]="'inventory.products.allKinds' | translate"
+      />
+      <bba-combobox
+        class="select"
+        data-testid="class-filter"
+        [label]="'inventory.products.itemClass' | translate"
+        [control]="itemClass"
+        [options]="classOptions()"
+        [hint]="'inventory.products.itemClassHint' | translate"
       />
       <bba-select
         class="select"
@@ -255,6 +268,8 @@ export class ProductsPage implements OnInit {
   readonly q = input<string | undefined>();
   readonly tipo = input<string | undefined>();
   readonly estado = input<string | undefined>();
+  /** A catalogue node's id: the products on it and on the nodes under it (UC-INV-001, revision 12a). */
+  readonly clase = input<string | undefined>();
   readonly bajo = input<string | undefined>();
   readonly orden = input<string | undefined>();
   readonly pagina = input<string | undefined>();
@@ -272,6 +287,8 @@ export class ProductsPage implements OnInit {
   protected readonly kind = new FormControl<string | null>(null);
   protected readonly state = new FormControl<string | null>(null);
   protected readonly low = new FormControl(false, { nonNullable: true });
+  protected readonly itemClass = new FormControl<string | null>(null);
+  protected readonly classOptions = signal<ComboOption[]>([]);
   protected readonly kindOptions: SelectOption[] = KINDS.map((value) => ({
     value,
     label: this.translate.instant(`inventory.kind.${value}`) as string
@@ -288,7 +305,10 @@ export class ProductsPage implements OnInit {
   private readonly kindFilter = computed(() => ((KINDS as readonly string[]).includes(this.tipo() ?? '') ? this.tipo()! : null));
   private readonly stateFilter = computed(() => ((STATES as readonly string[]).includes(this.estado() ?? '') ? this.estado()! : null));
   private readonly lowFilter = computed(() => this.bajo() === '1');
-  protected readonly filtered = computed(() => !!(this.q() || this.kindFilter() || this.stateFilter() || this.lowFilter()));
+  private readonly classFilter = computed(() => (/^[0-9a-f-]{36}$/i.test(this.clase() ?? '') ? this.clase()! : null));
+  protected readonly filtered = computed(
+    () => !!(this.q() || this.kindFilter() || this.stateFilter() || this.lowFilter() || this.classFilter())
+  );
 
   constructor() {
     effect(() => {
@@ -296,6 +316,7 @@ export class ProductsPage implements OnInit {
       this.kindFilter();
       this.stateFilter();
       this.lowFilter();
+      this.classFilter();
       this.sort();
       this.page();
       untracked(() => void this.reload());
@@ -306,6 +327,9 @@ export class ProductsPage implements OnInit {
     this.kind.setValue(this.kindFilter(), { emitEvent: false });
     this.state.setValue(this.stateFilter(), { emitEvent: false });
     this.low.setValue(this.lowFilter(), { emitEvent: false });
+    this.itemClass.setValue(this.classFilter(), { emitEvent: false });
+    this.itemClass.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => this.navigate({ clase: value, pagina: null }));
+    void this.loadClasses();
     this.kind.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => this.navigate({ tipo: value, pagina: null }));
     this.state.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => this.navigate({ estado: value, pagina: null }));
     this.low.valueChanges
@@ -337,7 +361,8 @@ export class ProductsPage implements OnInit {
     this.kind.setValue(null, { emitEvent: false });
     this.state.setValue(null, { emitEvent: false });
     this.low.setValue(false, { emitEvent: false });
-    this.navigate({ q: null, tipo: null, estado: null, bajo: null, pagina: null });
+    this.itemClass.setValue(null, { emitEvent: false });
+    this.navigate({ q: null, tipo: null, estado: null, bajo: null, clase: null, pagina: null });
   }
 
   /** UC-INV-004: the new product opens on its page. */
@@ -354,6 +379,15 @@ export class ProductsPage implements OnInit {
     if (!saved) return;
     this.toast.success('inventory.dialog.created');
     void this.router.navigate(['/inventario/articulos', saved.id]);
+  }
+
+  /** The catalogue's nodes for the class filter, by path; the filter keeps working if they cannot be read. */
+  private async loadClasses(): Promise<void> {
+    try {
+      this.classOptions.set((await loadCatalogue(this.api)).map((node) => ({ value: node.id, code: node.path, label: node.name })));
+    } catch {
+      this.classOptions.set([]);
+    }
   }
 
   private navigate(params: Record<string, string | number | null>): void {
@@ -373,6 +407,7 @@ export class ProductsPage implements OnInit {
             ...(kind ? { kind: [kind] } : {}),
             ...(state ? { active: state === 'activo' } : {}),
             ...(this.lowFilter() ? { low: true } : {}),
+            ...(this.classFilter() ? { classId: this.classFilter()! } : {}),
             sort: this.sort(),
             page: this.page(),
             size: SIZE

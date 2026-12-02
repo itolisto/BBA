@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { personPage } from './support/suppliers';
-import { createProduct, freshCode } from './support/inventory';
+import { accountByCode, headers } from './support/api';
+import { choose, createProduct, freshCode } from './support/inventory';
+import { pick } from './support/purchase-orders';
 import { USERS, signIn } from './support/session';
 
 // The first company's products (db/seeds/090_demo_inventory.sql) are only read. Products are never deleted (BR-INV-010), so the
@@ -105,8 +107,9 @@ test.describe('UC-INV-004 and UC-INV-005 Create and change products', () => {
     await page.getByTestId('product-link').click();
     await page.getByTestId('edit').click();
     const dialog = page.locator('mat-dialog-container');
-    // The code and the kind are shown, not editable (BR-INV-010).
+    // The code is shown, not editable; the kind may still change, since the product has no history (BR-INV-010).
     await expect(dialog.getByTestId('fixed-code')).toHaveText(code);
+    await expect(dialog.getByTestId('kind-fixed-note')).toHaveCount(0);
     await dialog.getByLabel('Nombre').fill(`Cambiado ${code}`);
     await dialog.locator('[data-tier="1"]').getByLabel('Precio unitario').fill('8.75');
     await dialog.getByTestId('save-product').click();
@@ -117,5 +120,108 @@ test.describe('UC-INV-004 and UC-INV-005 Create and change products', () => {
 
     await page.goto(`/inventario/articulos?q=${code}`);
     await expect(page.locator(`tr[data-code="${code}"]`)).toContainText(`Cambiado ${code}`);
+  });
+
+  test('TC-INV-004-10 create with a class on screen and see its accounts', async ({ page }) => {
+    // The administrator of the second company: the logistics manager picks a class too, but names no accounts.
+    await signIn(page, USERS.admin2);
+    await page.goto('/inventario/articulos');
+    await page.getByTestId('new-product').click();
+    const dialog = page.locator('mat-dialog-container');
+    const code = freshCode();
+    await dialog.getByLabel('Código', { exact: true }).fill(code);
+    await dialog.getByLabel('Nombre').fill(`Con clase ${code}`);
+    await pick(page, dialog, 'Clase', 'AB/BEB');
+    // An empty account says what applies: the class names none, so the system role's (113010201 in the demo).
+    await expect(dialog.locator('[data-field="inventoryAccountId"]')).toContainText('Si la deja vacía: 113010201');
+    await dialog.locator('[data-tier="0"]').getByLabel('Precio unitario').fill('10.00');
+    await dialog.getByTestId('save-product').click();
+
+    await expect(page.getByText('Se creó el producto.')).toBeVisible();
+    await expect(page.getByTestId('product-data')).toContainText('AB/BEB Bebidas');
+    const accounts = page.getByTestId('product-accounts');
+    await expect(accounts).toContainText('Cuenta de inventario');
+    await expect(accounts).toContainText('Cuenta del sistema');
+  });
+
+  test('TC-INV-005-12 change the class on screen and see the accounts change', async ({ page }) => {
+    await signIn(page, USERS.admin2);
+    // A class of its own naming an inventory account (nodes are never deleted; its account is emptied again in finally).
+    const inventory = await accountByCode(page, '113010101', 'ASSET');
+    const classCode = `Y${Date.now().toString(36).toUpperCase().slice(-5)}`;
+    const created = await page.request.post('/api/v1/item-classes', {
+      data: { code: classCode, name: `Souvenirs ${classCode}`, inventoryAccountId: inventory.id },
+      headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
+    });
+    expect(created.status()).toBe(201);
+    const node = (await created.json()) as { id: string; version: number };
+    try {
+      const code = freshCode();
+      await createProduct(page, { code, name: `Reclasificar ${code}`, priceTiers: [{ fromQuantity: 0, unitPrice: 500 }] });
+      await page.goto(`/inventario/articulos?q=${code}`);
+      await page.getByTestId('product-link').click();
+      const accounts = page.getByTestId('product-accounts');
+      await expect(accounts).toContainText('Cuenta del sistema');
+      await expect(accounts).not.toContainText('113010101');
+
+      await page.getByTestId('edit').click();
+      const dialog = page.locator('mat-dialog-container');
+      await pick(page, dialog, 'Clase', classCode);
+      await expect(dialog.locator('[data-field="inventoryAccountId"]')).toContainText('113010101');
+      await dialog.getByTestId('save-product').click();
+
+      await expect(page.getByText('Se guardó el producto.')).toBeVisible();
+      await expect(page.getByTestId('product-data')).toContainText(`${classCode} Souvenirs ${classCode}`);
+      await expect(accounts).toContainText('113010101');
+      await expect(accounts).toContainText('De la clase');
+    } finally {
+      const fresh = (
+        (await (await page.request.get('/api/v1/item-classes?size=200')).json()) as { items: { id: string; version: number }[] }
+      ).items.find((n) => n.id === node.id);
+      const emptied = await page.request.patch(`/api/v1/item-classes/${node.id}`, {
+        data: { inventoryAccountId: null },
+        headers: await headers(page, { 'If-Match': `"${fresh?.version ?? node.version}"` })
+      });
+      // Left named, 113010101 and its group would stay closed to the bank and invoice specs (BR-INV-015).
+      if (!emptied.ok()) throw new Error(`emptying the class's account answered ${emptied.status()}`);
+    }
+  });
+
+  test('TC-INV-005-17 the kind changes on screen while there is no history', async ({ page }) => {
+    await signIn(page, USERS.admin2);
+    // A good naming its own inventory account: as a service it must lose it, with the minimum, in the same request (A3).
+    const inventory = await accountByCode(page, '113010101', 'ASSET');
+    const code = freshCode();
+    await createProduct(page, {
+      code,
+      name: `A servicio ${code}`,
+      minimum: 5000,
+      inventoryAccountId: inventory.id,
+      priceTiers: [{ fromQuantity: 0, unitPrice: 2500 }]
+    });
+    await page.goto(`/inventario/articulos?q=${code}`);
+    await page.getByTestId('product-link').click();
+    await expect(page.getByTestId('product-accounts')).toContainText('113010101');
+
+    await page.getByTestId('edit').click();
+    const dialog = page.locator('mat-dialog-container');
+    await expect(dialog.getByTestId('kind-fixed-note')).toHaveCount(0);
+    await choose(page, dialog.locator('bba-select').filter({ hasText: 'Tipo' }), 'Servicio');
+    // A service has no minimum and no inventory or cost account (BR-INV-003, BR-INV-015).
+    await expect(dialog.getByLabel('Existencia mínima')).toHaveCount(0);
+    await expect(dialog.locator('[data-field="inventoryAccountId"]')).toHaveCount(0);
+    await dialog.getByTestId('save-product').click();
+
+    await expect(page.getByText('Se guardó el producto.')).toBeVisible();
+    await expect(page.getByTestId('service-tag')).toHaveText('Servicio');
+    await expect(page.getByTestId('product-accounts')).not.toContainText('Cuenta de inventario');
+
+    // A product with stock keeps its kind: the dialog says why (BR-INV-010).
+    await page.goto('/inventario/articulos?q=E2E-001');
+    await page.getByTestId('product-link').click();
+    await page.getByTestId('edit').click();
+    await expect(dialog.getByTestId('kind-fixed-note')).toBeVisible();
+    await expect(dialog.getByTestId('fixed-kind')).toHaveText('Producto');
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
   });
 });

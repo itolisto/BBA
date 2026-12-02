@@ -2,7 +2,8 @@ import { type Page, expect, test } from '@playwright/test';
 import { headers } from './support/api';
 import { USERS, signIn } from './support/session';
 
-// The demo catalogue (db/seeds/120_demo_item_catalogue.sql) of the second company, where the specs that change data run. A node is
+// The demo catalogue (db/seeds/120_demo_item_catalogue.sql): read in the first company, changed in the second, where the specs
+// that change data run. A node is
 // never deleted (BR-INV-014): a created node takes a code of its own, and a changed seeded node is put back in `finally`.
 
 interface NodeJson {
@@ -37,7 +38,8 @@ async function restoreNode(page: Page, path: string, name: string, active: boole
 
 test.describe('UC-INV-012..014 The item catalogue', () => {
   test('TC-INV-012-01 the tree on screen', async ({ page }) => {
-    await signIn(page, USERS.logistics2);
+    // The first company, whose catalogue and products the specs only read, so the counts hold whatever ran before.
+    await signIn(page, USERS.logistics);
     await page.locator('[data-menu="catalogue"]').click();
     await expect(page.getByRole('heading', { name: 'Clases y familias', level: 1 })).toBeVisible();
     const tree = page.getByTestId('catalogue-tree');

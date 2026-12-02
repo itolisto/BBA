@@ -11,11 +11,21 @@ import {
 } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
-import { InvApi, type PriceTier, type ProductRequest, type ProductResponse } from '@bba/api';
-import { IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
-import { ButtonComponent, FieldComponent, MoneyInputComponent, type SelectOption, SelectComponent } from '@bba/ui';
+import { type AccountResponse, CoaApi, DimApi, InvApi, type PriceTier, type ProductRequest, type ProductResponse } from '@bba/api';
+import { IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import {
+  ButtonComponent,
+  type ComboOption,
+  ComboboxComponent,
+  FieldComponent,
+  MoneyInputComponent,
+  type SelectOption,
+  SelectComponent
+} from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
+import { ACCOUNT_KINDS, type AccountField, type CatalogueNode, accountOptions } from '../catalogue/catalogue-tree';
+import { loadAccounts, loadBusinessLines, loadCatalogue } from '../catalogue/item-account-choices';
 import { MAX_QUANTITY, MAX_TIERS, type TierDraft, parseQuantity, quantityText, readTiers, sameTiers } from '../inventory-rules';
 
 export interface ProductDialogData {
@@ -28,6 +38,10 @@ type TierRow = FormGroup<{ from: FormControl<string>; price: FormControl<number 
 
 const LIMITS = { code: 30, name: 200, barcode: 50, category: 60, unit: 20 } as const;
 const TEXT_FIELDS = ['name', 'barcode', 'category', 'unit'] as const;
+type RefField = AccountField | 'businessLineId';
+const REF_FIELDS: readonly RefField[] = ['inventoryAccountId', 'salesAccountId', 'costAccountId', 'businessLineId'];
+/** A service names no inventory and no cost account (BR-INV-015). */
+const GOODS_ONLY: readonly RefField[] = ['inventoryAccountId', 'costAccountId'];
 
 /** A quantity typed in thousandths' terms ("12.5"), or the error `bba-field` shows under it. */
 function quantityValidator(control: AbstractControl<string>): ValidationErrors | null {
@@ -49,8 +63,13 @@ function priceValidator(control: AbstractControl<number | null>): ValidationErro
 }
 
 /**
- * "Nuevo producto" (UC-INV-004) and "Editar" (UC-INV-005): the product's data and its volume prices. The code (upper-cased as it
- * is typed) and the kind are set only at creation (BR-INV-010); a service has no minimum (BR-INV-003). The price table always
+ * "Nuevo producto" (UC-INV-004) and "Editar" (UC-INV-005): the product's data, its class, its accounts and its volume prices. The
+ * code (upper-cased as it is typed) is set only at creation; the kind also changes later, but only while the product has no
+ * history (BR-INV-010: the answer's `history` is empty; the API decides under its lock, E7). A service has no minimum and names
+ * no inventory or cost account (BR-INV-003, BR-INV-015): switching to it sets the minimum to 0 and empties those two in the same
+ * request (UC-INV-005 A3). The class is any active node of the catalogue (BR-INV-014); the accounts and the business line show only
+ * to who holds `item_account.update`, each picker only with `account.read` or `dimension.read`, and each says what applies when it
+ * is left empty (the class's, else the system role's, BR-INV-015). The price table always
  * starts with the row from 0, the base price; at most 10 rows with distinct quantities (BR-INV-006). A create sends one
  * `Idempotency-Key` for the dialog's life; a change sends only what changed, with the version shown as `If-Match`, and on a
  * `412` reloads the product and keeps what the user typed. Closes with the saved product.
@@ -67,6 +86,7 @@ function priceValidator(control: AbstractControl<number | null>): ValidationErro
     FieldComponent,
     SelectComponent,
     MoneyInputComponent,
+    ComboboxComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -86,11 +106,18 @@ function priceValidator(control: AbstractControl<number | null>): ValidationErro
                     <dt>{{ 'inventory.fields.code' | translate }}</dt>
                     <dd class="mono" data-testid="fixed-code">{{ product.code }}</dd>
                   </div>
-                  <div>
-                    <dt>{{ 'inventory.fields.kind' | translate }}</dt>
-                    <dd>{{ 'inventory.kind.' + product.kind | translate }}</dd>
-                  </div>
+                  @if (!kindEditable) {
+                    <div>
+                      <dt>{{ 'inventory.fields.kind' | translate }}</dt>
+                      <dd data-testid="fixed-kind">{{ 'inventory.kind.' + product.kind | translate }}</dd>
+                    </div>
+                  }
                 </dl>
+                @if (kindEditable) {
+                  <bba-select [label]="'inventory.fields.kind' | translate" [control]="form.controls.kind" [options]="kinds" />
+                } @else {
+                  <p class="text-secondary note wide" data-testid="kind-fixed-note">{{ 'inventory.dialog.kindFixed' | translate }}</p>
+                }
               } @else {
                 <bba-field
                   [label]="'inventory.fields.code' | translate"
@@ -121,6 +148,13 @@ function priceValidator(control: AbstractControl<number | null>): ValidationErro
                 [maxLength]="limits.category"
                 name="category"
               />
+              <bba-combobox
+                data-testid="class"
+                [label]="'inventory.fields.itemClass' | translate"
+                [control]="form.controls.classId"
+                [options]="classOptions()"
+                [hint]="'inventory.dialog.classHint' | translate"
+              />
               <bba-field
                 [label]="'inventory.fields.unit' | translate"
                 [control]="form.controls.unit"
@@ -141,6 +175,41 @@ function priceValidator(control: AbstractControl<number | null>): ValidationErro
               <p class="text-secondary note">{{ 'inventory.dialog.serviceNote' | translate }}</p>
             }
           </section>
+
+          @if (canAccounts) {
+            <section aria-labelledby="product-accounts">
+              <h3 class="text-section" id="product-accounts">{{ 'inventory.dialog.accounts' | translate }}</h3>
+              <p class="text-secondary note">{{ 'inventory.dialog.accountsNote' | translate }}</p>
+              <div class="grid">
+                @if (readAccounts) {
+                  @for (account of accountKinds; track account.field) {
+                    @if (kind() === 'PRODUCTO' || account.key === 'salesAccount') {
+                      <bba-combobox
+                        [attr.data-field]="account.field"
+                        [label]="'inventory.catalogue.fields.' + account.key | translate"
+                        [control]="ref(account.field)"
+                        [options]="accountOptionsFor(account.field, account.family)"
+                        [hint]="inheritedHint(account.key)"
+                      />
+                    }
+                  }
+                } @else {
+                  <p class="text-secondary wide">{{ 'inventory.catalogue.dialog.noAccountRead' | translate }}</p>
+                }
+                @if (readDimensions) {
+                  <bba-combobox
+                    data-field="businessLineId"
+                    [label]="'inventory.catalogue.fields.businessLine' | translate"
+                    [control]="form.controls.businessLineId"
+                    [options]="businessLines()"
+                    [hint]="inheritedHint('businessLine')"
+                  />
+                } @else {
+                  <p class="text-secondary wide">{{ 'inventory.catalogue.dialog.noDimensionRead' | translate }}</p>
+                }
+              </div>
+            </section>
+          }
 
           <section aria-labelledby="product-prices">
             <h3 class="text-section" id="product-prices">{{ 'inventory.dialog.prices' | translate }}</h3>
@@ -276,6 +345,9 @@ export class ProductDialog implements OnInit {
   private readonly data = inject<ProductDialogData>(MAT_DIALOG_DATA);
   private readonly dialogRef = inject<MatDialogRef<ProductDialog, ProductResponse>>(MatDialogRef);
   private readonly api = inject(InvApi);
+  private readonly coa = inject(CoaApi);
+  private readonly dim = inject(DimApi);
+  private readonly session = inject(SessionStore);
   private readonly translate = inject(TranslateService);
   private readonly destroy = inject(DestroyRef);
   private readonly key = new IdempotencyKey();
@@ -283,6 +355,23 @@ export class ProductDialog implements OnInit {
   protected readonly limits = LIMITS;
   protected readonly maxTiers = MAX_TIERS;
   protected readonly baseline = signal<ProductResponse | null>(this.data.product);
+  /** UC-INV-005 A3: the kind is offered while the product has no history (an empty `history`; null means unknown, so not offered). */
+  protected readonly kindEditable = !this.data.product || (this.data.product.history?.length ?? -1) === 0;
+  protected readonly accountKinds = ACCOUNT_KINDS;
+  protected readonly canAccounts = this.session.can('item_account.update');
+  protected readonly readAccounts = this.canAccounts && this.session.can('account.read');
+  protected readonly readDimensions = this.canAccounts && this.session.can('dimension.read');
+  private readonly nodes = signal<CatalogueNode[]>([]);
+  private readonly accounts = signal<AccountResponse[]>([]);
+  protected readonly businessLines = signal<ComboOption[]>([]);
+  private readonly classValue = signal<string | null>(this.data.product?.itemClass?.id ?? null);
+  /** The active nodes, and the product's own class even if it is no longer active, by path. */
+  protected readonly classOptions = computed<ComboOption[]>(() => {
+    const stored = this.data.product?.itemClass?.id ?? null;
+    return this.nodes()
+      .filter((node) => node.active || node.id === stored)
+      .map((node) => ({ value: node.id, code: node.path, label: node.name }));
+  });
   protected readonly kinds: SelectOption[] = (['PRODUCTO', 'SERVICIO'] as const).map((value) => ({
     value,
     label: this.translate.instant(`inventory.kind.${value}`) as string
@@ -299,11 +388,16 @@ export class ProductDialog implements OnInit {
     category: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(LIMITS.category)] }),
     unit: new FormControl('unidad', { nonNullable: true, validators: [Validators.required, Validators.maxLength(LIMITS.unit)] }),
     minimum: new FormControl('0', { nonNullable: true, validators: [quantityValidator] }),
+    classId: new FormControl<string | null>(null),
+    inventoryAccountId: new FormControl<string | null>(null),
+    salesAccountId: new FormControl<string | null>(null),
+    costAccountId: new FormControl<string | null>(null),
+    businessLineId: new FormControl<string | null>(null),
     tiers: new FormArray<TierRow>([])
   });
   protected readonly tiers = this.form.controls.tiers;
-  private readonly kindValue = signal<Kind>('PRODUCTO');
-  protected readonly kind = computed<Kind>(() => this.baseline()?.kind ?? this.kindValue());
+  private readonly kindValue = signal<Kind>(this.data.product?.kind ?? 'PRODUCTO');
+  protected readonly kind = computed<Kind>(() => this.kindValue());
 
   protected readonly saving = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
@@ -313,9 +407,9 @@ export class ProductDialog implements OnInit {
     const product = this.baseline();
     if (product) {
       this.fill(product);
-      // The code and the kind never change (BR-INV-010): their controls leave the form's checks.
+      // The code never changes, and the kind only without history (BR-INV-010): a fixed one leaves the form's checks.
       this.form.controls.code.disable({ emitEvent: false });
-      this.form.controls.kind.disable({ emitEvent: false });
+      if (!this.kindEditable) this.form.controls.kind.disable({ emitEvent: false });
     } else {
       this.tiers.push(this.tierRow(0, 0));
     }
@@ -326,9 +420,22 @@ export class ProductDialog implements OnInit {
     });
     this.form.controls.kind.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => {
       this.kindValue.set(value === 'SERVICIO' ? 'SERVICIO' : 'PRODUCTO');
-      // BR-INV-003: a service holds no stock, so it has no minimum.
-      if (value === 'SERVICIO') this.form.controls.minimum.setValue('0');
+      // BR-INV-003, BR-INV-015: a service holds no stock, so it has no minimum and no inventory or cost account (A3).
+      if (value === 'SERVICIO') {
+        this.form.controls.minimum.setValue('0');
+        for (const field of GOODS_ONLY) this.form.controls[field].setValue(null);
+      } else if (this.baseline()?.kind === 'PRODUCTO') {
+        // Back to the stored kind: what the switch emptied comes back, so a toggle sends nothing it did not mean to.
+        const product = this.baseline()!;
+        this.form.controls.minimum.setValue(quantityText(product.minimum));
+        const own = this.stored(product);
+        for (const field of GOODS_ONLY) this.form.controls[field].setValue(own[field]);
+      }
     });
+    this.form.controls.classId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((id) => this.classValue.set(id));
+    void this.loadNodes();
+    if (this.readAccounts) void this.loadAccounts();
+    if (this.readDimensions) void this.loadBusinessLines();
     this.tiers.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.tierProblem.set(null));
   }
 
@@ -339,6 +446,26 @@ export class ProductDialog implements OnInit {
 
   protected removeTier(index: number): void {
     if (index > 0) this.tiers.removeAt(index);
+  }
+
+  protected ref(field: RefField): FormControl<string | null> {
+    return this.form.controls[field];
+  }
+
+  protected accountOptionsFor(field: AccountField, family: string): ComboOption[] {
+    return accountOptions(this.accounts(), family, this.baseline() ? this.stored(this.baseline()!)[field] : null);
+  }
+
+  /** What an empty picker leaves in force (BR-INV-015): the chosen class's value, else (for an account) the system role's. */
+  protected inheritedHint(key: 'inventoryAccount' | 'salesAccount' | 'costAccount' | 'businessLine'): string {
+    const node = this.nodes().find((n) => n.id === this.classValue());
+    const inherited = node?.effective?.[key] ?? null;
+    if (inherited) {
+      return this.translate.instant('inventory.catalogue.dialog.inherits', { code: inherited.code, name: inherited.name }) as string;
+    }
+    return this.translate.instant(
+      key === 'businessLine' ? 'inventory.catalogue.dialog.inheritsNone' : 'inventory.catalogue.dialog.inheritsRole'
+    ) as string;
   }
 
   protected cancel(): void {
@@ -352,6 +479,12 @@ export class ProductDialog implements OnInit {
     if ('problem' in read) this.tierProblem.set({ key: `inventory.dialog.tierProblem.${read.problem}`, params: { row: read.row + 1 } });
     if (this.form.invalid || 'problem' in read) return;
     const current = this.baseline();
+    // A3: a product that names an inventory or cost account becomes a service only by emptying them, which needs item_account.update.
+    const own = current ? this.stored(current) : null;
+    if (current && this.kind() === 'SERVICIO' && current.kind === 'PRODUCTO' && !this.canAccounts && GOODS_ONLY.some((f) => own![f])) {
+      this.failure.set({ key: 'inventory.dialog.serviceNeedsAccounts', params: {} });
+      return;
+    }
     const body = current ? this.diff(current, read.tiers) : this.request(read.tiers);
     if (current && Object.keys(body).length === 0) {
       this.dialogRef.close(current);
@@ -375,6 +508,12 @@ export class ProductDialog implements OnInit {
           // The conflict is said below either way.
         }
         this.failure.set({ key: 'inventory.dialog.conflict', params: {} });
+      } else if (failure.code === 'INV_ITEM_ACCOUNT_NOT_ALLOWED') {
+        // E6/E8: the field and the reason come as params; the text goes under that picker.
+        const control = this.form.get(String(failure.params['field'] ?? ''));
+        control?.setErrors({ server: { key: `inventory.catalogue.accountReason.${String(failure.params['reason'] ?? '')}`, params: {} } });
+        control?.markAsTouched();
+        this.failure.set({ key: errorKey(failure.code), params: failure.params });
       } else if (failure.fieldErrors.length > 0) {
         for (const field of failure.fieldErrors) {
           const text = { key: fieldErrorKey(field.code), params: field.params };
@@ -393,6 +532,40 @@ export class ProductDialog implements OnInit {
       }
       this.saving.set(false);
       this.dialogRef.disableClose = false;
+    }
+  }
+
+  /** The product's own references as ids. */
+  private stored(product: ProductResponse): Record<RefField, string | null> {
+    return {
+      inventoryAccountId: product.inventoryAccount?.id ?? null,
+      salesAccountId: product.salesAccount?.id ?? null,
+      costAccountId: product.costAccount?.id ?? null,
+      businessLineId: product.businessLine?.id ?? null
+    };
+  }
+
+  private async loadNodes(): Promise<void> {
+    try {
+      this.nodes.set(await loadCatalogue(this.api));
+    } catch {
+      this.nodes.set([]);
+    }
+  }
+
+  private async loadAccounts(): Promise<void> {
+    try {
+      this.accounts.set(await loadAccounts(this.coa));
+    } catch {
+      this.accounts.set([]);
+    }
+  }
+
+  private async loadBusinessLines(): Promise<void> {
+    try {
+      this.businessLines.set(await loadBusinessLines(this.dim, this.baseline()?.businessLine ?? null));
+    } catch {
+      this.businessLines.set([]);
     }
   }
 
@@ -419,7 +592,11 @@ export class ProductDialog implements OnInit {
       kind,
       unit: v.unit.trim(),
       minimum: kind === 'SERVICIO' ? 0 : (parseQuantity(v.minimum) ?? 0),
-      priceTiers: tiers
+      priceTiers: tiers,
+      ...(v.classId ? { classId: v.classId } : {}),
+      ...(this.canAccounts
+        ? Object.fromEntries(REF_FIELDS.filter((f) => v[f] && !(kind === 'SERVICIO' && GOODS_ONLY.includes(f))).map((f) => [f, v[f]]))
+        : {})
     };
   }
 
@@ -432,9 +609,17 @@ export class ProductDialog implements OnInit {
       const stored = current[field] ?? '';
       if (typed !== stored) body[field] = typed === '' && (field === 'barcode' || field === 'category') ? null : typed;
     }
-    if (current.kind === 'PRODUCTO') {
-      const minimum = parseQuantity(v.minimum) ?? 0;
-      if (minimum !== current.minimum) body['minimum'] = minimum;
+    const kind = this.kind();
+    if (kind !== current.kind) body['kind'] = kind;
+    const minimum = kind === 'SERVICIO' ? 0 : (parseQuantity(v.minimum) ?? 0);
+    if (minimum !== current.minimum) body['minimum'] = minimum;
+    if ((v.classId ?? null) !== (current.itemClass?.id ?? null)) body['classId'] = v.classId ?? null;
+    const stored = this.stored(current);
+    for (const field of REF_FIELDS) {
+      // A service's inventory and cost accounts are emptied with the switch (A3), whoever may read the pickers.
+      const value = kind === 'SERVICIO' && GOODS_ONLY.includes(field) ? null : (v[field] ?? null);
+      const readable = field === 'businessLineId' ? this.readDimensions : this.readAccounts;
+      if ((readable || value === null) && this.canAccounts && value !== stored[field]) body[field] = value;
     }
     if (!sameTiers(tiers, current.priceTiers ?? [])) body['priceTiers'] = tiers;
     return body as ProductRequest;
@@ -449,7 +634,9 @@ export class ProductDialog implements OnInit {
         barcode: product.barcode ?? '',
         category: product.category ?? '',
         unit: product.unit,
-        minimum: quantityText(product.minimum)
+        minimum: quantityText(product.minimum),
+        classId: product.itemClass?.id ?? null,
+        ...this.stored(product)
       },
       { emitEvent: false }
     );

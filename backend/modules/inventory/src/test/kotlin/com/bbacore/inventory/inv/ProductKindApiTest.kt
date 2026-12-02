@@ -14,6 +14,7 @@ import com.bbacore.testsupport.AbstractApiTest
 import com.bbacore.testsupport.LedgerSeed
 import com.bbacore.testsupport.TestTenants
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -111,6 +112,23 @@ class ProductKindApiTest : AbstractApiTest() {
         }
         owner("UPDATE product SET kind = 'PRODUCTO', version = version + 1 WHERE id = '$goods'")
         refused("23514", "never change") { owner("UPDATE product SET code = 'OTRO', version = version + 1 WHERE id = '$goods'") }
+    }
+
+    @Test
+    fun `TC-INV-002-05 the product's history, for who may change its kind`() {
+        val c = company()
+        val clean = c.product()
+        val moved = c.product(code = "HIST-1")
+        c.opening(moved, c.b1, 3, 100)
+        val elsewhere = c.product()
+        upper.products += UUID.fromString(elsewhere)
+
+        c.admin.get("$path/$clean").andExpect(jsonPath("$.history").isEmpty)
+        assertEquals(listOf("STOCK_MOVEMENT"), c.admin.get("$path/$moved").read<List<String>>("$.history"))
+        assertEquals(listOf("PURCHASE_ORDER", "SALE"), c.admin.get("$path/$elsewhere").read<List<String>>("$.history"))
+        // Not for a reader without product.update, nor in the list.
+        assertNull(signedIn(c.tenant, "product.read").get("$path/$moved").read<Any?>("$.history"))
+        assertNull(c.admin.get("$path?q=HIST-1").read<Any?>("$.items[0].history"))
     }
 
     @Test

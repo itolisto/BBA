@@ -1,5 +1,6 @@
 package com.bbacore.inventory.inv
 
+import com.bbacore.inventory.api.ProductHistorySource
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
 import java.time.LocalDate
@@ -77,6 +78,13 @@ internal data class ProductResponse(
         description = "Only in the product's own answer (UC-INV-002): what applies, `source` `PRODUCT`, `NODE` or `ROLE` (BR-INV-015)",
     )
     val effective: EffectiveAccounts?,
+    @field:Schema(
+        description =
+            "Only in the product's own answer (UC-INV-002) and only for `product.update`: the sources of its history in this order " +
+                "(`STOCK_MOVEMENT`, `STOCK_TRANSFER`, `PURCHASE_ORDER`, `SUPPLIER_INVOICE`, `SALE`); empty while its kind may change " +
+                "(BR-INV-010, UC-INV-005 A3); null otherwise",
+    )
+    val history: List<ProductHistorySource>?,
     val version: Long,
     val createdAt: Instant,
     val createdBy: UUID?,

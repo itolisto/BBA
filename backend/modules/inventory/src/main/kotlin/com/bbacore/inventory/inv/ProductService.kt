@@ -508,7 +508,9 @@ internal class ProductService(
                     value = if (costs) it.value else null,
                 )
             }
-        return response(row, costs, tiersOf(row.id), stock, accountsOf(row))
+        // UC-INV-005 A3: the dialog offers the kind only while there is no history; a hint, read without a lock (E7 decides).
+        val history = if (InvPermissions.PRODUCT_UPDATE in session.permissions) historyOf(row.id) else null
+        return response(row, costs, tiersOf(row.id), stock, accountsOf(row), history)
     }
 
     /** BR-INV-015: the product's own accounts, else its node's or a node above it, else the system role's (the shared resolver). */
@@ -632,6 +634,7 @@ internal class ProductService(
         tiers: List<PriceTier>?,
         stock: List<BranchStock>?,
         accounts: AccountDetail? = null,
+        history: List<ProductHistorySource>? = null,
     ): ProductResponse {
         val service = row.kind == ProductKind.SERVICIO
         return ProductResponse(
@@ -657,6 +660,7 @@ internal class ProductService(
             costAccount = accounts?.cost,
             businessLine = accounts?.businessLine,
             effective = accounts?.effective,
+            history = history,
             version = row.version,
             createdAt = row.createdAt,
             createdBy = row.createdBy,

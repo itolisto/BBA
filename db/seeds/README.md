@@ -2,7 +2,7 @@
 
 Demo data for local and test databases (ADR-0011). **Never run in production**: `000_guard.sql` stops the run unless the database itself carries `bba.allow_seeds = on`, which `db/bootstrap` sets only when the database is created with `BBA_ALLOW_SEEDS=on` (the local stack). Every seed file includes the guard first, so running one file by hand is guarded too.
 
-Files run in name order and are idempotent. They only add: a row removed from a seed file (for example a permission a profile no longer has) stays in a database that was already seeded, so recreate the local database after such a change. RLS is forced on every tenant table, so each block binds its tenant with `SET LOCAL app.tenant_id` before it inserts, even as the owner.
+Files run in name order and are idempotent. They only add (or fill a column that is still empty, as `120_demo_item_catalogue.sql` sets a demo product's class only while it has none): a row removed from a seed file (for example a permission a profile no longer has) stays in a database that was already seeded, so recreate the local database after such a change. RLS is forced on every tenant table, so each block binds its tenant with `SET LOCAL app.tenant_id` before it inserts, even as the owner.
 
 | File | Loads |
 |---|---|
