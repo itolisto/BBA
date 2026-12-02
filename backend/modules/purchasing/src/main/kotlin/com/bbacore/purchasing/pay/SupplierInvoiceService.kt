@@ -12,6 +12,7 @@ import com.bbacore.inventory.api.StockEntryLine
 import com.bbacore.kernel.UuidV7
 import com.bbacore.ledger.api.AccountHolds
 import com.bbacore.ledger.api.Accounts
+import com.bbacore.ledger.api.ControlledAccounts
 import com.bbacore.ledger.api.DocumentRef
 import com.bbacore.ledger.api.DocumentType
 import com.bbacore.ledger.api.PostingCommand
@@ -81,6 +82,8 @@ internal class SupplierInvoiceService(
     private val accounts: Accounts,
     private val systemAccounts: SystemAccounts,
     private val holds: List<AccountHolds>,
+    /** Since slice 12a stage 3: the accounts of `inventory`'s nodes and products (BR-INV-015, BR-PAY-009 as widened). */
+    private val controlled: List<ControlledAccounts>,
     private val dimensions: Dimensions,
     private val numbers: NumberSequences,
     private val postings: Postings,
@@ -727,14 +730,16 @@ internal class SupplierInvoiceService(
 
     /**
      * BR-PAY-009 (BR-TRE-005's rule for a document's own account): an active posting account no system role names, not beside the
-     * receivables, suppliers or inventory account, and not a bank account's ledger account.
+     * receivables, suppliers or inventory account, and not a bank account's ledger account; since slice 12a stage 3 not an account a
+     * catalogue node or a product names, nor one in the group of one named as inventory (BR-INV-015).
      */
     private fun accountError(
         id: UUID,
         found: Map<UUID, com.bbacore.ledger.api.AccountRef>,
     ): FieldErrorCode? {
         val account = found[id] ?: return FieldErrorCode.REFERENCE_NOT_FOUND
-        return expenseAccountError(account, held = holds.any { it.holder(EXPENSE_HOLD_ROLE, id) != null })
+        val held = holds.any { it.holder(EXPENSE_HOLD_ROLE, id) != null } || controlled.any { id in it.controlledAmong(listOf(id)) }
+        return expenseAccountError(account, held = held)
     }
 
     private fun roleAccount(role: String): UUID =

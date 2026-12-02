@@ -286,7 +286,9 @@ private val WITHHELD_REGIMES = setOf("OPCIONAL_SIMPLIFICADO", "NO_RESIDENTE")
 /**
  * BR-PAY-009 (BR-TRE-005's rule for a document's own account), for an invoice line's account and, since 10b, a received DTE's
  * expense (`ReceivedDteChecks`): an active posting account no system role names, not beside the receivables, suppliers or inventory
- * account, and not a bank account's ledger account ([held], asked of `AccountHolds` with [EXPENSE_HOLD_ROLE]). Null when allowed.
+ * account, and not a bank account's ledger account ([held], asked of `AccountHolds` with [EXPENSE_HOLD_ROLE]; since slice 12a stage 3
+ * also of `ControlledAccounts`: an account a catalogue node or a product names, or in the group of one named as inventory,
+ * BR-INV-015). Null when allowed.
  */
 internal fun expenseAccountError(
     account: AccountRef,

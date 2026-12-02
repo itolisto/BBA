@@ -72,7 +72,7 @@ The codes of UC-CLI-001..009 (customers, increment 7a, designed and built 2026-1
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
-| `COA_ACCOUNT_HELD` | 422 | A system role named an account another module holds: a bank account's ledger account, or one beside it for the receivables, suppliers or inventory role; from slice 12a (designed, not built) also an account a catalogue node or a product names as inventory, sales or cost for a role of another kind | `account` (code), `holder` (`BANK_ACCOUNT`; `ITEM_ACCOUNT` from slice 12a) | BR-TRE-007, BR-INV-015 | UC-COA-007 |
+| `COA_ACCOUNT_HELD` | 422 | A system role named an account another module holds: a bank account's ledger account, or one beside it for the receivables, suppliers or inventory role; since slice 12a stage 3 (2026-12-02) also an account a catalogue node or a product names as inventory, sales or cost, for a role of another kind | `account` (code), `holder` (`BANK_ACCOUNT`; `ITEM_ACCOUNT` since slice 12a stage 3) | BR-TRE-007, BR-INV-015 | UC-COA-007 |
 | `COA_ACCOUNT_INACTIVE` | 422 | A system role named an inactive account | `account` (code) | BR-COA-007 | UC-COA-007 |
 | `COA_ACCOUNT_NOT_POSTING` | 422 | Control settings sent for a grouping account, or a system role named one | none; `account` (code) for UC-COA-007 | BR-COA-004, BR-COA-007 | UC-COA-004, UC-COA-007 |
 | `COA_ACCOUNT_ROLE_TAKEN` | 422 | A system role named an account another role of the company already names (one role per account; fix round of 7d, 2026-11-26) | `account` (code), `role` (the role that names it) | BR-COA-007 | UC-COA-007 |

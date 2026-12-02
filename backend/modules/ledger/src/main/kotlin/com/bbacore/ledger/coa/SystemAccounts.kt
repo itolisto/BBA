@@ -5,6 +5,7 @@ import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditWriter
 import com.bbacore.kernel.UuidV7
 import com.bbacore.ledger.api.AccountHolds
+import com.bbacore.ledger.api.ControlledAccounts
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
@@ -98,6 +99,8 @@ internal class SystemAccountService(
     private val audit: AuditWriter,
     private val clock: Clock,
     private val holds: List<AccountHolds>,
+    /** Since slice 12a stage 3: `inventory`'s accounts of nodes and products (BR-INV-015). */
+    private val controlled: List<ControlledAccounts>,
 ) {
     private class Row(
         val id: UUID,
@@ -158,8 +161,11 @@ internal class SystemAccountService(
                 roleNaming(facts.id, except = role)?.let {
                     throw ApiException(CoaErrorCode.COA_ACCOUNT_ROLE_TAKEN, mapOf("account" to facts.code, "role" to it))
                 }
-                // E6 (BR-TRE-007): an account an upper module holds against this role.
-                holds.firstNotNullOfOrNull { it.holder(role.name, facts.id) }?.let {
+                // E6 (BR-TRE-007; BR-INV-015 since slice 12a stage 3): an account an upper module holds against this role.
+                (
+                    holds.firstNotNullOfOrNull { it.holder(role.name, facts.id) }
+                        ?: controlled.firstNotNullOfOrNull { it.holderAgainstRole(role.name, facts.id) }
+                )?.let {
                     throw ApiException(CoaErrorCode.COA_ACCOUNT_HELD, mapOf("account" to facts.code, "holder" to it))
                 }
                 facts

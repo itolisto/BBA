@@ -10,6 +10,7 @@ import com.bbacore.kernel.UuidV7
 import com.bbacore.ledger.api.AccountHolds
 import com.bbacore.ledger.api.AccountRef
 import com.bbacore.ledger.api.Accounts
+import com.bbacore.ledger.api.ControlledAccounts
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
@@ -245,6 +246,8 @@ internal class BankAccountValues(
 internal class BankAccountService(
     private val jdbc: JdbcClient,
     private val accounts: Accounts,
+    /** Since slice 12a stage 3: the accounts of `inventory`'s nodes and products (BR-INV-015, BR-TRE-007 as widened). */
+    private val controlled: List<ControlledAccounts>,
     private val audit: AuditWriter,
     private val clock: Clock,
     private val json: JsonMapper,
@@ -475,8 +478,9 @@ internal class BankAccountService(
             when {
                 account == null -> FieldErrorCode.REFERENCE_NOT_FOUND
                 account.role != "POSTING" || account.family != "ASSET" -> FieldErrorCode.REFERENCE_NOT_ALLOWED
-                // BR-TRE-007: not a controlled account (the bank's own role aside).
+                // BR-TRE-007: not a controlled account (the bank's own role aside); since slice 12a stage 3 not an item's (BR-INV-015).
                 (account.systemRoles - BANK_ROLE).isNotEmpty() || account.subledgerGroup -> FieldErrorCode.REFERENCE_NOT_ALLOWED
+                controlled.any { id in it.controlledAmong(listOf(id)) } -> FieldErrorCode.REFERENCE_NOT_ALLOWED
                 account.status != "ACTIVE" -> FieldErrorCode.REFERENCE_INACTIVE
                 taken(if (active) TAKEN_BY_ACTIVE_OR_USED else TAKEN_BY_USED, id, except) -> FieldErrorCode.NOT_UNIQUE
                 else -> null

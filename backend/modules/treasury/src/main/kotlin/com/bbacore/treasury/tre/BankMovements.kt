@@ -7,6 +7,7 @@ import com.bbacore.audit.api.AuditWriter
 import com.bbacore.kernel.SortKey
 import com.bbacore.kernel.UuidV7
 import com.bbacore.ledger.api.Accounts
+import com.bbacore.ledger.api.ControlledAccounts
 import com.bbacore.ledger.api.DocumentRef
 import com.bbacore.ledger.api.DocumentType
 import com.bbacore.ledger.api.PostingCommand
@@ -209,6 +210,8 @@ internal class MovementFilter(
 internal class BankMovementService(
     private val jdbc: JdbcClient,
     private val accounts: Accounts,
+    /** Since slice 12a stage 3: the accounts of `inventory`'s nodes and products (BR-INV-015, BR-TRE-005 as widened). */
+    private val controlled: List<ControlledAccounts>,
     private val dimensions: Dimensions,
     private val postings: Postings,
     private val claims: LineClaims,
@@ -478,7 +481,9 @@ internal class BankMovementService(
     /**
      * BR-TRE-005: an active posting account, not a bank account's, not named by any system role (since 2026-11-26, increment 7d, the
      * cash account included: cash reaches a bank only through a cash session's deposit, BR-POS-002), and not in the group of a
-     * receivables, suppliers or inventory account. The database refuses a role's account too (bank_movement_guard, V20261126100300).
+     * receivables, suppliers or inventory account; since slice 12a stage 3 not an account a catalogue node or a product names, nor one in
+     * the group of one named as inventory (BR-INV-015; the application's alone, as the group clause). The database refuses a role's
+     * account too (bank_movement_guard, V20261126100300).
      */
     private fun counterpartError(id: UUID): FieldErrorCode? {
         val account = accounts.find(listOf(id), forShare = true)[id] ?: return FieldErrorCode.REFERENCE_NOT_FOUND
@@ -489,9 +494,11 @@ internal class BankMovementService(
                 .param("id", id)
                 .query(Long::class.java)
                 .single() > 0
-        val controlled = account.systemRoles.isNotEmpty() || account.subledgerGroup
+        val roleOrGroup = account.systemRoles.isNotEmpty() || account.subledgerGroup
+        // Since slice 12a stage 3 (BR-INV-015): not an account a node or a product names, nor in the group of one named as inventory.
+        val itemAccount = controlled.any { id in it.controlledAmong(listOf(id)) }
         return when {
-            account.role != "POSTING" || bankLedger || controlled -> FieldErrorCode.REFERENCE_NOT_ALLOWED
+            account.role != "POSTING" || bankLedger || roleOrGroup || itemAccount -> FieldErrorCode.REFERENCE_NOT_ALLOWED
             account.status != "ACTIVE" -> FieldErrorCode.REFERENCE_INACTIVE
             else -> null
         }

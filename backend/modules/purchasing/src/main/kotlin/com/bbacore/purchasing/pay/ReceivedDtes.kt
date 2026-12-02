@@ -3,6 +3,7 @@ package com.bbacore.purchasing.pay
 import com.bbacore.ledger.api.AccountHolds
 import com.bbacore.ledger.api.AccountRef
 import com.bbacore.ledger.api.Accounts
+import com.bbacore.ledger.api.ControlledAccounts
 import com.bbacore.ledger.api.SystemAccounts
 import com.bbacore.org.api.DimensionKind
 import com.bbacore.org.api.Dimensions
@@ -59,6 +60,8 @@ internal class ReceivedDtes(
     private val accounts: Accounts,
     private val systemAccounts: SystemAccounts,
     private val holds: List<AccountHolds>,
+    /** Since slice 12a stage 3: the accounts of `inventory`'s nodes and products (BR-INV-015, BR-PAY-009 as widened). */
+    private val controlled: List<ControlledAccounts>,
     private val dimensions: Dimensions,
     private val taxRates: TaxRates,
 ) : ReceivedDteChecks {
@@ -231,7 +234,15 @@ internal class ReceivedDtes(
         val ownPayables = involved.mapNotNull { it.payablesAccountId }.toSet()
         val ownVat = involved.mapNotNull { it.vatCreditAccountId }.toSet()
         val named = accounts.find(debitIds + ownPayables + ownVat + listOfNotNull(payablesRole, vatRole))
-        val held = if (debitIds.isEmpty()) emptySet() else holds.flatMapTo(mutableSetOf()) { it.heldAmong(EXPENSE_HOLD_ROLE, debitIds) }
+        // The same test as the record's (UC-PAY-003 E3), so a row the analysis calls ready is recorded: the holds and, since slice 12a
+        // stage 3, the accounts of nodes and products (BR-INV-015).
+        val held =
+            if (debitIds.isEmpty()) {
+                emptySet()
+            } else {
+                holds.flatMapTo(mutableSetOf()) { it.heldAmong(EXPENSE_HOLD_ROLE, debitIds) } +
+                    controlled.flatMap { it.controlledAmong(debitIds) }
+            }
         val payablesAllowed = supplierAccounts.allowedAmong(SupplierAccount.PAYABLES, ownPayables)
         val vatAllowed = supplierAccounts.allowedAmong(SupplierAccount.VAT_CREDIT, ownVat)
         val costCenters =

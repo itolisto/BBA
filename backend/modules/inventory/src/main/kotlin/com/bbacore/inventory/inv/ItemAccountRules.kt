@@ -20,10 +20,12 @@ internal enum class ItemAccountKind(
     val field: String,
     val family: String,
     val role: String,
+    /** The column of `item_class` and `product` that holds it. */
+    val column: String,
 ) {
-    INVENTORY("inventoryAccountId", "ASSET", "INVENTORY"),
-    SALES("salesAccountId", "INCOME", "SALES"),
-    COST("costAccountId", "COST", "COST_OF_SALES"),
+    INVENTORY("inventoryAccountId", "ASSET", "INVENTORY", "inventory_account_id"),
+    SALES("salesAccountId", "INCOME", "SALES", "sales_account_id"),
+    COST("costAccountId", "COST", "COST_OF_SALES", "cost_account_id"),
 }
 
 /** The accounts and the business line a node or a product names, to be checked. */
@@ -37,7 +39,7 @@ internal class ItemAccountNames(
  * can see: the chart (`ledger.api.Accounts`), the system roles (`SystemAccounts`) and the holds of the upper modules
  * (`AccountHolds`, answered by `treasury` for the bank accounts), the way `partners` checks a supplier's own accounts. The
  * accounts are locked shared until the end of the caller's transaction, so a change of their status waits. The database's own
- * guards on these accounts come with the controlled-account guards of slice 12a, stage 3.
+ * guards on these accounts are `V20261202120000__inv_item_controlled_accounts` (slice 12a, stage 3).
  */
 @Component
 @Transactional(propagation = Propagation.MANDATORY)
@@ -54,7 +56,12 @@ internal class ItemAccountRules(
      */
     fun check(names: ItemAccountNames) {
         val errors = mutableListOf<FieldError>()
-        val found = accounts.find(names.accounts.values.toSet(), forShare = true)
+        val ids = names.accounts.values.toSet()
+        // The accounts shared first, then read again: a statement that waited for the lock reads the roles and groups of its own
+        // snapshot, so it would miss a role named by the transaction it waited for (a role's change holds the account FOR NO KEY
+        // UPDATE), and the database guard would then refuse with a 500 (db-reviewer 2026-12-02; TC-INV-013-10).
+        if (ids.isNotEmpty()) accounts.find(ids, forShare = true)
+        val found = if (ids.isEmpty()) emptyMap() else accounts.find(ids)
         names.accounts.forEach { (kind, id) ->
             val account = found[id]
             when {

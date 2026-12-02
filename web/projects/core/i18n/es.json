@@ -17,7 +17,7 @@
       "CLI_HAS_BALANCE": "El cliente tiene un saldo de Q {{balance}} en cuentas por cobrar: no se puede inactivar ni bloquear mientras lo tenga.",
       "CLI_NOT_QUALIFIED": "El cliente no cumple los requisitos para validarse o aprobarse: falta verificar su perfil fiscal o su constancia de exención de IVA está vencida.",
       "CLI_STATUS_INVALID": "La acción no está permitida en el estado actual del cliente.",
-      "COA_ACCOUNT_HELD": "La cuenta {{account}} es la cuenta contable de una cuenta bancaria, o está junto a una: este rol no puede usarla.",
+      "COA_ACCOUNT_HELD": "La cuenta {{account}} ya la usa una cuenta bancaria (o está junto a una) o un artículo o una clase del catálogo: este rol no puede usarla.",
       "COA_ACCOUNT_INACTIVE": "La cuenta {{account}} está inactiva.",
       "COA_ACCOUNT_NOT_POSTING": "Esta configuración solo aplica a cuentas de movimiento.",
       "COA_ACCOUNT_ROLE_TAKEN": "La cuenta {{account}} ya es la cuenta del sistema de {{role}}: déjela sin cuenta allí primero.",
