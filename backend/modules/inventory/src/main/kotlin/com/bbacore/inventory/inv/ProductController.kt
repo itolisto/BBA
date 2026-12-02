@@ -45,7 +45,7 @@ internal class ProductController(
 ) {
     // UC-INV-001: offset paging, filters q, kind (repeatable), active, low; sortable by code and name.
     private val listSpec =
-        ListSpec(sortable = setOf("code", "name"), defaultSort = listOf(SortKey("code")), filters = setOf(Q, KIND, ACTIVE, LOW))
+        ListSpec(sortable = setOf("code", "name"), defaultSort = listOf(SortKey("code")), filters = setOf(Q, KIND, ACTIVE, LOW, CLASS_ID))
 
     // UC-INV-006: offset paging in code order, fixed (no `sort`).
     private val stockSpec = ListSpec(sortable = setOf("code"), defaultSort = listOf(SortKey("code")), filters = setOf(Q, BRANCH_ID, LOW))
@@ -67,6 +67,12 @@ internal class ProductController(
     )
     @Parameter(name = ACTIVE, `in` = ParameterIn.QUERY, schema = Schema(type = "boolean"))
     @Parameter(name = LOW, `in` = ParameterIn.QUERY, description = "Only `true`: low at some branch", schema = Schema(type = "boolean"))
+    @Parameter(
+        name = CLASS_ID,
+        `in` = ParameterIn.QUERY,
+        description = "The products on this catalogue node or on a node under it",
+        schema = Schema(type = "string", format = "uuid"),
+    )
     @Parameter(name = "page", `in` = ParameterIn.QUERY, schema = Schema(type = "integer", minimum = "1", defaultValue = "1"))
     @Parameter(
         name = "size",
@@ -93,7 +99,15 @@ internal class ProductController(
                     else -> throw invalid(ACTIVE)
                 }
             }
-        return products.list(list, ProductFilter(text(list.filter(Q)), kinds, active, low(list.filter(LOW))), session)
+        val classId =
+            list.filter(CLASS_ID).let { values ->
+                when {
+                    values.isEmpty() -> null
+                    values.size == 1 -> JsonBody.parseUuid(values[0]) ?: throw invalid(CLASS_ID)
+                    else -> throw invalid(CLASS_ID)
+                }
+            }
+        return products.list(list, ProductFilter(text(list.filter(Q)), kinds, active, low(list.filter(LOW)), classId = classId), session)
     }
 
     @RequiresPermission(InvPermissions.PRODUCT_READ)
@@ -218,9 +232,9 @@ internal class ProductController(
     ): ProductValues {
         val accepted =
             if (create) {
-                arrayOf(CODE, NAME, BARCODE, CATEGORY, KIND, UNIT, MINIMUM, PRICE_TIERS)
+                arrayOf(CODE, NAME, BARCODE, CATEGORY, KIND, UNIT, MINIMUM, PRICE_TIERS, *CLASS_AND_ACCOUNTS)
             } else {
-                arrayOf(NAME, BARCODE, CATEGORY, UNIT, MINIMUM, PRICE_TIERS, ACTIVE)
+                arrayOf(NAME, BARCODE, CATEGORY, UNIT, MINIMUM, PRICE_TIERS, ACTIVE, *CLASS_AND_ACCOUNTS)
             }
         val fields = JsonBody.of(body, *accepted)
         val extra = mutableListOf<FieldError>()
@@ -291,6 +305,18 @@ internal class ProductController(
                 null
             }
         val active = if (create) null else fields.patchBoolean(ACTIVE)
+
+        fun id(field: String): Patch<UUID>? =
+            if (create) {
+                fields.optionalUuid(field)?.let { Patch(it) }
+            } else {
+                fields.patchUuid(field)?.let { Patch(it.value) }
+            }
+        val classId = id(CLASS_ID)
+        val inventoryAccountId = id(INVENTORY_ACCOUNT)
+        val salesAccountId = id(SALES_ACCOUNT)
+        val costAccountId = id(COST_ACCOUNT)
+        val businessLineId = id(BUSINESS_LINE)
         try {
             fields.validate()
         } catch (refused: ApiException) {
@@ -307,6 +333,11 @@ internal class ProductController(
             minimum = minimum,
             priceTiers = tiers,
             active = active,
+            classId = classId,
+            inventoryAccountId = inventoryAccountId,
+            salesAccountId = salesAccountId,
+            costAccountId = costAccountId,
+            businessLineId = businessLineId,
         )
     }
 
@@ -379,6 +410,12 @@ internal class ProductController(
         const val PRICE_TIERS = "priceTiers"
         const val FROM_QUANTITY = "fromQuantity"
         const val UNIT_PRICE = "unitPrice"
+        const val CLASS_ID = "classId"
+        const val INVENTORY_ACCOUNT = "inventoryAccountId"
+        const val SALES_ACCOUNT = "salesAccountId"
+        const val COST_ACCOUNT = "costAccountId"
+        const val BUSINESS_LINE = "businessLineId"
+        val CLASS_AND_ACCOUNTS = arrayOf(CLASS_ID, INVENTORY_ACCOUNT, SALES_ACCOUNT, COST_ACCOUNT, BUSINESS_LINE)
         const val DEFAULT_UNIT = "unidad"
         const val MAX_Q = 50
         const val MAX_TIERS = 10

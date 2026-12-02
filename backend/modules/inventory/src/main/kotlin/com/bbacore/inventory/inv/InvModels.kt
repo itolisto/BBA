@@ -41,6 +41,14 @@ internal data class BranchStock(
     @field:Schema(description = "Cents; null without `stock_cost.read`") val value: Long?,
 )
 
+@Schema(description = "The catalogue node a product sits on (BR-INV-014)")
+internal data class ItemClassRef(
+    val id: UUID,
+    val code: String,
+    val name: String,
+    @field:Schema(description = "The codes from the class down, such as `AB/BEB`") val path: String,
+)
+
 @Schema(description = "A product (UC-INV-001, UC-INV-002)")
 internal data class ProductResponse(
     val id: UUID,
@@ -60,6 +68,15 @@ internal data class ProductResponse(
     @field:Schema(description = "Cents; null for a service or without `stock_cost.read`") val value: Long?,
     @field:Schema(description = "Only in the product's own answer (UC-INV-002)") val priceTiers: List<PriceTier>?,
     @field:Schema(description = "Only in the product's own answer (UC-INV-002), in branch code order") val stock: List<BranchStock>?,
+    @field:Schema(description = "The node it sits on, or null (BR-INV-014)") val itemClass: ItemClassRef?,
+    @field:Schema(description = "Only in the product's own answer (UC-INV-002): the product's own account") val inventoryAccount: NamedRef?,
+    @field:Schema(description = "Only in the product's own answer (UC-INV-002)") val salesAccount: NamedRef?,
+    @field:Schema(description = "Only in the product's own answer (UC-INV-002)") val costAccount: NamedRef?,
+    @field:Schema(description = "Only in the product's own answer (UC-INV-002)") val businessLine: NamedRef?,
+    @field:Schema(
+        description = "Only in the product's own answer (UC-INV-002): what applies, `source` `PRODUCT`, `NODE` or `ROLE` (BR-INV-015)",
+    )
+    val effective: EffectiveAccounts?,
     val version: Long,
     val createdAt: Instant,
     val createdBy: UUID?,
@@ -78,6 +95,11 @@ internal data class ProductRequest(
     @field:Schema(description = "Thousandths") val minimum: Long?,
     val priceTiers: List<PriceTier>?,
     @field:Schema(description = "Change only") val active: Boolean?,
+    @field:Schema(description = "A node of the catalogue; null for none", format = "uuid", nullable = true) val classId: UUID?,
+    @field:Schema(description = "Needs `item_account.update`", format = "uuid", nullable = true) val inventoryAccountId: UUID?,
+    @field:Schema(description = "Needs `item_account.update`", format = "uuid", nullable = true) val salesAccountId: UUID?,
+    @field:Schema(description = "Needs `item_account.update`", format = "uuid", nullable = true) val costAccountId: UUID?,
+    @field:Schema(description = "Needs `item_account.update`", format = "uuid", nullable = true) val businessLineId: UUID?,
 )
 
 @Schema(description = "One movement of the kardex (UC-INV-003)")

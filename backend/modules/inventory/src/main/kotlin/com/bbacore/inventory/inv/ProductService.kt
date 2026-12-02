@@ -7,6 +7,7 @@ import com.bbacore.kernel.UuidV7
 import com.bbacore.org.api.DimensionKind
 import com.bbacore.org.api.DimensionRef
 import com.bbacore.org.api.Dimensions
+import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
@@ -37,6 +38,8 @@ internal class ProductFilter(
     val active: Boolean? = null,
     val low: Boolean = false,
     val branchId: UUID? = null,
+    /** The products on this node or on a node under it (UC-INV-001, revision 12a). */
+    val classId: UUID? = null,
 )
 
 /** The fields of a create (every one, defaults filled in) or of a change (only those sent). */
@@ -50,7 +53,15 @@ internal class ProductValues(
     val minimum: Long? = null,
     val priceTiers: List<PriceTier>? = null,
     val active: Boolean? = null,
-)
+    val classId: Patch<UUID>? = null,
+    val inventoryAccountId: Patch<UUID>? = null,
+    val salesAccountId: Patch<UUID>? = null,
+    val costAccountId: Patch<UUID>? = null,
+    val businessLineId: Patch<UUID>? = null,
+) {
+    /** True when the body names (a create) or sends (a change) an account or the business line: `item_account.update`. */
+    val namesAccounts: Boolean get() = listOf(inventoryAccountId, salesAccountId, costAccountId, businessLineId).any { it != null }
+}
 
 /** A value a change sent, which may clear the field (null). */
 internal class Patch<out T>(
@@ -66,6 +77,8 @@ internal class Patch<out T>(
 internal class ProductService(
     private val jdbc: JdbcClient,
     private val dimensions: Dimensions,
+    private val rules: ItemAccountRules,
+    private val resolver: ItemAccountResolver,
     private val audit: AuditWriter,
     private val clock: Clock,
 ) {
@@ -83,6 +96,8 @@ internal class ProductService(
         val quantity: Long,
         val value: Long,
         val lowBranches: Int,
+        val itemClass: ItemClassRef?,
+        val own: AccountNames,
         val version: Long,
         val createdAt: Instant,
         val createdBy: UUID?,
@@ -110,7 +125,7 @@ internal class ProductService(
             } + ", p.id"
         val rows =
             jdbc
-                .sql("SELECT $COLUMNS FROM product p $STOCK_JOIN WHERE $where ORDER BY $order LIMIT :limit OFFSET :offset")
+                .sql("SELECT $COLUMNS FROM product p $STOCK_JOIN $CLASS_JOIN WHERE $where ORDER BY $order LIMIT :limit OFFSET :offset")
                 .params(params + mapOf("limit" to request.size + 1, "offset" to request.offset))
                 .query { rs, _ -> row(rs) }
                 .list()
@@ -200,22 +215,31 @@ internal class ProductService(
         val kind = checkNotNull(values.kind)
         val minimum = checkNotNull(values.minimum)
         val barcode = values.barcode?.value
+        val classId = values.classId?.value
+        val inventory = values.inventoryAccountId?.value
+        val sales = values.salesAccountId?.value
+        val cost = values.costAccountId?.value
+        val line = values.businessLineId?.value
+        requireAccountPermission(values.namesAccounts, session) // UC-INV-004 E7
         val errors =
             listOfNotNull(
                 FieldError(CODE, FieldErrorCode.NOT_UNIQUE).takeIf { taken("code", code, except = null) },
                 FieldError(BARCODE, FieldErrorCode.NOT_UNIQUE).takeIf { barcode != null && taken("barcode", barcode, except = null) },
                 serviceMinimum(kind, minimum),
-            )
+                classId?.let { classError(it) },
+            ) + serviceAccounts(kind, inventory, cost)
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
+        rules.check(namesOf(inventory, sales, cost, line)) // UC-INV-004 E6
 
         val now = clock.instant()
         val id = UuidV7.generate(now)
         try {
             jdbc
                 .sql(
-                    "INSERT INTO product (id, tenant_id, code, name, barcode, category, kind, unit, minimum, created_at, created_by, " +
+                    "INSERT INTO product (id, tenant_id, code, name, barcode, category, kind, unit, minimum, class_id, " +
+                        "inventory_account_id, sales_account_id, cost_account_id, business_line_id, created_at, created_by, " +
                         "updated_at, updated_by) VALUES (:id, :tenant, :code, :name, :barcode, :category, :kind, :unit, :minimum, " +
-                        ":now, :user, :now, :user)",
+                        ":class, :inventory, :sales, :cost, :line, :now, :user, :now, :user)",
                 ).param("id", id)
                 .param("tenant", TenantContext.require())
                 .param("code", code)
@@ -225,6 +249,11 @@ internal class ProductService(
                 .param("kind", kind.name)
                 .param("unit", values.unit)
                 .param("minimum", minimum)
+                .param("class", classId)
+                .param("inventory", inventory)
+                .param("sales", sales)
+                .param("cost", cost)
+                .param("line", line)
                 .param("now", now.toSqlTimestamp())
                 .param("user", session.userId)
                 .update()
@@ -238,7 +267,15 @@ internal class ProductService(
                 action = "product.create",
                 entityType = ENTITY,
                 entityId = id,
-                after = mapOf("code" to code, "name" to values.name, "kind" to kind.name),
+                after =
+                    mapOf("code" to code, "name" to values.name, "kind" to kind.name) +
+                        listOfNotNull(
+                            classId?.let { CLASS_ID to it },
+                            inventory?.let { INVENTORY_ACCOUNT to it },
+                            sales?.let { SALES_ACCOUNT to it },
+                            cost?.let { COST_ACCOUNT to it },
+                            line?.let { BUSINESS_LINE to it },
+                        ).toMap(),
             ),
         )
         return full(checkNotNull(find(id, lock = false)), session)
@@ -278,6 +315,11 @@ internal class ProductService(
         values.unit?.let { change(UNIT, "unit", row.unit, it) }
         values.minimum?.let { change(MINIMUM, "minimum", row.minimum, it) }
         values.active?.let { change(ACTIVE, "active", row.active, it) }
+        values.classId?.let { change(CLASS_ID, "class_id", row.itemClass?.id, it.value) }
+        values.inventoryAccountId?.let { change(INVENTORY_ACCOUNT, "inventory_account_id", row.own.inventory, it.value) }
+        values.salesAccountId?.let { change(SALES_ACCOUNT, "sales_account_id", row.own.sales, it.value) }
+        values.costAccountId?.let { change(COST_ACCOUNT, "cost_account_id", row.own.cost, it.value) }
+        values.businessLineId?.let { change(BUSINESS_LINE, "business_line_id", row.own.businessLine, it.value) }
         val newTiers = values.priceTiers?.sortedBy { it.fromQuantity }?.takeIf { it != tiers }
         if (newTiers != null) {
             before[PRICE_TIERS] = tiers.map { mapOf("fromQuantity" to it.fromQuantity, "unitPrice" to it.unitPrice) }
@@ -285,6 +327,13 @@ internal class ProductService(
         }
         if (sets.isEmpty() && newTiers == null) return full(row, session) // A1
 
+        val accountColumns = listOf("inventory_account_id", "sales_account_id", "cost_account_id", "business_line_id")
+        requireAccountPermission(accountColumns.any { it in params }, session) // UC-INV-005 E10
+        val newClass = params["class_id"] as UUID?
+        val classErrors = listOfNotNull(newClass?.let { classError(it) }) // E6: only a newly chosen class
+        val finalInventory = if ("inventory_account_id" in params) params["inventory_account_id"] as UUID? else row.own.inventory
+        val finalCost = if ("cost_account_id" in params) params["cost_account_id"] as UUID? else row.own.cost
+        val accountErrors = serviceAccounts(row.kind, finalInventory, finalCost) // E8
         val barcode = (params["barcode"] as String?)
         val errors =
             listOfNotNull(
@@ -294,8 +343,16 @@ internal class ProductService(
                         taken("barcode", barcode, id)
                 },
                 values.minimum?.let { serviceMinimum(row.kind, it) },
-            )
+            ) + classErrors + accountErrors
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
+        rules.check(
+            namesOf(
+                params["inventory_account_id"] as UUID?,
+                params["sales_account_id"] as UUID?,
+                params["cost_account_id"] as UUID?,
+                params["business_line_id"] as UUID?,
+            ),
+        ) // E8: only the accounts this change names
 
         try {
             val updated =
@@ -439,14 +496,130 @@ internal class ProductService(
                     value = if (costs) it.value else null,
                 )
             }
-        return response(row, costs, tiersOf(row.id), stock)
+        return response(row, costs, tiersOf(row.id), stock, accountsOf(row))
     }
+
+    /** BR-INV-015: the product's own accounts, else its node's or a node above it, else the system role's (the shared resolver). */
+    private fun accountsOf(row: Row): AccountDetail {
+        val chain =
+            row.itemClass
+                ?.let { node ->
+                    jdbc
+                        .sql(
+                            "SELECT c.inventory_account_id, c.sales_account_id, c.cost_account_id, c.business_line_id, " +
+                                "p1.inventory_account_id AS p1_inventory, p1.sales_account_id AS p1_sales, " +
+                                "p1.cost_account_id AS p1_cost, p1.business_line_id AS p1_line, " +
+                                "p2.inventory_account_id AS p2_inventory, p2.sales_account_id AS p2_sales, " +
+                                "p2.cost_account_id AS p2_cost, p2.business_line_id AS p2_line FROM item_class c " +
+                                "LEFT JOIN item_class p1 ON p1.tenant_id = c.tenant_id AND p1.id = c.parent_id " +
+                                "LEFT JOIN item_class p2 ON p2.tenant_id = c.tenant_id AND p2.id = p1.parent_id " +
+                                "WHERE c.tenant_id = :tenant AND c.id = :id",
+                        ).param("tenant", TenantContext.require())
+                        .param("id", node.id)
+                        .query { rs, _ ->
+                            fun names(
+                                inventory: String,
+                                sales: String,
+                                cost: String,
+                                line: String,
+                            ) = AccountNames(
+                                rs.getObject(inventory, UUID::class.java),
+                                rs.getObject(sales, UUID::class.java),
+                                rs.getObject(cost, UUID::class.java),
+                                rs.getObject(line, UUID::class.java),
+                            )
+                            listOf(
+                                names("inventory_account_id", "sales_account_id", "cost_account_id", "business_line_id"),
+                                names("p1_inventory", "p1_sales", "p1_cost", "p1_line"),
+                                names("p2_inventory", "p2_sales", "p2_cost", "p2_line"),
+                            )
+                        }.single()
+                }.orEmpty()
+        val named = resolver.named(chain + row.own)
+        return AccountDetail(
+            inventory = named.account(row.own.inventory),
+            sales = named.account(row.own.sales),
+            cost = named.account(row.own.cost),
+            businessLine = named.line(row.own.businessLine),
+            effective =
+                named.effective(listOf(Level(SOURCE_PRODUCT, row.own)) + chain.map { Level(SOURCE_NODE, it) }).let {
+                    // BR-INV-015: a service holds no stock, so no inventory or cost account applies to it, not even a role's.
+                    if (row.kind == ProductKind.SERVICIO) it.copy(inventoryAccount = null, costAccount = null) else it
+                },
+        )
+    }
+
+    /** BR-INV-014: a class a product chooses is an active node of the company, locked FOR SHARE until the end of the transaction. */
+    private fun classError(classId: UUID): FieldError? {
+        val active =
+            jdbc
+                .sql("SELECT active FROM item_class WHERE tenant_id = :tenant AND id = :id FOR SHARE")
+                .param("tenant", TenantContext.require())
+                .param("id", classId)
+                .query(Boolean::class.java)
+                .optional()
+                .orElse(null)
+        return when (active) {
+            null -> FieldError(CLASS_ID, FieldErrorCode.REFERENCE_NOT_FOUND)
+            false -> FieldError(CLASS_ID, FieldErrorCode.REFERENCE_INACTIVE)
+            true -> null
+        }
+    }
+
+    /** BR-INV-015: a SERVICIO names no inventory and no cost account (`NOT_ALLOWED_VALUE` on the field). */
+    private fun serviceAccounts(
+        kind: ProductKind,
+        inventory: UUID?,
+        cost: UUID?,
+    ): List<FieldError> =
+        if (kind != ProductKind.SERVICIO) {
+            emptyList()
+        } else {
+            listOfNotNull(
+                inventory?.let { FieldError(INVENTORY_ACCOUNT, FieldErrorCode.NOT_ALLOWED_VALUE) },
+                cost?.let { FieldError(COST_ACCOUNT, FieldErrorCode.NOT_ALLOWED_VALUE) },
+            )
+        }
+
+    private fun requireAccountPermission(
+        needed: Boolean,
+        session: CurrentSession,
+    ) {
+        if (needed && InvPermissions.ITEM_ACCOUNT_UPDATE !in session.permissions) {
+            throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to InvPermissions.ITEM_ACCOUNT_UPDATE))
+        }
+    }
+
+    private fun namesOf(
+        inventory: UUID?,
+        sales: UUID?,
+        cost: UUID?,
+        businessLine: UUID?,
+    ) = ItemAccountNames(
+        accounts =
+            listOfNotNull(
+                inventory?.let { ItemAccountKind.INVENTORY to it },
+                sales?.let { ItemAccountKind.SALES to it },
+                cost?.let { ItemAccountKind.COST to it },
+            ).toMap(),
+        businessLineId = businessLine,
+    )
+
+    /** The accounts part of the product's own answer (UC-INV-002, revision 12a). */
+    private class AccountDetail(
+        val inventory: NamedRef?,
+        val sales: NamedRef?,
+        val cost: NamedRef?,
+        val businessLine: NamedRef?,
+        val effective: EffectiveAccounts,
+    )
 
     private fun response(
         row: Row,
         costs: Boolean,
         tiers: List<PriceTier>?,
         stock: List<BranchStock>?,
+        accounts: AccountDetail? = null,
     ): ProductResponse {
         val service = row.kind == ProductKind.SERVICIO
         return ProductResponse(
@@ -466,6 +639,12 @@ internal class ProductService(
             value = if (costs && !service) row.value else null,
             priceTiers = tiers,
             stock = if (service) emptyList<BranchStock>().takeIf { stock != null } else stock,
+            itemClass = row.itemClass,
+            inventoryAccount = accounts?.inventory,
+            salesAccount = accounts?.sales,
+            costAccount = accounts?.cost,
+            businessLine = accounts?.businessLine,
+            effective = accounts?.effective,
             version = row.version,
             createdAt = row.createdAt,
             createdBy = row.createdBy,
@@ -550,6 +729,14 @@ internal class ProductService(
                 ")"
             params["q"] = like(fold(it))
         }
+        filter.classId?.let {
+            // The node and the nodes under it: at most three levels (BR-INV-014). The tenant is bound, not correlated, so the inner
+            // lookup runs once (db-reviewer 2026-12-01: 28 ms correlated against 9 ms bound, 22k products).
+            conditions +=
+                "p.class_id IN (SELECT n.id FROM item_class n WHERE n.tenant_id = :tenant AND (n.id = :class OR n.parent_id = :class " +
+                "OR n.parent_id IN (SELECT m.id FROM item_class m WHERE m.tenant_id = :tenant AND m.parent_id = :class)))"
+            params["class"] = it
+        }
         if (filter.branchId != null) params["branch"] = filter.branchId
         if (filter.low) {
             conditions +=
@@ -592,7 +779,7 @@ internal class ProductService(
     ): Row? =
         jdbc
             .sql(
-                "SELECT $COLUMNS FROM product p $STOCK_JOIN WHERE p.tenant_id = :tenant AND p.id = :id" +
+                "SELECT $COLUMNS FROM product p $STOCK_JOIN $CLASS_JOIN WHERE p.tenant_id = :tenant AND p.id = :id" +
                     if (lock) " FOR UPDATE OF p" else "",
             ).param("tenant", TenantContext.require())
             .param("id", id)
@@ -615,6 +802,17 @@ internal class ProductService(
             quantity = rs.getLong("stock_quantity"),
             value = rs.getLong("stock_value"),
             lowBranches = rs.getInt("low_branches"),
+            itemClass =
+                rs.getObject("class_id", UUID::class.java)?.let {
+                    ItemClassRef(it, rs.getString("class_code"), rs.getString("class_name"), rs.getString("class_path"))
+                },
+            own =
+                AccountNames(
+                    rs.getObject("inventory_account_id", UUID::class.java),
+                    rs.getObject("sales_account_id", UUID::class.java),
+                    rs.getObject("cost_account_id", UUID::class.java),
+                    rs.getObject("business_line_id", UUID::class.java),
+                ),
             version = rs.getLong("version"),
             createdAt = checkNotNull(rs.instantOrNull("created_at")),
             createdBy = rs.getObject("created_by", UUID::class.java),
@@ -656,12 +854,23 @@ internal class ProductService(
         const val MINIMUM = "minimum"
         const val PRICE_TIERS = "priceTiers"
         const val ACTIVE = "active"
+        const val CLASS_ID = "classId"
+        const val INVENTORY_ACCOUNT = "inventoryAccountId"
+        const val SALES_ACCOUNT = "salesAccountId"
+        const val COST_ACCOUNT = "costAccountId"
+        const val BUSINESS_LINE = "businessLineId"
+        const val SOURCE_PRODUCT = "PRODUCT"
+        const val SOURCE_NODE = "NODE"
 
         private const val COLUMNS =
             "p.id, p.code, p.name, p.barcode, p.category, p.kind, p.unit, p.minimum, p.active, p.version, p.created_at, " +
-                "p.created_by, p.updated_at, p.updated_by, " +
+                "p.created_by, p.updated_at, p.updated_by, p.class_id, ic.code AS class_code, ic.name AS class_name, " +
+                "ic.path AS class_path, p.inventory_account_id, p.sales_account_id, p.cost_account_id, p.business_line_id, " +
                 "(SELECT t.unit_price FROM product_price_tier t WHERE t.tenant_id = p.tenant_id AND t.product_id = p.id " +
                 "AND t.from_quantity = 0) AS base_price, s.stock_quantity, s.stock_value, s.low_branches"
+
+        /** The node a product sits on (BR-INV-014). */
+        private const val CLASS_JOIN = "LEFT JOIN item_class ic ON ic.tenant_id = p.tenant_id AND ic.id = p.class_id"
 
         /** A product's stock over every branch, and how many branches it is low at (BR-INV-004). */
         private const val STOCK_JOIN =

@@ -4532,6 +4532,27 @@
         "required" : [ "code", "id", "legalName", "nit", "status" ],
         "type" : "object"
       },
+      "ItemClassRef" : {
+        "description" : "The catalogue node a product sits on (BR-INV-014)",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "path" : {
+            "description" : "The codes from the class down, such as `AB/BEB`",
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name", "path" ],
+        "type" : "object"
+      },
       "ItemClassRequest" : {
         "description" : "The body of UC-INV-013 (create) and UC-INV-014 (change; `code` and `parentId` are not accepted)",
         "properties" : {
@@ -6737,14 +6758,34 @@
             "maxLength" : 50,
             "type" : [ "string", "null" ]
           },
+          "businessLineId" : {
+            "description" : "Needs `item_account.update`",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
           "category" : {
             "maxLength" : 60,
+            "type" : [ "string", "null" ]
+          },
+          "classId" : {
+            "description" : "A node of the catalogue; null for none",
+            "format" : "uuid",
             "type" : [ "string", "null" ]
           },
           "code" : {
             "description" : "Create only; never changes",
             "maxLength" : 30,
             "pattern" : "^[A-Z0-9][A-Z0-9._-]*$",
+            "type" : [ "string", "null" ]
+          },
+          "costAccountId" : {
+            "description" : "Needs `item_account.update`",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "inventoryAccountId" : {
+            "description" : "Needs `item_account.update`",
+            "format" : "uuid",
             "type" : [ "string", "null" ]
           },
           "kind" : {
@@ -6766,6 +6807,11 @@
               "$ref" : "#/components/schemas/PriceTier"
             },
             "type" : [ "array", "null" ]
+          },
+          "salesAccountId" : {
+            "description" : "Needs `item_account.update`",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
           },
           "unit" : {
             "maxLength" : 20,
@@ -6793,11 +6839,25 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "businessLine" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/NamedRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "category" : {
             "type" : [ "string", "null" ]
           },
           "code" : {
             "type" : "string"
+          },
+          "costAccount" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/NamedRef"
+            }, {
+              "type" : "null"
+            } ]
           },
           "createdAt" : {
             "format" : "date-time",
@@ -6807,9 +6867,30 @@
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
+          "effective" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/EffectiveAccounts"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "id" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "inventoryAccount" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/NamedRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "itemClass" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/ItemClassRef"
+            }, {
+              "type" : "null"
+            } ]
           },
           "kind" : {
             "enum" : [ "PRODUCTO", "SERVICIO" ],
@@ -6839,6 +6920,13 @@
             "description" : "Thousandths, every branch; null for a service",
             "format" : "int64",
             "type" : [ "integer", "null" ]
+          },
+          "salesAccount" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/NamedRef"
+            }, {
+              "type" : "null"
+            } ]
           },
           "stock" : {
             "description" : "Only in the product's own answer (UC-INV-002), in branch code order",
@@ -15115,6 +15203,14 @@
           "name" : "low",
           "schema" : {
             "type" : "boolean"
+          }
+        }, {
+          "description" : "The products on this catalogue node or on a node under it",
+          "in" : "query",
+          "name" : "classId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
           }
         }, {
           "in" : "query",

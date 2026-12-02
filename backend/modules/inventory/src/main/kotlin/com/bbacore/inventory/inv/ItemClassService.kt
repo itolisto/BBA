@@ -4,12 +4,6 @@ import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditWriter
 import com.bbacore.kernel.UuidV7
-import com.bbacore.ledger.api.AccountRef
-import com.bbacore.ledger.api.Accounts
-import com.bbacore.ledger.api.SystemAccounts
-import com.bbacore.org.api.DimensionKind
-import com.bbacore.org.api.DimensionRef
-import com.bbacore.org.api.Dimensions
 import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
@@ -63,9 +57,7 @@ internal class ItemClassValues(
 internal class ItemClassService(
     private val jdbc: JdbcClient,
     private val rules: ItemAccountRules,
-    private val accounts: Accounts,
-    private val systemAccounts: SystemAccounts,
-    private val dimensions: Dimensions,
+    private val resolver: ItemAccountResolver,
     private val audit: AuditWriter,
     private val clock: Clock,
 ) {
@@ -77,9 +69,9 @@ internal class ItemClassService(
         val parentId: UUID?,
         val path: String,
         val active: Boolean,
-        val own: Names,
-        val parent: Names,
-        val grandparent: Names,
+        val own: AccountNames,
+        val parent: AccountNames,
+        val grandparent: AccountNames,
         val childCount: Int,
         val productCount: Long,
         val version: Long,
@@ -88,16 +80,6 @@ internal class ItemClassService(
         val updatedAt: Instant,
         val updatedBy: UUID?,
     )
-
-    /** The four references a node holds. */
-    private class Names(
-        val inventory: UUID?,
-        val sales: UUID?,
-        val cost: UUID?,
-        val businessLine: UUID?,
-    ) {
-        fun ids(): List<UUID> = listOfNotNull(inventory, sales, cost)
-    }
 
     /** UC-INV-012: the nodes in path order with their own and effective accounts. */
     @Transactional(readOnly = true)
@@ -416,7 +398,7 @@ internal class ItemClassService(
 
     private fun row(rs: ResultSet): Row {
         fun names(prefix: String) =
-            Names(
+            AccountNames(
                 rs.getObject("${prefix}inventory_account_id", UUID::class.java),
                 rs.getObject("${prefix}sales_account_id", UUID::class.java),
                 rs.getObject("${prefix}cost_account_id", UUID::class.java),
@@ -445,50 +427,10 @@ internal class ItemClassService(
 
     private fun response(row: Row): ItemClassResponse? = responses(listOf(row)).singleOrNull()
 
-    /** The answers for [rows], naming every account and business line in one read each. */
+    /** The answers for [rows], naming every account and business line in one read each (BR-INV-015, through the resolver). */
     private fun responses(rows: List<Row>): List<ItemClassResponse> {
         if (rows.isEmpty()) return emptyList()
-        val roleAccounts = ItemAccountKind.entries.associateWith { systemAccounts.accountFor(it.role) }
-        val accountIds =
-            (rows.flatMap { it.own.ids() + it.parent.ids() + it.grandparent.ids() } + roleAccounts.values.filterNotNull())
-                .toSet()
-        val named: Map<UUID, AccountRef> = if (accountIds.isEmpty()) emptyMap() else accounts.find(accountIds)
-        val lineIds =
-            rows.flatMap { listOf(it.own.businessLine, it.parent.businessLine, it.grandparent.businessLine) }.filterNotNull().toSet()
-        val lines: Map<UUID, DimensionRef> =
-            if (lineIds.isEmpty()) emptyMap() else dimensions.find(DimensionKind.BUSINESS_LINE, lineIds)
-
-        fun account(id: UUID?): NamedRef? = id?.let { named[it] }?.let { NamedRef(it.id, it.code, it.name) }
-
-        fun line(id: UUID?): NamedRef? = id?.let { lines[it] }?.let { NamedRef(it.id, it.code, it.name) }
-
-        fun effectiveAccount(
-            kind: ItemAccountKind,
-            row: Row,
-        ): EffectiveRef? {
-            fun pick(names: Names) =
-                when (kind) {
-                    ItemAccountKind.INVENTORY -> names.inventory
-                    ItemAccountKind.SALES -> names.sales
-                    ItemAccountKind.COST -> names.cost
-                }
-            val (id, source) =
-                pick(row.own)?.let { it to "NODE" }
-                    ?: pick(row.parent)?.let { it to "ANCESTOR" }
-                    ?: pick(row.grandparent)?.let { it to "ANCESTOR" }
-                    ?: roleAccounts[kind]?.let { it to "ROLE" }
-                    ?: return null
-            return named[id]?.let { EffectiveRef(it.id, it.code, it.name, source) }
-        }
-
-        fun effectiveLine(row: Row): EffectiveRef? {
-            val (id, source) =
-                row.own.businessLine?.let { it to "NODE" }
-                    ?: row.parent.businessLine?.let { it to "ANCESTOR" }
-                    ?: row.grandparent.businessLine?.let { it to "ANCESTOR" }
-                    ?: return null
-            return lines[id]?.let { EffectiveRef(it.id, it.code, it.name, source) }
-        }
+        val named = resolver.named(rows.flatMap { listOf(it.own, it.parent, it.grandparent) })
         return rows.map { row ->
             ItemClassResponse(
                 id = row.id,
@@ -498,17 +440,11 @@ internal class ItemClassService(
                 parentId = row.parentId,
                 path = row.path,
                 active = row.active,
-                inventoryAccount = account(row.own.inventory),
-                salesAccount = account(row.own.sales),
-                costAccount = account(row.own.cost),
-                businessLine = line(row.own.businessLine),
-                effective =
-                    EffectiveAccounts(
-                        inventoryAccount = effectiveAccount(ItemAccountKind.INVENTORY, row),
-                        salesAccount = effectiveAccount(ItemAccountKind.SALES, row),
-                        costAccount = effectiveAccount(ItemAccountKind.COST, row),
-                        businessLine = effectiveLine(row),
-                    ),
+                inventoryAccount = named.account(row.own.inventory),
+                salesAccount = named.account(row.own.sales),
+                costAccount = named.account(row.own.cost),
+                businessLine = named.line(row.own.businessLine),
+                effective = named.effective(listOf(Level(NODE, row.own), Level(ANCESTOR, row.parent), Level(ANCESTOR, row.grandparent))),
                 childCount = row.childCount,
                 productCount = row.productCount,
                 version = row.version,
@@ -531,6 +467,8 @@ internal class ItemClassService(
         const val COST_ACCOUNT = "costAccountId"
         const val BUSINESS_LINE = "businessLineId"
         const val MAX_LEVEL = 3
+        const val NODE = "NODE"
+        const val ANCESTOR = "ANCESTOR"
 
         const val COLUMNS =
             "c.id, c.code, c.name, c.level, c.parent_id, c.path, c.active, " +
