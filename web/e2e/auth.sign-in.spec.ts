@@ -55,6 +55,7 @@ test.describe('UC-AUTH-001 Sign in', () => {
       // 10b (UC-INT-001): the received DTEs.
       'received-dtes',
       'products',
+      'catalogue',
       'stock',
       'inventory-book',
       'transfers',

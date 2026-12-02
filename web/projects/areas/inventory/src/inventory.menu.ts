@@ -14,6 +14,13 @@ export const INVENTORY_MENU: MenuGroup = {
       permission: 'product.read'
     },
     {
+      id: 'catalogue',
+      label: 'inventory.menu.catalogue',
+      icon: 'account_tree',
+      route: '/inventario/clases',
+      permission: 'product.read'
+    },
+    {
       id: 'stock',
       label: 'inventory.menu.stock',
       icon: 'warehouse',

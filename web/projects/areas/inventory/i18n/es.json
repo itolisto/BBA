@@ -5,7 +5,8 @@
       "products": "Artículos / Productos",
       "stock": "Existencias",
       "book": "Libro de Inventarios",
-      "transfers": "Traslados"
+      "transfers": "Traslados",
+      "catalogue": "Clases y familias"
     },
     "kind": {
       "PRODUCTO": "Producto",
@@ -252,6 +253,110 @@
       "insufficient": "La existencia en el origen cambió: ahora hay {{available}} disponibles.",
       "sameBranch": "Origen y destino deben ser distintos.",
       "submit": "Solicitar"
+    },
+    "catalogue": {
+      "title": "Clases y familias",
+      "subtitle": "El catálogo de artículos y las cuentas que heredan",
+      "newClass": "Nueva clase",
+      "loading": "Cargando el catálogo…",
+      "emptyTitle": "El catálogo está vacío",
+      "emptyBody": "Cree la primera clase para ordenar los artículos.",
+      "classes": "Clases",
+      "all": "Todo el catálogo",
+      "treeLabel": "Catálogo de artículos",
+      "search": "Buscar por código o nombre",
+      "expandAll": "Desplegar todo",
+      "collapseAll": "Plegar todo",
+      "products": "{{count}} artículos",
+      "productsOne": "1 artículo",
+      "level": {
+        "1": "Clase",
+        "2": "Familia",
+        "3": "Subfamilia"
+      },
+      "source": {
+        "NODE": "Propia",
+        "ANCESTOR": "Heredada",
+        "ROLE": "Cuenta del sistema",
+        "PRODUCT": "Propia del artículo"
+      },
+      "fields": {
+        "code": "Código",
+        "name": "Nombre",
+        "level": "Nivel",
+        "parent": "Pertenece a",
+        "inventoryAccount": "Cuenta de inventario",
+        "salesAccount": "Cuenta de ventas",
+        "costAccount": "Cuenta de costo",
+        "businessLine": "Línea de negocio"
+      },
+      "card": {
+        "none": "Elija una clase o familia para ver sus cuentas.",
+        "applies": "Cuentas que se aplican",
+        "children": "Nodos activos debajo",
+        "productsHere": "Artículos en este nodo",
+        "noAccount": "Sin cuenta: falta la cuenta del sistema",
+        "noBusinessLine": "Ninguna",
+        "edit": "Editar",
+        "newChild": {
+          "2": "Nueva familia",
+          "3": "Nueva subfamilia"
+        },
+        "deactivate": "Desactivar",
+        "activate": "Activar"
+      },
+      "dialog": {
+        "new": {
+          "1": "Nueva clase",
+          "2": "Nueva familia",
+          "3": "Nueva subfamilia"
+        },
+        "editTitle": "Editar {{code}}",
+        "parentHint": "Déjelo vacío para crear una clase. Una familia pertenece a una clase y una subfamilia a una familia.",
+        "noParent": "Ninguno: es una clase",
+        "codeHint": "De 1 a 6 letras o números; no cambia después.",
+        "codeInvalid": "Use de 1 a 6 letras mayúsculas o números, sin espacios.",
+        "accounts": "Cuentas y línea de negocio",
+        "accountsNote": "Los artículos de este nodo y de los que tiene debajo usan estas cuentas, salvo los que tengan las suyas.",
+        "noAccountRead": "Para elegir cuentas necesita permiso para ver el catálogo de cuentas.",
+        "noDimensionRead": "Para elegir la línea de negocio necesita permiso para ver las dimensiones.",
+        "inherits": "Si la deja vacía: {{code}} {{name}}",
+        "inheritsRole": "Si la deja vacía: la cuenta del sistema",
+        "inheritsNone": "Si la deja vacía: ninguna",
+        "conflict": "Otra persona cambió este nodo mientras lo editaba. Se cargó lo guardado; revise y vuelva a guardar.",
+        "cancel": "Cancelar",
+        "create": "Crear",
+        "save": "Guardar"
+      },
+      "accountReason": {
+        "NOT_POSTING": "Elija una cuenta de movimiento.",
+        "NATURE": "La cuenta no es de la naturaleza que corresponde (inventario: activo; ventas: ingresos; costo: costos).",
+        "OTHER_ROLE": "La cuenta ya la usa una cuenta del sistema de otro tipo.",
+        "BANK_ACCOUNT": "La cuenta es la de una cuenta bancaria.",
+        "SUBLEDGER_GROUP": "La cuenta está junto a la de clientes o proveedores."
+      },
+      "confirm": {
+        "deactivate": {
+          "title": "Desactivar {{path}}",
+          "message": "«{{name}}» ya no se podrá elegir para artículos nuevos ni para nodos nuevos. Sus {{count}} artículos conservan la clase y siguen funcionando.",
+          "confirm": "Desactivar"
+        },
+        "activate": {
+          "title": "Activar {{path}}",
+          "message": "«{{name}}» se podrá elegir otra vez.",
+          "confirm": "Activar"
+        }
+      },
+      "done": {
+        "created": {
+          "1": "Se creó la clase.",
+          "2": "Se creó la familia.",
+          "3": "Se creó la subfamilia."
+        },
+        "saved": "Se guardaron los cambios.",
+        "deactivate": "Se desactivó.",
+        "activate": "Se activó."
+      }
     }
   }
 }
