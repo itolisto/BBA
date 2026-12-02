@@ -68,7 +68,7 @@ Revised with it: `docs/architecture/arquitectura-tecnica.md` v1.13, section 3.6,
 
 ## Amendment 3 (2026-12-01): an item's accounts, with the system roles as the default
 
-**Proposed, not accepted.** Written with the use cases of slice 12a (UC-INV-012..014, BR-INV-014, BR-INV-015) from the user's decisions of 2026-12-01 (`docs/reviews/2026-12-01-prototype-v136-and-manuals.md`, 4g); the advisor reviewed the use-case text first. The user accepts it or asks for changes; until then slice 12a's use cases stand as designed and nothing is built.
+**Proposed, not accepted.** Written with the use cases of slice 12a (UC-INV-012..014, BR-INV-014, BR-INV-015) from the user's decisions of 2026-12-01 (`docs/reviews/2026-12-01-prototype-v136-and-manuals.md`, 4g); the advisor reviewed the use-case text first. The user accepts it or asks for changes. Stage 1 of slice 12a (the catalogue and the checks of the accounts it names, UC-INV-012..014) was built on 2026-12-01 at the user's instruction to start, before the amendment is accepted; it stores and checks accounts and posts nothing, so nothing in it depends on the posting rule this amendment proposes (slice 12b), and the rest of the slice waits.
 
 It refines "a line names its account by id or by system role", it does not contradict it: the command's lines already name an account by id, so the posting API does not change. What changes is where a module finds the id of an item's line.
 

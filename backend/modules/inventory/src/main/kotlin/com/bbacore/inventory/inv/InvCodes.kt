@@ -9,8 +9,17 @@ import org.springframework.stereotype.Component
 internal enum class InvErrorCode(
     override val httpStatus: Int,
 ) : ErrorCode {
+    /** BR-INV-014: a node with active child nodes is not deactivated; `params.count`. */
+    INV_CLASS_HAS_ACTIVE_CHILDREN(409),
+
+    /** BR-INV-014: a node whose parent is inactive is not reactivated. */
+    INV_CLASS_PARENT_INACTIVE(409),
+
     /** BR-INV-002: the origin holds less than the transfer moves; `params`: product, branch, available, requested. */
     INV_INSUFFICIENT_STOCK(422),
+
+    /** BR-INV-015: an account a node or an item names is not one the rule allows; `params`: field, reason. */
+    INV_ITEM_ACCOUNT_NOT_ALLOWED(422),
 
     /** BR-INV-009: a movement would be dated before the last one of its product and branch; `params.product`, `params.lastDate`. */
     INV_MOVEMENT_BEFORE_LAST(409),
@@ -26,6 +35,9 @@ internal enum class InvErrorCode(
 internal enum class InvPermission(
     override val code: String,
 ) : PermissionCode {
+    ITEM_ACCOUNT_UPDATE(InvPermissions.ITEM_ACCOUNT_UPDATE),
+    ITEM_CLASS_CREATE(InvPermissions.ITEM_CLASS_CREATE),
+    ITEM_CLASS_UPDATE(InvPermissions.ITEM_CLASS_UPDATE),
     PRODUCT_CREATE(InvPermissions.PRODUCT_CREATE),
     PRODUCT_READ(InvPermissions.PRODUCT_READ),
     PRODUCT_UPDATE(InvPermissions.PRODUCT_UPDATE),
@@ -37,6 +49,9 @@ internal enum class InvPermission(
 }
 
 internal object InvPermissions {
+    const val ITEM_ACCOUNT_UPDATE = "item_account.update"
+    const val ITEM_CLASS_CREATE = "item_class.create"
+    const val ITEM_CLASS_UPDATE = "item_class.update"
     const val PRODUCT_CREATE = "product.create"
     const val PRODUCT_READ = "product.read"
     const val PRODUCT_UPDATE = "product.update"

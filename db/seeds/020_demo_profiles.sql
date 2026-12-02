@@ -28,6 +28,8 @@
 -- (cash.operate, sale.create, sale.read, customer.read, product.read, stock.read, account.read, dimension.read, receipt.create,
 -- receipt.read), PERMISSIONS.md, "Seeded profiles".
 -- The fix round of 7d (2026-11-26): cash.configure, the company's cash-difference limit (UC-POS-009), for ADMIN only.
+-- The catalogue codes (user decision 2026-12-01, slice 12a stage 1): item_class.create and item_class.update for ADMIN and LOG_GER;
+-- item_account.update, which names the accounts steering the postings, for ADMIN only (as the system accounts, 2026-11-20).
 -- The returned-cheque code (the user's approved 10a-2 list, 2026-11-27, built with stage 2): receipt.return for ADMIN, TESORERIA and
 -- FIN_GER (UC-SAL-011); its void is receipt.void (UC-SAL-012).
 -- The received-DTE codes (the user's approved 10b list, 2026-11-27, built with stage 1): dte_import.read for ADMIN, CONTADOR and
@@ -82,6 +84,9 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'dimension.delete'),
   ('ADMIN', 'dimension.read'),
   ('ADMIN', 'dimension.update'),
+  ('ADMIN', 'item_account.update'),
+  ('ADMIN', 'item_class.create'),
+  ('ADMIN', 'item_class.update'),
   ('ADMIN', 'journal.approve'),
   ('ADMIN', 'journal.create'),
   ('ADMIN', 'journal.post'),
@@ -171,6 +176,8 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('COMPRAS_REV', 'supplier_invoice.read'),
   ('COMPRAS_REV', 'supplier_invoice.review'),
   -- LOG_GER
+  ('LOG_GER', 'item_class.create'),
+  ('LOG_GER', 'item_class.update'),
   ('LOG_GER', 'product.create'),
   ('LOG_GER', 'product.read'),
   ('LOG_GER', 'product.update'),

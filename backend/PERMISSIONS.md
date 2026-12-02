@@ -101,6 +101,9 @@ New with UC-INV (increment 5, 2026-11-21); the prototype has no inventory permis
 
 | Code | Meaning |
 |---|---|
+| `item_account.update` | Name the inventory, sales or cost account, or the default business line, of a catalogue node or of an item (UC-INV-013, UC-INV-014, UC-INV-004, UC-INV-005): on top of the code that opens the use case, so nobody who can only edit products steers the ledger postings |
+| `item_class.create` | Create a class, family or subfamily of the item catalogue (UC-INV-013) |
+| `item_class.update` | Rename, activate or deactivate a catalogue node (UC-INV-014) |
 | `product.create` | Create a product or a service (UC-INV-004) |
 | `product.read` | Read products, their prices and their stock per branch (UC-INV-001, UC-INV-002) |
 | `product.update` | Change a product, its prices and its active flag (UC-INV-005) |
@@ -109,16 +112,6 @@ New with UC-INV (increment 5, 2026-11-21); the prototype has no inventory permis
 | `stock_transfer.approve` | Authorise or reject a stock transfer (UC-INV-010, UC-INV-011) |
 | `stock_transfer.create` | Request a stock transfer (UC-INV-009) |
 | `stock_transfer.read` | Read stock transfers (UC-INV-008) |
-
-### INV (planned)
-
-Designed 2026-12-01 with slice 12a, not built: the codes move under `INV` (sorted by code) with the build. No profile is seeded with them yet; the grants are in the paragraph "The catalogue codes" of "Seeded profiles".
-
-| Code | Meaning |
-|---|---|
-| `item_account.update` | Name the inventory, sales or cost account, or the default business line, of a catalogue node or of an item (UC-INV-013, UC-INV-014, UC-INV-004, UC-INV-005): on top of the code that opens the use case, so nobody who can only edit products steers the ledger postings |
-| `item_class.create` | Create a class, family or subfamily of the item catalogue (UC-INV-013) |
-| `item_class.update` | Rename, activate or deactivate a catalogue node (UC-INV-014) |
 
 ### JRN
 
@@ -245,7 +238,7 @@ Defaults created for every new tenant. A company assigns these profiles to its u
 | `ADMIN` | Every code in this registry, granted explicitly (see "Not ported") |
 | `COMPRAS_AUX` | `supplier.read`, `supplier.create`, `supplier.update`, `purchase_order.read`, `purchase_order.create`, `supplier_invoice.read`, `sat.read`, `sat.import`, `product.read`, `stock.read`, `stock_transfer.read`, `stock_transfer.create` |
 | `COMPRAS_REV` | `supplier.read`, `supplier.review`, `purchase_order.read`, `purchase_order.review`, `purchase_order.cancel`, `supplier_invoice.read`, `supplier_invoice.review`, `sat.read`, `sat.import`, `sat.review`, `product.read`, `stock.read` |
-| `LOG_GER` | `supplier.read`, `supplier.approve`, `supplier.block`, `purchase_order.read`, `purchase_order.approve`, `purchase_order.cancel`, `supplier_invoice.read`, `supplier_invoice.approve`, `product.read`, `product.create`, `product.update`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `stock_transfer.create`, `stock_transfer.approve` |
+| `LOG_GER` | `supplier.read`, `supplier.approve`, `supplier.block`, `purchase_order.read`, `purchase_order.approve`, `purchase_order.cancel`, `supplier_invoice.read`, `supplier_invoice.approve`, `product.read`, `product.create`, `product.update`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `stock_transfer.create`, `stock_transfer.approve`, `item_class.create`, `item_class.update` |
 | `CONTADOR` | `journal.read`, `journal.create`, `journal.post`, `supplier.read`, `customer.read`, `purchase_order.read`, `supplier_invoice.read`, `supplier_invoice.post`, `sat.read`, `sat.import`, `sat.review`, `sat.post`, `dte_import.read`, `dte_import.create`, `report.read`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `payment.read`, `sale.read`, `sale.create`, `receipt.read`, `receipt.create`, `cash.read`, `cash.operate` |
 | `TESORERIA` | `payment.read`, `payment.prepare`, `bank.read`, `bank.reconcile`, `bank_movement.create`, `account.read`, `dimension.read`, `supplier.read`, `customer.read`, `report.read`, `supplier_invoice.read`, `sale.read`, `receipt.read`, `receipt.create`, `receipt.return`, `cash.read`, `cash.operate` |
 | `FIN_GER` | `payment.read`, `payment.approve`, `payment.void`, `journal.read`, `journal.review`, `journal.approve`, `bank.read`, `bank.approve`, `period.close`, `report.read`, `sat.read`, `sat.approve`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `bank_account.create`, `bank_account.update`, `bank_movement.create`, `bank_movement.void`, `purchase_order.read`, `supplier_invoice.read`, `supplier_invoice.void`, `sale.read`, `sale.void`, `receipt.read`, `receipt.void`, `receipt.return`, `cash.read` |
@@ -281,7 +274,7 @@ The `user.*` and `profile.read` codes (UC-AUTH-005..009, UC-AUTH-014) go to `ADM
 
 The `dimension.*` codes (UC-DIM, user decision 2026-11-20 with increment 2): `dimension.read` goes to `ADMIN`, `CONTADOR`, `FIN_GER` and `AUDITOR` (`CONTADOR` posts, and a line on an account that requires a dimension needs a value picked from the list), and since 2026-11-24 to `VENTAS_AUX` (a customer's default dimensions, UC-CLI-003), and `dimension.create`, `dimension.update` and `dimension.delete` to `ADMIN` only. Seeded.
 
-The catalogue codes (UC-INV-012..014, user decision 2026-12-01, slice 12a; designed, seeded with the build): `item_class.create` and `item_class.update` go to `ADMIN` and `LOG_GER`; `item_account.update` goes to `ADMIN` only, like the system accounts and `account.create` (user decision 2026-11-20, increment 1: the accountant keeps neither). The catalogue is read with `product.read`.
+The catalogue codes (UC-INV-012..014, user decision 2026-12-01, slice 12a; built with stage 1, seeded): `item_class.create` and `item_class.update` go to `ADMIN` and `LOG_GER`; `item_account.update` goes to `ADMIN` only, like the system accounts and `account.create` (user decision 2026-11-20, increment 1: the accountant keeps neither). The catalogue is read with `product.read`.
 
 The inventory codes (UC-INV, user decision 2026-11-21 with increment 5): `product.read` and `stock.read` go to `ADMIN`, `LOG_GER`, `COMPRAS_AUX`, `COMPRAS_REV`, `CONTADOR`, `FIN_GER` and `AUDITOR`, and since 2026-11-25 to `VENTAS_AUX` (the sale's pickers, UC-SAL-003); `stock_cost.read` (average cost and value) to `ADMIN`, `LOG_GER`, `CONTADOR`, `FIN_GER` and `AUDITOR`, not to the purchasing profiles; `stock_transfer.read` to the same but `COMPRAS_REV`; `stock_transfer.create` to `ADMIN`, `LOG_GER` and `COMPRAS_AUX`; `product.create`, `product.update` and `stock_transfer.approve` to `ADMIN` and `LOG_GER`. The inventory book needs `report.read`. Seeded. The segregation of duties of BR-APR-002 still binds: a `LOG_GER` or `ADMIN` user who requested a transfer cannot authorise it.
 

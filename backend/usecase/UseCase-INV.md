@@ -8,7 +8,7 @@ Written 2026-11-21 (roadmap increment 5, approved by the user: "continue with re
 
 **Nothing in this increment posts to the ledger.** A transfer moves stock between two branches of one company and the prototype posts nothing for it either (inventory notes, "Postings"). The postings of inventory (purchases into `INVENTARIO`, sales out to `COST_OF_SALES`, adjustments) come with the documents that cause them (ADR-0016, "Postings") in increment 6 and later.
 
-**Slice 12a, the item catalogue and the accounts of an item (designed 2026-12-01, not built; review `docs/reviews/2026-12-01-prototype-v136-and-manuals.md`, 4a and 4g).** A company classifies its items in a catalogue of up to three levels (class, family, subfamily), UC-INV-012..014 (BR-INV-014). A node or a product names an inventory, a sales and a cost account and a default business line (BR-INV-015); the effective account is the product's, else its nearest node's, else the system role's, and, from slice 12b, the inventory account is fixed at the product's first stock movement (the stamp comes with the posting it must agree with). **12a changes no posting:** purchases and sales keep using the system roles until slice 12b. A product's kind changes while the product has no history, and its class at any time (BR-INV-010 revised). Naming an account or a business line needs `item_account.update` (ADMIN only). The revisions of UC-INV-001, 002, 004 and 005 are marked "Revision 12a"; their new test cases are listed apart and join each table when the slice is built (the contract check counts a table row of an implemented use case as built).
+**Slice 12a, the item catalogue and the accounts of an item (designed 2026-12-01; stage 1, UC-INV-012..014 in the backend, built 2026-12-01; the rest not built; review `docs/reviews/2026-12-01-prototype-v136-and-manuals.md`, 4a and 4g).** A company classifies its items in a catalogue of up to three levels (class, family, subfamily), UC-INV-012..014 (BR-INV-014). A node or a product names an inventory, a sales and a cost account and a default business line (BR-INV-015); the effective account is the product's, else its nearest node's, else the system role's, and, from slice 12b, the inventory account is fixed at the product's first stock movement (the stamp comes with the posting it must agree with). **12a changes no posting:** purchases and sales keep using the system roles until slice 12b. A product's kind changes while the product has no history, and its class at any time (BR-INV-010 revised). Naming an account or a business line needs `item_account.update` (ADMIN only). The revisions of UC-INV-001, 002, 004 and 005 are marked "Revision 12a"; their new test cases are listed apart and join each table when the slice is built (the contract check counts a table row of an implemented use case as built).
 
 Not written yet, with where each belongs:
 
@@ -1390,7 +1390,7 @@ none.
 
 Item (`ItemClassResponse`): `id`, `version`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy`, `code`, `name`, `level`, `parentId`, `path`, `active`; `inventoryAccount`, `salesAccount`, `costAccount` (each `{ id, code, name }` or `null`, the node's own), `businessLine` (`{ id, code, name }` or `null`); `effective` (`inventoryAccount`, `salesAccount`, `costAccount` with their `source`, and `businessLine`); `childCount` (active children) and `productCount` (the products on the node itself).
 
-**Counts:** plain COUNT per node, one grouped statement over `product (tenant_id, class_id)` for the page's nodes and one over `item_class (tenant_id, parent_id)` (justified: a catalogue of tens to a few hundred nodes read when a person opens the screen; `db/CLAUDE.md`, "Counters", rule 5). `total` is always present.
+**Counts:** plain COUNT per listed node, two correlated subqueries: `childCount` over `item_class (tenant_id, parent_id)` and `productCount` over `product (tenant_id, class_id)` (justified: a catalogue of tens to a few hundred nodes read when a person opens the screen; `db/CLAUDE.md`, "Counters", rule 5; measured by the db-reviewer 2026-12-01: 2.0 ms for a page of 201 nodes among 322 nodes and 5,000 products, 3.9k buffer hits). `total` is always present.
 
 **Sample Response** `200`, shortened to one item
 
@@ -1527,7 +1527,7 @@ Item (`ItemClassResponse`): `id`, `version`, `createdAt`, `createdBy`, `updatedA
 | TC-INV-013-01 | Create on screen | The logistics manager of the second demo company | "Nuevo", a class `BE` "Bebidas", then a family under it | The notices; the tree shows both | The family sits under its class | e2e |
 | TC-INV-013-02 | Created, audit | A class `AB` | `{ "code": "BEB", "name": "Bebidas", "parentId": <AB> }` | `201`, `Location`, `ETag: "1"` | Level 2, `path` `AB/BEB`, active; one `audit_event` `item_class.create` | api |
 | TC-INV-013-03 | Validation | none | No name; `code` `be b`; `level` in the body; 7 characters | `400 VALIDATION_FAILED` for each | `REQUIRED`, `INVALID_FORMAT`, `UNKNOWN_FIELD`, `TOO_LONG`; one answer | api |
-| TC-INV-013-04 | Code among siblings | `AB/BEB`; another class `SO` | `BEB` under `AB` again; `BEB` under `SO`; a second class `AB` | `400 NOT_UNIQUE`; `201`; `400 NOT_UNIQUE` | The same code under another parent is allowed; two at once: one `201` | api |
+| TC-INV-013-04 | Code among siblings | `AB/BEB`; another class `SO` | `BEB` under `AB` again; `BEB` under `SO`; a second class `AB` | `400 NOT_UNIQUE`; `201`; `400 NOT_UNIQUE` | The same code under another parent is allowed; a duplicate path is refused by the unique index even to the owner (the database test) | api |
 | TC-INV-013-05 | Parent not usable | An inactive class; a subfamily | The inactive class as parent; the subfamily; another tenant's node; an unknown id | `400`: `REFERENCE_INACTIVE`, `NOT_ALLOWED_VALUE`, `REFERENCE_NOT_FOUND` twice | All on `parentId` | api |
 | TC-INV-013-06 | Accounts | The chart | Each reason of `INV_ITEM_ACCOUNT_NOT_ALLOWED` on the three accounts; an unknown or inactive account; a valid set | `422`, `400`, `201` | `params.field` and `params.reason` | api |
 | TC-INV-013-07 | Permissions | A user with `item_class.create` only; one with `product.read` only | A body with an account; a body without; any body | `403` with `params.permission` `item_account.update`; `201`; `403` with `item_class.create` | Nothing saved on a refusal | api |
@@ -1659,7 +1659,7 @@ Item (`ItemClassResponse`): `id`, `version`, `createdAt`, `createdBy`, `updatedA
 | TC-INV-014-03 | Code, parent, level refused | A family | `{ "code": "X" }`; `{ "parentId": null }`; `{ "level": 1 }`; `{ "name": null }` | `400 VALIDATION_FAILED` | `UNKNOWN_FIELD` three times; `REQUIRED` on `name`; the node unchanged | api |
 | TC-INV-014-04 | Stale and missing `If-Match` | A node at version 2 | `If-Match: "1"`; no header | `412 VERSION_CONFLICT` with `params.current` 2; `428 VERSION_REQUIRED` | Node unchanged; no audit event | api |
 | TC-INV-014-05 | Children and parent | A class with an active family; an inactive family under an inactive class | Deactivate the class; reactivate the family | `409 INV_CLASS_HAS_ACTIVE_CHILDREN` with `params.count` 1; `409 INV_CLASS_PARENT_INACTIVE` | Nothing changed | api |
-| TC-INV-014-06 | A node with products | A family with 3 active products | `{ "active": false }` | `200` | The products keep the class and their accounts; a new product cannot choose the node (`REFERENCE_INACTIVE`) | api |
+| TC-INV-014-06 | A node with products | A family with 3 active products | `{ "active": false }` | `200` | The products keep the class and their accounts; that a new product cannot choose the node (`REFERENCE_INACTIVE`) is UC-INV-004 E5, stage 2 | api |
 | TC-INV-014-07 | Accounts | The chart | Each reason of `INV_ITEM_ACCOUNT_NOT_ALLOWED`; `null` clears an account | `422`; `200` | `params.field` and `params.reason`; the cleared account falls back to the ancestor's or the role's in `effective` | api |
 | TC-INV-014-08 | Permissions | A user with `item_class.update` only | `{ "name": "X" }`; `{ "salesAccountId": <valid> }` | `200`; `403` with `params.permission` `item_account.update` | Nothing saved on the refusal | api |
 | TC-INV-014-09 | The effective accounts follow the change | A class with two items and a family under it, none with its own inventory account | Change the class's inventory account | `200` | `effective` of the class, the family and both items shows the new account with the right `source`; from slice 12b the case adds an item with movements whose account stays | api |
@@ -1695,9 +1695,9 @@ Web built 2026-11-21: the area `inventory` (`web/projects/areas/inventory`), rou
 | UC-INV-009 | Implemented (backend and web) |
 | UC-INV-010 | Implemented (backend and web) |
 | UC-INV-011 | Implemented (backend and web) |
-| UC-INV-012 | Designed (slice 12a, 2026-12-01); backend and web not built |
-| UC-INV-013 | Designed (slice 12a, 2026-12-01); backend and web not built |
-| UC-INV-014 | Designed (slice 12a, 2026-12-01); backend and web not built |
+| UC-INV-012 | Backend implemented (2026-12-01, slice 12a stage 1: migration `inv_item_class`, `ItemClassController`, `ItemClassService`, `ItemAccountRules`, `ItemClassApiTest`); web pending (stage 4) |
+| UC-INV-013 | Backend implemented (2026-12-01, slice 12a stage 1: migration `inv_item_class`, `ItemClassController`, `ItemClassService`, `ItemAccountRules`, `ItemClassApiTest`); web pending (stage 4) |
+| UC-INV-014 | Backend implemented (2026-12-01, slice 12a stage 1: migration `inv_item_class`, `ItemClassController`, `ItemClassService`, `ItemAccountRules`, `ItemClassApiTest`); web pending (stage 4) |
 
 ## Error Codes Used
 
@@ -1710,11 +1710,11 @@ Web built 2026-11-21: the area `inventory` (`web/projects/areas/inventory`), rou
 | `CURSOR_INVALID` | 400 | UC-INV-003 |
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-INV-004, UC-INV-009 |
 | `IDEMPOTENCY_KEY_REUSED` | 422 | UC-INV-004, UC-INV-009 |
-| `INV_CLASS_HAS_ACTIVE_CHILDREN` | 409 | UC-INV-014 (designed) |
-| `INV_CLASS_PARENT_INACTIVE` | 409 | UC-INV-014 (designed) |
+| `INV_CLASS_HAS_ACTIVE_CHILDREN` | 409 | UC-INV-014 |
+| `INV_CLASS_PARENT_INACTIVE` | 409 | UC-INV-014 |
 | `INV_INSUFFICIENT_STOCK` | 422 | UC-INV-009, UC-INV-010 |
 | `INV_INVENTORY_ACCOUNT_FIXED` | 409 | UC-INV-005 (designed) |
-| `INV_ITEM_ACCOUNT_NOT_ALLOWED` | 422 | UC-INV-004, UC-INV-005, UC-INV-013, UC-INV-014 (designed) |
+| `INV_ITEM_ACCOUNT_NOT_ALLOWED` | 422 | UC-INV-013, UC-INV-014; UC-INV-004 and UC-INV-005 (designed, stage 2) |
 | `INV_PRODUCT_HAS_HISTORY` | 409 | UC-INV-005 (designed) |
 | `INV_TRANSFER_STATUS_INVALID` | 409 | UC-INV-010, UC-INV-011 |
 | `PAGE_SIZE_INVALID` | 400 | UC-INV-001, UC-INV-003, UC-INV-006..008 |
@@ -1732,10 +1732,10 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 
 | Permission | Use cases | Profiles |
 |---|---|---|
-| `item_account.update` | UC-INV-004, UC-INV-005, UC-INV-013, UC-INV-014 (designed; on top of the use case's own code) | `ADMIN` only |
-| `item_class.create` | UC-INV-013 (designed) | `ADMIN`, `LOG_GER` |
-| `item_class.update` | UC-INV-014 (designed) | `ADMIN`, `LOG_GER` |
-| `product.read` | UC-INV-001, UC-INV-002, UC-INV-012 (designed) | `ADMIN`, `LOG_GER`, `COMPRAS_AUX`, `COMPRAS_REV`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
+| `item_account.update` | UC-INV-013, UC-INV-014; UC-INV-004 and UC-INV-005 (designed, stage 2); on top of the use case's own code | `ADMIN` only |
+| `item_class.create` | UC-INV-013 | `ADMIN`, `LOG_GER` |
+| `item_class.update` | UC-INV-014 | `ADMIN`, `LOG_GER` |
+| `product.read` | UC-INV-001, UC-INV-002, UC-INV-012 | `ADMIN`, `LOG_GER`, `COMPRAS_AUX`, `COMPRAS_REV`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
 | `product.create` | UC-INV-004 | `ADMIN`, `LOG_GER` |
 | `product.update` | UC-INV-005 | `ADMIN`, `LOG_GER` |
 | `stock.read` | UC-INV-003, UC-INV-006 | `ADMIN`, `LOG_GER`, `COMPRAS_AUX`, `COMPRAS_REV`, `CONTADOR`, `FIN_GER`, `AUDITOR` |

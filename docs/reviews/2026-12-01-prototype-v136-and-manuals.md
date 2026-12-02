@@ -212,6 +212,22 @@ The list was reviewed by the advisor, checked against `backend/rules/` (BR-TRE-0
 - **Account nature is checked by family** (inventory 1, sales 4, cost 5), not by the chart groups 113, 41 and 5 V136 uses, so no module names chart codes (ADR-0016).
 - **12a changes no posting:** purchases and sales keep using the system roles until 12b. The use cases are UC-INV-012..014 (list, create, change a node) and revisions of UC-INV-001/002/004/005; two new rules (the catalogue, and an item's accounts) are written with them, their ids taken then from BR-INV. ADR-0016 gets an amendment (the advisor first).
 
+### 4h. The question page after the full manual comparison (2026-12-01, evening)
+
+**What was done.** Three read-only agents read the five manuals page by page against our use cases, rules and code (tree clean at d389f4b); a fourth (`prototype-scout`) read what "empresa" means in V136. The page "Decisiones BBA CORE" (https://claude.ai/artifact/6Ju5KP3xsT7P5qRaNb4fNG) went from 77 to 135 questions and from three to four tabs: Mauricio 16 → 47 (c-17..c-47, five new sections by build order), Contabilidad 36 → 58 (a-37..a-58), Laboral 25 (unchanged), and a new tab **Cliente** (d-01..d-05) for the CFO and engineers who wrote the manuals. Nothing here decides anything; every new card asks, with the manual's value as one option, and none re-asks a decision of 4a, 4f or 4g.
+
+**Recorded on the page (the only answer written):** c-07 (b), for manual entries only: B3 and D6, by the user, 2026-12-01. Documents keep the original's date.
+
+**Cards that were stale and are now corrected** (the old wording is kept, relabelled "Prototipo V52", with a V136/manual fact beside it): c-06, c-11, a-01, a-04, a-09, a-11, a-17, a-22, a-24..a-30, a-32, a-34, a-35. Notable: V136 posts the ISR withheld to **211020204** (new option on a-01); V136 has an opening-stock load (a-29 gets the V41 equity accounts as options); V136 compares PO limits **with IVA**, as built (c-11 stays unanswered, BR-PUR-001/003 stay Draft until the user answers); the manual recommends refusing an entry in a month with no period (c-06 stays unanswered).
+
+**Defect fixed on the page:** a-32..a-36 had cards but no entry in the page's data, so they could not be answered and "Copiar mis respuestas" in Contabilidad failed. Fixed; checked in headless Chrome.
+
+**Multi-company, corrected.** Section 3B asked whether V136's "company" is only an ERP/DEMO switch. It is not: it is a tag on each journal line with two values, `EMPRESA` (ASTRA) and `ASOC` (Asociación Solidarista, also a business line LN-ASOC), in one ledger, one chart and one NIT (V136 L2951-2952, L12686; the demo/official switch is a separate flag, L4). So "two companies" in the manuals' test 14 may mean ASTRA and the association. Asked as d-04 (separate legal entity / business line of ASTRA / separate but consolidated); ADR-0004 stands until it is answered.
+
+**Parked, not on the page:** POS quantity 1-999 integers; one code space for internal code and barcode; several warehouses per branch, lots and expiry; the quotation reference over Q5,000 (V136 has none; BR-PUR-003 stands); printing a journal entry with signatures; ticket reprint; the 12 MB limit of DTE files; fixed cost centres CC-02 and CC-03; a stored hash per DTE; account nature as a stored attribute.
+
+**Stale wording in our own records, to fix with the next edit of each file** (not edited now): `BR-PUR.md:7,10` (c-11 "not yet answered" and the V52 subtotal note); `BR-INV.md:59` (branch prices "open question", decided in B2 and D5); `UseCase-INV.md:15` (opening load "not a decision of ours", decided in D8) and `:68` (V136 item master "not adopted", adopted in 4a and 4g).
+
 ## 5. Next steps
 
 1. The user answered section 4a on 2026-12-01. Next: a proposal to split the **foundations** increment (item master with class and accounts per item, presentation and factor, price setting, opening stock load if asked, the journal's partner and entry classes, reversal date) and its use-case list, sent for approval. **No use case is edited before that approval.** Then use cases and rules are written or revised (skills `write-usecase`, `add-business-rule`), one increment at a time. Before proposing an ADR, consult the advisor.

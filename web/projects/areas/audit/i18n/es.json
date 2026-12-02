@@ -97,6 +97,8 @@
       "cash_setting": {
         "update": "Límite de diferencias de caja cambiado"
       },
+      "item_class.create": "Clase de artículos creada",
+      "item_class.update": "Clase de artículos modificada",
       "journal_entry": {
         "post": "Partida contabilizada",
         "void": "Partida anulada"
@@ -203,6 +205,7 @@
       "cost_center": "Centro de costo",
       "customer": "Cliente",
       "fiscal_year": "Ejercicio",
+      "item_class": "Clase de artículos",
       "journal_entry": "Partida",
       "product": "Artículo",
       "project": "Proyecto",
@@ -230,6 +233,7 @@
       "business_line": "Línea de negocio {{code}} {{name}}",
       "cost_center": "Centro de costo {{code}} {{name}}",
       "entryNumber": "Partida {{number}}",
+      "itemClassCode": "Clase {{code}}",
       "periodMonth": "Período {{month}}/{{year}}",
       "productCode": "Artículo {{code}}",
       "project": "Proyecto {{code}} {{name}}",
