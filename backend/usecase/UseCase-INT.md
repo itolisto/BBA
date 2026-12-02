@@ -1037,6 +1037,7 @@ What the web stage decided where this file was silent or differs (built 2026-11-
 | `INT_ROW_NOT_READY` | 409 | UC-INT-005 |
 | `INT_ROW_STATUS_INVALID` | 409 | UC-INT-004, UC-INT-006 |
 | `INV_MOVEMENT_BEFORE_LAST` | 409 | UC-INT-004 (from purchasing) |
+| `INV_PRODUCT_KIND_CHANGED` | 409 | UC-INT-004 (from purchasing, UC-PAY-003 E18, since slice 12a stage 2b) |
 | `JRN_ACCOUNT_INACTIVE` | 422 | UC-INT-004 (from the ledger); inside `INT_BULK_ROW_REFUSED` for UC-INT-005 |
 | `JRN_LINE_DIMENSION_INACTIVE` | 422 | UC-INT-004 (from the ledger) |
 | `JRN_LINE_DIMENSION_REQUIRED` | 422 | UC-INT-004 (from the ledger) |

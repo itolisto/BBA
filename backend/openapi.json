@@ -6789,7 +6789,7 @@
             "type" : [ "string", "null" ]
           },
           "kind" : {
-            "description" : "Create only; never changes",
+            "description" : "On a change, only while the product has no history (BR-INV-010)",
             "enum" : [ "PRODUCTO", "SERVICIO" ],
             "type" : [ "string", "null" ]
           },

@@ -2,6 +2,7 @@ package com.bbacore.inventory.inv
 
 import com.bbacore.inventory.api.ProductRef
 import com.bbacore.inventory.api.Products
+import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.tenant.TenantContext
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Component
@@ -36,6 +37,19 @@ internal class JdbcProducts(
                 )
             }.list()
             .associateBy { it.id }
+    }
+
+    override fun shareServices(ids: Collection<UUID>) {
+        if (ids.isEmpty()) return
+        val changed =
+            jdbc
+                .sql("SELECT code, kind FROM product WHERE tenant_id = :tenant AND id IN (:ids) ORDER BY id FOR SHARE")
+                .param("tenant", TenantContext.require())
+                .param("ids", ids.toSet())
+                .query { rs, _ -> rs.getString("code") to rs.getString("kind") }
+                .list()
+                .firstOrNull { it.second != ProductKind.SERVICIO.name }
+        if (changed != null) throw ApiException(InvErrorCode.INV_PRODUCT_KIND_CHANGED, mapOf("product" to changed.first))
     }
 
     override fun tierPrices(quantities: List<Pair<UUID, Long>>): List<Long?> {

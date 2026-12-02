@@ -90,7 +90,7 @@ internal data class ProductRequest(
     @field:Schema(maxLength = 200) val name: String?,
     @field:Schema(maxLength = 50, nullable = true) val barcode: String?,
     @field:Schema(maxLength = 60, nullable = true) val category: String?,
-    @field:Schema(description = "Create only; never changes") val kind: ProductKind?,
+    @field:Schema(description = "On a change, only while the product has no history (BR-INV-010)") val kind: ProductKind?,
     @field:Schema(maxLength = 20) val unit: String?,
     @field:Schema(description = "Thousandths") val minimum: Long?,
     val priceTiers: List<PriceTier>?,

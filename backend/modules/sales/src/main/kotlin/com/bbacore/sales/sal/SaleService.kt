@@ -57,7 +57,7 @@ import java.util.UUID
  * customer's balance (the definer trigger), in one transaction (ADR-0016); the certifier is asked after the commit ([SaleFel]).
  *
  * Lock order (UseCase-SAL.md, "Lock order"). Issue: the customer (`Customers.lock` on credit, `Customers.share` for cash) before
- * anything that references it, the dimension values `FOR SHARE`, (7d) for a sale in Caja or by card the issuer's open cash session
+ * anything that references it, the dimension values `FOR SHARE`, the service products `FOR SHARE` (slice 12a stage 2b), (7d) for a sale in Caja or by card the issuer's open cash session
  * `FOR SHARE` (UseCase-POS.md, "Lock order"), the bank account (`markUsed` or `FOR SHARE`), the `VTA` counter,
  * the sale entry, the products and their exits, the cost entry, the inserts. A void's first transaction: the sale, then the period
  * shared (`Postings.checkVoid`).
@@ -283,6 +283,10 @@ internal class SaleService(
                 }
             }
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors) // E3
+        // BR-INV-010 (slice 12a stage 2b): the services shared from here, so their kind cannot change before the commit; one that
+        // is a good under the lock answers INV_PRODUCT_KIND_CHANGED (E19). The goods are locked by `StockEntries.saleOut` in step
+        // 10, never shared first (two sales would each hold a share and wait to upgrade it).
+        products.shareServices(found.values.filter { it.kind == SERVICE }.map { it.id })
 
         // Step 5: the tier prices (BR-INV-006), the rate (BR-TAX-001) and the split (BR-SAL-005, BR-SAL-006).
         val tiers = products.tierPrices(command.lines.map { it.productId to it.quantity })
@@ -730,6 +734,7 @@ internal class SaleService(
         const val CASH_TENDERED = "cashTendered"
         const val CURRENCY = "GTQ"
         const val PRODUCT = "PRODUCTO"
+        const val SERVICE = "SERVICIO"
         const val FINAL_CONSUMER_NIT = "CF"
         const val FINAL_CONSUMER_NAME = "Consumidor Final"
         const val MAX_AMOUNT = 1_000_000_000_000L

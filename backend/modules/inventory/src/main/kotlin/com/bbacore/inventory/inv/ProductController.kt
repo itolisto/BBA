@@ -224,7 +224,8 @@ internal class ProductController(
 
     /**
      * The product's fields from [body] (UC-INV-004 E2, UC-INV-005 E2). On a create every field is read, an absent optional one
-     * taking its default; on a change only the fields sent, and `code` and `kind` are unknown fields (BR-INV-010).
+     * taking its default; on a change only the fields sent, and `code` is an unknown field (BR-INV-010; the kind changes while the
+     * product has no history, which the service checks under the product's lock).
      */
     private fun read(
         body: JsonNode?,
@@ -234,7 +235,7 @@ internal class ProductController(
             if (create) {
                 arrayOf(CODE, NAME, BARCODE, CATEGORY, KIND, UNIT, MINIMUM, PRICE_TIERS, *CLASS_AND_ACCOUNTS)
             } else {
-                arrayOf(NAME, BARCODE, CATEGORY, UNIT, MINIMUM, PRICE_TIERS, ACTIVE, *CLASS_AND_ACCOUNTS)
+                arrayOf(NAME, BARCODE, CATEGORY, KIND, UNIT, MINIMUM, PRICE_TIERS, ACTIVE, *CLASS_AND_ACCOUNTS)
             }
         val fields = JsonBody.of(body, *accepted)
         val extra = mutableListOf<FieldError>()
@@ -248,24 +249,16 @@ internal class ProductController(
         val barcode = fields.patchString(BARCODE, nullable = true, maxLength = 50, trim = true, singleLine = true, pattern = BARCODE_FORMAT)
         val category = fields.patchString(CATEGORY, nullable = true, maxLength = 60, trim = true, singleLine = true)
         val kind =
-            if (create) {
-                if (fields.has(KIND)) {
-                    fields.string(KIND, required = true, maxLength = 20)?.let { value ->
-                        ProductKind.entries.firstOrNull { it.name == value }
-                            ?: null.also {
-                                extra +=
-                                    FieldError(
-                                        KIND,
-                                        FieldErrorCode.NOT_ALLOWED_VALUE,
-                                        mapOf(
-                                            "allowed" to ProductKind.entries.map { it.name },
-                                        ),
-                                    )
-                            }
-                    }
-                } else {
-                    ProductKind.PRODUCTO
+            if (fields.has(KIND)) {
+                fields.string(KIND, required = true, maxLength = 20)?.let { value ->
+                    ProductKind.entries.firstOrNull { it.name == value }
+                        ?: null.also {
+                            extra +=
+                                FieldError(KIND, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to ProductKind.entries.map { it.name }))
+                        }
                 }
+            } else if (create) {
+                ProductKind.PRODUCTO
             } else {
                 null
             }

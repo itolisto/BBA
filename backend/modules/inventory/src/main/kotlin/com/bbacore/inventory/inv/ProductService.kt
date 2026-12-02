@@ -3,6 +3,8 @@ package com.bbacore.inventory.inv
 import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditWriter
+import com.bbacore.inventory.api.ProductHistory
+import com.bbacore.inventory.api.ProductHistorySource
 import com.bbacore.kernel.UuidV7
 import com.bbacore.org.api.DimensionKind
 import com.bbacore.org.api.DimensionRef
@@ -81,6 +83,8 @@ internal class ProductService(
     private val resolver: ItemAccountResolver,
     private val audit: AuditWriter,
     private val clock: Clock,
+    /** The upper modules' lines that name a product (BR-INV-010): `purchasing` and `sales` in the application. */
+    private val histories: List<ProductHistory>,
 ) {
     private class Row(
         val id: UUID,
@@ -312,6 +316,7 @@ internal class ProductService(
         values.name?.let { change(NAME, "name", row.name, it) }
         values.barcode?.let { change(BARCODE, "barcode", row.barcode, it.value) }
         values.category?.let { change(CATEGORY, "category", row.category, it.value) }
+        values.kind?.let { change(KIND, "kind", row.kind.name, it.name) }
         values.unit?.let { change(UNIT, "unit", row.unit, it) }
         values.minimum?.let { change(MINIMUM, "minimum", row.minimum, it) }
         values.active?.let { change(ACTIVE, "active", row.active, it) }
@@ -329,11 +334,18 @@ internal class ProductService(
 
         val accountColumns = listOf("inventory_account_id", "sales_account_id", "cost_account_id", "business_line_id")
         requireAccountPermission(accountColumns.any { it in params }, session) // UC-INV-005 E10
+        // E7 (BR-INV-010): the kind changes only while the product has no history, read under the product's lock (FOR UPDATE, which
+        // also waits for any line or movement being inserted with it).
+        val kind = (params["kind"] as String?)?.let { ProductKind.valueOf(it) } ?: row.kind
+        if (kind != row.kind) {
+            val history = historyOf(id)
+            if (history.isNotEmpty()) throw ApiException(InvErrorCode.INV_PRODUCT_HAS_HISTORY, mapOf("history" to history.map { it.name }))
+        }
         val newClass = params["class_id"] as UUID?
         val classErrors = listOfNotNull(newClass?.let { classError(it) }) // E6: only a newly chosen class
         val finalInventory = if ("inventory_account_id" in params) params["inventory_account_id"] as UUID? else row.own.inventory
         val finalCost = if ("cost_account_id" in params) params["cost_account_id"] as UUID? else row.own.cost
-        val accountErrors = serviceAccounts(row.kind, finalInventory, finalCost) // E8
+        val accountErrors = serviceAccounts(kind, finalInventory, finalCost) // E8, with the kind after the change (A3)
         val barcode = (params["barcode"] as String?)
         val errors =
             listOfNotNull(
@@ -342,7 +354,7 @@ internal class ProductService(
                         barcode != null &&
                         taken("barcode", barcode, id)
                 },
-                values.minimum?.let { serviceMinimum(row.kind, it) },
+                serviceMinimum(kind, values.minimum ?: row.minimum), // the stored minimum too when the kind becomes SERVICIO
             ) + classErrors + accountErrors
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
         rules.check(
@@ -764,6 +776,27 @@ internal class ProductService(
         return ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = listOf(FieldError(field, FieldErrorCode.NOT_UNIQUE)))
     }
 
+    /**
+     * BR-INV-010: the sources of [id]'s history, in [ProductHistorySource] order: inventory's own (a stock movement, a transfer) and
+     * those the upper modules hold ([histories]). One probe of an index per source.
+     */
+    private fun historyOf(id: UUID): List<ProductHistorySource> {
+        val own =
+            jdbc
+                .sql(
+                    "SELECT EXISTS (SELECT 1 FROM stock_movement WHERE tenant_id = :tenant AND product_id = :id) AS moved, " +
+                        "EXISTS (SELECT 1 FROM stock_transfer WHERE tenant_id = :tenant AND product_id = :id) AS transferred",
+                ).param("tenant", TenantContext.require())
+                .param("id", id)
+                .query { rs, _ ->
+                    listOfNotNull(
+                        ProductHistorySource.STOCK_MOVEMENT.takeIf { rs.getBoolean("moved") },
+                        ProductHistorySource.STOCK_TRANSFER.takeIf { rs.getBoolean("transferred") },
+                    )
+                }.single()
+        return (own + histories.flatMap { it.sources(id) }).toSortedSet().toList()
+    }
+
     /** BR-INV-003: a service holds no stock, so its minimum is zero. */
     private fun serviceMinimum(
         kind: ProductKind,
@@ -850,6 +883,7 @@ internal class ProductService(
         const val NAME = "name"
         const val BARCODE = "barcode"
         const val CATEGORY = "category"
+        const val KIND = "kind"
         const val UNIT = "unit"
         const val MINIMUM = "minimum"
         const val PRICE_TIERS = "priceTiers"

@@ -50,6 +50,7 @@
       "INV_ITEM_ACCOUNT_NOT_ALLOWED": "Esa cuenta no se puede usar como cuenta del artículo o de la clase: elija una cuenta de movimiento que no sea de otro rol ni de un banco.",
       "INV_MOVEMENT_BEFORE_LAST": "El artículo {{product}} tiene en esa sucursal un movimiento de inventario con fecha posterior a hoy, así que no se puede registrar un movimiento con la fecha de hoy. Consulte al administrador.",
       "INV_PRODUCT_HAS_HISTORY": "El artículo ya tiene movimientos, órdenes, facturas o ventas: su tipo no se puede cambiar.",
+      "INV_PRODUCT_KIND_CHANGED": "El tipo del artículo {{product}} cambió mientras se registraba el documento. Vuelva a intentarlo.",
       "INV_TRANSFER_STATUS_INVALID": "El traslado ya no está pendiente.",
       "JRN_ACCOUNT_INACTIVE": "La partida usa una cuenta inactiva.",
       "JRN_ACCOUNT_NOT_POSTING": "La partida usa una cuenta de agrupación.",

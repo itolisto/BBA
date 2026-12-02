@@ -51,7 +51,7 @@ internal class JdbcStockEntries(
         actor: UUID,
     ) {
         if (lines.isEmpty()) return
-        val codes = lock(lines.map { it.productId })
+        val codes = lock(lines.map { it.productId }, goods = true)
         codes.keys.forEach { requireNotBefore(it, codes.getValue(it), branchId, date) }
         val now = clock.instant()
         lines.sortedBy { it.productId }.forEach { line ->
@@ -187,7 +187,7 @@ internal class JdbcStockEntries(
     ): List<Long> {
         check(document.type == StockDocumentType.SALE)
         if (lines.isEmpty()) return emptyList()
-        val codes = lock(lines.map { it.productId })
+        val codes = lock(lines.map { it.productId }, goods = true)
         val tenant = TenantContext.require()
         // BR-INV-002 under the products' locks, the lines of one product together; then BR-INV-009. In product id order, so the
         // first product short is the one named.
@@ -272,15 +272,30 @@ internal class JdbcStockEntries(
         }
     }
 
-    /** The products among [ids] locked `FOR NO KEY UPDATE` in id order; their codes by id. */
-    private fun lock(ids: List<UUID>): Map<UUID, String> =
-        jdbc
-            .sql("SELECT id, code FROM product WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id FOR NO KEY UPDATE")
-            .param("tenant", TenantContext.require())
-            .param("ids", SqlArrayValue("uuid", *ids.distinct().toTypedArray()))
-            .query { rs, _ -> rs.getObject("id", UUID::class.java) to rs.getString("code") }
-            .list()
-            .toMap()
+    /**
+     * The products among [ids] locked `FOR NO KEY UPDATE` in id order; their codes by id. With [goods] (a new entry or exit) each
+     * must still be a `PRODUCTO` under the lock (BR-INV-003): the caller read the kind before, and a product without history may
+     * have changed it since (BR-INV-010), which the movement trigger would refuse with a 500. A void or a return needs no check:
+     * the document's own movements are history, so the kind no longer changes.
+     */
+    private fun lock(
+        ids: List<UUID>,
+        goods: Boolean = false,
+    ): Map<UUID, String> {
+        val rows =
+            jdbc
+                .sql("SELECT id, code, kind FROM product WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id FOR NO KEY UPDATE")
+                .param("tenant", TenantContext.require())
+                .param("ids", SqlArrayValue("uuid", *ids.distinct().toTypedArray()))
+                .query { rs, _ -> Triple(rs.getObject("id", UUID::class.java), rs.getString("code"), rs.getString("kind")) }
+                .list()
+        if (goods) {
+            rows.firstOrNull { it.third != ProductKind.PRODUCTO.name }?.let {
+                throw ApiException(InvErrorCode.INV_PRODUCT_KIND_CHANGED, mapOf("product" to it.second))
+            }
+        }
+        return rows.associate { it.first to it.second }
+    }
 
     /** BR-INV-009 under the product's lock: a code, never the trigger's error. */
     private fun requireNotBefore(

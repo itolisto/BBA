@@ -27,6 +27,14 @@ interface Products {
     ): Map<UUID, ProductRef>
 
     /**
+     * BR-INV-010: the products among [ids], which the caller read as `SERVICIO`, locked `FOR SHARE` in id order until the end of
+     * the caller's transaction, so their kind cannot change while the caller records them (caller `sales`, the service lines of a
+     * sale, UC-SAL-003; a good is locked by `StockEntries.saleOut` instead, never shared first). Refused with
+     * `INV_PRODUCT_KIND_CHANGED` (`params.product`, the first in id order) when one is no longer a `SERVICIO` under the lock.
+     */
+    fun shareServices(ids: Collection<UUID>)
+
+    /**
      * BR-INV-006: the unit price (cents) of the tier each of [quantities] reaches, the last tier whose `fromQuantity` is at or below
      * it (every product has the tier from 0), in the order of [quantities]; null for a product that is not the tenant's. Caller
      * `sales` (UC-SAL-003: the default price and `list_price`).

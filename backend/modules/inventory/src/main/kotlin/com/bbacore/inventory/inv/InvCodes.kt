@@ -24,6 +24,15 @@ internal enum class InvErrorCode(
     /** BR-INV-009: a movement would be dated before the last one of its product and branch; `params.product`, `params.lastDate`. */
     INV_MOVEMENT_BEFORE_LAST(409),
 
+    /** BR-INV-010: the kind of a product with history does not change; `params.history`, the sources that exist. */
+    INV_PRODUCT_HAS_HISTORY(409),
+
+    /**
+     * BR-INV-003, BR-INV-010: under its lock a product named by a document is no longer of the kind the document read (its kind
+     * changed while the document was being recorded); `params.product` (code). Answered by `inventory.api`, never by a trigger.
+     */
+    INV_PRODUCT_KIND_CHANGED(409),
+
     /** BR-INV-005: the transfer is no longer pending; `params.status`. */
     INV_TRANSFER_STATUS_INVALID(409),
     ;

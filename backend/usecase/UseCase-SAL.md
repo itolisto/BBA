@@ -123,6 +123,7 @@ What it reads and writes in other modules, through their `api` only (`backend/CL
 - Issue:
   1. The customer: `FOR NO KEY UPDATE` for a credit sale (`Customers.lock`), `FOR SHARE` for a cash sale (`Customers.share`, so a company's consumer-final and cash sales never queue on one row).
   2. The branch and the other dimensions, `FOR SHARE`.
+  - 2b. **Slice 12a stage 2b** (2026-12-02): the service products the sale names, `FOR SHARE` in id order (`inventory.api.Products.shareServices`), right after their plain read, so a service's kind cannot change before the commit (BR-INV-010); the goods are not shared first but locked at step 6, since two sales sharing a good would each wait to upgrade the share. A kind change (UC-INV-005) locks one product `FOR UPDATE` and nothing else, so no cycle.
   - 2a. **7d** (built 2026-11-26): for a cash sale in Caja or by card, the issuer's open cash session at the branch, `FOR SHARE` (`UseCase-POS.md`, "Lock order": why no cycle).
   3. The bank account, for a cash sale received on one: `FOR NO KEY UPDATE` through `markUsed` on its first movement, else `FOR SHARE`.
   4. The `VTA` counter.
@@ -130,7 +131,7 @@ What it reads and writes in other modules, through their `api` only (`backend/CL
   6. `StockEntries.saleOut`: the products in id order.
   7. `Postings.post(COST)`: the same accounts and period, already held.
   8. The inserts of the sale, its lines (the balance trigger writes `customer_balance` under the customer's lock) and its outbox row.
-  - Products and the line accounts are validated earlier with a plain read; the stock trigger and the ledger check them again under their locks.
+  - Products and the line accounts are validated earlier with a plain read; the stock trigger and the ledger check them again under their locks (since slice 12a stage 2b `StockEntries.saleOut` checks each good's kind under its lock and answers `INV_PRODUCT_KIND_CHANGED`, E19).
 - Certification result: the sale `FOR NO KEY UPDATE` only.
 - Rejection, and a void's reversal:
   1. The sale.
@@ -933,6 +934,12 @@ Every refusal of steps 3 to 11 saves nothing, takes no number and calls no certi
 | 1 | System | A cash sale in Caja or by card from a person with no open cash session of their own at the sale's branch (none, closed or in review, at another branch, or another person's). Answers `409` with `params.branch` (its code) before any number is taken; nothing is saved. A credit sale or a cash sale on a bank account needs none. Since the fix round of 7d (2026-11-26, L1), the issuer must hold `cash.operate` now, checked before the session: else `403 AUTH_FORBIDDEN` with `params.permission` `cash.operate` (a person whose permission was removed with a session still open; TC-POS-003-14) |
 | 2 | Web | "Nueva factura" and the counter offer "Abrir caja" (UC-POS-003); a user without `cash.operate` cannot hold a session, so "Recibido en" offers no "Caja" nor "Tarjeta" to them |
 
+**E19: A product's kind changed while the sale was being issued** (at Steps 4 and 10) [api] `INV_PRODUCT_KIND_CHANGED` (BR-INV-003, BR-INV-010), slice 12a stage 2b
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A product without history changed its kind (UC-INV-005 A3) between the sale's read and its lock: a service, shared from step 4 (`inventory.api.Products.shareServices`), is a good under the lock, or a good, locked by `StockEntries.saleOut` at step 10, is a service. Answers `409` with `params.product` (its code); nothing is saved and no number is taken by a refusal at step 4 (at step 10 the transaction rolls back, the number with it). Issuing again reads the new kind |
+
 #### Alternative Flows
 
 **A1: The certifier is unreachable or times out** (at Step 13) (BR-SAL-010, BR-SAL-011)
@@ -1041,7 +1048,7 @@ Every refusal of steps 3 to 11 saves nothing, takes no number and calls no certi
 
 The sale entry: line 1 debits the receivables account 1100000, line 2 credits the sales account 526148, line 3 credits it 455995, line 4 credits the IVA debit account 117857. The cost entry debits `COST_OF_SALES` 312000 and credits `INVENTORY` 312000.
 
-**Error codes:** `VALIDATION_FAILED` (400), `SAL_CERTIFIER_NOT_CONFIGURED` (503), `SAL_CUSTOMER_NOT_ACTIVE` (422), `SAL_CREDIT_NOT_ALLOWED` (422), `SAL_CREDIT_LIMIT_EXCEEDED` (422), `SAL_EXEMPTION_EXPIRED` (422), `SAL_FINAL_CONSUMER_LIMIT` (422), `SAL_SYSTEM_ACCOUNT_MISSING` (422), `SAL_CUSTOMER_ACCOUNT_NOT_ALLOWED` (422), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_ACCOUNT_INACTIVE` (422), `JRN_LINE_DIMENSION_REQUIRED` (422), `JRN_LINE_DIMENSION_INACTIVE` (422), `INV_INSUFFICIENT_STOCK` (422), `INV_MOVEMENT_BEFORE_LAST` (409), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401); 7d: `POS_SESSION_REQUIRED` (409).
+**Error codes:** `VALIDATION_FAILED` (400), `SAL_CERTIFIER_NOT_CONFIGURED` (503), `SAL_CUSTOMER_NOT_ACTIVE` (422), `SAL_CREDIT_NOT_ALLOWED` (422), `SAL_CREDIT_LIMIT_EXCEEDED` (422), `SAL_EXEMPTION_EXPIRED` (422), `SAL_FINAL_CONSUMER_LIMIT` (422), `SAL_SYSTEM_ACCOUNT_MISSING` (422), `SAL_CUSTOMER_ACCOUNT_NOT_ALLOWED` (422), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_ACCOUNT_INACTIVE` (422), `JRN_LINE_DIMENSION_REQUIRED` (422), `JRN_LINE_DIMENSION_INACTIVE` (422), `INV_INSUFFICIENT_STOCK` (422), `INV_MOVEMENT_BEFORE_LAST` (409), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401); 7d: `POS_SESSION_REQUIRED` (409); slice 12a stage 2b: `INV_PRODUCT_KIND_CHANGED` (409).
 
 #### Test Cases
 
@@ -1088,6 +1095,7 @@ The simulated certifier is told what to do per test: succeed (the default), reje
 | TC-SAL-003-27 | The customer's counter matches its sales (C-005) | Three customers | Issue six credit sales across them (two at once on one customer), two cash sales, void two credit sales, let one be rejected | Each `201` or `200` | `customer_balance` of each equals the sum of its live credit sales after each step; `customer_balance_drift()` returns nothing; the two concurrent sales serialised on the customer's lock | api |
 | TC-SAL-003-28 | A cash sale on a bank account needs `bank.read` (E17) | The seller (`sale.create`, no `bank.read`); a bank account in GTQ with no movements; the accountant of the test with `bank.read` | A cash sale "Caja" as the seller; the same with `receivedIn` the bank account as the seller; then as the accountant | `201`; `403 AUTH_FORBIDDEN` with `params.permission` `bank.read`; `201` | The refusal takes no `VTA` number and leaves the account's `has_movements` false | api |
 | TC-SAL-003-29 | The page proposes the sales account's dimensions (2026-11-25) | The demo's consumer final, with no dimensions of its own; the `SALES` role's account `411010101` with default cost centre 02 Ventas and business line 05 Abarrotes (seeds); the accountant (`account.read`) | Open "Nueva factura" | The consumer final chosen; "Centro de costo" Ventas and "Línea de negocio" Abarrotes proposed | A customer's own default wins over the account's, and an inactive or unoffered value is not proposed (`sale-rules.spec.ts`, `proposedDimensions`) | e2e |
+| TC-SAL-003-30 | A service becomes a good while the sale is issued (E19, slice 12a stage 2b) | A service without history; as the owner role, its change to `PRODUCTO` held uncommitted | Issue a credit sale with a line of it; commit the change once the sale waits for the product (`Products.shareServices`) | `409 INV_PRODUCT_KIND_CHANGED` with `params.product` its code; issued again, `422 INV_INSUFFICIENT_STOCK` (now a good with no stock) | Not `500` (without the share the sale's line would reach `sale_lines_agree` at commit); nothing saved | api |
 
 ### UC-SAL-004: Void a sale
 
@@ -2643,6 +2651,7 @@ Departures of the web, for the user:
 | `IDEMPOTENCY_KEY_REUSED` | 422 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-011 |
 | `INV_INSUFFICIENT_STOCK` | 422 | UC-SAL-003 |
 | `INV_MOVEMENT_BEFORE_LAST` | 409 | UC-SAL-003, UC-SAL-004 |
+| `INV_PRODUCT_KIND_CHANGED` | 409 | UC-SAL-003 (E19, since slice 12a stage 2b) |
 | `JRN_ACCOUNT_INACTIVE` | 422 | UC-SAL-003, UC-SAL-009, UC-SAL-011 |
 | `JRN_LINE_DIMENSION_INACTIVE` | 422 | UC-SAL-003 |
 | `JRN_LINE_DIMENSION_REQUIRED` | 422 | UC-SAL-003, UC-SAL-009, UC-SAL-011 |

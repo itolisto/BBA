@@ -42,7 +42,9 @@ data class StockMovedSince(
  * caller's transaction and under the request's tenant. Both lock the products `FOR NO KEY UPDATE` in id order first (the lock order
  * of every stock writer, UseCase-INV.md) and check under those locks what the database would refuse, so the caller gets a code:
  * an entry dated before the last movement of its product and branch answers `INV_MOVEMENT_BEFORE_LAST` (BR-INV-009), with the
- * product's code and the last date. The valuation and the balances are the database's (BR-INV-001).
+ * product's code and the last date; a new entry or exit ([purchaseIn], [saleOut]) of a product that is no longer a `PRODUCTO`
+ * under the lock (its kind changed after the caller read it, BR-INV-010) answers `INV_PRODUCT_KIND_CHANGED` with its code. The
+ * valuation and the balances are the database's (BR-INV-001).
  */
 interface StockEntries {
     /**

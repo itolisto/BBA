@@ -271,11 +271,16 @@ class ProductApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-INV-005-03 code and kind refused, TC-INV-005-05 nothing changes`() {
+    fun `TC-INV-005-03 code refused, kind and name required, TC-INV-005-05 nothing changes`() {
         val c = company()
         val p = c.product()
-        val refused = c.admin.patch("$path/$p", """{"code":"OTRO","kind":"SERVICIO"}""", "\"1\"").expectError(400, "VALIDATION_FAILED")
-        assertEquals(listOf("UNKNOWN_FIELD", "UNKNOWN_FIELD"), refused.fieldCodes())
+        // Revision 12a (stage 2b): the kind is no longer an unknown field; the code still is.
+        val refused =
+            c.admin.patch("$path/$p", """{"code":"OTRO","kind":null,"name":null}""", "\"1\"").expectError(400, "VALIDATION_FAILED")
+        assertEquals(listOf("REQUIRED", "REQUIRED", "UNKNOWN_FIELD"), refused.fieldCodes().sorted())
+        val other = c.admin.patch("$path/$p", """{"kind":"OTRO"}""", "\"1\"").expectError(400, "VALIDATION_FAILED")
+        assertEquals(listOf("NOT_ALLOWED_VALUE"), other.fieldCodes())
+        assertEquals("PRODUCTO", c.admin.get("$path/$p").read<String>("$.kind"))
         val same = c.admin.patch("$path/$p", """{"name":"Producto P-1"}""", "\"1\"").andExpect(status().isOk)
         assertEquals(1, same.read<Int>("$.version"))
         assertEquals(0, auditEvents(c.tenant, "product.update").size)

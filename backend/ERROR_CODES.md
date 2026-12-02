@@ -111,7 +111,7 @@ The codes of the received DTEs (increment 10b: UC-INT-001..003 and UC-INT-006 bu
 
 ### INV
 
-The codes of UC-INV-001..011 and, built with slice 12a stage 1 (UC-INV-012..014), `INV_CLASS_HAS_ACTIVE_CHILDREN`, `INV_CLASS_PARENT_INACTIVE` and `INV_ITEM_ACCOUNT_NOT_ALLOWED`.
+The codes of UC-INV-001..011 and, built with slice 12a stage 1 (UC-INV-012..014), `INV_CLASS_HAS_ACTIVE_CHILDREN`, `INV_CLASS_PARENT_INACTIVE` and `INV_ITEM_ACCOUNT_NOT_ALLOWED`; with stage 2b (2026-12-02) `INV_PRODUCT_HAS_HISTORY` and `INV_PRODUCT_KIND_CHANGED`.
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
@@ -120,16 +120,17 @@ The codes of UC-INV-001..011 and, built with slice 12a stage 1 (UC-INV-012..014)
 | `INV_INSUFFICIENT_STOCK` | 422 | The stock of the product at the branch is below the quantity asked | `product` (code), `branch` (code), `available`, `requested` (thousandths) | BR-INV-002 | UC-INV-009, UC-INV-010; UC-SAL-003 (through `inventory.api.StockEntries.saleOut`, increment 7b-1) |
 | `INV_ITEM_ACCOUNT_NOT_ALLOWED` | 422 | An account a node or an item names is not one BR-INV-015 allows | `field` (`inventoryAccountId`, `salesAccountId`, `costAccountId`), `reason` (`NOT_POSTING`, `NATURE`, `OTHER_ROLE`, `BANK_ACCOUNT`, `SUBLEDGER_GROUP`) | BR-INV-015 | UC-INV-013, UC-INV-014; since stage 2a UC-INV-004, UC-INV-005 |
 | `INV_MOVEMENT_BEFORE_LAST` | 409 | A stock movement would be dated before the last movement of its product and branch (one dated later exists); answered by `inventory.api.StockEntries` under the product's lock, never by the trigger | `product` (code), `lastDate` (ISO date) | BR-INV-009 | UC-PAY-003, UC-PAY-004; UC-SAL-003, UC-SAL-004 (increment 7b-1) |
+| `INV_PRODUCT_HAS_HISTORY` | 409 | The kind of a product with history does not change | `history` (those of `STOCK_MOVEMENT`, `STOCK_TRANSFER`, `PURCHASE_ORDER`, `SUPPLIER_INVOICE`, `SALE` that exist, in that order) | BR-INV-010 | UC-INV-005 (since slice 12a stage 2b) |
+| `INV_PRODUCT_KIND_CHANGED` | 409 | A product a document names is no longer of the kind the document read, under its lock (its kind changed while the document was being recorded); answered by `inventory.api` (`StockEntries.purchaseIn`, `StockEntries.saleOut`, `Products.shareServices`), never by a trigger | `product` (code) | BR-INV-003, BR-INV-010 | UC-PAY-003 (and UC-INT-004 through it; UC-INT-005 records no inventory line), UC-SAL-003 (since slice 12a stage 2b) |
 | `INV_TRANSFER_STATUS_INVALID` | 409 | The action is not allowed in the stock transfer's status | `status` | BR-INV-005 | UC-INV-010, UC-INV-011 |
 
 ### INV (planned)
 
-The codes of the revised UC-INV-004 and UC-INV-005 that come with slice 12a stages 2 and 12b (designed 2026-12-01, not built); they move under `INV` with the build. A body that names an unknown or inactive catalogue node, account or business line answers the generic field codes (`REFERENCE_NOT_FOUND`, `REFERENCE_INACTIVE`); the codes below are the ones with a rule of their own.
+The code of the revised UC-INV-005 that comes with slice 12b (designed 2026-12-01, not built); it moves under `INV` with the build. A body that names an unknown or inactive catalogue node, account or business line answers the generic field codes (`REFERENCE_NOT_FOUND`, `REFERENCE_INACTIVE`); the codes below are the ones with a rule of their own.
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
 | `INV_INVENTORY_ACCOUNT_FIXED` | 409 | From slice 12b: the item has stock movements, its inventory account was fixed at the first one and does not change | `accountId` (the fixed account) | BR-INV-015 | UC-INV-005 |
-| `INV_PRODUCT_HAS_HISTORY` | 409 | The kind of a product with history does not change | `history` (any of `STOCK_MOVEMENT`, `STOCK_TRANSFER`, `PURCHASE_ORDER`, `SUPPLIER_INVOICE`, `SALE`) | BR-INV-010 | UC-INV-005 |
 
 ### JRN
 
