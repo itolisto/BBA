@@ -6,11 +6,11 @@ Quantities are integer thousandths and money is integer cents (ADR-0005).
 | Field | Value |
 |---|---|
 | Statement | Inventory is valued at moving weighted-average cost: an outflow takes round(value × quantity / stock quantity) and an outflow of all the stock takes the remaining value. |
-| Source | Prototype `moverInventario` L864-868; label "costo promedio" L1862 |
-| Status | Draft |
+| Source | Prototype `moverInventario` L864-868; label "costo promedio" L1862. Answered on the Decisiones page: a-22 a (2026-12-02) |
+| Status | Confirmed (user, 2026-12-02: a-22 a, on the Decisiones page; the accountant's review) |
 | Enforced by | UC-INV-010 (step 5: the outflow takes the average cost, the inflow takes its value), UC-INV-003 (the kardex shows it), UC-INV-006 (the stock is valued by it); database: the trigger on `stock_movement` (TC-INV-010-06); UC-SAL-003 (step 10: a sale's exit at the average cost, increment 7b-1); backend built 2026-11-25 (increment 7b-1); UC-REP-003 (`inventory`: the stock's value, at an earlier date the kardex's balance; TC-REP-003-08), designed 2026-11-30 (slice 11a-2), backend built 2026-11-30 (slice 11a-2 stage 2) |
 | Related / Conflicts | Which valuation methods the tax law accepts is not researched: pending. Unit-cost displays round differently (L839-842, L875, L2898). BR-INV-012 refines it for a purchase void: the outflow takes the value its purchase put in, not the average (increment 6c-1). BR-INV-011 (a purchase enters at its base) |
-| Last reviewed | 2026-11-30 (slice 11a-2 stage 2 built: Enforced by); 2026-11-30 (slice 11a-2 designed: Enforced by); 2026-11-24 |
+| Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-30 (slice 11a-2 stage 2 built: Enforced by); 2026-11-30 (slice 11a-2 designed: Enforced by); 2026-11-24 |
 
 ### BR-INV-002: No negative stock
 | Field | Value |
@@ -109,8 +109,8 @@ Quantities are integer thousandths and money is integer cents (ADR-0005).
 | Source | User decision 2026-11-23, question c-16 answered (b) on the answer page: the stock enters on the day the invoice is recorded. The prototype dates the stock movement with the invoice date (`moverInventario` from `postInvoice20` L6063), which would break BR-INV-009 for an invoice recorded late |
 | Status | Confirmed (user, 2026-11-23: c-16 b) |
 | Enforced by | UC-PAY-003 (step 11: `inventory.api.StockEntries.purchaseIn`, E13) |
-| Related / Conflicts | BR-INV-009 (a movement is never dated before the last: a purchase dated today satisfies it unless a movement is dated in the future, refused with `INV_MOVEMENT_BEFORE_LAST`), BR-INV-001 (the purchase's value enters the average), BR-PAY-008 (the base), BR-INV-008 (the book at a cut date), BR-INV-013 (the same stance for sales, increment 7b-1) |
-| Last reviewed | 2026-11-23 |
+| Related / Conflicts | BR-INV-009 (a movement is never dated before the last: a purchase dated today satisfies it unless a movement is dated in the future, refused with `INV_MOVEMENT_BEFORE_LAST`), BR-INV-001 (the purchase's value enters the average), BR-PAY-008 (the base), BR-INV-008 (the book at a cut date), BR-INV-013 (the same stance for sales, increment 7b-1). **Decided by the user 2026-12-02, not yet built (review 4i, R1)**: with one open month, a late invoice's entry posts in the open month, not in the invoice's month; this rule's posting clause is revised with that slice's ADR |
+| Last reviewed | 2026-12-02 (review 4i: Related); 2026-11-23 |
 
 ### BR-INV-012: A purchase void takes out exactly what the purchase put in
 | Field | Value |

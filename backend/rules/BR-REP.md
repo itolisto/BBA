@@ -14,11 +14,11 @@
 | Field | Value |
 |---|---|
 | Statement | The purchases book and the sales book are separate, chronological and authorised by SAT, and each document carries at least its serie, número and date, the counterparty's NIT and name, the net price and the IVA; the sales book also shows exports and exempt sales, and a monthly summary closes each book. |
-| Source | Prototype: books mentioned in `docs/domain/guatemala.md`, with IDP columns. Law: Reglamento IVA arts. 37-39 (SAT copy 2024-05-27, VERIFIED); habilitación by SAT form SAT-7121 (SAT page) |
+| Source | Prototype: books mentioned in `docs/domain/guatemala.md`, with IDP columns. Law: Reglamento IVA arts. 37-39 (SAT copy 2024-05-27, VERIFIED); habilitación by SAT form SAT-7121 (SAT page). Answered on the Decisiones page: a-24 a (2026-12-02) |
 | Status | Draft |
 | Enforced by | UC-SAL-005 (the sales book, increment 7b-1; backend built 2026-11-25); UC-REP-001 (the purchases book, designed 2026-11-28 with slice 11a-1: its content refined by BR-REP-004; marked preliminary until the accountant answers a-24, the book's format; backend built 2026-11-30 (slice 11a-1 stage 2): TC-REP-001-02, TC-REP-001-04); web 2026-11-30 (stage 3: the book on screen, the print with "PRELIMINAR", the CSV; TC-REP-001-01) |
 | Related / Conflicts | BR-TAX-016, BR-TAX-024. Folio count and tariff are pending (two sources disagree). BR-REP-004 (refines it for the purchases book). The columns IDP (a-13), T.M. and I.TUR of the prototype's purchases book are not among the contents recorded here: IDP waits for a-13, the other two are dropped unless a-24 asks for them (UseCase-REP.md, parity) |
-| Last reviewed | 2026-11-30 (fix round of slice 11a-1, parity D7: Enforced by, the web of stages 1 and 3); 2026-11-30 (slice 11a-1 stage 2 built: Enforced by); 2026-11-28 (slice 11a-1 designed: Enforced by, Related) |
+| Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Source; the answer covers only part of the statement, so it stays Draft); 2026-11-30 (fix round of slice 11a-1, parity D7: Enforced by, the web of stages 1 and 3); 2026-11-30 (slice 11a-1 stage 2 built: Enforced by); 2026-11-28 (slice 11a-1 designed: Enforced by, Related) |
 
 ### BR-REP-003: Books kept up to date
 | Field | Value |

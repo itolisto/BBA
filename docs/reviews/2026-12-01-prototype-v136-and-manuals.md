@@ -157,9 +157,13 @@ The user adopted the manuals' position on almost every item. **No rule is change
 
 ### 4b. Not asked yet
 
+All of these were put on the question page in 4h and answered in 4i, except the certifier's contingency details.
+
 The build order treats the **advances** (supplier, import, employee, customer) and the **imports** as adopted. These were not put to the user and stay open: the opening stock load, internal consumption, cheque printing, BancaSAT and the ACH destination-bank rule, employees as payees, customer VAT withholding at 15 % (a-09: CPA), comparatives, changes in equity by component, the annual budget amount, foreign currency on entries, employee credit at the POS (waits for payroll), the certifier INFILE (a-11) and a separate goods receipt. Each is asked when its increment is designed.
 
 ### 4c. Design questions the decisions leave open (answered in the increment that designs them, with an ADR and a revision of the architecture document where they change it)
+
+Since 4i: AJ is settled by D1; the partner is one per entry (c-17 a); the closing entry still waits for a-55.
 
 - **AJ.** Today AJ is the reversal's type and existing entries are numbered AJ. If AJ becomes "adjustment", what number class do reversals take, and what happens to the numbers already issued?
 - **Partner on entries.** One partner copied to every line (what V136 does) or a partner per line (the manual's proposal, required when the account has a subledger).
@@ -169,6 +173,8 @@ The build order treats the **advances** (supplier, import, employee, customer) a
 
 ### 4d. For the ASTRA accountant / CPA (the manuals say they need their validation)
 
+Answered in 4i except the year-end procedure (a-55), the processor's withholding (a-34) and the accounts per item class (a-42).
+
 - The year-end procedure (A1): which entries, which dates, who authorises, how it is reversed.
 - ISR at payment: the Q2,500 threshold and the 5 % / 7 % scale against BR-TAX-009; whether the retention account is 211020204.
 - Customer VAT withholding at 15 % to 112020106 (a-09).
@@ -177,6 +183,8 @@ The build order treats the **advances** (supplier, import, employee, customer) a
 - How the associate discount shows on the DTE and in the ledger.
 
 ### 4e. For the client's engineers / CFO
+
+Answered in 4i (d-01: the invoice is the receipt; a-11: INFILE).
 
 - Whether a separate goods receipt with a "received, not invoiced" account is wanted (MT-CO-01 p.7 leaves it open).
 - The certifier: the manual names INFILE.
@@ -196,7 +204,7 @@ Two read-only inventories of the code (journal and numbering; inventory, purchas
 | D4 | **A price different from the order's (to the cent) waits for another person's authorisation**: a new subject type in the approval engine; the invoice cannot post until then | BR-PUR-005 (Draft), BR-APR, ADR-0017 amended, UC-PAY-003, UC-INT-004/005 |
 | D5 | **The associate discount is an automatic header discount** through BR-SAL-006: an `associate` flag on the customer (sensitive field) and a company parameter (5 %); price: branch price, else volume tier, else base | BR-SAL-006, BR-INV-006, a new BR-CLI rule |
 
-Proposed and not yet answered (changed at the slice's use-case list if the user wishes): D2 a partner per line, optional unless the account is flagged, customer and supplier kinds now; D7 kind and class change only while the product has no history; accounts on the class, overridable per item, with the system roles as the company default.
+Proposed and not yet answered (changed at the slice's use-case list if the user wishes; since 4i, D2 is answered by c-17 a, one partner per entry, and D7 by 4g): D2 a partner per line, optional unless the account is flagged, customer and supplier kinds now; D7 kind and class change only while the product has no history; accounts on the class, overridable per item, with the system roles as the company default.
 
 Slices: 12a item catalogue and accounts (L), 12a-2 item card (M), 12b posting per item (L), 12c presentation, factor and the price authorisation (L), 12d price setting and associate (M), 12e journal: AJ/RV, reversal date, partner (L), 12f opening stock (M). Proposal and facts: the plan file `increment-12-foundations-proposal.md` in `~/.claude/plans/`; each slice's use-case list goes to the user before any use case is edited.
 
@@ -226,7 +234,48 @@ The list was reviewed by the advisor, checked against `backend/rules/` (BR-TRE-0
 
 **Parked, not on the page:** POS quantity 1-999 integers; one code space for internal code and barcode; several warehouses per branch, lots and expiry; the quotation reference over Q5,000 (V136 has none; BR-PUR-003 stands); printing a journal entry with signatures; ticket reprint; the 12 MB limit of DTE files; fixed cost centres CC-02 and CC-03; a stored hash per DTE; account nature as a stored attribute.
 
-**Stale wording in our own records, to fix with the next edit of each file** (not edited now): `BR-PUR.md:7,10` (c-11 "not yet answered" and the V52 subtotal note); `BR-INV.md:59` (branch prices "open question", decided in B2 and D5); `UseCase-INV.md:15` (opening load "not a decision of ours", decided in D8) and `:68` (V136 item master "not adopted", adopted in 4a and 4g).
+**Stale wording in our own records, to fix with the next edit of each file** (not edited now; `BR-PUR.md` and `BR-INV.md:59` were fixed by 2026-12-02, 4i): `BR-PUR.md:7,10` (c-11 "not yet answered" and the V52 subtotal note); `BR-INV.md:59` (branch prices "open question", decided in B2 and D5); `UseCase-INV.md:15` (opening load "not a decision of ours", decided in D8) and `:68` (V136 item master "not adopted", adopted in 4a and 4g).
+
+### 4i. The answers on the question page (entered 2026-12-01 evening to 2026-12-02, reviewed with the user 2026-12-02)
+
+**What came back.** Of the page's 135 questions, 125 have a chosen option (114 new, 11 recorded before), 4 have only a note (a-05 "pending", a-40, a-42 and a-58 "Revisar luego") and 6 are blank (c-15, a-17, a-18, a-34, a-55, d-05). The answers were read from the page's `answers` collection on 2026-12-02. All were entered from the user's account; asked who stands behind the Contabilidad and Laboral answers, **the user said both were reviewed** (the accountant and a labour reviewer), so tax, accounting and payroll rules whose statement the answer confirms move to Confirmed. c-15 (who the labour reviewer is) is still blank on the page.
+
+**Decided in the review (user, 2026-12-02), where answers collided:**
+
+| # | Answers | Decision | Rules it will revise | When |
+|---|---|---|---|---|
+| R1 | c-06 (a) "create the period, como hoy" (the card's "hoy" was the prototype); d-03 "only one open period at a time, so they must close" | **One open month.** Only one month is open; closing it opens the next automatically. Entries and documents post only into the open month; a late document keeps its own date for the books (purchases book, IVA) but posts in the open month. c-06 is read as this model's automatic opening, not as the prototype's creation of any month on demand | BR-PER-004 (Draft), BR-PER-001, BR-JRN-004, BR-PER-002 (Confirmed: one action stays) and **BR-INV-011 (Confirmed)**, whose "its entry falls in the invoice's month" becomes "posts in the open month"; every module's posting date (ADR-0016); the voids, since a document dated in a closed month is voided in the open month or not at all (BR-JRN-005/008, BR-TRE-006, BR-SAL-013, BR-PAY-011, BR-INV-012); UC-PER, UC-JRN-001, UC-PAY-003, UC-SAL-003 | An ADR and a revision of the architecture document; designed in its own slice, the advisor first |
+| R2 | c-26 (b) "only declared advances, never overpayments"; a-44 "every payment needs its invoice, a receipt cannot be given" | **A customer's advance is received only with its electronic invoice**, issued at once (IVA charged then); it is a liability applied to later sales. No overpayments | BR-SAL-017 (its "no advance"), BR-SAL-019, BR-SAL-014 | The advances increment |
+| R3 | c-32 (c) "one step up to Q25,000, two above" | **Up to Q25,000 (IVA included) one person other than the creator approves**: up to Q5,000 with the review or the approve permission, up to Q25,000 with approve. Above Q25,000, review then authorisation by two different people. c-11 (a): the limits include IVA, as built | BR-PUR-001, BR-PUR-002, BR-APR-001 (Draft); ADR-0017 amendment; UC-PUR-003..006 | The next purchasing slice (12c touches the PO approval) |
+
+**Settled and already as built or designed** (recorded; status changes listed below): c-11, c-18 (manual entries may use customer, supplier and inventory accounts freely), c-19, c-35, c-36, c-45, d-01 (the invoice is the receipt), d-02 (sales continue and certify later, ADR-0018), a-22, a-28, a-35; conflicts **#3** (a-02: a note is refused after the window, BR-TAX-003 wins), **#4** (a-03 contract rates include IVA, a-04 IVA per line: BR-SAL-005 wins, BR-BIL-002 superseded), **#9** (b-02: the incentive bonus is outside the IGSS base, BR-PRL-002), **#10** (b-01: guards fall under art. 124 c, only the time past 12 hours a day is overtime, BR-PRL-010), **#11** (b-03: hours on a holiday or rest day at twice the hourly rate, BR-PRL-007) and the ISR-account part of **#1** (a-01: 211020204). c-14 (a): **ADR-0012 is accepted.**
+
+**Answers that change what is built** (each changes with its module's next slice; nothing is edited now):
+
+| Q | Built today | Answer |
+|---|---|---|
+| c-21 | Reopening a period needs `period.reopen` and a reason | Another person approves the reopening (the PERIOD plan) |
+| c-22 | Only documents waiting for an outside party hold a close (BR-PER-005) | Checks that block the close while a difference is pending (which checks: to define with R1) |
+| c-28 | Only a payment's cheque number is unique | A bank reference is unique per bank account in receipts, deposits and bank movements too |
+| c-34 | An invoice line above the order's pending quantity is refused | Allowed with another person's authorisation, as the price difference (D4) |
+| c-40 | A counter sale stores the form and the bank account only | The transfer reference and the card voucher's authorisation number are required |
+| c-41 | Any price is accepted at sale | A different price needs a supervisor and a reason |
+| c-42 | One session per cashier and branch | The cashier is assigned to a terminal (terminals are new) |
+| c-43 | The cash-difference limit defaults to Q100 | Every difference is reviewed: ASTRA's limit is Q0 (a setting today; the default changes with the seeds) |
+| a-12 | A sale is voided until the IVA return's due date (end of the next month) | After the month of issue only a credit note (the `dteCancellationDeadline` parameter) |
+| a-13 | A received DTE with IDP is an exception, never recorded from the import (UC-INT-003, `IDP_PRESENT`) | IDP goes to its own account, apart from the fuel's cost: the import can record it once the account is named |
+| a-32 | A difference goes to the `CASH_DIFFERENCE` role's account | A shortage is a receivable from the cashier, an overage other income; **the account codes are missing** |
+| a-36 | No charge to the customer for a returned cheque | An internal administrative note: the customer owes the amount again, no DTE |
+
+**Directions for designs not started** (each read again when its increment is designed): c-17 (a) one partner per entry, copied to each line, with a-56 (b) required when a line is on a customer, supplier, advance or employee account; c-20 (c) manual classes DI, AJ, AP and CI, CI with a closing permission (**waits for a-55**: a CI entry beside BR-FIN-007's computed opening would count the result twice); c-23 (a) opening stock on save, with permission, a-29 (c) against the account chosen in each load; c-24 (c) internal consumption to an account chosen at recording; c-25 (a), c-27 (a), a-43 (a), a-45 (a) supplier advances; c-29 (b) no cheque printing; c-30 (a) the destination bank checked by method; c-31 (a) employees as payees and credit customers now (a salary deduction needs the labour reviewer, b-21); c-33 (c) payment terms editable with a permission; c-37 (a) a closed import is corrected by a new document; c-38 (a) foreign suppliers by country and foreign tax id; c-39 (a) the three purchase reports; c-44 (c) comparatives against a period the user picks; c-46 (b) an annual budget per account; c-47 (b) currency, original amount and rate per line; a-37 (a) ISR withheld in full at the first payment; a-38 (c) the certificate issued in SAT, its number kept; a-39 (a) customers withhold 15 % of the IVA, to 112020106; a-41 (a) no withholding on foreign goods; a-46 (a) a deposit to "Depósitos en tránsito" on recording and to the bank on Treasury's confirmation (A3); a-47 (a) the associate discount per DTE line, net revenue in the ledger; a-48 (c) Banguat's rate of the DUCA's date, fetched; a-49 (a) a foreign supplier's balance fixed in quetzales; a-50 (a) import costs spread by value; a-51 (a) the manual's cost catalogue, all capitalised but IVA; a-52 (a) 112040105 shared with advances; a-53 (a) a DUCA document with IVA credit; a-54 (a) imported stock dated at the close; a-57 (b) a final issue of the books with its own permission; a-13 (a) IDP to its own account; a-11 (a) INFILE; a-27 (b) Banguat's reference rate of each operation's date; a-33 (a) card fees to 613010104; a-24 (a) computerised books authorised by SAT; a-25 (a) online authorisation of the commercial books; a-26 (c) the longest term applies; a-21 (a) no residual value; a-20 management decides what is capitalised (no threshold in the software); a-23 an asset is disposed of by an invoice for the value the person gives; a-30 shrinkage to "Ajuste de inventario de mermas y regalías" (**not in the V41 chart: a code is needed**); payroll b-04..b-25 (the rules below).
+
+**Answers that take something out:** a-06 (b) no lower consumer-final limit; a-07 the small-taxpayer limit does not concern ASTRA (BR-TAX-006 is kept only for the purchases it receives: an FPEQ gives no credit); a-09 (b) ASTRA is not an IVA withholding agent (BR-TAX-011 not built for ASTRA); a-10 (b) all sales are taxed, no apportionment; a-14 (b) the fuel exemption is not relevant; a-15 (a) and a-16: ASTRA is in the Utilidades regime and **BBA CORE computes no ISR payment** (management decides it from the statements; BR-TAX-005 stays as the law, nothing computes it); a-19 (b) no dividends; a-31 bank fees' IVA is not handled now.
+
+**Read as given, to confirm when designed:** c-12 (b) relief hours are paid as overtime, while b-01 makes only the time past 12 hours a day overtime: whether every relief hour or only the excess is overtime is asked when payroll is designed; d-04 the association handles loans and savings, which does not yet say whether it is a separate company in BBA CORE (ADR-0004 stands); b-06 some workers are not in the IVS programme (who: not given); b-07 and b-12 the minimum wage and the IGSS minimum base follow each guard's work centre in the contract; b-08 IRTRA unknown, computed in tests until confirmed; b-10 whether Bono 14 pays IGSS, configurable until IGSS answers; b-13 the incentive bonus is paid in full for any month worked; b-16 the weekly day limit is 45 hours; b-19 ASTRA has the Inspección's authorisation (its number recorded); b-20 guards are paid each quincena (BR-PRL-004 also allows a monthly run: kept Draft); b-21 uniform or equipment deducted only with written authorisation and over five or more periods.
+
+**Still open:** c-15, a-17, a-18, a-34, a-55, d-05; a-05 (conflict #6 stays open); a-40; a-58; **a-42**, slice 12a's own question (the inventory, sales and cost accounts per item class): BR-INV-014/015 stay Draft and the stage 5 demo catalogue's accounts wait for it. From stage 3, not on the page: inactive items keep their accounts controlled; an inventory account closes its whole group; the group is checked on the bank and posting side only (db-reviewer W3).
+
+**Rule statuses changed with this record** (status, `Last reviewed` 2026-12-02, the answer in the source). A rule is Confirmed only where the card asked what its whole statement says: BR-PUR-003 (c-11), BR-INV-001 (a-22), BR-SAL-005 (a-03, a-04), BR-TAX-003 (a-02), BR-TAX-004 (a-06), BR-TAX-024 (a-13, a-14), BR-PRL-002 (b-02), BR-PRL-005 (b-18), BR-PRL-007 (b-03), BR-PRL-010 (b-01), BR-PRL-011 (b-22), BR-PRL-013 (b-23), BR-PRL-018 (b-11), BR-TAX-002 (b-04), BR-TAX-017 (b-05), BR-TAX-019 (b-09), BR-TAX-020 (b-14), BR-TAX-021 (b-15); Superseded: BR-BIL-002 by BR-SAL-005. A Confirmed rule no use case enforces yet declares the gap in `Enforced by`. **Answered in part, kept Draft** (the answer in the source): BR-DIM-002 (c-19 is about manual entries; the item's default business line, D3b, revises it in 12b), BR-FIN-004 (a-28), BR-FIN-006 (c-45), BR-TAX-010 (a-08), BR-TAX-016 (a-10), BR-TRE-012 (a-35), BR-REP-002 (a-24), BR-PRL-015 (b-24), BR-PRL-016 (b-25; its BR-TAX-012 clause waits for a-18). One statement changed: BR-TAX-002 now names BR-PRL-002 as the base (conflict #9). Pointers to R1 to R3 were added to BR-PER-004, BR-INV-011, BR-SAL-017 and BR-PUR-001. Every other rule waits for the increment that designs it.
 
 ## 5. Next steps
 

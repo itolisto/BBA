@@ -37,7 +37,7 @@
 | Source | Prototype `calcISR20` L6006 (winner over `calcISR` L5912), booking L6061, L6064-6065; the retention account is the supplier's `ctaRetISR` with fallback 2118 (L6060) while SAT payments debit 2106 (L5893) |
 | Status | Draft |
 | Enforced by | none yet |
-| Related / Conflicts | BR-TAX-009 (per-invoice versus per-month basis is open), BR-COA-002 (conflict #1: 2106 versus 2118), BR-PAY-005. The supplier payment itself deducts nothing (BR-PAY-006). Until withholding is built, BR-PAY-010 refuses the invoices of every supplier this rule would withhold from (user, 2026-11-23) |
+| Related / Conflicts | BR-TAX-009 (per-invoice versus per-month basis is open), BR-COA-002 (conflict #1; its ISR part decided 2026-12-02, a-01 c: the ISR withheld goes to 211020204 «Retenciones por pagar»), BR-PAY-005. The supplier payment itself deducts nothing (BR-PAY-006). Until withholding is built, BR-PAY-010 refuses the invoices of every supplier this rule would withhold from (user, 2026-11-23) |
 | Last reviewed | 2026-11-23 |
 
 ### BR-PAY-005: Retention records and payment to SAT

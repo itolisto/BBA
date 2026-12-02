@@ -17,7 +17,7 @@
 | Source | Prototype: `ISR_HOLD` = 2106 at L5893, defaults L6226, L7611, L7995; fallback 2118 at L6060; also 6117, 1290, 1201-1216, 1108, 1107, 110101-110104, 110301, 210101, 710104 (legacy definitions about L579-588; the earlier cite L575 is a blank line) |
 | Status | Draft |
 | Enforced by | none (do not port without a decision) |
-| Related / Conflicts | BR-COA-001 (open conflict #1, which now also covers the 2106 / 2118 withholding-account mismatch). Under V41 these codes make `crearPartida` answer "No existe la cuenta" (inferred), so depreciation, cash flow and the inventory check cannot work as written. The equity statement also reads families 7, 8 and 9, which V41 does not have (BR-FIN-006) |
+| Related / Conflicts | BR-COA-001 (open conflict #1; its 2106 / 2118 withholding-account part was decided 2026-12-02, a-01 c: 211020204 «Retenciones por pagar»). Under V41 these codes make `crearPartida` answer "No existe la cuenta" (inferred), so depreciation, cash flow and the inventory check cannot work as written. The equity statement also reads families 7, 8 and 9, which V41 does not have (BR-FIN-006) |
 | Last reviewed | 2026-11-09 |
 
 ### BR-COA-003: Account nature

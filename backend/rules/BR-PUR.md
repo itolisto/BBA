@@ -4,11 +4,11 @@
 | Field | Value |
 |---|---|
 | Statement | A purchase order's approval level comes from its total, IVA included (each unit price is entered as the supplier quotes it, IVA included): level 1 up to Q5,000.00 (500 000 cents), where the review approves the order; level 2 from Q5,000.01 to Q25,000.00 (2 500 000 cents), authorised after the review by a holder of `purchase_order.approve`; level 3 above Q25,000.00, authorised after the review by a holder of both `purchase_order.approve` and `purchase_order.approve_unlimited`. Who reviews and authorises is decided by permissions, not by profile names, and a rejection at authorisation needs the permission of the authorisation of the order's level. |
-| Source | Prototype `approvalRule` L7285 (single definition), thresholds 500000 and 2500000 cents; final approvers COMPRAS_REV, LOG_GER and ADMIN there (`bba34POApprove` L7318 checks the ADMIN profile for the top tier). Revised with increment 6b: user, 2026-11-23 (approved the 6b list, 'continue'). **The IVA basis rests on c-11 option (a), which is not yet answered on the answer page**: this rule stays Draft until c-11 is answered there, and a different answer changes the basis, not the levels |
+| Source | Prototype `approvalRule` L7285 (single definition), thresholds 500000 and 2500000 cents; final approvers COMPRAS_REV, LOG_GER and ADMIN there (`bba34POApprove` L7318 checks the ADMIN profile for the top tier). Revised with increment 6b: user, 2026-11-23 (approved the 6b list, 'continue'). The IVA basis is c-11 option (a), answered on the answer page 2026-12-02. **Decided the same day, not yet built (review 4i, R3; c-32 c): up to Q25,000.00 one person other than the creator approves in one step (up to Q5,000.00 with the review or the approve permission, up to Q25,000.00 with approve), and above Q25,000.00 review then authorisation by two people**; this rule is revised, with BR-PUR-002, BR-APR-001 and an amendment of ADR-0017, in the next purchasing slice, and stays Draft until then |
 | Status | Draft |
 | Enforced by | UC-PUR-002 (the level and the steps it needs), UC-PUR-005 (the round's step count from the level), UC-PUR-006 (level 1: the review approves; else it validates), UC-PUR-007 (E2: level 3 needs `purchase_order.approve_unlimited`), UC-PUR-008 (E1: the permission of the level); database: the generated `approval_level` and the purchasing trigger on `approval_round` (TC-PUR-005-08; ADR-0017, amendment 2) |
 | Related / Conflicts | BR-APR-001, BR-APR-002, BR-PUR-003 (same threshold, same basis). The prototype's code uses the subtotal with no IVA term (quantity times "Precio estimado", L7283, L7308-7309) but reads the same unit value as IVA-inclusive on the invoice (L6036, L6038): c-11 (a) aligns the order with the invoice. Seeded demo POs give the middle tier to COMPRAS_REV (`ensurePO` L8006), contradicting `approvalRule`: not ported (no demo orders are seeded) |
-| Last reviewed | 2026-11-23 |
+| Last reviewed | 2026-12-02 (c-11 answered; c-32 decided, review 4i: Source); 2026-11-23 |
 
 ### BR-PUR-002: PO status lifecycle
 | Field | Value |
@@ -24,11 +24,11 @@
 | Field | Value |
 |---|---|
 | Statement | A purchase order whose total, IVA included, exceeds Q5,000.00 (500 000 cents) cannot be submitted for approval without a quote reference (text, up to 60 characters); a draft may be saved without it. |
-| Source | Prototype validation L7308 (strictly greater than 500000 cents, "adjunte o indique la referencia de la cotización / soporte", checked at save). Revised with increment 6b: user, 2026-11-23 (approved the 6b list, 'continue'): checked at submission, a text reference only (no file storage yet; the file name the prototype accepted instead is not ported until files are stored) |
-| Status | Draft |
+| Source | Prototype validation L7308 (strictly greater than 500000 cents, "adjunte o indique la referencia de la cotización / soporte", checked at save). Revised with increment 6b: user, 2026-11-23 (approved the 6b list, 'continue'): checked at submission, a text reference only (no file storage yet; the file name the prototype accepted instead is not ported until files are stored). Answered on the Decisiones page: c-11 a (2026-12-02) |
+| Status | Confirmed (user, 2026-12-02: c-11 a, on the Decisiones page) |
 | Enforced by | UC-PUR-005 (E6); since increment 6c-1, in the guard's rewrite (migration `V20261123140200__pay_supplier_invoice`): the status guard refuses PENDIENTE_REVISION when the total is above 500 000 cents and `quote_reference` is empty (TC-PAY-003-23) |
 | Related / Conflicts | BR-PUR-001 (same threshold, same basis: c-11 option (a)) |
-| Last reviewed | 2026-11-23 |
+| Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-23 |
 
 ### BR-PUR-004: Partial invoicing
 | Field | Value |

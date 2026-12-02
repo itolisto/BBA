@@ -15,10 +15,10 @@
 |---|---|
 | Statement | A batch invoice adds IVA of 12 % on top of the base, and zero for an exempt client. |
 | Source | Prototype `recalc49` L8549, preview L8559 |
-| Status | Draft |
+| Status | Superseded by BR-SAL-005 (conflict #4, decided by the user 2026-12-02: a-03 a, contract rates include IVA, and a-04 a, IVA per line) |
 | Enforced by | none yet |
-| Related / Conflicts | BR-SAL-005 (conflict #4): sales back IVA out of the total. BR-TAX-001 |
-| Last reviewed | 2026-11-09 |
+| Related / Conflicts | BR-SAL-005 (conflict #4, decided 2026-12-02: contract rates include IVA, so a batch invoice backs IVA out of its total as a sale does). BR-TAX-001 |
+| Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
 
 ### BR-BIL-003: Invoice date of a batch
 | Field | Value |

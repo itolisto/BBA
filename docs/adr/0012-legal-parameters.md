@@ -1,6 +1,6 @@
 # ADR-0012: Legal parameters are dated data
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-02)
 - **Date:** 2026-11-09
 - **Deciders:** Mauricio Flores
 
@@ -22,3 +22,7 @@ Option 3. A `legal_parameter` table holds `key`, `valid_from`, `valid_to`, `valu
 - `consumerFinalLimit`, `isrSimplifiedThreshold` and similar prototype settings stop being tenant settings.
 - A reviewer step is added to the process: no parameter row without a signed citation. This is a cost the accountant and the labour lawyer carry.
 - Documents to update if accepted: `db/CLAUDE.md`, `backend/rules/README.md` (law-sourced rules), `docs/harness.md` (a check that every `BR-TAX` amount has a parameter row).
+
+## Acceptance (2026-12-02)
+
+Accepted by the user on the question page (c-14, option a). Until the `legal_parameter` table is built, the dated values the built slices needed live as dated lists in the `tax` module's code (`tax.api.TaxRates`, `tax.api.SalesParameters`, increments 6c-1 and 7b-1), each read by the document's date as this ADR requires; the table replaces them when the first parameter that changes by decree without a release is needed (payroll at the latest), with its migration, the `db/CLAUDE.md` line for a table outside RLS, and the load from `backend/rules/BR-TAX.md`.

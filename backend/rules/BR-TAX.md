@@ -4,7 +4,7 @@ The home of statutory rates, amounts and deadlines. Module rules (`BR-SAL`, `BR-
 
 A law citation reads `instrument art. N (host, copy date, status)`; what the status tags mean, the source URLs and the facts still unverified are in `docs/domain/guatemala.md`.
 
-Amounts and percentages here change by decreto or acuerdo, so they should be read as dated parameters, not constants (proposed in ADR-0012, not yet decided).
+Amounts and percentages here change by decreto or acuerdo, so they should be read as dated parameters, not constants (ADR-0012, accepted 2026-12-02).
 
 ### BR-TAX-001: IVA rate
 | Field | Value |
@@ -13,38 +13,38 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Source | Prototype `IVA = 0.12` L566; `tax:12` setting L3660. Law: SAT page "Principales impuestos" states 12 % (SAT, VERIFIED, read 2026-11-09); Decreto 27-92 art. 10 wording only in the 2017 TSE copy (off-list, PARTIAL). Increment 6c-1 (user, 2026-11-23, approved the 6c list): the rate is read through `tax.api.TaxRates.vatRateBp(date)`, a dated list in the module `tax` whose first row is 1 200 basis points from 2026-01-01, the first date the SAT page can be cited for; a date before the first row has no rate. How the dated values are kept (c-14, ADR-0012) is still pending; either answer keeps this interface |
 | Status | Draft |
 | Enforced by | UC-PAY-003 (step 5: the IVA split of a supplier invoice, BR-PAY-008; E2: an invoice date before 2026-01-01 has no rate, `OUT_OF_RANGE`); UC-SAL-003 (step 5: a sale's lines at the rate of the sale date, increment 7b-1); backend built 2026-11-25 (increment 7b-1) |
-| Related / Conflicts | BR-SAL-005 and BR-BIL-002 compute it differently (conflict #4), BR-PAY-008, BR-PAY-009 (the invoice date floor) |
+| Related / Conflicts | BR-SAL-005 (conflict #4 decided 2026-12-02: prices include IVA, rounded per line; BR-BIL-002 superseded), BR-PAY-008, BR-PAY-009 (the invoice date floor) |
 | Last reviewed | 2026-11-24 |
 
 ### BR-TAX-002: IGSS employee contribution
 | Field | Value |
 |---|---|
-| Statement | The worker's IGSS share is 4.83 % of the contribution base (EMA 2.00 %, accidents 1.00 %, IVS 1.83 %), whose definition is BR-PRL-001 or BR-PRL-002, to be decided in conflict #9. |
-| Source | Prototype `btPayroll` L4653 (winning; `.0483`), second formula L4225. Law: IGSS news 2022-10-03 states 4.83 % (igssgt.org, VERIFIED); split from Acuerdo 1520 art. 2 table, approved by AG 239-2022 (igssgt.org, OCR; percentages derived by arithmetic); IVS slice Acuerdo 1124 art. 40 (igssgt.org, VERIFIED) |
-| Status | Draft |
-| Enforced by | none yet |
-| Related / Conflicts | BR-TAX-017 (employer share), BR-PRL-001, BR-PRL-002 (conflict #9). The earlier cite "payroll L4579" was a `<script>` tag; the formulas are L4653 and L4225 |
-| Last reviewed | 2026-11-09 |
+| Statement | The worker's IGSS share is 4.83 % of the contribution base (EMA 2.00 %, accidents 1.00 %, IVS 1.83 %), whose definition is BR-PRL-002 (conflict #9, decided 2026-12-02, b-02 b: the incentive bonus is outside the base). |
+| Source | Prototype `btPayroll` L4653 (winning; `.0483`), second formula L4225. Law: IGSS news 2022-10-03 states 4.83 % (igssgt.org, VERIFIED); split from Acuerdo 1520 art. 2 table, approved by AG 239-2022 (igssgt.org, OCR; percentages derived by arithmetic); IVS slice Acuerdo 1124 art. 40 (igssgt.org, VERIFIED). Answered on the Decisiones page: b-04 a (2026-12-02) |
+| Status | Confirmed (user, 2026-12-02: b-04 a, on the Decisiones page; the labour reviewer's review) |
+| Enforced by | none yet (gap: payroll is not designed; the answer of 2026-12-02 is recorded for its design) |
+| Related / Conflicts | BR-TAX-017 (employer share), BR-PRL-001, BR-PRL-002 (conflict #9, decided 2026-12-02). The earlier cite "payroll L4579" was a `<script>` tag; the formulas are L4653 and L4225 |
+| Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
 
 ### BR-TAX-003: Credit/debit note window (prototype)
 | Field | Value |
 |---|---|
 | Statement | A credit or debit note may be issued only within a configurable number of days after the original document, default 60. |
-| Source | Prototype default `creditDebitNoteDays` L2807, L3660; enforced L3082 (fiscal flow) and L3764 `noteEligible` (partner-notes flow). No law sets 60 days (see BR-TAX-007) |
-| Status | Draft |
-| Enforced by | none yet |
-| Related / Conflicts | BR-TAX-007 (conflict #3), BR-SAL-002, BR-SAL-003 |
-| Last reviewed | 2026-11-09 |
+| Source | Prototype default `creditDebitNoteDays` L2807, L3660; enforced L3082 (fiscal flow) and L3764 `noteEligible` (partner-notes flow). No law sets 60 days (see BR-TAX-007). Answered on the Decisiones page: a-02 a; conflict #3 decided (2026-12-02) |
+| Status | Confirmed (user, 2026-12-02: a-02 a; conflict #3 decided, on the Decisiones page; the accountant's review) |
+| Enforced by | none yet (gap: credit and debit notes (increment 7c) are not designed; the answer of 2026-12-02 is recorded for its design) |
+| Related / Conflicts | BR-TAX-007 (conflict #3, decided by the user 2026-12-02, a-02 a: the system refuses a note after the window, so this rule wins; BR-TAX-007 stays as the law's IVA effect), BR-SAL-002, BR-SAL-003 |
+| Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
 
 ### BR-TAX-004: Final-consumer invoice limit
 | Field | Value |
 |---|---|
 | Statement | A DTE that names "CF" instead of a NIT, CUI or foreign id may be issued only for a total below Q2,500.00; from Q2,500.00 up the receiver must be identified. |
-| Source | Prototype `validateConsumerFinal` L3865 blocks at `>=` the setting `consumerFinalLimit` 250000 cents (L3660), but the live sale path drops it (L7007 assigns `registrarVenta29`, no check). Law: Reglamento IVA (AG 5-2013) art. 30 num. 9, "inferiores a dos mil quinientos quetzales" (SAT copy 2024-05-27, re-read 2026-11-09, VERIFIED); FEL Reglas y Validaciones v2.1 validation 11 rejects CF at or above Q2,500.00 (SAT document, VERIFIED) |
-| Status | Draft |
+| Source | Prototype `validateConsumerFinal` L3865 blocks at `>=` the setting `consumerFinalLimit` 250000 cents (L3660), but the live sale path drops it (L7007 assigns `registrarVenta29`, no check). Law: Reglamento IVA (AG 5-2013) art. 30 num. 9, "inferiores a dos mil quinientos quetzales" (SAT copy 2024-05-27, re-read 2026-11-09, VERIFIED); FEL Reglas y Validaciones v2.1 validation 11 rejects CF at or above Q2,500.00 (SAT document, VERIFIED). Answered on the Decisiones page: a-06 b (2026-12-02) |
+| Status | Confirmed (user, 2026-12-02: a-06 b, on the Decisiones page; the accountant's review) |
 | Enforced by | UC-SAL-003 (E9 `SAL_FINAL_CONSUMER_LIMIT`, on every sale to the consumer final, the limit read from `tax.api.SalesParameters.finalConsumerLimit` as a dated parameter; TC-SAL-003-12), designed with increment 7b-1, backend built 2026-11-25 |
 | Related / Conflicts | Law and prototype agree at the boundary (the old wording "capped at" was imprecise). The new system must enforce it on every sale path. A reported Q500 limit for basic services is not in the text (pending). BR-CLI-007 (the company's consumer final customer, NIT "CF", increment 7a) |
-| Last reviewed | 2026-11-24 |
+| Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-24 |
 
 ### BR-TAX-005: ISR, Utilidades regime
 | Field | Value |
@@ -73,7 +73,7 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Source | Law: Decreto 20-2006 art. 40, reforming LIVA art. 17, debit-note text "si no se registran dentro de los dos meses" (SAT copy 2022-08-23, re-read 2026-11-09, VERIFIED); Reglamento IVA art. 20 (SAT copy 2024-05-27, VERIFIED); SAT FEL Reglas y Validaciones v2.1, aclaración 2 reads it for both note types (SAT document). The statute names only debit notes; the credit-note reading is SAT's |
 | Status | Draft |
 | Enforced by | none yet |
-| Related / Conflicts | BR-TAX-003 (conflict #3). Prototype has no such rule. A later reform (Decreto 17-2025) is unread |
+| Related / Conflicts | BR-TAX-003 (conflict #3, decided 2026-12-02, a-02 a: the system refuses a note after BR-TAX-003's window; this rule stays as the law's IVA effect). Prototype has no such rule. A later reform (Decreto 17-2025) is unread |
 | Last reviewed | 2026-11-09 |
 
 ### BR-TAX-008: ISR, Opcional Simplificado regime
@@ -100,11 +100,11 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Field | Value |
 |---|---|
 | Statement | The issuer of a special invoice (FESP) withholds ISR of 5 % on the invoice value excluding IVA as a definitive payment. |
-| Source | Prototype: not implemented. Law: LAT art. 16 (SAT consolidated, VERIFIED, not re-read); IVA retention on special invoices LIVA art. 52 (2017 TSE copy, off-list, PARTIAL) |
+| Source | Prototype: not implemented. Law: LAT art. 16 (SAT consolidated, VERIFIED, not re-read); IVA retention on special invoices LIVA art. 52 (2017 TSE copy, off-list, PARTIAL). Answered on the Decisiones page: a-08 a (2026-12-02) |
 | Status | Draft |
-| Enforced by | none yet |
+| Enforced by | none yet (gap: the special invoice (FESP) is not designed; the answer of 2026-12-02 is recorded for its design) |
 | Related / Conflicts | BR-TAX-016. Return filed within ten business days of the next month (per researcher) |
-| Last reviewed | 2026-11-09 |
+| Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Source; the answer covers only part of the statement, so it stays Draft); 2026-11-09 |
 
 ### BR-TAX-011: IVA withholding agents
 | Field | Value |
@@ -160,21 +160,21 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Field | Value |
 |---|---|
 | Statement | IVA credit is taken only on acquisitions linked to the economic activity that are backed by an invoice in the taxpayer's name and NIT with a detailed concept and recorded in the purchases book; there is none for personal use, assets outside the business, or purchases from simplified regimes. |
-| Source | Prototype supplier-invoice option "IVA crédito" SI/NO L5812, `splitTax20` L6005. Law: LIVA art. 16 as reformed by Decreto 10-2012 art. 152 and art. 18 as reformed by Decreto 4-2012 art. 8 (SAT, VERIFIED); Reglamento IVA art. 22 (SAT copy 2024-05-27, VERIFIED) |
+| Source | Prototype supplier-invoice option "IVA crédito" SI/NO L5812, `splitTax20` L6005. Law: LIVA art. 16 as reformed by Decreto 10-2012 art. 152 and art. 18 as reformed by Decreto 4-2012 art. 8 (SAT, VERIFIED); Reglamento IVA art. 22 (SAT copy 2024-05-27, VERIFIED). Answered on the Decisiones page: a-10 b (2026-12-02) |
 | Status | Draft |
 | Enforced by | UC-PAY-003 (E6: a supplier invoice claims IVA credit only from a supplier in the GENERAL_12 regime, BR-PAY-008); UC-INT-004 (step 5 and E4: `vatCredit` false on an `FPEQ` whatever the regime; TC-INT-004-04), UC-INT-003 and UC-INT-005 (an `FPEQ` without IVA credit; TC-INT-003-05, TC-INT-005-02), increment 10b, built 2026-11-28; UC-PAY-003 E6 as widened by slice 11a-1 (an `FPEQ` recorded by hand claims no credit whatever the regime; the database check `supplier_invoice_fpeq_vat_ck`; TC-REP-001-08), built 2026-11-28 |
 | Related / Conflicts | BR-TAX-006, BR-AST-003, BR-PAY-008. Mixed taxpayers must apportion credit between taxable and exempt sales |
-| Last reviewed | 2026-11-30 (fix round of slice 11a-1, parity D8: Enforced by); 2026-11-28 (10b built: Enforced by) |
+| Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Source; the answer covers only part of the statement, so it stays Draft); 2026-11-30 (fix round of slice 11a-1, parity D8: Enforced by); 2026-11-28 (10b built: Enforced by) |
 
 ### BR-TAX-017: IGSS employer contribution
 | Field | Value |
 |---|---|
 | Statement | The employer pays 10.67 % of the contribution base to IGSS (EMA 4.00 %, accidents 3.00 %, IVS 3.67 %) and files the electronic payroll and pays, together with the worker's share, no later than the 20th of the month after the salaries. |
-| Source | Prototype: not computed (text "puede parametrizarse" L4702; V41 has account 211020104). Law: IGSS news 2022-10-03 states 10.67 % (igssgt.org, VERIFIED); split from Acuerdo 1520 art. 2 (igssgt.org, OCR, derived); filing and payment Acuerdo 1421 arts. 9-13 (igssgt.org, OCR) |
-| Status | Draft |
-| Enforced by | none yet |
+| Source | Prototype: not computed (text "puede parametrizarse" L4702; V41 has account 211020104). Law: IGSS news 2022-10-03 states 10.67 % (igssgt.org, VERIFIED); split from Acuerdo 1520 art. 2 (igssgt.org, OCR, derived); filing and payment Acuerdo 1421 arts. 9-13 (igssgt.org, OCR). Answered on the Decisiones page: b-05 a (2026-12-02) |
+| Status | Confirmed (user, 2026-12-02: b-05 a, on the Decisiones page; the labour reviewer's review) |
+| Enforced by | none yet (gap: payroll is not designed; the answer of 2026-12-02 is recorded for its design) |
 | Related / Conflicts | BR-TAX-002, BR-PRL-001. Who is "no obligado" to the IVS programme (7 % / 3 % totals) is pending. A minimum contribution base applies (Acuerdo 1421 art. 5 as reformed); which circumscription applies in 2026 is pending |
-| Last reviewed | 2026-11-09 |
+| Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
 
 ### BR-TAX-018: IRTRA contribution
 | Field | Value |
@@ -190,31 +190,31 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Field | Value |
 |---|---|
 | Statement | Employers pay INTECAP 1 % of the salaries on the IGSS payroll together with the IGSS payment, and never deduct it from the worker. |
-| Source | Prototype: not implemented. Law: Decreto 17-72 art. 28, 1 % as ceiling (intecap.edu.gt, VERIFIED); collection regulation arts. 5, 7-9 (intecap.edu.gt, undated copy, PARTIAL) |
-| Status | Draft |
-| Enforced by | none yet |
+| Source | Prototype: not implemented. Law: Decreto 17-72 art. 28, 1 % as ceiling (intecap.edu.gt, VERIFIED); collection regulation arts. 5, 7-9 (intecap.edu.gt, undated copy, PARTIAL). Answered on the Decisiones page: b-09 a (2026-12-02) |
+| Status | Confirmed (user, 2026-12-02: b-09 a, on the Decisiones page; the labour reviewer's review) |
+| Enforced by | none yet (gap: payroll is not designed; the answer of 2026-12-02 is recorded for its design) |
 | Related / Conflicts | Whether 1 % was revised after the regulation is not verified. BR-TAX-017, BR-TAX-018 |
-| Last reviewed | 2026-11-09 |
+| Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
 
 ### BR-TAX-020: Aguinaldo
 | Field | Value |
 |---|---|
 | Statement | Aguinaldo equals 100 % of the ordinary monthly salary for a year of continuous service (proportional for less), paid 50 % in the first half of December and 50 % in the second half of January, or 100 % in December. |
-| Source | Prototype: not computed (V41 account 231010201 only). Law: Decreto 76-78 arts. 1-2, 15 (Mintrab, VERIFIED); ISR exempt up to 100 % of the monthly ordinary salary, LAT art. 70 (SAT, VERIFIED); art. 15: no IGSS, IRTRA or INTECAP |
-| Status | Draft |
-| Enforced by | none yet |
+| Source | Prototype: not computed (V41 account 231010201 only). Law: Decreto 76-78 arts. 1-2, 15 (Mintrab, VERIFIED); ISR exempt up to 100 % of the monthly ordinary salary, LAT art. 70 (SAT, VERIFIED); art. 15: no IGSS, IRTRA or INTECAP. Answered on the Decisiones page: b-14 a (2026-12-02) |
+| Status | Confirmed (user, 2026-12-02: b-14 a, on the Decisiones page; the labour reviewer's review) |
+| Enforced by | none yet (gap: payroll is not designed; the answer of 2026-12-02 is recorded for its design) |
 | Related / Conflicts | BR-PRL-016, BR-PRL-013 |
-| Last reviewed | 2026-11-09 |
+| Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
 
 ### BR-TAX-021: Bono 14
 | Field | Value |
 |---|---|
 | Statement | Bono 14 equals 100 % of one month's pay computed on the average ordinary salary of the year ending in June, paid in the first half of July, and proportional for less than a year. |
-| Source | Prototype: not computed (V41 account 231010202 only). Law: Decreto 42-92 arts. 2-3 (Mintrab, VERIFIED); ISR exempt up to 100 % of monthly salary, LAT art. 70 (SAT, VERIFIED) |
-| Status | Draft |
-| Enforced by | none yet |
+| Source | Prototype: not computed (V41 account 231010202 only). Law: Decreto 42-92 arts. 2-3 (Mintrab, VERIFIED); ISR exempt up to 100 % of monthly salary, LAT art. 70 (SAT, VERIFIED). Answered on the Decisiones page: b-15 a (2026-12-02) |
+| Status | Confirmed (user, 2026-12-02: b-15 a, on the Decisiones page; the labour reviewer's review) |
+| Enforced by | none yet (gap: payroll is not designed; the answer of 2026-12-02 is recorded for its design) |
 | Related / Conflicts | Whether Bono 14 is subject to IGSS is pending (no explicit text found). BR-PRL-016, BR-PRL-013 |
-| Last reviewed | 2026-11-09 |
+| Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
 
 ### BR-TAX-022: Incentive bonus
 | Field | Value |
@@ -240,8 +240,8 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Field | Value |
 |---|---|
 | Statement | IDP is not part of the IVA taxable base and is itemised separately on fuel purchases and in the purchases book. |
-| Source | Prototype: SAT import posts IDP to account 6115 but displays 6109 (L8149 vs L7862). Law: Decreto 38-92 art. 15 (SAT, VERIFIED, not re-read); Reglamento IVA art. 42 (SAT copy 2024-05-27) |
-| Status | Draft |
+| Source | Prototype: SAT import posts IDP to account 6115 but displays 6109 (L8149 vs L7862). Law: Decreto 38-92 art. 15 (SAT, VERIFIED, not re-read); Reglamento IVA art. 42 (SAT copy 2024-05-27). Answered on the Decisiones page: a-13 a, a-14 b (2026-12-02) |
+| Status | Confirmed (user, 2026-12-02: a-13 a, a-14 b, on the Decisiones page; the accountant's review) |
 | Enforced by | UC-INT-003 (`IDP_PRESENT`: a received DTE with IDP is an exception, never recorded from the import, until a-13; TC-INT-003-02), increment 10b, built 2026-11-28; no IDP posting yet |
 | Related / Conflicts | A temporary IDP and IVA exemption on fuel from 2026-10-01 to 2026-12-31 (Decreto 22-2026) is reported but the text was not read: pending. IDP rates are not recorded until verified for the posting date. BR-INT-004 (increment 10b, built 2026-11-28): a received DTE with IDP above zero is an exception, not recorded from the import, until the accountant's answer a-13 |
-| Last reviewed | 2026-11-28 (10b built: Enforced by) |
+| Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-28 (10b built: Enforced by) |

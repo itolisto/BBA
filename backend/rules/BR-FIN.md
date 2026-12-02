@@ -33,11 +33,11 @@ The statements are the formal ones installed by `install()` at L12351, which ove
 | Field | Value |
 |---|---|
 | Statement | Net sales are the credits of family 41 less the discount accounts 4110105 and 4110205; gross profit is net sales less family 5; the result before ISR is the operating result plus family 42 and 6130102 minus 6130101; no ISR is computed. |
-| Source | Prototype `renderER` L12181, `resultRows` L12162, `finance` L12109-12119, note L12184. Two other views estimate ISR (L3339, L4481) but are overridden |
+| Source | Prototype `renderER` L12181, `resultRows` L12162, `finance` L12109-12119, note L12184. Two other views estimate ISR (L3339, L4481) but are overridden. Answered on the Decisiones page: a-28 a (2026-12-02) |
 | Status | Draft |
 | Enforced by | UC-FIN-004 (main flow, the sections table); UC-REP-002 (the same sections by dimension, its totals equal to UC-FIN-004's: BR-REP-005; TC-REP-002-03), designed 2026-11-28 (slice 11a-1), backend built 2026-11-30 (slice 11a-1 stage 2); web 2026-11-30 (TC-REP-002-01: the screen shows what the API answers); UC-REP-003 (`results`: the sections to a date, equal to UC-FIN-004 at a month's end; TC-REP-003-02), UC-REP-005 (`years`, `kpis`; TC-REP-005-02), designed 2026-11-30 (slice 11a-2), backend built 2026-11-30 (slice 11a-2 stage 2); UC-REP-007 (the sections of each month to the date, which add up to UC-FIN-004's: BR-REP-011; TC-REP-007-01, TC-REP-007-02), designed 2026-12-01 (slice 11b); backend built 2026-12-01 (`rep.MonthlyResultsApiTest`); web 2026-12-01 (TC-REP-003-12, TC-REP-005-07) |
 | Related / Conflicts | BR-FIN-006, BR-TAX-005 |
-| Last reviewed | 2026-12-01 (slice 11b built: Enforced by); 2026-12-01 (slice 11b designed: Enforced by); 2026-11-30 (slice 11a-2 stage 2 built: Enforced by); 2026-11-30 (slice 11a-2 designed: Enforced by); 2026-11-30 (fix round of slice 11a-1, parity D7: Enforced by, the web of stages 1 and 3); 2026-11-30 (slice 11a-1 stage 2 built: Enforced by); 2026-11-28 (slice 11a-1 designed: Enforced by); 2026-11-19 |
+| Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Source; the answer covers only part of the statement, so it stays Draft); 2026-12-01 (slice 11b built: Enforced by); 2026-12-01 (slice 11b designed: Enforced by); 2026-11-30 (slice 11a-2 stage 2 built: Enforced by); 2026-11-30 (slice 11a-2 designed: Enforced by); 2026-11-30 (fix round of slice 11a-1, parity D7: Enforced by, the web of stages 1 and 3); 2026-11-30 (slice 11a-1 stage 2 built: Enforced by); 2026-11-28 (slice 11a-1 designed: Enforced by); 2026-11-19 |
 ### BR-FIN-005: Balance sheet
 | Field | Value |
 |---|---|
@@ -51,11 +51,11 @@ The statements are the formal ones installed by `install()` at L12351, which ove
 | Field | Value |
 |---|---|
 | Statement | Closing equity is opening equity plus direct movements in family 3 plus the period result, which is family 4 minus families 5 and 6. |
-| Source | Prototype `equityView` L3822, `equityRender` L3825, `VISTAS.patrimonio` L3900; the code reads the result as families 4 and 9 minus 5, 6, 7 and 8, but the V41 catalogue has no accounts in families 7, 8 or 9 (checked 2026-11-09), so on V41 it equals the income statement's result |
+| Source | Prototype `equityView` L3822, `equityRender` L3825, `VISTAS.patrimonio` L3900; the code reads the result as families 4 and 9 minus 5, 6, 7 and 8, but the V41 catalogue has no accounts in families 7, 8 or 9 (checked 2026-11-09), so on V41 it equals the income statement's result. Answered on the Decisiones page: c-45 a (2026-12-02) |
 | Status | Draft |
 | Enforced by | UC-FIN-006 (main flow) |
 | Related / Conflicts | BR-FIN-004, BR-COA-002 (legacy families, open conflict #1) |
-| Last reviewed | 2026-11-19 |
+| Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Source; the answer covers only part of the statement, so it stays Draft); 2026-11-19 |
 
 ### BR-FIN-007: A year opens by computation
 | Field | Value |
