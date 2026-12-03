@@ -18,7 +18,7 @@ Files run in name order and are idempotent. They only add (or fill a column that
 | `090_demo_inventory.sql` | Eight products of the first company (seven goods, one service) with opening stock at three branches and one pending transfer; three products of the second company with the stock its browser tests move |
 | `100_demo_bank_accounts.sql` | Two bank accounts of the first company, on the V41 accounts 111020101 and 111020102 |
 | `110_demo_customers.sql` | The consumer final of each company, and six customers of the first company in the statuses the screens show (below) |
-| `120_demo_item_catalogue.sql` | The item catalogue in both companies (slice 12a): the prototype's five classes and their families (V136 `groups`, L13371; codes ours), one family inactive (SO/PRO), and each demo product on a family. No node names an account or a business line while the accountant's a-42 is open, so the effective accounts are the system roles'. It sets the class of a demo product only while it has none |
+| `120_demo_item_catalogue.sql` | The item catalogue in both companies (slice 12a): the prototype's five classes and their families (V136 `groups`, L13371; codes ours), one family inactive (SO/PRO), each demo product on a family, and since stage 5 the classes' accounts and business lines of V136 (AB, SO, RE, IN; SV none), **provisional** until the accountant answers a-42 (review 4i); they close 113010101, 113020101, 113020401 and their groups to bank movements and expense lines (BR-INV-015). It sets the class of a demo product only while it has none |
 | `data/chart_of_accounts_v41.csv` | The official V41 chart of accounts, as data. Also read by the backend's `ledger` tests |
 
 ## Demo users

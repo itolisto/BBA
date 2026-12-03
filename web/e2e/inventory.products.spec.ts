@@ -132,7 +132,7 @@ test.describe('UC-INV-004 and UC-INV-005 Create and change products', () => {
     await dialog.getByLabel('Código', { exact: true }).fill(code);
     await dialog.getByLabel('Nombre').fill(`Con clase ${code}`);
     await pick(page, dialog, 'Clase', 'AB/BEB');
-    // An empty account says what applies: the class names none, so the system role's (113010201 in the demo).
+    // An empty account says what applies: the one AB/BEB inherits from its class (113010201, seeded provisionally).
     await expect(dialog.locator('[data-field="inventoryAccountId"]')).toContainText('Si la deja vacía: 113010201');
     await dialog.locator('[data-tier="0"]').getByLabel('Precio unitario').fill('10.00');
     await dialog.getByTestId('save-product').click();
@@ -141,7 +141,7 @@ test.describe('UC-INV-004 and UC-INV-005 Create and change products', () => {
     await expect(page.getByTestId('product-data')).toContainText('AB/BEB Bebidas');
     const accounts = page.getByTestId('product-accounts');
     await expect(accounts).toContainText('Cuenta de inventario');
-    await expect(accounts).toContainText('Cuenta del sistema');
+    await expect(accounts).toContainText('De la clase');
   });
 
   test('TC-INV-005-12 change the class on screen and see the accounts change', async ({ page }) => {

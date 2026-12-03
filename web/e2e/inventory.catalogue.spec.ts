@@ -54,12 +54,12 @@ test.describe('UC-INV-012..014 The item catalogue', () => {
     await expect(family).toContainText('Bebidas');
     await expect(family).toContainText('1 artículo');
 
-    // Its card: the accounts that apply, from the system roles while no node names one.
+    // Its card: the accounts that apply, inherited from its class (the seeded provisional accounts, a-42).
     await family.click();
     const card = page.getByTestId('class-card');
     await expect(card).toContainText('AB/BEB');
-    await expect(card.getByTestId('class-accounts')).toContainText('Cuenta de inventario');
-    await expect(card.getByTestId('class-accounts')).toContainText('Cuenta del sistema');
+    await expect(card.getByTestId('class-accounts')).toContainText('113010201');
+    await expect(card.getByTestId('class-accounts')).toContainText('Heredada');
 
     // An inactive node is still listed, with its state.
     await page.getByRole('button', { name: /SO Souvenirs/ }).click();

@@ -1,11 +1,16 @@
 \ir 000_guard.sql
 
 -- The demo item catalogue (UC-INV-012..014, BR-INV-014; provenance: README.md). The classes and families follow the prototype's
--- constant `groups` (V136 L13371) in both companies, codes ours (1 to 6 letters). No node names an account or a business line
--- yet: which accounts each class takes is the accountant's question a-42, still open (review 4i), so every effective account is
--- the system role's. One family, SO/PRO "Promocionales", is inactive, so the screen shows that state.
+-- constant `groups` (V136 L13371) in both companies, codes ours (1 to 6 letters). The classes name the prototype's accounts and
+-- business lines (AB: inventory 113010201, cost 511010101, sales 411010101, line 05; SO: inventory 113010101, cost 511010201, line
+-- 03; RE: inventory 113020101; IN: inventory 113020401; SV: none). **Provisional**: which accounts each class takes is the
+-- accountant's question a-42, still open (review 4i); these are the manual's values (user rule of 2026-12-01: what waits for the
+-- accountant is built with the manual's values and marked so). Naming them closes 113010101, 113020101, 113020401 and their groups
+-- (same parent) to bank movements and expense lines (BR-INV-015). One family, SO/PRO "Promocionales", is inactive, so the screen
+-- shows that state.
 --
--- Idempotent and additive: a node whose path exists is left as it is, and a demo product gets its class only while it has none.
+-- Idempotent and additive: a node whose path exists is left as it is, a class gets an account or a business line only while that
+-- column is empty, and a demo product gets its class only while it has none.
 -- The database sets each node's level and path from its parent (`item_class_insert_guard`).
 
 CREATE FUNCTION pg_temp.seed_item_catalogue(t uuid, which int) RETURNS void
@@ -67,6 +72,25 @@ BEGIN
       UPDATE item_class SET active = false, version = version + 1 WHERE id = created;
     END IF;
   END LOOP;
+
+  -- The classes' accounts and business lines (provisional, a-42), each only where the node names none; one statement per column, so
+  -- each update raises the node's version by one, as its guard requires.
+  UPDATE item_class c SET inventory_account_id = a.id, version = c.version + 1
+  FROM (VALUES ('AB', '113010201'), ('SO', '113010101'), ('RE', '113020101'), ('IN', '113020401')) AS v (path, code)
+  JOIN account a ON a.tenant_id = t AND a.code = v.code
+  WHERE c.tenant_id = t AND c.path = v.path AND c.inventory_account_id IS NULL;
+  UPDATE item_class c SET cost_account_id = a.id, version = c.version + 1
+  FROM (VALUES ('AB', '511010101'), ('SO', '511010201')) AS v (path, code)
+  JOIN account a ON a.tenant_id = t AND a.code = v.code
+  WHERE c.tenant_id = t AND c.path = v.path AND c.cost_account_id IS NULL;
+  UPDATE item_class c SET sales_account_id = a.id, version = c.version + 1
+  FROM (VALUES ('AB', '411010101')) AS v (path, code)
+  JOIN account a ON a.tenant_id = t AND a.code = v.code
+  WHERE c.tenant_id = t AND c.path = v.path AND c.sales_account_id IS NULL;
+  UPDATE item_class c SET business_line_id = b.id, version = c.version + 1
+  FROM (VALUES ('AB', '05'), ('SO', '03')) AS v (path, code)
+  JOIN business_line b ON b.tenant_id = t AND b.code = v.code
+  WHERE c.tenant_id = t AND c.path = v.path AND c.business_line_id IS NULL;
 
   -- The demo products on their families; a product that already has a class keeps it.
   UPDATE product p SET class_id = c.id, version = p.version + 1
