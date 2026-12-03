@@ -244,19 +244,19 @@ export interface PreviewLine {
 
 /**
  * The sale entry the sale will post (BR-SAL-014, UC-SAL-003 step 9): the debit of the total on the debit account, then a credit of
- * each line's base above 0 on the sales account, in line order, then the IVA credit when above 0. A line that cannot be read is left
- * out. The cost entry is not previewed: its value is the average cost the stock exit takes at posting (BR-SAL-015).
+ * each line's base above 0 on that line's sales account, in line order, then the IVA credit when above 0. A line that cannot be read
+ * is left out. The cost entry is not previewed: its value is the average cost the stock exit takes at posting (BR-SAL-015).
  */
 export function previewEntry(
-  lines: readonly { readonly name: string | null }[],
+  lines: readonly { readonly name: string | null; readonly sales: PreviewAccount | null }[],
   totals: SaleTotals,
-  accounts: { readonly debit: PreviewAccount | null; readonly sales: PreviewAccount | null; readonly vat: PreviewAccount | null }
+  accounts: { readonly debit: PreviewAccount | null; readonly vat: PreviewAccount | null }
 ): PreviewLine[] {
   if (totals.lines.every((figure) => figure === null)) return [];
   const preview: PreviewLine[] = [{ account: accounts.debit, description: null, debit: totals.total, credit: 0 }];
   totals.lines.forEach((figure, index) => {
     if (!figure || figure.base <= 0) return;
-    preview.push({ account: accounts.sales, description: lines[index]?.name ?? null, debit: 0, credit: figure.base });
+    preview.push({ account: lines[index]?.sales ?? null, description: lines[index]?.name ?? null, debit: 0, credit: figure.base });
   });
   if (totals.vat > 0) preview.push({ account: accounts.vat, description: null, debit: 0, credit: totals.vat });
   return preview;
@@ -282,6 +282,30 @@ export function requiredDimensions(accounts: readonly (DimensionFlags | null | u
     if (account.requireCostCenter) required.add('costCenterId');
     if (account.requireBusinessLine) required.add('businessLineId');
     if (account.requireProject) required.add('projectId');
+  }
+  return required;
+}
+
+/**
+ * The accounts one line of the sale posts to that its item decides (slice 12b, BR-SAL-014, BR-SAL-015): its sales credit, and for a
+ * good its cost debit and its inventory credit, with their dimension flags; [businessLine] when the item names one, which its lines
+ * then carry instead of the sale's (BR-DIM-002 as revised).
+ */
+export interface ItemLineAccounts {
+  readonly accounts: readonly (DimensionFlags | null | undefined)[];
+  readonly businessLine: boolean;
+}
+
+/**
+ * The dimensions the sale must name for its item lines to post (BR-JRN-013): every one an account of a line requires, except the
+ * business line of a line whose item names its own, which that line carries.
+ */
+export function itemRequiredDimensions(lines: readonly ItemLineAccounts[]): Set<DimensionField> {
+  const required = new Set<DimensionField>();
+  for (const line of lines) {
+    for (const field of requiredDimensions(line.accounts)) {
+      if (field !== 'businessLineId' || !line.businessLine) required.add(field);
+    }
   }
   return required;
 }

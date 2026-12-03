@@ -85,6 +85,12 @@ internal data class ProductResponse(
                 "(BR-INV-010, UC-INV-005 A3); null otherwise",
     )
     val history: List<ProductHistorySource>?,
+    @field:Schema(
+        description =
+            "Only in the product's own answer (UC-INV-002): true once its inventory account is fixed by its stock movements and " +
+                "no longer changes (BR-INV-015, slice 12b); null in the list",
+    )
+    val inventoryAccountFixed: Boolean?,
     val version: Long,
     val createdAt: Instant,
     val createdBy: UUID?,

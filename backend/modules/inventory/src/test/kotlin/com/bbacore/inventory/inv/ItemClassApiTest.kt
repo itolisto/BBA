@@ -460,6 +460,37 @@ class ItemClassApiTest : AbstractApiTest() {
         assertEquals("113010101", after.read<String>("$.items[0].effective.inventoryAccount.code"))
         assertEquals("ANCESTOR", after.read<String>("$.items[0].effective.inventoryAccount.source"))
         assertEquals(family, after.read<String>("$.items[0].id"))
+
+        // Slice 12b: an item of the family with a movement keeps the account its stock was fixed on; one without follows the class.
+        fun owner(sql: String) = TestTenants.asOwner(c.tenant) { it.prepareStatement(sql).use { s -> s.executeUpdate() } }
+        val region = TestDimensions.region(c.tenant, "01")
+        val branch = TestDimensions.branch(c.tenant, region, "0101")
+        val (moved, still) = UUID.randomUUID() to UUID.randomUUID()
+        listOf(moved to "M-1", still to "M-2").forEach { (id, code) ->
+            TestTenants.asOwner(c.tenant) { connection ->
+                connection.createStatement().use { statement ->
+                    statement.executeUpdate(
+                        "INSERT INTO product (id, tenant_id, code, name, kind, class_id) VALUES ('$id', '${c.tenant}', '$code', 'x', " +
+                            "'PRODUCTO', '$family')",
+                    )
+                    statement.executeUpdate(
+                        "INSERT INTO product_price_tier (tenant_id, product_id, from_quantity, unit_price) VALUES ('${c.tenant}', '$id', 0, 100)",
+                    )
+                }
+            }
+        }
+        owner(
+            "INSERT INTO stock_movement (tenant_id, product_id, branch_id, movement_date, kind, quantity_in, value_in) VALUES " +
+                "('${c.tenant}', '$moved', '$branch', '2026-01-02', 'APERTURA', 1000, 100)",
+        )
+        c.admin.patch("$path/$klass", """{"inventoryAccountId":"${c.account("113020101")}"}""", "\"2\"").andExpect(status().isOk)
+
+        fun inventory(id: UUID) =
+            c.admin.get("/api/v1/products/$id").andExpect(status().isOk).let {
+                it.read<String>("$.effective.inventoryAccount.code") to it.read<String>("$.effective.inventoryAccount.source")
+            }
+        assertEquals("113010101" to "PRODUCT", inventory(moved))
+        assertEquals("113020101" to "NODE", inventory(still))
     }
 
     @Test

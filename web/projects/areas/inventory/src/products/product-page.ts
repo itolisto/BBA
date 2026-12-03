@@ -395,8 +395,11 @@ export class ProductPage implements OnInit {
         ? { tag: { tone: ref.source === 'PRODUCT' ? 'accent' : 'neutral', label: this.t(`product.source.${ref.source}`) } }
         : {})
     });
+    // Slice 12b: once fixed by the stock movements (BR-INV-015), the inventory account says so instead of where it came from.
+    const fixed = (key: string, row: KeyValueItem): KeyValueItem =>
+      key === 'inventoryAccount' && p.inventoryAccountFixed ? { ...row, tag: { tone: 'neutral', label: this.t('product.fixed') } } : row;
     return [
-      ...keys.map((key) => item(key, p.effective?.[key], 'catalogue.card.noAccount')),
+      ...keys.map((key) => fixed(key, item(key, p.effective?.[key], 'catalogue.card.noAccount'))),
       item('businessLine', p.effective?.businessLine, 'catalogue.card.noBusinessLine')
     ];
   });

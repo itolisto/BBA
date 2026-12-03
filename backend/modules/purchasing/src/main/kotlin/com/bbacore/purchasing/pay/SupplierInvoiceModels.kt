@@ -80,7 +80,12 @@ internal data class InvoiceLineView(
     @field:Schema(description = "The order line it bills; null on a direct invoice") val orderLineNo: Int?,
     val product: InvoiceProductRef?,
     val description: String?,
-    @field:Schema(description = "An INVENTARIO line's is the INVENTORY role's at the time of posting") val account: InvoiceAccountRef?,
+    @field:Schema(
+        description =
+            "An INVENTARIO line's is the one its entry line debits: its product's fixed inventory account (since slice 12b; the " +
+                "INVENTORY role's before)",
+    )
+    val account: InvoiceAccountRef?,
     @field:Schema(description = "Thousandths") val quantity: Long,
     @field:Schema(description = "Cents, IVA included") val unitPrice: Long,
     @field:Schema(description = "Cents: quantity x unit price / 1000, rounded half up") val amount: Long,

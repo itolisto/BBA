@@ -308,6 +308,8 @@ export class InvoiceFormComponent implements OnInit {
 
   private readonly formChanges = toSignal(this.form.valueChanges.pipe(startWith(null)));
   private readonly supplierChanges = toSignal(this.supplierId.valueChanges.pipe(startWith(null)));
+  /** Slice 12b: the inventory account of each product an inventory line names, as read ([loadInventoryAccount]). */
+  private readonly inventoryAccounts = signal<ReadonlyMap<string, RoleAccount | null>>(new Map());
 
   protected readonly choices = computed(() => {
     const load = this.load();
@@ -367,7 +369,10 @@ export class InvoiceFormComponent implements OnInit {
       draft.map((line) => ({
         kind: line.kind,
         description: line.kind === 'INVENTARIO' ? this.productName(line.productId) : line.description.trim() || null,
-        account: ref(line.accountId)
+        account:
+          line.kind === 'INVENTARIO'
+            ? ((line.productId ? this.inventoryAccounts().get(line.productId) : null) ?? null)
+            : ref(line.accountId)
       })),
       totals.lines,
       {
@@ -651,6 +656,7 @@ export class InvoiceFormComponent implements OnInit {
       row.controls.description.updateValueAndValidity();
       row.controls.accountId.updateValueAndValidity();
     });
+    row.controls.productId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((id) => void this.loadInventoryAccount(id));
     if (kind !== 'INVENTARIO') row.controls.accountId.setValue(this.defaultAccount());
     if (this.lines.length < MAX_INVOICE_LINES) this.lines.push(row);
     return row;
@@ -695,6 +701,22 @@ export class InvoiceFormComponent implements OnInit {
   protected rateText(): string {
     const rate = this.summary().rate;
     return rate === null ? '' : formatQuantity(rate * 10);
+  }
+
+  /**
+   * Slice 12b (BR-PAY-012, BR-INV-015): the account an inventory line of [id] debits, the one fixed on the product or the one it
+   * would be fixed on, as its detail answers it (`effective`), read once per product; until it is read, the preview shows the role's.
+   */
+  private async loadInventoryAccount(id: string | null): Promise<void> {
+    if (!id || this.inventoryAccounts().has(id) || !this.session.can('product.read')) return;
+    try {
+      const product = await firstValueFrom(this.inventory.getProduct({ path: { id } }));
+      const account = product.effective?.inventoryAccount ?? null;
+      const ref: RoleAccount | null = account ? { id: account.id, code: account.code, name: account.name } : null;
+      this.inventoryAccounts.update((map) => new Map(map).set(id, ref));
+    } catch {
+      // The preview keeps the role's account; the server posts the product's.
+    }
   }
 
   private productName(id: string | null): string | null {

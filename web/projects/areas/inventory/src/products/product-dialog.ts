@@ -410,6 +410,8 @@ export class ProductDialog implements OnInit {
       // The code never changes, and the kind only without history (BR-INV-010): a fixed one leaves the form's checks.
       this.form.controls.code.disable({ emitEvent: false });
       if (!this.kindEditable) this.form.controls.kind.disable({ emitEvent: false });
+      // BR-INV-015 (slice 12b): an inventory account its stock movements fixed no longer changes (UC-INV-005 E9).
+      if (product.inventoryAccountFixed) this.form.controls.inventoryAccountId.disable({ emitEvent: false });
     } else {
       this.tiers.push(this.tierRow(0, 0));
     }
@@ -458,6 +460,9 @@ export class ProductDialog implements OnInit {
 
   /** What an empty picker leaves in force (BR-INV-015): the chosen class's value, else (for an account) the system role's. */
   protected inheritedHint(key: 'inventoryAccount' | 'salesAccount' | 'costAccount' | 'businessLine'): string {
+    if (key === 'inventoryAccount' && this.baseline()?.inventoryAccountFixed) {
+      return this.translate.instant('inventory.dialog.inventoryFixed') as string;
+    }
     const node = this.nodes().find((n) => n.id === this.classValue());
     const inherited = node?.effective?.[key] ?? null;
     if (inherited) {

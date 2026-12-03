@@ -193,6 +193,13 @@ describe('previewEntry (BR-PAY-012)', () => {
     ]);
   });
 
+  it("puts an inventory line on its product's account when it is known (slice 12b)", () => {
+    const figures = draftInvoiceTotals([{ quantity: '1', unitPrice: 1_120 }], true, 1200).lines;
+    const own = { id: 'S', code: '113010101', name: 'Souvenirs' };
+    const preview = previewEntry([{ kind: 'INVENTARIO', description: 'Gorra', account: own }], figures, { inventory, vat, payables });
+    expect(preview[0].account?.code).toBe('113010101');
+  });
+
   it('has no IVA line without credit and nothing without a readable line', () => {
     const figures = draftInvoiceTotals([{ quantity: '1', unitPrice: 1_000 }], false, 1200).lines;
     const preview = previewEntry([{ kind: 'GASTO', description: 'x', account: expense }], figures, { inventory, vat, payables });

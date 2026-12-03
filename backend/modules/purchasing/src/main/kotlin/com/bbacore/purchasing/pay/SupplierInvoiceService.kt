@@ -4,6 +4,7 @@ import com.bbacore.audit.api.ActorDirectory
 import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditWriter
+import com.bbacore.inventory.api.ItemAccounts
 import com.bbacore.inventory.api.Products
 import com.bbacore.inventory.api.StockDocument
 import com.bbacore.inventory.api.StockDocumentType
@@ -79,6 +80,7 @@ internal class SupplierInvoiceService(
     private val suppliers: Suppliers,
     private val supplierAccounts: SupplierAccounts,
     private val products: Products,
+    private val itemAccounts: ItemAccounts,
     private val accounts: Accounts,
     private val systemAccounts: SystemAccounts,
     private val holds: List<AccountHolds>,
@@ -465,7 +467,13 @@ internal class SupplierInvoiceService(
                 ) // E10
             }
         }
-        val inventoryAccount = if (command.lines.any { it.kind == LineKind.INVENTARIO }) roleAccount(ROLE_INVENTORY) else null
+        // Slice 12b (BR-PAY-012, BR-INV-015): the inventory lines' products locked in id order and their inventory account fixed
+        // before the entry posts, so the ledger debits the account the product keeps (E18 under the lock); E11 for a product with
+        // none, its nodes naming none and the role naming none.
+        val items = itemAccounts.fixInventory(command.lines.filter { it.kind == LineKind.INVENTARIO }.mapNotNull { it.productId })
+        if (items.values.any { it.inventoryAccountId == null }) {
+            throw ApiException(PayErrorCode.PAY_SYSTEM_ACCOUNT_MISSING, mapOf("role" to ROLE_INVENTORY)) // E11
+        }
         val vatAccount = if (vatTotal > 0) supplier.vatCreditAccountId ?: roleAccount(ROLE_VAT_CREDIT) else null
         val payablesAccount = supplier.payablesAccountId ?: roleAccount(ROLE_SUPPLIERS)
         // E16 (BR-SUP-010): the supplier's own accounts the posting uses, tested again here, since a supplier saved before the rule
@@ -490,6 +498,7 @@ internal class SupplierInvoiceService(
             debit: Long,
             credit: Long,
             description: String?,
+            businessLine: UUID? = command.businessLineId,
         ) = PostingLine(
             accountId = account,
             debit = debit,
@@ -497,13 +506,19 @@ internal class SupplierInvoiceService(
             description = description,
             branchId = command.branchId,
             costCenterId = command.costCenterId,
-            businessLineId = command.businessLineId,
+            businessLineId = businessLine,
             projectId = command.projectId,
         )
         val lines =
             priced.map {
-                val account = if (it.line.kind == LineKind.INVENTARIO) checkNotNull(inventoryAccount) else checkNotNull(it.line.accountId)
-                posting(account, it.base, 0, it.line.description ?: it.line.productId?.let { p -> found.getValue(p).name })
+                val description = it.line.description ?: it.line.productId?.let { p -> found.getValue(p).name }
+                if (it.line.kind == LineKind.INVENTARIO) {
+                    // BR-DIM-002 as revised (D3b): the item's business line on its line, else the invoice's.
+                    val item = items.getValue(checkNotNull(it.line.productId))
+                    posting(checkNotNull(item.inventoryAccountId), it.base, 0, description, item.businessLineId ?: command.businessLineId)
+                } else {
+                    posting(checkNotNull(it.line.accountId), it.base, 0, description)
+                }
             } + listOfNotNull(vatAccount?.let { posting(it, vatTotal, 0, null) }) + posting(payablesAccount, 0, total, null)
         val entry =
             postings.post(

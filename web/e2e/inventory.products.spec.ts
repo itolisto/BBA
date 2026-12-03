@@ -224,4 +224,23 @@ test.describe('UC-INV-004 and UC-INV-005 Create and change products', () => {
     await expect(dialog.getByTestId('fixed-kind')).toHaveText('Producto');
     await dialog.getByRole('button', { name: 'Cancelar' }).click();
   });
+
+  test('TC-INV-005-19 the fixed inventory account on screen', async ({ page }) => {
+    await signIn(page, USERS.admin2);
+    // E2E-001 has stock, so its inventory account was fixed by its movements (BR-INV-015, slice 12b).
+    await page.goto('/inventario/articulos?q=E2E-001');
+    await page.getByTestId('product-link').click();
+    const accounts = page.getByTestId('product-accounts');
+    await expect(accounts).toContainText('113010201');
+    await expect(accounts).toContainText('Fijada');
+
+    await page.getByTestId('edit').click();
+    const dialog = page.locator('mat-dialog-container');
+    const picker = dialog.locator('[data-field="inventoryAccountId"]');
+    await expect(picker.locator('input')).toBeDisabled();
+    await expect(picker).toContainText('Fijada por sus movimientos de inventario');
+    // The other accounts still change.
+    await expect(dialog.locator('[data-field="costAccountId"] input')).toBeEnabled();
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+  });
 });

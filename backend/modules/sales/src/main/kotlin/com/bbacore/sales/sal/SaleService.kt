@@ -4,6 +4,7 @@ import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditSeverity
 import com.bbacore.audit.api.AuditWriter
+import com.bbacore.inventory.api.ItemAccounts
 import com.bbacore.inventory.api.Products
 import com.bbacore.inventory.api.StockDocument
 import com.bbacore.inventory.api.StockDocumentType
@@ -69,6 +70,7 @@ internal class SaleService(
     private val customers: Customers,
     private val customerAccounts: CustomerAccounts,
     private val products: Products,
+    private val itemAccounts: ItemAccounts,
     private val accounts: Accounts,
     private val systemAccounts: SystemAccounts,
     private val dimensions: Dimensions,
@@ -393,11 +395,18 @@ internal class SaleService(
                 command.receivedIn is ReceivedIn.Card -> roleAccount(ROLE_CARD_RECEIVABLES) // 7d, BR-POS-003
                 else -> roleAccount(ROLE_CASH)
             }
-        val salesAccount = customer.salesAccountId ?: roleAccount(ROLE_SALES)
+        // Slice 12b (BR-SAL-014, BR-SAL-015, BR-INV-015): each line's accounts and business line from its item, read plainly (they
+        // follow the item at each posting); the customer's own sales account first (D3). E10 in the order the roles were asked.
+        val items = itemAccounts.posting(priced.map { it.line.productId }.distinct())
+
+        fun item(line: Priced) = items.getValue(line.line.productId)
+        val salesAccounts =
+            priced.map { customer.salesAccountId ?: item(it).salesAccountId ?: roleAccount(ROLE_SALES) }
         val vatAccount = if (vatTotal > 0) customer.vatDebitAccountId ?: roleAccount(ROLE_VAT_DEBIT) else null
-        val goods = priced.any { it.kind == PRODUCT }
-        val costAccount = if (goods) roleAccount(ROLE_COST_OF_SALES) else null
-        val inventoryAccount = if (goods) roleAccount(ROLE_INVENTORY) else null
+        priced.filter { it.kind == PRODUCT }.let { goods ->
+            if (goods.any { item(it).costAccountId == null }) roleAccount(ROLE_COST_OF_SALES)
+            if (goods.any { item(it).inventoryAccountId == null }) roleAccount(ROLE_INVENTORY)
+        }
 
         // Step 7, A6 (BR-TRE-008): the bank account locked as the lock order says, checked again under the lock.
         if (bank != null) {
@@ -430,6 +439,7 @@ internal class SaleService(
             debit: Long,
             credit: Long,
             description: String?,
+            businessLine: UUID? = command.businessLineId,
         ) = PostingLine(
             accountId = account,
             debit = debit,
@@ -437,9 +447,12 @@ internal class SaleService(
             description = description,
             branchId = command.branchId,
             costCenterId = command.costCenterId,
-            businessLineId = command.businessLineId,
+            businessLineId = businessLine,
             projectId = command.projectId,
         )
+
+        // BR-DIM-002 as revised (D3b): a line that names an item carries the item's business line, else the sale's.
+        fun lineOf(line: Priced) = item(line).businessLineId ?: command.businessLineId
 
         // Step 9: the sale entry: the debit of the total, a credit per line with a base, the IVA.
         // A card sale's debit says what it waits for, as the prototype writes it (postSale38 L10974; parity-7d P9, parity-10a P8).
@@ -457,7 +470,9 @@ internal class SaleService(
                     reference = number,
                     lines =
                         listOf(posting(debitAccount, total, 0, debitDescription)) +
-                            priced.filter { it.figures.base > 0 }.map { posting(salesAccount, 0, it.figures.base, it.name) } +
+                            priced.withIndex().filter { it.value.figures.base > 0 }.map { (index, line) ->
+                                posting(salesAccounts[index], 0, line.figures.base, line.name, lineOf(line))
+                            } +
                             listOfNotNull(vatAccount?.let { posting(it, 0, vatTotal, null) }),
                     actor = session.userId,
                 ),
@@ -476,9 +491,12 @@ internal class SaleService(
             )
         val costs = goodsLines.withIndex().associate { (position, line) -> line.index to exitValues[position] }
 
+        // The inventory accounts the exits fixed, read under the products' locks `saleOut` took.
+        val fixed = itemAccounts.posting(goodsLines.map { it.value.line.productId }.distinct())
+
         // Step 11: the cost entry when some cost is above 0 (BR-SAL-015).
         val costEntry =
-            costs.values.filter { it > 0 }.takeIf { it.isNotEmpty() }?.let { positive ->
+            costs.values.filter { it > 0 }.takeIf { it.isNotEmpty() }?.let {
                 postings.post(
                     PostingCommand(
                         document = document,
@@ -487,12 +505,20 @@ internal class SaleService(
                         date = command.saleDate,
                         concept = "Costo de venta $number",
                         reference = number,
+                        // BR-SAL-015 as revised (slice 12b): per line with a cost, in line order, its item's cost account debited and
+                        // its product's fixed inventory account credited (the exit above fixed it under the product's lock).
                         lines =
                             costs.entries
                                 .sortedBy { it.key }
                                 .filter { it.value > 0 }
-                                .map { posting(checkNotNull(costAccount), it.value, 0, priced[it.key].name) } +
-                                posting(checkNotNull(inventoryAccount), 0, positive.sum(), null),
+                                .flatMap { (index, cost) ->
+                                    val line = priced[index]
+                                    val inventory = fixed.getValue(line.line.productId).inventoryAccountId
+                                    listOf(
+                                        posting(checkNotNull(item(line).costAccountId), cost, 0, line.name, lineOf(line)),
+                                        posting(checkNotNull(inventory), 0, cost, line.name, lineOf(line)),
+                                    )
+                                },
                         actor = session.userId,
                     ),
                 )

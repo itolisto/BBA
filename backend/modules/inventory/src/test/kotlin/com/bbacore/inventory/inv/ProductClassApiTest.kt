@@ -221,23 +221,87 @@ class ProductClassApiTest : AbstractApiTest() {
         val ab = c.node("AB", extra = """"salesAccountId":"${c.account("411010101")}"""")
         val so = c.node("SO", extra = """"salesAccountId":"${c.account("411010201")}"""")
         val id = c.product(""""classId":"$ab"""")
-        c.opening(id) // a product with stock
-        val moved = c.admin.patch("$products/$id", """{"classId":"$so"}""", "\"1\"").andExpect(status().isOk)
+        c.opening(id) // a product with stock (its inventory account fixed by it, version 2)
+        val moved = c.admin.patch("$products/$id", """{"classId":"$so"}""", "\"2\"").andExpect(status().isOk)
         assertEquals("SO", moved.read<String>("$.itemClass.code"))
         assertEquals("411010201", moved.read<String>("$.effective.salesAccount.code"))
         // A product keeps a class deactivated after it chose it; choosing an inactive one is refused.
         c.admin.patch("$classes/$so", """{"active":false}""", "\"1\"").andExpect(status().isOk)
-        c.admin.patch("$products/$id", """{"name":"Sigue en SO"}""", "\"2\"").andExpect(status().isOk)
+        c.admin.patch("$products/$id", """{"name":"Sigue en SO"}""", "\"3\"").andExpect(status().isOk)
         c.admin.patch("$classes/$ab", """{"active":false}""", "\"1\"").andExpect(status().isOk)
-        assertEquals(listOf("REFERENCE_INACTIVE"), c.admin.patch("$products/$id", """{"classId":"$ab"}""", "\"3\"").fieldCodes())
+        assertEquals(listOf("REFERENCE_INACTIVE"), c.admin.patch("$products/$id", """{"classId":"$ab"}""", "\"4\"").fieldCodes())
         // null takes it out of the catalogue.
         assertNull(
             c.admin
-                .patch("$products/$id", """{"classId":null}""", "\"3\"")
+                .patch("$products/$id", """{"classId":null}""", "\"4\"")
                 .andExpect(status().isOk)
                 .read<Any?>("$.itemClass"),
         )
         assertTrue(auditEvents(c.tenant, "product.update").first().after!!.contains("classId"))
+    }
+
+    @Test
+    fun `TC-INV-005-09 the first movement fixes the inventory account, which then does not change`() {
+        val c = Company()
+        val klass = c.node("AB", extra = """"inventoryAccountId":"${c.account("113020101")}"""")
+        val id = c.product(""""classId":"$klass"""")
+        val before = c.admin.get("$products/$id").andExpect(status().isOk)
+        assertEquals(false, before.read<Boolean>("$.inventoryAccountFixed"))
+        assertNull(before.read<Any?>("$.inventoryAccount"))
+        // Before any movement the account may still be named and cleared.
+        c.admin.patch("$products/$id", """{"inventoryAccountId":"${c.account("113020401")}"}""", "\"1\"").andExpect(status().isOk)
+        c.admin.patch("$products/$id", """{"inventoryAccountId":null}""", "\"2\"").andExpect(status().isOk)
+
+        c.opening(id) // the first movement fixes the class's account on the product
+        val fixed = c.admin.get("$products/$id").andExpect(status().isOk)
+        assertEquals(true, fixed.read<Boolean>("$.inventoryAccountFixed"))
+        assertEquals("113020101", fixed.read<String>("$.inventoryAccount.code"))
+        assertEquals("PRODUCT", fixed.read<String>("$.effective.inventoryAccount.source"))
+        val version = fixed.read<Number>("$.version").toString()
+        assertEquals("4", version) // the fix bumps the version
+        listOf(""""inventoryAccountId":"${c.account("113020401")}"""", """"inventoryAccountId":null""").forEach { change ->
+            val refused = c.admin.patch("$products/$id", "{$change}", "\"$version\"").expectError(409, "INV_INVENTORY_ACCOUNT_FIXED")
+            assertEquals(c.account("113020101").toString(), refused.read<String>("$.params.accountId"))
+        }
+        // The same account is not a change; the other accounts still change.
+        c.admin
+            .patch(
+                "$products/$id",
+                """{"inventoryAccountId":"${c.account("113020101")}","costAccountId":"${c.account("511010201")}"}""",
+                "\"$version\"",
+            ).andExpect(status().isOk)
+        // The class's account changes: the product keeps its own.
+        c.admin.patch("$classes/$klass", """{"inventoryAccountId":"${c.account("113020401")}"}""", "\"1\"").andExpect(status().isOk)
+        assertEquals("113020101", c.admin.get("$products/$id").read<String>("$.effective.inventoryAccount.code"))
+
+        // The database refuses it to the owner too; a product without movements still takes one.
+        fun owner(sql: String) = TestTenants.asOwner(c.tenant) { it.prepareStatement(sql).use { s -> s.executeUpdate() } }
+        refused("23514", "fixed by its stock movements") {
+            owner("UPDATE product SET inventory_account_id = '${c.account("113020401")}', version = version + 1 WHERE id = '$id'")
+        }
+        val other = c.product()
+        owner("UPDATE product SET inventory_account_id = '${c.account("113020401")}', version = version + 1 WHERE id = '$other'")
+        // A movement of a product with nothing named fixes the role's account.
+        val bare = c.product()
+        c.opening(bare)
+        assertEquals("113010201", c.admin.get("$products/$bare").read<String>("$.inventoryAccount.code"))
+        // The account a product already posts to is fixed even when it sits beside the suppliers' account (the role names it there):
+        // the fix records where the stock goes, it names nothing new (BR-INV-015; db-reviewer 2026-12-03, W2).
+        owner("UPDATE system_account SET account_id = '${c.account("211010102")}', version = version + 1 WHERE role = 'INVENTORY'")
+        val beside = c.product()
+        c.opening(beside)
+        assertEquals("211010102", c.admin.get("$products/$beside").read<String>("$.inventoryAccount.code"))
+        // Naming it on another product is still refused.
+        refused("23514", "controlled account") {
+            owner("UPDATE product SET inventory_account_id = '${c.account("211010102")}', version = version + 1 WHERE id = '$other'")
+        }
+        // A service has none, and its list row carries no flag.
+        assertNull(
+            c.admin
+                .get(products)
+                .read<List<Any?>>("$.items[*].inventoryAccountFixed")
+                .firstOrNull(),
+        )
     }
 
     @Test

@@ -3,6 +3,7 @@ import {
   dimensionField,
   exemptionExpired,
   fieldPath,
+  itemRequiredDimensions,
   lineAmount,
   previewEntry,
   proposedDimensions,
@@ -181,15 +182,19 @@ describe('previewEntry (BR-SAL-014)', () => {
       false,
       1200
     );
-    const preview = previewEntry([{ name: 'Agua' }, { name: 'Servicio' }], totals, {
-      debit: account('112010102'),
-      sales: account('411010101'),
-      vat: account('211020201')
-    });
+    // Each line on its own sales account (slice 12b: the customer's, else the item's, else the role's).
+    const preview = previewEntry(
+      [
+        { name: 'Agua', sales: account('411010101') },
+        { name: 'Servicio', sales: account('411010201') }
+      ],
+      totals,
+      { debit: account('112010102'), vat: account('211020201') }
+    );
     expect(preview.map((line) => [line.account?.code, line.debit, line.credit])).toEqual([
       ['112010102', 1_100_000, 0],
       ['411010101', 0, 526_148],
-      ['411010101', 0, 455_995],
+      ['411010201', 0, 455_995],
       ['211020201', 0, 117_857]
     ]);
     // The descriptions the posted lines carry: a product's name on a sales line, none on the debit and the IVA (parity P4).
@@ -198,7 +203,7 @@ describe('previewEntry (BR-SAL-014)', () => {
 
   it('is empty while no line can be read', () => {
     const totals = saleTotals([{ kind: null, quantity: '', unitPrice: null }], 0, false, 1200);
-    expect(previewEntry([{ name: null }], totals, { debit: null, sales: null, vat: null })).toEqual([]);
+    expect(previewEntry([{ name: null, sales: null }], totals, { debit: null, vat: null })).toEqual([]);
   });
 });
 
@@ -306,5 +311,16 @@ describe('fieldPath', () => {
     expect(fieldPath('lines[2].quantity')).toEqual({ line: 2, field: 'quantity' });
     expect(fieldPath('lines[0]')).toEqual({ line: 0, field: '' });
     expect(fieldPath('receivedIn.bankAccountId')).toEqual({ line: null, field: 'receivedIn' });
+  });
+});
+
+describe('itemRequiredDimensions (BR-JRN-013, slice 12b)', () => {
+  const none = { requireCostCenter: false, requireBusinessLine: false, requireProject: false };
+  it("asks for what a line's accounts require, but a business line its item names", () => {
+    const sales = { ...none, requireBusinessLine: true };
+    const cost = { ...none, requireCostCenter: true };
+    expect([...itemRequiredDimensions([{ accounts: [sales, cost, null], businessLine: true }])]).toEqual(['costCenterId']);
+    expect([...itemRequiredDimensions([{ accounts: [sales], businessLine: false }])]).toEqual(['businessLineId']);
+    expect([...itemRequiredDimensions([])]).toEqual([]);
   });
 });

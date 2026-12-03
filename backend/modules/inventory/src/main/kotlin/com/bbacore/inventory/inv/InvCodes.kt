@@ -18,6 +18,9 @@ internal enum class InvErrorCode(
     /** BR-INV-002: the origin holds less than the transfer moves; `params`: product, branch, available, requested. */
     INV_INSUFFICIENT_STOCK(422),
 
+    /** BR-INV-015 (slice 12b): the item has stock movements, so its inventory account is fixed; `params.accountId`. */
+    INV_INVENTORY_ACCOUNT_FIXED(409),
+
     /** BR-INV-015: an account a node or an item names is not one the rule allows; `params`: field, reason. */
     INV_ITEM_ACCOUNT_NOT_ALLOWED(422),
 

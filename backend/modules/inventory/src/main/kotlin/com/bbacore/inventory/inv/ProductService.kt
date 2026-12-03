@@ -341,6 +341,11 @@ internal class ProductService(
             val history = historyOf(id)
             if (history.isNotEmpty()) throw ApiException(InvErrorCode.INV_PRODUCT_HAS_HISTORY, mapOf("history" to history.map { it.name }))
         }
+        // E9 (BR-INV-015, slice 12b): a fixed inventory account does not change, read under the product's lock, which a movement's
+        // insert also takes, so a first movement in flight is seen.
+        if ("inventory_account_id" in params && row.own.inventory != null && moved(id)) {
+            throw ApiException(InvErrorCode.INV_INVENTORY_ACCOUNT_FIXED, mapOf("accountId" to row.own.inventory))
+        }
         val newClass = params["class_id"] as UUID?
         val classErrors = listOfNotNull(newClass?.let { classError(it) }) // E6: only a newly chosen class
         val finalInventory = if ("inventory_account_id" in params) params["inventory_account_id"] as UUID? else row.own.inventory
@@ -510,7 +515,9 @@ internal class ProductService(
             }
         // UC-INV-005 A3: the dialog offers the kind only while there is no history; a hint, read without a lock (E7 decides).
         val history = if (InvPermissions.PRODUCT_UPDATE in session.permissions) historyOf(row.id) else null
-        return response(row, costs, tiersOf(row.id), stock, accountsOf(row), history)
+        // BR-INV-015 (slice 12b): fixed once it names an account and has a movement (the first movement fixes it).
+        val fixed = row.own.inventory != null && moved(row.id)
+        return response(row, costs, tiersOf(row.id), stock, accountsOf(row), history, fixed)
     }
 
     /** BR-INV-015: the product's own accounts, else its node's or a node above it, else the system role's (the shared resolver). */
@@ -635,6 +642,7 @@ internal class ProductService(
         stock: List<BranchStock>?,
         accounts: AccountDetail? = null,
         history: List<ProductHistorySource>? = null,
+        inventoryAccountFixed: Boolean? = null,
     ): ProductResponse {
         val service = row.kind == ProductKind.SERVICIO
         return ProductResponse(
@@ -661,6 +669,7 @@ internal class ProductService(
             businessLine = accounts?.businessLine,
             effective = accounts?.effective,
             history = history,
+            inventoryAccountFixed = inventoryAccountFixed,
             version = row.version,
             createdAt = row.createdAt,
             createdBy = row.createdBy,
@@ -779,6 +788,15 @@ internal class ProductService(
         val field = if (duplicate.message.orEmpty().contains("product_barcode_uq")) BARCODE else CODE
         return ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = listOf(FieldError(field, FieldErrorCode.NOT_UNIQUE)))
     }
+
+    /** Whether a stock movement names the product (`stock_movement_book_idx`, one probe). */
+    private fun moved(id: UUID): Boolean =
+        jdbc
+            .sql("SELECT EXISTS (SELECT 1 FROM stock_movement WHERE tenant_id = :tenant AND product_id = :id)")
+            .param("tenant", TenantContext.require())
+            .param("id", id)
+            .query(Boolean::class.java)
+            .single()
 
     /**
      * BR-INV-010: the sources of [id]'s history, in [ProductHistorySource] order: inventory's own (a stock movement, a transfer) and

@@ -69,6 +69,7 @@ import {
   exemptionExpired,
   fieldPath,
   idFilterOf,
+  itemRequiredDimensions,
   previewEntry,
   proposedDimensions,
   requiredDimensions,
@@ -359,16 +360,31 @@ export class SaleFormPage implements OnInit {
         : card
           ? role('CARD_RECEIVABLES')
           : role('CASH');
-    const sales = named(customer?.salesAccount) ?? role('SALES');
     const vat = named(customer?.vatDebitAccount) ?? role('VAT_DEBIT');
     const goods = draft.some((line) => line.kind === 'PRODUCTO');
-    const posted = [debit, sales, totals.vat > 0 ? vat : null, goods ? role('COST_OF_SALES') : null, goods ? role('INVENTORY') : null];
-    const required = requiredDimensions(posted.map((account) => (account ? (choices?.accounts.get(account.id) ?? null) : null)));
-    const preview: PreviewLine[] = previewEntry(
-      this.lines.controls.map((row) => ({ name: this.product(row.controls.productId.value)?.name ?? null })),
-      totals,
-      { debit, sales, vat }
-    );
+    const flags = (account: PreviewAccount | null) => (account ? (choices?.accounts.get(account.id) ?? null) : null);
+    // Slice 12b (BR-SAL-014, BR-SAL-015): each line on its item's accounts as its detail answers them (`effective`, the role's
+    // included), the customer's own sales account first; until the detail is read, the role's.
+    const details = this.details();
+    const items = this.lines.controls.map((row) => {
+      const id = row.controls.productId.value;
+      const effective = id ? details.get(id)?.effective : undefined;
+      const good = this.product(id)?.kind === 'PRODUCTO';
+      return {
+        name: this.product(id)?.name ?? null,
+        sales: named(customer?.salesAccount) ?? named(effective?.salesAccount) ?? role('SALES'),
+        cost: good ? (named(effective?.costAccount) ?? role('COST_OF_SALES')) : null,
+        inventory: good ? (named(effective?.inventoryAccount) ?? role('INVENTORY')) : null,
+        businessLine: !!effective?.businessLine
+      };
+    });
+    const required = new Set([
+      ...requiredDimensions([debit, totals.vat > 0 ? vat : null].map(flags)),
+      ...itemRequiredDimensions(
+        items.map((item) => ({ accounts: [item.sales, item.cost, item.inventory].map(flags), businessLine: item.businessLine }))
+      )
+    ]);
+    const preview: PreviewLine[] = previewEntry(items, totals, { debit, vat });
     return { rate, exempt, totals, preview, required, goods };
   });
 

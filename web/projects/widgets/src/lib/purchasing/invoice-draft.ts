@@ -245,8 +245,8 @@ export interface PreviewLine {
 }
 
 /**
- * The entry the invoice will post (BR-PAY-012): one debit per invoice line of its base (an inventory line on the `INVENTORY` role's
- * account), the IVA debit (the supplier's IVA account or the `VAT_CREDIT` role's) when above 0, and the credit of the total (the
+ * The entry the invoice will post (BR-PAY-012): one debit per invoice line of its base (an inventory line on its product's inventory
+ * account when [account] names it, since slice 12b, else the `INVENTORY` role's), the IVA debit (the supplier's IVA account or the `VAT_CREDIT` role's) when above 0, and the credit of the total (the
  * supplier's payables account or the `SUPPLIERS` role's). A line that cannot be read yet is left out.
  */
 export function previewEntry(
@@ -263,7 +263,7 @@ export function previewEntry(
     vat += figure.vat;
     total += figure.amount;
     preview.push({
-      account: line.kind === 'INVENTARIO' ? accounts.inventory : line.account,
+      account: line.kind === 'INVENTARIO' ? (line.account ?? accounts.inventory) : line.account,
       text: null,
       description: line.description,
       debit: figure.base,

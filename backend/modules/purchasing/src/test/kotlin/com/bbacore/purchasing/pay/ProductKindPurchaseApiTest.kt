@@ -34,9 +34,12 @@ class ProductKindPurchaseApiTest : AbstractApiTest() {
         c.recorded(c.body(listOf(c.inventory(invoiced))))
         val free = c.product()
 
+        // The invoice fixed its product's inventory account (slice 12b), which raised its version.
+        fun version(product: Any) = editor.get("/api/v1/products/$product").read<Number>("$.version")
+
         fun history(product: Any) =
             editor
-                .patch("/api/v1/products/$product", """{"kind":"SERVICIO"}""", "\"1\"")
+                .patch("/api/v1/products/$product", """{"kind":"SERVICIO"}""", "\"${version(product)}\"")
                 .expectError(409, "INV_PRODUCT_HAS_HISTORY")
                 .read<List<String>>("$.params.history")
         assertEquals(listOf("PURCHASE_ORDER"), history(ordered))
