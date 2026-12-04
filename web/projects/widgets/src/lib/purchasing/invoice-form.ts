@@ -74,7 +74,7 @@ import {
   vatCreditAllowed,
   vatRateOn
 } from './invoice-draft';
-import { branchOptions, loadBranches, loadProducts, loadSuppliers, productOptions, supplierOptions } from './purchase-choices';
+import { branchOptions, loadBranches, loadProducts, loadSuppliers, productOptions, supplierOptions, withSaved } from './purchase-choices';
 
 const PAGE_SIZE = 200;
 
@@ -607,6 +607,29 @@ export class InvoiceFormComponent implements OnInit {
     if (this.locking) return;
     const order = id ? (this.openOrders().find((item) => item.id === id) ?? null) : null;
     if (order) {
+      // An order's product no longer offered (inactive or not for purchase since, BR-INV-017) stays shown on its line; the API
+      // names the refusal when the invoice is recorded (UC-PAY-003 E19).
+      this.load.update((load) =>
+        load.state !== 'ready'
+          ? load
+          : {
+              ...load,
+              choices: {
+                ...load.choices,
+                productOptions: order.lines.reduce<ComboOption[]>(
+                  (options, line) =>
+                    line.product
+                      ? withSaved(options, {
+                          value: line.product.id,
+                          code: line.product.code,
+                          label: `${line.product.name} (${line.product.unit})`
+                        })
+                      : options,
+                  load.choices.productOptions
+                )
+              }
+            }
+      );
       this.lines.clear();
       const account = this.defaultAccount();
       orderLines(order, account).forEach((line, index) => {

@@ -306,7 +306,12 @@ test.describe('Slice 12a-2 The item card', () => {
       // The sale's picker offers only products for sale (BR-INV-017, UC-SAL-003 E20).
       await page.goto('/ventas/nueva');
       const row = page.getByTestId('form-lines').locator('tr[data-line="1"]');
-      await row.getByRole('combobox', { name: 'Producto' }).fill('E2E-001');
+      const picker = row.getByRole('combobox', { name: 'Producto' });
+      // A positive control first: the picker is open and loaded, and offers another product of the company.
+      await picker.click();
+      await picker.fill('E2E-002');
+      await expect(page.getByRole('option', { name: /E2E-002/ })).toHaveCount(1);
+      await picker.fill('E2E-001');
       await expect(page.getByRole('option', { name: /E2E-001/ })).toHaveCount(0);
     } finally {
       await setSellable(true);
@@ -337,5 +342,35 @@ test.describe('Slice 12a-2 The item card', () => {
     } finally {
       await voidInvoice(await personPage(browser, USERS.finance), invoice.id);
     }
+  });
+
+  test('TC-INV-005-26 the flags follow the kind on screen', async ({ page }) => {
+    await signIn(page, USERS.admin2);
+    const goodCode = freshCode();
+    await createProduct(page, { code: goodCode, name: `Ida y vuelta ${goodCode}`, purchasable: false, coverageDays: 30 });
+    await page.goto(`/inventario/articulos?q=${goodCode}`);
+    await page.getByTestId('product-link').click();
+    await page.getByTestId('edit').click();
+    const dialog = page.locator('mat-dialog-container');
+    const tipo = dialog.locator('bba-select').filter({ hasText: 'Tipo' });
+    // To a service and back: what the switch turned off comes back as stored, so the save sends nothing it did not mean to.
+    await choose(page, tipo, 'Servicio');
+    await expect(dialog.getByTestId('purchasable')).toHaveCount(0);
+    await choose(page, tipo, 'Producto');
+    await expect(dialog.getByTestId('purchasable').getByRole('switch')).not.toBeChecked();
+    await expect(dialog.getByLabel('Cobertura deseada')).toHaveValue('30');
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+
+    // A stored service becoming a good is for purchase by default (UC-INV-005 A5), and the save says so.
+    const serviceCode = freshCode();
+    await createProduct(page, { code: serviceCode, name: `A producto ${serviceCode}`, kind: 'SERVICIO' });
+    await page.goto(`/inventario/articulos?q=${serviceCode}`);
+    await page.getByTestId('product-link').click();
+    await page.getByTestId('edit').click();
+    await choose(page, dialog.locator('bba-select').filter({ hasText: 'Tipo' }), 'Producto');
+    await expect(dialog.getByTestId('purchasable').getByRole('switch')).toBeChecked();
+    await dialog.getByTestId('save-product').click();
+    await expect(page.getByText('Se guardó el producto.')).toBeVisible();
+    await expect(page.getByTestId('product-data')).toContainText('Compras, Ventas');
   });
 });

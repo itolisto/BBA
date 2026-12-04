@@ -533,6 +533,15 @@ export class ProductDialog implements OnInit {
         this.form.controls.minimum.setValue(quantityText(product.minimum));
         const own = this.stored(product);
         for (const field of GOODS_ONLY) this.form.controls[field].setValue(own[field]);
+        this.form.controls.purchasable.setValue(product.purchasable);
+        this.form.controls.consumable.setValue(product.consumable);
+        this.form.controls.coverageDays.setValue(
+          product.coverageDays === null || product.coverageDays === undefined ? '' : String(product.coverageDays)
+        );
+      } else {
+        // A new good, or a stored service becoming one: a good's defaults (BR-INV-017, UC-INV-005 A5).
+        this.form.controls.purchasable.setValue(true);
+        this.form.controls.consumable.setValue(false);
       }
     });
     this.form.controls.classId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((id) => {
@@ -742,8 +751,10 @@ export class ProductDialog implements OnInit {
     if (v.origin && v.origin !== (current.origin ?? null)) body['origin'] = v.origin;
     // BR-INV-017: a change of kind to SERVICIO turns the flags off on the server (A5), so they are not sent with it.
     if (v.sellable !== current.sellable) body['sellable'] = v.sellable;
-    if (kind === 'PRODUCTO' && v.purchasable !== current.purchasable) body['purchasable'] = v.purchasable;
-    if (kind === 'PRODUCTO' && v.consumable !== current.consumable) body['consumable'] = v.consumable;
+    // A change of kind sends a good's flags as shown: the server would otherwise apply its own defaults (A5).
+    const kindChanged = kind !== current.kind;
+    if (kind === 'PRODUCTO' && (kindChanged || v.purchasable !== current.purchasable)) body['purchasable'] = v.purchasable;
+    if (kind === 'PRODUCTO' && (kindChanged || v.consumable !== current.consumable)) body['consumable'] = v.consumable;
     if (this.readSuppliers && (v.mainSupplierId ?? null) !== (current.mainSupplier?.id ?? null)) {
       body['mainSupplierId'] = v.mainSupplierId ?? null;
     }

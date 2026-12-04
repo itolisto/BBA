@@ -29,7 +29,7 @@ class InventoryFlagsMigrationTest {
             connection.commit()
         }
 
-        PostgresTestContainer.migrate(url)
+        PostgresTestContainer.migrate(url, AFTER) // later backfills may bump these products' versions
 
         val flags =
             PostgresTestContainer.superuserConnection(url).use { connection ->
@@ -97,5 +97,6 @@ class InventoryFlagsMigrationTest {
 
     private companion object {
         const val BEFORE = "20261203120000"
+        const val AFTER = "20261203130000"
     }
 }
