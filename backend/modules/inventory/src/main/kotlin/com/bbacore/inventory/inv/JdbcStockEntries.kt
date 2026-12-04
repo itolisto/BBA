@@ -6,6 +6,7 @@ import com.bbacore.inventory.api.StockEntries
 import com.bbacore.inventory.api.StockEntryLine
 import com.bbacore.inventory.api.StockExitLine
 import com.bbacore.inventory.api.StockMovedSince
+import com.bbacore.inventory.api.productNotForSale
 import com.bbacore.kernel.UuidV7
 import com.bbacore.org.api.DimensionKind
 import com.bbacore.org.api.Dimensions
@@ -187,7 +188,7 @@ internal class JdbcStockEntries(
     ): List<Long> {
         check(document.type == StockDocumentType.SALE)
         if (lines.isEmpty()) return emptyList()
-        val codes = lock(lines.map { it.productId }, goods = true)
+        val codes = lock(lines.map { it.productId }, goods = true, sale = true)
         val tenant = TenantContext.require()
         // BR-INV-002 under the products' locks, the lines of one product together; then BR-INV-009. In product id order, so the
         // first product short is the one named.
@@ -276,26 +277,39 @@ internal class JdbcStockEntries(
      * The products among [ids] locked `FOR NO KEY UPDATE` in id order; their codes by id. With [goods] (a new entry or exit) each
      * must still be a `PRODUCTO` under the lock (BR-INV-003): the caller read the kind before, and a product without history may
      * have changed it since (BR-INV-010), which the movement trigger would refuse with a 500. A void or a return needs no check:
-     * the document's own movements are history, so the kind no longer changes.
+     * the document's own movements are history, so the kind no longer changes. With [sale] (a sale's exit) each must still be for
+     * sale under the lock (BR-INV-017, slice 12a-2); a return needs no check.
      */
     private fun lock(
         ids: List<UUID>,
         goods: Boolean = false,
+        sale: Boolean = false,
     ): Map<UUID, String> {
         val rows =
             jdbc
-                .sql("SELECT id, code, kind FROM product WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id FOR NO KEY UPDATE")
-                .param("tenant", TenantContext.require())
+                .sql(
+                    "SELECT id, code, kind, sellable FROM product WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id " +
+                        "FOR NO KEY UPDATE",
+                ).param("tenant", TenantContext.require())
                 .param("ids", SqlArrayValue("uuid", *ids.distinct().toTypedArray()))
-                .query { rs, _ -> Triple(rs.getObject("id", UUID::class.java), rs.getString("code"), rs.getString("kind")) }
-                .list()
+                .query { rs, _ ->
+                    Locked(rs.getObject("id", UUID::class.java), rs.getString("code"), rs.getString("kind"), rs.getBoolean("sellable"))
+                }.list()
         if (goods) {
-            rows.firstOrNull { it.third != ProductKind.PRODUCTO.name }?.let {
-                throw ApiException(InvErrorCode.INV_PRODUCT_KIND_CHANGED, mapOf("product" to it.second))
+            rows.firstOrNull { it.kind != ProductKind.PRODUCTO.name }?.let {
+                throw ApiException(InvErrorCode.INV_PRODUCT_KIND_CHANGED, mapOf("product" to it.code))
             }
         }
-        return rows.associate { it.first to it.second }
+        if (sale) rows.firstOrNull { !it.sellable }?.let { throw productNotForSale(it.code) }
+        return rows.associate { it.id to it.code }
     }
+
+    private class Locked(
+        val id: UUID,
+        val code: String,
+        val kind: String,
+        val sellable: Boolean,
+    )
 
     /** BR-INV-009 under the product's lock: a code, never the trigger's error. */
     private fun requireNotBefore(

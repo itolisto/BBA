@@ -10,6 +10,7 @@ import com.bbacore.inventory.api.StockDocument
 import com.bbacore.inventory.api.StockDocumentType
 import com.bbacore.inventory.api.StockEntries
 import com.bbacore.inventory.api.StockEntryLine
+import com.bbacore.inventory.api.productNotForPurchase
 import com.bbacore.kernel.UuidV7
 import com.bbacore.ledger.api.AccountHolds
 import com.bbacore.ledger.api.Accounts
@@ -427,6 +428,12 @@ internal class SupplierInvoiceService(
             line.accountId?.let { id -> accountError(id, lineAccounts)?.let { errors += FieldError("lines[$index].accountId", it) } }
         }
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
+        // E19 (BR-INV-017, slice 12a-2): an inventory line's product not for purchase, an approved order's line too; checked again
+        // under the products' lock at step 8 (`ItemAccounts.fixInventory`).
+        command.lines.forEachIndexed { index, line ->
+            val product = line.productId?.let { found[it] } ?: return@forEachIndexed
+            if (!product.purchasable) throw productNotForPurchase(product.code, index + 1)
+        }
         val rate = checkNotNull(taxRates.vatRateBp(command.invoiceDate)) { "the controller refuses a date before the first rate" }
         val priced =
             command.lines.map { line ->

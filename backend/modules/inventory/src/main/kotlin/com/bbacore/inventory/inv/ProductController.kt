@@ -45,7 +45,11 @@ internal class ProductController(
 ) {
     // UC-INV-001: offset paging, filters q, kind (repeatable), active, low; sortable by code and name.
     private val listSpec =
-        ListSpec(sortable = setOf("code", "name"), defaultSort = listOf(SortKey("code")), filters = setOf(Q, KIND, ACTIVE, LOW, CLASS_ID))
+        ListSpec(
+            sortable = setOf("code", "name"),
+            defaultSort = listOf(SortKey("code")),
+            filters = setOf(Q, KIND, ACTIVE, LOW, CLASS_ID, PURCHASABLE, SELLABLE, CONSUMABLE, ORIGIN),
+        )
 
     // UC-INV-006: offset paging in code order, fixed (no `sort`).
     private val stockSpec = ListSpec(sortable = setOf("code"), defaultSort = listOf(SortKey("code")), filters = setOf(Q, BRANCH_ID, LOW))
@@ -73,6 +77,15 @@ internal class ProductController(
         description = "The products on this catalogue node or on a node under it",
         schema = Schema(type = "string", format = "uuid"),
     )
+    @Parameter(name = PURCHASABLE, `in` = ParameterIn.QUERY, description = "BR-INV-017", schema = Schema(type = "boolean"))
+    @Parameter(name = SELLABLE, `in` = ParameterIn.QUERY, description = "BR-INV-017", schema = Schema(type = "boolean"))
+    @Parameter(name = CONSUMABLE, `in` = ParameterIn.QUERY, schema = Schema(type = "boolean"))
+    @Parameter(
+        name = ORIGIN,
+        `in` = ParameterIn.QUERY,
+        description = "Repeatable",
+        array = ArraySchema(schema = Schema(implementation = ProductOrigin::class)),
+    )
     @Parameter(name = "page", `in` = ParameterIn.QUERY, schema = Schema(type = "integer", minimum = "1", defaultValue = "1"))
     @Parameter(
         name = "size",
@@ -91,14 +104,18 @@ internal class ProductController(
     ): ListResponse<ProductResponse> {
         val list = listSpec.parse(request.parameterMap)
         val kinds = list.filter(KIND).map { value -> ProductKind.entries.firstOrNull { it.name == value } ?: throw invalid(KIND) }.toSet()
-        val active =
-            list.filter(ACTIVE).let { values ->
+
+        fun flag(name: String): Boolean? =
+            list.filter(name).let { values ->
                 when {
                     values.isEmpty() -> null
                     values.size == 1 && values[0] in setOf("true", "false") -> values[0] == "true"
-                    else -> throw invalid(ACTIVE)
+                    else -> throw invalid(name)
                 }
             }
+        val active = flag(ACTIVE)
+        val origins =
+            list.filter(ORIGIN).map { value -> ProductOrigin.entries.firstOrNull { it.name == value } ?: throw invalid(ORIGIN) }.toSet()
         val classId =
             list.filter(CLASS_ID).let { values ->
                 when {
@@ -107,7 +124,21 @@ internal class ProductController(
                     else -> throw invalid(CLASS_ID)
                 }
             }
-        return products.list(list, ProductFilter(text(list.filter(Q)), kinds, active, low(list.filter(LOW)), classId = classId), session)
+        return products.list(
+            list,
+            ProductFilter(
+                text(list.filter(Q)),
+                kinds,
+                active,
+                low(list.filter(LOW)),
+                classId = classId,
+                purchasable = flag(PURCHASABLE),
+                sellable = flag(SELLABLE),
+                consumable = flag(CONSUMABLE),
+                origins = origins,
+            ),
+            session,
+        )
     }
 
     @RequiresPermission(InvPermissions.PRODUCT_READ)
@@ -331,6 +362,10 @@ internal class ProductController(
             } else {
                 null
             }
+        // BR-INV-017: absent takes the default (the service's, by the kind); `null` is REQUIRED.
+        val purchasable = fields.patchBoolean(PURCHASABLE)
+        val sellable = fields.patchBoolean(SELLABLE)
+        val consumable = fields.patchBoolean(CONSUMABLE)
         val coverageDays =
             when {
                 !fields.has(COVERAGE_DAYS) -> if (create) Patch(null) else null
@@ -361,6 +396,9 @@ internal class ProductController(
             origin = origin,
             mainSupplierId = mainSupplierId,
             coverageDays = coverageDays,
+            purchasable = purchasable,
+            sellable = sellable,
+            consumable = consumable,
         )
     }
 
@@ -443,8 +481,12 @@ internal class ProductController(
         const val MAIN_SUPPLIER = "mainSupplierId"
         const val COVERAGE_DAYS = "coverageDays"
 
-        /** The item card's fields of slice 12a-2 (stage 1). */
-        val CARD = arrayOf(ORIGIN, MAIN_SUPPLIER, COVERAGE_DAYS)
+        const val PURCHASABLE = "purchasable"
+        const val SELLABLE = "sellable"
+        const val CONSUMABLE = "consumable"
+
+        /** The item card's fields of slice 12a-2. */
+        val CARD = arrayOf(ORIGIN, MAIN_SUPPLIER, COVERAGE_DAYS, PURCHASABLE, SELLABLE, CONSUMABLE)
         const val MAX_COVERAGE_DAYS = 999L
         const val DEFAULT_UNIT = "unidad"
         const val MAX_Q = 50

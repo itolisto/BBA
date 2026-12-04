@@ -36,6 +36,12 @@ internal enum class InvErrorCode(
      */
     INV_PRODUCT_KIND_CHANGED(409),
 
+    /** BR-INV-017: a purchase line names a product not available for purchase; `params.product`, `params.lineNo` when known. */
+    INV_PRODUCT_NOT_FOR_PURCHASE(422),
+
+    /** BR-INV-017: a sale line names a product not available for sale; `params.product`, `params.lineNo` when known. */
+    INV_PRODUCT_NOT_FOR_SALE(422),
+
     /** BR-INV-005: the transfer is no longer pending; `params.status`. */
     INV_TRANSFER_STATUS_INVALID(409),
     ;

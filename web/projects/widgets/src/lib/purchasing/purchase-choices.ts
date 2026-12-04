@@ -27,7 +27,8 @@ export async function loadProducts(api: InvApi): Promise<ProductResponse[]> {
   const products: ProductResponse[] = [];
   for (let page = 1; ; page++) {
     const answer = await firstValueFrom(
-      api.listProducts({ query: { page, size: PAGE_SIZE, kind: ['PRODUCTO'], active: true, sort: 'code' } })
+      // BR-INV-017: only the goods available for purchase (the API refuses the others, UC-PUR-003 E6, UC-PAY-003 E19).
+      api.listProducts({ query: { page, size: PAGE_SIZE, kind: ['PRODUCTO'], active: true, purchasable: true, sort: 'code' } })
     );
     products.push(...answer.items);
     if (!answer.page.hasNext) return products;

@@ -6778,6 +6778,10 @@
             "pattern" : "^[A-Z0-9][A-Z0-9._-]*$",
             "type" : [ "string", "null" ]
           },
+          "consumable" : {
+            "description" : "Default false; false for a service (BR-INV-017)",
+            "type" : [ "boolean", "null" ]
+          },
           "costAccountId" : {
             "description" : "Needs `item_account.update`",
             "format" : "uuid",
@@ -6825,10 +6829,18 @@
             },
             "type" : [ "array", "null" ]
           },
+          "purchasable" : {
+            "description" : "Default true for a good, false (and only false) for a service (BR-INV-017)",
+            "type" : [ "boolean", "null" ]
+          },
           "salesAccountId" : {
             "description" : "Needs `item_account.update`",
             "format" : "uuid",
             "type" : [ "string", "null" ]
+          },
+          "sellable" : {
+            "description" : "Default true (BR-INV-017)",
+            "type" : [ "boolean", "null" ]
           },
           "unit" : {
             "maxLength" : 20,
@@ -6868,6 +6880,10 @@
           },
           "code" : {
             "type" : "string"
+          },
+          "consumable" : {
+            "description" : "For internal consumption; read by no process yet; false for a service",
+            "type" : "boolean"
           },
           "costAccount" : {
             "oneOf" : [ {
@@ -6962,6 +6978,10 @@
             },
             "type" : [ "array", "null" ]
           },
+          "purchasable" : {
+            "description" : "Available for purchase: a purchase line may name it (BR-INV-017); false for a service",
+            "type" : "boolean"
+          },
           "quantity" : {
             "description" : "Thousandths, every branch; null for a service",
             "format" : "int64",
@@ -6973,6 +6993,10 @@
             }, {
               "type" : "null"
             } ]
+          },
+          "sellable" : {
+            "description" : "Available for sale: a sale line may name it (BR-INV-017)",
+            "type" : "boolean"
           },
           "stock" : {
             "description" : "Only in the product's own answer (UC-INV-002), in branch code order",
@@ -7002,7 +7026,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "active", "basePrice", "code", "createdAt", "id", "kind", "lowBranches", "minimum", "name", "unit", "updatedAt", "version" ],
+        "required" : [ "active", "basePrice", "code", "consumable", "createdAt", "id", "kind", "lowBranches", "minimum", "name", "purchasable", "sellable", "unit", "updatedAt", "version" ],
         "type" : "object"
       },
       "ProfileResponse" : {
@@ -15278,6 +15302,37 @@
           "schema" : {
             "format" : "uuid",
             "type" : "string"
+          }
+        }, {
+          "description" : "BR-INV-017",
+          "in" : "query",
+          "name" : "purchasable",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "description" : "BR-INV-017",
+          "in" : "query",
+          "name" : "sellable",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "consumable",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "description" : "Repeatable",
+          "in" : "query",
+          "name" : "origin",
+          "schema" : {
+            "items" : {
+              "enum" : [ "LOCAL", "IMPORTADO" ],
+              "type" : "string"
+            },
+            "type" : "array"
           }
         }, {
           "in" : "query",

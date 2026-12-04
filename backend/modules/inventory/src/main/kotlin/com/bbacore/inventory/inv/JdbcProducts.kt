@@ -2,6 +2,7 @@ package com.bbacore.inventory.inv
 
 import com.bbacore.inventory.api.ProductRef
 import com.bbacore.inventory.api.Products
+import com.bbacore.inventory.api.productNotForSale
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.tenant.TenantContext
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -22,7 +23,8 @@ internal class JdbcProducts(
         if (ids.isEmpty()) return emptyMap()
         return jdbc
             .sql(
-                "SELECT id, code, name, unit, kind, active FROM product WHERE tenant_id = :tenant AND id IN (:ids) ORDER BY id" +
+                "SELECT id, code, name, unit, kind, active, purchasable, sellable FROM product WHERE tenant_id = :tenant " +
+                    "AND id IN (:ids) ORDER BY id" +
                     if (forShare) " FOR SHARE" else "",
             ).param("tenant", TenantContext.require())
             .param("ids", ids.toSet())
@@ -34,6 +36,8 @@ internal class JdbcProducts(
                     rs.getString("unit"),
                     rs.getString("kind"),
                     rs.getBoolean("active"),
+                    rs.getBoolean("purchasable"),
+                    rs.getBoolean("sellable"),
                 )
             }.list()
             .associateBy { it.id }
@@ -43,13 +47,15 @@ internal class JdbcProducts(
         if (ids.isEmpty()) return
         val changed =
             jdbc
-                .sql("SELECT code, kind FROM product WHERE tenant_id = :tenant AND id IN (:ids) ORDER BY id FOR SHARE")
+                .sql("SELECT code, kind, sellable FROM product WHERE tenant_id = :tenant AND id IN (:ids) ORDER BY id FOR SHARE")
                 .param("tenant", TenantContext.require())
                 .param("ids", ids.toSet())
-                .query { rs, _ -> rs.getString("code") to rs.getString("kind") }
+                .query { rs, _ -> Triple(rs.getString("code"), rs.getString("kind"), rs.getBoolean("sellable")) }
                 .list()
-                .firstOrNull { it.second != ProductKind.SERVICIO.name }
-        if (changed != null) throw ApiException(InvErrorCode.INV_PRODUCT_KIND_CHANGED, mapOf("product" to changed.first))
+        changed.firstOrNull { it.second != ProductKind.SERVICIO.name }?.let {
+            throw ApiException(InvErrorCode.INV_PRODUCT_KIND_CHANGED, mapOf("product" to it.first))
+        }
+        changed.firstOrNull { !it.third }?.let { throw productNotForSale(it.first) } // BR-INV-017, under the lock
     }
 
     override fun tierPrices(quantities: List<Pair<UUID, Long>>): List<Long?> {

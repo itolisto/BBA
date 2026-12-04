@@ -50,7 +50,7 @@ class InventoryFixedMigrationTest {
             connection.commit()
         }
 
-        PostgresTestContainer.migrate(url)
+        PostgresTestContainer.migrate(url, AFTER) // later backfills bump other products' versions (slice 12a-2's flags)
 
         val fixed =
             PostgresTestContainer.superuserConnection(url).use { connection ->
@@ -131,5 +131,6 @@ class InventoryFixedMigrationTest {
 
     private companion object {
         const val BEFORE = "20261202120000"
+        const val AFTER = "20261203100000"
     }
 }

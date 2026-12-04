@@ -360,7 +360,7 @@ The list's items carry this shape. The detail (UC-PUR-002) adds `lines` `[{ line
 
 **Rules:** BR-PUR-002, BR-PUR-006, BR-PUR-007, BR-SUP-003, BR-INV-003, BR-INV-017, BR-DIM-001, BR-NUM-002, BR-APR-005
 
-**Revision 12a-2 (designed 2026-12-03, not built):** an `INVENTARIO` line's product must be available for purchase (E6, BR-INV-017).
+**Revision 12a-2 (designed 2026-12-03; built 2026-12-03, stage 2):** an `INVENTARIO` line's product must be available for purchase (E6, BR-INV-017).
 
 **Prototype:** `window.bba34NewPO` L7315, `validate` L7308, `save` L7309. Deliberate differences: rows of "Prototype parity".
 
@@ -448,7 +448,7 @@ The list's items carry this shape. The detail (UC-PUR-002) adds `lines` `[{ line
 
 **Sample Response** `201`, `Location: /api/v1/purchase-orders/{id}`, `ETag: "1"`: the order with `number` `OC-2026-000001`, `status` `BORRADOR`, `currency` `GTQ`, `total` 690000, `lineCount` 2, `approvalLevel` 2, `creator` the caller, `round` `null`, and its `lines` with `amount` 540000 and 150000.
 
-**Error codes:** `VALIDATION_FAILED` (400), `INV_PRODUCT_NOT_FOR_PURCHASE` (422, revision 12a-2), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `VALIDATION_FAILED` (400), `INV_PRODUCT_NOT_FOR_PURCHASE` (422, revision 12a-2, built), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -462,10 +462,8 @@ The list's items carry this shape. The detail (UC-PUR-002) adds `lines` `[{ line
 | TC-PUR-003-06 | References | A supplier `PENDIENTE_VALIDACION`, one `INACTIVO`; an inactive branch, cost centre and product; a `SERVICIO`; random ids | Each in turn | `400 VALIDATION_FAILED` | `REFERENCE_INACTIVE` on `supplierId` (both), `branchId`, `costCenterId`, `lines[0].productId`; `REFERENCE_NOT_ALLOWED` for the service; `REFERENCE_NOT_FOUND` for the random ids | api |
 | TC-PUR-003-07 | Idempotent replay | none | The same key and body twice; the same key with another body; no key | The stored `201` twice, one order; `422 IDEMPOTENCY_KEY_REUSED`; `400 VALIDATION_FAILED` naming `Idempotency-Key` | One number taken | api |
 | TC-PUR-003-08 | No permission and tenant isolation | The reviewer (no `purchase_order.create`); a supplier of tenant A | `POST` as the reviewer; as a user of B naming A's supplier | `403 AUTH_FORBIDDEN` with `purchase_order.create`; `400` with `REFERENCE_NOT_FOUND` on `supplierId` | Nothing saved in either tenant | api |
+| TC-PUR-003-09 | A product not for purchase (revision 12a-2, stage 2; E6) | A good not for purchase; a good for purchase | An order with the second on line 1 and the first on line 2; then with the second only | `422 INV_PRODUCT_NOT_FOR_PURCHASE` with `params.product` and `params.lineNo` 2; `201` | Nothing saved on the refusal; an order approved before the flag was turned off still submits, reviews and authorises (TC-PAY-003-38 refuses its invoice) | api |
 
-**Designed test cases of revision 12a-2 still to build** (they join the table above with their stage):
-
-- TC-PUR-003-09 | A product not for purchase (revision 12a-2, stage 2; E6) | A good not for purchase; a good for purchase | An order with the second on line 1 and the first on line 2; then with the second only | `422 INV_PRODUCT_NOT_FOR_PURCHASE` with `params.product` and `params.lineNo` 2; `201` | Nothing saved on the refusal; an order approved before the flag was turned off still submits, reviews and authorises (TC-PAY-003-38 refuses its invoice) | api
 
 ### UC-PUR-004: Change a draft
 
@@ -484,7 +482,7 @@ The list's items carry this shape. The detail (UC-PUR-002) adds `lines` `[{ line
 
 **Rules:** BR-PUR-002, BR-PUR-006, BR-PUR-007, BR-SUP-003, BR-INV-003, BR-INV-017, BR-APR-005
 
-**Revision 12a-2 (designed 2026-12-03, not built):** an `INVENTARIO` line's product must be available for purchase (E7, BR-INV-017).
+**Revision 12a-2 (designed 2026-12-03; built 2026-12-03, stage 2):** an `INVENTARIO` line's product must be available for purchase (E7, BR-INV-017).
 
 **Prototype:** none: a draft is a dead end in the prototype (L7312). Deliberate differences: rows of "Prototype parity".
 
@@ -570,7 +568,7 @@ The list's items carry this shape. The detail (UC-PUR-002) adds `lines` `[{ line
 
 **Sample Response** `200`, `ETag: "2"`: the order with `total` 660000, `approvalLevel` 2 and its `lines`.
 
-**Error codes:** `VALIDATION_FAILED` (400), `INV_PRODUCT_NOT_FOR_PURCHASE` (422, revision 12a-2), `PUR_ORDER_STATUS_INVALID` (409), `PUR_NOT_DRAFT_CREATOR` (403), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `VALIDATION_FAILED` (400), `INV_PRODUCT_NOT_FOR_PURCHASE` (422, revision 12a-2, built), `PUR_ORDER_STATUS_INVALID` (409), `PUR_NOT_DRAFT_CREATOR` (403), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -583,10 +581,8 @@ The list's items carry this shape. The detail (UC-PUR-002) adds `lines` `[{ line
 | TC-PUR-004-05 | Stale and missing `If-Match`, nothing changes | A draft at version 2 | `If-Match: "1"`; no header; the stored body with `If-Match: "2"` | `412 VERSION_CONFLICT` with `params.current` 2; `428 VERSION_REQUIRED`; `200` with `version` 2 | No audit event for any | api |
 | TC-PUR-004-06 | Date in another year, invalid body | A draft numbered in the current year | `orderDate` 31 December of the year before; no `lines`; a `number` field | `400 VALIDATION_FAILED`: `OUT_OF_RANGE` on `orderDate` with `min` and `max`; `REQUIRED` on `lines`; `UNKNOWN_FIELD` on `number` | Unchanged | api |
 | TC-PUR-004-07 | Tenant isolation and no permission | A draft of tenant A | `PUT` as a user of B with `purchase_order.create`; as a reviewer of A | `404 RESOURCE_NOT_FOUND`; `403 AUTH_FORBIDDEN` with `purchase_order.create` | | api |
+| TC-PUR-004-08 | A product not for purchase on a change (revision 12a-2, stage 2; E7) | A draft naming a good, turned off since | `PUT` the draft with its other line changed, the good kept (an unchanged body is A1); with that line removed | `422 INV_PRODUCT_NOT_FOR_PURCHASE`; `200` | | api |
 
-**Designed test cases of revision 12a-2 still to build** (they join the table above with their stage):
-
-- TC-PUR-004-08 | A product not for purchase on a change (revision 12a-2, stage 2; E7) | A draft naming a good, turned off since | `PUT` the draft as it is; with that line removed | `422 INV_PRODUCT_NOT_FOR_PURCHASE`; `200` | | api
 
 ### UC-PUR-005: Submit a draft for approval
 
@@ -1184,8 +1180,8 @@ What the web leaves out or does differently, on purpose:
 |---|---|
 | UC-PUR-001 | Implemented (backend and web); the statuses `FACTURADA_PARCIAL` and `FACTURADA` in the filter and the chips: backend and web with increment 6c-1 |
 | UC-PUR-002 | Implemented (backend and web); the order's invoices, invoiced quantities and "Registrar factura": backend and web with increment 6c-1 |
-| UC-PUR-003 | Implemented (backend and web) |
-| UC-PUR-004 | Implemented (backend and web) |
+| UC-PUR-003 | Implemented (backend and web); revision 12a-2 (a product not for purchase or for sale, BR-INV-017) backend implemented 2026-12-03, stage 2, the pickers filtered |
+| UC-PUR-004 | Implemented (backend and web); revision 12a-2 (a product not for purchase or for sale, BR-INV-017) backend implemented 2026-12-03, stage 2, the pickers filtered |
 | UC-PUR-005 | Implemented (backend and web) |
 | UC-PUR-006 | Implemented (backend and web) |
 | UC-PUR-007 | Implemented (backend and web) |
@@ -1203,7 +1199,7 @@ What the web leaves out or does differently, on purpose:
 | `CSRF_TOKEN_INVALID` | 403 | UC-PUR-003..009 |
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-PUR-003 |
 | `IDEMPOTENCY_KEY_REUSED` | 422 | UC-PUR-003 |
-| `INV_PRODUCT_NOT_FOR_PURCHASE` | 422 | UC-PUR-003 (E6), UC-PUR-004 (E7); revision 12a-2, designed |
+| `INV_PRODUCT_NOT_FOR_PURCHASE` | 422 | UC-PUR-003 (E6), UC-PUR-004 (E7); revision 12a-2, built 2026-12-03 |
 | `PAGE_SIZE_INVALID` | 400 | UC-PUR-001 |
 | `PUR_NOT_DRAFT_CREATOR` | 403 | UC-PUR-004, UC-PUR-005, UC-PUR-009 |
 | `PUR_ORDER_STATUS_INVALID` | 409 | UC-PUR-004..009 |

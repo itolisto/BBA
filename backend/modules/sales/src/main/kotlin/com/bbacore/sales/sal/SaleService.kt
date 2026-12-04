@@ -10,6 +10,7 @@ import com.bbacore.inventory.api.StockDocument
 import com.bbacore.inventory.api.StockDocumentType
 import com.bbacore.inventory.api.StockEntries
 import com.bbacore.inventory.api.StockExitLine
+import com.bbacore.inventory.api.productNotForSale
 import com.bbacore.kernel.UuidV7
 import com.bbacore.ledger.api.Accounts
 import com.bbacore.ledger.api.DocumentRef
@@ -285,6 +286,12 @@ internal class SaleService(
                 }
             }
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors) // E3
+        // E20 (BR-INV-017, slice 12a-2): a product not for sale, the first such line; checked again under the lock the sale takes
+        // on it (a service by `shareServices` below, a good by `StockEntries.saleOut` at step 10).
+        command.lines.forEachIndexed { index, line ->
+            val product = checkNotNull(found[line.productId])
+            if (!product.sellable) throw productNotForSale(product.code, index + 1)
+        }
         // BR-INV-010 (slice 12a stage 2b): the services shared from here, so their kind cannot change before the commit; one that
         // is a good under the lock answers INV_PRODUCT_KIND_CHANGED (E19). The goods are locked by `StockEntries.saleOut` in step
         // 10, never shared first (two sales would each hold a share and wait to upgrade it).

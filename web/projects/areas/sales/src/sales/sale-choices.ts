@@ -35,9 +35,14 @@ export function loadCustomers(api: CliApi, status?: CustomerStatus): Promise<Cus
   );
 }
 
-/** The active products of both kinds through UC-INV-001 (`product.read`), by code: a sale sells goods and services (BR-INV-010). */
+/**
+ * The active products of both kinds available for sale through UC-INV-001 (`product.read`), by code: a sale sells goods and
+ * services (BR-INV-010), only those for sale (BR-INV-017; the API refuses the others, UC-SAL-003 E20).
+ */
 export function loadProducts(api: InvApi): Promise<ProductResponse[]> {
-  return allPages((page) => firstValueFrom(api.listProducts({ query: { page, size: PAGE_SIZE, active: true, sort: 'code' } })));
+  return allPages((page) =>
+    firstValueFrom(api.listProducts({ query: { page, size: PAGE_SIZE, active: true, sellable: true, sort: 'code' } }))
+  );
 }
 
 /** The active bank accounts in GTQ through UC-TRE-001, for a cash sale received on one (only for `bank.read`, UC-SAL-003 E17). */

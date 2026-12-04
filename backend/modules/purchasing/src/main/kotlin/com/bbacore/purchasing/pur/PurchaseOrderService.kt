@@ -14,6 +14,7 @@ import com.bbacore.audit.api.AuditSeverity
 import com.bbacore.audit.api.AuditWriter
 import com.bbacore.inventory.api.ProductRef
 import com.bbacore.inventory.api.Products
+import com.bbacore.inventory.api.productNotForPurchase
 import com.bbacore.kernel.UuidV7
 import com.bbacore.numbering.api.NumberSequences
 import com.bbacore.org.api.DimensionKind
@@ -529,6 +530,14 @@ internal class PurchaseOrderService(
                     else -> null
                 }
             code?.let { errors += FieldError("lines[$index].productId", it) }
+        }
+        // UC-PUR-003 E6, UC-PUR-004 E7 (BR-INV-017): a product not for purchase, read under the share lock taken above, once the
+        // references themselves are sound; the first such line.
+        if (errors.isEmpty()) {
+            command.lines.forEachIndexed { index, line ->
+                val product = line.productId?.let { found[it] } ?: return@forEachIndexed
+                if (!product.purchasable) throw productNotForPurchase(product.code, index + 1)
+            }
         }
         return References(supplier, branch, errors)
     }

@@ -44,6 +44,11 @@ internal class ProductFilter(
     val branchId: UUID? = null,
     /** The products on this node or on a node under it (UC-INV-001, revision 12a). */
     val classId: UUID? = null,
+    /** BR-INV-017 and the origin (UC-INV-001, revision 12a-2). */
+    val purchasable: Boolean? = null,
+    val sellable: Boolean? = null,
+    val consumable: Boolean? = null,
+    val origins: Set<ProductOrigin> = emptySet(),
 )
 
 /** The fields of a create (every one, defaults filled in) or of a change (only those sent). */
@@ -66,6 +71,10 @@ internal class ProductValues(
     val origin: ProductOrigin? = null,
     val mainSupplierId: Patch<UUID>? = null,
     val coverageDays: Patch<Int>? = null,
+    /** BR-INV-017: null on a create takes the kind's default; on a change, leave it. */
+    val purchasable: Boolean? = null,
+    val sellable: Boolean? = null,
+    val consumable: Boolean? = null,
 ) {
     /** True when the body names (a create) or sends (a change) an account or the business line: `item_account.update`. */
     val namesAccounts: Boolean get() = listOf(inventoryAccountId, salesAccountId, costAccountId, businessLineId).any { it != null }
@@ -113,6 +122,9 @@ internal class ProductService(
         val origin: ProductOrigin?,
         val mainSupplierId: UUID?,
         val coverageDays: Int?,
+        val purchasable: Boolean,
+        val sellable: Boolean,
+        val consumable: Boolean,
         val version: Long,
         val createdAt: Instant,
         val createdBy: UUID?,
@@ -239,6 +251,10 @@ internal class ProductService(
         val supplier = values.mainSupplierId?.value
         val origin = checkNotNull(values.origin)
         val coverageDays = values.coverageDays?.value
+        // BR-INV-017: a good is for purchase and for sale by default, a service for sale only, and never for purchase or consumption.
+        val purchasable = values.purchasable ?: (kind == ProductKind.PRODUCTO)
+        val sellable = values.sellable ?: true
+        val consumable = values.consumable ?: false
         requireAccountPermission(values.namesAccounts, session) // UC-INV-004 E7
         requireSupplierPermission(supplier != null, session) // UC-INV-004 E9
         val typed = values.code
@@ -254,7 +270,7 @@ internal class ProductService(
                 serviceMinimum(kind, minimum),
                 classProblem,
                 supplier?.let { supplierError(it) },
-            ) + serviceAccounts(kind, inventory, cost)
+            ) + serviceAccounts(kind, inventory, cost) + serviceFlags(kind, purchasable, consumable)
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
         rules.check(namesOf(inventory, sales, cost, line)) // UC-INV-004 E6
         val code = typed ?: generateCode(checkNotNull(familyOf(checkNotNull(classId)))) // A2, after every check
@@ -266,9 +282,9 @@ internal class ProductService(
                 .sql(
                     "INSERT INTO product (id, tenant_id, code, name, barcode, category, kind, unit, minimum, class_id, " +
                         "inventory_account_id, sales_account_id, cost_account_id, business_line_id, origin, main_supplier_id, " +
-                        "coverage_days, created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, :code, :name, :barcode, " +
-                        ":category, :kind, :unit, :minimum, :class, :inventory, :sales, :cost, :line, :origin, :supplier, :days, :now, " +
-                        ":user, :now, :user)",
+                        "coverage_days, purchasable, sellable, consumable, created_at, created_by, updated_at, updated_by) VALUES " +
+                        "(:id, :tenant, :code, :name, :barcode, :category, :kind, :unit, :minimum, :class, :inventory, :sales, :cost, " +
+                        ":line, :origin, :supplier, :days, :purchasable, :sellable, :consumable, :now, :user, :now, :user)",
                 ).param("id", id)
                 .param("tenant", TenantContext.require())
                 .param("code", code)
@@ -286,6 +302,9 @@ internal class ProductService(
                 .param("origin", origin.name)
                 .param("supplier", supplier)
                 .param("days", coverageDays)
+                .param("purchasable", purchasable)
+                .param("sellable", sellable)
+                .param("consumable", consumable)
                 .param("now", now.toSqlTimestamp())
                 .param("user", session.userId)
                 .update()
@@ -300,7 +319,15 @@ internal class ProductService(
                 entityType = ENTITY,
                 entityId = id,
                 after =
-                    mapOf("code" to code, "name" to values.name, "kind" to kind.name, ORIGIN to origin.name) +
+                    mapOf(
+                        "code" to code,
+                        "name" to values.name,
+                        "kind" to kind.name,
+                        ORIGIN to origin.name,
+                        PURCHASABLE to purchasable,
+                        SELLABLE to sellable,
+                        CONSUMABLE to consumable,
+                    ) +
                         listOfNotNull(
                             supplier?.let { MAIN_SUPPLIER to it },
                             coverageDays?.let { COVERAGE_DAYS to it },
@@ -361,6 +388,20 @@ internal class ProductService(
         values.origin?.let { change(ORIGIN, "origin", row.origin?.name, it.name) }
         values.mainSupplierId?.let { change(MAIN_SUPPLIER, "main_supplier_id", row.mainSupplierId, it.value) }
         values.coverageDays?.let { change(COVERAGE_DAYS, "coverage_days", row.coverageDays, it.value) }
+        // A5 (BR-INV-017): the flags follow a change of kind; a service is never for purchase or consumption.
+        val nextKind = values.kind ?: row.kind
+        val kindChanged = nextKind != row.kind
+        val flagErrors = serviceFlags(nextKind, values.purchasable == true, values.consumable == true)
+        val purchasable =
+            when {
+                kindChanged && nextKind == ProductKind.SERVICIO -> false
+                kindChanged -> values.purchasable ?: true
+                else -> values.purchasable
+            }
+        val consumable = if (kindChanged && nextKind == ProductKind.SERVICIO) false else values.consumable
+        purchasable?.let { change(PURCHASABLE, "purchasable", row.purchasable, it) }
+        values.sellable?.let { change(SELLABLE, "sellable", row.sellable, it) }
+        consumable?.let { change(CONSUMABLE, "consumable", row.consumable, it) }
         val newTiers = values.priceTiers?.sortedBy { it.fromQuantity }?.takeIf { it != tiers }
         if (newTiers != null) {
             before[PRICE_TIERS] = tiers.map { mapOf("fromQuantity" to it.fromQuantity, "unitPrice" to it.unitPrice) }
@@ -398,7 +439,7 @@ internal class ProductService(
                         taken("barcode", barcode, id)
                 },
                 serviceMinimum(kind, values.minimum ?: row.minimum), // the stored minimum too when the kind becomes SERVICIO
-            ) + classErrors + accountErrors + listOfNotNull(newSupplier?.let { supplierError(it, namedSupplier) })
+            ) + classErrors + accountErrors + flagErrors + listOfNotNull(newSupplier?.let { supplierError(it, namedSupplier) })
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
         rules.check(
             namesOf(
@@ -626,6 +667,21 @@ internal class ProductService(
         }
     }
 
+    /** BR-INV-017: a SERVICIO is neither for purchase nor for consumption (`NOT_ALLOWED_VALUE` on the flag sent true). */
+    private fun serviceFlags(
+        kind: ProductKind,
+        purchasable: Boolean,
+        consumable: Boolean,
+    ): List<FieldError> =
+        if (kind != ProductKind.SERVICIO) {
+            emptyList()
+        } else {
+            listOfNotNull(
+                FieldError(PURCHASABLE, FieldErrorCode.NOT_ALLOWED_VALUE).takeIf { purchasable },
+                FieldError(CONSUMABLE, FieldErrorCode.NOT_ALLOWED_VALUE).takeIf { consumable },
+            )
+        }
+
     /** BR-INV-015: a SERVICIO names no inventory and no cost account (`NOT_ALLOWED_VALUE` on the field). */
     private fun serviceAccounts(
         kind: ProductKind,
@@ -798,6 +854,9 @@ internal class ProductService(
             origin = row.origin,
             mainSupplier = supplier,
             coverageDays = row.coverageDays,
+            purchasable = row.purchasable,
+            sellable = row.sellable,
+            consumable = row.consumable,
             version = row.version,
             createdAt = row.createdAt,
             createdBy = row.createdBy,
@@ -889,6 +948,17 @@ internal class ProductService(
                 "p.class_id IN (SELECT n.id FROM item_class n WHERE n.tenant_id = :tenant AND (n.id = :class OR n.parent_id = :class " +
                 "OR n.parent_id IN (SELECT m.id FROM item_class m WHERE m.tenant_id = :tenant AND m.parent_id = :class)))"
             params["class"] = it
+        }
+        val flags = listOf("purchasable" to filter.purchasable, "sellable" to filter.sellable, "consumable" to filter.consumable)
+        flags.forEach { (column, value) ->
+            if (value != null) {
+                conditions += "p.$column = :$column"
+                params[column] = value
+            }
+        }
+        if (filter.origins.isNotEmpty()) {
+            conditions += "p.origin IN (:origins)"
+            params["origins"] = filter.origins.map { it.name }
         }
         if (filter.branchId != null) params["branch"] = filter.branchId
         if (filter.low) {
@@ -999,6 +1069,9 @@ internal class ProductService(
             origin = rs.getString("origin")?.let { ProductOrigin.valueOf(it) },
             mainSupplierId = rs.getObject("main_supplier_id", UUID::class.java),
             coverageDays = (rs.getObject("coverage_days") as Number?)?.toInt(),
+            purchasable = rs.getBoolean("purchasable"),
+            sellable = rs.getBoolean("sellable"),
+            consumable = rs.getBoolean("consumable"),
             version = rs.getLong("version"),
             createdAt = checkNotNull(rs.instantOrNull("created_at")),
             createdBy = rs.getObject("created_by", UUID::class.java),
@@ -1049,6 +1122,9 @@ internal class ProductService(
         const val ORIGIN = "origin"
         const val MAIN_SUPPLIER = "mainSupplierId"
         const val COVERAGE_DAYS = "coverageDays"
+        const val PURCHASABLE = "purchasable"
+        const val SELLABLE = "sellable"
+        const val CONSUMABLE = "consumable"
         const val SUPPLIER_ACTIVE = "ACTIVO"
         const val CODE_DIGITS = 5
         const val SOURCE_PRODUCT = "PRODUCT"
@@ -1058,7 +1134,7 @@ internal class ProductService(
             "p.id, p.code, p.name, p.barcode, p.category, p.kind, p.unit, p.minimum, p.active, p.version, p.created_at, " +
                 "p.created_by, p.updated_at, p.updated_by, p.class_id, ic.code AS class_code, ic.name AS class_name, " +
                 "ic.path AS class_path, p.inventory_account_id, p.sales_account_id, p.cost_account_id, p.business_line_id, " +
-                "p.origin, p.main_supplier_id, p.coverage_days, " +
+                "p.origin, p.main_supplier_id, p.coverage_days, p.purchasable, p.sellable, p.consumable, " +
                 "(SELECT t.unit_price FROM product_price_tier t WHERE t.tenant_id = p.tenant_id AND t.product_id = p.id " +
                 "AND t.from_quantity = 0) AS base_price, s.stock_quantity, s.stock_value, s.low_branches"
 

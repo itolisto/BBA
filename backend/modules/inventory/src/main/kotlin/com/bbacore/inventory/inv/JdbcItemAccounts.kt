@@ -2,6 +2,7 @@ package com.bbacore.inventory.inv
 
 import com.bbacore.inventory.api.ItemAccounts
 import com.bbacore.inventory.api.ItemPostingAccounts
+import com.bbacore.inventory.api.productNotForPurchase
 import com.bbacore.ledger.api.SystemAccounts
 import com.bbacore.org.api.DimensionKind
 import com.bbacore.org.api.Dimensions
@@ -85,13 +86,18 @@ internal class JdbcItemAccounts(
         val tenant = TenantContext.require()
         val array = SqlArrayValue("uuid", *ids.distinct().toTypedArray())
         jdbc
-            .sql("SELECT code, kind FROM product WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id FOR NO KEY UPDATE")
+            .sql("SELECT code, kind, purchasable FROM product WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id FOR NO KEY UPDATE")
             .param("tenant", tenant)
             .param("ids", array)
-            .query { rs, _ -> rs.getString("code") to rs.getString("kind") }
+            .query { rs, _ -> Triple(rs.getString("code"), rs.getString("kind"), rs.getBoolean("purchasable")) }
             .list()
-            .firstOrNull { it.second != ProductKind.PRODUCTO.name }
-            ?.let { throw ApiException(InvErrorCode.INV_PRODUCT_KIND_CHANGED, mapOf("product" to it.first)) }
+            .also { rows ->
+                rows.firstOrNull { it.second != ProductKind.PRODUCTO.name }?.let {
+                    throw ApiException(InvErrorCode.INV_PRODUCT_KIND_CHANGED, mapOf("product" to it.first))
+                }
+                // BR-INV-017 (slice 12a-2): a product turned off for purchase since the invoice read it is refused under the lock.
+                rows.firstOrNull { !it.third }?.let { throw productNotForPurchase(it.first) }
+            }
         // Under the lock: no movement of these products can be inserted meanwhile, so the account written is the one they post to.
         jdbc
             .sql(

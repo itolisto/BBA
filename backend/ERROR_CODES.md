@@ -111,7 +111,7 @@ The codes of the received DTEs (increment 10b: UC-INT-001..003 and UC-INT-006 bu
 
 ### INV
 
-The codes of UC-INV-001..011 and, built with slice 12a stage 1 (UC-INV-012..014), `INV_CLASS_HAS_ACTIVE_CHILDREN`, `INV_CLASS_PARENT_INACTIVE` and `INV_ITEM_ACCOUNT_NOT_ALLOWED`; with stage 2b (2026-12-02) `INV_PRODUCT_HAS_HISTORY` and `INV_PRODUCT_KIND_CHANGED`; with slice 12b (2026-12-03) `INV_INVENTORY_ACCOUNT_FIXED`.
+The codes of UC-INV-001..011 and, built with slice 12a stage 1 (UC-INV-012..014), `INV_CLASS_HAS_ACTIVE_CHILDREN`, `INV_CLASS_PARENT_INACTIVE` and `INV_ITEM_ACCOUNT_NOT_ALLOWED`; with stage 2b (2026-12-02) `INV_PRODUCT_HAS_HISTORY` and `INV_PRODUCT_KIND_CHANGED`; with slice 12b (2026-12-03) `INV_INVENTORY_ACCOUNT_FIXED`; with slice 12a-2 stage 2 (2026-12-03) `INV_PRODUCT_NOT_FOR_PURCHASE` and `INV_PRODUCT_NOT_FOR_SALE`.
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
@@ -123,16 +123,9 @@ The codes of UC-INV-001..011 and, built with slice 12a stage 1 (UC-INV-012..014)
 | `INV_MOVEMENT_BEFORE_LAST` | 409 | A stock movement would be dated before the last movement of its product and branch (one dated later exists); answered by `inventory.api.StockEntries` under the product's lock, never by the trigger | `product` (code), `lastDate` (ISO date) | BR-INV-009 | UC-PAY-003, UC-PAY-004; UC-SAL-003, UC-SAL-004 (increment 7b-1) |
 | `INV_PRODUCT_HAS_HISTORY` | 409 | The kind of a product with history does not change | `history` (those of `STOCK_MOVEMENT`, `STOCK_TRANSFER`, `PURCHASE_ORDER`, `SUPPLIER_INVOICE`, `SALE` that exist, in that order) | BR-INV-010 | UC-INV-005 (since slice 12a stage 2b) |
 | `INV_PRODUCT_KIND_CHANGED` | 409 | A product a document names is no longer of the kind the document read, under its lock (its kind changed while the document was being recorded); answered by `inventory.api` (`StockEntries.purchaseIn`, `StockEntries.saleOut`, `Products.shareServices`, since slice 12b `ItemAccounts.fixInventory`), never by a trigger | `product` (code) | BR-INV-003, BR-INV-010 | UC-PAY-003 (and UC-INT-004 through it; UC-INT-005 records no inventory line), UC-SAL-003 (since slice 12a stage 2b) |
+| `INV_PRODUCT_NOT_FOR_PURCHASE` | 422 | A purchase line names a product that is not available for purchase; checked at validation and again under the product's lock (`inventory.api.ItemAccounts.fixInventory` for an invoice, the order's share lock) | `product` (code); `lineNo` when refused at validation, absent when refused under the lock | BR-INV-017 | UC-PUR-003, UC-PUR-004, UC-PAY-003 (and UC-INT-004 through it) |
+| `INV_PRODUCT_NOT_FOR_SALE` | 422 | A sale line names a product that is not available for sale; checked at validation and again under the product's lock (`Products.shareServices`, `StockEntries.saleOut`) | `product` (code); `lineNo` when refused at validation, absent when refused under the lock | BR-INV-017 | UC-SAL-003 (the counter included) |
 | `INV_TRANSFER_STATUS_INVALID` | 409 | The action is not allowed in the stock transfer's status | `status` | BR-INV-005 | UC-INV-010, UC-INV-011 |
-
-### INV (planned)
-
-Designed with slice 12a-2 (2026-12-03, review 4k); they move to INV when built (stage 2).
-
-| Code | HTTP | Meaning | Params | Rule | Raised by |
-|---|---|---|---|---|---|
-| `INV_PRODUCT_NOT_FOR_PURCHASE` | 422 | A purchase line names a product that is not available for purchase; checked at validation and again under the product's lock (`inventory.api.ItemAccounts.fixInventory` for an invoice, the order's share lock) | `product` (code), `lineNo` | BR-INV-017 | UC-PUR-003, UC-PUR-004, UC-PAY-003 (and UC-INT-004 through it) |
-| `INV_PRODUCT_NOT_FOR_SALE` | 422 | A sale line names a product that is not available for sale; checked at validation and again under the product's lock (`Products.shareServices`, `StockEntries.saleOut`) | `product` (code), `lineNo` | BR-INV-017 | UC-SAL-003 (the counter included) |
 
 ### JRN
 

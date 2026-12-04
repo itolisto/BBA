@@ -78,7 +78,8 @@ interface StockEntries {
      * product id order (lines of one product in their given order), each valued by the trigger at the average cost (BR-INV-001).
      * Answers each line's value (cents) in the order of [lines]. Refused, writing nothing, with `INV_INSUFFICIENT_STOCK` (BR-INV-002;
      * `params.product` and `params.branch` codes, `params.available` and `params.requested` thousandths, the lines of one product
-     * counted together) or `INV_MOVEMENT_BEFORE_LAST`, checked under the products' locks.
+     * counted together) or `INV_MOVEMENT_BEFORE_LAST`, checked under the products' locks; since slice 12a-2 also with
+     * `INV_PRODUCT_NOT_FOR_SALE` (`params.product`) for a product no longer for sale under its lock (BR-INV-017).
      */
     fun saleOut(
         document: StockDocument,

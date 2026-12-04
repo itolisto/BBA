@@ -36,7 +36,8 @@ interface ItemAccounts {
 
     /**
      * A purchase's products, before its entry posts: locks them `FOR NO KEY UPDATE` in id order until the end of the caller's
-     * transaction, checks each is still a `PRODUCTO` (else `INV_PRODUCT_KIND_CHANGED` with `params.product`, the first in id
+     * transaction, checks each is still a `PRODUCTO` and, since slice 12a-2, still for purchase (BR-INV-017: else
+     * `INV_PRODUCT_NOT_FOR_PURCHASE` with `params.product`), else `INV_PRODUCT_KIND_CHANGED` with `params.product`, the first in id
      * order), writes the account its stock will be posted to into each one that has none fixed (BR-INV-015), and answers
      * [posting] for them: the ledger and the product then name the same account.
      */

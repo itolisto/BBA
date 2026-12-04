@@ -102,6 +102,10 @@ internal data class ProductResponse(
                 "no longer changes (BR-INV-015, slice 12b); null in the list",
     )
     val inventoryAccountFixed: Boolean?,
+    @field:Schema(description = "Available for purchase: a purchase line may name it (BR-INV-017); false for a service")
+    val purchasable: Boolean,
+    @field:Schema(description = "Available for sale: a sale line may name it (BR-INV-017)") val sellable: Boolean,
+    @field:Schema(description = "For internal consumption; read by no process yet; false for a service") val consumable: Boolean,
     @field:Schema(description = "`LOCAL` or `IMPORTADO`; null on a product from before slice 12a-2 until a change sets it")
     val origin: ProductOrigin?,
     @field:Schema(description = "Null when it names none, and for a caller without `supplier.read`") val mainSupplier: SupplierBrief?,
@@ -136,6 +140,9 @@ internal data class ProductRequest(
     @field:Schema(description = "Needs `item_account.update`", format = "uuid", nullable = true) val salesAccountId: UUID?,
     @field:Schema(description = "Needs `item_account.update`", format = "uuid", nullable = true) val costAccountId: UUID?,
     @field:Schema(description = "Needs `item_account.update`", format = "uuid", nullable = true) val businessLineId: UUID?,
+    @field:Schema(description = "Default true for a good, false (and only false) for a service (BR-INV-017)") val purchasable: Boolean?,
+    @field:Schema(description = "Default true (BR-INV-017)") val sellable: Boolean?,
+    @field:Schema(description = "Default false; false for a service (BR-INV-017)") val consumable: Boolean?,
     @field:Schema(description = "Required on a create; never cleared once set") val origin: ProductOrigin?,
     @field:Schema(description = "An `ACTIVO` supplier; needs `supplier.read`", format = "uuid", nullable = true) val mainSupplierId: UUID?,
     @field:Schema(description = "0 to 999", nullable = true, minimum = "0", maximum = "999") val coverageDays: Int?,

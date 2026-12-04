@@ -1,8 +1,13 @@
 package com.bbacore.inventory.api
 
+import com.bbacore.inventory.inv.InvErrorCode
+import com.bbacore.platform.api.error.ApiException
 import java.util.UUID
 
-/** One product as other modules see it (UC-INV). [kind] is `PRODUCTO` or `SERVICIO` (BR-INV-003). */
+/**
+ * One product as other modules see it (UC-INV). [kind] is `PRODUCTO` or `SERVICIO` (BR-INV-003); [purchasable] and [sellable]
+ * are its use flags (BR-INV-017, slice 12a-2): a purchase line names only a product for purchase, a sale line one for sale.
+ */
 data class ProductRef(
     val id: UUID,
     val code: String,
@@ -10,7 +15,46 @@ data class ProductRef(
     val unit: String,
     val kind: String,
     val active: Boolean,
+    val purchasable: Boolean = true,
+    val sellable: Boolean = true,
 )
+
+/**
+ * BR-INV-017: the refusal of a purchase line (an order's or an invoice's) whose product [code] is not available for purchase,
+ * `INV_PRODUCT_NOT_FOR_PURCHASE` with `params.product` and, when the caller knows it, `params.lineNo`. Raised by `purchasing`
+ * at validation; `ItemAccounts.fixInventory` raises it under the lock without a line.
+ */
+fun productNotForPurchase(
+    code: String,
+    lineNo: Int? = null,
+): ApiException =
+    ApiException(
+        InvErrorCode.INV_PRODUCT_NOT_FOR_PURCHASE,
+        listOfNotNull(
+            "product" to code,
+            lineNo?.let {
+                "lineNo" to it
+            },
+        ).toMap(),
+    )
+
+/**
+ * BR-INV-017: the refusal of a sale line whose product [code] is not available for sale, `INV_PRODUCT_NOT_FOR_SALE`, as
+ * [productNotForPurchase]; `Products.shareServices` and `StockEntries.saleOut` raise it under the lock without a line.
+ */
+fun productNotForSale(
+    code: String,
+    lineNo: Int? = null,
+): ApiException =
+    ApiException(
+        InvErrorCode.INV_PRODUCT_NOT_FOR_SALE,
+        listOfNotNull(
+            "product" to code,
+            lineNo?.let {
+                "lineNo" to it
+            },
+        ).toMap(),
+    )
 
 /**
  * The products of the request's tenant, for the modules that store references to them (`purchasing`: the lines of a purchase
@@ -30,7 +74,8 @@ interface Products {
      * BR-INV-010: the products among [ids], which the caller read as `SERVICIO`, locked `FOR SHARE` in id order until the end of
      * the caller's transaction, so their kind cannot change while the caller records them (caller `sales`, the service lines of a
      * sale, UC-SAL-003; a good is locked by `StockEntries.saleOut` instead, never shared first). Refused with
-     * `INV_PRODUCT_KIND_CHANGED` (`params.product`, the first in id order) when one is no longer a `SERVICIO` under the lock.
+     * `INV_PRODUCT_KIND_CHANGED` (`params.product`, the first in id order) when one is no longer a `SERVICIO` under the lock, and
+     * since slice 12a-2 with `INV_PRODUCT_NOT_FOR_SALE` when one is no longer for sale (BR-INV-017).
      */
     fun shareServices(ids: Collection<UUID>)
 
