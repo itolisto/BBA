@@ -53,6 +53,13 @@ internal data class ItemClassRef(
     @field:Schema(description = "The codes from the class down, such as `AB/BEB`") val path: String,
 )
 
+@Schema(description = "A product's photo (BR-INV-019, slice 12a-3): presigned links that stop working at `expiresAt` (ADR-0019)")
+internal data class ProductPhoto(
+    @field:Schema(description = "The photo as picked; null in the list (UC-INV-001), which carries the thumbnail only") val url: String?,
+    @field:Schema(description = "The thumbnail, a JPEG of at most 240 px") val thumbnailUrl: String,
+    @field:Schema(description = "When the links stop working; read the product again for fresh ones") val expiresAt: Instant,
+)
+
 @Schema(description = "A product's main supplier (slice 12a-2), as `partners` names it")
 internal data class SupplierBrief(
     val id: UUID,
@@ -110,6 +117,7 @@ internal data class ProductResponse(
     val origin: ProductOrigin?,
     @field:Schema(description = "Null when it names none, and for a caller without `supplier.read`") val mainSupplier: SupplierBrief?,
     @field:Schema(description = "Days of sales the stock should cover, or null") val coverageDays: Int?,
+    @field:Schema(description = "Null when it has none (BR-INV-019)") val photo: ProductPhoto?,
     val version: Long,
     val createdAt: Instant,
     val createdBy: UUID?,

@@ -15,6 +15,7 @@ import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.platform.api.tenant.TenantTransaction
 import org.slf4j.LoggerFactory
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
@@ -27,6 +28,7 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.OffsetDateTime
 import java.util.UUID
 
 /**
@@ -132,6 +134,10 @@ internal class S3FileStorage(
         } catch (refusal: ApiException) {
             rows.forEach { deleteObject(it.key) }
             throw refusal
+        } catch (failure: SdkException) {
+            // The store is down or slow (its timeouts): nothing is attached, the upload stays usable until it expires.
+            log.warn("The file store did not answer a confirm: {}", failure.javaClass.simpleName)
+            throw ApiException(GenericErrorCode.SERVICE_UNAVAILABLE, headers = mapOf("Retry-After" to "5"))
         }
         jdbc
             .sql(
@@ -199,17 +205,37 @@ internal class S3FileStorage(
         // The objects first: a row is deleted only once its object is gone, so no object is ever left without its row.
         val gone = due.filter { (id, key) -> deleteObject(key, tenant, id) }.map { it.first }
         if (gone.isEmpty()) return 0
-        return tenantTransaction.execute(tenant) {
+        return try {
+            deleteRows(tenant, gone, pendingBefore)
+        } catch (_: DataIntegrityViolationException) {
+            // A row its owner still names (only by direct SQL or a bug: the owner releases what it stops naming) must not stall the
+            // rest of the batch every night: one by one, the one that fails is logged and left (db review of 2026-12-04).
+            gone.sumOf { id ->
+                try {
+                    deleteRows(tenant, listOf(id), pendingBefore)
+                } catch (_: DataIntegrityViolationException) {
+                    log.warn("Stored file {} is released but still named by its owner; left for an operator", id)
+                    0
+                }
+            }
+        }
+    }
+
+    private fun deleteRows(
+        tenant: UUID,
+        ids: List<UUID>,
+        pendingBefore: OffsetDateTime,
+    ): Int =
+        tenantTransaction.execute(tenant) {
             jdbc
                 .sql(
                     "DELETE FROM stored_file WHERE tenant_id = :tenant AND id IN (:ids) AND status <> 'ATTACHED' " +
                         "AND expires_at <= :before",
                 ).param("tenant", tenant)
-                .param("ids", gone)
+                .param("ids", ids)
                 .param("before", pendingBefore)
                 .update()
         }
-    }
 
     /** One part read back: present, not larger than declared, and its first bytes the declared type's signature. */
     private fun check(

@@ -141,6 +141,20 @@ class JsonBody private constructor(
         }
     }
 
+    /**
+     * A required object: absent or `null` is `REQUIRED`, anything else that is not an object is `INVALID_FORMAT`. It comes back as a
+     * [JsonBody] that names its errors `field.name` and refuses fields outside [accepted].
+     */
+    fun nested(
+        field: String,
+        vararg accepted: String,
+    ): JsonBody? {
+        val value = node.get(field)
+        if (value == null || value.isNull) return null.also { reject(field, FieldErrorCode.REQUIRED) }
+        if (!value.isObject) return null.also { reject(field, FieldErrorCode.INVALID_FORMAT, mapOf("format" to "object")) }
+        return JsonBody(value, accepted.toSet(), errors, "$prefix$field.")
+    }
+
     /** An optional id. Absent or `null` is null; anything that is not a UUID is `INVALID_FORMAT`. */
     fun optionalUuid(field: String): UUID? {
         val value = node.get(field)

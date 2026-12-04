@@ -2883,6 +2883,21 @@
         "required" : [ "credit", "debit" ],
         "type" : "object"
       },
+      "DeclaredFile" : {
+        "description" : "A file the client is about to send: its type and its size in bytes (UC-INV-016)",
+        "properties" : {
+          "contentType" : {
+            "example" : "image/jpeg",
+            "type" : "string"
+          },
+          "size" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "contentType", "size" ],
+        "type" : "object"
+      },
       "DimensionCreateRequest" : {
         "properties" : {
           "code" : {
@@ -6680,6 +6695,54 @@
         "required" : [ "id" ],
         "type" : "object"
       },
+      "PhotoSetRequest" : {
+        "description" : "UC-INV-017: the upload whose two files become the product's photo",
+        "properties" : {
+          "uploadId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "uploadId" ],
+        "type" : "object"
+      },
+      "PhotoUploadRequest" : {
+        "description" : "UC-INV-016: the photo as picked and its thumbnail, made in the browser",
+        "properties" : {
+          "photo" : {
+            "$ref" : "#/components/schemas/DeclaredFile",
+            "description" : "JPEG, PNG or WebP, at most 10 000 000 bytes (BR-INV-019)"
+          },
+          "thumbnail" : {
+            "$ref" : "#/components/schemas/DeclaredFile",
+            "description" : "JPEG, at most 200 000 bytes (BR-INV-019)"
+          }
+        },
+        "required" : [ "photo", "thumbnail" ],
+        "type" : "object"
+      },
+      "PhotoUploadResponse" : {
+        "description" : "UC-INV-016: one upload id for both parts, and the link of each",
+        "properties" : {
+          "expiresAt" : {
+            "description" : "After this the links and the upload id no longer work",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "photo" : {
+            "$ref" : "#/components/schemas/UploadLink"
+          },
+          "thumbnail" : {
+            "$ref" : "#/components/schemas/UploadLink"
+          },
+          "uploadId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "expiresAt", "photo", "thumbnail", "uploadId" ],
+        "type" : "object"
+      },
       "PostEntryLineRequest" : {
         "properties" : {
           "accountId" : {
@@ -6760,6 +6823,26 @@
           }
         },
         "required" : [ "fromQuantity", "unitPrice" ],
+        "type" : "object"
+      },
+      "ProductPhoto" : {
+        "description" : "A product's photo (BR-INV-019, slice 12a-3): presigned links that stop working at `expiresAt` (ADR-0019)",
+        "properties" : {
+          "expiresAt" : {
+            "description" : "When the links stop working; read the product again for fresh ones",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "thumbnailUrl" : {
+            "description" : "The thumbnail, a JPEG of at most 240 px",
+            "type" : "string"
+          },
+          "url" : {
+            "description" : "The photo as picked; null in the list (UC-INV-001), which carries the thumbnail only",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "expiresAt", "thumbnailUrl" ],
         "type" : "object"
       },
       "ProductPurchase" : {
@@ -7024,6 +7107,13 @@
             "description" : "`LOCAL` or `IMPORTADO`; null on a product from before slice 12a-2 until a change sets it",
             "enum" : [ "LOCAL", "IMPORTADO" ],
             "type" : [ "string", "null" ]
+          },
+          "photo" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/ProductPhoto"
+            }, {
+              "type" : "null"
+            } ]
           },
           "priceTiers" : {
             "description" : "Only in the product's own answer (UC-INV-002)",
@@ -11092,6 +11182,22 @@
           }
         },
         "required" : [ "closingCredit", "closingDebit", "credit", "debit", "openingCredit", "openingDebit" ],
+        "type" : "object"
+      },
+      "UploadLink" : {
+        "description" : "A presigned `PUT`: send the file's bytes to `url` with exactly `headers` (ADR-0019)",
+        "properties" : {
+          "headers" : {
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "type" : "object"
+          },
+          "url" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "headers", "url" ],
         "type" : "object"
       },
       "UserInviteRequest" : {
@@ -15643,6 +15749,124 @@
           }
         },
         "summary" : "UC-INV-003: See a product's kardex at a branch",
+        "tags" : [ "INV" ]
+      }
+    },
+    "/api/v1/products/{id}/photo" : {
+      "delete" : {
+        "operationId" : "removeProductPhoto",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The product's version, as its `ETag` gave it",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProductResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INV-018: Remove a product's photo",
+        "tags" : [ "INV" ]
+      },
+      "put" : {
+        "operationId" : "setProductPhoto",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The product's version, as its `ETag` gave it",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PhotoSetRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProductResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INV-017: Set a product's photo",
+        "tags" : [ "INV" ]
+      }
+    },
+    "/api/v1/products/{id}/photo/uploads" : {
+      "post" : {
+        "operationId" : "askProductPhotoUpload",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PhotoUploadRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PhotoUploadResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INV-016: Ask to upload a product's photo",
         "tags" : [ "INV" ]
       }
     },

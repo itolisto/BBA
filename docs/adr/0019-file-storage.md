@@ -6,7 +6,7 @@
 
 ## Context
 
-Slice 12a-3 stores the first files: an item's photo and its thumbnail (UC-INV-016, UC-INV-017; the user asked on 2026-12-04 for "thumbnails for previews and full size images when opening"). Later slices will store more (attachments of documents, scans, exports), so the mechanism is shared, not built for one use case.
+Slice 12a-3 stores the first files: an item's photo and its thumbnail (UC-INV-016..018; the user asked on 2026-12-04 for "thumbnails for previews and full size images when opening"). Later slices will store more (attachments of documents, scans, exports), so the mechanism is shared, not built for one use case.
 
 Forces:
 
@@ -50,4 +50,4 @@ Option 1, with these rules:
 - The server cannot tell that a thumbnail depicts its photo; it checks each part's own type and size. Accepted: both come from one person with the right to change the owner.
 - The full photo is stored as picked, with its metadata (a phone's photo may carry where it was taken). Recorded as a choice to confirm with the slice's report.
 - `docs/adr/0011-dev-environment-and-tests.md`: amended with the stand-in's image. `docs/architecture/arquitectura-tecnica.md`: revision 1.20 in the same change as the implementation (the upload, the download and the clean-up, section 3.4).
-- Before production: the bucket with KMS encryption, versioning, the CORS rule for the production origin, and the lifecycle classes of the architecture document; the API's role may `PutObject`, `GetObject` and `DeleteObject` on the bucket only (added to the go-live list).
+- Before production: the bucket with KMS encryption, versioning, the CORS rule for the production origin, and the lifecycle classes of the architecture document; the API's role may `PutObject`, `GetObject` and `DeleteObject` on the bucket's objects and `ListBucket` on the bucket (without it S3 answers a `HEAD` of a missing key with 403, which the confirm would answer as a 503 instead of `FILE_NOT_UPLOADED`), and, with a KMS key of our own, `kms:Encrypt`, `kms:Decrypt` and `kms:GenerateDataKey` on that key; a presigned link carries the role's rights, so a browser's upload needs them too (added to the go-live list). The local stand-in cannot show either; check them on the first AWS environment.

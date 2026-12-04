@@ -14,10 +14,10 @@ Columns: Code, HTTP, Meaning, Params, Rule, Raised by.
 |---|---|---|---|---|---|
 | `CSRF_TOKEN_INVALID` | 403 | Missing or wrong XSRF header, or bad `Origin` on a non-GET | none | | every non-GET (ADR-0006) |
 | `CURSOR_INVALID` | 400 | Cursor is malformed, expired, or was issued for a different sort or filters | none | | cursor-mode lists |
-| `FILE_NOT_UPLOADED` | 422 | A part of the upload is not in the store (never sent, or sent and refused by it) | `part` | ADR-0019 | file confirm calls (UC-INV-016) |
-| `FILE_TOO_LARGE` | 422 | Uploaded file over the size declared or allowed | `max` (bytes), `part` | | file ask and confirm calls (UC-INV-016) |
-| `FILE_TYPE_NOT_ALLOWED` | 422 | Uploaded file type not allowed for this use, or its bytes are not of the declared type | `allowed`, `part` | | file ask and confirm calls (UC-INV-016) |
-| `FILE_UPLOAD_NOT_FOUND` | 422 | The `uploadId` is unknown, of another company, owner or person, expired, or already used | none | ADR-0019 | file confirm calls (UC-INV-016) |
+| `FILE_NOT_UPLOADED` | 422 | A part of the upload is not in the store (never sent, or sent and refused by it) | `part` | ADR-0019 | file confirm calls (UC-INV-017) |
+| `FILE_TOO_LARGE` | 422 | Uploaded file over the size declared or allowed | `max` (bytes), `part` | | file ask and confirm calls (UC-INV-016, UC-INV-017) |
+| `FILE_TYPE_NOT_ALLOWED` | 422 | Uploaded file type not allowed for this use, or its bytes are not of the declared type | `allowed`, `part` | | file ask and confirm calls (UC-INV-016, UC-INV-017) |
+| `FILE_UPLOAD_NOT_FOUND` | 422 | The `uploadId` is unknown, of another company, owner or person, expired, or already used | none | ADR-0019 | file confirm calls (UC-INV-017) |
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | The first request with this `Idempotency-Key` is still running | none | | endpoints that take the header |
 | `IDEMPOTENCY_KEY_REUSED` | 422 | Same `Idempotency-Key` with a different request | none | | endpoints that take the header |
 | `INTERNAL_ERROR` | 500 | Unexpected failure; only the `traceId` identifies it | none | | every endpoint |

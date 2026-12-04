@@ -16,6 +16,7 @@ import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
 import com.bbacore.platform.api.error.GenericErrorCode
+import com.bbacore.platform.api.files.FileStorage
 import com.bbacore.platform.api.list.Cursor
 import com.bbacore.platform.api.list.ListRequest
 import com.bbacore.platform.api.list.ListResponse
@@ -102,6 +103,8 @@ internal class ProductService(
     private val histories: List<ProductHistory>,
     /** The main supplier a product names (slice 12a-2, BR-SUP-003). */
     private val suppliers: Suppliers,
+    /** The photo's links (BR-INV-019, ADR-0019). */
+    private val files: FileStorage,
 ) {
     private class Row(
         val id: UUID,
@@ -125,6 +128,8 @@ internal class ProductService(
         val purchasable: Boolean,
         val sellable: Boolean,
         val consumable: Boolean,
+        val photoFileId: UUID?,
+        val photoThumbnailId: UUID?,
         val version: Long,
         val createdAt: Instant,
         val createdBy: UUID?,
@@ -165,8 +170,14 @@ internal class ProductService(
         val costs = InvPermissions.STOCK_COST_READ in session.permissions
         val page = rows.take(request.size)
         val supplierNames = suppliersOf(page.mapNotNull { it.mainSupplierId }, session)
+        // BR-INV-019 (slice 12a-3): the list carries the thumbnail only; one statement for the page's files, signed without a call.
+        val thumbnails = files.downloadLinks(page.mapNotNull { it.photoThumbnailId })
         return ListResponse(
-            page.map { response(it, costs, null, null, supplier = it.mainSupplierId?.let(supplierNames::get)) },
+            page.map { row ->
+                val thumbnail = row.photoThumbnailId?.let(thumbnails::get)
+                val photo = thumbnail?.let { ProductPhoto(url = null, thumbnailUrl = it.url, expiresAt = it.expiresAt) }
+                response(row, costs, null, null, supplier = row.mainSupplierId?.let(supplierNames::get), photo = photo)
+            },
             PageInfo(size = request.size, hasNext = rows.size > request.size, total = total),
         )
     }
@@ -597,7 +608,17 @@ internal class ProductService(
         // BR-INV-015 (slice 12b): fixed once it names an account and has a movement (the first movement fixes it).
         val fixed = row.own.inventory != null && moved(row.id)
         val supplier = row.mainSupplierId?.let { suppliersOf(listOf(it), session)[it] }
-        return response(row, costs, tiersOf(row.id), stock, accountsOf(row), history, fixed, supplier)
+        return response(row, costs, tiersOf(row.id), stock, accountsOf(row), history, fixed, supplier, photoOf(row))
+    }
+
+    /** BR-INV-019: the photo's two links, or null when it has none (UC-INV-002 as revised by slice 12a-3). */
+    private fun photoOf(row: Row): ProductPhoto? {
+        val photoId = row.photoFileId ?: return null
+        val thumbnailId = checkNotNull(row.photoThumbnailId) { "product_photo_pair_ck" }
+        val links = files.downloadLinks(listOf(photoId, thumbnailId))
+        val photo = links[photoId] ?: return null
+        val thumbnail = links[thumbnailId] ?: return null
+        return ProductPhoto(photo.url, thumbnail.url, minOf(photo.expiresAt, thumbnail.expiresAt))
     }
 
     /** BR-INV-015: the product's own accounts, else its node's or a node above it, else the system role's (the shared resolver). */
@@ -824,6 +845,7 @@ internal class ProductService(
         history: List<ProductHistorySource>? = null,
         inventoryAccountFixed: Boolean? = null,
         supplier: SupplierBrief? = null,
+        photo: ProductPhoto? = null,
     ): ProductResponse {
         val service = row.kind == ProductKind.SERVICIO
         return ProductResponse(
@@ -854,6 +876,7 @@ internal class ProductService(
             origin = row.origin,
             mainSupplier = supplier,
             coverageDays = row.coverageDays,
+            photo = photo,
             purchasable = row.purchasable,
             sellable = row.sellable,
             consumable = row.consumable,
@@ -1072,6 +1095,8 @@ internal class ProductService(
             purchasable = rs.getBoolean("purchasable"),
             sellable = rs.getBoolean("sellable"),
             consumable = rs.getBoolean("consumable"),
+            photoFileId = rs.getObject("photo_file_id", UUID::class.java),
+            photoThumbnailId = rs.getObject("photo_thumbnail_id", UUID::class.java),
             version = rs.getLong("version"),
             createdAt = checkNotNull(rs.instantOrNull("created_at")),
             createdBy = rs.getObject("created_by", UUID::class.java),
@@ -1134,7 +1159,8 @@ internal class ProductService(
             "p.id, p.code, p.name, p.barcode, p.category, p.kind, p.unit, p.minimum, p.active, p.version, p.created_at, " +
                 "p.created_by, p.updated_at, p.updated_by, p.class_id, ic.code AS class_code, ic.name AS class_name, " +
                 "ic.path AS class_path, p.inventory_account_id, p.sales_account_id, p.cost_account_id, p.business_line_id, " +
-                "p.origin, p.main_supplier_id, p.coverage_days, p.purchasable, p.sellable, p.consumable, " +
+                "p.origin, p.main_supplier_id, p.coverage_days, p.purchasable, p.sellable, p.consumable, p.photo_file_id, " +
+                "p.photo_thumbnail_id, " +
                 "(SELECT t.unit_price FROM product_price_tier t WHERE t.tenant_id = p.tenant_id AND t.product_id = p.id " +
                 "AND t.from_quantity = 0) AS base_price, s.stock_quantity, s.stock_value, s.low_branches"
 
