@@ -5216,6 +5216,21 @@
         "required" : [ "items", "page" ],
         "type" : "object"
       },
+      "ListResponseProductPurchase" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ProductPurchase"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
       "ListResponseProductResponse" : {
         "properties" : {
           "items" : {
@@ -6747,6 +6762,45 @@
         "required" : [ "fromQuantity", "unitPrice" ],
         "type" : "object"
       },
+      "ProductPurchase" : {
+        "description" : "One inventory line of a live supplier invoice naming the product (UC-INV-015)",
+        "properties" : {
+          "base" : {
+            "description" : "Cents: the value its stock entered at, without IVA when the IVA is credited (BR-INV-011)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "branch" : {
+            "$ref" : "#/components/schemas/PurchaseBranch"
+          },
+          "invoice" : {
+            "$ref" : "#/components/schemas/PurchaseInvoiceRef"
+          },
+          "invoiceDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "lineNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "quantity" : {
+            "description" : "Thousandths",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "supplier" : {
+            "$ref" : "#/components/schemas/PurchaseSupplier"
+          },
+          "unitCost" : {
+            "description" : "Cents per unit, `base` × 1000 / `quantity` rounded half away from zero",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "base", "branch", "invoice", "invoiceDate", "lineNo", "quantity", "supplier", "unitCost" ],
+        "type" : "object"
+      },
       "ProductRequest" : {
         "description" : "The body of UC-INV-004 and UC-INV-005",
         "properties" : {
@@ -7071,6 +7125,37 @@
         "required" : [ "code", "id", "name" ],
         "type" : "object"
       },
+      "PurchaseBranch" : {
+        "description" : "A branch, by code and name",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name" ],
+        "type" : "object"
+      },
+      "PurchaseInvoiceRef" : {
+        "description" : "An invoice as a product's purchase history names it",
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "number" ],
+        "type" : "object"
+      },
       "PurchaseOrderLineRequest" : {
         "description" : "A line of the draft's body",
         "properties" : {
@@ -7289,6 +7374,19 @@
           }
         },
         "required" : [ "approvalLevel", "branch", "createdAt", "createdBy", "creator", "currency", "id", "lineCount", "number", "orderDate", "requiredDate", "status", "supplier", "total", "updatedAt", "version" ],
+        "type" : "object"
+      },
+      "PurchaseSupplier" : {
+        "description" : "The supplier as the invoice copied it (BR-PAY-010)",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "nit" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "name", "nit" ],
         "type" : "object"
       },
       "PurchasesBookResponse" : {
@@ -15545,6 +15643,59 @@
           }
         },
         "summary" : "UC-INV-003: See a product's kardex at a branch",
+        "tags" : [ "INV" ]
+      }
+    },
+    "/api/v1/products/{id}/purchases" : {
+      "get" : {
+        "description" : "Needs `product.read` as well (403 with `params.permission` `product.read` otherwise).",
+        "operationId" : "listProductPurchases",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`invoiceDate`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseProductPurchase"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INV-015: See a product's purchase history",
         "tags" : [ "INV" ]
       }
     },
