@@ -12,6 +12,8 @@ Written 2026-11-21 (roadmap increment 5, approved by the user: "continue with re
 
 **Slice 12b, posting per item (designed 2026-12-02, review 4j; built 2026-12-03).** Purchases and sales post to the item's accounts (BR-PAY-012, BR-SAL-014, BR-SAL-015 and BR-INV-015 as revised): a supplier invoice's inventory line debits its product's inventory account, fixed on the product before the entry posts; a sale credits the customer's own sales account, else the item's, else the role's, and its cost entry debits the item's cost account and credits its product's fixed inventory account, one pair per line; the lines that name an item carry its business line (BR-DIM-002). `inventory.api.ItemAccounts` answers both modules from the shared resolver. This module's part: the fixed account (`inventoryAccountFixed` in UC-INV-002, E9 and TC-INV-005-09 in UC-INV-005, TC-INV-014-09's item with movements), the `stock_movement` trigger and `product_guard`, and the function `product_inventory_account` the purchasing and sales agreement checks call.
 
+**Slice 12a-2, the item card (designed 2026-12-03, review 4k; stage 1, the origin, the main supplier, the coverage days and the generated code, built 2026-12-03: migration `inv_product_card`, `ProductCardApiTest`; the flags, the history and the web of the card not built).** A product gains three use flags, "Disponible para compras" (`purchasable`), "Disponible para ventas" (`sellable`) and "Consumo interno" (`consumable`), enforced where a document line is created or changed (BR-INV-017: a purchase order, a supplier invoice, a sale, the counter included); its origin (`LOCAL` or `IMPORTADO`), its main supplier and its coverage days (data on the card, read by no process yet, as in V136); and a code generated from its class and family when none is typed (`AB-BEB-00001`, BR-INV-018). UC-INV-015, a product's purchase history, is new; UC-INV-001, 002, 004 and 005 are revised ("Revision 12a-2"), and the enforcement revises UC-PUR-003, UC-PUR-004, UC-PAY-003 and UC-SAL-003. The photo has its own slice after this one (it builds the file storage of `API_CONVENTIONS.md`, section 10). The main supplier makes `inventory` depend on `partners` (`backend/CLAUDE.md`, "Modules").
+
 Not written yet, with where each belongs:
 
 - Opening stock, manual adjustments (in and out), physical counts and the valuation postings of ADR-0016: increment 6, use cases of this module. Until then the only movement kinds are `APERTURA` (written by the demo seeds only, no endpoint) and the two kinds of a transfer; the V52 prototype has no screen for the first three either. **V136 (2026-12-01) has an opening load ("Carga inicial", `INV60`, L13417: only where the warehouse has no movements, against an equity account) and the manual MT-IN-01 p.7 specifies it with an AP entry; adopted by the user on 2026-12-01 (D8: slice 12f) (`docs/reviews/2026-12-01-prototype-v136-and-manuals.md`, C).**
@@ -24,9 +26,10 @@ Not written yet, with where each belongs:
 
 | Table | Scope | Holds |
 |---|---|---|
-| `product` | tenant, RLS (owner `inventory`) | `code` (1 to 30 characters, `^[A-Z0-9][A-Z0-9._-]*$`, unique per tenant, immutable), `name` (1 to 200), `barcode` (null or 1 to 50, unique per tenant when set), `category` (null or 1 to 60, free text), `kind` (`PRODUCTO` or `SERVICIO`; since slice 12a stage 2b it changes only while the product has no history, BR-INV-010 as revised), `unit` (1 to 20, default `unidad`), `minimum` (thousandths, 0 or more; 0 means no minimum; always 0 for a `SERVICIO`), `active`; standard columns |
+| `product` | tenant, RLS (owner `inventory`) | `code` (1 to 30 characters, `^[A-Z0-9][A-Z0-9._-]*$`, unique per tenant, immutable), `name` (1 to 200), `barcode` (null or 1 to 50, unique per tenant when set), `category` (null or 1 to 60, free text), `kind` (`PRODUCTO` or `SERVICIO`; since slice 12a stage 2b it changes only while the product has no history, BR-INV-010 as revised), `unit` (1 to 20, default `unidad`), `minimum` (thousandths, 0 or more; 0 means no minimum; always 0 for a `SERVICIO`), `active`; since slice 12a-2 (designed): `purchasable`, `sellable`, `consumable` (booleans, BR-INV-017; `purchasable` and `consumable` false for a `SERVICIO`, `product_service_flags_ck`), `origin` (null, `LOCAL` or `IMPORTADO`; null only on products created before 12a-2), `main_supplier_id` (null or a supplier of the company, a composite foreign key to `partners`' `supplier`), `coverage_days` (null or 0 to 999); standard columns |
 | `product_price_tier` | tenant, RLS (owner `inventory`) | `product_id`, `from_quantity` (thousandths, 0 or more), `unit_price` (cents, 0 or more); primary key `(tenant_id, product_id, from_quantity)`; replaced as a whole by a change; every product has the tier from 0 (its base price); at most 10 per product |
 | `item_class` | tenant, RLS (owner `inventory`); since slice 12a (designed) | The catalogue's nodes: `code` (1 to 6 capital letters or digits, unique among the nodes of its parent, never changed), `name` (1 to 100), `level` (1 class, 2 family, 3 subfamily), `parent_id` (null for a class; a composite foreign key to this table, to a node of the level above), `path` (the codes from the class down joined with `/`, for example `AB/BEB`; set by the database, never changed, unique per tenant, which also makes a code unique among siblings), `active`, and the optional `inventory_account_id`, `sales_account_id`, `cost_account_id` (foreign keys to `account`) and `business_line_id` (the business-line dimension). `code`, `parent_id`, `level` and `path` never change; no delete grant, no truncate. Indexes: `(tenant_id, path)` unique serves the default sort and the code test; `(tenant_id, parent_id)` the children |
+| `item_code_counter` | tenant, RLS (owner `inventory`); since slice 12a-2 (designed) | The last number generated per family for the product codes of BR-INV-018: `family_id` (a family node, composite foreign key to `item_class`), `last_number` (1 or more); primary key `(tenant_id, family_id)`; written only by `INSERT ... ON CONFLICT DO UPDATE SET last_number = last_number + 1` in the creating transaction (a rolled-back creation gives its number back); no delete |
 | `stock_balance` | tenant, RLS (owner `inventory`); **stored counter C-003** | `product_id`, `branch_id`, `quantity` (thousandths, 0 or more), `value` (cents, 0 or more; `quantity` 0 means `value` 0), `last_sequence`, `last_date`; primary key `(tenant_id, product_id, branch_id)`. The application role may only read it; the movement trigger (`SECURITY DEFINER`, like `account_period_balance`) writes it. A row exists once the product has moved at the branch and stays when the quantity returns to 0 |
 | `stock_movement` | tenant, RLS (owner `inventory`) | The kardex, append-only (no update, delete or truncate): `product_id`, `branch_id`, `sequence` (1, 2, … per product and branch, set by the trigger), `movement_date`, `kind` (`APERTURA`, `TRASPASO_SALIDA`, `TRASPASO_ENTRADA`; with increment 6c-1 `COMPRA`, an inflow, and `ANULACION_COMPRA`, an outflow; designed with increment 7b-1 `VENTA`, an outflow, and `ANULACION_VENTA`, an inflow valued by the trigger at its `VENTA`'s value, migration `inv_sale_kinds`), `quantity_in`, `quantity_out` (exactly one above 0), `value_in` (given), `value_out` (computed by the trigger; for `ANULACION_COMPRA` the trigger takes it from the `COMPRA` it mirrors, and the application has no grant to send it, BR-INV-012), `balance_quantity`, `balance_value` (set by the trigger), `document_type` (`STOCK_TRANSFER`, with increment 6c-1 `SUPPLIER_INVOICE` for the two purchase kinds, with 7b-1 `SALE` for the two sale kinds, or null for `APERTURA`), `document_id`, `document_number`, `created_at`, `created_by` |
 | `stock_transfer` | tenant, RLS (owner `inventory`) | `number` (`TRA-YYYY-NNNNNN`, BR-NUM-002), `requested_on` (the business date, Guatemala, of the request), `origin_branch_id`, `destination_branch_id` (different), `product_id`, `quantity` (thousandths, above 0), `status` (`PENDIENTE`, `COMPLETADO`, `RECHAZADO`), `current_round_id` (a composite foreign key to `approval_round`), `value` (cents, set when `COMPLETADO`), `completed_on`; standard columns |
@@ -37,7 +40,7 @@ Not written yet, with where each belongs:
 - On `stock_movement` (before insert): the product must be a `PRODUCTO` (BR-INV-003); `movement_date` is not before the balance's `last_date` (BR-INV-009); an outflow is not above the balance's `quantity` (BR-INV-002); the outflow's `value_out` is the whole `value` when it empties the stock and `round(value × quantity_out / quantity)` otherwise, half away from zero (BR-INV-001), except an `ANULACION_COMPRA` (increment 6c-1, `V20261123140100__inv_purchase_kinds`), which takes the value of the `COMPRA` of its invoice it mirrors (the latest not yet undone at the product and branch, so two lines of one product leave newest first) and is refused unless no movement of another document follows the invoice's first `COMPRA` there, the movements of a supplier invoice whose `COMPRA` movements there are all undone aside (`V20261123150000__inv_purchase_void_undone`, BR-INV-012 as revised on 2026-11-23), and the stock after it equals the stock before that `COMPRA` (BR-INV-012); the trigger sets `sequence`, `balance_quantity`, `balance_value` and updates `stock_balance` in the same statement. Unique `(tenant_id, product_id, branch_id, sequence)`.
 - On `stock_transfer`: only `status`, `value`, `completed_on` and the standard columns change; `PENDIENTE` to `COMPLETADO` needs the current round `APPROVED`, to `RECHAZADO` needs it `REJECTED`; a closed transfer stays closed; an insert is `PENDIENTE` with an `OPEN` round of its own (the same guard pattern as `supplier`, ADR-0017).
 - `product`: `code` cannot be changed, and since slice 12a stage 2b `kind` only while the product has no history (BR-INV-010); `minimum` is 0 for a `SERVICIO`. No delete grant on `product` for the application role. **Since slice 12a:** built in stage 2a (`V20261201160000__inv_product_accounts`): `class_id` and the four account and business-line columns, `product_class_guard` (a newly chosen class is an active node) and `product_service_accounts_ck`; built in stage 3 (2026-12-02, `V20261202120000__inv_item_controlled_accounts`): `item_account_guard` on `item_class` and `product` (a newly named account is not another kind's role's, a bank account's ledger account or beside the receivables or suppliers account, BR-INV-015) and, on other modules' tables, `system_account_item_guard` and `bank_account_item_guard` (db/CLAUDE.md, the twentieth and twenty-first); built in stage 2b (2026-12-02): `kind` changes only while the product has no history, each module guarding its own: `product_guard` (`V20261202100200__inv_product_kind`) refuses it when a stock movement or a transfer names the product, and `purchasing` and `sales` add their own triggers on `product` for their lines (`V20261202100000__pur_product_kind_history`: purchase order and supplier invoice lines; `V20261202100100__sal_product_kind_history`: sale lines; db/CLAUDE.md, the eighteenth and nineteenth triggers on a lower module's table); the application asks the same through `inventory.api.ProductHistory` under the product's lock; `class_id` (to `item_class`, nullable) changes at any time; `inventory_account_id`, `sales_account_id`, `cost_account_id` and `business_line_id` are the product's own accounts and business line (BR-INV-015); from slice 12b the account the stock is posted to is written into `inventory_account_id` (fixed) at the product's first movement, by a purchase through `inventory.api.ItemAccounts.fixInventory` under the product's lock before it posts, and by the `stock_movement` trigger on any other path, and no update changes it afterwards (`product_guard`; UC-INV-005 E9); the migration of slice 12b fixes every product that already has a movement on the `INVENTORY` role's account; the fix bumps `version`, leaves `updated_at` and `updated_by`, and writes no audit event of its own (the document that moved the stock is audited, and its entry names the account; BR-INV-015, gap noted); a SERVICIO has no inventory and no cost account. Indexes: `(tenant_id, class_id)` serves the class filter and the product counts of a node (the subtree of a node is its descendants, at most three levels, read from `item_class (tenant_id, parent_id)`).
-- **Lock order.** A writer of stock locks the product rows it moves `FOR NO KEY UPDATE`, in id order, before inserting movements; the trigger then locks the balance row. A transfer: its row first (with the `If-Match` version), then the product, then the two movements. The order is the same for every transfer, so two opposite transfers of one product wait for each other and never deadlock.
+- **Lock order.** A writer of stock locks the product rows it moves `FOR NO KEY UPDATE`, in id order, before inserting movements; the trigger then locks the balance row. A transfer: its row first (with the `If-Match` version), then the product, then the two movements. The order is the same for every transfer, so two opposite transfers of one product wait for each other and never deadlock. Since slice 12a-2 a change of a product that names a main supplier holds the supplier `FOR SHARE` before the product, the order of every writer of a supplier's payables (the supplier, then its products); a creation locks the class and the supplier `FOR SHARE`, then the family's code counter, then inserts (db-reviewer, 2026-12-03).
 
 Indexes (all start with `tenant_id`, ADR-0004): `product (tenant_id, code)` unique serves the default sort and the code search; `(tenant_id, barcode)` unique where `barcode` is not null; `stock_movement (tenant_id, product_id, branch_id, movement_date, sequence)` serves the kardex newest first and the book's last movement at a cut date (dates never go backwards within a product and branch, BR-INV-009, so date then sequence is the sequence order), and `(tenant_id, product_id, branch_id, sequence)` unique numbers them; `stock_transfer (tenant_id, number)` unique serves the default sort, `(tenant_id, status, number)` the status filter; foreign keys have their indexes. A company has hundreds to a few thousand products and a handful of branches; the lists read them through the tenant's index. EXPLAIN evidence: the migration `inv_stock`.
 
@@ -147,8 +150,17 @@ From the inventory of the V136 item master (`prototype-scout`, 2026-12-01). V136
 | The inventory account locked once there is a Kardex row (L13415, "La cuenta de inventario no puede cambiarse con movimientos registrados.") | UC-INV-005 E9 `INV_INVENTORY_ACCOUNT_FIXED`; the stamp at the first movement | same, plus the stamp; both from slice 12b |
 | The business line defaults from the class (`i61bl`, `meta`) | `businessLineId` on a node and a product (UC-INV-004/005, UC-INV-013/014) | same; the lines take it from slice 12b |
 | The service-purchase account `i61expense` and the internal-consumption account `i61consumeAcc` | none | deferred: UC-INV (nothing reads them: a GASTO line names its own account, BR-PAY-009; internal consumption is not asked) |
-| The item code generated from class and family, `AB-BEB-00001` (`autoCode62` L13389) | none | deferred: UC-INV (slice 12a-2) |
-| Flags "Disponible para ventas / compras", "Consumo interno", origin, main supplier and its purchase history, photo, coverage days (L13403) | none | deferred: UC-INV (slice 12a-2) |
+| The item code generated from class and family, `AB-BEB-00001`, by "Generar" on a new item, editable, the next free number with no stored counter; an unknown family takes its first three letters (`autoCode62` L13389, `family62` L13388) | UC-INV-004 A2 (revision 12a-2), BR-INV-018 | same format; deliberate: the server generates it at creation when the code is left blank, from the codes of the product's class and family nodes (ours are codes already, no name-to-key table), with a counter per family, so two creations at once never take one code |
+| "Disponible para ventas" (default on), "Disponible para compras" (default on for goods, off for services), "Consumo interno" (default off, forced off for services) (L13403, `meta()` L13375) | UC-INV-004/005 (revision 12a-2), BR-INV-017 | same defaults; deliberate: a SERVICIO is never for purchase (it never sits on a purchase line, BR-INV-003) nor for consumption |
+| A purchase of an item not for purchase refused ("Artículo no habilitado para compras", `registrarCompra` L1496; the order module's `goods()` L13499; the import L13868) and hidden from the pickers (`purchaseAdd` L3088, `matches()` L13568) | UC-PUR-003/004, UC-PAY-003 (revision 12a-2), `INV_PRODUCT_NOT_FOR_PURCHASE`; UC-INV-001's `purchasable` filter | same; the import waits for its increment |
+| A sale of an item not for sale refused ("Artículo no habilitado para ventas", `registrarVenta29` L7453, `addIndex38` L11447) and hidden from the counter's picker (`productMatches38` L11415) | UC-SAL-003 (revision 12a-2), `INV_PRODUCT_NOT_FOR_SALE`; UC-INV-001's `sellable` filter | same |
+| "Consumo interno": read by nothing but the list's tag (L13399) | `consumable`, stored and filtered (UC-INV-001) | same: internal consumption is not built (not asked) |
+| Origin LOCAL / IMPORTADO, required at save, blank on items never saved (L13412); read only by the card's test purchase (L13418) | `origin` (UC-INV-004/005, revision 12a-2) | same: required on a new product, blank on the products that existed before 12a-2 until someone sets it (user, 2026-12-03); nothing reads it until imports |
+| "Proveedor principal": any supplier, "Sin asignar" when blank (L13408); the list's search matches its name (L13395) | `mainSupplierId` (UC-INV-004/005), shown by UC-INV-002 | deliberate: only an `ACTIVO` supplier can be named (BR-SUP-003, as a purchase order names one, BR-PUR-007), and it shows only to a holder of `supplier.read`; the list does not search by supplier |
+| Tab "Proveedor / historial": the item's purchases, Fecha/Proveedor, Unidades, Costo unit. sin IVA, Documento, in the array's reverse order, no filters (L13408) | UC-INV-015 | same columns; deliberate: newest first by the invoice's date and number, paged, live invoices only (a voided one bought nothing), with the branch |
+| "Cobertura deseada (días)", integer 0 or more or blank, read by nothing (the reorder report reads only the minimum, L13674) | `coverageDays` (UC-INV-004/005) | same: stored and shown |
+| "Fotografía": JPG, PNG or WebP up to 10 MB, reduced to 240 px in the browser, kept as a data URL in the item (`loadPhoto62` L13393) | none | deferred: its own slice after 12a-2, the first user of the file storage (`API_CONVENTIONS.md`, section 10; user, 2026-12-03) |
+| "Usar código interno como barras" (`internalBar62` L13390) | none | deliberate: the barcode is a field like any other; a code is not a GTIN |
 | Presentation and units per presentation (L13403) | none | deferred: UC-PUR (slice 12c) |
 | "Carga inicial" (opening load, L13417) | none | deferred: UC-INV (slice 12f) |
 | The prices tab read-only, prices set in "Fijación de precios" (L13409) | none | deferred: UC-INV (slice 12d) |
@@ -165,8 +177,8 @@ From the inventory of the V136 item master (`prototype-scout`, 2026-12-01). V136
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-INV-004 | Create a product | `POST /api/v1/products` | `product.create` | BR-INV-003, BR-INV-004, BR-INV-006, BR-INV-010, BR-INV-014, BR-INV-015, BR-APR-005 |
-| UC-INV-005 | Change a product | `PATCH /api/v1/products/{id}` | `product.update` | BR-INV-004, BR-INV-006, BR-INV-010, BR-INV-014, BR-INV-015, BR-APR-005 |
+| UC-INV-004 | Create a product | `POST /api/v1/products` | `product.create` | BR-INV-003, BR-INV-004, BR-INV-006, BR-INV-010, BR-INV-014, BR-INV-015, BR-INV-017, BR-INV-018, BR-SUP-003, BR-APR-005 |
+| UC-INV-005 | Change a product | `PATCH /api/v1/products/{id}` | `product.update` | BR-INV-004, BR-INV-006, BR-INV-010, BR-INV-014, BR-INV-015, BR-INV-017, BR-INV-018, BR-SUP-003, BR-APR-005 |
 | UC-INV-013 | Create a class, family or subfamily | `POST /api/v1/item-classes` | `item_class.create` | BR-INV-014, BR-INV-015, BR-APR-005 |
 | UC-INV-014 | Change a catalogue node | `PATCH /api/v1/item-classes/{id}` | `item_class.update` | BR-INV-014, BR-INV-015, BR-APR-005 |
 | UC-INV-010 | Authorise a stock transfer | `POST /api/v1/stock-transfers/{id}/approve` | `stock_transfer.approve` | BR-INV-001, BR-INV-002, BR-INV-003, BR-INV-005, BR-INV-009, BR-APR-002, BR-APR-005 |
@@ -182,9 +194,10 @@ From the inventory of the V136 item master (`prototype-scout`, 2026-12-01). V136
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-INV-001 | List products | `GET /api/v1/products` | `product.read` | BR-INV-004, BR-INV-010, BR-INV-014, BR-APR-005 |
+| UC-INV-001 | List products | `GET /api/v1/products` | `product.read` | BR-INV-004, BR-INV-010, BR-INV-014, BR-INV-017, BR-APR-005 |
 | UC-INV-002 | See a product with its prices and stock | `GET /api/v1/products/{id}` | `product.read` | BR-INV-004, BR-INV-006, BR-INV-014, BR-INV-015, BR-APR-005 |
 | UC-INV-012 | List the item catalogue | `GET /api/v1/item-classes` | `product.read` | BR-INV-014, BR-INV-015, BR-APR-005 |
+| UC-INV-015 | See a product's purchase history | `GET /api/v1/products/{id}/purchases` | `supplier_invoice.read` (with `product.read`) | BR-INV-011, BR-PAY-012, BR-APR-005 |
 | UC-INV-003 | See a product's kardex at a branch | `GET /api/v1/products/{id}/movements` | `stock.read` | BR-INV-001, BR-INV-009, BR-APR-005 |
 | UC-INV-006 | See the stock of every branch | `GET /api/v1/stock` | `stock.read` | BR-INV-001, BR-INV-003, BR-INV-004, BR-APR-005 |
 | UC-INV-007 | See the inventory book at a date | `GET /api/v1/inventory-book` | `report.read` | BR-INV-008, BR-INV-009, BR-APR-005 |
@@ -207,6 +220,8 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | `kind` | `PRODUCTO` or `SERVICIO` |
 | `unit`, `minimum`, `active` | Text; thousandths; boolean |
 | `priceTiers` | `[{ fromQuantity, unitPrice }]` ascending by `fromQuantity`; the first is from 0 |
+| `purchasable`, `sellable`, `consumable`, `origin`, `coverageDays` | Since slice 12a-2: booleans (BR-INV-017); `LOCAL`, `IMPORTADO` or `null`; days or `null` |
+| `mainSupplier` | Since slice 12a-2: `{ id, code, name, status }` or `null`; `null` also for a caller without `supplier.read` (the dialog offers the field only to a holder of it, and a merge patch that does not send it keeps it) |
 
 The list adds `basePrice`, `quantity`, `lowBranches`, `averageCost`, `value` (UC-INV-001) and the detail adds `stock` (UC-INV-002).
 
@@ -227,9 +242,11 @@ The list adds `basePrice`, `quantity`, `lowBranches`, `averageCost`, `value` (UC
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-INV-004, BR-INV-010, BR-INV-014, BR-APR-005
+**Rules:** BR-INV-004, BR-INV-010, BR-INV-014, BR-INV-017, BR-APR-005
 
 **Revision 12a (designed 2026-12-01; backend built 2026-12-01, stage 2a):** the list filters by `classId` (the products on that node or on a node under it, served by `product (tenant_id, class_id)` and the node's descendants from `item_class (tenant_id, parent_id)`, the tenant bound in both subqueries; measured by the db-reviewer 2026-12-01 on 22k products and 420 nodes: 9 ms and 4.7k buffers for an empty subfamily, the worst case, about 3 ms for a class with many products) and each item carries `itemClass` (`{ id, code, name, path }` or `null`; named `itemClass`, not `class`, a reserved word on the JVM). A `classId` that is not a node of the company answers an empty list; the filter is a UUID (`QUERY_PARAM_INVALID` otherwise).
+
+**Revision 12a-2 (designed 2026-12-03, not built):** the list filters by `purchasable`, `sellable` and `consumable` (`true` or `false`) and by `origin` (`LOCAL` or `IMPORTADO`, repeatable); each item carries the fields of the shape added by 12a-2 (`mainSupplier` included, under the same visibility). The pickers of the documents ask for what the document may name, so a product that is not for purchase or not for sale is not offered (BR-INV-017): the purchase order and the supplier invoice forms (the shared purchasing widget) `purchasable=true`, the sale and the counter `sellable=true`; a transfer asks for neither. The filters read the catalogue's own rows (hundreds to a few thousand per company, already filtered by the tenant's index): no new index.
 
 **Prototype:** `VISTAS.productos` L1787-1809. Deliberate differences: rows of "Prototype parity".
 
@@ -256,7 +273,7 @@ The list adds `basePrice`, `quantity`, `lowBranches`, `averageCost`, `value` (UC
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | An unknown parameter, a `kind` outside the two, `active` or `low` that is not `true` or `false`, `q` over 50 characters: `400 QUERY_PARAM_INVALID` with `params.param`. A sort field outside the whitelist: `400 SORT_FIELD_INVALID`. A `size` above 200: `400 PAGE_SIZE_INVALID` |
+| 1 | System | An unknown parameter, a `kind` outside the two, `active` or `low` (and, from revision 12a-2, `purchasable`, `sellable` or `consumable`) that is not `true` or `false`, an `origin` outside the two, `q` over 50 characters: `400 QUERY_PARAM_INVALID` with `params.param`. A sort field outside the whitelist: `400 SORT_FIELD_INVALID`. A `size` above 200: `400 PAGE_SIZE_INVALID` |
 
 #### Alternative Flows
 
@@ -276,7 +293,7 @@ The list adds `basePrice`, `quantity`, `lowBranches`, `averageCost`, `value` (UC
 
 #### API Endpoint
 
-`GET /api/v1/products`: synchronous. **Offset pagination** (`page`, `size` up to 200; a company has hundreds to a few thousand products). Filter whitelist: `q` (at most 50 characters), `kind` (repeatable), `active` (`true` or `false`), `low` (`true`). Sortable fields: `code`, `name`; default `code` ascending, the id last. `code` is served by the unique `(tenant_id, code)`; `name` by `(tenant_id, name, id)` (migration `inv_sort_indexes`).
+`GET /api/v1/products`: synchronous. **Offset pagination** (`page`, `size` up to 200; a company has hundreds to a few thousand products). Filter whitelist: `q` (at most 50 characters), `kind` (repeatable), `active` (`true` or `false`), `low` (`true`); from revision 12a-2 `purchasable`, `sellable`, `consumable` (`true` or `false`) and `origin` (repeatable). Sortable fields: `code`, `name`; default `code` ascending, the id last. `code` is served by the unique `(tenant_id, code)`; `name` by `(tenant_id, name, id)` (migration `inv_sort_indexes`).
 
 Item: the product's shape plus `basePrice` (cents, the tier from 0), `quantity` (the total of the branches, thousandths; `null` for a SERVICIO), `lowBranches` (how many branches it is low at; 0 for a SERVICIO) and, with `stock_cost.read`, `averageCost` (cents per unit, the company's total value over its total quantity, rounded half away from zero; `null` when the quantity is 0) and `value` (the company's total, cents); both `null` without it and for a SERVICIO.
 
@@ -311,6 +328,10 @@ Item: the product's shape plus `basePrice` (cents, the tier from 0), `quantity` 
 | TC-INV-001-06 | No permission | A user without `product.read` | `GET /products` | `403 AUTH_FORBIDDEN` | `params.permission` is `product.read` | api |
 | TC-INV-001-07 | Class filter (revision 12a) | A class, a family under it, a subfamily under that; products on the class, the subfamily, another class and none | `classId` = the class; = the family; another company's node; `x` | The class and the subfamily's product; the subfamily's only; no item; `400 QUERY_PARAM_INVALID` | `itemClass` carries the path; a product with no class has `itemClass` null | api |
 
+**Designed test cases of revision 12a-2 still to build** (they join the table above with their stage):
+
+- TC-INV-001-08 | Use and origin filters (revision 12a-2, stage 2) | A good for purchase and sale, a good not for purchase, a good not for sale, a service, one good `IMPORTADO`, one with no origin | `purchasable=true`; `sellable=false`; `consumable=false`; `origin=IMPORTADO`; `purchasable=maybe`; `origin=OTRO` | The matching rows each time; `400 QUERY_PARAM_INVALID` twice | The service is never `purchasable`; the product with no origin matches no `origin` filter; each item carries the flags and `origin` | api
+
 ### UC-INV-002: See a product with its prices and stock
 
 **Goal:** The user reads a product, its volume prices and how much of it each branch holds.
@@ -329,6 +350,8 @@ Item: the product's shape plus `basePrice` (cents, the tier from 0), `quantity` 
 **Rules:** BR-INV-004, BR-INV-006, BR-INV-014, BR-INV-015, BR-APR-005
 
 **Revision 12a (designed 2026-12-01; backend built 2026-12-01, stage 2a):** the product's shape gains `itemClass` (`{ id, code, name, path }` or `null`; the list carries it too), the product's own `inventoryAccount`, `salesAccount`, `costAccount` and `businessLine` (each `{ id, code, name }` or `null`), `effective` (the same four, each with a `source`: `PRODUCT`, `NODE` or, for an account, `ROLE`; `null` when nothing names one, and for a SERVICIO the inventory and cost accounts are always `null`, BR-INV-015) and, from slice 12b, `inventoryAccountFixed` (true once the product has a stock movement). The accounts are shown to every holder of `product.read`. Since stage 4b (2026-12-02), for a holder of `product.update` only, `history`: the sources of the product's history in the fixed order of `INV_PRODUCT_HAS_HISTORY` (`STOCK_MOVEMENT`, `STOCK_TRANSFER`, `PURCHASE_ORDER`, `SUPPLIER_INVOICE`, `SALE`), empty while its kind may change, read without a lock (a hint for UC-INV-005's dialog, A3; E7 decides under the lock); `null` for anyone else and in the list (TC-INV-002-05).
+
+**Revision 12a-2 (designed 2026-12-03; stage 1 built 2026-12-03 for the origin, the main supplier and the coverage days):** the shape gains `purchasable`, `sellable`, `consumable`, `origin`, `coverageDays` and `mainSupplier` (`{ id, code, name, status }`, read through `partners.api.Suppliers`; `null` without `supplier.read`, A3). The page shows them in the product's data ("Disponible para compras", "Disponible para ventas", "Consumo interno", "Origen", "Proveedor principal" with its state when it is no longer `ACTIVO`, "Cobertura deseada") and, for a holder of `supplier_invoice.read`, the tab "Compras" with the purchase history (UC-INV-015).
 
 **Prototype:** `verProducto` L1811-1852. Deliberate differences: rows of "Prototype parity".
 
@@ -373,6 +396,12 @@ Item: the product's shape plus `basePrice` (cents, the tier from 0), `quantity` 
 |---|---|---|
 | 1 | System | `averageCost` and `value` of every stock row are `null`; the page leaves the columns out |
 
+**A3: No `supplier.read`** (at Step 3) (revision 12a-2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `mainSupplier` is `null` even when the product names one (the supplier's code, name and state are `supplier.read`'s, `PERMISSIONS.md`); the page shows no "Proveedor principal" |
+
 #### API Endpoint
 
 `GET /api/v1/products/{id}`: synchronous. Answers the product's shape plus `stock`: `[{ branch: { id, code, name }, quantity, low, averageCost, value }]` for every branch where the product has a stock record (it has moved there), in branch code order, including an inactive branch that holds stock; `low` follows BR-INV-004; `averageCost` and `value` need `stock_cost.read`. `ETag` is the version.
@@ -395,6 +424,8 @@ Item: the product's shape plus `basePrice` (cents, the tier from 0), `quantity` 
 | TC-INV-002-03 | Not found and tenant isolation | A product of tenant A | `GET` it as a user of B; a random id; `abc` | `404 RESOURCE_NOT_FOUND` each time | | api |
 | TC-INV-002-04 | Class and effective accounts (revision 12a) | A class naming an inventory account and a business line, a family under it, a product on the family naming its sales account | `GET /products/{id}` | `200` | `itemClass` is the family; `effective.salesAccount.source` `PRODUCT`, `inventoryAccount` `NODE`, `costAccount` `ROLE`, `businessLine` `NODE`; a SERVICIO on the same family has no effective inventory or cost account (`null`, not the role's); the list carries `itemClass` and no `effective` | api |
 | TC-INV-002-05 | The product's history, for who may change its kind (revision 12a, stage 4b) | A product with no history, one with a stock movement, one an upper module holds | `GET /products/{id}` as a holder of `product.update`; as a reader with `product.read` only; the list | `200` | `history` is `[]`, `["STOCK_MOVEMENT"]`, `["PURCHASE_ORDER", "SALE"]` (the fixed order); `null` for the reader and in the list | api |
+| TC-INV-002-06 | The card's fields and the main supplier's visibility (revision 12a-2, stage 1) | A product with origin `IMPORTADO`, 30 coverage days and an `ACTIVO` main supplier, later blocked | `GET /products/{id}` as a holder of `supplier.read`; as a reader without it; after the supplier is blocked | `200` each | `origin` and `coverageDays` present; `mainSupplier` with code, name and `ACTIVO`, then `null` for the reader without `supplier.read`, then with `BLOQUEADO` (a product keeps a supplier stopped after it was named) | api |
+
 
 ### UC-INV-003: See a product's kardex at a branch
 
@@ -497,9 +528,11 @@ Item: `sequence`, `date` (ISO), `kind`, `documentType` (`STOCK_TRANSFER`; `SUPPL
 
 **Postconditions (Success):** A product and its tiers; an `audit_event` `product.create` with the code, the name, the kind and the tiers.
 
-**Rules:** BR-INV-003, BR-INV-004, BR-INV-006, BR-INV-010, BR-INV-014, BR-INV-015, BR-APR-005
+**Rules:** BR-INV-003, BR-INV-004, BR-INV-006, BR-INV-010, BR-INV-014, BR-INV-015, BR-INV-017, BR-INV-018, BR-SUP-003, BR-APR-005
 
 **Revision 12a (designed 2026-12-01; backend built 2026-12-01, stage 2a):** the body gains `classId` (a node of the company, active; any level), `inventoryAccountId`, `salesAccountId`, `costAccountId` and `businessLineId`, all optional. A body that names an account or a business line also needs `item_account.update` (E7); a SERVICIO names no inventory and no cost account (E6). A new product has no stock, so its inventory account is not yet fixed (BR-INV-015). The dialog adds a class picker (the catalogue's tree) and, for who holds `item_account.update`, the four fields, with the effective value as a placeholder. The new flows E5 to E7 follow E4.
+
+**Revision 12a-2 (designed 2026-12-03; stage 1 built 2026-12-03: the origin, the main supplier, the coverage days and the generated code; the flags are stage 2):** the body gains `purchasable` (default true for a PRODUCTO, false for a SERVICIO), `sellable` (default true), `consumable` (default false), `origin` (`LOCAL` or `IMPORTADO`, required), `mainSupplierId` and `coverageDays` (0 to 999), the last two optional; a SERVICIO is neither for purchase nor for consumption (E2, BR-INV-017). `code` becomes optional for a product placed on a family or a subfamily: left out, the server generates it from the class and the family (A2, BR-INV-018); on a class alone or on no node it stays required. Naming a main supplier needs `supplier.read` (E9) and an `ACTIVO` supplier (E8). The dialog adds the three switches, "Origen" (Local by default), "Proveedor principal" (for a holder of `supplier.read`, the active suppliers) and "Cobertura deseada (días)"; with a family chosen the code may be left blank, with the hint "Se generará al crear: AB-BEB-NNNNN". The audit event names the new fields. The new flows E8 and E9 follow E7.
 
 **Prototype:** none in V52: it has no way to create a product (`S.productos` was seed data); V136 has `INV60` (see the review of 2026-12-01). Deliberate differences: rows of "Prototype parity".
 
@@ -529,6 +562,8 @@ Item: `sequence`, `date` (ISO), `kind`, `documentType` (`STOCK_TRANSFER`; `SUPPL
 |---|---|---|
 | 1 | System | Every field error in one answer: `REQUIRED` (`code`, `name`), `TOO_LONG`, `INVALID_FORMAT` (`code` not matching `^[A-Z0-9][A-Z0-9._-]*$`), `NOT_ALLOWED_VALUE` (`kind` outside the two; a `minimum` above 0 for a SERVICIO; `priceTiers` without the tier from 0; two tiers with the same `fromQuantity`), `OUT_OF_RANGE` (`minimum`, a `fromQuantity` or `unitPrice` below 0 or above the limits, more than 10 tiers), `UNKNOWN_FIELD` (`id`, `active`, `version` or an unknown field) |
 | 2 | Web | Shows each error under its field |
+
+From revision 12a-2 the same answer also carries: `REQUIRED` on `origin`, and on `code` when the product sits on no family or subfamily; `NOT_ALLOWED_VALUE` on `origin` outside the two and on `purchasable` or `consumable` true for a SERVICIO (BR-INV-017); `OUT_OF_RANGE` on `coverageDays` below 0 or above 999.
 
 **E3: Code or barcode already used** (at Step 4) `VALIDATION_FAILED` (BR-INV-010)
 
@@ -560,13 +595,31 @@ Item: `sequence`, `date` (ISO), `kind`, `documentType` (`STOCK_TRANSFER`; `SUPPL
 |---|---|---|
 | 1 | System | The body names an account or a business line and the caller lacks `item_account.update`: `403` with `params.permission` = `item_account.update`; a body without them needs only `product.create` |
 
+**E8: Main supplier not usable** (at Step 4) `VALIDATION_FAILED` (BR-SUP-003) (revision 12a-2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `mainSupplierId` is not a supplier of the company: `REFERENCE_NOT_FOUND`; a supplier that is not `ACTIVO`: `REFERENCE_INACTIVE`; on `mainSupplierId`. Read through `partners.api.Suppliers` |
+
+**E9: No permission to name a supplier** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005) (revision 12a-2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The body names a `mainSupplierId` and the caller lacks `supplier.read`: `403` with `params.permission` = `supplier.read` (who cannot see suppliers cannot probe their ids); `null` needs nothing more |
+
 #### Alternative Flows
 
 **A1: A service** (at Step 1)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | Web | With kind Servicio the dialog hides the minimum (sent as 0); a service never has stock (BR-INV-003) |
+| 1 | Web | With kind Servicio the dialog hides the minimum (sent as 0); a service never has stock (BR-INV-003); from revision 12a-2 it also turns "Disponible para compras" and "Consumo interno" off and hides them |
+
+**A2: The code generated** (at Step 4) (revision 12a-2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The body has no `code` and `classId` names a family or a subfamily (a subfamily's family is its parent): in the creating transaction the family's counter goes up by one (`item_code_counter`, its row locked by the upsert until the commit, so two creations in one family wait for each other) and the code is the class's code, `-`, the family's code, `-` and the number in five digits (`AB-BEB-00001`; a sixth digit from 100 000, BR-INV-018); a code another product already holds (typed by hand) is skipped and the counter goes on. A product that fails afterwards rolls its number back with it. A code typed by hand in another creation between the check and the insert still wins: the generated one answers `NOT_UNIQUE` on `code`, and the next attempt skips it (a rare race, accepted with the db-reviewer, 2026-12-03). The answer and the audit event carry the code |
 
 #### API Endpoint
 
@@ -600,6 +653,14 @@ Item: `sequence`, `date` (ISO), `kind`, `documentType` (`STOCK_TRANSFER`; `SUPPL
 | TC-INV-004-08 | Accounts not allowed (revision 12a) | The chart and the roles | A sales account as inventory; an account beside the receivables role's (112010101) as inventory; a SERVICIO with an inventory and a cost account; a SERVICIO with a sales account | `422 INV_ITEM_ACCOUNT_NOT_ALLOWED` (`NATURE`, `SUBLEDGER_GROUP`); `400` `NOT_ALLOWED_VALUE` on both fields; `201` | The reasons of every kind are TC-INV-013-06 | api |
 | TC-INV-004-09 | Naming accounts needs `item_account.update` (revision 12a) | A user with `product.create` only | A body with a sales account; one with a class only | `403 AUTH_FORBIDDEN` with `params.permission` `item_account.update`; `201` | Nothing saved on the refusal | api |
 | TC-INV-004-10 | Create with a class on screen (revision 12a, stage 4b) | The administrator of the second demo company and its demo catalogue | "Nuevo producto", a code, a name, the class AB/BEB, a price; "Crear" | The notice; the product's page | Its data shows the class; "Cuentas que se aplican" shows the class's inventory account with "De la clase" (the seeded class names one); the empty picker's hint names the account that applies | e2e |
+| TC-INV-004-11 | The card's fields, audit (revision 12a-2, stage 1) | A supplier `ACTIVO` | A good with `origin` `IMPORTADO`, the supplier and 45 coverage days; a service with `origin` `LOCAL` and nothing else | `201` twice | The good carries them; the service has no supplier and no coverage days; the audit event names `origin`, `mainSupplierId` and `coverageDays` | api |
+| TC-INV-004-12 | Validation of the card (revision 12a-2) | A supplier `PENDIENTE_VALIDACION`; another company's supplier; a user with `product.create` without `supplier.read` | No `origin`; `origin` `OTRO`; `coverageDays` -1 and 1000; each supplier as `mainSupplierId`; a supplier named by that user | `400 VALIDATION_FAILED` with `REQUIRED`, `NOT_ALLOWED_VALUE`, `OUT_OF_RANGE` (two), `REFERENCE_INACTIVE`, `REFERENCE_NOT_FOUND`; `403` with `params.permission` `supplier.read` | Nothing saved | api |
+| TC-INV-004-13 | The generated code (revision 12a-2, stage 1; BR-INV-018) | The class AB with the family BEB and its subfamily GAS; a product typed `AB-BEB-00002`; the class SO with no family chosen | No `code` on BEB, twice; no `code` on GAS; no `code` on SO; no `code` and no class; two creations at once on a new family | `AB-BEB-00001`, then `AB-BEB-00003` (the typed one skipped); `AB-BEB-00004`; `400 REQUIRED` on `code` twice; two distinct codes, `-00001` and `-00002` | A number taken in a transaction that rolls back is given back (an owner's increment rolled back); another company's family counts from `00001`; as the owner role a counter on a class, or one that jumps by two, is refused | api |
+
+**Designed test cases of revision 12a-2 still to build** (they join the table above with their stage):
+
+- TC-INV-004-15 | The flags' defaults and validation (revision 12a-2, stage 2; BR-INV-017) | none | A good with nothing more; a service with nothing more; a service with `purchasable` true, with `consumable` true; a good with `sellable` false | `201`, `201`, `400 NOT_ALLOWED_VALUE` twice, `201` | The good: for purchase and sale, not consumption; the service: for sale only; the audit names a flag sent | api
+- TC-INV-004-14 | The card on screen (revision 12a-2, stage 4) | The administrator of the second demo company, a demo supplier | "Nuevo producto", the family AB/BEB, no code, "Importado", the supplier, 30 days, "Disponible para compras" off; "Crear" | The notice; the product's page | The code is `AB-BEB-` with five digits; the page shows Importado, the supplier, 30 days and "No disponible para compras" | e2e
 
 
 ### UC-INV-005: Change a product
@@ -617,9 +678,11 @@ Item: `sequence`, `date` (ISO), `kind`, `documentType` (`STOCK_TRANSFER`; `SUPPL
 
 **Postconditions (Success):** The product changed, `version` one higher; an `audit_event` `product.update` with the code and the changed fields before and after (the tiers as a whole).
 
-**Rules:** BR-INV-004, BR-INV-006, BR-INV-010, BR-INV-014, BR-INV-015, BR-APR-005
+**Rules:** BR-INV-004, BR-INV-006, BR-INV-010, BR-INV-014, BR-INV-015, BR-INV-017, BR-INV-018, BR-SUP-003, BR-APR-005
 
 **Revision 12a (designed 2026-12-01; backend built 2026-12-01 for the class, the accounts and the business line, stage 2a, and 2026-12-02 for the kind, stage 2b):** the change also takes `kind` (only while the product has no history, E7), `classId` (at any time, A4), `inventoryAccountId` (at any time in slice 12a; from slice 12b until the product has a stock movement, E9), `salesAccountId`, `costAccountId` and `businessLineId` (at any time, for the postings to come). The code stays refused as an unknown field. Accounts and the business line need `item_account.update` (E10). In the main flow's step 1 the dialog shows the kind as editable only while the product has no history.
+
+**Revision 12a-2 (designed 2026-12-03; stage 1 built 2026-12-03 for the origin, the main supplier and the coverage days; the flags are stage 2):** the change also takes `purchasable`, `sellable`, `consumable` (at any time; a flag turned off refuses new lines from then on and changes no document already written, BR-INV-017), `origin` (`null` is refused: `REQUIRED`; a product from before 12a-2 keeps none until a change sets it), `mainSupplierId` (E8 and E9 of UC-INV-004 for a newly named supplier; a product keeps a supplier stopped after it was named; `null` clears it) and `coverageDays` (`null` clears it). The code still never changes, and a new class does not generate one (BR-INV-018). A change of kind to SERVICIO turns `purchasable` and `consumable` off in the same update (A5). The flag change takes the product's lock as every change does (`FOR UPDATE`), which waits for a document holding the product's lock to commit, so a document that checked the flag under its lock was right when it committed (BR-INV-017).
 
 **Prototype:** none: no product edit screen exists. Deliberate differences: rows of "Prototype parity".
 
@@ -698,6 +761,12 @@ Item: `sequence`, `date` (ISO), `kind`, `documentType` (`STOCK_TRANSFER`; `SUPPL
 |---|---|---|
 | 1 | System | As UC-INV-004 E7, with `product.update` |
 
+**E11: The card's fields** (at Step 3 and Step 4) `VALIDATION_FAILED`, `AUTH_FORBIDDEN` (BR-INV-017, BR-SUP-003) (revision 12a-2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-INV-004 E2, E8 and E9 for the fields of 12a-2; `origin` `null` gives `REQUIRED`; `purchasable` or `consumable` true on a SERVICIO (the kind after the change) gives `NOT_ALLOWED_VALUE`; `purchasable`, `sellable` or `consumable` `null` gives `REQUIRED`. Repeating the stored supplier (even stopped since) is no change and needs nothing |
+
 #### Alternative Flows
 
 **A1: Nothing changes** (at Step 4) [api]
@@ -723,6 +792,12 @@ Item: `sequence`, `date` (ISO), `kind`, `documentType` (`STOCK_TRANSFER`; `SUPPL
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | A product's class changes at any time, with or without stock: its sales and cost accounts and its business line follow the new class's from the next posting; from slice 12b its inventory account does not change when it is fixed (BR-INV-015), so no stock moves between accounts |
+
+**A5: The flags follow the kind** (at Step 4) (revision 12a-2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A change of kind to SERVICIO sets `purchasable` and `consumable` false in the same update (unlike the minimum and the accounts, A3: turning a flag off needs no other permission and loses nothing); one to PRODUCTO sets `purchasable` true unless the request sends it. The audit event names them |
 
 #### API Endpoint
 
@@ -763,6 +838,13 @@ Item: `sequence`, `date` (ISO), `kind`, `documentType` (`STOCK_TRANSFER`; `SUPPL
 | TC-INV-005-19 | The fixed inventory account on screen (slice 12b) | The demo product E2E-001, with stock, its account fixed on 113010201 | Open its page; "Editar" | "Cuentas que se aplican" shows 113010201 tagged "Fijada"; the dialog's inventory account is disabled with the hint "Fijada por sus movimientos de inventario: ya no cambia.", the cost account still enabled | Read only: nothing is saved | e2e |
 | TC-INV-005-09 | The first movement fixes the inventory account, which then does not change (slice 12b) | A class naming 113020101; a product in it, never moved | Name and clear its own account; insert its first movement; change it to another account and to null; send the same account with a cost account; change the class's account; as the owner, change it; a product never moved and one with nothing named, moved | `200` twice; the product's own account is 113020101, `inventoryAccountFixed` true, version up by one; `409 INV_INVENTORY_ACCOUNT_FIXED` with `params.accountId` twice; `200`; the product keeps 113020101; refused (`product_guard`); the first takes an account; the second is fixed on the role's 113010201 | The list carries no flag | api |
 | TC-INV-005-18 | The migration fixes the products that already moved on the role's account (slice 12b) | A scratch database at the version before, three companies: the first with its role on 113010201, a moved product, a moved one naming its own 113020101, one never moved and a service; the second with its own role and a moved product; the third with no role and a moved product | Run the migration | The two moved products of the first on its role's account (the own one overwritten), version up by one; the second's on its role's; the rest unchanged; FORCE back on `product`, `stock_movement` and `system_account` | db/CLAUDE.md's backfill test pattern (`InventoryFixedMigrationTest`) | api |
+| TC-INV-005-20 | The card's fields on a change (revision 12a-2, stage 1) | A product from before 12a-2 (no origin) naming no supplier; an `ACTIVO` supplier later blocked; a user with `product.update` without `supplier.read` | The supplier and 20 days; the name only after the block; `{ "origin": null }`; `{ "origin": "LOCAL" }` then `null`; the supplier as that user; the stored supplier again as that user; `{ "mainSupplierId": null }` | `200`; `200` keeping the blocked supplier and no origin; `400 REQUIRED`; `200` then `400 REQUIRED`; `403` with `params.permission` `supplier.read`; `200`, no change; `200` | The audit names each change | api |
+
+**Designed test cases of revision 12a-2 still to build** (they join the table above with their stage):
+
+- TC-INV-005-21 | The flags follow the kind (revision 12a-2, stage 2; A5) | A good with no history, for purchase, consumption on | `{ "kind": "SERVICIO", "minimum": 0 }`; then `{ "kind": "PRODUCTO" }`; a service with `{ "purchasable": true }` | `200` with `purchasable` and `consumable` false; `200` with `purchasable` true; `400 NOT_ALLOWED_VALUE` | As the owner role the database refuses a service with `purchasable` true (`product_service_flags_ck`) | api
+- TC-INV-005-22 | The flag change waits for a document holding the product (revision 12a-2, stage 2; BR-INV-017) | A good for purchase; a supplier invoice being recorded with it, its transaction held after `fixInventory` | `{ "purchasable": false }` during the hold; release | The change waits, then `200` after the invoice commits | The invoice was recorded with the flag on; a second invoice afterwards is refused (TC-PAY-003-38) | api
+- TC-INV-005-23 | The card on screen (revision 12a-2, stage 4) | The product E2E-001 | "Editar", "Disponible para ventas" off, "Guardar"; the counter's picker; then on again | The notice; the product is not offered at the counter; offered again | Restored in `finally` | e2e
 
 **Designed test cases of revision 12a still to build** (they join the table above with their stage):
 
@@ -1678,6 +1760,106 @@ Item (`ItemClassResponse`): `id`, `version`, `createdAt`, `createdBy`, `updatedA
 
 ---
 
+### UC-INV-015: See a product's purchase history
+
+**Goal:** The buyer or the logistics manager sees when a product was bought, from whom, how much and at what unit cost.
+
+**Description:** Lists the inventory lines of the company's live supplier invoices that name the product, newest first: the invoice's date and number, the supplier's NIT and name as the invoice copied them, the branch the stock entered, the quantity, the line's base (the value its stock entered at, BR-INV-011) and the unit cost it gives. The product's page shows it in the tab "Compras". The lines live in `purchasing`, so `purchasing` serves this endpoint (package `purchasing.pay`), as `reporting` serves the inventory book of UC-INV-007; the product is read through `inventory.api.Products`. Slice 12a-2 (designed 2026-12-03, review 4k).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader (holding both codes) |
+| Trigger | The tab "Compras" on the product's page |
+
+**Preconditions:** Permissions `supplier_invoice.read` and `product.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-INV-011, BR-PAY-012, BR-APR-005
+
+**Prototype:** V136 `astra-inv60-js`, the tab "Proveedor / historial" (L13408). Deliberate differences: rows of "Prototype parity".
+
+**Counts:** plain COUNT of the product's live inventory lines (justified: one product's purchases, at most a few thousand rows, read when a person opens the tab; `db/CLAUDE.md`, "Counters", rule 5). `total` is always present.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens the tab "Compras" on a product's page |
+| 2 | Web | Sends `GET /api/v1/products/{id}/purchases` |
+| 3 | System | Checks `product.read` as well; finds the product (`inventory.api.Products`) |
+| 4 | System | Reads the `INVENTARIO` lines naming the product (`supplier_invoice_line_product_idx`) of the invoices `CONTABILIZADA`, joined with their invoice and branch, ordered by the invoice's date descending, its number descending and the line number, one page plus one row, and the count |
+| 5 | System | Answers `200` with the page and `total` |
+| 6 | Web | Shows the table: Fecha, Factura (a link to the invoice), Proveedor (name and NIT), Sucursal, Cantidad, Costo unitario sin IVA, Valor; "Cargar más" pages; empty: "Sin compras registradas para este artículo." |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Without `supplier_invoice.read`: `403` with `params.permission` = `supplier_invoice.read`; with it but without `product.read`: `403` with `params.permission` = `product.read` |
+| 2 | Web | The tab is hidden for a user without `supplier_invoice.read` |
+
+**E2: Not found** (at Step 3) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The id does not exist, belongs to another tenant, or is not a UUID: `404` |
+
+**E3: Invalid parameters** (at Step 3) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`, `PAGE_SIZE_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An unknown parameter: `400 QUERY_PARAM_INVALID`; a sort field outside the whitelist: `400 SORT_FIELD_INVALID`; a `size` above 200: `400 PAGE_SIZE_INVALID` |
+
+#### Alternative Flows
+
+**A1: A service, or a product never bought** (at Step 4)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | No line names it: an empty page, `total` 0 |
+
+**A2: A voided invoice** (at Step 4)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A voided invoice (`ANULADA`) bought nothing (its stock went back out, BR-INV-012): its lines are left out |
+
+#### API Endpoint
+
+`GET /api/v1/products/{id}/purchases`: synchronous, served by `purchasing`. **Offset pagination** (`page`, `size` up to 200, default 50). No filter. Sortable field: `invoiceDate`; default `-invoiceDate`, then the number descending and the line number, the id last (`invoiceDate` ascending reverses the date and number). Served by `supplier_invoice_line (tenant_id, product_id)` and the invoice's primary key; the sort is over one product's lines (the plan is recorded at the build).
+
+Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, the invoice's copies, BR-PAY-010), `branch` (`{ id, code, name }`), `lineNo`, `quantity` (thousandths), `base` (cents: the line's value without IVA when the IVA is credited, the whole amount otherwise, the value its stock entered at), `unitCost` (cents per unit, `base` × 1000 / `quantity` rounded half away from zero).
+
+**Sample Response** `200`
+
+```json
+{
+  "items": [
+    { "invoice": { "id": "0193d0a0-2b00-7a10-8c01-000000000i07", "number": "CMP-2026-000007" }, "invoiceDate": "2026-11-28",
+      "supplier": { "nit": "1234567K", "name": "Distribuidora La Central, S.A." },
+      "branch": { "id": "…", "code": "0101", "name": "Sucursal Centro" },
+      "lineNo": 1, "quantity": 24000, "base": 5040, "unitCost": 210 }
+  ],
+  "page": { "size": 50, "hasNext": false, "total": 1 }
+}
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (404), `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `PAGE_SIZE_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INV-015-01 | The history on screen (stage 4) | The demo product with a recorded purchase | Open its page, the tab "Compras" | The purchase's row | The invoice's number opens the invoice | e2e |
+| TC-INV-015-02 | Default order, voided left out (stage 3) | A product on three invoices: two on one date (numbers 7 and 8), one earlier with two lines of it; a fourth invoice voided | `GET /products/{id}/purchases` | `200` | Invoice 8, 7, then the earlier one's lines 1 and 2; the voided invoice's line absent; `total` 4; `unitCost` rounded half away from zero; `supplier` the invoice's copy | api |
+| TC-INV-015-03 | Paging and sort (stage 3) | The same | `size=2`, `page=2`; `sort=invoiceDate`; `sort=quantity`; `size=201`; `foo=1` | The third and fourth rows; the earliest first; `400 SORT_FIELD_INVALID`; `400 PAGE_SIZE_INVALID`; `400 QUERY_PARAM_INVALID` | | api |
+| TC-INV-015-04 | Permissions (stage 3) | A user with `product.read` only; one with `supplier_invoice.read` only | `GET` as each | `403` with `params.permission` `supplier_invoice.read`, then `product.read` | | api |
+| TC-INV-015-05 | Not found and tenant isolation (stage 3) | A product bought in tenant A | `GET` it as a user of B; a random id; `abc` | `404 RESOURCE_NOT_FOUND` each time | | api |
+| TC-INV-015-06 | A service and a product never bought (stage 3) | A service; a good with an opening movement only | `GET` each | `200`, empty, `total` 0 | | api |
+
 ## Implementation Status
 
 Backend built 2026-11-21 (roadmap increment 5, approved by the user: "continue with recommended"): module `inventory` (`inv`), the migrations `inv_stock` and `apr_round_steps` (ADR-0017, amended 2026-11-21), the demo seeds `db/seeds/090_demo_inventory.sql`, the permissions in the seeded profiles and the register row C-003 (`db/COUNTERS.md`, reconciled by `stock_balance_drift()`). UC-INV-007 is served by the `reporting` module with the other books (`reporting.fin.InventoryBook`); the use case stays INV. The database was reviewed by db-reviewer (three blockers fixed: a skipped insert moved balances, a transfer's movements needed no transfer, the counter had no register row). BR-INV-005 becomes Confirmed with the screens.
@@ -1698,10 +1880,10 @@ Web built 2026-11-21: the area `inventory` (`web/projects/areas/inventory`), rou
 | UC | Status |
 |---|---|
 | UC-INV-001 | Implemented (backend and web); revision 12a: the class, the accounts and the business line backend implemented 2026-12-01 (stage 2a, `ProductClassApiTest`); web 2026-12-02 (stage 4b: the class filter, `?clase=<id>`); the fixed inventory account built 2026-12-03 (slice 12b: `stock_movement_fix_account_tg`, `product_guard`, `inventoryAccountFixed`, E9; TC-INV-005-09) |
-| UC-INV-002 | Implemented (backend and web); revision 12a: the class, the accounts and the business line backend implemented 2026-12-01 (stage 2a, `ProductClassApiTest`); `history` for `product.update` 2026-12-02 (stage 4b, TC-INV-002-05); web 2026-12-02 (stage 4b: the class among the data and the card "Cuentas que se aplican" with each account's source); the fixed inventory account built 2026-12-03 (slice 12b: `stock_movement_fix_account_tg`, `product_guard`, `inventoryAccountFixed`, E9; TC-INV-005-09) |
+| UC-INV-002 | Implemented (backend and web); revision 12a: the class, the accounts and the business line backend implemented 2026-12-01 (stage 2a, `ProductClassApiTest`); `history` for `product.update` 2026-12-02 (stage 4b, TC-INV-002-05); web 2026-12-02 (stage 4b: the class among the data and the card "Cuentas que se aplican" with each account's source); the fixed inventory account built 2026-12-03 (slice 12b: `stock_movement_fix_account_tg`, `product_guard`, `inventoryAccountFixed`, E9; TC-INV-005-09); revision 12a-2 stage 1 (the origin, the main supplier, the coverage days) backend implemented 2026-12-03 (`ProductCardApiTest`; the dialog sends the origin, the rest of the card's web is stage 4) |
 | UC-INV-003 | Implemented (backend and web); the kinds `COMPRA` and `ANULACION_COMPRA`: backend and web (labels "Compra" and "Anulación de compra") with increment 6c-1; `VENTA` and `ANULACION_VENTA` designed with increment 7b-1, built 2026-11-25 (`V20261125100200__inv_sale_kinds`; the labels "Venta" and "Anulación de venta" with the web of 7b-1); the kardex row shows the sale's VTA number as text, as the invoice's; the kardex row shows the invoice's CMP number as text, not a link (the use case asks for none) |
-| UC-INV-004 | Implemented (backend and web); revision 12a: the class, the accounts and the business line backend implemented 2026-12-01 (stage 2a, `ProductClassApiTest`); web 2026-12-02 (stage 4b: the class picker and, for `item_account.update`, the accounts and the business line, TC-INV-004-10); the fixed inventory account built 2026-12-03 (slice 12b: `stock_movement_fix_account_tg`, `product_guard`, `inventoryAccountFixed`, E9; TC-INV-005-09) (the kind change is UC-INV-005's, stage 2b); the controlled-account guards built 2026-12-02 (slice 12a stage 3: `item_account_guard`, TC-INV-013-09; the other direction through `ledger.api.ControlledAccounts`, `ItemControlledAccounts`) |
-| UC-INV-005 | Implemented (backend and web); revision 12a: the class, the accounts and the business line backend implemented 2026-12-01 (stage 2a, `ProductClassApiTest`); the kind change backend implemented 2026-12-02 (stage 2b: migrations `pur_product_kind_history`, `sal_product_kind_history`, `inv_product_kind`, `inventory.api.ProductHistory`, `ProductKindApiTest`, and TC-INV-005-15 and 16 in `purchasing` and `integrations`); web 2026-12-02 (stage 4b: the kind offered while `history` is empty, the class, the accounts, A3's emptying on a switch to SERVICIO, TC-INV-005-12); the fixed inventory account built 2026-12-03 (slice 12b: `stock_movement_fix_account_tg`, `product_guard`, `inventoryAccountFixed`, E9; TC-INV-005-09); the controlled-account guards built 2026-12-02 (slice 12a stage 3: `item_account_guard`, TC-INV-013-09; the other direction through `ledger.api.ControlledAccounts`, `ItemControlledAccounts`) |
+| UC-INV-004 | Implemented (backend and web); revision 12a: the class, the accounts and the business line backend implemented 2026-12-01 (stage 2a, `ProductClassApiTest`); web 2026-12-02 (stage 4b: the class picker and, for `item_account.update`, the accounts and the business line, TC-INV-004-10); the fixed inventory account built 2026-12-03 (slice 12b: `stock_movement_fix_account_tg`, `product_guard`, `inventoryAccountFixed`, E9; TC-INV-005-09) (the kind change is UC-INV-005's, stage 2b); the controlled-account guards built 2026-12-02 (slice 12a stage 3: `item_account_guard`, TC-INV-013-09; the other direction through `ledger.api.ControlledAccounts`, `ItemControlledAccounts`); revision 12a-2 stage 1 (the origin, the main supplier, the coverage days and the generated code) backend implemented 2026-12-03 (`ProductCardApiTest`; the dialog sends the origin, the rest of the card's web is stage 4) |
+| UC-INV-005 | Implemented (backend and web); revision 12a: the class, the accounts and the business line backend implemented 2026-12-01 (stage 2a, `ProductClassApiTest`); the kind change backend implemented 2026-12-02 (stage 2b: migrations `pur_product_kind_history`, `sal_product_kind_history`, `inv_product_kind`, `inventory.api.ProductHistory`, `ProductKindApiTest`, and TC-INV-005-15 and 16 in `purchasing` and `integrations`); web 2026-12-02 (stage 4b: the kind offered while `history` is empty, the class, the accounts, A3's emptying on a switch to SERVICIO, TC-INV-005-12); the fixed inventory account built 2026-12-03 (slice 12b: `stock_movement_fix_account_tg`, `product_guard`, `inventoryAccountFixed`, E9; TC-INV-005-09); the controlled-account guards built 2026-12-02 (slice 12a stage 3: `item_account_guard`, TC-INV-013-09; the other direction through `ledger.api.ControlledAccounts`, `ItemControlledAccounts`); revision 12a-2 stage 1 (the origin, the main supplier, the coverage days) backend implemented 2026-12-03 (`ProductCardApiTest`; the dialog sends the origin, the rest of the card's web is stage 4) |
 | UC-INV-006 | Implemented (backend and web) |
 | UC-INV-007 | Implemented (backend and web); the purchases' movements at their stock date: backend implemented with increment 6c-1 (TC-PAY-003-27); the sales' designed with increment 7b-1, backend built 2026-11-25 (TC-SAL-003-26, in `reporting`); the screen needed no change |
 | UC-INV-008 | Implemented (backend and web) |
@@ -1711,14 +1893,15 @@ Web built 2026-11-21: the area `inventory` (`web/projects/areas/inventory`), rou
 | UC-INV-012 | Implemented (backend and web). Backend 2026-12-01 (slice 12a stage 1: migration `inv_item_class`, `ItemClassController`, `ItemClassService`, `ItemAccountRules`, `ItemClassApiTest`); web 2026-12-02 (stage 4a: "Clases y familias", `/inventario/clases`, `inventory.catalogue.spec.ts`; departures below) |
 | UC-INV-013 | Implemented (backend and web). Backend 2026-12-01 (slice 12a stage 1: migration `inv_item_class`, `ItemClassController`, `ItemClassService`, `ItemAccountRules`, `ItemClassApiTest`); web 2026-12-02 (stage 4a: "Clases y familias", `/inventario/clases`, `inventory.catalogue.spec.ts`; departures below); the controlled-account guards built 2026-12-02 (slice 12a stage 3: `item_account_guard`, TC-INV-013-09; the other direction through `ledger.api.ControlledAccounts`, `ItemControlledAccounts`) |
 | UC-INV-014 | Implemented (backend and web). Backend 2026-12-01 (slice 12a stage 1: migration `inv_item_class`, `ItemClassController`, `ItemClassService`, `ItemAccountRules`, `ItemClassApiTest`); web 2026-12-02 (stage 4a: "Clases y familias", `/inventario/clases`, `inventory.catalogue.spec.ts`; departures below); the controlled-account guards built 2026-12-02 (slice 12a stage 3: `item_account_guard`, TC-INV-013-09; the other direction through `ledger.api.ControlledAccounts`, `ItemControlledAccounts`) |
+| UC-INV-015 | Designed (slice 12a-2, 2026-12-03); served by `purchasing` |
 
 ## Error Codes Used
 
 | Code | HTTP | Used by |
 |---|---|---|
 | `APR_SEGREGATION_OF_DUTIES` | 422 | UC-INV-010, UC-INV-011 |
-| `AUTH_FORBIDDEN` | 403 | UC-INV-001..011 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-INV-001..011 |
+| `AUTH_FORBIDDEN` | 403 | UC-INV-001..015 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-INV-001..015 |
 | `CSRF_TOKEN_INVALID` | 403 | UC-INV-004, UC-INV-005, UC-INV-009..011 |
 | `CURSOR_INVALID` | 400 | UC-INV-003 |
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-INV-004, UC-INV-009 |
@@ -1730,12 +1913,14 @@ Web built 2026-11-21: the area `inventory` (`web/projects/areas/inventory`), rou
 | `INV_ITEM_ACCOUNT_NOT_ALLOWED` | 422 | UC-INV-004, UC-INV-005, UC-INV-013, UC-INV-014 |
 | `INV_PRODUCT_HAS_HISTORY` | 409 | UC-INV-005 |
 | `INV_PRODUCT_KIND_CHANGED` | 409 | raised through `inventory.api` (`StockEntries.purchaseIn`, `StockEntries.saleOut`, `Products.shareServices`) for UC-PAY-003 and UC-SAL-003 |
+| `INV_PRODUCT_NOT_FOR_PURCHASE` | 422 | designed with slice 12a-2: UC-PUR-003, UC-PUR-004, UC-PAY-003 (BR-INV-017) |
+| `INV_PRODUCT_NOT_FOR_SALE` | 422 | designed with slice 12a-2: UC-SAL-003 (BR-INV-017) |
 | `INV_TRANSFER_STATUS_INVALID` | 409 | UC-INV-010, UC-INV-011 |
-| `PAGE_SIZE_INVALID` | 400 | UC-INV-001, UC-INV-003, UC-INV-006..008 |
-| `QUERY_PARAM_INVALID` | 400 | UC-INV-001, UC-INV-003, UC-INV-006..008 |
-| `RESOURCE_NOT_FOUND` | 404 | UC-INV-002, UC-INV-003, UC-INV-005, UC-INV-010, UC-INV-011 |
+| `PAGE_SIZE_INVALID` | 400 | UC-INV-001, UC-INV-003, UC-INV-006..008, UC-INV-015 |
+| `QUERY_PARAM_INVALID` | 400 | UC-INV-001, UC-INV-003, UC-INV-006..008, UC-INV-015 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-INV-002, UC-INV-003, UC-INV-005, UC-INV-010, UC-INV-011, UC-INV-015 |
 | `SERVICE_UNAVAILABLE` | 503 | UC-INV-009, UC-INV-010 |
-| `SORT_FIELD_INVALID` | 400 | UC-INV-001, UC-INV-008 |
+| `SORT_FIELD_INVALID` | 400 | UC-INV-001, UC-INV-008, UC-INV-015 |
 | `VALIDATION_FAILED` | 400 | UC-INV-004, UC-INV-005, UC-INV-009, UC-INV-011 |
 | `VERSION_CONFLICT` | 412 | UC-INV-005, UC-INV-010, UC-INV-011 |
 | `VERSION_REQUIRED` | 428 | UC-INV-005, UC-INV-010, UC-INV-011 |
@@ -1749,9 +1934,11 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 | `item_account.update` | UC-INV-004, UC-INV-005, UC-INV-013, UC-INV-014; on top of the use case's own code | `ADMIN` only |
 | `item_class.create` | UC-INV-013 | `ADMIN`, `LOG_GER` |
 | `item_class.update` | UC-INV-014 | `ADMIN`, `LOG_GER` |
-| `product.read` | UC-INV-001, UC-INV-002, UC-INV-012 | `ADMIN`, `LOG_GER`, `COMPRAS_AUX`, `COMPRAS_REV`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
+| `product.read` | UC-INV-001, UC-INV-002, UC-INV-012; UC-INV-015 with `supplier_invoice.read` | `ADMIN`, `LOG_GER`, `COMPRAS_AUX`, `COMPRAS_REV`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
 | `product.create` | UC-INV-004 | `ADMIN`, `LOG_GER` |
 | `product.update` | UC-INV-005 | `ADMIN`, `LOG_GER` |
+| `supplier_invoice.read` | UC-INV-015 (the endpoint's code; `purchasing`'s), with `product.read` | `ADMIN`, `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
+| `supplier.read` | UC-INV-004, UC-INV-005 (naming a main supplier), UC-INV-002 (seeing it); `partners`' code | as in `PERMISSIONS.md` |
 | `stock.read` | UC-INV-003, UC-INV-006 | `ADMIN`, `LOG_GER`, `COMPRAS_AUX`, `COMPRAS_REV`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
 | `stock_cost.read` | UC-INV-001..003, UC-INV-006, UC-INV-008 (cost and value fields) | `ADMIN`, `LOG_GER`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
 | `stock_transfer.read` | UC-INV-008 | `ADMIN`, `LOG_GER`, `COMPRAS_AUX`, `CONTADOR`, `FIN_GER`, `AUDITOR` |

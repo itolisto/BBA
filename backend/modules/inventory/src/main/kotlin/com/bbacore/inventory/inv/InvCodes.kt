@@ -72,6 +72,9 @@ internal object InvPermissions {
     const val STOCK_TRANSFER_APPROVE = "stock_transfer.approve"
     const val STOCK_TRANSFER_CREATE = "stock_transfer.create"
     const val STOCK_TRANSFER_READ = "stock_transfer.read"
+
+    /** `partners`' code: naming a product's main supplier needs it, and the card shows the supplier only with it (UC-INV-002/004/005). */
+    const val SUPPLIER_READ = "supplier.read"
 }
 
 @Component

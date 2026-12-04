@@ -191,7 +191,7 @@ class ProductApiTest : AbstractApiTest() {
         val c = company()
         val created =
             c.admin
-                .post(path, """{"code":"AB-001","name":"Agua pura 600 ml"}""", key())
+                .post(path, """{"origin":"LOCAL","code":"AB-001","name":"Agua pura 600 ml"}""", key())
                 .andExpect(status().isCreated)
                 .andExpect(header().exists("Location"))
                 .andExpect(header().string("ETag", "\"1\""))
@@ -212,39 +212,48 @@ class ProductApiTest : AbstractApiTest() {
         c.product(""""barcode":"123"""", code = "TAKEN")
         val bad =
             c.admin
-                .post(path, """{"code":"ab 1","name":"","priceTiers":[{"fromQuantity":5,"unitPrice":1}]}""", key())
+                .post(path, """{"origin":"LOCAL","code":"ab 1","name":"","priceTiers":[{"fromQuantity":5,"unitPrice":1}]}""", key())
                 .expectError(400, "VALIDATION_FAILED")
         assertTrue(bad.fieldNames().containsAll(listOf("code", "name", "priceTiers")), bad.body())
-        val dup = c.admin.post(path, """{"code":"TAKEN","name":"x","barcode":"123"}""", key()).expectError(400, "VALIDATION_FAILED")
+        val dup =
+            c.admin
+                .post(
+                    path,
+                    """{"origin":"LOCAL","code":"TAKEN","name":"x","barcode":"123"}""",
+                    key(),
+                ).expectError(400, "VALIDATION_FAILED")
         assertEquals(listOf("NOT_UNIQUE", "NOT_UNIQUE"), dup.fieldCodes())
         c.admin
             .post(
                 path,
-                """{"code":"T2","name":"x","priceTiers":[{"fromQuantity":0,"unitPrice":1},{"fromQuantity":0,"unitPrice":2}]}""",
+                """{"origin":"LOCAL","code":"T2","name":"x","priceTiers":[{"fromQuantity":0,"unitPrice":1},{"fromQuantity":0,"unitPrice":2}]}""",
                 key(),
             ).expectError(400, "VALIDATION_FAILED")
         val service =
             c.admin
                 .post(
                     path,
-                    """{"code":"S1","name":"x","kind":"SERVICIO","minimum":1000}""",
+                    """{"origin":"LOCAL","code":"S1","name":"x","kind":"SERVICIO","minimum":1000}""",
                     key(),
                 ).expectError(400, "VALIDATION_FAILED")
         assertEquals(listOf("minimum"), service.fieldNames())
-        c.admin.post(path, """{"code":"K1","name":"x","kind":"OTRO"}""", key()).expectError(400, "VALIDATION_FAILED")
-        c.admin.post(path, """{"code":"U1","name":"x","color":"rojo"}""", key()).expectError(400, "VALIDATION_FAILED")
+        c.admin.post(path, """{"origin":"LOCAL","code":"K1","name":"x","kind":"OTRO"}""", key()).expectError(400, "VALIDATION_FAILED")
+        c.admin.post(path, """{"origin":"LOCAL","code":"U1","name":"x","color":"rojo"}""", key()).expectError(400, "VALIDATION_FAILED")
     }
 
     @Test
     fun `TC-INV-004-04 idempotent replay, TC-INV-004-05 no permission`() {
         val c = company()
         val k = key()
-        val first = c.admin.post(path, """{"code":"R-1","name":"Uno"}""", k).andExpect(status().isCreated)
-        val again = c.admin.post(path, """{"code":"R-1","name":"Uno"}""", k).andExpect(status().isCreated)
+        val first = c.admin.post(path, """{"origin":"LOCAL","code":"R-1","name":"Uno"}""", k).andExpect(status().isCreated)
+        val again = c.admin.post(path, """{"origin":"LOCAL","code":"R-1","name":"Uno"}""", k).andExpect(status().isCreated)
         assertEquals(first.read<String>("$.id"), again.read<String>("$.id"))
         assertEquals(1, c.admin.get(path).read<Int>("$.page.total"))
-        c.admin.post(path, """{"code":"R-1","name":"Uno"}""").expectError(400, "VALIDATION_FAILED")
-        signedIn(c.tenant, PRODUCT_READ).post(path, """{"code":"R-2","name":"Dos"}""", key()).expectError(403, "AUTH_FORBIDDEN")
+        c.admin.post(path, """{"origin":"LOCAL","code":"R-1","name":"Uno"}""").expectError(400, "VALIDATION_FAILED")
+        signedIn(
+            c.tenant,
+            PRODUCT_READ,
+        ).post(path, """{"origin":"LOCAL","code":"R-2","name":"Dos"}""", key()).expectError(403, "AUTH_FORBIDDEN")
     }
 
     // ---- UC-INV-005 -----------------------------------------------------------------------------------------------------------

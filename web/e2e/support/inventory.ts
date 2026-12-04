@@ -58,7 +58,7 @@ export async function branchId(page: Page, code: string): Promise<string> {
 /** Creates a product through the API as [page]'s user. */
 export async function createProduct(page: Page, body: Record<string, unknown>): Promise<ProductJson> {
   const answer = await page.request.post('/api/v1/products', {
-    data: body,
+    data: { origin: 'LOCAL', ...body },
     headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
   });
   if (answer.status() !== 201) throw new Error(`creating ${String(body['code'])} answered ${answer.status()}: ${await answer.text()}`);

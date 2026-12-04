@@ -123,7 +123,7 @@ function priceValidator(control: AbstractControl<number | null>): ValidationErro
                   [label]="'inventory.fields.code' | translate"
                   [control]="form.controls.code"
                   [maxLength]="limits.code"
-                  [hint]="'inventory.dialog.codeHint' | translate"
+                  [hint]="codeHint()"
                   name="code"
                 />
                 <bba-select [label]="'inventory.fields.kind' | translate" [control]="form.controls.kind" [options]="kinds" />
@@ -154,6 +154,12 @@ function priceValidator(control: AbstractControl<number | null>): ValidationErro
                 [control]="form.controls.classId"
                 [options]="classOptions()"
                 [hint]="'inventory.dialog.classHint' | translate"
+              />
+              <bba-select
+                data-testid="origin"
+                [label]="'inventory.fields.origin' | translate"
+                [control]="form.controls.origin"
+                [options]="origins"
               />
               <bba-field
                 [label]="'inventory.fields.unit' | translate"
@@ -372,15 +378,45 @@ export class ProductDialog implements OnInit {
       .filter((node) => node.active || node.id === stored)
       .map((node) => ({ value: node.id, code: node.path, label: node.name }));
   });
+  protected readonly origins: SelectOption[] = (['LOCAL', 'IMPORTADO'] as const).map((value) => ({
+    value,
+    label: this.translate.instant(`inventory.origin.${value}`) as string
+  }));
+  /** BR-INV-018: the family a new product's code is generated from (the chosen family, or a subfamily's parent), else null. */
+  private readonly family = computed<CatalogueNode | null>(() => {
+    const node = this.nodes().find((n) => n.id === this.classValue());
+    if (!node || node.level < 2) return null;
+    return node.level === 2 ? node : (this.nodes().find((n) => n.id === node.parentId) ?? null);
+  });
+  private readonly codeValue = signal('');
+  /** The code's hint: on a family left blank, the code the server generates (UC-INV-004 A2). */
+  protected readonly codeHint = computed<string>(() => {
+    const family = this.family();
+    if (family && this.codeValue().trim() === '') {
+      return this.translate.instant('inventory.dialog.codeGenerated', { prefix: family.path.replace('/', '-') }) as string;
+    }
+    return this.translate.instant('inventory.dialog.codeHint') as string;
+  });
   protected readonly kinds: SelectOption[] = (['PRODUCTO', 'SERVICIO'] as const).map((value) => ({
     value,
     label: this.translate.instant(`inventory.kind.${value}`) as string
   }));
 
   protected readonly form = new FormGroup({
+    // Required unless the product sits on a family or a subfamily, whose code the server generates (checked in save()).
     code: new FormControl('', {
       nonNullable: true,
-      validators: [Validators.required, Validators.maxLength(LIMITS.code), codeValidator]
+      validators: [
+        Validators.maxLength(LIMITS.code),
+        codeValidator,
+        // BR-INV-018: a new product needs a code unless it sits on a family or a subfamily, whose code the server generates.
+        (control: AbstractControl<string>): ValidationErrors | null =>
+          !this.data.product && control.value.trim() === '' && !this.family() ? { required: true } : null
+      ]
+    }),
+    // Required on a new product; a product from before slice 12a-2 may have none until it is set (UC-INV-005).
+    origin: new FormControl<string | null>(this.data.product ? (this.data.product.origin ?? null) : 'LOCAL', {
+      validators: this.data.product?.origin === null ? [] : [Validators.required]
     }),
     kind: new FormControl<string | null>('PRODUCTO', { validators: [Validators.required] }),
     name: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(LIMITS.name)] }),
@@ -419,6 +455,7 @@ export class ProductDialog implements OnInit {
     this.form.controls.code.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => {
       const upper = value.toUpperCase();
       if (upper !== value) this.form.controls.code.setValue(upper);
+      this.codeValue.set(upper);
     });
     this.form.controls.kind.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => {
       this.kindValue.set(value === 'SERVICIO' ? 'SERVICIO' : 'PRODUCTO');
@@ -434,7 +471,10 @@ export class ProductDialog implements OnInit {
         for (const field of GOODS_ONLY) this.form.controls[field].setValue(own[field]);
       }
     });
-    this.form.controls.classId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((id) => this.classValue.set(id));
+    this.form.controls.classId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((id) => {
+      this.classValue.set(id);
+      this.form.controls.code.updateValueAndValidity({ emitEvent: false }); // a family makes the code optional
+    });
     void this.loadNodes();
     if (this.readAccounts) void this.loadAccounts();
     if (this.readDimensions) void this.loadBusinessLines();
@@ -482,8 +522,9 @@ export class ProductDialog implements OnInit {
     this.form.markAllAsTouched();
     const read = readTiers(this.tiers.getRawValue() as TierDraft[]);
     if ('problem' in read) this.tierProblem.set({ key: `inventory.dialog.tierProblem.${read.problem}`, params: { row: read.row + 1 } });
-    if (this.form.invalid || 'problem' in read) return;
     const current = this.baseline();
+    if (!current) this.form.controls.code.updateValueAndValidity({ emitEvent: false }); // the catalogue may have loaded since
+    if (this.form.invalid || 'problem' in read) return;
     // A3: a product that names an inventory or cost account becomes a service only by emptying them, which needs item_account.update.
     const own = current ? this.stored(current) : null;
     if (current && this.kind() === 'SERVICIO' && current.kind === 'PRODUCTO' && !this.canAccounts && GOODS_ONLY.some((f) => own![f])) {
@@ -590,8 +631,9 @@ export class ProductDialog implements OnInit {
     const v = this.form.getRawValue();
     const kind = (v.kind ?? 'PRODUCTO') as Kind;
     return {
-      code: v.code.trim(),
+      ...(v.code.trim() ? { code: v.code.trim() } : {}),
       name: v.name.trim(),
+      origin: (v.origin ?? 'LOCAL') as ProductRequest['origin'],
       ...(v.barcode.trim() ? { barcode: v.barcode.trim() } : {}),
       ...(v.category.trim() ? { category: v.category.trim() } : {}),
       kind,
@@ -619,6 +661,7 @@ export class ProductDialog implements OnInit {
     const minimum = kind === 'SERVICIO' ? 0 : (parseQuantity(v.minimum) ?? 0);
     if (minimum !== current.minimum) body['minimum'] = minimum;
     if ((v.classId ?? null) !== (current.itemClass?.id ?? null)) body['classId'] = v.classId ?? null;
+    if (v.origin && v.origin !== (current.origin ?? null)) body['origin'] = v.origin;
     const stored = this.stored(current);
     for (const field of REF_FIELDS) {
       // A service's inventory and cost accounts are emptied with the switch (A3), whoever may read the pickers.
@@ -641,6 +684,7 @@ export class ProductDialog implements OnInit {
         unit: product.unit,
         minimum: quantityText(product.minimum),
         classId: product.itemClass?.id ?? null,
+        origin: product.origin ?? null,
         ...this.stored(product)
       },
       { emitEvent: false }

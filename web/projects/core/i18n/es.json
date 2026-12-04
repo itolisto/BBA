@@ -51,6 +51,8 @@
       "INV_MOVEMENT_BEFORE_LAST": "El artículo {{product}} tiene en esa sucursal un movimiento de inventario con fecha posterior a hoy, así que no se puede registrar un movimiento con la fecha de hoy. Consulte al administrador.",
       "INV_PRODUCT_HAS_HISTORY": "El artículo ya tiene movimientos, órdenes, facturas o ventas: su tipo no se puede cambiar.",
       "INV_PRODUCT_KIND_CHANGED": "El tipo del artículo {{product}} cambió mientras se registraba el documento. Vuelva a intentarlo.",
+      "INV_PRODUCT_NOT_FOR_PURCHASE": "El artículo {{product}} (línea {{lineNo}}) no está disponible para compras.",
+      "INV_PRODUCT_NOT_FOR_SALE": "El artículo {{product}} (línea {{lineNo}}) no está disponible para ventas.",
       "INV_TRANSFER_STATUS_INVALID": "El traslado ya no está pendiente.",
       "JRN_ACCOUNT_INACTIVE": "La partida usa una cuenta inactiva.",
       "JRN_ACCOUNT_NOT_POSTING": "La partida usa una cuenta de agrupación.",

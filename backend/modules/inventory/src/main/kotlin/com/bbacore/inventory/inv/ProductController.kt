@@ -233,13 +233,14 @@ internal class ProductController(
     ): ProductValues {
         val accepted =
             if (create) {
-                arrayOf(CODE, NAME, BARCODE, CATEGORY, KIND, UNIT, MINIMUM, PRICE_TIERS, *CLASS_AND_ACCOUNTS)
+                arrayOf(CODE, NAME, BARCODE, CATEGORY, KIND, UNIT, MINIMUM, PRICE_TIERS, *CLASS_AND_ACCOUNTS, *CARD)
             } else {
-                arrayOf(NAME, BARCODE, CATEGORY, KIND, UNIT, MINIMUM, PRICE_TIERS, ACTIVE, *CLASS_AND_ACCOUNTS)
+                arrayOf(NAME, BARCODE, CATEGORY, KIND, UNIT, MINIMUM, PRICE_TIERS, ACTIVE, *CLASS_AND_ACCOUNTS, *CARD)
             }
         val fields = JsonBody.of(body, *accepted)
         val extra = mutableListOf<FieldError>()
-        val code = if (create) fields.string(CODE, required = true, maxLength = 30, pattern = CODE_FORMAT) else null
+        // Optional: left out on a family or a subfamily it is generated (BR-INV-018); the service answers REQUIRED otherwise.
+        val code = if (create) fields.string(CODE, required = false, maxLength = 30, pattern = CODE_FORMAT) else null
         val name =
             if (create) {
                 fields.string(NAME, required = true, maxLength = 200, trim = true, singleLine = true)
@@ -310,6 +311,32 @@ internal class ProductController(
         val salesAccountId = id(SALES_ACCOUNT)
         val costAccountId = id(COST_ACCOUNT)
         val businessLineId = id(BUSINESS_LINE)
+        val mainSupplierId = id(MAIN_SUPPLIER)
+        // Slice 12a-2: the origin is required on a create and never cleared on a change; the coverage days are optional.
+        val origin =
+            if (create || fields.has(ORIGIN)) {
+                fields.string(ORIGIN, required = true, maxLength = 20)?.let { value ->
+                    ProductOrigin.entries.firstOrNull { it.name == value }
+                        ?: null.also {
+                            extra +=
+                                FieldError(
+                                    ORIGIN,
+                                    FieldErrorCode.NOT_ALLOWED_VALUE,
+                                    mapOf(
+                                        "allowed" to ProductOrigin.entries.map { it.name },
+                                    ),
+                                )
+                        }
+                }
+            } else {
+                null
+            }
+        val coverageDays =
+            when {
+                !fields.has(COVERAGE_DAYS) -> if (create) Patch(null) else null
+                body?.get(COVERAGE_DAYS)?.isNull == true -> Patch(null)
+                else -> Patch(fields.integer(COVERAGE_DAYS, 0, MAX_COVERAGE_DAYS)?.toInt())
+            }
         try {
             fields.validate()
         } catch (refused: ApiException) {
@@ -331,6 +358,9 @@ internal class ProductController(
             salesAccountId = salesAccountId,
             costAccountId = costAccountId,
             businessLineId = businessLineId,
+            origin = origin,
+            mainSupplierId = mainSupplierId,
+            coverageDays = coverageDays,
         )
     }
 
@@ -409,6 +439,13 @@ internal class ProductController(
         const val COST_ACCOUNT = "costAccountId"
         const val BUSINESS_LINE = "businessLineId"
         val CLASS_AND_ACCOUNTS = arrayOf(CLASS_ID, INVENTORY_ACCOUNT, SALES_ACCOUNT, COST_ACCOUNT, BUSINESS_LINE)
+        const val ORIGIN = "origin"
+        const val MAIN_SUPPLIER = "mainSupplierId"
+        const val COVERAGE_DAYS = "coverageDays"
+
+        /** The item card's fields of slice 12a-2 (stage 1). */
+        val CARD = arrayOf(ORIGIN, MAIN_SUPPLIER, COVERAGE_DAYS)
+        const val MAX_COVERAGE_DAYS = 999L
         const val DEFAULT_UNIT = "unidad"
         const val MAX_Q = 50
         const val MAX_TIERS = 10

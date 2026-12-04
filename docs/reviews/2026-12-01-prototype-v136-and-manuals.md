@@ -289,6 +289,17 @@ The user chose 12b before 12a-2 (the recommendation after slice 12a) and approve
 
 Stages: 1 the product's fixed inventory account and `inventory.api.ItemAccounts`; 2 purchases; 3 sales; 4 web, demo and documents.
 
+### 4k. Decisions taken for slice 12a-2, the item card (user, 2026-12-03)
+
+A `prototype-scout` inventory of V136's item card fed the list (`astra-inv60-js` L13367-13429: the flags `meta()` L13375 and `INV61` L13426, read by `registrarCompra` L1496, the purchase-order module L13499, the import L13868, `registrarVenta29` L7453 and the counter's picker L11415; the code `autoCode62` L13389; the history tab L13408; the photo `loadPhoto62` L13393). Consumption, coverage days and origin have no reader in V136 outside the card itself (origin: only the card's test purchase, L13418).
+
+- **Approved list:** UC-INV-015 (new: a product's purchase history, `GET /api/v1/products/{id}/purchases`, `product.read` with `supplier_invoice.read`); UC-INV-001 (filters for purchase, for sale, for consumption, origin; the pickers use them), UC-INV-002 (the card shows the flags, origin, main supplier, coverage days; the supplier only with `supplier.read`), UC-INV-004 and UC-INV-005 (the fields; a code left blank on a family or subfamily is generated; a change to SERVICIO turns "for purchase" and "consumption" off), UC-PUR-003 and UC-PUR-004, UC-PAY-003 (and through it UC-INT-004), UC-SAL-003 (the counter and services included) revised. Rules: BR-INV-017 (the use flags, checked where a line is created or changed, never on voids, returns or transfers) and BR-INV-018 (the generated code) new; the id after BR-INV-015 stays reserved for the factor (12c), as the increment's plan numbered it. Codes `INV_PRODUCT_NOT_FOR_PURCHASE` and `INV_PRODUCT_NOT_FOR_SALE` (422), checked at validation and again under the lock each document already takes. A new module edge `inventory` → `partners` for the main supplier (an `ACTIVO` supplier when named). Existing products: for sale on, consumption off, for purchase on for goods only; their origin stays blank until someone sets it (required on a new product).
+- **Photo: its own slice after 12a-2**, which builds the file storage of `API_CONVENTIONS.md` section 10 (presigned upload to S3, a local stand-in); the photo is its first user.
+- **An approved order's item marked "not for purchase" afterwards: its invoice line is refused**, as V136 does: the flag is checked on every new invoice line, whether an order backs it or not.
+- **The generated code is `CLASS-FAMILY-NNNNN`** (for example `AB-BEB-00001`): one counter per family, no year, a typed code still allowed; recorded as an exception in BR-NUM-002 (Confirmed) and in BR-INV-018.
+
+Stages: 1 origin, main supplier, coverage days and the generated code; 2 the flags with their enforcement in inventory, purchasing and sales together (a flag that can be turned off before it is enforced would mislead, the 12b lesson); 3 the purchase history; 4 web, demo and documents.
+
 ## 5. Next steps
 
 1. The user answered section 4a on 2026-12-01. Next: a proposal to split the **foundations** increment (item master with class and accounts per item, presentation and factor, price setting, opening stock load if asked, the journal's partner and entry classes, reversal date) and its use-case list, sent for approval. **No use case is edited before that approval.** Then use cases and rules are written or revised (skills `write-usecase`, `add-business-rule`), one increment at a time. Before proposing an ADR, consult the advisor.

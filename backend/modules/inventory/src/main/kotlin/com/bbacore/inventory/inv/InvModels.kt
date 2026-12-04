@@ -9,6 +9,9 @@ import java.util.UUID
 /** BR-INV-003: a service never moves stock. */
 internal enum class ProductKind { PRODUCTO, SERVICIO }
 
+/** Where an item is bought (slice 12a-2); read by nothing until imports. */
+internal enum class ProductOrigin { LOCAL, IMPORTADO }
+
 /** BR-INV-005. */
 internal enum class TransferStatus { PENDIENTE, COMPLETADO, RECHAZADO }
 
@@ -48,6 +51,14 @@ internal data class ItemClassRef(
     val code: String,
     val name: String,
     @field:Schema(description = "The codes from the class down, such as `AB/BEB`") val path: String,
+)
+
+@Schema(description = "A product's main supplier (slice 12a-2), as `partners` names it")
+internal data class SupplierBrief(
+    val id: UUID,
+    val code: String,
+    val name: String,
+    @field:Schema(description = "BR-SUP-003; a product keeps a supplier stopped after it was named") val status: String,
 )
 
 @Schema(description = "A product (UC-INV-001, UC-INV-002)")
@@ -91,6 +102,10 @@ internal data class ProductResponse(
                 "no longer changes (BR-INV-015, slice 12b); null in the list",
     )
     val inventoryAccountFixed: Boolean?,
+    @field:Schema(description = "`LOCAL` or `IMPORTADO`; null on a product from before slice 12a-2 until a change sets it")
+    val origin: ProductOrigin?,
+    @field:Schema(description = "Null when it names none, and for a caller without `supplier.read`") val mainSupplier: SupplierBrief?,
+    @field:Schema(description = "Days of sales the stock should cover, or null") val coverageDays: Int?,
     val version: Long,
     val createdAt: Instant,
     val createdBy: UUID?,
@@ -100,7 +115,14 @@ internal data class ProductResponse(
 
 @Schema(description = "The body of UC-INV-004 and UC-INV-005")
 internal data class ProductRequest(
-    @field:Schema(description = "Create only; never changes", maxLength = 30, pattern = "^[A-Z0-9][A-Z0-9._-]*$") val code: String?,
+    @field:Schema(
+        description =
+            "Create only; never changes. Left out for a product on a family or a subfamily, generated as `CLASS-FAMILY-NNNNN` " +
+                "(BR-INV-018)",
+        maxLength = 30,
+        pattern = "^[A-Z0-9][A-Z0-9._-]*$",
+    )
+    val code: String?,
     @field:Schema(maxLength = 200) val name: String?,
     @field:Schema(maxLength = 50, nullable = true) val barcode: String?,
     @field:Schema(maxLength = 60, nullable = true) val category: String?,
@@ -114,6 +136,9 @@ internal data class ProductRequest(
     @field:Schema(description = "Needs `item_account.update`", format = "uuid", nullable = true) val salesAccountId: UUID?,
     @field:Schema(description = "Needs `item_account.update`", format = "uuid", nullable = true) val costAccountId: UUID?,
     @field:Schema(description = "Needs `item_account.update`", format = "uuid", nullable = true) val businessLineId: UUID?,
+    @field:Schema(description = "Required on a create; never cleared once set") val origin: ProductOrigin?,
+    @field:Schema(description = "An `ACTIVO` supplier; needs `supplier.read`", format = "uuid", nullable = true) val mainSupplierId: UUID?,
+    @field:Schema(description = "0 to 999", nullable = true, minimum = "0", maximum = "999") val coverageDays: Int?,
 )
 
 @Schema(description = "One movement of the kardex (UC-INV-003)")

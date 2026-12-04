@@ -72,8 +72,11 @@ class ProductClassApiTest : AbstractApiTest() {
             by: TestClient = admin,
         ): String =
             by
-                .post(products, """{"code":"$code","name":"Producto $code"${if (fields.isEmpty()) "" else ",$fields"}}""", key())
-                .andExpect(status().isCreated)
+                .post(
+                    products,
+                    """{"origin":"LOCAL","code":"$code","name":"Producto $code"${if (fields.isEmpty()) "" else ",$fields"}}""",
+                    key(),
+                ).andExpect(status().isCreated)
                 .read("$.id")
 
         fun opening(product: String) =
@@ -166,7 +169,7 @@ class ProductClassApiTest : AbstractApiTest() {
         val post = { classId: Any ->
             c.admin.post(
                 products,
-                """{"code":"X-${UUID.randomUUID().toString().take(4).uppercase()}","name":"x","classId":"$classId"}""",
+                """{"origin":"LOCAL","code":"X-${UUID.randomUUID().toString().take(4).uppercase()}","name":"x","classId":"$classId"}""",
                 key(),
             )
         }
@@ -180,19 +183,19 @@ class ProductClassApiTest : AbstractApiTest() {
     fun `TC-INV-004-08 accounts not allowed, and a service's inventory or cost account`() {
         val c = Company()
         c.admin
-            .post(products, """{"code":"X1","name":"x","inventoryAccountId":"${c.account("411010101")}"}""", key())
+            .post(products, """{"origin":"LOCAL","code":"X1","name":"x","inventoryAccountId":"${c.account("411010101")}"}""", key())
             .expectError(422, "INV_ITEM_ACCOUNT_NOT_ALLOWED")
             .andExpect(jsonPath("$.params.reason").value("NATURE"))
         // 112010101 sits beside the receivables role's account: an asset, so only the group refuses it as inventory.
         c.admin
-            .post(products, """{"code":"X2","name":"x","inventoryAccountId":"${c.account("112010101")}"}""", key())
+            .post(products, """{"origin":"LOCAL","code":"X2","name":"x","inventoryAccountId":"${c.account("112010101")}"}""", key())
             .expectError(422, "INV_ITEM_ACCOUNT_NOT_ALLOWED")
             .andExpect(jsonPath("$.params.reason").value("SUBLEDGER_GROUP"))
         val service =
             c.admin
                 .post(
                     products,
-                    """{"code":"S1","name":"Servicio","kind":"SERVICIO","inventoryAccountId":"${c.account("113010201")}",
+                    """{"origin":"LOCAL","code":"S1","name":"Servicio","kind":"SERVICIO","inventoryAccountId":"${c.account("113010201")}",
                         |"costAccountId":"${c.account("511010101")}"}
                     """.trimMargin(),
                     key(),
@@ -207,7 +210,7 @@ class ProductClassApiTest : AbstractApiTest() {
         val c = Company()
         val clerk = signedIn(c.tenant, PRODUCT_READ, PRODUCT_CREATE)
         clerk
-            .post(products, """{"code":"X1","name":"x","salesAccountId":"${c.account("411010101")}"}""", key())
+            .post(products, """{"origin":"LOCAL","code":"X1","name":"x","salesAccountId":"${c.account("411010101")}"}""", key())
             .expectError(403, "AUTH_FORBIDDEN")
             .andExpect(jsonPath("$.params.permission").value("item_account.update"))
         assertEquals(0, c.admin.get(products).read<Int>("$.page.total"))

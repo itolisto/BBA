@@ -510,7 +510,9 @@ The list's items carry this shape. The detail (UC-PAY-002) adds `payments` (6c-2
 
 **Postconditions (Success):** An invoice `CONTABILIZADA` with its number, lines, totals, due date and stock date; its entry `POSTED` with origin `PURCHASING`, type `CO`, the document `SUPPLIER_INVOICE` and purpose `MAIN`, the next number of `CO` for the invoice date's year and `reference` the CMP number; a `COMPRA` stock movement per `INVENTARIO` line; the order's status `FACTURADA_PARCIAL` or `FACTURADA` (its `version` one higher); the supplier's `supplier_balance` raised by the total; an `audit_event` `supplier_invoice.record` (INFO) with the number, the supplier's code, the DTE series and number, the invoice date, the total, base and IVA, the number of lines, the codes of the branch, the cost centre, the business line and the project (or `null`), the order's number and its new status (or `null`) and the entry's number (the lines summarised, not copied), and the ledger's `journal_entry.post`.
 
-**Rules:** BR-PAY-001, BR-PAY-002, BR-PAY-003, BR-PAY-007, BR-PAY-008, BR-PAY-009, BR-PAY-010, BR-PAY-012, BR-PUR-004, BR-PUR-005, BR-SUP-003, BR-SUP-006, BR-SUP-010, BR-DIM-002, BR-INV-003, BR-INV-009, BR-INV-010, BR-INV-011, BR-TAX-001, BR-TAX-016, BR-COA-007, BR-INV-015, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-NUM-001, BR-NUM-002, BR-APR-005
+**Revision 12a-2 (designed 2026-12-03, review 4k, not built):** an `INVENTARIO` line's product must be available for purchase (BR-INV-017), whether or not the line bills an order approved before the flag was turned off: checked at step 5 and again at step 8 under the products' lock (`ItemAccounts.fixInventory`), E19. UC-INT-004 records through this flow and gets the same answer.
+
+**Rules:** BR-PAY-001, BR-PAY-002, BR-PAY-003, BR-PAY-007, BR-PAY-008, BR-PAY-009, BR-PAY-010, BR-PAY-012, BR-INV-017, BR-PUR-004, BR-PUR-005, BR-SUP-003, BR-SUP-006, BR-SUP-010, BR-DIM-002, BR-INV-003, BR-INV-009, BR-INV-010, BR-INV-011, BR-TAX-001, BR-TAX-016, BR-COA-007, BR-INV-015, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-NUM-001, BR-NUM-002, BR-APR-005
 
 **Prototype:** `invoiceWorkspace20` L6049 through `bba20NewSupplierInvoice` L7742-7750 and the guard L6268; `postInvoice20` L6053-6069 through `bba20PostInvoice` L6070 and its wrapper L7759-7766; `bba20ConvertPO` L7755. Deliberate differences: rows of "Prototype parity".
 
@@ -659,6 +661,12 @@ The list's items carry this shape. The detail (UC-PAY-002) adds `payments` (6c-2
 |---|---|---|
 | 1 | System | A product of an inventory line, read as a `PRODUCTO` at step 5, changed its kind (UC-INV-005 A3: it had no history) before `inventory.api.StockEntries.purchaseIn` locked it, and is a `SERVICIO` under the lock. Answers `409` with `params.product` (its code), never the movement trigger's `500`; nothing is saved. Recording again refuses the line as E3 does. The same answer reaches UC-INT-004, which records through this flow (UC-INT-005's invoices have no inventory line) |
 
+**E19: A product not for purchase** (at Step 5, and Step 8 under the lock) `INV_PRODUCT_NOT_FOR_PURCHASE` (BR-INV-017) (revision 12a-2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An `INVENTARIO` line names a product that is not available for purchase, at step 5 or, turned off between the read and the lock, under `fixInventory`'s lock at step 8: `422` with `params.product` (its code) and `params.lineNo` (the first such line; under the lock the first in product id order); nothing is saved. Billing an order approved earlier is no exception (user, 2026-12-03); turning the flag on again lets it be recorded |
+
 #### Alternative Flows
 
 **A1: Billing an order** (at Step 1) (BR-PUR-005, BR-PUR-004)
@@ -707,7 +715,7 @@ The list's items carry this shape. The detail (UC-PAY-002) adds `payments` (6c-2
 
 **Sample Response** `201`, `Location: /api/v1/supplier-invoices/{id}`, `ETag: "1"`: the invoice with `number` `CMP-2026-000001`, `status` `CONTABILIZADA`, `total` 649600, `base` 580000, `vat` 69600, `balance` 649600, `dueDate` the invoice date plus the supplier's credit days, `stockDate` today, `entry` `{ "number": "CO-2026-000001", "status": "POSTED" }`, and its `lines` (amounts 537600 and 112000, bases 480000 and 100000, IVA 57600 and 12000). The entry: line 1 debits the `INVENTORY` role's account 480000, line 2 debits the expense account 100000, line 3 debits the IVA credit account 69600, line 4 credits the payables account 649600.
 
-**Error codes:** `VALIDATION_FAILED` (400), `PAY_SUPPLIER_NOT_ACTIVE` (422), `PAY_WITHHOLDING_NOT_AVAILABLE` (422), `PAY_VAT_CREDIT_NOT_ALLOWED` (422), `PAY_ORDER_NOT_OPEN` (409), `PAY_QUANTITY_ABOVE_PENDING` (422), `PAY_DUPLICATE_INVOICE` (409), `PAY_DUPLICATE_AUTHORIZATION` (409), `PAY_CREDIT_LIMIT_EXCEEDED` (422), `PAY_SYSTEM_ACCOUNT_MISSING` (422), `PAY_SUPPLIER_ACCOUNT_NOT_ALLOWED` (422), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_ACCOUNT_INACTIVE` (422), `JRN_LINE_DIMENSION_REQUIRED` (422), `JRN_LINE_DIMENSION_INACTIVE` (422), `INV_MOVEMENT_BEFORE_LAST` (409), `INV_PRODUCT_KIND_CHANGED` (409, slice 12a stage 2b), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `VALIDATION_FAILED` (400), `PAY_SUPPLIER_NOT_ACTIVE` (422), `PAY_WITHHOLDING_NOT_AVAILABLE` (422), `PAY_VAT_CREDIT_NOT_ALLOWED` (422), `PAY_ORDER_NOT_OPEN` (409), `PAY_QUANTITY_ABOVE_PENDING` (422), `PAY_DUPLICATE_INVOICE` (409), `PAY_DUPLICATE_AUTHORIZATION` (409), `PAY_CREDIT_LIMIT_EXCEEDED` (422), `PAY_SYSTEM_ACCOUNT_MISSING` (422), `PAY_SUPPLIER_ACCOUNT_NOT_ALLOWED` (422), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_ACCOUNT_INACTIVE` (422), `JRN_LINE_DIMENSION_REQUIRED` (422), `JRN_LINE_DIMENSION_INACTIVE` (422), `INV_MOVEMENT_BEFORE_LAST` (409), `INV_PRODUCT_KIND_CHANGED` (409, slice 12a stage 2b), `INV_PRODUCT_NOT_FOR_PURCHASE` (422, revision 12a-2), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -752,6 +760,10 @@ The test cases of the changes this increment makes to built use cases are writte
 | TC-PAY-003-35 | An expense line's account an item controls (E3, slice 12a stage 3) | A product naming 511010101 as cost and another 112040104 as inventory | A `GASTO` line on 511010101; on 112040102 (beside the inventory account); on 612010109 | `400` with `REFERENCE_NOT_ALLOWED` on `lines[0].accountId` twice; `201` | Nothing saved by a refusal | api |
 | TC-PAY-003-36 | An inventory line posts on its item's account, fixed before the entry, with the item's business line (revision 12b) | A class naming 113020101 and business line BL1; p1 on a family under it naming nothing, p2 in none, neither fixed; the role `INVENTORY` on 113010201 | Record p1, p2 and an expense line with the invoice's business line BL2; change the class's account to 113020401 and record p1 again; take the role's account away and record a new product with no class, then the same product in a class naming 113020401 | Entry lines 113020101 (BL1), 113010201, the expense, the IVA and the payables (BL2); p1 fixed on 113020101, p2 on 113010201, the invoice's line shows 113020101; the second invoice still debits 113020101; `422 PAY_SYSTEM_ACCOUNT_MISSING` with nothing fixed; `201` fixed on 113020401 | The posting never resolves the order itself (`inventory.api.ItemAccounts.fixInventory`) | api |
 | TC-PAY-003-37 | The database proves an inventory line's debit on its product's fixed account (revision 12b) | A recorded invoice with an expense line and an inventory line | `supplier_invoice_line_inventory_agrees` on line 2; as the owner, the product's account changed with its guard disabled, then the check; the check on line 1 | Passes; refused naming BR-PAY-012 (rolled back); passes (an expense line is not checked) | The check runs at commit for every line inserted from 12b on (`supplier_invoice_line_inventory_tg`) | api |
+
+**Designed test cases of revision 12a-2 still to build** (they join the table above with their stage):
+
+- TC-PAY-003-38 | A product not for purchase (revision 12a-2, stage 2; E19) | An approved order of a good, the good turned off afterwards; another good turned off; a third for purchase | Record the order's invoice; an invoice without order naming the second on line 2; the same turned off between the read and the lock (the change held, as TC-PAY-003-34 holds the kind); turn the first on again and record | `422 INV_PRODUCT_NOT_FOR_PURCHASE` with `params.product` and `params.lineNo`; the same with `lineNo` 2; the same from step 8; `201` | Nothing saved by a refusal: no number, no movement, no entry | api
 
 ### UC-PAY-004: Void a supplier invoice
 
@@ -1904,6 +1916,7 @@ Increment 6c-2 (designed and built 2026-11-23) also changed four built use cases
 | `IDEMPOTENCY_KEY_REUSED` | 422 | UC-PAY-003, UC-PAY-008 |
 | `INV_MOVEMENT_BEFORE_LAST` | 409 | UC-PAY-003, UC-PAY-004 |
 | `INV_PRODUCT_KIND_CHANGED` | 409 | UC-PAY-003 (E18, since slice 12a stage 2b) |
+| `INV_PRODUCT_NOT_FOR_PURCHASE` | 422 | UC-PAY-003 (E19, revision 12a-2, designed) |
 | `JRN_ACCOUNT_INACTIVE` | 422 | UC-PAY-003, UC-PAY-009 |
 | `JRN_LINE_DIMENSION_INACTIVE` | 422 | UC-PAY-003 |
 | `JRN_LINE_DIMENSION_REQUIRED` | 422 | UC-PAY-003, UC-PAY-009 |

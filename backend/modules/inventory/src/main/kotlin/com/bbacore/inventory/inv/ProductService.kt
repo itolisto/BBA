@@ -9,6 +9,8 @@ import com.bbacore.kernel.UuidV7
 import com.bbacore.org.api.DimensionKind
 import com.bbacore.org.api.DimensionRef
 import com.bbacore.org.api.Dimensions
+import com.bbacore.partners.api.SupplierRef
+import com.bbacore.partners.api.Suppliers
 import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
@@ -60,6 +62,10 @@ internal class ProductValues(
     val salesAccountId: Patch<UUID>? = null,
     val costAccountId: Patch<UUID>? = null,
     val businessLineId: Patch<UUID>? = null,
+    /** Slice 12a-2: required on a create (the controller's), never cleared on a change. */
+    val origin: ProductOrigin? = null,
+    val mainSupplierId: Patch<UUID>? = null,
+    val coverageDays: Patch<Int>? = null,
 ) {
     /** True when the body names (a create) or sends (a change) an account or the business line: `item_account.update`. */
     val namesAccounts: Boolean get() = listOf(inventoryAccountId, salesAccountId, costAccountId, businessLineId).any { it != null }
@@ -85,6 +91,8 @@ internal class ProductService(
     private val clock: Clock,
     /** The upper modules' lines that name a product (BR-INV-010): `purchasing` and `sales` in the application. */
     private val histories: List<ProductHistory>,
+    /** The main supplier a product names (slice 12a-2, BR-SUP-003). */
+    private val suppliers: Suppliers,
 ) {
     private class Row(
         val id: UUID,
@@ -102,6 +110,9 @@ internal class ProductService(
         val lowBranches: Int,
         val itemClass: ItemClassRef?,
         val own: AccountNames,
+        val origin: ProductOrigin?,
+        val mainSupplierId: UUID?,
+        val coverageDays: Int?,
         val version: Long,
         val createdAt: Instant,
         val createdBy: UUID?,
@@ -140,8 +151,10 @@ internal class ProductService(
                 .query(Long::class.java)
                 .single()
         val costs = InvPermissions.STOCK_COST_READ in session.permissions
+        val page = rows.take(request.size)
+        val supplierNames = suppliersOf(page.mapNotNull { it.mainSupplierId }, session)
         return ListResponse(
-            rows.take(request.size).map { response(it, costs, null, null) },
+            page.map { response(it, costs, null, null, supplier = it.mainSupplierId?.let(supplierNames::get)) },
             PageInfo(size = request.size, hasNext = rows.size > request.size, total = total),
         )
     }
@@ -215,7 +228,6 @@ internal class ProductService(
         values: ProductValues,
         session: CurrentSession,
     ): ProductResponse {
-        val code = checkNotNull(values.code)
         val kind = checkNotNull(values.kind)
         val minimum = checkNotNull(values.minimum)
         val barcode = values.barcode?.value
@@ -224,16 +236,28 @@ internal class ProductService(
         val sales = values.salesAccountId?.value
         val cost = values.costAccountId?.value
         val line = values.businessLineId?.value
+        val supplier = values.mainSupplierId?.value
+        val origin = checkNotNull(values.origin)
+        val coverageDays = values.coverageDays?.value
         requireAccountPermission(values.namesAccounts, session) // UC-INV-004 E7
+        requireSupplierPermission(supplier != null, session) // UC-INV-004 E9
+        val typed = values.code
+        val classProblem = classId?.let { classError(it) }
         val errors =
             listOfNotNull(
-                FieldError(CODE, FieldErrorCode.NOT_UNIQUE).takeIf { taken("code", code, except = null) },
+                FieldError(CODE, FieldErrorCode.NOT_UNIQUE).takeIf { typed != null && taken("code", typed, except = null) },
+                // BR-INV-018: a product left without a code is generated one only on a family or a subfamily.
+                FieldError(CODE, FieldErrorCode.REQUIRED).takeIf {
+                    typed == null && classProblem == null && (classId == null || familyOf(classId) == null)
+                },
                 FieldError(BARCODE, FieldErrorCode.NOT_UNIQUE).takeIf { barcode != null && taken("barcode", barcode, except = null) },
                 serviceMinimum(kind, minimum),
-                classId?.let { classError(it) },
+                classProblem,
+                supplier?.let { supplierError(it) },
             ) + serviceAccounts(kind, inventory, cost)
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
         rules.check(namesOf(inventory, sales, cost, line)) // UC-INV-004 E6
+        val code = typed ?: generateCode(checkNotNull(familyOf(checkNotNull(classId)))) // A2, after every check
 
         val now = clock.instant()
         val id = UuidV7.generate(now)
@@ -241,9 +265,10 @@ internal class ProductService(
             jdbc
                 .sql(
                     "INSERT INTO product (id, tenant_id, code, name, barcode, category, kind, unit, minimum, class_id, " +
-                        "inventory_account_id, sales_account_id, cost_account_id, business_line_id, created_at, created_by, " +
-                        "updated_at, updated_by) VALUES (:id, :tenant, :code, :name, :barcode, :category, :kind, :unit, :minimum, " +
-                        ":class, :inventory, :sales, :cost, :line, :now, :user, :now, :user)",
+                        "inventory_account_id, sales_account_id, cost_account_id, business_line_id, origin, main_supplier_id, " +
+                        "coverage_days, created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, :code, :name, :barcode, " +
+                        ":category, :kind, :unit, :minimum, :class, :inventory, :sales, :cost, :line, :origin, :supplier, :days, :now, " +
+                        ":user, :now, :user)",
                 ).param("id", id)
                 .param("tenant", TenantContext.require())
                 .param("code", code)
@@ -258,6 +283,9 @@ internal class ProductService(
                 .param("sales", sales)
                 .param("cost", cost)
                 .param("line", line)
+                .param("origin", origin.name)
+                .param("supplier", supplier)
+                .param("days", coverageDays)
                 .param("now", now.toSqlTimestamp())
                 .param("user", session.userId)
                 .update()
@@ -272,8 +300,10 @@ internal class ProductService(
                 entityType = ENTITY,
                 entityId = id,
                 after =
-                    mapOf("code" to code, "name" to values.name, "kind" to kind.name) +
+                    mapOf("code" to code, "name" to values.name, "kind" to kind.name, ORIGIN to origin.name) +
                         listOfNotNull(
+                            supplier?.let { MAIN_SUPPLIER to it },
+                            coverageDays?.let { COVERAGE_DAYS to it },
                             classId?.let { CLASS_ID to it },
                             inventory?.let { INVENTORY_ACCOUNT to it },
                             sales?.let { SALES_ACCOUNT to it },
@@ -293,6 +323,9 @@ internal class ProductService(
         values: ProductValues,
         session: CurrentSession,
     ): ProductResponse {
+        // Lock order: a supplier the change names is held FOR SHARE before the product, as every writer of a supplier's payables
+        // locks the supplier before its products (`SupplierInvoiceService`, then `ItemAccounts.fixInventory`); db-reviewer 2026-12-03.
+        val namedSupplier = values.mainSupplierId?.value?.let { suppliers.find(listOf(it), forShare = true)[it] }
         val row = find(id, lock = true) ?: throw notFound()
         if (row.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version))
         val tiers = tiersOf(id)
@@ -325,6 +358,9 @@ internal class ProductService(
         values.salesAccountId?.let { change(SALES_ACCOUNT, "sales_account_id", row.own.sales, it.value) }
         values.costAccountId?.let { change(COST_ACCOUNT, "cost_account_id", row.own.cost, it.value) }
         values.businessLineId?.let { change(BUSINESS_LINE, "business_line_id", row.own.businessLine, it.value) }
+        values.origin?.let { change(ORIGIN, "origin", row.origin?.name, it.name) }
+        values.mainSupplierId?.let { change(MAIN_SUPPLIER, "main_supplier_id", row.mainSupplierId, it.value) }
+        values.coverageDays?.let { change(COVERAGE_DAYS, "coverage_days", row.coverageDays, it.value) }
         val newTiers = values.priceTiers?.sortedBy { it.fromQuantity }?.takeIf { it != tiers }
         if (newTiers != null) {
             before[PRICE_TIERS] = tiers.map { mapOf("fromQuantity" to it.fromQuantity, "unitPrice" to it.unitPrice) }
@@ -334,6 +370,8 @@ internal class ProductService(
 
         val accountColumns = listOf("inventory_account_id", "sales_account_id", "cost_account_id", "business_line_id")
         requireAccountPermission(accountColumns.any { it in params }, session) // UC-INV-005 E10
+        val newSupplier = params["main_supplier_id"] as UUID?
+        requireSupplierPermission(newSupplier != null, session) // UC-INV-005 E11 (UC-INV-004 E9); repeating the stored one is no change
         // E7 (BR-INV-010): the kind changes only while the product has no history, read under the product's lock (FOR UPDATE, which
         // also waits for any line or movement being inserted with it).
         val kind = (params["kind"] as String?)?.let { ProductKind.valueOf(it) } ?: row.kind
@@ -360,7 +398,7 @@ internal class ProductService(
                         taken("barcode", barcode, id)
                 },
                 serviceMinimum(kind, values.minimum ?: row.minimum), // the stored minimum too when the kind becomes SERVICIO
-            ) + classErrors + accountErrors
+            ) + classErrors + accountErrors + listOfNotNull(newSupplier?.let { supplierError(it, namedSupplier) })
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
         rules.check(
             namesOf(
@@ -517,7 +555,8 @@ internal class ProductService(
         val history = if (InvPermissions.PRODUCT_UPDATE in session.permissions) historyOf(row.id) else null
         // BR-INV-015 (slice 12b): fixed once it names an account and has a movement (the first movement fixes it).
         val fixed = row.own.inventory != null && moved(row.id)
-        return response(row, costs, tiersOf(row.id), stock, accountsOf(row), history, fixed)
+        val supplier = row.mainSupplierId?.let { suppliersOf(listOf(it), session)[it] }
+        return response(row, costs, tiersOf(row.id), stock, accountsOf(row), history, fixed, supplier)
     }
 
     /** BR-INV-015: the product's own accounts, else its node's or a node above it, else the system role's (the shared resolver). */
@@ -611,6 +650,91 @@ internal class ProductService(
         }
     }
 
+    /** UC-INV-004 E9: naming a main supplier needs `supplier.read`, so who cannot see suppliers cannot probe their ids. */
+    private fun requireSupplierPermission(
+        needed: Boolean,
+        session: CurrentSession,
+    ) {
+        if (needed && InvPermissions.SUPPLIER_READ !in session.permissions) {
+            throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to InvPermissions.SUPPLIER_READ))
+        }
+    }
+
+    /**
+     * BR-SUP-003: a main supplier a product newly names is an `ACTIVO` supplier of the company, read FOR SHARE until the end of the
+     * transaction (the database's `product_supplier_guard` checks the same).
+     */
+    private fun supplierError(
+        id: UUID,
+        locked: SupplierRef? = suppliers.find(listOf(id), forShare = true)[id],
+    ): FieldError? {
+        val supplier = locked
+        return when {
+            supplier == null -> FieldError(MAIN_SUPPLIER, FieldErrorCode.REFERENCE_NOT_FOUND)
+            supplier.status != SUPPLIER_ACTIVE -> FieldError(MAIN_SUPPLIER, FieldErrorCode.REFERENCE_INACTIVE)
+            else -> null
+        }
+    }
+
+    /** UC-INV-002 A3: the suppliers among [ids] for a holder of `supplier.read`; nothing for anyone else. */
+    private fun suppliersOf(
+        ids: List<UUID>,
+        session: CurrentSession,
+    ): Map<UUID, SupplierBrief> =
+        if (ids.isEmpty() || InvPermissions.SUPPLIER_READ !in session.permissions) {
+            emptyMap()
+        } else {
+            suppliers.find(ids.distinct()).mapValues { (_, it) -> SupplierBrief(it.id, it.code, it.legalName, it.status) }
+        }
+
+    /** A family node's id and the code prefix of its products, `CLASS-FAMILY` (BR-INV-018). */
+    private class Family(
+        val id: UUID,
+        val prefix: String,
+    )
+
+    /** The family [classId] is or sits under (a subfamily's parent), or null for a class or a node not found. */
+    private fun familyOf(classId: UUID): Family? =
+        jdbc
+            .sql(
+                "SELECT c.level, c.id, c.code, p.id AS p_id, p.code AS p_code, g.code AS g_code FROM item_class c " +
+                    "LEFT JOIN item_class p ON p.tenant_id = c.tenant_id AND p.id = c.parent_id " +
+                    "LEFT JOIN item_class g ON g.tenant_id = p.tenant_id AND g.id = p.parent_id " +
+                    "WHERE c.tenant_id = :tenant AND c.id = :id",
+            ).param("tenant", TenantContext.require())
+            .param("id", classId)
+            .query { rs, _ ->
+                when (rs.getInt("level")) {
+                    2 -> Family(rs.getObject("id", UUID::class.java), rs.getString("p_code") + "-" + rs.getString("code"))
+                    3 -> Family(rs.getObject("p_id", UUID::class.java), rs.getString("g_code") + "-" + rs.getString("p_code"))
+                    else -> null
+                }
+            }.optional()
+            .orElse(null)
+
+    /**
+     * BR-INV-018: the family's next number, from its counter row (the upsert locks it until the commit, so two creations in one
+     * family wait for each other, and a rollback gives the number back), skipping a code another product holds.
+     */
+    private fun generateCode(family: Family): String {
+        while (true) {
+            val number =
+                jdbc
+                    .sql(
+                        "INSERT INTO item_code_counter (tenant_id, family_id, last_number) VALUES (:tenant, :family, 1) " +
+                            "ON CONFLICT (tenant_id, family_id) DO UPDATE SET last_number = item_code_counter.last_number + 1 " +
+                            "RETURNING last_number",
+                    ).param("tenant", TenantContext.require())
+                    .param("family", family.id)
+                    .query(Int::class.java)
+                    .single()
+            val code = family.prefix + "-" + number.toString().padStart(CODE_DIGITS, '0')
+            // A code typed by hand between this check and the insert still loses to the unique index: NOT_UNIQUE on `code`, and the
+            // next attempt skips it (db-reviewer 2026-12-03, accepted). Codes typed by hand in the family's pattern are walked one by one.
+            if (!taken("code", code, except = null)) return code
+        }
+    }
+
     private fun namesOf(
         inventory: UUID?,
         sales: UUID?,
@@ -643,6 +767,7 @@ internal class ProductService(
         accounts: AccountDetail? = null,
         history: List<ProductHistorySource>? = null,
         inventoryAccountFixed: Boolean? = null,
+        supplier: SupplierBrief? = null,
     ): ProductResponse {
         val service = row.kind == ProductKind.SERVICIO
         return ProductResponse(
@@ -670,6 +795,9 @@ internal class ProductService(
             effective = accounts?.effective,
             history = history,
             inventoryAccountFixed = inventoryAccountFixed,
+            origin = row.origin,
+            mainSupplier = supplier,
+            coverageDays = row.coverageDays,
             version = row.version,
             createdAt = row.createdAt,
             createdBy = row.createdBy,
@@ -868,6 +996,9 @@ internal class ProductService(
                     rs.getObject("cost_account_id", UUID::class.java),
                     rs.getObject("business_line_id", UUID::class.java),
                 ),
+            origin = rs.getString("origin")?.let { ProductOrigin.valueOf(it) },
+            mainSupplierId = rs.getObject("main_supplier_id", UUID::class.java),
+            coverageDays = (rs.getObject("coverage_days") as Number?)?.toInt(),
             version = rs.getLong("version"),
             createdAt = checkNotNull(rs.instantOrNull("created_at")),
             createdBy = rs.getObject("created_by", UUID::class.java),
@@ -915,6 +1046,11 @@ internal class ProductService(
         const val SALES_ACCOUNT = "salesAccountId"
         const val COST_ACCOUNT = "costAccountId"
         const val BUSINESS_LINE = "businessLineId"
+        const val ORIGIN = "origin"
+        const val MAIN_SUPPLIER = "mainSupplierId"
+        const val COVERAGE_DAYS = "coverageDays"
+        const val SUPPLIER_ACTIVE = "ACTIVO"
+        const val CODE_DIGITS = 5
         const val SOURCE_PRODUCT = "PRODUCT"
         const val SOURCE_NODE = "NODE"
 
@@ -922,6 +1058,7 @@ internal class ProductService(
             "p.id, p.code, p.name, p.barcode, p.category, p.kind, p.unit, p.minimum, p.active, p.version, p.created_at, " +
                 "p.created_by, p.updated_at, p.updated_by, p.class_id, ic.code AS class_code, ic.name AS class_name, " +
                 "ic.path AS class_path, p.inventory_account_id, p.sales_account_id, p.cost_account_id, p.business_line_id, " +
+                "p.origin, p.main_supplier_id, p.coverage_days, " +
                 "(SELECT t.unit_price FROM product_price_tier t WHERE t.tenant_id = p.tenant_id AND t.product_id = p.id " +
                 "AND t.from_quantity = 0) AS base_price, s.stock_quantity, s.stock_value, s.low_branches"
 

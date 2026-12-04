@@ -51,8 +51,11 @@ internal class InventoryCompany(
         by: TestClient = admin,
     ): String =
         by
-            .post("/api/v1/products", """{"code":"$code","name":"Producto $code"${if (fields.isEmpty()) "" else ",$fields"}}""", key())
-            .andExpect(status().isCreated)
+            .post(
+                "/api/v1/products",
+                """{"origin":"LOCAL","code":"$code","name":"Producto $code"${if (fields.isEmpty()) "" else ",$fields"}}""",
+                key(),
+            ).andExpect(status().isCreated)
             .read("$.id")
 
     /** An opening movement (the demo seeds' kind) of [units] at [cost] cents each, written as the owner. */

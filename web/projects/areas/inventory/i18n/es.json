@@ -53,7 +53,8 @@
       "category": "Categoría",
       "unit": "Unidad de medida",
       "minimum": "Existencia mínima",
-      "itemClass": "Clase"
+      "itemClass": "Clase",
+      "origin": "Origen"
     },
     "products": {
       "title": "Artículos / Productos",
@@ -178,7 +179,8 @@
       "inventoryFixed": "Fijada por sus movimientos de inventario: ya no cambia.",
       "accounts": "Cuentas y línea de negocio",
       "accountsNote": "Déjelas vacías para usar las de su clase. Un servicio no lleva cuenta de inventario ni de costo.",
-      "serviceNeedsAccounts": "Este artículo tiene su propia cuenta de inventario o de costo: para volverlo servicio, quien asigna cuentas debe quitarlas."
+      "serviceNeedsAccounts": "Este artículo tiene su propia cuenta de inventario o de costo: para volverlo servicio, quien asigna cuentas debe quitarlas.",
+      "codeGenerated": "Puede dejarlo en blanco: se generará al crear, {{prefix}}-NNNNN."
     },
     "stock": {
       "title": "Existencias",
@@ -373,6 +375,10 @@
         "deactivate": "Se desactivó.",
         "activate": "Se activó."
       }
+    },
+    "origin": {
+      "LOCAL": "Local",
+      "IMPORTADO": "Importado"
     }
   }
 }

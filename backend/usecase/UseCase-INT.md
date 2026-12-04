@@ -691,6 +691,11 @@ The tests of the change to `purchasing` (`purchasing.api.SupplierInvoices.parse`
 | TC-INT-004-16 | No IVA credit the DTE gives as 0, and the IVA on record (the user's decision 2026-11-28) | `LISTA` rows of a `GENERAL_12` supplier with `vat` 0, `vat` `null` and `vat` 11 999 | Record the first with `vatCredit` true, then false; the second with `vatCredit` true; the third with `vatCredit` true | `422 INT_ROW_MISMATCH` with `field` `vatCredit` and `expected` false, no number taken; `200`; `200`; `200` | Each `dte_import_row.record` has `vat` (0, 12000, 12000), `fileVat` (0, `null`, 11999) and `vatDiffers` (false, false, true) | api |
 | TC-INT-004-17 | The database compares the row's NIT with its supplier's and with the NIT its invoice copied (slice 11a-1 stage 2, BR-INT-005) | A `LISTA` row and an invoice of its DTE, the invoice's copied `supplier_nit` forged to another NIT as the owner role (its guard and check lifted for that one statement); a second row and its untouched invoice; a third row and its invoice, whose supplier's NIT then changes | As the owner role: link each row to its invoice | The first and the third refused at commit, each row still `PENDIENTE`; the second linked | The deferred agreement check names each failure: the first only by the copied-NIT clause (the supplier's NIT still matches), the third only by the supplier's-NIT clause (the copy still matches) | api |
 
+**Designed test cases of revision 12a-2 still to build** (they join the table above with their stage):
+
+- TC-INT-004-18 | A received DTE recorded with a product not for purchase (revision 12a-2, stage 2; UC-PAY-003 E19 through UC-INT-004) | A ready row recorded with an inventory line of a good turned off | Record it | `422 INV_PRODUCT_NOT_FOR_PURCHASE` | The row stays ready | api
+
+
 ### UC-INT-005: Record the ready rows in bulk as expense invoices
 
 **Goal:** The accountant records at once the received DTEs that need no decision (a service or expense of a known supplier, no order, the IVA as SAT shows it) as supplier invoices.
@@ -1039,6 +1044,7 @@ What the web stage decided where this file was silent or differs (built 2026-11-
 | `INT_ROW_STATUS_INVALID` | 409 | UC-INT-004, UC-INT-006 |
 | `INV_MOVEMENT_BEFORE_LAST` | 409 | UC-INT-004 (from purchasing) |
 | `INV_PRODUCT_KIND_CHANGED` | 409 | UC-INT-004 (from purchasing, UC-PAY-003 E18, since slice 12a stage 2b) |
+| `INV_PRODUCT_NOT_FOR_PURCHASE` | 422 | UC-INT-004 (from purchasing, UC-PAY-003 E19, revision 12a-2, designed) |
 | `JRN_ACCOUNT_INACTIVE` | 422 | UC-INT-004 (from the ledger); inside `INT_BULK_ROW_REFUSED` for UC-INT-005 |
 | `JRN_LINE_DIMENSION_INACTIVE` | 422 | UC-INT-004 (from the ledger) |
 | `JRN_LINE_DIMENSION_REQUIRED` | 422 | UC-INT-004 (from the ledger) |

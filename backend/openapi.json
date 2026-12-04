@@ -6773,7 +6773,7 @@
             "type" : [ "string", "null" ]
           },
           "code" : {
-            "description" : "Create only; never changes",
+            "description" : "Create only; never changes. Left out for a product on a family or a subfamily, generated as `CLASS-FAMILY-NNNNN` (BR-INV-018)",
             "maxLength" : 30,
             "pattern" : "^[A-Z0-9][A-Z0-9._-]*$",
             "type" : [ "string", "null" ]
@@ -6782,6 +6782,13 @@
             "description" : "Needs `item_account.update`",
             "format" : "uuid",
             "type" : [ "string", "null" ]
+          },
+          "coverageDays" : {
+            "description" : "0 to 999",
+            "format" : "int32",
+            "maximum" : 999,
+            "minimum" : 0,
+            "type" : [ "integer", "null" ]
           },
           "inventoryAccountId" : {
             "description" : "Needs `item_account.update`",
@@ -6793,6 +6800,11 @@
             "enum" : [ "PRODUCTO", "SERVICIO" ],
             "type" : [ "string", "null" ]
           },
+          "mainSupplierId" : {
+            "description" : "An `ACTIVO` supplier; needs `supplier.read`",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
           "minimum" : {
             "description" : "Thousandths",
             "format" : "int64",
@@ -6800,6 +6812,11 @@
           },
           "name" : {
             "maxLength" : 200,
+            "type" : [ "string", "null" ]
+          },
+          "origin" : {
+            "description" : "Required on a create; never cleared once set",
+            "enum" : [ "LOCAL", "IMPORTADO" ],
             "type" : [ "string", "null" ]
           },
           "priceTiers" : {
@@ -6859,6 +6876,11 @@
               "type" : "null"
             } ]
           },
+          "coverageDays" : {
+            "description" : "Days of sales the stock should cover, or null",
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
           "createdAt" : {
             "format" : "date-time",
             "type" : "string"
@@ -6913,6 +6935,13 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "mainSupplier" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/SupplierBrief"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "minimum" : {
             "description" : "Thousandths; 0 is no minimum",
             "format" : "int64",
@@ -6920,6 +6949,11 @@
           },
           "name" : {
             "type" : "string"
+          },
+          "origin" : {
+            "description" : "`LOCAL` or `IMPORTADO`; null on a product from before slice 12a-2 until a change sets it",
+            "enum" : [ "LOCAL", "IMPORTADO" ],
+            "type" : [ "string", "null" ]
           },
           "priceTiers" : {
             "description" : "Only in the product's own answer (UC-INV-002)",
@@ -9701,6 +9735,27 @@
           }
         },
         "required" : [ "items", "truncated" ],
+        "type" : "object"
+      },
+      "SupplierBrief" : {
+        "description" : "A product's main supplier (slice 12a-2), as `partners` names it",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "status" : {
+            "description" : "BR-SUP-003; a product keeps a supplier stopped after it was named",
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name", "status" ],
         "type" : "object"
       },
       "SupplierInvoiceLineRequest" : {

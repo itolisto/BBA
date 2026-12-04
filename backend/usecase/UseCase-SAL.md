@@ -781,11 +781,13 @@ After the commit the request asks the certifier. The sale becomes `CERTIFICADO`,
 - An `audit_event` `sale.issue` (INFO) with: the number; the customer's code; the receiver's NIT; the sale date; the condition; the total, discount, base and IVA; the number of lines; the branch's and the dimensions' codes; the bank account (or `CASH`); the entries' numbers. The lines are summarised, not copied.
 - Then `sale.certify` (INFO, with the DTE's UUID, series and number) or `sale.reject` (WARNING, with the certifier's code), and the ledger's `journal_entry.post` for each entry.
 
-**Rules:** BR-SAL-004, BR-SAL-005, BR-SAL-006, BR-SAL-007, BR-SAL-008, BR-SAL-010, BR-SAL-011, BR-SAL-013, BR-SAL-014, BR-SAL-015, BR-SAL-016, BR-POS-003, BR-POS-004, BR-INT-001, BR-INT-006, BR-TAX-001, BR-TAX-004, BR-CLI-001, BR-CLI-005, BR-CLI-007, BR-CLI-009, BR-CLI-012, BR-INV-002, BR-INV-003, BR-INV-006, BR-INV-009, BR-INV-010, BR-INV-013, BR-TRE-008, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-PER-005, BR-NUM-001, BR-NUM-002, BR-APR-005
+**Rules:** BR-SAL-004, BR-SAL-005, BR-SAL-006, BR-SAL-007, BR-SAL-008, BR-SAL-010, BR-SAL-011, BR-SAL-013, BR-SAL-014, BR-INV-017, BR-SAL-015, BR-SAL-016, BR-POS-003, BR-POS-004, BR-INT-001, BR-INT-006, BR-TAX-001, BR-TAX-004, BR-CLI-001, BR-CLI-005, BR-CLI-007, BR-CLI-009, BR-CLI-012, BR-INV-002, BR-INV-003, BR-INV-006, BR-INV-009, BR-INV-010, BR-INV-013, BR-TRE-008, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-PER-005, BR-NUM-001, BR-NUM-002, BR-APR-005
 
 **Prototype:** `VISTAS.pos` L1421 with its wrappers L3874, L7002, L7219, and `cobrar` L7221 → `registrarVenta29` L7006 (bound at L7007); `precioAplicable` L902-909. Deliberate differences: the parity table "Nueva venta".
 
 **Revision 12b (designed 2026-12-02, review 4j; BR-SAL-014, BR-SAL-015, BR-INV-015 and BR-DIM-002 as revised):** each line's credit goes to the customer's own sales account, else its item's effective sales account (its own, else its nearest node's), else the `SALES` role's (D3); the cost entry has, for each product line with a cost above 0, a debit to its item's effective cost account and a credit of the same value to the inventory account fixed on its product (the account its stock was posted to), one pair per line instead of one summed credit. The lines that name an item (its credit, its cost debit, its inventory credit) carry the item's effective business line (its own, else its nearest node's) when it has an active one (BR-DIM-002), else the sale's; the debit of the total and the IVA keep the sale's dimensions. The item accounts are read at step 7 through `inventory.api.ItemAccounts.posting` (sales, cost and business line follow the item at each posting, so they are read plainly); the inventory account is read after step 10, under the products' locks `StockEntries.saleOut` takes, from the product (fixed by the movement when it was not). At commit the database proves that each credit of the cost entry is on its product's fixed account (`sale_entry_agrees`, through inventory's `product_inventory_account`). E10 names `SALES` only when neither the customer nor the item names a sales account, and `COST_OF_SALES` or `INVENTORY` only for a product line whose item names none. A void (UC-SAL-004) mirrors both entries, so it is unchanged. The page's required-dimension check (step 1) counts the accounts the items name (UC-SAL-003 web, slice 12b).
+
+**Revision 12a-2 (designed 2026-12-03, review 4k, not built):** each line's product must be available for sale (BR-INV-017), at the counter too: checked at step 5 and again under the lock the sale takes on it, a service's at step 4 (`Products.shareServices`) and a good's at step 10 (`StockEntries.saleOut`), E20. The issue page and the counter offer only products for sale (UC-INV-001's `sellable=true`).
 
 **Lock order:** as "Entities", "Lock order", "Issue".
 
@@ -943,6 +945,12 @@ Every refusal of steps 3 to 11 saves nothing, takes no number and calls no certi
 |---|---|---|
 | 1 | System | A product without history changed its kind (UC-INV-005 A3) between the sale's read and its lock: a service, shared from step 4 (`inventory.api.Products.shareServices`), is a good under the lock, or a good, locked by `StockEntries.saleOut` at step 10, is a service. Answers `409` with `params.product` (its code); nothing is saved and no number is taken by a refusal at step 4 (at step 10 the transaction rolls back, the number with it). Issuing again reads the new kind |
 
+**E20: A product not for sale** (at Step 5, and Steps 4 and 10 under the lock) `INV_PRODUCT_NOT_FOR_SALE` (BR-INV-017) (revision 12a-2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A line names a product that is not available for sale, at step 5 or, turned off between the read and the lock, under `Products.shareServices` (a service, step 4) or `StockEntries.saleOut` (a good, step 10): `422` with `params.product` (its code) and `params.lineNo` (the first such line; under a lock the first in product id order); nothing is saved (at step 10 the transaction rolls back, the number with it). A void or a rejection of a sale already issued returns its stock whatever the flag (UC-SAL-004) |
+
 #### Alternative Flows
 
 **A1: The certifier is unreachable or times out** (at Step 13) (BR-SAL-010, BR-SAL-011)
@@ -1051,7 +1059,7 @@ Every refusal of steps 3 to 11 saves nothing, takes no number and calls no certi
 
 The sale entry: line 1 debits the receivables account 1100000, line 2 credits the sales account 526148, line 3 credits it 455995, line 4 credits the IVA debit account 117857. The cost entry debits `COST_OF_SALES` 312000 and credits `INVENTORY` 312000.
 
-**Error codes:** `VALIDATION_FAILED` (400), `SAL_CERTIFIER_NOT_CONFIGURED` (503), `SAL_CUSTOMER_NOT_ACTIVE` (422), `SAL_CREDIT_NOT_ALLOWED` (422), `SAL_CREDIT_LIMIT_EXCEEDED` (422), `SAL_EXEMPTION_EXPIRED` (422), `SAL_FINAL_CONSUMER_LIMIT` (422), `SAL_SYSTEM_ACCOUNT_MISSING` (422), `SAL_CUSTOMER_ACCOUNT_NOT_ALLOWED` (422), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_ACCOUNT_INACTIVE` (422), `JRN_LINE_DIMENSION_REQUIRED` (422), `JRN_LINE_DIMENSION_INACTIVE` (422), `INV_INSUFFICIENT_STOCK` (422), `INV_MOVEMENT_BEFORE_LAST` (409), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401); 7d: `POS_SESSION_REQUIRED` (409); slice 12a stage 2b: `INV_PRODUCT_KIND_CHANGED` (409).
+**Error codes:** `VALIDATION_FAILED` (400), `INV_PRODUCT_NOT_FOR_SALE` (422, revision 12a-2), `SAL_CERTIFIER_NOT_CONFIGURED` (503), `SAL_CUSTOMER_NOT_ACTIVE` (422), `SAL_CREDIT_NOT_ALLOWED` (422), `SAL_CREDIT_LIMIT_EXCEEDED` (422), `SAL_EXEMPTION_EXPIRED` (422), `SAL_FINAL_CONSUMER_LIMIT` (422), `SAL_SYSTEM_ACCOUNT_MISSING` (422), `SAL_CUSTOMER_ACCOUNT_NOT_ALLOWED` (422), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_ACCOUNT_INACTIVE` (422), `JRN_LINE_DIMENSION_REQUIRED` (422), `JRN_LINE_DIMENSION_INACTIVE` (422), `INV_INSUFFICIENT_STOCK` (422), `INV_MOVEMENT_BEFORE_LAST` (409), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401); 7d: `POS_SESSION_REQUIRED` (409); slice 12a stage 2b: `INV_PRODUCT_KIND_CHANGED` (409).
 
 #### Test Cases
 
@@ -1101,6 +1109,11 @@ The simulated certifier is told what to do per test: succeed (the default), reje
 | TC-SAL-003-30 | A service becomes a good while the sale is issued (E19, slice 12a stage 2b) | A service without history; as the owner role, its change to `PRODUCTO` held uncommitted | Issue a credit sale with a line of it; commit the change once the sale waits for the product (`Products.shareServices`) | `409 INV_PRODUCT_KIND_CHANGED` with `params.product` its code; issued again, `422 INV_INSUFFICIENT_STOCK` (now a good with no stock) | Not `500` (without the share the sale's line would reach `sale_lines_agree` at commit); nothing saved | api |
 | TC-SAL-003-31 | A sale posts each line on its item's accounts, with the item's business line (revision 12b) | A class naming sales 411010101, cost 511010201 and BL1; A on a family under it naming nothing (fixed on the role's 113010201 by its opening), B with its own 113020101 (fixed so), the service S in it | A credit sale of A, B and S with the business line BL2; a sale of A and S to a customer naming 411010202; the class's business line deactivated, a sale of A with BL2; the `COST_OF_SALES` role's account taken away, a sale of B, then of A | Credits 411010101 (BL1), 411010201 (BL2), 411010101 (BL1); the cost entry 511010201 / 113010201 (BL1), then 511010101 / 113020101 (BL2), one pair per line; the customer's 411010202 on both lines; every line of both entries with BL2 (only an active default is carried, BR-DIM-002); `422 SAL_SYSTEM_ACCOUNT_MISSING`; `201` | The debit of the total and the IVA carry BL2 | api |
 | TC-SAL-003-32 | The database proves each cost credit on its product's fixed inventory account (revision 12b) | An issued sale of a service and a good | `sale_line_inventory_agrees` on line 2; as the owner, the good's account changed with its guard disabled, then the check; the check on line 1 | Passes; refused naming BR-SAL-015 (rolled back); passes (a service line is not checked) | The check runs at commit for every line inserted from 12b on (`sale_line_inventory_tg`) | api |
+
+**Designed test cases of revision 12a-2 still to build** (they join the table above with their stage):
+
+- TC-SAL-003-33 | A product not for sale (revision 12a-2, stage 2; E20; in `integrations`) | A good and a service each turned off; a good for sale | A sale naming the good for sale on line 1 and the good turned off on line 2; one naming the service; the good turned off between the read and `saleOut`'s lock; a counter sale naming it | `422 INV_PRODUCT_NOT_FOR_SALE` with `params.lineNo` 2; the same for the service; the same from step 10; the same at the counter | Nothing saved, no number kept, no stock out | api
+- TC-SAL-004-13 | A void returns the stock of a product no longer for sale (revision 12a-2, stage 2; BR-INV-017; in `integrations`) | A sale of a good, then the good turned off | Void the sale | `200` | The stock returns (`ANULACION_VENTA`) | api
 
 ### UC-SAL-004: Void a sale
 
@@ -2658,6 +2671,7 @@ Departures of the web, for the user:
 | `INV_INSUFFICIENT_STOCK` | 422 | UC-SAL-003 |
 | `INV_MOVEMENT_BEFORE_LAST` | 409 | UC-SAL-003, UC-SAL-004 |
 | `INV_PRODUCT_KIND_CHANGED` | 409 | UC-SAL-003 (E19, since slice 12a stage 2b) |
+| `INV_PRODUCT_NOT_FOR_SALE` | 422 | UC-SAL-003 (E20, revision 12a-2, designed) |
 | `JRN_ACCOUNT_INACTIVE` | 422 | UC-SAL-003, UC-SAL-009, UC-SAL-011 |
 | `JRN_LINE_DIMENSION_INACTIVE` | 422 | UC-SAL-003 |
 | `JRN_LINE_DIMENSION_REQUIRED` | 422 | UC-SAL-003, UC-SAL-009, UC-SAL-011 |
