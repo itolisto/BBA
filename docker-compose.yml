@@ -13,8 +13,9 @@
 # with the host ports moved by BBA_PG_PORT, BBA_MAILPIT_SMTP_PORT and BBA_MAILPIT_UI_PORT. Its containers and volume
 # are separate from the ones above, so a spec run never touches the development data.
 #
-# Object storage (the S3 stand-in of ADR-0011) is not here yet: the MinIO images could not be pulled on
-# 2026-11-13, and nothing in the first slice stores files. It is added with the first use case that needs it.
+# Object storage (ADR-0019): `storage` is the S3 stand-in of ADR-0011 as amended, MinIO through the community build
+# pgsty/silo (MinIO's own images are gone). S3 on http://127.0.0.1:19000 (BBA_S3_PORT moves it for the e2e project). The API
+# creates its bucket and the bucket's CORS rule at start-up under the dev and test profiles; a deployment provisions both.
 
 name: bba
 
@@ -69,6 +70,24 @@ services:
       timeout: 3s
       retries: 30
 
+  # The S3 stand-in (ADR-0019). Local-only keys; the API reads the same ones from application-dev.yml.
+  storage:
+    image: pgsty/silo:RELEASE.2026-09-16T00-00-00Z
+    command: ["server", "/data"]
+    environment:
+      MINIO_ROOT_USER: bba_storage_local
+      MINIO_ROOT_PASSWORD: bba_storage_local_only
+      TZ: UTC
+    ports:
+      - "127.0.0.1:${BBA_S3_PORT:-19000}:9000"
+    volumes:
+      - storage-data:/data
+    healthcheck:
+      test: ["CMD", "silo", "healthcheck", "--quiet"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
   # One-shot jobs: each runs once and exits. `migrate` runs on every `up` (Flyway does nothing when nothing is pending);
   # `seed` only with `--profile seed`, and only after `migrate` succeeded. How to use them: db/README.md.
   migrate:
@@ -115,3 +134,4 @@ services:
 
 volumes:
   postgres-data:
+  storage-data:

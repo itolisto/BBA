@@ -1,0 +1,111 @@
+package com.bbacore.platform.api.files
+
+import java.time.Duration
+import java.time.Instant
+import java.util.UUID
+
+/**
+ * The file store (ADR-0019; `API_CONVENTIONS.md`, section 10). `platform` keeps the objects and their register, `stored_file`; the
+ * module that owns a file decides what it means, which types and sizes each part may have ([FilePolicy]) and serves the endpoints.
+ *
+ * Every method but [purge] needs a transaction with the tenant bound, and keys are made here, under `t/<tenant>/`: a key outside the bound
+ * tenant's prefix is never signed, read or deleted.
+ */
+interface FileStorage {
+    /**
+     * Checks each part's declared type and size against its policy (`FILE_TYPE_NOT_ALLOWED`, `FILE_TOO_LARGE`, with `part`),
+     * writes a `PENDING` row per part under one upload id, owned by [ownerId], asked by [askedBy], and signs a `PUT` for each.
+     */
+    fun prepare(
+        purpose: String,
+        ownerId: UUID,
+        askedBy: UUID,
+        parts: List<DeclaredPart>,
+    ): PreparedUpload
+
+    /**
+     * Locks the upload's rows; refuses with `FILE_UPLOAD_NOT_FOUND` unless they are this tenant's, of [purpose] and [ownerId], asked
+     * by [askedBy], `PENDING`, unexpired and exactly the parts of [policies]; then reads each object back (its size and its first
+     * bytes) and refuses with `FILE_NOT_UPLOADED`, `FILE_TOO_LARGE` or `FILE_TYPE_NOT_ALLOWED`, deleting the upload's objects at
+     * once. Otherwise every part becomes `ATTACHED`, in the caller's transaction. Answers the parts by name.
+     */
+    fun attach(
+        uploadId: UUID,
+        purpose: String,
+        ownerId: UUID,
+        askedBy: UUID,
+        policies: Map<String, FilePolicy>,
+    ): Map<String, StoredFile>
+
+    /** Marks attached files `RELEASED`, in the caller's transaction; the nightly housekeeping deletes them. */
+    fun release(fileIds: Collection<UUID>)
+
+    /** A presigned `GET` for each of [fileIds] that is attached, by id, signed without a call to the store; one statement. */
+    fun downloadLinks(fileIds: Collection<UUID>): Map<UUID, DownloadLink>
+
+    /**
+     * Housekeeping, for [tenant], outside any transaction (it opens its own, and calls the store with no lock held): deletes the
+     * objects of up to [limit] rows `RELEASED` or `PENDING` an hour past their upload's expiry at [now], then the rows whose object
+     * went.
+     * Answers how many rows went; a row whose object the store would not delete stays for the next run.
+     */
+    fun purge(
+        tenant: UUID,
+        now: Instant,
+        limit: Int,
+    ): Int
+
+    companion object {
+        /** How long an upload's links and its rows stay usable (ADR-0019). */
+        val UPLOAD_TTL: Duration = Duration.ofMinutes(15)
+
+        /** How long a download link works (ADR-0019). */
+        val DOWNLOAD_TTL: Duration = Duration.ofMinutes(15)
+
+        /** The types whose signature [attach] reads from the file's first bytes. */
+        const val JPEG = "image/jpeg"
+        const val PNG = "image/png"
+        const val WEBP = "image/webp"
+    }
+}
+
+/** What one part of an upload may be: the owner module's policy. */
+data class FilePolicy(
+    val allowedTypes: Set<String>,
+    /** Bytes. */
+    val maxSize: Long,
+)
+
+data class DeclaredPart(
+    /** `photo`, `thumbnail`: lower case, the name the answers and the refusals' `part` carry. */
+    val name: String,
+    val contentType: String,
+    val size: Long,
+    val policy: FilePolicy,
+)
+
+data class PreparedUpload(
+    val uploadId: UUID,
+    /** When the rows expire, by the application's clock. */
+    val expiresAt: Instant,
+    val parts: Map<String, UploadTarget>,
+)
+
+/** A presigned `PUT`: the client sends the file's bytes to [url] with exactly [headers]. */
+data class UploadTarget(
+    val url: String,
+    val headers: Map<String, String>,
+)
+
+data class StoredFile(
+    val id: UUID,
+    val part: String,
+    val contentType: String,
+    val size: Long,
+)
+
+data class DownloadLink(
+    val url: String,
+    /** When the link stops working, by the real time (the store checks it). */
+    val expiresAt: Instant,
+)

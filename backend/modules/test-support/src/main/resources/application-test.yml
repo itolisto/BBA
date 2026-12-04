@@ -22,6 +22,10 @@ bba:
     certifier: simulated
     worker:
       enabled: false
+  storage:
+    # The shared storage container (StorageTestContainer) sets the endpoint and the keys; the bucket is made at start-up.
+    bucket: bba-test
+    create-bucket: true
   auth:
     jwt:
       ephemeral-key: true

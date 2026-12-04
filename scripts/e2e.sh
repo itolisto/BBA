@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
-# Runs the web e2e specs on a stack of their own (ADR-0011, amended): a separate PostgreSQL and Mailpit (the compose file of
+# Runs the web e2e specs on a stack of their own (ADR-0011, amended): a separate PostgreSQL, Mailpit and file store (the compose file of
 # the repository under the project name bba-e2e, on other ports, loaded from db/migrations and db/seeds), the API on its own
-# port and an `ng serve` of its own. The development stack (ports 54320, 10250, 18025, 8080, 4200) and its data are never used.
+# port and an `ng serve` of its own. The development stack (ports 54320, 10250, 18025, 19000, 8080, 4200) and its data are never used.
 #
 #   BBA_DEMO_PASSWORD=<db/seeds/README.md> scripts/e2e.sh                       every spec, then remove the stack
 #   BBA_DEMO_PASSWORD=... scripts/e2e.sh -- e2e/journal.spec.ts                  arguments after -- go to Playwright
@@ -12,7 +12,7 @@
 # Environment: BBA_DEMO_PASSWORD (required), BBA_GRADLE_ARGS and GRADLE_USER_HOME as in scripts/verify.sh (for example the
 # -Dorg.gradle.java.installations.paths=... a machine needs to find JDK 21).
 #
-# Teardown removes only this project's containers and volume (`down -v` on bba-e2e; the project name is a constant here and
+# Teardown removes only this project's containers and volumes (`down -v` on bba-e2e; the project name is a constant here and
 # is never read from the environment). It stops the API this script started. Nothing is done to the default `bba` project.
 
 set -euo pipefail
@@ -22,7 +22,7 @@ cd "$ROOT"
 
 readonly PROJECT="bba-e2e"
 readonly COMPOSE_FILE="$ROOT/docker-compose.yml"
-readonly PG_PORT=54330 SMTP_PORT=10260 MAIL_UI_PORT=18035 API_PORT=18080 WEB_PORT=14200
+readonly PG_PORT=54330 SMTP_PORT=10260 MAIL_UI_PORT=18035 S3_PORT=19010 API_PORT=18080 WEB_PORT=14200
 
 keep=0 replace=0 playwright_args=()
 while [[ $# -gt 0 ]]; do
@@ -36,7 +36,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 # Ports for every compose call, exported once: a call without them would see the stack drifted to the default ports.
-export BBA_PG_PORT=$PG_PORT BBA_MAILPIT_SMTP_PORT=$SMTP_PORT BBA_MAILPIT_UI_PORT=$MAIL_UI_PORT
+export BBA_PG_PORT=$PG_PORT BBA_MAILPIT_SMTP_PORT=$SMTP_PORT BBA_MAILPIT_UI_PORT=$MAIL_UI_PORT BBA_S3_PORT=$S3_PORT
 compose() { docker compose -p "$PROJECT" -f "$COMPOSE_FILE" "$@"; }
 listening() { lsof -tiTCP:"$1" -sTCP:LISTEN 2>/dev/null || true; }
 
@@ -85,8 +85,8 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 # --- the stack ------------------------------------------------------------------------------------------------------
-echo "==> database and mail catcher ($PROJECT)"
-compose up -d --wait postgres mailpit
+echo "==> database, mail catcher and file store ($PROJECT)"
+compose up -d --wait postgres mailpit storage
 compose run --rm migrate >/dev/null
 compose run --rm seed >/dev/null
 
@@ -95,6 +95,7 @@ echo "==> API on :$API_PORT"
 api_args="--spring.profiles.active=dev --server.port=$API_PORT"
 api_args+=" --spring.datasource.url=jdbc:postgresql://127.0.0.1:$PG_PORT/bba --spring.mail.port=$SMTP_PORT"
 api_args+=" --bba.http.allowed-origins=http://localhost:$WEB_PORT --bba.mail.web-base-url=http://localhost:$WEB_PORT"
+api_args+=" --bba.storage.endpoint=http://127.0.0.1:$S3_PORT"
 (
   cd backend
   # shellcheck disable=SC2086  # BBA_GRADLE_ARGS holds several arguments on purpose

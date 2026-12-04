@@ -36,6 +36,13 @@ bba:
     simulated:
       # Its DTEs kept across restarts (append-only, relative to the API's working directory, backend/app; gitignored).
       store: .fel-simulator/dtes.log
+  storage:
+    # The S3 stand-in of docker-compose.yml (ADR-0019), with its local-only keys; the bucket and its CORS rule are made at start-up.
+    bucket: bba-files
+    endpoint: http://127.0.0.1:19000
+    access-key: bba_storage_local
+    secret-key: bba_storage_local_only
+    create-bucket: true
   auth:
     jwt:
       # A key made at start-up: restarting the application signs everyone out. Never outside development.

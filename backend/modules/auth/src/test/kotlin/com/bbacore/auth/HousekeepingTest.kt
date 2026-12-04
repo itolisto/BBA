@@ -1,5 +1,9 @@
 package com.bbacore.auth
 
+import com.bbacore.platform.api.files.DeclaredPart
+import com.bbacore.platform.api.files.FilePolicy
+import com.bbacore.platform.api.files.FileStorage
+import com.bbacore.platform.api.tenant.TenantTransaction
 import com.bbacore.testsupport.AbstractApiTest
 import com.bbacore.testsupport.PostgresTestContainer
 import com.bbacore.testsupport.TestMail
@@ -19,6 +23,10 @@ import java.util.UUID
 /** The nightly housekeeping (user decision 2026-11-18): what it deletes, what it keeps, and that it runs on one instance. */
 class HousekeepingTest : AbstractApiTest() {
     @Autowired private lateinit var housekeeping: Housekeeping
+
+    @Autowired private lateinit var files: FileStorage
+
+    @Autowired private lateinit var tenantTransaction: TenantTransaction
 
     private fun sessions(tenant: UUID) = TestTenants.query(tenant, "SELECT id FROM auth_session").size
 
@@ -204,5 +212,22 @@ class HousekeepingTest : AbstractApiTest() {
             assertTrue(liveLocks?.message?.contains("invalid arguments") == true, liveLocks?.message)
             app.rollback()
         }
+    }
+
+    @Test
+    fun `TC-INV-017-09 the nightly run purges the stored files`() {
+        val tenant = TestTenants.create()
+        TestUsers.createUser(tenant) // the run reaches the companies with users
+        val policy = FilePolicy(setOf(FileStorage.JPEG), 1_000)
+        val owner = UUID.randomUUID()
+        tenantTransaction.execute(tenant) {
+            files.prepare("test-file", owner, owner, listOf(DeclaredPart("photo", FileStorage.JPEG, 10, policy)))
+        }
+        clock.advance(Duration.ofMinutes(76))
+
+        val report = housekeeping.run()
+
+        assertTrue(report.files >= 1, report.toString())
+        assertEquals(0, TestTenants.query(tenant, "SELECT id FROM stored_file").size)
     }
 }

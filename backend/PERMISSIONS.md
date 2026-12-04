@@ -106,7 +106,7 @@ New with UC-INV (increment 5, 2026-11-21); the prototype has no inventory permis
 | `item_class.update` | Rename, activate or deactivate a catalogue node (UC-INV-014) |
 | `product.create` | Create a product or a service (UC-INV-004) |
 | `product.read` | Read products, their prices and their stock per branch (UC-INV-001, UC-INV-002) |
-| `product.update` | Change a product, its prices and its active flag (UC-INV-005) |
+| `product.update` | Change a product, its prices and its active flag (UC-INV-005), and set or remove its photo (UC-INV-016..018) |
 | `stock.read` | Read the stock of every branch and a product's kardex (UC-INV-003, UC-INV-006) |
 | `stock_cost.read` | See the average cost and the value of stock and of a completed transfer (UC-INV-001..003, UC-INV-006, UC-INV-008); the fields are `null` without it |
 | `stock_transfer.approve` | Authorise or reject a stock transfer (UC-INV-010, UC-INV-011) |

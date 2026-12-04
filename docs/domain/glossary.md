@@ -216,6 +216,8 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Origen (de un artículo): Local / Importado | `origin`: `LOCAL` / `IMPORTADO` | Where an item is bought; required on a new item, read by nothing until imports (slice 12a-2). Not the origin branch of a transfer |
 | Proveedor principal | `mainSupplier` (`mainSupplierId`) | The supplier an item is usually bought from, an `ACTIVO` one when named (slice 12a-2) |
 | Cobertura deseada (días) | `coverageDays` | How many days of sales the stock of an item should cover; stored and shown, read by no process yet (slice 12a-2) |
+| Fotografía (del artículo) / miniatura | `photo` / `thumbnail` | An item's picture kept as picked and the small JPEG made from it in the browser (BR-INV-019, slice 12a-3); the lists and the page show the miniatura, the page opens the fotografía |
+| Archivo almacenado | `storedFile`; table `stored_file` | One object of the file store with its company, owner, purpose and state (`PENDING` pending confirmation, `ATTACHED` in use, `RELEASED` waiting for the nightly clean-up), ADR-0019 |
 | Historial de compras | `purchases` (UC-INV-015) | An item's lines on live supplier invoices, newest first, with the unit cost without IVA |
 | Código generado (de un artículo) | `code` left out; the counter `itemCodeCounter` | `CLASE-FAMILIA-NNNNN`, from a counter per family with no year (BR-INV-018) |
 | Existencia | `stockBalance`; its `quantity` | The stock of one product at one branch, stored and kept by the movement trigger (counter C-003); "existencias" is the screen (UC-INV-006) |

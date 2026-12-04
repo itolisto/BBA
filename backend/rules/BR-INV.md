@@ -172,3 +172,13 @@ Quantities are integer thousandths and money is integer cents (ADR-0005).
 | Enforced by | UC-INV-004 (A2, E2); UC-INV-005 (the code never changes, a new class generates none); the table `item_code_counter` and its guard (`V20261203120000__inv_product_card`); backend built 2026-12-03 (slice 12a-2 stage 1, TC-INV-004-13) |
 | Related / Conflicts | BR-NUM-002 (Confirmed; its format `TIPO-YYYY-NNNNNN` is not used for product codes, the user's decision of 2026-12-03 recorded there), BR-INV-010, BR-INV-014 (the node codes, never changed) |
 | Last reviewed | 2026-12-03 |
+
+### BR-INV-019: The photo of an item
+| Field | Value |
+|---|---|
+| Statement | A product or a service may have one photo, optional and never needed to buy, sell or invoice it. The photo is kept as picked, a JPEG, PNG or WebP file of at most 10 MB, with a thumbnail made from it, a JPEG of at most 240 px on its longest side and 200 KB; the two are set together and removed together, and a new photo replaces both. The type of each is read from the file's own bytes, never taken from what the client declares. Setting or removing the photo is a change of the product (`product.update`), at any time, whatever the product's state. The lists and the product's page show the thumbnail; the photo itself opens from the page. |
+| Source | V136 item card (`astra-inv60-js`: "Fotografía (opcional)", "JPG, PNG o WebP. No es necesaria para facturar.", the 10 MB limit and the 240 px reduction in `loadPhoto62` L13393, "Quitar" `removePhoto62` L13394, the 82 px preview L13403 and the list's 40 px thumbnail L13399). User decisions: the photo as its own slice (2026-12-03, review 4k); the 12a-3 list (2026-12-04: "thumbnails for previews and full size images when opening") |
+| Status | Draft |
+| Enforced by | UC-INV-016 (E3, the declared types and sizes), UC-INV-017 (E3, E4, E5: the read-back, the type's signature, both parts or none), UC-INV-018 (both removed together); UC-INV-001 and UC-INV-002 (the thumbnail and the photo's links); `platform.api.files.FileStorage` (ADR-0019) |
+| Related / Conflicts | BR-INV-010 (what never changes on a product: not the photo), BR-APR-005 |
+| Last reviewed | 2026-12-04 |

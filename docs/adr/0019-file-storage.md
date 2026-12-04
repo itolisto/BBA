@@ -1,0 +1,53 @@
+# ADR-0019: File storage
+
+- **Status:** Accepted (2026-12-04, with the use-case list of slice 12a-3: "Approved, start stage 1"; the local stand-in is the one ResidentialView runs, taken when the user asked what it uses)
+- **Date:** 2026-12-04
+- **Deciders:** Mauricio Flores
+
+## Context
+
+Slice 12a-3 stores the first files: an item's photo and its thumbnail (UC-INV-016, UC-INV-017; the user asked on 2026-12-04 for "thumbnails for previews and full size images when opening"). Later slices will store more (attachments of documents, scans, exports), so the mechanism is shared, not built for one use case.
+
+Forces:
+
+- **The wire contract is decided** (`backend/API_CONVENTIONS.md`, section 10, ADR-0009): the client asks the API for a presigned `PUT` with the type and the size declared up front, uploads to S3, then confirms; the confirm validates and attaches. Downloads are short-lived presigned `GET`s issued after the permission check. Object keys carry the tenant (ADR-0004).
+- **The stack is AWS** (`docs/architecture/arquitectura-tecnica.md`): Amazon S3, encrypted with KMS, versioned, with lifecycle classes.
+- **S3 is not in the database's transaction.** An upload never confirmed, a confirm that rolls back, a photo replaced or removed: each leaves an object no row needs.
+- **A client can lie.** The declared type and size are the client's; the bytes are whatever was sent. A key or an upload id from another company must never be signed or attached.
+- **The test clock is not the store's clock.** The API tests move the injected `Clock` (`backend/CLAUDE.md`, "Time"); S3 and its stand-in check a signature's date against the real time.
+- **A local stand-in is needed** for development, the API tests and the e2e stack (ADR-0011 named MinIO; its images could not be pulled on 2026-11-13). On 2026-12-04 MinIO's own images are gone from Docker Hub (`minio/minio`: "repository does not exist"). ResidentialView runs MinIO through the community build `pgsty/silo` (`RELEASE.2026-09-16T00-00-00Z`, the same tag in its e2e stack). That tag resolves on the registry, and a spike in the session scratchpad passed every check the slice needs: a presigned `PUT` stores only the key, type and length it was signed for, and a tampered signature, another `Content-Type`, a longer body, an expired URL and another key in the path are each refused with nothing stored; `HEAD` returns the size and type; a ranged `GET` returns the first bytes; `DeleteObject` of a missing key is not an error; a bucket CORS rule answers the preflight of `http://localhost:4200` and `http://localhost:14200` and refuses another origin. Versity S3 Gateway (v1.11.0) and RustFS (v1.0.7) passed the same checks and are the fallbacks if the image stops being served.
+
+## Options considered
+
+1. **Presigned upload and download with the AWS SDK for Java v2, a stored-file register in `platform` and a nightly clean-up.** The bytes never cross the API; the register ties every object to a company, an owner and a state; what no row needs is deleted later. Cost: two calls per upload, CORS on the bucket, a table and a housekeeping step.
+2. **Uploads through the API** (ResidentialView's way: a multipart `POST`, the server sniffs and stores, an upload token links it). One call, the server sees every byte. Cost: every byte of a 10 MB photo passes through an API instance and its memory; it contradicts the accepted convention of ADR-0009.
+3. **Bytes in PostgreSQL (`bytea`).** No new service. Cost: the database grows with images, its backups and replicas with it, and the architecture document puts files in S3.
+4. **Spring Cloud AWS instead of the SDK.** Less code for the client's setup. Cost: another framework layer and its release cycle for the three calls the slice needs.
+
+## Decision
+
+Option 1, with these rules:
+
+- **Ownership.** `platform` owns the storage: the S3 client, the presigner, the table `stored_file` (tenant, RLS) and the API `platform.api.files.FileStorage`. A feature module owns what a file means (the product's photo is `inventory`'s), declares its policy (the allowed types and the size limit of each part) and serves the endpoints (`API_CONVENTIONS.md`, section 10: the confirm attaches the file, so it is the owner's resource). No feature code in `platform`: the purpose is a code the caller passes, the policy is the caller's.
+- **Keys.** The server makes every key: `t/<tenant id>/<purpose>/<owner id>/<file id>`; the client never sends one. The storage refuses to sign, read or delete a key outside the bound tenant's prefix.
+- **Upload.** The ask writes one `stored_file` row per part (`PENDING`, the declared type and size, the purpose, the owner, the person who asked, an expiry 15 minutes after the injected clock) and answers, per part, a presigned `PUT` that signs the `Content-Type` and the `Content-Length`, valid 15 minutes. One ask may carry several parts under one upload id (the photo and its thumbnail).
+- **Confirm.** The owner's endpoint passes the upload id; the storage locks its rows, checks that they are this tenant's, this owner's and this purpose's, asked by this person, `PENDING` and not expired, then for each part reads the object's size back (`HEAD`) and its first bytes (a ranged `GET`) and checks the signature of the type (JPEG, PNG, WebP) against the declared type and the policy. Every part passes or none is attached; on a failure the objects are deleted at once and the rows stay `PENDING` until the clean-up. The parts become `ATTACHED` in the owner's transaction, with the owner's change and its audit event.
+- **Release and clean-up.** A replaced or removed file becomes `RELEASED` in the owner's transaction. The nightly housekeeping (`auth.Housekeeping`, per tenant, in batches of 100) reads the rows due in one short transaction (every row `RELEASED` or `PENDING` an hour past its upload's expiry: an upload confirmed just before it expired has committed long before, and a released file's upload link, valid until that expiry, can no longer bring its object back), deletes their objects with no lock held, and deletes in another short transaction only the rows whose object went and that are still due: a crash, or an object the store would not delete, leaves a row to retry, never an object without one (db review of 2026-12-04). A company whose files cannot be purged one night does not stop the others. The purge writes no audit event (housekeeping, as the other purges). The database refuses to delete an `ATTACHED` row and to change anything of a row but its status, whatever the role.
+- **Download.** A presigned `GET` of 15 minutes, signed after the owner's permission check, with its expiry in the answer; the client reads the owner again for a fresh one. Signing is local (no call to S3), so a list may carry one per row.
+- **Timeouts.** A call to the store gives up after 3 s an attempt and 8 s in all, because the confirm makes its calls while it holds the owner's lock.
+- **Clocks.** Expiries the application decides (`stored_file.expires_at`) come from the injected `Clock`; the presigner signs with the real time, because the store checks it.
+- **Configuration.** `bba.storage.bucket`, `bba.storage.region`, and, outside AWS, `bba.storage.endpoint` (path-style) with static keys. Under `prod` the client uses the default AWS credentials chain and the application does not start without a bucket. Only `dev` and `test` create the bucket and its CORS rule at startup (from `bba.web.allowed-origins`); a deployment provisions both.
+- **Local stand-in.** MinIO through `pgsty/silo:RELEASE.2026-09-16T00-00-00Z` (ADR-0011's choice, a community build of it): a `storage` service in `docker-compose.yml` (S3 on `127.0.0.1:19000` by default, moved by `BBA_S3_PORT` for the e2e project), and a Testcontainers instance shared by the API tests.
+- **Library.** The AWS SDK for Java v2 (`software.amazon.awssdk:s3` with the URL-connection HTTP client), pinned in `gradle/libs.versions.toml`.
+
+## Consequences
+
+- New: `stored_file` and `platform.api.files.FileStorage`, the generic codes `FILE_UPLOAD_NOT_FOUND` and `FILE_NOT_UPLOADED` (`backend/ERROR_CODES.md`), a `storage` service in `docker-compose.yml` and in the e2e stack, a storage container in `test-support`, a purge step in the housekeeping, storage settings per profile.
+- The bucket's CORS rule names the web's origins; a deployment adds its own. The bucket is private: every read is a presigned `GET`.
+- A presigned `GET` changes on every read, so a browser does not cache an image across two reads of its owner. Accepted for the photo (a thumbnail is a few kilobytes); revisit with a stable signing time if a screen needs it.
+- The read-back proves the bytes at the confirm only: a presigned `PUT` stays valid until its 15 minutes end, so the person who asked could send other bytes of the same type and length afterwards. The store serves them with the signed type (an image type, never HTML), so a browser does not run them. Accepted; a shorter upload link narrows it.
+- A key the store refuses to delete every night stays first among the rows due and is logged each night; past 100 of them the purge makes no progress. An operator looks at the warning.
+- The server cannot tell that a thumbnail depicts its photo; it checks each part's own type and size. Accepted: both come from one person with the right to change the owner.
+- The full photo is stored as picked, with its metadata (a phone's photo may carry where it was taken). Recorded as a choice to confirm with the slice's report.
+- `docs/adr/0011-dev-environment-and-tests.md`: amended with the stand-in's image. `docs/architecture/arquitectura-tecnica.md`: revision 1.20 in the same change as the implementation (the upload, the download and the clean-up, section 3.4).
+- Before production: the bucket with KMS encryption, versioning, the CORS rule for the production origin, and the lifecycle classes of the architecture document; the API's role may `PutObject`, `GetObject` and `DeleteObject` on the bucket only (added to the go-live list).

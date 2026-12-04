@@ -68,6 +68,11 @@ bba:
     web-base-url: ${BBA_WEB_BASE_URL:}
     sender:
       enabled: true
+  storage:
+    # The file store (ADR-0019). No default bucket: the application does not start without one. Production: the bucket of the
+    # deployment, in its region, reached with the default AWS credentials chain (no endpoint, no keys).
+    bucket: ${BBA_STORAGE_BUCKET:}
+    region: ${BBA_STORAGE_REGION:us-east-1}
   auth:
     jwt:
       # RSA private key (PKCS#8 PEM) that signs the session tokens (ADR-0006). Required outside development.

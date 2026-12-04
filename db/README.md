@@ -14,7 +14,7 @@ PostgreSQL schema, migrations and seeds for BBA CORE. Rules: `CLAUDE.md`.
 From the repository root (`docker-compose.yml`, PostgreSQL 18 on `127.0.0.1:54320`):
 
 ```sh
-docker compose up -d                  # PostgreSQL, Redis, Mailpit, then the migrations as bba_owner (no seeds)
+docker compose up -d                  # PostgreSQL, Redis, Mailpit, the file store, then the migrations as bba_owner (no seeds)
 docker compose --profile seed up -d   # the same, then the seeds (idempotent): tenants, profiles, users, chart of accounts...
 docker compose down -v                # stop and delete the local data
 ```
@@ -38,7 +38,7 @@ The demo users and their password are in `seeds/README.md`.
 `BBA_MIGRATE_TARGET` stops the migrations at a version: the file's number without the `V`, for example `20261113100000`, the first one (the initial schema). The default is `latest`. Migrations are forward-only (ADR-0007: no undo, `clean` disabled), so a lower target on a database that is already further along does nothing, and going back needs a new volume. Test them on a throwaway copy of the stack, not on the development data:
 
 ```sh
-export BBA_PG_PORT=54340 BBA_REDIS_PORT=63800 BBA_MAILPIT_SMTP_PORT=10270 BBA_MAILPIT_UI_PORT=18045
+export BBA_PG_PORT=54340 BBA_REDIS_PORT=63800 BBA_MAILPIT_SMTP_PORT=10270 BBA_MAILPIT_UI_PORT=18045 BBA_S3_PORT=19020
 BBA_MIGRATE_TARGET=20261113100000 docker compose -p bba-migtest up -d && docker compose -p bba-migtest wait migrate  # initial schema
 BBA_MIGRATE_TARGET=<version>      docker compose -p bba-migtest up -d && docker compose -p bba-migtest wait migrate  # forward to a version
 docker compose -p bba-migtest up -d && docker compose -p bba-migtest wait migrate                                    # forward to the latest

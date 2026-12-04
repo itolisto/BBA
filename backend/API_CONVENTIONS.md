@@ -92,10 +92,10 @@ A use case that can exceed a request (batch billing, large exports, reports) ans
 
 ## 10. Files
 
-- **Upload:** the client asks the API for a presigned `PUT` (type and size declared up front), uploads to S3, then confirms. The confirm call validates type and size and attaches the file.
-- **Download:** a short-lived presigned `GET`, issued after the permission check.
+- **Upload:** the client asks the API for a presigned `PUT` (type and size declared up front), uploads to S3, then confirms. The confirm call validates type and size and attaches the file. One ask may carry several parts (a photo and its thumbnail) under one `uploadId`, each with its own `url` and the `headers` the `PUT` must send; the confirm names the `uploadId` and attaches every part or none. The server reads each object's size and first bytes back from the store; the declared type is never trusted. Mechanism: ADR-0019.
+- **Download:** a short-lived presigned `GET`, issued after the permission check, answered as `{ url, expiresAt }` (or a field per rendition beside one `expiresAt`); read the owner again for a fresh one.
 - **Exports:** an async job whose `result` carries the download reference. A bounded export may instead answer in the request: the report's own `GET` with `Accept: text/csv` (format, size limit and audit event in `usecase/UseCase-FIN.md`, "Common to every report").
-- Object keys carry the tenant (ADR-0004). Errors: `FILE_TOO_LARGE`, `FILE_TYPE_NOT_ALLOWED`.
+- Object keys carry the tenant (ADR-0004) and are made by the server; a client never sends one. Errors: `FILE_TOO_LARGE`, `FILE_TYPE_NOT_ALLOWED`, `FILE_UPLOAD_NOT_FOUND`, `FILE_NOT_UPLOADED`.
 
 ## 11. Errors
 

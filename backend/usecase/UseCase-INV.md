@@ -14,6 +14,8 @@ Written 2026-11-21 (roadmap increment 5, approved by the user: "continue with re
 
 **Slice 12a-2, the item card (designed 2026-12-03, review 4k; stage 1, the origin, the main supplier, the coverage days and the generated code, built 2026-12-03: migration `inv_product_card`, `ProductCardApiTest`; stage 2, the flags with their enforcement in purchasing and sales and the pickers' filters, built 2026-12-03: migration `inv_product_flags`, `ProductFlagsApiTest`, `ProductFlagsPurchaseApiTest`, `ProductFlagsSaleApiTest`, `DteProductFlagsApiTest`; stage 3, the purchase history (UC-INV-015, served by `purchasing`), and stage 4, the web of the card (the dialog's switches, supplier and coverage days, the page's card and its purchases), built 2026-12-03; the list screen offers no use filter (the pickers use it)).** A product gains three use flags, "Disponible para compras" (`purchasable`), "Disponible para ventas" (`sellable`) and "Consumo interno" (`consumable`), enforced where a document line is created or changed (BR-INV-017: a purchase order, a supplier invoice, a sale, the counter included); its origin (`LOCAL` or `IMPORTADO`), its main supplier and its coverage days (data on the card, read by no process yet, as in V136); and a code generated from its class and family when none is typed (`AB-BEB-00001`, BR-INV-018). UC-INV-015, a product's purchase history, is new; UC-INV-001, 002, 004 and 005 are revised ("Revision 12a-2"), and the enforcement revises UC-PUR-003, UC-PUR-004, UC-PAY-003 and UC-SAL-003. The photo has its own slice after this one (it builds the file storage of `API_CONVENTIONS.md`, section 10). The main supplier makes `inventory` depend on `partners` (`backend/CLAUDE.md`, "Modules").
 
+**Slice 12a-3, the item's photo (designed 2026-12-04, use-case list approved by the user the same day: "Approved, start stage 1").** A product may have a photo, kept as picked, and a thumbnail made from it in the browser (BR-INV-019; the user: "thumbnails for previews and full size images when opening"): UC-INV-016 asks for the links to send both to the file store, UC-INV-017 attaches them after reading them back, UC-INV-018 removes them; UC-INV-001 and UC-INV-002 carry the links (revision 12a-3). The file store is new and shared (ADR-0019: S3, presigned `PUT` and `GET`, the register `stored_file` in `platform`, the nightly clean-up; locally MinIO through `pgsty/silo`, ADR-0011 as amended). The approved list named two use cases, the photo's set and its removal; the set is two calls, and each use case has one endpoint (`scripts/contract-check.py`), so it is written as UC-INV-016 and UC-INV-017.
+
 Not written yet, with where each belongs:
 
 - Opening stock, manual adjustments (in and out), physical counts and the valuation postings of ADR-0016: increment 6, use cases of this module. Until then the only movement kinds are `APERTURA` (written by the demo seeds only, no endpoint) and the two kinds of a transfer; the V52 prototype has no screen for the first three either. **V136 (2026-12-01) has an opening load ("Carga inicial", `INV60`, L13417: only where the warehouse has no movements, against an equity account) and the manual MT-IN-01 p.7 specifies it with an AP entry; adopted by the user on 2026-12-01 (D8: slice 12f) (`docs/reviews/2026-12-01-prototype-v136-and-manuals.md`, C).**
@@ -26,8 +28,9 @@ Not written yet, with where each belongs:
 
 | Table | Scope | Holds |
 |---|---|---|
-| `product` | tenant, RLS (owner `inventory`) | `code` (1 to 30 characters, `^[A-Z0-9][A-Z0-9._-]*$`, unique per tenant, immutable), `name` (1 to 200), `barcode` (null or 1 to 50, unique per tenant when set), `category` (null or 1 to 60, free text), `kind` (`PRODUCTO` or `SERVICIO`; since slice 12a stage 2b it changes only while the product has no history, BR-INV-010 as revised), `unit` (1 to 20, default `unidad`), `minimum` (thousandths, 0 or more; 0 means no minimum; always 0 for a `SERVICIO`), `active`; since slice 12a-2 (designed): `purchasable`, `sellable`, `consumable` (booleans, BR-INV-017; `purchasable` and `consumable` false for a `SERVICIO`: `product_service_flags_ck`, and `product_service_flags_tg` sets them on a service's insert), `origin` (null, `LOCAL` or `IMPORTADO`; null only on products created before 12a-2), `main_supplier_id` (null or a supplier of the company, a composite foreign key to `partners`' `supplier`), `coverage_days` (null or 0 to 999); standard columns |
+| `product` | tenant, RLS (owner `inventory`) | `code` (1 to 30 characters, `^[A-Z0-9][A-Z0-9._-]*$`, unique per tenant, immutable), `name` (1 to 200), `barcode` (null or 1 to 50, unique per tenant when set), `category` (null or 1 to 60, free text), `kind` (`PRODUCTO` or `SERVICIO`; since slice 12a stage 2b it changes only while the product has no history, BR-INV-010 as revised), `unit` (1 to 20, default `unidad`), `minimum` (thousandths, 0 or more; 0 means no minimum; always 0 for a `SERVICIO`), `active`; since slice 12a-2 (designed): `purchasable`, `sellable`, `consumable` (booleans, BR-INV-017; `purchasable` and `consumable` false for a `SERVICIO`: `product_service_flags_ck`, and `product_service_flags_tg` sets them on a service's insert), `origin` (null, `LOCAL` or `IMPORTADO`; null only on products created before 12a-2), `main_supplier_id` (null or a supplier of the company, a composite foreign key to `partners`' `supplier`), `coverage_days` (null or 0 to 999); standard columns Since slice 12a-3 (designed): `photo_file_id` and `photo_thumbnail_id` (composite foreign keys to `stored_file`, both `null` or both set) |
 | `product_price_tier` | tenant, RLS (owner `inventory`) | `product_id`, `from_quantity` (thousandths, 0 or more), `unit_price` (cents, 0 or more); primary key `(tenant_id, product_id, from_quantity)`; replaced as a whole by a change; every product has the tier from 0 (its base price); at most 10 per product |
+| `stored_file` | tenant, RLS (owner `platform`, ADR-0019); since slice 12a-3 (designed) | One object of the file store: `upload_id` (the parts of one upload share it), `part` (`photo`, `thumbnail`), `purpose` (`product-photo`), `owner_id` (the product), `object_key` (`t/<tenant>/<purpose>/<owner>/<id>`, unique), `content_type` and `size` (declared at the ask), `status` (`PENDING`, `ATTACHED`, `RELEASED`), `expires_at` (a `PENDING` row's, from the clock), `created_by`, `created_at`, `released_at`. Read by `FileStorage` only; `inventory` names the attached rows from `product`. The housekeeping deletes a `RELEASED` or `PENDING` row an hour past its upload's expiry, after its object |
 | `item_class` | tenant, RLS (owner `inventory`); since slice 12a (designed) | The catalogue's nodes: `code` (1 to 6 capital letters or digits, unique among the nodes of its parent, never changed), `name` (1 to 100), `level` (1 class, 2 family, 3 subfamily), `parent_id` (null for a class; a composite foreign key to this table, to a node of the level above), `path` (the codes from the class down joined with `/`, for example `AB/BEB`; set by the database, never changed, unique per tenant, which also makes a code unique among siblings), `active`, and the optional `inventory_account_id`, `sales_account_id`, `cost_account_id` (foreign keys to `account`) and `business_line_id` (the business-line dimension). `code`, `parent_id`, `level` and `path` never change; no delete grant, no truncate. Indexes: `(tenant_id, path)` unique serves the default sort and the code test; `(tenant_id, parent_id)` the children |
 | `item_code_counter` | tenant, RLS (owner `inventory`); since slice 12a-2 (designed) | The last number generated per family for the product codes of BR-INV-018: `family_id` (a family node, composite foreign key to `item_class`), `last_number` (1 or more); primary key `(tenant_id, family_id)`; written only by `INSERT ... ON CONFLICT DO UPDATE SET last_number = last_number + 1` in the creating transaction (a rolled-back creation gives its number back); no delete |
 | `stock_balance` | tenant, RLS (owner `inventory`); **stored counter C-003** | `product_id`, `branch_id`, `quantity` (thousandths, 0 or more), `value` (cents, 0 or more; `quantity` 0 means `value` 0), `last_sequence`, `last_date`; primary key `(tenant_id, product_id, branch_id)`. The application role may only read it; the movement trigger (`SECURITY DEFINER`, like `account_period_balance`) writes it. A row exists once the product has moved at the branch and stays when the quantity returns to 0 |
@@ -159,7 +162,12 @@ From the inventory of the V136 item master (`prototype-scout`, 2026-12-01). V136
 | "Proveedor principal": any supplier, "Sin asignar" when blank (L13408); the list's search matches its name (L13395) | `mainSupplierId` (UC-INV-004/005), shown by UC-INV-002 | deliberate: only an `ACTIVO` supplier can be named (BR-SUP-003, as a purchase order names one, BR-PUR-007), and it shows only to a holder of `supplier.read`; the list does not search by supplier |
 | Tab "Proveedor / historial": the item's purchases, Fecha/Proveedor, Unidades, Costo unit. sin IVA, Documento, in the array's reverse order, no filters (L13408) | UC-INV-015 | same columns; deliberate: newest first by the invoice's date and number, paged, live invoices only (a voided one bought nothing), with the branch |
 | "Cobertura deseada (días)", integer 0 or more or blank, read by nothing (the reorder report reads only the minimum, L13674) | `coverageDays` (UC-INV-004/005) | same: stored and shown |
-| "Fotografía": JPG, PNG or WebP up to 10 MB, reduced to 240 px in the browser, kept as a data URL in the item (`loadPhoto62` L13393) | none | deferred: its own slice after 12a-2, the first user of the file storage (`API_CONVENTIONS.md`, section 10; user, 2026-12-03) |
+| "Fotografía (opcional)": JPG, PNG or WebP up to 10 MB ("Seleccione JPG, PNG o WebP de hasta 10 MB."), reduced in the browser to a JPEG of at most 240 px (quality .65, then .4, refused past 40 000 characters), kept as a data URL in the item (`loadPhoto62` L13393); "No es necesaria para facturar." (L13403) | UC-INV-016, UC-INV-017, BR-INV-019 | deliberate: the file is stored as picked (up to 10 MB) and a 240 px JPEG thumbnail is made beside it, both in the file store, not in the item (user, 2026-12-04: "thumbnails for previews and full size images when opening"; ADR-0019); the type is read from the bytes |
+| The photo pending until "Guardar cambios"; "Foto preparada. Presione Guardar cambios."; "Espere a que se termine de preparar la foto." (L13393, L13412) | UC-INV-017 | deliberate: the photo is saved on its own when it is sent, apart from the card's other fields, so the dialog is not kept open on a file |
+| "Quitar" (`removePhoto62` L13394), saved by "Guardar cambios" | UC-INV-018 | deliberate: "Quitar foto" on the page with a confirmation, saved at once |
+| The preview 82 × 82 px, "Sin foto" when absent (`photoHtml62` L13392, CSS L13446) | UC-INV-002 (revision 12a-3) | same, from the thumbnail; deliberate: a click opens the photo full size |
+| The list's 40 × 40 px thumbnail before the code, nothing when absent (L13399) | UC-INV-001 (revision 12a-3) | same |
+| The local limit of 650 000 characters of photos across the items ("Límite de fotos del prototipo local alcanzado…", L13412) | none | deliberate: a limit of the prototype's local storage; the file store has none |
 | "Usar código interno como barras" (`internalBar62` L13390) | none | deliberate: the barcode is a field like any other; a code is not a GTIN |
 | Presentation and units per presentation (L13403) | none | deferred: UC-PUR (slice 12c) |
 | "Carga inicial" (opening load, L13417) | none | deferred: UC-INV (slice 12f) |
@@ -179,6 +187,9 @@ From the inventory of the V136 item master (`prototype-scout`, 2026-12-01). V136
 |---|---|---|---|---|
 | UC-INV-004 | Create a product | `POST /api/v1/products` | `product.create` | BR-INV-003, BR-INV-004, BR-INV-006, BR-INV-010, BR-INV-014, BR-INV-015, BR-INV-017, BR-INV-018, BR-SUP-003, BR-APR-005 |
 | UC-INV-005 | Change a product | `PATCH /api/v1/products/{id}` | `product.update` | BR-INV-004, BR-INV-006, BR-INV-010, BR-INV-014, BR-INV-015, BR-INV-017, BR-INV-018, BR-SUP-003, BR-APR-005 |
+| UC-INV-016 | Ask to upload a product's photo | `POST /api/v1/products/{id}/photo/uploads` | `product.update` | BR-INV-019, BR-APR-005 |
+| UC-INV-017 | Set a product's photo | `PUT /api/v1/products/{id}/photo` | `product.update` | BR-INV-019, BR-APR-005 |
+| UC-INV-018 | Remove a product's photo | `DELETE /api/v1/products/{id}/photo` | `product.update` | BR-INV-019, BR-APR-005 |
 | UC-INV-013 | Create a class, family or subfamily | `POST /api/v1/item-classes` | `item_class.create` | BR-INV-014, BR-INV-015, BR-APR-005 |
 | UC-INV-014 | Change a catalogue node | `PATCH /api/v1/item-classes/{id}` | `item_class.update` | BR-INV-014, BR-INV-015, BR-APR-005 |
 | UC-INV-010 | Authorise a stock transfer | `POST /api/v1/stock-transfers/{id}/approve` | `stock_transfer.approve` | BR-INV-001, BR-INV-002, BR-INV-003, BR-INV-005, BR-INV-009, BR-APR-002, BR-APR-005 |
@@ -194,8 +205,8 @@ From the inventory of the V136 item master (`prototype-scout`, 2026-12-01). V136
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-INV-001 | List products | `GET /api/v1/products` | `product.read` | BR-INV-004, BR-INV-010, BR-INV-014, BR-INV-017, BR-APR-005 |
-| UC-INV-002 | See a product with its prices and stock | `GET /api/v1/products/{id}` | `product.read` | BR-INV-004, BR-INV-006, BR-INV-014, BR-INV-015, BR-APR-005 |
+| UC-INV-001 | List products | `GET /api/v1/products` | `product.read` | BR-INV-004, BR-INV-010, BR-INV-014, BR-INV-017, BR-INV-019, BR-APR-005 |
+| UC-INV-002 | See a product with its prices and stock | `GET /api/v1/products/{id}` | `product.read` | BR-INV-004, BR-INV-006, BR-INV-014, BR-INV-015, BR-INV-019, BR-APR-005 |
 | UC-INV-012 | List the item catalogue | `GET /api/v1/item-classes` | `product.read` | BR-INV-014, BR-INV-015, BR-APR-005 |
 | UC-INV-015 | See a product's purchase history | `GET /api/v1/products/{id}/purchases` | `supplier_invoice.read` (with `product.read`) | BR-INV-011, BR-PAY-012, BR-APR-005 |
 | UC-INV-003 | See a product's kardex at a branch | `GET /api/v1/products/{id}/movements` | `stock.read` | BR-INV-001, BR-INV-009, BR-APR-005 |
@@ -242,11 +253,13 @@ The list adds `basePrice`, `quantity`, `lowBranches`, `averageCost`, `value` (UC
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-INV-004, BR-INV-010, BR-INV-014, BR-INV-017, BR-APR-005
+**Rules:** BR-INV-004, BR-INV-010, BR-INV-014, BR-INV-017, BR-INV-019, BR-APR-005
 
 **Revision 12a (designed 2026-12-01; backend built 2026-12-01, stage 2a):** the list filters by `classId` (the products on that node or on a node under it, served by `product (tenant_id, class_id)` and the node's descendants from `item_class (tenant_id, parent_id)`, the tenant bound in both subqueries; measured by the db-reviewer 2026-12-01 on 22k products and 420 nodes: 9 ms and 4.7k buffers for an empty subfamily, the worst case, about 3 ms for a class with many products) and each item carries `itemClass` (`{ id, code, name, path }` or `null`; named `itemClass`, not `class`, a reserved word on the JVM). A `classId` that is not a node of the company answers an empty list; the filter is a UUID (`QUERY_PARAM_INVALID` otherwise).
 
 **Revision 12a-2 (designed 2026-12-03; built 2026-12-03, stage 2, the pickers' filters included):** the list filters by `purchasable`, `sellable` and `consumable` (`true` or `false`) and by `origin` (`LOCAL` or `IMPORTADO`, repeatable); each item carries the fields of the shape added by 12a-2 (`mainSupplier` included, under the same visibility). The pickers of the documents ask for what the document may name, so a product that is not for purchase or not for sale is not offered (BR-INV-017): the purchase order and the supplier invoice forms (the shared purchasing widget) `purchasable=true`, the sale and the counter `sellable=true`; a transfer asks for neither. The filters read the catalogue's own rows (hundreds to a few thousand per company, already filtered by the tenant's index): no new index.
+
+**Revision 12a-3 (designed 2026-12-04):** each item carries `photo`: `null` when the product has none, else `{ thumbnailUrl, url, expiresAt }` with `url` `null` in the list (the thumbnail only; the page reads the photo, UC-INV-002): a presigned `GET` of 15 minutes, signed after the permission check without a call to the store (ADR-0019, BR-INV-019). The table shows the thumbnail at 40 px before the code; nothing for a product without one, as V136. The thumbnails' files are read by the page's products ids in one statement (the primary key of `stored_file`). Its test case is UC-INV-017's (TC-INV-017-10), which gives a product its photo.
 
 **Prototype:** `VISTAS.productos` L1787-1809. Deliberate differences: rows of "Prototype parity".
 
@@ -345,11 +358,13 @@ Item: the product's shape plus `basePrice` (cents, the tier from 0), `quantity` 
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-INV-004, BR-INV-006, BR-INV-014, BR-INV-015, BR-APR-005
+**Rules:** BR-INV-004, BR-INV-006, BR-INV-014, BR-INV-015, BR-INV-019, BR-APR-005
 
 **Revision 12a (designed 2026-12-01; backend built 2026-12-01, stage 2a):** the product's shape gains `itemClass` (`{ id, code, name, path }` or `null`; the list carries it too), the product's own `inventoryAccount`, `salesAccount`, `costAccount` and `businessLine` (each `{ id, code, name }` or `null`), `effective` (the same four, each with a `source`: `PRODUCT`, `NODE` or, for an account, `ROLE`; `null` when nothing names one, and for a SERVICIO the inventory and cost accounts are always `null`, BR-INV-015) and, from slice 12b, `inventoryAccountFixed` (true once the product has a stock movement). The accounts are shown to every holder of `product.read`. Since stage 4b (2026-12-02), for a holder of `product.update` only, `history`: the sources of the product's history in the fixed order of `INV_PRODUCT_HAS_HISTORY` (`STOCK_MOVEMENT`, `STOCK_TRANSFER`, `PURCHASE_ORDER`, `SUPPLIER_INVOICE`, `SALE`), empty while its kind may change, read without a lock (a hint for UC-INV-005's dialog, A3; E7 decides under the lock); `null` for anyone else and in the list (TC-INV-002-05).
 
 **Revision 12a-2 (designed 2026-12-03; stage 1 built 2026-12-03 for the origin, the main supplier and the coverage days):** the shape gains `purchasable`, `sellable`, `consumable`, `origin`, `coverageDays` and `mainSupplier` (`{ id, code, name, status }`, read through `partners.api.Suppliers`; `null` without `supplier.read`, A3). The page shows them in the product's data ("Disponible para compras", "Disponible para ventas", "Consumo interno", "Origen", "Proveedor principal" with its state when it is no longer `ACTIVO`, "Cobertura deseada") and, for a holder of `supplier_invoice.read`, the tab "Compras" with the purchase history (UC-INV-015).
+
+**Revision 12a-3 (designed 2026-12-04):** the shape gains `photo`: `null`, or `{ url, thumbnailUrl, expiresAt }`, two presigned `GET`s of 15 minutes (ADR-0019, BR-INV-019); the answers of UC-INV-005, UC-INV-017 and UC-INV-018 carry it too. The page shows the thumbnail at 82 px beside the product's data, or the placeholder "Sin foto"; a click on the thumbnail opens the photo full size in a dialog; for `product.update`, "Agregar foto" or "Cambiar foto" and "Quitar foto" (UC-INV-016..018). A link that expired while the page was open is renewed by reading the product again. Its test case is UC-INV-017's (TC-INV-017-11).
 
 **Prototype:** `verProducto` L1811-1852. Deliberate differences: rows of "Prototype parity".
 
@@ -1857,6 +1872,308 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 | TC-INV-015-05 | Not found and tenant isolation (stage 3) | A product bought in tenant A | `GET` it as a user of B; a random id; `abc` | `404 RESOURCE_NOT_FOUND` each time | | api |
 | TC-INV-015-06 | A service and a product never bought (stage 3) | A service; a good with an opening movement only | `GET` each | `200`, empty, `total` 0 | | api |
 
+### UC-INV-016: Ask to upload a product's photo
+
+**Goal:** The logistics manager gets the links to send a product's photo and its thumbnail to the file store.
+
+**Description:** The first of the two calls of an upload (`API_CONVENTIONS.md`, section 10; ADR-0019). The web reads the file the user picked, makes the thumbnail in the browser (at most 240 px on its longest side, JPEG), and declares the type and size of both; the server checks them against BR-INV-019 and answers one `uploadId` with a presigned `PUT` per part, valid 15 minutes. The browser then sends each file straight to the store and confirms (UC-INV-017). Nothing on the product changes here. Slice 12a-3 (designed 2026-12-04).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Logistics manager |
+| Trigger | "Cambiar foto" (or "Agregar foto") on the product's page, then a file chosen |
+
+**Preconditions:** Permission `product.update`.
+
+**Postconditions (Success):** Two `stored_file` rows `PENDING` (the photo and the thumbnail, one `uploadId`), owned by the product, asked by this person, expiring 15 minutes after the clock. No audit event (nothing is attached; the confirm is audited).
+
+**Rules:** BR-INV-019, BR-APR-005
+
+**Prototype:** V136 `loadPhoto62` L13393 (the file input L13403). Deliberate differences: rows of "Prototype parity".
+
+**Counts:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | On the product's page, "Agregar foto" (no photo) or "Cambiar foto", and picks a file |
+| 2 | Web | Refuses a type other than JPEG, PNG or WebP or a file over 10 MB before sending (the API checks again); draws the thumbnail on a canvas (white background, longest side 240 px, never enlarged, JPEG at quality 0.8, at quality 0.6 when it is over 200 KB) |
+| 3 | Web | Sends `POST /api/v1/products/{id}/photo/uploads` with both parts' type and size |
+| 4 | System | Checks `product.update`; finds the product; checks each part's declared type and size (BR-INV-019) |
+| 5 | System | Through `platform.api.files.FileStorage`: writes the two rows `PENDING` and signs a `PUT` for each key (`t/<tenant>/product-photo/<product id>/<file id>`), with the `Content-Type` and the `Content-Length` signed |
+| 6 | System | Answers `201` with `uploadId`, `expiresAt` and, per part, `url` and `headers` |
+| 7 | Web | Sends each file with a `PUT` to its `url` and the `headers`, then confirms (UC-INV-017) |
+
+#### Error Flows
+
+**E1: No permission** (at Step 4) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `product.update` |
+| 2 | Web | The page offers no photo action without `product.update` |
+
+**E2: Not found** (at Step 4) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The id does not exist, belongs to another tenant, or is not a UUID: `404` |
+
+**E3: A type or a size not allowed** (at Step 4) `FILE_TYPE_NOT_ALLOWED`, `FILE_TOO_LARGE` (BR-INV-019)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The photo's type is not `image/jpeg`, `image/png` or `image/webp`: `422 FILE_TYPE_NOT_ALLOWED` with `params.part` `photo` and `params.allowed`; the thumbnail's is not `image/jpeg`: the same with `part` `thumbnail` |
+| 2 | System | The photo over 10 000 000 bytes, or the thumbnail over 200 000: `422 FILE_TOO_LARGE` with `params.max` and `params.part` |
+| 3 | Web | Says it under the photo ("Seleccione JPG, PNG o WebP de hasta 10 MB.") |
+
+**E4: The body** (at Step 4) [api] `VALIDATION_FAILED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A part missing (`REQUIRED`), a size below 1 (`OUT_OF_RANGE`), an unknown field (`UNKNOWN_FIELD`): `400` with the field errors |
+
+#### Alternative Flows
+
+**A1: An inactive product, or a service** (at Step 4)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Allowed: the photo is data of the card, whatever the product's state or kind (BR-INV-019) |
+
+**A2: Asked and never confirmed** (after Step 6)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The rows stay `PENDING`; an hour past their expiry the nightly housekeeping deletes their objects, if any were sent, and then the rows (ADR-0019) |
+
+#### API Endpoint
+
+`POST /api/v1/products/{id}/photo/uploads`: synchronous. No `If-Match` (nothing on the product changes) and no `Idempotency-Key` (asking again makes another upload, which the clean-up removes if it is never confirmed).
+
+**Headers Required:** `Content-Type: application/json`, `X-XSRF-TOKEN`.
+
+**Sample Request**
+
+```json
+{ "photo": { "contentType": "image/jpeg", "size": 2481330 }, "thumbnail": { "contentType": "image/jpeg", "size": 18422 } }
+```
+
+**Sample Response** `201`
+
+```json
+{ "uploadId": "0193d0a0-2b00-7a10-8c01-0000000000u1", "expiresAt": "2026-12-04T16:15:00Z",
+  "photo": { "url": "https://…/t/…/product-photo/…/0193d0a0-…u1?X-Amz-…", "headers": { "Content-Type": "image/jpeg" } },
+  "thumbnail": { "url": "https://…/t/…/product-photo/…/0193d0a0-…u2?X-Amz-…", "headers": { "Content-Type": "image/jpeg" } } }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `VALIDATION_FAILED` (400), `FILE_TYPE_NOT_ALLOWED` (422), `FILE_TOO_LARGE` (422).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INV-016-01 | The links (stage 2) | A product | Both parts declared JPEG | `201` | Two rows `PENDING` with the declared type and size, the asker and an expiry 15 minutes after the clock; each key starts `t/<tenant>/product-photo/<product>/`; each `url` signs `content-type` and `content-length`; a `PUT` of the declared bytes to each is accepted by the store; no audit event | api |
+| TC-INV-016-02 | Types and sizes refused (stage 2) | A product | The photo `text/html`; the thumbnail `image/png`; the photo 10 000 001 bytes; the thumbnail 200 001 | `422 FILE_TYPE_NOT_ALLOWED` `part` `photo`, then `thumbnail`; `422 FILE_TOO_LARGE` `max` 10 000 000 `part` `photo`, then `max` 200 000 `part` `thumbnail` | No row written | api |
+| TC-INV-016-03 | The body (stage 2) | A product | No thumbnail; a size 0; an unknown field | `400 VALIDATION_FAILED` | `REQUIRED` on `thumbnail`, `OUT_OF_RANGE` on `photo.size`, `UNKNOWN_FIELD` | api |
+| TC-INV-016-04 | Permission, not found and tenant isolation (stage 2) | A product of tenant A; a user of A with `product.read` only | Ask as that user; as a user of B with `product.update`; a random id; `abc` | `403` with `params.permission` `product.update`; `404 RESOURCE_NOT_FOUND` three times | No row written | api |
+
+### UC-INV-017: Set a product's photo
+
+**Goal:** The photo and the thumbnail just sent become the product's.
+
+**Description:** The second call of an upload (ADR-0019). The server reads each part back from the store, its size and its first bytes, and checks them against what was declared and BR-INV-019; when both pass, it attaches them to the product, releases the photo it had, bumps the product's version and audits the change. Slice 12a-3 (designed 2026-12-04).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Logistics manager |
+| Trigger | The browser has sent both files (UC-INV-016, step 7) |
+
+**Preconditions:** Permission `product.update`; an `uploadId` from UC-INV-016 for this product, asked by this person and not expired.
+
+**Postconditions (Success):** The product names the two files (`photo_file_id`, `photo_thumbnail_id`), `version` + 1; the two rows `ATTACHED`; the files of the photo it had, if any, `RELEASED` (deleted by the nightly housekeeping); an `audit_event` `product.update` with `photo` (`before` and `after`: `null` or the file's id).
+
+**Rules:** BR-INV-019, BR-APR-005
+
+**Prototype:** V136 `saveTab` L13412 (the pending photo written on "Guardar cambios"). Deliberate differences: rows of "Prototype parity".
+
+**Counts:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `PUT /api/v1/products/{id}/photo` with `{ "uploadId": … }` and the `If-Match` of the version it shows |
+| 2 | System | Checks `product.update`; locks the product (`FOR UPDATE`) and checks the version |
+| 3 | System | Through `FileStorage`: locks the upload's rows and checks that they are this tenant's, this product's and of the purpose `product-photo`, asked by this person, `PENDING` and not expired (the clock) |
+| 4 | System | For each part: `HEAD` (it exists; its size is at most the declared one), then the first 16 bytes; their signature (JPEG `FF D8 FF`, PNG `89 50 4E 47 0D 0A 1A 0A`, WebP `RIFF` … `WEBP`) is the declared type's |
+| 5 | System | Marks both rows `ATTACHED`; marks the product's former files `RELEASED`; writes the two ids on the product, `version` + 1; writes the audit event |
+| 6 | System | Answers `200` with the product (UC-INV-002's shape, `photo` with both links) and its `ETag` |
+| 7 | Web | Shows the thumbnail; the notice "Foto guardada." |
+
+#### Error Flows
+
+**E1: No permission** (at Step 2) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `product.update` |
+
+**E2: Not found, stale version** (at Step 2) `RESOURCE_NOT_FOUND`, `VERSION_CONFLICT`, `VERSION_REQUIRED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Another tenant's product, a random id, not a UUID: `404`; a stale `If-Match`: `412` with `params.current`; none: `428` |
+| 2 | Web | On `412` reloads the product and asks the user to pick the file again |
+
+**E3: An upload that cannot be used** (at Step 3) `FILE_UPLOAD_NOT_FOUND` (ADR-0019)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The `uploadId` is unknown, another tenant's, another product's, asked by another person, expired, or already attached or released: `422 FILE_UPLOAD_NOT_FOUND`; nothing changes |
+| 2 | Web | "La carga de la foto venció. Elija el archivo de nuevo." |
+
+**E4: A part not in the store** (at Step 4) `FILE_NOT_UPLOADED` (ADR-0019)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A part was never sent (or the store refused it): `422 FILE_NOT_UPLOADED` with `params.part`; the part that was sent is deleted from the store at once; nothing is attached |
+
+**E5: Bytes that are not what was declared** (at Step 4) `FILE_TYPE_NOT_ALLOWED`, `FILE_TOO_LARGE` (BR-INV-019)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A part's first bytes are not the declared type's signature: `422 FILE_TYPE_NOT_ALLOWED` with `params.part` and `params.allowed`; a part larger than declared (a store that does not enforce the signed length): `422 FILE_TOO_LARGE` with `params.part` and `params.max`. Both objects are deleted from the store at once; nothing is attached; the rows stay `PENDING` until the clean-up |
+
+**E6: The body** (at Step 2) [api] `VALIDATION_FAILED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `uploadId` missing (`REQUIRED`) or not a UUID (`INVALID_FORMAT`), an unknown field (`UNKNOWN_FIELD`): `400` |
+
+#### Alternative Flows
+
+**A1: The product had a photo** (at Step 5)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Its two files become `RELEASED`; the audit's `before` names the former photo |
+
+**A2: The same upload confirmed twice** (at Step 3)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The second time the rows are `ATTACHED`: `422 FILE_UPLOAD_NOT_FOUND` (E3); the product is unchanged |
+
+#### API Endpoint
+
+`PUT /api/v1/products/{id}/photo`: synchronous. **`If-Match` required** (the product's version). `Idempotency-Key` not used (guarded by the version and by the upload's single use).
+
+**Headers Required:** `Content-Type: application/json`, `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Request** `If-Match: "4"`
+
+```json
+{ "uploadId": "0193d0a0-2b00-7a10-8c01-0000000000u1" }
+```
+
+**Sample Response** `200`, `ETag: "5"`: the product, with
+
+```json
+{ "photo": { "url": "https://…/t/…/product-photo/…/0193d0a0-…u1?X-Amz-…", "thumbnailUrl": "https://…/0193d0a0-…u2?X-Amz-…", "expiresAt": "2026-12-04T16:20:00Z" } }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `VALIDATION_FAILED` (400), `FILE_UPLOAD_NOT_FOUND` (422), `FILE_NOT_UPLOADED` (422), `FILE_TYPE_NOT_ALLOWED` (422), `FILE_TOO_LARGE` (422).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INV-017-01 | A photo on screen (stage 3) | A product of the first demo company with no photo | "Agregar foto", a PNG file; then the thumbnail opened | The thumbnail on the page and in the list; the photo opens full size | The photo removed in `finally` (UC-INV-018) | e2e |
+| TC-INV-017-02 | Set, then replace, audit (stage 2) | A product, an upload of a JPEG photo and its thumbnail sent to the store | Confirm; then another upload, confirmed | `200`, `version` + 1 each time | `photo.url` and `photo.thumbnailUrl` answer the bytes that were sent; the first upload's rows `RELEASED` after the second; one `audit_event` `product.update` each, `photo` `before` `null` then the first photo's id | api |
+| TC-INV-017-03 | Uploads that cannot be used (stage 2) | Uploads: unknown; of another product; of another tenant's product (asked there); asked by another user of the company; one past its expiry (the clock moved 16 minutes); one already confirmed | Confirm each | `422 FILE_UPLOAD_NOT_FOUND` each time | The product unchanged; no audit event | api |
+| TC-INV-017-04 | A part missing (stage 2) | An upload whose photo was sent and thumbnail not | Confirm | `422 FILE_NOT_UPLOADED` `part` `thumbnail` | The photo's object deleted from the store; nothing attached | api |
+| TC-INV-017-05 | Bytes that are not an image (stage 2) | An upload declared `image/jpeg` whose `PUT` sent text of the signed length (the store accepts it); another declared `image/png` that sent a JPEG | Confirm each | `422 FILE_TYPE_NOT_ALLOWED` `part` `photo` each time | Both objects of each deleted from the store; the product unchanged | api |
+| TC-INV-017-06 | Version and body (stage 2) | A product at version 2 with an upload sent | `If-Match: "1"`; none; `{}`; `{ "uploadId": "abc" }` | `412` with `params.current` 2; `428`; `400` `REQUIRED`; `400` `INVALID_FORMAT` | The upload still `PENDING` | api |
+| TC-INV-017-07 | Permission and tenant isolation (stage 2) | A product of tenant A with an upload; a user of A with `product.read` only | Confirm as that user; as a user of B | `403` with `params.permission` `product.update`; `404` | | api |
+| TC-INV-017-08 | The store refuses a key outside the tenant (stage 1) | Tenant A bound | `FileStorage` asked to sign, read or delete a key under `t/<B>/` | Refused (an internal error, never a signed URL) | | api |
+| TC-INV-017-09 | The clean-up (stage 1) | Rows of one tenant, each with its object: `PENDING` an hour past its expiry, `PENDING` expired less than an hour ago, `PENDING` not expired, `RELEASED` (its upload an hour past its expiry), `ATTACHED` | The purge (`FileStorage.purge`), then the housekeeping's run (`auth`) | The objects and rows of the first and the released gone; the others kept | A `PENDING` row whose object was never sent goes too; a second run removes nothing; a row whose object the store refuses to delete stays for the next run; the housekeeping's report counts the files | api |
+| TC-INV-017-10 | The thumbnail in the list (UC-INV-001 as revised; stage 2) | A product with a photo, one without | `GET /products` | `200` | The first's `photo.thumbnailUrl` answers the thumbnail's bytes, `photo.url` `null`, `expiresAt` 15 minutes after the real time; the second's `photo` `null` | api |
+| TC-INV-017-11 | The photo's links on the product (UC-INV-002 as revised; stage 2) | A product with a photo; a reader with `product.read` only | `GET /products/{id}` as the reader | `200` | `photo.url` answers the photo's bytes and `photo.thumbnailUrl` the thumbnail's, with the stored type; each key is under `t/<tenant>/`; a product without a photo has `photo` `null` | api |
+
+### UC-INV-018: Remove a product's photo
+
+**Goal:** A product shows no photo any more.
+
+**Description:** Releases the product's photo and thumbnail; the nightly housekeeping deletes them from the store (ADR-0019). Slice 12a-3 (designed 2026-12-04).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Logistics manager |
+| Trigger | "Quitar foto" on the product's page, confirmed |
+
+**Preconditions:** Permission `product.update`.
+
+**Postconditions (Success):** The product names no photo, `version` + 1; its two files `RELEASED`; an `audit_event` `product.update` with `photo` (`before` the file's id, `after` `null`).
+
+**Rules:** BR-INV-019, BR-APR-005
+
+**Prototype:** V136 `removePhoto62` L13394 ("Quitar", saved by "Guardar cambios"). Deliberate differences: rows of "Prototype parity".
+
+**Counts:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | "Quitar foto", then "Quitar" in the confirmation |
+| 2 | Web | Sends `DELETE /api/v1/products/{id}/photo` with the `If-Match` of the version it shows |
+| 3 | System | Checks `product.update`; locks the product and checks the version |
+| 4 | System | Marks its two files `RELEASED`; clears them on the product, `version` + 1; writes the audit event |
+| 5 | System | Answers `200` with the product (`photo` `null`) and its `ETag` |
+| 6 | Web | Shows "Sin foto"; the notice "Foto quitada." |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `product.update` |
+
+**E2: Not found, stale version** (at Step 3) `RESOURCE_NOT_FOUND`, `VERSION_CONFLICT`, `VERSION_REQUIRED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Another tenant's product, a random id, not a UUID: `404`; a stale `If-Match`: `412` with `params.current`; none: `428` |
+
+#### Alternative Flows
+
+**A1: No photo** (at Step 4)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Nothing changes: `200` with the product, the same version, no audit event |
+
+#### API Endpoint
+
+`DELETE /api/v1/products/{id}/photo`: synchronous, no body. **`If-Match` required.**
+
+**Headers Required:** `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Response** `200`, `ETag: "6"`: the product, with `"photo": null`.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INV-018-01 | Remove on screen (stage 3) | A product given a photo through the API | "Quitar foto", "Quitar" | "Sin foto" on the page, nothing in the list's row | | e2e |
+| TC-INV-018-02 | Remove, audit, nothing to remove (stage 2) | A product with a photo | `DELETE`; again with the new version | `200`, `photo` `null`, `version` + 1; then `200`, the same version | The two rows `RELEASED`; one `audit_event` `product.update` with `photo` `before` the id and `after` `null`, none the second time | api |
+| TC-INV-018-03 | Version, permission and tenant isolation (stage 2) | A product of tenant A with a photo at version 3 | `If-Match: "2"`; none; as a user of A with `product.read` only; as a user of B | `412` with `params.current` 3; `428`; `403` with `params.permission` `product.update`; `404` | The photo kept | api |
+
 ## Implementation Status
 
 Backend built 2026-11-21 (roadmap increment 5, approved by the user: "continue with recommended"): module `inventory` (`inv`), the migrations `inv_stock` and `apr_round_steps` (ADR-0017, amended 2026-11-21), the demo seeds `db/seeds/090_demo_inventory.sql`, the permissions in the seeded profiles and the register row C-003 (`db/COUNTERS.md`, reconciled by `stock_balance_drift()`). UC-INV-007 is served by the `reporting` module with the other books (`reporting.fin.InventoryBook`); the use case stays INV. The database was reviewed by db-reviewer (three blockers fixed: a skipped insert moved balances, a transfer's movements needed no transfer, the counter had no register row). BR-INV-005 becomes Confirmed with the screens.
@@ -1892,16 +2209,23 @@ Web built 2026-11-21: the area `inventory` (`web/projects/areas/inventory`), rou
 | UC-INV-013 | Implemented (backend and web). Backend 2026-12-01 (slice 12a stage 1: migration `inv_item_class`, `ItemClassController`, `ItemClassService`, `ItemAccountRules`, `ItemClassApiTest`); web 2026-12-02 (stage 4a: "Clases y familias", `/inventario/clases`, `inventory.catalogue.spec.ts`; departures below); the controlled-account guards built 2026-12-02 (slice 12a stage 3: `item_account_guard`, TC-INV-013-09; the other direction through `ledger.api.ControlledAccounts`, `ItemControlledAccounts`) |
 | UC-INV-014 | Implemented (backend and web). Backend 2026-12-01 (slice 12a stage 1: migration `inv_item_class`, `ItemClassController`, `ItemClassService`, `ItemAccountRules`, `ItemClassApiTest`); web 2026-12-02 (stage 4a: "Clases y familias", `/inventario/clases`, `inventory.catalogue.spec.ts`; departures below); the controlled-account guards built 2026-12-02 (slice 12a stage 3: `item_account_guard`, TC-INV-013-09; the other direction through `ledger.api.ControlledAccounts`, `ItemControlledAccounts`) |
 | UC-INV-015 | Implemented (backend and web), 2026-12-03 (slice 12a-2 stage 3 the backend, served by `purchasing`, `ProductPurchases.kt`, `ProductPurchasesApiTest`; stage 4 the card "Compras" on the product's page, for `supplier_invoice.read`, 20 rows a page with "Cargar más") |
+| UC-INV-016 | Designed (slice 12a-3, 2026-12-04) |
+| UC-INV-017 | Designed (slice 12a-3, 2026-12-04) |
+| UC-INV-018 | Designed (slice 12a-3, 2026-12-04) |
 
 ## Error Codes Used
 
 | Code | HTTP | Used by |
 |---|---|---|
 | `APR_SEGREGATION_OF_DUTIES` | 422 | UC-INV-010, UC-INV-011 |
-| `AUTH_FORBIDDEN` | 403 | UC-INV-001..015 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-INV-001..015 |
-| `CSRF_TOKEN_INVALID` | 403 | UC-INV-004, UC-INV-005, UC-INV-009..011 |
+| `AUTH_FORBIDDEN` | 403 | UC-INV-001..018 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-INV-001..018 |
+| `CSRF_TOKEN_INVALID` | 403 | UC-INV-004, UC-INV-005, UC-INV-009..011, UC-INV-016..018 |
 | `CURSOR_INVALID` | 400 | UC-INV-003 |
+| `FILE_NOT_UPLOADED` | 422 | UC-INV-017 |
+| `FILE_TOO_LARGE` | 422 | UC-INV-016, UC-INV-017 |
+| `FILE_TYPE_NOT_ALLOWED` | 422 | UC-INV-016, UC-INV-017 |
+| `FILE_UPLOAD_NOT_FOUND` | 422 | UC-INV-017 |
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-INV-004, UC-INV-009 |
 | `IDEMPOTENCY_KEY_REUSED` | 422 | UC-INV-004, UC-INV-009 |
 | `INV_CLASS_HAS_ACTIVE_CHILDREN` | 409 | UC-INV-014 |
@@ -1916,12 +2240,12 @@ Web built 2026-11-21: the area `inventory` (`web/projects/areas/inventory`), rou
 | `INV_TRANSFER_STATUS_INVALID` | 409 | UC-INV-010, UC-INV-011 |
 | `PAGE_SIZE_INVALID` | 400 | UC-INV-001, UC-INV-003, UC-INV-006..008, UC-INV-015 |
 | `QUERY_PARAM_INVALID` | 400 | UC-INV-001, UC-INV-003, UC-INV-006..008, UC-INV-015 |
-| `RESOURCE_NOT_FOUND` | 404 | UC-INV-002, UC-INV-003, UC-INV-005, UC-INV-010, UC-INV-011, UC-INV-015 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-INV-002, UC-INV-003, UC-INV-005, UC-INV-010, UC-INV-011, UC-INV-015..018 |
 | `SERVICE_UNAVAILABLE` | 503 | UC-INV-009, UC-INV-010 |
 | `SORT_FIELD_INVALID` | 400 | UC-INV-001, UC-INV-008, UC-INV-015 |
-| `VALIDATION_FAILED` | 400 | UC-INV-004, UC-INV-005, UC-INV-009, UC-INV-011 |
-| `VERSION_CONFLICT` | 412 | UC-INV-005, UC-INV-010, UC-INV-011 |
-| `VERSION_REQUIRED` | 428 | UC-INV-005, UC-INV-010, UC-INV-011 |
+| `VALIDATION_FAILED` | 400 | UC-INV-004, UC-INV-005, UC-INV-009, UC-INV-011, UC-INV-016, UC-INV-017 |
+| `VERSION_CONFLICT` | 412 | UC-INV-005, UC-INV-010, UC-INV-011, UC-INV-017, UC-INV-018 |
+| `VERSION_REQUIRED` | 428 | UC-INV-005, UC-INV-010, UC-INV-011, UC-INV-017, UC-INV-018 |
 
 Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`, `TOO_LONG`, `OUT_OF_RANGE`, `NOT_ALLOWED_VALUE`, `NOT_UNIQUE`, `REFERENCE_INACTIVE`, `REFERENCE_NOT_ALLOWED`, `REFERENCE_NOT_FOUND`, `UNKNOWN_FIELD`. None is added: "origin and destination must differ" is `NOT_ALLOWED_VALUE` on `destinationBranchId`.
 
@@ -1934,7 +2258,7 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 | `item_class.update` | UC-INV-014 | `ADMIN`, `LOG_GER` |
 | `product.read` | UC-INV-001, UC-INV-002, UC-INV-012; UC-INV-015 with `supplier_invoice.read` | `ADMIN`, `LOG_GER`, `COMPRAS_AUX`, `COMPRAS_REV`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
 | `product.create` | UC-INV-004 | `ADMIN`, `LOG_GER` |
-| `product.update` | UC-INV-005 | `ADMIN`, `LOG_GER` |
+| `product.update` | UC-INV-005, UC-INV-016..018 (the photo) | `ADMIN`, `LOG_GER` |
 | `supplier_invoice.read` | UC-INV-015 (the endpoint's code; `purchasing`'s), with `product.read` | `ADMIN`, `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
 | `supplier.read` | UC-INV-004, UC-INV-005 (naming a main supplier), UC-INV-002 (seeing it); `partners`' code | as in `PERMISSIONS.md` |
 | `stock.read` | UC-INV-003, UC-INV-006 | `ADMIN`, `LOG_GER`, `COMPRAS_AUX`, `COMPRAS_REV`, `CONTADOR`, `FIN_GER`, `AUDITOR` |

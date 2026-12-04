@@ -10,6 +10,8 @@ ktlintGradle = "14.2.0"
 konsist = "0.17.3"
 nimbusJoseJwt = "10.10"
 bouncycastle = "1.82"
+# The file store (ADR-0019): S3 and its presigner, with the JDK's URL connection as the HTTP client.
+awsSdk = "2.59.16"
 
 [libraries]
 # Gradle plugins, used as buildSrc dependencies
@@ -28,3 +30,5 @@ nimbus-jose-jwt = { module = "com.nimbusds:nimbus-jose-jwt", version.ref = "nimb
 # Argon2id for Spring Security's Argon2PasswordEncoder (UseCase-AUTH.md, "Entities")
 bouncycastle-provider = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
 konsist = { module = "com.lemonappdev:konsist", version.ref = "konsist" }
+# The file store (ADR-0019): the BOM pins every artifact of the SDK to one version
+aws-sdk-bom = { module = "software.amazon.awssdk:bom", version.ref = "awsSdk" }

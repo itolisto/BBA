@@ -33,13 +33,16 @@ Option 2.
 
 **Amended 2026-11-13** (skeleton).
 - PostgreSQL **18** is the working choice for the compose image and the test container: `uuidv7()` needs it (ADR-0009). To confirm against the RDS version when the AWS account exists.
-- The local stack has PostgreSQL and Redis. The S3 stand-in is not in it yet: the MinIO images could not be pulled on 2026-11-13 and nothing in the first slice stores files. It is chosen with the first use case that needs it.
+- The local stack has PostgreSQL and Redis. The S3 stand-in is not in it yet: the MinIO images could not be pulled on 2026-11-13 and nothing in the first slice stores files. It is chosen with the first use case that needs it (chosen 2026-12-04, below).
 - Seeds hold **two** demo tenants, so a person with users in two companies can be seeded (BR-AUTH-005).
 - Testcontainers runs at the version of the Spring Boot BOM, not ResidentialView's pinned 1.20.4.
 - The dir-guard hook and its tests were removed for good on 2026-11-16, so they are not in the check list; the directory policy is the global rule's (root `CLAUDE.md`, "Directory access").
 
 **Amended 2026-11-24.**
 - The `e2e` tests run on a stack of their own, never the development one: `scripts/e2e.sh` starts a second copy of the compose file (project `bba-e2e`, other ports), seeds it, starts the API and the web server on their own ports, runs the specs and removes it. The `e2e` specs write data that cannot be deleted (entries, invoices, users), and sharing the development stack had filled its database with test leftovers (found 2026-11-23). The `api` tests were already isolated (Testcontainers). `scripts/verify.sh --e2e` runs the script.
+
+**Amended 2026-12-04** (slice 12a-3, ADR-0019).
+- The S3 stand-in is MinIO through the community build `pgsty/silo:RELEASE.2026-09-16T00-00-00Z` (MinIO's own images are gone from Docker Hub; ResidentialView runs the same build): the `storage` service of the compose file, in the e2e project on a moved port, and a Testcontainers instance shared by the `api` tests. Versity S3 Gateway and RustFS passed the same checks and are the fallbacks (ADR-0019, "Context").
 
 ## Consequences
 - One line of each rule goes into `backend/CLAUDE.md`, `web/CLAUDE.md` and `db/CLAUDE.md`, linking here; `docs/harness.md` "Foundation" lists the CI checks.
