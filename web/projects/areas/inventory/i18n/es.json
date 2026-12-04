@@ -54,7 +54,13 @@
       "unit": "Unidad de medida",
       "minimum": "Existencia mínima",
       "itemClass": "Clase",
-      "origin": "Origen"
+      "origin": "Origen",
+      "use": "Uso",
+      "mainSupplier": "Proveedor principal",
+      "coverageDays": "Cobertura deseada",
+      "purchasable": "Disponible para compras",
+      "sellable": "Disponible para ventas",
+      "consumable": "Consumo interno"
     },
     "products": {
       "title": "Artículos / Productos",
@@ -128,7 +134,9 @@
         "NODE": "De la clase",
         "ROLE": "Cuenta del sistema"
       },
-      "fixed": "Fijada"
+      "fixed": "Fijada",
+      "supplierStopped": "No activo",
+      "days": "{{days}} días"
     },
     "kardex": {
       "title": "Kardex",
@@ -180,7 +188,9 @@
       "accounts": "Cuentas y línea de negocio",
       "accountsNote": "Déjelas vacías para usar las de su clase. Un servicio no lleva cuenta de inventario ni de costo.",
       "serviceNeedsAccounts": "Este artículo tiene su propia cuenta de inventario o de costo: para volverlo servicio, quien asigna cuentas debe quitarlas.",
-      "codeGenerated": "Puede dejarlo en blanco: se generará al crear, {{prefix}}-NNNNN."
+      "codeGenerated": "Puede dejarlo en blanco: se generará al crear, {{prefix}}-NNNNN.",
+      "coverageHint": "Días de ventas que la existencia debería cubrir (0 a 999). Opcional.",
+      "supplierHint": "Uno de los proveedores activos. Opcional."
     },
     "stock": {
       "title": "Existencias",
@@ -379,6 +389,21 @@
     "origin": {
       "LOCAL": "Local",
       "IMPORTADO": "Importado"
+    },
+    "use": {
+      "purchasable": "Compras",
+      "sellable": "Ventas",
+      "consumable": "Consumo interno",
+      "none": "Ninguno"
+    },
+    "purchases": {
+      "title": "Compras",
+      "loading": "Cargando compras…",
+      "emptyTitle": "Sin compras registradas para este artículo.",
+      "date": "Fecha",
+      "invoice": "Factura",
+      "supplier": "Proveedor",
+      "unitCost": "Costo unitario sin IVA"
     }
   }
 }

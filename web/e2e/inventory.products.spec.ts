@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { personPage } from './support/suppliers';
+import { act, personPage, requestSupplier } from './support/suppliers';
 import { accountByCode, headers } from './support/api';
-import { choose, createProduct, freshCode } from './support/inventory';
+import { choose, createProduct, freshCode, productByCode } from './support/inventory';
 import { pick } from './support/purchase-orders';
 import { USERS, signIn } from './support/session';
+import { STOCK_PRODUCT_CODE, freshDte, recordInvoice, voidInvoice } from './support/supplier-invoices';
+import { branchId, supplierId, todayGT } from './support/purchase-orders';
 
 // The first company's products (db/seeds/090_demo_inventory.sql) are only read. Products are never deleted (BR-INV-010), so the
 // specs that create or change one do it in the second company, with a code of their own.
@@ -242,5 +244,98 @@ test.describe('UC-INV-004 and UC-INV-005 Create and change products', () => {
     // The other accounts still change.
     await expect(dialog.locator('[data-field="costAccountId"] input')).toBeEnabled();
     await dialog.getByRole('button', { name: 'Cancelar' }).click();
+  });
+});
+
+test.describe('Slice 12a-2 The item card', () => {
+  test('TC-INV-004-14 the card on screen', async ({ page, browser }) => {
+    // The second company has no active supplier of its own: one is requested, validated and approved by its three people.
+    const supplier = `Proveedor principal ${Date.now()}`;
+    const requested = await requestSupplier(await personPage(browser, USERS.purchasing2), supplier);
+    await act(await personPage(browser, USERS.reviewer2), requested.id, 'validate');
+    await act(await personPage(browser, USERS.logistics2), requested.id, 'approve');
+    await signIn(page, USERS.admin2);
+    await page.goto('/inventario/articulos');
+    await page.getByTestId('new-product').click();
+    const dialog = page.locator('mat-dialog-container');
+    const name = `Tarjeta ${Date.now()}`;
+    // On a family the code may be left blank: the server generates it (BR-INV-018).
+    await pick(page, dialog, 'Clase', 'AB/BEB');
+    await expect(dialog).toContainText('se generará al crear, AB-BEB-NNNNN');
+    await dialog.getByLabel('Nombre').fill(name);
+    await dialog.getByTestId('origin').getByRole('combobox').click();
+    await page.getByRole('option', { name: 'Importado' }).click();
+    await pick(page, dialog, 'Proveedor principal', supplier);
+    await dialog.getByLabel('Cobertura deseada').fill('30');
+    await dialog.getByTestId('purchasable').getByRole('switch').click();
+    await dialog.locator('[data-tier="0"]').getByLabel('Precio unitario').fill('10.00');
+    await dialog.getByTestId('save-product').click();
+
+    await expect(page.getByText('Se creó el producto.')).toBeVisible();
+    await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
+    const data = page.getByTestId('product-data');
+    await expect(data).toContainText(/AB-BEB-\d{5}/);
+    await expect(data).toContainText('Importado');
+    await expect(data).toContainText(supplier);
+    await expect(data).toContainText('30 días');
+    await expect(data).toContainText('Ventas');
+    await expect(data).not.toContainText('Compras');
+  });
+
+  test('TC-INV-005-23 a product not for sale is not offered', async ({ page }) => {
+    await signIn(page, USERS.admin2);
+    const product = await productByCode(page, 'E2E-001');
+    const setSellable = async (sellable: boolean) => {
+      const current = await (await page.request.get(`/api/v1/products/${product.id}`)).json();
+      const answer = await page.request.patch(`/api/v1/products/${product.id}`, {
+        data: { sellable },
+        headers: await headers(page, { 'If-Match': `"${current.version}"` })
+      });
+      if (!answer.ok()) throw new Error(`setting sellable answered ${answer.status()}`);
+    };
+    try {
+      await page.goto('/inventario/articulos?q=E2E-001');
+      await page.getByTestId('product-link').click();
+      await page.getByTestId('edit').click();
+      const dialog = page.locator('mat-dialog-container');
+      await dialog.getByTestId('sellable').getByRole('switch').click();
+      await dialog.getByTestId('save-product').click();
+      await expect(page.getByText('Se guardó el producto.')).toBeVisible();
+      await expect(page.getByTestId('product-data')).not.toContainText('Ventas');
+
+      // The sale's picker offers only products for sale (BR-INV-017, UC-SAL-003 E20).
+      await page.goto('/ventas/nueva');
+      const row = page.getByTestId('form-lines').locator('tr[data-line="1"]');
+      await row.getByRole('combobox', { name: 'Producto' }).fill('E2E-001');
+      await expect(page.getByRole('option', { name: /E2E-001/ })).toHaveCount(0);
+    } finally {
+      await setSellable(true);
+    }
+  });
+
+  test("TC-INV-015-01 a product's purchases on screen", async ({ page, browser }) => {
+    const accountant = await personPage(browser, USERS.contador);
+    const product = await productByCode(accountant, STOCK_PRODUCT_CODE);
+    const invoice = await recordInvoice(accountant, {
+      supplierId: await supplierId(accountant),
+      dteType: 'FACT',
+      dteSeries: 'A',
+      dteNumber: freshDte(),
+      invoiceDate: todayGT(),
+      branchId: await branchId(accountant),
+      vatCredit: true,
+      lines: [{ kind: 'INVENTARIO', productId: product.id, quantity: 2_000, unitPrice: 11_200 }]
+    });
+    try {
+      await signIn(page, USERS.logistics);
+      await page.goto(`/inventario/articulos/${product.id}`);
+      const purchases = page.getByTestId('purchases');
+      await expect(purchases.locator('tbody tr').first()).toContainText(invoice.number);
+      await expect(purchases.locator('tbody tr').first()).toContainText('100.00');
+      await purchases.getByTestId('purchase-invoice').first().click();
+      await expect(page).toHaveURL(new RegExp(`/compras/facturas/${invoice.id}`));
+    } finally {
+      await voidInvoice(await personPage(browser, USERS.finance), invoice.id);
+    }
   });
 });

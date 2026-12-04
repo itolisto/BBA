@@ -11,7 +11,7 @@ import {
 } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
-import { type AccountResponse, CoaApi, DimApi, InvApi, type PriceTier, type ProductRequest, type ProductResponse } from '@bba/api';
+import { type AccountResponse, CoaApi, DimApi, InvApi, type PriceTier, type ProductRequest, type ProductResponse, SupApi } from '@bba/api';
 import { IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,
@@ -20,8 +20,10 @@ import {
   FieldComponent,
   MoneyInputComponent,
   type SelectOption,
-  SelectComponent
+  SelectComponent,
+  SwitchComponent
 } from '@bba/ui';
+import { loadSuppliers } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ACCOUNT_KINDS, type AccountField, type CatalogueNode, accountOptions } from '../catalogue/catalogue-tree';
@@ -87,6 +89,7 @@ function priceValidator(control: AbstractControl<number | null>): ValidationErro
     SelectComponent,
     MoneyInputComponent,
     ComboboxComponent,
+    SwitchComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -174,6 +177,39 @@ function priceValidator(control: AbstractControl<number | null>): ValidationErro
                   inputMode="decimal"
                   [hint]="'inventory.dialog.minimumHint' | translate"
                   name="minimum"
+                />
+                <bba-field
+                  data-testid="coverage-days"
+                  [label]="'inventory.fields.coverageDays' | translate"
+                  [control]="form.controls.coverageDays"
+                  inputMode="numeric"
+                  [hint]="'inventory.dialog.coverageHint' | translate"
+                  name="coverageDays"
+                />
+              }
+              @if (readSuppliers) {
+                <bba-combobox
+                  class="wide"
+                  data-testid="main-supplier"
+                  [label]="'inventory.fields.mainSupplier' | translate"
+                  [control]="form.controls.mainSupplierId"
+                  [options]="supplierOptions()"
+                  [hint]="'inventory.dialog.supplierHint' | translate"
+                />
+              }
+            </div>
+            <div class="uses" data-testid="uses">
+              <bba-switch data-testid="sellable" [label]="'inventory.fields.sellable' | translate" [control]="form.controls.sellable" />
+              @if (kind() === 'PRODUCTO') {
+                <bba-switch
+                  data-testid="purchasable"
+                  [label]="'inventory.fields.purchasable' | translate"
+                  [control]="form.controls.purchasable"
+                />
+                <bba-switch
+                  data-testid="consumable"
+                  [label]="'inventory.fields.consumable' | translate"
+                  [control]="form.controls.consumable"
                 />
               }
             </div>
@@ -307,6 +343,12 @@ function priceValidator(control: AbstractControl<number | null>): ValidationErro
     .wide {
       grid-column: 1 / -1;
     }
+    .uses {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-3) var(--space-5);
+      margin-top: var(--space-3);
+    }
     .fixed {
       grid-column: 1 / -1;
       display: flex;
@@ -354,6 +396,7 @@ export class ProductDialog implements OnInit {
   private readonly coa = inject(CoaApi);
   private readonly dim = inject(DimApi);
   private readonly session = inject(SessionStore);
+  private readonly sup = inject(SupApi);
   private readonly translate = inject(TranslateService);
   private readonly destroy = inject(DestroyRef);
   private readonly key = new IdempotencyKey();
@@ -377,6 +420,17 @@ export class ProductDialog implements OnInit {
     return this.nodes()
       .filter((node) => node.active || node.id === stored)
       .map((node) => ({ value: node.id, code: node.path, label: node.name }));
+  });
+  /** Slice 12a-2: the main supplier is named, and seen, only with `supplier.read` (UC-INV-004 E9, UC-INV-002 A3). */
+  protected readonly readSuppliers = this.session.can('supplier.read');
+  private readonly suppliers = signal<ComboOption[]>([]);
+  /** The active suppliers, and the product's own even when it was stopped since (a product keeps it, UC-INV-005). */
+  protected readonly supplierOptions = computed<ComboOption[]>(() => {
+    const stored = this.data.product?.mainSupplier;
+    const options = this.suppliers();
+    return stored && !options.some((o) => o.value === stored.id)
+      ? [...options, { value: stored.id, code: stored.code, label: stored.name }]
+      : options;
   });
   protected readonly origins: SelectOption[] = (['LOCAL', 'IMPORTADO'] as const).map((value) => ({
     value,
@@ -425,6 +479,12 @@ export class ProductDialog implements OnInit {
     unit: new FormControl('unidad', { nonNullable: true, validators: [Validators.required, Validators.maxLength(LIMITS.unit)] }),
     minimum: new FormControl('0', { nonNullable: true, validators: [quantityValidator] }),
     classId: new FormControl<string | null>(null),
+    // BR-INV-017: a good is for purchase and for sale by default, a service for sale only.
+    purchasable: new FormControl(true, { nonNullable: true }),
+    sellable: new FormControl(true, { nonNullable: true }),
+    consumable: new FormControl(false, { nonNullable: true }),
+    mainSupplierId: new FormControl<string | null>(null),
+    coverageDays: new FormControl('', { nonNullable: true, validators: [Validators.pattern(/^\d{1,3}$/)] }),
     inventoryAccountId: new FormControl<string | null>(null),
     salesAccountId: new FormControl<string | null>(null),
     costAccountId: new FormControl<string | null>(null),
@@ -462,6 +522,10 @@ export class ProductDialog implements OnInit {
       // BR-INV-003, BR-INV-015: a service holds no stock, so it has no minimum and no inventory or cost account (A3).
       if (value === 'SERVICIO') {
         this.form.controls.minimum.setValue('0');
+        // BR-INV-017 (UC-INV-005 A5): a service is never for purchase or consumption, and has no coverage.
+        this.form.controls.purchasable.setValue(false);
+        this.form.controls.consumable.setValue(false);
+        this.form.controls.coverageDays.setValue('');
         for (const field of GOODS_ONLY) this.form.controls[field].setValue(null);
       } else if (this.baseline()?.kind === 'PRODUCTO') {
         // Back to the stored kind: what the switch emptied comes back, so a toggle sends nothing it did not mean to.
@@ -478,6 +542,7 @@ export class ProductDialog implements OnInit {
     void this.loadNodes();
     if (this.readAccounts) void this.loadAccounts();
     if (this.readDimensions) void this.loadBusinessLines();
+    if (this.readSuppliers) void this.loadSupplierOptions();
     this.tiers.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.tierProblem.set(null));
   }
 
@@ -591,6 +656,15 @@ export class ProductDialog implements OnInit {
     };
   }
 
+  private async loadSupplierOptions(): Promise<void> {
+    try {
+      const active = await loadSuppliers(this.sup, 'ACTIVO');
+      this.suppliers.set(active.map((s) => ({ value: s.id, code: s.code, label: s.legalName })));
+    } catch {
+      this.suppliers.set([]);
+    }
+  }
+
   private async loadNodes(): Promise<void> {
     try {
       this.nodes.set(await loadCatalogue(this.api));
@@ -641,6 +715,10 @@ export class ProductDialog implements OnInit {
       minimum: kind === 'SERVICIO' ? 0 : (parseQuantity(v.minimum) ?? 0),
       priceTiers: tiers,
       ...(v.classId ? { classId: v.classId } : {}),
+      sellable: v.sellable,
+      ...(kind === 'PRODUCTO' ? { purchasable: v.purchasable, consumable: v.consumable } : {}),
+      ...(this.readSuppliers && v.mainSupplierId ? { mainSupplierId: v.mainSupplierId } : {}),
+      ...(kind === 'PRODUCTO' && v.coverageDays.trim() ? { coverageDays: Number(v.coverageDays.trim()) } : {}),
       ...(this.canAccounts
         ? Object.fromEntries(REF_FIELDS.filter((f) => v[f] && !(kind === 'SERVICIO' && GOODS_ONLY.includes(f))).map((f) => [f, v[f]]))
         : {})
@@ -662,6 +740,15 @@ export class ProductDialog implements OnInit {
     if (minimum !== current.minimum) body['minimum'] = minimum;
     if ((v.classId ?? null) !== (current.itemClass?.id ?? null)) body['classId'] = v.classId ?? null;
     if (v.origin && v.origin !== (current.origin ?? null)) body['origin'] = v.origin;
+    // BR-INV-017: a change of kind to SERVICIO turns the flags off on the server (A5), so they are not sent with it.
+    if (v.sellable !== current.sellable) body['sellable'] = v.sellable;
+    if (kind === 'PRODUCTO' && v.purchasable !== current.purchasable) body['purchasable'] = v.purchasable;
+    if (kind === 'PRODUCTO' && v.consumable !== current.consumable) body['consumable'] = v.consumable;
+    if (this.readSuppliers && (v.mainSupplierId ?? null) !== (current.mainSupplier?.id ?? null)) {
+      body['mainSupplierId'] = v.mainSupplierId ?? null;
+    }
+    const days = kind === 'PRODUCTO' && v.coverageDays.trim() ? Number(v.coverageDays.trim()) : null;
+    if (days !== (current.coverageDays ?? null)) body['coverageDays'] = days;
     const stored = this.stored(current);
     for (const field of REF_FIELDS) {
       // A service's inventory and cost accounts are emptied with the switch (A3), whoever may read the pickers.
@@ -685,6 +772,11 @@ export class ProductDialog implements OnInit {
         minimum: quantityText(product.minimum),
         classId: product.itemClass?.id ?? null,
         origin: product.origin ?? null,
+        purchasable: product.purchasable,
+        sellable: product.sellable,
+        consumable: product.consumable,
+        mainSupplierId: product.mainSupplier?.id ?? null,
+        coverageDays: product.coverageDays === null || product.coverageDays === undefined ? '' : String(product.coverageDays),
         ...this.stored(product)
       },
       { emitEvent: false }

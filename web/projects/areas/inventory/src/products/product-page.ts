@@ -2,8 +2,8 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effec
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
-import { Router } from '@angular/router';
-import { type EffectiveRef, InvApi, type MovementResponse, type ProductResponse } from '@bba/api';
+import { Router, RouterLink } from '@angular/router';
+import { type EffectiveRef, InvApi, type MovementResponse, type ProductPurchase, type ProductResponse } from '@bba/api';
 import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,
@@ -30,6 +30,11 @@ import { firstValueFrom } from 'rxjs';
 import { ProductDialog, type ProductDialogData } from './product-dialog';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; product: ProductResponse };
+type Purchases =
+  | { state: 'idle' }
+  | { state: 'loading' }
+  | { state: 'error'; error: ApiError }
+  | { state: 'ready'; items: ProductPurchase[]; page: number; more: boolean };
 type Kardex =
   | { state: 'idle' }
   | { state: 'loading' }
@@ -37,13 +42,15 @@ type Kardex =
   | { state: 'ready'; items: MovementResponse[]; next: string | null };
 
 const KARDEX_SIZE = 50;
+const PURCHASES_SIZE = 20;
 
 /**
  * A product's page (UC-INV-002): its data with its class, the accounts that apply and where each comes from (BR-INV-015), its volume
  * prices, its stock per branch with the low flag (BR-INV-004), and for who holds
  * `stock.read` the kardex of one branch (UC-INV-003), newest first with "Cargar más"; the branch is one of the product's and is
  * in the URL (`?sucursal=<id>`), the first by default. Cost columns only with `stock_cost.read`. "Editar" and "Desactivar" /
- * "Activar" for who holds `product.update` (UC-INV-005); each sends the version on screen as `If-Match` itself.
+ * "Activar" for who holds `product.update` (UC-INV-005); each sends the version on screen as `If-Match` itself. Since slice
+ * 12a-2 its item card (origin, use flags, main supplier, coverage days) and, for `supplier_invoice.read`, its purchases (UC-INV-015).
  */
 @Component({
   selector: 'bba-product-page',
@@ -58,6 +65,7 @@ const KARDEX_SIZE = 50;
     SpinnerComponent,
     ErrorStateComponent,
     EmptyStateComponent,
+    RouterLink,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -153,6 +161,71 @@ const KARDEX_SIZE = 50;
               </bba-table>
             </bba-card>
           </div>
+
+          @if (session.can('supplier_invoice.read')) {
+            <bba-card [heading]="'inventory.purchases.title' | translate">
+              @switch (purchases().state) {
+                @case ('loading') {
+                  <bba-spinner [label]="'inventory.purchases.loading' | translate" [compact]="true" />
+                }
+                @case ('error') {
+                  <bba-error-state [error]="$any(purchases()).error" [compact]="true" (retry)="loadPurchases()" />
+                }
+                @case ('ready') {
+                  @if ($any(purchases()).items.length === 0) {
+                    <bba-empty-state icon="shopping_cart" [title]="'inventory.purchases.emptyTitle' | translate" />
+                  } @else {
+                    <bba-table data-testid="purchases" [label]="'inventory.purchases.title' | translate">
+                      <thead>
+                        <tr>
+                          <th scope="col">{{ 'inventory.purchases.date' | translate }}</th>
+                          <th scope="col">{{ 'inventory.purchases.invoice' | translate }}</th>
+                          <th scope="col">{{ 'inventory.purchases.supplier' | translate }}</th>
+                          <th scope="col">{{ 'inventory.common.branch' | translate }}</th>
+                          <th scope="col" class="num">{{ 'inventory.common.quantity' | translate }}</th>
+                          <th scope="col" class="num">{{ 'inventory.purchases.unitCost' | translate }}</th>
+                          <th scope="col" class="num">{{ 'inventory.common.value' | translate }}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (row of $any(purchases()).items; track row.invoice.id + '-' + row.lineNo) {
+                          <tr>
+                            <td class="cell-nowrap">{{ date(row.invoiceDate) }}</td>
+                            <td class="mono cell-nowrap">
+                              <a data-testid="purchase-invoice" [routerLink]="['/compras/facturas', row.invoice.id]">{{
+                                row.invoice.number
+                              }}</a>
+                            </td>
+                            <td>
+                              {{ row.supplier.name }} <span class="text-secondary mono">{{ row.supplier.nit }}</span>
+                            </td>
+                            <td>
+                              <span class="mono">{{ row.branch.code }}</span> {{ row.branch.name }}
+                            </td>
+                            <td class="num cell-nowrap">{{ quantity(row.quantity) }}</td>
+                            <td class="num cell-nowrap">{{ money(row.unitCost) }}</td>
+                            <td class="num cell-nowrap">{{ money(row.base) }}</td>
+                          </tr>
+                        }
+                      </tbody>
+                    </bba-table>
+                    @if ($any(purchases()).more) {
+                      <div class="more">
+                        <bba-button
+                          variant="outlined"
+                          icon="expand_more"
+                          data-testid="purchases-more"
+                          [label]="'inventory.kardex.loadMore' | translate"
+                          [loading]="loadingPurchases()"
+                          (clicked)="morePurchases()"
+                        />
+                      </div>
+                    }
+                  }
+                }
+              }
+            </bba-card>
+          }
 
           @if (p.kind === 'PRODUCTO') {
             <bba-card [heading]="'inventory.product.stock' | translate">
@@ -348,6 +421,8 @@ export class ProductPage implements OnInit {
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly kardex = signal<Kardex>({ state: 'idle' });
   protected readonly loadingMore = signal(false);
+  protected readonly purchases = signal<Purchases>({ state: 'idle' });
+  protected readonly loadingPurchases = signal(false);
   protected readonly branch = new FormControl<string | null>(null);
   private kardexGeneration = 0;
 
@@ -379,7 +454,23 @@ export class ProductPage implements OnInit {
       },
       ...(p.kind === 'PRODUCTO' && p.quantity !== null && p.quantity !== undefined
         ? [{ label: this.t('product.totalStock'), value: formatQuantity(p.quantity) }]
-        : [])
+        : []),
+      // Slice 12a-2: the item card (BR-INV-017; origin, main supplier, coverage days).
+      { label: this.t('fields.origin'), value: p.origin ? this.t(`origin.${p.origin}`) : null },
+      { label: this.t('fields.use'), value: this.uses(p) },
+      ...(p.mainSupplier
+        ? [
+            {
+              label: this.t('fields.mainSupplier'),
+              value: `${p.mainSupplier.code} ${p.mainSupplier.name}`,
+              ...(p.mainSupplier.status !== 'ACTIVO' ? { tag: { tone: 'neutral' as const, label: this.t('product.supplierStopped') } } : {})
+            }
+          ]
+        : []),
+      {
+        label: this.t('fields.coverageDays'),
+        value: p.coverageDays === null || p.coverageDays === undefined ? null : this.t('product.days', { days: p.coverageDays })
+      }
     ];
   });
 
@@ -446,7 +537,9 @@ export class ProductPage implements OnInit {
       this.load.set({ state: 'ready', product: await firstValueFrom(this.api.getProduct({ path: { id: this.id() } })) });
     } catch (error) {
       this.load.set({ state: 'error', error: toApiError(error) });
+      return;
     }
+    void this.loadPurchases();
   }
 
   /** UC-INV-003: the newest movements of the product at the chosen branch. */
@@ -526,7 +619,47 @@ export class ProductPage implements OnInit {
     await this.reload();
   }
 
-  private t(key: string): string {
-    return this.translate.instant(`inventory.${key}`) as string;
+  private t(key: string, params?: Record<string, unknown>): string {
+    return this.translate.instant(`inventory.${key}`, params) as string;
+  }
+
+  /** BR-INV-017: what the item may be used for, in words ("Compras, ventas"), or that it is for none. */
+  private uses(p: ProductResponse): string {
+    const on = (['purchasable', 'sellable', 'consumable'] as const).filter((flag) => p[flag]).map((flag) => this.t(`use.${flag}`));
+    return on.length === 0 ? this.t('use.none') : on.join(', ');
+  }
+
+  /** UC-INV-015: the product's purchases, newest first, a page at a time. */
+  protected async loadPurchases(): Promise<void> {
+    const product = this.product();
+    if (!product || !this.session.can('supplier_invoice.read')) {
+      this.purchases.set({ state: 'idle' });
+      return;
+    }
+    if (this.purchases().state !== 'ready') this.purchases.set({ state: 'loading' });
+    try {
+      const answer = await firstValueFrom(this.api.listProductPurchases({ path: { id: product.id }, query: { size: PURCHASES_SIZE } }));
+      this.purchases.set({ state: 'ready', items: answer.items, page: 1, more: answer.page.hasNext });
+    } catch (error) {
+      this.purchases.set({ state: 'error', error: toApiError(error) });
+    }
+  }
+
+  protected async morePurchases(): Promise<void> {
+    const current = this.purchases();
+    const product = this.product();
+    if (current.state !== 'ready' || !current.more || !product || this.loadingPurchases()) return;
+    this.loadingPurchases.set(true);
+    try {
+      const page = current.page + 1;
+      const answer = await firstValueFrom(
+        this.api.listProductPurchases({ path: { id: product.id }, query: { size: PURCHASES_SIZE, page } })
+      );
+      this.purchases.set({ state: 'ready', items: [...current.items, ...answer.items], page, more: answer.page.hasNext });
+    } catch (error) {
+      this.toast.error(errorKey(toApiError(error).code));
+    } finally {
+      this.loadingPurchases.set(false);
+    }
   }
 }
