@@ -102,6 +102,8 @@ export class PhotoDialog implements OnDestroy {
   protected readonly preparing = signal(false);
   protected readonly saving = signal(false);
   protected readonly failure = signal<string | null>(null);
+  /** The latest pick: a slower thumbnail of an earlier pick never replaces a later one. */
+  private pick = 0;
 
   ngOnDestroy(): void {
     this.release();
@@ -109,6 +111,7 @@ export class PhotoDialog implements OnDestroy {
 
   /** The picked file, checked and its thumbnail drawn (BR-INV-019; V136's "Seleccione JPG, PNG o WebP de hasta 10 MB."). */
   protected async chosen(file: File): Promise<void> {
+    const pick = ++this.pick;
     this.release();
     this.failure.set(null);
     if (!photoTypeAllowed(file.type)) {
@@ -118,11 +121,12 @@ export class PhotoDialog implements OnDestroy {
     this.preparing.set(true);
     try {
       const thumbnail = await makeThumbnail(file);
+      if (pick !== this.pick) return;
       this.choice.set({ file, thumbnail, preview: URL.createObjectURL(thumbnail) });
     } catch {
-      this.failure.set('inventory.photo.unreadable');
+      if (pick === this.pick) this.failure.set('inventory.photo.unreadable');
     } finally {
-      this.preparing.set(false);
+      if (pick === this.pick) this.preparing.set(false);
     }
   }
 
