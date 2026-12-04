@@ -404,6 +404,30 @@
       "invoice": "Factura",
       "supplier": "Proveedor",
       "unitCost": "Costo unitario sin IVA"
+    },
+    "photo": {
+      "add": "Agregar foto",
+      "change": "Cambiar foto",
+      "remove": "Quitar foto",
+      "note": "Opcional: no es necesaria para comprar, vender ni facturar.",
+      "file": "Fotografía",
+      "hint": "JPG, PNG o WebP de hasta 10 MB.",
+      "preparing": "Preparando la miniatura…",
+      "ready": "Así se verá la miniatura. La foto se guarda completa.",
+      "save": "Guardar foto",
+      "wrongType": "Seleccione JPG, PNG o WebP de hasta 10 MB.",
+      "unreadable": "No se pudo leer la imagen. Pruebe con otro archivo.",
+      "sendFailed": "La foto no se pudo enviar al almacenamiento. Intente de nuevo.",
+      "saved": "Foto guardada.",
+      "removed": "Foto quitada.",
+      "conflict": "El artículo cambió mientras elegía la foto. Elíjala de nuevo.",
+      "alt": "Fotografía de {{name}}",
+      "close": "Cerrar",
+      "confirm": {
+        "title": "Quitar foto",
+        "message": "¿Quitar la fotografía de {{code}} {{name}}?",
+        "confirm": "Quitar foto"
+      }
     }
   }
 }

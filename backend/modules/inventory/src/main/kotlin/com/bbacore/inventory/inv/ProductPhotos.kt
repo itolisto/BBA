@@ -18,6 +18,7 @@ import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
+import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.tags.Tag
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
@@ -228,7 +229,17 @@ internal class ProductPhotoController(
 ) {
     @RequiresPermission(InvPermissions.PRODUCT_UPDATE)
     @PostMapping("/api/v1/products/{id}/photo/uploads")
-    @Operation(operationId = "askProductPhotoUpload", summary = "UC-INV-016: Ask to upload a product's photo")
+    @Operation(
+        operationId = "askProductPhotoUpload",
+        summary = "UC-INV-016: Ask to upload a product's photo",
+        responses = [
+            ApiResponse(
+                responseCode = "201",
+                description = "The upload id and a presigned PUT per part",
+                content = [Content(schema = Schema(implementation = PhotoUploadResponse::class))],
+            ),
+        ],
+    )
     @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = PhotoUploadRequest::class))])
     fun askUpload(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,

@@ -56,7 +56,7 @@ if [[ -n "$(compose ps -aq 2>/dev/null)" ]]; then
     exit 2
   fi
 fi
-for port in $PG_PORT $SMTP_PORT $MAIL_UI_PORT $API_PORT $WEB_PORT; do
+for port in $PG_PORT $SMTP_PORT $MAIL_UI_PORT $S3_PORT $API_PORT $WEB_PORT; do
   [[ -z "$(listening "$port")" ]] || { echo "e2e: port $port is in use (another e2e run, or something else); free it first" >&2; exit 2; }
 done
 

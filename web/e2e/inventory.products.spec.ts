@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { act, personPage, requestSupplier } from './support/suppliers';
 import { accountByCode, headers } from './support/api';
 import { choose, createProduct, freshCode, productByCode } from './support/inventory';
+import { png } from './support/images';
 import { pick } from './support/purchase-orders';
 import { USERS, signIn } from './support/session';
 import { STOCK_PRODUCT_CODE, freshDte, recordInvoice, voidInvoice } from './support/supplier-invoices';
@@ -374,3 +375,91 @@ test.describe('Slice 12a-2 The item card', () => {
     await expect(page.getByTestId('product-data')).toContainText('Compras, Ventas');
   });
 });
+
+test.describe('Slice 12a-3 The photo', () => {
+  /** Removes [id]'s photo through the API, whatever its version (the specs' restore). */
+  async function removePhoto(page: import('@playwright/test').Page, id: string): Promise<void> {
+    const product = (await (await page.request.get(`/api/v1/products/${id}`)).json()) as { version: number; photo: unknown };
+    if (!product.photo) return;
+    const answer = await page.request.delete(`/api/v1/products/${id}/photo`, {
+      headers: await headers(page, { 'If-Match': `"${product.version}"` })
+    });
+    expect(answer.status()).toBe(200);
+  }
+
+  test('TC-INV-017-01 a photo on screen', async ({ page }) => {
+    await signIn(page, USERS.logistics2);
+    const code = freshCode();
+    const product = await createProduct(page, { code, name: `Con foto ${code}`, priceTiers: [{ fromQuantity: 0, unitPrice: 100 }] });
+    try {
+      await page.goto(`/inventario/articulos/${product.id}`);
+      const card = page.getByTestId('product-photo');
+      await expect(card).toContainText('Sin foto');
+      await card.getByTestId('photo-change').click();
+      const dialog = page.locator('mat-dialog-container');
+      await expect(dialog.getByRole('heading', { name: 'Agregar foto' })).toBeVisible();
+      await dialog.locator('input[type="file"]').setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: png(600, 400) });
+      await expect(dialog.getByTestId('photo-preview').locator('img')).toBeVisible();
+      await dialog.getByTestId('save-photo').click();
+      await expect(page.getByText('Foto guardada.')).toBeVisible();
+
+      // The page shows the thumbnail (240 px wide, drawn in the browser); a click opens the photo as it was picked.
+      const thumbnail = card.getByTestId('photo-thumbnail').locator('img');
+      await expect(thumbnail).toBeVisible();
+      await expect.poll(() => thumbnail.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(240);
+      await card.getByRole('button', { name: `Ver la fotografía de Con foto ${code}` }).click();
+      const full = page.getByTestId('photo-full');
+      await expect(full).toBeVisible();
+      await expect.poll(() => full.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(600);
+      await page.locator('mat-dialog-container').getByRole('button', { name: 'Cerrar' }).click();
+      await expect(card.getByTestId('photo-change')).toHaveText(/Cambiar foto/);
+
+      // The list shows the thumbnail beside the name.
+      await page.goto(`/inventario/articulos?q=${code}`);
+      const row = page.locator(`tr[data-code="${code}"]`);
+      await expect(row.getByTestId('product-thumbnail').locator('img')).toBeVisible();
+    } finally {
+      await removePhoto(page, product.id);
+    }
+  });
+
+  test('TC-INV-018-01 remove on screen', async ({ page }) => {
+    await signIn(page, USERS.logistics2);
+    const code = freshCode();
+    const product = await createProduct(page, { code, name: `Quitar foto ${code}`, priceTiers: [{ fromQuantity: 0, unitPrice: 100 }] });
+    try {
+      // The photo given through the API, as the browser gives it: the links asked, both files sent, the upload confirmed.
+      const photo = png(300, 300);
+      const asked = await page.request.post(`/api/v1/products/${product.id}/photo/uploads`, {
+        data: { photo: { contentType: 'image/png', size: photo.length }, thumbnail: { contentType: 'image/jpeg', size: JPEG.length } },
+        headers: await headers(page)
+      });
+      expect(asked.status()).toBe(201);
+      const upload = (await asked.json()) as { uploadId: string; photo: { url: string }; thumbnail: { url: string } };
+      expect((await page.request.put(upload.photo.url, { data: photo, headers: { 'Content-Type': 'image/png' } })).status()).toBe(200);
+      expect((await page.request.put(upload.thumbnail.url, { data: JPEG, headers: { 'Content-Type': 'image/jpeg' } })).status()).toBe(200);
+      const set = await page.request.put(`/api/v1/products/${product.id}/photo`, {
+        data: { uploadId: upload.uploadId },
+        headers: await headers(page, { 'If-Match': `"${product.version}"` })
+      });
+      expect(set.status()).toBe(200);
+
+      await page.goto(`/inventario/articulos/${product.id}`);
+      const card = page.getByTestId('product-photo');
+      await card.getByTestId('photo-remove').click();
+      const confirm = page.locator('mat-dialog-container');
+      await expect(confirm).toContainText(`¿Quitar la fotografía de ${code}`);
+      await confirm.getByRole('button', { name: 'Quitar foto' }).click();
+      await expect(page.getByText('Foto quitada.')).toBeVisible();
+      await expect(card).toContainText('Sin foto');
+      await expect(card.getByTestId('photo-remove')).toHaveCount(0);
+      await page.goto(`/inventario/articulos?q=${code}`);
+      await expect(page.locator(`tr[data-code="${code}"]`).getByTestId('product-thumbnail')).toHaveCount(0);
+    } finally {
+      await removePhoto(page, product.id);
+    }
+  });
+});
+
+/** The smallest JPEG the API's check reads as one (its first bytes): the thumbnail of TC-INV-018-01, which nothing draws. */
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(60)]);

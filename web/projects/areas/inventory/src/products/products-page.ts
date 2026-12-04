@@ -21,6 +21,7 @@ import {
   StatusTagComponent,
   SwitchComponent,
   TableComponent,
+  ThumbnailComponent,
   ToastService,
   dialogSize,
   formatCount,
@@ -66,6 +67,7 @@ const STATES = ['activo', 'inactivo'] as const;
     ErrorStateComponent,
     EmptyStateComponent,
     StatusTagComponent,
+    ThumbnailComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -172,7 +174,11 @@ const STATES = ['activo', 'inactivo'] as const;
                 <tr [attr.data-code]="product.code">
                   <td class="mono cell-nowrap">{{ product.code }}</td>
                   <th scope="row">
-                    <span class="name-cell">
+                    <span class="name-cell" [class.with-photo]="!!product.photo">
+                      @if (product.photo) {
+                        <!-- BR-INV-019: the thumbnail beside the name, nothing without one (V136's list); the name says what it is. -->
+                        <bba-thumbnail data-testid="product-thumbnail" [src]="product.photo.thumbnailUrl" alt="" />
+                      }
                       <a class="name" data-testid="product-link" [routerLink]="['/inventario/articulos', product.id]">{{ product.name }}</a>
                       @if (product.kind === 'SERVICIO') {
                         <bba-status-tag data-testid="service-tag" tone="info" [label]="'inventory.kind.SERVICIO' | translate" />
@@ -245,6 +251,9 @@ const STATES = ['activo', 'inactivo'] as const;
       flex-wrap: wrap;
       align-items: center;
       gap: var(--space-1) var(--space-2);
+    }
+    .name-cell.with-photo {
+      flex-wrap: nowrap;
     }
     .stock-cell {
       flex-direction: column;

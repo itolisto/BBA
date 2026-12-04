@@ -19,6 +19,7 @@ import {
   SpinnerComponent,
   StatusTagComponent,
   TableComponent,
+  ThumbnailComponent,
   ToastService,
   dialogSize,
   formatDate,
@@ -27,6 +28,9 @@ import {
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
+import { linkExpired } from './photo';
+import { PhotoDialog, type PhotoDialogData, type PhotoDialogResult } from './photo-dialog';
+import { PhotoViewer, type PhotoViewerData } from './photo-viewer';
 import { ProductDialog, type ProductDialogData } from './product-dialog';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; product: ProductResponse };
@@ -62,6 +66,7 @@ const PURCHASES_SIZE = 20;
     SelectComponent,
     StatusTagComponent,
     TableComponent,
+    ThumbnailComponent,
     SpinnerComponent,
     ErrorStateComponent,
     EmptyStateComponent,
@@ -129,6 +134,39 @@ const PURCHASES_SIZE = 20;
 
           <div class="sections">
             <bba-card [heading]="'inventory.product.data' | translate">
+              <div class="photo" data-testid="product-photo">
+                <bba-thumbnail
+                  size="lg"
+                  data-testid="photo-thumbnail"
+                  [src]="p.photo?.thumbnailUrl"
+                  [alt]="p.name"
+                  [openable]="!!p.photo"
+                  (open)="viewPhoto()"
+                />
+                @if (session.can('product.update')) {
+                  <div class="photo-actions">
+                    <bba-button
+                      variant="outlined"
+                      size="sm"
+                      icon="image"
+                      data-testid="photo-change"
+                      [label]="(p.photo ? 'inventory.photo.change' : 'inventory.photo.add') | translate"
+                      (clicked)="changePhoto()"
+                    />
+                    @if (p.photo) {
+                      <bba-button
+                        variant="text"
+                        tone="warn"
+                        size="sm"
+                        icon="hide_image"
+                        data-testid="photo-remove"
+                        [label]="'inventory.photo.remove' | translate"
+                        (clicked)="removePhoto()"
+                      />
+                    }
+                  </div>
+                }
+              </div>
               <bba-key-value data-testid="product-data" [items]="facts()" />
             </bba-card>
 
@@ -402,6 +440,19 @@ const PURCHASES_SIZE = 20;
       justify-content: center;
       margin-top: var(--space-3);
     }
+    .photo {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-4);
+      margin-bottom: var(--space-4);
+    }
+    .photo-actions {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: var(--space-2);
+    }
   `
 })
 export class ProductPage implements OnInit {
@@ -616,6 +667,46 @@ export class ProductPage implements OnInit {
       })
     );
     if (done) this.toast.success(`inventory.product.done.${verb}`);
+    await this.reload();
+  }
+
+  /** BR-INV-019: the photo as picked, its link renewed first when it is about to stop working (UC-INV-002, revision 12a-3). */
+  protected async viewPhoto(): Promise<void> {
+    if (!this.product()?.photo) return;
+    if (linkExpired(this.product()!.photo!.expiresAt)) await this.reload();
+    const p = this.product();
+    if (!p?.photo?.url) return;
+    this.dialog.open<PhotoViewer, PhotoViewerData>(PhotoViewer, { ...dialogSize('xl'), data: { name: p.name, url: p.photo.url } });
+  }
+
+  /** UC-INV-016 and UC-INV-017: "Agregar foto" / "Cambiar foto". */
+  protected async changePhoto(): Promise<void> {
+    const product = this.product()!;
+    const result = await firstValueFrom(
+      this.dialog
+        .open<PhotoDialog, PhotoDialogData, PhotoDialogResult>(PhotoDialog, { ...dialogSize('md'), data: { product } })
+        .afterClosed()
+    );
+    if (result === 'conflict') this.toast.error('inventory.photo.conflict');
+    else if (result) this.toast.success('inventory.photo.saved');
+    await this.reload();
+  }
+
+  /** UC-INV-018: "Quitar foto", after a confirmation. */
+  protected async removePhoto(): Promise<void> {
+    const p = this.product()!;
+    const done = await firstValueFrom(
+      this.confirm.confirm({
+        title: 'inventory.photo.confirm.title',
+        message: 'inventory.photo.confirm.message',
+        params: { code: p.code, name: p.name },
+        tone: 'warn',
+        confirmLabel: 'inventory.photo.confirm.confirm',
+        icon: 'hide_image',
+        action: () => firstValueFrom(this.api.removeProductPhoto({ path: { id: p.id }, header: { 'If-Match': `"${p.version}"` } }))
+      })
+    );
+    if (done) this.toast.success('inventory.photo.removed');
     await this.reload();
   }
 

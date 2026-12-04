@@ -103,6 +103,10 @@
       "empty": "No hay cifras que mostrar.",
       "legend": "Leyenda",
       "total": "Total"
+    },
+    "thumbnail": {
+      "open": "Ver la fotografía de {{name}}",
+      "none": "Sin foto"
     }
   }
 }

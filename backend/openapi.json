@@ -15855,7 +15855,7 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
+          "201" : {
             "content" : {
               "application/json" : {
                 "schema" : {
@@ -15863,7 +15863,7 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "The upload id and a presigned PUT per part"
           }
         },
         "summary" : "UC-INV-016: Ask to upload a product's photo",

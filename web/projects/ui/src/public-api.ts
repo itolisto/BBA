@@ -37,6 +37,7 @@ export * from './lib/stepper';
 export * from './lib/switch';
 export * from './lib/table';
 export * from './lib/tabs';
+export * from './lib/thumbnail';
 export * from './lib/theme';
 export * from './lib/toast';
 export * from './lib/tree-table';
