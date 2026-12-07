@@ -90,6 +90,40 @@ internal class PayablesService(
                     )
             }.single()
 
+    /**
+     * UC-PAY-030 (BR-PAY-040): the invoices of [supplierId] with a balance at [asOf], by the aging's own `open` rows (so the open
+     * documents of a statement add up to its closing balance), by due date, then number and id; in the caller's transaction.
+     */
+    fun openInvoices(
+        asOf: LocalDate,
+        supplierId: UUID,
+    ): List<SupplierStatementOpenDocument> {
+        val template = aggregate(supplierId)
+        val widened =
+            template.replace(
+                OPEN_SELECT,
+                "SELECT i.id, i.number, i.dte_series, i.dte_number, i.invoice_date, i.due_date, i.total, $OPEN_SELECT_TAIL",
+            )
+        check(widened != template) { "the aging's open rows no longer start with their expected select" }
+        return jdbc
+            .sql(
+                "$widened SELECT id, number, dte_series, dte_number, invoice_date, due_date, total, balance, days FROM open " +
+                    "ORDER BY due_date, number, id",
+            ).params(mapOf("tenant" to TenantContext.require(), "asOf" to asOf, "supplier" to supplierId))
+            .query { rs, _ ->
+                SupplierStatementOpenDocument(
+                    id = rs.getObject("id", UUID::class.java),
+                    number = rs.getString("number"),
+                    dte = rs.getString("dte_series") + "-" + rs.getString("dte_number"),
+                    date = rs.getObject("invoice_date", LocalDate::class.java),
+                    dueDate = rs.getObject("due_date", LocalDate::class.java),
+                    total = rs.getLong("total"),
+                    balance = rs.getLong("balance"),
+                    daysPastDue = maxOf(0, rs.getInt("days")),
+                )
+            }.list()
+    }
+
     private fun aggregate(supplierId: UUID?): String =
         AGGREGATE_TEMPLATE
             .replace("SUPPLIER_FILTER", if (supplierId != null) "AND i.supplier_id = :supplier " else "")
@@ -115,6 +149,10 @@ internal class PayablesService(
         )
 
     private companion object {
+        /** The head of the `open` rows' select, widened by [openInvoices] with the invoice's own columns. */
+        const val OPEN_SELECT_TAIL = "i.supplier_id, i.total - coalesce(pd.amount, 0) AS balance,"
+        const val OPEN_SELECT = "SELECT $OPEN_SELECT_TAIL"
+
         /**
          * The suppliers with a balance at `:asOf`, one row each: their invoices with a balance at `:asOf` (the total less the
          * payments applied to it that are dated on or before `:asOf` and posted, or voided after it; BR-PAY-007), summed by bucket of

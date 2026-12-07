@@ -156,6 +156,33 @@ internal class ReceivablesService(
                     )
             }.single()
 
+    /**
+     * UC-SAL-025 (BR-SAL-032): the credit sales of [customerId] with a balance at [asOf], by the aging's own `open` rows (so the open
+     * documents of a statement add up to its closing balance), by due date, then number and id; in the caller's transaction.
+     */
+    fun openSales(
+        asOf: LocalDate,
+        customerId: UUID,
+    ): List<StatementOpenDocument> {
+        val template = aggregate(customerId)
+        val widened = template.replace(OPEN_SELECT, "SELECT s.id, s.number, s.sale_date, s.due_date, s.total, $OPEN_SELECT_TAIL")
+        check(widened != template) { "the aging's open rows no longer start with their expected select" }
+        return jdbc
+            .sql("$widened SELECT id, number, sale_date, due_date, total, balance, days FROM open ORDER BY due_date, number, id")
+            .params(params(asOf, customerId))
+            .query { rs, _ ->
+                StatementOpenDocument(
+                    id = rs.getObject("id", UUID::class.java),
+                    number = rs.getString("number"),
+                    date = rs.getObject("sale_date", LocalDate::class.java),
+                    dueDate = rs.getObject("due_date", LocalDate::class.java),
+                    total = rs.getLong("total"),
+                    balance = rs.getLong("balance"),
+                    daysPastDue = maxOf(0, rs.getInt("days")),
+                )
+            }.list()
+    }
+
     private fun params(
         asOf: LocalDate,
         customerId: UUID?,
@@ -188,6 +215,10 @@ internal class ReceivablesService(
     companion object {
         /** The report's name in the `report.export` event (UC-SAL-006 A4). */
         const val REPORT = "RECEIVABLES_AGING"
+
+        /** The head of the `open` rows' select, widened by [openSales] with the sale's own columns. */
+        private const val OPEN_SELECT_TAIL = "s.customer_id, s.total - coalesce(pd.amount, 0) AS balance,"
+        private const val OPEN_SELECT = "SELECT $OPEN_SELECT_TAIL"
 
         /**
          * The customers with a balance at `:asOf`, one row each: their credit sales with a balance at `:asOf` (the total less the

@@ -12,7 +12,7 @@ Written 2026-11-23 (roadmap increment 6c-1, approved by the user: "Approved, yes
 
 Not written yet, with where each belongs:
 
-- The supplier's statement of account (the prototype's "Estado de cuenta" of the supplier file): a later increment; the supplier's page lists its invoices and payments (UC-SUP-002).
+- The supplier's statement of account (the prototype's "Estado de cuenta" of the supplier file, V136 L6158): designed and built with slice 15a (2026-12-07; UC-PAY-030, BR-PAY-040), over a range with its opening, its movements, its closing and the open invoices, printed by the browser and as a CSV; the supplier's page lists its invoices and payments (UC-SUP-002) and links to it.
 - Not in increment 6c-2 (designed and built 2026-11-23): ISR withholding at payment and its payment to SAT (below); a cheque register and cheque printing; bank reconciliation (built with increment 10a, the treasury module, UC-TRE-009..025); payments in dollars (increment 10); changing or withdrawing a pending payment (a wrong one is rejected and prepared again, BR-PAY-017); scheduled or batch payments.
 - ISR withholding on suppliers, its records and its payment to SAT (BR-PAY-004, BR-PAY-005, BR-TAX-009): a later increment, after the answers a-01 and a-15..a-17. Until then an invoice of a supplier whose ISR must be withheld is refused (BR-PAY-010). When withholding posts to the supplier's own ISR withheld account (`isr_withheld_account_id`), that account needs the test of BR-SUP-010 beside the role `ISR_WITHHELD`, at save and at posting, as the payables and IVA credit accounts have now (`partners.api.SupplierAccounts` gains the kind).
 - IVA withholding (a-09, BR-TAX-011) and IDP on fuel (a-13, a-14, BR-TAX-024): later; an invoice here has no IDP line.
@@ -288,6 +288,7 @@ From the prototype inventory of 2026-11-23 (`prototype-scout`, increment 6b, sec
 | UC-PAY-005 | See the payables aged by supplier | `GET /api/v1/payables` | `payment.read` | BR-PAY-007, BR-APR-005 |
 | UC-PAY-006 | List supplier payments | `GET /api/v1/supplier-payments` | `payment.read` | BR-APR-005 |
 | UC-PAY-007 | See a supplier payment | `GET /api/v1/supplier-payments/{id}` | `payment.read` | BR-APR-002, BR-APR-005 |
+| UC-PAY-030 | See a supplier's statement of account | `GET /api/v1/suppliers/{id}/account-statement` | `supplier_invoice.read` + `payment.read` | BR-PAY-040, BR-PAY-007, BR-APR-005 |
 
 ---
 
@@ -1819,6 +1820,105 @@ none.
 
 ---
 
+### UC-PAY-030: See a supplier's statement of account
+
+**Goal:** A reader sees what the company owed a supplier at the start of a range, every invoice and payment of the range with the running balance, what it owes at its end and which invoices are still open.
+
+**Description:** Designed and built with slice 15a (2026-12-07, BR-PAY-040; the user's answer c-98 b and the approved list: read with `supplier_invoice.read` and `payment.read`; the id reserved in plan §5e). The customer's statement's twin (UC-SAL-025): the opening and the closing are UC-PAY-005's cuts of the supplier (its aging's total at `from - 1` and at `to`, BR-PAY-007); the movements between them are its invoices and posted payments and their voids, each on BR-PAY-007's date; the open documents are the aging's own rows at `to`. Served by `purchasing` (`purchasing.pay`, beside the aging), the supplier's code, name and NIT read through `partners.api.Suppliers`. Printed by the browser; a CSV on request.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader (holder of `supplier_invoice.read` and `payment.read`) |
+| Trigger | "Estado de cuenta" on the supplier's page (UC-SUP-002) or on an aging row (UC-PAY-005); `/compras/estado-de-cuenta?proveedor={id}` |
+
+**Preconditions:** Permissions `supplier_invoice.read` and `payment.read`.
+
+**Postconditions (Success):** Nothing changes (the CSV writes `report.export`, A2).
+
+**Rules:** BR-PAY-040, BR-PAY-007, BR-APR-005
+
+**Prototype:** `supplierAccountRows` V136 L6158, the tab "Estado de cuenta" L6185/L6188, its CSV L6271 (parity table "Estado de cuenta del proveedor").
+
+**Counts:** none. Not paged: the range is at most 366 days of one supplier's documents.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `GET /api/v1/suppliers/{id}/account-statement?from=&to=` |
+| 2 | System | Checks `payment.read` besides `supplier_invoice.read` (E1), before looking the supplier up; validates the range (E3); in one read-only transaction at repeatable read: |
+| 3 | System | Finds the supplier of the tenant (E2) |
+| 4 | System | Reads the opening, the payables aging's total of the supplier at `from - 1`, and the closing, its total at `to` (BR-PAY-007) |
+| 5 | System | Reads the movements dated `from`..`to` (BR-PAY-040): an invoice (`INVOICE`, a charge of its total on its invoice date, its DTE as the reference) and its void (`INVOICE_VOID`, a credit on the Guatemala date of the void); a posted payment (`PAYMENT`, a credit of its total on its payment date) and its void (`PAYMENT_VOID`, a charge). A payment pending approval or rejected never appears; one approved later shows on its payment date. Ordered by date, then the time of the event, then the document's id and the kind; each with the running balance from the opening |
+| 6 | System | Reads the open documents: the supplier's invoices with a balance at `to`, by due date, then number and id, each with its DTE, total, balance and the days past due at `to` |
+| 7 | System | Answers `200` with the supplier, `from`, `to`, `openingBalance`, `movements`, `totals`, `closingBalance` and `openDocuments` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 2) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Without `supplier_invoice.read`: `403` with `params.permission` = `supplier_invoice.read`. With it but without `payment.read`: `403` with `payment.read`, whether the id names a supplier or not |
+
+**E2: Not found** (at Step 3) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An id that is not a supplier of the tenant (another company's included) or not an id: `404` |
+
+**E3: A bad range** (at Step 2) [api] `QUERY_PARAM_INVALID` (BR-PAY-040)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-SAL-025 E3: a malformed or repeated date, `to` after today, `from` before 2026-01-01, `from` after `to`, more than 366 days, or another parameter: `400` with `params.param` |
+
+#### Alternative Flows
+
+**A1: The default range** (at Step 2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `to` defaults to today in Guatemala, `from` to the 1st of January of `to`'s year |
+
+**A2: As a CSV** (at Step 7) (`UseCase-FIN.md`, `report.export`)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | With `Accept: text/csv`: `estado-de-cuenta-proveedor-{from}-{to}.csv`, laid out as UC-SAL-025 A2 with the invoices' DTE among the open documents; writes `report.export` (INFO, `report` = `SUPPLIER_ACCOUNT_STATEMENT`, the supplier, `from` and `to`) |
+
+**A3: Print** (at Step 7)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | "Imprimir" prints the page with the browser's print layout |
+
+**A4: The page** (Web; slice 15a)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | `/compras/estado-de-cuenta?proveedor=&desde=&hasta=` (`purchasing`, `payables/statement-page.ts`), behind `supplier_invoice.read` and `payment.read`; reached from "Estado de cuenta" on a payables aging row (up to the aging's date) and on the supplier's page, each shown only with both permissions; the supplier chosen in a combobox with `supplier.read`, else read from the URL; laid out as UC-SAL-025 A4, the documents linking to the supplier invoice or payment, the open invoices with their DTE |
+
+#### API Endpoint
+
+`GET /api/v1/suppliers/{id}/account-statement`: synchronous. `@RequiresPermission("supplier_invoice.read")` and `payment.read` checked by the controller. Query `from`, `to` (dates, optional). `Accept: application/json` (default) or `text/csv` (A2, left out of the OpenAPI document). Read at repeatable read; not paged. Meant to read `supplier_invoice_supplier_idx` and `supplier_payment_supplier_idx`. Not measured: no plan of this read was taken at volume with slice 15a (`AccountStatementPlanTest` measures the customer's statement only); to be measured.
+
+**Sample Response** `200`
+
+```json
+{ "supplier": { "id": "…", "code": "PRV-000003", "legalName": "Uniformes del Sur, S.A.", "nit": "7654321", "status": "ACTIVO" }, "from": "2026-01-01", "to": "2026-12-07", "openingBalance": 0, "movements": [ { "date": "2026-11-02", "kind": "INVOICE", "documentType": "SUPPLIER_INVOICE", "documentId": "…", "number": "CMP-2026-000041", "reference": "A1-88120", "dueDate": "2026-12-02", "charge": 100000, "credit": 0, "balance": 100000 } ], "totals": { "charges": 100000, "credits": 0 }, "closingBalance": 100000, "openDocuments": [ { "id": "…", "number": "CMP-2026-000041", "dte": "A1-88120", "date": "2026-11-02", "dueDate": "2026-12-02", "total": 100000, "balance": 100000, "daysPastDue": 5 } ] }
+```
+
+**Error codes:** `QUERY_PARAM_INVALID` (400), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PAY-030-01 | The invariants (BR-PAY-040) | Over a month: two invoices, a posted payment, a payment approved days after its date, a rejected one, a third invoice voided, the first payment voided, a fourth invoice; then a pending payment | The statement since before the first invoice; three ranges | `200` each | Opening + charges - credits = closing; the running balance; the open documents add up to it; the closing at today equals C-004 and the aging, the drift empty; each range's opening and closing are the aging's; the kinds in date order; the late approval on its payment date; the rejected and the pending payment absent | api |
+| TC-PAY-030-02 | Permissions, tenancy, the range and the CSV (E1, E2, E3, A2) | Company A with an invoice; company B | `supplier_invoice.read` alone; `payment.read` alone; an unknown id; A's supplier as B; `to` tomorrow; `from` after `to`; the CSV | `403` `payment.read`; `403` `supplier_invoice.read`; `404`; `404`; `400` `to`; `400`; the file | The invoice's line; one `report.export` with the supplier | api |
+| TC-PAY-030-03 | On screen (A2, A4) | An expense invoice from the seeded supplier, a partial payment of it approved and posted | "Estado de cuenta" on the supplier's payables aging row; "Descargar CSV" | The statement of the supplier | The four tiles and the closing row equal the API's answer; the invoice a charge of its total, the payment a credit; the invoice open for the rest with its DTE; the file `estado-de-cuenta-proveedor-{from}-{to}.csv` | e2e |
+
 ## Implementation Status
 
 Designed 2026-11-23 (roadmap increment 6c-1, approved by the user: "Approved, yes write c-16, continue"); the business line and the project of the header added by the user the same day. Backend built 2026-11-23: in `purchasing` the package `pay` (`SupplierInvoiceController`, `SupplierInvoiceService`, `PayablesService`, `SupplierBalances` with `SupplierInvoiceHolds`, `PayCodes`) and the migration `V20261123140200__pay_supplier_invoice` (the three tables, the guard rewrite of `purchase_order` with L1 and L2, the deferred checks, the definer trigger of `supplier_balance` and `supplier_balance_drift()`); in `ledger` the migration `V20261123140000__jrn_purchase_types`, `ledger.api.SystemAccounts` and `Postings.lines`; in `inventory` the migration `V20261123140100__inv_purchase_kinds` and `inventory.api.StockEntries`; in `partners` `Suppliers.lock` and the interface `SupplierHolds`; in `tax` the first code, `tax.api.TaxRates`; in `numbering` the series `CO`; the grants of `PERMISSIONS.md` in `db/seeds/020_demo_profiles.sql`; the `api` tests `SupplierInvoiceRecordApiTest`, `SupplierInvoiceVoidApiTest`, `SupplierInvoiceReadApiTest`, `SupplierInvoiceDatabaseApiTest` (purchasing) and `PurchaseBookApiTest` (reporting, TC-PAY-003-27).
@@ -1866,6 +1966,7 @@ Parity round of 2026-11-23 (`parity-6c1`, the user's "all of it now"), web: a ne
 | UC-PAY-009 | Implemented (backend and web) 2026-11-23 (increment 6c-2; BR-JRN-015, user decision 2026-11-23); the payee's fingerprint (E11) and the required-dimension exemption 2026-11-24 |
 | UC-PAY-010 | Implemented (backend and web) 2026-11-23 (increment 6c-2); E9, whoever recorded it cannot void it (BR-APR-007, `JRN_VOID_BY_AUTHOR`, application and database), built 2026-11-25, committed 41155f2 ; E10, a payment matched in a closed bank reconciliation (BR-TRE-013, `TRE_ENTRY_RECONCILED`), designed with increment 10a (2026-11-26), backend built 2026-11-26 (10a stage 1, through `ledger.api.EntryVoidHolds`), tested under UC-TRE-013 (TC-TRE-013-09); E10's refusal (`TRE_ENTRY_RECONCILED`) links to the month's reconciliation for `bank.read` (web, 2026-11-27) |
 | UC-PAY-011 | Implemented (backend and web) 2026-11-23 (increment 6c-2; the reject action, its own id as every action here) |
+| UC-PAY-030 | Implemented (backend and web) 2026-12-07 (slice 15a stages 2 and 3; the e2e spec `pay.supplier-statement.spec.ts` written, not run) |
 
 Backend of increment 6c-2 built 2026-11-23 (the design committed the same day; the user's decisions after it: the copied values of a payment's debit lines are not refused for being inactive, BR-JRN-015; the payee only for `payment.prepare` and `payment.approve`; ADR-0017's note accepted as amendment 3): in `purchasing` the package `pay` (`SupplierPaymentController`, `SupplierPaymentService`, `SupplierPaymentModels`, `InvoicePayments`, and the changes to `SupplierInvoiceService`, `PayablesService` and `PayCodes`) and the migration `V20261123160200__pay_supplier_payment` (the two tables, the guards, the deferred checks, the journal-side trigger, the cheque index, `supplier_balance_write()` and `supplier_balance_drift()` replaced, the invoice's check extended); in `ledger` the migrations `V20261123160000__jrn_payment_types` (the origin `PURCHASING` posts `EG` for `SUPPLIER_PAYMENT`) and `V20261123160300__jrn_payment_line_exemption` (the line guard's exemption of BR-JRN-015), `DocumentType.SUPPLIER_PAYMENT` and `Postings.lines` with the dimension values; in `approval` the migration `V20261123160100__apr_payment_subject` and `SubjectType.PAYMENT`; in `treasury` the first `api`, `treasury.api.BankAccounts` (`JdbcBankAccounts`); in `partners` `Suppliers.lock` with the bank details and `Suppliers.terms` (the same read without a lock); `purchasing` depends on `treasury` as `implementation`; `payment.void` seeded for `FIN_GER` and `ADMIN`. The `api` tests `SupplierPaymentPrepareApiTest`, `SupplierPaymentApproveApiTest`, `SupplierPaymentVoidApiTest`, `SupplierPaymentReadApiTest` (UC-PAY-006, 007, 011) and `SupplierPaymentDatabaseApiTest` (TC-PAY-009-09), with `PaymentFixture`.
 
@@ -1907,8 +2008,8 @@ Increment 6c-2 (designed and built 2026-11-23) also changed four built use cases
 | Code | HTTP | Used by |
 |---|---|---|
 | `APR_SEGREGATION_OF_DUTIES` | 422 | UC-PAY-009, UC-PAY-011 |
-| `AUTH_FORBIDDEN` | 403 | UC-PAY-001..011 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-PAY-001..011 |
+| `AUTH_FORBIDDEN` | 403 | UC-PAY-001..011, UC-PAY-030 (also with `payment.read`) |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-PAY-001..011, UC-PAY-030 |
 | `CSRF_TOKEN_INVALID` | 403 | UC-PAY-003, UC-PAY-004, UC-PAY-008..011 |
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-PAY-003, UC-PAY-008 |
 | `IDEMPOTENCY_KEY_REUSED` | 422 | UC-PAY-003, UC-PAY-008 |
@@ -1944,8 +2045,8 @@ Increment 6c-2 (designed and built 2026-11-23) also changed four built use cases
 | `PAY_SYSTEM_ACCOUNT_MISSING` | 422 | UC-PAY-003 |
 | `PAY_VAT_CREDIT_NOT_ALLOWED` | 422 | UC-PAY-003 |
 | `PAY_WITHHOLDING_NOT_AVAILABLE` | 422 | UC-PAY-003 |
-| `QUERY_PARAM_INVALID` | 400 | UC-PAY-001, UC-PAY-005, UC-PAY-006 |
-| `RESOURCE_NOT_FOUND` | 404 | UC-PAY-002, UC-PAY-004, UC-PAY-007, UC-PAY-009..011 |
+| `QUERY_PARAM_INVALID` | 400 | UC-PAY-001, UC-PAY-005, UC-PAY-006, UC-PAY-030 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-PAY-002, UC-PAY-004, UC-PAY-007, UC-PAY-009..011, UC-PAY-030 |
 | `SERVICE_UNAVAILABLE` | 503 | UC-PAY-003, UC-PAY-004, UC-PAY-008..010 |
 | `SORT_FIELD_INVALID` | 400 | UC-PAY-001, UC-PAY-005, UC-PAY-006 |
 | `VALIDATION_FAILED` | 400 | UC-PAY-003, UC-PAY-004, UC-PAY-008, UC-PAY-010, UC-PAY-011 |
@@ -1958,10 +2059,10 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 
 | Permission | Use cases | Profiles |
 |---|---|---|
-| `supplier_invoice.read` | UC-PAY-001, UC-PAY-002 | `ADMIN`, `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
+| `supplier_invoice.read` | UC-PAY-001, UC-PAY-002; UC-PAY-030 (15a, with `payment.read`) | `ADMIN`, `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
 | `supplier_invoice.post` | UC-PAY-003 (and UC-PUR-010) | `ADMIN`, `CONTADOR` |
 | `supplier_invoice.void` | UC-PAY-004 | `ADMIN`, `FIN_GER` |
-| `payment.read` | UC-PAY-005, UC-PAY-006, UC-PAY-007 | `ADMIN`, `TESORERIA`, `FIN_GER`, `AUDITOR`, `CONTADOR` |
+| `payment.read` | UC-PAY-005, UC-PAY-006, UC-PAY-007; UC-PAY-030 (15a, with `supplier_invoice.read`) | `ADMIN`, `TESORERIA`, `FIN_GER`, `AUDITOR`, `CONTADOR` |
 | `payment.prepare` | UC-PAY-008 | `ADMIN`, `TESORERIA` |
 | `payment.approve` | UC-PAY-009, UC-PAY-011 | `ADMIN`, `FIN_GER` |
 | `payment.void` | UC-PAY-010 (new with increment 6c-2) | `ADMIN`, `FIN_GER` |

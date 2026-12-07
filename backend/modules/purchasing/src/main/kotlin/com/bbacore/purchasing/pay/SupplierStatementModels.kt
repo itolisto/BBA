@@ -1,0 +1,72 @@
+package com.bbacore.purchasing.pay
+
+import java.time.LocalDate
+import java.util.UUID
+
+/** UC-PAY-030 (BR-PAY-040): what moves a supplier's balance, each on its own date. */
+internal enum class SupplierStatementKind {
+    /** A supplier invoice: a charge of its total on its invoice date. */
+    INVOICE,
+
+    /** An invoice's void: a credit on the Guatemala date of the void. */
+    INVOICE_VOID,
+
+    /** A posted payment: a credit of its total on its payment date. */
+    PAYMENT,
+
+    /** A payment's void: a charge on the date of the void. */
+    PAYMENT_VOID,
+}
+
+/** The document a movement belongs to. */
+internal enum class SupplierStatementDocument { SUPPLIER_INVOICE, SUPPLIER_PAYMENT }
+
+internal data class StatementSupplierRef(
+    val id: UUID,
+    val code: String,
+    val legalName: String,
+    val nit: String,
+    val status: String,
+)
+
+/** [reference]: the invoice's DTE (series and number) or the payment's own reference. */
+internal data class SupplierStatementMovement(
+    val date: LocalDate,
+    val kind: SupplierStatementKind,
+    val documentType: SupplierStatementDocument,
+    val documentId: UUID,
+    val number: String,
+    val reference: String?,
+    val dueDate: LocalDate?,
+    val charge: Long,
+    val credit: Long,
+    val balance: Long,
+)
+
+internal data class SupplierStatementTotals(
+    val charges: Long,
+    val credits: Long,
+)
+
+/** An invoice with a balance at the statement's `to`: its DTE, total, balance and the days past its due date then (0 when not due). */
+internal data class SupplierStatementOpenDocument(
+    val id: UUID,
+    val number: String,
+    val dte: String,
+    val date: LocalDate,
+    val dueDate: LocalDate,
+    val total: Long,
+    val balance: Long,
+    val daysPastDue: Int,
+)
+
+internal data class SupplierStatementResponse(
+    val supplier: StatementSupplierRef,
+    val from: LocalDate,
+    val to: LocalDate,
+    val openingBalance: Long,
+    val movements: List<SupplierStatementMovement>,
+    val totals: SupplierStatementTotals,
+    val closingBalance: Long,
+    val openDocuments: List<SupplierStatementOpenDocument>,
+)

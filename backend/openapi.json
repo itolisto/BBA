@@ -3265,6 +3265,90 @@
         "required" : [ "number", "status" ],
         "type" : "object"
       },
+      "CustomerStatementMovement" : {
+        "properties" : {
+          "balance" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "charge" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "credit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "documentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "documentType" : {
+            "enum" : [ "SALE", "RECEIPT" ],
+            "type" : "string"
+          },
+          "dueDate" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "kind" : {
+            "enum" : [ "SALE", "SALE_VOID", "RECEIPT", "RECEIPT_VOID", "CHEQUE_RETURN", "CHEQUE_RETURN_VOID" ],
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "reference" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "balance", "charge", "credit", "date", "documentId", "documentType", "kind", "number" ],
+        "type" : "object"
+      },
+      "CustomerStatementResponse" : {
+        "properties" : {
+          "closingBalance" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "customer" : {
+            "$ref" : "#/components/schemas/StatementCustomerRef"
+          },
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "movements" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CustomerStatementMovement"
+            },
+            "type" : "array"
+          },
+          "openDocuments" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StatementOpenDocument"
+            },
+            "type" : "array"
+          },
+          "openingBalance" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "to" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/StatementTotals"
+          }
+        },
+        "required" : [ "closingBalance", "customer", "from", "movements", "openDocuments", "openingBalance", "to", "totals" ],
+        "type" : "object"
+      },
       "CustomerStopRequest" : {
         "properties" : {
           "reason" : {
@@ -11911,6 +11995,28 @@
         "required" : [ "active", "bankName", "id", "name" ],
         "type" : "object"
       },
+      "StatementCustomerRef" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "legalName" : {
+            "type" : "string"
+          },
+          "nit" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "legalName", "nit", "status" ],
+        "type" : "object"
+      },
       "StatementFormatResponse" : {
         "description" : "A CSV column mapping (UC-TRE-009), columns numbered from 1",
         "properties" : {
@@ -12057,6 +12163,39 @@
         "required" : [ "amount", "batch", "date", "id", "kind", "position", "statementId", "status" ],
         "type" : "object"
       },
+      "StatementOpenDocument" : {
+        "properties" : {
+          "balance" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "daysPastDue" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "dueDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "balance", "date", "daysPastDue", "dueDate", "id", "number", "total" ],
+        "type" : "object"
+      },
       "StatementPreviousRef" : {
         "description" : "The previous month's statement of the bank account",
         "properties" : {
@@ -12148,6 +12287,42 @@
           }
         },
         "required" : [ "amount", "key", "rows" ],
+        "type" : "object"
+      },
+      "StatementSupplierRef" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "legalName" : {
+            "type" : "string"
+          },
+          "nit" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "legalName", "nit", "status" ],
+        "type" : "object"
+      },
+      "StatementTotals" : {
+        "properties" : {
+          "charges" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "credits" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "charges", "credits" ],
         "type" : "object"
       },
       "StockCell" : {
@@ -13198,6 +13373,140 @@
           }
         },
         "required" : [ "number", "status" ],
+        "type" : "object"
+      },
+      "SupplierStatementMovement" : {
+        "properties" : {
+          "balance" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "charge" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "credit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "documentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "documentType" : {
+            "enum" : [ "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT" ],
+            "type" : "string"
+          },
+          "dueDate" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "kind" : {
+            "enum" : [ "INVOICE", "INVOICE_VOID", "PAYMENT", "PAYMENT_VOID" ],
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "reference" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "balance", "charge", "credit", "date", "documentId", "documentType", "kind", "number" ],
+        "type" : "object"
+      },
+      "SupplierStatementOpenDocument" : {
+        "properties" : {
+          "balance" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "daysPastDue" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "dte" : {
+            "type" : "string"
+          },
+          "dueDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "balance", "date", "daysPastDue", "dte", "dueDate", "id", "number", "total" ],
+        "type" : "object"
+      },
+      "SupplierStatementResponse" : {
+        "properties" : {
+          "closingBalance" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "movements" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SupplierStatementMovement"
+            },
+            "type" : "array"
+          },
+          "openDocuments" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SupplierStatementOpenDocument"
+            },
+            "type" : "array"
+          },
+          "openingBalance" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "supplier" : {
+            "$ref" : "#/components/schemas/StatementSupplierRef"
+          },
+          "to" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/SupplierStatementTotals"
+          }
+        },
+        "required" : [ "closingBalance", "from", "movements", "openDocuments", "openingBalance", "supplier", "to", "totals" ],
+        "type" : "object"
+      },
+      "SupplierStatementTotals" : {
+        "properties" : {
+          "charges" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "credits" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "charges", "credits" ],
         "type" : "object"
       },
       "SystemAccountRef" : {
@@ -16553,6 +16862,50 @@
         },
         "summary" : "UC-CLI-004: Change a customer",
         "tags" : [ "CLI" ]
+      }
+    },
+    "/api/v1/customers/{id}/account-statement" : {
+      "get" : {
+        "operationId" : "getCustomerAccountStatement",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Default the 1st of January of `to`'s year; not before 2026-01-01; needs receipt.read besides sale.read",
+          "in" : "query",
+          "name" : "from",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Default today in Guatemala; not after it; at most 366 days after `from`",
+          "in" : "query",
+          "name" : "to",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CustomerStatementResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-025: See a customer's statement of account",
+        "tags" : [ "SAL" ]
       }
     },
     "/api/v1/customers/{id}/approve" : {
@@ -22225,6 +22578,50 @@
         },
         "summary" : "UC-SUP-004: Change a supplier",
         "tags" : [ "SUP" ]
+      }
+    },
+    "/api/v1/suppliers/{id}/account-statement" : {
+      "get" : {
+        "operationId" : "getSupplierAccountStatement",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Default the 1st of January of `to`'s year; not before 2026-01-01; needs payment.read besides supplier_invoice.read",
+          "in" : "query",
+          "name" : "from",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Default today in Guatemala; not after it; at most 366 days after `from`",
+          "in" : "query",
+          "name" : "to",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SupplierStatementResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-030: See a supplier's statement of account",
+        "tags" : [ "PAY" ]
       }
     },
     "/api/v1/suppliers/{id}/approve" : {
