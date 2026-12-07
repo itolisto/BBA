@@ -51,11 +51,12 @@ The actor of every `audit_event` is the user of the session's company, never the
 | `auth_password_history` | **platform, outside RLS** | The hashes of the person's last 5 passwords, the current one included (BR-AUTH-002). Written only by the database functions that set a password |
 | `auth_link_token` | **platform, outside RLS** | One row per link sent (BR-AUTH-007): hash of its token, kind (`INVITE` or `RESET`), person, and for an invitation the company and its user; creation, expiry, use and replacement times. Read and written only through definer functions |
 | `auth_membership` | **platform, outside RLS** | Which person is a user of which company: person, tenant, tenant name, user id, active flag. A copy kept in step with `app_user` and `tenant` by database triggers; never written by the application |
-| `auth_sign_in_throttle` | **platform, outside RLS** | One row per network address (a hash of it), failures, last failure, locked until (BR-AUTH-003). Expired rows are purged by a job |
+| `auth_sign_in_throttle` | **platform, outside RLS** | One row per network address (a hash of it), failures, last failure, locked until (BR-AUTH-003). Expired rows are purged by a job. The other limits keep their counts here under keys of their own (a hash of the limit's name and its subject): the password checks of BR-AUTH-008 by address, and since slice 12d the co-signatures of BR-AUTH-010 by requester and by typed email, each with the company |
 | `tenant` | RLS on its own id | Id and name. Written only by seeds until tenant provisioning is designed |
 | `app_user` | tenant, RLS | A person's user in one company: the person, name, email (a copy for the company's own lists), profile (nullable), active flag, when the last invitation was sent and when the person accepted it (set once), permission version, standard columns. One row per tenant and person (BR-AUTH-005). Written by UC-AUTH-007..010 |
 | `profile` | tenant, RLS | Code and name. Seeded per tenant from `PERMISSIONS.md`, "Seeded profiles"; a company assigns them and does not edit them (decided 2026-11-20) |
 | `profile_permission` | tenant, RLS | One row per permission code a profile grants |
+| `co_signature` | tenant, RLS | One row per co-signature that succeeded (UC-AUTH-015, BR-AUTH-011): the proof (a random UUID v4), the purpose, the requester and the co-signer (users of the company, never the same), the bound values (`jsonb`), the reason, creation and expiry (5 minutes), and the one document that used it (type, id, line), set once. No delete; the database refuses any other change. No secret: the password reaches no row |
 | `auth_session` | tenant, RLS | One row per sign-in (the refresh-token family): user, sign-in time, absolute limit, revocation time and reason. Revoking is one-way: the database refuses to change a revoked session |
 | `auth_refresh_token` | tenant, RLS | Token hash, session, issue time, idle expiry, time it was used (set once: the database refuses to clear it). A session has at most one token that was never used |
 
@@ -129,6 +130,7 @@ Sign-in `login28` L6900 (`findUser28` L6897, `showERP28` L6899), sign-out `windo
 | UC-AUTH-003 | Sign out | `POST /api/v1/auth/sign-out` | none (session) | none (ADR-0006, ADR-0010) |
 | UC-AUTH-004 | Get the current user and permissions | `GET /api/v1/me` | none (session) | BR-APR-005, BR-APR-006 |
 | UC-AUTH-013 | Change my password | `POST /api/v1/me/password` | none (session) | BR-AUTH-002, BR-AUTH-006, BR-AUTH-007, BR-AUTH-008 |
+| UC-AUTH-015 | A supervisor co-signs an operation on another user's screen | `POST /api/v1/auth/co-signatures` | none (session); the purpose names the requester's and the co-signer's codes | BR-AUTH-010, BR-AUTH-011, BR-AUTH-004 |
 
 ### Administrator Use Cases
 
@@ -1605,6 +1607,147 @@ The person has no password yet.
 
 ---
 
+### UC-AUTH-015: A supervisor co-signs an operation on another user's screen
+
+**Goal:** A supervisor authorises one operation of another user (the requester) on the requester's own screen, without signing in there.
+
+**Description:** The requester's screen asks the supervisor for their email, their password and a reason (c-66 a: a price other than the list, a manual discount; slice 15 adds its own). The server checks the requester's request first, then the supervisor's credentials and permission under two limits of their own (BR-AUTH-010), and keeps a proof that the requester's next request uses once (BR-AUTH-011). Each operation is a **purpose**, declared by the module that owns it (`auth.api.CoSignPurpose`): it reads the request's `subject`, checks it for the requester, and states the values the proof binds and the permission the co-signer needs. A later purpose is a new declaration, never a new endpoint. Until stage 3 of slice 12d declares `PRICE_OVERRIDE` and `SALE_DISCOUNT` (UC-SAL-003), no purpose exists outside the tests.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Signed-in user (the requester), with a supervisor beside them (the co-signer) |
+| Trigger | The requester's screen needs an authorisation (stage 3: "Autorización del supervisor" on a sale line or the discount) |
+
+**Preconditions:** A session (checks 1 to 3 of "Every authenticated request"; no permission: the purpose names the requester's and the co-signer's codes, the stated exception of `PERMISSIONS.md`).
+
+**Postconditions (Success):** A `co_signature` row, unused, expiring 5 minutes after it was made; an `audit_event` `auth.cosign` (INFO) in the company, actor the requester, entity the proof, `after` `{purpose, cosignerId, bound, reason, expiresAt}`; both attempts given back. No session, cookie or token is made, and no session is touched.
+
+**Postconditions (Failure):** Nothing is created. A failure at steps 5 to 7 stays counted on both limits and writes `auth.cosign_failed` (WARNING) in the company, actor the requester; a limit's stop writes it too.
+
+**Rules:** BR-AUTH-010, BR-AUTH-011, BR-AUTH-004
+
+**Prototype:** none (V136's till cannot change a price, L11464).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Supervisor | Types "Correo", "Contraseña" and "Motivo" in the requester's dialog and confirms |
+| 2 | Web | Sends `POST /api/v1/auth/co-signatures` with `purpose`, `subject`, `reason`, `email` and `password`, and clears the password field at once |
+| 3 | System | Validates the body (E1); checks the requester holds the purpose's own code (E2); asks the purpose's owner to read and check `subject` for the requester, which answers the bound values and the co-signer's code (E2). Nothing is counted |
+| 4 | System | Refuses an email that is the requester's own, or names the requester's own person (E3), uncounted |
+| 5 | System | Claims one attempt on the requester's limit, then one on the email's (BR-AUTH-010: 5 and 3 failures in 15 minutes). The email's counts on the person it names, so every spelling of one person's email shares it, and on the email as typed when it names nobody. A limit in force refuses (E5) |
+| 6 | System | Checks the password against the person the email names, with the same work for an unknown email (BR-AUTH-004) |
+| 7 | System | Finds the person's user in this company: active, accepted, and granted the co-signer's code now (`auth.api.UserGrants`' test) (E4) |
+| 8 | System | In one transaction: inserts the proof (a random UUID v4, `expires_at` 5 minutes after the application's clock) and writes `auth.cosign`; then gives both attempts back |
+| 9 | System | Answers `201` with `{id, purpose, expiresAt, cosigner: {id, name}, bound}` |
+| 10 | Web | Keeps only `id` on the line or the document it authorises, and sends it with the operation (stage 3: UC-SAL-003, which consumes it, BR-AUTH-011) |
+
+#### Error Flows
+
+**E1: Body not valid** (at Step 3) `VALIDATION_FAILED` (400)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `400` with the body's field errors: `purpose` `REQUIRED` or `NOT_ALLOWED_VALUE` (no such purpose; answered alone, since there is nothing to read the subject against); `subject` `REQUIRED`, and `UNKNOWN_FIELD` for a field of `subject.` the purpose does not take; `reason` `REQUIRED`, `TOO_SHORT` (5), `TOO_LONG` (200) or `INVALID_FORMAT` (a control character or a line break); `email` `REQUIRED` or `TOO_LONG` (254); `password` `REQUIRED` or `TOO_LONG` (128); `UNKNOWN_FIELD`. The purpose's own field errors in `subject.` (a value out of range, say) come only once the body is clean and the requester may ask, in a second answer (step 3's order). Nothing counted |
+
+**E2: The requester may not ask, or the subject is refused** (at Step 3) `AUTH_FORBIDDEN` (403), or the purpose's own codes
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Without the purpose's requester code: `403 AUTH_FORBIDDEN` with `params.permission`. A subject the purpose refuses answers the purpose's code (stage 3: `VALIDATION_FAILED` for a price equal to the list). Nothing counted |
+
+**E3: The requester's own email** (at Step 4) `AUTH_COSIGN_SELF` (422) (BR-AUTH-010, BR-APR-002, BR-APR-007)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `422`, before the password is looked at; nothing counted, nothing audited. The administrator is bound like anyone else |
+| 2 | Web | "No puede autorizar su propia operación." |
+
+**E4: Not authorised** (at Steps 6 and 7) `AUTH_COSIGN_REFUSED` (422) (BR-AUTH-010, BR-AUTH-004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An unknown email, a wrong password, a person with no user here, a user inactive or not yet accepted, and a user whose profile lacks the co-signer's code all answer the same `422` with no params: never `401`, which the web reads as the end of the session. Both attempts stay counted, the one that reaches a limit included |
+| 2 | System | `auth.cosign_failed` (WARNING), actor the requester, entity the co-signer's user when this company has one (`USER`, else no entity), `after` `{purpose, reason}`: `NOT_A_USER` for an unknown email and for a person with no user here alike, so this company's audit never tells whether an email exists elsewhere; otherwise `WRONG_PASSWORD`, `INACTIVE` or `NOT_PERMITTED`. The typed email and the password are never recorded |
+| 3 | Web | "No se pudo autorizar. Verifique el correo y la contraseña del supervisor." and clears the password |
+
+**E5: A limit in force** (at Step 5) `AUTH_COSIGN_LOCKED` (429) (BR-AUTH-010)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The requester has 5 failures, or the email 3, in the window: `429` with `params.retryAfterSeconds` and `params.scope` `REQUESTER` or `EMAIL`, and the `Retry-After` header; the password is not checked. A requester's claim made before the email's stop is given back. `auth.cosign_failed` with `after.reason` `LOCKED` and `after.scope`. Sign-in is never affected, the supervisor's included |
+| 2 | Web | `REQUESTER`: "Demasiados intentos de autorización. Intente en N minutos."; `EMAIL`: "Las autorizaciones de ese supervisor están detenidas por N minutos." |
+
+**E6: No session, or a missing XSRF header** (at Step 2) [api] `AUTH_UNAUTHENTICATED` (401), `CSRF_TOKEN_INVALID` (403)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As every request; nothing counted |
+
+#### Alternative Flows
+
+**A1: The supervisor cancels** (at Step 1)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Supervisor | Clicks "Cancelar"; nothing is sent |
+
+**A2: A repeat** (at Step 2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A second request is a second co-signature: a second proof, counted and audited as its own. The first expires unused |
+
+#### API Endpoint
+
+`POST /api/v1/auth/co-signatures`: open to a session; the purpose names the codes. **No `Idempotency-Key`**: API_CONVENTIONS §8 stores a hash of the request, which here would derive from the password, so this endpoint never calls the store and ignores the header (as `POST /me/password`, UC-AUTH-013); a repeat is A2. No `Location`: a proof is not read on its own (stage 3: UC-SAL-013 lists the co-signatures).
+
+**Headers Required:** `Content-Type: application/json`, `X-XSRF-TOKEN`.
+
+**Sample Request** (stage 3's purpose)
+
+```json
+{
+  "purpose": "PRICE_OVERRIDE",
+  "subject": { "branchId": "0190f0a0-0000-7000-8000-000000000001", "customerId": "0190f0a0-0000-7000-8000-000000000002", "productId": "0190f0a0-0000-7000-8000-000000000003", "quantity": 2000, "unitPrice": 4250 },
+  "reason": "Cliente frecuente, precio acordado",
+  "email": "supervisora@example.test",
+  "password": "la clave de la supervisora"
+}
+```
+
+**Sample Response** `201`
+
+```json
+{
+  "id": "6f1d2c3b-4a59-4e8f-9a0b-1c2d3e4f5a6b",
+  "purpose": "PRICE_OVERRIDE",
+  "expiresAt": "2026-12-07T21:05:00Z",
+  "cosigner": { "id": "0190f0a0-0000-7000-8000-000000000009", "name": "Supervisora de tienda" },
+  "bound": { "branchId": "0190f0a0-0000-7000-8000-000000000001", "customerId": "0190f0a0-0000-7000-8000-000000000002", "productId": "0190f0a0-0000-7000-8000-000000000003", "quantity": 2000, "listPrice": 4500, "unitPrice": 4250 }
+}
+```
+
+**Error codes:** `VALIDATION_FAILED` (400), `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_COSIGN_SELF` (422), `AUTH_COSIGN_REFUSED` (422), `AUTH_COSIGN_LOCKED` (429), and the purpose's own codes.
+
+#### Test Cases
+
+The api tests use a purpose declared in the tests only (`TEST_PURPOSE`); stage 3's purposes are tested with UC-SAL-003.
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-AUTH-015-01 | Co-sign | A requester with the purpose's code; a co-signer with the co-signer's code | Their email, password, a reason | `201` with id, `expiresAt` 5 minutes ahead, the co-signer and `bound` | One unused `co_signature`; `auth.cosign` (actor the requester, entity the proof); no `Set-Cookie`; both sessions as they were; no idempotency record | api |
+| TC-AUTH-015-02 | One identical refusal | A wrong password; an unknown email; a person of another company only; an inactive user; a pending user; a user without the code | Each in turn, from fresh requesters; then a malformed body | `422 AUTH_COSIGN_REFUSED`, the same body each time | `auth.cosign_failed` reasons `WRONG_PASSWORD`, `NOT_A_USER` twice, `INACTIVE` twice, `NOT_PERMITTED`; the email and password in no `audit_event` and no `co_signature`, and the passwords in no log line | api |
+| TC-AUTH-015-03 | The email's limit | Three requesters, one email | Three wrong passwords naming it, then the right one | Three `422`, then `429 AUTH_COSIGN_LOCKED` `scope` `EMAIL` | An upper-case, padded spelling of the email is stopped too; the co-signer still signs in; another email co-signs; past 15 minutes (clock moved) the right password co-signs; an unknown email stops after three as well | api |
+| TC-AUTH-015-04 | The requester's limit | One requester, five emails | Five wrong passwords, then a right one naming a sixth co-signer | Five `422`, then `429` `scope` `REQUESTER` | Another requester co-signs; the requester and the co-signers still sign in; past 15 minutes it works | api |
+| TC-AUTH-015-05 | Sign-in is never affected | Six failed co-signatures from one address | Sign-in from that address | `200` | The sign-in lock's count for the address is untouched | api |
+| TC-AUTH-015-06 | Self | A requester who also holds the co-signer's code | Their own email | `422 AUTH_COSIGN_SELF` | Nothing counted (a right co-signature follows on both limits), nothing audited | api |
+| TC-AUTH-015-07 | The requester may not ask; the body | A requester without the purpose's code; bodies with errors | — | `403 AUTH_FORBIDDEN`; `400 VALIDATION_FAILED`: `reason` `TOO_SHORT`; `purpose` `NOT_ALLOWED_VALUE`; `subject.x` `UNKNOWN_FIELD`; then, the body clean, `subject.amount` `OUT_OF_RANGE` | Nothing counted, nothing audited | api |
+| TC-AUTH-015-08 | Another company | The co-signer is a user of another company only, with the code there | Their email and right password | `422 AUTH_COSIGN_REFUSED` | Reason `NOT_A_USER` | api |
+| TC-AUTH-015-09 | The proof, once | A proof for the requester | By another user, an unknown id, another company's transaction, other values, another purpose; in a transaction rolled back; by the requester (`CoSignatures.consume`); again; a second proof after 5 minutes | `NOT_FOUND` three times, `MISMATCH` twice; the rolled-back use leaves it unused; the requester's use works; then `USED`; then `EXPIRED` | The row's `used_*` set once; the database refuses a second use and any other change | api |
+| TC-AUTH-015-10 | No session, no XSRF header | none; then signed in without the header | `POST /auth/co-signatures` | `401 AUTH_UNAUTHENTICATED`; `403 CSRF_TOKEN_INVALID` | Nothing counted | api |
+
 ## Implementation Status
 
 | UC | Status |
@@ -1623,6 +1766,7 @@ The person has no password yet.
 | UC-AUTH-012 | Implemented (backend and web) |
 | UC-AUTH-013 | Implemented (backend and web) |
 | UC-AUTH-014 | Implemented (backend and web) |
+| UC-AUTH-015 | Backend implemented 2026-12-07 (slice 12d stage 2), with a purpose of the tests only; its purposes and the supervisor's dialog come with stages 3 and 4 |
 
 Backend built on 2026-11-13 in `backend/modules/auth`, with the request checks in `backend/modules/platform`; every `api` test case above is a test named by its `TC` id. Not built yet:
 
@@ -1647,7 +1791,10 @@ Web built on 2026-11-14 (`web/projects/web` for the sign-in screen, the company 
 | Code | HTTP | Used by |
 |---|---|---|
 | `AUTH_ACCOUNT_LOCKED` | 429 | UC-AUTH-001 |
-| `AUTH_FORBIDDEN` | 403 | "Every authenticated request", UC-AUTH-005..009, UC-AUTH-014 |
+| `AUTH_COSIGN_LOCKED` | 429 | UC-AUTH-015 |
+| `AUTH_COSIGN_REFUSED` | 422 | UC-AUTH-015 |
+| `AUTH_COSIGN_SELF` | 422 | UC-AUTH-015 |
+| `AUTH_FORBIDDEN` | 403 | "Every authenticated request", UC-AUTH-005..009, UC-AUTH-014, UC-AUTH-015 |
 | `AUTH_INVALID_CREDENTIALS` | 401 | UC-AUTH-001 |
 | `AUTH_LAST_USER_ADMIN` | 422 | UC-AUTH-008 |
 | `AUTH_LINK_INVALID` | 400 | UC-AUTH-010, UC-AUTH-012 |
@@ -1655,9 +1802,9 @@ Web built on 2026-11-14 (`web/projects/web` for the sign-in screen, the company 
 | `AUTH_PASSWORD_INCORRECT` | 422 | UC-AUTH-010, UC-AUTH-013 |
 | `AUTH_PASSWORD_REUSED` | 422 | UC-AUTH-012, UC-AUTH-013 |
 | `AUTH_SESSION_EXPIRED` | 401 | UC-AUTH-002 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-AUTH-002, UC-AUTH-004, UC-AUTH-013, "Every authenticated request" |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-AUTH-002, UC-AUTH-004, UC-AUTH-013, UC-AUTH-015, "Every authenticated request" |
 | `AUTH_USER_NOT_PENDING` | 409 | UC-AUTH-009 |
-| `CSRF_TOKEN_INVALID` | 403 | UC-AUTH-001, UC-AUTH-002, UC-AUTH-003, UC-AUTH-007..013 |
+| `CSRF_TOKEN_INVALID` | 403 | UC-AUTH-001, UC-AUTH-002, UC-AUTH-003, UC-AUTH-007..013, UC-AUTH-015 |
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-AUTH-007 |
 | `IDEMPOTENCY_KEY_REUSED` | 422 | UC-AUTH-007 |
 | `PAGE_SIZE_INVALID` | 400 | UC-AUTH-005 |
@@ -1665,13 +1812,13 @@ Web built on 2026-11-14 (`web/projects/web` for the sign-in screen, the company 
 | `RATE_LIMITED` | 429 | UC-AUTH-001, UC-AUTH-010, UC-AUTH-011, UC-AUTH-013 |
 | `RESOURCE_NOT_FOUND` | 404 | UC-AUTH-006, UC-AUTH-008, UC-AUTH-009 |
 | `SORT_FIELD_INVALID` | 400 | UC-AUTH-005 |
-| `VALIDATION_FAILED` | 400 | UC-AUTH-001, UC-AUTH-007, UC-AUTH-008, UC-AUTH-010..013 |
+| `VALIDATION_FAILED` | 400 | UC-AUTH-001, UC-AUTH-007, UC-AUTH-008, UC-AUTH-010..013, UC-AUTH-015 |
 | `VERSION_CONFLICT` | 412 | UC-AUTH-008, UC-AUTH-009 |
 | `VERSION_REQUIRED` | 428 | UC-AUTH-008, UC-AUTH-009 |
 
 ## Permissions Summary
 
-Sign-in and the link flows (UC-AUTH-001, 010, 011, 012) are public; renewal, sign-out, `GET /me` and the change of one's own password need only a session. `GET /api/v1/me` is where the codes of `PERMISSIONS.md` reach the web.
+Sign-in and the link flows (UC-AUTH-001, 010, 011, 012) are public; renewal, sign-out, `GET /me` and the change of one's own password need only a session. A co-signature (UC-AUTH-015) needs a session too, and its purpose names the codes the requester and the co-signer must hold, checked by the service (the stated exception of `PERMISSIONS.md`, "Naming"). `GET /api/v1/me` is where the codes of `PERMISSIONS.md` reach the web.
 
 | Code | Use cases |
 |---|---|
@@ -1680,4 +1827,4 @@ Sign-in and the link flows (UC-AUTH-001, 010, 011, 012) are public; renewal, sig
 | `user.update` | UC-AUTH-008 |
 | `profile.read` | UC-AUTH-014 |
 
-Audit actions written by this module (ADR-0010): `auth.sign_in`, `auth.sign_in_failed`, `auth.sign_in_locked`, `auth.sign_out`, `auth.session_revoked`, `auth.password_reset_requested`, `auth.password_reset`, `auth.password_change`, `auth.password_check_failed`, `user.invite`, `user.invitation_resend`, `user.update`, `user.accept`.
+Audit actions written by this module (ADR-0010): `auth.sign_in`, `auth.sign_in_failed`, `auth.sign_in_locked`, `auth.sign_out`, `auth.session_revoked`, `auth.password_reset_requested`, `auth.password_reset`, `auth.password_change`, `auth.password_check_failed`, `auth.cosign`, `auth.cosign_failed` (WARNING, BR-AUTH-010; outside BR-AUD-002's list, as `sale.reject`), `user.invite`, `user.invitation_resend`, `user.update`, `user.accept`.

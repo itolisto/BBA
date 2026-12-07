@@ -3,6 +3,9 @@
     "errors": {
       "APR_SEGREGATION_OF_DUTIES": "Segregación de funciones: quien envió, modificó o validó esta solicitud no puede realizar este paso.",
       "AUTH_ACCOUNT_LOCKED": "Demasiados intentos fallidos desde esta red. Intente de nuevo en {{minutes}} minutos.",
+      "AUTH_COSIGN_LOCKED": "Demasiados intentos de autorización. Intente de nuevo en {{minutes}} minutos.",
+      "AUTH_COSIGN_REFUSED": "No se pudo autorizar. Verifique el correo y la contraseña del supervisor.",
+      "AUTH_COSIGN_SELF": "No puede autorizar su propia operación.",
       "AUTH_FORBIDDEN": "No tiene permiso para esta acción.",
       "AUTH_INVALID_CREDENTIALS": "El correo o la contraseña no son correctos.",
       "AUTH_LAST_USER_ADMIN": "La empresa debe conservar al menos un usuario activo que administre usuarios.",

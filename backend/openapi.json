@@ -2373,6 +2373,75 @@
         "required" : [ "closingBalance" ],
         "type" : "object"
       },
+      "CoSignatureRequest" : {
+        "properties" : {
+          "email" : {
+            "description" : "The co-signer's email",
+            "maxLength" : 254,
+            "type" : "string"
+          },
+          "password" : {
+            "description" : "The co-signer's password; stored nowhere",
+            "maxLength" : 128,
+            "type" : "string"
+          },
+          "purpose" : {
+            "description" : "A purpose a module declares (`PRICE_OVERRIDE`, `SALE_DISCOUNT`)",
+            "maxLength" : 40,
+            "type" : "string"
+          },
+          "reason" : {
+            "maxLength" : 200,
+            "minLength" : 5,
+            "type" : "string"
+          },
+          "subject" : {
+            "additionalProperties" : { },
+            "description" : "The operation to authorise; its fields are the purpose's (UC-AUTH-015, the purposes' use cases)",
+            "type" : "object"
+          }
+        },
+        "required" : [ "email", "password", "purpose", "reason", "subject" ],
+        "type" : "object"
+      },
+      "CoSignatureResponse" : {
+        "properties" : {
+          "bound" : {
+            "additionalProperties" : { },
+            "description" : "The values the proof is good for, as the purpose states them",
+            "type" : "object"
+          },
+          "cosigner" : {
+            "$ref" : "#/components/schemas/CoSignerView"
+          },
+          "expiresAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "purpose" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "bound", "cosigner", "expiresAt", "id", "purpose" ],
+        "type" : "object"
+      },
+      "CoSignerView" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "name" ],
+        "type" : "object"
+      },
       "CompletedCheck" : {
         "description" : "A run of the weekly check that completed: OK or DIFFERENCES, with its figures",
         "properties" : {
@@ -12054,6 +12123,35 @@
         },
         "summary" : "UC-AUD-002: Get an audit event",
         "tags" : [ "AUD" ]
+      }
+    },
+    "/api/v1/auth/co-signatures" : {
+      "post" : {
+        "operationId" : "createCoSignature",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CoSignatureRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CoSignatureResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "summary" : "UC-AUTH-015: A supervisor co-signs an operation on another user's screen",
+        "tags" : [ "AUTH" ]
       }
     },
     "/api/v1/auth/invitations/accept" : {

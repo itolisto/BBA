@@ -10,6 +10,15 @@ internal enum class AuthErrorCode(
     override val httpStatus: Int,
 ) : ErrorCode {
     AUTH_ACCOUNT_LOCKED(429),
+
+    /** BR-AUTH-010: the requester's or the typed email's co-signature limit is in force. */
+    AUTH_COSIGN_LOCKED(429),
+
+    /** BR-AUTH-010: a co-signature refused, whatever the reason (never 401). */
+    AUTH_COSIGN_REFUSED(422),
+
+    /** BR-AUTH-010: the requester typed their own email. */
+    AUTH_COSIGN_SELF(422),
     AUTH_INVALID_CREDENTIALS(401),
 
     /** BR-AUTH-009: no active, accepted user would hold `user.update` after the change. */

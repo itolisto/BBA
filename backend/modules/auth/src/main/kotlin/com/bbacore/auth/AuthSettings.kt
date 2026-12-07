@@ -58,6 +58,19 @@ internal object AuthPolicy {
     /** BR-AUTH-003, the sign-in lock, in the same shape. */
     val SIGN_IN = ThrottleLimit("sign-in", LOCK_AFTER_FAILURES, FAILURE_WINDOW, LOCK_DURATION)
 
+    /** BR-AUTH-010: 5 failed co-signatures by one requester in 15 minutes stop that requester's requests for 15 minutes. */
+    val COSIGN_REQUESTER = ThrottleLimit("cosign-requester", attempts = 5, window = Duration.ofMinutes(15), lock = Duration.ofMinutes(15))
+
+    /** BR-AUTH-010: 3 failed co-signatures naming one email in 15 minutes stop co-signatures for it for 15 minutes. */
+    val COSIGN_EMAIL = ThrottleLimit("cosign-email", attempts = 3, window = Duration.ofMinutes(15), lock = Duration.ofMinutes(15))
+
+    /** BR-AUTH-011: a co-signature's proof works for 5 minutes. */
+    val COSIGN_LIFETIME: Duration = Duration.ofMinutes(5)
+
+    /** UC-AUTH-015: the reason a supervisor gives. */
+    const val COSIGN_REASON_MIN_LENGTH = 5
+    const val COSIGN_REASON_MAX_LENGTH = 200
+
     /** Text fields of a user (UC-AUTH-007). */
     const val NAME_MAX_LENGTH = 200
 

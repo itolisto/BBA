@@ -48,6 +48,9 @@ The codes of the approval engine (ADR-0017), raised in the subject's use cases.
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
 | `AUTH_ACCOUNT_LOCKED` | 429 | Sign-in from this network address is locked after repeated failures there, for any email; see `Retry-After` | `retryAfterSeconds` | BR-AUTH-003 | UC-AUTH-001 |
+| `AUTH_COSIGN_LOCKED` | 429 | Co-signatures are stopped for a while: the requester has failed 5, or the typed email 3, in 15 minutes; see `Retry-After`. Sign-in is not affected | `retryAfterSeconds`, `scope` (`REQUESTER`, `EMAIL`) | BR-AUTH-010 | UC-AUTH-015 |
+| `AUTH_COSIGN_REFUSED` | 422 | A co-signature refused: unknown email, wrong password, no active accepted user in the company, or a profile without the purpose's code; never says which, and never 401 | none | BR-AUTH-010, BR-AUTH-004 | UC-AUTH-015 |
+| `AUTH_COSIGN_SELF` | 422 | The email typed to co-sign is the requester's own | none | BR-AUTH-010, BR-APR-002 | UC-AUTH-015 |
 | `AUTH_FORBIDDEN` | 403 | Authenticated but lacks the permission | `permission` | BR-APR-005 | every endpoint |
 | `AUTH_INVALID_CREDENTIALS` | 401 | Sign-in refused: unknown email, wrong password, or no active user in the company (or in any company); never says which | none | BR-AUTH-004 | UC-AUTH-001 |
 | `AUTH_LAST_USER_ADMIN` | 422 | The change would leave the company with no active, accepted user whose profile grants `user.update` | none | BR-AUTH-009 | UC-AUTH-008 |

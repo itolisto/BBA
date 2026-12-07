@@ -4,7 +4,7 @@ Session mechanics (cookies, 15 min access token, 4 h idle and 8 h absolute limit
 
 Words used here: a **person** is whoever holds an email and a password; a **user** is that person inside one company (tenant), with a profile and an active flag (glossary: `identity`, `user`).
 
-Not adopted yet, from ADR-0006's list of candidates: TOTP MFA for sensitive profiles, a 5-minute re-authentication proof for sensitive operations, global sign-out on termination. The user left MFA for a later slice (2026-11-11).
+Not adopted yet, from ADR-0006's list of candidates: TOTP MFA for sensitive profiles, a 5-minute re-authentication proof for one's own sensitive operations (adopted in part on 2026-12-07 for another user's authorisation: BR-AUTH-010, BR-AUTH-011), global sign-out on termination. The user left MFA for a later slice (2026-11-11).
 
 ### BR-AUTH-001: Sign-in by a platform-wide unique email
 | Field | Value |
@@ -42,7 +42,7 @@ Not adopted yet, from ADR-0006's list of candidates: TOTP MFA for sensitive prof
 | Statement | Sign-in is refused for an unknown email, a wrong password, a person with no active user in any company and a company the person has no active user in, and these refusals are indistinguishable to the caller. |
 | Source | Prototype: one message for all failures (L6900); `findUser28` L6897 skips inactive users. The message also names an "inactive profile", which no prototype code checks; not ported. The company case follows from BR-AUTH-005 |
 | Status | Draft |
-| Enforced by | UC-AUTH-001 (E1; a person invited who never set a password is refused like the others), UC-AUTH-005 (a pending user looks the same either way), UC-AUTH-007 (A1), UC-AUTH-011 (A1) |
+| Enforced by | UC-AUTH-001 (E1; a person invited who never set a password is refused like the others), UC-AUTH-005 (a pending user looks the same either way), UC-AUTH-007 (A1), UC-AUTH-011 (A1), UC-AUTH-015 (E4, E5: a co-signature refused gives one answer, and an unknown email is counted on its limit like a known one) |
 | Related / Conflicts | BR-AUTH-001, BR-AUTH-003, BR-AUTH-005. The same idea outside sign-in: asking for a reset link answers the same whether or not the email is registered (UC-AUTH-011), and inviting an email answers an administrator the same whether or not it belongs to a person already (UC-AUTH-007, A1; ADR-0014) |
 | Last reviewed | 2026-11-20 |
 
@@ -95,3 +95,23 @@ Not adopted yet, from ADR-0006's list of candidates: TOTP MFA for sensitive prof
 | Enforced by | UC-AUTH-008 (E4, E5) |
 | Related / Conflicts | BR-APR-005, BR-APR-006 |
 | Last reviewed | 2026-11-20 |
+
+### BR-AUTH-010: A supervisor's co-signature, and its limits
+| Field | Value |
+|---|---|
+| Statement | Inside a signed-in user's session (the requester), another user of the same company (the co-signer) may authorise one operation by typing their own email and password and a reason. The checks run in this order: the request and the subject, and the requester's permission for the purpose, uncounted; an email that is the requester's own, or names the requester's own person, is refused, uncounted; one attempt is claimed on each of two limits, the requester's (5 failed co-signatures by one requester, each less than 15 minutes after the one before, stop that requester's co-signature requests for 15 minutes) and the email's (3 failed co-signatures naming one email stop co-signatures naming it for 15 minutes; counted on the person the email names, so every spelling of it shares one count, and on the email as typed when it names nobody, which stops after the same 3); the password is checked, with the same work for an unknown email; the co-signer must be an active user of the company who has accepted the invitation and whose profile grants the purpose's permission now. An unknown email, a wrong password, a person with no active, accepted user in the company and a missing permission all give one identical refusal, never the answer that ends a session. Only a co-signature that succeeds gives its attempts back. A co-signature never counts on the sign-in lock, creates no session and touches no session. Every failure, a limit's stop included, is audited in the requester's company with the requester as actor; the typed email is never recorded. |
+| Source | User decision (Mauricio, 2026-12-07) on list 12d: c-66 a (the supervisor types their credentials on the seller's screen) with its limit changed ("Conflict 1 is not approved": co-signatures stay off the sign-in lock; a limit per supervisor plus a cap per till), and ADR text C, accepted the same day. V136's till cannot change a price (L11464) |
+| Status | Draft |
+| Enforced by | UC-AUTH-015 (steps 2 to 7; E2 to E6) |
+| Related / Conflicts | BR-AUTH-003 (unchanged: the sign-in lock counts sign-ins only), BR-AUTH-004 (the same single answer, and unknown emails counted the same, so neither the answer nor the limit tells whether an email is registered), BR-AUTH-008 (a separate limit for one's own password), BR-AUTH-011 (the proof a success gives), BR-APR-002 and BR-APR-007 (nobody authorises their own request, the administrator included). Known cost, accepted by the user with ADR-0006's amendment of 2026-12-07: a signed-in requester who knows a supervisor's email can stop that supervisor's co-signatures for 15 minutes with three wrong passwords; the supervisor's sign-in is untouched, the requester's own cap stops them after five tries, and every try is audited with their name. The figures are constants in the backend (`AuthPolicy`) |
+| Last reviewed | 2026-12-07 |
+
+### BR-AUTH-011: A co-signature's proof
+| Field | Value |
+|---|---|
+| Statement | A co-signature that succeeds leaves a proof the server holds: a random identifier that works once, for 5 minutes, only in a request of the user who asked for it, and only for the purpose and the exact values it was given (the purpose's owner states them). The operation that uses it consumes it in its own transaction, so a rolled-back operation leaves it unused; a used or expired proof, one of another purpose or other values, and one of another user or company are refused. A proof is never a session or a credential. |
+| Source | User decision (Mauricio, 2026-12-07): list 12d (c-66 a) and ADR text C, accepted the same day |
+| Status | Draft |
+| Enforced by | UC-AUTH-015 (step 8) |
+| Related / Conflicts | BR-AUTH-010. ADR-0006 as amended 2026-12-07 (the re-authentication candidate adopted in part) |
+| Last reviewed | 2026-12-07 |

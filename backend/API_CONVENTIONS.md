@@ -76,6 +76,7 @@ Every persisted resource carries `id`, `version`, `createdAt`, `createdBy`, `upd
 - Stored per tenant, user and key for 24 h with a hash of the request, then purged by a nightly job. A retry more than 24 h later is a new request: it runs again (accepted 2026-11-18; the web keeps a key only while its form is open).
 - Same key and same request: the original response is replayed, with the same status and body. Same key and a different request: `422 IDEMPOTENCY_KEY_REUSED`. The first request still running: `409 IDEMPOTENCY_IN_PROGRESS`.
 - The web sends one key per user intention and reuses it on a retry.
+- A request that carries a password never uses the store, even when it creates something: the stored hash would derive from the password. The header is ignored there and a repeat is a new request (`POST /me/password`, UC-AUTH-013; `POST /auth/co-signatures`, UC-AUTH-015).
 
 ## 9. Async jobs
 
