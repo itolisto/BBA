@@ -523,7 +523,7 @@ def main():
 def summary(admin, made, today):
     """Prints what the manual quotes: balances, agings, documents."""
     print("\n==== SUMMARY (%s) ====" % today)
-    tb = admin.get("/reports/trial-balance?from=2026-01&to=2026-%02d&level=6" % today.month)
+    tb = admin.get("/reports/trial-balance?from=%d-01-01&to=%s&level=6" % (today.year, today.isoformat()))
     wanted = {"111010101": "Caja Tienda", "111020101": "Banco Industrial", "111020102": "BAC", "112010102": "Clientes",
               "112010103": "Clientes tarjetas", "112020101": "IVA crédito", "113010201": "Inventario", "211010101": "Proveedores",
               "211020201": "IVA débito", "311010101": "Socios"}

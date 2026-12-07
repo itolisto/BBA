@@ -18,6 +18,7 @@ import { amountOrDash } from '../shared/amounts';
 import { Loader } from '../shared/loader';
 import { MonthsFilterComponent } from '../shared/months-filter';
 import { MonthsPage } from '../shared/months-page';
+import { lastOfMonth } from '../shared/months';
 import { monthsText } from '../shared/range-text';
 import { DEFAULT_LEVEL, levelOf, levelOptions } from '../shared/levels';
 import { type CsvRequest, ReportHeaderComponent } from '../shared/report-header';
@@ -59,10 +60,13 @@ export class TrialBalancePage extends MonthsPage implements OnInit {
   protected readonly levelControl = new FormControl<string | null>(String(DEFAULT_LEVEL));
   protected readonly levels = levelOptions(this.translate);
   protected readonly rangeText = computed(() => monthsText(this.translate, this.range()));
-  protected readonly csv = computed<CsvRequest>(() => ({
-    path: 'trial-balance',
-    query: { from: this.from(), to: this.to(), level: this.level() }
+  /** The API takes dates since slice 18a (BR-FIN-003): the first day of the first month to the last day of the last one. */
+  private readonly query = computed(() => ({
+    from: `${this.from()}-01`,
+    to: lastOfMonth(`${this.to()}-01`),
+    level: this.level()
   }));
+  protected readonly csv = computed<CsvRequest>(() => ({ path: 'trial-balance', query: this.query() }));
   protected readonly unbalanced = computed(() => {
     const checks = this.report()?.balanced;
     return !!checks && !(checks.opening && checks.period && checks.closing);
@@ -90,7 +94,7 @@ export class TrialBalancePage extends MonthsPage implements OnInit {
   }
 
   protected reload(): Promise<void> {
-    const query = { from: this.from(), to: this.to(), level: this.level() };
+    const query = this.query();
     return this.loader.run(() => firstValueFrom(this.api.getTrialBalance({ query })));
   }
 }

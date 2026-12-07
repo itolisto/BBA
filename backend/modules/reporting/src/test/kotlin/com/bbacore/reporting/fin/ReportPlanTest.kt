@@ -508,6 +508,117 @@ class ReportPlanTest : AbstractApiTest() {
         requests.forEach { (title, ms) -> assertTrue(ms[1] < BUDGET_MS, "$title: $ms") }
     }
 
+    @Autowired private lateinit var statements: StatementService
+
+    /**
+     * Slice 18a (UseCase-FIN.md, "Entities"): the trial balance on any dates and the statements' comparative, on the busy tenant of
+     * the first test with its heavy day. The stored part of `FinData.balancesBetween`, each cut month's lines (both ends cut, the
+     * worst case: two months read from the lines, one of them the heavy day's), and the line counts of a comparative; the whole
+     * requests timed. Written to `build/fin-18a-plans.txt`.
+     */
+    @Test
+    fun `the trial balance on any dates and the comparatives at three years of a busy tenant`() {
+        val busy = TestTenants.create()
+        val accounts = LedgerSeed.volume(busy, YEARS, PER_YEAR, COMMON)
+        LedgerSeed.heavyDay(busy, HEAVY_DAY, HEAVY, HEAVY_FIRST, debit = accounts.rare, credit = accounts.sometimes)
+        repeat(SMALL_TENANTS) { LedgerSeed.openYear(TestTenants.create(), YEARS.last()) }
+        val report = StringBuilder()
+        val from = LocalDate.parse("2026-03-10")
+        val to = LocalDate.parse("2026-09-20")
+        val stored =
+            plan(
+                busy,
+                "FinData.balancesBetween, the stored part (10 March to 20 September)",
+                FinData.BALANCES_BETWEEN_SQL,
+                report,
+                "year" to 2026,
+                "from" to 3,
+                "to" to 9,
+                "wholeFrom" to 4,
+                "wholeTo" to 8,
+            )
+        val cutMonths =
+            listOf(
+                plan(
+                    busy,
+                    "FinData.balancesBetween, March's lines cut at the 10th",
+                    FinData.CUT_MONTH_LINES_SQL,
+                    report,
+                    "year" to 2026,
+                    "month" to 3,
+                    "first" to LocalDate.parse("2026-03-01"),
+                    "last" to LocalDate.parse("2026-03-31"),
+                    "from" to from,
+                ),
+                plan(
+                    busy,
+                    "FinData.balancesBetween, September's lines to the 20th (with the heavy day's $HEAVY lines)",
+                    FinData.CUT_MONTH_LINES_SQL,
+                    report,
+                    "year" to 2026,
+                    "month" to 9,
+                    "first" to LocalDate.parse("2026-09-01"),
+                    "last" to to,
+                    "from" to from,
+                ),
+            )
+        val hasLines =
+            plan(
+                busy,
+                "FinData.hasLines, a year with lines",
+                FinData.HAS_LINES_SQL,
+                report,
+                "fromYear" to 2025,
+                "fromMonth" to 1,
+                "toYear" to 2025,
+                "toMonth" to 12,
+            )
+        val noLines =
+            plan(
+                busy,
+                "FinData.hasLines, a year without lines (every period read)",
+                FinData.HAS_LINES_SQL,
+                report,
+                "fromYear" to 2020,
+                "fromMonth" to 1,
+                "toYear" to 2020,
+                "toMonth" to 12,
+            )
+        val thisYear = java.time.YearMonth.parse("2026-01") to java.time.YearMonth.parse("2026-11")
+        val requests =
+            listOf(
+                "UC-FIN-001, 10 March to 20 September (two cut months)" to
+                    timed(busy) { statements.trialBalance(from, to, 6) },
+                "UC-FIN-001, the year (whole months)" to
+                    timed(busy) { statements.trialBalance(LocalDate.parse("2026-01-01"), LocalDate.parse("2026-12-31"), 6) },
+                "UC-FIN-004, January to November with 2025's" to
+                    timed(busy) {
+                        statements.incomeStatement(
+                            thisYear.first,
+                            thisYear.second,
+                            java.time.YearMonth.parse("2025-01") to java.time.YearMonth.parse("2025-11"),
+                        )
+                    },
+                "UC-FIN-005, November with December 2025" to
+                    timed(busy) {
+                        statements.balanceSheet(java.time.YearMonth.parse("2026-11"), 6, java.time.YearMonth.parse("2025-12"))
+                    },
+            )
+        report.append("-- Whole requests (service, warm, $RUNS runs: min / median / max ms)\n")
+        requests.forEach { (title, ms) -> report.append("--   $title: ${ms.joinToString(" / ") { "%.1f".format(it) }}\n") }
+        File("build").mkdirs()
+        File("build/fin-18a-plans.txt").writeText(report.toString())
+
+        assertTrue(ms(stored) < BUDGET_MS && !stored.contains("Seq Scan on journal"), stored)
+        for (lines in cutMonths) {
+            assertTrue(lines.contains("journal_entry_line_account_book_idx") && !lines.contains("Seq Scan on journal"), lines)
+            assertTrue(ms(lines) < BUDGET_MS, lines)
+        }
+        assertTrue(ms(hasLines) < PAGE_BUDGET_MS, hasLines)
+        assertTrue(ms(noLines) < PAGE_BUDGET_MS, noLines)
+        requests.forEach { (title, ms) -> assertTrue(ms[1] < BUDGET_MS, "$title: $ms") }
+    }
+
     private companion object {
         /**
          * Supplier invoices of the result-by-dimension tenant: three years of 5 000 ("a few thousand a year", UseCase-REP.md,

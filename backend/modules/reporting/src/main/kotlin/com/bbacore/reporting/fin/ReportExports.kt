@@ -25,8 +25,8 @@ internal class ReportExports(
 ) {
     @Transactional(isolation = Isolation.REPEATABLE_READ)
     fun trialBalance(
-        from: YearMonth,
-        to: YearMonth,
+        from: LocalDate,
+        to: LocalDate,
         level: Int,
         session: CurrentSession,
     ): Csv {
@@ -128,15 +128,26 @@ internal class ReportExports(
     fun incomeStatement(
         from: YearMonth,
         to: YearMonth,
+        compare: Pair<YearMonth, YearMonth>?,
         session: CurrentSession,
     ): Csv {
-        val report = statements.incomeStatement(from, to)
-        val csv = Csv().row("Sección", "Código", "Cuenta", "Importe")
+        val report = statements.incomeStatement(from, to, compare)
+        val with = compare != null
+        val csv = Csv().row(*header(with, "Sección", "Código", "Cuenta", "Importe"))
         report.sections.forEach { section ->
-            csv.row(SECTIONS[section.key] ?: section.key, "", "", m(section.amount))
-            section.rows.forEach { csv.row("", it.code, it.name, m(it.amount)) }
+            csv.row(*cells(with, section.compare, SECTIONS[section.key] ?: section.key, "", "", m(section.amount)))
+            section.rows.forEach { csv.row(*cells(with, it.compare, "", it.code, it.name, m(it.amount))) }
         }
-        exported("income-statement", session, "from" to from.toString(), "to" to to.toString())
+        val parameters =
+            listOf("from" to from.toString(), "to" to to.toString()) +
+                if (compare ==
+                    null
+                ) {
+                    emptyList()
+                } else {
+                    listOf("compareFrom" to compare.first.toString(), "compareTo" to compare.second.toString())
+                }
+        exported("income-statement", session, *parameters.toTypedArray())
         return csv
     }
 
@@ -144,22 +155,49 @@ internal class ReportExports(
     fun balanceSheet(
         asOf: YearMonth,
         level: Int,
+        compareAsOf: YearMonth?,
         session: CurrentSession,
     ): Csv {
-        val report = statements.balanceSheet(asOf, level)
-        val csv = Csv().row("Grupo", "Código", "Cuenta", "Importe")
+        val report = statements.balanceSheet(asOf, level, compareAsOf)
+        val with = compareAsOf != null
+        val other = report.comparative
+        val csv = Csv().row(*header(with, "Grupo", "Código", "Cuenta", "Importe"))
         report.groups.forEach { group ->
-            csv.row(SECTIONS[group.key] ?: group.key, "", "", m(group.amount))
-            group.rows.forEach { csv.row("", it.code, it.name, m(it.amount)) }
+            csv.row(*cells(with, group.compare, SECTIONS[group.key] ?: group.key, "", "", m(group.amount)))
+            group.rows.forEach { csv.row(*cells(with, it.compare, "", it.code, it.name, m(it.amount))) }
         }
-        csv.row("Resultado del ejercicio", "", "", m(report.yearResult))
-        csv.row(PRIOR_YEARS, "", "", m(report.priorYearsResult))
-        csv.row("Total activo", "", "", m(report.totalAssets))
-        csv.row("Total pasivo y patrimonio", "", "", m(report.totalLiabilitiesAndEquity))
-        csv.row("Diferencia", "", "", m(report.difference))
-        exported("balance-sheet", session, "asOf" to asOf.toString(), "level" to level)
+        csv.row(*cells(with, other?.yearResult, "Resultado del ejercicio", "", "", m(report.yearResult)))
+        csv.row(*cells(with, other?.priorYearsResult, PRIOR_YEARS, "", "", m(report.priorYearsResult)))
+        csv.row(*cells(with, other?.totalAssets, "Total activo", "", "", m(report.totalAssets)))
+        csv.row(*cells(with, other?.totalLiabilitiesAndEquity, "Total pasivo y patrimonio", "", "", m(report.totalLiabilitiesAndEquity)))
+        csv.row(*cells(with, other?.difference, "Diferencia", "", "", m(report.difference)))
+        val parameters =
+            listOf<Pair<String, Any?>>("asOf" to asOf.toString(), "level" to level) +
+                if (compareAsOf == null) emptyList() else listOf("compareAsOf" to compareAsOf.toString())
+        exported("balance-sheet", session, *parameters.toTypedArray())
         return csv
     }
+
+    /** A statement's header, with the comparative's three columns when one was asked (BR-FIN-010). */
+    private fun header(
+        with: Boolean,
+        vararg columns: String,
+    ): Array<Any?> = if (with) arrayOf(*columns, "Comparativo", "Variación", "Variación %") else arrayOf(*columns)
+
+    /**
+     * A statement's row, with the comparative's three cells when one was asked: empty without data, and the percentage empty on a
+     * zero base, written with two decimals (basis points over 100).
+     */
+    private fun cells(
+        with: Boolean,
+        compare: Compared?,
+        vararg cells: Any?,
+    ): Array<Any?> =
+        if (with) {
+            arrayOf(*cells, compare?.amount?.let(::m), compare?.variation?.let(::m), compare?.variationBp?.let(::m))
+        } else {
+            arrayOf(*cells)
+        }
 
     @Transactional(isolation = Isolation.REPEATABLE_READ)
     fun equityChanges(

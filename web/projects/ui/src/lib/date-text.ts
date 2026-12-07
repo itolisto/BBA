@@ -17,6 +17,14 @@ export function isRealDate(year: number, month: number, day: number): boolean {
 
 const isLeap = (year: number): boolean => (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 
+/** The last day of a `YYYY-MM` month, as an ISO date: the trial balance's `to` for "up to this month" (UC-FIN-001 takes dates). */
+export function monthEnd(yearMonth: string): string {
+  const [year, month] = [Number(yearMonth.slice(0, 4)), Number(yearMonth.slice(5, 7))];
+  let day = 31;
+  while (!isRealDate(year, month, day)) day--;
+  return toIso(year, month, day);
+}
+
 export function toIso(year: number, month: number, day: number): string {
   return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }

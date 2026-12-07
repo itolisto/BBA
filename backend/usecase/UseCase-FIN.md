@@ -38,7 +38,7 @@ Read only. No table of this module.
 
 Queries and the index that serves each: the balances of a year by `account_period_balance` primary key `(tenant_id, period_id, account_id)`; since slice 18a the balances between two dates (`FinData.balancesBetween`, the trial balance and the general ledger of many accounts: the stored months, plus the lines of at most two months cut by `from` or `to`, one range of `journal_entry_line_account_book_idx` per account with a stored balance in that month), the line counts of the range's months (`line_count`, the general ledger's pages) and whether a compared period has a line (`line_count` > 0, the comparatives' "no data"), each by the same primary key; the lines of a page of the general ledger of many accounts, one statement with one range of `journal_entry_line_account_book_idx` per account (`LATERAL ... LIMIT`), so no sort spans the year; the opening balance of one account by `account_period_balance_account_idx`; the journal book by `journal_entry_book_uq` `(tenant_id, entry_date, posting_seq)`, with the lines by `journal_entry_line_entry_uq`; the general ledger by `journal_entry_line_account_book_idx` `(tenant_id, account_id, entry_date, posting_seq, line_no)`, which holds its whole order (a line carries its entry's posting order); the entry a cursor names by `journal_entry_tenant_number_uq` or `journal_entry_register_idx`.
 
-Every report reads one snapshot (`REPEATABLE READ`), so its opening, lines and totals agree with each other. The stored balances these statements read are checked against the lines every week, and each run is stored since slice 11a-2 (built 2026-11-30): `UseCase-JRN.md`, "The weekly balance check"; the last run is shown by the control centre (UC-REP-006). The SQL was reviewed on 2026-11-19; the findings, what was done and the plans measured at three years of a busy tenant (0.2 to 8 ms per query, asserted by `ReportPlanTest`, a volume test) are in `docs/reviews/2026-11-19-reports-sql.md`.
+Every report reads one snapshot (`REPEATABLE READ`), so its opening, lines and totals agree with each other. The stored balances these statements read are checked against the lines every week, and each run is stored since slice 11a-2 (built 2026-11-30): `UseCase-JRN.md`, "The weekly balance check"; the last run is shown by the control centre (UC-REP-006). The SQL was reviewed on 2026-11-19; the findings, what was done and the plans measured at three years of a busy tenant (0.2 to 8 ms per query, asserted by `ReportPlanTest`, a volume test) are in `docs/reviews/2026-11-19-reports-sql.md`. Slice 18a's statements are measured by the same test on the same busy tenant with its heavy day (stage 2, 2026-12-07, warm): the stored part of `balancesBetween` 0.9 ms; a cut month's lines 10.3 ms (March) and 13.5 ms (September, with the 10 000 lines of the heavy day), each through `journal_entry_line_account_book_idx`; whether a compared period has a line 0.03 ms; whole requests (median of 5) the trial balance of 10 March to 20 September 28 ms and of the whole year 5 ms, the income statement of January to November with 2025's 16 ms, the balance sheet of November with December 2025 8 ms. No index was added.
 
 ## How a year opens (BR-FIN-007)
 
@@ -823,15 +823,15 @@ A page takes the accounts by code from the cursor and counts each by the stored 
 
 | UC | Status |
 |---|---|
-| UC-FIN-001 | Revised by slice 18a, designed 2026-12-07; the version before it is built, backend and web |
+| UC-FIN-001 | Backend implemented (slice 18a stage 2, 2026-12-07); web pending: the date filter comes with stage 4, the page asks for the days of its months meanwhile |
 | UC-FIN-002 | Implemented (backend and web) |
 | UC-FIN-003 | Implemented (backend and web) |
-| UC-FIN-004 | Revised by slice 18a, designed 2026-12-07; the version before it is built, backend and web |
-| UC-FIN-005 | Revised by slice 18a, designed 2026-12-07; the version before it is built, backend and web |
+| UC-FIN-004 | Backend implemented (slice 18a stage 2, 2026-12-07); web pending: the comparative comes with stage 4 |
+| UC-FIN-005 | Backend implemented (slice 18a stage 2, 2026-12-07); web pending: the comparative comes with stage 4 |
 | UC-FIN-006 | Implemented (backend and web) |
 | UC-FIN-010 | Designed (slice 18a, 2026-12-07) |
 
-Slice 18a (designed 2026-12-07): UC-FIN-001 revised for any dates of one fiscal year, and UC-FIN-004 and UC-FIN-005 revised with their comparative, are designed; until their stages are built the API answers as before (months for the trial balance, no comparative).
+Slice 18a (designed 2026-12-07): UC-FIN-001 revised for any dates of one fiscal year, and UC-FIN-004 and UC-FIN-005 revised with their comparative, have their backend built since stage 2 (the trial balance takes dates; the ledger's chart, the bank accounts' balances and the demo script ask for dates too); their screens come with stage 4. UC-FIN-010 is designed.
 
 The web (area `reporting`, routes under `/reportes`) keeps every filter in the URL, names a range the API would refuse instead of asking for it, and prints through the print layout of the design system. What it leaves out: printing a book loads the pages not yet on screen first and refuses past about 5 000 rows (the CSV is the way for more); the general ledger needs `account.read` to choose an account (a user without it sees why).
 

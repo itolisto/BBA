@@ -22,6 +22,7 @@ import {
   TreeTableComponent,
   WorkspaceComponent,
   dialogSize,
+  monthEnd,
   todayInGuatemala
 } from '@bba/ui';
 import { MatIcon } from '@angular/material/icon';
@@ -191,7 +192,8 @@ export class ChartPage implements OnInit {
   private async loadBalances(): Promise<void> {
     const year = this.balanceMonth.slice(0, 4);
     try {
-      const report = await firstValueFrom(this.fin.getTrialBalance({ query: { from: `${year}-01`, to: this.balanceMonth, level: 6 } }));
+      const query = { from: `${year}-01-01`, to: monthEnd(this.balanceMonth), level: 6 };
+      const report = await firstValueFrom(this.fin.getTrialBalance({ query }));
       this.net.set(new Map(report.rows.map((row) => [row.code, row.closingDebit - row.closingCredit])));
     } catch {
       this.net.set(null);

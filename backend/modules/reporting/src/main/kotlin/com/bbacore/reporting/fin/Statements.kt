@@ -1,8 +1,11 @@
 package com.bbacore.reporting.fin
 
+import com.fasterxml.jackson.annotation.JsonInclude
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
+import java.math.BigInteger
+import java.time.LocalDate
 import java.time.YearMonth
 import java.util.UUID
 
@@ -55,17 +58,53 @@ internal data class TrialBalanceResponse(
     val balanced: TrialBalanceChecks,
 )
 
+/**
+ * A figure of a statement against its comparative column (BR-FIN-010): the comparative amount, the variation (current less
+ * comparative) and the variation in basis points of the comparative's absolute value (null on a zero base). All three are null when
+ * the compared period has no data.
+ */
+internal data class Compared(
+    val amount: Long?,
+    val variation: Long?,
+    val variationBp: Long?,
+)
+
 /** A detail row of a statement: an account at the statement's level with its amount in the section's natural sign. */
 internal data class StatementRow(
     val code: String,
     val name: String,
     val amount: Long,
+    /** Only when a comparative is asked (BR-FIN-010); absent from the answer otherwise. */
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val compare: Compared? = null,
 )
 
 internal data class StatementSection(
     val key: String,
     val amount: Long,
     val rows: List<StatementRow>,
+    /** Only when a comparative is asked (BR-FIN-010); absent from the answer otherwise. */
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val compare: Compared? = null,
+)
+
+/** The comparative of an income statement (UC-FIN-004): its months, whether they hold any line, and its result compared. */
+internal data class IncomeComparative(
+    val from: String,
+    val to: String,
+    val hasData: Boolean,
+    val result: Compared,
+)
+
+/** The comparative of a balance sheet (UC-FIN-005): its month, whether any line exists up to it, and its computed lines compared. */
+internal data class SheetComparative(
+    val asOf: String,
+    val hasData: Boolean,
+    val yearResult: Compared,
+    val priorYearsResult: Compared,
+    val totalAssets: Compared,
+    val totalLiabilitiesAndEquity: Compared,
+    val difference: Compared,
 )
 
 internal data class IncomeStatementResponse(
@@ -74,6 +113,9 @@ internal data class IncomeStatementResponse(
     val preliminary: Boolean,
     val sections: List<StatementSection>,
     val result: Long,
+    /** Only when a comparative is asked (BR-FIN-010); absent from the answer otherwise. */
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val comparative: IncomeComparative? = null,
 )
 
 internal data class BalanceSheetResponse(
@@ -88,6 +130,9 @@ internal data class BalanceSheetResponse(
     val totalLiabilitiesAndEquity: Long,
     val difference: Long,
     val balanced: Boolean,
+    /** Only when a comparative is asked (BR-FIN-010); absent from the answer otherwise. */
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val comparative: SheetComparative? = null,
 )
 
 internal data class EquityChangesResponse(
@@ -101,22 +146,24 @@ internal data class EquityChangesResponse(
 )
 
 /**
- * UC-FIN-001 and UC-FIN-004..006: everything answered from the stored balances per account and period. Ranges are whole months of
- * one fiscal year; a year opens by computation (BR-FIN-007). The statements are preliminary until the accountant reviews BR-FIN-004..006.
+ * UC-FIN-001 and UC-FIN-004..006: everything answered from the stored balances per account and period. The statements' ranges are
+ * whole months of one fiscal year, the trial balance's any dates of one (slice 18a, BR-FIN-003); a year opens by computation
+ * (BR-FIN-007). The statements are preliminary until the accountant reviews BR-FIN-004..006. Since slice 18a the income statement and
+ * the balance sheet may carry a comparative column (BR-FIN-010), each column read by its own call of [income] or [sheet].
  */
 @Service
 internal class StatementService(
     private val data: FinData,
 ) {
-    /** UC-FIN-001. */
+    /** UC-FIN-001: any two dates of one fiscal year (the controller checks). */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     fun trialBalance(
-        from: YearMonth,
-        to: YearMonth,
+        from: LocalDate,
+        to: LocalDate,
         level: Int,
     ): TrialBalanceResponse {
         val accounts = data.accountsByCode()
-        val balances = data.balances(from.year, from.monthValue, to.monthValue)
+        val balances = data.balancesBetween(from, to)
         val rows =
             balances
                 .groupBy { rollUp(it.account.code, level) }
@@ -172,14 +219,38 @@ internal class StatementService(
         )
     }
 
-    /** UC-FIN-004. The sections are cut so that the result is always income less costs and expenses of the range. */
+    /**
+     * UC-FIN-004. The sections are cut so that the result is always income less costs and expenses of the range. With [compare]
+     * (`compareFrom`, `compareTo`, the controller checks them), the comparative column of BR-FIN-010, read in the same snapshot.
+     */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     fun incomeStatement(
         from: YearMonth,
         to: YearMonth,
+        compare: Pair<YearMonth, YearMonth>? = null,
     ): IncomeStatementResponse {
         val accounts = data.accountsByCode()
-        return income(data.balances(from.year, from.monthValue, to.monthValue), accounts, from.toString(), to.toString())
+        val current = income(data.balances(from.year, from.monthValue, to.monthValue), accounts, from.toString(), to.toString())
+        if (compare == null) return current
+        val (compareFrom, compareTo) = compare
+        val hasData = data.hasLines(compareFrom, compareTo)
+        val other =
+            income(
+                data.balances(compareFrom.year, compareFrom.monthValue, compareTo.monthValue),
+                accounts,
+                compareFrom.toString(),
+                compareTo.toString(),
+            )
+        return current.copy(
+            sections = compared(current.sections, other.sections, hasData),
+            comparative =
+                IncomeComparative(
+                    from = compareFrom.toString(),
+                    to = compareTo.toString(),
+                    hasData = hasData,
+                    result = compared(current.result, other.result, hasData),
+                ),
+        )
     }
 
     /**
@@ -243,14 +314,34 @@ internal class StatementService(
         )
     }
 
-    /** UC-FIN-005: as of the end of [asOf]. */
+    /**
+     * UC-FIN-005: as of the end of [asOf]. With [compareAsOf] (before [asOf], the controller checks), the comparative column of
+     * BR-FIN-010 at the end of that month, inside its own fiscal year, read in the same snapshot.
+     */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     fun balanceSheet(
         asOf: YearMonth,
         level: Int = DEFAULT_LEVEL,
+        compareAsOf: YearMonth? = null,
     ): BalanceSheetResponse {
         val accounts = data.accountsByCode()
-        return sheet(data.balances(asOf.year, 1, asOf.monthValue), accounts, asOf.toString(), level)
+        val current = sheet(data.balances(asOf.year, 1, asOf.monthValue), accounts, asOf.toString(), level)
+        if (compareAsOf == null) return current
+        val hasData = data.hasLines(null, compareAsOf)
+        val other = sheet(data.balances(compareAsOf.year, 1, compareAsOf.monthValue), accounts, compareAsOf.toString(), level)
+        return current.copy(
+            groups = compared(current.groups, other.groups, hasData),
+            comparative =
+                SheetComparative(
+                    asOf = compareAsOf.toString(),
+                    hasData = hasData,
+                    yearResult = compared(current.yearResult, other.yearResult, hasData),
+                    priorYearsResult = compared(current.priorYearsResult, other.priorYearsResult, hasData),
+                    totalAssets = compared(current.totalAssets, other.totalAssets, hasData),
+                    totalLiabilitiesAndEquity = compared(current.totalLiabilitiesAndEquity, other.totalLiabilitiesAndEquity, hasData),
+                    difference = compared(current.difference, other.difference, hasData),
+                ),
+        )
     }
 
     /**
@@ -349,6 +440,33 @@ internal class StatementService(
         amount: Long,
     ) = StatementSection(key, amount, emptyList())
 
+    /**
+     * The current [sections] with their comparison against the [other] column's sections of the same keys (BR-FIN-010): each row
+     * present in either column shows in both, by code.
+     */
+    private fun compared(
+        sections: List<StatementSection>,
+        other: List<StatementSection>,
+        hasData: Boolean,
+    ): List<StatementSection> =
+        sections.map { section ->
+            val against = other.single { it.key == section.key }
+            val mine = section.rows.associateBy { it.code }
+            val theirs = against.rows.associateBy { it.code }
+            val rows =
+                (mine.keys + theirs.keys).sorted().map { code ->
+                    val row = mine[code]
+                    val amount = row?.amount ?: 0
+                    StatementRow(
+                        code = code,
+                        name = row?.name ?: theirs.getValue(code).name,
+                        amount = amount,
+                        compare = compared(amount, theirs[code]?.amount ?: 0, hasData),
+                    )
+                }
+            section.copy(rows = rows, compare = compared(section.amount, against.amount, hasData))
+        }
+
     private fun debtor(net: Long): Long = if (net > 0) net else 0
 
     private fun creditor(net: Long): Long = if (net < 0) -net else 0
@@ -368,6 +486,39 @@ internal class StatementService(
         private val SALES_DISCOUNTS = arrayOf("4110105", "4110205")
         internal const val FINANCIAL_EXPENSES = "6130101"
         internal const val FINANCIAL_INCOME = "6130102"
+
+        private val BASIS = BigInteger.valueOf(10_000)
+
+        /** [amount] against [comparative] (BR-FIN-010); every figure null when the compared period has no data. */
+        fun compared(
+            amount: Long,
+            comparative: Long,
+            hasData: Boolean,
+        ): Compared {
+            if (!hasData) return Compared(null, null, null)
+            val variation = amount - comparative
+            return Compared(comparative, variation, basisPoints(variation, comparative))
+        }
+
+        /**
+         * [variation] in basis points of the absolute value of [base], rounded half away from zero in integer arithmetic; null on a
+         * zero base (BR-FIN-010).
+         */
+        fun basisPoints(
+            variation: Long,
+            base: Long,
+        ): Long? {
+            if (base == 0L) return null
+            val scaled = BigInteger.valueOf(variation).multiply(BASIS)
+            val divisor = BigInteger.valueOf(base).abs()
+            val magnitude =
+                scaled
+                    .abs()
+                    .shiftLeft(1)
+                    .add(divisor)
+                    .divide(divisor.shiftLeft(1))
+            return (if (scaled.signum() < 0) magnitude.negate() else magnitude).toLong()
+        }
 
         /** The code of the ancestor at [level], or the code itself when the account is at or above that level. */
         fun rollUp(

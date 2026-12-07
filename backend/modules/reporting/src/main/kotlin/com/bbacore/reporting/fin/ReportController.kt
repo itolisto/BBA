@@ -40,19 +40,19 @@ internal class ReportController(
 
     @RequiresPermission(RepPermissions.REPORT_READ)
     @GetMapping("/trial-balance", produces = [MediaType.APPLICATION_JSON_VALUE])
-    @Operation(operationId = "getTrialBalance", summary = "UC-FIN-001: Trial balance of a range of months")
-    @Parameter(name = FROM, `in` = ParameterIn.QUERY, required = true, description = "YYYY-MM", schema = Schema(type = "string"))
+    @Operation(operationId = "getTrialBalance", summary = "UC-FIN-001: Trial balance of any dates of one fiscal year")
+    @Parameter(name = FROM, `in` = ParameterIn.QUERY, required = true, schema = Schema(type = "string", format = "date"))
     @Parameter(
         name = TO,
         `in` = ParameterIn.QUERY,
         required = true,
-        description = "YYYY-MM, same year as `from`",
-        schema = Schema(type = "string"),
+        description = "Same year as `from`",
+        schema = Schema(type = "string", format = "date"),
     )
     @Parameter(name = LEVEL, `in` = ParameterIn.QUERY, schema = Schema(type = "integer", minimum = "1", maximum = "6", defaultValue = "4"))
     fun trialBalance(request: HttpServletRequest): TrialBalanceResponse {
         val query = Query(request, FROM, TO, LEVEL)
-        val (from, to) = query.months()
+        val (from, to) = query.dates(oneYear = true)
         return statements.trialBalance(from, to, query.level())
     }
 
@@ -64,7 +64,7 @@ internal class ReportController(
         session: CurrentSession,
     ): ResponseEntity<ByteArray> {
         val query = Query(request, FROM, TO, LEVEL)
-        val (from, to) = query.months()
+        val (from, to) = query.dates(oneYear = true)
         return exports.trialBalance(from, to, query.level(), session).toResponse("balanza-$from-$to.csv")
     }
 
@@ -146,7 +146,7 @@ internal class ReportController(
 
     @RequiresPermission(RepPermissions.REPORT_READ)
     @GetMapping("/income-statement", produces = [MediaType.APPLICATION_JSON_VALUE])
-    @Operation(operationId = "getIncomeStatement", summary = "UC-FIN-004: Income statement of a range of months")
+    @Operation(operationId = "getIncomeStatement", summary = "UC-FIN-004: Income statement of a range of months, with a comparative")
     @Parameter(name = FROM, `in` = ParameterIn.QUERY, required = true, description = "YYYY-MM", schema = Schema(type = "string"))
     @Parameter(
         name = TO,
@@ -155,9 +155,22 @@ internal class ReportController(
         description = "YYYY-MM, same year as `from`",
         schema = Schema(type = "string"),
     )
+    @Parameter(
+        name = COMPARE_FROM,
+        `in` = ParameterIn.QUERY,
+        description = "YYYY-MM, with `compareTo`: the comparative's first month (BR-FIN-010)",
+        schema = Schema(type = "string"),
+    )
+    @Parameter(
+        name = COMPARE_TO,
+        `in` = ParameterIn.QUERY,
+        description = "YYYY-MM, with `compareFrom`, same year, before `from`",
+        schema = Schema(type = "string"),
+    )
     fun incomeStatement(request: HttpServletRequest): IncomeStatementResponse {
-        val (from, to) = Query(request, FROM, TO).months()
-        return statements.incomeStatement(from, to)
+        val query = Query(request, FROM, TO, COMPARE_FROM, COMPARE_TO)
+        val (from, to) = query.months()
+        return statements.incomeStatement(from, to, query.compareMonths(from))
     }
 
     @Hidden
@@ -167,18 +180,26 @@ internal class ReportController(
         request: HttpServletRequest,
         session: CurrentSession,
     ): ResponseEntity<ByteArray> {
-        val (from, to) = Query(request, FROM, TO).months()
-        return exports.incomeStatement(from, to, session).toResponse("estado-de-resultados-$from-$to.csv")
+        val query = Query(request, FROM, TO, COMPARE_FROM, COMPARE_TO)
+        val (from, to) = query.months()
+        return exports.incomeStatement(from, to, query.compareMonths(from), session).toResponse("estado-de-resultados-$from-$to.csv")
     }
 
     @RequiresPermission(RepPermissions.REPORT_READ)
     @GetMapping("/balance-sheet", produces = [MediaType.APPLICATION_JSON_VALUE])
-    @Operation(operationId = "getBalanceSheet", summary = "UC-FIN-005: Balance sheet as of the end of a month")
+    @Operation(operationId = "getBalanceSheet", summary = "UC-FIN-005: Balance sheet as of the end of a month, with a comparative")
     @Parameter(name = AS_OF, `in` = ParameterIn.QUERY, required = true, description = "YYYY-MM", schema = Schema(type = "string"))
     @Parameter(name = LEVEL, `in` = ParameterIn.QUERY, schema = Schema(type = "integer", minimum = "1", maximum = "6", defaultValue = "4"))
+    @Parameter(
+        name = COMPARE_AS_OF,
+        `in` = ParameterIn.QUERY,
+        description = "YYYY-MM, before `asOf`: the comparative's month (BR-FIN-010)",
+        schema = Schema(type = "string"),
+    )
     fun balanceSheet(request: HttpServletRequest): BalanceSheetResponse {
-        val query = Query(request, AS_OF, LEVEL)
-        return statements.balanceSheet(query.month(AS_OF), query.level())
+        val query = Query(request, AS_OF, LEVEL, COMPARE_AS_OF)
+        val asOf = query.month(AS_OF)
+        return statements.balanceSheet(asOf, query.level(), query.compareAsOf(asOf))
     }
 
     @Hidden
@@ -188,9 +209,9 @@ internal class ReportController(
         request: HttpServletRequest,
         session: CurrentSession,
     ): ResponseEntity<ByteArray> {
-        val query = Query(request, AS_OF, LEVEL)
+        val query = Query(request, AS_OF, LEVEL, COMPARE_AS_OF)
         val asOf = query.month(AS_OF)
-        return exports.balanceSheet(asOf, query.level(), session).toResponse("balance-general-$asOf.csv")
+        return exports.balanceSheet(asOf, query.level(), query.compareAsOf(asOf), session).toResponse("balance-general-$asOf.csv")
     }
 
     @RequiresPermission(RepPermissions.REPORT_READ)
@@ -255,6 +276,27 @@ internal class ReportController(
             return from to to
         }
 
+        /**
+         * `compareFrom` and `compareTo` of an income statement starting at [from] (BR-FIN-010): both or neither, months of one fiscal
+         * year in order, the last before [from]. Null when neither is given.
+         */
+        fun compareMonths(from: YearMonth): Pair<YearMonth, YearMonth>? {
+            val given = listOf(COMPARE_FROM, COMPARE_TO).filter { one(it) != null }
+            if (given.isEmpty()) return null
+            if (given.size == 1) throw invalid(if (given.single() == COMPARE_FROM) COMPARE_TO else COMPARE_FROM)
+            val compareFrom = month(COMPARE_FROM)
+            val compareTo = month(COMPARE_TO)
+            if (compareFrom.isAfter(compareTo)) throw invalid(COMPARE_FROM)
+            if (compareFrom.year != compareTo.year || !compareTo.isBefore(from)) throw invalid(COMPARE_TO)
+            return compareFrom to compareTo
+        }
+
+        /** `compareAsOf` of a balance sheet as of [asOf] (BR-FIN-010): a month before it, or null when not given. */
+        fun compareAsOf(asOf: YearMonth): YearMonth? {
+            if (one(COMPARE_AS_OF) == null) return null
+            return month(COMPARE_AS_OF).takeIf { it.isBefore(asOf) } ?: throw invalid(COMPARE_AS_OF)
+        }
+
         private fun date(name: String): LocalDate {
             val text = required(name)
             if (!DATE.matches(text)) throw invalid(name)
@@ -294,6 +336,9 @@ internal class ReportController(
         const val FROM = "from"
         const val TO = "to"
         const val AS_OF = "asOf"
+        const val COMPARE_FROM = "compareFrom"
+        const val COMPARE_TO = "compareTo"
+        const val COMPARE_AS_OF = "compareAsOf"
         const val LEVEL = "level"
         const val CURSOR = "cursor"
         const val SIZE = "size"

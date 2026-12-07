@@ -30,9 +30,9 @@ class CompanyAccountReportApiTest : ReportApiTest() {
             .post("/api/v1/journal-entries", entry, mapOf("Idempotency-Key" to UUID.randomUUID().toString()))
             .andExpect(status().isCreated)
 
-        val six = w.json("trial-balance", "from" to "2026-03", "to" to "2026-03", "level" to "6")
+        val six = w.json("trial-balance", "from" to "2026-03-01", "to" to "2026-03-31", "level" to "6")
         assertEquals(50_000, (row(six, "rows", "111010103")["closingDebit"] as Number).toLong())
-        val five = w.json("trial-balance", "from" to "2026-03", "to" to "2026-03", "level" to "5")
+        val five = w.json("trial-balance", "from" to "2026-03-01", "to" to "2026-03-31", "level" to "5")
         assertEquals(50_000, (row(five, "rows", "1110101")["closingDebit"] as Number).toLong())
         for (body in listOf(six, five)) {
             assertEquals(amount(body, "$.totals.debit"), amount(body, "$.totals.credit"))

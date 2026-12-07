@@ -8,6 +8,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPat
 /** UC-FIN-001 (trial balance) and UC-FIN-004..006 (the three statements), all from the stored balances. */
 class StatementsApiTest : ReportApiTest() {
     private val year = arrayOf("from" to "2026-01", "to" to "2026-12")
+    private val days = arrayOf("from" to "2026-01-01", "to" to "2026-12-31")
 
     // ---- UC-FIN-001 -------------------------------------------------------------------------------------------------
 
@@ -16,7 +17,7 @@ class StatementsApiTest : ReportApiTest() {
         val w = World()
         w.books()
 
-        val body = w.json("trial-balance", "from" to "2026-03", "to" to "2026-04", "level" to "6")
+        val body = w.json("trial-balance", "from" to "2026-03-01", "to" to "2026-04-30", "level" to "6")
         val cash = row(body, "rows", CASH)
         // Cash opens with 2025's 600.00 and February's capital; March and April move it.
         assertEquals(1_060_000, (cash["openingDebit"] as Number).toLong())
@@ -29,7 +30,7 @@ class StatementsApiTest : ReportApiTest() {
         assertEquals(amount(body, "$.totals.debit"), amount(body, "$.totals.credit"))
         assertEquals(listOf(true, true, true), listOf("opening", "period", "closing").map { read<Boolean>(body, "$.balanced.$it") })
 
-        val march = w.json("trial-balance", "from" to "2026-03", "to" to "2026-03", "level" to "6")
+        val march = w.json("trial-balance", "from" to "2026-03-01", "to" to "2026-03-31", "level" to "6")
         assertEquals(1_060_000, (row(march, "rows", CASH)["openingDebit"] as Number).toLong())
         assertEquals(1_000_000, (row(march, "rows", CAPITAL)["openingCredit"] as Number).toLong())
     }
@@ -39,7 +40,7 @@ class StatementsApiTest : ReportApiTest() {
         val w = World()
         w.books()
 
-        val body = w.json("trial-balance", "from" to "2026-01", "to" to "2026-03", "level" to "6")
+        val body = w.json("trial-balance", "from" to "2026-01-01", "to" to "2026-03-31", "level" to "6")
 
         // Sales open 2026 at zero, though 2025 sold 1 000.00; cash carries 2025's 600.00.
         val sales = row(body, "rows", SALES)
@@ -58,8 +59,8 @@ class StatementsApiTest : ReportApiTest() {
         val w = World()
         w.books()
 
-        val three = w.json("trial-balance", *year, "level" to "3")
-        val six = w.json("trial-balance", *year, "level" to "6")
+        val three = w.json("trial-balance", *days, "level" to "3")
+        val six = w.json("trial-balance", *days, "level" to "6")
 
         // 411010101 (sales) and 411010501 (its discount) are one row at level 3, two at level 6.
         val group = row(three, "rows", "411")
@@ -78,7 +79,7 @@ class StatementsApiTest : ReportApiTest() {
             assertEquals(amount(body, "$.totals.closingDebit"), amount(body, "$.totals.closingCredit"))
         }
         // The default level is 4.
-        assertEquals(4, read<Int>(w.json("trial-balance", *year), "$.level"))
+        assertEquals(4, read<Int>(w.json("trial-balance", *days), "$.level"))
     }
 
     @Test
@@ -87,7 +88,7 @@ class StatementsApiTest : ReportApiTest() {
         val entry = w.post("2026-03-10", CASH, SALES, 7_000)
         w.void(entry)
 
-        val body = w.json("trial-balance", "from" to "2026-03", "to" to "2026-03", "level" to "6")
+        val body = w.json("trial-balance", "from" to "2026-03-01", "to" to "2026-03-31", "level" to "6")
 
         // The original and its reversal are both in the movements; the closing nets to zero (BR-FIN-001).
         val cash = row(body, "rows", CASH)
@@ -104,12 +105,14 @@ class StatementsApiTest : ReportApiTest() {
         val w = World()
 
         for ((query, param) in listOf(
-            listOf("from" to "2026-13", "to" to "2026-12") to "from",
-            listOf("from" to "2026-05", "to" to "2026-03") to "from",
-            listOf("from" to "2025-11", "to" to "2026-02") to "to",
-            listOf("from" to "2026-01", "to" to "2026-03", "level" to "7") to "level",
-            listOf("to" to "2026-03") to "from",
-            listOf("from" to "2026-01", "to" to "2026-03", "page" to "2") to "page",
+            listOf("from" to "2026-13-01", "to" to "2026-12-31") to "from",
+            listOf("from" to "2026-02-30", "to" to "2026-12-31") to "from",
+            listOf("from" to "2026-03", "to" to "2026-03-31") to "from",
+            listOf("from" to "2026-05-01", "to" to "2026-03-31") to "from",
+            listOf("from" to "2025-11-01", "to" to "2026-02-28") to "to",
+            listOf("from" to "2026-01-01", "to" to "2026-03-31", "level" to "7") to "level",
+            listOf("to" to "2026-03-31") to "from",
+            listOf("from" to "2026-01-01", "to" to "2026-03-31", "page" to "2") to "page",
         )) {
             w
                 .get(
@@ -125,7 +128,7 @@ class StatementsApiTest : ReportApiTest() {
         val w = World()
         w.books()
 
-        val csv = w.csv("trial-balance", *year, "level" to "6")
+        val csv = w.csv("trial-balance", *days, "level" to "6")
         val lines = csv.trim().split("\r\n")
 
         assertEquals(
@@ -148,8 +151,8 @@ class StatementsApiTest : ReportApiTest() {
 
         World(
             "journal.read",
-        ).get("trial-balance", *year).expectError(403, "AUTH_FORBIDDEN").andExpect(jsonPath("$.params.permission").value("report.read"))
-        val body = b.json("trial-balance", *year, "level" to "6")
+        ).get("trial-balance", *days).expectError(403, "AUTH_FORBIDDEN").andExpect(jsonPath("$.params.permission").value("report.read"))
+        val body = b.json("trial-balance", *days, "level" to "6")
         assertEquals(1_000, (row(body, "rows", CASH)["debit"] as Number).toLong())
         assertEquals(1_000, amount(body, "$.totals.debit"))
     }

@@ -157,6 +157,91 @@ internal class FinData(
             .query { row, _ -> PostingBalance(row.toAccount(), Sides(), Sides(), Sides(row.getLong("debit"), row.getLong("credit"))) }
             .list()
 
+    /**
+     * Slice 18a: every posting account with a stored balance up to [to]'s month, split as [balances] splits them, around any two
+     * dates of one fiscal year ([from] ≤ [to], the caller checks): [PostingBalance.priorYears] the years before, [PostingBalance.yearBefore]
+     * the year up to the day before [from], [PostingBalance.range] [from] to [to]. The whole months come from the stored balances
+     * (C-001); a month cut by [from] or [to] (at most two) from its lines, one range of `journal_entry_line_account_book_idx` per
+     * account with a stored balance in that month ([CUT_MONTH_LINES_SQL]), the lines before [from] going to the opening. From a first
+     * day to a last day it reads no line and equals [balances]. The trial balance (UC-FIN-001) and the general ledger of many accounts
+     * (UC-FIN-010) read it; the year reset comes only from [PostingBalance.opening].
+     */
+    fun balancesBetween(
+        from: LocalDate,
+        to: LocalDate,
+    ): List<PostingBalance> {
+        val fromMonth = YearMonth.from(from)
+        val toMonth = YearMonth.from(to)
+        val wholeFrom = if (from.dayOfMonth == 1) fromMonth.monthValue else fromMonth.monthValue + 1
+        val wholeTo = if (to == toMonth.atEndOfMonth()) toMonth.monthValue else toMonth.monthValue - 1
+        val stored =
+            jdbc
+                .sql(BALANCES_BETWEEN_SQL)
+                .param("tenant", TenantContext.require())
+                .param("year", from.year)
+                .param("from", fromMonth.monthValue)
+                .param("to", toMonth.monthValue)
+                .param("wholeFrom", wholeFrom)
+                .param("wholeTo", wholeTo)
+                .query { row, _ ->
+                    PostingBalance(
+                        account = row.toAccount(),
+                        priorYears = Sides(row.getLong("prior_debit"), row.getLong("prior_credit")),
+                        yearBefore = Sides(row.getLong("before_debit"), row.getLong("before_credit")),
+                        range = Sides(row.getLong("range_debit"), row.getLong("range_credit")),
+                    )
+                }.list()
+        val cut = listOfNotNull(fromMonth.takeIf { wholeFrom != it.monthValue }, toMonth.takeIf { wholeTo != it.monthValue }).distinct()
+        if (cut.isEmpty()) return stored
+        val parts = stored.associateBy { it.account.id }.toMutableMap()
+        for (month in cut) {
+            jdbc
+                .sql(CUT_MONTH_LINES_SQL)
+                .param("tenant", TenantContext.require())
+                .param("year", month.year)
+                .param("month", month.monthValue)
+                .param("first", month.atDay(1))
+                .param("last", minOf(month.atEndOfMonth(), to))
+                .param("from", from)
+                .query { row, _ ->
+                    PostingBalance(
+                        account = row.toAccount(),
+                        priorYears = Sides(),
+                        yearBefore = Sides(row.getLong("before_debit"), row.getLong("before_credit")),
+                        range = Sides(row.getLong("range_debit"), row.getLong("range_credit")),
+                    )
+                }.list()
+                .forEach { lines ->
+                    val known = parts[lines.account.id]
+                    parts[lines.account.id] =
+                        if (known == null) {
+                            lines
+                        } else {
+                            PostingBalance(known.account, known.priorYears, known.yearBefore + lines.yearBefore, known.range + lines.range)
+                        }
+                }
+        }
+        return parts.values.sortedBy { it.account.code }
+    }
+
+    /**
+     * Whether any journal line, in any state, was posted in the periods from [from] (null: the first) to [to], read from the stored
+     * line counts (C-002), never from the amounts: an entry and its void net to zero and are still data (BR-FIN-010).
+     */
+    fun hasLines(
+        from: YearMonth?,
+        to: YearMonth,
+    ): Boolean =
+        jdbc
+            .sql(HAS_LINES_SQL)
+            .param("tenant", TenantContext.require())
+            .param("fromYear", from?.year ?: 1)
+            .param("fromMonth", from?.monthValue ?: 1)
+            .param("toYear", to.year)
+            .param("toMonth", to.monthValue)
+            .query(Boolean::class.java)
+            .single()
+
     private fun ResultSet.toAccount() =
         AccountInfo(getObject("id", UUID::class.java), getString("code"), getString("name"), getString("family"), getInt("level"))
 
@@ -173,6 +258,50 @@ internal class FinData(
                 "CROSS JOIN LATERAL (SELECT coalesce(sum(l.debit), 0)::bigint AS debit, coalesce(sum(l.credit), 0)::bigint AS credit " +
                 "FROM journal_entry_line l WHERE l.tenant_id = b.tenant_id AND l.account_id = b.account_id " +
                 "AND l.entry_date BETWEEN :first AND :asOf) s " +
+                "WHERE b.tenant_id = :tenant AND p.year = :year AND p.month = :month " +
+                "ORDER BY a.code"
+
+        /** The stored part of [balancesBetween]: the years before, the year's months before `:from`, its whole months of the range. */
+        const val BALANCES_BETWEEN_SQL =
+            """
+            SELECT a.id, a.code, a.name, a.family, a.level,
+              coalesce(sum(b.debit) FILTER (WHERE p.year < :year), 0) AS prior_debit,
+              coalesce(sum(b.credit) FILTER (WHERE p.year < :year), 0) AS prior_credit,
+              coalesce(sum(b.debit) FILTER (WHERE p.year = :year AND p.month < :from), 0) AS before_debit,
+              coalesce(sum(b.credit) FILTER (WHERE p.year = :year AND p.month < :from), 0) AS before_credit,
+              coalesce(sum(b.debit) FILTER (WHERE p.year = :year AND p.month BETWEEN :wholeFrom AND :wholeTo), 0) AS range_debit,
+              coalesce(sum(b.credit) FILTER (WHERE p.year = :year AND p.month BETWEEN :wholeFrom AND :wholeTo), 0) AS range_credit
+            FROM account_period_balance b
+            JOIN accounting_period p ON p.tenant_id = b.tenant_id AND p.id = b.period_id
+            JOIN account a ON a.tenant_id = b.tenant_id AND a.id = b.account_id
+            WHERE b.tenant_id = :tenant AND (p.year < :year OR (p.year = :year AND p.month <= :to))
+            GROUP BY a.id, a.code, a.name, a.family, a.level
+            ORDER BY a.code
+            """
+
+        /** [hasLines]: any period from `(:fromYear, :fromMonth)` to `(:toYear, :toMonth)` with a line counted (C-002). */
+        const val HAS_LINES_SQL =
+            "SELECT EXISTS (SELECT 1 FROM account_period_balance b " +
+                "JOIN accounting_period p ON p.tenant_id = b.tenant_id AND p.id = b.period_id " +
+                "WHERE b.tenant_id = :tenant AND b.line_count > 0 " +
+                "AND (p.year, p.month) >= (:fromYear, :fromMonth) AND (p.year, p.month) <= (:toYear, :toMonth))"
+
+        /**
+         * [MONTH_LINES_SQL] widened to a window (slice 18a, [balancesBetween]): the lines of a month (`:year`, `:month`) dated `:first`
+         * to `:last`, by account, split by `FILTER` into those before `:from` and those from it.
+         */
+        const val CUT_MONTH_LINES_SQL =
+            "SELECT a.id, a.code, a.name, a.family, a.level, s.before_debit, s.before_credit, s.range_debit, s.range_credit " +
+                "FROM account_period_balance b " +
+                "JOIN accounting_period p ON p.tenant_id = b.tenant_id AND p.id = b.period_id " +
+                "JOIN account a ON a.tenant_id = b.tenant_id AND a.id = b.account_id " +
+                "CROSS JOIN LATERAL (SELECT " +
+                "coalesce(sum(l.debit) FILTER (WHERE l.entry_date < :from), 0)::bigint AS before_debit, " +
+                "coalesce(sum(l.credit) FILTER (WHERE l.entry_date < :from), 0)::bigint AS before_credit, " +
+                "coalesce(sum(l.debit) FILTER (WHERE l.entry_date >= :from), 0)::bigint AS range_debit, " +
+                "coalesce(sum(l.credit) FILTER (WHERE l.entry_date >= :from), 0)::bigint AS range_credit " +
+                "FROM journal_entry_line l WHERE l.tenant_id = b.tenant_id AND l.account_id = b.account_id " +
+                "AND l.entry_date BETWEEN :first AND :last) s " +
                 "WHERE b.tenant_id = :tenant AND p.year = :year AND p.month = :month " +
                 "ORDER BY a.code"
     }

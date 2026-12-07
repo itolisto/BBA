@@ -1,4 +1,4 @@
-import { parseDisplayDate } from './date-text';
+import { monthEnd, parseDisplayDate } from './date-text';
 
 describe('parseDisplayDate (DD/MM/YYYY to ISO)', () => {
   it('reads day first', () => {
@@ -17,5 +17,14 @@ describe('parseDisplayDate (DD/MM/YYYY to ISO)', () => {
 
   it('refuses anything else', () => {
     for (const text of ['', '2026-04-03', '32/01/2026', '01/13/2026', '1/1/26', 'ayer']) expect(parseDisplayDate(text), text).toBeNull();
+  });
+});
+
+describe('monthEnd', () => {
+  it('gives the last day of a month', () => {
+    expect(monthEnd('2026-11')).toBe('2026-11-30');
+    expect(monthEnd('2026-12')).toBe('2026-12-31');
+    expect(monthEnd('2026-02')).toBe('2026-02-28');
+    expect(monthEnd('2028-02')).toBe('2028-02-29');
   });
 });
