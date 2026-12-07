@@ -162,6 +162,64 @@ export function tierPrice(tiers: readonly PriceTier[] | null | undefined, quanti
   return price;
 }
 
+/** A product's list price at a branch as UC-INV-023 answers it: the branch's own price, or the tiers (BR-INV-024). */
+export interface BranchListPrice {
+  readonly source: 'BRANCH' | 'TIER';
+  readonly listPrice: number;
+}
+
+/**
+ * Slice 12d (BR-INV-024): a line's list price at the sale's branch: the branch's own price whatever the quantity, else the tier the
+ * quantity reaches (BR-INV-006), else [basePrice]. Null when nothing is known yet (the server decides at the issue).
+ */
+export function listPriceOf(
+  branch: BranchListPrice | null | undefined,
+  tiers: readonly PriceTier[] | null | undefined,
+  quantity: number | null,
+  basePrice: number | null | undefined
+): number | null {
+  if (branch?.source === 'BRANCH') return branch.listPrice;
+  return tierPrice(tiers, quantity) ?? basePrice ?? null;
+}
+
+/** BR-SAL-024: the associate discount of a subtotal at a rate in basis points, round half up, as the server computes it. */
+export function associateDiscount(subtotal: number, rateBp: number): number {
+  return mulDivHalfUp(subtotal, rateBp, 10_000);
+}
+
+/** A co-signature the page holds (BR-AUTH-011): the proof, the values it was given, when it was given and who gave it. */
+export interface HeldProof {
+  readonly id: string;
+  readonly key: string;
+  readonly at: number;
+  readonly cosigner: string;
+}
+
+/** A proof lives 5 minutes; the page asks again 30 seconds before, so a slow issue never carries a dead one. */
+export const PROOF_REUSE_MS = 4.5 * 60 * 1000;
+
+/** The values a line's proof is bound to (UC-AUTH-015, `PRICE_OVERRIDE`), as one comparable key. */
+export function lineProofKey(
+  branchId: string,
+  customerId: string,
+  productId: string,
+  quantity: number,
+  listPrice: number,
+  unitPrice: number
+): string {
+  return ['PRICE_OVERRIDE', branchId, customerId, productId, quantity, listPrice, unitPrice].join('|');
+}
+
+/** The values a discount's proof is bound to (`SALE_DISCOUNT`). */
+export function discountProofKey(branchId: string, customerId: string, subtotal: number, discount: number): string {
+  return ['SALE_DISCOUNT', branchId, customerId, subtotal, discount].join('|');
+}
+
+/** A held proof still usable for [key] at [now]. */
+export function usableProof(proof: HeldProof | null | undefined, key: string, now: number): proof is HeldProof {
+  return !!proof && proof.key === key && now - proof.at < PROOF_REUSE_MS;
+}
+
 /** The header of the issue page, named like the API's fields. */
 export interface SaleDraftHeader {
   readonly customerId: string;
@@ -178,6 +236,8 @@ export interface SaleDraftHeader {
   /** 7d (BR-POS-003): the cash the customer handed over, only for "Caja" (cents); null or absent when not typed. */
   readonly cashTendered?: number | null;
   readonly discount: number;
+  /** Slice 12d (BR-SAL-023): the supervisor's proof of a manual discount. */
+  readonly discountCosignatureId?: string | null;
   readonly notes: string;
 }
 
@@ -186,6 +246,8 @@ export interface SaleDraftLine {
   readonly description: string;
   readonly quantity: string;
   readonly unitPrice: number;
+  /** Slice 12d (BR-SAL-023): the supervisor's proof of a price other than the list price. */
+  readonly priceCosignatureId?: string | null;
 }
 
 /** Where a cash sale is received (UC-SAL-003 A11): a bank account, the card, or else "Caja". */
@@ -211,6 +273,7 @@ export function saleBody(header: SaleDraftHeader, lines: readonly SaleDraftLine[
     ...(kind === 'BANK_ACCOUNT' ? { receivedIn: { kind, bankAccountId: header.bankAccountId } } : kind ? { receivedIn: { kind } } : {}),
     ...(kind === 'CASH' && header.cashTendered !== null && header.cashTendered !== undefined ? { cashTendered: header.cashTendered } : {}),
     ...(header.discount > 0 ? { discount: header.discount } : {}),
+    ...(header.discount > 0 && header.discountCosignatureId ? { discountCosignatureId: header.discountCosignatureId } : {}),
     ...(notes ? { notes } : {}),
     lines: lines.map((line) => {
       const description = line.description.trim();
@@ -218,7 +281,8 @@ export function saleBody(header: SaleDraftHeader, lines: readonly SaleDraftLine[
         productId: line.productId,
         ...(description ? { description } : {}),
         quantity: parseQuantity(line.quantity) ?? 0,
-        unitPrice: line.unitPrice
+        unitPrice: line.unitPrice,
+        ...(line.priceCosignatureId ? { priceCosignatureId: line.priceCosignatureId } : {})
       };
     })
   };
@@ -465,6 +529,22 @@ export function conditionFilterOf(condicion: string | undefined): SaleCondition 
 
 export function idFilterOf(id: string | undefined): string | null {
   return id && UUID.test(id) ? id : null;
+}
+
+/** UC-SAL-013 (slice 12d): the kinds of a price change, its sortable fields and its default order (newest sale first). */
+export const PRICE_CHANGE_KINDS = ['LINE_PRICE', 'DISCOUNT'] as const;
+export type PriceChangeKind = (typeof PRICE_CHANGE_KINDS)[number];
+export const PRICE_CHANGE_SORTS = ['-saleDate', 'saleDate', '-number', 'number'] as const;
+export const DEFAULT_PRICE_CHANGE_SORT = '-saleDate';
+
+/** The URL's kind (`?tipo=`) when it is one, else null. */
+export function priceChangeKindOf(tipo: string | undefined): PriceChangeKind | null {
+  return (PRICE_CHANGE_KINDS as readonly string[]).includes(tipo ?? '') ? (tipo as PriceChangeKind) : null;
+}
+
+/** The URL's order (`?orden=`) when the API sorts by it, else the default. */
+export function priceChangeSortOf(orden: string | undefined): string {
+  return (PRICE_CHANGE_SORTS as readonly string[]).includes(orden ?? '') ? orden! : DEFAULT_PRICE_CHANGE_SORT;
 }
 
 /** A complete, real ISO date, or null. */

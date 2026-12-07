@@ -5,7 +5,10 @@
       "stock": "Existencias",
       "book": "Libro de Inventarios",
       "transfers": "Traslados de mercadería",
-      "catalogue": "Clases y familias"
+      "catalogue": "Clases y familias",
+      "priceLists": "Listas de precios",
+      "priceMargins": "Márgenes de venta",
+      "priceHistory": "Historial de cambios"
     },
     "kind": {
       "PRODUCTO": "Producto",
@@ -135,7 +138,10 @@
       },
       "fixed": "Fijada",
       "supplierStopped": "No activo",
-      "days": "{{days}} días"
+      "days": "{{days}} días",
+      "branchPrices": "Precios por sucursal",
+      "branchPricesNote": "Cada precio por sucursal sustituye a los precios por volumen en esa sucursal.",
+      "priceHistory": "Ver historial de precios"
     },
     "kardex": {
       "title": "Kardex",
@@ -426,6 +432,111 @@
         "title": "Quitar foto",
         "message": "¿Quitar la fotografía de {{code}} {{name}}?",
         "confirm": "Quitar foto"
+      }
+    },
+    "pricing": {
+      "title": "Fijación de precios",
+      "subtitle": "Precio de lista por sucursal, precio de asociado y márgenes de venta.",
+      "rateMeta": "Descuento de asociado: {{rate}}",
+      "loadingBranches": "Cargando sucursales…",
+      "noBranchesTitle": "No hay sucursales para elegir",
+      "noBranchesBody": "Sus permisos no incluyen ver las existencias ni las sucursales, o la empresa aún no tiene sucursales.",
+      "search": "Buscar por código, nombre o código de barras",
+      "loading": "Cargando lista de precios…",
+      "emptyTitle": "No hay productos a la venta",
+      "emptyBody": "Aquí aparecen los productos activos y disponibles para ventas con su precio en la sucursal elegida.",
+      "noPrice": "Sin precio",
+      "tabs": {
+        "lists": "Listas de precios",
+        "margins": "Márgenes de venta",
+        "history": "Historial de cambios"
+      },
+      "list": {
+        "listPrice": "Precio de lista",
+        "source": "Origen",
+        "associatePrice": "Precio de asociado",
+        "actions": "Acciones",
+        "tiered": "Con precios por volumen",
+        "setPrice": "Fijar precio",
+        "tiers": "Precios por volumen"
+      },
+      "source": {
+        "BRANCH": "Sucursal",
+        "TIER": "Escala"
+      },
+      "margins": {
+        "public": "Margen público",
+        "associate": "Margen asociado",
+        "noVat": "Aún no hay una tasa de IVA vigente: los márgenes no se pueden calcular."
+      },
+      "done": {
+        "price": "Precio actualizado.",
+        "priceBelowCost": "Precio actualizado por debajo del costo promedio.",
+        "tiers": "Se guardaron los precios por volumen.",
+        "settings": "Se guardó la configuración de precios."
+      },
+      "belowCost": {
+        "question": "El precio de asociado queda por debajo del costo promedio. ¿Guardar de todos modos?",
+        "table": "Sucursales por debajo del costo",
+        "price": "Precio",
+        "net": "Precio de asociado sin IVA",
+        "confirm": "Guardar de todos modos"
+      },
+      "dialog": {
+        "branchTitle": "Fijar precio de {{code}}",
+        "product": "Producto",
+        "currentPrice": "Precio actual",
+        "remove": "Quitar el precio de la sucursal",
+        "removeHint": "La sucursal vuelve a usar el precio base y los precios por volumen.",
+        "newPrice": "Nuevo precio (con IVA)",
+        "priceHint": "Sustituye a los precios por volumen en esta sucursal.",
+        "reason": "Motivo del cambio",
+        "reasonHint": "De {{min}} a {{max}} caracteres; queda en el historial.",
+        "priceRange": "Escriba un precio mayor que cero.",
+        "reasonLength": "Escriba de {{min}} a {{max}} caracteres.",
+        "conflict": "Otra persona cambió el precio de esta sucursal. Se cargó el precio actual; revise y guarde de nuevo.",
+        "branchInactive": "La sucursal está inactiva: no admite un precio nuevo, solo quitar el que tiene."
+      },
+      "tiers": {
+        "title": "Precios por volumen de {{code}}",
+        "note": "El precio desde 0 es el precio base. Hasta {{max}} precios; se aplican en cada sucursal sin precio propio.",
+        "conflict": "Otra persona cambió este producto. Se cargó su versión actual; revise los precios y guarde de nuevo."
+      },
+      "settings": {
+        "title": "Configuración de precios",
+        "rate": "Descuento de asociado (%)",
+        "rateHint": "De 0 a {{max}} %, con hasta dos decimales.",
+        "note": "El precio de asociado de cada lista se calcula con este descuento; una venta ya emitida conserva el que tenía.",
+        "close": "Cerrar",
+        "updatedAt": "Último cambio",
+        "never": "Nunca se ha cambiado (5 % por defecto)",
+        "rateInvalid": "Escriba un porcentaje, por ejemplo 7.5.",
+        "rateRange": "El descuento admite como máximo {{max}} %.",
+        "conflict": "Otra persona cambió la configuración: el descuento ahora es {{rate}}. Revise y guarde de nuevo."
+      },
+      "history": {
+        "scope": "Sucursal o lista",
+        "allScopes": "Todos los cambios",
+        "base": "Precio base y por volumen",
+        "from": "Desde",
+        "to": "Hasta",
+        "rangeInvalid": "La fecha inicial es posterior a la final.",
+        "onlyProduct": "Solo los cambios de {{product}}.",
+        "thisProduct": "este producto",
+        "loading": "Cargando historial…",
+        "emptyTitle": "Aún no hay cambios de precio",
+        "emptyBody": "Cada cambio de un precio base, por volumen o por sucursal queda aquí con su motivo.",
+        "date": "Fecha",
+        "product": "Artículo",
+        "before": "Anterior",
+        "after": "Nuevo",
+        "costThen": "Costo promedio entonces",
+        "user": "Usuario",
+        "reason": "Motivo",
+        "belowCost": "Bajo el costo",
+        "created": "Precio inicial del producto",
+        "tier": "{{quantity}} o más: {{price}}",
+        "noOwnPrice": "Sin precio propio"
       }
     }
   }

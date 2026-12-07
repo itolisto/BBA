@@ -1,11 +1,18 @@
 import {
+  PROOF_REUSE_MS,
+  associateDiscount,
   availableCredit,
   dimensionField,
+  discountProofKey,
   exemptionExpired,
   fieldPath,
   itemRequiredDimensions,
   lineAmount,
+  lineProofKey,
+  listPriceOf,
   previewEntry,
+  priceChangeKindOf,
+  priceChangeSortOf,
   proposedDimensions,
   requiredDimensions,
   saleBody,
@@ -14,6 +21,7 @@ import {
   shareDiscount,
   splitNet,
   tierPrice,
+  usableProof,
   vatRateOn,
   voidable
 } from './sale-rules';
@@ -322,5 +330,80 @@ describe('itemRequiredDimensions (BR-JRN-013, slice 12b)', () => {
     expect([...itemRequiredDimensions([{ accounts: [sales, cost, null], businessLine: true }])]).toEqual(['costCenterId']);
     expect([...itemRequiredDimensions([{ accounts: [sales], businessLine: false }])]).toEqual(['businessLineId']);
     expect([...itemRequiredDimensions([])]).toEqual([]);
+  });
+});
+
+describe('listPriceOf (BR-INV-024, slice 12d)', () => {
+  const tiers = [
+    { fromQuantity: 0, unitPrice: 5_000 },
+    { fromQuantity: 10_000, unitPrice: 4_500 }
+  ];
+  it("takes the branch's own price whatever the quantity", () => {
+    expect(listPriceOf({ source: 'BRANCH', listPrice: 4_800 }, tiers, 12_000, 6_000)).toBe(4_800);
+  });
+  it('takes the tier of the quantity where the branch has none, else the base price', () => {
+    expect(listPriceOf({ source: 'TIER', listPrice: 5_000 }, tiers, 12_000, 6_000)).toBe(4_500);
+    expect(listPriceOf(null, tiers, 1_000, 6_000)).toBe(5_000);
+    expect(listPriceOf(undefined, null, 1_000, 6_000)).toBe(6_000);
+    expect(listPriceOf(null, null, 1_000, null)).toBeNull();
+  });
+});
+
+describe('associateDiscount (BR-SAL-024, TC-SAL-003-38)', () => {
+  it('is the subtotal at the rate, rounded half up', () => {
+    expect(associateDiscount(10_010, 500)).toBe(501); // 500.5 → 501
+    expect(associateDiscount(10_010, 1_000)).toBe(1_001);
+    expect(associateDiscount(0, 500)).toBe(0);
+  });
+});
+
+describe('the held proofs (BR-AUTH-011, slice 12d)', () => {
+  const key = lineProofKey(BRANCH, ID, ID, 1_000, 5_000, 4_500);
+  it('binds every value of the operation', () => {
+    expect(key).not.toBe(lineProofKey(BRANCH, ID, ID, 2_000, 5_000, 4_500));
+    expect(key).not.toBe(lineProofKey(BRANCH, ID, ID, 1_000, 5_000, 4_400));
+    expect(discountProofKey(BRANCH, ID, 10_000, 500)).not.toBe(discountProofKey(BRANCH, ID, 10_000, 600));
+  });
+  it('reuses a proof for the same values until 30 seconds before it expires', () => {
+    const proof = { id: ID, key, at: 1_000, cosigner: 'Ana' };
+    expect(usableProof(proof, key, 1_000 + PROOF_REUSE_MS - 1)).toBe(true);
+    expect(usableProof(proof, key, 1_000 + PROOF_REUSE_MS)).toBe(false);
+    expect(usableProof(proof, lineProofKey(BRANCH, ID, ID, 1_000, 5_000, 4_400), 1_000)).toBe(false);
+    expect(usableProof(null, key, 1_000)).toBe(false);
+  });
+});
+
+describe('saleBody with the proofs (BR-SAL-023, slice 12d)', () => {
+  const header = {
+    customerId: ID,
+    saleDate: '2026-12-07',
+    branchId: BRANCH,
+    costCenterId: null,
+    businessLineId: null,
+    projectId: null,
+    condition: 'CONTADO' as const,
+    bankAccountId: null,
+    discount: 500,
+    discountCosignatureId: ID,
+    notes: ''
+  };
+  it("sends each proof beside its line and the discount's in the header", () => {
+    const body = saleBody(header, [{ productId: ID, description: '', quantity: '1', unitPrice: 4_500, priceCosignatureId: BRANCH }]);
+    expect(body.discountCosignatureId).toBe(ID);
+    expect(body.lines[0].priceCosignatureId).toBe(BRANCH);
+  });
+  it('leaves them out when there is none, or no discount', () => {
+    const body = saleBody({ ...header, discount: 0 }, [{ productId: ID, description: '', quantity: '1', unitPrice: 5_000 }]);
+    expect('discountCosignatureId' in body).toBe(false);
+    expect('priceCosignatureId' in body.lines[0]).toBe(false);
+  });
+});
+
+describe('the price changes URL (UC-SAL-013)', () => {
+  it('reads a known kind and order, else none and the newest first', () => {
+    expect(priceChangeKindOf('DISCOUNT')).toBe('DISCOUNT');
+    expect(priceChangeKindOf('OTRO')).toBeNull();
+    expect(priceChangeSortOf('number')).toBe('number');
+    expect(priceChangeSortOf('-total')).toBe('-saleDate');
   });
 });

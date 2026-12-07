@@ -6,7 +6,8 @@
       "receipts": "Cobros",
       "counter": "Facturación tienda · POS",
       "cashDesk": "Caja",
-      "cashSessions": "Sesiones de caja"
+      "cashSessions": "Sesiones de caja",
+      "priceChanges": "Cambios de precio"
     },
     "felStatus": {
       "PENDIENTE": "Pendiente de certificar",
@@ -117,7 +118,8 @@
       "services": "Servicios",
       "vat": "IVA {{rate}} %",
       "vatExempt": "IVA · Cliente exento",
-      "total": "Total"
+      "total": "Total",
+      "discountAssociate": "Descuento de asociado ({{rate}} %)"
     },
     "dte": {
       "type": "Tipo de DTE",
@@ -171,7 +173,9 @@
       "hasCollections": "Tiene cobros aplicados: anúlelos primero.",
       "voidBarred": "Usted emitió esta factura: debe anularla otra persona.",
       "receiptsCaption": "Cobros aplicados a la factura",
-      "openSession": "Ver la caja {{number}}"
+      "openSession": "Ver la caja {{number}}",
+      "authorizedBy": "Autorizado por {{name}} el {{when}}: {{reason}}",
+      "discountAuthorization": "Autorización del descuento"
     },
     "form": {
       "title": "Nueva factura",
@@ -232,7 +236,9 @@
       "cashTendered": "Efectivo recibido (Q)",
       "cashTenderedHint": "Opcional: para calcular el vuelto",
       "change": "Vuelto: Q {{change}}",
-      "tenderedBelow": "El efectivo recibido no puede ser menor que el total (Q {{total}})."
+      "tenderedBelow": "El efectivo recibido no puede ser menor que el total (Q {{total}}).",
+      "offList": "Precio de lista Q {{price}}: requiere autorización del supervisor",
+      "associateDiscount": "Descuento de asociado ({{rate}} %): Q {{amount}}. No admite otro descuento."
     },
     "preview": {
       "title": "Vista previa de la partida de venta",
@@ -822,7 +828,11 @@
         "quantity": "Cantidad",
         "branchId": "Sucursal",
         "bankAccountId": "Cuenta bancaria"
-      }
+      },
+      "associateSaving": "Ahorro asociado ({{rate}} %)",
+      "authorizedBy": "Autorizado por {{name}}",
+      "changePrice": "Cambiar precio de {{product}}",
+      "changePriceSummary": "{{product}} · cantidad {{quantity}} · precio de lista Q {{list}}"
     },
     "returnStatus": {
       "REGISTRADA": "Registrada",
@@ -854,6 +864,54 @@
       "notCollectable": "La factura {{sale}} se anuló (o su anulación está en curso) después de la devolución: la devolución queda.",
       "periodClosed": "El período {{period}} está cerrado: la devolución no se puede anular mientras no se reabra.",
       "done": "Se anuló la devolución del cobro {{number}}; el cobro vuelve a aplicarse a sus facturas."
+    },
+    "cosign": {
+      "title": "Autorización del supervisor",
+      "note": "El supervisor escribe su correo, su contraseña y el motivo. La contraseña no se guarda en esta pantalla.",
+      "email": "Correo del supervisor",
+      "password": "Contraseña",
+      "reason": "Motivo",
+      "reasonHint": "De 5 a 200 caracteres; queda en la venta y en Cambios de precio.",
+      "price": "Precio nuevo (con IVA)",
+      "priceHint": "Precio de lista Q {{list}}",
+      "priceInvalid": "Escriba un precio mayor que 0.",
+      "priceIsList": "Es el precio de lista: no necesita autorización.",
+      "submit": "Autorizar",
+      "invalid": "Revise el motivo.",
+      "subjectInvalid": "La operación cambió; cierre y vuelva a intentarlo.",
+      "locked": {
+        "EMAIL": "Demasiados intentos fallidos con este supervisor. Intente de nuevo en {{minutes}} minutos.",
+        "REQUESTER": "Demasiados intentos fallidos desde su usuario. Intente de nuevo en {{minutes}} minutos."
+      },
+      "lineSummary": "Línea {{no}} · {{product}}: Q {{price}} (lista Q {{list}})",
+      "discountSummary": "Descuento de Q {{discount}} sobre un subtotal de Q {{subtotal}}"
+    },
+    "priceChanges": {
+      "title": "Cambios de precio",
+      "subtitle": "Líneas vendidas fuera del precio de lista y descuentos manuales, con quién los autorizó y por qué.",
+      "loading": "Cargando cambios de precio…",
+      "branch": "Sucursal",
+      "kindLabel": "Tipo",
+      "anyKind": "Todos",
+      "kind": {
+        "LINE_PRICE": "Precio de línea",
+        "DISCOUNT": "Descuento manual"
+      },
+      "from": "Desde",
+      "to": "Hasta",
+      "date": "Fecha",
+      "sale": "Factura",
+      "what": "Producto o descuento",
+      "list": "Precio de lista",
+      "sold": "Vendido a",
+      "seller": "Vendedor",
+      "cosigner": "Autorizó",
+      "reason": "Motivo",
+      "voided": "Anulada",
+      "lineOf": "Línea {{no}} · cantidad {{quantity}}",
+      "subtotal": "Subtotal {{subtotal}}",
+      "emptyTitle": "Sin cambios de precio",
+      "emptyBody": "Cuando un supervisor autorice un precio distinto del de lista o un descuento, aparecerá aquí."
     }
   }
 }

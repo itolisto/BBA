@@ -60,6 +60,15 @@ describe('customer rules', () => {
     expect(restartsApproval(null, changes('nit'))).toBe(false);
   });
 
+  it('counts the associate flag set or cleared as sensitive (BR-CLI-004 as revised by slice 12d)', () => {
+    expect(sensitiveChange({ associate: true })).toBe(true);
+    expect(sensitiveChange({ associate: false })).toBe(true);
+    expect(restartsApproval('ACTIVO', { associate: true })).toBe(true);
+    expect(restartsApproval('ACTIVO', { associate: false, phone: '2300-0000' })).toBe(true);
+    expect(stoppedSensitive('INACTIVO', { associate: true })).toBe(true);
+    expect(restartsApproval('BLOQUEADO', { associate: true })).toBe(false);
+  });
+
   it('counts the fiscal mark switched on as sensitive, switched off as not', () => {
     expect(sensitiveChange({ fiscalVerified: true })).toBe(true);
     expect(sensitiveChange({ fiscalVerified: false })).toBe(false);

@@ -1766,7 +1766,7 @@ The api tests use a purpose declared in the tests only (`TEST_PURPOSE`); the sal
 | UC-AUTH-012 | Implemented (backend and web) |
 | UC-AUTH-013 | Implemented (backend and web) |
 | UC-AUTH-014 | Implemented (backend and web) |
-| UC-AUTH-015 | Backend implemented 2026-12-07 (slice 12d stage 2); the sale's purposes `PRICE_OVERRIDE` and `SALE_DISCOUNT` with stage 3 (2026-12-07), with `CoSignatures.find` (who authorised a set of proofs, for UC-SAL-002 and UC-SAL-013) and the refusal `MISMATCH` carrying the proof's stored values (so the sale tells a moved list price, `SAL_LIST_PRICE_CHANGED`); the supervisor's dialog comes with stage 4 |
+| UC-AUTH-015 | Backend implemented 2026-12-07 (slice 12d stage 2); the sale's purposes `PRICE_OVERRIDE` and `SALE_DISCOUNT` with stage 3 (2026-12-07), with `CoSignatures.find` (who authorised a set of proofs, for UC-SAL-002 and UC-SAL-013) and the refusal `MISMATCH` carrying the proof's stored values (so the sale tells a moved list price, `SAL_LIST_PRICE_CHANGED`); the supervisor's dialog comes with stage 4; web 2026-12-07 (slice 12d stage 4): the dialog "Autorización del supervisor" of the sales area (`cosign/cosign-dialog.ts`: Correo with `autocomplete="off"`, Contraseña with `autocomplete="new-password"`, cleared as soon as it is sent, Motivo 5..200; `AUTH_COSIGN_LOCKED` in minutes, by `scope`), used by "Nueva factura" and the counter (TC-SAL-003-40, TC-SAL-003-41, e2e, not run) |
 
 Backend built on 2026-11-13 in `backend/modules/auth`, with the request checks in `backend/modules/platform`; every `api` test case above is a test named by its `TC` id. Not built yet:
 

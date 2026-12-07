@@ -29,7 +29,7 @@ export const STATUSES: readonly CustomerStatus[] = [
 /** The types a request may choose; `CONSUMIDOR_FINAL` belongs to the consumer final alone (BR-CLI-007). */
 export const CUSTOMER_TYPES: readonly Exclude<CustomerType, 'CONSUMIDOR_FINAL'>[] = ['EMPRESA', 'FUNDACION', 'GOBIERNO', 'OTRO'];
 
-/** BR-CLI-004: a change of any of these starts a new approval round. */
+/** BR-CLI-004: a change of any of these starts a new approval round (`associate` since slice 12d, BR-SAL-024). */
 export const SENSITIVE_FIELDS = [
   'nit',
   'creditEnabled',
@@ -38,6 +38,7 @@ export const SENSITIVE_FIELDS = [
   'vatExempt',
   'exemptionDocument',
   'exemptionValidUntil',
+  'associate',
   'receivablesAccountId',
   'salesAccountId',
   'vatDebitAccountId',

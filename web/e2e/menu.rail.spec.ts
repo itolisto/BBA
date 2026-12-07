@@ -54,8 +54,9 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
 
   test('UC-AUTH-004 a screen not built is greyed out, says "Próximamente" and opens nothing', async ({ page }) => {
     await signIn(page, USERS.admin);
-    await head(page, 'pricing').click();
-    const soon = page.locator('[data-soon="price-lists"]');
+    // 12d built the pricing group's three screens; Activos fijos is still to come.
+    await head(page, 'assets').click();
+    const soon = page.locator('[data-soon="fixed-assets"]');
     await expect(soon).toContainText('Próximamente');
     await expect(soon).toHaveAttribute('aria-disabled', 'true');
     await expect(soon).not.toHaveAttribute('href');
@@ -65,9 +66,9 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     await expect(page).toHaveURL(url);
 
     // Tab from the group's heading goes to the next heading: the three entries below it are not focusable.
-    await head(page, 'pricing').focus();
+    await head(page, 'assets').focus();
     await page.keyboard.press('Tab');
-    await expect(head(page, 'assets')).toBeFocused();
+    await expect(head(page, 'payroll')).toBeFocused();
   });
 
   test('UC-AUTH-004 the menu of every user holds "Inicio", and "Próximamente" only for one with a permission', async ({ page }) => {

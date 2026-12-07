@@ -578,7 +578,9 @@ export class CustomerPage {
             { label: this.t('customers.fields.creditLimit'), value: `Q ${formatMoney(c.creditLimit)}` },
             { label: this.t('fields.creditDays'), value: String(c.creditDays) }
           ]
-        : [])
+        : []),
+      // Slice 12d (BR-SAL-024): the associate discount at the till; the consumer final is never one.
+      ...(c.finalConsumer ? [] : [{ label: this.t('customers.fields.associate'), value: this.t(c.associate ? 'page.yes' : 'page.no') }])
     ];
   });
   protected readonly fiscal = computed<KeyValueItem[]>(() => {

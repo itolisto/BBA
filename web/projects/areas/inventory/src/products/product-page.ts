@@ -198,6 +198,34 @@ const PURCHASES_SIZE = 20;
                   }
                 </tbody>
               </bba-table>
+              <!-- UC-INV-002 revision 12d: the product's own price at a branch replaces the tiers there (BR-INV-024). -->
+              @if (p.branchPrices?.length) {
+                <h3 class="text-section prices-heading">{{ 'inventory.product.branchPrices' | translate }}</h3>
+                <p class="text-secondary note">{{ 'inventory.product.branchPricesNote' | translate }}</p>
+                <bba-table data-testid="branch-prices" [label]="'inventory.product.branchPrices' | translate">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'inventory.common.branch' | translate }}</th>
+                      <th scope="col" class="num">{{ 'inventory.product.unitPrice' | translate }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (row of p.branchPrices; track row.branch.id) {
+                      <tr [attr.data-branch]="row.branch.code">
+                        <td>{{ row.branch.code }} {{ row.branch.name }}</td>
+                        <td class="num cell-nowrap">{{ money(row.unitPrice) }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </bba-table>
+              }
+              <a
+                class="link history-link"
+                data-testid="price-history-link"
+                [routerLink]="['/inventario/precios']"
+                [queryParams]="{ vista: 'historial', articulo: p.id }"
+                >{{ 'inventory.product.priceHistory' | translate }}</a
+              >
             </bba-card>
           </div>
 
@@ -421,6 +449,18 @@ const PURCHASES_SIZE = 20;
       @include bp.down(xs) {
         grid-template-columns: minmax(0, 1fr);
       }
+    }
+    .prices-heading {
+      margin: var(--space-4) 0 var(--space-1);
+    }
+    .note {
+      margin: 0 0 var(--space-2);
+    }
+    .history-link {
+      display: inline-block;
+      margin-top: var(--space-3);
+      color: var(--text-primary);
+      font-weight: var(--font-weight-semibold);
     }
     .kardex-filter {
       display: flex;

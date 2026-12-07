@@ -169,6 +169,9 @@
                     [label]="'sales.line.unitPrice' | translate"
                     [control]="row.controls.unitPrice"
                   />
+                  @if (offList(row); as list) {
+                    <p class="hint text-secondary" data-testid="line-off-list">{{ 'sales.form.offList' | translate: { price: list } }}</p>
+                  }
                 </td>
                 <td class="num figure" data-testid="line-amount">{{ figure(index, 'amount') }}</td>
                 <td class="num figure" data-testid="line-discount">{{ figure(index, 'discount') }}</td>
@@ -203,13 +206,21 @@
 
       <div class="closing">
         <div class="closing-fields">
-          <bba-money-input
-            class="discount"
-            data-testid="sale-discount"
-            [label]="'sales.form.discount' | translate"
-            [control]="discount"
-            [hint]="'sales.form.discountHint' | translate"
-          />
+          @if (associateAtTill()) {
+            <p class="associate" data-testid="associate-discount">
+              {{
+                'sales.form.associateDiscount' | translate: { rate: associateRateText(), amount: formatMoney(summary().totals.discount) }
+              }}
+            </p>
+          } @else {
+            <bba-money-input
+              class="discount"
+              data-testid="sale-discount"
+              [label]="'sales.form.discount' | translate"
+              [control]="discount"
+              [hint]="'sales.form.discountHint' | translate"
+            />
+          }
           @if (cash() && receivedIn.value === 'CASH') {
             <div class="tendered-row">
               <bba-money-input

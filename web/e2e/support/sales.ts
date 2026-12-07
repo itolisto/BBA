@@ -1,6 +1,7 @@
-import { type Page } from '@playwright/test';
+import { type Page, expect } from '@playwright/test';
 import { headers, today } from './api';
 import { branchId, productByCode } from './inventory';
+import { USERS, password } from './session';
 
 /** Sale fields the specs read. */
 export interface SaleJson {
@@ -83,6 +84,8 @@ export interface SaleLineSpec {
   readonly units: number;
   /** Cents; the tier price when left out (UC-SAL-003 A9). */
   readonly unitPrice?: number;
+  /** Slice 12d (BR-SAL-023): the supervisor's proof of a [unitPrice] other than the list price. */
+  readonly priceCosignatureId?: string;
 }
 
 /**
@@ -117,6 +120,8 @@ export async function issueSale(
     condition: 'CREDITO' | 'CONTADO';
     lines: readonly SaleLineSpec[];
     discount?: number;
+    /** Slice 12d (BR-SAL-023): the supervisor's proof of [discount], from [coSignDiscount]. */
+    discountCosignatureId?: string;
     /** The sale date, today by default; an earlier one gives an earlier due date (the receipts' "oldest first", UC-SAL-009). */
     saleDate?: string;
   }
@@ -124,7 +129,12 @@ export async function issueSale(
   const lines = [];
   for (const line of options.lines) {
     const product = await productByCode(page, line.code);
-    lines.push({ productId: product.id, quantity: line.units * 1000, ...(line.unitPrice ? { unitPrice: line.unitPrice } : {}) });
+    lines.push({
+      productId: product.id,
+      quantity: line.units * 1000,
+      ...(line.unitPrice ? { unitPrice: line.unitPrice } : {}),
+      ...(line.priceCosignatureId ? { priceCosignatureId: line.priceCosignatureId } : {})
+    });
   }
   const branch = await branchId(page, SALE_BRANCH);
   // 7d: a cash sale in "Caja" is counted in the issuer's open cash session at the branch.
@@ -139,6 +149,7 @@ export async function issueSale(
       condition: options.condition,
       ...(options.condition === 'CONTADO' ? { receivedIn: { kind: 'CASH' } } : {}),
       ...(options.discount ? { discount: options.discount } : {}),
+      ...(options.discountCosignatureId ? { discountCosignatureId: options.discountCosignatureId } : {}),
       lines
     },
     headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
@@ -166,4 +177,39 @@ export async function voidSales(page: Page, ids: readonly (string | null)[]): Pr
     });
     if (!answer.ok()) throw new Error(`voiding ${sale.number} answered ${answer.status()}: ${await answer.text()}`);
   }
+}
+
+/**
+ * Slice 12d (BR-SAL-023, UC-AUTH-015): the commercial manager (COM_GER, `price_override.approve`) authorises a manual discount for
+ * [page]'s user, through the API, at 0101; the proof's id, which lives 5 minutes. The password is the demo's, read from the
+ * environment like the sign-in's.
+ */
+export async function coSignDiscount(page: Page, options: { customerId: string; subtotal: number; discount: number }): Promise<string> {
+  const answer = await page.request.post('/api/v1/auth/co-signatures', {
+    data: {
+      purpose: 'SALE_DISCOUNT',
+      subject: { branchId: await branchId(page, SALE_BRANCH), ...options },
+      reason: 'Descuento autorizado en la prueba e2e',
+      email: USERS.commercial,
+      password: password()
+    },
+    headers: await headers(page)
+  });
+  if (answer.status() !== 201) throw new Error(`co-signing a discount answered ${answer.status()}: ${await answer.text()}`);
+  return ((await answer.json()) as { id: string }).id;
+}
+
+/**
+ * Slice 12d: the supervisor's modal ("Autorización del supervisor") is open on [page]; the commercial manager types their email,
+ * the demo password and [reason], [price] first when the modal asks for one (the counter's "Cambiar precio"), and authorises.
+ */
+export async function supervisorSigns(page: Page, reason: string, price?: string): Promise<void> {
+  const dialog = page.getByRole('dialog', { name: 'Autorización del supervisor' });
+  await expect(dialog).toBeVisible();
+  if (price !== undefined) await dialog.getByTestId('cosign-price').locator('input').fill(price);
+  await dialog.getByTestId('cosign-email').locator('input').fill(USERS.commercial);
+  await dialog.getByTestId('cosign-password').locator('input').fill(password());
+  await dialog.getByTestId('cosign-reason').locator('input').fill(reason);
+  await dialog.getByTestId('cosign-submit').getByRole('button').click();
+  await expect(dialog).toHaveCount(0);
 }

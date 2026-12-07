@@ -4,7 +4,9 @@
 -- migration's own function, as the company's creation will (BR-CLI-007; it takes CLI number 1 of the year). The first company
 -- also gets six synthetic customers in the statuses the screens show, each through real approval rounds by the three sales users
 -- of 030 (BR-APR-002), so the database's guards accept them; their codes come from the company's CLI series like any other
--- (BR-NUM-002). Idempotent: a customer whose NIT exists is left as it is, and no number is taken for it.
+-- (BR-NUM-002). Since slice 12d two of them are associates (BR-SAL-024: the associate discount at the till): Distribuidora El Quetzal
+-- (active, cash) and Farmacia La Salud (awaiting approval). Idempotent: a customer whose NIT exists is left as it is, and no number
+-- is taken for it.
 
 BEGIN;
 
@@ -43,14 +45,15 @@ BEGIN
   END IF;
 
   FOR s IN SELECT * FROM (VALUES
-    -- nit, legal name, trade name, type, credit limit (cents, 0 for cash), credit days, exemption document, final status
-    ('56781234', 'Corporación Hotelera del Lago, S.A.', 'Hotel del Lago', 'EMPRESA', 5000000, 30, NULL, 'ACTIVO', 1),
-    ('4455667K', 'Distribuidora El Quetzal, S.A.', 'El Quetzal', 'EMPRESA', 0, 0, NULL, 'ACTIVO', 2),
-    ('77889900', 'Fundación Educativa Maya', NULL, 'FUNDACION', 1500000, 45, 'SAT-EX-2026-0158', 'ACTIVO', 3),
-    ('31415926', 'Constructora Altiplano, S.A.', 'Altiplano', 'EMPRESA', 10000000, 60, NULL, 'PENDIENTE_VALIDACION', 4),
-    ('27182818', 'Farmacia La Salud', NULL, 'EMPRESA', 0, 0, NULL, 'PENDIENTE_APROBACION', 5),
-    ('16180339', 'Comercial San Andrés', NULL, 'OTRO', 2500000, 30, NULL, 'BLOQUEADO', 6)
-  ) AS v (nit, legal_name, trade_name, customer_type, credit_limit, credit_days, exemption_document, final_status, ord) ORDER BY ord
+    -- nit, legal name, trade name, type, credit limit (cents, 0 for cash), credit days, exemption document, final status, associate
+    ('56781234', 'Corporación Hotelera del Lago, S.A.', 'Hotel del Lago', 'EMPRESA', 5000000, 30, NULL, 'ACTIVO', 1, false),
+    ('4455667K', 'Distribuidora El Quetzal, S.A.', 'El Quetzal', 'EMPRESA', 0, 0, NULL, 'ACTIVO', 2, true),
+    ('77889900', 'Fundación Educativa Maya', NULL, 'FUNDACION', 1500000, 45, 'SAT-EX-2026-0158', 'ACTIVO', 3, false),
+    ('31415926', 'Constructora Altiplano, S.A.', 'Altiplano', 'EMPRESA', 10000000, 60, NULL, 'PENDIENTE_VALIDACION', 4, false),
+    ('27182818', 'Farmacia La Salud', NULL, 'EMPRESA', 0, 0, NULL, 'PENDIENTE_APROBACION', 5, true),
+    ('16180339', 'Comercial San Andrés', NULL, 'OTRO', 2500000, 30, NULL, 'BLOQUEADO', 6, false)
+  ) AS v (nit, legal_name, trade_name, customer_type, credit_limit, credit_days, exemption_document, final_status, ord, associate)
+  ORDER BY ord
   LOOP
     CONTINUE WHEN EXISTS (SELECT 1 FROM customer WHERE tenant_id = t AND nit = s.nit);
 
@@ -67,12 +70,12 @@ BEGIN
 
     INSERT INTO customer (id, tenant_id, code, status, current_round_id, legal_name, trade_name, nit, customer_type, contact_name,
       email, phone, address, fiscal_verified, credit_enabled, credit_limit, credit_days, vat_exempt, exemption_document,
-      exemption_valid_until, created_by, updated_by)
+      exemption_valid_until, associate, created_by, updated_by)
     VALUES (cid, t, format('CLI-%s-%s', yr, lpad(num::text, 6, '0')), 'PENDIENTE_VALIDACION', rid, s.legal_name, s.trade_name,
       s.nit, s.customer_type, 'Contacto ' || coalesce(s.trade_name, s.legal_name), 'compras' || s.ord || '@cliente.example.test',
       '2300-000' || s.ord, 'Zona ' || s.ord || ', Ciudad de Guatemala', s.final_status <> 'PENDIENTE_VALIDACION',
       s.credit_limit > 0, s.credit_limit, s.credit_days, s.exemption_document IS NOT NULL, s.exemption_document,
-      CASE WHEN s.exemption_document IS NOT NULL THEN make_date(yr + 1, 12, 31) END, assistant, assistant);
+      CASE WHEN s.exemption_document IS NOT NULL THEN make_date(yr + 1, 12, 31) END, s.associate, assistant, assistant);
 
     CONTINUE WHEN s.final_status = 'PENDIENTE_VALIDACION';
     INSERT INTO approval_step (tenant_id, round_id, kind, actor_id, occurred_at)

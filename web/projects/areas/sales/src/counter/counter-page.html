@@ -113,9 +113,24 @@
                           }
                         </th>
                         <td class="num cell-nowrap" data-testid="ticket-quantity">{{ quantityOf(row.line.quantity) }}</td>
-                        <td class="num cell-nowrap hide-xs" data-testid="ticket-price">{{ money(row.line.unitPrice) }}</td>
+                        <td class="num cell-nowrap hide-xs" data-testid="ticket-price">
+                          {{ money(row.line.unitPrice) }}
+                          @if (row.authorized; as by) {
+                            <span class="caption text-secondary block" data-testid="ticket-authorized">{{
+                              'sales.counter.authorizedBy' | translate: { name: by }
+                            }}</span>
+                          }
+                        </td>
                         <td class="num cell-nowrap" data-testid="ticket-amount">{{ money(row.amount) }}</td>
                         <td class="actions">
+                          <bba-button
+                            variant="icon"
+                            icon="sell"
+                            data-testid="ticket-change-price"
+                            [ariaLabel]="'sales.counter.changePrice' | translate: { product: row.product?.name ?? '' }"
+                            [disabled]="saving()"
+                            (clicked)="changePrice(index)"
+                          />
                           <bba-button
                             variant="icon"
                             icon="close"
@@ -151,6 +166,12 @@
                 <dt>{{ 'sales.counter.total' | translate }}</dt>
                 <dd data-testid="counter-total">Q {{ money(total()) }}</dd>
               </div>
+              @if (associateSale()) {
+                <div>
+                  <dt class="associate">{{ 'sales.counter.associateSaving' | translate: { rate: associateRateText() } }}</dt>
+                  <dd class="associate" data-testid="counter-associate">− Q {{ money(summary().totals.discount) }}</dd>
+                </div>
+              }
               <div>
                 <dt class="text-secondary">{{ 'sales.counter.count' | translate }}</dt>
                 <dd class="text-secondary" data-testid="counter-count">

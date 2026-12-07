@@ -4,6 +4,7 @@ import { CashDeskPage } from './cash/cash-desk-page';
 import { CashSessionPage } from './cash/cash-session-page';
 import { CashSessionsPage } from './cash/cash-sessions-page';
 import { CounterPage } from './counter/counter-page';
+import { PriceChangesPage } from './price-changes/price-changes-page';
 import { ReceiptFormPage } from './receipts/receipt-form-page';
 import { ReceiptPage } from './receipts/receipt-page';
 import { ReceiptsPage } from './receipts/receipts-page';
@@ -17,7 +18,7 @@ const canReadReceipts = [requirePermission('receipt.read')];
 /** UC-POS-001, UC-POS-002: every session with `cash.read`, one's own with `cash.operate` (the API decides which). */
 const canReadSessions = [requireAnyPermission('cash.read', 'cash.operate')];
 
-// The fixed paths (`nueva`, `cuentas-por-cobrar`, `cobros`, `cobros/nuevo`, `caja`, `caja/sesiones`, `punto-de-venta`) before `:id`,
+// The fixed paths (`nueva`, `cuentas-por-cobrar`, `cobros`, `cobros/nuevo`, `caja`, `caja/sesiones`, `punto-de-venta`, `cambios-de-precio`) before `:id`,
 // `cobros/:id` and `caja/:id`, so none is read as an id.
 // The sales book (UC-SAL-005) is a book: it lives with the others in the reporting area (`/reportes/libro-de-ventas`).
 export const SALES_ROUTES: Routes = [
@@ -30,6 +31,7 @@ export const SALES_ROUTES: Routes = [
   { path: 'caja', component: CashDeskPage, canActivate: [requirePermission('cash.operate')] },
   { path: 'caja/sesiones', component: CashSessionsPage, canActivate: canReadSessions },
   { path: 'caja/:id', component: CashSessionPage, canActivate: canReadSessions },
+  { path: 'cambios-de-precio', component: PriceChangesPage, canActivate: [requirePermission('price_override.read')] },
   { path: 'punto-de-venta', component: CounterPage, canActivate: [requirePermission('sale.create'), requirePermission('cash.operate')] },
   { path: ':id', component: SalePage, canActivate: canRead }
 ];

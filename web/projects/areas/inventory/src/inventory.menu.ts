@@ -19,6 +19,33 @@ export const INVENTORY_MENU: MenuGroup = {
       route: '/inventario/clases',
       permission: 'product.read'
     },
+    // "Fijación de precios" (slice 12d) fills V136's three slots of the rail's group `pricing`: one screen, its tab in `?vista=`.
+    // "Listas de precios" names its view too, so the other two are active on theirs (the first entry wins only when none matches).
+    {
+      id: 'price-lists',
+      label: 'inventory.menu.priceLists',
+      icon: 'sell',
+      route: '/inventario/precios',
+      query: { vista: 'listas' },
+      permission: 'product.read'
+    },
+    {
+      id: 'price-margins',
+      label: 'inventory.menu.priceMargins',
+      icon: 'savings',
+      route: '/inventario/precios',
+      query: { vista: 'margenes' },
+      permission: 'product.read',
+      alsoRequires: ['stock_cost.read']
+    },
+    {
+      id: 'price-history',
+      label: 'inventory.menu.priceHistory',
+      icon: 'history',
+      route: '/inventario/precios',
+      query: { vista: 'historial' },
+      permission: 'product.read'
+    },
     {
       id: 'stock',
       label: 'inventory.menu.stock',

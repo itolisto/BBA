@@ -173,6 +173,12 @@ describe('the counter ticket (prototype addIndex38, BR-INV-006)', () => {
     expect(addToTicket([], 'p1', 1_000, priceFor(null, null))).toEqual([]);
   });
 
+  it("prices at the branch's own price whatever the quantity (BR-INV-024, slice 12d)", () => {
+    const branch = priceFor(tiers, 500, 480);
+    expect(addToTicket([], 'p1', 12_000, branch)).toEqual([{ productId: 'p1', quantity: 12_000, unitPrice: 480 }]);
+    expect(priceFor(tiers, 500, null)(12_000)).toBe(450);
+  });
+
   it('reads "Cantidad" as thousandths above 0', () => {
     expect(counterQuantity('2')).toBe(2_000);
     expect(counterQuantity('1.5')).toBe(1_500);

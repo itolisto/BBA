@@ -49,10 +49,12 @@ import {
 } from '../cash-rules';
 import { myOpenSessions } from '../cash/cash-choices';
 import { OpenSessionDialog } from '../cash/open-session-dialog';
+import { type CoSignRequest, type CoSignResult, type CoSignStale, CoSignDialog } from '../cosign/cosign-dialog';
 import {
   type DimensionField,
   MAX_SALE_LINES,
   type PreviewAccount,
+  associateDiscount,
   idFilterOf,
   proposedDimensions,
   requiredDimensions,
@@ -85,6 +87,14 @@ interface Issued {
   readonly key: string;
   readonly params: Record<string, unknown>;
   readonly saleId: string;
+}
+
+/** BR-SAL-023: a ticket line's co-signature, for the quantity and price it was given for, and who gave it. */
+interface TicketProof {
+  readonly id: string;
+  readonly quantity: number;
+  readonly unitPrice: number;
+  readonly cosigner: string;
 }
 
 /**
@@ -156,6 +166,15 @@ export class CounterPage implements OnInit {
   );
   /** Each product's detail (its price tiers), read once when it is first added. */
   private readonly details = new Map<string, ProductResponse>();
+  /** Slice 12d (UC-INV-023): a product's own price at a branch, by `branch|product`; null when the tiers apply there. */
+  private readonly branchPrices = new Map<string, number | null>();
+  /** BR-SAL-024: the company's associate rate (UC-INV-027), basis points; null until read. */
+  protected readonly associateRate = signal<number | null>(null);
+  /**
+   * BR-SAL-023: the supervisor's proof of a ticket line priced off its list price, by product; good only while the line keeps the
+   * quantity and the price it was given for (adding more of the product puts the list price back).
+   */
+  private readonly proofs = signal<ReadonlyMap<string, TicketProof>>(new Map());
   private readonly chosenBranch = signal<string | null>(null);
 
   protected readonly branch = new FormControl<string | null>(null);
@@ -208,29 +227,39 @@ export class CounterPage implements OnInit {
     const lines = this.ticket();
     const rate = vatRateOn(todayInGuatemala());
     const product = (id: string) => choices?.products.get(id) ?? null;
-    const totals = saleTotals(
-      lines.map((line) => ({
-        kind: product(line.productId)?.kind ?? null,
-        quantity: quantityText(line.quantity),
-        unitPrice: line.unitPrice
-      })),
-      0,
-      this.customer()?.vatExempt ?? false,
-      rate
-    );
+    const draft = lines.map((line) => ({
+      kind: product(line.productId)?.kind ?? null,
+      quantity: quantityText(line.quantity),
+      unitPrice: line.unitPrice
+    }));
+    const exempt = this.customer()?.vatExempt ?? false;
+    const plain = saleTotals(draft, 0, exempt, rate);
+    // BR-SAL-024: "Ahorro asociado" for an associate paying in Caja or by card (a sale counted in the session); the server computes it.
+    const associateRate = this.associateRate();
+    const totals =
+      this.associateSale() && associateRate !== null
+        ? saleTotals(draft, associateDiscount(plain.subtotal, associateRate), exempt, rate)
+        : plain;
     return {
       totals,
       rate,
       rows: lines.map((line, index) => ({
         line,
         product: product(line.productId),
-        amount: totals.lines[index]?.amount ?? null
+        amount: totals.lines[index]?.amount ?? null,
+        authorized: this.proofOf(line)?.cosigner ?? null
       })),
       units: lines.reduce((sum, line) => sum + line.quantity, 0)
     };
   });
 
   protected readonly total = computed(() => this.summary().totals.total);
+  /** BR-SAL-024: the associate discount applies to a sale counted in the session (Caja or card) whose customer is an associate. */
+  protected readonly associateSale = computed(() => (this.customer()?.associate ?? false) && this.methodValue() !== 'BANK_ACCOUNT');
+  protected associateRateText(): string {
+    const rate = this.associateRate();
+    return rate === null ? '—' : formatQuantity(rate * 10);
+  }
   protected readonly cashMethod = computed(() => this.methodValue() === 'CASH');
   protected readonly change = computed(() => (this.cashMethod() ? changeOf(this.tenderedValue(), this.total()) : null));
   /** TC-POS-003-11: "Emitir factura" waits until the cash received covers the total. */
@@ -241,6 +270,8 @@ export class CounterPage implements OnInit {
   ngOnInit(): void {
     this.branch.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => {
       this.chosenBranch.set(value);
+      // Slice 12d (BR-INV-024): prices are per branch, so the ticket takes the new branch's list prices.
+      void this.reprice();
       void this.router.navigate([], { queryParams: { sucursal: value }, queryParamsHandling: 'merge', replaceUrl: true });
     });
     // Choosing a product (or a reader's code and Enter) adds it to the ticket at once.
@@ -268,6 +299,9 @@ export class CounterPage implements OnInit {
         canAccounts ? firstValueFrom(this.coa.listSystemAccounts()) : Promise.resolve({ items: [] }),
         this.canBanks ? loadBankAccounts(this.treasury).catch(() => []) : Promise.resolve([])
       ]);
+      if (this.store.can('product.read')) {
+        this.associateRate.set((await firstValueFrom(this.inventory.getPriceSettings()).catch(() => null))?.associateDiscountBp ?? null);
+      }
       const roleAccounts = new Map<string, PreviewAccount>();
       for (const item of roles.items) {
         if (item.account) roleAccounts.set(item.role, { id: item.account.id, code: item.account.code, name: item.account.name });
@@ -344,6 +378,7 @@ export class CounterPage implements OnInit {
     }
     const product = this.choices()?.products.get(id);
     const detail = this.details.get(id);
+    const branchPrice = await this.branchPrice(id, product?.code);
     const lines = this.ticket();
     const summed = (lines.find((line) => line.productId === id)?.quantity ?? 0) + quantity;
     const available = this.stockAt(id);
@@ -356,13 +391,34 @@ export class CounterPage implements OnInit {
         params: { product: product?.name ?? detail?.name ?? '', available: formatQuantity(available ?? 0) }
       });
     } else {
-      this.ticket.set(addToTicket(lines, id, quantity, priceFor(detail?.priceTiers, detail?.basePrice ?? product?.basePrice)));
+      this.ticket.set(addToTicket(lines, id, quantity, priceFor(detail?.priceTiers, detail?.basePrice ?? product?.basePrice, branchPrice)));
       this.failure.set(null);
       this.issued.set(null);
     }
     // Emitted, so the search box empties for the next product (a null choice adds nothing).
     this.productId.setValue(null);
     this.quantity.setValue('1');
+  }
+
+  /**
+   * Slice 12d (UC-INV-023): the product's own price at the session's branch, read once; null when the tiers apply there or it cannot
+   * be read (the server prices the line anyway, UC-SAL-003 A9).
+   */
+  private async branchPrice(id: string, code: string | undefined): Promise<number | null> {
+    const branchId = this.session()?.branch.id;
+    if (!branchId || !code || !this.store.can('product.read')) return null;
+    const key = `${branchId}|${id}`;
+    if (!this.branchPrices.has(key)) {
+      try {
+        const list = await firstValueFrom(this.inventory.listSalePrices({ query: { branchId, q: code, size: 20 } }));
+        const item = list.items.find((entry) => entry.product.id === id);
+        this.associateRate.set(list.associateDiscountBp);
+        this.branchPrices.set(key, item?.source === 'BRANCH' ? item.listPrice : null);
+      } catch {
+        return null;
+      }
+    }
+    return this.branchPrices.get(key) ?? null;
   }
 
   /**
@@ -386,6 +442,80 @@ export class CounterPage implements OnInit {
   protected customerLeft(): void {
     const final = this.choices()?.customers.find((c) => c.finalConsumer)?.id ?? null;
     if (this.customerId.value === null && final) this.customerId.setValue(final);
+  }
+
+  /** The proof a ticket line still carries, or null. */
+  private proofOf(line: TicketLine): TicketProof | null {
+    const proof = this.proofs().get(line.productId);
+    return proof && proof.quantity === line.quantity && proof.unitPrice === line.unitPrice ? proof : null;
+  }
+
+  /** The line's list price at the session's branch now (BR-INV-024), as `add` prices it. */
+  private async listPriceOf(line: TicketLine): Promise<number | null> {
+    const product = this.choices()?.products.get(line.productId);
+    const detail = this.details.get(line.productId);
+    const branchPrice = await this.branchPrice(line.productId, product?.code);
+    return priceFor(detail?.priceTiers, detail?.basePrice ?? product?.basePrice, branchPrice)(line.quantity);
+  }
+
+  /** Every ticket line at its list price again (another branch, or a proof refused), the proofs dropped. */
+  private async reprice(productId?: string): Promise<void> {
+    const lines = this.ticket();
+    const priced = await Promise.all(
+      lines.map(async (line) =>
+        productId && line.productId !== productId ? line : { ...line, unitPrice: (await this.listPriceOf(line)) ?? line.unitPrice }
+      )
+    );
+    this.ticket.set(priced);
+    this.proofs.update((map) => {
+      const next = new Map(map);
+      for (const line of priced) if (!productId || line.productId === productId) next.delete(line.productId);
+      return next;
+    });
+  }
+
+  /**
+   * "Cambiar precio" (slice 12d, BR-SAL-023, c-66 a): the supervisor types the new price, their email, password and a reason on
+   * the cashier's screen; the line then carries the proof. Its list price is the branch's (UC-INV-023).
+   */
+  protected async changePrice(index: number): Promise<void> {
+    const line = this.ticket()[index];
+    const session = this.session();
+    const customer = this.customer();
+    if (!line || !session) return;
+    if (!customer) {
+      this.failure.set({ key: 'sales.counter.chooseCustomer', params: {} });
+      return;
+    }
+    const listPrice = (await this.listPriceOf(line)) ?? line.unitPrice;
+    const product = this.choices()?.products.get(line.productId);
+    const answer = await firstValueFrom(
+      this.dialog
+        .open<CoSignDialog, CoSignRequest, CoSignResult | CoSignStale>(CoSignDialog, {
+          ...dialogSize('sm'),
+          data: {
+            purpose: 'PRICE_OVERRIDE',
+            subject: { branchId: session.branch.id, customerId: customer.id, productId: line.productId, quantity: line.quantity },
+            summary: this.t('counter.changePriceSummary', {
+              product: product ? `${product.code} ${product.name}` : '',
+              quantity: formatQuantity(line.quantity),
+              list: formatMoney(listPrice)
+            }),
+            askPrice: { listPrice }
+          }
+        })
+        .afterClosed()
+    );
+    if (!answer || 'stale' in answer || answer.unitPrice === undefined) return;
+    const unitPrice = answer.unitPrice;
+    // The ticket may have moved while the dialog was open: the proof binds this quantity only.
+    this.ticket.update((lines) =>
+      lines.map((item) => (item.productId === line.productId && item.quantity === line.quantity ? { ...item, unitPrice } : item))
+    );
+    this.proofs.update((map) =>
+      new Map(map).set(line.productId, { id: answer.id, quantity: line.quantity, unitPrice, cosigner: answer.cosigner.name })
+    );
+    this.failure.set(null);
   }
 
   protected remove(index: number): void {
@@ -479,7 +609,8 @@ export class CounterPage implements OnInit {
         productId: line.productId,
         description: '',
         quantity: quantityText(line.quantity),
-        unitPrice: line.unitPrice
+        unitPrice: line.unitPrice,
+        priceCosignatureId: this.proofOf(line)?.id ?? null
       }))
     );
     const text = JSON.stringify(body);
@@ -493,6 +624,7 @@ export class CounterPage implements OnInit {
       this.sentBody = null;
       this.issued.set(this.notice(sale));
       this.ticket.set([]);
+      this.proofs.set(new Map());
       this.paying.set(false);
       this.tendered.setValue(null);
       this.method.setValue('CASH');
@@ -557,6 +689,32 @@ export class CounterPage implements OnInit {
   private async refused(error: ApiError): Promise<void> {
     const params = { ...error.params } as Record<string, unknown>;
     switch (error.code) {
+      case 'SAL_PRICE_COSIGNATURE_REQUIRED':
+      case 'SAL_LIST_PRICE_CHANGED': {
+        // E21, E23 (slice 12d): the line goes back to the list price the server has; "Cambiar precio" asks the supervisor again.
+        const line = typeof params['lineNo'] === 'number' ? this.ticket()[(params['lineNo'] as number) - 1] : undefined;
+        if (line) {
+          this.branchPrices.delete(`${this.session()?.branch.id}|${line.productId}`);
+          this.details.delete(line.productId);
+          await this.reprice(line.productId);
+          if (typeof params['listPrice'] === 'number') {
+            const listPrice = params['listPrice'] as number;
+            this.ticket.update((lines) =>
+              lines.map((item) => (item.productId === line.productId ? { ...item, unitPrice: listPrice } : item))
+            );
+          }
+        }
+        this.failure.set({
+          key: errorKey(error.code),
+          params: { ...params, listPrice: typeof params['listPrice'] === 'number' ? formatMoney(params['listPrice']) : params['listPrice'] }
+        });
+        return;
+      }
+      case 'SAL_COSIGNATURE_INVALID':
+        // E22: a proof used, expired or for other values: the ticket back at its list prices.
+        await this.reprice();
+        this.failure.set({ key: errorKey(error.code), params });
+        return;
       case 'POS_SESSION_REQUIRED':
         // E18: the session was closed meanwhile (another tab): the header shows what is open now.
         this.failure.set({ key: errorKey(error.code), params, link: { route: ['/ventas/caja'], label: 'sales.counter.goToDesk' } });

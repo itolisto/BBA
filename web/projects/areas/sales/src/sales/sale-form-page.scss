@@ -181,3 +181,10 @@
   font-weight: var(--font-weight-semibold);
   font-variant-numeric: tabular-nums;
 }
+
+/* Slice 12d (BR-SAL-024): the associate discount in place of "Descuento". */
+.associate {
+  margin: 0;
+  font-weight: var(--font-weight-semibold);
+  color: var(--success);
+}

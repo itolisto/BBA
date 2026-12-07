@@ -249,9 +249,11 @@ export function addToTicket(
 /** The tier price of a quantity for a product with its tiers, else its base price (UC-SAL-003 A9). */
 export function priceFor(
   tiers: readonly PriceTier[] | null | undefined,
-  basePrice: number | null | undefined
+  basePrice: number | null | undefined,
+  branchPrice?: number | null
 ): (quantity: number) => number | null {
-  return (quantity) => tierPrice(tiers, quantity) ?? basePrice ?? null;
+  // Slice 12d (BR-INV-024): the branch's own price, whatever the quantity, replaces the tiers there.
+  return (quantity) => branchPrice ?? tierPrice(tiers, quantity) ?? basePrice ?? null;
 }
 
 /**

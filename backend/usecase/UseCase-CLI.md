@@ -1064,8 +1064,8 @@ Designed 2026-11-24 (roadmap increment 7a; the use case list approved by the use
 |---|---|
 | UC-CLI-001 | Implemented (backend and web, 2026-11-24); 7b-1 A3 (`receivablesBalance`, `receivablesTotal`): backend built 2026-11-25 (TC-SAL-003-21), web built 2026-11-25 (the tile "Cartera abierta", the column "Saldo", "Disponible" and "Facturar" on an ACTIVO row; TC-SAL-003-23) |
 | UC-CLI-002 | Implemented (backend and web, 2026-11-24); 7b-1 A3 (`receivablesBalance`): backend built 2026-11-25 (TC-SAL-003-21), web built 2026-11-25 (the section "Ventas y cuentas por cobrar" and "Facturar"; TC-SAL-003-23); 7b-2 A3 (the customer's receipts, "Registrar cobro", "Antigüedad") designed 2026-11-25 (TC-SAL-009-01): its backend is UC-SAL-007's, built 2026-11-25; web built 2026-11-25 (the latest 10 receipts, "Ver todos los cobros", "Registrar cobro", "Antigüedad" and "Pagada" on the latest sales); 10a-2 (backend and web 2026-11-27): a returned cheque's receipt listed "Devuelto" and the balance back by its amount, tested under UC-SAL-011 (TC-SAL-011-10) |
-| UC-CLI-003 | Implemented (backend and web, 2026-11-24) |
-| UC-CLI-004 | Implemented (backend and web, 2026-11-24) |
+| UC-CLI-003 | Implemented (backend and web, 2026-11-24); slice 12d (2026-12-07): `associate` backend (stage 3) and web (stage 4: "Asociado" in the dialog's "Crédito" section, never for the consumer final) |
+| UC-CLI-004 | Implemented (backend and web, 2026-11-24); slice 12d (2026-12-07): `associate` a sensitive field, backend (stage 3) and web (stage 4: its change warns that approval restarts; "Asociado: Sí/No" on the customer's page) |
 | UC-CLI-005 | Implemented (backend and web, 2026-11-24) |
 | UC-CLI-006 | Implemented (backend and web, 2026-11-24) |
 | UC-CLI-007 | Implemented (backend and web, 2026-11-24) |

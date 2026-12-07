@@ -51,6 +51,8 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'counter',
       'cash-desk',
       'cash-sessions',
+      // 12d (UC-SAL-013): the price changes at sale, for price_override.read.
+      'price-changes',
       'bank-accounts',
       'bank-movements',
       // 10a (UC-TRE-010, UC-TRE-016): the bank reconciliation and the card settlements.
@@ -63,6 +65,10 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'stock',
       'inventory-book',
       'transfers',
+      // 12d (UC-INV-023, UC-INV-026): "Fijación de precios", its three tabs filling V136's rail slots.
+      'price-lists',
+      'price-margins',
+      'price-history',
       'dimensions',
       'number-series',
       'users',

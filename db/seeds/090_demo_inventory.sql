@@ -2,7 +2,9 @@
 
 -- Demo products, their opening stock and one pending transfer (provenance: README.md). The first company's products follow the
 -- prototype's POS demo (DEMO_PRODUCTS38, L10766-10779: codes AB-..., price and cost in cents) plus a service; the second
--- company's three products are the stock the e2e specs move. Synthetic names.
+-- company's three products are the stock the e2e specs move. Synthetic names. Since slice 12d the first company also has three
+-- branch prices (BR-INV-024), each with its history row (BR-INV-025) by the finance manager, on products no e2e spec sells there:
+-- the adobada at 0101 below its base price, the oil and the rice at Escuintla (0201).
 --
 -- The stock enters as APERTURA movements through the real trigger, so balances, sequence and average cost are the database's
 -- (BR-INV-001). The pending transfer goes through a real one-step round (ADR-0017 amended), submitted by the purchasing
@@ -22,6 +24,9 @@ DECLARE
   rid uuid;
   tid uuid;
   num bigint;
+  bp record;
+  manager uuid;
+  cost bigint;
   yr int := extract(year FROM (now() AT TIME ZONE 'America/Guatemala'))::int;
 BEGIN
     PERFORM set_config('app.tenant_id', t::text, true);
@@ -77,6 +82,33 @@ BEGIN
       INSERT INTO stock_movement (tenant_id, product_id, branch_id, movement_date, kind, quantity_in, value_in)
       VALUES (t, pid, bid, date '2026-01-02', 'APERTURA', o.units * 1000, o.units * o.cost);
     END LOOP;
+
+  -- Slice 12d: branch prices (cents, IVA included), each written with its history row in this transaction (the guard checks both
+  -- at commit); a product and branch that already has a price is left as it is.
+  IF which = 1 THEN
+    SELECT u.id INTO manager FROM app_user u WHERE u.tenant_id = t AND u.email = 'finanzas@example.test';
+    IF manager IS NULL THEN
+      RAISE EXCEPTION 'seed 090: run 030_demo_users.sql first';
+    END IF;
+    FOR bp IN SELECT * FROM (VALUES
+      ('AB-010', '0101', 3800, 'Precio de mostrador de la sucursal Zona 12'),
+      ('AB-005', '0201', 2300, 'Precio competitivo en Escuintla'),
+      ('AB-003', '0201', 950, 'Flete a Escuintla incluido en el precio')
+    ) AS v (code, branch, price, reason) ORDER BY v.code
+    LOOP
+      SELECT id INTO pid FROM product WHERE tenant_id = t AND code = bp.code;
+      SELECT id INTO bid FROM branch WHERE tenant_id = t AND code = bp.branch;
+      CONTINUE WHEN EXISTS (SELECT 1 FROM product_branch_price WHERE tenant_id = t AND product_id = pid AND branch_id = bid);
+      INSERT INTO product_branch_price (tenant_id, product_id, branch_id, unit_price, created_by, updated_by)
+      VALUES (t, pid, bid, bp.price, manager, manager);
+      SELECT CASE WHEN b.quantity > 0 THEN (b.value * 1000 + b.quantity / 2) / b.quantity END INTO cost
+        FROM stock_balance b WHERE b.tenant_id = t AND b.product_id = pid AND b.branch_id = bid;
+      INSERT INTO product_price_change (id, tenant_id, product_id, branch_id, before_prices, after_prices, reason, below_cost, avg_cost,
+        changed_by, changed_at)
+      VALUES (uuidv7(), t, pid, bid, '[]'::jsonb, jsonb_build_array(jsonb_build_object('fromQuantity', 0, 'unitPrice', bp.price)),
+        bp.reason, false, cost, manager, now() - interval '3 days');
+    END LOOP;
+  END IF;
 
   -- One pending transfer in the first company: 24 bottles of water from ASTRA Zona 12 to Escuintla.
   IF which = 1 AND NOT EXISTS (SELECT 1 FROM stock_transfer WHERE tenant_id = t) THEN

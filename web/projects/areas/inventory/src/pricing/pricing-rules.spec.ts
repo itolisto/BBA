@@ -1,0 +1,90 @@
+import { belowCostRows, formatPercent, isoDay, parsePercent, percentText, scopeOf, sortedTiers } from './pricing-rules';
+
+describe('parsePercent', () => {
+  it('reads a percentage with up to two decimals as basis points', () => {
+    expect(parsePercent('7.5')).toBe(750);
+    expect(parsePercent('7,5')).toBe(750);
+    expect(parsePercent(' 7.50 % ')).toBe(750);
+    expect(parsePercent('5')).toBe(500);
+    expect(parsePercent('0')).toBe(0);
+    expect(parsePercent('4.35')).toBe(435);
+    expect(parsePercent('0.01')).toBe(1);
+    expect(parsePercent('50')).toBe(5000);
+  });
+
+  it('refuses what is not a percentage', () => {
+    expect(parsePercent('')).toBeNull();
+    expect(parsePercent('abc')).toBeNull();
+    expect(parsePercent('7.555')).toBeNull();
+    expect(parsePercent('-5')).toBeNull();
+    expect(parsePercent('1e2')).toBeNull();
+    expect(parsePercent('.5')).toBeNull();
+  });
+});
+
+describe('percentText and formatPercent', () => {
+  it('writes basis points as a percentage without trailing zeros', () => {
+    expect(percentText(750)).toBe('7.5');
+    expect(percentText(500)).toBe('5');
+    expect(percentText(1579)).toBe('15.79');
+    expect(percentText(5)).toBe('0.05');
+    expect(percentText(0)).toBe('0');
+    expect(percentText(-250)).toBe('-2.5');
+    expect(formatPercent(2000)).toBe('20 %');
+    expect(formatPercent(null)).toBe('—');
+  });
+
+  it('round-trips what it writes', () => {
+    for (const bp of [0, 1, 99, 435, 750, 1579, 5000]) expect(parsePercent(percentText(bp))).toBe(bp);
+  });
+});
+
+describe('belowCostRows', () => {
+  it('reads the branches of INV_PRICE_BELOW_COST, the costs null when hidden', () => {
+    expect(
+      belowCostRows({
+        branches: [
+          { branch: '0101', unitPrice: 1120, averageCost: 1000, netPrice: 950 },
+          { branch: '0201', unitPrice: 1120, averageCost: null, netPrice: null }
+        ]
+      })
+    ).toEqual([
+      { branch: '0101', unitPrice: 1120, averageCost: 1000, netPrice: 950 },
+      { branch: '0201', unitPrice: 1120, averageCost: null, netPrice: null }
+    ]);
+  });
+
+  it('answers no rows for params of another shape', () => {
+    expect(belowCostRows({})).toEqual([]);
+    expect(belowCostRows({ branches: 'x' })).toEqual([]);
+    expect(belowCostRows({ branches: [null, 3] })).toEqual([]);
+  });
+});
+
+describe('the history filters', () => {
+  it('keeps BASE or an id as the branch scope, nothing else', () => {
+    expect(scopeOf('BASE')).toBe('BASE');
+    expect(scopeOf('0193a5c2-7d10-7001-8a00-000000000001')).toBe('0193a5c2-7d10-7001-8a00-000000000001');
+    expect(scopeOf('otra')).toBeNull();
+    expect(scopeOf(undefined)).toBeNull();
+  });
+
+  it('keeps only real days', () => {
+    expect(isoDay('2026-12-07')).toBe('2026-12-07');
+    expect(isoDay('2026-02-30')).toBeNull();
+    expect(isoDay('07/12/2026')).toBeNull();
+    expect(isoDay(undefined)).toBeNull();
+  });
+
+  it('orders a row prices by quantity', () => {
+    expect(
+      sortedTiers([
+        { fromQuantity: 12000, unitPrice: 900 },
+        { fromQuantity: 0, unitPrice: 1050 }
+      ])
+    ).toEqual([
+      { fromQuantity: 0, unitPrice: 1050 },
+      { fromQuantity: 12000, unitPrice: 900 }
+    ]);
+  });
+});

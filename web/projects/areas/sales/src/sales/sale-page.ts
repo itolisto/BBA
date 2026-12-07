@@ -311,6 +311,17 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                           'sales.line.listPrice' | translate: { price: money(line.listPrice) }
                         }}</span>
                       }
+                      @if (line.priceAuthorization; as authorized) {
+                        <span class="description text-secondary text-caption" data-testid="price-authorization">{{
+                          'sales.page.authorizedBy'
+                            | translate
+                              : {
+                                  name: authorized.cosigner.name ?? '—',
+                                  reason: authorized.reason,
+                                  when: instant(authorized.authorizedAt)
+                                }
+                        }}</span>
+                      }
                     </th>
                     <td class="num cell-nowrap">{{ quantity(line.quantity) }} {{ line.product.unit }}</td>
                     <td class="num cell-nowrap">{{ money(line.unitPrice) }}</td>
@@ -333,9 +344,27 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 <dd data-testid="total-subtotal">Q {{ money(s.subtotal) }}</dd>
               </div>
               <div>
-                <dt>{{ 'sales.totals.discount' | translate }}</dt>
+                <dt>
+                  {{
+                    s.discountKind === 'ASSOCIATE'
+                      ? ('sales.totals.discountAssociate' | translate: { rate: rateBp(s.associateRate) })
+                      : ('sales.totals.discount' | translate)
+                  }}
+                </dt>
                 <dd data-testid="total-discount">Q {{ money(s.discount) }}</dd>
               </div>
+              @if (s.discountAuthorization; as authorized) {
+                <div>
+                  <dt class="text-secondary text-caption">{{ 'sales.page.discountAuthorization' | translate }}</dt>
+                  <dd class="text-secondary text-caption" data-testid="discount-authorization">
+                    {{
+                      'sales.page.authorizedBy'
+                        | translate
+                          : { name: authorized.cosigner.name ?? '—', reason: authorized.reason, when: instant(authorized.authorizedAt) }
+                    }}
+                  </dd>
+                </div>
+              }
               <div>
                 <dt>{{ 'sales.totals.base' | translate }}</dt>
                 <dd data-testid="total-base">Q {{ money(s.base) }}</dd>
@@ -604,6 +633,11 @@ export class SalePage {
 
   protected instant(iso: string | null | undefined): string {
     return iso ? formatInstant(iso) : '';
+  }
+
+  /** A rate in basis points as "5" or "7.5" (percent), the associate's (BR-SAL-024). */
+  protected rateBp(bp: number | null | undefined): string {
+    return bp === null || bp === undefined ? '—' : formatQuantity(bp * 10);
   }
 
   protected money(cents: number): string {

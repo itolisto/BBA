@@ -83,7 +83,8 @@ const PAGE_SIZE = 200;
  * mark switched on among them). The three accounts offer only what BR-CLI-012 allows: the IVA debit account may only be the role's,
  * so it shows the system account instead of a picker (a picker stays, offering only the stored account, for a customer saved with an
  * own one). A change of the NIT or the legal name switches "perfil fiscal verificado" off, as the API does (BR-CLI-011); switched on
- * again it is sent, and the change restarts approval. The consumer final's dialog offers only its five contact fields (BR-CLI-007).
+ * again it is sent, and the change restarts approval. Since slice 12d "Asociado" (BR-SAL-024), a sensitive change too (BR-CLI-004).
+ * The consumer final's dialog offers only its five contact fields (BR-CLI-007), so never "Asociado".
  * Closes with the saved customer.
  */
 @Component({
@@ -210,6 +211,15 @@ const PAGE_SIZE = 200;
                     name="creditDays"
                   />
                 }
+              </div>
+              <div class="switches">
+                <bba-switch
+                  data-field="associate"
+                  data-testid="customer-associate"
+                  [label]="'partners.customers.fields.associate' | translate"
+                  [control]="associate"
+                  [hint]="'partners.customers.dialog.associateHint' | translate"
+                />
               </div>
             </section>
 
@@ -432,6 +442,8 @@ export class CustomerDialog implements OnInit {
   protected readonly creditLimit = new FormControl<number | null>(null);
   protected readonly validUntil = new FormControl('', { nonNullable: true });
   protected readonly fiscalVerified = new FormControl(false, { nonNullable: true });
+  /** "Asociado" (slice 12d, BR-SAL-024): the associate discount at the till; never on the consumer final, whose form lacks it. */
+  protected readonly associate = new FormControl(false, { nonNullable: true });
 
   private readonly mode = signal({ credit: false, exempt: false });
   protected readonly credit = computed(() => this.mode().credit);
@@ -460,7 +472,7 @@ export class CustomerDialog implements OnInit {
       this.syncMarks();
       this.changed.set(this.diff());
     };
-    for (const control of [this.form, this.creditLimit, this.validUntil, this.fiscalVerified] as AbstractControl[]) {
+    for (const control of [this.form, this.creditLimit, this.validUntil, this.fiscalVerified, this.associate] as AbstractControl[]) {
       control.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(refresh);
     }
     if (this.finalConsumer) return;
@@ -612,6 +624,8 @@ export class CustomerDialog implements OnInit {
         return this.validUntil;
       case 'fiscalVerified':
         return this.fiscalVerified;
+      case 'associate':
+        return this.associate;
       case 'creditEnabled':
         return this.form.get('creditMode');
       case 'vatExempt':
@@ -709,6 +723,7 @@ export class CustomerDialog implements OnInit {
     out['exemptionDocument'] = exempt ? textOf('exemptionDocument') : null;
     out['exemptionValidUntil'] = exempt && this.validUntil.value !== '' ? this.validUntil.value : null;
     out['fiscalVerified'] = this.fiscalVerified.value;
+    out['associate'] = this.associate.value;
     for (const field of [...ACCOUNT_ROLES.map((a) => a.field), ...DIMENSIONS.map((d) => d.field)]) out[field] = raw[field] ?? null;
     return out;
   }
@@ -732,6 +747,7 @@ export class CustomerDialog implements OnInit {
       exemptionDocument: c.exemptionDocument ?? null,
       exemptionValidUntil: c.exemptionValidUntil ?? null,
       fiscalVerified: c.fiscalVerified,
+      associate: c.associate,
       receivablesAccountId: c.receivablesAccount?.id ?? null,
       salesAccountId: c.salesAccount?.id ?? null,
       vatDebitAccountId: c.vatDebitAccount?.id ?? null,
@@ -756,6 +772,7 @@ export class CustomerDialog implements OnInit {
     this.creditLimit.setValue(c.creditEnabled ? c.creditLimit : null, { emitEvent: false });
     this.validUntil.setValue(c.exemptionValidUntil ?? '', { emitEvent: false });
     this.fiscalVerified.setValue(c.fiscalVerified, { emitEvent: false });
+    this.associate.setValue(c.associate === true, { emitEvent: false });
   }
 
   /**

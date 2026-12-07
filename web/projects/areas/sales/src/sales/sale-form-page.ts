@@ -9,6 +9,7 @@ import {
   type ValidationErrors,
   Validators
 } from '@angular/forms';
+import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { AccountResponse, BankAccountResponse, CashSessionResponse, CustomerResponse, ProductResponse, SaleResponse } from '@bba/api';
 import { CliApi } from '@bba/api/cli';
@@ -28,6 +29,7 @@ import {
   ConfirmDialogService,
   DateInputComponent,
   ErrorStateComponent,
+  dialogSize,
   FieldComponent,
   MoneyInputComponent,
   PageHeaderComponent,
@@ -44,9 +46,12 @@ import {
 import { NO_DIMENSIONS, loadDimensionOptions } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, startWith } from 'rxjs';
+import { type CoSignRequest, type CoSignResult, type CoSignStale, CoSignDialog } from '../cosign/cosign-dialog';
 import {
+  type BranchListPrice,
   type DimensionField,
   type DraftLine,
+  type HeldProof,
   FINAL_CONSUMER_LIMIT,
   FIRST_SALE_DATE,
   MAX_LINE_QUANTITY,
@@ -57,18 +62,22 @@ import {
   SALE_DESCRIPTION_LENGTH,
   SALE_NOTES_LENGTH,
   type SaleCondition,
+  associateDiscount,
   availableCredit,
   dimensionField,
+  discountProofKey,
   exemptionExpired,
   fieldPath,
   idFilterOf,
   itemRequiredDimensions,
+  lineProofKey,
+  listPriceOf,
   previewEntry,
   proposedDimensions,
   requiredDimensions,
   saleBody,
   saleTotals,
-  tierPrice,
+  usableProof,
   vatRateOn
 } from '../sale-rules';
 import { changeOf } from '../cash-rules';
@@ -124,7 +133,10 @@ function newLine() {
     description: new FormControl('', { nonNullable: true, validators: Validators.maxLength(SALE_DESCRIPTION_LENGTH) }),
     quantity: new FormControl('1', { nonNullable: true, validators: [Validators.required, lineQuantity] }),
     unitPrice: new FormControl<number | null>(null, [Validators.required, Validators.min(1), Validators.max(MAX_UNIT_PRICE)]),
-    /** The tier price the page last proposed; while the price equals it, a new quantity proposes again. Not sent. */
+    /**
+     * The line's list price at the branch (slice 12d, BR-INV-024: the branch's price, else the tier of the quantity); while the price
+     * equals it, a new quantity or branch proposes again, and a price other than it needs the supervisor (BR-SAL-023). Not sent.
+     */
     proposed: new FormControl<number | null>(null)
   });
 }
@@ -190,6 +202,14 @@ export class SaleFormPage implements OnInit {
   protected readonly failure = signal<Failure | null>(null);
   /** Each product's detail (its tiers and its stock per branch), read once when a line first names it. */
   private readonly details = signal<ReadonlyMap<string, ProductResponse>>(new Map());
+  /** Slice 12d (UC-INV-023): each product's list price at a branch, by `branch|product`; null when the branch list has none. */
+  private readonly branchPrices = signal<ReadonlyMap<string, BranchListPrice | null>>(new Map());
+  /** BR-SAL-024: the company's associate rate (UC-INV-027), basis points; null until read. */
+  private readonly associateRate = signal<number | null>(null);
+  /** BR-AUTH-011: the supervisor's proofs the page holds, per line and for the discount, reused while their values hold. */
+  private readonly lineProofs = new Map<Line, HeldProof>();
+  private discountProof: HeldProof | null = null;
+  private readonly dialog = inject(MatDialog);
   private readonly key = new IdempotencyKey();
 
   protected readonly customerId = new FormControl<string | null>(null, Validators.required);
@@ -322,6 +342,13 @@ export class SaleFormPage implements OnInit {
     return this.receivedIn.value === CASH ? changeOf(this.cashTendered.value, this.summary().totals.total) : null;
   });
 
+  /** BR-SAL-024: a sale counted in a cash session whose customer is an associate (the server's own test, A12). */
+  protected readonly associateAtTill = computed(() => this.counted() && (this.customer()?.associate ?? false));
+  protected associateRateText(): string {
+    const rate = this.associateRate();
+    return rate === null ? '—' : formatQuantity(rate * 10);
+  }
+
   protected readonly cash = computed(() => {
     this.formChanges();
     return this.condition.value !== 'CREDITO';
@@ -339,7 +366,14 @@ export class SaleFormPage implements OnInit {
       quantity: row.controls.quantity.value,
       unitPrice: row.controls.unitPrice.value
     }));
-    const totals = saleTotals(draft, this.discount.value ?? 0, exempt, rate);
+    // BR-SAL-024: an associate's sale at the till takes the associate discount the server computes, never a typed one.
+    const associate = this.associateAtTill();
+    const firstTotals = saleTotals(draft, associate ? 0 : (this.discount.value ?? 0), exempt, rate);
+    const associateRate = this.associateRate();
+    const totals =
+      associate && associateRate !== null
+        ? saleTotals(draft, associateDiscount(firstTotals.subtotal, associateRate), exempt, rate)
+        : firstTotals;
     const credit = this.condition.value === 'CREDITO';
     const role = (name: string) => choices?.roles.get(name) ?? null;
     const named = (ref: { id: string; code: string; name: string } | null | undefined): PreviewAccount | null =>
@@ -394,7 +428,7 @@ export class SaleFormPage implements OnInit {
   protected readonly overLimit = computed(() => this.finalConsumer() && this.summary().totals.total >= FINAL_CONSUMER_LIMIT);
   protected readonly discountTooHigh = computed(() => {
     this.formChanges();
-    return (this.discount.value ?? 0) > this.summary().totals.subtotal;
+    return !this.associateAtTill() && (this.discount.value ?? 0) > this.summary().totals.subtotal;
   });
 
   ngOnInit(): void {
@@ -404,6 +438,8 @@ export class SaleFormPage implements OnInit {
       this.receivedIn.setValidators(value === 'CREDITO' ? null : Validators.required);
       this.receivedIn.updateValueAndValidity({ emitEvent: false });
     });
+    // Slice 12d (BR-INV-024): another branch has its own list prices.
+    this.branchId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => void this.repriceAll());
     // 7d (BR-POS-004): "Caja" or "Tarjeta" propose the branch of the user's open session when the branch has none of its own.
     this.receivedIn.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => {
       if (value !== CASH) this.cashTendered.setValue(null, { emitEvent: false });
@@ -418,15 +454,18 @@ export class SaleFormPage implements OnInit {
     try {
       const canAccounts = this.session.can('account.read');
       const canBanks = this.session.can('bank.read');
-      const [customers, products, dimensions, accounts, roles, banks, sessions] = await Promise.all([
+      const canProducts = this.session.can('product.read');
+      const [customers, products, dimensions, accounts, roles, banks, sessions, settings] = await Promise.all([
         loadCustomers(this.customersApi, 'ACTIVO'),
         this.session.can('product.read') ? loadProducts(this.inventory) : Promise.resolve([]),
         this.session.can('dimension.read') ? loadDimensionOptions(this.dimensions) : Promise.resolve(NO_DIMENSIONS),
         canAccounts ? loadAccounts(this.coa) : Promise.resolve([]),
         canAccounts ? firstValueFrom(this.coa.listSystemAccounts()) : Promise.resolve({ items: [] }),
         canBanks ? loadBankAccounts(this.treasury).catch(() => []) : Promise.resolve([]),
-        this.canCash ? myOpenSessions(this.pos).catch(() => []) : Promise.resolve([])
+        this.canCash ? myOpenSessions(this.pos).catch(() => []) : Promise.resolve([]),
+        canProducts ? firstValueFrom(this.inventory.getPriceSettings()).catch(() => null) : Promise.resolve(null)
       ]);
+      this.associateRate.set(settings?.associateDiscountBp ?? null);
       const roleAccounts = new Map<string, PreviewAccount>();
       for (const item of roles.items) {
         if (item.account) roleAccounts.set(item.role, { id: item.account.id, code: item.account.code, name: item.account.name });
@@ -520,7 +559,10 @@ export class SaleFormPage implements OnInit {
     if (this.lines.length > 1) this.lines.removeAt(index);
   }
 
-  /** A product chosen: its detail is read once (tiers, stock per branch), then its tier price replaces the line's price. */
+  /**
+   * A product chosen: its detail is read once (tiers, stock per branch) and its list price at the branch (slice 12d), then the list
+   * price replaces the line's price.
+   */
   private async productChanged(row: Line, id: string | null): Promise<void> {
     if (!id) return;
     if (!this.details().has(id)) {
@@ -528,25 +570,67 @@ export class SaleFormPage implements OnInit {
         const detail = await firstValueFrom(this.inventory.getProduct({ path: { id } }));
         this.details.update((map) => new Map(map).set(id, detail));
       } catch {
-        // Without the detail the list's base price is proposed; the server takes the tier price anyway (A9).
+        // Without the detail the list's base price is proposed; the server takes the list price anyway (A9).
       }
     }
+    await this.readBranchPrice(this.branchId.value, id);
     if (row.controls.productId.value === id) this.propose(row, true);
   }
 
+  /** Slice 12d (UC-INV-023): a product's list price at a branch, read once per branch and product; nothing without `product.read`. */
+  private async readBranchPrice(branchId: string | null, productId: string): Promise<void> {
+    const code = this.product(productId)?.code;
+    const key = `${branchId}|${productId}`;
+    if (!branchId || !code || this.branchPrices().has(key) || !this.session.can('product.read')) return;
+    try {
+      const list = await firstValueFrom(this.inventory.listSalePrices({ query: { branchId, q: code, size: 20 } }));
+      const item = list.items.find((entry) => entry.product.id === productId);
+      this.associateRate.set(list.associateDiscountBp);
+      this.branchPrices.update((map) => new Map(map).set(key, item ? { source: item.source, listPrice: item.listPrice } : null));
+    } catch {
+      // The tiers stand in; the server answers with the list price if it differs (E21).
+    }
+  }
+
+  /** Slice 12d: another branch, so every line's list price again; a price the user typed stays. */
+  private async repriceAll(): Promise<void> {
+    const branch = this.branchId.value;
+    await Promise.all(
+      this.lines.controls.map(async (row) => {
+        const id = row.controls.productId.value;
+        if (!id) return;
+        await this.readBranchPrice(branch, id);
+        this.propose(row);
+      })
+    );
+  }
+
   /**
-   * BR-INV-006: the tier price of the quantity. A new product always takes its own price ([force]); a new quantity changes the price
-   * only while the user has not typed one of their own.
+   * The list price of the line (BR-INV-024, the branch's, else the tier of the quantity). A new product always takes it ([force]); a
+   * new quantity or branch changes the price only while the user has not typed one of their own; the list price is kept either way,
+   * so a price off it asks for the supervisor (BR-SAL-023).
    */
   private propose(row: Line, force = false): void {
     const id = row.controls.productId.value;
     if (!id) return;
     const detail = this.details().get(id);
-    const price = tierPrice(detail?.priceTiers, parseQuantity(row.controls.quantity.value)) ?? this.product(id)?.basePrice ?? null;
+    const branch = this.branchPrices().get(`${this.branchId.value}|${id}`);
+    const price = listPriceOf(branch, detail?.priceTiers, parseQuantity(row.controls.quantity.value), this.product(id)?.basePrice);
+    if (price === null) return;
     const current = row.controls.unitPrice.value;
-    if (price !== null && (force || current === null || current === row.controls.proposed.value)) {
+    if (force || current === null || current === row.controls.proposed.value) {
       row.patchValue({ unitPrice: price, proposed: price });
+    } else {
+      row.patchValue({ proposed: price });
     }
+  }
+
+  /** "Precio de lista Q 50.00: requiere autorización" under a price off the list (BR-SAL-023); null at the list price. */
+  protected offList(row: Line): string | null {
+    this.formChanges();
+    const list = row.controls.proposed.value;
+    const price = row.controls.unitPrice.value;
+    return list !== null && price !== null && price !== list ? formatMoney(list) : null;
   }
 
   private product(id: string | null): ProductResponse | null {
@@ -626,6 +710,12 @@ export class SaleFormPage implements OnInit {
     const customer = this.customer()!;
     const credit = this.condition.value === 'CREDITO';
     this.saving.set(true);
+    // Slice 12d (BR-SAL-023): a price off the list and a manual discount, each with the supervisor's authorisation first.
+    const authorised = await this.authorise(customer.id, summary.totals.subtotal);
+    if (!authorised) {
+      this.saving.set(false);
+      return;
+    }
     const confirmed = await firstValueFrom(
       this.confirm.confirm({
         title: 'sales.form.confirm.title',
@@ -653,19 +743,22 @@ export class SaleFormPage implements OnInit {
         bankAccountId: value.receivedIn && value.receivedIn !== CASH && value.receivedIn !== CARD ? value.receivedIn : null,
         card: value.receivedIn === CARD,
         cashTendered: value.receivedIn === CASH ? value.cashTendered : null,
-        discount: value.discount ?? 0,
+        discount: this.associateAtTill() ? 0 : (value.discount ?? 0),
+        discountCosignatureId: this.associateAtTill() ? null : (this.discountProof?.id ?? null),
         notes: value.notes
       },
-      value.lines.map((line) => ({
+      value.lines.map((line, index) => ({
         productId: line.productId!,
         description: line.description,
         quantity: line.quantity,
-        unitPrice: line.unitPrice ?? 0
+        unitPrice: line.unitPrice ?? 0,
+        priceCosignatureId: line.unitPrice !== line.proposed ? (this.lineProofs.get(this.lines.at(index))?.id ?? null) : null
       }))
     );
     try {
       const sale = await firstValueFrom(this.api.issueSale({ header: { 'Idempotency-Key': this.key.current() } }, body));
       this.key.renew();
+      this.forgetProofs();
       this.announce(sale);
       void this.router.navigate(['/ventas', sale.id]);
     } catch (error) {
@@ -673,6 +766,107 @@ export class SaleFormPage implements OnInit {
     } finally {
       this.saving.set(false);
     }
+  }
+
+  /**
+   * BR-SAL-023: for each line priced off its list price and for a manual discount, the supervisor's proof (UC-AUTH-015), asked in
+   * the dialog unless one the page holds is still good for the same values. False when the user cancels; a price the server says is
+   * the list price now takes it and needs none.
+   */
+  private async authorise(customerId: string, subtotal: number): Promise<boolean> {
+    const branchId = this.branchId.value!;
+    const now = Date.now();
+    for (const [index, row] of this.lines.controls.entries()) {
+      const { productId, unitPrice, proposed } = row.getRawValue();
+      const quantity = parseQuantity(row.controls.quantity.value);
+      if (!productId || unitPrice === null || proposed === null || quantity === null || unitPrice === proposed) {
+        this.lineProofs.delete(row);
+        continue;
+      }
+      const key = lineProofKey(branchId, customerId, productId, quantity, proposed, unitPrice);
+      if (usableProof(this.lineProofs.get(row), key, now)) continue;
+      const product = this.product(productId);
+      const answer = await this.cosign({
+        purpose: 'PRICE_OVERRIDE',
+        subject: { branchId, customerId, productId, quantity, unitPrice },
+        summary: this.t('cosign.lineSummary', {
+          no: index + 1,
+          product: product ? `${product.code} ${product.name}` : '',
+          price: formatMoney(unitPrice),
+          list: formatMoney(proposed)
+        })
+      });
+      if (!answer) return false;
+      if ('stale' in answer) {
+        // The price typed is the list price now (UC-AUTH-015 E2): nothing to authorise for it; another price asks again.
+        if (answer.listPrice === null) return false;
+        this.relist(row, answer.listPrice);
+        if (row.controls.unitPrice.value !== row.controls.proposed.value) return this.authorise(customerId, subtotal);
+        continue;
+      }
+      this.lineProofs.set(row, { id: answer.id, key, at: now, cosigner: answer.cosigner.name });
+    }
+    const discount = this.discount.value ?? 0;
+    if (this.associateAtTill() || discount <= 0) {
+      this.discountProof = null;
+      return true;
+    }
+    const key = discountProofKey(branchId, customerId, subtotal, discount);
+    if (usableProof(this.discountProof, key, now)) return true;
+    const answer = await this.cosign({
+      purpose: 'SALE_DISCOUNT',
+      subject: { branchId, customerId, subtotal, discount },
+      summary: this.t('cosign.discountSummary', { discount: formatMoney(discount), subtotal: formatMoney(subtotal) })
+    });
+    if (!answer || 'stale' in answer) return false;
+    this.discountProof = { id: answer.id, key, at: now, cosigner: answer.cosigner.name };
+    return true;
+  }
+
+  /**
+   * The server's list price for a line (E21, E23, or the dialog's stale answer): a price the user had not typed follows it, one they
+   * typed keeps and asks the supervisor; the product's prices are read again so a new quantity proposes the server's.
+   */
+  private relist(row: Line, listPrice: number): void {
+    const { unitPrice, proposed, productId } = row.getRawValue();
+    row.patchValue(unitPrice === null || unitPrice === proposed ? { unitPrice: listPrice, proposed: listPrice } : { proposed: listPrice });
+    this.lineProofs.delete(row);
+    if (!productId) return;
+    this.branchPrices.update((map) => {
+      const next = new Map(map);
+      next.delete(`${this.branchId.value}|${productId}`);
+      return next;
+    });
+    this.details.update((map) => {
+      const next = new Map(map);
+      next.delete(productId);
+      return next;
+    });
+    void this.reread(productId);
+  }
+
+  /** A product's detail and its branch price read again, without proposing (the line keeps the price [relist] gave it). */
+  private async reread(productId: string): Promise<void> {
+    try {
+      const detail = await firstValueFrom(this.inventory.getProduct({ path: { id: productId } }));
+      this.details.update((map) => new Map(map).set(productId, detail));
+    } catch {
+      // The server's answer stays the line's list price until the next read.
+    }
+    await this.readBranchPrice(this.branchId.value, productId);
+  }
+
+  private cosign(request: CoSignRequest): Promise<CoSignResult | CoSignStale | undefined> {
+    return firstValueFrom(
+      this.dialog
+        .open<CoSignDialog, CoSignRequest, CoSignResult | CoSignStale>(CoSignDialog, { ...dialogSize('sm'), data: request })
+        .afterClosed()
+    );
+  }
+
+  private forgetProofs(): void {
+    this.lineProofs.clear();
+    this.discountProof = null;
   }
 
   /** UC-SAL-003 steps 15, A1 and A2: the notice follows the FEL state the answer carries. */
@@ -696,6 +890,8 @@ export class SaleFormPage implements OnInit {
 
   /** A refused issue: field errors under their fields and lines; the refusals with their figures and, where useful, a link. */
   private refused(error: ApiError): void {
+    // E22 (slice 12d): a proof the server does not know any more (another user's, or gone) is asked again.
+    if (error.fieldErrors.some((item) => item.field.endsWith('osignatureId'))) this.forgetProofs();
     for (const item of error.fieldErrors) {
       const control = this.controlOf(item.field);
       if (!control) continue;
@@ -719,6 +915,19 @@ export class SaleFormPage implements OnInit {
         ? { route: ['/socios/clientes', this.customerId.value], label: 'sales.form.openCustomer' }
         : undefined;
     switch (error.code) {
+      case 'SAL_PRICE_COSIGNATURE_REQUIRED':
+      case 'SAL_LIST_PRICE_CHANGED': {
+        // E21, E23 (slice 12d): the line's list price as the server has it now; "Emitir factura" asks the supervisor again.
+        const row = typeof params['lineNo'] === 'number' ? this.lines.at((params['lineNo'] as number) - 1) : null;
+        if (row && typeof params['listPrice'] === 'number') this.relist(row, params['listPrice'] as number);
+        this.failure.set({ key: errorKey(error.code), params: { ...params, listPrice: money('listPrice') } });
+        return;
+      }
+      case 'SAL_COSIGNATURE_INVALID':
+        // E22: a proof used, expired or for other values; the next "Emitir factura" asks again.
+        this.forgetProofs();
+        this.failure.set({ key: errorKey(error.code), params });
+        return;
       case 'SAL_CREDIT_LIMIT_EXCEEDED':
         this.failure.set({
           key: errorKey(error.code),

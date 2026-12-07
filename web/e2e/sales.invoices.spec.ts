@@ -9,11 +9,13 @@ import {
   SALE_PRODUCT,
   SALE_SERVICE,
   customerByName,
+  coSignDiscount,
   ensureCashSession,
   finalConsumerId,
   issueSale,
   money,
   saleOf,
+  supervisorSigns,
   voidSales
 } from './support/sales';
 import { USERS, signIn } from './support/session';
@@ -95,10 +97,13 @@ test.describe('UC-SAL-002 See a sale', () => {
     let id: string | null = null;
     try {
       const customer = await customerByName(page, CREDIT_CUSTOMER);
+      // Slice 12d (BR-SAL-023): a manual discount carries the supervisor's proof, for the subtotal of 2 × Q5.00 + Q25.00.
+      const discountCosignatureId = await coSignDiscount(page, { customerId: customer.id, subtotal: 3_500, discount: 350 });
       const issued = await issueSale(page, {
         customerId: customer.id,
         condition: 'CREDITO',
         discount: 350,
+        discountCosignatureId,
         lines: [
           { code: SALE_PRODUCT, units: 2 },
           { code: SALE_SERVICE, units: 1 }
@@ -174,12 +179,15 @@ test.describe('UC-SAL-003 Issue a sale invoice', () => {
 
       const answer = page.waitForResponse((response) => response.url().endsWith('/api/v1/sales') && response.request().method() === 'POST');
       await page.getByTestId('issue-sale').getByRole('button').click();
+      // Slice 12d (BR-SAL-023): the manual discount asks the supervisor first.
+      await supervisorSigns(page, 'Cliente frecuente del hotel');
       await confirmDialog(page, 'Emitir factura');
       const created = await answer;
       expect(created.status()).toBe(201);
       const sale = (await created.json()) as Awaited<ReturnType<typeof saleOf>>;
       id = sale.id;
       await expect(page.getByText(`Se emitió la factura ${sale.number}: certificada.`)).toBeVisible();
+      await expect(page.getByTestId('discount-authorization')).toContainText('Cliente frecuente del hotel');
       await expect(page).toHaveURL(new RegExp(`/ventas/${sale.id}$`));
       await expect(status(page)).toHaveText('Certificada');
       await expect(page.getByTestId('sale-dte')).toContainText(sale.fel.number!);

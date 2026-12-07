@@ -23,6 +23,21 @@ export const SALES_MENU: MenuGroup = {
       alsoRequires: ['cash.operate']
     },
     { id: 'cash-desk', label: 'sales.menu.cashDesk', icon: 'point_of_sale', route: '/ventas/caja', permission: 'cash.operate' },
-    { id: 'cash-sessions', label: 'sales.menu.cashSessions', icon: 'work_history', route: '/ventas/caja/sesiones', permission: 'cash.read' }
+    {
+      id: 'cash-sessions',
+      label: 'sales.menu.cashSessions',
+      icon: 'work_history',
+      route: '/ventas/caja/sesiones',
+      permission: 'cash.read'
+    },
+    {
+      id: 'price-changes',
+      label: 'sales.menu.priceChanges',
+      icon: 'history',
+      route: '/ventas/cambios-de-precio',
+      permission: 'price_override.read',
+      // Slice 12d (UC-SAL-013): V136 has no slot for it; last in Ventas.
+      group: 'sales'
+    }
   ]
 };
