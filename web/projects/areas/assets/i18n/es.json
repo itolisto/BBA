@@ -1,0 +1,204 @@
+{
+  "assets": {
+    "menu": {
+      "register": "Maestro de activos fijos",
+      "location": "Existencias por ubicación",
+      "book": "Libro de activos fijos"
+    },
+    "common": {
+      "code": "Código",
+      "asset": "Activo",
+      "class": "Clase",
+      "allClasses": "Todas las clases",
+      "branch": "Sucursal",
+      "allBranches": "Todas las sucursales",
+      "costCenter": "Centro de costo",
+      "allCostCenters": "Todos los centros de costo",
+      "businessLine": "Línea de negocio",
+      "status": "Estado",
+      "description": "Descripción",
+      "serial": "Serie",
+      "custodian": "Custodio",
+      "previousCode": "Código anterior",
+      "reference": "Referencia",
+      "acquisitionDate": "Fecha de adquisición",
+      "cost": "Costo capitalizado",
+      "accumulated": "Depreciación acumulada",
+      "bookValue": "Valor en libros",
+      "startMonth": "Mes de inicio de la depreciación",
+      "openingAccumulated": "Depreciación acumulada al cargar",
+      "depreciatedThrough": "Depreciado hasta"
+    },
+    "status": {
+      "ACTIVO": "Activo",
+      "ANULADO": "Anulado"
+    },
+    "origin": {
+      "CARGA_INICIAL": "Carga inicial"
+    },
+    "state": {
+      "inactiveClass": "Inactiva"
+    },
+    "filter": {
+      "active": "Activos",
+      "voided": "Anulados",
+      "all": "Todos"
+    },
+    "register": {
+      "title": "Maestro de activos fijos",
+      "subtitle": "Bienes de uso de la empresa: su costo capitalizado, su depreciación acumulada y su valor en libros.",
+      "toBook": "Libro de activos fijos",
+      "toLoad": "Carga inicial",
+      "search": "Buscar código, descripción, serie o custodio",
+      "loading": "Cargando los activos…",
+      "count": "{{count}} activos",
+      "countOne": "1 activo",
+      "empty": "Aún no hay activos fijos.",
+      "emptyBody": "Los activos que la empresa ya tenía entran con la carga inicial.",
+      "emptyFiltered": "No hay activos registrados con estos filtros."
+    },
+    "location": {
+      "title": "Existencias por ubicación",
+      "subtitle": "Consulta de bienes de uso por sucursal y centro de costo, independiente de la mercadería.",
+      "toRegister": "Maestro de activos"
+    },
+    "classes": {
+      "title": "Parámetros de depreciación",
+      "note": "Las clases y sus tasas anuales son las del catálogo de cuentas, provisionales hasta que el contador las confirme; no se cambian desde aquí.",
+      "loading": "Cargando las clases…",
+      "rate": "Tasa anual",
+      "assetAccount": "Cuenta de activo",
+      "accumulatedAccount": "Cuenta de depreciación acumulada",
+      "expenseAccount": "Cuenta de gasto por depreciación",
+      "assets": "Activos"
+    },
+    "asset": {
+      "loading": "Cargando el activo…",
+      "back": "Volver al maestro",
+      "edit": "Editar",
+      "void": "Anular",
+      "saved": "Activo actualizado.",
+      "voided": "Activo {{code}} anulado.",
+      "voidedNote": "Anulado el {{date}} por {{name}}. Motivo: {{reason}}",
+      "data": "Datos",
+      "values": "Valores",
+      "accounts": "Cuentas de su clase",
+      "depreciation": "Depreciación mensual",
+      "noDepreciation": "Sin depreciaciones",
+      "month": "Mes",
+      "entry": "Partida",
+      "amount": "Depreciación",
+      "origin": "Origen",
+      "rate": "Tasa anual",
+      "classRate": "la de su clase: {{rate}}",
+      "loadedBy": "Cargado por",
+      "firstMonth": "Primer mes por depreciar",
+      "fullyDepreciated": "Totalmente depreciado",
+      "confirm": {
+        "title": "¿Anular el activo {{code}}?",
+        "message": "El activo sale del maestro, del libro y de la depreciación. Úselo para un activo cargado por error: no registró ninguna partida.",
+        "warning": "Un activo anulado ya no se puede modificar.",
+        "confirm": "Anular",
+        "reason": "Motivo de la anulación"
+      }
+    },
+    "dialog": {
+      "title": "Editar el activo {{code}}",
+      "rate": "Tasa anual (%)",
+      "rateHint": "Mayor que 0 y como máximo la de su clase ({{max}}).",
+      "rateInvalid": "Escriba un porcentaje mayor que 0 con hasta dos decimales.",
+      "businessLineHint": "Requerida cuando la cuenta de gasto de su clase la exige.",
+      "monthHint": "Mes y año, como 01/2026.",
+      "monthInvalid": "Escriba el mes como MM/AAAA.",
+      "depreciatedThroughHint": "Solo con depreciación acumulada al cargar: el último mes que esa depreciación cubre (MM/AAAA).",
+      "cancel": "Cancelar",
+      "save": "Guardar",
+      "conflict": "Otra persona cambió este activo. Se cargó lo que está guardado ahora; revise sus cambios y vuelva a guardar.",
+      "dimensionRequired": {
+        "BUSINESS_LINE": "La cuenta de gasto de la clase exige una línea de negocio: indique una.",
+        "PROJECT": "La cuenta de gasto de la clase exige un proyecto, que un activo no lleva: elija otra clase o pida que se revise la cuenta."
+      }
+    },
+    "periodRefused": {
+      "JRN_PERIOD_CLOSED": "El mes {{month}} está cerrado: la depreciación del activo hasta ese mes debe estar en el monto cargado, o el mes debe reabrirse.",
+      "JRN_PERIOD_MISSING": "No se ha abierto el ejercicio del mes {{month}}: ábralo, o cargue la depreciación hasta ese mes en el monto."
+    },
+    "load": {
+      "title": "Carga inicial de activos fijos",
+      "subtitle": "Los activos que la empresa ya tenía, con la depreciación que ya llevan. No registra partidas: la contabilidad recibe sus saldos con la apertura.",
+      "back": "Volver al maestro",
+      "template": "Descargar plantilla",
+      "fileHeading": "Archivo",
+      "format": "Un archivo CSV con una fila de encabezados: clase, descripcion, serie, custodio, codigo_anterior, referencia, fecha_adquisicion (DD/MM/AAAA), costo, depreciacion_acumulada, depreciado_hasta (MM/AAAA), mes_inicio (MM/AAAA), tasa (porcentaje, opcional), sucursal, centro_costo, linea_negocio. Los montos en quetzales con punto decimal; las sucursales, centros y líneas por su código.",
+      "provisional": "Sin tasa, el activo toma la de su clase; una tasa propia nunca puede ser mayor (provisional hasta que el contador lo confirme).",
+      "file": "Archivo CSV",
+      "rows": "Filas",
+      "marked": "{{count}} filas tienen problemas: corríjalas en el archivo y vuelva a elegirlo.",
+      "tooMany": "Una carga admite hasta {{max}} activos: divida el archivo.",
+      "preview": "Vista previa de la carga",
+      "line": "Línea",
+      "months": "Inicio → depreciado hasta",
+      "rate": "Tasa",
+      "location": "Ubicación",
+      "check": "Revisión",
+      "ok": "Lista",
+      "cancel": "Cancelar",
+      "submit": "Cargar",
+      "emptyFile": "El archivo no tiene filas.",
+      "missingColumns": "Al archivo le faltan las columnas: {{columns}}.",
+      "unreadable": "No se pudo leer el archivo.",
+      "done": "Se cargaron {{count}} activos.",
+      "doneOne": "Se cargó 1 activo.",
+      "fieldError": "{{field}}: {{error}}",
+      "refused": "No se cargó nada: revise las filas marcadas.",
+      "column": {
+        "clase": "Clase",
+        "descripcion": "Descripción",
+        "serie": "Serie",
+        "custodio": "Custodio",
+        "codigo_anterior": "Código anterior",
+        "referencia": "Referencia",
+        "fecha_adquisicion": "Fecha de adquisición",
+        "costo": "Costo",
+        "depreciacion_acumulada": "Depreciación acumulada",
+        "depreciado_hasta": "Depreciado hasta",
+        "mes_inicio": "Mes de inicio",
+        "tasa": "Tasa",
+        "sucursal": "Sucursal",
+        "centro_costo": "Centro de costo",
+        "linea_negocio": "Línea de negocio"
+      },
+      "issue": {
+        "REQUIRED": "falta.",
+        "INVALID_FORMAT": "no tiene el formato esperado.",
+        "TOO_LONG": "tiene más de {{max}} caracteres.",
+        "OUT_OF_RANGE": "fuera del rango permitido.",
+        "NOT_ALLOWED_VALUE": "no corresponde sin depreciación acumulada.",
+        "UNKNOWN_CLASS": "no es una clase de la empresa.",
+        "INACTIVE_CLASS": "la clase está inactiva.",
+        "ABOVE_CLASS_RATE": "mayor que la tasa de su clase ({{max}})."
+      }
+    },
+    "book": {
+      "title": "Libro de activos fijos",
+      "subtitle": "Auxiliar valorizado al {{date}}, comparado con la contabilidad.",
+      "cut": "Al {{date}}",
+      "csv": "Descargar CSV",
+      "date": "Fecha",
+      "loading": "Cargando el libro…",
+      "totalCost": "Costo capitalizado",
+      "totalBookValue": "Valor neto en libros",
+      "empty": "No hay activos a esa fecha.",
+      "emptyBody": "Ninguna clase tiene activos ni saldo en sus cuentas.",
+      "rate": "Tasa",
+      "subtotal": "Subtotal de la clase",
+      "ledger": "Según contabilidad",
+      "difference": "Diferencia",
+      "agrees": "Cuadra",
+      "differs": "Difiere",
+      "total": "Total",
+      "totalDifference": "Total diferencia",
+      "note": "Una diferencia se muestra para revisarla; no impide nada. La depreciación de los meses en el sistema se suma cuando exista."
+    }
+  }
+}

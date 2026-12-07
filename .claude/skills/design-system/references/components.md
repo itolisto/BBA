@@ -237,6 +237,12 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Stock transfer | `PENDIENTE` | warning | Pendiente (UC-INV-008) |
 | Stock transfer | `COMPLETADO` | success | Completado (UC-INV-008) |
 | Stock transfer | `RECHAZADO` | danger | Rechazado (UC-INV-008) |
+| Fixed asset | `ACTIVO` | success | Activo (UC-AST-002, UC-AST-003) |
+| Fixed asset | `ANULADO` (an opening asset loaded by mistake, voided with a reason, UC-AST-005 A2) | neutral | Anulado (UC-AST-002, UC-AST-003) |
+| Fixed asset class | inactive (a kind beside the class in "Parámetros de depreciación") | neutral | Inactiva (UC-AST-001) |
+| Asset book, a class against the ledger | agrees (both differences 0) | success | Cuadra (UC-AST-010) |
+| Asset book, a class against the ledger | a difference (shown, not blocking, BR-AST-012) | warning | Difiere (UC-AST-010) |
+| A row of the opening load's preview | no problem (sendable) | success | Lista (UC-AST-006); a marked row lists its problems in words, with no tag |
 | Audit event | `INFO` | neutral | Información (UC-AUD-001, BR-AUD-001) |
 | Audit event | `WARNING` | warning | Alerta (UC-AUD-001) |
 | Audit event | `CRITICAL` | danger | Crítico (UC-AUD-001) |
@@ -350,6 +356,7 @@ One set: Material Symbols Outlined, weight 400, `FILL=1` only on the active navi
 | Discard statement lines (descartar) | `playlist_remove` | | Close a month's reconciliation; reopen it | `lock`; `lock_open` |
 | Correct a cash deposit (corregir depósito; also from a statement line, 10a-2) | `edit` (on the session's page); `point_of_sale` (on a statement line, beside the other documents recorded from it) | | Record a returned cheque (cheque devuelto, 10a-2) | `undo` |
 | Board view (junta directiva, 11a-2) | `groups` | | Control centre (centro de control, 11a-2) | `monitor_heart` |
+| Fixed assets (activos fijos, 19a) | `domain` | | Assets by location (existencias por ubicación, 19a) | `warehouse` |
 
 ## Specialised
 

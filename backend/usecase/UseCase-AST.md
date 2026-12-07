@@ -755,12 +755,12 @@ From a neutral inventory of V136's winning definitions (`docs/prototype2/ASTRA_V
 
 | UC | Status |
 |---|---|
-| UC-AST-001 | Backend implemented 2026-12-07 (slice 19a stage 1: migration `ast_fixed_asset`, `FixedAssetClasses.kt`, `FixedAssetReadApiTest`); screens in stage 6 |
-| UC-AST-002 | Backend implemented 2026-12-07 (slice 19a stage 1: migration `ast_fixed_asset`, `FixedAssetController.kt`, `FixedAssetService.kt`, `FixedAssetReadApiTest`); screens in stage 6 |
-| UC-AST-003 | Backend implemented 2026-12-07 (slice 19a stage 1: migration `ast_fixed_asset`, `FixedAssetController.kt`, `FixedAssetService.kt`, `FixedAssetReadApiTest`); screens in stage 6 |
-| UC-AST-005 | Backend implemented 2026-12-07 (slice 19a stage 1: migration `ast_fixed_asset`, `FixedAssetController.kt`, `FixedAssetService.kt`, `AssetChecks.kt`, `FixedAssetUpdateApiTest`); screens in stage 6 |
-| UC-AST-006 | Backend implemented 2026-12-07 (slice 19a stage 3: `FixedAssetLoad.kt`, `AssetChecks.kt`, `FixedAssetLoadApiTest`); screens in stage 6 |
-| UC-AST-010 | Backend implemented 2026-12-07 (slice 19a stage 3: `FixedAssetBook.kt`, `FixedAssetBookApiTest`); screens in stage 6 |
+| UC-AST-001 | Implemented (backend and web): backend 2026-12-07 (slice 19a stage 1: migration `ast_fixed_asset`, `FixedAssetClasses.kt`, `FixedAssetReadApiTest`); web 2026-12-07 (slice 19a stage 6, web part: the panel "Parámetros de depreciación" of `web/projects/areas/assets/src/register/assets-page.ts`; e2e `web/e2e/assets.register.spec.ts`, written, not run yet) |
+| UC-AST-002 | Implemented (backend and web): backend 2026-12-07 (slice 19a stage 1: migration `ast_fixed_asset`, `FixedAssetController.kt`, `FixedAssetService.kt`, `FixedAssetReadApiTest`); web 2026-12-07 (stage 6: `assets-page.ts`, the master and the location view; the branch and cost-centre filters only for who reads the dimensions, so LOG_GER, without `dimension.read`, sees the view without them; e2e `assets.register.spec.ts`, not run yet) |
+| UC-AST-003 | Implemented (backend and web): backend 2026-12-07 (slice 19a stage 1: migration `ast_fixed_asset`, `FixedAssetController.kt`, `FixedAssetService.kt`, `FixedAssetReadApiTest`); web 2026-12-07 (stage 6: `asset/asset-page.ts`; e2e `assets.register.spec.ts`, not run yet) |
+| UC-AST-005 | Implemented (backend and web): backend 2026-12-07 (slice 19a stage 1: migration `ast_fixed_asset`, `FixedAssetController.kt`, `FixedAssetService.kt`, `AssetChecks.kt`, `FixedAssetUpdateApiTest`); web 2026-12-07 (stage 6: `asset/asset-dialog.ts` and "Anular" on `asset-page.ts`; the business line picker only for who reads the dimensions; e2e `assets.register.spec.ts`, not run yet) |
+| UC-AST-006 | Implemented (backend and web): backend 2026-12-07 (slice 19a stage 3: `FixedAssetLoad.kt`, `AssetChecks.kt`, `FixedAssetLoadApiTest`); web 2026-12-07 (stage 6: `load/load-page.ts`, the file read and checked in the browser by `asset-rules.ts`; e2e `web/e2e/assets.load.spec.ts`, not run yet) |
+| UC-AST-010 | Implemented (backend and web): backend 2026-12-07 (slice 19a stage 3: `FixedAssetBook.kt`, `FixedAssetBookApiTest`); web 2026-12-07 (stage 6: `book/book-page.ts`, print and CSV; e2e `web/e2e/assets.book.spec.ts`, not run yet) |
 
 ## Error Codes Used
 

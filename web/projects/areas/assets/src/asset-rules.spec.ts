@@ -1,0 +1,161 @@
+import type { FixedAssetClassResponse } from '@bba/api';
+import {
+  LOAD_TEMPLATE,
+  cutDate,
+  loadTotals,
+  monthText,
+  pageOf,
+  parseMonthText,
+  parsePercent,
+  percentText,
+  rateText,
+  readLoadFile,
+  uuidOrNull,
+  withApiIssues
+} from './asset-rules';
+
+const ref = (code: string) => ({ id: code, code, name: code });
+const type = (code: string, rateBp: number, active = true): FixedAssetClassResponse => ({
+  id: `id-${code}`,
+  code,
+  name: `Clase ${code}`,
+  rateBp,
+  active,
+  assetCount: 0,
+  version: 1,
+  assetAccount: ref('1'),
+  accumulatedAccount: ref('2'),
+  expenseAccount: ref('3')
+});
+const CLASSES = [type('COMP', 3333), type('MOB', 2000), type('OTR', 1000, false)];
+const TODAY = '2026-06-15';
+const HEADER =
+  'clase,descripcion,serie,custodio,codigo_anterior,referencia,fecha_adquisicion,costo,depreciacion_acumulada,depreciado_hasta,mes_inicio,tasa,sucursal,centro_costo,linea_negocio';
+
+const rowsOf = (...lines: string[]) => {
+  const file = readLoadFile([HEADER, ...lines].join('\n'), CLASSES, TODAY);
+  if (file.kind !== 'rows') throw new Error(file.kind);
+  return file.rows;
+};
+const issues = (line: string) => rowsOf(line)[0].issues.map((issue) => `${issue.column}:${issue.code}`);
+
+describe('asset rules', () => {
+  it('writes rates and months', () => {
+    expect(rateText(3333)).toBe('33.33 %');
+    expect(rateText(2000)).toBe('20.00 %');
+    expect(rateText(500)).toBe('5.00 %');
+    expect(percentText(1500)).toBe('15.00');
+    expect(monthText('2025-12')).toBe('12/2025');
+    expect(monthText(null)).toBe('');
+  });
+
+  it('reads months and percents typed by a person', () => {
+    expect(parseMonthText('12/2025')).toBe('2025-12');
+    expect(parseMonthText('2/2025')).toBe('2025-02');
+    expect(parseMonthText('13/2025')).toBeNull();
+    expect(parseMonthText('2025-12')).toBeNull();
+    expect(parsePercent('33.33')).toBe(3333);
+    expect(parsePercent('20')).toBe(2000);
+    expect(parsePercent('33,3 %')).toBe(3330);
+    expect(parsePercent('12.500')).toBe(1250);
+    expect(parsePercent('')).toBeNull();
+    expect(parsePercent('12.345')).toBeUndefined();
+    expect(parsePercent('abc')).toBeUndefined();
+  });
+
+  it('reads the URL', () => {
+    expect(uuidOrNull('0193e2a0-1234-7abc-8def-0123456789ab')).toBe('0193e2a0-1234-7abc-8def-0123456789ab');
+    expect(uuidOrNull('x')).toBeNull();
+    expect(pageOf('3')).toBe(3);
+    expect(pageOf('-1')).toBe(1);
+    expect(cutDate('2026-02-30', TODAY)).toBe(TODAY);
+    expect(cutDate('2026-07-01', TODAY)).toBe(TODAY);
+    expect(cutDate('2026-03-31', TODAY)).toBe('2026-03-31');
+  });
+
+  it('reads the template into one clean row', () => {
+    const file = readLoadFile(LOAD_TEMPLATE, CLASSES, TODAY);
+    expect(file.kind).toBe('rows');
+    if (file.kind !== 'rows') return;
+    const [row] = file.rows;
+    expect(row.issues).toEqual([]);
+    expect(row.request).toEqual({
+      classCode: 'COMP',
+      description: 'Laptop Lenovo T14',
+      serial: 'PF3XYZ',
+      custodian: 'Contabilidad',
+      previousCode: 'EQ-114',
+      reference: 'FAC 4471',
+      acquisitionDate: '2025-02-10',
+      cost: 1_250_000,
+      openingAccumulated: 381_909,
+      depreciatedThrough: '2025-12',
+      startMonth: '2025-02',
+      rateBp: 3333,
+      branchCode: '0101',
+      costCenterCode: '01',
+      businessLineCode: null
+    });
+    expect(loadTotals(file.rows)).toEqual({ count: 1, cost: 1_250_000, accumulated: 381_909, bookValue: 868_091 });
+  });
+
+  it('finds the columns by name, in any order and with accents', () => {
+    const text =
+      'Sucursal;Centro costo;Clase;Descripción;Fecha adquisición;Costo;Mes inicio\n0101;01;mob;Escritorio;10/01/2025;1.500,00;01/2025';
+    const file = readLoadFile(text, CLASSES, TODAY);
+    expect(file.kind).toBe('rows');
+    // The amount is read with a point for decimals: "1.500,00" is not an amount.
+    if (file.kind === 'rows') expect(file.rows[0].issues.map((issue) => issue.column)).toEqual(['costo']);
+    expect(readLoadFile('clase,descripcion\nCOMP,x', CLASSES, TODAY)).toEqual({
+      kind: 'missing',
+      columns: ['fecha_adquisicion', 'costo', 'mes_inicio', 'sucursal', 'centro_costo']
+    });
+    expect(readLoadFile('', CLASSES, TODAY)).toEqual({ kind: 'empty' });
+    expect(readLoadFile(HEADER, CLASSES, TODAY)).toEqual({ kind: 'empty' });
+  });
+
+  it('marks what the API would refuse', () => {
+    expect(issues('XX,Silla,,,,,10/01/2025,100.00,,,01/2025,,0101,01,')).toEqual(['clase:UNKNOWN_CLASS']);
+    expect(issues('OTR,Silla,,,,,10/01/2025,100.00,,,01/2025,,0101,01,')).toEqual(['clase:INACTIVE_CLASS']);
+    // A row with one cell only (a row of empty cells is a blank line, not a row).
+    expect(issues(',,PF3,,,,,,,,,,,,')).toEqual([
+      'clase:REQUIRED',
+      'descripcion:REQUIRED',
+      'sucursal:REQUIRED',
+      'centro_costo:REQUIRED',
+      'fecha_adquisicion:REQUIRED',
+      'costo:REQUIRED',
+      'mes_inicio:REQUIRED'
+    ]);
+    expect(issues('MOB,Silla,,,,,16/06/2026,0,,,06/2026,,0101,01,')).toEqual(['fecha_adquisicion:OUT_OF_RANGE', 'costo:OUT_OF_RANGE']);
+    expect(issues('MOB,Silla,,,,,10/01/2025,100.00,150.00,12/2025,01/2025,,0101,01,')).toEqual(['depreciacion_acumulada:OUT_OF_RANGE']);
+    expect(issues('MOB,Silla,,,,,10/01/2025,100.00,50.00,,01/2025,,0101,01,')).toEqual(['depreciado_hasta:REQUIRED']);
+    expect(issues('MOB,Silla,,,,,10/01/2025,100.00,0,12/2025,01/2025,,0101,01,')).toEqual(['depreciado_hasta:NOT_ALLOWED_VALUE']);
+    expect(issues('MOB,Silla,,,,,10/03/2025,100.00,50.00,01/2025,02/2025,,0101,01,')).toEqual([
+      'mes_inicio:OUT_OF_RANGE',
+      'depreciado_hasta:OUT_OF_RANGE'
+    ]);
+    expect(issues('MOB,Silla,,,,,10/01/2025,100.00,,,01/2025,25,0101,01,')).toEqual(['tasa:ABOVE_CLASS_RATE']);
+    expect(issues('MOB,Silla,,,,,10/01/2025,12.5x,,,13/2025,x,0101,01,')).toEqual([
+      'costo:INVALID_FORMAT',
+      'mes_inicio:INVALID_FORMAT',
+      'tasa:INVALID_FORMAT'
+    ]);
+    // No rate: the class's is shown, and none is sent (the API applies it).
+    const [row] = rowsOf('MOB,Silla,,,,,10/01/2025,100.00,,,01/2025,,0101,01,');
+    expect(row.rateBp).toBe(2000);
+    expect(row.request.rateBp).toBeNull();
+    expect(row.request.openingAccumulated).toBe(0);
+  });
+
+  it('puts the API errors back on their rows', () => {
+    const rows = rowsOf('MOB,Silla,,,,,10/01/2025,100.00,,,01/2025,,0101,01,', 'MOB,Mesa,,,,,10/01/2025,100.00,,,01/2025,,9999,01,');
+    const { rows: marked, rest } = withApiIssues(rows, [
+      { field: 'rows[1].branchCode', code: 'REFERENCE_NOT_FOUND', params: {} },
+      { field: 'fileName', code: 'TOO_LONG', params: {} }
+    ]);
+    expect(marked[0].issues).toEqual([]);
+    expect(marked[1].issues).toEqual([{ column: 'sucursal', code: 'API', apiCode: 'REFERENCE_NOT_FOUND', params: {} }]);
+    expect(rest.map((error) => error.field)).toEqual(['fileName']);
+  });
+});

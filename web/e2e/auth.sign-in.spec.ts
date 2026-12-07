@@ -69,6 +69,10 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'price-lists',
       'price-margins',
       'price-history',
+      // 19a (UC-AST-002, UC-AST-010): the fixed assets' master, location view and book.
+      'fixed-assets',
+      'assets-by-location',
+      'assets-book',
       'dimensions',
       'number-series',
       // 23a (UC-ORG-001..004): "Empresa", under Configuración.
