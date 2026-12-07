@@ -139,6 +139,9 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Purchase order | `FACTURADA` (fully billed, closed) | neutral | Facturada (UC-PAY-003) |
 | Supplier invoice | `CONTABILIZADA` (posted with its entry, UC-PAY-003) | success | Contabilizada (UC-PAY-001) |
 | Supplier invoice | `ANULADA` (its entry reversed and its stock taken out, BR-PAY-011) | neutral | Anulada (UC-PAY-004) |
+| Supplier invoice | `PENDIENTE_AUTORIZACION` (differs from its order, waits for an authorisation; nothing posted, BR-PAY-021, slice 12c) | warning | Por autorizar (UC-PAY-001) |
+| Supplier invoice | `DIFERENCIA_RECHAZADA` (its differences rejected, waits for its order's revision, BR-PAY-022) | danger | Diferencia rechazada (UC-PAY-013) |
+| Supplier invoice | `DESCARTADA` (discarded with a reason, terminal; its number kept, BR-PAY-023) | neutral | Descartada (UC-PAY-015) |
 | Supplier invoice | paid in full (`CONTABILIZADA` with balance 0; computed, no stored status, BR-PAY-013), a tag beside the status | info | Pagada (UC-PAY-001, UC-PAY-002) |
 | Supplier invoice | DTE type inferred (`dteTypeInferred`: typed by the migration of slice 11a-1, not read from its DTE), a tag beside the type | warning | Tipo inferido (UC-PAY-002) |
 | Supplier payment | `PENDIENTE_APROBACION` (prepared, holds its invoices' amounts, BR-PAY-013) | warning | Pendiente de aprobación (UC-PAY-006) |

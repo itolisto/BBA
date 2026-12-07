@@ -4,13 +4,22 @@ import { dateFilterOf, idFilterOf, orderPageOf } from './order-rules';
 
 export type InvoiceStatus = SupplierInvoiceResponse['status'];
 
-/** UC-PAY-001: the two statuses, in the order of the list's chips. */
-export const INVOICE_STATUSES: readonly InvoiceStatus[] = ['CONTABILIZADA', 'ANULADA'];
+/** UC-PAY-001: the statuses, in the order of the list's chips (the three waiting ones since slice 12c stage 3, BR-PAY-021). */
+export const INVOICE_STATUSES: readonly InvoiceStatus[] = [
+  'CONTABILIZADA',
+  'PENDIENTE_AUTORIZACION',
+  'DIFERENCIA_RECHAZADA',
+  'ANULADA',
+  'DESCARTADA'
+];
 
 /** The status tones of components.md, "Status tone table". */
 export const INVOICE_TONE: Readonly<Record<InvoiceStatus, StatusTone>> = {
   CONTABILIZADA: 'success',
-  ANULADA: 'neutral'
+  ANULADA: 'neutral',
+  PENDIENTE_AUTORIZACION: 'warning',
+  DIFERENCIA_RECHAZADA: 'danger',
+  DESCARTADA: 'neutral'
 };
 
 /** UC-PAY-001: the sortable fields; invoice date descending by default. */

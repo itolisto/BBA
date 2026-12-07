@@ -91,6 +91,8 @@ export function approvalLink(subject: ApprovalSubject): ScreenLink {
       return link('/compras/ordenes', { estado: 'PENDIENTE_REVISION,PENDIENTE_AUTORIZACION' });
     case 'PAYMENT':
       return link('/compras/pagos', { estado: 'PENDIENTE_APROBACION' });
+    case 'SUPPLIER_INVOICE':
+      return link('/compras/facturas', { estado: 'PENDIENTE_AUTORIZACION' });
     case 'STOCK_TRANSFER':
       return link('/inventario/traslados', { estado: 'PENDIENTE' });
   }

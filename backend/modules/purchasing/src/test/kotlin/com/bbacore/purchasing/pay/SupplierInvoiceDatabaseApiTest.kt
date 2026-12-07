@@ -55,7 +55,7 @@ class SupplierInvoiceDatabaseApiTest : AbstractApiTest() {
                 "INSERT INTO supplier_invoice (id, tenant_id, number, supplier_id, dte_series, dte_number, invoice_date, due_date, " +
                     "stock_date, " +
                     "branch_id, purchase_order_id, vat_credit, vat_rate_bp, total, base_total, vat_total, line_count, entry_id, " +
-                    "created_by, dte_type, dte_type_inferred, supplier_nit, supplier_name) " +
+                    "created_by, dte_type, dte_type_inferred, supplier_nit, supplier_name, posted_at, posted_by) " +
                     "SELECT '$id', tenant_id, 'CMP-$year-9${(10_000..99_999).random()}', ${h(
                         "supplier_id",
                     )}, dte_series, 'F${id.toString().take(
@@ -63,7 +63,9 @@ class SupplierInvoiceDatabaseApiTest : AbstractApiTest() {
                     )}', " +
                     "invoice_date, due_date, stock_date, branch_id, purchase_order_id, ${h("vat_credit")}, vat_rate_bp, ${h("total")}, " +
                     "${h("base_total")}, ${h("vat_total")}, line_count, '$entry', created_by, ${h("dte_type")}, " +
-                    "${h("dte_type_inferred")}, supplier_nit, supplier_name FROM supplier_invoice WHERE id = '$source'",
+                    "${h(
+                        "dte_type_inferred",
+                    )}, supplier_nit, supplier_name, posted_at, created_by FROM supplier_invoice WHERE id = '$source'",
                 "INSERT INTO supplier_invoice_line (tenant_id, invoice_id, line_no, kind, purchase_order_id, order_line_no, product_id, " +
                     "description, account_id, quantity, unit_price, base, vat) SELECT tenant_id, '$id', line_no, kind, " +
                     "purchase_order_id, " +
@@ -135,13 +137,13 @@ class SupplierInvoiceDatabaseApiTest : AbstractApiTest() {
         refused(*stray(direct), expect = "journal_entry_document_uq")
         // A change of an invoice or a line; a delete.
         listOf("total = total + 1", "supplier_id = '${c.supplier()}'", "notes = 'x'").forEach {
-            refused("UPDATE supplier_invoice SET $it, version = version + 1 WHERE id = '$direct'", expect = "CONTABILIZADA to ANULADA")
+            refused("UPDATE supplier_invoice SET $it, version = version + 1 WHERE id = '$direct'", expect = "is not a change of BR-PAY-011")
         }
         refused(
             "UPDATE supplier_invoice SET status = 'ANULADA', void_reason = 'x', voided_at = now(), voided_by = '$user', total = " +
                 "total + 1, " +
                 "base_total = base_total + 1, version = version + 1 WHERE id = '$direct'",
-            expect = "a void changes only",
+            expect = "to ANULADA changes only its own columns",
         )
         refused("UPDATE supplier_invoice_line SET description = 'x' WHERE invoice_id = '$direct'", expect = "written once")
         refused("DELETE FROM supplier_invoice_line WHERE invoice_id = '$direct'", expect = "written once")
@@ -177,7 +179,7 @@ class SupplierInvoiceDatabaseApiTest : AbstractApiTest() {
         // The order and its invoices.
         refused(
             "UPDATE purchase_order SET status = 'APROBADA', version = version + 1 WHERE id = '$order'",
-            expect = "while its live invoices make it",
+            expect = "while its posted invoices make it",
         )
         refused(*forge(billing), expect = "billed above its quantity")
         // L1 of the review of 6c-1 (BR-PUR-005): an invoice of one supplier billing another's order.
@@ -191,7 +193,7 @@ class SupplierInvoiceDatabaseApiTest : AbstractApiTest() {
             "UPDATE purchase_order SET status = 'APROBADA', version = version + 1 WHERE id = '$order'",
             "UPDATE purchase_order SET status = 'CANCELADA', cancel_reason = 'x', cancelled_at = now(), cancelled_by = '$user', " +
                 "version = version + 1 WHERE id = '$order'",
-            expect = "with a live invoice is not cancelled",
+            expect = "with a live or waiting invoice is not cancelled",
         )
         // L1: at authorisation, the round's validator rejects.
         val authorising = c.po.reviewed(2_500_001)

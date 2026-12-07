@@ -79,8 +79,12 @@ internal data class OrderLineView(
     @field:Schema(description = "Thousandths of the base unit: quantity x factor") val baseQuantity: Long,
     @field:Schema(description = "Cents per presentation, IVA included") val unitPrice: Long,
     @field:Schema(description = "Cents: quantity x unit price / 1000, rounded half up") val amount: Long,
-    @field:Schema(description = "Thousandths of the base unit billed by the live supplier invoices (BR-PUR-004)") val invoicedQuantity:
+    @field:Schema(description = "Thousandths of the base unit billed by the posted supplier invoices (BR-PUR-004)") val invoicedQuantity:
         Long,
+    @field:Schema(description = "Thousandths of the base unit the waiting supplier invoices hold (BR-PAY-021); 0 when none")
+    val heldQuantity: Long,
+    @field:Schema(description = "Thousandths of the base unit the authorisations let posted invoices bill above the quantity (BR-PUR-004)")
+    val authorizedExcess: Long,
 )
 
 @Schema(description = "A supplier invoice that bills the order (UC-PUR-002)")
@@ -91,7 +95,8 @@ internal data class OrderInvoiceView(
     val dteSeries: String,
     val dteNumber: String,
     @field:Schema(description = "Cents") val total: Long,
-    @field:Schema(allowableValues = ["CONTABILIZADA", "ANULADA"]) val status: String,
+    @field:Schema(allowableValues = ["CONTABILIZADA", "ANULADA", "PENDIENTE_AUTORIZACION", "DIFERENCIA_RECHAZADA", "DESCARTADA"])
+    val status: String,
 )
 
 @Schema(description = "A line of an order open for invoicing, with what is still pending (UC-PUR-010)")
@@ -103,8 +108,12 @@ internal data class OpenOrderLineView(
     @field:Schema(description = "The order line's presentation (BR-PUR-008)") val presentation: String,
     @field:Schema(description = "Base units in one presentation") val factor: Int,
     @field:Schema(description = "Thousandths of the base unit") val quantity: Long,
-    @field:Schema(description = "Thousandths of the base unit billed by the live supplier invoices") val invoicedQuantity: Long,
-    @field:Schema(description = "Thousandths of the base unit: quantity less invoiced, above 0") val pendingQuantity: Long,
+    @field:Schema(description = "Thousandths of the base unit billed by the posted supplier invoices") val invoicedQuantity: Long,
+    @field:Schema(description = "Thousandths of the base unit the waiting supplier invoices hold (BR-PAY-021)") val heldQuantity: Long,
+    @field:Schema(
+        description = "Thousandths of the base unit: quantity and authorised excess less invoiced and held, above 0 (BR-PUR-009)",
+    )
+    val pendingQuantity: Long,
     @field:Schema(description = "Cents per presentation, IVA included") val unitPrice: Long,
     @field:Schema(description = "Cents: pending quantity x unit price / (1000 x factor), rounded half up") val pendingAmount: Long,
 )

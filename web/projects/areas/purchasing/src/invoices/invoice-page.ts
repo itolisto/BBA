@@ -119,19 +119,21 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             </bba-card>
             <bba-card [heading]="'purchasing.invoicePage.accounting' | translate">
               <dl class="facts">
-                <div>
-                  <dt class="text-caption">{{ 'purchasing.invoice.entry' | translate }}</dt>
-                  <dd>
-                    @if (canJournal) {
-                      <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', i.entry.id]">{{
-                        i.entry.number
-                      }}</a>
-                    } @else {
-                      <span class="mono" data-testid="entry-number">{{ i.entry.number }}</span>
-                    }
-                    <span class="text-secondary"> · {{ entryStatusLabel(i.entry.status) }}</span>
-                  </dd>
-                </div>
+                @if (i.entry; as entry) {
+                  <div>
+                    <dt class="text-caption">{{ 'purchasing.invoice.entry' | translate }}</dt>
+                    <dd>
+                      @if (canJournal) {
+                        <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', entry.id]">{{
+                          entry.number
+                        }}</a>
+                      } @else {
+                        <span class="mono" data-testid="entry-number">{{ entry.number }}</span>
+                      }
+                      <span class="text-secondary"> · {{ entryStatusLabel(entry.status) }}</span>
+                    </dd>
+                  </div>
+                }
                 @if (i.reversal; as reversal) {
                   <div>
                     <dt class="text-caption">{{ 'purchasing.invoicePage.reversal' | translate }}</dt>
@@ -402,7 +404,7 @@ export class InvoicePage {
       { label: this.t('invoice.dte'), value: `${i.dteSeries}-${i.dteNumber}`, mono: true },
       { label: this.t('invoice.authorization'), value: i.dteAuthorization ?? null, mono: true },
       { label: this.t('invoice.date'), value: formatDate(i.invoiceDate) },
-      { label: this.t('invoice.stockDate'), value: formatDate(i.stockDate) },
+      { label: this.t('invoice.stockDate'), value: i.stockDate ? formatDate(i.stockDate) : null },
       { label: this.t('invoice.branch'), value: ref(i.branch) },
       { label: this.t('invoice.costCenter'), value: ref(i.costCenter) },
       { label: this.t('invoice.businessLine'), value: ref(i.businessLine) },
@@ -486,7 +488,7 @@ export class InvoicePage {
         title: 'purchasing.invoicePage.confirm.title',
         message: i.purchaseOrder ? 'purchasing.invoicePage.confirm.messageOrder' : 'purchasing.invoicePage.confirm.message',
         warning: 'purchasing.invoicePage.confirm.warning',
-        params: { number: i.number, entry: i.entry.number, order: i.purchaseOrder?.number ?? '' },
+        params: { number: i.number, entry: i.entry?.number ?? '', order: i.purchaseOrder?.number ?? '' },
         tone: 'warn',
         confirmLabel: 'purchasing.invoicePage.confirm.confirm',
         icon: 'block',

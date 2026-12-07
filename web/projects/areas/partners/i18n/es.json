@@ -278,7 +278,10 @@
       "entry": "Partida",
       "invoiceStatus": {
         "CONTABILIZADA": "Contabilizada",
-        "ANULADA": "Anulada"
+        "ANULADA": "Anulada",
+        "PENDIENTE_AUTORIZACION": "Por autorizar",
+        "DIFERENCIA_RECHAZADA": "Diferencia rechazada",
+        "DESCARTADA": "Descartada"
       },
       "statement": "Estado de cuenta"
     },

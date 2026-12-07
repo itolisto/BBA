@@ -42,7 +42,12 @@ export class InvoiceFormPage {
 
   protected readonly record = async (body: SupplierInvoiceRequest, key: string): Promise<void> => {
     const saved = await firstValueFrom(this.api.recordSupplierInvoice({ header: { 'Idempotency-Key': key } }, body));
-    this.toast.success('widgets.invoiceForm.done', { number: saved.number, entry: saved.entry.number });
+    if (saved.entry) {
+      this.toast.success('widgets.invoiceForm.done', { number: saved.number, entry: saved.entry.number });
+    } else {
+      // UC-PAY-003 A5 (slice 12c): it differs from its order and waits for an authorisation.
+      this.toast.success('widgets.invoiceForm.waiting', { number: saved.number, count: saved.differences?.length ?? 0 });
+    }
     void this.router.navigate(['/compras/facturas', saved.id]);
   };
 

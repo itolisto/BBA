@@ -7,6 +7,7 @@ import com.bbacore.purchasing.pur.ifMatch
 import com.bbacore.purchasing.pur.key
 import com.bbacore.purchasing.pur.read
 import com.bbacore.testsupport.LedgerSeed
+import com.bbacore.testsupport.MutableClock
 import com.bbacore.testsupport.PostgresTestContainer
 import com.bbacore.testsupport.TestClient
 import com.bbacore.testsupport.TestDimensions
@@ -15,6 +16,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.sql.SQLException
 import java.time.Clock
 import java.time.LocalDate
+import java.time.ZoneId
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -250,6 +252,24 @@ internal class PayCompany(
 
     /** A recorded invoice's id. */
     fun recorded(body: String = body()): String = record(body).andExpect(status().isCreated).read("$.id")
+
+    /**
+     * An invoice recorded on [date], a day before today (BR-PAY-007 as revised in slice 12c: the aging at a date counts the invoices
+     * posted by then): the clock moved to noon of [date] in Guatemala for the record, by a recorder signed in then, and moved back.
+     */
+    fun recordedOn(
+        date: LocalDate,
+        body: String,
+    ): String {
+        val mutable = clock as MutableClock
+        val back = mutable.instant()
+        mutable.setTo(date.atTime(12, 0).atZone(ZoneId.of("America/Guatemala")).toInstant())
+        try {
+            return record(body, by = signedIn(tenant, arrayOf(INV_READ, INV_POST))).andExpect(status().isCreated).read("$.id")
+        } finally {
+            mutable.setTo(back)
+        }
+    }
 
     fun version(id: String): Long = reader.get("$INVOICES/$id").read<Number>("$.version").toLong()
 

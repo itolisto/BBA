@@ -186,7 +186,7 @@ internal class DteImportService(
                     val live =
                         row.invoiceId
                             ?.let { linked[it] }
-                            ?.takeIf { it.status == DteStore.LIVE }
+                            ?.takeIf { it.status in DteStore.LIVE_STATUSES }
                             ?.number
                             ?: found[row.id]?.duplicate?.number
                     audit.write(

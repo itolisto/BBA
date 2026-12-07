@@ -295,7 +295,7 @@
             "type" : "integer"
           },
           "subject" : {
-            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER" ],
+            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE" ],
             "type" : "string"
           }
         },
@@ -3922,7 +3922,7 @@
             "type" : "string"
           },
           "status" : {
-            "enum" : [ "CONTABILIZADA", "ANULADA" ],
+            "enum" : [ "CONTABILIZADA", "ANULADA", "PENDIENTE_AUTORIZACION", "DIFERENCIA_RECHAZADA", "DESCARTADA" ],
             "type" : "string"
           }
         },
@@ -5505,6 +5505,56 @@
         "required" : [ "code", "id", "name" ],
         "type" : "object"
       },
+      "InvoiceDifference" : {
+        "description" : "A difference of the invoice with its order (BR-PUR-009), as it stands now",
+        "properties" : {
+          "invoiced" : {
+            "description" : "QUANTITY: thousandths of the base unit the line bills",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "invoicedFactor" : {
+            "description" : "PRICE: the invoice line's base units per presentation",
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "invoicedUnitPrice" : {
+            "description" : "PRICE: the invoice line's cents per presentation",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "kind" : {
+            "enum" : [ "PRICE", "QUANTITY", "OPEN_ORDER_NOT_BILLED" ],
+            "type" : "string"
+          },
+          "lineNo" : {
+            "description" : "The invoice's line; null for OPEN_ORDER_NOT_BILLED",
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "orderLineNo" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "orderedFactor" : {
+            "description" : "PRICE: the order line's base units per presentation",
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "orderedUnitPrice" : {
+            "description" : "PRICE: the order line's cents per presentation",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "pending" : {
+            "description" : "QUANTITY: thousandths of the base unit the order line has pending",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "kind" ],
+        "type" : "object"
+      },
       "InvoiceDimensionRef" : {
         "description" : "A branch, cost centre, business line or project the invoice names",
         "properties" : {
@@ -5555,6 +5605,11 @@
           },
           "amount" : {
             "description" : "Cents: quantity x unit price / 1000, rounded half up",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "authorizedExcess" : {
+            "description" : "Thousandths of the base unit its authorisation let it bill above its order line's pending (BR-PAY-022)",
             "format" : "int64",
             "type" : "integer"
           },
@@ -5616,7 +5671,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "amount", "base", "baseQuantity", "factor", "kind", "lineNo", "presentation", "quantity", "unitPrice", "vat" ],
+        "required" : [ "amount", "authorizedExcess", "base", "baseQuantity", "factor", "kind", "lineNo", "presentation", "quantity", "unitPrice", "vat" ],
         "type" : "object"
       },
       "InvoiceOrderRef" : {
@@ -5709,6 +5764,17 @@
         "required" : [ "active", "code", "id", "name", "unit" ],
         "type" : "object"
       },
+      "InvoiceReasonRequest" : {
+        "description" : "The body of UC-PAY-013 and UC-PAY-015",
+        "properties" : {
+          "reason" : {
+            "maxLength" : 500,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
       "InvoiceReversalRef" : {
         "description" : "The reversal of the invoice's entry, once voided",
         "properties" : {
@@ -5721,6 +5787,56 @@
           }
         },
         "required" : [ "id", "number" ],
+        "type" : "object"
+      },
+      "InvoiceRoundView" : {
+        "description" : "A round of the invoice's authorisation (BR-PAY-022), with its steps",
+        "properties" : {
+          "closedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "number" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "openedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "OPEN", "APPROVED", "REJECTED", "SUPERSEDED" ],
+            "type" : "string"
+          },
+          "steps" : {
+            "items" : {
+              "$ref" : "#/components/schemas/InvoiceStepView"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "number", "openedAt", "status", "steps" ],
+        "type" : "object"
+      },
+      "InvoiceStepView" : {
+        "description" : "A step of an invoice's round",
+        "properties" : {
+          "actor" : {
+            "$ref" : "#/components/schemas/InvoicePerson"
+          },
+          "kind" : {
+            "enum" : [ "SUBMIT", "APPROVE", "REJECT" ],
+            "type" : "string"
+          },
+          "occurredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "actor", "kind", "occurredAt" ],
         "type" : "object"
       },
       "InvoiceSupplierRef" : {
@@ -7208,8 +7324,13 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "heldQuantity" : {
+            "description" : "Thousandths of the base unit the waiting supplier invoices hold (BR-PAY-021)",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "invoicedQuantity" : {
-            "description" : "Thousandths of the base unit billed by the live supplier invoices",
+            "description" : "Thousandths of the base unit billed by the posted supplier invoices",
             "format" : "int64",
             "type" : "integer"
           },
@@ -7227,7 +7348,7 @@
             "type" : "integer"
           },
           "pendingQuantity" : {
-            "description" : "Thousandths of the base unit: quantity less invoiced, above 0",
+            "description" : "Thousandths of the base unit: quantity and authorised excess less invoiced and held, above 0 (BR-PUR-009)",
             "format" : "int64",
             "type" : "integer"
           },
@@ -7253,7 +7374,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "factor", "invoicedQuantity", "kind", "lineNo", "pendingAmount", "pendingQuantity", "presentation", "quantity", "unitPrice" ],
+        "required" : [ "factor", "heldQuantity", "invoicedQuantity", "kind", "lineNo", "pendingAmount", "pendingQuantity", "presentation", "quantity", "unitPrice" ],
         "type" : "object"
       },
       "OpenOrderView" : {
@@ -7471,7 +7592,7 @@
             "type" : "string"
           },
           "status" : {
-            "enum" : [ "CONTABILIZADA", "ANULADA" ],
+            "enum" : [ "CONTABILIZADA", "ANULADA", "PENDIENTE_AUTORIZACION", "DIFERENCIA_RECHAZADA", "DESCARTADA" ],
             "type" : "string"
           },
           "total" : {
@@ -7491,6 +7612,11 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "authorizedExcess" : {
+            "description" : "Thousandths of the base unit the authorisations let posted invoices bill above the quantity (BR-PUR-004)",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "baseQuantity" : {
             "description" : "Thousandths of the base unit: quantity x factor",
             "format" : "int64",
@@ -7504,8 +7630,13 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "heldQuantity" : {
+            "description" : "Thousandths of the base unit the waiting supplier invoices hold (BR-PAY-021); 0 when none",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "invoicedQuantity" : {
-            "description" : "Thousandths of the base unit billed by the live supplier invoices (BR-PUR-004)",
+            "description" : "Thousandths of the base unit billed by the posted supplier invoices (BR-PUR-004)",
             "format" : "int64",
             "type" : "integer"
           },
@@ -7539,7 +7670,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "amount", "baseQuantity", "factor", "invoicedQuantity", "kind", "lineNo", "presentation", "quantity", "unitPrice" ],
+        "required" : [ "amount", "authorizedExcess", "baseQuantity", "factor", "heldQuantity", "invoicedQuantity", "kind", "lineNo", "presentation", "quantity", "unitPrice" ],
         "type" : "object"
       },
       "OrderPerson" : {
@@ -7931,7 +8062,7 @@
             "type" : "string"
           },
           "status" : {
-            "enum" : [ "CONTABILIZADA", "ANULADA" ],
+            "enum" : [ "CONTABILIZADA", "ANULADA", "PENDIENTE_AUTORIZACION", "DIFERENCIA_RECHAZADA", "DESCARTADA" ],
             "type" : "string"
           },
           "total" : {
@@ -12710,6 +12841,27 @@
             "enum" : [ "GTQ" ],
             "type" : "string"
           },
+          "differences" : {
+            "description" : "BR-PUR-009: its differences with its order as it stands now, while it waits (PENDIENTE_AUTORIZACION, DIFERENCIA_RECHAZADA); only in the answers about one invoice, null otherwise",
+            "items" : {
+              "$ref" : "#/components/schemas/InvoiceDifference"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "discardReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "discardedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "discardedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/InvoicePerson"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "dteAuthorization" : {
             "format" : "uuid",
             "type" : [ "string", "null" ]
@@ -12735,7 +12887,11 @@
             "type" : "string"
           },
           "entry" : {
-            "$ref" : "#/components/schemas/InvoiceEntryRef"
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/InvoiceEntryRef"
+            }, {
+              "type" : "null"
+            } ]
           },
           "id" : {
             "format" : "uuid",
@@ -12774,6 +12930,18 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "postedAt" : {
+            "description" : "When it posted: its recording, or its authorisation or comparison; null while it is not posted",
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "postedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/InvoicePerson"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "project" : {
             "oneOf" : [ {
               "$ref" : "#/components/schemas/InvoiceDimensionRef"
@@ -12798,14 +12966,21 @@
               "type" : "null"
             } ]
           },
+          "rounds" : {
+            "description" : "Its authorisation's rounds, newest first; only in the answers about one invoice",
+            "items" : {
+              "$ref" : "#/components/schemas/InvoiceRoundView"
+            },
+            "type" : [ "array", "null" ]
+          },
           "status" : {
-            "enum" : [ "CONTABILIZADA", "ANULADA" ],
+            "enum" : [ "CONTABILIZADA", "ANULADA", "PENDIENTE_AUTORIZACION", "DIFERENCIA_RECHAZADA", "DESCARTADA" ],
             "type" : "string"
           },
           "stockDate" : {
-            "description" : "The business date of the recording, the date of its stock (BR-INV-011)",
+            "description" : "The business date of its posting, the date of its stock (BR-INV-011 as revised); null while it is not posted",
             "format" : "date",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "supplier" : {
             "$ref" : "#/components/schemas/InvoiceSupplierRef"
@@ -12863,7 +13038,7 @@
             } ]
           }
         },
-        "required" : [ "balance", "base", "branch", "createdAt", "createdBy", "currency", "dteNumber", "dteSeries", "dteType", "dteTypeInferred", "dueDate", "entry", "id", "invoiceDate", "lineCount", "number", "pendingPayments", "recordedBy", "status", "stockDate", "supplier", "supplierName", "supplierNit", "total", "updatedAt", "vat", "vatCredit", "vatRate", "version" ],
+        "required" : [ "balance", "base", "branch", "createdAt", "createdBy", "currency", "dteNumber", "dteSeries", "dteType", "dteTypeInferred", "dueDate", "id", "invoiceDate", "lineCount", "number", "pendingPayments", "recordedBy", "status", "supplier", "supplierName", "supplierNit", "total", "updatedAt", "vat", "vatCredit", "vatRate", "version" ],
         "type" : "object"
       },
       "SupplierListResponse" : {
@@ -21963,7 +22138,7 @@
           "name" : "status",
           "schema" : {
             "items" : {
-              "enum" : [ "CONTABILIZADA", "ANULADA" ],
+              "enum" : [ "CONTABILIZADA", "ANULADA", "PENDIENTE_AUTORIZACION", "DIFERENCIA_RECHAZADA", "DESCARTADA" ],
               "type" : "string"
             },
             "type" : "array"
@@ -22076,7 +22251,7 @@
                 }
               }
             },
-            "description" : "The recorded invoice, with its lines",
+            "description" : "The recorded invoice, with its lines: CONTABILIZADA, or PENDIENTE_AUTORIZACION with its differences",
             "headers" : {
               "ETag" : {
                 "schema" : {
@@ -22093,7 +22268,7 @@
             }
           }
         },
-        "summary" : "UC-PAY-003: Record a supplier invoice, which posts its entry and brings its stock in",
+        "summary" : "UC-PAY-003: Record a supplier invoice, which posts its entry and brings its stock in, or waits when it differs",
         "tags" : [ "PAY" ]
       }
     },
@@ -22122,6 +22297,134 @@
           }
         },
         "summary" : "UC-PAY-002: See a supplier invoice",
+        "tags" : [ "PAY" ]
+      }
+    },
+    "/api/v1/supplier-invoices/{id}/authorize" : {
+      "post" : {
+        "operationId" : "authorizeSupplierInvoice",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SupplierInvoiceResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-012: Authorise a waiting supplier invoice's differences, which posts it and brings its stock in",
+        "tags" : [ "PAY" ]
+      }
+    },
+    "/api/v1/supplier-invoices/{id}/discard" : {
+      "post" : {
+        "operationId" : "discardSupplierInvoice",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/InvoiceReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SupplierInvoiceResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-015: Discard a waiting supplier invoice; it keeps its number, frees its DTE and posts nothing",
+        "tags" : [ "PAY" ]
+      }
+    },
+    "/api/v1/supplier-invoices/{id}/reject-difference" : {
+      "post" : {
+        "operationId" : "rejectSupplierInvoiceDifference",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/InvoiceReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SupplierInvoiceResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-013: Reject a waiting supplier invoice's differences; it waits for its order's revision",
         "tags" : [ "PAY" ]
       }
     },

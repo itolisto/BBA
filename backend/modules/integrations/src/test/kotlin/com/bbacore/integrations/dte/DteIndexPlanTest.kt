@@ -149,13 +149,13 @@ class DteIndexPlanTest : DteTestBase() {
                     """
                     INSERT INTO supplier_invoice (id, tenant_id, number, supplier_id, dte_series, dte_number, dte_authorization, invoice_date,
                       due_date, stock_date, branch_id, vat_credit, vat_rate_bp, total, base_total, vat_total, line_count, status, entry_id,
-                      void_reason, voided_at, voided_by, created_by, updated_by, dte_type, supplier_nit, supplier_name)
+                      void_reason, voided_at, voided_by, created_by, updated_by, dte_type, supplier_nit, supplier_name, posted_at, posted_by)
                     SELECT md5('si' || n)::uuid, '$t', 'CMP-2026-' || lpad(n::text, 6, '0'), ($supplierArray)[1 + n % $SUPPLIERS], 'A' || (n % 7),
                            'N' || n, CASE WHEN n % 2 = 0 THEN md5('au' || n)::uuid END, make_date(2026, 1, 1) + (n % 300),
                            make_date(2026, 1, 1) + (n % 300) + 30, make_date(2026, 1, 1) + (n % 300), '${c.b1}', true, 1200, 112000, 100000,
                            12000, 1, CASE WHEN n % 20 = 0 THEN 'ANULADA' ELSE 'CONTABILIZADA' END, md5('je' || n)::uuid,
                            CASE WHEN n % 20 = 0 THEN 'x' END, CASE WHEN n % 20 = 0 THEN now() END, CASE WHEN n % 20 = 0 THEN '$user'::uuid END,
-                           '$user', '$user', 'FACT', '1234567', 'Proveedor'
+                           '$user', '$user', 'FACT', '1234567', 'Proveedor', now(), '$user'
                     FROM generate_series(1, $INVOICES) AS n
                     """.trimIndent(),
                 )

@@ -498,6 +498,11 @@ internal class PurchaseOrderService(
             else -> throw statusInvalid(row) // E3
         }
         requireVersion(row, expectedVersion) // E5
+        // E7 (BR-PUR-002 as revised, slice 12c): no invoice of the order waits for its authorisation; read under the order's lock,
+        // which every recorder of its invoices takes first (the database's guard refuses it again).
+        if (row.status == OrderStatus.APROBADA) {
+            waitingInvoiceOf(id)?.let { throw ApiException(PurErrorCode.PUR_ORDER_HAS_WAITING_INVOICE, mapOf("invoice" to it)) }
+        }
         val updated =
             jdbc
                 .sql(
@@ -888,7 +893,9 @@ internal class PurchaseOrderService(
                         baseQuantity = line.quantity,
                         unitPrice = line.unitPrice,
                         amount = line.amount,
-                        invoicedQuantity = billed[line.lineNo] ?: 0,
+                        invoicedQuantity = billed[line.lineNo]?.posted ?: 0,
+                        heldQuantity = billed[line.lineNo]?.held ?: 0,
+                        authorizedExcess = billed[line.lineNo]?.excess ?: 0,
                     )
                 },
             invoices = invoicesOf(row.id),
@@ -940,8 +947,8 @@ internal class PurchaseOrderService(
         return rows.mapNotNull { row ->
             val open =
                 stored.getValue(row.id).mapNotNull { line ->
-                    val invoiced = billed.getValue(row.id)[line.lineNo] ?: 0
-                    val pending = line.quantity - invoiced
+                    val billing = billed.getValue(row.id)[line.lineNo] ?: LineBilling()
+                    val pending = billing.pendingOf(line.quantity)
                     if (pending <= 0) return@mapNotNull null
                     OpenOrderLineView(
                         lineNo = line.lineNo,
@@ -957,7 +964,8 @@ internal class PurchaseOrderService(
                         presentation = line.presentation,
                         factor = line.factor,
                         quantity = line.quantity,
-                        invoicedQuantity = invoiced,
+                        invoicedQuantity = billing.posted,
+                        heldQuantity = billing.held,
                         pendingQuantity = pending,
                         unitPrice = line.unitPrice,
                         pendingAmount = amountOfBase(pending, line.unitPrice, line.factor),
@@ -978,26 +986,20 @@ internal class PurchaseOrderService(
         }
     }
 
-    /** BR-PUR-004: what the live supplier invoices bill of each line of [orderIds] (thousandths), summed, never stored. */
-    private fun billed(orderIds: List<UUID>): Map<UUID, Map<Int, Long>> {
-        val rows =
-            jdbc
-                .sql(
-                    "SELECT l.purchase_order_id, l.order_line_no, sum(l.quantity) AS billed FROM supplier_invoice_line l " +
-                        "JOIN supplier_invoice i ON i.tenant_id = l.tenant_id AND i.id = l.invoice_id AND i.status = 'CONTABILIZADA' " +
-                        "WHERE l.tenant_id = :tenant AND l.purchase_order_id IN (:ids) GROUP BY l.purchase_order_id, l.order_line_no " +
-                        "ORDER BY l.purchase_order_id, l.order_line_no",
-                ).param("tenant", TenantContext.require())
-                .param("ids", orderIds.toSet())
-                .query {
-                    rs,
-                    _,
-                    ->
-                    Triple(rs.getObject("purchase_order_id", UUID::class.java), rs.getInt("order_line_no"), rs.getLong("billed"))
-                }.list()
-                .groupBy({ it.first }, { it.second to it.third })
-        return orderIds.associateWith { rows[it]?.toMap() ?: emptyMap() }
-    }
+    /** The number of the first invoice of the order waiting for its authorisation (BR-PAY-021), or null. */
+    private fun waitingInvoiceOf(orderId: UUID): String? =
+        jdbc
+            .sql(
+                "SELECT number FROM supplier_invoice WHERE tenant_id = :tenant AND purchase_order_id = :order " +
+                    "AND status IN ('PENDIENTE_AUTORIZACION', 'DIFERENCIA_RECHAZADA') ORDER BY number LIMIT 1",
+            ).param("tenant", TenantContext.require())
+            .param("order", orderId)
+            .query(String::class.java)
+            .optional()
+            .orElse(null)
+
+    /** BR-PUR-004 as revised: what the posted invoices bill and the waiting ones hold of each line of [orderIds] ([orderBilling]). */
+    private fun billed(orderIds: List<UUID>): Map<UUID, Map<Int, LineBilling>> = orderBilling(jdbc, orderIds)
 
     /** UC-PUR-002: the supplier invoices that bill [orderId], voided ones included, newest first. */
     private fun invoicesOf(orderId: UUID): List<OrderInvoiceView> =

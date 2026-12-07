@@ -11,8 +11,54 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
-/** BR-PAY-011 (glossary): a recorded invoice is CONTABILIZADA, a voided one ANULADA (terminal). */
-internal enum class InvoiceStatus { CONTABILIZADA, ANULADA }
+/**
+ * BR-PAY-011 (glossary): a recorded invoice is CONTABILIZADA, a voided one ANULADA (terminal). Since slice 12c (BR-PAY-021..023): one
+ * that differs from its order waits PENDIENTE_AUTORIZACION, DIFERENCIA_RECHAZADA once its differences are rejected, and DESCARTADA
+ * (terminal) when it is discarded instead of posted.
+ */
+internal enum class InvoiceStatus { CONTABILIZADA, ANULADA, PENDIENTE_AUTORIZACION, DIFERENCIA_RECHAZADA, DESCARTADA }
+
+/** BR-PUR-009 (slice 12c): what makes an invoice wait. */
+internal enum class DifferenceKind {
+    /** The line's price per base unit is not its order line's. */
+    PRICE,
+
+    /** The line bills more base units than its order line has pending. */
+    QUANTITY,
+
+    /** A bulk record of a supplier with open orders, recorded as a direct expense (UC-INT-005, the 12c list's decision 1). */
+    OPEN_ORDER_NOT_BILLED,
+}
+
+@Schema(description = "A difference of the invoice with its order (BR-PUR-009), as it stands now")
+internal data class InvoiceDifference(
+    val kind: DifferenceKind,
+    @field:Schema(description = "The invoice's line; null for OPEN_ORDER_NOT_BILLED") val lineNo: Int?,
+    val orderLineNo: Int?,
+    @field:Schema(description = "PRICE: the order line's cents per presentation") val orderedUnitPrice: Long?,
+    @field:Schema(description = "PRICE: the order line's base units per presentation") val orderedFactor: Int?,
+    @field:Schema(description = "PRICE: the invoice line's cents per presentation") val invoicedUnitPrice: Long?,
+    @field:Schema(description = "PRICE: the invoice line's base units per presentation") val invoicedFactor: Int?,
+    @field:Schema(description = "QUANTITY: thousandths of the base unit the order line has pending") val pending: Long?,
+    @field:Schema(description = "QUANTITY: thousandths of the base unit the line bills") val invoiced: Long?,
+)
+
+@Schema(description = "A step of an invoice's round")
+internal data class InvoiceStepView(
+    @field:Schema(allowableValues = ["SUBMIT", "APPROVE", "REJECT"]) val kind: String,
+    val actor: InvoicePerson,
+    val occurredAt: Instant,
+    val reason: String?,
+)
+
+@Schema(description = "A round of the invoice's authorisation (BR-PAY-022), with its steps")
+internal data class InvoiceRoundView(
+    val number: Int,
+    @field:Schema(allowableValues = ["OPEN", "APPROVED", "REJECTED", "SUPERSEDED"]) val status: String,
+    val openedAt: Instant,
+    val closedAt: Instant?,
+    val steps: List<InvoiceStepView>,
+)
 
 @Schema(description = "The invoice's supplier")
 internal data class InvoiceSupplierRef(
@@ -96,6 +142,8 @@ internal data class InvoiceLineView(
     @field:Schema(description = "Cents: quantity x unit price / 1000, rounded half up") val amount: Long,
     @field:Schema(description = "Cents: the amount without IVA when it is credited, the whole amount otherwise") val base: Long,
     @field:Schema(description = "Cents") val vat: Long,
+    @field:Schema(description = "Thousandths of the base unit its authorisation let it bill above its order line's pending (BR-PAY-022)")
+    val authorizedExcess: Long,
 )
 
 @Schema(description = "A supplier invoice (UC-PAY-001..004). `lines` and `payments` only in the answers about one invoice")
@@ -116,7 +164,10 @@ internal data class SupplierInvoiceResponse(
     val dteAuthorization: UUID?,
     val invoiceDate: LocalDate,
     @field:Schema(description = "The invoice date plus the supplier's credit days at recording (BR-PAY-007)") val dueDate: LocalDate,
-    @field:Schema(description = "The business date of the recording, the date of its stock (BR-INV-011)") val stockDate: LocalDate,
+    @field:Schema(
+        description = "The business date of its posting, the date of its stock (BR-INV-011 as revised); null while it is not posted",
+    )
+    val stockDate: LocalDate?,
     val branch: InvoiceDimensionRef,
     val costCenter: InvoiceDimensionRef?,
     val businessLine: InvoiceDimensionRef?,
@@ -132,12 +183,18 @@ internal data class SupplierInvoiceResponse(
     @field:Schema(description = "Cents: what its payments pending approval hold (BR-PAY-013); 0 when none") val pendingPayments: Long,
     val lineCount: Int,
     val notes: String?,
-    val entry: InvoiceEntryRef,
+    @field:Schema(description = "Null while it is not posted (BR-PAY-021)") val entry: InvoiceEntryRef?,
     val reversal: InvoiceReversalRef?,
     val recordedBy: InvoicePerson,
+    @field:Schema(description = "When it posted: its recording, or its authorisation or comparison; null while it is not posted")
+    val postedAt: Instant?,
+    val postedBy: InvoicePerson?,
     val voidReason: String?,
     val voidedAt: Instant?,
     val voidedBy: InvoicePerson?,
+    val discardReason: String?,
+    val discardedAt: Instant?,
+    val discardedBy: InvoicePerson?,
     val version: Long,
     val createdAt: Instant,
     val createdBy: UUID,
@@ -150,6 +207,14 @@ internal data class SupplierInvoiceResponse(
                 "for a session without `payment.read`",
     )
     val payments: List<InvoicePaymentView>? = null,
+    @field:Schema(
+        description =
+            "BR-PUR-009: its differences with its order as it stands now, while it waits (PENDIENTE_AUTORIZACION, " +
+                "DIFERENCIA_RECHAZADA); only in the answers about one invoice, null otherwise",
+    )
+    val differences: List<InvoiceDifference>? = null,
+    @field:Schema(description = "Its authorisation's rounds, newest first; only in the answers about one invoice")
+    val rounds: List<InvoiceRoundView>? = null,
 )
 
 @Schema(description = "A line of the record's body")
@@ -193,6 +258,11 @@ internal data class SupplierInvoiceRequest(
 
 @Schema(description = "The body of UC-PAY-004")
 internal data class VoidSupplierInvoiceRequest(
+    @field:Schema(maxLength = 500) val reason: String,
+)
+
+@Schema(description = "The body of UC-PAY-013 and UC-PAY-015")
+internal data class InvoiceReasonRequest(
     @field:Schema(maxLength = 500) val reason: String,
 )
 

@@ -64,6 +64,12 @@ internal enum class PayErrorCode(
      */
     PAY_DUPLICATE_AUTHORIZATION(409),
 
+    /**
+     * BR-PAY-022 (slice 12c): the differences of the waiting invoice with its order are not those its round was opened on, so the
+     * decision is refused; nothing is saved.
+     */
+    PAY_DIFFERENCES_CHANGED(409),
+
     /** BR-PAY-002: a live invoice of the supplier has the DTE series and number; `params.invoice` (its number). */
     PAY_DUPLICATE_INVOICE(409),
 

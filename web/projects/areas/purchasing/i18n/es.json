@@ -221,11 +221,17 @@
     },
     "invoiceChip": {
       "CONTABILIZADA": "Contabilizadas",
-      "ANULADA": "Anuladas"
+      "ANULADA": "Anuladas",
+      "PENDIENTE_AUTORIZACION": "Por autorizar",
+      "DIFERENCIA_RECHAZADA": "Diferencia rechazada",
+      "DESCARTADA": "Descartadas"
     },
     "invoiceStatus": {
       "CONTABILIZADA": "Contabilizada",
-      "ANULADA": "Anulada"
+      "ANULADA": "Anulada",
+      "PENDIENTE_AUTORIZACION": "Por autorizar",
+      "DIFERENCIA_RECHAZADA": "Diferencia rechazada",
+      "DESCARTADA": "Descartada"
     },
     "entryStatus": {
       "POSTED": "Contabilizada",

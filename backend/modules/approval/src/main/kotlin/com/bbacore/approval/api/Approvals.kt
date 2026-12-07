@@ -24,6 +24,12 @@ enum class SubjectType(
 
     /** A customer: validated, then approved, as a supplier (BR-CLI-001, amendment 4). */
     CUSTOMER(setOf(2)),
+
+    /**
+     * A supplier invoice waiting for the authorisation of its differences with its order: one step, never by its recorder
+     * (BR-PAY-022, amendment 5, slice 12c).
+     */
+    SUPPLIER_INVOICE(setOf(1)),
 }
 
 /** One object under approval. */

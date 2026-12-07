@@ -64,11 +64,13 @@ class SupplierInvoiceAuthorizationApiTest : AbstractApiTest() {
             c.ownerError(
                 "INSERT INTO supplier_invoice (id, tenant_id, number, supplier_id, dte_series, dte_number, dte_authorization, " +
                     "invoice_date, due_date, stock_date, branch_id, vat_credit, vat_rate_bp, total, base_total, vat_total, line_count, " +
-                    "entry_id, created_by, dte_type, supplier_nit, supplier_name) SELECT '${UUID.randomUUID()}', tenant_id, " +
+                    "entry_id, created_by, dte_type, supplier_nit, supplier_name, posted_at, posted_by) " +
+                    "SELECT '${UUID.randomUUID()}', tenant_id, " +
                     "'CMP-${c.today().year}-999999', " +
                     "'${c.supplier}', 'Z9', 'Z9', dte_authorization, invoice_date, due_date, stock_date, branch_id, " +
                     "vat_credit, vat_rate_bp, " +
-                    "total, base_total, vat_total, line_count, '$reversal', created_by, dte_type, supplier_nit, supplier_name " +
+                    "total, base_total, vat_total, line_count, '$reversal', created_by, dte_type, supplier_nit, supplier_name, " +
+                    "posted_at, created_by " +
                     "FROM supplier_invoice WHERE id = '$again'",
             )
         assertTrue(error!!.contains("supplier_invoice_dte_authorization_uq"), error)

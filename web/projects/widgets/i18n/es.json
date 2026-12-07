@@ -29,6 +29,7 @@
       "seeDuplicate": "Ver la factura registrada",
       "systemAccounts": "Ir a Cuentas del sistema",
       "done": "Se contabilizó la factura {{number}} con la partida {{entry}}.",
+      "waiting": "Se registró la factura {{number}}; espera la autorización de {{count}} diferencia(s) con la orden.",
       "confirm": {
         "title": "¿Contabilizar la factura {{dte}}?",
         "message": "{{supplier}}, total Q {{total}} (IVA incluido). La factura se contabiliza al confirmar y queda en cuentas por pagar; después solo se corrige anulándola.",

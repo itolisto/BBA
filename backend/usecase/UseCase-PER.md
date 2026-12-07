@@ -355,7 +355,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | A holder answers documents of the period still waiting: `sales`, its sales dated in the month that are `PENDIENTE` (of certification) or `ANULACION_PENDIENTE` (`holder` `SALE`), and, since the fix round of 7d (2026-11-26, BR-POS-007), its cash sessions whose close waits for review with a close date in the month (`holder` `CASH_SESSION`: the review's entry posts on that date). Answers `409` with `params.holder` and `params.count`; the transaction rolls back, nothing changes and no event is written |
+| 1 | System | A holder answers documents of the period still waiting: `sales`, its sales dated in the month that are `PENDIENTE` (of certification) or `ANULACION_PENDIENTE` (`holder` `SALE`), and, since the fix round of 7d (2026-11-26, BR-POS-007), its cash sessions whose close waits for review with a close date in the month (`holder` `CASH_SESSION`: the review's entry posts on that date); and, since slice 12c stage 3, list approved by the user 2026-12-07 (BR-PER-005 widened by D4), `purchasing`, its supplier invoices dated in the month that wait for the authorisation of their differences (`PENDIENTE_AUTORIZACION` or `DIFERENCIA_RECHAZADA`, `holder` `SUPPLIER_INVOICE`: the authorisation posts on the invoice date; `purchasing.pay.WaitingInvoices`). The bridge until slice 13 takes the same read as its check 5. Answers `409` with `params.holder` and `params.count`; the transaction rolls back, nothing changes and no event is written |
 | 2 | Web | Says how many sales of the period wait for the FEL certifier and links to the sales list filtered by `felStatus` and the month (for `sale.read`); for `CASH_SESSION`, how many cash closes wait for review, with a link to "Sesiones de caja" filtered to "Pendiente de revisión" (for `cash.read`) |
 
 #### Alternative Flows
@@ -384,7 +384,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 #### Test Cases
 
-E7 (7b-1) is tested under UC-SAL-003 (TC-SAL-003-18) and UC-SAL-004 (TC-SAL-004-05); its `CASH_SESSION` holder (fix round of 7d) under UC-POS-005 (TC-POS-005-14).
+E7 (7b-1) is tested under UC-SAL-003 (TC-SAL-003-18) and UC-SAL-004 (TC-SAL-004-05); its `CASH_SESSION` holder (fix round of 7d) under UC-POS-005 (TC-POS-005-14); its `SUPPLIER_INVOICE` holder (slice 12c stage 3) under UC-PAY-003 (TC-PAY-003-42) and UC-PAY-015 (TC-PAY-015-04).
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
@@ -536,7 +536,7 @@ The number of entries (2026-11-20): `entryCount` on every period the API returns
 | `IDEMPOTENCY_KEY_REUSED` | 422 | UC-PER-002 |
 | `PER_ALREADY_CLOSED` | 409 | UC-PER-003 |
 | `PER_ALREADY_OPEN` | 409 | UC-PER-004 |
-| `PER_DOCUMENTS_PENDING` | 409 | UC-PER-003 (E7, increment 7b-1; `holder` `CASH_SESSION` since the fix round of 7d) |
+| `PER_DOCUMENTS_PENDING` | 409 | UC-PER-003 (E7, increment 7b-1; `holder` `CASH_SESSION` since the fix round of 7d, `SUPPLIER_INVOICE` since slice 12c) |
 | `PER_YEAR_EXISTS` | 409 | UC-PER-002 |
 | `QUERY_PARAM_INVALID` | 400 | UC-PER-001 |
 | `RESOURCE_NOT_FOUND` | 404 | UC-PER-003, UC-PER-004 |

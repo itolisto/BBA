@@ -142,8 +142,8 @@ internal class DteAnalysis(
         val annulled = row.satStatus == ANULADO
         // 1. Discarded: what the user did is final (UC-INT-006); the voided invoice it may keep is shown as history.
         if (row.status == DteStoredStatus.DESCARTADA) return Result(DteRowState.DESCARTADA, emptyList(), invoice = linked)
-        // 2. Recorded, its invoice live; flagged when SAT shows it annulled since (BR-INT-007).
-        if (row.status == DteStoredStatus.REGISTRADA && linked?.status == LIVE) {
+        // 2. Recorded, its invoice live (posted, or waiting for its authorisation since slice 12c); flagged when SAT shows it annulled since (BR-INT-007).
+        if (row.status == DteStoredStatus.REGISTRADA && linked?.status in DteStore.LIVE_STATUSES) {
             return Result(
                 DteRowState.REGISTRADA,
                 if (annulled) listOf(DteIssue(SAT_ANNULLED)) else emptyList(),
@@ -151,10 +151,10 @@ internal class DteAnalysis(
                 invoice = linked,
             )
         }
-        // Pending, or recorded with its invoice voided since: analysed as pending (A2 of UC-INT-003).
+        // Pending, or recorded with its invoice voided or discarded since: analysed as pending (A2 of UC-INT-003).
         val issues = mutableListOf<DteIssue>()
         val supplier = check.supplier
-        val duplicate = check.duplicate?.let { DteInvoiceView(it.id, it.number, LIVE) }
+        val duplicate = check.duplicate?.let { DteInvoiceView(it.id, it.number, it.status) }
         if (annulled) issues += DteIssue(SAT_ANNULLED)
         check.duplicate?.let { issues += DteIssue(DUPLICATE_INVOICE, mapOf("by" to it.by.name)) }
         // 4. A duplicate whose live invoice says otherwise than SAT's file (the fix round of slice 11a-1, the user's decision

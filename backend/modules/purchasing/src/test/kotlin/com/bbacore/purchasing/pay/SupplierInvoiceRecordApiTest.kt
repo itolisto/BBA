@@ -192,13 +192,17 @@ class SupplierInvoiceRecordApiTest : AbstractApiTest() {
         val order = c.approvedOrder(listOf(c.po.inventory(c.p1, 12_000, 1000), c.po.expense(15_000)))
         c.recorded(c.body(listOf(c.inventory(c.p1, 6000, 1000, orderLine = 1)), order = order))
         val version = c.orderVersion(order)
+        // Slice 12c (BR-PUR-009): a line above its pending no longer refuses the invoice; it waits with the difference.
         val over =
             c
                 .record(
                     c.body(listOf(c.inventory(c.p1, 6001, 1000, orderLine = 1)), order = order),
-                ).refused(422, "PAY_QUANTITY_ABOVE_PENDING")
-        assertEquals(1, over.read<Int>("$.params.line"))
-        assertEquals(6000, over.read<Any>("$.params.pending").long())
+                ).andExpect(status().isCreated)
+        assertEquals("PENDIENTE_AUTORIZACION", over.read<String>("$.status"))
+        assertEquals("QUANTITY", over.read<String>("$.differences[0].kind"))
+        assertEquals(1, over.read<Int>("$.differences[0].lineNo"))
+        assertEquals(6000, over.read<Any>("$.differences[0].pending").long())
+        assertEquals(6001, over.read<Any>("$.differences[0].invoiced").long())
         c.record(c.body(listOf(c.inventory(c.p1, 1000, 1000, orderLine = 3)), order = order)).invalid(
             "lines[0].orderLineNo" to "REFERENCE_NOT_FOUND",
         )
@@ -211,8 +215,8 @@ class SupplierInvoiceRecordApiTest : AbstractApiTest() {
             "lines[0].productId" to "NOT_ALLOWED_VALUE",
         )
         c.record(c.body(listOf(c.inventory(c.p1, 1000, 1000)), order = order)).invalid("lines[0].orderLineNo" to "REQUIRED")
-        assertEquals(version, c.orderVersion(order))
-        assertEquals(1, c.query("SELECT id FROM supplier_invoice").size, "nothing saved")
+        assertEquals(version, c.orderVersion(order), "a waiting invoice leaves its order alone")
+        assertEquals(2, c.query("SELECT id FROM supplier_invoice").size, "nothing saved but the waiting invoice")
     }
 
     @Test
@@ -308,11 +312,11 @@ class SupplierInvoiceRecordApiTest : AbstractApiTest() {
             c.ownerError(
                 "INSERT INTO supplier_invoice (id, tenant_id, number, supplier_id, dte_series, dte_number, invoice_date, due_date, " +
                     "stock_date, branch_id, vat_credit, vat_rate_bp, total, base_total, vat_total, line_count, entry_id, created_by, " +
-                    "dte_type, supplier_nit, supplier_name) " +
+                    "dte_type, supplier_nit, supplier_name, posted_at, posted_by) " +
                     "SELECT '${UUID.randomUUID()}', tenant_id, 'CMP-${c.today().year}-999999', supplier_id, 'a1b2', dte_number, " +
                     "invoice_date, " +
                     "due_date, stock_date, branch_id, vat_credit, vat_rate_bp, total, base_total, vat_total, line_count, '$reversal', " +
-                    "created_by, dte_type, supplier_nit, supplier_name FROM supplier_invoice WHERE id = '$source'",
+                    "created_by, dte_type, supplier_nit, supplier_name, posted_at, created_by FROM supplier_invoice WHERE id = '$source'",
             )
         assertTrue(error!!.contains("supplier_invoice_dte_uq"), error)
     }
@@ -535,14 +539,25 @@ class SupplierInvoiceRecordApiTest : AbstractApiTest() {
             c.record(c.body(listOf(c.inventory(c.p1, 6000, 1000, orderLine = 1)), order = order), by = by)
         }
         val raced = together({ billing(c.accountant) }, { billing(second) })
-        assertEquals(listOf(201, 422), raced.map { it.andReturn().response.status }.sorted())
-        val lost = raced.first { it.andReturn().response.status == 422 }
-        assertEquals("PAY_QUANTITY_ABOVE_PENDING", lost.read<String>("$.code"))
-        assertEquals(0, lost.read<Any>("$.params.pending").long())
+        // Slice 12c (BR-PUR-009): the second, under the order's lock, finds nothing pending and waits instead of being refused.
+        assertEquals(listOf(201, 201), raced.map { it.andReturn().response.status })
+        assertEquals(
+            listOf("CONTABILIZADA", "PENDIENTE_AUTORIZACION"),
+            raced.map { it.read<String>("$.status") }.sorted(),
+        )
+        val lost = raced.first { it.read<String>("$.status") == "PENDIENTE_AUTORIZACION" }
+        assertEquals("QUANTITY", lost.read<String>("$.differences[0].kind"))
+        assertEquals(0, lost.read<Any>("$.differences[0].pending").long())
         assertEquals("FACTURADA_PARCIAL", c.orderStatus(order))
         assertEquals(
             12_000L,
-            c.query("SELECT sum(quantity)::bigint AS q FROM supplier_invoice_line WHERE purchase_order_id = ?::uuid", order).single()["q"],
+            c
+                .query(
+                    "SELECT sum(l.quantity)::bigint AS q FROM supplier_invoice_line l JOIN supplier_invoice i ON i.id = l.invoice_id " +
+                        "WHERE l.purchase_order_id = ?::uuid AND i.status = 'CONTABILIZADA'",
+                    order,
+                ).single()["q"],
+            "the order line is posted 12 000, never more",
         )
     }
 

@@ -289,7 +289,9 @@ The list's items carry this shape. The detail (UC-PUR-002) adds `lines` `[{ line
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-PUR-001, BR-PUR-004, BR-APR-002, BR-APR-005
+**Revision 12c, the waiting invoice (slice 12c stage 3, list approved by the user 2026-12-07; BR-PUR-004 as revised, BR-PAY-021):** each line's `invoicedQuantity` is what **posted** invoices bill; it also answers `heldQuantity` (what waiting invoices, `PENDIENTE_AUTORIZACION` or `DIFERENCIA_RECHAZADA`, hold of it) and `authorizedExcess` (what authorisations let posted invoices bill above its quantity, UC-PAY-012 A1); `invoices` lists every invoice of the order with its status, the waiting and discarded ones included. The order's status counts posted invoices only. Web (stage 5): "Retenido" per line and the invoice's status chip. Tested by TC-PAY-003-40, TC-PAY-012-02, TC-PAY-015-01.
+
+**Rules:** BR-PUR-001, BR-PUR-004, BR-PAY-021, BR-APR-002, BR-APR-005
 
 **Prototype:** the row of `orders()` L7313 with `stages` L7311 and `actionButtons` L7312 (the prototype has no order page). Deliberate differences: rows of "Prototype parity".
 
@@ -1017,7 +1019,9 @@ none.
 
 **Postconditions (Success):** Status `CANCELADA`; `cancelReason`, `cancelledAt`, `cancelledBy` set; `version` one higher; an `audit_event` `purchase_order.cancel` (WARNING) with the number, the status it left and the reason.
 
-**Rules:** BR-PUR-002, BR-APR-005
+**Revision 12c (slice 12c stage 3, list approved by the user 2026-12-07; BR-PUR-002 as revised by the user 2026-12-07):** an `APROBADA` order is not cancelled while a waiting supplier invoice bills it (E7); a discard (UC-PAY-015) frees it. The order's live revision (stage 4) refuses it too.
+
+**Rules:** BR-PUR-002, BR-PAY-021, BR-APR-005
 
 **Prototype:** none: the prototype cannot cancel an order. Deliberate differences: rows of "Prototype parity".
 
@@ -1065,6 +1069,15 @@ none.
 |---|---|---|
 | 1 | System | `412` with `params.current`; `428`; `404` |
 
+**E7: An invoice waits on the order** (at Step 3) `PUR_ORDER_HAS_WAITING_INVOICE` (BR-PUR-002, BR-PAY-021), slice 12c stage 3
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An `APROBADA` order billed by a `PENDIENTE_AUTORIZACION` or `DIFERENCIA_RECHAZADA` invoice, read under the order's lock (an invoice's record, authorisation and discard take the order's lock too). Answers `409` with `params.invoice` (its number); nothing changes. The order's guard refuses it too |
+| 2 | Web | (stage 5) Says an invoice waits on the order, naming it |
+
+(E6 is kept for the order's live revision, stage 4.)
+
 #### Alternative Flows
 
 **A1: Cancel own draft** (at Step 1)
@@ -1088,7 +1101,7 @@ none.
 
 **Sample Response** `200`, `ETag: "5"`: the order with `status` `CANCELADA`, `cancelReason` the reason, `cancelledBy` the caller; `round.status` still `APPROVED`.
 
-**Error codes:** `VALIDATION_FAILED` (400), `PUR_NOT_DRAFT_CREATOR` (403), `PUR_ORDER_STATUS_INVALID` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `VALIDATION_FAILED` (400), `PUR_NOT_DRAFT_CREATOR` (403), `PUR_ORDER_STATUS_INVALID` (409), `PUR_ORDER_HAS_WAITING_INVOICE` (409, slice 12c), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -1099,6 +1112,7 @@ none.
 | TC-PUR-009-03 | Own draft only | A draft created by A | B (with `purchase_order.create` and `purchase_order.cancel`) and the administrator cancel it; then A | `403 PUR_NOT_DRAFT_CREATOR` twice; then `200`, `CANCELADA` | No round; one `audit_event` `purchase_order.cancel` WARNING with `fromStatus` `BORRADOR` and the reason, none for the refusals | api |
 | TC-PUR-009-04 | Permission by status | A draft by A; an approved order; a reader with `purchase_order.read` only | The reader cancels a random id; the reviewer cancels A's draft (no `purchase_order.create`); A (no `purchase_order.cancel`) cancels the approved one | `403` naming `purchase_order.cancel` (no `404`); `403` with `purchase_order.create`; `403` with `purchase_order.cancel` | Nothing changed | api |
 | TC-PUR-009-05 | Wrong status | Orders pending review, pending authorisation, rejected, cancelled | Cancel each with `purchase_order.cancel` | `409 PUR_ORDER_STATUS_INVALID` with `params.status` each | | api |
+| TC-PUR-009-07 | Not while an invoice waits on it (E7, slice 12c stage 3) | An approved order billed by a waiting invoice | Cancel it with `purchase_order.cancel`; as the owner role, set it `CANCELADA` | `409 PUR_ORDER_HAS_WAITING_INVOICE` with `params.invoice` its number; the guard refuses | The order `APROBADA`; once the invoice is discarded the cancel passes (TC-PAY-015-02) | api |
 | TC-PUR-009-06 | Reason, version, tenant | An approved level-3 order at version 4 (two steps, R3); an order of tenant B | `{}`; 501 characters; `If-Match: "3"`; no header; B's id as a user of A | `400` with `REQUIRED`, `TOO_LONG`; `412` with `params.current` 4; `428`; `404` | Nothing changed | api |
 
 ### UC-PUR-010: List a supplier's orders open for invoicing
@@ -1117,6 +1131,8 @@ none.
 **Preconditions:** Permission `supplier_invoice.post` (who may bill an order; `purchase_order.read` is not needed).
 
 **Postconditions (Success):** none; a read.
+
+**Revision 12c, the waiting invoice (slice 12c stage 3, list approved by the user 2026-12-07; BR-PUR-004 as revised):** the pending is the line's quantity plus the authorised excess of its posted lines, minus what posted invoices bill and what waiting invoices hold, never below 0; each line also answers `heldQuantity`, and `invoicedQuantity` counts posted invoices only. An order whose lines are all held by waiting invoices is not listed. Tested by TC-PAY-003-40.
 
 **Rules:** BR-PUR-004, BR-PUR-005, BR-APR-005
 
@@ -1212,15 +1228,15 @@ What the web leaves out or does differently, on purpose:
 | UC | Status |
 |---|---|
 | UC-PUR-001 | Implemented (backend and web); the statuses `FACTURADA_PARCIAL` and `FACTURADA` in the filter and the chips: backend and web with increment 6c-1; the `awaiting` filter and the trays by the step awaited (R3): backend and web with slice 12c stage 1 |
-| UC-PUR-002 | Implemented (backend and web); the order's invoices, invoiced quantities and "Registrar factura": backend and web with increment 6c-1; revision 12c (the presentation of the lines, BR-PUR-008): implemented (backend and web) 2026-12-07, slice 12c stage 2 |
+| UC-PUR-002 | Implemented (backend and web); the order's invoices, invoiced quantities and "Registrar factura": backend and web with increment 6c-1; revision 12c (the presentation of the lines, BR-PUR-008): implemented (backend and web) 2026-12-07, slice 12c stage 2; the waiting invoice (`heldQuantity`, `authorizedExcess`, posted invoices only in `invoicedQuantity`): backend 2026-12-07, stage 3, web with stage 5 |
 | UC-PUR-003 | Implemented (backend and web); revision 12a-2 (a product not for purchase or for sale, BR-INV-017) backend implemented 2026-12-03, stage 2, the pickers filtered; revision 12c (BR-PUR-008): implemented (backend and web) 2026-12-07, slice 12c stage 2 |
 | UC-PUR-004 | Implemented (backend and web); revision 12a-2 (a product not for purchase or for sale, BR-INV-017) backend implemented 2026-12-03, stage 2, the pickers filtered; revision 12c (BR-PUR-008): implemented (backend and web) 2026-12-07, slice 12c stage 2 |
 | UC-PUR-005 | Implemented (backend and web); R3 (slice 12c stage 1, 2026-12-07): the counts by level, backend and web |
 | UC-PUR-006 | Implemented (backend and web); R3 (slice 12c stage 1): E6, backend and web |
 | UC-PUR-007 | Implemented (backend and web); R3 (slice 12c stage 1): a one-step round approved from `PENDIENTE_REVISION`, backend and web |
 | UC-PUR-008 | Implemented (backend and web); R3 (slice 12c stage 1): the permission of the step, backend and web |
-| UC-PUR-009 | Implemented (backend and web); the refusal of an invoiced order: backend and web with increment 6c-1 (status guard included; the web shows "Cancelar orden" only on an `APROBADA` order, as E3 "Web" asks) |
-| UC-PUR-010 | Implemented (backend and web, increment 6c-1); step 5 rewritten 2026-11-23 to say what the screen shows (the combobox option); revision 12c (presentation and factor, BR-PUR-008): implemented (backend and web) 2026-12-07, slice 12c stage 2 |
+| UC-PUR-009 | Implemented (backend and web); the refusal of an invoiced order: backend and web with increment 6c-1 (status guard included; the web shows "Cancelar orden" only on an `APROBADA` order, as E3 "Web" asks); E7 (an invoice waits on the order, `PUR_ORDER_HAS_WAITING_INVOICE`): backend and the order's guard 2026-12-07, slice 12c stage 3, web with stage 5 |
+| UC-PUR-010 | Implemented (backend and web, increment 6c-1); step 5 rewritten 2026-11-23 to say what the screen shows (the combobox option); revision 12c (presentation and factor, BR-PUR-008): implemented (backend and web) 2026-12-07, slice 12c stage 2; the pending less what waiting invoices hold, plus the authorised excess: backend 2026-12-07, stage 3 |
 
 ## Error Codes Used
 

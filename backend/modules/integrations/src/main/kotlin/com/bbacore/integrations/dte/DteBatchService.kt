@@ -163,8 +163,8 @@ internal class DteBatchService(
         val had = analysis.analyse(listOf(row), session.permissions).single()
         if (row.status == DteStoredStatus.DESCARTADA) throw statusInvalid(DteRowState.DESCARTADA) // E4
         if (row.status == DteStoredStatus.REGISTRADA) {
-            val live = row.invoiceId?.let { invoices.states(listOf(it))[it] }?.status == DteStore.LIVE
-            if (live) throw statusInvalid(DteRowState.REGISTRADA) // E4; A1 when its invoice is voided
+            val live = row.invoiceId?.let { invoices.states(listOf(it))[it] }?.status in DteStore.LIVE_STATUSES
+            if (live) throw statusInvalid(DteRowState.REGISTRADA) // E4; A1 when its invoice is voided or discarded
         }
         val now = clock.instant()
         val updated =

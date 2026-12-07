@@ -113,7 +113,7 @@ internal object RepVolume {
                     """
                     INSERT INTO supplier_invoice (id, tenant_id, number, supplier_id, dte_series, dte_number, invoice_date, due_date,
                       stock_date, branch_id, vat_credit, vat_rate_bp, total, base_total, vat_total, line_count, entry_id, created_by,
-                      dte_type, supplier_nit, supplier_name, status, void_reason, voided_at, voided_by)
+                      dte_type, supplier_nit, supplier_name, status, void_reason, voided_at, voided_by, posted_at, posted_by)
                     SELECT md5('$tenant' || 'invoice' || i)::uuid, '$tenant', 'CMP-2026-' || lpad(i::text, 6, '0'), '$supplier', 'A',
                            i::text, date '2026-01-01' + (i % 365), date '2026-01-01' + (i % 365) + 30, date '2026-01-01' + (i % 365),
                            '${branches.first()}', i % 20 <> 0, 1200, 11200, CASE WHEN i % 20 <> 0 THEN 10000 ELSE 11200 END,
@@ -121,7 +121,7 @@ internal object RepVolume {
                            CASE WHEN i % 40 = 0 THEN 'FPEQ' ELSE 'FACT' END, '7000001', 'Proveedor de volumen, S.A.',
                            CASE WHEN i % 50 = 0 THEN 'ANULADA' ELSE 'CONTABILIZADA' END,
                            CASE WHEN i % 50 = 0 THEN 'prueba' END, CASE WHEN i % 50 = 0 THEN now() END,
-                           CASE WHEN i % 50 = 0 THEN gen_random_uuid() END
+                           CASE WHEN i % 50 = 0 THEN gen_random_uuid() END, now(), gen_random_uuid()
                     FROM generate_series(1, $invoices) AS i
                     """.trimIndent(),
                 )

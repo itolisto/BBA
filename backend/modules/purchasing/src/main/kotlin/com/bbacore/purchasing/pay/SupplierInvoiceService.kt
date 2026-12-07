@@ -1,8 +1,15 @@
 package com.bbacore.purchasing.pay
 
+import com.bbacore.approval.api.Approvals
+import com.bbacore.approval.api.RoundRole
+import com.bbacore.approval.api.StepKind
+import com.bbacore.approval.api.Subject
+import com.bbacore.approval.api.SubjectType
+import com.bbacore.approval.api.segregationOfDuties
 import com.bbacore.audit.api.ActorDirectory
 import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
+import com.bbacore.audit.api.AuditSeverity
 import com.bbacore.audit.api.AuditWriter
 import com.bbacore.inventory.api.ItemAccounts
 import com.bbacore.inventory.api.Products
@@ -48,19 +55,23 @@ import com.bbacore.platform.api.time.BusinessDate
 import com.bbacore.purchasing.api.BulkInvoiceRefused
 import com.bbacore.purchasing.api.ExpenseInvoiceCommand
 import com.bbacore.purchasing.api.InvoiceDteType
+import com.bbacore.purchasing.pur.LineBilling
 import com.bbacore.purchasing.pur.LineKind
 import com.bbacore.purchasing.pur.OrderStatus
 import com.bbacore.purchasing.pur.PurPermissions
+import com.bbacore.purchasing.pur.orderBilling
 import com.bbacore.tax.api.TaxRates
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.security.MessageDigest
 import java.sql.ResultSet
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
+import java.util.HexFormat
 import java.util.Locale
 import java.util.UUID
 
@@ -95,6 +106,8 @@ internal class SupplierInvoiceService(
     private val actors: ActorDirectory,
     private val audit: AuditWriter,
     private val clock: Clock,
+    /** Since slice 12c: the rounds of a waiting invoice (ADR-0017, amendment 5; `SUPPLIER_INVOICE`). */
+    private val approvals: Approvals,
 ) {
     private class Row(
         val id: UUID,
@@ -110,7 +123,7 @@ internal class SupplierInvoiceService(
         val dteAuthorization: UUID?,
         val invoiceDate: LocalDate,
         val dueDate: LocalDate,
-        val stockDate: LocalDate,
+        val stockDate: LocalDate?,
         val dimensions: Map<DimensionKind, UUID?>,
         val purchaseOrderId: UUID?,
         val vatCredit: Boolean,
@@ -121,10 +134,17 @@ internal class SupplierInvoiceService(
         val vatTotal: Long,
         val lineCount: Int,
         val notes: String?,
-        val entryId: UUID,
+        val entryId: UUID?,
         val voidReason: String?,
         val voidedAt: Instant?,
         val voidedBy: UUID?,
+        val roundId: UUID?,
+        val differencesFingerprint: String?,
+        val postedAt: Instant?,
+        val postedBy: UUID?,
+        val discardReason: String?,
+        val discardedAt: Instant?,
+        val discardedBy: UUID?,
         val version: Long,
         val createdAt: Instant,
         val createdBy: UUID,
@@ -147,6 +167,7 @@ internal class SupplierInvoiceService(
         val presentation: String,
         val factor: Int,
         val presentationQuantity: Long,
+        val authorizedExcess: Long,
     )
 
     private class OrderRow(
@@ -161,19 +182,25 @@ internal class SupplierInvoiceService(
         val lineNo: Int,
         val kind: LineKind,
         val productId: UUID?,
+        /** Thousandths of the base unit. */
         val quantity: Long,
+        /** Cents per presentation. */
+        val unitPrice: Long,
+        val factor: Int,
     )
 
-    /** What a record leaves (`purchasing.api.RecordedInvoice`): the invoice, its entry, its IVA, and its supplier as locked. */
+    /** What a record leaves (`purchasing.api.RecordedInvoice`): the invoice, its entry once posted, its IVA, its supplier as locked. */
     class Recorded(
         val id: UUID,
         val number: String,
-        val entryId: UUID,
-        val entryNumber: String,
+        /** Null while the invoice waits (BR-PAY-021). */
+        val entryId: UUID?,
+        val entryNumber: String?,
         val total: Long,
         val vat: Long,
         val supplierId: UUID,
         val supplierNit: String,
+        val status: InvoiceStatus,
     )
 
     /** A line with its split (BR-PAY-008). */
@@ -198,9 +225,9 @@ internal class SupplierInvoiceService(
             conditions += "supplier_id = :supplier"
             params["supplier"] = it
         }
-        filter.statuses.distinct().takeIf { it.size == 1 }?.let {
-            conditions += "status = :status"
-            params["status"] = it.single().name
+        filter.statuses.distinct().takeIf { it.isNotEmpty() && it.size < InvoiceStatus.entries.size }?.let { statuses ->
+            conditions += "status IN (:statuses)"
+            params["statuses"] = statuses.map { it.name }
         }
         filter.from?.let {
             conditions += "invoice_date >= :from"
@@ -331,7 +358,10 @@ internal class SupplierInvoiceService(
                             fieldErrors = listOf(FieldError(SUPPLIER_ID, FieldErrorCode.REFERENCE_NOT_FOUND)),
                         )
                 acceptSupplier(supplier, command.vatCredit, command.dteType)
-                recorded[index] = post(expense(command), null, supplier, session)
+                // The 12c list's decision 1 (UC-INT-005, c-63 a): a supplier with an order open for invoicing gets a waiting invoice,
+                // whose authoriser confirms it is no order's (it posts as an expense) or rejects it.
+                val waitFor = if (hasOpenOrders(supplier.id)) listOf(OPEN_ORDER_DIFFERENCE) else emptyList()
+                recorded[index] = post(expense(command), null, supplier, session, waitFor)
             } catch (refused: ApiException) {
                 if (refused.errorCode == GenericErrorCode.SERVICE_UNAVAILABLE || refused.errorCode is AccessErrorCode) throw refused
                 throw BulkInvoiceRefused(index, refused)
@@ -390,13 +420,17 @@ internal class SupplierInvoiceService(
             lines = listOf(InvoiceLineCommand(LineKind.GASTO, null, null, command.description, command.accountId, ONE, command.total)),
         )
 
-    /** UC-PAY-003 steps 5 to 12, under the locks of step 4: the order (when billing one) and the supplier. */
+    /**
+     * UC-PAY-003 steps 5 to 12, under the locks of step 4: the order (when billing one) and the supplier. [waitFor] is a difference
+     * the caller found already (a bulk row of a supplier with open orders, UC-INT-005): the invoice then waits whatever its order.
+     */
     @Suppress("CyclomaticComplexMethod", "LongMethod")
     private fun post(
         command: InvoiceCommand,
         order: OrderRow?,
         supplier: SupplierTerms,
         session: CurrentSession,
+        waitFor: List<InvoiceDifference> = emptyList(),
     ): Recorded {
         // Step 5: the dimension values shared, the products and the accounts read (the ledger and the stock check them again).
         val errors = mutableListOf<FieldError>()
@@ -480,10 +514,14 @@ internal class SupplierInvoiceService(
         val now = clock.instant()
         val stockDate = now.atZone(BusinessDate.ZONE).toLocalDate()
 
-        // Step 7: the order, under its lock.
-        val newOrderStatus = order?.let { checkOrder(it, supplier, packed) }
+        // Step 7: the order, under its lock (E3, E7), compared with the invoice (BR-PUR-009, slice 12c): a difference makes the
+        // invoice wait instead of refusing it.
+        order?.let { validateOrder(it, supplier, packed) }
+        val compared =
+            order?.let { compare(it.id, priced.mapIndexed { index, it -> facts(index + 1, it.line) }, except = null) }
+        val differences = waitFor + (compared?.differences ?: emptyList())
 
-        // Step 8: the duplicate, the credit limit, the accounts of the posting.
+        // Step 8: the duplicate, then (posting now) the credit limit and the accounts of the posting.
         duplicateOf(supplier.id, command.dteSeries, command.dteNumber)?.let {
             throw ApiException(PayErrorCode.PAY_DUPLICATE_INVOICE, mapOf("invoice" to it)) // E9
         }
@@ -495,6 +533,234 @@ internal class SupplierInvoiceService(
                 throw ApiException(PayErrorCode.PAY_DUPLICATE_AUTHORIZATION, mapOf("invoice" to it))
             }
         }
+        val header =
+            Header(
+                command.invoiceDate,
+                command.dteSeries,
+                command.dteNumber,
+                command.branchId,
+                command.costCenterId,
+                command.businessLineId,
+                command.projectId,
+            )
+        val postLines =
+            priced.map {
+                PostLine(
+                    kind = it.line.kind,
+                    productId = it.line.productId,
+                    accountId = it.line.accountId,
+                    description = it.line.description ?: it.line.productId?.let { p -> found.getValue(p).name },
+                    base = it.base,
+                    baseQuantity = it.line.baseQuantity,
+                )
+            }
+        val tenant = TenantContext.require()
+        val id = UuidV7.generate(now)
+
+        fun insertInvoice(
+            number: String,
+            status: InvoiceStatus,
+            entryId: UUID?,
+            roundId: UUID?,
+            fingerprint: String?,
+        ) {
+            val posted = status == InvoiceStatus.CONTABILIZADA
+            try {
+                jdbc
+                    .sql(
+                        "INSERT INTO supplier_invoice (id, tenant_id, number, supplier_id, supplier_nit, supplier_name, dte_type, " +
+                            "dte_series, dte_number, dte_authorization, invoice_date, due_date, stock_date, branch_id, cost_center_id, " +
+                            "business_line_id, project_id, purchase_order_id, vat_credit, vat_rate_bp, total, base_total, vat_total, " +
+                            "line_count, notes, status, entry_id, current_round_id, differences_fingerprint, posted_at, posted_by, " +
+                            "created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, :number, :supplier, :supplierNit, " +
+                            ":supplierName, :dteType, :series, :dteNumber, :authorization, :date, :due, :stock, :branch, :costCenter, " +
+                            ":businessLine, :project, :order, :vatCredit, :rate, :total, :base, :vat, :lineCount, :notes, :status, " +
+                            ":entry, :round, :fingerprint, :postedAt, :postedBy, :now, :user, :now, :user)",
+                    ).params(
+                        mapOf(
+                            "id" to id,
+                            "tenant" to tenant,
+                            "number" to number,
+                            "supplier" to supplier.id,
+                            // Step 4 (slice 11a-1, D3): the supplier's NIT and legal name as read under its lock, copied.
+                            "supplierNit" to supplier.nit,
+                            "supplierName" to supplier.legalName,
+                            "dteType" to command.dteType.name,
+                            "series" to command.dteSeries,
+                            "dteNumber" to command.dteNumber,
+                            "authorization" to command.dteAuthorization,
+                            "date" to command.invoiceDate,
+                            "due" to dueDate,
+                            "stock" to stockDate.takeIf { posted },
+                            "branch" to command.branchId,
+                            "costCenter" to command.costCenterId,
+                            "businessLine" to command.businessLineId,
+                            "project" to command.projectId,
+                            "order" to command.purchaseOrderId,
+                            "vatCredit" to command.vatCredit,
+                            "rate" to rate,
+                            "total" to total,
+                            "base" to baseTotal,
+                            "vat" to vatTotal,
+                            "lineCount" to priced.size,
+                            "notes" to command.notes,
+                            "status" to status.name,
+                            "entry" to entryId,
+                            "round" to roundId,
+                            "fingerprint" to fingerprint,
+                            "postedAt" to now.toSqlTimestamp().takeIf { posted },
+                            "postedBy" to session.userId.takeIf { posted },
+                            "now" to now.toSqlTimestamp(),
+                            "user" to session.userId,
+                        ),
+                    ).update()
+            } catch (duplicate: DuplicateKeyException) {
+                // E17: another supplier's live invoice of the authorisation, recorded at the same moment, committed while this insert
+                // waited on the index. The failed insert aborts the transaction, so the other invoice's number cannot be read here: no
+                // params (as PAY_CHEQUE_DUPLICATE). In a bulk record this is the refusal of this invoice (BulkInvoiceRefused, UC-INT-005
+                // E5).
+                if (Constraints.violated(duplicate) == AUTHORIZATION_INDEX) throw ApiException(PayErrorCode.PAY_DUPLICATE_AUTHORIZATION)
+                throw duplicate
+            }
+            priced.forEachIndexed { index, it ->
+                jdbc
+                    .sql(
+                        "INSERT INTO supplier_invoice_line (tenant_id, invoice_id, line_no, kind, purchase_order_id, order_line_no, " +
+                            "product_id, description, account_id, quantity, unit_price, base, vat, presentation, factor) VALUES " +
+                            "(:tenant, :invoice, :lineNo, :kind, :order, :orderLine, :product, :description, :account, :quantity, " +
+                            ":unitPrice, :base, :vat, :presentation, :factor)",
+                    ).params(
+                        mapOf(
+                            "tenant" to tenant,
+                            "invoice" to id,
+                            "lineNo" to index + 1,
+                            "kind" to it.line.kind.name,
+                            "order" to command.purchaseOrderId,
+                            "orderLine" to it.line.orderLineNo,
+                            "product" to it.line.productId,
+                            "description" to it.line.description,
+                            "account" to it.line.accountId,
+                            "quantity" to it.line.baseQuantity,
+                            "unitPrice" to it.line.unitPrice,
+                            "presentation" to it.line.presentation,
+                            "factor" to it.line.factor,
+                            "base" to it.base,
+                            "vat" to it.vat,
+                        ),
+                    ).update()
+            }
+        }
+
+        fun auditRecord(
+            number: String,
+            status: InvoiceStatus,
+            entryNumber: String?,
+            orderStatus: OrderStatus?,
+        ) = audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "supplier_invoice.record",
+                entityType = ENTITY,
+                entityId = id,
+                after =
+                    mapOf(
+                        "number" to number,
+                        "status" to status.name,
+                        "supplier" to supplier.code,
+                        "dteType" to command.dteType.name,
+                        "dteSeries" to command.dteSeries,
+                        "dteNumber" to command.dteNumber,
+                        "invoiceDate" to command.invoiceDate.toString(),
+                        "total" to total,
+                        "base" to baseTotal,
+                        "vat" to vatTotal,
+                        "lineCount" to priced.size,
+                        "branch" to values.getValue(DimensionKind.BRANCH).getValue(command.branchId).code,
+                        "costCenter" to command.costCenterId?.let { values.getValue(DimensionKind.COST_CENTER).getValue(it).code },
+                        "businessLine" to command.businessLineId?.let { values.getValue(DimensionKind.BUSINESS_LINE).getValue(it).code },
+                        "project" to command.projectId?.let { values.getValue(DimensionKind.PROJECT).getValue(it).code },
+                        "order" to order?.number,
+                        "orderStatus" to orderStatus?.name,
+                        "entry" to entryNumber,
+                        "differences" to differences.size.takeIf { it > 0 },
+                    ),
+            ),
+        )
+
+        if (differences.isNotEmpty()) {
+            // A5 (slice 12c, BR-PAY-021): the invoice waits. Its date's month must be open now and is held shared, as it will post on
+            // that date (Postings.checkPeriod); its number is taken, its round submitted by the recorder; nothing posts, no stock
+            // moves, the supplier owes nothing yet, and the order's status stays (its lines' quantities are held).
+            // The CMP counter before the period, the posting's order (step 9: the number, then the entry's shared hold of the period).
+            val number = numbers.next(SERIES, command.invoiceDate.year)
+            postings.checkPeriod(command.invoiceDate)
+            val round = approvals.submit(Subject(SubjectType.SUPPLIER_INVOICE, id), session.userId)
+            insertInvoice(number, InvoiceStatus.PENDIENTE_AUTORIZACION, null, round.id, fingerprintOf(differences))
+            auditRecord(number, InvoiceStatus.PENDIENTE_AUTORIZACION, null, null)
+            return Recorded(id, number, null, null, total, vatTotal, supplier.id, supplier.nit, InvoiceStatus.PENDIENTE_AUTORIZACION)
+        }
+
+        val prepared = preparePosting(postLines, total, vatTotal, supplier) // E10, E11, E16
+
+        // Step 9: the number, then the entry.
+        val number = numbers.next(SERIES, command.invoiceDate.year)
+        val entry = postEntry(id, number, header, prepared, supplier, session)
+
+        // Step 10: the invoice and its lines (the balance trigger raises supplier_balance), then the order.
+        insertInvoice(number, InvoiceStatus.CONTABILIZADA, entry.id, null, null)
+        val newOrderStatus = compared?.statusIfPosted
+        order?.let { setOrderStatus(it, checkNotNull(newOrderStatus), session) }
+
+        // Step 11: the stock, in product id order.
+        stockIn(id, number, command.branchId, stockDate, postLines, session)
+
+        // Step 12.
+        auditRecord(number, InvoiceStatus.CONTABILIZADA, entry.number, newOrderStatus)
+        return Recorded(id, number, entry.id, entry.number, total, vatTotal, supplier.id, supplier.nit, InvoiceStatus.CONTABILIZADA)
+    }
+
+    /** What the posting of an invoice reads from it, whether it posts at its recording or at its authorisation. */
+    private class Header(
+        val invoiceDate: LocalDate,
+        val dteSeries: String,
+        val dteNumber: String,
+        val branchId: UUID,
+        val costCenterId: UUID?,
+        val businessLineId: UUID?,
+        val projectId: UUID?,
+    )
+
+    /** A line as its posting and its stock read it: [base] in cents, [baseQuantity] in thousandths of the base unit. */
+    private class PostLine(
+        val kind: LineKind,
+        val productId: UUID?,
+        val accountId: UUID?,
+        val description: String?,
+        val base: Long,
+        val baseQuantity: Long,
+    )
+
+    /** The accounts a posting debits and credits, checked (step 8). */
+    private class Prepared(
+        val lines: List<PostLine>,
+        val total: Long,
+        val vatTotal: Long,
+        val items: Map<UUID, com.bbacore.inventory.api.ItemPostingAccounts>,
+        val vatAccount: UUID?,
+        val payablesAccount: UUID,
+    )
+
+    /**
+     * Step 8's checks of a posting, under the supplier's lock: the credit limit (E10), the inventory lines' products locked in id order
+     * and their inventory account fixed (slice 12b, BR-PAY-012, BR-INV-015; E11, E19 again under the lock), and the supplier's own
+     * accounts (E16, BR-SUP-010).
+     */
+    private fun preparePosting(
+        lines: List<PostLine>,
+        total: Long,
+        vatTotal: Long,
+        supplier: SupplierTerms,
+    ): Prepared {
         if (supplier.creditLimit > 0) {
             val balance = balanceOf(supplier.id)
             if (balance + total > supplier.creditLimit) {
@@ -504,10 +770,7 @@ internal class SupplierInvoiceService(
                 ) // E10
             }
         }
-        // Slice 12b (BR-PAY-012, BR-INV-015): the inventory lines' products locked in id order and their inventory account fixed
-        // before the entry posts, so the ledger debits the account the product keeps (E18 under the lock); E11 for a product with
-        // none, its nodes naming none and the role naming none.
-        val items = itemAccounts.fixInventory(command.lines.filter { it.kind == LineKind.INVENTARIO }.mapNotNull { it.productId })
+        val items = itemAccounts.fixInventory(lines.filter { it.kind == LineKind.INVENTARIO }.mapNotNull { it.productId })
         if (items.values.any { it.inventoryAccountId == null }) {
             throw ApiException(PayErrorCode.PAY_SYSTEM_ACCOUNT_MISSING, mapOf("role" to ROLE_INVENTORY)) // E11
         }
@@ -525,178 +788,75 @@ internal class SupplierInvoiceService(
                     mapOf("field" to kind.field, "account" to accounts.find(listOf(account)).getValue(account).code),
                 )
             }
+        return Prepared(lines, total, vatTotal, items, vatAccount, payablesAccount)
+    }
 
-        // Step 9: the number, then the entry.
-        val number = numbers.next(SERIES, command.invoiceDate.year)
-        val id = UuidV7.generate(now)
-
+    /** Step 9's entry (BR-PAY-012): each line's debit, the IVA credit, the payables' credit; dated the invoice date. */
+    private fun postEntry(
+        id: UUID,
+        number: String,
+        header: Header,
+        prepared: Prepared,
+        supplier: SupplierTerms,
+        session: CurrentSession,
+    ): com.bbacore.ledger.api.PostedEntry {
         fun posting(
             account: UUID,
             debit: Long,
             credit: Long,
             description: String?,
-            businessLine: UUID? = command.businessLineId,
+            businessLine: UUID? = header.businessLineId,
         ) = PostingLine(
             accountId = account,
             debit = debit,
             credit = credit,
             description = description,
-            branchId = command.branchId,
-            costCenterId = command.costCenterId,
+            branchId = header.branchId,
+            costCenterId = header.costCenterId,
             businessLineId = businessLine,
-            projectId = command.projectId,
+            projectId = header.projectId,
         )
         val lines =
-            priced.map {
-                val description = it.line.description ?: it.line.productId?.let { p -> found.getValue(p).name }
-                if (it.line.kind == LineKind.INVENTARIO) {
+            prepared.lines.map {
+                if (it.kind == LineKind.INVENTARIO) {
                     // BR-DIM-002 as revised (D3b): the item's business line on its line, else the invoice's.
-                    val item = items.getValue(checkNotNull(it.line.productId))
-                    posting(checkNotNull(item.inventoryAccountId), it.base, 0, description, item.businessLineId ?: command.businessLineId)
+                    val item = prepared.items.getValue(checkNotNull(it.productId))
+                    posting(checkNotNull(item.inventoryAccountId), it.base, 0, it.description, item.businessLineId ?: header.businessLineId)
                 } else {
-                    posting(checkNotNull(it.line.accountId), it.base, 0, description)
+                    posting(checkNotNull(it.accountId), it.base, 0, it.description)
                 }
-            } + listOfNotNull(vatAccount?.let { posting(it, vatTotal, 0, null) }) + posting(payablesAccount, 0, total, null)
-        val entry =
-            postings.post(
-                PostingCommand(
-                    document = DocumentRef(DocumentType.SUPPLIER_INVOICE, id),
-                    purpose = PostingPurpose.MAIN,
-                    type = ENTRY_TYPE,
-                    date = command.invoiceDate,
-                    concept = "${command.dteSeries}-${command.dteNumber} ${supplier.legalName}".take(MAX_CONCEPT),
-                    reference = number,
-                    lines = lines,
-                    actor = session.userId,
-                ),
-            )
-
-        // Step 10: the invoice and its lines (the balance trigger raises supplier_balance), then the order.
-        val tenant = TenantContext.require()
-        try {
-            jdbc
-                .sql(
-                    "INSERT INTO supplier_invoice (id, tenant_id, number, supplier_id, supplier_nit, supplier_name, dte_type, " +
-                        "dte_series, dte_number, dte_authorization, invoice_date, due_date, stock_date, branch_id, cost_center_id, " +
-                        "business_line_id, project_id, purchase_order_id, vat_credit, vat_rate_bp, total, base_total, vat_total, " +
-                        "line_count, notes, entry_id, created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, :number, " +
-                        ":supplier, :supplierNit, :supplierName, :dteType, :series, :dteNumber, :authorization, :date, :due, :stock, " +
-                        ":branch, :costCenter, :businessLine, :project, :order, :vatCredit, :rate, :total, :base, :vat, :lineCount, " +
-                        ":notes, :entry, :now, :user, :now, :user)",
-                ).params(
-                    mapOf(
-                        "id" to id,
-                        "tenant" to tenant,
-                        "number" to number,
-                        "supplier" to supplier.id,
-                        // Step 4 (slice 11a-1, D3): the supplier's NIT and legal name as read under its lock, copied.
-                        "supplierNit" to supplier.nit,
-                        "supplierName" to supplier.legalName,
-                        "dteType" to command.dteType.name,
-                        "series" to command.dteSeries,
-                        "dteNumber" to command.dteNumber,
-                        "authorization" to command.dteAuthorization,
-                        "date" to command.invoiceDate,
-                        "due" to dueDate,
-                        "stock" to stockDate,
-                        "branch" to command.branchId,
-                        "costCenter" to command.costCenterId,
-                        "businessLine" to command.businessLineId,
-                        "project" to command.projectId,
-                        "order" to command.purchaseOrderId,
-                        "vatCredit" to command.vatCredit,
-                        "rate" to rate,
-                        "total" to total,
-                        "base" to baseTotal,
-                        "vat" to vatTotal,
-                        "lineCount" to priced.size,
-                        "notes" to command.notes,
-                        "entry" to entry.id,
-                        "now" to now.toSqlTimestamp(),
-                        "user" to session.userId,
-                    ),
-                ).update()
-        } catch (duplicate: DuplicateKeyException) {
-            // E17: another supplier's live invoice of the authorisation, recorded at the same moment, committed while this insert waited
-            // on the index. The failed insert aborts the transaction, so the other invoice's number cannot be read here: no params
-            // (as PAY_CHEQUE_DUPLICATE). In a bulk record this is the refusal of this invoice (BulkInvoiceRefused, UC-INT-005 E5).
-            if (Constraints.violated(duplicate) == AUTHORIZATION_INDEX) throw ApiException(PayErrorCode.PAY_DUPLICATE_AUTHORIZATION)
-            throw duplicate
-        }
-        priced.forEachIndexed { index, it ->
-            jdbc
-                .sql(
-                    "INSERT INTO supplier_invoice_line (tenant_id, invoice_id, line_no, kind, purchase_order_id, order_line_no, " +
-                        "product_id, description, account_id, quantity, unit_price, base, vat, presentation, factor) VALUES (:tenant, " +
-                        ":invoice, :lineNo, :kind, :order, :orderLine, :product, :description, :account, :quantity, :unitPrice, :base, " +
-                        ":vat, :presentation, :factor)",
-                ).params(
-                    mapOf(
-                        "tenant" to tenant,
-                        "invoice" to id,
-                        "lineNo" to index + 1,
-                        "kind" to it.line.kind.name,
-                        "order" to command.purchaseOrderId,
-                        "orderLine" to it.line.orderLineNo,
-                        "product" to it.line.productId,
-                        "description" to it.line.description,
-                        "account" to it.line.accountId,
-                        "quantity" to it.line.baseQuantity,
-                        "unitPrice" to it.line.unitPrice,
-                        "presentation" to it.line.presentation,
-                        "factor" to it.line.factor,
-                        "base" to it.base,
-                        "vat" to it.vat,
-                    ),
-                ).update()
-        }
-        order?.let { setOrderStatus(it, checkNotNull(newOrderStatus), session) }
-
-        // Step 11: the stock, in product id order.
-        stock.purchaseIn(
-            StockDocument(StockDocumentType.SUPPLIER_INVOICE, id, number),
-            command.branchId,
-            stockDate,
-            priced.filter { it.line.kind == LineKind.INVENTARIO }.map {
-                StockEntryLine(
-                    checkNotNull(it.line.productId),
-                    it.line.baseQuantity,
-                    it.base,
-                )
-            },
-            session.userId,
-        )
-
-        // Step 12.
-        audit.write(
-            AuditEvent(
-                actor = AuditActor.User(session.userId),
-                action = "supplier_invoice.record",
-                entityType = ENTITY,
-                entityId = id,
-                after =
-                    mapOf(
-                        "number" to number,
-                        "supplier" to supplier.code,
-                        "dteType" to command.dteType.name,
-                        "dteSeries" to command.dteSeries,
-                        "dteNumber" to command.dteNumber,
-                        "invoiceDate" to command.invoiceDate.toString(),
-                        "total" to total,
-                        "base" to baseTotal,
-                        "vat" to vatTotal,
-                        "lineCount" to priced.size,
-                        "branch" to values.getValue(DimensionKind.BRANCH).getValue(command.branchId).code,
-                        "costCenter" to command.costCenterId?.let { values.getValue(DimensionKind.COST_CENTER).getValue(it).code },
-                        "businessLine" to command.businessLineId?.let { values.getValue(DimensionKind.BUSINESS_LINE).getValue(it).code },
-                        "project" to command.projectId?.let { values.getValue(DimensionKind.PROJECT).getValue(it).code },
-                        "order" to order?.number,
-                        "orderStatus" to newOrderStatus?.name,
-                        "entry" to entry.number,
-                    ),
+            } + listOfNotNull(prepared.vatAccount?.let { posting(it, prepared.vatTotal, 0, null) }) +
+                posting(prepared.payablesAccount, 0, prepared.total, null)
+        return postings.post(
+            PostingCommand(
+                document = DocumentRef(DocumentType.SUPPLIER_INVOICE, id),
+                purpose = PostingPurpose.MAIN,
+                type = ENTRY_TYPE,
+                date = header.invoiceDate,
+                concept = "${header.dteSeries}-${header.dteNumber} ${supplier.legalName}".take(MAX_CONCEPT),
+                reference = number,
+                lines = lines,
+                actor = session.userId,
             ),
         )
-        return Recorded(id, number, entry.id, entry.number, total, vatTotal, supplier.id, supplier.nit)
+    }
+
+    /** Step 11: the inventory lines' stock, in product id order, on [stockDate] (BR-INV-011 as revised: the day the invoice posts). */
+    private fun stockIn(
+        id: UUID,
+        number: String,
+        branchId: UUID,
+        stockDate: LocalDate,
+        lines: List<PostLine>,
+        session: CurrentSession,
+    ) {
+        stock.purchaseIn(
+            StockDocument(StockDocumentType.SUPPLIER_INVOICE, id, number),
+            branchId,
+            stockDate,
+            lines.filter { it.kind == LineKind.INVENTARIO }.map { StockEntryLine(checkNotNull(it.productId), it.baseQuantity, it.base) },
+            session.userId,
+        )
     }
 
     // ---- UC-PAY-004 ---------------------------------------------------------------------------------------------------------------
@@ -756,9 +916,17 @@ internal class SupplierInvoiceService(
         check(updated == 1) { "the invoice was locked, so the conditional update must find it" }
         val orderStatus =
             order?.let {
-                val status = if (billed(it.id).values.sum() > 0) OrderStatus.FACTURADA_PARCIAL else OrderStatus.APROBADA
+                // BR-PUR-004 as revised: from what the posted invoices still bill; with an authorised excess, another invoice may
+                // still fill every line.
+                val billing = orderBilling(jdbc, listOf(it.id)).getValue(it.id)
+                val ordered = orderLines(it.id).values
+                val status =
+                    when {
+                        billing.values.sumOf { b -> b.posted } == 0L -> OrderStatus.APROBADA
+                        ordered.all { line -> (billing[line.lineNo]?.posted ?: 0) >= line.quantity } -> OrderStatus.FACTURADA
+                        else -> OrderStatus.FACTURADA_PARCIAL
+                    }
                 setOrderStatus(it, status, session)
-                status
             }
         audit.write(
             AuditEvent(
@@ -781,6 +949,372 @@ internal class SupplierInvoiceService(
         return get(id, session.permissions)
     }
 
+    // ---- UC-PAY-012, UC-PAY-013, UC-PAY-015 (slice 12c) ----------------------------------------------------------------------------
+
+    /**
+     * UC-PAY-012: authorises a waiting invoice's differences, which posts it now (BR-PAY-022). Lock order: the invoice, the order,
+     * the supplier, the products (`fixInventory`), the `CO` counter (the posting), the stock; the `CMP` number was taken at recording.
+     * Every check of UC-PAY-003 that can have changed runs again under those locks.
+     */
+    @Transactional
+    fun authorize(
+        id: UUID,
+        expectedVersion: Long,
+        session: CurrentSession,
+    ): SupplierInvoiceResponse {
+        val row = waiting(id, expectedVersion, setOf(InvoiceStatus.PENDIENTE_AUTORIZACION))
+        // E4 (BR-PAY-022): the recorder never authorises, whoever submitted the round; the engine bars the round's submitter.
+        if (session.userId == row.createdBy) throw segregationOfDuties(StepKind.APPROVE, RoundRole.SUBMITTER)
+        val order = row.purchaseOrderId?.let { checkNotNull(lockOrder(it)) { "a foreign key" } }
+        val supplier = checkNotNull(suppliers.lock(row.supplierId)) { "a foreign key" }
+        acceptSupplier(supplier, row.vatCredit, row.dteType) // E5
+        val stored = lines(id)
+        val compared = order?.let { compare(it.id, stored.map { line -> facts(line) }, except = id) }
+        sameDifferences(row, compared) // E6
+        // E5: the dimension values shared, as at recording (UC-PAY-003 step 5); one deactivated since refuses.
+        val wanted = row.dimensions.mapNotNull { (kind, value) -> value?.let { kind to it } }
+        val values = dimensions.findAll(wanted.associate { (kind, value) -> kind to listOf(value) }, forShare = true)
+        wanted
+            .mapNotNull { (kind, value) ->
+                val ref = values[kind]?.get(value)
+                when {
+                    ref == null -> FieldErrorCode.REFERENCE_NOT_FOUND
+                    !ref.active -> FieldErrorCode.REFERENCE_INACTIVE
+                    else -> null
+                }?.let { FieldError(DIMENSION_FIELD.getValue(kind), it) }
+            }.takeIf { it.isNotEmpty() }
+            ?.let { throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = it) }
+        val found = products.find(stored.mapNotNull { it.productId }.distinct())
+        stored.forEach { line ->
+            val product = line.productId?.let { found[it] } ?: return@forEach
+            if (!product.active) {
+                throw ApiException(
+                    GenericErrorCode.VALIDATION_FAILED,
+                    fieldErrors = listOf(FieldError("lines[${line.lineNo - 1}].productId", FieldErrorCode.REFERENCE_INACTIVE)),
+                ) // E5
+            }
+        }
+        // E5 (BR-PAY-009): an asset or expense line's account may still be posted (a system role or a controlled account since).
+        val lineAccounts = accounts.find(stored.mapNotNull { it.accountId }.distinct())
+        stored.forEach { line ->
+            val accountId = line.accountId ?: return@forEach
+            accountError(accountId, lineAccounts)?.let {
+                throw ApiException(
+                    GenericErrorCode.VALIDATION_FAILED,
+                    fieldErrors = listOf(FieldError("lines[${line.lineNo - 1}].accountId", it)),
+                )
+            }
+        }
+        approvals.approve(checkNotNull(row.roundId), session.userId) // E4: the engine's bar
+        // BR-PAY-022: each line's excess over its order line's pending, written once while the invoice still waits.
+        compared?.pending?.let { pending ->
+            stored.forEach { line ->
+                val excess = (line.quantity - (pending[checkNotNull(line.orderLineNo)] ?: 0)).coerceAtLeast(0)
+                if (excess > 0) {
+                    jdbc
+                        .sql(
+                            "UPDATE supplier_invoice_line SET authorized_excess = :excess " +
+                                "WHERE tenant_id = :tenant AND invoice_id = :invoice AND line_no = :lineNo AND authorized_excess = 0",
+                        ).param("excess", excess)
+                        .param("tenant", TenantContext.require())
+                        .param("invoice", id)
+                        .param("lineNo", line.lineNo)
+                        .update()
+                }
+            }
+        }
+        val postLines =
+            stored.map {
+                PostLine(
+                    it.kind,
+                    it.productId,
+                    it.accountId,
+                    it.description ?: it.productId?.let { p ->
+                        found.getValue(p).name
+                    },
+                    it.base,
+                    it.quantity,
+                )
+            }
+        val prepared = preparePosting(postLines, row.total, row.vatTotal, supplier) // E7
+        val header =
+            Header(
+                row.invoiceDate,
+                row.dteSeries,
+                row.dteNumber,
+                checkNotNull(row.dimensions[DimensionKind.BRANCH]),
+                row.dimensions[DimensionKind.COST_CENTER],
+                row.dimensions[DimensionKind.BUSINESS_LINE],
+                row.dimensions[DimensionKind.PROJECT],
+            )
+        val entry = postEntry(id, row.number, header, prepared, supplier, session) // E8: the invoice date's month must be open
+        val now = clock.instant()
+        val stockDate = now.atZone(BusinessDate.ZONE).toLocalDate()
+        posted(row, entry.id, stockDate, now, session)
+        val orderStatus = order?.let { setOrderStatus(it, checkNotNull(compared).statusIfPosted, session) }
+        stockIn(id, row.number, header.branchId, stockDate, postLines, session)
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "supplier_invoice.authorize",
+                entityType = ENTITY,
+                entityId = id,
+                before = mapOf("number" to row.number, "status" to row.status.name),
+                after =
+                    mapOf(
+                        "number" to row.number,
+                        "status" to InvoiceStatus.CONTABILIZADA.name,
+                        "entry" to entry.number,
+                        "stockDate" to stockDate.toString(),
+                        "order" to order?.number,
+                        "orderStatus" to orderStatus?.name,
+                        "differences" to (compared?.differences?.size ?: 1),
+                    ),
+            ),
+        )
+        return get(id, session.permissions)
+    }
+
+    /** UC-PAY-013: rejects a waiting invoice's differences with [reason]; it waits for its order's revision (BR-PAY-022, the revision of stage 4). */
+    @Transactional
+    fun rejectDifference(
+        id: UUID,
+        expectedVersion: Long,
+        reason: String,
+        session: CurrentSession,
+    ): SupplierInvoiceResponse {
+        val row = waiting(id, expectedVersion, setOf(InvoiceStatus.PENDIENTE_AUTORIZACION))
+        if (session.userId == row.createdBy) throw segregationOfDuties(StepKind.REJECT, RoundRole.SUBMITTER) // E4
+        val order = row.purchaseOrderId?.let { checkNotNull(lockOrder(it)) { "a foreign key" } }
+        val compared = order?.let { compare(it.id, lines(id).map { line -> facts(line) }, except = id) }
+        sameDifferences(row, compared) // E6
+        approvals.reject(checkNotNull(row.roundId), session.userId, reason) // E4: the engine's bar
+        transition(row, InvoiceStatus.DIFERENCIA_RECHAZADA, emptyMap(), session)
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "supplier_invoice.reject_difference",
+                entityType = ENTITY,
+                entityId = id,
+                severity = AuditSeverity.WARNING,
+                before = mapOf("number" to row.number, "status" to row.status.name),
+                after = mapOf("number" to row.number, "status" to InvoiceStatus.DIFERENCIA_RECHAZADA.name, "reason" to reason),
+            ),
+        )
+        return get(id, session.permissions)
+    }
+
+    /**
+     * UC-PAY-015: discards a waiting invoice with [reason] (BR-PAY-023): it keeps its number, frees its DTE and posts nothing. Its
+     * open round, if any, stays open with no subject waiting on it: `WaitingSupplierInvoices` reads the invoices' own status.
+     */
+    @Transactional
+    fun discard(
+        id: UUID,
+        expectedVersion: Long,
+        reason: String,
+        session: CurrentSession,
+    ): SupplierInvoiceResponse {
+        requirePost(session)
+        val row = waiting(id, expectedVersion, setOf(InvoiceStatus.PENDIENTE_AUTORIZACION, InvoiceStatus.DIFERENCIA_RECHAZADA))
+        row.purchaseOrderId?.let { checkNotNull(lockOrder(it)) { "a foreign key" } }
+        val now = clock.instant().toSqlTimestamp()
+        transition(
+            row,
+            InvoiceStatus.DESCARTADA,
+            mapOf("discard_reason" to reason, "discarded_at" to now, "discarded_by" to session.userId),
+            session,
+        )
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "supplier_invoice.discard",
+                entityType = ENTITY,
+                entityId = id,
+                severity = AuditSeverity.WARNING,
+                before = mapOf("number" to row.number, "status" to row.status.name),
+                after = mapOf("number" to row.number, "status" to InvoiceStatus.DESCARTADA.name, "reason" to reason),
+            ),
+        )
+        return get(id, session.permissions)
+    }
+
+    /** The invoice [id] locked, in one of [statuses] (E3) at [expectedVersion] (E9); 404 when it is not the tenant's (E2). */
+    private fun waiting(
+        id: UUID,
+        expectedVersion: Long,
+        statuses: Set<InvoiceStatus>,
+    ): Row {
+        val row = find(id, lock = true) ?: throw notFound()
+        if (row.status !in statuses) throw ApiException(PayErrorCode.PAY_INVOICE_STATUS_INVALID, mapOf("status" to row.status.name))
+        if (row.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version))
+        return row
+    }
+
+    /** E6 (BR-PAY-022): the differences now are those the round was opened on; a direct invoice waits for its open orders only. */
+    private fun sameDifferences(
+        row: Row,
+        compared: Compared?,
+    ) {
+        val now = compared?.differences ?: listOf(OPEN_ORDER_DIFFERENCE)
+        if (fingerprintOf(now) != row.differencesFingerprint) throw ApiException(PayErrorCode.PAY_DIFFERENCES_CHANGED)
+    }
+
+    /** The waiting invoice posted (the guard checks who and the round): its entry, stock date and who posted it. */
+    private fun posted(
+        row: Row,
+        entryId: UUID,
+        stockDate: LocalDate,
+        now: Instant,
+        session: CurrentSession,
+    ) = transition(
+        row,
+        InvoiceStatus.CONTABILIZADA,
+        mapOf("entry_id" to entryId, "stock_date" to stockDate, "posted_at" to now.toSqlTimestamp(), "posted_by" to session.userId),
+        session,
+    )
+
+    /** One conditional update of a locked invoice from its status to [status], with [columns] (names of this class's own). */
+    private fun transition(
+        row: Row,
+        status: InvoiceStatus,
+        columns: Map<String, Any?>,
+        session: CurrentSession,
+    ) {
+        val set = columns.keys.joinToString("") { "$it = :$it, " }
+        val updated =
+            jdbc
+                .sql(
+                    "UPDATE supplier_invoice SET status = :status, $set" +
+                        "updated_at = :now, updated_by = :user, version = version + 1 " +
+                        "WHERE tenant_id = :tenant AND id = :id AND version = :version AND status = :from",
+                ).params(
+                    columns +
+                        mapOf(
+                            "status" to status.name,
+                            "now" to clock.instant().toSqlTimestamp(),
+                            "user" to session.userId,
+                            "tenant" to TenantContext.require(),
+                            "id" to row.id,
+                            "version" to row.version,
+                            "from" to row.status.name,
+                        ),
+                ).update()
+        check(updated == 1) { "the invoice was locked, so the conditional update must find it" }
+    }
+
+    // ---- the comparison (BR-PUR-009) ----------------------------------------------------------------------------------------------
+
+    /** A line as the comparison reads it: its number, its order line, its price per presentation, its factor and base quantity. */
+    private class Facts(
+        val lineNo: Int,
+        val orderLineNo: Int,
+        val unitPrice: Long,
+        val factor: Int,
+        val baseQuantity: Long,
+    )
+
+    private fun facts(
+        lineNo: Int,
+        line: InvoiceLineCommand,
+    ) = Facts(lineNo, checkNotNull(line.orderLineNo), line.unitPrice, line.factor, line.baseQuantity)
+
+    private fun facts(line: StoredLine) = Facts(line.lineNo, checkNotNull(line.orderLineNo), line.unitPrice, line.factor, line.quantity)
+
+    /** The differences, each order line's pending before this invoice, and the order's status once this invoice posts. */
+    private class Compared(
+        val differences: List<InvoiceDifference>,
+        val pending: Map<Int, Long>,
+        val statusIfPosted: OrderStatus,
+    )
+
+    /**
+     * BR-PUR-009 under the order's lock: the price per base unit by cross-multiplication (exact, no tolerance), and the base quantity
+     * against the order line's pending (its quantity and authorised excess less what posted invoices bill and other waiting ones
+     * hold; [except] is the invoice itself once it waits).
+     */
+    private fun compare(
+        orderId: UUID,
+        lines: List<Facts>,
+        except: UUID?,
+    ): Compared {
+        val ordered = orderLines(orderId)
+        val billing = orderBilling(jdbc, listOf(orderId), except).getValue(orderId)
+        val pending = ordered.mapValues { (no, line) -> (billing[no] ?: LineBilling()).pendingOf(line.quantity) }
+        val differences =
+            lines.flatMap { line ->
+                val order = ordered.getValue(line.orderLineNo)
+                listOfNotNull(
+                    InvoiceDifference(
+                        kind = DifferenceKind.PRICE,
+                        lineNo = line.lineNo,
+                        orderLineNo = line.orderLineNo,
+                        orderedUnitPrice = order.unitPrice,
+                        orderedFactor = order.factor,
+                        invoicedUnitPrice = line.unitPrice,
+                        invoicedFactor = line.factor,
+                        pending = null,
+                        invoiced = null,
+                    ).takeIf {
+                        line.unitPrice.toBigInteger() * order.factor.toBigInteger() !=
+                            order.unitPrice.toBigInteger() * line.factor.toBigInteger()
+                    },
+                    InvoiceDifference(
+                        kind = DifferenceKind.QUANTITY,
+                        lineNo = line.lineNo,
+                        orderLineNo = line.orderLineNo,
+                        orderedUnitPrice = null,
+                        orderedFactor = null,
+                        invoicedUnitPrice = null,
+                        invoicedFactor = null,
+                        pending = pending.getValue(line.orderLineNo),
+                        invoiced = line.baseQuantity,
+                    ).takeIf { line.baseQuantity > pending.getValue(line.orderLineNo) },
+                )
+            }
+        val after = lines.associate { it.orderLineNo to it.baseQuantity }
+        val complete = ordered.values.all { (billing[it.lineNo]?.posted ?: 0) + (after[it.lineNo] ?: 0) >= it.quantity }
+        return Compared(differences, pending, if (complete) OrderStatus.FACTURADA else OrderStatus.FACTURADA_PARCIAL)
+    }
+
+    /** BR-PAY-022: the fingerprint of [differences], kept when a round opens and compared at its decision. */
+    private fun fingerprintOf(differences: List<InvoiceDifference>): String {
+        val text =
+            differences.joinToString("\n") {
+                listOf(
+                    it.kind,
+                    it.lineNo,
+                    it.orderLineNo,
+                    it.orderedUnitPrice,
+                    it.orderedFactor,
+                    it.invoicedUnitPrice,
+                    it.invoicedFactor,
+                    it.pending,
+                    it.invoiced,
+                ).joinToString("|")
+            }
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8)))
+    }
+
+    /**
+     * Whether the supplier has an order open for invoicing with a line still pending (UC-INT-005, the 12c list's decision 1): the
+     * orders UC-INT-003's analysis offers (`ReceivedDtes.openOrders`, the issue `OPEN_ORDERS`), by the same sums (BR-PUR-004 as
+     * revised), read under the supplier's lock.
+     */
+    private fun hasOpenOrders(supplierId: UUID): Boolean =
+        jdbc
+            .sql(
+                "SELECT EXISTS (SELECT 1 FROM purchase_order o JOIN purchase_order_line l ON l.tenant_id = o.tenant_id " +
+                    "AND l.order_id = o.id WHERE o.tenant_id = :tenant AND o.supplier_id = :supplier " +
+                    "AND o.status IN ('APROBADA', 'FACTURADA_PARCIAL') AND l.quantity > coalesce((SELECT sum(il.quantity - " +
+                    "il.authorized_excess) FROM supplier_invoice_line il JOIN supplier_invoice i ON i.tenant_id = il.tenant_id " +
+                    "AND i.id = il.invoice_id AND i.status IN ('CONTABILIZADA', 'PENDIENTE_AUTORIZACION', 'DIFERENCIA_RECHAZADA') " +
+                    "WHERE il.tenant_id = l.tenant_id AND il.purchase_order_id = l.order_id AND il.order_line_no = l.line_no), 0))",
+            ).param("tenant", TenantContext.require())
+            .param("supplier", supplierId)
+            .query(Boolean::class.java)
+            .single()
+
     // ---- helpers ------------------------------------------------------------------------------------------------------------------
 
     /**
@@ -801,14 +1335,14 @@ internal class SupplierInvoiceService(
         systemAccounts.accountFor(role) ?: throw ApiException(PayErrorCode.PAY_SYSTEM_ACCOUNT_MISSING, mapOf("role" to role)) // E11
 
     /**
-     * Step 7 (BR-PUR-004, BR-PUR-005): the order is the supplier's and open, each line names one of its lines once with its kind and
-     * product, and no line bills above its pending quantity. Answers the order's status once this invoice bills it.
+     * Step 7 (BR-PUR-005): the order is the supplier's and open (E7), and each line names one of its lines once with its kind and
+     * product (E3). Whether it differs from the order is [compare]'s (BR-PUR-009, slice 12c), no longer a refusal.
      */
-    private fun checkOrder(
+    private fun validateOrder(
         order: OrderRow,
         supplier: SupplierTerms,
         lines: List<InvoiceLineCommand>,
-    ): OrderStatus {
+    ) {
         if (order.supplierId != supplier.id) {
             throw ApiException(
                 GenericErrorCode.VALIDATION_FAILED,
@@ -840,17 +1374,6 @@ internal class SupplierInvoiceService(
             }
         }
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors) // E3
-        val billed = billed(order.id)
-        lines.forEachIndexed { index, line ->
-            val ordered = orderLines.getValue(checkNotNull(line.orderLineNo))
-            val pending = ordered.quantity - (billed[ordered.lineNo] ?: 0)
-            if (line.baseQuantity > pending) {
-                throw ApiException(PayErrorCode.PAY_QUANTITY_ABOVE_PENDING, mapOf("line" to index + 1, "pending" to pending)) // E8
-            }
-        }
-        val after = lines.associate { checkNotNull(it.orderLineNo) to it.baseQuantity }
-        val complete = orderLines.values.all { (billed[it.lineNo] ?: 0) + (after[it.lineNo] ?: 0) == it.quantity }
-        return if (complete) OrderStatus.FACTURADA else OrderStatus.FACTURADA_PARCIAL
     }
 
     private fun lockOrder(id: UUID): OrderRow? =
@@ -874,8 +1397,8 @@ internal class SupplierInvoiceService(
     private fun orderLines(orderId: UUID): Map<Int, OrderLine> =
         jdbc
             .sql(
-                "SELECT line_no, kind, product_id, quantity FROM purchase_order_line WHERE tenant_id = :tenant AND order_id = :order " +
-                    "ORDER BY line_no",
+                "SELECT line_no, kind, product_id, quantity, unit_price, factor FROM purchase_order_line " +
+                    "WHERE tenant_id = :tenant AND order_id = :order ORDER BY line_no",
             ).param("tenant", TenantContext.require())
             .param("order", orderId)
             .query { rs, _ ->
@@ -884,29 +1407,18 @@ internal class SupplierInvoiceService(
                     LineKind.valueOf(rs.getString("kind")),
                     rs.getObject("product_id", UUID::class.java),
                     rs.getLong("quantity"),
+                    rs.getLong("unit_price"),
+                    rs.getInt("factor"),
                 )
             }.list()
             .associateBy { it.lineNo }
-
-    /** BR-PUR-004: what the live invoices bill of each line of [orderId] (thousandths), summed, never stored. */
-    private fun billed(orderId: UUID): Map<Int, Long> =
-        jdbc
-            .sql(
-                "SELECT l.order_line_no, sum(l.quantity) AS billed FROM supplier_invoice_line l JOIN supplier_invoice i " +
-                    "ON i.tenant_id = l.tenant_id AND i.id = l.invoice_id AND i.status = 'CONTABILIZADA' " +
-                    "WHERE l.tenant_id = :tenant AND l.purchase_order_id = :order GROUP BY l.order_line_no ORDER BY l.order_line_no",
-            ).param("tenant", TenantContext.require())
-            .param("order", orderId)
-            .query { rs, _ -> rs.getInt("order_line_no") to rs.getLong("billed") }
-            .list()
-            .toMap()
 
     /** The order's status from its invoices, the version one higher (BR-PUR-004); the order was locked first. */
     private fun setOrderStatus(
         order: OrderRow,
         status: OrderStatus,
         session: CurrentSession,
-    ) {
+    ): OrderStatus {
         val updated =
             jdbc
                 .sql(
@@ -920,9 +1432,10 @@ internal class SupplierInvoiceService(
                 .param("version", order.version)
                 .update()
         check(updated == 1) { "the order was locked, so the conditional update must find it" }
+        return status
     }
 
-    /** BR-PAY-002: the number of a live invoice of [supplierId] with the DTE series and number, ignoring case. */
+    /** BR-PAY-002 as revised: the number of a live (not voided, not discarded) invoice of [supplierId] with the DTE series and number, ignoring case. */
     private fun duplicateOf(
         supplierId: UUID,
         series: String,
@@ -931,7 +1444,7 @@ internal class SupplierInvoiceService(
         jdbc
             .sql(
                 "SELECT number FROM supplier_invoice WHERE tenant_id = :tenant AND supplier_id = :supplier AND dte_series_key = :series " +
-                    "AND dte_number_key = :number AND status <> 'ANULADA'",
+                    "AND dte_number_key = :number AND status NOT IN ('ANULADA', 'DESCARTADA')",
             ).param("tenant", TenantContext.require())
             .param("supplier", supplierId)
             .param("series", series.uppercase(Locale.ROOT))
@@ -942,13 +1455,13 @@ internal class SupplierInvoiceService(
 
     /**
      * BR-PAY-002 as widened (2026-11-28): the number of the company's live invoice, of any supplier, that carries [authorization]
-     * (`supplier_invoice_dte_authorization_uq`, partial on the literal `status <> 'ANULADA'`).
+     * (`supplier_invoice_dte_authorization_uq`, partial on the literal `status NOT IN ('ANULADA', 'DESCARTADA')`).
      */
     private fun liveWithAuthorization(authorization: UUID): String? =
         jdbc
             .sql(
                 "SELECT number FROM supplier_invoice WHERE tenant_id = :tenant AND dte_authorization = :authorization " +
-                    "AND status <> 'ANULADA'",
+                    "AND status NOT IN ('ANULADA', 'DESCARTADA')",
             ).param("tenant", TenantContext.require())
             .param("authorization", authorization)
             .query(String::class.java)
@@ -975,7 +1488,7 @@ internal class SupplierInvoiceService(
         jdbc
             .sql(
                 "SELECT line_no, kind, order_line_no, product_id, description, account_id, quantity, unit_price, amount, base, vat, " +
-                    "presentation, factor, presentation_quantity " +
+                    "presentation, factor, presentation_quantity, authorized_excess " +
                     "FROM supplier_invoice_line WHERE tenant_id = :tenant AND invoice_id = :invoice ORDER BY line_no",
             ).param("tenant", TenantContext.require())
             .param("invoice", invoiceId)
@@ -995,6 +1508,7 @@ internal class SupplierInvoiceService(
                     presentation = rs.getString("presentation"),
                     factor = rs.getInt("factor"),
                     presentationQuantity = rs.getLong("presentation_quantity"),
+                    authorizedExcess = rs.getLong("authorized_excess"),
                 )
             }.list()
 
@@ -1028,6 +1542,13 @@ internal class SupplierInvoiceService(
             voidReason = rs.getString("void_reason"),
             voidedAt = rs.instantOrNull("voided_at"),
             voidedBy = rs.getObject("voided_by", UUID::class.java),
+            roundId = rs.getObject("current_round_id", UUID::class.java),
+            differencesFingerprint = rs.getString("differences_fingerprint"),
+            postedAt = rs.instantOrNull("posted_at"),
+            postedBy = rs.getObject("posted_by", UUID::class.java),
+            discardReason = rs.getString("discard_reason"),
+            discardedAt = rs.instantOrNull("discarded_at"),
+            discardedBy = rs.getObject("discarded_by", UUID::class.java),
             version = rs.getLong("version"),
             createdAt = checkNotNull(rs.instantOrNull("created_at")),
             createdBy = rs.getObject("created_by", UUID::class.java),
@@ -1042,10 +1563,22 @@ internal class SupplierInvoiceService(
     ): SupplierInvoiceResponse {
         val stored = lines(row.id)
         val found = products.find(stored.mapNotNull { it.productId }.distinct())
-        // Each invoice line is its entry's line of the same number (BR-PAY-012), so the account an INVENTARIO line debits is there.
-        val entryLines = postings.lines(row.entryId).associateBy { it.lineNo }
-        val accountIds = stored.map { it.accountId ?: entryLines.getValue(it.lineNo).accountId }
-        val named = accounts.find(accountIds.distinct())
+        // Each invoice line is its entry's line of the same number (BR-PAY-012), so the account an INVENTARIO line debits is there;
+        // a waiting invoice has no entry yet, and its INVENTARIO lines no account.
+        val entryLines = row.entryId?.let { entry -> postings.lines(entry).associateBy { it.lineNo } } ?: emptyMap()
+        val accountIds = stored.map { it.accountId ?: entryLines[it.lineNo]?.accountId }
+        val waits = row.status == InvoiceStatus.PENDIENTE_AUTORIZACION || row.status == InvoiceStatus.DIFERENCIA_RECHAZADA
+        // BR-PUR-009: a waiting invoice's differences with its order as it stands now (no lock: a read).
+        val differences =
+            if (!waits) {
+                null
+            } else {
+                row.purchaseOrderId?.let { order -> compare(order, stored.map { facts(it) }, except = row.id).differences }
+                    ?: listOf(OPEN_ORDER_DIFFERENCE)
+            }
+        val history = approvals.history(Subject(SubjectType.SUPPLIER_INVOICE, row.id))
+        val names = actors.namesOf(history.flatMap { round -> round.steps.map { it.actorId } }.toSet())
+        val named = accounts.find(accountIds.filterNotNull().distinct())
         return responses(listOf(row)).single().copy(
             lines =
                 stored.mapIndexed { index, line ->
@@ -1061,7 +1594,7 @@ internal class SupplierInvoiceService(
                                     )
                                 }?.let { InvoiceProductRef(it.id, it.code, it.name, it.unit, it.active) },
                         description = line.description,
-                        account = named[accountIds[index]]?.let { InvoiceAccountRef(it.id, it.code, it.name) },
+                        account = accountIds[index]?.let { named[it] }?.let { InvoiceAccountRef(it.id, it.code, it.name) },
                         presentation = line.presentation,
                         factor = line.factor,
                         quantity = line.presentationQuantity,
@@ -1070,9 +1603,29 @@ internal class SupplierInvoiceService(
                         amount = line.amount,
                         base = line.base,
                         vat = line.vat,
+                        authorizedExcess = line.authorizedExcess,
                     )
                 },
             payments = if (PayPermissions.PAYMENT_READ in permissions) invoicePayments(jdbc, row.id) else null,
+            differences = differences,
+            rounds =
+                history.map { round ->
+                    InvoiceRoundView(
+                        number = round.number,
+                        status = round.status.name,
+                        openedAt = round.openedAt,
+                        closedAt = round.closedAt,
+                        steps =
+                            round.steps.map {
+                                InvoiceStepView(
+                                    it.kind.name,
+                                    InvoicePerson(it.actorId, names[it.actorId]),
+                                    it.occurredAt,
+                                    it.reason,
+                                )
+                            },
+                    )
+                },
         )
     }
 
@@ -1098,12 +1651,18 @@ internal class SupplierInvoiceService(
                     }.list()
                     .associateBy { it.id }
             }
-        val entries = postings.states(rows.map { it.entryId })
+        val entries = postings.states(rows.mapNotNull { it.entryId })
         val paid = invoicePaid(jdbc, rows.map { it.id })
-        val people = actors.namesOf((rows.map { it.createdBy } + rows.mapNotNull { it.voidedBy }).toSet())
+        val people =
+            actors.namesOf(
+                (
+                    rows.map { it.createdBy } + rows.mapNotNull { it.voidedBy } + rows.mapNotNull { it.postedBy } +
+                        rows.mapNotNull { it.discardedBy }
+                ).toSet(),
+            )
         return rows.map { row ->
             val supplier = supplierMap.getValue(row.supplierId)
-            val entry = checkNotNull(entries[row.entryId]) { "an invoice's entry exists (a foreign key)" }
+            val entry = row.entryId?.let { checkNotNull(entries[it]) { "an invoice's entry exists (a foreign key)" } }
 
             fun value(kind: DimensionKind): InvoiceDimensionRef? =
                 row.dimensions[kind]?.let { values.getValue(kind).getValue(it) }?.let { v: DimensionRef ->
@@ -1139,12 +1698,17 @@ internal class SupplierInvoiceService(
                 pendingPayments = paid[row.id]?.pending ?: 0,
                 lineCount = row.lineCount,
                 notes = row.notes,
-                entry = InvoiceEntryRef(entry.id, entry.number, entry.status),
-                reversal = entry.reversalId?.let { InvoiceReversalRef(it, checkNotNull(entry.reversalNumber)) },
+                entry = entry?.let { InvoiceEntryRef(it.id, it.number, it.status) },
+                reversal = entry?.reversalId?.let { InvoiceReversalRef(it, checkNotNull(entry.reversalNumber)) },
                 recordedBy = InvoicePerson(row.createdBy, people[row.createdBy]),
+                postedAt = row.postedAt,
+                postedBy = row.postedBy?.let { InvoicePerson(it, people[it]) },
                 voidReason = row.voidReason,
                 voidedAt = row.voidedAt,
                 voidedBy = row.voidedBy?.let { InvoicePerson(it, people[it]) },
+                discardReason = row.discardReason,
+                discardedAt = row.discardedAt,
+                discardedBy = row.discardedBy?.let { InvoicePerson(it, people[it]) },
                 version = row.version,
                 createdAt = row.createdAt,
                 createdBy = row.createdBy,
@@ -1173,6 +1737,10 @@ internal class SupplierInvoiceService(
 
         /** One unit, in thousandths. */
         private const val ONE = 1000L
+
+        /** A bulk record's one difference (UC-INT-005, the 12c list's decision 1). */
+        private val OPEN_ORDER_DIFFERENCE =
+            InvoiceDifference(DifferenceKind.OPEN_ORDER_NOT_BILLED, null, null, null, null, null, null, null, null)
 
         /** The largest base quantity of a line (BR-PUR-008): the bound a quantity in units always had. */
         private const val MAX_BASE_QUANTITY = 1_000_000_000L
@@ -1205,7 +1773,7 @@ internal class SupplierInvoiceService(
             "id, number, status, supplier_id, supplier_nit, supplier_name, dte_type, dte_type_inferred, dte_series, dte_number, " +
                 "dte_authorization, invoice_date, due_date, stock_date, branch_id, " +
                 "cost_center_id, business_line_id, project_id, purchase_order_id, vat_credit, vat_rate_bp, currency, total, base_total, " +
-                "vat_total, line_count, notes, entry_id, void_reason, voided_at, voided_by, version, created_at, created_by, updated_at, " +
-                "updated_by"
+                "vat_total, line_count, notes, entry_id, void_reason, voided_at, voided_by, current_round_id, differences_fingerprint, " +
+                "posted_at, posted_by, discard_reason, discarded_at, discarded_by, version, created_at, created_by, updated_at, updated_by"
     }
 }

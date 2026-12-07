@@ -401,9 +401,10 @@ internal class Dash(
         series: String = "A",
         number: String = dte(),
         dteType: String = "FACT",
+        by: TestClient = accountant,
     ): String =
         JsonPath.read(
-            accountant
+            by
                 .post(
                     "/api/v1/supplier-invoices",
                     """{"supplierId":"$supplier","dteType":"$dteType","dteSeries":"$series","dteNumber":"$number",""" +

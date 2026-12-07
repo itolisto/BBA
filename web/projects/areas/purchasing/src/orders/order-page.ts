@@ -478,7 +478,7 @@ export class OrderPage {
     void this.router.navigate(['/compras/ordenes']);
   }
 
-  protected invoiceTone(status: 'CONTABILIZADA' | 'ANULADA') {
+  protected invoiceTone(status: keyof typeof INVOICE_TONE) {
     return INVOICE_TONE[status] ?? 'neutral';
   }
 

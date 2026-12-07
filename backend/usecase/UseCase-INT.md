@@ -650,6 +650,13 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 |---|---|---|
 | 1 | User | On an `EXCEPCION` row with `SUPPLIER_UNKNOWN`, a holder of `supplier.create` clicks "Crear proveedor": the suppliers' list opens searched by the NIT, from which "Nuevo proveedor" (UC-SUP-003) is reached; once the supplier is approved (UC-SUP-005, UC-SUP-006), the row is `LISTA` or `CON_OC` on the next read. The supplier is never created by the import or the record |
 
+**A4: The invoice waits for an authorisation** (at Step 6) (BR-INT-005 as revised, BR-PAY-021; slice 12c stage 3, list approved by the user 2026-12-07, c-63 a)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The invoice bills an order and differs from it (UC-PAY-003 A5): it is recorded `PENDIENTE_AUTORIZACION`, and the row is `REGISTRADA`, linked to it, as with a posted invoice. A waiting invoice is live for the analysis (UC-INT-003: the row is `REGISTRADA`, it cannot be discarded, E4 of UC-INT-006) |
+| 2 | System | Once the invoice is discarded (UC-PAY-015), the row is analysed as pending again, as after a void (A2), and recorded again in its place; once authorised (UC-PAY-012), nothing changes for the row |
+
 #### API Endpoint
 
 `POST /api/v1/dte-batches/{id}/rows/{rowId}/record`: synchronous. **`If-Match` required** (the row's version; the page sends it itself, `header: { 'If-Match': … }`, since the web's interceptor keys a version by the path's `id`, which here is the batch's, `web/CLAUDE.md`, "API client"). **`Idempotency-Key` required** (it posts an entry, moves stock and takes numbers). Body: exactly UC-PAY-003's (`UseCase-PAY.md`, UC-PAY-003, "API Endpoint"), validated by purchasing. Answer: `200` with the row's shape and `ETag`; the invoice is read at `GET /api/v1/supplier-invoices/{invoice.id}` (UC-PAY-002).
@@ -694,6 +701,7 @@ The tests of the change to `purchasing` (`purchasing.api.SupplierInvoices.parse`
 | TC-INT-004-16 | No IVA credit the DTE gives as 0, and the IVA on record (the user's decision 2026-11-28) | `LISTA` rows of a `GENERAL_12` supplier with `vat` 0, `vat` `null` and `vat` 11 999 | Record the first with `vatCredit` true, then false; the second with `vatCredit` true; the third with `vatCredit` true | `422 INT_ROW_MISMATCH` with `field` `vatCredit` and `expected` false, no number taken; `200`; `200`; `200` | Each `dte_import_row.record` has `vat` (0, 12000, 12000), `fileVat` (0, `null`, 11999) and `vatDiffers` (false, false, true) | api |
 | TC-INT-004-17 | The database compares the row's NIT with its supplier's and with the NIT its invoice copied (slice 11a-1 stage 2, BR-INT-005) | A `LISTA` row and an invoice of its DTE, the invoice's copied `supplier_nit` forged to another NIT as the owner role (its guard and check lifted for that one statement); a second row and its untouched invoice; a third row and its invoice, whose supplier's NIT then changes | As the owner role: link each row to its invoice | The first and the third refused at commit, each row still `PENDIENTE`; the second linked | The deferred agreement check names each failure: the first only by the copied-NIT clause (the supplier's NIT still matches), the third only by the supplier's-NIT clause (the copy still matches) | api |
 | TC-INT-004-18 | A received DTE recorded with a product not for purchase (revision 12a-2, stage 2; UC-PAY-003 E19 through UC-INT-004) | A ready row recorded with an inventory line of a good turned off | Record it | `422 INV_PRODUCT_NOT_FOR_PURCHASE` | The row stays ready | api |
+| TC-INT-004-19 | A row recorded as a waiting invoice, and freed by its discard (A4, slice 12c stage 3, list approved by the user 2026-12-07) | A DTE of Q1,232.00 of a supplier with an approved order of one expense line at Q1,120.00 | Record the row billing the order's line at the DTE's price; discard the row; discard the invoice (UC-PAY-015); record the row again as an expense | `200` `REGISTRADA` with the invoice `PENDIENTE_AUTORIZACION`; `409 INT_ROW_STATUS_INVALID`; `200`; `200` with a new invoice `CONTABILIZADA` | No entry for the waiting invoice; drift empty; the analysis says `REGISTRADA` while it waits, pending after the discard (its invoice `DESCARTADA`); the row names the new invoice; the order `APROBADA` | api |
 
 
 
@@ -799,6 +807,13 @@ The tests of the change to `purchasing` (`purchasing.api.SupplierInvoices.parse`
 |---|---|---|
 | 1 | System | The supplier is locked once; its credit limit is checked invoice after invoice with the balance the earlier ones raised |
 
+**A3: A supplier with open orders** (at Step 5) (BR-INT-005 as revised, BR-PAY-021; slice 12c stage 3, list approved by the user 2026-12-07, the list's decision 1)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A row whose supplier has an order open for invoicing (`OPEN_ORDERS`: none matched the DTE to the cent, else the row would be `CON_OC` and not in a bulk) is recorded as its one-line expense invoice, but `PENDIENTE_AUTORIZACION` with the difference `OPEN_ORDER_NOT_BILLED` (UC-PAY-003 A5, without an order): no entry, no credit used, its number taken, its round submitted by the accountant. The row is `REGISTRADA`, linked to it |
+| 2 | User | The authoriser either confirms it is not for an order (UC-PAY-012: it posts as the expense it is) or rejects it, and the accountant discards it (UC-PAY-015) and records the row through the form, billing its order (UC-INT-004) |
+
 #### API Endpoint
 
 `POST /api/v1/dte-batches/{id}/record`: synchronous. **`If-Match` required** (the batch's version). **`Idempotency-Key` required** (it posts entries and takes numbers). Body: `branchId` (UUID), `rowIds` (1 to 50 row ids of the batch, distinct). **Request limit:** 50 rows. Answer `200`: the batch's shape without `rows`, with `recorded`.
@@ -842,6 +857,7 @@ A refusal (E5) `422`: `{ "code": "INT_BULK_ROW_REFUSED", "params": { "row": 5, "
 | TC-INT-005-12 | A bulk of 50 rows, timed (stage 2) | 50 `bulkReady` rows over ten suppliers | Record them | `200` | Under the role's 5 s lock timeout, the time printed with the build; 50 invoices; `supplier_balance_drift()` empty | api |
 | TC-INT-005-13 | A hand record and a bulk of one authorisation at once (BR-PAY-002 as widened 2026-11-28) | A bulk of two rows, the first with authorisation X; a hand invoice of X for a third supplier; the year's `CMP` counter held while both wait for it, then released, in either order; then both at once, several times | The bulk; the hand record | The bulk first: `200`, the hand `409 PAY_DUPLICATE_AUTHORIZATION`; the hand first: `201`, the bulk `422 INT_BULK_ROW_REFUSED` with `row` 1, `reason` `PAY_DUPLICATE_AUTHORIZATION` and `reasonParams` without `invoice` (the index at the insert), nothing of the bulk recorded | One invoice of X each time; never a `500`; `supplier_balance_drift()` empty | api |
 | TC-INT-005-14 | The line's description: format characters and the cut (Claude's choice 2026-11-28) | A `bulkReady` row whose issuer's name holds U+202E, U+200B and U+2066, and an emoji (a surrogate pair) as the description's 200th character | Record it | `200` | The line's and the journal line's description: each format character a space, the emoji whole at the end, 200 characters | api |
+| TC-INT-005-16 | A bulk row of a supplier with open orders waits (A3, slice 12c stage 3, list approved by the user 2026-12-07, the list's decision 1) | Two `bulkReady` rows: one of a supplier with an approved order no DTE matches (`OPEN_ORDERS`), one of a supplier with none | Record both in bulk; authorise the first as the approver | `200`: the first invoice `PENDIENTE_AUTORIZACION` with the one difference `OPEN_ORDER_NOT_BILLED`, the second `CONTABILIZADA`, both rows `REGISTRADA`; the authorisation `200` `CONTABILIZADA` | One entry before the authorisation, two after; drift empty | api |
 | TC-INT-005-15 | Record the rows picked on screen (the user's decision 2026-11-28, fix round of 10b) | The accountant; a batch the spec imports with three ready rows of two seeded suppliers and one exception | The header's box (the page's three ready rows), one of them unticked, "Registrar elegidas (2)", the branch, "Registrar", confirm | Only the ready rows have a box and the header's shows mixed with two of three; the dialog says it records the two picked rows and shows them alone, with one sum per supplier; the notice "Se registraron 2 facturas." | The two picked rows "Registrada" with who recorded them, the unpicked one "Lista" and the pick cleared ("Registrar listas (1)"); in `finally` the invoices are voided as the finance manager and the rows discarded | e2e |
 
 ### UC-INT-006: Discard a row
@@ -1026,8 +1042,8 @@ What the web stage decided where this file was silent or differs (built 2026-11-
 | UC-INT-001 | Implemented (backend and web) (backend 2026-11-27, stage 1; web 2026-11-28, increment 10b web stage) |
 | UC-INT-002 | Implemented (backend and web) (backend 2026-11-27, stage 1; web 2026-11-28, increment 10b web stage) |
 | UC-INT-003 | Implemented (backend and web) (backend 2026-11-27, stage 1; web 2026-11-28, increment 10b web stage); a duplicate whose live invoice differs from the DTE, `DUPLICATE_DIFFERS` and `DUPLICADA_DIFIERE`, backend and web 2026-11-30 (fix round of slice 11a-1, TC-INT-003-12); slice 12a stage 3 (2026-12-02): the accounts of catalogue nodes and products controlled (BR-INV-015) through `ledger.api.ControlledAccounts`, answered by `inventory` (the expense check, TC-INT-003-13); revision 12c (the pending amount per presentation, BR-PUR-008) backend implemented 2026-12-07, slice 12c stage 2 (TC-INT-003-14) |
-| UC-INT-004 | Implemented (backend and web) (backend 2026-11-28, stage 2; web 2026-11-28, increment 10b web stage) |
-| UC-INT-005 | Implemented (backend and web) (backend 2026-11-28, stage 2; web 2026-11-28, increment 10b web stage) |
+| UC-INT-004 | Implemented (backend and web) (backend 2026-11-28, stage 2; web 2026-11-28, increment 10b web stage); A4 (a waiting invoice, slice 12c): backend 2026-12-07, stage 3 (`DteStore.LIVE_STATUSES`, `V20261207210500__int_dte_row_waiting_invoice`) |
+| UC-INT-005 | Implemented (backend and web) (backend 2026-11-28, stage 2; web 2026-11-28, increment 10b web stage); A3 (a supplier with open orders waits, slice 12c): backend 2026-12-07, stage 3 (`SupplierInvoiceService.recordExpenses`) |
 | UC-INT-006 | Implemented (backend and web) (backend 2026-11-27, stage 1; web 2026-11-28, increment 10b web stage) |
 
 ## Error Codes Used

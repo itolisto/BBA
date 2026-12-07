@@ -199,7 +199,7 @@ internal class DteStore(
                 dateFrom = b.dateFrom,
                 dateTo = b.dateTo,
                 total = b.total,
-                recordedCount = tally?.invoices?.count { states[it]?.status == LIVE } ?: 0,
+                recordedCount = tally?.invoices?.count { states[it]?.status in LIVE_STATUSES } ?: 0,
                 discardedCount = tally?.discarded ?: 0,
                 importedBy = DtePerson(checkNotNull(b.createdBy), names[b.createdBy]),
                 createdAt = b.createdAt,
@@ -260,6 +260,9 @@ internal class DteStore(
 
     companion object {
         const val LIVE = "CONTABILIZADA"
+
+        /** A live invoice (BR-PAY-002 as revised, slice 12c): posted, or waiting for its authorisation; not voided nor discarded. */
+        val LIVE_STATUSES = setOf(LIVE, "PENDIENTE_AUTORIZACION", "DIFERENCIA_RECHAZADA")
         const val BATCH_COLUMNS =
             "id, source, file_name, file_sha256, row_count, skipped_count, omitted_count, annulled_count, date_from, date_to, total, " +
                 "version, created_at, created_by, updated_at, updated_by"

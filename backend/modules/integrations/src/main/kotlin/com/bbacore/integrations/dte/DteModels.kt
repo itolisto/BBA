@@ -113,7 +113,7 @@ internal data class DteSupplierView(
 internal data class DteInvoiceView(
     val id: UUID,
     val number: String,
-    @field:Schema(allowableValues = ["CONTABILIZADA", "ANULADA"])
+    @field:Schema(allowableValues = ["CONTABILIZADA", "ANULADA", "PENDIENTE_AUTORIZACION", "DIFERENCIA_RECHAZADA", "DESCARTADA"])
     val status: String,
 )
 

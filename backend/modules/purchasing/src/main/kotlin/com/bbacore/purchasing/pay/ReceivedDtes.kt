@@ -70,6 +70,7 @@ internal class ReceivedDtes(
         val number: String,
         val dteType: String,
         val vatCredit: Boolean,
+        val status: String,
     )
 
     override fun check(candidates: Collection<DteCandidate>): Map<UUID, DteCheck> {
@@ -85,8 +86,9 @@ internal class ReceivedDtes(
             } else {
                 jdbc
                     .sql(
-                        "SELECT id, number, dte_type, vat_credit, dte_authorization FROM supplier_invoice WHERE tenant_id = :tenant " +
-                            "AND dte_authorization = ANY(:authorizations) AND status <> 'ANULADA' ORDER BY dte_authorization, id",
+                        "SELECT id, number, dte_type, vat_credit, status, dte_authorization FROM supplier_invoice " +
+                            "WHERE tenant_id = :tenant AND dte_authorization = ANY(:authorizations) " +
+                            "AND status NOT IN ('ANULADA', 'DESCARTADA') ORDER BY dte_authorization, id",
                     ).param("tenant", tenant)
                     .param("authorizations", SqlArrayValue("uuid", *authorizations.toTypedArray()))
                     .query { rs, _ ->
@@ -103,12 +105,12 @@ internal class ReceivedDtes(
             } else {
                 jdbc
                     .sql(
-                        "SELECT i.id, i.number, i.dte_type, i.vat_credit, i.supplier_id, i.dte_series_key, i.dte_number_key " +
+                        "SELECT i.id, i.number, i.dte_type, i.vat_credit, i.status, i.supplier_id, i.dte_series_key, i.dte_number_key " +
                             "FROM supplier_invoice i " +
                             "JOIN unnest(CAST(:suppliers AS uuid[]), CAST(:series AS text[]), CAST(:numbers AS text[])) " +
                             "AS c (supplier_id, series_key, number_key) ON i.supplier_id = c.supplier_id " +
                             "AND i.dte_series_key = c.series_key AND i.dte_number_key = c.number_key " +
-                            "WHERE i.tenant_id = :tenant AND i.status <> 'ANULADA' ORDER BY i.id",
+                            "WHERE i.tenant_id = :tenant AND i.status NOT IN ('ANULADA', 'DESCARTADA') ORDER BY i.id",
                     ).param("tenant", tenant)
                     .param("suppliers", SqlArrayValue("uuid", *keyed.map { it.first }.toTypedArray()))
                     .param("series", SqlArrayValue("text", *keyed.map { it.second }.toTypedArray()))
@@ -132,14 +134,14 @@ internal class ReceivedDtes(
             // Every live invoice of the DTE, the first its duplicate: by authorisation, then by the supplier's series and number.
             val byAuth =
                 c.authorization?.let { byAuthorization[it] }.orEmpty().map {
-                    DteInvoiceMatch(it.id, it.number, DuplicateBy.AUTHORIZATION, it.dteType, it.vatCredit)
+                    DteInvoiceMatch(it.id, it.number, DuplicateBy.AUTHORIZATION, it.dteType, it.vatCredit, it.status)
                 }
             val bySeriesNumber =
                 supplier
                     ?.let { bySeries[Triple(it.id, upper(c.series), upper(c.number))] }
                     ?.takeIf { live ->
                         byAuth.none { it.id == live.id }
-                    }?.let { DteInvoiceMatch(it.id, it.number, DuplicateBy.SERIES_NUMBER, it.dteType, it.vatCredit) }
+                    }?.let { DteInvoiceMatch(it.id, it.number, DuplicateBy.SERIES_NUMBER, it.dteType, it.vatCredit, it.status) }
             val duplicates = byAuth + listOfNotNull(bySeriesNumber)
             val duplicate = duplicates.firstOrNull()
             val orders = supplier?.let { openOrders[it.id] }.orEmpty()
@@ -187,9 +189,11 @@ internal class ReceivedDtes(
             jdbc
                 .sql(
                     "SELECT o.id, o.number, o.supplier_id, o.order_date, l.quantity, l.unit_price, l.factor, " +
-                        "coalesce((SELECT sum(il.quantity) FROM supplier_invoice_line il " +
+                        // BR-PUR-004 as revised (slice 12c): posted invoices bill (less their authorised excess), waiting ones hold.
+                        "coalesce((SELECT sum(il.quantity - il.authorized_excess) FROM supplier_invoice_line il " +
                         "JOIN supplier_invoice i ON i.tenant_id = il.tenant_id AND i.id = il.invoice_id " +
-                        "AND i.status = 'CONTABILIZADA' WHERE il.tenant_id = l.tenant_id AND il.purchase_order_id = l.order_id " +
+                        "AND i.status IN ('CONTABILIZADA', 'PENDIENTE_AUTORIZACION', 'DIFERENCIA_RECHAZADA') " +
+                        "WHERE il.tenant_id = l.tenant_id AND il.purchase_order_id = l.order_id " +
                         "AND il.order_line_no = l.line_no), 0) AS billed FROM purchase_order o JOIN purchase_order_line l " +
                         "ON l.tenant_id = o.tenant_id AND l.order_id = o.id WHERE o.tenant_id = :tenant " +
                         "AND o.supplier_id = ANY(:suppliers) " +
@@ -325,7 +329,13 @@ internal class ReceivedDtes(
 
     /** A live invoice of statements 2 and 3, with the type it records and its IVA credit (read by the same statements). */
     private fun live(rs: ResultSet) =
-        Live(rs.getObject("id", UUID::class.java), rs.getString("number"), rs.getString("dte_type"), rs.getBoolean("vat_credit"))
+        Live(
+            rs.getObject("id", UUID::class.java),
+            rs.getString("number"),
+            rs.getString("dte_type"),
+            rs.getBoolean("vat_credit"),
+            rs.getString("status"),
+        )
 
     private companion object {
         const val VAT_GENERAL = "GENERAL_12"

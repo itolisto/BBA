@@ -180,7 +180,7 @@ export class RecordPage implements OnInit {
     let entry = '';
     if (invoice) {
       try {
-        entry = (await firstValueFrom(this.invoices.getSupplierInvoice({ path: { id: invoice.id } }))).entry.number;
+        entry = (await firstValueFrom(this.invoices.getSupplierInvoice({ path: { id: invoice.id } }))).entry?.number ?? '';
       } catch {
         entry = '';
       }

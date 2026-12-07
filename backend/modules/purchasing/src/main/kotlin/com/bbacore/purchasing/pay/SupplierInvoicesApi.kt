@@ -69,8 +69,8 @@ internal class SupplierInvoicesApi(
         RecordedInvoice(
             id = recorded.id,
             number = recorded.number,
-            status = InvoiceStatus.CONTABILIZADA.name,
-            entry = RecordedEntry(recorded.entryId, recorded.entryNumber),
+            status = recorded.status.name,
+            entry = recorded.entryId?.let { RecordedEntry(it, checkNotNull(recorded.entryNumber)) },
             total = recorded.total,
             vat = recorded.vat,
             supplierId = recorded.supplierId,

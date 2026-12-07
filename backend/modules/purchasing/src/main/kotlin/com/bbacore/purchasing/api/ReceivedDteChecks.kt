@@ -59,6 +59,8 @@ data class DteInvoiceMatch(
     val by: DuplicateBy,
     val dteType: String,
     val vatCredit: Boolean,
+    /** `CONTABILIZADA`, or since slice 12c a status of an invoice waiting for its authorisation (BR-PAY-021), live as well. */
+    val status: String,
 )
 
 /** An open purchase order of the supplier (`APROBADA` or `FACTURADA_PARCIAL`) and what it still has to bill (UC-PUR-010's sums). */
@@ -122,7 +124,7 @@ interface ReceivedDteChecks {
     fun check(candidates: Collection<DteCandidate>): Map<UUID, DteCheck>
 }
 
-/** A supplier invoice's number and status (`CONTABILIZADA`, `ANULADA`). */
+/** A supplier invoice's number and status (`CONTABILIZADA`, `ANULADA`; since slice 12c also a waiting or discarded status). */
 data class InvoiceState(
     val id: UUID,
     val number: String,
@@ -183,15 +185,17 @@ data class RecordedEntry(
 )
 
 /**
- * What a record answers its caller: the invoice's [id], [number], [status] (`CONTABILIZADA`), its [entry], [total] and [vat] (the IVA
+ * What a record answers its caller: the invoice's [id], [number], [status] (`CONTABILIZADA`, or `PENDIENTE_AUTORIZACION` since slice 12c), its [entry] (null while it waits), [total] and [vat] (the IVA
  * credit it posted, cents: 0 without IVA credit; since the 10b fix round, so UC-INT-004 can record it against the DTE's), and its
  * supplier's [supplierId] and [supplierNit] as read under the supplier's lock, which the caller holds until it commits.
  */
 data class RecordedInvoice(
     val id: UUID,
     val number: String,
+    /** `CONTABILIZADA`, or `PENDIENTE_AUTORIZACION` when it differs from its order (BR-PAY-021, slice 12c). */
     val status: String,
-    val entry: RecordedEntry,
+    /** Null while the invoice waits (BR-PAY-021). */
+    val entry: RecordedEntry?,
     val total: Long,
     val vat: Long,
     val supplierId: UUID,

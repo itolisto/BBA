@@ -4,6 +4,7 @@ import com.bbacore.platform.api.tenant.TenantTransaction
 import com.bbacore.purchasing.api.DteCandidate
 import com.bbacore.purchasing.api.ReceivedDteChecks
 import com.bbacore.purchasing.pur.expectError
+import com.bbacore.purchasing.pur.ifMatch
 import com.bbacore.purchasing.pur.read
 import com.bbacore.testsupport.AbstractApiTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -94,6 +95,7 @@ class PurchasePresentationApiTest : AbstractApiTest() {
         )
         assertEquals(24_000L, c.stockOf(boxed).first)
         assertEquals("FACTURADA_PARCIAL", c.orderStatus(order))
+        // Slice 12c stage 3 (BR-PUR-009): above the pending in base units, the invoice waits; it is discarded to go on (UC-PAY-015).
         val above =
             c
                 .record(
@@ -103,8 +105,14 @@ class PurchasePresentationApiTest : AbstractApiTest() {
                         ),
                         order = order,
                     ),
-                ).expectError(422, "PAY_QUANTITY_ABOVE_PENDING")
-        assertEquals(24_000, above.read<Int>("$.params.pending"))
+                ).andExpect(status().isCreated)
+        assertEquals("PENDIENTE_AUTORIZACION", above.read<String>("$.status"))
+        assertEquals(listOf("QUANTITY"), above.read<List<String>>("$.differences[*].kind"), "the price per unit is the order's")
+        assertEquals(24_000, above.read<Int>("$.differences[0].pending"))
+        assertEquals(30_000, above.read<Int>("$.differences[0].invoiced"))
+        c.accountant
+            .post("$INVOICES/${above.read<String>("$.id")}/discard", """{"reason":"Cantidad de más"}""", ifMatch(1))
+            .andExpect(status().isOk)
 
         // TC-PUR-010-05: 6 more units in the base unit; 18 pending, priced per box of 24.
         c

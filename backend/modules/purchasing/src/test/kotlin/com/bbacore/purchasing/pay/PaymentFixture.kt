@@ -101,22 +101,26 @@ internal class PaymentDesk(
 
     fun pendingOf(invoice: String): Long = invoice(invoice).read<Number>("$.pendingPayments").toLong()
 
-    /** A recorded invoice of [supplier] for [cents] (one expense line, no IVA credit), dated [date]. */
+    /**
+     * A recorded invoice of [supplier] for [cents] (one expense line, no IVA credit), dated [date]; one dated before today is recorded
+     * on its date (`recordedOn`), so the aging at a past date counts it (BR-PAY-007 as revised in slice 12c).
+     */
     fun invoiceOf(
         cents: Long,
         supplier: UUID = c.supplier,
         date: LocalDate = c.today(),
         costCenter: UUID? = null,
-    ): String =
-        c.recorded(
+    ): String {
+        val body =
             c.body(
                 listOf(c.expense(cents)),
                 supplier = supplier,
                 date = date,
                 vatCredit = false,
                 extra = costCenter?.let { """"costCenterId":"$it"""" } ?: "",
-            ),
-        )
+            )
+        return if (date < c.today()) c.recordedOn(date, body) else c.recorded(body)
+    }
 
     fun paymentRow(id: String): Map<String, Any?> = c.query("SELECT * FROM supplier_payment WHERE id = ?::uuid", id).single()
 

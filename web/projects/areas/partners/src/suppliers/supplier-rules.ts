@@ -163,7 +163,10 @@ export type InvoiceStatus = SupplierInvoiceResponse['status'];
 /** The tone of a supplier invoice's status on the supplier's page (components.md, "Status tone table"; as UC-PAY-001's list). */
 export const INVOICE_TONE: Readonly<Record<InvoiceStatus, StatusTone>> = {
   CONTABILIZADA: 'success',
-  ANULADA: 'neutral'
+  ANULADA: 'neutral',
+  PENDIENTE_AUTORIZACION: 'warning',
+  DIFERENCIA_RECHAZADA: 'danger',
+  DESCARTADA: 'neutral'
 };
 
 export type PaymentStatus = SupplierPaymentResponse['status'];

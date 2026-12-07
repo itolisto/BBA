@@ -190,6 +190,7 @@ The codes of UC-PAY-001..005 (supplier invoices and payables, increment 6c-1; mo
 | `PAY_BANK_NOT_VERIFIED` | 422 | A payment by transfer, ACH or electronic means for a supplier whose bank details are not verified | `method` | BR-PAY-015 | UC-PAY-008, UC-PAY-009 |
 | `PAY_CHEQUE_DUPLICATE` | 409 | Another payment of the bank account that is not rejected has this cheque number (digits, ignoring leading zeros) | `payment` (its number); absent when two preparations raced and the database's index refused the second | BR-PAY-016 | UC-PAY-008 |
 | `PAY_CREDIT_LIMIT_EXCEEDED` | 422 | The supplier's payables balance plus the invoice's total is above its credit limit | `limit`, `balance`, `total` (cents) | BR-PAY-003 | UC-PAY-003 |
+| `PAY_DIFFERENCES_CHANGED` | 409 | The waiting invoice's differences with its purchase order are not those its round was opened on (the order or another invoice changed since), so the authorisation or rejection is refused; nothing is saved | none | BR-PAY-022 | UC-PAY-012, UC-PAY-013 |
 | `PAY_DUPLICATE_AUTHORIZATION` | 409 | A live invoice of the company, of any supplier, already carries this DTE authorisation (since the 10b fix round, the user's decision 2026-11-28) | `invoice` (its number); absent when two records raced and the database's index `supplier_invoice_dte_authorization_uq` refused the second | BR-PAY-002 | UC-PAY-003 (E17); UC-INT-004 (E6), UC-INT-005 (E5, as `reason`) |
 | `PAY_DUPLICATE_INVOICE` | 409 | A live invoice of the supplier already has this DTE series and number (ignoring case) | `invoice` (its number) | BR-PAY-002 | UC-PAY-003 |
 | `PAY_INVOICE_PAID` | 409 | A posted payment applies to the invoice (its balance is below its total), so it cannot be voided | `balance`, `total` (cents) | BR-PAY-011 | UC-PAY-004 |
@@ -214,7 +215,7 @@ The codes of the designed use cases UC-PER-001..004; `PER_DOCUMENTS_PENDING` wit
 |---|---|---|---|---|---|
 | `PER_ALREADY_CLOSED` | 409 | The period is already closed | none | BR-PER-002 | UC-PER-003 |
 | `PER_ALREADY_OPEN` | 409 | The period is already open | none | BR-PER-003 | UC-PER-004 |
-| `PER_DOCUMENTS_PENDING` | 409 | A document dated in the period waits for an outside party (from increment 7b-1: a sale pending certification or with its cancellation pending), so the period cannot be closed; asked of `ledger.api.PeriodHolds` | `holder` (`SALE`; `CASH_SESSION` since the fix round of 7d: a cash session in review), `count` | BR-PER-005 | UC-PER-003 (E7, increment 7b-1) |
+| `PER_DOCUMENTS_PENDING` | 409 | A document dated in the period waits for an outside party (from increment 7b-1: a sale pending certification or with its cancellation pending), so the period cannot be closed; asked of `ledger.api.PeriodHolds` | `holder` (`SALE`; `CASH_SESSION` since the fix round of 7d: a cash session in review; `SUPPLIER_INVOICE` since slice 12c: a supplier invoice waiting for the authorisation of its differences), `count` | BR-PER-005 | UC-PER-003 (E7, increment 7b-1) |
 | `PER_YEAR_EXISTS` | 409 | The fiscal year has already been opened | `year` | BR-PER-004 | UC-PER-002 |
 
 ### POS
@@ -246,6 +247,7 @@ The codes of the use cases UC-PUR-001..009 (purchase orders, increment 6b); UC-P
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
 | `PUR_NOT_DRAFT_CREATOR` | 403 | Only the person who created a draft purchase order may change, submit or cancel it | none | BR-PUR-002 | UC-PUR-004, UC-PUR-005, UC-PUR-009 |
+| `PUR_ORDER_HAS_WAITING_INVOICE` | 409 | A supplier invoice billing the order waits for its authorisation, so the order cannot be cancelled | `invoice` (its number) | BR-PUR-002 | UC-PUR-009 |
 | `PUR_ORDER_STATUS_INVALID` | 409 | The action is not allowed in the purchase order's status | `status` | BR-PUR-002 | UC-PUR-004..009 |
 | `PUR_QUOTE_REFERENCE_REQUIRED` | 422 | The order's total is above the quote threshold and it has no quote reference | `threshold`, `total` (cents) | BR-PUR-003 | UC-PUR-005 |
 | `PUR_REFERENCE_INACTIVE` | 422 | The draft's branch, cost centre or a line's product was made inactive since it was saved | `fields` (paths of the draft's body: `branchId`, `costCenterId`, `lines[n].productId`) | BR-PUR-006 | UC-PUR-005 |

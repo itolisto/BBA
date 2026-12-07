@@ -137,11 +137,11 @@ internal class SupplierInvoiceController(
     @PostMapping(PATH)
     @Operation(
         operationId = "recordSupplierInvoice",
-        summary = "UC-PAY-003: Record a supplier invoice, which posts its entry and brings its stock in",
+        summary = "UC-PAY-003: Record a supplier invoice, which posts its entry and brings its stock in, or waits when it differs",
         responses = [
             ApiResponse(
                 responseCode = "201",
-                description = "The recorded invoice, with its lines",
+                description = "The recorded invoice, with its lines: CONTABILIZADA, or PENDIENTE_AUTORIZACION with its differences",
                 headers = [
                     Header(name = HttpHeaders.LOCATION, schema = Schema(type = "string")),
                     Header(name = HttpHeaders.ETAG, schema = Schema(type = "string")),
@@ -187,6 +187,67 @@ internal class SupplierInvoiceController(
         val reason = fields.string(REASON, required = true, maxLength = MAX_REASON, trim = true)
         fields.validate()
         return answer(invoices.void(invoiceId, version, checkNotNull(reason), session))
+    }
+
+    @RequiresPermission(PurPermissions.SUPPLIER_INVOICE_APPROVE)
+    @PostMapping("$PATH/{id}/authorize")
+    @Operation(
+        operationId = "authorizeSupplierInvoice",
+        summary = "UC-PAY-012: Authorise a waiting supplier invoice's differences, which posts it and brings its stock in",
+    )
+    fun authorize(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(description = "The version the client read, quoted: `\"1\"`", required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<SupplierInvoiceResponse> {
+        val invoiceId = uuid(id)
+        val version = IfMatch.parse(ifMatch)
+        return answer(invoices.authorize(invoiceId, version, session))
+    }
+
+    @RequiresPermission(PurPermissions.SUPPLIER_INVOICE_APPROVE)
+    @PostMapping("$PATH/{id}/reject-difference")
+    @Operation(
+        operationId = "rejectSupplierInvoiceDifference",
+        summary = "UC-PAY-013: Reject a waiting supplier invoice's differences; it waits for its order's revision",
+    )
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = InvoiceReasonRequest::class))])
+    fun rejectDifference(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(description = "The version the client read, quoted: `\"1\"`", required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<SupplierInvoiceResponse> {
+        val invoiceId = uuid(id)
+        val version = IfMatch.parse(ifMatch)
+        val fields = JsonBody.of(body, REASON)
+        val reason = fields.string(REASON, required = true, maxLength = MAX_REASON, trim = true)
+        fields.validate()
+        return answer(invoices.rejectDifference(invoiceId, version, checkNotNull(reason), session))
+    }
+
+    @RequiresPermission(PurPermissions.SUPPLIER_INVOICE_POST)
+    @PostMapping("$PATH/{id}/discard")
+    @Operation(
+        operationId = "discardSupplierInvoice",
+        summary = "UC-PAY-015: Discard a waiting supplier invoice; it keeps its number, frees its DTE and posts nothing",
+    )
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = InvoiceReasonRequest::class))])
+    fun discard(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(description = "The version the client read, quoted: `\"1\"`", required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<SupplierInvoiceResponse> {
+        val invoiceId = uuid(id)
+        val version = IfMatch.parse(ifMatch)
+        val fields = JsonBody.of(body, REASON)
+        val reason = fields.string(REASON, required = true, maxLength = MAX_REASON, trim = true)
+        fields.validate()
+        return answer(invoices.discard(invoiceId, version, checkNotNull(reason), session))
     }
 
     @RequiresPermission(PayPermissions.PAYMENT_READ)

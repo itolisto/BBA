@@ -85,10 +85,10 @@ class SupplierInvoiceDteTypeApiTest : AbstractApiTest() {
             c.ownerError(
                 "INSERT INTO supplier_invoice (id, tenant_id, number, supplier_id, dte_series, dte_number, invoice_date, due_date, " +
                     "stock_date, branch_id, vat_credit, vat_rate_bp, total, base_total, vat_total, line_count, entry_id, created_by, " +
-                    "dte_type, supplier_nit, supplier_name) " +
+                    "dte_type, supplier_nit, supplier_name, posted_at, posted_by) " +
                     "SELECT '${UUID.randomUUID()}', tenant_id, 'CMP-${c.today().year}-999998', supplier_id, 'Q9', 'Q9', invoice_date, " +
                     "due_date, stock_date, branch_id, vat_credit, vat_rate_bp, total, base_total, vat_total, line_count, '$reversal', " +
-                    "created_by, 'FPEQ', supplier_nit, supplier_name FROM supplier_invoice WHERE id = '$credited'",
+                    "created_by, 'FPEQ', supplier_nit, supplier_name, posted_at, created_by FROM supplier_invoice WHERE id = '$credited'",
             )
         assertNotNull(error)
         assertTrue(error!!.contains("supplier_invoice_fpeq_vat_ck"), error)
@@ -145,7 +145,7 @@ class SupplierInvoiceDteTypeApiTest : AbstractApiTest() {
                         "updated_at = now(), updated_by = '$voider', version = version + 1, $change WHERE id = '$id'",
                 )
             assertNotNull(message, change)
-            assertTrue(message!!.contains("a void changes only the status"), "$change: $message")
+            assertTrue(message!!.contains("changes only its own columns"), "$change: $message")
         }
     }
 
