@@ -55,7 +55,7 @@ internal class SaleController(
         ListSpec(
             sortable = setOf("saleDate", "number", "total", "dueDate"),
             defaultSort = listOf(SortKey("saleDate", descending = true)),
-            filters = setOf(CUSTOMER_ID, STATUS, FEL_STATUS, CONDITION, BRANCH_ID, FROM, TO, Q, OPEN),
+            filters = setOf(CUSTOMER_ID, STATUS, FEL_STATUS, CONDITION, BRANCH_ID, FROM, TO, Q, OPEN, QUOTE_ID),
         )
 
     @RequiresPermission(SalPermissions.SALE_READ)
@@ -84,6 +84,12 @@ internal class SaleController(
         `in` = ParameterIn.QUERY,
         description = "`true`: the live credit sales with a balance above 0 (\"Con saldo\"); `false`: the others",
         schema = Schema(type = "boolean"),
+    )
+    @Parameter(
+        name = QUOTE_ID,
+        `in` = ParameterIn.QUERY,
+        description = "15a: the sales that name this quote",
+        schema = Schema(type = "string", format = "uuid"),
     )
     @Parameter(name = "page", `in` = ParameterIn.QUERY, schema = Schema(type = "integer", minimum = "1", defaultValue = "1"))
     @Parameter(
@@ -125,7 +131,12 @@ internal class SaleController(
                     else -> throw invalid(OPEN)
                 }
             }
-        return sales.list(list, SaleFilter(customer, statuses, felStatuses, condition, branch, from, to, q, open), session.permissions)
+        val quote = single(list, QUOTE_ID)?.let { JsonBody.parseUuid(it) ?: throw invalid(QUOTE_ID) }
+        return sales.list(
+            list,
+            SaleFilter(customer, statuses, felStatuses, condition, branch, from, to, q, open, quote),
+            session.permissions,
+        )
     }
 
     @RequiresPermission(SalPermissions.SALE_READ)
@@ -264,6 +275,7 @@ internal class SaleController(
                 CURRENCY,
                 NOTES,
                 LINES,
+                QUOTE_ID,
             )
         val extra = mutableListOf<FieldError>()
         val today = BusinessDate.today(clock)
@@ -316,6 +328,7 @@ internal class SaleController(
             }
         }
         val notes = fields.string(NOTES, required = false, maxLength = MAX_NOTES, trim = true)
+        val quote = fields.optionalUuid(QUOTE_ID)
         // 1 to 50 lines: an empty list and one of more than 50 are both OUT_OF_RANGE on `lines`.
         val raw = body?.get(LINES)
         val lines =
@@ -382,6 +395,7 @@ internal class SaleController(
             lines = checkNotNull(parsed).map { checkNotNull(it) },
             cashTendered = cashTendered,
             discountCosignatureId = discountProof,
+            quoteId = quote,
         )
     }
 
@@ -503,6 +517,7 @@ internal class SaleController(
         const val TO = "to"
         const val Q = "q"
         const val OPEN = "open"
+        const val QUOTE_ID = "quoteId"
         const val SALE_DATE = "saleDate"
         const val COST_CENTER_ID = "costCenterId"
         const val BUSINESS_LINE_ID = "businessLineId"

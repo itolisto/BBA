@@ -75,6 +75,8 @@ internal class SaleRow(
     val createdBy: UUID,
     val updatedAt: Instant,
     val updatedBy: UUID?,
+    /** 15a: the quote the sale converts (BR-SAL-031). */
+    val quoteId: UUID? = null,
 ) {
     /**
      * "The balance of a sale" (UseCase-SAL.md, BR-SAL-017): a live credit sale's total less what its posted receipts [collected]
@@ -220,6 +222,7 @@ internal class SaleReads(
         val entries = postings.states(rows.map { it.entryId } + rows.mapNotNull { it.costEntryId })
         val collected = collections.collected(rows.filter { it.condition == SaleCondition.CREDITO }.map { it.id })
         val sessions = cashSessions.refs(rows.mapNotNull { it.cashSessionId }.distinct())
+        val quotes = quoteNumbers(rows.mapNotNull { it.quoteId }.distinct())
         val people =
             actors.namesOf((rows.map { it.createdBy } + rows.mapNotNull { it.voidRequestedBy } + rows.mapNotNull { it.voidedBy }).toSet())
         return rows.map { row ->
@@ -262,6 +265,7 @@ internal class SaleReads(
                             }
                     },
                 cashSession = row.cashSessionId?.let { sessions.getValue(it).let { s -> SaleCashSessionRef(s.id, s.number) } },
+                quote = row.quoteId?.let { SaleQuoteRef(it, quotes.getValue(it)) },
                 cashTendered = row.cashTendered,
                 change = row.cashTendered?.let { it - row.total },
                 vatExempt = row.vatExempt,
@@ -307,6 +311,18 @@ internal class SaleReads(
                 updatedBy = row.updatedBy,
             )
         }
+    }
+
+    /** 15a: the numbers of the quotes some sales convert (the same module's table, `sales.quote`). */
+    private fun quoteNumbers(ids: List<UUID>): Map<UUID, String> {
+        if (ids.isEmpty()) return emptyMap()
+        return jdbc
+            .sql("SELECT id, number FROM quote WHERE tenant_id = :tenant AND id IN (:ids) ORDER BY id")
+            .param("tenant", TenantContext.require())
+            .param("ids", ids)
+            .query { rs, _ -> rs.getObject("id", UUID::class.java) to rs.getString("number") }
+            .list()
+            .toMap()
     }
 
     fun row(rs: ResultSet): SaleRow =
@@ -363,6 +379,7 @@ internal class SaleReads(
             createdBy = rs.getObject("created_by", UUID::class.java),
             updatedAt = checkNotNull(rs.instantOrNull("updated_at")),
             updatedBy = rs.getObject("updated_by", UUID::class.java),
+            quoteId = rs.getObject("quote_id", UUID::class.java),
         )
 
     companion object {
@@ -387,6 +404,6 @@ internal class SaleReads(
                 "total, base_total, vat_total, goods_base, services_base, " +
                 "line_count, notes, fel_uuid, fel_series, fel_number, fel_certified_at, fel_reject_code, fel_cancel_refusal_code, " +
                 "fel_cancelled_at, entry_id, cost_entry_id, void_reason, void_requested_at, void_requested_by, voided_at, voided_by, " +
-                "version, created_at, created_by, updated_at, updated_by"
+                "version, created_at, created_by, updated_at, updated_by, quote_id"
     }
 }

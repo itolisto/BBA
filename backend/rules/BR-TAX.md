@@ -12,7 +12,7 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Statement | IVA is 12 % of the taxable base. |
 | Source | Prototype `IVA = 0.12` L566; `tax:12` setting L3660. Law: SAT page "Principales impuestos" states 12 % (SAT, VERIFIED, read 2026-11-09); Decreto 27-92 art. 10 wording only in the 2017 TSE copy (off-list, PARTIAL). Increment 6c-1 (user, 2026-11-23, approved the 6c list): the rate is read through `tax.api.TaxRates.vatRateBp(date)`, a dated list in the module `tax` whose first row is 1 200 basis points from 2026-01-01, the first date the SAT page can be cited for; a date before the first row has no rate. How the dated values are kept (c-14, ADR-0012) is still pending; either answer keeps this interface |
 | Status | Draft |
-| Enforced by | UC-PAY-003 (step 5: the IVA split of a supplier invoice, BR-PAY-008; E2: an invoice date before 2026-01-01 has no rate, `OUT_OF_RANGE`); UC-SAL-003 (step 5: a sale's lines at the rate of the sale date, increment 7b-1); backend built 2026-11-25 (increment 7b-1) |
+| Enforced by | UC-PAY-003 (step 5: the IVA split of a supplier invoice, BR-PAY-008; E2: an invoice date before 2026-01-01 has no rate, `OUT_OF_RANGE`); UC-SAL-003 (step 5: a sale's lines at the rate of the sale date, increment 7b-1); backend built 2026-11-25 (increment 7b-1); UC-SAL-022, UC-SAL-023 (slice 15a, quotes, backend built 2026-12-07) |
 | Related / Conflicts | BR-SAL-005 (conflict #4 decided 2026-12-02: prices include IVA, rounded per line; BR-BIL-002 superseded), BR-PAY-008, BR-PAY-009 (the invoice date floor) |
 | Last reviewed | 2026-11-24 |
 

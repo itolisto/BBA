@@ -45,6 +45,7 @@ import com.bbacore.platform.api.time.BusinessDate
 import com.bbacore.sales.pos.CashSessions
 import com.bbacore.sales.pos.PosErrorCode
 import com.bbacore.sales.pos.PosPermissions
+import com.bbacore.sales.quote.QuoteService
 import com.bbacore.tax.api.SalesParameters
 import com.bbacore.tax.api.TaxRates
 import com.bbacore.treasury.api.BankAccountRef
@@ -61,7 +62,7 @@ import java.util.UUID
  * entries through `ledger.api.Postings`, takes its stock out through `inventory.api.StockEntries` and, on credit, raises the
  * customer's balance (the definer trigger), in one transaction (ADR-0016); the certifier is asked after the commit ([SaleFel]).
  *
- * Lock order (UseCase-SAL.md, "Lock order"). Issue: the customer (`Customers.lock` on credit, `Customers.share` for cash) before
+ * Lock order (UseCase-SAL.md, "Lock order"). Issue: (slice 15a) a conversion's quote `FOR NO KEY UPDATE` first, then the customer (`Customers.lock` on credit, `Customers.share` for cash) before
  * anything that references it, the dimension values `FOR SHARE`, the service products `FOR SHARE` (slice 12a stage 2b), (7d) for a sale in Caja or by card the issuer's open cash session
  * `FOR SHARE` (UseCase-POS.md, "Lock order"), the bank account (`markUsed` or `FOR SHARE`), (slice 12d) the co-signatures
  * `FOR UPDATE` (the discount's, then the lines' in line order), the `VTA` counter,
@@ -89,6 +90,7 @@ internal class SaleService(
     private val collections: SaleCollections,
     private val cashSessions: CashSessions,
     private val coSignatures: CoSignatures,
+    private val quotes: QuoteService,
     private val audit: AuditWriter,
     private val clock: Clock,
 ) {
@@ -132,6 +134,10 @@ internal class SaleService(
         filter.to?.let {
             conditions += "sale_date <= :to"
             params["to"] = it
+        }
+        filter.quoteId?.let {
+            conditions += "quote_id = :quote"
+            params["quote"] = it
         }
         filter.open?.let {
             // A2 (7b-2): the balance read per sale through receipt_application_sale_idx.
@@ -236,6 +242,9 @@ internal class SaleService(
         ) {
             throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to PosPermissions.CASH_OPERATE))
         }
+
+        // Step 3a (15a, BR-SAL-031): the quote the sale converts, locked before the sale's own locks; E21, E22.
+        val quoteNumber = command.quoteId?.let { quotes.lockForSale(it, command.customerId) }
 
         // Step 4: the customer locked before anything that references it.
         val customer =
@@ -604,11 +613,11 @@ internal class SaleService(
                     "cash_tendered, debit_account_id, vat_exempt, " +
                     "exemption_document, vat_rate_bp, subtotal, discount, discount_kind, associate_rate_bp, discount_cosignature_id, " +
                     "total, base_total, vat_total, goods_base, services_base, " +
-                    "line_count, notes, entry_id, cost_entry_id, created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, " +
+                    "line_count, notes, entry_id, cost_entry_id, quote_id, created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, " +
                     ":number, :customer, :receiverNit, :receiverName, :saleDate, :dueDate, :stockDate, :branch, :costCenter, " +
                     ":businessLine, :project, :condition, :bank, :receivedIn, :cashSession, :cashTendered, :debit, :exempt, :exemption, " +
                     ":rate, :subtotal, :discount, :discountKind, :associateRate, :discountProof, :total, " +
-                    ":base, :vat, :goods, :services, :lineCount, :notes, :entry, :costEntry, :now, :user, :now, :user)",
+                    ":base, :vat, :goods, :services, :lineCount, :notes, :entry, :costEntry, :quote, :now, :user, :now, :user)",
             ).params(
                 mapOf(
                     "id" to id,
@@ -635,6 +644,7 @@ internal class SaleService(
                         },
                     "cashSession" to cashSession?.id,
                     "cashTendered" to command.cashTendered,
+                    "quote" to command.quoteId,
                     "debit" to debitAccount,
                     "exempt" to customer.vatExempt,
                     "exemption" to if (customer.vatExempt) customer.exemptionDocument else null,
@@ -720,6 +730,8 @@ internal class SaleService(
                             },
                         "cashSession" to cashSession?.number,
                         "cashTendered" to command.cashTendered,
+                        "quoteId" to command.quoteId?.toString(),
+                        "quote" to quoteNumber,
                         "entry" to entry.number,
                         "costEntry" to costEntry?.number,
                     ),

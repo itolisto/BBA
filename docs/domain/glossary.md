@@ -103,6 +103,14 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Fecha del cobro | `receiptDate` | The receipt's date: its entry's date and the year of its number |
 | Agente de retención (cliente) | `withholdingAgent` | A customer that withholds IVA or ISR from what it pays; not recorded yet (a-09), so its sale stays partly open (UC-SAL-009 A6) |
 | Partida de cobro | `IN`; origin `SALES`, document `RECEIPT` | A receipt's entry, posted by `sales` (BR-SAL-019, BR-NUM-001) |
+| Cotización | `quote`; tables `quote`, `quote_line` | Slice 15a (2026-12-07): prices offered to a customer or a prospect, with lines, a header discount and a validity; number `COT-YYYY-NNNNNN`; moves no stock, credit or ledger (BR-SAL-030); "Convertir a venta" opens a new sale filled from it (BR-SAL-031) |
+| Prospecto | `prospect`: `prospectName`, `prospectNit`, `prospectContact` | A quote's party that is not an `ACTIVO` customer: a name, an optional NIT and one contact text (BR-SAL-030) |
+| Vigencia (de una cotización) / válida hasta | `validityDays` / `validUntil` | 1 to 365 days, 15 by default; `validUntil` is the quote date plus the validity (BR-SAL-030) |
+| Estado de la cotización: Abierta / Vencida / Convertida / Anulada | `status`: `ABIERTA` / `VENCIDA` / `CONVERTIDA` / `ANULADA` | `ABIERTA` and `ANULADA` are stored; `CONVERTIDA` while a live sale names the quote, `VENCIDA` while open, unconverted and past its validity (BR-SAL-030, BR-SAL-031) |
+| Convertir a venta | sale `quoteId`; the sale's `quote` | A sale issued from a quote names it (UC-SAL-003, revision 15a) |
+| Estado de cuenta (de un cliente, de un proveedor) | `accountStatement`; `GET /customers/{id}/account-statement`, `GET /suppliers/{id}/account-statement` | Slice 15a: a party's movements over a range with its opening and closing balance and its open documents. Not the bank's statement (`bankStatement`) |
+| Saldo inicial / Cargos / Abonos / Saldo final | `openingBalance` / `charge` / `credit` / `closingBalance` | An account statement's figures: what the party owed the day before the range, what raised and lowered it in the range, and what it owed at its end |
+| Documentos abiertos | `openDocuments` | The documents with a balance at a statement's end date, with their due date and days overdue |
 | Socio de negocio | `businessPartner` | |
 | Orden de compra (OC) | `purchaseOrder` | An order to an active supplier, approved before it is used; number `OC-YYYY-NNNNNN`; table `purchase_order` (UC-PUR) |
 | Estado de la orden de compra: Borrador / Pendiente de revisión / Pendiente de autorización / Aprobada / Rechazada / Cancelada | `BORRADOR` / `PENDIENTE_REVISION` / `PENDIENTE_AUTORIZACION` / `APROBADA` / `RECHAZADA` / `CANCELADA` | Purchase order `status` (BR-PUR-002). Rechazada: turned down by the reviewer or the authoriser, terminal. Cancelada: closed by its creator while a draft, or once approved and not invoiced; keeps its number |

@@ -147,6 +147,8 @@
       "SAL_HAS_COLLECTIONS": "La factura tiene cobros aplicados. Anúlelos primero.",
       "SAL_LIST_PRICE_CHANGED": "El precio de lista de la línea {{lineNo}} cambió a Q {{listPrice}} desde la autorización. Pida una nueva autorización al supervisor.",
       "SAL_PRICE_COSIGNATURE_REQUIRED": "El precio distinto del de lista y el descuento manual requieren la autorización de un supervisor.",
+      "SAL_QUOTE_CUSTOMER_MISMATCH": "La cotización es para el cliente {{customer}}; la venta debe ser para ese cliente.",
+      "SAL_QUOTE_STATUS_INVALID": "La cotización ya no está en un estado que permita esta acción.",
       "SAL_RECEIPT_ABOVE_BALANCE": "La línea {{line}} aplica Q {{amount}} a la factura {{sale}}, cuyo saldo es Q {{balance}}.",
       "SAL_RECEIPT_STATUS_INVALID": "El cobro ya no está en un estado que permita esta acción.",
       "SAL_RECEIPT_UNAPPLIED": "El monto recibido (Q {{amount}}) debe ser igual a lo aplicado a las facturas (Q {{applied}}): no se registran anticipos.",

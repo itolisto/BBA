@@ -29,6 +29,8 @@ internal class SaleFilter(
     val q: String?,
     /** A2 (7b-2): `true` keeps the live credit sales with a balance above 0, `false` the others; null both. */
     val open: Boolean? = null,
+    /** 15a (UC-SAL-001 A-revision): the sales that name this quote. */
+    val quoteId: UUID? = null,
 )
 
 /**
@@ -74,6 +76,8 @@ internal class SaleCommand(
     val cashTendered: Long? = null,
     /** Slice 12d (BR-SAL-023): the supervisor's co-signature of a manual [discount]. */
     val discountCosignatureId: UUID? = null,
+    /** 15a (BR-SAL-031): the quote the sale converts, or null. */
+    val quoteId: UUID? = null,
 )
 
 internal data class SaleCustomerRef(
@@ -132,6 +136,12 @@ internal data class SaleEntryRef(
     val number: String,
     @field:Schema(allowableValues = ["POSTED", "VOIDED"])
     val status: String,
+)
+
+@Schema(description = "15a: the quote a sale converts (BR-SAL-031)")
+internal data class SaleQuoteRef(
+    val id: UUID,
+    @field:Schema(description = "COT-YYYY-NNNNNN") val number: String,
 )
 
 @Schema(description = "The cash session that counts a CASH or CARD sale (BR-POS-004, 7d)")
@@ -216,6 +226,8 @@ internal data class SaleResponse(
     val receivedIn: SaleReceivedIn?,
     @field:Schema(description = "7d: the session that counts a CASH or CARD sale, else null")
     val cashSession: SaleCashSessionRef?,
+    @field:Schema(description = "15a: the quote the sale converts (BR-SAL-031), else null")
+    val quote: SaleQuoteRef?,
     @field:Schema(description = "7d: cents, the cash the customer handed over (CASH only), or null")
     val cashTendered: Long?,
     @field:Schema(description = "7d: cents, cashTendered - total (computed, never stored), or null")
@@ -300,6 +312,8 @@ internal data class SaleRequest(
     val discountCosignatureId: UUID?,
     @field:Schema(allowableValues = ["GTQ"]) val currency: String?,
     val notes: String?,
+    @field:Schema(description = "15a: the quote the sale converts, ABIERTA and for this customer (BR-SAL-031)")
+    val quoteId: UUID?,
     val lines: List<SaleLineRequest>,
 )
 

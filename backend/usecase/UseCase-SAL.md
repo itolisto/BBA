@@ -28,7 +28,7 @@ Not written yet, with where each belongs:
 - Charging the customer the returned cheque's fee (a debit note): after the accountant's answer a-36, with the notes of increment 7c.
 - Credit and debit notes, and the annulment by note once the cancellation window is over (BR-SAL-002, BR-SAL-003, conflicts #3 and #6; a-02, a-05, a-12): increment 7c.
 - The user's default branch (BR-SAL-016) is not ported: the issue page and the counter propose the branch of the user's open cash session instead.
-- Quotes (the prototype's `Cotizaciones` L2688, a sketch whose `quoteToSale` only flips a status): later, not planned.
+- Quotes (the prototype's `Cotizaciones` V136 L3080-3082, a sketch whose `quoteToSale` only flips a status): designed and built with slice 15a (2026-12-07; UC-SAL-020..024, BR-SAL-030, BR-SAL-031), a customer's or a prospect's, with lines, a discount and a validity, printed by the browser, converted into a sale by UC-SAL-003 (revision 15a). A supervisor's check of a quoted price that differs from the item's price at conversion waits for slice 12d's price authorisation.
 - The real certifier, its graphic representation (the DTE's PDF), contingency (BR-INT-002) and the verification of the dated FEL parameters (BR-SAL-001, BR-SAL-008): when a certifier is chosen (a-11, ADR-0018), UC-INT.
 - Exports (FEXP), exempt-sale proration (a-10), customer IVA or ISR withholding (a-09), other DTE types (FCAM, FPEQ, NCRE, NDEB): later increments, after the accountant's answers.
 - A CUI or a foreign id as the receiver instead of a NIT (BR-TAX-004): with the certifier. Until then a sale of Q2,500.00 or more needs a customer with a NIT.
@@ -125,6 +125,7 @@ What it reads and writes in other modules, through their `api` only (`backend/CL
 **Lock order** (the same for every writer of a sale; the partners' rule below):
 
 - Issue:
+  - 0. **Slice 15a** (2026-12-07): for a conversion (`quoteId`), the quote `FOR NO KEY UPDATE` by a statement of its own, then read again by the next one ("The quotes", "Lock order").
   1. The customer: `FOR NO KEY UPDATE` for a credit sale (`Customers.lock`), `FOR SHARE` for a cash sale (`Customers.share`, so a company's consumer-final and cash sales never queue on one row).
   2. The branch and the other dimensions, `FOR SHARE`.
   - 2b. **Slice 12a stage 2b** (2026-12-02): the service products the sale names, `FOR SHARE` in id order (`inventory.api.Products.shareServices`), right after their plain read, so a service's kind cannot change before the commit (BR-INV-010); the goods are not shared first but locked at step 6, since two sales sharing a good would each wait to upgrade the share. A kind change (UC-INV-005) locks one product `FOR UPDATE` and nothing else, so no cycle.
@@ -263,6 +264,20 @@ What the returns read and write in other modules, through their `api` only (no n
 - A return's void (UC-SAL-012, `ReceiptReturnService.void`): the receipt `FOR NO KEY UPDATE`; its live return `FOR NO KEY UPDATE`; its sales in id order `FOR NO KEY UPDATE` (their state and balance read under it, E7, E8); the customer; `Postings.voidFor` (the period shared, the `RV` counter, the entry `FOR NO KEY UPDATE`, `EntryVoidHolds` read); `StatementPostings.release` (the claim's row, never the line); the return's update; the receipt's update; at commit `sale_receipts_hold` per sale in id order (held).
 - Every writer that meets them: a receipt's void (UC-SAL-010) takes the receipt, then its sales, then the customer; a new receipt (UC-SAL-009) and a sale's void (UC-SAL-004) take sales and the customer, never a receipt; treasury's writers take the bank account, the statement and its lines, never a row of `sales`. So a return and a receipt's void meet on the receipt, a return or its void and a new receipt or a sale's void meet on the sale (each sees the other's committed balance or state under the sale's lock), and a return from a line and a match, a match's removal or a close meet on the statement, which the return takes after every row of `sales`.
 - Proven, with no deadlock and no `503` (each pair answered as one of its two orders; three rounds each but TC-SAL-012-08's one): TC-SAL-011-13 (a return and a new receipt of its sale; a return and the receipt's void; two returns of one receipt; a return from a line and a match, a match's removal and a close of its statement), TC-SAL-012-06 (a return's void, its claim released, and a new posting from its line), TC-SAL-012-08 (two voids of one return) and TC-SAL-012-11 (a return's void and a new receipt of a reopened sale; a return's void and the sale's void).
+
+### The quotes (slice 15a, designed and built 2026-12-07)
+
+| Table | Scope | Holds |
+|---|---|---|
+| `quote` | tenant, RLS (owner `sales`, package `sales.quote`) | `number` (`COT-YYYY-NNNNNN`, BR-NUM-002, the year of `quote_date`, unique per tenant, never changes, kept by a cancelled quote), `quote_date` (not before 2026-01-01; not after today, the application's), `validity_days` (1 to 365), `valid_until` (generated: `quote_date + validity_days`), the party (exactly one: `customer_id`, a composite foreign key to `customer`, or `prospect_name` 1 to 200 with `prospect_nit`, normalised, and `prospect_contact` 1 to 200), `branch_id`, `notes` (null or 1 to 500), `currency` `GTQ`, `vat_rate_bp`, `vat_exempt` (never for a prospect), `subtotal`, `discount`, `total`, `base_total`, `vat_total` (cents, the sale's arithmetic), `line_count` (1 to 50), `status` (`ABIERTA`, `ANULADA`), `cancel_reason`, `cancelled_at`, `cancelled_by`, the standard columns |
+| `quote_line` | tenant, RLS (owner `sales`) | `quote_id`, `line_no` (1 to 50), `product_id`, `product_kind`, `description`, `quantity` (thousandths), `list_price` (the tier price when written), `unit_price` (IVA included), `amount` (generated as `sale_line`'s), `discount`, `base`, `vat`; primary key `(tenant_id, quote_id, line_no)`. Replaced whole by a change (deleted and inserted), never updated |
+| `sale.quote_id` | the sale's column (migration `sal_quote`) | The quote a sale converts: a composite foreign key, indexed (`sale_quote_idx`), at most one `EMITIDA` sale per quote (`sale_quote_live_key`), frozen after the insert by `sale_guard` |
+
+The state as read (BR-SAL-030): `CONVERTIDA` while an `EMITIDA` sale names the quote (a sale pending certification included), `VENCIDA` while `ABIERTA`, unconverted and `valid_until` before today in Guatemala, else the stored status; derived on each read, never stored, so a rejected or voided sale frees the quote without a write.
+
+The database keeps the rules for every writer (migration `V20261207190000__sal_quote`): `quote_guard` (inserted `ABIERTA` at version 1; `ANULADA` terminal; the number and its creator frozen; nothing changes while a live sale names it; a cancel changes only its own columns), `quote_line_guard` (a line inserted or deleted only while its quote may change, under the quote's lock; never updated), `quote_check` (deferred: the totals are the lines' sums, each line's split at the stored rate), `sale_quote_check_tg` on `sale` (the quote `FOR SHARE`, `ABIERTA`, for the sale's customer when it names one). Both quote guards require READ COMMITTED (their read of the live sale must see one committed while they waited for the lock), which every writer of the module uses.
+
+**Lock order:** a conversion (UC-SAL-003 with `quoteId`) locks the quote `FOR NO KEY UPDATE` before UC-SAL-003's own locks; a change or a cancel locks the quote, then shares the customer and the branch, then reads the products; a creation shares the customer first. The quote always before its customer. The lock is taken by a statement of its own and the quote read (its stored state and its live sale) by the next one: in `READ COMMITTED` a statement keeps the snapshot it started with, so only a later statement sees a conversion committed while the lock was awaited (TC-SAL-022-13).
 
 ## Actors
 
@@ -448,7 +463,10 @@ The modal is unreachable in the final UI: the customer list's row actions are "V
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-SAL-003 | Issue a sale invoice | `POST /api/v1/sales` | `sale.create` | BR-SAL-004, BR-SAL-005, BR-SAL-006, BR-SAL-007, BR-SAL-008, BR-SAL-010, BR-SAL-011, BR-SAL-013, BR-SAL-014, BR-SAL-015, BR-SAL-016, BR-POS-003, BR-POS-004, BR-INT-001, BR-INT-006, BR-TAX-001, BR-TAX-004, BR-CLI-001, BR-CLI-005, BR-CLI-007, BR-CLI-009, BR-CLI-012, BR-INV-002, BR-INV-003, BR-INV-006, BR-INV-009, BR-INV-010, BR-INV-013, BR-TRE-008, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-PER-005, BR-NUM-001, BR-NUM-002, BR-APR-005 |
+| UC-SAL-022 | Create a quote | `POST /api/v1/quotes` | `sale.create` | BR-SAL-030, BR-SAL-005, BR-SAL-006, BR-SAL-007, BR-CLI-001, BR-INV-006, BR-INV-017, BR-TAX-001, BR-NUM-001, BR-NUM-002, BR-APR-005 |
+| UC-SAL-023 | Change a quote | `PATCH /api/v1/quotes/{id}` | `sale.create` | BR-SAL-030, BR-SAL-031, BR-SAL-005, BR-SAL-006, BR-SAL-007, BR-CLI-001, BR-INV-006, BR-INV-017, BR-TAX-001, BR-NUM-002, BR-APR-005 |
+| UC-SAL-024 | Cancel a quote | `POST /api/v1/quotes/{id}/cancel` | `sale.create` | BR-SAL-030, BR-SAL-031, BR-APR-005 |
+| UC-SAL-003 | Issue a sale invoice | `POST /api/v1/sales` | `sale.create` | BR-SAL-031, BR-SAL-004, BR-SAL-005, BR-SAL-006, BR-SAL-007, BR-SAL-008, BR-SAL-010, BR-SAL-011, BR-SAL-013, BR-SAL-014, BR-SAL-015, BR-SAL-016, BR-POS-003, BR-POS-004, BR-INT-001, BR-INT-006, BR-TAX-001, BR-TAX-004, BR-CLI-001, BR-CLI-005, BR-CLI-007, BR-CLI-009, BR-CLI-012, BR-INV-002, BR-INV-003, BR-INV-006, BR-INV-009, BR-INV-010, BR-INV-013, BR-TRE-008, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-PER-005, BR-NUM-001, BR-NUM-002, BR-APR-005 |
 
 ### Finance manager Use Cases
 
@@ -476,6 +494,8 @@ The modal is unreachable in the final UI: the customer list's row actions are "V
 |---|---|---|---|---|
 | UC-SAL-001 | List sales | `GET /api/v1/sales` | `sale.read` | BR-SAL-010, BR-SAL-017, BR-APR-005 |
 | UC-SAL-002 | See a sale | `GET /api/v1/sales/{id}` | `sale.read` | BR-SAL-005, BR-SAL-010, BR-SAL-017, BR-SAL-023, BR-SAL-024, BR-APR-005 |
+| UC-SAL-020 | List quotes | `GET /api/v1/quotes` | `sale.read` | BR-SAL-030, BR-SAL-031, BR-APR-005 |
+| UC-SAL-021 | See a quote | `GET /api/v1/quotes/{id}` | `sale.read` | BR-SAL-030, BR-SAL-031, BR-APR-005 |
 | UC-SAL-006 | See the receivables aged by customer | `GET /api/v1/receivables` | `sale.read` | BR-SAL-004, BR-SAL-021, BR-SAL-022, BR-CLI-005, BR-APR-005 |
 
 ### Receipts reader Use Cases
@@ -545,6 +565,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | `reversal`, `costReversal` | `{ id, number }` once reversed, else `null` |
 | `issuedBy` | `{ id, name }` |
 | `cashSession`, `cashTendered`, `change` | 7d: `{ id, number }` of the session that counts a `CASH` or `CARD` sale, else `null`; the cash tendered (cents) or `null`; `cashTendered − total` or `null` (computed, never stored; BR-POS-003). Tested under UC-POS-002 (TC-POS-002-07) |
+| `quote` | Revision 15a: `{ id, number }` of the quote the sale converts (BR-SAL-031), else `null`; the sale's page links to it (tested in TC-SAL-003-34) |
 | `voidReason`, `voidRequestedAt`, `voidRequestedBy`, `voidedAt`, `voidedBy` | `voidRequestedBy` and `voidedBy` `{ id, name }` (`voidedBy` `null` for a rejection by the worker); `null` until set |
 
 The list's items carry this shape. The detail (UC-SAL-002) adds `lines`, `[{ lineNo, product: { id, code, name, unit, kind, active }, description, quantity, listPrice, unitPrice, amount, discount, base, vat, cost }]` in `lineNo` order. `cost` is `null` without `stock_cost.read` (as the stock's values, UC-INV-001) and for a `SERVICIO`. **7b-2:** the detail also adds `receipts`, `[{ id, number, status, receiptDate, form, reference, amount }]`: the receipts applied to the sale in any status, newest receipt date first (then number), `amount` the part applied to this sale; `null` when the session does not hold `receipt.read` (the sales profiles see the balance, not the receipts; the pattern of UC-PAY-002's `payments`), `[]` when there are none.
@@ -574,7 +595,7 @@ The list's items carry this shape. The detail (UC-SAL-002) adds `lines`, `[{ lin
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-SAL-010, BR-SAL-017, BR-APR-005
+**Rules:** BR-SAL-010, BR-SAL-017, BR-SAL-031, BR-APR-005
 
 **Prototype:** `VISTAS.ventas` (the wrapper L11081 over L3120), `tablaVentas` L3377. Deliberate differences: the parity table "Facturación y Ventas".
 
@@ -623,7 +644,7 @@ The list's items carry this shape. The detail (UC-SAL-002) adds `lines`, `[{ lin
 
 `GET /api/v1/sales`: synchronous. **Offset pagination** (`page`, `size`; default 50, at most 200).
 
-- **Filter whitelist:** `customerId`, `status` (repeatable), `felStatus` (repeatable), `condition`, `branchId`, `from` and `to` (sale date; no default: all dates), `q` (at most 50 characters); 7b-2: `open` (`true` or `false`).
+- **Filter whitelist:** `customerId`, `status` (repeatable), `felStatus` (repeatable), `condition`, `branchId`, `from` and `to` (sale date; no default: all dates), `q` (at most 50 characters); 7b-2: `open` (`true` or `false`); revision 15a: `quoteId` (the sales that name a quote, any status; tested in TC-SAL-003-34).
 - **7b-2:** `balance` is computed per row of the page through `receipt_application_sale_idx`; `open` with `customerId` and `sort=dueDate` reads `sale_credit_customer_idx` (with the default sort, `sale_customer_idx`), alone a scan of the tenant's sales by date (plans with the migration `sal_receipt`).
 - **Sortable fields:** `saleDate`, `number`, `total`, `dueDate`; default `-saleDate` (sale date descending, then number descending, then `id`).
 - **Indexes:** `saleDate` is served by `sale_date_idx`, `number` by `sale_number_key`, `total` by `sale_total_idx`, `dueDate` by `sale_due_idx`. The customer filter uses `sale_customer_idx`, the branch filter `sale_branch_idx`, and `felStatus=PENDIENTE` or `ANULACION_PENDIENTE` alone `sale_fel_open_idx`. `q` scans the tenant's rows (plans with the migration `sal_sale`).
@@ -676,7 +697,7 @@ The list's items carry this shape. The detail (UC-SAL-002) adds `lines`, `[{ lin
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-SAL-005, BR-SAL-010, BR-SAL-017, BR-SAL-023, BR-SAL-024, BR-APR-005
+**Rules:** BR-SAL-005, BR-SAL-010, BR-SAL-017, BR-SAL-023, BR-SAL-024, BR-SAL-031, BR-APR-005
 
 **Prototype:** `verVenta` L3115. Deliberate differences: the parity table "Facturación y Ventas".
 
@@ -796,7 +817,7 @@ After the commit the request asks the certifier. The sale becomes `CERTIFICADO`,
 - An `audit_event` `sale.issue` (INFO) with: the number; the customer's code; the receiver's NIT; the sale date; the condition; the total, discount, base and IVA; the number of lines; the branch's and the dimensions' codes; the bank account (or `CASH`); the entries' numbers. The lines are summarised, not copied.
 - Then `sale.certify` (INFO, with the DTE's UUID, series and number) or `sale.reject` (WARNING, with the certifier's code), and the ledger's `journal_entry.post` for each entry.
 
-**Rules:** BR-SAL-004, BR-SAL-005, BR-SAL-006, BR-SAL-007, BR-SAL-008, BR-SAL-010, BR-SAL-011, BR-SAL-013, BR-SAL-014, BR-INV-017, BR-SAL-015, BR-SAL-016, BR-POS-003, BR-POS-004, BR-INT-001, BR-INT-006, BR-TAX-001, BR-TAX-004, BR-CLI-001, BR-CLI-005, BR-CLI-007, BR-CLI-009, BR-CLI-012, BR-INV-002, BR-INV-003, BR-INV-006, BR-INV-009, BR-INV-010, BR-INV-013, BR-TRE-008, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-PER-005, BR-NUM-001, BR-NUM-002, BR-APR-005
+**Rules:** BR-SAL-031, BR-SAL-004, BR-SAL-005, BR-SAL-006, BR-SAL-007, BR-SAL-008, BR-SAL-010, BR-SAL-011, BR-SAL-013, BR-SAL-014, BR-INV-017, BR-SAL-015, BR-SAL-016, BR-POS-003, BR-POS-004, BR-INT-001, BR-INT-006, BR-TAX-001, BR-TAX-004, BR-CLI-001, BR-CLI-005, BR-CLI-007, BR-CLI-009, BR-CLI-012, BR-INV-002, BR-INV-003, BR-INV-006, BR-INV-009, BR-INV-010, BR-INV-013, BR-TRE-008, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-PER-005, BR-NUM-001, BR-NUM-002, BR-APR-005
 
 **Prototype:** `VISTAS.pos` L1421 with its wrappers L3874, L7002, L7219, and `cobrar` L7221 → `registrarVenta29` L7006 (bound at L7007); `precioAplicable` L902-909. Deliberate differences: the parity table "Nueva venta".
 
@@ -815,7 +836,7 @@ After the commit the request asks the certifier. The sale becomes `CERTIFICADO`,
 | 1 | User | Opens "Nueva factura" (`/ventas/nueva`). Fills: Cliente ("Consumidor Final" by default; the info line shows NIT, credit days, limit, balance and available, and "Exento de IVA" with its constancia), Fecha (today), Sucursal (proposed by BR-SAL-016), Condición (Crédito when the customer has credit, else Contado; Crédito disabled for a customer without credit), "Recibido en" for cash (Caja, or an active bank account; 7d: also "Tarjeta", and "Caja" and "Tarjeta" only for a user with `cash.operate`, with the branch of the user's open session proposed and "Abrir caja" when there is none, E18), Centro de costo, Línea de negocio and Proyecto (each the customer's default, else the sales account's default, the customer's own sales account or the `SALES` role's, UC-COA-004, for who may read the chart; editable; still required when an account of the postings requires it and neither gives one; the user's decision 2026-11-25), and lines (Producto, Descripción, Cantidad 1, Precio unitario with the tier price, Importe, Descuento, Base, IVA). Then Descuento (Q), Observaciones, the totals and the preview of the entries. The consumer final's notice of the Q2,500.00 limit is shown; for an exempt customer whose exemption ended before the sale's date, a warning that the issue will be refused (E8). Clicks "Emitir factura"; the confirmation says the invoice posts at once and is sent to the certifier; confirms |
 | 2 | Web | Sends `POST /api/v1/sales` with the body and an `Idempotency-Key` |
 | 3 | System | Checks a certifier is configured (E4); validates the body (types, limits, codes, unknown fields refused; the sale date not after today in Guatemala, not before 2026-01-01, not before today less `SalesParameters.dteEmissionBackDays`, BR-SAL-008; the discount at most the subtotal, BR-SAL-006) |
-| 4 | System | In one transaction: locks the customer (`Customers.lock` on credit, `Customers.share` for cash) before inserting anything that references it. Checks it is the company's and `ACTIVO` (BR-CLI-001; the consumer final always is, BR-CLI-007). On credit: credit enabled (E6). With an exemption: its validity on or after the sale date (E8). Sets the receiver (the customer's NIT and legal name, or `CF` and "Consumidor Final") |
+| 4 | System | In one transaction: (revision 15a) with `quoteId`, first locks the quote `FOR NO KEY UPDATE` and checks it (E21, E22, BR-SAL-031; A12); then locks the customer (`Customers.lock` on credit, `Customers.share` for cash) before inserting anything that references it. Checks it is the company's and `ACTIVO` (BR-CLI-001; the consumer final always is, BR-CLI-007). On credit: credit enabled (E6). With an exemption: its validity on or after the sale date (E8). Sets the receiver (the customer's NIT and legal name, or `CF` and "Consumidor Final") |
 | 5 | System | Reads the branch, the cost centre, the business line and the project `FOR SHARE` (active values of the company). Checks each line's product is active (BR-INV-010). Takes the tier price of each line (`Products.tierPrices`, BR-INV-006) as its `listPrice`, and as its unit price when none was sent (12d: the price at the branch, `Products.salePrices`, BR-INV-024; then each line off its list price needs its co-signature and a manual discount its own, E21; a sale counted in a cash session to an associate takes the associate discount, A12). Reads the IVA rate of the sale date (`TaxRates.vatRateBp`, BR-TAX-001) and computes each line's amount, discount, base and IVA and the totals (BR-SAL-005, BR-SAL-006). **7d:** for a cash sale in Caja or by card, reads the issuer's open cash session at the branch `FOR SHARE` (`cash_session_open_key`), else E18 (BR-POS-004); with `cashTendered`, checks it is at least the total (E2) |
 | 6 | System | For the consumer final, checks the total is below `SalesParameters.finalConsumerLimit(saleDate)` (E9, BR-TAX-004). On credit, checks the customer's stored balance (`customer_balance`, read under its lock; pending sales count, BR-SAL-011) plus the total is not above its credit limit (E7, BR-SAL-004), and sets the due date to the sale date plus its credit days. For cash the due date is the sale date |
 | 7 | System | Resolves the accounts (BR-SAL-014, BR-SAL-015):<br>- the debit: on credit the customer's own receivables account or else the `RECEIVABLES` role's; for cash the bank account's ledger account (read, then locked as "Lock order" says, active and in GTQ, BR-TRE-008), (7d) by card the `CARD_RECEIVABLES` role's (BR-POS-003), or else the `CASH` role's;<br>- the sales credit: the customer's own sales account or else the `SALES` role's (from slice 12b: else the line's item's, before the role's);<br>- the IVA credit: the customer's own IVA debit account (only the role's own, BR-CLI-012) or else the `VAT_DEBIT` role's, when the IVA is above 0;<br>- with a product line, the `COST_OF_SALES` and `INVENTORY` roles' (`SystemAccounts.accountFor`).<br>Tests the customer's own accounts the posting uses against BR-CLI-012 (`partners.api.CustomerAccounts`), the IVA debit one first (E11) |
@@ -989,6 +1010,18 @@ Every refusal of steps 3 to 11 saves nothing, takes no number and calls no certi
 | 1 | System | A line's proof matches the line in everything but the list price, which a holder of `sale_price.update` changed at the branch since: `409` with `params.lineNo` and `params.listPrice` (the price now). Rolls back |
 | 2 | Web | Shows the new list price on the line and asks the supervisor again |
 
+**E21: The quote is not open** (at Step 4) `SAL_QUOTE_STATUS_INVALID` (BR-SAL-031) (revision 15a)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The quote named by `quoteId` is `ANULADA`, or a live sale names it already: `409` with `params.status` (`ANULADA`, `CONVERTIDA`) and, when converted, `params.sale` (that sale's number). A `quoteId` that is not a quote of the company: `400 VALIDATION_FAILED`, `quoteId` `REFERENCE_NOT_FOUND`. The database refuses it too (`sale_quote_check_tg`, `sale_quote_live_key`) |
+
+**E22: The quote is for another customer** (at Step 4) `SAL_QUOTE_CUSTOMER_MISMATCH` (BR-SAL-031) (revision 15a)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The quote names a customer and the sale is for another: `422` with `params.customer` (the quote's customer code). The database refuses it too |
+
 #### Alternative Flows
 
 **A1: The certifier is unreachable or times out** (at Step 13) (BR-SAL-010, BR-SAL-011)
@@ -1070,11 +1103,22 @@ Every refusal of steps 3 to 11 saves nothing, takes no number and calls no certi
 | 1 | User | Sells to a customer marked "Asociado" in Caja or by card; the counter shows "Ahorro asociado" with the rate |
 | 2 | System | The sale is counted in the issuer's cash session and its customer is an associate: the header discount is round half up(subtotal × rate / 10 000) at the company's rate (`Products.salePrices`, UC-INV-027), stored with the rate (`discountKind` `ASSOCIATE`, `associateRate`), shared among the lines as any discount (BR-SAL-006), with no co-signature. A `discount` or `discountCosignatureId` in the body is refused (E2). A credit sale, a cash sale received on a bank account, or a customer who is not an associate gets none (`discountKind` `NONE`, or `MANUAL` with its co-signature) |
 
+**A12: From a quote** (at Steps 1 and 4) (BR-SAL-031) (revision 15a, backend built 2026-12-07)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | "Convertir a venta" on a quote (UC-SAL-021) opens `/ventas/nueva?cotizacion={id}`: the customer (a prospect's quote asks for an `ACTIVO` customer or the consumer final, with "Crear cliente" opening UC-CLI-003 with the prospect's name and NIT), the branch, the discount and the lines, each at its quoted price while the sale date is not after the quote's `validUntil`, else at the day's tier price. The seller may change anything before issuing |
+| 2 | Web | Sends `quoteId` with the sale |
+| 3 | System | Step 4 locks the quote first (E21, E22); the sale keeps every check of its own and is not compared with the quote's lines, prices or discount; stores `quote_id`; the audit's `sale.issue` carries `quoteId` and the quote's number. An `ABIERTA` quote whose validity ended converts. A sale the certifier rejects (A2) or a voided sale frees the quote |
+| 4 | System | Until slice 12d's price authorisation is built, nothing asks a supervisor when a quoted price differs from the item's price on the sale date (the list's decision 3, the user's answer c-97) |
+
 #### API Endpoint
 
 `POST /api/v1/sales`: synchronous. The certification is attempted after the commit within the same request, with a timeout of 10 seconds (a setting); A1 covers the rest.
 
 **`Idempotency-Key` required:** it posts entries, moves stock, takes numbers and asks for a DTE.
+
+**Revision 15a:** the body takes an optional `quoteId` (A12; `SaleRequest.quoteId`), and the answer carries `quote` (`{ id, number }` or `null`).
 
 **Body:**
 
@@ -1165,6 +1209,12 @@ The simulated certifier is told what to do per test: succeed (the default), reje
 | TC-SAL-003-39 | The database keeps each price and discount with its co-signature (12d) | A sale with a co-signed service line; as the owner, copies of it with the header's and the lines' checks off | A copy without the proof; with the same proof; with an unused one; kind `MANUAL` without a proof; `ASSOCIATE` without a session; a null kind with a rate; a proof on a line at list; the application role resetting a proof | Each refused: the guard names the co-signature, the unique index, the check | `sale_cosignature_tg`, `sale_discount_shape_ck`, `sale_line_price_cosignature_ck` | api |
 | TC-SAL-003-40 | A price off the list with the supervisor on screen (12d) | The seller; AB-010 with its own price Q38.00 at 0101 (seeds); the commercial manager as supervisor | "Nueva factura" on credit at 0101: AB-010 proposes Q38.00; the price typed Q36.00; "Emitir factura" | "Precio de lista Q 38.00: requiere autorización del supervisor" under the line; the modal "Autorización del supervisor" with the line's summary; once signed, the confirmation and `201`; the sale's page shows the list price and "Autorizado por" with the reason | The password field is empty once sent; voided in `finally` | e2e |
 | TC-SAL-003-41 | The counter: the associate discount and a price with the supervisor (12d, A11, A12) | The seeded cashier's open session at 0101; the associate Distribuidora El Quetzal; AB-010 at Q38.00 | Add AB-010 for the associate: "Ahorro asociado (5 %)" − Q1.90, total Q36.10; "Cambiar precio" with the supervisor to Q35.00; pay by card | The line at Q35.00 with "Autorizado por"; `201` with `discountKind` `ASSOCIATE` and `discount` 175 | Voided in `finally`; the session closed balanced | e2e |
+| TC-SAL-003-34 | From a quote (A12) | An open quote of the credit customer | A sale with `quoteId`; `GET /sales?quoteId=` | `201` | The sale's `quote` with the quote's id and number; the quote `CONVERTIDA`; `sale.issue` audited with `quoteId`; the filter answers the sale | api |
+| TC-SAL-003-35 | Converted twice (E21) | A quote converted | A second sale with the same `quoteId` | `409 SAL_QUOTE_STATUS_INVALID` with the first sale's number | One sale | api |
+| TC-SAL-003-36 | Another customer (E22) | A customer's quote; a prospect's | A sale for another customer from each | `422 SAL_QUOTE_CUSTOMER_MISMATCH`; `201` | The prospect's quote converted | api |
+| TC-SAL-003-37 | A rejection frees the quote (A12) | An open quote; the certifier rejecting | A sale from it | `201`, `ANULADA` / `RECHAZADO` | The quote `ABIERTA` | api |
+| TC-SAL-003-38 | Cancelled or unknown (E21) | A cancelled quote | A sale from it; one with an unknown `quoteId` | `409 SAL_QUOTE_STATUS_INVALID`; `400` `quoteId` `REFERENCE_NOT_FOUND` | No sale, no number | api |
+| TC-SAL-003-39 | An expired quote converts (A12) | A quote dated 20 days ago, valid 15 | A sale from it | `201` | The quote `VENCIDA` before, `CONVERTIDA` after | api |
 
 
 ### UC-SAL-004: Void a sale
@@ -2572,6 +2622,454 @@ Every refusal changes nothing and takes no number.
 | TC-SAL-012-11 | At once (the races) | A returned receipt R of a sale of 100 000; another returned receipt S of a certified sale within its window | R's return void and a new receipt of 100 000 on the sale at once; S's return void and S's sale's void (UC-SAL-004) at once | Exactly one of the void `200` and the receipt `201`, the other `422 SAL_RECEIPT_ABOVE_BALANCE`; either the void `200` and then the sale's void `409 SAL_HAS_COLLECTIONS`, or the sale's void request and then the return's void `409 SAL_SALE_NOT_COLLECTABLE` | No deadlock; no sale's posted receipts above its total; `customer_balance_drift()` empty | api |
 | TC-SAL-012-12 | Returned again (A2) | A return voided | A second return (UC-SAL-011); `GET /receipts/{id}` | `200`; `200` | `returns` two, newest first, the first `ANULADA` with its reversal; one live return at a time (as the owner role a second live one is refused) | api |
 
+### UC-SAL-020: List quotes
+
+**Goal:** A reader finds the company's quotes by state, customer, date or text.
+
+**Description:** Designed and built with slice 15a (2026-12-07, BR-SAL-030). The quotes of the company, paged, each with its state as read on today's date in Guatemala: `ABIERTA`, `VENCIDA` (open, not converted, `validUntil` before today), `CONVERTIDA` (a live sale names it, BR-SAL-031) or `ANULADA`. The items carry the quote's shape (UC-SAL-021) without `lines` and `sales`.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader (any holder of `sale.read`) |
+| Trigger | Opens "Cotizaciones" (`/ventas/cotizaciones`) |
+
+**Preconditions:** Permission `sale.read`.
+
+**Postconditions (Success):** Nothing changes.
+
+**Rules:** BR-SAL-030, BR-SAL-031, BR-APR-005
+
+**Prototype:** `VISTAS.cotizaciones` V136 L3080 (parity table "Cotizaciones").
+
+**Counts:** none: the list answers `hasNext`, no total (a derived state is not a fixed dimension).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `GET /api/v1/quotes` with the filters in the URL |
+| 2 | System | Validates the query (E2); reads the page of the tenant's quotes, the state derived in SQL from the stored status, the live sale (`sale_quote_live_key`) and `valid_until` against today |
+| 3 | System | Answers `200` with `items` and `page` (`size`, `hasNext`) |
+
+#### Error Flows
+
+**E1: No permission** (at Step 2) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `sale.read` |
+
+**E2: A bad sort or filter** (at Step 2) [api] `SORT_FIELD_INVALID`, `QUERY_PARAM_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A sort outside the whitelist: `400 SORT_FIELD_INVALID`. A state outside the four, a malformed id or date, `from` after `to`, a `q` over 50 characters or with a control character: `400 QUERY_PARAM_INVALID` with `params.param` |
+
+#### Alternative Flows
+
+**A1: By state** (at Step 2) (BR-SAL-030)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `status` may repeat; the quotes whose state as read is one of them. `VENCIDA` has no index of its own: the tenant's quotes are read in `quote_date_idx` order and the state computed per row (a company's quotes are a few thousand a year). Not measured: no plan of this list or of the `VENCIDA` filter was taken at volume with slice 15a; to be measured before the volume grows. The sort by `total` has no index either (unlike `sale_total_idx`): a sort of the tenant's quotes, left unindexed at a quote's volume (db-reviewer, 2026-12-07, WARN); an index `(tenant_id, total, id)` is the remedy if a plan needs it |
+
+**A2: By text** (at Step 2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `q` matches part of the `COT` number, or of the prospect's name ignoring case and accents, or the prospect's NIT when the text normalises to one. A customer's quotes are found by `customerId` (the picker), not by its name |
+
+#### API Endpoint
+
+`GET /api/v1/quotes`: synchronous. `@RequiresPermission("sale.read")`. Offset paging (`page`, `size` up to 200, default 50). Filters: `status` (`ABIERTA`, `VENCIDA`, `CONVERTIDA`, `ANULADA`, repeatable), `customerId`, `from` and `to` (the quote date, inclusive), `q`. Sort whitelist `quoteDate`, `number`, `total`; **default `-quoteDate`**, then the number and the id in the same direction.
+
+**Sample Response** `200`
+
+```json
+{ "items": [ { "id": "…", "number": "COT-2026-000002", "status": "ABIERTA", "quoteDate": "2026-12-07", "validityDays": 15, "validUntil": "2026-12-22", "customer": null, "prospect": { "name": "Constructora Peñón", "nit": "4455667", "contact": "Ana, 5555-1234" }, "total": 609000, "sale": null, "version": 1 } ], "page": { "size": 50, "hasNext": false } }
+```
+
+**Error codes:** `SORT_FIELD_INVALID` (400), `QUERY_PARAM_INVALID` (400), `AUTH_FORBIDDEN` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SAL-020-01 | Default order and the states | A quote 20 days old (`VENCIDA`), two open today, one cancelled, one converted | `GET /quotes`; `status=VENCIDA`; `status=CONVERTIDA`; `status=ANULADA&status=VENCIDA`; `sort=number&size=2` | `200` each | Newest date first, then the number descending (a tie on the date); the states as read; no `lines`; each filter keeps its quotes; `hasNext` true on a page of 2 | api |
+| TC-SAL-020-02 | Filters and refusals (E2, A2) | Quotes of two customers and a prospect "Constructora Peñón" | `customerId`; `q=penon`; `q=445566`; `q=-000001`; `to` yesterday; `sort=customer`; `status=CERRADA`; `from=2026-13-01` | The matching quotes; `400 SORT_FIELD_INVALID`; `400 QUERY_PARAM_INVALID` twice | Accents and case ignored | api |
+| TC-SAL-020-03 | The list on screen | Quotes in each state (the spec creates them) | Opens "Cotizaciones", picks the chip "Vencidas" | The table with number, date, party, total, valid until and state | The chip in the URL | e2e |
+
+### UC-SAL-021: See a quote
+
+**Goal:** A reader sees a quote with its lines, its state and the sales that named it.
+
+**Description:** Designed and built with slice 15a (2026-12-07, BR-SAL-030, BR-SAL-031). The quote's shape with `lines` in order and `sales`: every sale that names the quote, newest first, a rejected or voided one included; `sale` is the live one. The page offers "Imprimir / PDF" (the browser's print layout, the approved list), "Editar" and "Anular" while the quote may change (`sale.create`), and "Convertir a venta" while it is `ABIERTA` or `VENCIDA` (`sale.create`, UC-SAL-003 A12).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader |
+| Trigger | Opens a quote from the list, from a sale's page or by its link |
+
+**Preconditions:** Permission `sale.read`.
+
+**Postconditions (Success):** Nothing changes.
+
+**Rules:** BR-SAL-030, BR-SAL-031, BR-APR-005
+
+**Prototype:** none (the prototype's quote has no page; parity table "Cotizaciones").
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `GET /api/v1/quotes/{id}` |
+| 2 | System | Reads the quote of the tenant (E2), its lines, its products as they are now (`active`, `forSale`), its sales and its party |
+| 3 | System | Answers `200` with the quote and `ETag` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 2) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `sale.read` |
+
+**E2: Not found** (at Step 2) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An unknown id, another tenant's, or not a UUID: `404` |
+
+#### Alternative Flows
+
+**A1: Printed** (at Step 3)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | "Imprimir / PDF" prints the quote on letter portrait: the company, the number, the dates, the party, the lines, the totals and the validity; the browser saves it as a PDF. Spanish only (`backend/CLAUDE.md`, "Errors are codes") |
+
+#### API Endpoint
+
+`GET /api/v1/quotes/{id}`: synchronous. `@RequiresPermission("sale.read")`.
+
+**The quote's shape** (`QuoteResponse`): `id`, `number`, `status` (as read), `quoteDate`, `validityDays`, `validUntil`, `customer` (`{ id, code, legalName, nit, status, finalConsumer }` or `null`), `prospect` (`{ name, nit, contact }` or `null`), `branch` (`{ id, code, name, active }`), `notes`, `currency`, `vatRate`, `vatExempt`, `subtotal`, `discount`, `total`, `base`, `vat`, `lineCount`, `sale` (`{ id, number, status, felStatus, saleDate, total }` of the live sale, or `null`), `quotedBy` and `cancelledBy` (`{ id, name }`), `cancelReason`, `cancelledAt`, the standard columns; on a single quote `lines` (`[{ lineNo, product: { id, code, name, unit, kind, active, forSale }, description, quantity, listPrice, unitPrice, amount, discount, base, vat }]`) and `sales` (the same refs as `sale`, newest first).
+
+**Error codes:** `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SAL-021-01 | Lines and sales | A quote of a service with a description and a good; a conversion the certifier rejected, then a live one | `GET /quotes/{id}`; an unknown id | `200`; `404 RESOURCE_NOT_FOUND` | Lines in order with the product's kind; `CONVERTIDA`; `sale` the live one; `sales` both | api |
+| TC-SAL-021-02 | The page and its print | A prospect's quote (the spec creates it) | Opens it; "Imprimir / PDF" | The party, lines, totals and validity; the buttons by permission and state | The print layout shows the quote without the rail | e2e |
+
+### UC-SAL-022: Create a quote
+
+**Goal:** A seller offers prices to a customer or a prospect, with lines, a discount and a validity, before any sale.
+
+**Description:** Designed and built with slice 15a (2026-12-07, BR-SAL-030; the user's answer c-96 b and the approved list). The quote is priced as a sale is (the tier price by default, the header discount shared, the IVA split at the date's rate, the customer's exemption if valid on the quote date) and numbered `COT-YYYY-NNNNNN` (BR-NUM-002 widened). It moves no stock, credit or ledger account, and checks no credit limit or stock.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Seller |
+| Trigger | "Nueva cotización" on the list |
+
+**Preconditions:** Permission `sale.create`. The page reads customers (`customer.read`), branches (`dimension.read`) and products (`product.read`), as the issue page does.
+
+**Postconditions (Success):** A `quote` `ABIERTA` at version 1 with its lines; the `COT` counter one higher; an `audit_event` `quote.create` (INFO) with the number, the party, the date, the validity, the discount, the total and the line count.
+
+**Rules:** BR-SAL-030, BR-SAL-005, BR-SAL-006, BR-SAL-007, BR-CLI-001, BR-INV-006, BR-INV-017, BR-TAX-001, BR-NUM-001, BR-NUM-002, BR-APR-005
+
+**Prototype:** `quoteAdd` V136 L3081 (a free-text client, a description and an estimated total; parity table "Cotizaciones").
+
+**Lock order:** the customer (`Customers.share`) → the branch `FOR SHARE` → the products read → the `COT` counter → the inserts. Nothing locks a quote before its customer in the other order (migration `sal_quote`, header).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Picks a customer, or writes a prospect (name, optional NIT, optional contact); the date (today by default), the branch, the validity (15 days), the lines (product, quantity, price: the tier price proposed) and a discount; saves |
+| 2 | Web | Sends `POST /api/v1/quotes` with an `Idempotency-Key` |
+| 3 | System | Validates the body (E3): exactly one party, the date not after today nor before 2026-01-01, the validity 1 to 365, 1 to 50 lines, the prices and quantities within their limits, the discount below the subtotal, unknown fields refused |
+| 4 | System | In one transaction: shares the customer and checks it is `ACTIVO` (E4); shares the branch, active; reads the products, each active and for sale (E5); prices the lines at their tier when no price is sent; splits the figures; takes the next `COT` number of the quote date's year; inserts the quote and its lines; inserts the `audit_event` |
+| 5 | System | Answers `201` with the quote, `Location` and `ETag: "1"` |
+| 6 | Web | Opens the quote's page |
+
+#### Error Flows
+
+Every refusal changes nothing and takes no number.
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `sale.create` |
+
+**E3: Body invalid** (at Step 3) [api] `VALIDATION_FAILED` (BR-SAL-030)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Neither party: `customerId` `REQUIRED`; both: `prospect` `NOT_ALLOWED_VALUE`; a prospect's NIT that is not one: `prospect.nit` `INVALID_FORMAT`; the date: `OUT_OF_RANGE` with `max` (today) or `min` (2026-01-01); `validityDays` `OUT_OF_RANGE`; `lines` `OUT_OF_RANGE` (0 or more than 50); the discount above the subtotal: `discount` `OUT_OF_RANGE` with `max`; an unknown customer, branch or product: `REFERENCE_NOT_FOUND`; an inactive branch or product: `REFERENCE_INACTIVE`. Every error of the body at once |
+
+**E4: A customer that is not ACTIVO** (at Step 4) `SAL_CUSTOMER_NOT_ACTIVE` (BR-SAL-030, BR-CLI-001)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `422` with `params.customer` and `params.status`; the web offers to quote it as a prospect |
+
+**E5: A product not for sale** (at Step 4) `INV_PRODUCT_NOT_FOR_SALE` (BR-INV-017)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `422` with `params.product` and `params.lineNo` (the first such line) |
+
+**E6: Waited too long for a lock** (at Step 4) [api] `SERVICE_UNAVAILABLE`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A stop of the customer or the `COT` counter held past the lock timeout: `503` with `Retry-After: 1` |
+
+#### Alternative Flows
+
+**A1: A replay** (at Step 2) (`API_CONVENTIONS.md`, `Idempotency-Key`)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The same key and body answer the stored `201`; no second quote |
+
+**A2: An exempt customer** (at Step 4) (BR-SAL-007)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The customer's exemption valid on the quote date: `vatExempt` true, no IVA. An ended exemption is not refused: the quote is taxed (a sale would be refused, UC-SAL-003 E8) |
+
+#### API Endpoint
+
+`POST /api/v1/quotes`: synchronous. `@RequiresPermission("sale.create")`. **`Idempotency-Key` required.** Body: `quoteDate`, `validityDays` (default 15), `customerId` or `prospect` (`{ name, nit, contact }`), `branchId`, `discount` (default 0), `currency` (`GTQ`), `notes`, `lines` (`[{ productId, description, quantity, unitPrice }]`, `unitPrice` default the tier price).
+
+**Headers Required:** `Content-Type: application/json`, `Idempotency-Key`, `X-XSRF-TOKEN`.
+
+**Sample Request**
+
+```json
+{ "quoteDate": "2026-12-07", "validityDays": 15, "prospect": { "name": "Constructora Peñón", "nit": "4455667", "contact": "Ana, 5555-1234" }, "branchId": "…", "discount": 1000, "lines": [ { "productId": "…", "quantity": 2000 }, { "productId": "…", "quantity": 1000, "unitPrice": 600000, "description": "Instalación" } ] }
+```
+
+**Sample Response** `201`, `Location: /api/v1/quotes/{id}`, `ETag: "1"`: the quote `ABIERTA`, `COT-2026-000001`, its lines and `sales: []`.
+
+**Error codes:** `VALIDATION_FAILED` (400), `SAL_CUSTOMER_NOT_ACTIVE` (422), `INV_PRODUCT_NOT_FOR_SALE` (422), `IDEMPOTENCY_KEY_REQUIRED` (400), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SAL-022-01 | A customer's quote | A credit customer; a good at 5 000 and a service | Two units of the good at the tier, the service at 600 000, discount 1 000 | `201`, `ETag: "1"`, `Location` | `COT-YYYY-000001`, `ABIERTA`, `validUntil` today plus 15; the list prices kept; totals and split; `quote.create` audited; no balance moved | api |
+| TC-SAL-022-02 | A prospect | None | A prospect with a NIT written `0123456-k` and a contact | `201` | The NIT `123456K`; the name trimmed; `vatExempt` false; `customer` null | api |
+| TC-SAL-022-03 | The body (E3) | None | No party and no lines; both parties, a bad NIT, tomorrow, validity 0, an unknown field; a date in 2025 | `400` with every field error | No quote | api |
+| TC-SAL-022-04 | A customer not ACTIVO (E4) | A blocked customer | A quote for it; an unknown customer | `422 SAL_CUSTOMER_NOT_ACTIVE` with `status` `BLOQUEADO`; `400` | Nothing saved | api |
+| TC-SAL-022-05 | A product not for sale or inactive (E5, E3) | A good turned off for sale; an inactive good | A quote naming each | `422 INV_PRODUCT_NOT_FOR_SALE`; `400` `lines[0].productId` `REFERENCE_INACTIVE` | Nothing saved | api |
+| TC-SAL-022-06 | Exemption (A2) | A customer exempt until today; one until yesterday | A quote for each | `201` each | The first with no IVA; the second taxed | api |
+| TC-SAL-022-07 | Replay (A1) | None | The same key twice | `201` twice, the same id | One quote | api |
+| TC-SAL-022-08 | Permissions (E1) | A reader with `sale.read` only; a person with neither | Create; read; cancel | `403` each | Nothing saved | api |
+| TC-SAL-022-09 | The database's rules, as the owner role | A quote | Insert one `ANULADA`; change the number; skip the version; update a line; add or delete a line without the totals; delete the quote; a prospect beside the customer; a change and a line's delete in a `REPEATABLE READ` transaction; a sale inserted naming another customer's quote; a cancel that changes the notes; reopen a cancelled one; a sale inserted naming the cancelled one; change a sale's `quote_id` | Each refused, with the message of the guard that refuses it (`quote_guard`, `quote_line_guard`, `quote_lines_agree`, `quote_party_ck`, the `READ COMMITTED` assertion, `sale_quote_check_tg`, `sale_guard`); the plain cancel accepted | The application role cannot delete a quote nor update a line (`42501`) | api |
+| TC-SAL-022-10 | A converted quote is frozen in the database | A quote converted | As the owner: change it, delete its lines, cancel it; clear the sale's `quote_id` | Each refused by its guard; `sale_quote_live_key` is the partial unique index on `(tenant_id, quote_id)` of the `EMITIDA` sales (its definition read: a copy of the sale collides on its entry first) | One sale names it | api |
+| TC-SAL-022-11 | Tenant isolation | A quote of company B | As A: read it, cancel it, convert it | `404`; `404`; `400` `quoteId` `REFERENCE_NOT_FOUND` | Nothing changes | api |
+| TC-SAL-022-12 | On screen | A customer and a product (the spec creates them) | "Nueva cotización", a prospect, two lines, a discount, save | The quote's page | Its number and totals | e2e |
+| TC-SAL-022-13 | At once (UC-SAL-003 A12, UC-SAL-024) | Two quotes; repeated 3 times | Two conversions of one quote by two people at once; a conversion and a cancel of the other at once | One `201` and one `409 SAL_QUOTE_STATUS_INVALID`; one passes and the other answers `409` (the quote ends `CONVERTIDA` or `ANULADA`) | No `500`: the quote is locked by a statement of its own and read by the next, so the waiter sees the sale committed meanwhile | api |
+
+### UC-SAL-023: Change a quote
+
+**Goal:** A seller corrects an open quote before it is converted.
+
+**Description:** Designed and built with slice 15a (2026-12-07, BR-SAL-030). A merge patch of UC-SAL-022's body: a field not sent keeps its value; `customerId` or `prospect` replaces the party (the other is cleared); `lines`, when sent, replace the lines whole, priced again (the tier when no price is sent); lines not sent keep their prices and list prices. The figures are computed again on every change (the rate and the exemption of the date), and the customer, when the quote names one, must be `ACTIVO` again. Only while the quote is `ABIERTA` (or `VENCIDA`) and no live sale names it.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Seller |
+| Trigger | "Editar" on the quote's page |
+
+**Preconditions:** Permission `sale.create`. The quote `ABIERTA`, not converted.
+
+**Postconditions (Success):** The quote at its version plus one with its new content and lines; an `audit_event` `quote.update` (INFO) with the summary before and after.
+
+**Rules:** BR-SAL-030, BR-SAL-031, BR-SAL-005, BR-SAL-006, BR-SAL-007, BR-CLI-001, BR-INV-006, BR-INV-017, BR-TAX-001, BR-NUM-002, BR-APR-005
+
+**Prototype:** none.
+
+**Lock order:** the quote `FOR NO KEY UPDATE` → the customer (`Customers.share`) → the branch `FOR SHARE` → the products read → the update, the lines deleted and inserted.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Changes the quote on the edit page (the same form as UC-SAL-022) and saves |
+| 2 | Web | Sends `PATCH /api/v1/quotes/{id}` with `If-Match` |
+| 3 | System | Validates the body as UC-SAL-022's, each field only when sent (a field sent as `null` that cannot be empty is `REQUIRED`; `notes` `null` clears it) |
+| 4 | System | In one transaction: locks the quote (E2), checks its version (E5) and its state (E4); merges the patch; a date in another year than the number's is refused (E3); shares the customer, `ACTIVO` (E6); checks a new branch and the products of new lines (E7); prices, splits and updates the quote; replaces its lines; inserts the `audit_event` |
+| 5 | System | Answers `200` with the quote and the new `ETag` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `sale.create` |
+
+**E2: Not found** (at Step 4) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An unknown id, another tenant's, or not a UUID: `404` |
+
+**E3: Body invalid** (at Steps 3 and 4) [api] `VALIDATION_FAILED` (BR-SAL-030, BR-NUM-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-SAL-022 E3; also a `quoteDate` in another year than the quote's: `OUT_OF_RANGE` with `min` and `max` the year's first and last day (the number keeps its year) |
+
+**E4: Not open** (at Step 4) `SAL_QUOTE_STATUS_INVALID` (BR-SAL-030, BR-SAL-031)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The quote is `ANULADA`, or a live sale names it: `409` with `params.status` (`ANULADA`, `CONVERTIDA`) and, when converted, `params.sale` (the sale's number). The database refuses it too (`quote_guard`, `quote_line_guard`) |
+
+**E5: Stale version** (at Step 4) [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `412` with `params.current`; no `If-Match`: `428` |
+
+**E6: A customer that is not ACTIVO** (at Step 4) `SAL_CUSTOMER_NOT_ACTIVE` (BR-SAL-030, BR-CLI-001)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `422` with `params.customer` and `params.status` |
+
+**E7: A product not for sale** (at Step 4) `INV_PRODUCT_NOT_FOR_SALE` (BR-INV-017)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Only when `lines` are sent: `422` with `params.product` and `params.lineNo` |
+
+#### Alternative Flows
+
+**A1: The header only** (at Step 4)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Without `lines` the stored lines are kept with their prices (a product turned off since is not checked); the figures follow the new date, discount and party |
+
+#### API Endpoint
+
+`PATCH /api/v1/quotes/{id}`: synchronous. `@RequiresPermission("sale.create")`. **`If-Match` required.** Body: any part of UC-SAL-022's (`QuotePatchRequest`).
+
+**Sample Request** `If-Match: "1"`
+
+```json
+{ "validityDays": 30, "discount": 500, "lines": [ { "productId": "…", "quantity": 4000 } ] }
+```
+
+**Sample Response** `200`, `ETag: "2"`: the quote with its new lines and figures.
+
+**Error codes:** `VALIDATION_FAILED` (400), `SAL_QUOTE_STATUS_INVALID` (409), `SAL_CUSTOMER_NOT_ACTIVE` (422), `INV_PRODUCT_NOT_FOR_SALE` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SAL-023-01 | A change | An open quote at version 1 | New validity, discount, notes and two lines; then a prospect and `notes: null` | `200`, `ETag: "2"`; `200` | `validUntil`, totals and lines changed; the party replaced and the notes cleared, the lines kept; two `quote.update` | api |
+| TC-SAL-023-02 | Versions and body (E3, E5) | An open quote | `If-Match: "7"`; none; `discount: null` | `412`; `428`; `400` | Unchanged | api |
+| TC-SAL-023-03 | Not open (E4) | A converted quote; a cancelled one | A change of each | `409 SAL_QUOTE_STATUS_INVALID` with `CONVERTIDA` and the sale's number; `409` | Unchanged | api |
+| TC-SAL-023-05 | The number's year (E3) | The clock at 2027-01-05; a quote dated that day | `quoteDate` 2026-12-30; then 2027-01-04 | `400 VALIDATION_FAILED` `quoteDate` `OUT_OF_RANGE` with `min` 2027-01-01; `200` | The number keeps 2027 | api |
+| TC-SAL-023-04 | On screen | An open quote (the spec creates it) | "Editar", a new line, save | The page | The new total | e2e |
+
+### UC-SAL-024: Cancel a quote
+
+**Goal:** A seller cancels a quote the customer will not take, keeping its number and the reason.
+
+**Description:** Designed and built with slice 15a (2026-12-07, BR-SAL-030). An `ABIERTA` (or `VENCIDA`) quote that no live sale names becomes `ANULADA` with a reason; it is terminal and keeps its number. A quote whose sale was rejected or voided may be cancelled (the sale freed it, BR-SAL-031).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Seller |
+| Trigger | "Anular" on the quote's page; writes the reason and confirms |
+
+**Preconditions:** Permission `sale.create`. The quote `ABIERTA`, not converted.
+
+**Postconditions (Success):** The quote `ANULADA` with `cancel_reason`, `cancelled_at`, `cancelled_by`, its version one higher; an `audit_event` `quote.cancel` (INFO) with the number and the reason.
+
+**Rules:** BR-SAL-030, BR-SAL-031, BR-APR-005
+
+**Prototype:** none (the prototype's quotes are never cancelled).
+
+**Lock order:** the quote `FOR NO KEY UPDATE`, then the update.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | "Anular", the reason (required, up to 500), confirms |
+| 2 | Web | Sends `POST /api/v1/quotes/{id}/cancel` with `{ "reason": "…" }` and `If-Match` |
+| 3 | System | Validates the body; locks the quote (E2); checks its version (E4) and its state (E3); sets it `ANULADA`; inserts the `audit_event` |
+| 4 | System | Answers `200` with the quote and the new `ETag` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `sale.create` |
+
+**E2: Not found** (at Step 3) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An unknown id, another tenant's, or not a UUID: `404` |
+
+**E3: Not open** (at Step 3) `SAL_QUOTE_STATUS_INVALID` (BR-SAL-030, BR-SAL-031)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Already `ANULADA`, or a live sale names it: `409` with `params.status` and, when converted, `params.sale`. The database refuses it too |
+
+**E4: Stale version or no reason** (at Step 3) [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `VALIDATION_FAILED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `412` with `params.current`; `428` without `If-Match`; `400` without a reason or with one over 500 |
+
+#### Alternative Flows
+
+**A1: A quote freed by its sale's void** (at Step 3) (BR-SAL-031)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Its sale was voided (UC-SAL-004) or rejected (BR-SAL-013): the quote reads `ABIERTA` again and is cancelled as any other |
+
+#### API Endpoint
+
+`POST /api/v1/quotes/{id}/cancel`: synchronous. `@RequiresPermission("sale.create")`. **`If-Match` required.** `Idempotency-Key` not used: the version guards it. Body `{ "reason": "…" }` (1 to 500).
+
+**Sample Request** `If-Match: "1"`
+
+```json
+{ "reason": "El cliente eligió otro proveedor." }
+```
+
+**Sample Response** `200`, `ETag: "2"`: the quote `ANULADA` with `cancelReason`, `cancelledAt` and `cancelledBy`.
+
+**Error codes:** `SAL_QUOTE_STATUS_INVALID` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SAL-024-01 | A cancel | An open quote | Cancel with a reason; again; an empty body | `200`; `409 SAL_QUOTE_STATUS_INVALID`; `400` | `ANULADA` with the reason, who and when; `quote.cancel` with the reason | api |
+| TC-SAL-024-02 | Converted, then freed (E3, A1) | A converted quote | Cancel; void its sale (UC-SAL-004); cancel | `409`; `200`; `200` | The quote `ABIERTA` after the void | api |
+| TC-SAL-024-03 | On screen | An open quote (the spec creates it) | "Anular", a reason, confirm | The page "Anulada" | The reason shown | e2e |
+
 ---
 
 ### UC-SAL-013: List the price changes at sale
@@ -2704,7 +3202,7 @@ Departures of the web, for the user:
 |---|---|
 | UC-SAL-001 | Implemented (backend and web, 2026-11-25, 7b-1); `cashSession`, `receivedIn` `CARD`, `cashTendered`, `change`: 7d implemented (backend and web, 2026-11-26) |
 | UC-SAL-002 | Implemented (backend and web, 2026-11-25, 7b-1); `cashSession`, `receivedIn` `CARD`, `cashTendered`, `change` (TC-POS-002-07): 7d implemented (backend and web, 2026-11-26); 10a-2 (backend and web 2026-11-27): the sale's receipts list "Devuelto" and the balance comes back, tested under UC-SAL-011 |; 12d (web 2026-12-07, stage 4): each line's "Autorizado por {supervisor} el {fecha}: {motivo}" under its list price, the discount's kind ("Descuento de asociado (5 %)") and its authorisation
-| UC-SAL-003 | Implemented (backend and web, 2026-11-25, 7b-1); the user's default branch not ported (7d: the branch of the user's open cash session is proposed, BR-SAL-016); the session (E18), the card form (A11) and `cashTendered` 7d implemented (backend and web, 2026-11-26), with the counter "Punto de venta" (A11, `UseCase-POS.md`); revision 12b built 2026-12-03 (each line on its item's accounts and business line, one cost pair per line, the check `sale_line_inventory_tg`, the page's preview and required dimensions per line; TC-SAL-003-31, TC-SAL-003-32; the counter keeps its role-based pre-check and maps the ledger's refusal to the field); revision 12a-2 (a product not for purchase or for sale, BR-INV-017) backend implemented 2026-12-03, stage 2, the pickers filtered |; revision 12d backend implemented 2026-12-07 (stage 3) and web 2026-12-07 (stage 4): the list price at the branch (UC-INV-023), "requiere autorización del supervisor" under a price off it, the modal "Autorización del supervisor" (UC-AUTH-015) for each such line and a manual discount before the confirmation, a proof kept for its values for 4.5 of its 5 minutes, E21..E23 answered by taking the server's list price; the associate discount in place of "Descuento" for a sale counted in a session; the counter's "Cambiar precio" (the modal asks the price too) and "Ahorro asociado" (TC-SAL-003-40, TC-SAL-003-41, e2e, not run)
+| UC-SAL-003 | Implemented (backend and web, 2026-11-25, 7b-1); the user's default branch not ported (7d: the branch of the user's open cash session is proposed, BR-SAL-016); the session (E18), the card form (A11) and `cashTendered` 7d implemented (backend and web, 2026-11-26), with the counter "Punto de venta" (A11, `UseCase-POS.md`); revision 12b built 2026-12-03 (each line on its item's accounts and business line, one cost pair per line, the check `sale_line_inventory_tg`, the page's preview and required dimensions per line; TC-SAL-003-31, TC-SAL-003-32; the counter keeps its role-based pre-check and maps the ledger's refusal to the field); revision 12a-2 (a product not for purchase or for sale, BR-INV-017) backend implemented 2026-12-03, stage 2, the pickers filtered |; revision 12d backend implemented 2026-12-07 (stage 3) and web 2026-12-07 (stage 4): the list price at the branch (UC-INV-023), "requiere autorización del supervisor" under a price off it, the modal "Autorización del supervisor" (UC-AUTH-015) for each such line and a manual discount before the confirmation, a proof kept for its values for 4.5 of its 5 minutes, E21..E23 answered by taking the server's list price; the associate discount in place of "Descuento" for a sale counted in a session; the counter's "Cambiar precio" (the modal asks the price too) and "Ahorro asociado" (TC-SAL-003-40, TC-SAL-003-41, e2e, not run); revision 15a (`quoteId`, E21, E22, A12; BR-SAL-031) backend implemented 2026-12-07 (slice 15a stage 1), its page's prefill with stage 3
 | UC-SAL-004 | Implemented (backend and web, 2026-11-25, 7b-1); E15, the issuer cannot void it (BR-APR-007), built in the 7b-2 fix round (committed 41155f2); the void of a counted sale (its session `FOR SHARE`, BR-POS-005): 7d implemented (backend and web, 2026-11-26); E16, a sale matched in a closed bank reconciliation (BR-TRE-013), and `Postings.checkVoid` locking the entries, designed with increment 10a (2026-11-26), backend built 2026-11-26 (10a stage 1), tested under UC-TRE-013 (TC-TRE-013-10); E16's refusal (`TRE_ENTRY_RECONCILED`) links to the month's reconciliation for `bank.read` (web, 2026-11-27); revision 12b: the void mirrors the item's accounts (TC-SAL-004-12, 2026-12-03) |
 | UC-SAL-005 | Implemented (backend and web, 2026-11-25, 7b-1); the screen at `/reportes/libro-de-ventas` (departure above); since slice 11a-1 stage 3 (2026-11-30) it prints on letter landscape (13 columns, `_print.scss`); since the fix round of slice 11a-1 (2026-11-30) the print checks that the pages it read agree before printing (A3; the security review of slice 11a-1, L2) |
 | UC-SAL-006 | Implemented (backend and web, 2026-11-25, increment 7b-2); slice 11b (designed 2026-12-01, web built 2026-12-01, stage 2): the chart "Antigüedad" of the buckets from `totals` (step 5), a `bba-card` under the tiles and outside their `.no-print` row, so it prints with the report; drawn only when the answer has rows; the title "Antigüedad de {cliente}" with a customer filter; the series built by `agingSeries` (`receipt-rules.ts`); e2e TC-SAL-006-10 in `web/e2e/sales.receipts.spec.ts`, with a departure: no sale more than 30 days overdue can be issued on a fresh stack (the sale date stays within the certifier's tolerance, BR-SAL-008), so the second customer's sale is current too and the chart is compared with the API's `totals`, equal to a page of one row's; 10a-2 (backend and web 2026-11-27): a receipt returned on or before `asOf` does not count, tested under UC-SAL-011 |
@@ -2715,6 +3213,11 @@ Departures of the web, for the user:
 | UC-SAL-011 | Implemented (backend and web, 2026-11-27, increment 10a-2; backend stage 2, web below); A1 from a statement line on the reconciliation screen; its departures in "Web of 10a-2" |
 | UC-SAL-012 | Implemented (backend and web, 2026-11-27, increment 10a-2; backend stage 2, web below) |
 | UC-SAL-013 | Implemented (backend 2026-12-07, slice 12d stage 3; web 2026-12-07, stage 4): "Ventas › Cambios de precio" `/ventas/cambios-de-precio`, menu for `price_override.read` at the end of Ventas (V136 has no slot), filtered by branch, kind and sale date, sorted by date and number, all in the URL (`?sucursal=&tipo=&desde=&hasta=&orden=&pagina=`); no seller filter on screen (the API has `sellerId`); TC-SAL-013-02 (e2e, not run) |
+| UC-SAL-020 | Backend implemented 2026-12-07 (slice 15a stage 1); web pending |
+| UC-SAL-021 | Backend implemented 2026-12-07 (slice 15a stage 1); web pending |
+| UC-SAL-022 | Backend implemented 2026-12-07 (slice 15a stage 1); web pending |
+| UC-SAL-023 | Backend implemented 2026-12-07 (slice 15a stage 1); web pending |
+| UC-SAL-024 | Backend implemented 2026-12-07 (slice 15a stage 1); web pending |
 
 **Web of 10a-2, built 2026-11-27** (committed f98a692), areas `sales` and `treasury`:
 
@@ -2841,6 +3344,8 @@ Departures of the web, for the user:
 | `SAL_PRICE_COSIGNATURE_REQUIRED` | 422 | UC-SAL-003 (E21, 12d) |
 | `SAL_RECEIPT_ABOVE_BALANCE` | 422 | UC-SAL-009; UC-SAL-012 (10a-2) |
 | `SAL_RECEIPT_STATUS_INVALID` | 409 | UC-SAL-010; UC-SAL-011, UC-SAL-012 (10a-2, `DEVUELTO`, `CONTABILIZADO`) |
+| `SAL_QUOTE_CUSTOMER_MISMATCH` | 422 | UC-SAL-003 (revision 15a) |
+| `SAL_QUOTE_STATUS_INVALID` | 409 | UC-SAL-003 (revision 15a), UC-SAL-023, UC-SAL-024 |
 | `SAL_RECEIPT_UNAPPLIED` | 422 | UC-SAL-009 |
 | `SAL_RETURN_NOT_CHEQUE` | 422 | UC-SAL-011 (10a-2, backend built 2026-11-27) |
 | `SAL_SALE_NOT_COLLECTABLE` | 409 | UC-SAL-009; UC-SAL-012 (10a-2) |
@@ -2848,10 +3353,10 @@ Departures of the web, for the user:
 | `SAL_SYSTEM_ACCOUNT_MISSING` | 422 | UC-SAL-003, UC-SAL-009 (`CASH`) |
 | `SAL_VOID_WINDOW_CLOSED` | 422 | UC-SAL-004 |
 | `SERVICE_UNAVAILABLE` | 503 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010, UC-SAL-011, UC-SAL-012 |
-| `SORT_FIELD_INVALID` | 400 | UC-SAL-001, UC-SAL-006, UC-SAL-007, UC-SAL-013 |
-| `VALIDATION_FAILED` | 400 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010, UC-SAL-011, UC-SAL-012 |
-| `VERSION_CONFLICT` | 412 | UC-SAL-004, UC-SAL-010, UC-SAL-011, UC-SAL-012 |
-| `VERSION_REQUIRED` | 428 | UC-SAL-004, UC-SAL-010, UC-SAL-011, UC-SAL-012 |
+| `SORT_FIELD_INVALID` | 400 | UC-SAL-001, UC-SAL-006, UC-SAL-007, UC-SAL-013, UC-SAL-020 |
+| `VALIDATION_FAILED` | 400 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-022, UC-SAL-023, UC-SAL-024 |
+| `VERSION_CONFLICT` | 412 | UC-SAL-004, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-023, UC-SAL-024 |
+| `VERSION_REQUIRED` | 428 | UC-SAL-004, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-023, UC-SAL-024 |
 
 `PER_DOCUMENTS_PENDING` (409) is raised by UC-PER-003 (E7, 7b-1), asked of this module. `CLI_HAS_BALANCE` (409) is raised by UC-CLI-008 (E5), asked of this module's `CustomerHolds`; `JRN_ENTRY_BELONGS_TO_DOCUMENT` (409) by UC-JRN-004 for a sale's, a receipt's or (10a-2) a return's entry (TC-SAL-011-15).
 
@@ -2861,8 +3366,8 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 
 | Permission | Use cases | Profiles |
 |---|---|---|
-| `sale.read` | UC-SAL-001, UC-SAL-002, UC-SAL-006 (7b-2); the receivables balances on the customer screens (UC-CLI-001, UC-CLI-002, 7b-1) | `ADMIN`, `VENTAS_AUX`, `VENTAS_REV`, `COM_GER`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR`; from 7d `CAJERO` |
-| `sale.create` | UC-SAL-003 | `ADMIN`, `VENTAS_AUX`, `CONTADOR`; from 7d `CAJERO`; a cash sale in Caja or by card also needs an open cash session (`cash.operate`, BR-POS-004) |
+| `sale.read` | UC-SAL-001, UC-SAL-002, UC-SAL-006 (7b-2), UC-SAL-020, UC-SAL-021 (15a); the receivables balances on the customer screens (UC-CLI-001, UC-CLI-002, 7b-1) | `ADMIN`, `VENTAS_AUX`, `VENTAS_REV`, `COM_GER`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR`; from 7d `CAJERO` |
+| `sale.create` | UC-SAL-003, UC-SAL-022, UC-SAL-023, UC-SAL-024 (15a: quotes, the approved list) | `ADMIN`, `VENTAS_AUX`, `CONTADOR`; from 7d `CAJERO`; a cash sale in Caja or by card also needs an open cash session (`cash.operate`, BR-POS-004) |
 | `sale.void` | UC-SAL-004 (new with 7b-1) | `ADMIN`, `FIN_GER` |
 | `report.read` | UC-SAL-005 | `ADMIN`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
 | `receipt.read` | UC-SAL-007, UC-SAL-008 (new with 7b-2); a sale's `receipts` (UC-SAL-002) and the customer's receipts (UC-CLI-002) | `ADMIN`, `TESORERIA`, `CONTADOR`, `FIN_GER`, `AUDITOR`; from 7d `CAJERO` |

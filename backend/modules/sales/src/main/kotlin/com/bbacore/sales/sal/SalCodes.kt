@@ -127,6 +127,15 @@ internal enum class SalErrorCode(
     /** BR-SAL-018, BR-SAL-022: only a receipt received by cheque is returned by the bank (UC-SAL-011 E4); `params.form`. */
     SAL_RETURN_NOT_CHEQUE(422),
 
+    /** BR-SAL-031: a sale converts a quote for another customer (UC-SAL-003 E22); `params.customer` (the quote's customer code). */
+    SAL_QUOTE_CUSTOMER_MISMATCH(422),
+
+    /**
+     * BR-SAL-030, BR-SAL-031: not allowed in the quote's state (UC-SAL-003 E21, UC-SAL-023 E4, UC-SAL-024 E3); `params.status` (the
+     * state as read) and, when converted, `params.sale` (its live sale's number).
+     */
+    SAL_QUOTE_STATUS_INVALID(409),
+
     /** BR-SAL-011, BR-SAL-017: a sale a receipt names is not a live certified sale (UC-SAL-009); `params.line`, `sale`, `status`, `felStatus`. */
     SAL_SALE_NOT_COLLECTABLE(409),
 
