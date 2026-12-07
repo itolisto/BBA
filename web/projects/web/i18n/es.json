@@ -65,7 +65,8 @@
       "forgot": "¿Olvidó su contraseña?",
       "password": "Contraseña",
       "submit": "Ingresar",
-      "title": "Ingresar"
+      "title": "Ingresar",
+      "subtitle": "Ingrese sus credenciales para acceder a BBA CORE."
     },
     "invitation": {
       "accept": "Aceptar e ingresar",

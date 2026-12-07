@@ -15,6 +15,7 @@ Built on 2026-11-14 for the first slice (sign-in and the chart of accounts), in 
 | `bba-switch` | the switch with its state word ("Sí" / "No") and an optional hint | |
 | `bba-search` | debounced 300 ms, clearable, compact height | |
 | `bba-page-header` | title (the one `h1`, in a white card: V136's `.cabecera`), subtitle, `[meta]`, `[actions]` | `showBack`, breadcrumbs |
+| `bba-auth-card` | `title`, `subtitle`, projected content | V136's sign-in frame: a wide card on the blue grid, a navy band (ERP chip, "BBA CORE", headline, three pills), "Acceso seguro", the page's one `h1`, then the page's form; it owns the `<main>`. Used by sign-in, "Elija la empresa", recovery and the two emailed links only; the band names no company |
 | `bba-hero` | title (the one `h1`), subtitle, `pills` (short facts: the company, today) | the blue gradient panel of "Inicio" only (V136's `.hero`, radius `hero`, `shadow.hero`, text `on-hero`, the same in both themes); every other page uses `bba-page-header` |
 | `bba-card` | heading, `[meta]`, body, `[footer]` | `record` and `selectable` variants as named options |
 | `bba-key-value` | label/value grid, "—" when empty, mono values, a status tag beside a value (slice 11a-1) | |

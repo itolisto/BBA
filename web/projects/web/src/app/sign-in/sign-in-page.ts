@@ -3,7 +3,7 @@ import { FormControl, FormGroup, FormGroupDirective, ReactiveFormsModule, Valida
 import { Router, RouterLink } from '@angular/router';
 import type { SignInResponse, TenantView } from '@bba/api';
 import { type ApiError, SessionService, errorKey, fieldErrorKey, safeReturnUrl, toApiError } from '@bba/core';
-import { BannerComponent, ButtonComponent, FieldComponent, PageHeaderComponent } from '@bba/ui';
+import { AuthCardComponent, BannerComponent, ButtonComponent, FieldComponent } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';
 
 type Step = 'credentials' | 'company';
@@ -15,7 +15,7 @@ type Step = 'credentials' | 'company';
  */
 @Component({
   selector: 'bba-sign-in-page',
-  imports: [ReactiveFormsModule, RouterLink, FieldComponent, ButtonComponent, BannerComponent, PageHeaderComponent, TranslatePipe],
+  imports: [ReactiveFormsModule, RouterLink, FieldComponent, ButtonComponent, BannerComponent, AuthCardComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './sign-in-page.html',
   styleUrl: './sign-in-page.scss'

@@ -113,6 +113,16 @@
     "thumbnail": {
       "open": "Ver la fotografía de {{name}}",
       "none": "Sin foto"
+    },
+    "authCard": {
+      "chip": "ERP",
+      "product": "BBA CORE",
+      "headline": "Operación, finanzas y control en una sola plataforma.",
+      "lead": "Entorno integrado de contabilidad, compras, ventas, tesorería, inventarios, auditoría y reportería.",
+      "pillOperation": "Operación conectada",
+      "pillAccounting": "Contabilidad trazable",
+      "pillRoles": "Control por roles",
+      "secure": "Acceso seguro"
     }
   }
 }

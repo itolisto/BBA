@@ -1,9 +1,9 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthApi, type InvitationResponse } from '@bba/api';
 import { type ApiError, SessionService, errorKey, fieldErrorKey, toApiError } from '@bba/core';
-import { BannerComponent, ButtonComponent, FieldComponent, PageHeaderComponent, SpinnerComponent } from '@bba/ui';
+import { AuthCardComponent, BannerComponent, ButtonComponent, FieldComponent, SpinnerComponent } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { PASSWORD_MAX, PASSWORD_MIN, passwordsMatch, takeLinkToken } from './link-token';
@@ -23,75 +23,68 @@ type Step = 'checking' | 'invalid' | 'new' | 'current';
     FieldComponent,
     ButtonComponent,
     BannerComponent,
-    PageHeaderComponent,
+    AuthCardComponent,
     SpinnerComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: '../sign-in/sign-in-page.scss',
   template: `
-    <main class="page">
-      <section class="panel" data-testid="invitation">
-        <p class="product">BBA CORE</p>
-        @switch (step()) {
-          @case ('checking') {
-            <bba-spinner [label]="'web.invitation.checking' | translate" />
-          }
-          @case ('invalid') {
-            <bba-page-header [title]="'web.invitation.invalidTitle' | translate" />
-            <bba-banner tone="danger" data-testid="invitation-invalid">{{ 'web.invitation.invalidBody' | translate }}</bba-banner>
-            <a class="link" routerLink="/ingresar">{{ 'web.invitation.toSignIn' | translate }}</a>
-          }
-          @default {
-            <bba-page-header
-              [title]="'web.invitation.welcome' | translate: { company: invitation()?.tenant?.name }"
-              [subtitle]="
-                (step() === 'new' ? 'web.invitation.newBody' : 'web.invitation.currentBody')
-                  | translate: { company: invitation()?.tenant?.name }
-              "
-            />
-            <form class="form-stack" [formGroup]="form" (ngSubmit)="submit()" novalidate>
-              @if (failure(); as failure) {
-                <bba-banner tone="danger" data-testid="invitation-error">{{ failure.key | translate: failure.params }}</bba-banner>
-              }
-              <bba-field [label]="'web.invitation.email' | translate" [control]="email" type="email" name="email" autocomplete="username" />
-              @if (step() === 'new') {
-                <bba-field
-                  [label]="'web.invitation.password' | translate"
-                  [control]="form.controls.password"
-                  type="password"
-                  name="new-password"
-                  autocomplete="new-password"
-                  [hint]="'web.invitation.passwordHint' | translate: { min: min }"
-                />
-                <bba-field
-                  [label]="'web.invitation.repeat' | translate"
-                  [control]="form.controls.repeat"
-                  type="password"
-                  name="repeat-password"
-                  autocomplete="new-password"
-                />
-              } @else {
-                <bba-field
-                  [label]="'web.invitation.currentPassword' | translate"
-                  [control]="form.controls.password"
-                  type="password"
-                  name="password"
-                  autocomplete="current-password"
-                />
-              }
-              <bba-button
-                type="submit"
-                variant="accent"
-                [fullWidth]="true"
-                [label]="(step() === 'new' ? 'web.invitation.create' : 'web.invitation.accept') | translate"
-                [loading]="sending()"
-              />
-            </form>
-          }
+    <bba-auth-card
+      data-testid="invitation"
+      [title]="title() | translate: { company: invitation()?.tenant?.name }"
+      [subtitle]="subtitle() | translate: { company: invitation()?.tenant?.name }"
+    >
+      @switch (step()) {
+        @case ('checking') {
+          <bba-spinner [label]="'web.invitation.checking' | translate" />
         }
-      </section>
-    </main>
+        @case ('invalid') {
+          <bba-banner tone="danger" data-testid="invitation-invalid">{{ 'web.invitation.invalidBody' | translate }}</bba-banner>
+          <a class="link" routerLink="/ingresar">{{ 'web.invitation.toSignIn' | translate }}</a>
+        }
+        @default {
+          <form class="form-stack" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+            @if (failure(); as failure) {
+              <bba-banner tone="danger" data-testid="invitation-error">{{ failure.key | translate: failure.params }}</bba-banner>
+            }
+            <bba-field [label]="'web.invitation.email' | translate" [control]="email" type="email" name="email" autocomplete="username" />
+            @if (step() === 'new') {
+              <bba-field
+                [label]="'web.invitation.password' | translate"
+                [control]="form.controls.password"
+                type="password"
+                name="new-password"
+                autocomplete="new-password"
+                [hint]="'web.invitation.passwordHint' | translate: { min: min }"
+              />
+              <bba-field
+                [label]="'web.invitation.repeat' | translate"
+                [control]="form.controls.repeat"
+                type="password"
+                name="repeat-password"
+                autocomplete="new-password"
+              />
+            } @else {
+              <bba-field
+                [label]="'web.invitation.currentPassword' | translate"
+                [control]="form.controls.password"
+                type="password"
+                name="password"
+                autocomplete="current-password"
+              />
+            }
+            <bba-button
+              type="submit"
+              variant="accent"
+              [fullWidth]="true"
+              [label]="(step() === 'new' ? 'web.invitation.create' : 'web.invitation.accept') | translate"
+              [loading]="sending()"
+            />
+          </form>
+        }
+      }
+    </bba-auth-card>
   `
 })
 export class InvitationPage implements OnInit {
@@ -101,6 +94,13 @@ export class InvitationPage implements OnInit {
 
   protected readonly min = PASSWORD_MIN;
   protected readonly step = signal<Step>('checking');
+  /** The card's title and subtitle (translation keys) for the step: none while the link is being checked. */
+  protected readonly title = computed(() =>
+    this.step() === 'checking' ? '' : this.step() === 'invalid' ? 'web.invitation.invalidTitle' : 'web.invitation.welcome'
+  );
+  protected readonly subtitle = computed(() =>
+    this.step() === 'new' ? 'web.invitation.newBody' : this.step() === 'current' ? 'web.invitation.currentBody' : ''
+  );
   protected readonly invitation = signal<InvitationResponse | null>(null);
   protected readonly sending = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);

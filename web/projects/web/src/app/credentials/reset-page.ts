@@ -3,7 +3,7 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import { Router, RouterLink } from '@angular/router';
 import { AuthApi } from '@bba/api';
 import { errorKey, fieldErrorKey, toApiError } from '@bba/core';
-import { BannerComponent, ButtonComponent, FieldComponent, PageHeaderComponent, ToastService } from '@bba/ui';
+import { AuthCardComponent, BannerComponent, ButtonComponent, FieldComponent, ToastService } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { PASSWORD_MAX, PASSWORD_MIN, passwordsMatch, takeLinkToken } from './link-token';
@@ -14,43 +14,42 @@ import { PASSWORD_MAX, PASSWORD_MIN, passwordsMatch, takeLinkToken } from './lin
  */
 @Component({
   selector: 'bba-reset-page',
-  imports: [ReactiveFormsModule, RouterLink, FieldComponent, ButtonComponent, BannerComponent, PageHeaderComponent, TranslatePipe],
+  imports: [ReactiveFormsModule, RouterLink, FieldComponent, ButtonComponent, BannerComponent, AuthCardComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: '../sign-in/sign-in-page.scss',
   template: `
-    <main class="page">
-      <section class="panel" data-testid="reset">
-        <p class="product">BBA CORE</p>
-        @if (invalid()) {
-          <bba-page-header [title]="'web.reset.invalidTitle' | translate" />
-          <bba-banner tone="danger" data-testid="reset-invalid">{{ 'web.reset.invalidBody' | translate }}</bba-banner>
-          <a class="link" routerLink="/recuperar">{{ 'web.reset.askAgain' | translate }}</a>
-        } @else {
-          <bba-page-header [title]="'web.reset.title' | translate" [subtitle]="'web.reset.body' | translate" />
-          <form class="form-stack" [formGroup]="form" (ngSubmit)="submit()" novalidate>
-            @if (failure(); as failure) {
-              <bba-banner tone="danger">{{ failure.key | translate: failure.params }}</bba-banner>
-            }
-            <bba-field
-              [label]="'web.reset.password' | translate"
-              [control]="form.controls.password"
-              type="password"
-              name="new-password"
-              autocomplete="new-password"
-              [hint]="'web.invitation.passwordHint' | translate: { min: min }"
-            />
-            <bba-field
-              [label]="'web.invitation.repeat' | translate"
-              [control]="form.controls.repeat"
-              type="password"
-              name="repeat-password"
-              autocomplete="new-password"
-            />
-            <bba-button type="submit" variant="accent" [fullWidth]="true" [label]="'web.reset.submit' | translate" [loading]="sending()" />
-          </form>
-        }
-      </section>
-    </main>
+    <bba-auth-card
+      data-testid="reset"
+      [title]="(invalid() ? 'web.reset.invalidTitle' : 'web.reset.title') | translate"
+      [subtitle]="invalid() ? null : ('web.reset.body' | translate)"
+    >
+      @if (invalid()) {
+        <bba-banner tone="danger" data-testid="reset-invalid">{{ 'web.reset.invalidBody' | translate }}</bba-banner>
+        <a class="link" routerLink="/recuperar">{{ 'web.reset.askAgain' | translate }}</a>
+      } @else {
+        <form class="form-stack" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+          @if (failure(); as failure) {
+            <bba-banner tone="danger">{{ failure.key | translate: failure.params }}</bba-banner>
+          }
+          <bba-field
+            [label]="'web.reset.password' | translate"
+            [control]="form.controls.password"
+            type="password"
+            name="new-password"
+            autocomplete="new-password"
+            [hint]="'web.invitation.passwordHint' | translate: { min: min }"
+          />
+          <bba-field
+            [label]="'web.invitation.repeat' | translate"
+            [control]="form.controls.repeat"
+            type="password"
+            name="repeat-password"
+            autocomplete="new-password"
+          />
+          <bba-button type="submit" variant="accent" [fullWidth]="true" [label]="'web.reset.submit' | translate" [loading]="sending()" />
+        </form>
+      }
+    </bba-auth-card>
   `
 })
 export class ResetPage implements OnInit {

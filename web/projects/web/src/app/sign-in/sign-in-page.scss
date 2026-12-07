@@ -1,36 +1,5 @@
 @use 'breakpoints' as bp;
 
-.page {
-  display: flex;
-  min-height: 100%;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-4);
-  box-sizing: border-box;
-}
-
-.panel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  width: 100%;
-  max-width: 25rem;
-  padding: var(--space-8);
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-sizing: border-box;
-  @include bp.down(xs) {
-    padding: var(--space-6) var(--space-4);
-  }
-}
-
-.product {
-  font-weight: var(--font-weight-bold);
-  letter-spacing: var(--letter-spacing-overline);
-  color: var(--accent-text);
-}
-
 .companies {
   display: flex;
   flex-direction: column;
@@ -40,8 +9,14 @@
   list-style: none;
 }
 
-bba-page-header {
-  margin-bottom: 0;
+// V136's sign-in puts the two fields side by side; the card's body is narrow on a phone, so they stack there.
+.fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+  @include bp.down(xs) {
+    grid-template-columns: 1fr;
+  }
 }
 
 .link {

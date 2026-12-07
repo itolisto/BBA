@@ -1,3 +1,4 @@
+export * from './lib/auth-card';
 export * from './lib/banner';
 export * from './lib/bar-chart';
 export * from './lib/breakpoints';

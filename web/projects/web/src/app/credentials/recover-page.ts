@@ -3,7 +3,7 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import { RouterLink } from '@angular/router';
 import { AuthApi } from '@bba/api';
 import { errorKey, toApiError } from '@bba/core';
-import { BannerComponent, ButtonComponent, FieldComponent, PageHeaderComponent } from '@bba/ui';
+import { AuthCardComponent, BannerComponent, ButtonComponent, FieldComponent } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 
@@ -13,41 +13,31 @@ import { firstValueFrom } from 'rxjs';
  */
 @Component({
   selector: 'bba-recover-page',
-  imports: [ReactiveFormsModule, RouterLink, FieldComponent, ButtonComponent, BannerComponent, PageHeaderComponent, TranslatePipe],
+  imports: [ReactiveFormsModule, RouterLink, FieldComponent, ButtonComponent, BannerComponent, AuthCardComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: '../sign-in/sign-in-page.scss',
   template: `
-    <main class="page">
-      <section class="panel" data-testid="recover">
-        <p class="product">BBA CORE</p>
-        <bba-page-header [title]="'web.recover.title' | translate" [subtitle]="'web.recover.body' | translate" />
-        @if (sent()) {
-          <bba-banner tone="info" data-testid="recover-sent">{{ 'web.recover.sent' | translate }}</bba-banner>
-        } @else {
-          <form class="form-stack" [formGroup]="form" (ngSubmit)="submit()" novalidate>
-            @if (failure(); as failure) {
-              <bba-banner tone="danger">{{ failure.key | translate: failure.params }}</bba-banner>
-            }
-            <bba-field
-              [label]="'web.signIn.email' | translate"
-              [control]="email"
-              type="email"
-              name="email"
-              autocomplete="username"
-              [autofocus]="true"
-            />
-            <bba-button
-              type="submit"
-              variant="accent"
-              [fullWidth]="true"
-              [label]="'web.recover.submit' | translate"
-              [loading]="sending()"
-            />
-          </form>
-        }
-        <a class="link" routerLink="/ingresar">{{ 'web.recover.back' | translate }}</a>
-      </section>
-    </main>
+    <bba-auth-card data-testid="recover" [title]="'web.recover.title' | translate" [subtitle]="'web.recover.body' | translate">
+      @if (sent()) {
+        <bba-banner tone="info" data-testid="recover-sent">{{ 'web.recover.sent' | translate }}</bba-banner>
+      } @else {
+        <form class="form-stack" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+          @if (failure(); as failure) {
+            <bba-banner tone="danger">{{ failure.key | translate: failure.params }}</bba-banner>
+          }
+          <bba-field
+            [label]="'web.signIn.email' | translate"
+            [control]="email"
+            type="email"
+            name="email"
+            autocomplete="username"
+            [autofocus]="true"
+          />
+          <bba-button type="submit" variant="accent" [fullWidth]="true" [label]="'web.recover.submit' | translate" [loading]="sending()" />
+        </form>
+      }
+      <a class="link" routerLink="/ingresar">{{ 'web.recover.back' | translate }}</a>
+    </bba-auth-card>
   `
 })
 export class RecoverPage {
