@@ -4,7 +4,7 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSidenav, MatSidenavContainer, MatSidenavContent } from '@angular/material/sidenav';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
-import { SessionService, SessionStore } from '@bba/core';
+import { APP_VERSION, SessionService, SessionStore } from '@bba/core';
 import { BREAKPOINTS, ButtonComponent, ConfirmDialogService, SidenavComponent, ThemeService, ToastService, dialogSize } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';
 import { filter, firstValueFrom, map } from 'rxjs';
@@ -31,6 +31,7 @@ export class ShellLayout {
   private readonly dialog = inject(MatDialog);
   private readonly toast = inject(ToastService);
 
+  protected readonly version = inject(APP_VERSION, { optional: true });
   protected readonly me = this.store.me;
   protected readonly menu = computed(() => {
     const permissions = this.store.permissions();

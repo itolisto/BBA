@@ -6,8 +6,9 @@ import {
   provideZoneChangeDetection
 } from '@angular/core';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
-import { SessionService, Translations, provideApiHttp, provideI18n } from '@bba/core';
+import { APP_VERSION, SessionService, Translations, provideApiHttp, provideI18n } from '@bba/core';
 import { provideTheme } from '@bba/ui';
+import { version } from '../../../../package.json';
 import { routes } from './app.routes';
 import { MENU } from './shell/menu';
 
@@ -19,6 +20,8 @@ export const appConfig: ApplicationConfig = {
     provideApiHttp(),
     provideI18n(),
     provideTheme(),
+    // The release number, written once in web/package.json.
+    { provide: APP_VERSION, useValue: version },
     // Who is signed in, before the first route is guarded (UC-AUTH-004); a 401 leaves the XSRF cookie the sign-in form needs.
     provideAppInitializer(() => inject(SessionService).start()),
     // The menu labels of every area, so the menu has its texts before an area is opened.

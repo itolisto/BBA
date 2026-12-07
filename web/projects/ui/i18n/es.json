@@ -122,7 +122,8 @@
       "pillOperation": "Operación conectada",
       "pillAccounting": "Contabilidad trazable",
       "pillRoles": "Control por roles",
-      "secure": "Acceso seguro"
+      "secure": "Acceso seguro",
+      "version": "Versión {{version}}"
     }
   }
 }

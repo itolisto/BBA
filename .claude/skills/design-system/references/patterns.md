@@ -77,7 +77,7 @@ A single column of at most 720 px, one `bba-card` per group with a heading and d
 
 ## Sign-in
 
-V136's sign-in (ADR-0020): a wide card on the blue grid background (`hero-start` to `hero-mid`), a dark band on top (the ERP chip, "BBA CORE", a headline, a line and three pills) and below it "Acceso seguro", the one `h1`, its subtitle and the form, the two fields side by side from `sm` up. The frame is `bba-auth-card` (`ui`), shared by sign-in, "Elija la empresa", recovery and the two emailed links. Tenant-neutral: the band says nothing of a company, because none is chosen yet. The form is `bba-field`s, the error code translated, lockout and MFA states from ADR-0006. No demo user buttons and no demo credentials (the prototype's are dropped). Fields and the button are `--control-height`; the submit is `fullWidth`.
+V136's sign-in (ADR-0020): a wide card on the blue grid background (`hero-start` to `hero-mid`), a dark band on top (the ERP chip, "BBA CORE", a headline, a line and three pills) and below it "Acceso seguro", the one `h1`, its subtitle and the form, the two fields side by side from `sm` up. The frame is `bba-auth-card` (`ui`), shared by sign-in, "Elija la empresa", recovery and the two emailed links. Tenant-neutral: the band says nothing of a company, because none is chosen yet. The form is `bba-field`s, the error code translated, lockout and MFA states from ADR-0006. No demo user buttons and no demo credentials (the prototype's are dropped). Fields and the button are `--control-height`; the submit is `fullWidth`. The card's foot shows the release number ("Versión 0.1.0", caption size, `--text-secondary`); once signed in the same line closes the side menu's footer, under "Salir".
 
 ## Print
 

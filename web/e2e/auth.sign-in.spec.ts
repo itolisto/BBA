@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { version } from '../package.json';
 import { USERS, fillSignIn, password, signIn } from './support/session';
 import { menuIds } from './support/menu';
 
@@ -9,11 +10,13 @@ test.describe('UC-AUTH-001 Sign in', () => {
     await expect(page).toHaveURL(/\/ingresar/);
     await expect(page.getByLabel('Correo electrónico')).toHaveValue('');
     await expect(page.getByLabel('Contraseña')).toHaveValue('');
+    await expect(page.getByTestId('app-version')).toHaveText(`Versión ${version}`);
     await fillSignIn(page, USERS.admin);
     await expect(page.getByRole('heading', { level: 1, name: 'Inicio' })).toBeVisible();
     await expect(page.getByTestId('company-chooser')).toHaveCount(0);
     await expect(page.getByTestId('user-name')).toHaveText('Administradora Demo');
     await expect(page.getByTestId('user-profile')).toHaveText('Administrador');
+    await expect(page.getByTestId('app-version')).toHaveText(`Versión ${version}`);
     // ADMIN holds the permission of every built screen, so the menu shows exactly those and nothing that is not built.
     const built = [
       'chart-of-accounts',

@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
+import { APP_VERSION } from '@bba/core';
 import { TranslatePipe } from '@ngx-translate/core';
 
 /**
@@ -37,6 +38,9 @@ import { TranslatePipe } from '@ngx-translate/core';
             <p class="subtitle">{{ subtitle() }}</p>
           }
           <ng-content />
+          @if (version) {
+            <p class="version" data-testid="app-version">{{ 'ui.authCard.version' | translate: { version } }}</p>
+          }
         </div>
       </section>
     </main>
@@ -47,4 +51,6 @@ export class AuthCardComponent {
   /** The page's `h1`; none while a step is still loading. */
   readonly title = input<string | null>(null);
   readonly subtitle = input<string | null>(null);
+  /** The app's release number, shown at the foot of the card when the shell provides one. */
+  protected readonly version = inject(APP_VERSION, { optional: true });
 }

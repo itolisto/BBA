@@ -51,6 +51,7 @@
       "openMenu": "Abrir el menú",
       "changePassword": "Cambiar contraseña",
       "signOut": "Salir",
+      "version": "Versión {{version}}",
       "signOutConfirm": {
         "title": "¿Salir de BBA CORE?",
         "message": "Su sesión en {{company}} se cerrará. Para volver a entrar tendrá que escribir su contraseña.",

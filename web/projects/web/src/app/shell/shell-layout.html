@@ -21,6 +21,9 @@
             [loading]="signingOut()"
             (clicked)="signOut()"
           />
+          @if (version) {
+            <span class="version" data-testid="app-version">{{ 'web.shell.version' | translate: { version } }}</span>
+          }
         </div>
       </bba-sidenav>
     }
