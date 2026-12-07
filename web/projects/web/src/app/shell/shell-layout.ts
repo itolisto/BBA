@@ -52,6 +52,8 @@ export class ShellLayout {
     }
   );
   protected readonly signingOut = signal(false);
+  /** A dialog of the rail is loading or open: a second click while its chunk loads opens no second dialog. */
+  private dialogOpen = false;
   private readonly drawer = viewChild.required(MatSidenav);
 
   constructor() {
@@ -72,29 +74,41 @@ export class ShellLayout {
 
   /** UC-AUTH-013: the dialog changes the password; this session stays and the others end. */
   protected async changePassword(): Promise<void> {
-    // Loaded when opened: its form (Material form field, Angular forms) is not part of the initial bundle (web/CLAUDE.md).
-    const { ChangePasswordDialog: dialog } = await import('../credentials/change-password-dialog');
-    const changed = await firstValueFrom(
-      this.dialog.open<ChangePasswordDialog, void, boolean>(dialog, { ...dialogSize('sm'), autoFocus: 'first-tabbable' }).afterClosed()
-    );
-    if (changed) this.toast.success('web.changePassword.done');
+    if (this.dialogOpen) return;
+    this.dialogOpen = true;
+    try {
+      // Loaded when opened: its form (Material form field, Angular forms) is not part of the initial bundle (web/CLAUDE.md).
+      const { ChangePasswordDialog: dialog } = await import('../credentials/change-password-dialog');
+      const changed = await firstValueFrom(
+        this.dialog.open<ChangePasswordDialog, void, boolean>(dialog, { ...dialogSize('sm'), autoFocus: 'first-tabbable' }).afterClosed()
+      );
+      if (changed) this.toast.success('web.changePassword.done');
+    } finally {
+      this.dialogOpen = false;
+    }
   }
 
   /** UC-AUTH-003 step 1: the user is asked first; cancelling keeps the session. */
   protected async signOut(): Promise<void> {
-    if (this.signingOut()) return;
-    // Loaded when asked, like the password dialog: the confirmation's reason field is not part of the initial bundle.
-    const { ConfirmDialogService } = await import('@bba/ui/confirm-dialog');
-    const confirmed = await firstValueFrom(
-      this.injector.get(ConfirmDialogService).confirm({
-        title: 'web.shell.signOutConfirm.title',
-        message: 'web.shell.signOutConfirm.message',
-        params: { company: this.me()?.tenant.name },
-        tone: 'warn',
-        confirmLabel: 'web.shell.signOutConfirm.confirm',
-        icon: 'logout'
-      })
-    );
+    if (this.signingOut() || this.dialogOpen) return;
+    this.dialogOpen = true;
+    let confirmed: boolean;
+    try {
+      // Loaded when asked, like the password dialog: the confirmation's reason field is not part of the initial bundle.
+      const { ConfirmDialogService } = await import('@bba/ui/confirm-dialog');
+      confirmed = await firstValueFrom(
+        this.injector.get(ConfirmDialogService).confirm({
+          title: 'web.shell.signOutConfirm.title',
+          message: 'web.shell.signOutConfirm.message',
+          params: { company: this.me()?.tenant.name },
+          tone: 'warn',
+          confirmLabel: 'web.shell.signOutConfirm.confirm',
+          icon: 'logout'
+        })
+      );
+    } finally {
+      this.dialogOpen = false;
+    }
     if (!confirmed) return;
     this.signingOut.set(true);
     try {
