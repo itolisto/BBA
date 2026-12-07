@@ -368,7 +368,7 @@ Status: `same`, `deliberate: <reason>` or `deferred: <what it waits for>`.
 |---|---|---|
 | FEL queue (L2718, a sketch) and "Centro de Integraciones" (L5322, a sketch) | UC-SAL-001 (`felStatus=PENDIENTE`) | deliberate: the sales pending certification are the list filtered by their FEL state; the certifier's connection and its monitoring deferred: UC-INT (a-11) |
 | Fiscal request queue `ledgerFiscalView` (L3087, hidden) and the partner notes `notesView` (L3786-3788, conflict #6) | none | deferred: UC-SAL (notes, 7c) |
-| Cotizaciones (L2688; `quoteToSale` L2690 only flips a status) | none | deferred: UC-SAL (quotes, not planned; "Not written yet") |
+| Cotizaciones (V52 L2688; V136 L3080-3082; `quoteToSale` only flips a status) | UC-SAL-020..024, UC-SAL-003 A12 | built with slice 15a (2026-12-07): the parity table "Cotizaciones" below |
 | Caja `VISTAS.caja` (L1976) and Facturación Tienda `POS38` (L10836, L11015, L11060, its own demo engine) | UC-POS-001..006, UC-SAL-003 A11 | built with 7d (c-10 (a), `UseCase-POS.md`, "Prototype parity") |
 | Facturación Masiva (L8562) | none | deferred: UC-BIL (increment 9) |
 | V136 (slice 12b): `registrarVenta29` L7453: revenue on the item's sales account, else the customer's, else CTA.VENTAS; the cost entry one debit and one inventory credit per item; the item's business line on its lines, else the customer's (L7453) | UC-SAL-003 revision 12b | same for the cost pairs and the item's business line on its lines; deliberate: the customer's own sales account comes before the item's (D3, the user 2026-12-01), the sale's business line (not only the customer's) on the other lines, and an account that requires a dimension refuses the posting (BR-JRN-013) |
@@ -454,6 +454,24 @@ The modal is unreachable in the final UI: the customer list's row actions are "V
 | No action on a cheque the bank returned (L1049-1087) | UC-SAL-011, UC-SAL-012, UC-SAL-010 | deliberate: not in the prototype (the user's approved 10a-2 list, BR-SAL-022, BR-APR-007): "Registrar cheque devuelto" on a `CONTABILIZADO` `CHEQUE` receipt for `receipt.return`; "Anular devolución" for `receipt.void`, disabled for the return's author with its reason; "Anular cobro" disabled while the receipt is returned ("El cheque fue devuelto: anule primero la devolución.") |
 | The sale's `saldo` only falls (L1065) | UC-SAL-002, UC-SAL-011, BR-SAL-021 | deliberate: not in the prototype (the user's approved 10a-2 list): the sale's page lists a returned receipt "Devuelto" and its balance is back by the amount it applied |
 | No log of a returned cheque (L1086) | UC-SAL-011, UC-SAL-012, BR-AUD-002 | deliberate: not in the prototype (the user's approved 10a-2 list): `receipt.return` and `receipt.return_void` |
+
+### Cotizaciones (`VISTAS.cotizaciones` V136 L3080, `quoteAdd` L3081, `quoteToSale` L3082), slice 15a
+
+From prototype-scout, 2026-12-07 (V136; the last definition wins: `quoteAdd` is wrapped at L4269 to default the date to today, `quoteToSale` and the view are not redefined, and none of the menu wrappers L6060-L12369 changes the entry).
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| Menu "Ventas y Clientes" (renamed "Ventas y Facturación", L11684-11700): Facturación y Ventas, **Cotizaciones**, Clientes, … (`MENU22` L6808); the menu checks no permission (`buildMenu22` L6820; the legacy `'ver'` tag L5505 is superseded) | UC-SAL-020; menu entry `quotes` in Ventas, right after the sale invoices | same place; deliberate: read with `sale.read`, written with `sale.create` (the approved list, decision 1) |
+| Title "Cotizaciones", subtitle "Propuestas comerciales previas a la facturación", "Nueva cotización" (L3080) | UC-SAL-020 | same title and button; subtitle "Precios ofrecidos a clientes y prospectos antes de facturar" |
+| Columns Número, Fecha, Cliente, Total, Estado and an action column; newest first; "Aún no hay cotizaciones." (L3080) | UC-SAL-020 | same columns plus "Válida hasta"; newest quote date first, sortable by number, date and total; chips by state, a customer filter, dates and a search; paged |
+| Form "Nueva cotización": Fecha (today), Cliente (free text, required), Descripción (optional, never shown), Total estimado (required); "Cliente y total son obligatorios." (L3081, L4269) | UC-SAL-022 | deliberate (c-96 b, the approved list): an `ACTIVO` customer or a prospect (name, optional NIT, one contact text); lines with product, description, quantity and the tier price; a header discount; a validity in days (15); the totals and the IVA as a sale computes them |
+| Number `COT-` + 6 digits from the count of quotes (L3081) | UC-SAL-022, BR-NUM-002 | deliberate: `COT-YYYY-NNNNNN` from the company's counter by year, never reused (BR-NUM-002 widened, approved) |
+| States `ABIERTA` and `CONVERTIDA`, both the same blue pill (L3081, L3082, seeds L4599-4602) | UC-SAL-020, BR-SAL-030 | deliberate: `ABIERTA`, `VENCIDA` (read from the validity), `CONVERTIDA` (a live sale names it, BR-SAL-031) and `ANULADA`, each with its tone (`components.md`) |
+| "Convertir a venta" on every row, converted ones included; it only flips the state and alerts "…En producción se copiarán automáticamente sus líneas a la orden/venta." (L3082) | UC-SAL-021, UC-SAL-003 A12 | deliberate (c-97 a): on the quote's page while it is open; it opens "Nueva factura" with the quote's customer, branch, discount and lines at the quoted prices; the sale names the quote and freezes it; a rejected or voided sale frees it. No sales order (BBA has none) and no partial invoicing (c-97 c not chosen) |
+| No change and no cancel | UC-SAL-023, UC-SAL-024 | deliberate: "Editar" while open; "Anular" with a reason, terminal, the number kept |
+| No print or PDF | UC-SAL-021 A1 | deliberate (the approved list, decision 4): "Imprimir" prints the quote with the browser's print layout, which saves it as a PDF |
+| No quote page; no log | UC-SAL-021; `quote.create`, `quote.update`, `quote.cancel` | deliberate: a page with the party, lines, totals, validity and the sales that named it; every write audited (ADR-0010) |
+| — | UC-SAL-003 A12 step 4 | deferred: a quoted price that differs from the item's price at conversion asks for the supervisor once slice 12d's price authorisation is built (the list's decision 3); until then nothing asks |
 
 ---
 

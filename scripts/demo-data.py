@@ -14,8 +14,9 @@ the result):
     purchases of goods, expenses), as a migration of the earlier books would load them.
   * Supplier invoices and payments spread over the last months, three left unpaid so the payables aging has older
     buckets; the purchase orders at every approval level; one stock transfer.
-  * The last days: credit sales and their receipts, two counter sessions (one closed, one waiting for review),
-    a card settlement's gross, the bank statement of the previous month reconciled and closed.
+  * The last days: credit sales and their receipts, two quotes (a prospect's left open, and the hotel's converted into
+    one of those sales at its quoted prices, so no figure changes), two counter sessions (one closed, one waiting for
+    review), a card settlement's gross, the bank statement of the previous month reconciled and closed.
   * `docs/demo/out/`: the December bank statement (CSV), the SAT received-DTE file (CSV) written from what was
     recorded, and a sample product photo (PNG), for the presenter to import or upload live. No product has a photo
     after the load: the photo is a live act (manual, section 16).
@@ -252,23 +253,46 @@ def main():
     print("monthly summaries: %d months, %d entries" % (len(history), 4 * len(history)))
 
     # ---- 3. The last days: credit sales (stock leaves before any purchase brings it in) ----------------------------
-    def sale(session, customer, date, lines, condition="CREDITO", received=None, branch="0101"):
+    def sale(session, customer, date, lines, condition="CREDITO", received=None, branch="0101", quote=None):
         body = {"customerId": customer, "saleDate": date, "branchId": branches[branch], "costCenterId": cost_centres["02"],
                 "businessLineId": lines_of_business["05"], "condition": condition,
                 "lines": [{"productId": products[code], "quantity": int(qty * 1000)} for code, qty in lines]}
         if received:
             body["receivedIn"] = received
+        if quote:
+            # Slice 15a (UC-SAL-003 A12): the sale converts the quote, at the quoted prices.
+            body["quoteId"] = quote["id"]
+            body["lines"] = [{"productId": line["product"]["id"], "quantity": line["quantity"], "unitPrice": line["unitPrice"]}
+                             for line in quote["lines"]]
         return session.post("/sales", body)
+
+    def quote(session, date, lines, customer=None, prospect=None, discount=0):
+        """Slice 15a (UC-SAL-022): a quote at 0101, priced at the tier (no price sent), valid 15 days."""
+        body = {"quoteDate": date, "validityDays": 15, "branchId": branches["0101"], "discount": discount,
+                "lines": [{"productId": products[code], "quantity": int(qty * 1000)} for code, qty in lines]}
+        if customer:
+            body["customerId"] = customer
+        else:
+            body["prospect"] = prospect
+        return session.post("/quotes", body)
+
+    # Two quotes (slice 15a): a prospect's left open for the presenter to convert or cancel, and the hotel's converted into
+    # s3 below at its tier prices, the same lines s3 always had, so no balance of the story changes.
+    q_open = quote(ventas, ago(3), [("AB-003", 50), ("SV-001", 40)],
+                   prospect={"name": "Constructora Peñón, S.A.", "nit": "4455667", "contact": "Ana López, 5555-1234"}, discount=5000)
+    q_hotel = quote(ventas, ago(2), [("AB-004", 30), ("AB-005", 10), ("SV-001", 180)], customer=hotel)
 
     s1 = sale(ventas, hotel, ago(4), [("AB-001", 30), ("AB-002", 40), ("AB-005", 6), ("SV-001", 120)])
     s5 = sale(ventas, fundacion, ago(3), [("AB-001", 20), ("SV-001", 60)])  # stays unpaid: a second customer in the aging
     s2 = sale(ventas, fundacion, ago(2), [("AB-003", 25), ("AB-004", 20), ("SV-001", 100)])
     s_void = sale(ventas, hotel, ago(2), [("AB-002", 10)])
-    s3 = sale(contador, hotel, ago(1), [("AB-004", 30), ("AB-005", 10), ("SV-001", 180)])
+    s3 = sale(contador, hotel, ago(1), [("AB-004", 30), ("AB-005", 10), ("SV-001", 180)], quote=q_hotel)
     # The sale voided by another person (the one who issued it cannot void it, BR-APR-007).
     finanzas.act("/sales/%s/void" % s_void["id"], {"reason": "Cliente equivocado: se emitió a nombre de otro cliente"})
     made["sales"] = [s["number"] for s in (s1, s5, s2, s_void, s3)]
     print("credit sales: %s (one voided)" % ", ".join(made["sales"]))
+    made["quotes"] = [(q_open["number"], q_open["total"], "ABIERTA"), (q_hotel["number"], q_hotel["total"], "CONVERTIDA " + s3["number"])]
+    print("quotes: %s" % ", ".join("%s %s %s" % (n, q(t), state) for n, t, state in made["quotes"]))
 
     # ---- 4. Two counter sessions (the cashier) ----------------------------------------------------------------------
     def counter_session(branch, float_cents, cash_sales, card_sales):
@@ -530,7 +554,7 @@ def summary(admin, made, today):
     for row in tb["rows"]:
         if row["code"] in wanted:
             print("%-22s %-10s %s" % (wanted[row["code"]], row["code"], q(row["closingDebit"] - row["closingCredit"])))
-    for key in ("sales", "session1", "session2", "receipts", "unpaid", "pending_payment", "orders", "story_invoices", "statement"):
+    for key in ("sales", "quotes", "session1", "session2", "receipts", "unpaid", "pending_payment", "orders", "story_invoices", "statement"):
         print(key, "=", made.get(key))
     # The item catalogue and the item card (slices 12a to 12a-3): what manual section 16 quotes.
     nodes = items(admin.get("/item-classes?size=200"))

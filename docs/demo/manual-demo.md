@@ -64,6 +64,7 @@ Loaded by `db/seeds` (the base) and `scripts/demo-data.py` (the story, loaded on
 | Payables aging | Q8,222.41, **on the load date**: *Corriente* Q1,200.00, *1–30 días* Q1,480.00, *31–60 días* Q3,902.41, *61–90 días* Q1,640.00. Invoices move one bucket as the days pass (the older two on 17 December, the newest after 18 December), so the picture changes if you present later than the load date |
 | Customers | 7: *Consumidor Final*, three active (*Hotel del Lago* Q50,000 credit, *Distribuidora El Quetzal* cash, *Fundación Educativa Maya* exempt, Q15,000 credit), *Constructora Altiplano* waiting for validation (its RTU mark is off), *Farmacia La Salud* waiting for approval, *Comercial San Andrés* blocked |
 | Sales | Five credit sales `VTA-2026-000001..5` (one voided) and seven counter sales; the books show the DTE of each (series `SIM…`: the simulated certifier, §10) |
+| Quotes (slice 15a; only after a reload with today's `scripts/demo-data.py`) | `COT-2026-000001` *Abierta*, for the prospect *Constructora Peñón, S.A.* (two lines, a Q50.00 discount, valid 15 days): the live act of §10.5; `COT-2026-000002` *Convertida*, the hotel's, converted into `VTA-2026-000005` at its quoted prices (that sale's figures are the same as before) |
 | Receivables aging | Q6,660.00, all *Corriente*: Hotel del Lago Q5,070.00 and Fundación Maya Q1,590.00 |
 | Cash sessions | `CAJ-2026-000001` (Zona 12) *Cerrada*, deposited Q246.00 to BAC; `CAJ-2026-000002` (Escuintla) **waiting for review** (a Q350.00 shortage, above the Q100.00 limit). Nobody has an open session |
 | Bank | BI Monetaria principal and BAC Monetaria quetzales. **November of BAC is reconciled and closed** (closing Q8,500.00: the transfer in and the cheque out). **December of BAC is left for you to import** (§14) |
@@ -339,7 +340,7 @@ Footer: Base `Q10,714.29`, IVA `Q1,285.71`, Total `Q12,000.00`, and **Vista prev
 - A direct invoice (no order) for an expense: leave **Facturar una OC** empty, line Tipo *Gasto o servicio*, Descripción `Papelería y útiles`, **Cuenta** `612010109`, Cantidad `1`, Precio `1500.00`.
 
 ### 8.3 Payables
-**Cuentas por pagar** (as `contador@`, `finanzas@`, `tesoreria@` or `auditor@`): total payable and the **Antigüedad** chart (one column per bucket: *Corriente*, *1–30 días*, *31–60 días*, *61–90 días*, *Más de 90 días*; **Ver tabla** for the numbers), then the table per supplier. Because the three old invoices are unpaid, the older buckets have bars. Click a supplier to see its invoices. The row action is **Pagar**.
+**Cuentas por pagar** (as `contador@`, `finanzas@`, `tesoreria@` or `auditor@`): total payable and the **Antigüedad** chart (one column per bucket: *Corriente*, *1–30 días*, *31–60 días*, *61–90 días*, *Más de 90 días*; **Ver tabla** for the numbers), then the table per supplier. Because the three old invoices are unpaid, the older buckets have bars. Click a supplier to see its invoices. The row action is **Pagar**; **Estado de cuenta** (slice 15a, for who reads both invoices and payments, such as `finanzas@`) opens the supplier's statement: opening balance, invoices, payments and voids with a running balance, the open invoices with their DTE, **Imprimir** and **Descargar CSV**.
 
 ### 8.4 Pay a supplier (two people)
 1. As `tesoreria@`: **Cuentas por pagar** → on *Distribuidora La Económica* **Pagar**, or **Pagos a proveedores → Registrar pago** and choose the supplier. In the table «Facturas pendientes del proveedor» click **Pagar saldo** on `CMP-2026-000012` (Q1,200.00).
@@ -412,6 +413,15 @@ Show the control: issue a small sale as `admin@` and open it as `admin@`: **Anul
 ### 10.4 The sales book
 **Reportes → Libro de ventas**: columns Fecha, Tipo Doc., Serie, Número, Interno, NIT, Cliente, Bienes, Servicios, Exentas, Exportación, IVA, Total; a voided DTE appears as an **Anulada** row; footer «TOTALES · n VIGENTES · m ANULADAS»; **Imprimir** and **Descargar CSV**. The default month is today's; the credit sales of the last days may fall in the previous month, so pick **Noviembre** as well.
 
+### 10.5 Quotes (seller; slice 15a, written from the code, not rehearsed)
+**Ventas y Facturación → Cotizaciones**: chips *Abiertas, Vencidas, Convertidas, Anuladas*; a quote reads *Vencida* once its validity ended and is still convertible at the day's prices.
+1. As `ventas@`: open `COT-2026-000001` (the prospect's). **Imprimir** shows the print layout without the menu (the browser saves it as a PDF).
+2. **Editar**: change *Validez (días)* to `30`, add a line `SV-001` × `2` → **Guardar cambios**; the total changes and the version moves on.
+3. **Convertir a venta** opens **Nueva factura** with the quote's branch, discount and lines at the quoted prices, and a note: the quote is a prospect's, so pick an active customer (or *Consumidor Final* under Q2,500.00); **Solicitar cliente** opens the customer request with the prospect's name and NIT. Issue it as in §10.1: the quote turns *Convertida* and the sale's page links it.
+4. **Anular** (with a reason) on another open quote: it keeps its number and shows who cancelled it and why.
+
+**Say:** "A quote moves no stock, credit or account; the sale checks everything again when it is issued. A price that differs from the item's price at conversion is not checked by a supervisor yet: that comes with the price lists (slice 12d)."
+
 ---
 
 ## 11. Receipts and the receivables aging
@@ -429,6 +439,8 @@ Show the control: issue a small sale as `admin@` and open it as `admin@`: **Anul
 - An amount that is not fully applied: "…no se registran anticipos."
 - `tesoreria@` records receipts but has no **Anular cobro**; a receipt you record as `admin@` shows it disabled ("Usted registró este cobro: debe anularlo otra persona."). As `finanzas@`: **Anular cobro** (Motivo) → "Se anuló el cobro" and the sale's balance comes back.
 - The returned cheque is in §14 (it starts from the bank's line).
+
+**Statement of account (slice 15a):** as `finanzas@` (it needs both `sale.read` and `receipt.read`), **Estado de cuenta** on the hotel's aging row (or on the customer's page): the range (1 January to today by default), the tiles *Saldo inicial, Cargos, Abonos, Saldo final*, every sale, receipt, void and returned cheque with its running balance, and the open sales; **Imprimir** and **Descargar CSV**. The closing balance is always the aging's figure for that customer at the range's end.
 
 Cash receipts (**Forma de cobro** *Efectivo*) need the recorder's open cash session at the chosen branch.
 
@@ -734,7 +746,9 @@ The side menu has fourteen groups (the prototype V136's); a group opens on click
 | Payables aging | Cuentas por pagar → Saldos y vencimientos | `contador@`, `finanzas@`, `tesoreria@`, `auditor@` |
 | Supplier payments | Cuentas por pagar → Pagos a proveedores | prepare `tesoreria@`; approve and void `finanzas@` |
 | Sales | Ventas y Facturación → Facturación y ventas | issue `ventas@`, `contador@`, `cajero@`; void `finanzas@` |
+| Quotes | Ventas y Facturación → Cotizaciones | create, change, cancel and convert `ventas@`, `contador@`; read the sales profiles |
 | Receivables aging | Ventas y Facturación → Cuentas por cobrar | sales profiles, `contador@`, `tesoreria@`, `finanzas@`, `auditor@` |
+| Statements of account | **Estado de cuenta** on an aging row or the partner's page | customers `sale.read` + `receipt.read`; suppliers `supplier_invoice.read` + `payment.read` (e.g. `finanzas@`) |
 | Receipts | Ventas y Facturación → Cobros | record `tesoreria@`; void `finanzas@` |
 | Counter and cash | Ventas y Facturación → Facturación tienda · POS / Caja / Sesiones de caja | operate `cajero@`; review `tesoreria@`, `contador@`, `admin@` |
 | Bank accounts | Tesorería y Bancos → Posición bancaria | manage `finanzas@` |
