@@ -1,7 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { FormControl, FormGroup } from '@angular/forms';
 import { Router } from '@angular/router';
-import { type AccountPatchRequest, CoaApi, DimApi, type DimensionRef } from '@bba/api';
+import type { AccountPatchRequest, DimensionRef } from '@bba/api';
+import { CoaApi } from '@bba/api/coa';
+import { DimApi } from '@bba/api/dim';
 import { SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,

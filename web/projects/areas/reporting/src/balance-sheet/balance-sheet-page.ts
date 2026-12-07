@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effec
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { Router } from '@angular/router';
-import { type BalanceSheetResponse, FinApi, type StatementSection } from '@bba/api';
+import type { BalanceSheetResponse, StatementSection } from '@bba/api';
+import { FinApi } from '@bba/api/fin';
 import {
   BannerComponent,
   ErrorStateComponent,

@@ -9,7 +9,7 @@ The rules are in `web/CLAUDE.md` (layout, imports, API client, i18n, tests) and 
 
 ## Before
 
-1. The use case is approved and its endpoint is in `backend/openapi.json` (a stub is enough, `add-endpoint` step 2). `npm run api:generate` gives the typed service (`CoaApi`) and models.
+1. The use case is approved and its endpoint is in `backend/openapi.json` (a stub is enough, `add-endpoint` step 2). `npm run api:generate` gives the typed service (`CoaApi`, imported from its own entry `@bba/api/coa`) and models (from `@bba/api`).
 2. The prototype behavior was checked with the `prototype-scout` agent and the differences are in the use case.
 3. Every component the screen needs is in the design-system catalogue (`references/components.md`); a missing one is added there first, then built in `web/projects/ui/src/lib/` and exported from its `public-api.ts`.
 

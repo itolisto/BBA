@@ -1,7 +1,8 @@
 import { Location } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { PurApi, type PurchaseOrderResponse } from '@bba/api';
+import type { PurchaseOrderResponse } from '@bba/api';
+import { PurApi } from '@bba/api/pur';
 import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,

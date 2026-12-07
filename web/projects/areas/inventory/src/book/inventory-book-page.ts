@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effec
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { Router } from '@angular/router';
-import { InvApi, type InventoryBookResponse } from '@bba/api';
+import type { InventoryBookResponse } from '@bba/api';
+import { InvApi } from '@bba/api/inv';
 import { type ApiError, errorKey, toApiError } from '@bba/core';
 import {
   DateInputComponent,

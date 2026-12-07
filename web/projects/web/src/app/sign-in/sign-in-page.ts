@@ -3,7 +3,10 @@ import { FormControl, FormGroup, FormGroupDirective, ReactiveFormsModule, Valida
 import { Router, RouterLink } from '@angular/router';
 import type { SignInResponse, TenantView } from '@bba/api';
 import { type ApiError, SessionService, errorKey, fieldErrorKey, safeReturnUrl, toApiError } from '@bba/core';
-import { AuthCardComponent, BannerComponent, ButtonComponent, FieldComponent } from '@bba/ui';
+import { AuthCardComponent } from '@bba/ui/auth-card';
+import { BannerComponent } from '@bba/ui/banner';
+import { ButtonComponent } from '@bba/ui/button';
+import { FieldComponent } from '@bba/ui/field';
 import { TranslatePipe } from '@ngx-translate/core';
 
 type Step = 'credentials' | 'company';

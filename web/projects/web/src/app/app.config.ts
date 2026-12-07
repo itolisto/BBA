@@ -7,7 +7,7 @@ import {
 } from '@angular/core';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { APP_VERSION, SessionService, Translations, provideApiHttp, provideI18n } from '@bba/core';
-import { provideTheme } from '@bba/ui';
+import { provideTheme } from '@bba/ui/theme';
 import { version } from '../../../../package.json';
 import { routes } from './app.routes';
 import { MENU } from './shell/menu';

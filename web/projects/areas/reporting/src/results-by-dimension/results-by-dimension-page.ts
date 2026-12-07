@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, input, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
-import { RepApi, type ResultsByDimensionResponse } from '@bba/api';
+import type { ResultsByDimensionResponse } from '@bba/api';
+import { RepApi } from '@bba/api/rep';
 import {
   BarChartComponent,
   type BarChartRow,

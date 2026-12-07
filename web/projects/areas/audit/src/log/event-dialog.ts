@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
-import { AudApi, type AuditEventDetailResponse } from '@bba/api';
+import type { AuditEventDetailResponse } from '@bba/api';
+import { AudApi } from '@bba/api/aud';
 import { type ApiError, toApiError } from '@bba/core';
 import {
   ButtonComponent,

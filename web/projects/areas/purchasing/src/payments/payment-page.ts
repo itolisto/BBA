@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { PayApi, type SupplierPaymentResponse } from '@bba/api';
+import type { SupplierPaymentResponse } from '@bba/api';
+import { PayApi } from '@bba/api/pay';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,

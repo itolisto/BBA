@@ -1,18 +1,18 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
-import {
-  CliApi,
-  CoaApi,
-  type CustomerAccountRef,
-  type ReceiptResponse,
-  type CustomerDimensionRef,
-  type CustomerResponse,
-  type RoundView,
-  SalApi,
-  type SaleResponse,
-  type SystemAccountResponse
+import type {
+  CustomerAccountRef,
+  ReceiptResponse,
+  CustomerDimensionRef,
+  CustomerResponse,
+  RoundView,
+  SaleResponse,
+  SystemAccountResponse
 } from '@bba/api';
+import { CliApi } from '@bba/api/cli';
+import { CoaApi } from '@bba/api/coa';
+import { SalApi } from '@bba/api/sal';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,

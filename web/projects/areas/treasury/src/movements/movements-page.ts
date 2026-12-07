@@ -3,7 +3,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
-import { type BankAccountResponse, type BankMovementResponse, TreApi } from '@bba/api';
+import type { BankAccountResponse, BankMovementResponse } from '@bba/api';
+import { TreApi } from '@bba/api/tre';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,

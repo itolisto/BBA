@@ -3,7 +3,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
-import { CliApi, type CustomerResponse } from '@bba/api';
+import type { CustomerResponse } from '@bba/api';
+import { CliApi } from '@bba/api/cli';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,

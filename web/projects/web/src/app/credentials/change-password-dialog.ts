@@ -2,9 +2,10 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
-import { AuthApi } from '@bba/api';
+import { AuthApi } from '@bba/api/auth';
 import { errorKey, fieldErrorKey, toApiError } from '@bba/core';
-import { ButtonComponent, FieldComponent } from '@bba/ui';
+import { ButtonComponent } from '@bba/ui/button';
+import { FieldComponent } from '@bba/ui/field';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { PASSWORD_MAX, PASSWORD_MIN, passwordsMatch } from './link-token';

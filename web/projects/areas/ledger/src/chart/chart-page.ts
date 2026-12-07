@@ -1,7 +1,9 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, Router } from '@angular/router';
-import { type AccountFamilyResponse, CoaApi, FinApi } from '@bba/api';
+import type { AccountFamilyResponse } from '@bba/api';
+import { CoaApi } from '@bba/api/coa';
+import { FinApi } from '@bba/api/fin';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,

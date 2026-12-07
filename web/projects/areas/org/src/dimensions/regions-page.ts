@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
-import { DimApi, type DimensionValueResponse } from '@bba/api';
+import type { DimensionValueResponse } from '@bba/api';
+import { DimApi } from '@bba/api/dim';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import { ButtonComponent, EmptyStateComponent, ErrorStateComponent, SpinnerComponent } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';

@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, input, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
-import { FinApi, type TrialBalanceResponse } from '@bba/api';
+import type { TrialBalanceResponse } from '@bba/api';
+import { FinApi } from '@bba/api/fin';
 import {
   BannerComponent,
   EmptyStateComponent,

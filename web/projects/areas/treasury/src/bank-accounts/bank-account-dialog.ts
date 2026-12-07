@@ -2,7 +2,9 @@ import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@ang
 import { type AbstractControl, FormControl, FormGroup, ReactiveFormsModule, type ValidationErrors, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
-import { type BankAccountResponse, CoaApi, TreApi } from '@bba/api';
+import type { BankAccountResponse } from '@bba/api';
+import { CoaApi } from '@bba/api/coa';
+import { TreApi } from '@bba/api/tre';
 import { IdempotencyKey, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,

@@ -4,7 +4,11 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { Router } from '@angular/router';
-import { type CardSettlementRequest, type CardSettlementResponse, CoaApi, DimApi, FinApi, TreApi } from '@bba/api';
+import type { CardSettlementRequest, CardSettlementResponse } from '@bba/api';
+import { CoaApi } from '@bba/api/coa';
+import { DimApi } from '@bba/api/dim';
+import { FinApi } from '@bba/api/fin';
+import { TreApi } from '@bba/api/tre';
 import { IdempotencyKey, SessionStore, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,

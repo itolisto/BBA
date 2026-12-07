@@ -7,6 +7,7 @@
 #   - no project reaches into another project's folder by a relative path, and nothing imports the shell
 #   - the shell reaches an area only through its entry points (@bba/<area> for routes, @bba/<area>/menu for the menu)
 #   - an area's menu file is data: type imports only
+#   - the shell imports ui by file (`@bba/ui/<file>`), never the `@bba/ui` barrel (the initial bundle)
 # Plain grep on purpose: nothing to install. Specs are checked too, except where noted.
 
 set -euo pipefail
@@ -56,6 +57,8 @@ done
 check "nothing imports the shell" projects/areas "from '[^']*projects/web/"
 check "the shell must not reach into another folder by a relative path" projects/web "from '(\.\./)+(areas|core|ui|widgets|api)/"
 check "the shell reaches an area only through @bba/<area> and @bba/<area>/menu" projects/web "from '@bba/($area_alt)/" "from '@bba/($area_alt)/menu'"
+# The initial bundle (web/CLAUDE.md, "The initial bundle"): the barrel would bring every ui file an area uses into main.
+check "the shell imports ui by file (@bba/ui/<file>), never the @bba/ui barrel" projects/web "from '@bba/ui'"
 
 if [[ $fail -ne 0 ]]; then
   exit 1

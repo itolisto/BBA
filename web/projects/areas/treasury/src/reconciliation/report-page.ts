@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effec
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { type BankReconciliationReport, type ReconciliationGroup, TreApi } from '@bba/api';
+import type { BankReconciliationReport, ReconciliationGroup } from '@bba/api';
+import { TreApi } from '@bba/api/tre';
 import { type ApiError, FileDownload, errorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,

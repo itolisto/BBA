@@ -3,7 +3,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
-import { type BankAccountResponse, FinApi, TreApi } from '@bba/api';
+import type { BankAccountResponse } from '@bba/api';
+import { FinApi } from '@bba/api/fin';
+import { TreApi } from '@bba/api/tre';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,

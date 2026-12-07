@@ -1,6 +1,6 @@
 import { HttpContextToken, HttpErrorResponse, HttpInterceptorFn, HttpRequest } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { AuthApi } from '@bba/api';
+import { AuthApi } from '@bba/api/auth';
 import { Observable, catchError, defer, finalize, firstValueFrom, from, of, shareReplay, switchMap, throwError } from 'rxjs';
 import { toApiError } from '../errors/api-error';
 import { withTextBody } from '../http/file-download';

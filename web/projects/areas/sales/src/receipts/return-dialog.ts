@@ -4,7 +4,8 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
-import { type ReceiptResponse, SalApi } from '@bba/api';
+import type { ReceiptResponse } from '@bba/api';
+import { SalApi } from '@bba/api/sal';
 import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import { BannerComponent, ButtonComponent, type ConfirmErrorLink, FieldComponent, TableComponent, formatDate, formatMoney } from '@bba/ui';
 import { reconciledVoidLink, reconciledVoidParams } from '@bba/widgets';

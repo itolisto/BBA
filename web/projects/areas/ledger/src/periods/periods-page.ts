@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { PerApi, type PeriodResponse } from '@bba/api';
+import type { PeriodResponse } from '@bba/api';
+import { PerApi } from '@bba/api/per';
 import { type ApiError, IdempotencyKey, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,

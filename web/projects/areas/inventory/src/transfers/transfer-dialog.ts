@@ -3,7 +3,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { type AbstractControl, FormControl, FormGroup, ReactiveFormsModule, type ValidationErrors, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
-import { type BranchRef, InvApi, type TransferResponse } from '@bba/api';
+import type { BranchRef, TransferResponse } from '@bba/api';
+import { InvApi } from '@bba/api/inv';
 import { IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,

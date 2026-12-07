@@ -3,7 +3,9 @@ import { type AbstractControl, FormControl, FormGroup, ReactiveFormsModule, type
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { Router } from '@angular/router';
-import { type CashSessionResponse, DimApi, PosApi } from '@bba/api';
+import type { CashSessionResponse } from '@bba/api';
+import { DimApi } from '@bba/api/dim';
+import { PosApi } from '@bba/api/pos';
 import { IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import { BannerComponent, ButtonComponent, MoneyInputComponent, type SelectOption, SelectComponent, formatMoney } from '@bba/ui';
 import { loadDimensionOptions } from '@bba/widgets';

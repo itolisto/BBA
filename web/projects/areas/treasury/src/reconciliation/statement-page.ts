@@ -1,16 +1,16 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
-import {
-  type BankMatchResponse,
-  type BankMovementResponse,
-  type BankStatementResponse,
-  type BookItemResponse,
-  type CardSettlementResponse,
-  type StatementLineResponse,
-  type SuggestionResponse,
-  TreApi
+import type {
+  BankMatchResponse,
+  BankMovementResponse,
+  BankStatementResponse,
+  BookItemResponse,
+  CardSettlementResponse,
+  StatementLineResponse,
+  SuggestionResponse
 } from '@bba/api';
+import { TreApi } from '@bba/api/tre';
 import { type ApiError, IdempotencyKey, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,

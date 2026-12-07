@@ -10,21 +10,14 @@ import {
   Validators
 } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import {
-  type AccountResponse,
-  type BankAccountResponse,
-  type CashSessionResponse,
-  CliApi,
-  CoaApi,
-  type CustomerResponse,
-  DimApi,
-  InvApi,
-  PosApi,
-  type ProductResponse,
-  SalApi,
-  type SaleResponse,
-  TreApi
-} from '@bba/api';
+import type { AccountResponse, BankAccountResponse, CashSessionResponse, CustomerResponse, ProductResponse, SaleResponse } from '@bba/api';
+import { CliApi } from '@bba/api/cli';
+import { CoaApi } from '@bba/api/coa';
+import { DimApi } from '@bba/api/dim';
+import { InvApi } from '@bba/api/inv';
+import { PosApi } from '@bba/api/pos';
+import { SalApi } from '@bba/api/sal';
+import { TreApi } from '@bba/api/tre';
 import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,

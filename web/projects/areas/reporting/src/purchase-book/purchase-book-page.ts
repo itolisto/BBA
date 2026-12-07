@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effec
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { RepApi, type PurchasesBookResponse, type PurchasesBookRow } from '@bba/api';
+import type { PurchasesBookResponse, PurchasesBookRow } from '@bba/api';
+import { RepApi } from '@bba/api/rep';
 import { SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,

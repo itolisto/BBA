@@ -3,7 +3,8 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { MatIcon } from '@angular/material/icon';
 import { Router } from '@angular/router';
-import { type ImportDteBatchRequest, IntApi } from '@bba/api';
+import type { ImportDteBatchRequest } from '@bba/api';
+import { IntApi } from '@bba/api/int';
 import { IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,

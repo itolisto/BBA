@@ -1,4 +1,5 @@
-import { type CashSessionResponse, PosApi } from '@bba/api';
+import type { CashSessionResponse } from '@bba/api';
+import { PosApi } from '@bba/api/pos';
 import { firstValueFrom } from 'rxjs';
 
 /** The largest page UC-POS-001 answers; a person holds one open session per branch (BR-POS-001), far fewer. */

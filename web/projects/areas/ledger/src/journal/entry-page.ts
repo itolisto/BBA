@@ -2,7 +2,10 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, injec
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormArray, FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { type AccountResponse, CoaApi, DimApi, JrnApi } from '@bba/api';
+import type { AccountResponse } from '@bba/api';
+import { CoaApi } from '@bba/api/coa';
+import { DimApi } from '@bba/api/dim';
+import { JrnApi } from '@bba/api/jrn';
 import { type ApiError, IdempotencyKey, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,

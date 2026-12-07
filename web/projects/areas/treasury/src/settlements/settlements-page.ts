@@ -2,7 +2,10 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effec
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { type CardSettlementResponse, CoaApi, FinApi, TreApi } from '@bba/api';
+import type { CardSettlementResponse } from '@bba/api';
+import { CoaApi } from '@bba/api/coa';
+import { FinApi } from '@bba/api/fin';
+import { TreApi } from '@bba/api/tre';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   DateInputComponent,

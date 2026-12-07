@@ -2,7 +2,9 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, i
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { CoaApi, FinApi, type GeneralLedgerResponse, type LedgerLine } from '@bba/api';
+import type { GeneralLedgerResponse, LedgerLine } from '@bba/api';
+import { CoaApi } from '@bba/api/coa';
+import { FinApi } from '@bba/api/fin';
 import { SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,

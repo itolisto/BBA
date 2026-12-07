@@ -4,8 +4,15 @@
 //
 //   schema.ts       types of the whole contract (openapi-typescript)
 //   models.ts       one alias per schema: `AccountResponse`, `SignInRequest`, ...
-//   <tag>.api.ts    one injectable service per OpenAPI tag (tag = backend module prefix): `AuthApi`, `CoaApi`
-//   public-api.ts   the `@bba/api` entry
+//   <tag>.api.ts    one injectable service per OpenAPI tag (tag = backend module prefix): `AuthApi`, `CoaApi`; each is its
+//                   own entry, `@bba/api/<tag>` (`import { CoaApi } from '@bba/api/coa'`)
+//   public-api.ts   the `@bba/api` entry: the models, `Params` and the If-Match helpers, never a service
+//
+// A service stays out of `@bba/api` on purpose. The bundler places a file in every chunk whose entry reaches it through static
+// imports, used there or not, and a `providedIn: 'root'` service is kept wherever it is reached. A barrel that re-exported every
+// service would put each one in a chunk shared by every importer of the barrel, and in the initial bundle once the shell or
+// `core` imported it (2026-12-07: all of them were in `main`). Imported by its own entry, a service lands in the lazy chunk of
+// the areas that use it (web/CLAUDE.md, "API client").
 //
 // Every operation becomes one method named by its operationId. Path, query and header parameters go in one
 // `params` object typed by the contract; the JSON body is the second argument. An operation that declares an `If-Match`
@@ -185,13 +192,9 @@ const files = {
 for (const [tag, operations] of [...byTag.entries()].sort(([a], [b]) => a.localeCompare(b))) {
   files[`${tag.toLowerCase()}.api.ts`] = serviceSource(tag, operations);
 }
+// No service here: each one is imported from `@bba/api/<tag>` (see the header).
 files['public-api.ts'] =
-  HEADER +
-  "export * from './models';\nexport type { Params } from './http';\nexport { VERSIONED_BY, versionedBy } from './http';\n" +
-  [...byTag.keys()]
-    .sort()
-    .map((tag) => `export * from './${tag.toLowerCase()}.api';\n`)
-    .join('');
+  HEADER + "export * from './models';\nexport type { Params } from './http';\nexport { VERSIONED_BY, versionedBy } from './http';\n";
 
 mkdirSync(OUT, { recursive: true });
 for (const stale of readdirSync(OUT)) {

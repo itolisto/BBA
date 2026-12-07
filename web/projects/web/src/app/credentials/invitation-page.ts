@@ -1,9 +1,14 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { AuthApi, type InvitationResponse } from '@bba/api';
+import type { InvitationResponse } from '@bba/api';
+import { AuthApi } from '@bba/api/auth';
 import { type ApiError, SessionService, errorKey, fieldErrorKey, toApiError } from '@bba/core';
-import { AuthCardComponent, BannerComponent, ButtonComponent, FieldComponent, SpinnerComponent } from '@bba/ui';
+import { AuthCardComponent } from '@bba/ui/auth-card';
+import { BannerComponent } from '@bba/ui/banner';
+import { ButtonComponent } from '@bba/ui/button';
+import { FieldComponent } from '@bba/ui/field';
+import { SpinnerComponent } from '@bba/ui/spinner';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { PASSWORD_MAX, PASSWORD_MIN, passwordsMatch, takeLinkToken } from './link-token';

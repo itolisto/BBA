@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effec
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { SalApi, type SalesBookResponse } from '@bba/api';
+import type { SalesBookResponse } from '@bba/api';
+import { SalApi } from '@bba/api/sal';
 import { SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   EmptyStateComponent,

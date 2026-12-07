@@ -72,7 +72,8 @@ if [[ $web -eq 1 ]]; then
     else
       step "web: unit tests (affected)" in_web node scripts/test-affected.mjs
     fi
-    step "web: production build" in_web npx ng build
+    step "web: production build" in_web npx ng build --stats-json
+    step "web: initial bundle" in_web node scripts/check-initial.mjs
     if [[ $e2e -eq 1 ]]; then
       step "web: e2e (own stack)" bash scripts/e2e.sh
     fi

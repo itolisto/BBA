@@ -1,6 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
-import { DimApi, type DimensionValueResponse } from '@bba/api';
+import type { DimensionValueResponse } from '@bba/api';
+import { DimApi } from '@bba/api/dim';
 import { errorKey, toApiError } from '@bba/core';
 import { ConfirmDialogService, ToastService, dialogSize } from '@bba/ui';
 import { firstValueFrom } from 'rxjs';

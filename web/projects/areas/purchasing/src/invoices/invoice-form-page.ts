@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { Router } from '@angular/router';
-import { PayApi, type SupplierInvoiceRequest } from '@bba/api';
+import type { SupplierInvoiceRequest } from '@bba/api';
+import { PayApi } from '@bba/api/pay';
 import { ButtonComponent, PageHeaderComponent, ToastService } from '@bba/ui';
 import { InvoiceFormComponent } from '@bba/widgets';
 import { TranslatePipe } from '@ngx-translate/core';

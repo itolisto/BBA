@@ -1,4 +1,7 @@
-import { type AccountResponse, CoaApi, DimApi, InvApi, type ItemClassResponse } from '@bba/api';
+import type { AccountResponse, ItemClassResponse } from '@bba/api';
+import { CoaApi } from '@bba/api/coa';
+import { DimApi } from '@bba/api/dim';
+import { InvApi } from '@bba/api/inv';
 import type { ComboOption } from '@bba/ui';
 import { firstValueFrom } from 'rxjs';
 

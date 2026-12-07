@@ -1,16 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
-import {
-  CoaApi,
-  PayApi,
-  SupApi,
-  type SupplierInvoiceResponse,
-  type SupplierPaymentResponse,
-  type SupplierRef,
-  type SupplierResponse,
-  type SystemAccountResponse
-} from '@bba/api';
+import type { SupplierInvoiceResponse, SupplierPaymentResponse, SupplierRef, SupplierResponse, SystemAccountResponse } from '@bba/api';
+import { CoaApi } from '@bba/api/coa';
+import { PayApi } from '@bba/api/pay';
+import { SupApi } from '@bba/api/sup';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,

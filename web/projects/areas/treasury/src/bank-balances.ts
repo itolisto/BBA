@@ -1,4 +1,4 @@
-import { FinApi } from '@bba/api';
+import { FinApi } from '@bba/api/fin';
 import { todayInGuatemala } from '@bba/ui';
 import { firstValueFrom } from 'rxjs';
 import { balancesByCode } from './movement-rules';

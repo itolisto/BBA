@@ -1,7 +1,8 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Router } from '@angular/router';
-import { AuthApi, type SignInRequest, type SignInResponse } from '@bba/api';
+import type { SignInRequest, SignInResponse } from '@bba/api';
+import { AuthApi } from '@bba/api/auth';
 import { Observable, firstValueFrom, tap } from 'rxjs';
 import { SessionStore } from './session.store';
 

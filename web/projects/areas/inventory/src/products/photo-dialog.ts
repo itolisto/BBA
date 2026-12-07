@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, inject, signal } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
-import { InvApi, type ProductResponse } from '@bba/api';
+import type { ProductResponse } from '@bba/api';
+import { InvApi } from '@bba/api/inv';
 import { errorKey, toApiError } from '@bba/core';
 import { ButtonComponent, FileUploadComponent, ThumbnailComponent } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';

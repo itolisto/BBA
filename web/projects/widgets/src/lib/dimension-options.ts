@@ -1,4 +1,5 @@
-import { DimApi, type DimensionValueResponse } from '@bba/api';
+import type { DimensionValueResponse } from '@bba/api';
+import { DimApi } from '@bba/api/dim';
 import type { ComboOption } from '@bba/ui';
 import { firstValueFrom } from 'rxjs';
 

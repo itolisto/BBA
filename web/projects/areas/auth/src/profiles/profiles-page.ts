@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
-import { AuthApi, type ProfileResponse } from '@bba/api';
+import type { ProfileResponse } from '@bba/api';
+import { AuthApi } from '@bba/api/auth';
 import { type ApiError, toApiError } from '@bba/core';
 import { CardComponent, EmptyStateComponent, ErrorStateComponent, SpinnerComponent, formatCount } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';

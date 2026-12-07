@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { NumApi, type NumberSeriesResponse } from '@bba/api';
+import type { NumberSeriesResponse } from '@bba/api';
+import { NumApi } from '@bba/api/num';
 import { type ApiError, toApiError } from '@bba/core';
 import {
   ButtonComponent,

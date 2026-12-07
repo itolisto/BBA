@@ -1,6 +1,9 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { type EntryResponse, JrnApi, type EntryLineResponse, PosApi, SalApi } from '@bba/api';
+import type { EntryResponse, EntryLineResponse } from '@bba/api';
+import { JrnApi } from '@bba/api/jrn';
+import { PosApi } from '@bba/api/pos';
+import { SalApi } from '@bba/api/sal';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,

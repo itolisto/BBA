@@ -1,13 +1,8 @@
-import {
-  type AccountResponse,
-  type BankAccountResponse,
-  CliApi,
-  CoaApi,
-  type CustomerResponse,
-  InvApi,
-  type ProductResponse,
-  TreApi
-} from '@bba/api';
+import type { AccountResponse, BankAccountResponse, CustomerResponse, ProductResponse } from '@bba/api';
+import { CliApi } from '@bba/api/cli';
+import { CoaApi } from '@bba/api/coa';
+import { InvApi } from '@bba/api/inv';
+import { TreApi } from '@bba/api/tre';
 import { firstValueFrom } from 'rxjs';
 
 /** The largest page the offset lists answer (`PAGE_SIZE_INVALID` above it). */

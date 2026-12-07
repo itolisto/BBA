@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { CliApi, type CustomerResponse } from '@bba/api';
+import type { CustomerResponse } from '@bba/api';
+import { CliApi } from '@bba/api/cli';
 import { type ApiError, toApiError } from '@bba/core';
 import {
   ButtonComponent,

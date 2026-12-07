@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { SupApi, type SupplierResponse } from '@bba/api';
+import type { SupplierResponse } from '@bba/api';
+import { SupApi } from '@bba/api/sup';
 import { type ApiError, toApiError } from '@bba/core';
 import {
   ButtonComponent,

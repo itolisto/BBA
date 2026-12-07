@@ -3,7 +3,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { Router } from '@angular/router';
-import { AuthApi, type ProfileResponse, type UserResponse } from '@bba/api';
+import type { ProfileResponse, UserResponse } from '@bba/api';
+import { AuthApi } from '@bba/api/auth';
 import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,

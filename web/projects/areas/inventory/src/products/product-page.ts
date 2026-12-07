@@ -3,7 +3,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
-import { type EffectiveRef, InvApi, type MovementResponse, type ProductPurchase, type ProductResponse } from '@bba/api';
+import type { EffectiveRef, MovementResponse, ProductPurchase, ProductResponse } from '@bba/api';
+import { InvApi } from '@bba/api/inv';
 import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,

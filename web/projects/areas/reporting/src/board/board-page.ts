@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effec
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { Router } from '@angular/router';
-import { type BoardKpis, type BoardResponse, type BoardYear, type Figure, RepApi } from '@bba/api';
+import type { BoardKpis, BoardResponse, BoardYear, Figure } from '@bba/api';
+import { RepApi } from '@bba/api/rep';
 import {
   BarChartComponent,
   type BarChartRow,

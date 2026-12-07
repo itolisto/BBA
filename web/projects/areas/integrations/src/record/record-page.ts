@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { type DteRowResponse, IntApi, PayApi, type SupplierInvoiceRequest } from '@bba/api';
+import type { DteRowResponse, SupplierInvoiceRequest } from '@bba/api';
+import { IntApi } from '@bba/api/int';
+import { PayApi } from '@bba/api/pay';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,

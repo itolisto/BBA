@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, untracked } from '@angular/core';
-import { FinApi, type IncomeStatementResponse } from '@bba/api';
+import type { IncomeStatementResponse } from '@bba/api';
+import { FinApi } from '@bba/api/fin';
 import { ErrorStateComponent, SpinnerComponent, TableComponent, formatMoney } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';

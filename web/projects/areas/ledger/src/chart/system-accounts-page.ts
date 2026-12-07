@@ -3,7 +3,8 @@ import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { Router } from '@angular/router';
-import { CoaApi, type SystemAccountResponse } from '@bba/api';
+import type { SystemAccountResponse } from '@bba/api';
+import { CoaApi } from '@bba/api/coa';
 import { type ApiError, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,

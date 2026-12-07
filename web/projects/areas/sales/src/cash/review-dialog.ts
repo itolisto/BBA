@@ -3,7 +3,8 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { Router } from '@angular/router';
-import { type CashSessionResponse, PosApi } from '@bba/api';
+import type { CashSessionResponse } from '@bba/api';
+import { PosApi } from '@bba/api/pos';
 import { IdempotencyKey, SessionStore, errorKey, toApiError } from '@bba/core';
 import { BannerComponent, ButtonComponent, FieldComponent, StatusTagComponent, formatInstant, formatMoney } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';

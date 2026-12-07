@@ -3,17 +3,11 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { type AbstractControl, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
-import {
-  type AccountResponse,
-  CliApi,
-  CoaApi,
-  type CustomerDimensionRef,
-  type CustomerRequest,
-  type CustomerResponse,
-  DimApi,
-  type SystemAccountResponse,
-  TreApi
-} from '@bba/api';
+import type { AccountResponse, CustomerDimensionRef, CustomerRequest, CustomerResponse, SystemAccountResponse } from '@bba/api';
+import { CliApi } from '@bba/api/cli';
+import { CoaApi } from '@bba/api/coa';
+import { DimApi } from '@bba/api/dim';
+import { TreApi } from '@bba/api/tre';
 import { IdempotencyKey, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,

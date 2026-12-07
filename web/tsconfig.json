@@ -1,4 +1,6 @@
-/* Paths point at source public-api.ts files: nothing is built into dist/ (ADR-0013). */
+/* Paths point at source files: nothing is built into dist/ (ADR-0013). Each project's entry is its public-api.ts; besides it, each
+   generated service is its own entry (@bba/api/<tag>) and so is each ui file (@bba/ui/<file>), so that a lazy area's code stays
+   out of the initial bundle (web/CLAUDE.md, "The initial bundle"). */
 {
   "compileOnSave": false,
   "compilerOptions": {
@@ -16,8 +18,10 @@
     "module": "preserve",
     "paths": {
       "@bba/api": ["./projects/api/public-api.ts"],
+      "@bba/api/*": ["./projects/api/*.api.ts"],
       "@bba/core": ["./projects/core/src/public-api.ts"],
       "@bba/ui": ["./projects/ui/src/public-api.ts"],
+      "@bba/ui/*": ["./projects/ui/src/lib/*"],
       "@bba/widgets": ["./projects/widgets/src/public-api.ts"],
       "@bba/ledger": ["./projects/areas/ledger/src/public-api.ts"],
       "@bba/ledger/menu": ["./projects/areas/ledger/src/ledger.menu.ts"],

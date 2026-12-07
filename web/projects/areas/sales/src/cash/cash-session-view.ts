@@ -2,7 +2,8 @@ import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
-import { type CashDepositCorrectionResponse, type CashSessionDeposit, type CashSessionResponse, PosApi } from '@bba/api';
+import type { CashDepositCorrectionResponse, CashSessionDeposit, CashSessionResponse } from '@bba/api';
+import { PosApi } from '@bba/api/pos';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,

@@ -11,13 +11,8 @@ import {
 } from '@angular/forms';
 import { MatIcon } from '@angular/material/icon';
 import { Router, RouterLink } from '@angular/router';
-import {
-  type BankAccountResponse,
-  type BankStatementResponse,
-  type ImportLineRequest,
-  type ImportStatementRequest,
-  TreApi
-} from '@bba/api';
+import type { BankAccountResponse, BankStatementResponse, ImportLineRequest, ImportStatementRequest } from '@bba/api';
+import { TreApi } from '@bba/api/tre';
 import { IdempotencyKey, SessionStore, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,

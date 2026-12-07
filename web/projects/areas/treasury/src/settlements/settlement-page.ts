@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { type CardSettlementResponse, TreApi } from '@bba/api';
+import type { CardSettlementResponse } from '@bba/api';
+import { TreApi } from '@bba/api/tre';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,

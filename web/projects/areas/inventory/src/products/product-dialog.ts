@@ -11,7 +11,11 @@ import {
 } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
-import { type AccountResponse, CoaApi, DimApi, InvApi, type PriceTier, type ProductRequest, type ProductResponse, SupApi } from '@bba/api';
+import type { AccountResponse, PriceTier, ProductRequest, ProductResponse } from '@bba/api';
+import { CoaApi } from '@bba/api/coa';
+import { DimApi } from '@bba/api/dim';
+import { InvApi } from '@bba/api/inv';
+import { SupApi } from '@bba/api/sup';
 import { IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,

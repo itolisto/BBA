@@ -2,7 +2,10 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effec
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { InvApi, PurApi, type PurchaseOrderResponse, SupApi } from '@bba/api';
+import type { PurchaseOrderResponse } from '@bba/api';
+import { InvApi } from '@bba/api/inv';
+import { PurApi } from '@bba/api/pur';
+import { SupApi } from '@bba/api/sup';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,

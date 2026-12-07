@@ -3,7 +3,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
-import { type CashSessionResponse, type CashSettingsResponse, DimApi, PosApi } from '@bba/api';
+import type { CashSessionResponse, CashSettingsResponse } from '@bba/api';
+import { DimApi } from '@bba/api/dim';
+import { PosApi } from '@bba/api/pos';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,

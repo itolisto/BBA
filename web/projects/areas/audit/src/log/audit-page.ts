@@ -3,7 +3,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { Router } from '@angular/router';
-import { AudApi, AuthApi, type AuditEventResponse } from '@bba/api';
+import type { AuditEventResponse } from '@bba/api';
+import { AudApi } from '@bba/api/aud';
+import { AuthApi } from '@bba/api/auth';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,

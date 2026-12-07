@@ -19,6 +19,7 @@
     "test:affected": "node scripts/test-affected.mjs",
     "boundaries": "bash scripts/check-boundaries.sh",
     "i18n:check": "node scripts/i18n-check.mjs",
+    "initial:check": "npm run build -- --stats-json && node scripts/check-initial.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "icons:fetch": "node scripts/fetch-icons.mjs",

@@ -3,7 +3,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
-import { type DteBatchResponse, type DteIssue, type DteRowResponse, IntApi } from '@bba/api';
+import type { DteBatchResponse, DteIssue, DteRowResponse } from '@bba/api';
+import { IntApi } from '@bba/api/int';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,

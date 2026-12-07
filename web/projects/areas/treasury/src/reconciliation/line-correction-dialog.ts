@@ -4,15 +4,10 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { Router } from '@angular/router';
-import {
-  type AccountResponse,
-  type CashDepositCorrectionRequest,
-  type CashSessionDeposit,
-  type CashSessionResponse,
-  CoaApi,
-  DimApi,
-  PosApi
-} from '@bba/api';
+import type { AccountResponse, CashDepositCorrectionRequest, CashSessionDeposit, CashSessionResponse } from '@bba/api';
+import { CoaApi } from '@bba/api/coa';
+import { DimApi } from '@bba/api/dim';
+import { PosApi } from '@bba/api/pos';
 import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,

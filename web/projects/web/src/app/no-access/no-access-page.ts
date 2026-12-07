@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { CardComponent, PageHeaderComponent } from '@bba/ui';
+import { CardComponent } from '@bba/ui/card';
+import { PageHeaderComponent } from '@bba/ui/page-header';
 import { TranslatePipe } from '@ngx-translate/core';
 
 /** A screen the user may not open, reached by a direct link (UC-AUTH-004 TC-08, UC-COA-001 E1). The server refuses it too. */

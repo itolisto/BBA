@@ -1,4 +1,5 @@
-import { type BankAccountResponse, TreApi } from '@bba/api';
+import type { BankAccountResponse } from '@bba/api';
+import { TreApi } from '@bba/api/tre';
 import type { TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import type { Period } from '../reconciliation-rules';

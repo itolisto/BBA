@@ -1,4 +1,6 @@
-import { type BranchRef, InvApi, type ProductResponse, SupApi, type SupplierResponse } from '@bba/api';
+import type { BranchRef, ProductResponse, SupplierResponse } from '@bba/api';
+import { InvApi } from '@bba/api/inv';
+import { SupApi } from '@bba/api/sup';
 import type { ComboOption } from '@bba/ui';
 import { firstValueFrom } from 'rxjs';
 

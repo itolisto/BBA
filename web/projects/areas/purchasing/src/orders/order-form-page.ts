@@ -10,7 +10,11 @@ import {
   Validators
 } from '@angular/forms';
 import { Router } from '@angular/router';
-import { DimApi, InvApi, PurApi, type PurchaseOrderResponse, SupApi, type SupplierResponse } from '@bba/api';
+import type { PurchaseOrderResponse, SupplierResponse } from '@bba/api';
+import { DimApi } from '@bba/api/dim';
+import { InvApi } from '@bba/api/inv';
+import { PurApi } from '@bba/api/pur';
+import { SupApi } from '@bba/api/sup';
 import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,

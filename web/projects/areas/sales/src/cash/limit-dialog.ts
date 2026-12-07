@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { type AbstractControl, FormControl, FormGroup, ReactiveFormsModule, type ValidationErrors, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
-import { type CashSettingsResponse, PosApi } from '@bba/api';
+import type { CashSettingsResponse } from '@bba/api';
+import { PosApi } from '@bba/api/pos';
 import { errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import { ButtonComponent, MoneyInputComponent, formatMoney } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';

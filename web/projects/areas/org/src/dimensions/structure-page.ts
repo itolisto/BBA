@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { DimApi, type DimensionValueResponse } from '@bba/api';
+import type { DimensionValueResponse } from '@bba/api';
+import { DimApi } from '@bba/api/dim';
 import { type ApiError, toApiError } from '@bba/core';
 import { CardComponent, ErrorStateComponent, SpinnerComponent, StatusTagComponent, TableComponent, formatCount } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';

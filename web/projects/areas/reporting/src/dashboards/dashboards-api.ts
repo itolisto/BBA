@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
-import { type ControlsResponse, type DashboardResponse, type MonthlyResultsResponse, type PendingResponse, RepApi } from '@bba/api';
+import type { ControlsResponse, DashboardResponse, MonthlyResultsResponse, PendingResponse } from '@bba/api';
+import { RepApi } from '@bba/api/rep';
 import { type Observable } from 'rxjs';
 import { dashboardQuery } from './params';
 

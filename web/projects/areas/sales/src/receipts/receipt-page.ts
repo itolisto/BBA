@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
-import { type ReceiptResponse, SalApi } from '@bba/api';
+import type { ReceiptResponse } from '@bba/api';
+import { SalApi } from '@bba/api/sal';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,

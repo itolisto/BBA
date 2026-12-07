@@ -1,14 +1,19 @@
 import { BreakpointObserver } from '@angular/cdk/layout';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, Injector, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSidenav, MatSidenavContainer, MatSidenavContent } from '@angular/material/sidenav';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { APP_VERSION, SessionService, SessionStore } from '@bba/core';
-import { BREAKPOINTS, ButtonComponent, ConfirmDialogService, SidenavComponent, ThemeService, ToastService, dialogSize } from '@bba/ui';
+import { BREAKPOINTS } from '@bba/ui/breakpoints';
+import { ButtonComponent } from '@bba/ui/button';
+import { dialogSize } from '@bba/ui/dialog';
+import { SidenavComponent } from '@bba/ui/sidenav';
+import { ThemeService } from '@bba/ui/theme';
+import { ToastService } from '@bba/ui/toast';
 import { TranslatePipe } from '@ngx-translate/core';
 import { filter, firstValueFrom, map } from 'rxjs';
-import { ChangePasswordDialog } from '../credentials/change-password-dialog';
+import type { ChangePasswordDialog } from '../credentials/change-password-dialog';
 import { MENU } from './menu';
 import { buildRail } from './rail';
 
@@ -26,7 +31,7 @@ import { buildRail } from './rail';
 export class ShellLayout {
   private readonly store = inject(SessionStore);
   private readonly session = inject(SessionService);
-  private readonly confirm = inject(ConfirmDialogService);
+  private readonly injector = inject(Injector);
   protected readonly theme = inject(ThemeService);
   private readonly dialog = inject(MatDialog);
   private readonly toast = inject(ToastService);
@@ -67,10 +72,10 @@ export class ShellLayout {
 
   /** UC-AUTH-013: the dialog changes the password; this session stays and the others end. */
   protected async changePassword(): Promise<void> {
+    // Loaded when opened: its form (Material form field, Angular forms) is not part of the initial bundle (web/CLAUDE.md).
+    const { ChangePasswordDialog: dialog } = await import('../credentials/change-password-dialog');
     const changed = await firstValueFrom(
-      this.dialog
-        .open<ChangePasswordDialog, void, boolean>(ChangePasswordDialog, { ...dialogSize('sm'), autoFocus: 'first-tabbable' })
-        .afterClosed()
+      this.dialog.open<ChangePasswordDialog, void, boolean>(dialog, { ...dialogSize('sm'), autoFocus: 'first-tabbable' }).afterClosed()
     );
     if (changed) this.toast.success('web.changePassword.done');
   }
@@ -78,8 +83,10 @@ export class ShellLayout {
   /** UC-AUTH-003 step 1: the user is asked first; cancelling keeps the session. */
   protected async signOut(): Promise<void> {
     if (this.signingOut()) return;
+    // Loaded when asked, like the password dialog: the confirmation's reason field is not part of the initial bundle.
+    const { ConfirmDialogService } = await import('@bba/ui/confirm-dialog');
     const confirmed = await firstValueFrom(
-      this.confirm.confirm({
+      this.injector.get(ConfirmDialogService).confirm({
         title: 'web.shell.signOutConfirm.title',
         message: 'web.shell.signOutConfirm.message',
         params: { company: this.me()?.tenant.name },

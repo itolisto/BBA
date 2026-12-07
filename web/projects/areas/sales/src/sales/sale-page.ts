@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { SalApi, type SaleDimensionRef, type SaleResponse } from '@bba/api';
+import type { SaleDimensionRef, SaleResponse } from '@bba/api';
+import { SalApi } from '@bba/api/sal';
 import { type ApiError, IdempotencyKey, SessionStore, toApiError } from '@bba/core';
 import {
   BannerComponent,

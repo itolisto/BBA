@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { type BookEntry, FinApi, type JournalBookResponse } from '@bba/api';
+import type { BookEntry, JournalBookResponse } from '@bba/api';
+import { FinApi } from '@bba/api/fin';
 import {
   BannerComponent,
   ButtonComponent,

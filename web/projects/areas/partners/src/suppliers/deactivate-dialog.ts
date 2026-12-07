@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
-import { SupApi, type SupplierResponse } from '@bba/api';
+import type { SupplierResponse } from '@bba/api';
+import { SupApi } from '@bba/api/sup';
 import { errorKey, toApiError } from '@bba/core';
 import { ButtonComponent, FieldComponent, type SelectOption, SelectComponent, formatMoney } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';

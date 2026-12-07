@@ -10,18 +10,13 @@ import {
   Validators
 } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import {
-  type AccountResponse,
-  CoaApi,
-  DimApi,
-  InvApi,
-  type OpenOrderView,
-  PurApi,
-  SupApi,
-  type SupplierInvoiceRequest,
-  type SupplierResponse,
-  TreApi
-} from '@bba/api';
+import type { AccountResponse, OpenOrderView, SupplierInvoiceRequest, SupplierResponse } from '@bba/api';
+import { CoaApi } from '@bba/api/coa';
+import { DimApi } from '@bba/api/dim';
+import { InvApi } from '@bba/api/inv';
+import { PurApi } from '@bba/api/pur';
+import { SupApi } from '@bba/api/sup';
+import { TreApi } from '@bba/api/tre';
 import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
