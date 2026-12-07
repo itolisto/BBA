@@ -42,7 +42,8 @@ Global styles handle these; features never override them.
 |---|---|
 | Hover | `bg-sunken` on rows, options, menu items and clickable cards. Buttons change colour only (`motion.fast`). Nothing lifts or casts a shadow on hover. |
 | Focus-visible | `focus-ring` (`focus-ring-on-dark` on the navigation), `focus.ring-width` solid with `focus.ring-offset`; negative offset inside rows and cards so the ring stays inside the surface. Never `outline: none` without a replacement. |
-| Active navigation item | `nav-active-bg`, `nav-active-text`, weight 600, icon `FILL=1`, the gold rule, `aria-current="page"`. |
+| Active navigation item | The `nav-active-bg`→`nav-active-bg-end` gradient, `nav-active-text`, bold, icon `FILL=1`, an `accent-light` dot, `aria-current="page"`. |
+| Navigation item "Próximamente" | `nav-text-muted`, the tag "Próximamente", `aria-disabled="true"`, no `href`, not focusable. |
 | Selected (row, tree node, card, filter-rail button) | `bg-selected` plus a cue that is not colour (its checked control, a check icon, or `aria-pressed`/`aria-checked` with the visible pressed style). No outline, no left edge. |
 | Checked (checkbox, radio, switch) | `brand` fill with `on-brand` mark; a switch shows its state word beside it. |
 | Disabled | `text-muted` on `bg-sunken`, the outline kept, `cursor: not-allowed`. Never opacity. The reason is explained in a `bba-tooltip` or a hint when it is not obvious ("Período cerrado", "Requiere `journal.post`"). |

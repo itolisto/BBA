@@ -1,13 +1,14 @@
 import { expect, test } from '@playwright/test';
 import { postEntry } from './support/api';
 import { USERS, signIn } from './support/session';
+import { openMenuEntry } from './support/menu';
 
 test.describe('UC-NUM-001 List the number series of a year', () => {
   test('TC-NUM-001-01 series on screen', async ({ page }) => {
     await signIn(page, USERS.admin);
     // At least one journal number this year, whatever the stack already holds.
     const entry = await postEntry(page, `e2e series ${Date.now()}`);
-    await page.locator('[data-menu="number-series"]').click();
+    await openMenuEntry(page, 'number-series');
     await expect(page.getByRole('heading', { name: 'Series de numeración' })).toBeVisible();
 
     const journal = page.locator('tr[data-type="DI"]');

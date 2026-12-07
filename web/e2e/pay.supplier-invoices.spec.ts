@@ -16,6 +16,7 @@ import {
   voidAll
 } from './support/supplier-invoices';
 import { personPage } from './support/suppliers';
+import { openMenuEntry } from './support/menu';
 
 // The invoices are recorded in the first demo company by its accountant (contador@), from the seeded supplier "Distribuidora La
 // Económica" (UTILIDADES, GENERAL_12, no ISR withholding, 30 credit days, limit Q25,000.00), and voided in `finally` by its finance
@@ -69,7 +70,7 @@ test.describe('UC-PAY-001 List supplier invoices', () => {
     try {
       const invoice = await recordExpenseInvoice(page);
       id = invoice.id;
-      await page.locator('[data-menu="supplier-invoices"]').click();
+      await openMenuEntry(page, 'supplier-invoices');
       await expect(page.getByRole('heading', { name: 'Facturas de proveedor', level: 1 })).toBeVisible();
       await page.getByTestId('invoice-search').getByRole('searchbox').fill(invoice.dteNumber);
       await expect(page).toHaveURL(new RegExp(`q=${invoice.dteNumber}`));
@@ -157,7 +158,7 @@ test.describe('UC-PAY-003 Record a supplier invoice', () => {
     let id: string | null = null;
     try {
       const dte = freshDte();
-      await page.locator('[data-menu="supplier-invoices"]').click();
+      await openMenuEntry(page, 'supplier-invoices');
       await page.getByTestId('new-invoice').click();
       await expect(page).toHaveURL(/\/compras\/facturas\/nueva$/);
       await expect(page.getByTestId('form-lines')).toBeVisible();
@@ -403,7 +404,7 @@ test.describe('UC-PAY-005 See the payables aged by supplier', () => {
       const expected = await openBalance(page, supplier);
 
       const treasury = await personPage(browser, USERS.treasury);
-      await treasury.locator('[data-menu="payables"]').click();
+      await openMenuEntry(treasury, 'payables');
       await expect(treasury.getByRole('heading', { name: 'Cuentas por pagar', level: 1 })).toBeVisible();
       await expect(treasury.getByTestId('tile-total')).toBeVisible();
       await expect(treasury.getByTestId('tile-current')).toBeVisible();

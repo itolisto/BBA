@@ -9,7 +9,8 @@ import { BREAKPOINTS, ButtonComponent, ConfirmDialogService, SidenavComponent, T
 import { TranslatePipe } from '@ngx-translate/core';
 import { filter, firstValueFrom, map } from 'rxjs';
 import { ChangePasswordDialog } from '../credentials/change-password-dialog';
-import { MENU, visibleMenu } from './menu';
+import { MENU } from './menu';
+import { buildRail } from './rail';
 
 /**
  * The signed-in frame: the side menu filtered by permissions with the user and "Salir" at its foot (UC-AUTH-004 step 5,
@@ -32,8 +33,9 @@ export class ShellLayout {
 
   protected readonly me = this.store.me;
   protected readonly menu = computed(() => {
-    this.store.permissions();
-    return visibleMenu(MENU, (permission) => this.store.can(permission));
+    const permissions = this.store.permissions();
+    // "Próximamente" entries show once the user holds any permission; a user with none sees only "Inicio".
+    return buildRail(MENU, (permission) => permissions.has(permission), permissions.size > 0);
   });
   protected readonly narrow = toSignal(
     inject(BreakpointObserver)

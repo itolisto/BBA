@@ -14,6 +14,7 @@ import {
 } from './support/purchase-orders';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
+import { openMenuEntry } from './support/menu';
 
 // The orders are made in the first demo company, from its seeded active supplier, branch and product, by its purchasing assistant
 // (compras@), reviewer (revisor@) and logistics manager (logistica@): three people, as segregation of duties needs (BR-APR-002).
@@ -41,7 +42,7 @@ test.describe('UC-PUR-001 List purchase orders', () => {
     try {
       const order = await createOrder(page, 1);
       id = order.id;
-      await page.locator('[data-menu="purchase-orders"]').click();
+      await openMenuEntry(page, 'purchase-orders');
       await expect(page.getByRole('heading', { name: 'Órdenes de compra', level: 1 })).toBeVisible();
       await page.getByTestId('status-chips').getByRole('button', { name: 'Borrador' }).click();
       await expect(page).toHaveURL(/estado=BORRADOR/);

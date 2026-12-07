@@ -18,15 +18,64 @@ export interface MenuEntry {
    */
   readonly query?: Readonly<Record<string, string>>;
   readonly permission: string;
+  /**
+   * The rail group this entry sits in when the shell's rail catalogue (`web/src/app/shell/rail.ts`) does not list its id yet: a screen
+   * V136 has no slot for names its group here, so shipping it never edits a shell file. An id the catalogue lists (every V136 entry,
+   * built or "Próximamente") is placed there and this field is ignored.
+   */
+  readonly group?: RailGroupId;
   /** More permissions the entry needs besides [permission], all of them (the counter: `sale.create` with `cash.operate`). */
   readonly alsoRequires?: readonly string[];
 }
 
-/** An area's group of entries: the group heading and the entries under it, in order. */
+/** The ids of the rail's 14 groups (V136's menu, ADR-0020): the one list `MenuEntry.group` and the shell's catalogue are typed with. */
+export const RAIL_GROUP_IDS = [
+  'dashboards',
+  'finance',
+  'payables',
+  'purchases',
+  'sales',
+  'treasury',
+  'inventory',
+  'pricing',
+  'assets',
+  'payroll',
+  'integrations',
+  'reports',
+  'audit',
+  'settings'
+] as const;
+export type RailGroupId = (typeof RAIL_GROUP_IDS)[number];
+
+/** An area's entries and the translation namespace that holds their labels (the shell loads it at start, so the menu has its texts). */
 export interface MenuGroup {
   readonly id: string;
-  /** The translation namespace that holds the labels; the shell loads it at start so the menu has its texts. */
   readonly namespace: string;
-  readonly label: string;
   readonly entries: readonly MenuEntry[];
+}
+
+/** A rail entry the user may open. */
+export interface RailLink {
+  readonly kind: 'link';
+  readonly id: string;
+  readonly label: string;
+  readonly icon: string;
+  readonly route: string;
+  readonly query?: Readonly<Record<string, string>>;
+}
+
+/** A rail entry for a screen that is not built yet: shown greyed out with "Próximamente", never a link. */
+export interface RailSoon {
+  readonly kind: 'soon';
+  readonly id: string;
+  readonly label: string;
+  readonly icon: string;
+}
+
+/** One group of the rail (V136's menu, ADR-0020): the accordion the side navigation shows. */
+export interface RailGroup {
+  readonly id: RailGroupId;
+  readonly label: string;
+  readonly icon: string;
+  readonly entries: readonly (RailLink | RailSoon)[];
 }

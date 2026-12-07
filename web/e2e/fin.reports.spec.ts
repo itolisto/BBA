@@ -2,6 +2,7 @@ import { type Locator, type Page, expect, test } from '@playwright/test';
 import { postEntry, today, voidEntry } from './support/api';
 import { USERS, expireAccessToken, signIn } from './support/session';
 import { personPage } from './support/suppliers';
+import { openMenuEntry } from './support/menu';
 
 /**
  * Picks an option of a `bba-select` (a Material select) by its visible text, and waits until its panel is gone: opening the next
@@ -38,7 +39,7 @@ test.describe('UC-FIN Books and financial statements', () => {
   test('TC-FIN-001-01 trial balance on screen', async ({ page }) => {
     await signIn(page, USERS.admin);
     await postEntry(page, `e2e balanza ${Date.now()}`);
-    await page.locator('[data-menu="trial-balance"]').click();
+    await openMenuEntry(page, 'trial-balance');
     await expect(page.getByRole('heading', { name: 'Balanza de comprobación' })).toBeVisible();
 
     const table = page.getByTestId('trial-balance');
@@ -84,7 +85,7 @@ test.describe('UC-FIN Books and financial statements', () => {
     const entry = await postEntry(page, concept, today(), 'FAC-E2E-001');
     // Whoever posted an entry cannot void it (BR-APR-007): the finance manager does.
     await voidEntry(await personPage(browser, USERS.finance), entry);
-    await page.locator('[data-menu="journal-book"]').click();
+    await openMenuEntry(page, 'journal-book');
     await expect(page.getByRole('heading', { name: 'Libro diario' })).toBeVisible();
     await loadAll(page);
 
@@ -140,7 +141,7 @@ test.describe('UC-FIN Books and financial statements', () => {
     await signIn(page, USERS.admin);
     const concept = `e2e libro mayor ${Date.now()}`;
     const entry = await postEntry(page, concept);
-    await page.locator('[data-menu="general-ledger"]').click();
+    await openMenuEntry(page, 'general-ledger');
     await expect(page.getByRole('heading', { name: 'Libro mayor' })).toBeVisible();
     await expect(page.getByTestId('choose-account')).toBeVisible();
 
@@ -171,7 +172,7 @@ test.describe('UC-FIN Books and financial statements', () => {
 
   test('TC-FIN-004-01 income statement on screen', async ({ page }) => {
     await signIn(page, USERS.admin);
-    await page.locator('[data-menu="income-statement"]').click();
+    await openMenuEntry(page, 'income-statement');
     await expect(page.getByRole('heading', { name: 'Estado de resultados' })).toBeVisible();
     await expect(page.getByTestId('preliminary')).toContainText('Preliminar');
 
@@ -195,7 +196,7 @@ test.describe('UC-FIN Books and financial statements', () => {
   test('TC-FIN-005-01 balance sheet on screen', async ({ page }) => {
     await signIn(page, USERS.admin);
     await postEntry(page, `e2e balance ${Date.now()}`);
-    await page.locator('[data-menu="balance-sheet"]').click();
+    await openMenuEntry(page, 'balance-sheet');
     await expect(page.getByRole('heading', { name: 'Balance general' })).toBeVisible();
     await expect(page.getByTestId('preliminary')).toContainText('Preliminar');
 
@@ -232,7 +233,7 @@ test.describe('UC-FIN Books and financial statements', () => {
 
   test('TC-FIN-006-01 changes in equity on screen', async ({ page }) => {
     await signIn(page, USERS.admin);
-    await page.locator('[data-menu="equity-changes"]').click();
+    await openMenuEntry(page, 'equity-changes');
     await expect(page.getByRole('heading', { name: 'Estado de cambios en el patrimonio' })).toBeVisible();
     await expect(page.getByTestId('preliminary')).toContainText('Preliminar');
 

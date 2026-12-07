@@ -1,8 +1,7 @@
 {
   "audit": {
     "menu": {
-      "group": "Control",
-      "log": "Bitácora"
+      "log": "Bitácora de auditoría"
     },
     "log": {
       "emptyBody": "Cada cambio que alguien haga en la empresa aparecerá aquí.",

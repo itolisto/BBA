@@ -1,5 +1,44 @@
 {
   "web": {
+    "menu": {
+      "group": {
+        "assets": "Activos Fijos",
+        "audit": "Auditoría y Control",
+        "dashboards": "Dashboards",
+        "finance": "Finanzas y Contabilidad",
+        "integrations": "Integraciones",
+        "inventory": "Inventarios de mercadería",
+        "payables": "Cuentas por pagar",
+        "payroll": "Nómina y Operación",
+        "pricing": "Fijación de precios",
+        "purchases": "Compras",
+        "reports": "Reportería",
+        "sales": "Ventas y Facturación",
+        "settings": "Configuración",
+        "treasury": "Tesorería y Bancos"
+      },
+      "soon": {
+        "approvalPlans": "Planes de autorización",
+        "assetsBook": "Libro de activos fijos",
+        "assetsByLocation": "Existencias por ubicación",
+        "cashFlow": "Flujo de caja",
+        "creditDebitNotes": "Notas de crédito / débito",
+        "customerProfitability": "Rentabilidad por cliente",
+        "felQueue": "SAT / FEL / DTE",
+        "fixedAssets": "Maestro de activos fijos",
+        "fxRates": "Tipo de cambio · Banguat",
+        "imports": "Importaciones",
+        "integrationsCentre": "Centro de integraciones",
+        "isrWithholdings": "Retenciones ISR",
+        "payroll": "Nómina y Operación de Guardias",
+        "priceHistory": "Historial de cambios",
+        "priceLists": "Listas de precios",
+        "priceMargins": "Márgenes de venta",
+        "purchaseHistory": "Consultas y reportes",
+        "quotes": "Cotizaciones",
+        "settingsBackups": "Configuración y respaldos"
+      }
+    },
     "noAccess": {
       "body": "Su perfil no incluye el permiso para abrir esta pantalla.",
       "home": "Ir al inicio",

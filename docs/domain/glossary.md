@@ -73,6 +73,8 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | % participación | `incomeShareBp` | A row's income over the total income, in basis points (UC-REP-002) |
 | Sin asignar | `value: null` (unassigned) | The row of the lines that carry no value of the kind; no value is guessed (BR-DIM-002, BR-REP-005) |
 | Inicio (página de inicio) | `dashboard` | The landing after sign-in: the company's key figures, each tile only for whoever may read its data (UC-REP-003, BR-REP-008); it replaces the prototype's Inicio Ejecutivo, Panel de Control and Gerencia |
+| Próximamente | `soon` (a rail entry of kind `soon`) | The tag of a menu entry for a screen V136 has and this system has not built yet: greyed out, no link, no permission, never focusable. It disappears when an area declares an entry with the same id (ADR-0020) |
+| Reportería | `reports` (the rail group) | V136's menu group of the books, the statements and the result by dimension; the books are also listed under Finanzas y Contabilidad, as in V136 (ADR-0020) |
 | Por atender | `pending`; each line a `kind` with its `count` | The card of the home page with the work waiting for the person: approvals they may take, cash closes to review, sales waiting on the certifier, DTE rows with an alert, products under the minimum (UC-REP-004, BR-REP-009) |
 | Ventas netas | `netSales` | The income statement's net sales (`NET_SALES`, BR-FIN-004), on the dashboards from January 1 to the date (BR-REP-006) |
 | Margen bruto / margen neto | `grossMarginBp` / `netMarginBp` | (Net sales − cost of sales) ÷ net sales, and the result ÷ net sales, in basis points (BR-REP-006) |

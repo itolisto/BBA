@@ -205,6 +205,14 @@ p {
   border: 0;
 }
 
+// A field's label sits over its control: it never takes the pointer, so a click on the text opens the field (a select narrower
+// than its own label's text, at Arial 15 px, would otherwise have its middle covered by the label).
+.mat-mdc-form-field .mdc-notched-outline,
+.mat-mdc-form-field .mdc-notched-outline .mdc-floating-label.mat-mdc-floating-label,
+.mat-mdc-form-field .mdc-notched-outline .mdc-floating-label.mat-mdc-floating-label mat-label {
+  pointer-events: none;
+}
+
 // The line inside <bba-root> in index.html, shown until the app starts.
 .boot {
   padding: var(--space-8);

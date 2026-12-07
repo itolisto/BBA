@@ -11,6 +11,7 @@ import {
 } from './support/bank-movements';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
+import { openMenuEntry } from './support/menu';
 
 // The movements are recorded on the first company's two seeded bank accounts, dated today, each with a reference of its own run.
 // A movement is never deleted (BR-TRE-006): each spec voids what it recorded in `finally`, as the finance manager (as the
@@ -24,7 +25,7 @@ test.describe('UC-TRE-005 and UC-TRE-006 Bank movements and their page', () => {
     try {
       const movement = await recordMovement(page, reference);
       const account = await bankAccountByName(page, BI);
-      await page.locator('[data-menu="bank-movements"]').click();
+      await openMenuEntry(page, 'bank-movements');
       await expect(page.getByRole('heading', { name: 'Movimientos bancarios', level: 1 })).toBeVisible();
 
       await page.getByRole('combobox', { name: 'Cuenta bancaria' }).click();

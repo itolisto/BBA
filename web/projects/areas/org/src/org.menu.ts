@@ -4,7 +4,6 @@ import type { MenuGroup } from '@bba/core';
 export const ORG_MENU: MenuGroup = {
   id: 'org',
   namespace: 'areas/org',
-  label: 'org.menu.group',
   entries: [
     {
       id: 'dimensions',

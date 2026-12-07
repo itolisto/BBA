@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { choose, decide, rejectIfPending, requestTransfer, stockByBranch, transferByNumber } from './support/inventory';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
+import { openMenuEntry } from './support/menu';
 
 // The first company's one pending transfer (db/seeds/090_demo_inventory.sql, requested by compras@) is only read: no spec confirms
 // a dialog there. Every transfer a spec makes is in the second company, of E2E-001, and is left closed: a rejected request moves
@@ -11,7 +12,7 @@ import { personPage } from './support/suppliers';
 test.describe('UC-INV-008 Transfers', () => {
   test('TC-INV-008-01 list on screen', async ({ page, browser }) => {
     await signIn(page, USERS.logistics);
-    await page.locator('[data-menu="transfers"]').click();
+    await openMenuEntry(page, 'transfers');
     await expect(page.getByRole('heading', { name: 'Traslados entre sucursales', level: 1 })).toBeVisible();
     const seeded = page.getByTestId('transfers').locator('tr[data-status="PENDIENTE"]').filter({ hasText: 'AB-001' }).first();
     await expect(seeded.getByTestId('transfer-status')).toHaveText('Pendiente');
@@ -83,7 +84,7 @@ test.describe('UC-INV-009..011 Request, authorise and reject transfers', () => {
     // Requested once the manager is signed in, so `finally` always has someone to close it with.
     const transfer = await requestTransfer(assistant, 'E2E-001', '0101', '0201', 3);
     try {
-      await page.locator('[data-menu="transfers"]').click();
+      await openMenuEntry(page, 'transfers');
       const row = page.locator(`tr[data-number="${transfer.number}"]`);
       await row.getByTestId('approve').click();
       const dialog = page.locator('mat-dialog-container');
@@ -94,7 +95,7 @@ test.describe('UC-INV-009..011 Request, authorise and reject transfers', () => {
       await expect(row.getByTestId('decided')).toContainText('Logística Otra');
 
       // On "Existencias" the origin fell and the destination rose by 3.
-      await page.locator('[data-menu="stock"]').click();
+      await openMenuEntry(page, 'stock');
       const product = page.getByTestId('stock').locator('tr[data-code="E2E-001"]');
       const units = (thousandths: number): string => (thousandths / 1000).toLocaleString('es-GT');
       await expect(product.locator('td[data-branch="0101"]')).toContainText(units((before['0101'] ?? 0) - 3000));

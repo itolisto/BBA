@@ -2,6 +2,7 @@ import { type Page, expect, test } from '@playwright/test';
 import { today } from './support/api';
 import { choose } from './support/inventory';
 import { USERS, signIn } from './support/session';
+import { openMenuEntry } from './support/menu';
 
 // The first company's seeded stock (db/seeds/090_demo_inventory.sql) is only read here.
 
@@ -21,7 +22,7 @@ test.describe('UC-INV-006 Stock of every branch', () => {
   test('TC-INV-006-01 stock on screen', async ({ page }) => {
     await stubPrint(page);
     await signIn(page, USERS.logistics);
-    await page.locator('[data-menu="stock"]').click();
+    await openMenuEntry(page, 'stock');
     await expect(page.getByRole('heading', { name: 'Existencias', level: 1 })).toBeVisible();
     const matrix = page.getByTestId('stock');
     // One column per branch of the company, in code order.
@@ -57,7 +58,7 @@ test.describe('UC-INV-007 Inventory book', () => {
   test('TC-INV-007-01 book on screen with print and CSV', async ({ page }) => {
     await stubPrint(page);
     await signIn(page, USERS.contador);
-    await page.locator('[data-menu="inventory-book"]').click();
+    await openMenuEntry(page, 'inventory-book');
     await expect(page.getByRole('heading', { name: 'Libro de Inventarios', level: 1 })).toBeVisible();
     await expect(page.getByTestId('cut-date').locator('input').first()).toHaveValue(today().split('-').reverse().join('/'));
 

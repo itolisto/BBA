@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { SPEC_LEDGER, createBankAccount, freeLedger, freshNumber, ledgerAccount } from './support/bank-accounts';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
+import { openMenuEntry } from './support/menu';
 
 // The first company's two seeded bank accounts (db/seeds/100_demo_bank_accounts.sql) are only read. A bank account is never
 // deleted (BR-TRE-003), so the specs that create one do it in the second company, on the ledger account SPEC_LEDGER, and
@@ -10,7 +11,7 @@ import { personPage } from './support/suppliers';
 test.describe('UC-TRE-001 and UC-TRE-002 Bank accounts and their page', () => {
   test('TC-TRE-001-01 list on screen', async ({ page }) => {
     await signIn(page, USERS.admin);
-    await page.locator('[data-menu="bank-accounts"]').click();
+    await openMenuEntry(page, 'bank-accounts');
     await expect(page.getByRole('heading', { name: 'Cuentas bancarias', level: 1 })).toBeVisible();
     const rows = page.getByTestId('bank-accounts').locator('tbody tr');
     await expect(rows).toHaveCount(2);

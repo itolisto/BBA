@@ -1,6 +1,7 @@
 import { type Page, expect, test } from '@playwright/test';
 import { ORIGINAL, accountByCode, accountsOf, headers, postEntry, restoreSettings } from './support/api';
 import { USERS, signIn } from './support/session';
+import { openMenuEntry } from './support/menu';
 
 const rail = (page: Page) => page.getByRole('group', { name: 'Familias de cuentas' });
 const tree = (page: Page) => page.getByRole('tree', { name: 'Cuentas' });
@@ -12,7 +13,7 @@ const card = (page: Page) => page.getByTestId('account-card');
 
 async function openChart(page: Page): Promise<void> {
   await signIn(page, USERS.admin);
-  await page.locator('[data-menu="chart-of-accounts"]').click();
+  await openMenuEntry(page, 'chart-of-accounts');
   await expect(card(page)).toBeVisible();
 }
 
@@ -306,7 +307,7 @@ test.describe('UC-COA-004 Update an account', () => {
     // The seeded AUDITOR holds account.read without account.update (PERMISSIONS.md): a real read-only user. The server refuses
     // the write on its own (TC-COA-004-13).
     await signIn(page, USERS.auditor);
-    await page.locator('[data-menu="chart-of-accounts"]').click();
+    await openMenuEntry(page, 'chart-of-accounts');
     await expect(card(page).getByRole('heading', { name: 'Caja Tienda' })).toBeVisible();
     await expect(card(page).getByRole('switch', { name: 'Exigir centro de costo' })).toBeDisabled();
     await expect(card(page).getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0);
@@ -320,7 +321,7 @@ test.describe('UC-COA-005 Create a sub-account', () => {
     const families = async (): Promise<{ accountCount: number }[]> =>
       ((await (await page.request.get('/api/v1/account-families')).json()) as { items: { accountCount: number }[] }).items;
     const before = (await families())[0].accountCount;
-    await page.locator('[data-menu="chart-of-accounts"]').click();
+    await openMenuEntry(page, 'chart-of-accounts');
     await expect(card(page)).toBeVisible();
     await row(page, '1110102').click();
     await expect(card(page).getByRole('heading', { name: 'CAJA CHICA' })).toBeVisible();
@@ -365,7 +366,7 @@ test.describe('UC-COA-005 Create a sub-account', () => {
     const context = await browser.newContext();
     const auditor = await context.newPage();
     await signIn(auditor, USERS.auditor);
-    await auditor.locator('[data-menu="chart-of-accounts"]').click();
+    await openMenuEntry(auditor, 'chart-of-accounts');
     await expect(card(auditor)).toBeVisible();
     await row(auditor, '1110101').click();
     await expect(card(auditor).getByRole('heading', { name: 'CAJA GENERAL' })).toBeVisible();

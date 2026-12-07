@@ -12,6 +12,7 @@ import {
 } from './support/sales';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
+import { openMenuEntry } from './support/menu';
 
 // Two sales the spec issues and the certifier simulator certifies this month, one of them voided at once: the book lists both, the
 // voided one as "Anulada" (UC-SAL-005). Earlier specs' sales of the month are in the book too (voided), so the spec finds its rows by
@@ -49,7 +50,7 @@ test.describe('UC-SAL-005 Sales book of a month', () => {
         }
       ).summary;
 
-      await page.locator('[data-menu="sales-book"]').click();
+      await openMenuEntry(page, 'sales-book');
       await expect(page.getByRole('heading', { name: 'Libro de ventas', level: 1 })).toBeVisible();
       const book = page.getByTestId('sales-book');
       const live = book.locator(`tr[data-number="${credit.number}"]`);

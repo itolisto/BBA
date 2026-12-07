@@ -1,0 +1,79 @@
+import { type Page, expect, test } from '@playwright/test';
+import { menuIds, openMenuEntry } from './support/menu';
+import { USERS, signIn } from './support/session';
+
+/** The side menu as V136's rail (ADR-0020): an accordion, a search, and entries "Próximamente" that open nothing. */
+test.describe('UC-AUTH-004 The rail of the side menu', () => {
+  const head = (page: Page, group: string) => page.locator(`[data-group="${group}"] [data-group-head]`);
+
+  test('UC-AUTH-004 the group of the screen is open and opening another closes it', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    await openMenuEntry(page, 'chart-of-accounts');
+    await expect(page).toHaveURL(/\/contabilidad\/plan-de-cuentas/);
+    await expect(head(page, 'finance')).toHaveAttribute('aria-expanded', 'true');
+    await expect(head(page, 'payables')).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('[data-menu="chart-of-accounts"]')).toHaveAttribute('aria-current', 'page');
+
+    await head(page, 'payables').click();
+    await expect(head(page, 'payables')).toHaveAttribute('aria-expanded', 'true');
+    await expect(head(page, 'finance')).toHaveAttribute('aria-expanded', 'false');
+    // A group that is closed leaves the page: its entries cannot be tabbed to.
+    await expect(page.locator('[data-menu="chart-of-accounts"]')).toHaveCount(0);
+    await expect(page.locator('[data-menu="payables"]')).toBeVisible();
+  });
+
+  test('UC-AUTH-004 a book listed in two groups is active in one only, the one open', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    await openMenuEntry(page, 'journal-book');
+    await expect(page).toHaveURL(/\/reportes\/libro-diario/);
+    await expect(head(page, 'finance')).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('[aria-current="page"]')).toHaveCount(1);
+
+    await head(page, 'reports').click();
+    await expect(page.locator('[data-group="reports"] [data-menu="journal-book"]')).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('[aria-current="page"]')).toHaveCount(1);
+  });
+
+  test('UC-AUTH-004 the search opens the groups that match and says so when none does', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    const search = page.getByTestId('menu-search');
+    // The accents do not matter: "comprobacion" finds "Balance de comprobación", listed under Finanzas and under Reportería.
+    await search.fill('comprobacion');
+    await expect(page.locator('[data-menu="trial-balance"]')).toHaveCount(2);
+    await expect(page.locator('[data-menu="chart-of-accounts"]')).toHaveCount(0);
+
+    await search.fill('zzzz');
+    await expect(page.getByText('Ningún módulo o reporte coincide con la búsqueda.')).toBeVisible();
+
+    // Escape clears the search and leaves the menu where it is.
+    await search.press('Escape');
+    await expect(search).toHaveValue('');
+    await expect(head(page, 'finance')).toBeVisible();
+    await expect(page.getByTestId('company-name')).toBeVisible();
+  });
+
+  test('UC-AUTH-004 a screen not built is greyed out, says "Próximamente" and opens nothing', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    await head(page, 'pricing').click();
+    const soon = page.locator('[data-soon="price-lists"]');
+    await expect(soon).toContainText('Próximamente');
+    await expect(soon).toHaveAttribute('aria-disabled', 'true');
+    await expect(soon).not.toHaveAttribute('href');
+    const url = page.url();
+    // Playwright treats aria-disabled as not actionable: force the click a pointer user would make.
+    await soon.click({ force: true });
+    await expect(page).toHaveURL(url);
+
+    // Tab from the group's heading goes to the next heading: the three entries below it are not focusable.
+    await head(page, 'pricing').focus();
+    await page.keyboard.press('Tab');
+    await expect(head(page, 'assets')).toBeFocused();
+  });
+
+  test('UC-AUTH-004 the menu of every user holds "Inicio", and "Próximamente" only for one with a permission', async ({ page }) => {
+    await signIn(page, USERS.noProfile);
+    await expect(page.locator('[data-menu="home"]')).toBeVisible();
+    await expect(page.locator('[data-soon]')).toHaveCount(0);
+    expect(await menuIds(page)).toEqual([]);
+  });
+});

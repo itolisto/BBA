@@ -1,41 +1,54 @@
-import type { MenuGroup } from '@bba/core';
+import type { RailGroup, RailGroupId } from '@bba/core';
 import { activeEntry } from './sidenav';
 
-const groups: MenuGroup[] = [
-  {
-    id: 'sales',
-    namespace: 'areas/sales',
-    label: 's',
-    entries: [
-      { id: 'invoices', label: 'a', icon: 'sell', route: '/ventas', permission: 'sale.read' },
-      { id: 'receipts', label: 'b', icon: 'payments', route: '/ventas/cobros', permission: 'receipt.read' }
-    ]
-  },
-  {
-    id: 'reporting',
-    namespace: 'areas/reporting',
-    label: 'r',
-    entries: [
-      { id: 'region', label: 'c', icon: 'domain', route: '/reportes/resultado', query: { tipo: 'regions' }, permission: 'report.read' },
-      { id: 'line', label: 'd', icon: 'folder', route: '/reportes/resultado', query: { tipo: 'business-lines' }, permission: 'report.read' }
-    ]
-  }
+const link = (id: string, route: string, query?: Record<string, string>) => ({
+  kind: 'link' as const,
+  id,
+  label: id,
+  icon: 'sell',
+  route,
+  query
+});
+const group = (id: RailGroupId, entries: RailGroup['entries']): RailGroup => ({ id, label: id, icon: 'sell', entries });
+
+const groups: RailGroup[] = [
+  group('sales', [
+    link('invoices', '/ventas'),
+    link('receipts', '/ventas/cobros'),
+    { kind: 'soon', id: 'quotes', label: 'quotes', icon: 'description' }
+  ]),
+  group('finance', [link('journal-book', '/reportes/libro-diario')]),
+  group('reports', [
+    link('journal-book', '/reportes/libro-diario'),
+    link('region', '/reportes/resultado', { tipo: 'regions' }),
+    link('line', '/reportes/resultado', { tipo: 'business-lines' })
+  ])
 ];
 
 describe('activeEntry', () => {
   it('lights the longest route the path is under, whatever the query and the fragment', () => {
-    expect(activeEntry('/ventas/cobros/123?x=1#top', groups)).toBe('receipts');
-    expect(activeEntry('/ventas/abc', groups)).toBe('invoices');
+    expect(activeEntry('/ventas/cobros/123?x=1#top', groups)?.id).toBe('receipts');
+    expect(activeEntry('/ventas/abc', groups)?.id).toBe('invoices');
     expect(activeEntry('/ventasx', groups)).toBeNull();
   });
 
   it('lights, among entries of one route, the one whose query the URL holds', () => {
-    expect(activeEntry('/reportes/resultado?tipo=business-lines&anio=2026', groups)).toBe('line');
-    expect(activeEntry('/reportes/resultado?anio=2026&tipo=regions', groups)).toBe('region');
+    expect(activeEntry('/reportes/resultado?tipo=business-lines&anio=2026', groups)?.id).toBe('line');
+    expect(activeEntry('/reportes/resultado?anio=2026&tipo=regions', groups)?.id).toBe('region');
   });
 
   it('lights the first entry of the route when no query matches (another kind, or none)', () => {
-    expect(activeEntry('/reportes/resultado?tipo=projects', groups)).toBe('region');
-    expect(activeEntry('/reportes/resultado', groups)).toBe('region');
+    expect(activeEntry('/reportes/resultado?tipo=projects', groups)?.id).toBe('region');
+    expect(activeEntry('/reportes/resultado', groups)?.id).toBe('region');
+  });
+
+  it('never lights a "Próximamente" entry: it has no route', () => {
+    expect(activeEntry('/cotizaciones', groups)).toBeNull();
+  });
+
+  it('lights an entry listed in two groups in one only: the preferred group, else the first', () => {
+    expect(activeEntry('/reportes/libro-diario', groups)).toEqual({ group: 'finance', id: 'journal-book' });
+    expect(activeEntry('/reportes/libro-diario', groups, 'reports')).toEqual({ group: 'reports', id: 'journal-book' });
+    expect(activeEntry('/reportes/libro-diario', groups, 'sales')).toEqual({ group: 'finance', id: 'journal-book' });
   });
 });

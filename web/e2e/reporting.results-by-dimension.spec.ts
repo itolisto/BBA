@@ -6,6 +6,7 @@ import { money } from './support/sales';
 import { USERS, signIn } from './support/session';
 import { EXPENSE_ACCOUNT } from './support/supplier-invoices';
 import { personPage } from './support/suppliers';
+import { openMenuEntry } from './support/menu';
 
 interface ResultJson {
   rows: { value: { code: string; name: string } | null; income: number; result: number; incomeShareBp: number | null }[];
@@ -112,7 +113,7 @@ test.describe('UC-REP-002 Result by dimension for a range of months', () => {
       expect(incomeOf(regions, null) - incomeOf(before, null)).toBe(5_000);
       expect(regions.rows.at(-1)!.value).toBeNull();
 
-      await page.locator('[data-menu="result-by-region"]').click();
+      await openMenuEntry(page, 'result-by-region');
       await expect(page.getByRole('heading', { name: 'Resultado por región', level: 1 })).toBeVisible();
       await expect(page).toHaveURL(/tipo=regions/);
       await expect(page.locator('[data-menu="result-by-region"]')).toHaveAttribute('aria-current', 'page');
@@ -198,7 +199,7 @@ test.describe('UC-REP-002 Result by dimension for a range of months', () => {
       const name = (row: ResultJson['rows'][number]) => row.value?.name ?? 'Sin asignar';
       const order = ranked(regions.rows, (row) => row.result);
 
-      await page.locator('[data-menu="result-by-region"]').click();
+      await openMenuEntry(page, 'result-by-region');
       await expect(page.getByRole('heading', { name: 'Resultado por región', level: 1 })).toBeVisible();
       const chart = page.getByTestId('results-chart');
       await expect(chart.getByRole('img', { name: /^Resultado por región, / })).toBeVisible();

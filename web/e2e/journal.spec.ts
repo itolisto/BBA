@@ -2,6 +2,7 @@ import { type Page, expect, test } from '@playwright/test';
 import { postEntry, today, voidEntry } from './support/api';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
+import { openMenuEntry } from './support/menu';
 
 const unique = (label: string): string => `e2e ${label} ${Date.now()}`;
 const dialog = (page: Page) => page.locator('mat-dialog-container');
@@ -16,7 +17,7 @@ async function chooseAccount(page: Page, lineNumber: number, search: string, cod
 
 async function openEntryForm(page: Page): Promise<void> {
   await signIn(page, USERS.admin);
-  await page.locator('[data-menu="new-entry"]').click();
+  await openMenuEntry(page, 'new-entry');
   await expect(page.getByRole('heading', { name: 'Nueva partida' })).toBeVisible();
   await expect(page.getByLabel('Fecha')).toBeVisible();
 }
@@ -107,7 +108,7 @@ test.describe('UC-JRN-001 Post a manual journal entry', () => {
 
   test('TC-JRN-001-42 the accountant posts with dimensions', async ({ page }) => {
     await signIn(page, USERS.contador);
-    await page.locator('[data-menu="new-entry"]').click();
+    await openMenuEntry(page, 'new-entry');
     await expect(page.getByLabel('Fecha')).toBeVisible();
     await page.getByLabel('Concepto').fill(unique('contador dimensiones'));
     await chooseAccount(page, 1, 'caja tienda', '111010101');

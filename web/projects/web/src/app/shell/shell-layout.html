@@ -1,5 +1,6 @@
 <mat-sidenav-container class="container">
-  <mat-sidenav [mode]="narrow() ? 'over' : 'side'" [opened]="!narrow()" [fixedInViewport]="narrow()">
+  <!-- Escape closes the menu only when it is an overlay: beside the page it stays, whatever the focus (the search clears itself on Escape). -->
+  <mat-sidenav [mode]="narrow() ? 'over' : 'side'" [opened]="!narrow()" [fixedInViewport]="narrow()" [disableClose]="!narrow()">
     @if (me(); as me) {
       <bba-sidenav [company]="me.tenant.name" [groups]="menu()">
         <div footer class="user">

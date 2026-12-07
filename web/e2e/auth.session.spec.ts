@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { USERS, expireAccessToken, fillSignIn, signIn } from './support/session';
+import { menuIds, openMenuEntry } from './support/menu';
 
 test.describe('UC-AUTH-002 Renew the session', () => {
   test('TC-AUTH-002-09 concurrent requests share one renewal', async ({ page, context }) => {
@@ -14,7 +15,7 @@ test.describe('UC-AUTH-002 Renew the session', () => {
       if (response.status() === 401 && response.url().includes('/api/v1/account')) first.push(response.url());
     });
     // Opening the chart sends the drawer counts and the first page of accounts at the same time; both get a 401.
-    await page.locator('[data-menu="chart-of-accounts"]').click();
+    await openMenuEntry(page, 'chart-of-accounts');
     await expect(page.getByTestId('account-card')).toBeVisible();
     expect(first.length).toBeGreaterThanOrEqual(2);
     expect(renewals).toHaveLength(1);
@@ -36,7 +37,7 @@ test.describe('UC-AUTH-002 Renew the session', () => {
       if (request.url().endsWith('/api/v1/auth/refresh')) renewals += 1;
     });
 
-    await Promise.all([page.locator('[data-menu="chart-of-accounts"]').click(), second.locator('[data-menu="chart-of-accounts"]').click()]);
+    await Promise.all([openMenuEntry(page, 'chart-of-accounts'), openMenuEntry(second, 'chart-of-accounts')]);
 
     await expect(page.getByTestId('account-card')).toBeVisible();
     await expect(second.getByTestId('account-card')).toBeVisible();
@@ -53,7 +54,7 @@ test.describe('UC-AUTH-002 Renew the session', () => {
         body: JSON.stringify({ code: 'AUTH_SESSION_EXPIRED', params: {}, fieldErrors: [], traceId: 't' })
       })
     );
-    await page.locator('[data-menu="chart-of-accounts"]').click();
+    await openMenuEntry(page, 'chart-of-accounts');
     await expect(page).toHaveURL(/\/ingresar\?volver=/);
     await page.unroute('**/api/v1/auth/refresh');
     await fillSignIn(page, USERS.admin);
@@ -99,7 +100,7 @@ test.describe('UC-AUTH-003 Sign out', () => {
 test.describe('UC-AUTH-004 Get the current user and permissions', () => {
   test('TC-AUTH-004-01 reload keeps the session', async ({ page }) => {
     await signIn(page, USERS.admin);
-    await page.locator('[data-menu="chart-of-accounts"]').click();
+    await openMenuEntry(page, 'chart-of-accounts');
     await expect(page.getByTestId('account-card')).toBeVisible();
     await page.reload();
     await expect(page).toHaveURL(/\/contabilidad\/plan-de-cuentas/);
@@ -110,10 +111,9 @@ test.describe('UC-AUTH-004 Get the current user and permissions', () => {
   test('TC-AUTH-004-08 menu follows permissions', async ({ page }) => {
     // AUDITOR reads the chart, the journal and the periods but does not post (PERMISSIONS.md, confirmed 2026-11-18).
     await signIn(page, USERS.auditor);
-    for (const id of ['chart-of-accounts', 'journal-register', 'periods']) {
-      await expect(page.locator(`[data-menu="${id}"]`)).toBeVisible();
-    }
-    await expect(page.locator('[data-menu="new-entry"]')).toHaveCount(0);
+    const ids = await menuIds(page);
+    for (const id of ['chart-of-accounts', 'journal-register', 'periods']) expect(ids).toContain(id);
+    expect(ids).not.toContain('new-entry');
     await page.goto('/contabilidad/nueva-partida');
     await expect(page.getByTestId('no-access')).toBeVisible();
   });
@@ -121,6 +121,6 @@ test.describe('UC-AUTH-004 Get the current user and permissions', () => {
   test('UC-AUTH-001 A4 user without a profile sees the no-access notice', async ({ page }) => {
     await signIn(page, USERS.noProfile);
     await expect(page.getByTestId('no-access-notice')).toBeVisible();
-    await expect(page.locator('[data-menu]')).toHaveCount(0);
+    expect(await menuIds(page)).toEqual([]);
   });
 });

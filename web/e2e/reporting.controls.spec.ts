@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { periodsOf } from './support/api';
 import { USERS, signIn } from './support/session';
+import { openMenuEntry } from './support/menu';
 
 interface ControlsJson {
   year: number;
@@ -38,7 +39,7 @@ test.describe('UC-REP-006 Control centre', () => {
       await route.fulfill({ response, json: body });
     });
 
-    await page.locator('[data-menu="control-centre"]').click();
+    await openMenuEntry(page, 'control-centre');
     await expect(page.getByRole('heading', { level: 1, name: 'Centro de control' })).toBeVisible();
     await expect(page.locator('[data-menu="control-centre"]')).toHaveAttribute('aria-current', 'page');
 

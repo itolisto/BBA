@@ -4,7 +4,6 @@ import type { MenuGroup } from '@bba/core';
 export const AUDIT_MENU: MenuGroup = {
   id: 'audit',
   namespace: 'areas/audit',
-  label: 'audit.menu.group',
   entries: [
     {
       id: 'audit-log',

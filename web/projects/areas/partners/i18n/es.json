@@ -1,8 +1,7 @@
 {
   "partners": {
     "menu": {
-      "group": "Socios de negocio",
-      "suppliers": "Proveedores",
+      "suppliers": "Maestro de proveedores",
       "approvals": "Aprobación de proveedores",
       "customers": "Clientes",
       "customerApprovals": "Aprobación de clientes"

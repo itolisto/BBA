@@ -24,9 +24,15 @@
       "clear": "Borrar búsqueda"
     },
     "sidenav": {
+      "brand": "BBA CORE",
+      "brandChip": "ERP",
       "company": "Empresa",
       "home": "Inicio",
-      "label": "Menú principal"
+      "label": "Menú principal",
+      "noResults": "Ningún módulo o reporte coincide con la búsqueda.",
+      "search": "Buscar módulo o reporte...",
+      "searchLabel": "Buscar en el menú",
+      "soon": "Próximamente"
     },
     "switch": {
       "off": "No",

@@ -19,6 +19,7 @@ import { CREDIT_CUSTOMER, SALE_SERVICE, type SaleJson, customerByName, issueSale
 import { USERS, signIn } from './support/session';
 import { PAYING_BANK, payingBankId } from './support/supplier-payments';
 import { personPage } from './support/suppliers';
+import { menuIds, openMenuEntry } from './support/menu';
 
 // Increment 7b-2 (UC-SAL-006..010) in the first demo company. The seller (ventas@) issues fresh credit sales of the delivery service
 // SV-001 (Q25.00 a unit, no stock) to the seeded credit customer through the API; the treasurer (tesoreria@: receipt.create and
@@ -73,7 +74,7 @@ test.describe('UC-SAL-006 See the receivables aged by customer', () => {
       // Sold today on 30 days of credit: the sale is under "Corriente".
       expect(expected.current).toBeGreaterThanOrEqual(sale.total);
 
-      await treasury.locator('[data-menu="receivables"]').click();
+      await openMenuEntry(treasury, 'receivables');
       await expect(treasury.getByRole('heading', { name: 'Cuentas por cobrar', level: 1 })).toBeVisible();
       await expect(treasury.getByTestId('tile-total')).toBeVisible();
       await expect(treasury.getByTestId('tile-current')).toBeVisible();
@@ -194,7 +195,7 @@ test.describe('UC-SAL-007 List receipts', () => {
       await treasury.context().close();
 
       const accountant = await personPage(browser, USERS.contador);
-      await accountant.locator('[data-menu="receipts"]').click();
+      await openMenuEntry(accountant, 'receipts');
       await expect(accountant.getByRole('heading', { name: 'Cobros', level: 1 })).toBeVisible();
       await accountant.getByTestId('receipt-search').getByRole('searchbox').fill(receipt.reference!.toLowerCase());
       await expect(accountant).toHaveURL(/q=/);
@@ -221,8 +222,9 @@ test.describe('UC-SAL-007 List receipts', () => {
       await expect(auditor.getByTestId('receipts').locator(`tbody tr[data-number="${receipt.number}"]`)).toHaveCount(1);
       await expect(auditor.getByTestId('new-receipt')).toHaveCount(0);
       await auditor.context().close();
-      await expect(page.locator('[data-menu="sale-invoices"]')).toBeVisible();
-      await expect(page.locator('[data-menu="receipts"]')).toHaveCount(0);
+      const ids = await menuIds(page);
+      expect(ids).toContain('sale-invoices');
+      expect(ids).not.toContain('receipts');
     } finally {
       await voidReceipts(finance, [receipt?.id ?? null]);
       await voidSales(finance, [sale?.id ?? null]);

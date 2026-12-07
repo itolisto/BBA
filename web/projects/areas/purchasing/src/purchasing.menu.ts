@@ -4,7 +4,6 @@ import type { MenuGroup } from '@bba/core';
 export const PURCHASING_MENU: MenuGroup = {
   id: 'purchasing',
   namespace: 'areas/purchasing',
-  label: 'purchasing.menu.group',
   entries: [
     {
       id: 'purchase-orders',

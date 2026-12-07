@@ -1,10 +1,9 @@
 {
   "purchasing": {
     "menu": {
-      "group": "Compras",
-      "purchaseOrders": "Órdenes de compra",
+      "purchaseOrders": "Operaciones de compra",
       "supplierInvoices": "Facturas de proveedor",
-      "payables": "Cuentas por pagar",
+      "payables": "Saldos y vencimientos",
       "supplierPayments": "Pagos a proveedores"
     },
     "list": {

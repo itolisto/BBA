@@ -6,6 +6,7 @@ import { money } from './support/sales';
 import { USERS, signIn } from './support/session';
 import { EXPENSE_ACCOUNT, STOCK_BRANCH_CODE, STOCK_PRODUCT_CODE, freshDte, recordInvoice, voidAll } from './support/supplier-invoices';
 import { personPage } from './support/suppliers';
+import { openMenuEntry } from './support/menu';
 
 interface BookJson {
   items: {
@@ -78,7 +79,7 @@ test.describe('UC-REP-001 Purchases book of a month', () => {
       expect(credited.servicesBase).toBeGreaterThan(0);
       expect(uncredited.noCredit).toBe(withoutCredit.total);
 
-      await page.locator('[data-menu="purchase-book"]').click();
+      await openMenuEntry(page, 'purchase-book');
       await expect(page.getByRole('heading', { name: 'Libro de compras', level: 1 })).toBeVisible();
       await expect(page.getByTestId('preliminary')).toHaveText('Preliminar');
       const table = page.getByTestId('purchase-book');

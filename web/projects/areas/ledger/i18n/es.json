@@ -156,10 +156,9 @@
     },
     "menu": {
       "chart": "Plan de cuentas",
-      "group": "Contabilidad",
       "periods": "Períodos contables",
       "register": "Partidas",
-      "newEntry": "Nueva partida"
+      "newEntry": "Partida de diario"
     },
     "month": {
       "1": "Enero",

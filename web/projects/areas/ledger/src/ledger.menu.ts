@@ -4,7 +4,6 @@ import type { MenuGroup } from '@bba/core';
 export const LEDGER_MENU: MenuGroup = {
   id: 'ledger',
   namespace: 'areas/ledger',
-  label: 'ledger.menu.group',
   entries: [
     {
       id: 'chart-of-accounts',

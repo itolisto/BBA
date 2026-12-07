@@ -1,10 +1,9 @@
 {
   "treasury": {
     "menu": {
-      "group": "Tesorería y Bancos",
-      "bankAccounts": "Cuentas bancarias",
+      "bankAccounts": "Posición bancaria",
       "bankMovements": "Movimientos bancarios",
-      "reconciliation": "Conciliación bancaria",
+      "reconciliation": "Conciliación diaria / semanal",
       "cardSettlements": "Liquidaciones de tarjetas"
     },
     "accountType": {

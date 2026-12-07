@@ -7,6 +7,7 @@ import { pick } from './support/purchase-orders';
 import { USERS, signIn } from './support/session';
 import { STOCK_PRODUCT_CODE, freshDte, recordInvoice, voidInvoice } from './support/supplier-invoices';
 import { branchId, supplierId, todayGT } from './support/purchase-orders';
+import { openMenuEntry } from './support/menu';
 
 // The first company's products (db/seeds/090_demo_inventory.sql) are only read. Products are never deleted (BR-INV-010), so the
 // specs that create or change one do it in the second company, with a code of their own.
@@ -14,7 +15,7 @@ import { branchId, supplierId, todayGT } from './support/purchase-orders';
 test.describe('UC-INV-001 and UC-INV-002 Products and their page', () => {
   test('TC-INV-001-01 list on screen', async ({ page }) => {
     await signIn(page, USERS.logistics);
-    await page.locator('[data-menu="products"]').click();
+    await openMenuEntry(page, 'products');
     await expect(page.getByRole('heading', { name: 'Artículos / Productos', level: 1 })).toBeVisible();
     const rows = page.getByTestId('products').locator('tbody tr');
     await expect(rows.filter({ hasText: 'AB-001' })).toHaveCount(1);

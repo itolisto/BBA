@@ -1,6 +1,7 @@
 import { type Page, expect, test } from '@playwright/test';
 import { accountByCode, headers, today } from './support/api';
 import { USERS, signIn } from './support/session';
+import { openMenuEntry } from './support/menu';
 
 const BASE = '/organizacion/dimensiones';
 const dialog = (page: Page) => page.locator('mat-dialog-container');
@@ -50,7 +51,7 @@ async function removeValue(page: Page, kind: string, code: string): Promise<void
 test.describe('UC-DIM-001 List the values of one kind', () => {
   test('TC-DIM-001-01 overview on screen', async ({ page }) => {
     await signIn(page, USERS.admin);
-    await page.locator('[data-menu="dimensions"]').click();
+    await openMenuEntry(page, 'dimensions');
     await expect(page.getByRole('heading', { name: 'Dimensiones y centros de costo', level: 1 })).toBeVisible();
     await expect(page.getByTestId('tab-structure')).toHaveClass(/mdc-tab--active/);
 
@@ -99,7 +100,7 @@ test.describe('UC-DIM-001 List the values of one kind', () => {
 test.describe('UC-DIM-001 for a reader', () => {
   test('TC-DIM-001-12 read only for a reader', async ({ page }) => {
     await signIn(page, USERS.auditor);
-    await page.locator('[data-menu="dimensions"]').click();
+    await openMenuEntry(page, 'dimensions');
     await expect(page.locator('[data-region="01"]')).toContainText('ASTRA Zona 12');
     await page.getByTestId('tab-cost-centers').click();
     await expect(page.getByTestId('values-cost-centers').locator('tr[data-code="02"]')).toContainText('Ventas');

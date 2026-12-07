@@ -1,11 +1,10 @@
 {
   "inventory": {
     "menu": {
-      "group": "Inventarios y Activos",
       "products": "Artículos / Productos",
       "stock": "Existencias",
       "book": "Libro de Inventarios",
-      "transfers": "Traslados",
+      "transfers": "Traslados de mercadería",
       "catalogue": "Clases y familias"
     },
     "kind": {

@@ -4,7 +4,6 @@ import type { MenuGroup } from '@bba/core';
 export const AUTH_MENU: MenuGroup = {
   id: 'auth',
   namespace: 'areas/auth',
-  label: 'auth.menu.group',
   entries: [
     {
       id: 'users',

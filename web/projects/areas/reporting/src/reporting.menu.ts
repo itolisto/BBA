@@ -4,7 +4,6 @@ import type { MenuGroup } from '@bba/core';
 export const REPORTING_MENU: MenuGroup = {
   id: 'reporting',
   namespace: 'areas/reporting',
-  label: 'reporting.menu.group',
   entries: [
     { id: 'trial-balance', label: 'reporting.menu.trialBalance', icon: 'balance', route: '/reportes/balanza', permission: 'report.read' },
     {

@@ -4,7 +4,6 @@ import type { MenuGroup } from '@bba/core';
 export const TREASURY_MENU: MenuGroup = {
   id: 'treasury',
   namespace: 'areas/treasury',
-  label: 'treasury.menu.group',
   entries: [
     {
       id: 'bank-accounts',

@@ -3,6 +3,7 @@ import { closeOpenSessions, openSession, sessionOf } from './support/cash';
 import { money, saleOf, voidSales } from './support/sales';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
+import { openMenuEntry } from './support/menu';
 
 /**
  * The counter "Punto de venta" (UC-SAL-003 A11 over UC-POS-003) as the seeded cashier of the first demo company (`cajero@`). Each
@@ -28,7 +29,7 @@ test.describe('UC-POS-003 Open a cash session', () => {
     await signIn(page, USERS.cashier);
     await closeOpenSessions(page);
     try {
-      await page.locator('[data-menu="counter"]').click();
+      await openMenuEntry(page, 'counter');
       await expect(page.getByRole('heading', { name: 'Punto de venta', level: 1 })).toBeVisible();
       await page.getByTestId('counter-open-session').getByRole('button').click();
       const dialog = page.getByRole('dialog');

@@ -18,6 +18,7 @@ import {
 } from './support/sales';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
+import { openMenuEntry } from './support/menu';
 
 // The sales are issued in the first demo company by its seller (ventas@, VENTAS_AUX) or its accountant (contador@), and voided in
 // `finally` by its finance manager (finanzas@, FIN_GER): a sale is never deleted, and its void cancels the DTE, reverses its
@@ -58,7 +59,7 @@ test.describe('UC-SAL-001 List sales', () => {
       id = sale.id;
       expect(sale.felStatus).toBe('CERTIFICADO');
 
-      await page.locator('[data-menu="sale-invoices"]').click();
+      await openMenuEntry(page, 'sale-invoices');
       await expect(page.getByRole('heading', { name: 'Facturas de venta', level: 1 })).toBeVisible();
       await page.getByTestId('sale-search').getByRole('searchbox').fill(sale.number);
       await expect(page).toHaveURL(new RegExp(`q=${sale.number}`));

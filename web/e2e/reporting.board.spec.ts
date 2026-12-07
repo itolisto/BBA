@@ -6,6 +6,7 @@ import { amount, bands, ranked, share, tableView } from './support/charts';
 import { money } from './support/sales';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
+import { openMenuEntry } from './support/menu';
 
 interface FigureJson {
   value: number | null;
@@ -60,7 +61,7 @@ test.describe('UC-REP-005 Board view of a year', () => {
       expect(regionIncome('01')).toBeGreaterThanOrEqual(40_000);
       expect(regionIncome('02')).toBeGreaterThanOrEqual(20_000);
 
-      await page.locator('[data-menu="board"]').click();
+      await openMenuEntry(page, 'board');
       await expect(page.getByRole('heading', { level: 1, name: `Junta directiva ${year}` })).toBeVisible();
       await expect(page).toHaveURL(new RegExp(`/reportes/junta-directiva\\?anio=${year}`));
       await expect(page.locator('[data-menu="board"]')).toHaveAttribute('aria-current', 'page');

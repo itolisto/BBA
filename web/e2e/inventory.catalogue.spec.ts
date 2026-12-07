@@ -1,6 +1,7 @@
 import { type Page, expect, test } from '@playwright/test';
 import { headers } from './support/api';
 import { USERS, signIn } from './support/session';
+import { openMenuEntry } from './support/menu';
 
 // The demo catalogue (db/seeds/120_demo_item_catalogue.sql): read in the first company, changed in the second, where the specs
 // that change data run. A node is
@@ -40,7 +41,7 @@ test.describe('UC-INV-012..014 The item catalogue', () => {
   test('TC-INV-012-01 the tree on screen', async ({ page }) => {
     // The first company, whose catalogue and products the specs only read, so the counts hold whatever ran before.
     await signIn(page, USERS.logistics);
-    await page.locator('[data-menu="catalogue"]').click();
+    await openMenuEntry(page, 'catalogue');
     await expect(page.getByRole('heading', { name: 'Clases y familias', level: 1 })).toBeVisible();
     const tree = page.getByTestId('catalogue-tree');
     await expect(tree.locator('[data-path="AB"]')).toBeVisible();

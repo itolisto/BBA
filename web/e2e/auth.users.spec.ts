@@ -2,13 +2,14 @@ import { expect, test } from '@playwright/test';
 import { messagesTo, nextMessage } from './support/mail';
 import { deactivate, invite, newPerson, uniqueEmail } from './support/people';
 import { USERS, signIn } from './support/session';
+import { openMenuEntry } from './support/menu';
 
 // UC-AUTH-005, 007, 008, 009, 014. Specs that create people do it in the second demo company (USERS.admin2): a user cannot be
 // deleted, so each spec makes its own person and deactivates it at the end; no count is asserted there.
 
 test('TC-AUTH-005-01 see the users', async ({ page }) => {
   await signIn(page, USERS.admin);
-  await page.getByRole('link', { name: 'Usuarios y perfiles' }).click();
+  await openMenuEntry(page, 'users');
   await expect(page.getByRole('heading', { level: 1, name: 'Usuarios y perfiles' })).toBeVisible();
   const admin = page.locator(`tr[data-email="${USERS.admin}"]`);
   await expect(admin).toContainText('Administrador');

@@ -3,6 +3,7 @@ import { actOnCustomer, requestCustomer } from './support/customers';
 import { CREDIT_CUSTOMER, SALE_PRODUCT, customerByName, issueSale, money, voidSales } from './support/sales';
 import { USERS, signIn } from './support/session';
 import { freshNit, personPage } from './support/suppliers';
+import { openMenuEntry } from './support/menu';
 
 // Customers are never deleted (BR-CLI-001), so the specs that create them do it in the second demo company, which holds only its
 // consumer final and which no spec counts. The first company's consumer final and six seeded customers
@@ -18,7 +19,7 @@ const by = (name: string): RegExp => new RegExp(`^${name} · `);
 test.describe('UC-CLI-001 and UC-CLI-002 Customers and their page', () => {
   test('TC-CLI-001-01 list and tiles on screen', async ({ page }) => {
     await signIn(page, USERS.admin);
-    await page.locator('[data-menu="customers"]').click();
+    await openMenuEntry(page, 'customers');
     await expect(page.getByRole('heading', { name: 'Clientes', level: 1 })).toBeVisible();
     // The consumer final and six customers: four active (the consumer final among them), one under review, one awaiting approval,
     // one blocked.
@@ -82,7 +83,7 @@ test.describe('UC-CLI-001 and UC-CLI-002 Customers and their page', () => {
 test.describe('UC-CLI-003..009 Request, change and approve customers', () => {
   test('TC-CLI-003-01 request on screen', async ({ page }) => {
     await signIn(page, USERS.sales2);
-    await page.locator('[data-menu="customers"]').click();
+    await openMenuEntry(page, 'customers');
     await page.getByTestId('new-customer').click();
     const dialog = page.locator('mat-dialog-container');
     const name = `Cliente e2e ${Date.now()}`;
@@ -134,7 +135,7 @@ test.describe('UC-CLI-003..009 Request, change and approve customers', () => {
   test('TC-CLI-005-01 validate on screen', async ({ page, browser }) => {
     const customer = await requestCustomer(await personPage(browser, USERS.sales2), `Por validar ${Date.now()}`);
     await signIn(page, USERS.salesReviewer2);
-    await page.locator('[data-menu="customer-approvals"]').click();
+    await openMenuEntry(page, 'customer-approvals');
     await expect(page.getByRole('heading', { name: 'Aprobación de clientes', level: 1 })).toBeVisible();
     await expect(page.getByTestId('tab-review')).toHaveClass(/mdc-tab--active/);
     await page.getByTestId('tray').locator(`tr[data-code="${customer.code}"]`).getByTestId('customer-link').click();
@@ -250,7 +251,7 @@ test.describe('UC-CLI-001 and UC-CLI-002 with the sales (7b-1)', () => {
       expect(now.receivablesBalance).toBe((customer.receivablesBalance ?? 0) + sale.total);
 
       // The list: the tile "Cartera abierta" and the column "Saldo" for who reads the sales (UC-CLI-001 A3).
-      await page.locator('[data-menu="customers"]').click();
+      await openMenuEntry(page, 'customers');
       await expect(page.getByTestId('customer-tiles').locator('[data-tile="receivables"]')).toContainText('Cartera abierta');
       const row = page.locator(`tr[data-code="${now.code}"]`);
       await expect(row.getByTestId('customer-balance')).toHaveText(money(now.receivablesBalance!));

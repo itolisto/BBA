@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { USERS, fillSignIn, password, signIn } from './support/session';
+import { menuIds } from './support/menu';
 
 test.describe('UC-AUTH-001 Sign in', () => {
   test('TC-AUTH-001-01 sign in and land on home', async ({ page }) => {
@@ -64,10 +65,7 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'users',
       'audit-log'
     ];
-    await expect(page.locator('[data-menu]')).toHaveCount(built.length);
-    for (const id of built) {
-      await expect(page.locator(`[data-menu="${id}"]`)).toBeVisible();
-    }
+    expect(await menuIds(page)).toEqual([...built].sort());
   });
 
   test('TC-AUTH-001-04 wrong password', async ({ page, context }) => {

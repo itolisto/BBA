@@ -1,0 +1,106 @@
+import type { MenuGroup } from '@bba/core';
+import { RAIL_GROUP_IDS } from '@bba/core';
+import { MENU } from './menu';
+import { ALWAYS, COMING_SOON, RAIL, buildRail } from './rail';
+
+const menu: MenuGroup[] = [
+  {
+    id: 'ledger',
+    namespace: 'areas/ledger',
+    entries: [
+      { id: 'chart-of-accounts', label: 'a', icon: 'account_tree', route: '/a', permission: 'account.read' },
+      { id: 'journal-register', label: 'b', icon: 'receipt_long', route: '/b', permission: 'journal.read' },
+      { id: 'counter', label: 'c', icon: 'sell', route: '/c', permission: 'sale.create', alsoRequires: ['cash.operate'] },
+      { id: 'cheque-book', label: 'd', icon: 'sell', route: '/d', permission: 'bank.read', group: 'treasury' },
+      { id: 'quotes', label: 'e', icon: 'description', route: '/e', permission: 'quote.read' }
+    ]
+  }
+];
+
+const ids = (groups: ReturnType<typeof buildRail>, group: string) => groups.find((g) => g.id === group)?.entries.map((e) => e.id) ?? [];
+const only =
+  (...codes: string[]) =>
+  (code: string) =>
+    codes.includes(code);
+
+describe('buildRail', () => {
+  it('keeps only the built entries the user may open', () => {
+    expect(ids(buildRail(menu, only('account.read'), true), 'finance')).toContain('chart-of-accounts');
+    expect(ids(buildRail(menu, only('account.read'), true), 'finance')).not.toContain('journal-register');
+  });
+
+  it('shows an entry that needs several permissions only with all of them', () => {
+    expect(ids(buildRail(menu, only('sale.create'), true), 'sales')).not.toContain('counter');
+    expect(ids(buildRail(menu, only('sale.create', 'cash.operate'), true), 'sales')).toContain('counter');
+  });
+
+  it('shows "Inicio" to everyone and nothing else to a user with no permission (TC-AUTH-004-08)', () => {
+    const rail = buildRail(menu, () => false, false);
+    expect(rail.map((g) => g.id)).toEqual(['dashboards']);
+    expect(ids(rail, 'dashboards')).toEqual(['home']);
+  });
+
+  it('shows the screens not built as "Próximamente", greyed, only to a user who holds a permission', () => {
+    const soon = buildRail(menu, only('account.read'), true).flatMap((g) => g.entries.filter((e) => e.kind === 'soon'));
+    expect(soon.map((e) => e.id)).toContain('payroll');
+    expect(soon.every((e) => e.kind === 'soon' && !('route' in e))).toBe(true);
+  });
+
+  it('replaces a "Próximamente" with the real entry once an area declares its id, even when the user may not open it', () => {
+    expect(
+      buildRail(menu, only('quote.read'), true)
+        .flatMap((g) => g.entries)
+        .find((e) => e.id === 'quotes')?.kind
+    ).toBe('link');
+    expect(
+      buildRail(menu, only('account.read'), true)
+        .flatMap((g) => g.entries)
+        .some((e) => e.id === 'quotes')
+    ).toBe(false);
+  });
+
+  it('puts a built screen V136 has no slot for at the end of the group its entry names', () => {
+    const treasury = ids(buildRail(menu, only('bank.read'), true), 'treasury');
+    expect(treasury[treasury.length - 1]).toBe('cheque-book');
+  });
+
+  it('lists a book in both groups it belongs to, as V136 does', () => {
+    const rail = buildRail(MENU, () => true, true);
+    for (const id of ['journal-book', 'general-ledger', 'balance-sheet', 'income-statement', 'trial-balance']) {
+      expect(rail.filter((g) => g.entries.some((e) => e.id === id)).map((g) => g.id)).toEqual(['finance', 'reports']);
+    }
+  });
+});
+
+describe('the rail catalogue against the real menu', () => {
+  const declared = MENU.flatMap((area) => area.entries);
+  const listed = new Set(RAIL.flatMap((group) => group.entries));
+
+  it('has the 14 groups of V136, once each', () => {
+    expect(RAIL.map((group) => group.id)).toEqual([...RAIL_GROUP_IDS]);
+  });
+
+  it('places every screen an area declares: listed by id, or naming its group', () => {
+    const lost = declared.filter((entry) => !listed.has(entry.id) && !entry.group).map((entry) => entry.id);
+    expect(lost).toEqual([]);
+  });
+
+  it('shows every screen an area declares to a user who may open them all', () => {
+    const shown = new Set(buildRail(MENU, () => true, true).flatMap((group) => group.entries.map((entry) => entry.id)));
+    expect(declared.filter((entry) => !shown.has(entry.id)).map((entry) => entry.id)).toEqual([]);
+  });
+
+  it('gives every listed id a screen: declared, "Próximamente" or "Inicio"', () => {
+    const known = new Set([...declared.map((entry) => entry.id), ...Object.keys(COMING_SOON), ...Object.keys(ALWAYS)]);
+    expect([...listed].filter((id) => !known.has(id))).toEqual([]);
+  });
+
+  it('lists every "Próximamente" in the catalogue, or it could never show', () => {
+    expect(Object.keys(COMING_SOON).filter((id) => !listed.has(id))).toEqual([]);
+  });
+
+  it('declares each screen once: an id is never two entries of the areas', () => {
+    const seen = declared.map((entry) => entry.id);
+    expect(seen.filter((id, index) => seen.indexOf(id) !== index)).toEqual([]);
+  });
+});

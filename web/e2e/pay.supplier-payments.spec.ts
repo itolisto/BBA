@@ -14,6 +14,7 @@ import {
   preparePayment
 } from './support/supplier-payments';
 import { personPage } from './support/suppliers';
+import { openMenuEntry } from './support/menu';
 
 // The payments are prepared in the first demo company by its treasurer (tesoreria@) for invoices its accountant (contador@) records
 // from the seeded supplier "Distribuidora La Económica" (bank details verified, paid by transfer), from the seeded bank account
@@ -49,7 +50,7 @@ test.describe('UC-PAY-006 List supplier payments', () => {
       paymentId = payment.id;
 
       // The finance manager approves payments, so the list opens on "Por aprobar" with the payment.
-      await finance.locator('[data-menu="supplier-payments"]').click();
+      await openMenuEntry(finance, 'supplier-payments');
       await expect(finance.getByRole('heading', { name: 'Pagos a proveedores', level: 1 })).toBeVisible();
       await expect(finance.getByTestId('status-chips').getByRole('button', { name: 'Por aprobar' })).toHaveAttribute(
         'aria-pressed',

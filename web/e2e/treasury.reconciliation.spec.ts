@@ -15,6 +15,7 @@ import {
 import { money } from './support/sales';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
+import { openMenuEntry } from './support/menu';
 
 // Increment 10a: the bank reconciliation (UC-TRE-009..014, UC-TRE-019..025) on the seeded "BAC Monetaria quetzales" of the first
 // company (support/reconciliation.ts says why). Each test starts and ends with no live statement on it: what a test closes is
@@ -47,7 +48,7 @@ test.describe('UC-TRE-009 Import a bank statement', () => {
     await resetStatements(browser);
     await signIn(page, USERS.treasury);
     try {
-      await page.locator('[data-menu="bank-reconciliation"]').click();
+      await openMenuEntry(page, 'bank-reconciliation');
       await expect(page.getByRole('heading', { name: 'Conciliación bancaria', level: 1 })).toBeVisible();
       // Filtered by the account, "Importar estado de cuenta" opens with it chosen.
       await page.getByRole('combobox', { name: 'Cuenta bancaria' }).click();

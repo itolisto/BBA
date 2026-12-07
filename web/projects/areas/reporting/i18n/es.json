@@ -1,10 +1,9 @@
 {
   "reporting": {
     "menu": {
-      "group": "Reportes",
-      "trialBalance": "Balanza de comprobación",
+      "trialBalance": "Balance de comprobación",
       "journalBook": "Libro diario",
-      "generalLedger": "Libro mayor",
+      "generalLedger": "Mayor general",
       "incomeStatement": "Estado de resultados",
       "balanceSheet": "Balance general",
       "equityChanges": "Cambios en el patrimonio",

@@ -3,6 +3,7 @@ import { SUPPLIER, supplierId } from './support/purchase-orders';
 import { USERS, signIn } from './support/session';
 import { recordExpenseInvoice, voidAll } from './support/supplier-invoices';
 import { act, personPage, requestSupplier } from './support/suppliers';
+import { openMenuEntry } from './support/menu';
 
 /** Cents as the screens write them (`1,120.00`). */
 const money = (cents: number): string =>
@@ -23,7 +24,7 @@ async function payables(page: Page): Promise<{ balances: Record<string, number |
 test.describe('UC-SUP-001 and UC-SUP-002 Suppliers and their page', () => {
   test('TC-SUP-001-01 list and tiles on screen', async ({ page }) => {
     await signIn(page, USERS.admin);
-    await page.locator('[data-menu="suppliers"]').click();
+    await openMenuEntry(page, 'suppliers');
     await expect(page.getByRole('heading', { name: 'Proveedores', level: 1 })).toBeVisible();
     const tiles = page.getByTestId('supplier-tiles');
     await expect(tiles.locator('[data-tile="all"]')).toContainText('5');
@@ -173,7 +174,7 @@ test.describe('UC-SUP-003..009 Request, change and approve suppliers', () => {
   test('TC-SUP-005-01 validate on screen', async ({ page, browser }) => {
     const supplier = await requestSupplier(await personPage(browser, USERS.purchasing2), `Por validar ${Date.now()}`);
     await signIn(page, USERS.reviewer2);
-    await page.locator('[data-menu="supplier-approvals"]').click();
+    await openMenuEntry(page, 'supplier-approvals');
     await expect(page.getByTestId('tab-review')).toHaveClass(/mdc-tab--active/);
     await page.getByTestId('tray').locator(`tr[data-code="${supplier.code}"]`).getByTestId('supplier-link').click();
     await page.getByTestId('validate').click();

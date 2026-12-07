@@ -1,7 +1,6 @@
 {
   "auth": {
     "menu": {
-      "group": "Administración",
       "users": "Usuarios y perfiles"
     },
     "tabs": {

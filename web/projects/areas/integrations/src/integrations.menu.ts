@@ -4,7 +4,6 @@ import type { MenuGroup } from '@bba/core';
 export const INTEGRATIONS_MENU: MenuGroup = {
   id: 'integrations',
   namespace: 'areas/integrations',
-  label: 'integrations.menu.group',
   entries: [
     {
       id: 'received-dtes',

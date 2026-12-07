@@ -19,6 +19,7 @@ import { importLines, lineReference, resetStatements } from './support/reconcili
 import { type SaleJson, money, voidSales } from './support/sales';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
+import { openMenuEntry } from './support/menu';
 
 /**
  * The cash session screens (UC-POS-001, -002, -004, -005, -006) as the seeded cashier of the first demo company (`cajero@`), who no
@@ -38,7 +39,7 @@ test.describe('UC-POS-001 List cash sessions', () => {
     await closeBalanced(cashier, session.id);
 
     await signIn(page, USERS.treasury);
-    await page.locator('[data-menu="cash-sessions"]').click();
+    await openMenuEntry(page, 'cash-sessions');
     await expect(page.getByRole('heading', { name: 'Sesiones de caja', level: 1 })).toBeVisible();
     await expect(page.getByTestId('open-session')).toBeVisible();
     const row = page.getByTestId('cash-sessions').locator(`tr[data-number="${session.number}"]`);
@@ -124,7 +125,7 @@ test.describe('UC-POS-004 Deposit cash to a bank account', () => {
       const expected = sales[0].total;
       const slip = freshSlip();
 
-      await page.locator('[data-menu="cash-desk"]').click();
+      await openMenuEntry(page, 'cash-desk');
       await expect(page.getByRole('heading', { name: 'Caja', level: 1 })).toBeVisible();
       await expect(page.getByTestId('session-number')).toHaveText(session.number);
       await expect(figure(page, 'figure-expected')).toHaveText(`Q ${money(expected)}`);
@@ -347,7 +348,7 @@ test.describe('UC-POS-009 Change the cash settings', () => {
   test('TC-POS-009-01 change on screen', async ({ page, browser }) => {
     await signIn(page, USERS.admin);
     try {
-      await page.locator('[data-menu="cash-sessions"]').click();
+      await openMenuEntry(page, 'cash-sessions');
       await expect(page.getByTestId('difference-limit')).toHaveText('Límite de diferencias: Q 100.00');
 
       for (const [typed, shown] of [

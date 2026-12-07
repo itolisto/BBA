@@ -1,11 +1,10 @@
 {
   "sales": {
     "menu": {
-      "group": "Ventas",
-      "saleInvoices": "Facturas de venta",
+      "saleInvoices": "Facturación y ventas",
       "receivables": "Cuentas por cobrar",
       "receipts": "Cobros",
-      "counter": "Punto de venta",
+      "counter": "Facturación tienda · POS",
       "cashDesk": "Caja",
       "cashSessions": "Sesiones de caja"
     },

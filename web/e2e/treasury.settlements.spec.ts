@@ -13,6 +13,7 @@ import { type SaleJson, SALE_BRANCH, ensureCashSession, money, voidSales } from 
 import { branchId } from './support/inventory';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
+import { openMenuEntry } from './support/menu';
 
 // Increment 10a: the card settlements (UC-TRE-015..018). A settlement is recorded only from its payout line on an imported statement
 // (the user's decision 2026-11-26), so each test sells by card at the counter (the seeded cashier, through a session of their own),
@@ -109,7 +110,7 @@ test.describe('UC-TRE-016 List card settlements', () => {
       sale = setup.sale;
       cashier = setup.cashier;
       const settlement = await recordSettlement(page, setup.line, { gross: sale.total, fee: FEE, reference });
-      await page.locator('[data-menu="card-settlements"]').click();
+      await openMenuEntry(page, 'card-settlements');
       await expect(page.getByRole('heading', { name: 'Liquidaciones de tarjetas', level: 1 })).toBeVisible();
       await expect(page.getByTestId('card-receivables')).toBeVisible();
       const row = page.getByTestId('settlements').locator(`tbody tr[data-reference="${reference}"]`);

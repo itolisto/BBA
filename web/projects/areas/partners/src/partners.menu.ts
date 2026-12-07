@@ -4,7 +4,6 @@ import type { MenuGroup } from '@bba/core';
 export const PARTNERS_MENU: MenuGroup = {
   id: 'partners',
   namespace: 'areas/partners',
-  label: 'partners.menu.group',
   entries: [
     {
       id: 'suppliers',

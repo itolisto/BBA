@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { headers, periodsOf, setPeriod } from './support/api';
 import { deactivate, newPerson, profileId } from './support/people';
 import { USERS, signIn } from './support/session';
+import { openMenuEntry } from './support/menu';
 
 // UC-AUD-001 and UC-AUD-002.
 
@@ -15,7 +16,7 @@ test('TC-AUD-001-01 read the log on screen', async ({ page }) => {
   try {
     await setPeriod(page, year, month, 'CLOSED');
     await setPeriod(page, year, month, 'OPEN');
-    await page.getByRole('link', { name: 'Bitácora' }).click();
+    await openMenuEntry(page, 'audit-log');
     await page.getByRole('combobox', { name: 'Severidad' }).click();
     await page.getByRole('option', { name: 'Crítico', exact: true }).click();
     await expect(page).toHaveURL(/severidad=CRITICAL/);

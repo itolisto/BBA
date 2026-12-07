@@ -25,10 +25,3 @@ export const MENU: readonly MenuGroup[] = [
   AUTH_MENU,
   AUDIT_MENU
 ];
-
-/** The groups and entries the user may open (an entry needs its permission and every one of `alsoRequires`); a group with none left is not shown (UC-AUTH-004 step 5). */
-export function visibleMenu(menu: readonly MenuGroup[], can: (permission: string) => boolean): MenuGroup[] {
-  return menu
-    .map((group) => ({ ...group, entries: group.entries.filter((entry) => [entry.permission, ...(entry.alsoRequires ?? [])].every(can)) }))
-    .filter((group) => group.entries.length > 0);
-}

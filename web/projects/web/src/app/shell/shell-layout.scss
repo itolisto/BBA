@@ -6,24 +6,25 @@
 
 .user {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  --mat-button-text-label-text-color: var(--nav-text);
-  --mat-button-text-state-layer-color: var(--nav-text);
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-2);
+  row-gap: 0;
 
-  bba-button {
-    align-self: flex-start;
+  .name,
+  .profile {
+    flex: 1 0 100%;
   }
 }
 
 .name {
-  color: var(--nav-active-text);
+  color: var(--text-primary);
   font-weight: var(--font-weight-semibold);
   overflow-wrap: anywhere;
 }
 
 .profile {
-  color: var(--nav-text-muted);
+  color: var(--text-secondary);
   font-size: var(--font-size-small);
 }
 

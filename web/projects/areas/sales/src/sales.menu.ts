@@ -4,7 +4,6 @@ import type { MenuGroup } from '@bba/core';
 export const SALES_MENU: MenuGroup = {
   id: 'sales',
   namespace: 'areas/sales',
-  label: 'sales.menu.group',
   entries: [
     { id: 'sale-invoices', label: 'sales.menu.saleInvoices', icon: 'sell', route: '/ventas', permission: 'sale.read' },
     {

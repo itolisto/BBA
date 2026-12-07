@@ -1,7 +1,6 @@
 {
   "org": {
     "menu": {
-      "group": "Organización",
       "series": "Series de numeración",
       "dimensions": "Dimensiones y centros de costo"
     },

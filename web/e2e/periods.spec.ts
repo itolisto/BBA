@@ -2,6 +2,7 @@ import { type Page, expect, test } from '@playwright/test';
 import { periodsOf, postEntry, setPeriod, today } from './support/api';
 import { USERS, signIn } from './support/session';
 import { WEB_URL } from './support/stack';
+import { menuIds } from './support/menu';
 
 // December of the current demo year is the month these specs close and reopen; no other spec posts into it.
 const YEAR = 2026;
@@ -56,9 +57,7 @@ test.describe('UC-PER-001 List the periods of a fiscal year', () => {
     const other = await context.newPage();
     await signIn(other, USERS.contador);
     // Its menu holds exactly what its profile reads: the chart, the journal, the new entry and the periods.
-    for (const id of ['chart-of-accounts', 'journal-register', 'new-entry', 'periods']) {
-      await expect(other.locator(`[data-menu="${id}"]`)).toBeVisible();
-    }
+    expect(await menuIds(other)).toEqual(expect.arrayContaining(['chart-of-accounts', 'journal-register', 'new-entry', 'periods']));
     await other.goto('/contabilidad/periodos?anio=2001');
     await expect(other.getByRole('status').filter({ hasText: 'El ejercicio 2001 no está abierto' })).toBeVisible();
     await expect(other.getByRole('button', { name: 'Abrir ejercicio 2001' })).toHaveCount(0);

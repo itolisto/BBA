@@ -1,7 +1,6 @@
 {
   "integrations": {
     "menu": {
-      "group": "Integraciones",
       "receivedDtes": "DTE recibidos (SAT)"
     },
     "common": {

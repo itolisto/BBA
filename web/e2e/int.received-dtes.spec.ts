@@ -13,6 +13,7 @@ import {
 import { confirmDialog, pick, todayGT } from './support/purchase-orders';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
+import { openMenuEntry } from './support/menu';
 
 // Increment 10b, the received DTEs (UC-INT-001..006), as the first company's accountant (contador@: dte_import.read and .create,
 // supplier_invoice.post, no supplier.create), with the auditor (dte_import.read only) and the administrator (supplier.create) where
@@ -30,7 +31,7 @@ test.describe('UC-INT-001 List the batches of received DTEs', () => {
     let id: string | null = null;
     try {
       id = await importOnScreen(page, file);
-      await page.locator('[data-menu="received-dtes"]').click();
+      await openMenuEntry(page, 'received-dtes');
       await expect(page).toHaveURL(/\/integraciones\/dte-recibidos$/);
       await expect(page.getByTestId('import-sat')).toBeVisible();
       const line = page.getByTestId('batch-row').filter({ hasText: file.name });
