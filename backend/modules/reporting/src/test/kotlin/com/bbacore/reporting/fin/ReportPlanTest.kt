@@ -700,7 +700,12 @@ class ReportPlanTest : AbstractApiTest() {
             assertTrue(ms(page) < PAGE_BUDGET_MS, page)
         }
         assertTrue(ms(bookCounts) < PAGE_BUDGET_MS, bookCounts)
-        assertTrue(csvCount.contains("journal_entry_line_account_book_idx") && !csvCount.contains("Seq Scan on journal"), csvCount)
+        assertTrue(
+            csvCount.contains("journal_entry_line_account_book_idx") &&
+                !csvCount.contains("Seq Scan on journal") &&
+                !csvCount.contains("Bitmap"),
+            csvCount,
+        )
         assertTrue(ms(csvCount) < BUDGET_MS, csvCount)
         assertTrue(csvLineCount < CSV_LIMIT, "the two months are under the CSV's limit: $csvLineCount")
         bookRequests.forEach { (title, ms) -> assertTrue(ms[1] < BUDGET_MS, "$title: $ms") }

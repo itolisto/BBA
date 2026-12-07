@@ -42,7 +42,7 @@
       "FILE_TOO_LARGE": "El archivo es más grande de lo permitido.",
       "FILE_TYPE_NOT_ALLOWED": "Este tipo de archivo no está permitido.",
       "FILE_UPLOAD_NOT_FOUND": "La carga del archivo venció o ya se usó. Elíjalo de nuevo.",
-      "FIN_EXPORT_TOO_LARGE": "El rango tiene demasiadas líneas para una sola descarga. Elija un rango más corto.",
+      "FIN_EXPORT_TOO_LARGE": "El rango tiene demasiadas líneas para una sola descarga. Acorte las fechas o, en el libro mayor, el rango de códigos de cuenta.",
       "IDEMPOTENCY_IN_PROGRESS": "La solicitud anterior todavía se está procesando.",
       "IDEMPOTENCY_KEY_REUSED": "La solicitud no coincide con la anterior. Recargue la página.",
       "INTERNAL_ERROR": "Ocurrió un error inesperado.",
