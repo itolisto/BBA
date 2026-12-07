@@ -198,7 +198,8 @@
       "differs": "Difiere",
       "total": "Total",
       "totalDifference": "Total diferencia",
-      "note": "Una diferencia se muestra para revisarla; no impide nada. La depreciación de los meses en el sistema se suma cuando exista."
+      "note": "Una diferencia se muestra para revisarla; no impide nada. La depreciación de los meses en el sistema se suma cuando exista.",
+      "ledgerHidden": "La comparación con los saldos contables requiere el permiso de consultar reportes."
     }
   }
 }

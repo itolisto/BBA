@@ -11,6 +11,7 @@ import com.bbacore.platform.api.export.Csv
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.security.RequiresPermission
 import com.bbacore.platform.api.tenant.TenantContext
+import com.fasterxml.jackson.annotation.JsonInclude
 import com.fasterxml.jackson.annotation.JsonProperty
 import io.swagger.v3.oas.annotations.Hidden
 import io.swagger.v3.oas.annotations.Operation
@@ -43,7 +44,11 @@ internal data class BookAsset(
     @field:Schema(description = "Cents") val bookValue: Long,
 )
 
-@Schema(description = "A class of the book: its assets, their totals, its two accounts' ledger balances and the differences (BR-AST-012)")
+@Schema(
+    description =
+        "A class of the book: its assets, their totals and its two accounts; with report.read also the accounts' ledger balances " +
+            "and the differences (BR-AST-012)",
+)
 internal data class BookClass(
     @field:JsonProperty("class") val assetClass: AssetClassRef,
     val assets: List<BookAsset>,
@@ -51,27 +56,34 @@ internal data class BookClass(
     val accumulated: Long,
     val bookValue: Long,
     val assetAccount: AstRef,
-    @field:Schema(description = "Debits less credits at the date") val assetBalance: Long,
+    @field:JsonInclude(JsonInclude.Include.NON_NULL)
+    @field:Schema(description = "Debits less credits at the date; only with report.read") val assetBalance: Long?,
     val accumulatedAccount: AstRef,
-    @field:Schema(description = "Credits less debits at the date, positive") val accumulatedBalance: Long,
-    @field:Schema(description = "The book's cost less the asset account's balance") val costDifference: Long,
-    @field:Schema(description = "The book's accumulated less the accumulated account's balance") val accumulatedDifference: Long,
+    @field:JsonInclude(JsonInclude.Include.NON_NULL)
+    @field:Schema(description = "Credits less debits at the date, positive; only with report.read") val accumulatedBalance: Long?,
+    @field:JsonInclude(JsonInclude.Include.NON_NULL)
+    @field:Schema(description = "The book's cost less the asset account's balance; only with report.read") val costDifference: Long?,
+    @field:JsonInclude(JsonInclude.Include.NON_NULL)
+    @field:Schema(description = "The book's accumulated less the accumulated account's balance; only with report.read")
+    val accumulatedDifference: Long?,
 )
 
-@Schema(description = "The book's grand totals")
+@Schema(description = "The book's grand totals; the ledger's only with report.read")
 internal data class BookTotals(
     val cost: Long,
     val accumulated: Long,
     val bookValue: Long,
-    val assetBalance: Long,
-    val accumulatedBalance: Long,
-    val costDifference: Long,
-    val accumulatedDifference: Long,
+    @field:JsonInclude(JsonInclude.Include.NON_NULL) val assetBalance: Long?,
+    @field:JsonInclude(JsonInclude.Include.NON_NULL) val accumulatedBalance: Long?,
+    @field:JsonInclude(JsonInclude.Include.NON_NULL) val costDifference: Long?,
+    @field:JsonInclude(JsonInclude.Include.NON_NULL) val accumulatedDifference: Long?,
 )
 
-@Schema(description = "UC-AST-010: the asset book at a date against the ledger")
+@Schema(description = "UC-AST-010: the asset book at a date, against the ledger for who holds report.read")
 internal data class FixedAssetBookResponse(
     val date: LocalDate,
+    @field:Schema(description = "Whether the ledger's balances and the differences are in the answer (the caller holds report.read)")
+    val ledgerShown: Boolean,
     val classes: List<BookClass>,
     val totals: BookTotals,
 )
@@ -89,15 +101,18 @@ internal class FixedAssetBookService(
     private val audit: AuditWriter,
 ) {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    fun book(date: LocalDate): FixedAssetBookResponse = build(date)
+    fun book(
+        date: LocalDate,
+        session: CurrentSession,
+    ): FixedAssetBookResponse = build(date, ledgerShown(session))
 
-    /** A1: the same book as a file; writes `report.export`. */
+    /** A1: the same book as a file, with the ledger's rows only for `report.read`; writes `report.export`. */
     @Transactional(isolation = Isolation.REPEATABLE_READ)
     fun csv(
         date: LocalDate,
         session: CurrentSession,
     ): Pair<String, Csv> {
-        val book = build(date)
+        val book = build(date, ledgerShown(session))
         val csv =
             Csv()
                 .row("Libro de activos fijos")
@@ -130,23 +145,59 @@ internal class FixedAssetBookService(
                 )
             }
             csv.row(name, "Subtotal", null, null, null, null, Csv.money(k.cost), Csv.money(k.accumulated), Csv.money(k.bookValue))
-            csv.row(
-                name,
-                "Según contabilidad",
-                null,
-                "${k.assetAccount.code} / ${k.accumulatedAccount.code}",
-                null,
-                null,
-                Csv.money(k.assetBalance),
-                Csv.money(k.accumulatedBalance),
-                Csv.money(k.assetBalance - k.accumulatedBalance),
-            )
-            csv.row(name, "Diferencia", null, null, null, null, Csv.money(k.costDifference), Csv.money(k.accumulatedDifference), null)
+            if (book.ledgerShown) {
+                val assetBalance = k.assetBalance!!
+                val accumulatedBalance = k.accumulatedBalance!!
+                csv.row(
+                    name,
+                    "Según contabilidad",
+                    null,
+                    "${k.assetAccount.code} / ${k.accumulatedAccount.code}",
+                    null,
+                    null,
+                    Csv.money(assetBalance),
+                    Csv.money(accumulatedBalance),
+                    Csv.money(assetBalance - accumulatedBalance),
+                )
+                csv.row(
+                    name,
+                    "Diferencia",
+                    null,
+                    null,
+                    null,
+                    null,
+                    Csv.money(k.costDifference!!),
+                    Csv.money(k.accumulatedDifference!!),
+                    null,
+                )
+            }
         }
         val t = book.totals
         csv.row("Total", null, null, null, null, null, Csv.money(t.cost), Csv.money(t.accumulated), Csv.money(t.bookValue))
-        csv.row("Total según contabilidad", null, null, null, null, null, Csv.money(t.assetBalance), Csv.money(t.accumulatedBalance), null)
-        csv.row("Total diferencia", null, null, null, null, null, Csv.money(t.costDifference), Csv.money(t.accumulatedDifference), null)
+        if (book.ledgerShown) {
+            csv.row(
+                "Total según contabilidad",
+                null,
+                null,
+                null,
+                null,
+                null,
+                Csv.money(t.assetBalance!!),
+                Csv.money(t.accumulatedBalance!!),
+                null,
+            )
+            csv.row(
+                "Total diferencia",
+                null,
+                null,
+                null,
+                null,
+                null,
+                Csv.money(t.costDifference!!),
+                Csv.money(t.accumulatedDifference!!),
+                null,
+            )
+        }
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
@@ -159,7 +210,13 @@ internal class FixedAssetBookService(
         return "libro-activos-fijos-$date.csv" to csv
     }
 
-    private fun build(date: LocalDate): FixedAssetBookResponse {
+    /** The ledger's side of the book (user 2026-12-07): the class accounts' balances only for who may read the reports. */
+    private fun ledgerShown(session: CurrentSession) = AstPermissions.REPORT_READ in session.permissions
+
+    private fun build(
+        date: LocalDate,
+        ledgerShown: Boolean,
+    ): FixedAssetBookResponse {
         val tenant = TenantContext.require()
         val classRows =
             jdbc
@@ -211,8 +268,9 @@ internal class FixedAssetBookService(
                 val list = assets[k.id].orEmpty()
                 val cost = list.sumOf { it.cost }
                 val accumulated = list.sumOf { it.accumulated }
-                val assetBalance = lines.balance(assetAccount.id, date)
-                val accumulatedBalance = -lines.balance(accumulatedAccount.id, date)
+                // Without report.read the ledger is not read at all.
+                val assetBalance = if (ledgerShown) lines.balance(assetAccount.id, date) else null
+                val accumulatedBalance = if (ledgerShown) -lines.balance(accumulatedAccount.id, date) else null
                 BookClass(
                     assetClass = k,
                     assets = list,
@@ -223,8 +281,8 @@ internal class FixedAssetBookService(
                     assetBalance = assetBalance,
                     accumulatedAccount = accumulatedAccount,
                     accumulatedBalance = accumulatedBalance,
-                    costDifference = cost - assetBalance,
-                    accumulatedDifference = accumulated - accumulatedBalance,
+                    costDifference = assetBalance?.let { cost - it },
+                    accumulatedDifference = accumulatedBalance?.let { accumulated - it },
                 )
             }
         val totals =
@@ -232,12 +290,12 @@ internal class FixedAssetBookService(
                 cost = classes.sumOf { it.cost },
                 accumulated = classes.sumOf { it.accumulated },
                 bookValue = classes.sumOf { it.bookValue },
-                assetBalance = classes.sumOf { it.assetBalance },
-                accumulatedBalance = classes.sumOf { it.accumulatedBalance },
-                costDifference = classes.sumOf { it.costDifference },
-                accumulatedDifference = classes.sumOf { it.accumulatedDifference },
+                assetBalance = if (ledgerShown) classes.sumOf { it.assetBalance!! } else null,
+                accumulatedBalance = if (ledgerShown) classes.sumOf { it.accumulatedBalance!! } else null,
+                costDifference = if (ledgerShown) classes.sumOf { it.costDifference!! } else null,
+                accumulatedDifference = if (ledgerShown) classes.sumOf { it.accumulatedDifference!! } else null,
             )
-        return FixedAssetBookResponse(date, classes, totals)
+        return FixedAssetBookResponse(date, ledgerShown, classes, totals)
     }
 
     /** Basis points as a percent with two decimals and a point, `33.33`. */
@@ -264,7 +322,10 @@ internal class FixedAssetBookController(
         description = "Today in Guatemala when absent",
         schema = Schema(type = "string", format = "date"),
     )
-    fun book(request: HttpServletRequest): FixedAssetBookResponse = books.book(date(request))
+    fun book(
+        request: HttpServletRequest,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): FixedAssetBookResponse = books.book(date(request), session)
 
     @Hidden
     @RequiresPermission(AstPermissions.FIXED_ASSET_READ)

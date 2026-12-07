@@ -119,7 +119,7 @@ The V52 asset list was the nine-class one in `controlInit` (V52 L2988-2997); in 
 | Source | The user's answer c-120 a (2026-12-07), the slice 19 list, decision 5 (approved 2026-12-07: the difference shown now, not blocking; a blocking check joins with the go-live plan's opening-balances import). Prototype `assetBookView` V136 L4239 (no ledger comparison) |
 | Status | Draft |
 | Enforced by | UC-AST-010; UC-AST-003 and UC-AST-002 (an asset's accumulated depreciation and book value) |
-| Related / Conflicts | BR-AST-001 (the class accounts stay open to other postings: decision 2 no, so the difference is a report), BR-AST-008 |
+| Related / Conflicts | BR-AST-001 (the class accounts stay open to other postings: decision 2 no, so the difference is a report), BR-AST-008. Who sees the ledger's side is a permission, not this rule: the balances and differences go only to a holder of `report.read` as well as `fixed_asset.read` (user, 2026-12-07; UC-AST-010 A2, PERMISSIONS.md "AST") |
 | Last reviewed | 2026-12-07 |
 
 ### BR-AST-013: An invoice's void and its assets

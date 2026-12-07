@@ -1,13 +1,19 @@
 package com.bbacore.assets.ast
 
+import com.bbacore.kernel.PermissionCode
+import com.bbacore.platform.api.security.PermissionCatalog
 import com.bbacore.testsupport.AbstractApiTest
 import com.bbacore.testsupport.LedgerSeed
 import org.hamcrest.Matchers.contains
 import org.hamcrest.Matchers.hasSize
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.springframework.boot.test.context.TestConfiguration
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Import
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
@@ -15,8 +21,27 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
-/** UC-AST-010: the asset book at a date against the ledger (BR-AST-012). */
+/**
+ * UC-AST-010: the asset book at a date against the ledger (BR-AST-012), the ledger's side only for `report.read`. That code is
+ * declared by `reporting`, above this module, so a session here could not hold it: this class declares it as that module's catalogue
+ * would (a context of its own), as `CardSettlementBalanceApiTest` does, and nothing else.
+ */
+@Import(FixedAssetBookApiTest.ReportingCatalog::class)
 class FixedAssetBookApiTest : AbstractApiTest() {
+    @TestConfiguration
+    class ReportingCatalog {
+        @Bean
+        fun reportingPermissions(): PermissionCatalog =
+            object : PermissionCatalog {
+                override val permissions: List<PermissionCode> =
+                    listOf(
+                        object : PermissionCode {
+                            override val code = REPORT_READ
+                        },
+                    )
+            }
+    }
+
     private val path = "/api/v1/fixed-assets/book"
 
     @BeforeEach
@@ -25,6 +50,9 @@ class FixedAssetBookApiTest : AbstractApiTest() {
     }
 
     private fun company() = AssetCompany { tenant, perms -> signedIn(tenant, *perms) }
+
+    /** Who sees the ledger's side of the book: `fixed_asset.read` and `report.read` (user 2026-12-07). */
+    private fun AssetCompany.ledgerReader() = signedIn(tenant, ASSET_READ, REPORT_READ)
 
     /** Two COMP assets, one MOB asset, and a manual entry of 2026-03-10 debiting COMP's asset account and crediting its accumulated. */
     private fun AssetCompany.fill() {
@@ -47,10 +75,12 @@ class FixedAssetBookApiTest : AbstractApiTest() {
     fun `TC-AST-010-02 body and the ledger`() {
         val c = company()
         c.fill()
-        c.admin
+        c
+            .ledgerReader()
             .get(path, "date" to "2026-06-15")
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.date").value("2026-06-15"))
+            .andExpect(jsonPath("$.ledgerShown").value(true))
             .andExpect(jsonPath("$.classes[*].class.code", contains("CAM", "COMP", "HERR", "INM", "LAV", "MOB", "MOTO", "OTR", "VEH")))
             .andExpect(jsonPath("$.classes[1].assets[*].code", contains("AF-2026-000001", "AF-2026-000002")))
             .andExpect(jsonPath("$.classes[1].assets[0].bookValue").value(2_100_210))
@@ -88,11 +118,12 @@ class FixedAssetBookApiTest : AbstractApiTest() {
             "UPDATE fixed_asset SET status = 'ANULADO', void_reason = 'x', voided_at = now(), voided_by = '${UUID.randomUUID()}', " +
                 "version = version + 1 WHERE id = '$voided'",
         )
-        c.admin
+        val reader = c.ledgerReader()
+        reader
             .get(path, "date" to "2026-03-01")
             .andExpect(jsonPath("$.classes[1].assets[*].description", contains("Servidor", "Laptop")))
             .andExpect(jsonPath("$.classes[1].assetBalance").value(0))
-        c.admin
+        reader
             .get(path, "date" to "2026-04-01")
             .andExpect(jsonPath("$.classes[1].assets[*].description", contains("Servidor", "Laptop", "Monitor")))
             .andExpect(jsonPath("$.classes[1].assetBalance").value(5_000_000))
@@ -109,7 +140,8 @@ class FixedAssetBookApiTest : AbstractApiTest() {
         val c = company()
         c.fill()
         val result =
-            c.admin
+            c
+                .ledgerReader()
                 .getWith(path, mapOf("Accept" to "text/csv"), "date" to "2026-06-15")
                 .andExpect(status().isOk)
                 .andExpect(
@@ -152,9 +184,48 @@ class FixedAssetBookApiTest : AbstractApiTest() {
             .get(path)
             .andExpect(status().isForbidden)
             .andExpect(jsonPath("$.params.permission").value(ASSET_READ))
-        b.admin
+        b
+            .ledgerReader()
             .get(path, "date" to "2026-06-15")
             .andExpect(jsonPath("$.totals.cost").value(0))
             .andExpect(jsonPath("$.totals.assetBalance").value(0))
+    }
+
+    @Test
+    fun `TC-AST-010-07 without report read the register side only`() {
+        val c = company()
+        c.fill()
+        // fixed_asset.read alone (LOG_GER's case): the assets and their totals, no ledger balance, no difference, the ledger not read.
+        c.admin
+            .get(path, "date" to "2026-06-15")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.ledgerShown").value(false))
+            .andExpect(jsonPath("$.classes[1].assets[*].code", contains("AF-2026-000001", "AF-2026-000002")))
+            .andExpect(jsonPath("$.classes[1].cost").value(5_450_000))
+            .andExpect(jsonPath("$.classes[1].assetAccount.code").value("121010103"))
+            .andExpect(jsonPath("$.classes[1].assetBalance").doesNotExist())
+            .andExpect(jsonPath("$.classes[1].accumulatedBalance").doesNotExist())
+            .andExpect(jsonPath("$.classes[1].costDifference").doesNotExist())
+            .andExpect(jsonPath("$.classes[1].accumulatedDifference").doesNotExist())
+            .andExpect(jsonPath("$.totals.cost").value(7_300_000))
+            .andExpect(jsonPath("$.totals.assetBalance").doesNotExist())
+            .andExpect(jsonPath("$.totals.costDifference").doesNotExist())
+        val text =
+            String(
+                c.admin
+                    .getWith(path, mapOf("Accept" to "text/csv"), "date" to "2026-06-15")
+                    .andExpect(status().isOk)
+                    .andReturn()
+                    .response.contentAsByteArray,
+                Charsets.UTF_8,
+            )
+        assertTrue(text.contains("AF-2026-000001") && text.contains("Subtotal"), text)
+        assertFalse(text.contains("Según contabilidad") || text.contains("Diferencia") || text.contains("diferencia"), text)
+        // The export is audited as before.
+        assertEquals(1, auditEvents(c.tenant, "report.export").size)
+    }
+
+    private companion object {
+        const val REPORT_READ = "report.read"
     }
 }

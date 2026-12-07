@@ -32,6 +32,9 @@ internal object AstPermissions {
     const val FIXED_ASSET_IMPORT = "fixed_asset.import"
     const val FIXED_ASSET_READ = "fixed_asset.read"
     const val FIXED_ASSET_UPDATE = "fixed_asset.update"
+
+    /** The book's ledger side, the class accounts' balances and the differences, needs it too (UC-AST-010, user 2026-12-07). */
+    const val REPORT_READ = "report.read"
 }
 
 @Component

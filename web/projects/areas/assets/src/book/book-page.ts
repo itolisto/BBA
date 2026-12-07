@@ -30,8 +30,10 @@ const BOOK_PATH = '/api/v1/fixed-assets/book';
 /**
  * "Libro de activos fijos" (UC-AST-010): the `ACTIVO` assets acquired by a date (today by default, in the URL as `?fecha=`), per
  * class with their subtotals, then what the ledger says of the class's two accounts at that date and the differences, shown and
- * not blocking (decision 5 of the 19 list, BR-AST-012). A class appears when it has assets or a balance. "Imprimir" prints the
- * same rows; "Descargar CSV" is the same request as a file, which the API names and audits.
+ * not blocking (decision 5 of the 19 list, BR-AST-012). The ledger's side comes only to a holder of `report.read` (user,
+ * 2026-12-07): without it the API sends `ledgerShown` false and no balance, and the page shows the register side and a note. A
+ * class appears when it has assets or a balance. "Imprimir" prints the same rows; "Descargar CSV" is the same request as a file,
+ * which the API names and audits.
  */
 @Component({
   selector: 'bba-asset-book-page',
@@ -145,27 +147,29 @@ const BOOK_PATH = '/api/v1/fixed-assets/book';
                     <td class="num cell-nowrap">{{ money(group.accumulated) }}</td>
                     <td class="num cell-nowrap">{{ money(group.bookValue) }}</td>
                   </tr>
-                  <tr class="ledger" data-testid="class-ledger">
-                    <th scope="row" colspan="4">
-                      {{ 'assets.book.ledger' | translate }}
-                      <span class="sub">{{ group.assetAccount.code }} · {{ group.accumulatedAccount.code }}</span>
-                    </th>
-                    <td class="num cell-nowrap">{{ money(group.assetBalance) }}</td>
-                    <td class="num cell-nowrap">{{ money(group.accumulatedBalance) }}</td>
-                    <td class="num cell-nowrap">{{ money(group.assetBalance - group.accumulatedBalance) }}</td>
-                  </tr>
-                  <tr class="difference" data-testid="class-difference" [attr.data-agrees]="agrees(group)">
-                    <th scope="row" colspan="4">
-                      {{ 'assets.book.difference' | translate }}
-                      <bba-status-tag
-                        [tone]="agrees(group) ? 'success' : 'warning'"
-                        [label]="(agrees(group) ? 'assets.book.agrees' : 'assets.book.differs') | translate"
-                      />
-                    </th>
-                    <td class="num cell-nowrap">{{ money(group.costDifference) }}</td>
-                    <td class="num cell-nowrap">{{ money(group.accumulatedDifference) }}</td>
-                    <td class="num cell-nowrap">{{ money(group.costDifference - group.accumulatedDifference) }}</td>
-                  </tr>
+                  @if (b.ledgerShown) {
+                    <tr class="ledger" data-testid="class-ledger">
+                      <th scope="row" colspan="4">
+                        {{ 'assets.book.ledger' | translate }}
+                        <span class="sub">{{ group.assetAccount.code }} · {{ group.accumulatedAccount.code }}</span>
+                      </th>
+                      <td class="num cell-nowrap">{{ money(group.assetBalance ?? 0) }}</td>
+                      <td class="num cell-nowrap">{{ money(group.accumulatedBalance ?? 0) }}</td>
+                      <td class="num cell-nowrap">{{ money((group.assetBalance ?? 0) - (group.accumulatedBalance ?? 0)) }}</td>
+                    </tr>
+                    <tr class="difference" data-testid="class-difference" [attr.data-agrees]="agrees(group)">
+                      <th scope="row" colspan="4">
+                        {{ 'assets.book.difference' | translate }}
+                        <bba-status-tag
+                          [tone]="agrees(group) ? 'success' : 'warning'"
+                          [label]="(agrees(group) ? 'assets.book.agrees' : 'assets.book.differs') | translate"
+                        />
+                      </th>
+                      <td class="num cell-nowrap">{{ money(group.costDifference ?? 0) }}</td>
+                      <td class="num cell-nowrap">{{ money(group.accumulatedDifference ?? 0) }}</td>
+                      <td class="num cell-nowrap">{{ money((group.costDifference ?? 0) - (group.accumulatedDifference ?? 0)) }}</td>
+                    </tr>
+                  }
                 </tbody>
               }
               <tfoot>
@@ -175,21 +179,25 @@ const BOOK_PATH = '/api/v1/fixed-assets/book';
                   <td class="num cell-nowrap">{{ money(b.totals.accumulated) }}</td>
                   <td class="num cell-nowrap">{{ money(b.totals.bookValue) }}</td>
                 </tr>
-                <tr class="total">
-                  <th scope="row" colspan="4">{{ 'assets.book.ledger' | translate }}</th>
-                  <td class="num cell-nowrap">{{ money(b.totals.assetBalance) }}</td>
-                  <td class="num cell-nowrap">{{ money(b.totals.accumulatedBalance) }}</td>
-                  <td class="num cell-nowrap">{{ money(b.totals.assetBalance - b.totals.accumulatedBalance) }}</td>
-                </tr>
-                <tr class="total" data-testid="book-total-difference">
-                  <th scope="row" colspan="4">{{ 'assets.book.totalDifference' | translate }}</th>
-                  <td class="num cell-nowrap">{{ money(b.totals.costDifference) }}</td>
-                  <td class="num cell-nowrap">{{ money(b.totals.accumulatedDifference) }}</td>
-                  <td class="num cell-nowrap">{{ money(b.totals.costDifference - b.totals.accumulatedDifference) }}</td>
-                </tr>
+                @if (b.ledgerShown) {
+                  <tr class="total" data-testid="book-total-ledger">
+                    <th scope="row" colspan="4">{{ 'assets.book.ledger' | translate }}</th>
+                    <td class="num cell-nowrap">{{ money(b.totals.assetBalance ?? 0) }}</td>
+                    <td class="num cell-nowrap">{{ money(b.totals.accumulatedBalance ?? 0) }}</td>
+                    <td class="num cell-nowrap">{{ money((b.totals.assetBalance ?? 0) - (b.totals.accumulatedBalance ?? 0)) }}</td>
+                  </tr>
+                  <tr class="total" data-testid="book-total-difference">
+                    <th scope="row" colspan="4">{{ 'assets.book.totalDifference' | translate }}</th>
+                    <td class="num cell-nowrap">{{ money(b.totals.costDifference ?? 0) }}</td>
+                    <td class="num cell-nowrap">{{ money(b.totals.accumulatedDifference ?? 0) }}</td>
+                    <td class="num cell-nowrap">{{ money((b.totals.costDifference ?? 0) - (b.totals.accumulatedDifference ?? 0)) }}</td>
+                  </tr>
+                }
               </tfoot>
             </bba-table>
-            <p class="text-secondary note">{{ 'assets.book.note' | translate }}</p>
+            <p class="text-secondary note" data-testid="book-note">
+              {{ (b.ledgerShown ? 'assets.book.note' : 'assets.book.ledgerHidden') | translate }}
+            </p>
           }
         }
       }
@@ -270,9 +278,11 @@ export class BookPage implements OnInit {
     const load = this.load();
     return load.state === 'ready' ? load.book : null;
   });
-  /** The classes with assets or a balance at the date. */
+  /** The classes with assets or, for a holder of `report.read`, a balance at the date. */
   protected readonly shown = computed(() =>
-    (this.book()?.classes ?? []).filter((group) => group.assets.length > 0 || group.assetBalance !== 0 || group.accumulatedBalance !== 0)
+    (this.book()?.classes ?? []).filter(
+      (group) => group.assets.length > 0 || (group.assetBalance ?? 0) !== 0 || (group.accumulatedBalance ?? 0) !== 0
+    )
   );
   protected readonly downloading = signal(false);
   protected readonly dateControl = new FormControl('', { nonNullable: true });
