@@ -108,7 +108,7 @@ The codes of UC-CLI-001..009 (customers, increment 7a, designed and built 2026-1
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
-| `FIN_EXPORT_TOO_LARGE` | 422 | A CSV of a book would hold more lines than one download allows | `max` (lines) | none (a limit of the export, UseCase-FIN.md) | UC-FIN-002, UC-FIN-003, UC-REP-001 |
+| `FIN_EXPORT_TOO_LARGE` | 422 | A CSV of a book would hold more lines than one download allows | `max` (lines) | none (a limit of the export, UseCase-FIN.md) | UC-FIN-002, UC-FIN-003, UC-FIN-010, UC-REP-001 |
 
 ### INT
 

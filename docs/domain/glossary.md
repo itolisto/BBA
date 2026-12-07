@@ -7,11 +7,13 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Partida (de diario) | `journalEntry` | Prototype `partidas` |
 | Movimiento (línea de una partida) | `journalEntryLine`; a count of them is `lineCount` | One debit or credit on one account. "Movimientos registrados" on the account card counts them in any state (UC-COA-003); "Partidas" on the periods screen counts entries (`entryCount`, UC-PER-001) |
 | Libro diario | `journal` | The report that lists it is `journalBook` (UC-FIN-002) |
-| Libro mayor | `generalLedger` | The movements of one account with a running balance (UC-FIN-003) |
-| Balanza de comprobación | `trialBalance` | Opening, movements and closing of every account for a range of months (UC-FIN-001) |
+| Libro mayor | `generalLedger` | The movements of one account with a running balance (UC-FIN-003). The screen "Libro mayor" also shows the Mayor general (UC-FIN-010) under its scope "Todas las cuentas" or "Rango de cuentas" |
+| Balanza de comprobación | `trialBalance` | Opening, movements and closing of every account for any range of dates within one fiscal year (UC-FIN-001; whole months until slice 18a) |
 | Estado de cambios en el patrimonio | `equityChanges` | UC-FIN-006 |
 | Resultados de ejercicios anteriores | `priorYearsResult` | The net result of the years before the one reported, shown in equity; computed, never posted (BR-FIN-007) |
-| Mayor general | `generalLedger` | |
+| Mayor general | `generalLedgerBook` | The general ledger of every posting account, or of a range of codes ("Rango de cuentas", `accountFrom`, `accountTo`), one block per account: "Saldo anterior", its lines with the running balance, "Totales · saldo final"; a block that runs past a page goes on with "saldo trasladado" (UC-FIN-010, BR-FIN-011) |
+| Comparativo | `comparative` | The column of a statement for another period the user picks, computed by the same rules: a range of months before the income statement's, a month-end before the balance sheet's (BR-FIN-010). "Sin datos" when that period has no journal line |
+| Variación | `variation` | Current less comparative, in Q; and in % of the comparative's absolute value (`variationBp`, basis points), empty when the comparative is zero (BR-FIN-010) |
 | Plan de cuentas / nomenclatura | `chartOfAccounts` | Official V41, 9 digits |
 | Origen de la cuenta: oficial / propia | `origin`: `OFFICIAL` / `COMPANY` | An account of the official catalogue, or one the company added below it ("cuenta propia"; the prototype's "extensión local", BR-COA-006) |
 | Subcuenta | `subAccount` | An account below another in the chart; "Nueva subcuenta" creates one (UC-COA-005) |
