@@ -712,7 +712,7 @@ From a neutral inventory of V136's winning definitions (`docs/prototype2/ASTRA_V
 |---|---|---|
 | 1 | User | "Descargar CSV" |
 | 2 | Web | `GET` the same path and date with `Accept: text/csv` (`FileDownload`) |
-| 3 | System | Answers the file `libro-activos-fijos-YYYY-MM-DD.csv`: a heading row with the date, then one row per asset (class, code, previous code, description, acquisition date, rate, cost, accumulated, book value), one subtotal row and one "Según contabilidad" row per class with the differences, and the totals; writes the `audit_event` `report.export` |
+| 3 | System | Answers the file `libro-activos-fijos-YYYY-MM-DD.csv`: a heading row with the date, then one row per asset (class, code, previous code, description, acquisition date, rate, cost, accumulated, book value), one subtotal row and one "Según contabilidad" row per class with the differences, and the totals (the file's labels, "Subtotal", "Según contabilidad", "Diferencia", "Total", are Spanish written by the server, as every report's CSV: `backend/CLAUDE.md`, "Errors are codes, not text"); writes the `audit_event` `report.export` |
 
 #### API Endpoint
 
@@ -746,7 +746,7 @@ From a neutral inventory of V136's winning definitions (`docs/prototype2/ASTRA_V
 | TC-AST-010-02 | Body and the ledger | Two COMP assets and one MOB asset; a manual entry debiting 121010103 and crediting 121010187 | `GET ?date=` today | `200`, nine classes in code order | COMP's assets in code order, its totals, `assetBalance` the debit, `accumulatedBalance` the credit (positive), the differences; MOB's balances 0 and the difference its totals; the grand totals | api |
 | TC-AST-010-03 | The date | An asset acquired after D; an `ANULADO` asset; an entry dated after D | `GET ?date=D` | The later asset and the voided one are absent; the later entry is not in the balances | Without `date`, today in Guatemala (a clock at 05:00 UTC on 1 January answers 31 December) | api |
 | TC-AST-010-04 | CSV and audit | The assets of TC-AST-010-02 | `Accept: text/csv` | `200`, `text/csv`, `libro-activos-fijos-<date>.csv` | The asset, subtotal, ledger and total rows; amounts as decimal text; one `audit_event` `report.export` with the report and the date | api |
-| TC-AST-010-05 | Invalid parameters | none | `date=07/12/2026`; `date` twice; `classId=x` | `400 QUERY_PARAM_INVALID` each | | api |
+| TC-AST-010-05 | Invalid parameters | none | `date=07/12/2026`; `date` twice; `date=2026-02-30`; `classId=x` | `400 QUERY_PARAM_INVALID` each | | api |
 | TC-AST-010-06 | No permission and tenant isolation | Tenants A and B with assets | As a user without `fixed_asset.read`; as B | `403 AUTH_FORBIDDEN`; only B's assets and B's balances | | api |
 
 ---
@@ -759,8 +759,8 @@ From a neutral inventory of V136's winning definitions (`docs/prototype2/ASTRA_V
 | UC-AST-002 | Backend implemented 2026-12-07 (slice 19a stage 1: migration `ast_fixed_asset`, `FixedAssetController.kt`, `FixedAssetService.kt`, `FixedAssetReadApiTest`); screens in stage 6 |
 | UC-AST-003 | Backend implemented 2026-12-07 (slice 19a stage 1: migration `ast_fixed_asset`, `FixedAssetController.kt`, `FixedAssetService.kt`, `FixedAssetReadApiTest`); screens in stage 6 |
 | UC-AST-005 | Backend implemented 2026-12-07 (slice 19a stage 1: migration `ast_fixed_asset`, `FixedAssetController.kt`, `FixedAssetService.kt`, `AssetChecks.kt`, `FixedAssetUpdateApiTest`); screens in stage 6 |
-| UC-AST-006 | Designed (slice 19a stage 3) |
-| UC-AST-010 | Designed (slice 19a stage 3) |
+| UC-AST-006 | Backend implemented 2026-12-07 (slice 19a stage 3: `FixedAssetLoad.kt`, `AssetChecks.kt`, `FixedAssetLoadApiTest`); screens in stage 6 |
+| UC-AST-010 | Backend implemented 2026-12-07 (slice 19a stage 3: `FixedAssetBook.kt`, `FixedAssetBookApiTest`); screens in stage 6 |
 
 ## Error Codes Used
 

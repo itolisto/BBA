@@ -74,14 +74,22 @@ internal class AssetChecks(
     fun missingDimension(
         expenseAccountId: UUID,
         businessLineId: UUID?,
-    ): String? {
-        val required = accounts.find(listOf(expenseAccountId))[expenseAccountId]?.requiredDimensions ?: return null
-        return when {
+    ): String? = missingDimension(required(listOf(expenseAccountId))[expenseAccountId].orEmpty(), businessLineId)
+
+    /** The same, given the [required] dimensions of the expense account (read once for a load by [required]). */
+    fun missingDimension(
+        required: Set<String>,
+        businessLineId: UUID?,
+    ): String? =
+        when {
             BUSINESS_LINE in required && businessLineId == null -> BUSINESS_LINE
             PROJECT in required -> PROJECT
             else -> null
         }
-    }
+
+    /** The dimensions each of [expenseAccountIds] requires (BR-JRN-013), in one read. */
+    fun required(expenseAccountIds: Collection<UUID>): Map<UUID, Set<String>> =
+        accounts.find(expenseAccountIds.distinct()).mapValues { it.value.requiredDimensions }
 
     /**
      * BR-AST-008: holds the period of the asset's first month (shared, until the end of the transaction, so a close waits) and
