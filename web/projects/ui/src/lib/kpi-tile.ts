@@ -43,8 +43,9 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       height: 100%;
       padding: var(--space-4);
       border: 1px solid var(--border);
-      border-radius: var(--radius-md);
-      background: var(--bg-surface);
+      border-radius: var(--radius-card);
+      background: linear-gradient(180deg, var(--bg-surface), var(--bg-page));
+      box-shadow: var(--shadow-card);
       color: var(--text-primary);
       font: inherit;
       text-align: left;

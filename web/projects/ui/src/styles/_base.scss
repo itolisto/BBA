@@ -127,6 +127,15 @@ p {
     flex-direction: column;
   }
 }
+// A routed document page (V136's capture layout, ADR-0020): each row of fields is a white card, the lines table another. The
+// dialogs sit outside <main> and keep their flat rows; a row inside a card (a preview, a detail) is not a card of its own.
+main .form-stack .form-row:not(bba-card .form-row) {
+  padding: var(--space-4) var(--space-5);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
 .form-error {
   display: flex;
   gap: var(--space-2);
@@ -142,7 +151,7 @@ p {
 .table-wrap {
   overflow-x: auto;
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-card);
 }
 .data-table {
   width: 100%;
@@ -160,6 +169,16 @@ p {
     color: var(--text-secondary);
     background: var(--bg-sunken);
     white-space: nowrap;
+  }
+  // The column headers are V136's navy band (ADR-0020); a footer's or a row's header cell keeps the plain look. A header that does
+  // not fit its column wraps instead of running into the next one (uppercase is wider than the text it replaces).
+  thead th {
+    font-weight: var(--font-weight-bold);
+    letter-spacing: var(--letter-spacing-overline);
+    text-transform: uppercase;
+    color: var(--table-head-text);
+    background: var(--table-head-bg);
+    white-space: normal;
   }
   // A row's own header cell (the month) reads as content, not as a column header.
   tbody th {
@@ -186,6 +205,10 @@ p {
     text-align: right;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+  }
+  // A column's header wraps (above); the figures under it never do.
+  thead th.num {
+    white-space: normal;
   }
   .actions {
     text-align: right;
@@ -218,6 +241,25 @@ p {
   padding: var(--space-8);
   text-align: center;
   color: var(--text-secondary);
+}
+
+// The dialog's skin (V136, ADR-0020): a header band and a footer band on the page colour, hairlines between the parts, the
+// cancel button before the confirm one (dialogs.md). Titles and actions belong to Material's directives, so one rule skins all.
+.mat-mdc-dialog-container {
+  .mat-mdc-dialog-title {
+    margin: 0;
+    background: var(--bg-page);
+    border-bottom: 1px solid var(--border);
+    // Material draws a 20px strut above the title; the band's own padding is the space.
+    &::before {
+      display: none;
+    }
+  }
+  .mat-mdc-dialog-actions {
+    margin: 0;
+    background: var(--bg-page);
+    border-top: 1px solid var(--border);
+  }
 }
 
 // Dialogs tighten at xs (dialogs.md, "Phones"): the paddings Material reads are redefined after the theme's.

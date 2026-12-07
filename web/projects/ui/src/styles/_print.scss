@@ -85,6 +85,12 @@
     td {
       padding: 1.5mm 2mm;
     }
+    // The navy header of the screen is ink on paper: a hairline under black text instead.
+    thead th {
+      background: none;
+      color: inherit;
+      border-bottom: 1px solid currentcolor;
+    }
     // Columns hidden on a phone are part of the document on paper.
     .hide-xs {
       display: table-cell;

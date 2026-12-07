@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
 /**
- * The page title (patterns.md, "Page anatomy"): one h1 with the gold rule under it, an optional subtitle, key facts in `[meta]`
- * and at most one filled action in `[actions]`. Top-level pages have no back arrow and no breadcrumbs.
+ * The page title (patterns.md, "Page anatomy"; V136's `.cabecera`): one h1 on a white card, an optional subtitle, key facts in
+ * `[meta]` and at most one filled action in `[actions]`. Top-level pages have no back arrow and no breadcrumbs.
  */
 @Component({
   selector: 'bba-page-header',
@@ -24,9 +24,15 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
       align-items: flex-end;
       justify-content: space-between;
       gap: var(--space-3);
-      padding-bottom: var(--space-3);
+      padding: var(--space-4) var(--space-5);
       margin-bottom: var(--space-4);
-      border-bottom: 2px solid var(--accent);
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-card);
+    }
+    h1 {
+      color: var(--brand);
     }
     .heading {
       display: flex;

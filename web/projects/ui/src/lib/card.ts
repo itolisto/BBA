@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
-/** A surface with a hairline and no shadow at rest (components.md, "Display"): a heading, the body, and `[footer]` actions. */
+/** A white card with a hairline and V136's soft shadow (components.md, "Display"): a heading, the body, and `[footer]` actions. */
 @Component({
   selector: 'bba-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -22,7 +22,8 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
       padding: var(--space-4);
       background: var(--bg-surface);
       border: 1px solid var(--border);
-      border-radius: var(--radius-md);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-card);
     }
     header {
       display: flex;

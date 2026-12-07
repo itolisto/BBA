@@ -6,8 +6,8 @@ import { MatProgressSpinner } from '@angular/material/progress-spinner';
 export type ButtonVariant = 'filled' | 'accent' | 'outlined' | 'text' | 'icon';
 
 /**
- * The one button (components.md, "Actions"). One `filled` primary per view; `accent` only where gold is the one thing to do here
- * (sign-in). Labels are verbs. `loading` shows a spinner and disables. An icon button needs `ariaLabel`.
+ * The one button (components.md, "Actions"). One `filled` primary per view, the blue gradient of V136 (ADR-0020); `accent` is the
+ * same button under its older name (sign-in, approvals) and never sits beside a `filled` one. Labels are verbs. `loading` shows a spinner and disables. An icon button needs `ariaLabel`.
  */
 @Component({
   selector: 'bba-button',
@@ -59,10 +59,10 @@ export type ButtonVariant = 'filled' | 'accent' | 'outlined' | 'text' | 'icon';
       --mat-button-outlined-container-height: var(--control-height-compact);
       --mat-button-text-container-height: var(--control-height-compact);
     }
-    button.accent {
-      --mat-button-filled-container-color: var(--accent);
-      --mat-button-filled-label-text-color: var(--on-accent);
-      --mat-button-filled-state-layer-color: var(--on-accent);
+    // The primary is a gradient and Material's container colour takes a single colour: the gradient is painted over it.
+    button.mat-mdc-unelevated-button:not(:disabled, .warn) {
+      background-image: linear-gradient(var(--accent-top), var(--accent));
+      box-shadow: var(--shadow-button);
     }
     button.warn {
       --mat-button-filled-container-color: var(--danger);

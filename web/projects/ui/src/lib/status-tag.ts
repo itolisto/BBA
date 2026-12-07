@@ -16,9 +16,9 @@ export type StatusTone = 'success' | 'warning' | 'danger' | 'info' | 'neutral' |
       display: inline-flex;
       align-items: center;
       padding: var(--space-1) var(--space-2);
-      border-radius: var(--radius-sm);
+      border-radius: var(--radius-full);
       font-size: var(--font-size-caption);
-      font-weight: var(--font-weight-semibold);
+      font-weight: var(--font-weight-bold);
       line-height: var(--line-height-tight);
       white-space: nowrap;
       border: 1px solid transparent;
@@ -45,7 +45,7 @@ export type StatusTone = 'success' | 'warning' | 'danger' | 'info' | 'neutral' |
     }
     :host(.tone-accent) {
       color: var(--accent-text);
-      border-color: var(--accent);
+      background: var(--bg-selected);
     }
   `
 })

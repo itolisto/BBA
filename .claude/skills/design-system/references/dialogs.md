@@ -12,10 +12,10 @@ this.dialog.open(SupplierDialogComponent, { ...dialogSize('md'), data: { supplie
 
 | Size | Width | Use |
 |---|---|---|
-| `sm` | 400 px | Confirmations (`ConfirmDialogService`), single-field prompts (a rejection reason), simple choices |
-| `md` | 560 px | Standard create/edit forms: supplier, account, dimension, user |
-| `lg` | 720 px | Two-column forms, record detail with a preview, approval review |
-| `xl` | 960 px | An embedded table or a short line-item editor (a quick payment against invoices), bulk import mapping |
+| `sm` | 440 px | Confirmations (`ConfirmDialogService`), single-field prompts (a rejection reason), simple choices |
+| `md` | 640 px | Standard create/edit forms: supplier, account, dimension, user |
+| `lg` | 760 px | Two-column forms, record detail with a preview, approval review |
+| `xl` | 1060 px (V136's wide form) | An embedded table or a short line-item editor (a quick payment against invoices), bulk import mapping |
 
 Journal entry capture, purchase orders, batch billing and anything with an open-ended line grid are **pages**, not dialogs. The prototype's single modal (620, then 780, 1060 and 1500 px for everything) is dropped (`prototype-audit.md`). Widths stay in px on purpose (a dialog is screen geometry); everything inside still uses tokens.
 
