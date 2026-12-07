@@ -1,4 +1,17 @@
-<bba-page-header [title]="'audit.log.title' | translate" [subtitle]="'audit.log.subtitle' | translate" />
+<bba-page-header [title]="'audit.log.title' | translate" [subtitle]="'audit.log.subtitle' | translate">
+  <div actions>
+    @if (session.can('audit.export')) {
+      <bba-button
+        variant="outlined"
+        icon="download"
+        data-testid="audit-export"
+        [label]="'audit.export.button' | translate"
+        [loading]="exporting()"
+        (clicked)="export()"
+      />
+    }
+  </div>
+</bba-page-header>
 
 <bba-filters-bar [active]="filtered()" (clear)="clearFilters()">
   <bba-select

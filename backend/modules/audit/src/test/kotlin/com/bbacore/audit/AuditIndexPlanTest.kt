@@ -74,11 +74,12 @@ class AuditIndexPlanTest : AbstractApiTest() {
         report: StringBuilder,
         vararg parameters: Pair<String, Any?>,
         direction: String = "DESC",
+        limit: Int = 51,
     ): Pair<String, Double> {
         val sql =
             "SELECT e.id, e.occurred_at, e.severity, e.actor_type, e.actor_id, e.action, e.entity_type, e.entity_id, " +
                 "e.before::text, e.after::text FROM audit_event e WHERE e.tenant_id = :tenant $where " +
-                "ORDER BY e.occurred_at $direction, e.id $direction LIMIT 51"
+                "ORDER BY e.occurred_at $direction, e.id $direction LIMIT $limit"
         val text =
             tenantTransaction.execute(tenant) {
                 jdbc.sql("SET LOCAL max_parallel_workers_per_gather = 0").update()
@@ -251,6 +252,16 @@ class AuditIndexPlanTest : AbstractApiTest() {
                 "sev" to listOf("CRITICAL"),
             )
 
+        // UC-AUD-003: the export reads a year to its bound (50 000 events and one more), with no other filter: the busy company's
+        // worst file. It walks the same index and stops at the bound; its time is recorded and held to a loose budget.
+        val yearFrom = java.time.OffsetDateTime.parse("2025-01-01T06:00:00Z")
+        val yearTo = java.time.OffsetDateTime.parse("2026-01-01T06:00:00Z")
+        val (export, exportMs) =
+            plan(busy, "export: a year to the bound, no filter", range, report, "from" to yearFrom, "to" to yearTo, limit = 50_001)
+        assertTrue("audit_event_tenant_occurred_idx" in export && "Seq Scan" !in export && "Sort Method" !in export, export)
+        assertTrue(exportMs < EXPORT_BUDGET_MS, "the export's read took $exportMs ms:\n$export")
+        println("audit export read: $exportMs ms")
+
         File("build/audit-index-plans.txt").writeText(report.toString())
         println(
             "audit combos: neverCommon=$neverCommonMs pageDesc=$pageDescMs pageAsc=$pageAscMs actorPage2=$actorPage2Ms never=$neverMs " +
@@ -269,5 +280,8 @@ class AuditIndexPlanTest : AbstractApiTest() {
 
         /** A fifth of the 60 ms budget (db/CLAUDE.md, "Counters", rule 3, used here for a page). */
         const val BUDGET_MS = 12.0
+
+        /** The export's read of 50 001 rows (UC-AUD-003): a file a person asks for now and then, not a page. */
+        const val EXPORT_BUDGET_MS = 1000.0
     }
 }

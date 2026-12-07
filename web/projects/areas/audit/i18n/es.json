@@ -11,6 +11,11 @@
       "subtitle": "Registro inmutable de eventos",
       "title": "Bitácora"
     },
+    "export": {
+      "button": "Exportar CSV",
+      "needDates": "Elija Desde y Hasta para exportar.",
+      "tooLong": "El rango no puede pasar de {{days}} días."
+    },
     "filters": {
       "action": "Evento",
       "allActions": "Todos los eventos",
@@ -189,6 +194,16 @@
         "record": "DTE recibido registrado como factura de proveedor",
         "discard": "DTE recibido descartado",
         "sat_annulled": "DTE recibido anulado en la SAT"
+      },
+      "audit": {
+        "export": "Bitácora exportada"
+      },
+      "company": {
+        "update": "Datos de la empresa modificados"
+      },
+      "establishment": {
+        "create": "Establecimiento FEL creado",
+        "update": "Establecimiento FEL modificado"
       }
     },
     "entity": {
@@ -225,7 +240,10 @@
       "bank_match": "Conciliación bancaria",
       "cash_deposit_correction": "Corrección de depósito de caja",
       "dte_import_batch": "Lote de DTE recibidos",
-      "dte_import_row": "DTE recibido"
+      "dte_import_row": "DTE recibido",
+      "audit_log": "Bitácora",
+      "company_profile": "Datos de la empresa",
+      "fel_establishment": "Establecimiento FEL"
     },
     "record": {
       "accountCode": "Cuenta {{code}}",

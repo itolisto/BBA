@@ -49,7 +49,13 @@ export class FileDownload {
   private readonly http = inject(HttpClient);
   private readonly document = inject(DOCUMENT);
 
-  async get(url: string, query: Record<string, string | number>, accept: string, fallbackName: string): Promise<void> {
+  /** A repeatable query parameter (the audit log's severities, UC-AUD-003) is given as an array. */
+  async get(
+    url: string,
+    query: Record<string, string | number | readonly (string | number)[]>,
+    accept: string,
+    fallbackName: string
+  ): Promise<void> {
     let response;
     try {
       response = await firstValueFrom(

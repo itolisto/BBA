@@ -18,6 +18,8 @@
 // `params` object typed by the contract; the JSON body is the second argument. An operation that declares an `If-Match`
 // header is tagged with its resource id (the path parameter `id`): the HTTP interceptor of @bba/core fills the header
 // with the version it last saw for that id, and a caller may still pass its own `header: { 'If-Match': ... }`.
+// An operation whose only answer is a file (UC-AUD-003's CSV) gets no method: `FileDownload` of @bba/core downloads it, and a
+// method would only grow the first bundle every screen loads.
 import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -44,12 +46,19 @@ function successOf(operation) {
   return { code, hasBody: json !== undefined };
 }
 
+/** An operation whose success answers a file and no JSON: downloaded through `FileDownload`, never through the client. */
+function isFileOnly(operation) {
+  const code = Object.keys(operation.responses ?? {}).find((c) => c.startsWith('2'));
+  const content = code ? operation.responses[code].content : undefined;
+  return content !== undefined && content['application/json'] === undefined;
+}
+
 function operationsByTag() {
   const byTag = new Map();
   for (const [path, item] of Object.entries(spec.paths).sort(([a], [b]) => a.localeCompare(b))) {
     for (const method of METHODS) {
       const operation = item[method];
-      if (!operation) continue;
+      if (!operation || isFileOnly(operation)) continue;
       if (!operation.operationId) throw new Error(`${method.toUpperCase()} ${path}: no operationId`);
       const tags = operation.tags ?? [];
       if (tags.length !== 1) throw new Error(`${operation.operationId}: expected exactly one tag (the module prefix)`);

@@ -6,7 +6,7 @@ import { Router } from '@angular/router';
 import type { AuditEventResponse } from '@bba/api';
 import { AudApi } from '@bba/api/aud';
 import { AuthApi } from '@bba/api/auth';
-import { type ApiError, SessionStore, toApiError } from '@bba/core';
+import { type ApiError, FileDownload, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -23,6 +23,7 @@ import {
   SpinnerComponent,
   StatusTagComponent,
   TableComponent,
+  ToastService,
   dialogSize,
   formatInstant
 } from '@bba/ui';
@@ -37,6 +38,9 @@ type Load =
   | { state: 'ready'; items: AuditEventResponse[]; nextCursor: string | null; more: boolean };
 
 const SIZE = 50;
+/** The export's longest range (BR-AUD-004), as the server counts it: the days between the two dates. */
+const MAX_DAYS = 366;
+const DAY = 86_400_000;
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CODE = /^[a-z][a-z0-9_]{0,40}(\.[a-z][a-z0-9_]{0,40})?$/;
@@ -88,9 +92,12 @@ export class AuditPage implements OnInit {
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
+  private readonly files = inject(FileDownload);
+  private readonly toast = inject(ToastService);
   protected readonly session = inject(SessionStore);
 
   protected readonly load = signal<Load>({ state: 'loading' });
+  protected readonly exporting = signal(false);
   protected readonly loadingMore = signal(false);
   protected readonly users = signal<ComboOption[]>([]);
   protected readonly severity = new FormControl<string | null>(null);
@@ -220,21 +227,49 @@ export class AuditPage implements OnInit {
     void this.router.navigate([], { queryParams: params, queryParamsHandling: 'merge' });
   }
 
-  private query(cursor: string | null) {
+  /**
+   * "Exportar CSV" (UC-AUD-003): the events the filters on screen match, as a file. The file needs a range of dates of at most
+   * 366 days (BR-AUD-004); without one the user is told to choose it, and the server's refusals come back as a toast.
+   */
+  protected async export(): Promise<void> {
+    if (this.exporting()) return;
+    const from = this.dateFrom();
+    const to = this.dateTo();
+    if (!from || !to) {
+      this.toast.error('audit.export.needDates');
+      return;
+    }
+    if ((Date.parse(to) - Date.parse(from)) / DAY >= MAX_DAYS) {
+      this.toast.error('audit.export.tooLong', { days: MAX_DAYS });
+      return;
+    }
+    this.exporting.set(true);
+    try {
+      await this.files.get('/api/v1/audit-events/export', this.filters(), 'text/csv', `bitacora-${from}-${to}.csv`);
+    } catch (error) {
+      const failure = toApiError(error);
+      this.toast.error(errorKey(failure.code), failure.params);
+    } finally {
+      this.exporting.set(false);
+    }
+  }
+
+  /** The filters and sort on screen, as the list and the export both take them. */
+  private filters() {
     const record = this.recordFilter();
     return {
-      query: {
-        ...(this.severities().length ? { severity: this.severities() } : {}),
-        ...(this.dateFrom() ? { dateFrom: this.dateFrom()! } : {}),
-        ...(this.dateTo() ? { dateTo: this.dateTo()! } : {}),
-        ...(this.userFilter() ? { actorId: this.userFilter()! } : {}),
-        ...(this.actionFilter() ? { action: [this.actionFilter()!] } : {}),
-        ...(record ? { entityType: record.entityType, entityId: record.entityId } : {}),
-        ...(this.ascending() ? { sort: 'occurredAt' } : {}),
-        ...(cursor ? { cursor } : {}),
-        size: SIZE
-      }
+      ...(this.severities().length ? { severity: this.severities() } : {}),
+      ...(this.dateFrom() ? { dateFrom: this.dateFrom()! } : {}),
+      ...(this.dateTo() ? { dateTo: this.dateTo()! } : {}),
+      ...(this.userFilter() ? { actorId: this.userFilter()! } : {}),
+      ...(this.actionFilter() ? { action: [this.actionFilter()!] } : {}),
+      ...(record ? { entityType: record.entityType, entityId: record.entityId } : {}),
+      ...(this.ascending() ? { sort: 'occurredAt' } : {})
     };
+  }
+
+  private query(cursor: string | null) {
+    return { query: { ...this.filters(), ...(cursor ? { cursor } : {}), size: SIZE } };
   }
 
   protected async reload(): Promise<void> {

@@ -2,6 +2,7 @@
   "core": {
     "errors": {
       "APR_SEGREGATION_OF_DUTIES": "Segregación de funciones: quien envió, modificó o validó esta solicitud no puede realizar este paso.",
+      "AUD_EXPORT_TOO_LARGE": "Más de {{max}} eventos: acorte las fechas o filtre más.",
       "AUTH_ACCOUNT_LOCKED": "Demasiados intentos fallidos desde esta red. Intente de nuevo en {{minutes}} minutos.",
       "AUTH_COSIGN_LOCKED": "Demasiados intentos de autorización. Intente de nuevo en {{minutes}} minutos.",
       "AUTH_COSIGN_REFUSED": "No se pudo autorizar. Verifique el correo y la contraseña del supervisor.",

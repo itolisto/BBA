@@ -8,9 +8,9 @@ The target design is ADR-0010 (`audit_event`). These rules record what the proto
 | Statement | An audit event has severity INFO (default), WARNING or CRITICAL, and the log is listed newest first and can be filtered by severity. |
 | Source | Prototype `log` L710, `VISTAS.bitacora` L2360, filter L2364-2366, whose values ALERTA and CRITICO are named WARNING and CRITICAL here (ADR-0010, amended 2026-11-18); the screen shows them as "Alerta" and "Crítico" |
 | Status | Draft |
-| Enforced by | UC-AUD-001 (main flow; A1) |
+| Enforced by | UC-AUD-001 (main flow; A1); UC-AUD-003 (the same severity filter, and the severity in the file; 2026-12-07) |
 | Related / Conflicts | ADR-0010 |
-| Last reviewed | 2026-11-20 |
+| Last reviewed | 2026-12-07 |
 
 ### BR-AUD-002: Events that are CRITICO or ALERTA
 | Field | Value |
@@ -31,3 +31,13 @@ The target design is ADR-0010 (`audit_event`). These rules record what the proto
 | Enforced by | none as a report: the database refuses each condition when the entry is written, so none can be found later. Unique number per tenant (`journal_entry_tenant_number_uq`); at least two lines and debits equal to credits, checked at commit (`journal_entry_complete`); posting accounts of the official chart only (`journal_entry_line_account_guard`); amounts that are non-negative integers on one side (`journal_entry_line_side_ck`, `journal_entry_line_debit_check`, `journal_entry_line_credit_check`). Review 2026-11-20, D9 |
 | Related / Conflicts | BR-JRN-001, BR-JRN-002, BR-JRN-003, BR-JRN-007 |
 | Last reviewed | 2026-11-20 |
+
+### BR-AUD-004: Exporting the audit log
+| Field | Value |
+|---|---|
+| Statement | The audit log is exported as a CSV file only by a holder of `audit.export`, for a range of dates of at most 366 days (both dates given) and the same filters as the list, with what each event changed and where it came from; one file holds at most 50 000 events (`bba.audit.csv-max-events`), and more is refused, never cut. Nothing in the file is redacted: it holds what the event's detail shows to `audit.read`, and secrets never enter an event (ADR-0010). Every export is itself an event, `audit.export`, of severity WARNING (bank and personal data leave the system), holding the filters and the number of events, written in the transaction that read them. |
+| Source | The user's answers c-136 (2026-12-01, the export of the log, its permission and no redaction) and the approved list of slice 23a (2026-12-07): decision 2 (`audit.export` for ADMIN only until slice 23b lets a company build its own profiles) and decision 5 (the event WARNING, where the books' `report.export` is INFO) |
+| Status | Draft |
+| Enforced by | UC-AUD-003 (main flow; E1, E2, E3), designed and built 2026-12-07 (slice 23a stage 3; TC-AUD-003-02 to TC-AUD-003-07); the web's "Exportar CSV" on "Bitácora" only for `audit.export` (UC-AUD-001, TC-AUD-003-01) |
+| Related / Conflicts | ADR-0010, BR-AUD-001, BR-APR-005. Until slice 23b only ADMIN can hold `audit.export` (the seeded-profile policy, `PERMISSIONS.md`, "Seeded profiles") |
+| Last reviewed | 2026-12-07 |

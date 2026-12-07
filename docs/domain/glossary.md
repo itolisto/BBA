@@ -158,7 +158,7 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Dirección fiscal | `fiscalAddress` | The company's address as registered with SAT, on its profile (BR-ORG-002) |
 | Correo para DTE | `dteEmail` | The address where the company receives DTEs, on its profile (BR-ORG-002) |
 | Establecimiento (FEL) | `establishment`; table `fel_establishment` | A place of business registered with SAT, with a code that never changes; each branch may point to one (BR-ORG-003) |
-| Exportar la bitácora | `auditExport` | The audit log as a CSV with what each event changed, under `audit.export` (UC-AUD-003) |
+| Exportar la bitácora | `auditExport` | The audit log as a CSV with what each event changed, under `audit.export` (UC-AUD-003, BR-AUD-004) |
 | Segregación de funciones | `segregation` | Who may not take a step of a round they took part in (BR-APR-002, BR-PUR-002, BR-PAY-017), shown by the plans screen (UC-APR-001) |
 | Inquilino (cliente SaaS) | `tenant` | Not the prototype's "company" |
 | Empresa / sociedad | `company` | The tenant's single legal entity (ADR-0004); no separate company scope |

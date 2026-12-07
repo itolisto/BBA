@@ -43,6 +43,12 @@ The codes of the approval engine (ADR-0017), raised in the subject's use cases.
 |---|---|---|---|---|---|
 | `APR_SEGREGATION_OF_DUTIES` | 422 | The person submitted, edited or validated the round, so cannot take this step | `step` (`VALIDATE`, `APPROVE`, `REJECT`), `role` (`SUBMITTER`, `EDITOR`, `VALIDATOR`) | BR-APR-002; BR-PUR-002 for `REJECT` by the `VALIDATOR` of a purchase order; BR-PAY-017 for a supplier payment's preparer | UC-SUP-005..007, UC-INV-010, UC-INV-011, UC-PUR-006..008, UC-PAY-009, UC-PAY-011, UC-CLI-005..007 |
 
+### AUD
+
+| Code | HTTP | Meaning | Params | Rule | Raised by |
+|---|---|---|---|---|---|
+| `AUD_EXPORT_TOO_LARGE` | 422 | More events match the export's filters than one file holds; narrow the dates or filter | `max` (the bound, `bba.audit.csv-max-events`) | BR-AUD-004 | UC-AUD-003 |
+
 ### AUTH
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |

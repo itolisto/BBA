@@ -52,3 +52,30 @@ test('TC-AUD-002-01 see what changed', async ({ page, browser }) => {
     await deactivate(page, person.id);
   }
 });
+
+// UC-AUD-003.
+
+test('TC-AUD-003-01 export on screen', async ({ page }) => {
+  await signIn(page, USERS.admin);
+  // Without both dates the file is not asked for: the screen says so.
+  await page.goto('/bitacora');
+  await page.getByTestId('audit-export').getByRole('button').click();
+  await expect(page.getByText('Elija Desde y Hasta para exportar.')).toBeVisible();
+  // With a range, the events on screen as a file; the export is itself an event, WARNING.
+  await page.goto('/bitacora?desde=2026-01-01&hasta=2026-12-31');
+  const download = page.waitForEvent('download');
+  await page.getByTestId('audit-export').getByRole('button').click();
+  expect((await download).suggestedFilename()).toBe('bitacora-2026-01-01-2026-12-31.csv');
+  await page.goto('/bitacora?accion=audit.export');
+  const first = page.getByTestId('audit-log').locator('tbody tr').first();
+  await expect(first).toHaveAttribute('data-action', 'audit.export');
+  await expect(first).toContainText('Bitácora exportada');
+  await expect(first).toContainText('Alerta');
+
+  // The auditor reads the log but does not export it (audit.export is ADMIN's until slice 23b).
+  await page.context().clearCookies();
+  await signIn(page, USERS.auditor);
+  await page.goto('/bitacora');
+  await expect(page.getByRole('heading', { name: 'Bitácora' })).toBeVisible();
+  await expect(page.getByTestId('audit-export')).toHaveCount(0);
+});
