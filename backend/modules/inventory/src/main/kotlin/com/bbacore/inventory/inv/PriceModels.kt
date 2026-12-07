@@ -22,8 +22,12 @@ internal data class BranchPriceResponse(
     @field:Schema(description = "Cents, IVA included; null when the branch has no price of its own (the tiers apply there)")
     val unitPrice: Long?,
     @field:Schema(description = "The row's version; 0 when there is none") val version: Long,
-    @field:Schema(description = "Saved below the average cost, confirmed (BR-INV-026); false when nothing was saved")
-    val belowCost: Boolean,
+    @field:Schema(
+        description =
+            "Saved below the average cost (BR-INV-026); false when nothing was saved; null without `stock_cost.read` " +
+                "(a user without it is never asked)",
+    )
+    val belowCost: Boolean?,
 )
 
 @Schema(description = "The body of UC-INV-024")
@@ -91,7 +95,7 @@ internal data class PriceChangeResponse(
     @field:Schema(description = "The prices before; empty when there were none") val before: List<PriceTier>,
     @field:Schema(description = "The prices after; empty when the branch's price was removed") val after: List<PriceTier>,
     @field:Schema(description = "Null only on the row a product's creation wrote") val reason: String?,
-    val belowCost: Boolean,
+    @field:Schema(description = "Saved below the average cost (BR-INV-026); null without `stock_cost.read`") val belowCost: Boolean?,
     @field:Schema(description = "Cents per unit at the branch then; null without stock, on a base change, or without `stock_cost.read`")
     val averageCost: Long?,
     val changedBy: PersonRef,

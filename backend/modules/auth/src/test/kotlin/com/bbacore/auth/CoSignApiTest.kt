@@ -190,29 +190,35 @@ class CoSignApiTest : UserApiTest() {
     }
 
     @Test
-    fun `TC-AUTH-015-03 the email's limit`() {
+    fun `TC-AUTH-015-03 the pair's limit`() {
         val c = Company()
+        val seller = Requester(c)
         val (boss, _) = supervisor(c)
         val (other, _) = supervisor(c)
-        repeat(3) { cosign(Requester(c).browser, boss.email, wrongPassword).expectError(422, "AUTH_COSIGN_REFUSED") }
-        cosign(Requester(c).browser, boss.email)
+        repeat(3) { cosign(seller.browser, boss.email, wrongPassword).expectError(422, "AUTH_COSIGN_REFUSED") }
+        cosign(seller.browser, boss.email)
             .expectError(429, "AUTH_COSIGN_LOCKED")
-            .andExpect(jsonPath("$.params.scope").value("EMAIL"))
+            .andExpect(jsonPath("$.params.scope").value("PAIR"))
             .andExpect(header().exists("Retry-After"))
-        // The supervisor still signs in; another supervisor still co-signs.
-        client().signIn(boss.email).andExpect(status().isOk)
-        cosign(Requester(c).browser, other.email).andExpect(status().isCreated)
-        assertEquals(listOf("WRONG_PASSWORD", "WRONG_PASSWORD", "WRONG_PASSWORD", "LOCKED"), failures(c.tenant))
-
         // Counted on the person: another spelling of the same email is stopped too.
-        cosign(Requester(c).browser, " ${boss.email.uppercase()} ").expectError(429, "AUTH_COSIGN_LOCKED")
+        cosign(seller.browser, " ${boss.email.uppercase()} ").expectError(429, "AUTH_COSIGN_LOCKED")
+        // Only this seller with this supervisor: the seller co-signs with another supervisor, another seller with this one
+        // (BR-AUTH-010 as revised 2026-12-07), and the supervisor still signs in.
+        cosign(seller.browser, other.email).andExpect(status().isCreated)
+        cosign(Requester(c).browser, boss.email).andExpect(status().isCreated)
+        client().signIn(boss.email).andExpect(status().isOk)
+        assertEquals(listOf("WRONG_PASSWORD", "WRONG_PASSWORD", "WRONG_PASSWORD", "LOCKED", "LOCKED"), failures(c.tenant))
+        assertTrue(auditEvents(c.tenant, "auth.cosign_failed").filter { "LOCKED" in it.after!! }.all { "\"PAIR\"" in it.after!! })
+
         // An email nobody has stops the same way, so the limit tells nothing (BR-AUTH-004).
         val nobody = newEmail()
-        repeat(3) { cosign(Requester(c).browser, nobody).expectError(422, "AUTH_COSIGN_REFUSED") }
-        cosign(Requester(c).browser, nobody).expectError(429, "AUTH_COSIGN_LOCKED").andExpect(jsonPath("$.params.scope").value("EMAIL"))
+        val another = Requester(c)
+        repeat(3) { cosign(another.browser, nobody).expectError(422, "AUTH_COSIGN_REFUSED") }
+        cosign(another.browser, nobody).expectError(429, "AUTH_COSIGN_LOCKED").andExpect(jsonPath("$.params.scope").value("PAIR"))
 
         clock.advance(Duration.ofMinutes(15).plusSeconds(1))
-        cosign(Requester(c).browser, boss.email).andExpect(status().isCreated)
+        seller.browser.signIn(seller.person.email).andExpect(status().isOk) // the access token has expired meanwhile
+        cosign(seller.browser, boss.email).andExpect(status().isCreated)
     }
 
     @Test
@@ -405,5 +411,60 @@ class CoSignApiTest : UserApiTest() {
         seller.browser.sendXsrfHeader = false
         cosign(seller.browser, boss.email).expectError(403, "CSRF_TOKEN_INVALID")
         assertTrue(auditEvents(c.tenant, "auth.cosign_failed").isEmpty())
+    }
+
+    @Test
+    fun `TC-AUTH-015-11 the alert, once`() {
+        val c = Company()
+        val (boss, bossId) = supervisor(c)
+        val sellers = (1..4).map { Requester(c) }
+        // Nine failures from three sellers (three each, each pair stopped after its third), then the tenth from a fourth.
+        sellers.take(3).forEach { s -> repeat(3) { cosign(s.browser, boss.email, wrongPassword).expectError(422, "AUTH_COSIGN_REFUSED") } }
+        assertTrue(auditEvents(c.tenant, "auth.cosign_alert").isEmpty())
+        cosign(sellers[3].browser, boss.email, wrongPassword).expectError(422, "AUTH_COSIGN_REFUSED")
+        val alert = auditEvents(c.tenant, "auth.cosign_alert").single()
+        assertEquals(sellers[3].id, alert.actorId)
+        assertEquals(bossId, alert.entityId)
+        assertEquals("WARNING", alert.severity)
+        assertFalse(boss.email in alert.after!!)
+
+        // It locks nothing, and fires once in its window: a success, then more failures from other sellers, write no second one.
+        cosign(sellers[3].browser, boss.email).andExpect(status().isCreated)
+        cosign(sellers[3].browser, boss.email, wrongPassword).expectError(422, "AUTH_COSIGN_REFUSED")
+        repeat(2) { cosign(Requester(c).browser, boss.email, wrongPassword).expectError(422, "AUTH_COSIGN_REFUSED") }
+        cosign(Requester(c).browser, boss.email).andExpect(status().isCreated)
+        assertEquals(1, auditEvents(c.tenant, "auth.cosign_alert").size)
+        client().signIn(boss.email).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `TC-AUTH-015-12 one budget in every company`() {
+        val a = Company()
+        val b = Company()
+        val person = TestUsers.createPerson()
+        TestUsers.addUser(person, a.tenant, TestUsers.createProfile(a.tenant, "VEN_${suffix()}", "profile.read"))
+        TestUsers.addUser(person, b.tenant, TestUsers.createProfile(b.tenant, "VEN_${suffix()}", "profile.read"))
+        val inA = client().also { it.signIn(person.email, tenantId = a.tenant).andExpect(status().isOk) }
+        val inB = client().also { it.signIn(person.email, tenantId = b.tenant).andExpect(status().isOk) }
+        val (boss, _) = supervisor(a)
+        TestUsers.addUser(boss, b.tenant, b.adminProfile)
+
+        // The pair: two failures in one company and one in the other stop it in both.
+        repeat(2) { cosign(inA, boss.email, wrongPassword).expectError(422, "AUTH_COSIGN_REFUSED") }
+        cosign(inB, boss.email, wrongPassword).expectError(422, "AUTH_COSIGN_REFUSED")
+        cosign(inA, boss.email).expectError(429, "AUTH_COSIGN_LOCKED").andExpect(jsonPath("$.params.scope").value("PAIR"))
+        cosign(inB, boss.email).expectError(429, "AUTH_COSIGN_LOCKED").andExpect(jsonPath("$.params.scope").value("PAIR"))
+        // The requester's cap: two failures more, one in each, make five across both companies.
+        cosign(inB, newEmail(), wrongPassword).expectError(422, "AUTH_COSIGN_REFUSED")
+        cosign(inA, newEmail(), wrongPassword).expectError(422, "AUTH_COSIGN_REFUSED")
+        val (other, _) = supervisor(a)
+        cosign(inA, other.email).expectError(429, "AUTH_COSIGN_LOCKED").andExpect(jsonPath("$.params.scope").value("REQUESTER"))
+        cosign(inB, other.email).expectError(429, "AUTH_COSIGN_LOCKED").andExpect(jsonPath("$.params.scope").value("REQUESTER"))
+        // Each failure audited in the company where it happened.
+        assertEquals(listOf("WRONG_PASSWORD", "WRONG_PASSWORD", "LOCKED", "NOT_A_USER", "LOCKED"), failures(a.tenant))
+        assertEquals(listOf("WRONG_PASSWORD", "LOCKED", "NOT_A_USER", "LOCKED"), failures(b.tenant))
+        // Sign-in is untouched in both companies.
+        client().signIn(person.email, tenantId = b.tenant).andExpect(status().isOk)
+        client().signIn(boss.email, tenantId = a.tenant).andExpect(status().isOk)
     }
 }

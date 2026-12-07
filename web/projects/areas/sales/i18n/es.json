@@ -880,7 +880,7 @@
       "invalid": "Revise el motivo.",
       "subjectInvalid": "La operación cambió; cierre y vuelva a intentarlo.",
       "locked": {
-        "EMAIL": "Demasiados intentos fallidos con este supervisor. Intente de nuevo en {{minutes}} minutos.",
+        "PAIR": "Demasiados intentos fallidos con este supervisor desde su usuario. Intente de nuevo en {{minutes}} minutos.",
         "REQUESTER": "Demasiados intentos fallidos desde su usuario. Intente de nuevo en {{minutes}} minutos."
       },
       "lineSummary": "Línea {{no}} · {{product}}: Q {{price}} (lista Q {{list}})",

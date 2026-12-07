@@ -167,7 +167,7 @@ class PricingApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-INV-024-02 below the average cost, refused until confirmed, costs shown only with stock_cost read`() {
+    fun `TC-INV-024-02 below the average cost, refused until confirmed, asked only with stock_cost read`() {
         val c = company()
         val p = c.product(base(2000))
         c.opening(p, c.b1, 10, 1000)
@@ -179,15 +179,6 @@ class PricingApiTest : AbstractApiTest() {
         assertEquals("0101", refused.read<String>("$.params.branches[0].branch"))
         assertEquals(1000, refused.read<Int>("$.params.branches[0].averageCost"))
         assertEquals(950, refused.read<Int>("$.params.branches[0].netPrice"))
-        val pricer = signedIn(c.tenant, PRODUCT_READ, SALE_PRICE_UPDATE)
-        val hidden =
-            pricer
-                .put(
-                    branchPrice(p, c.b1),
-                    """{"unitPrice":1120,"reason":"Liquidación"}""",
-                    "\"0\"",
-                ).expectError(409, "INV_PRICE_BELOW_COST")
-        assertNull(hidden.read<Any?>("$.params.branches[0].averageCost"))
         val saved =
             c.admin
                 .put(branchPrice(p, c.b1), """{"unitPrice":1120,"reason":"Liquidación","confirmBelowCost":true}""", "\"0\"")
@@ -196,7 +187,19 @@ class PricingApiTest : AbstractApiTest() {
         val row = c.admin.get(history, "productId" to p, "branchId" to c.b1.toString())
         assertEquals(true, row.read<Boolean>("$.items[0].belowCost"))
         assertEquals(1000, row.read<Int>("$.items[0].averageCost"))
-        assertNull(signedIn(c.tenant, PRODUCT_READ).get(history, "productId" to p).read<Any?>("$.items[0].averageCost"))
+        // Without `stock_cost.read` the question is never put, since the refusal itself would tell how the price compares with the
+        // cost: 1 110 (associate 1 055, 942 net) is saved at once, the flag hidden from that user, and the row still marked.
+        val pricer = signedIn(c.tenant, PRODUCT_READ, SALE_PRICE_UPDATE)
+        val quiet =
+            pricer
+                .put(branchPrice(p, c.b1), """{"unitPrice":1110,"reason":"Liquidación"}""", "\"1\"")
+                .andExpect(status().isOk)
+        assertNull(quiet.read<Any?>("$.belowCost"))
+        assertEquals(1110, quiet.read<Int>("$.unitPrice"))
+        assertEquals(true, c.admin.get(history, "productId" to p, "branchId" to c.b1.toString()).read<Boolean>("$.items[0].belowCost"))
+        val reader = signedIn(c.tenant, PRODUCT_READ).get(history, "productId" to p)
+        assertNull(reader.read<Any?>("$.items[0].averageCost"))
+        assertNull(reader.read<Any?>("$.items[0].belowCost"))
         // A service is never checked (BR-INV-026), nor a branch without stock.
         val s = c.product(""""kind":"SERVICIO",${base(100)}""")
         c.admin.put(branchPrice(s, c.b1), """{"unitPrice":1,"reason":"Promoción"}""", "\"0\"").andExpect(status().isOk)
@@ -327,6 +330,11 @@ class PricingApiTest : AbstractApiTest() {
             .andExpect(status().isOk)
         assertEquals(true, c.admin.get(history, "productId" to p, "branchId" to "BASE").read<Boolean>("$.items[0].belowCost"))
         assertTrue(auditEvents(c.tenant, "product.price_tiers_update").single().after!!.contains("0101"))
+        // Without `stock_cost.read`, never asked; the row is marked all the same.
+        signedIn(c.tenant, PRODUCT_READ, SALE_PRICE_UPDATE)
+            .put(tiers(p), body.replace("1120", "1110").replace("Mayoreo", "Mayoreo 2"), "\"2\"")
+            .andExpect(status().isOk)
+        assertEquals(true, c.admin.get(history, "productId" to p, "branchId" to "BASE").read<Boolean>("$.items[0].belowCost"))
     }
 
     @Test

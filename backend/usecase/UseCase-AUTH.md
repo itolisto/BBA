@@ -1611,7 +1611,7 @@ The person has no password yet.
 
 **Goal:** A supervisor authorises one operation of another user (the requester) on the requester's own screen, without signing in there.
 
-**Description:** The requester's screen asks the supervisor for their email, their password and a reason (c-66 a: a price other than the list, a manual discount; slice 15 adds its own). The server checks the requester's request first, then the supervisor's credentials and permission under two limits of their own (BR-AUTH-010), and keeps a proof that the requester's next request uses once (BR-AUTH-011). Each operation is a **purpose**, declared by the module that owns it (`auth.api.CoSignPurpose`): it reads the request's `subject`, checks it for the requester, and states the values the proof binds and the permission the co-signer needs. A later purpose is a new declaration, never a new endpoint. Since slice 12d stage 3 (built 2026-12-07) `sales` declares `PRICE_OVERRIDE` (subject `branchId`, `customerId`, `productId`, `quantity`, `unitPrice`; bound with the server's `listPrice`, refused at the list price with `NOT_ALLOWED_VALUE` on `subject.unitPrice`) and `SALE_DISCOUNT` (subject `branchId`, `customerId`, `subtotal`, `discount`, the discount below the subtotal), each for `sale.create` and co-signed with `price_override.approve` (BR-SAL-023; UC-SAL-003 consumes them, TC-SAL-003-35..37).
+**Description:** The requester's screen asks the supervisor for their email, their password and a reason (c-66 a: a price other than the list, a manual discount; slice 15 adds its own). The server checks the requester's request first, then the supervisor's credentials and permission under two limits of their own, the requester's and the pair's (BR-AUTH-010, revised 2026-12-07), and keeps a proof that the requester's next request uses once (BR-AUTH-011). Each operation is a **purpose**, declared by the module that owns it (`auth.api.CoSignPurpose`): it reads the request's `subject`, checks it for the requester, and states the values the proof binds and the permission the co-signer needs. A later purpose is a new declaration, never a new endpoint. Since slice 12d stage 3 (built 2026-12-07) `sales` declares `PRICE_OVERRIDE` (subject `branchId`, `customerId`, `productId`, `quantity`, `unitPrice`; bound with the server's `listPrice`, refused at the list price with `NOT_ALLOWED_VALUE` on `subject.unitPrice`) and `SALE_DISCOUNT` (subject `branchId`, `customerId`, `subtotal`, `discount`, the discount below the subtotal), each for `sale.create` and co-signed with `price_override.approve` (BR-SAL-023; UC-SAL-003 consumes them, TC-SAL-003-35..37).
 
 | Field | Value |
 |---|---|
@@ -1622,7 +1622,7 @@ The person has no password yet.
 
 **Postconditions (Success):** A `co_signature` row, unused, expiring 5 minutes after it was made; an `audit_event` `auth.cosign` (INFO) in the company, actor the requester, entity the proof, `after` `{purpose, cosignerId, bound, reason, expiresAt}`; both attempts given back. No session, cookie or token is made, and no session is touched.
 
-**Postconditions (Failure):** Nothing is created. A failure at steps 5 to 7 stays counted on both limits and writes `auth.cosign_failed` (WARNING) in the company, actor the requester; a limit's stop writes it too.
+**Postconditions (Failure):** Nothing is created. A failure at steps 6 and 7 stays counted on both limits and on the email's alert count (A3) and writes `auth.cosign_failed` (WARNING) in the company, actor the requester; a limit's stop writes it too, and counts on nothing.
 
 **Rules:** BR-AUTH-010, BR-AUTH-011, BR-AUTH-004
 
@@ -1636,7 +1636,7 @@ The person has no password yet.
 | 2 | Web | Sends `POST /api/v1/auth/co-signatures` with `purpose`, `subject`, `reason`, `email` and `password`, and clears the password field at once |
 | 3 | System | Validates the body (E1); checks the requester holds the purpose's own code (E2); asks the purpose's owner to read and check `subject` for the requester, which answers the bound values and the co-signer's code (E2). Nothing is counted |
 | 4 | System | Refuses an email that is the requester's own, or names the requester's own person (E3), uncounted |
-| 5 | System | Claims one attempt on the requester's limit, then one on the email's (BR-AUTH-010: 5 and 3 failures in 15 minutes). The email's counts on the person it names, so every spelling of one person's email shares it, and on the email as typed when it names nobody. A limit in force refuses (E5) |
+| 5 | System | Claims one attempt on the requester's limit, then one on the pair's, the requester with the email (BR-AUTH-010: 5 and 3 failures in 15 minutes). Both are keyed on the requester's person, never the company or the session's user, so one person in several companies has one budget. The email counts on the person it names, so every spelling of one person's email shares it, and as typed when it names nobody. A limit in force refuses (E5) |
 | 6 | System | Checks the password against the person the email names, with the same work for an unknown email (BR-AUTH-004) |
 | 7 | System | Finds the person's user in this company: active, accepted, and granted the co-signer's code now (`auth.api.UserGrants`' test) (E4) |
 | 8 | System | In one transaction: inserts the proof (a random UUID v4, `expires_at` 5 minutes after the application's clock) and writes `auth.cosign`; then gives both attempts back |
@@ -1668,7 +1668,7 @@ The person has no password yet.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | An unknown email, a wrong password, a person with no user here, a user inactive or not yet accepted, and a user whose profile lacks the co-signer's code all answer the same `422` with no params: never `401`, which the web reads as the end of the session. Both attempts stay counted, the one that reaches a limit included |
+| 1 | System | An unknown email, a wrong password, a person with no user here, a user inactive or not yet accepted, and a user whose profile lacks the co-signer's code all answer the same `422` with no params: never `401`, which the web reads as the end of the session. Both attempts stay counted, the one that reaches a limit included, and the failure counts toward the email's alert (A3) |
 | 2 | System | `auth.cosign_failed` (WARNING), actor the requester, entity the co-signer's user when this company has one (`USER`, else no entity), `after` `{purpose, reason}`: `NOT_A_USER` for an unknown email and for a person with no user here alike, so this company's audit never tells whether an email exists elsewhere; otherwise `WRONG_PASSWORD`, `INACTIVE` or `NOT_PERMITTED`. The typed email and the password are never recorded |
 | 3 | Web | "No se pudo autorizar. Verifique el correo y la contraseña del supervisor." and clears the password |
 
@@ -1676,8 +1676,8 @@ The person has no password yet.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The requester has 5 failures, or the email 3, in the window: `429` with `params.retryAfterSeconds` and `params.scope` `REQUESTER` or `EMAIL`, and the `Retry-After` header; the password is not checked. A requester's claim made before the email's stop is given back. `auth.cosign_failed` with `after.reason` `LOCKED` and `after.scope`. Sign-in is never affected, the supervisor's included |
-| 2 | Web | `REQUESTER`: "Demasiados intentos de autorización. Intente en N minutos."; `EMAIL`: "Las autorizaciones de ese supervisor están detenidas por N minutos." |
+| 1 | System | The requester has 5 failures in the window, in any company, or 3 naming this email: `429` with `params.retryAfterSeconds` and `params.scope` `REQUESTER` or `PAIR`, and the `Retry-After` header; the password is not checked. A requester's claim made before the pair's stop is given back. `auth.cosign_failed` with `after.reason` `LOCKED` and `after.scope`, the co-signer's user as entity for `PAIR` when this company has one. Other requesters naming the email are not stopped. Sign-in is never affected, the supervisor's included |
+| 2 | Web | `REQUESTER`: "Demasiados intentos fallidos desde su usuario. Intente de nuevo en N minutos."; `PAIR`: "Demasiados intentos fallidos con este supervisor desde su usuario. Intente de nuevo en N minutos." |
 
 **E6: No session, or a missing XSRF header** (at Step 2) [api] `AUTH_UNAUTHENTICATED` (401), `CSRF_TOKEN_INVALID` (403)
 
@@ -1698,6 +1698,13 @@ The person has no password yet.
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | A second request is a second co-signature: a second proof, counted and audited as its own. The first expires unused |
+
+**A3: Many failures naming one email** (at E4) (BR-AUTH-010)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Each E4 failure counts once on the email (on the person it names, or as typed), from any requester in any company, each less than an hour after the one before; never given back, so a success does not lower it, and a stop (E5) does not count |
+| 2 | System | The tenth writes `auth.cosign_alert` (WARNING) in the company where it happens, in the same transaction as its `auth.cosign_failed`: actor the requester, entity the co-signer's user when this company has one, `after` `{purpose, failures: 10, windowMinutes: 60}`; never the typed email. No other alert for that email in the hour that follows. Nothing is stopped, and the request answers E4 as any failure |
 
 #### API Endpoint
 
@@ -1739,7 +1746,7 @@ The api tests use a purpose declared in the tests only (`TEST_PURPOSE`); the sal
 |---|---|---|---|---|---|---|
 | TC-AUTH-015-01 | Co-sign | A requester with the purpose's code; a co-signer with the co-signer's code | Their email, password, a reason | `201` with id, `expiresAt` 5 minutes ahead, the co-signer and `bound` | One unused `co_signature`; `auth.cosign` (actor the requester, entity the proof); no `Set-Cookie`; both sessions as they were; no idempotency record | api |
 | TC-AUTH-015-02 | One identical refusal | A wrong password; an unknown email; a person of another company only; an inactive user; a pending user; a user without the code | Each in turn, from fresh requesters; then a malformed body | `422 AUTH_COSIGN_REFUSED`, the same body each time | `auth.cosign_failed` reasons `WRONG_PASSWORD`, `NOT_A_USER` twice, `INACTIVE` twice, `NOT_PERMITTED`; the email and password in no `audit_event` and no `co_signature`, and the passwords in no log line | api |
-| TC-AUTH-015-03 | The email's limit | Three requesters, one email | Three wrong passwords naming it, then the right one | Three `422`, then `429 AUTH_COSIGN_LOCKED` `scope` `EMAIL` | An upper-case, padded spelling of the email is stopped too; the co-signer still signs in; another email co-signs; past 15 minutes (clock moved) the right password co-signs; an unknown email stops after three as well | api |
+| TC-AUTH-015-03 | The pair's limit (revised 2026-12-07) | One requester, one email | Three wrong passwords naming it, then the right one | Three `422`, then `429 AUTH_COSIGN_LOCKED` `scope` `PAIR` | An upper-case, padded spelling of the email is stopped too; the requester co-signs with another supervisor; another requester co-signs with this one; the co-signer still signs in; the stops audited with `scope` `PAIR`; an unknown email stops after three as well; past 15 minutes (clock moved) the right password co-signs | api |
 | TC-AUTH-015-04 | The requester's limit | One requester, five emails | Five wrong passwords, then a right one naming a sixth co-signer | Five `422`, then `429` `scope` `REQUESTER` | Another requester co-signs; the requester and the co-signers still sign in; past 15 minutes it works | api |
 | TC-AUTH-015-05 | Sign-in is never affected | Six failed co-signatures from one address | Sign-in from that address | `200` | The sign-in lock's count for the address is untouched | api |
 | TC-AUTH-015-06 | Self | A requester who also holds the co-signer's code | Their own email | `422 AUTH_COSIGN_SELF` | Nothing counted (a right co-signature follows on both limits), nothing audited | api |
@@ -1747,6 +1754,8 @@ The api tests use a purpose declared in the tests only (`TEST_PURPOSE`); the sal
 | TC-AUTH-015-08 | Another company | The co-signer is a user of another company only, with the code there | Their email and right password | `422 AUTH_COSIGN_REFUSED` | Reason `NOT_A_USER` | api |
 | TC-AUTH-015-09 | The proof, once | A proof for the requester | By another user, an unknown id, another company's transaction, other values, another purpose; in a transaction rolled back; by the requester (`CoSignatures.consume`); again; a second proof after 5 minutes | `NOT_FOUND` three times, `MISMATCH` twice; the rolled-back use leaves it unused; the requester's use works; then `USED`; then `EXPIRED` | The row's `used_*` set once; the database refuses a second use and any other change; (slice 12d stage 3) `MISMATCH` carries the proof's bound values (`stored`), `NOT_FOUND` none; `CoSignatures.find` answers who co-signed both proofs, used or not, and nothing for an unknown id or in another company | api |
 | TC-AUTH-015-10 | No session, no XSRF header | none; then signed in without the header | `POST /auth/co-signatures` | `401 AUTH_UNAUTHENTICATED`; `403 CSRF_TOKEN_INVALID` | Nothing counted | api |
+| TC-AUTH-015-11 | The alert, once (A3) | Four requesters, one co-signer | Three wrong passwords from each of three, then one from the fourth; then a success, a failure and two more from new requesters | Every failure `422`; the success `201` | No `auth.cosign_alert` after nine; exactly one after the tenth (actor the fourth requester, entity the co-signer, WARNING, no email); still one at the end; the co-signer still signs in | api |
+| TC-AUTH-015-12 | One budget in every company | One person, a requester in companies A and B; a co-signer in both | Two wrong passwords from A and one from B naming the co-signer; then one failure on an unknown email from each | `429` `scope` `PAIR` in both companies after the third; `429` `scope` `REQUESTER` in both after the fifth | Each failure audited in the company where it happened; sign-in untouched in both | api |
 
 ## Implementation Status
 
@@ -1766,7 +1775,7 @@ The api tests use a purpose declared in the tests only (`TEST_PURPOSE`); the sal
 | UC-AUTH-012 | Implemented (backend and web) |
 | UC-AUTH-013 | Implemented (backend and web) |
 | UC-AUTH-014 | Implemented (backend and web) |
-| UC-AUTH-015 | Backend implemented 2026-12-07 (slice 12d stage 2); the sale's purposes `PRICE_OVERRIDE` and `SALE_DISCOUNT` with stage 3 (2026-12-07), with `CoSignatures.find` (who authorised a set of proofs, for UC-SAL-002 and UC-SAL-013) and the refusal `MISMATCH` carrying the proof's stored values (so the sale tells a moved list price, `SAL_LIST_PRICE_CHANGED`); the supervisor's dialog comes with stage 4; web 2026-12-07 (slice 12d stage 4): the dialog "Autorización del supervisor" of the sales area (`cosign/cosign-dialog.ts`: Correo with `autocomplete="off"`, Contraseña with `autocomplete="new-password"`, cleared as soon as it is sent, Motivo 5..200; `AUTH_COSIGN_LOCKED` in minutes, by `scope`), used by "Nueva factura" and the counter (TC-SAL-003-40, TC-SAL-003-41, e2e, not run) |
+| UC-AUTH-015 | Backend implemented 2026-12-07 (slice 12d stage 2); the sale's purposes `PRICE_OVERRIDE` and `SALE_DISCOUNT` with stage 3 (2026-12-07), with `CoSignatures.find` (who authorised a set of proofs, for UC-SAL-002 and UC-SAL-013) and the refusal `MISMATCH` carrying the proof's stored values (so the sale tells a moved list price, `SAL_LIST_PRICE_CHANGED`); the supervisor's dialog comes with stage 4; web 2026-12-07 (slice 12d stage 4): the dialog "Autorización del supervisor" of the sales area (`cosign/cosign-dialog.ts`: Correo with `autocomplete="off"`, Contraseña with `autocomplete="new-password"`, cleared as soon as it is sent, Motivo 5..200; `AUTH_COSIGN_LOCKED` in minutes, by `scope`), used by "Nueva factura" and the counter (TC-SAL-003-40, TC-SAL-003-41, e2e, not run). Limits revised 2026-12-07 ("C revised"): the pair's lock in place of the email's, keys on the requester's person, the alert A3 (TC-AUTH-015-03, -11, -12); the audit log names the three `auth.cosign*` actions |
 
 Backend built on 2026-11-13 in `backend/modules/auth`, with the request checks in `backend/modules/platform`; every `api` test case above is a test named by its `TC` id. Not built yet:
 
@@ -1827,4 +1836,4 @@ Sign-in and the link flows (UC-AUTH-001, 010, 011, 012) are public; renewal, sig
 | `user.update` | UC-AUTH-008 |
 | `profile.read` | UC-AUTH-014 |
 
-Audit actions written by this module (ADR-0010): `auth.sign_in`, `auth.sign_in_failed`, `auth.sign_in_locked`, `auth.sign_out`, `auth.session_revoked`, `auth.password_reset_requested`, `auth.password_reset`, `auth.password_change`, `auth.password_check_failed`, `auth.cosign`, `auth.cosign_failed` (WARNING, BR-AUTH-010; outside BR-AUD-002's list, as `sale.reject`), `user.invite`, `user.invitation_resend`, `user.update`, `user.accept`.
+Audit actions written by this module (ADR-0010): `auth.sign_in`, `auth.sign_in_failed`, `auth.sign_in_locked`, `auth.sign_out`, `auth.session_revoked`, `auth.password_reset_requested`, `auth.password_reset`, `auth.password_change`, `auth.password_check_failed`, `auth.cosign`, `auth.cosign_failed` and `auth.cosign_alert` (WARNING, BR-AUTH-010; outside BR-AUD-002's list, as `sale.reject`), `user.invite`, `user.invitation_resend`, `user.update`, `user.accept`.

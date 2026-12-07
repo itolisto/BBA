@@ -58,11 +58,23 @@ internal object AuthPolicy {
     /** BR-AUTH-003, the sign-in lock, in the same shape. */
     val SIGN_IN = ThrottleLimit("sign-in", LOCK_AFTER_FAILURES, FAILURE_WINDOW, LOCK_DURATION)
 
-    /** BR-AUTH-010: 5 failed co-signatures by one requester in 15 minutes stop that requester's requests for 15 minutes. */
+    /**
+     * BR-AUTH-010 (as revised 2026-12-07): 5 failed co-signatures by one requester (their person, in every company) in 15 minutes
+     * stop that requester's requests for 15 minutes.
+     */
     val COSIGN_REQUESTER = ThrottleLimit("cosign-requester", attempts = 5, window = Duration.ofMinutes(15), lock = Duration.ofMinutes(15))
 
-    /** BR-AUTH-010: 3 failed co-signatures naming one email in 15 minutes stop co-signatures for it for 15 minutes. */
-    val COSIGN_EMAIL = ThrottleLimit("cosign-email", attempts = 3, window = Duration.ofMinutes(15), lock = Duration.ofMinutes(15))
+    /**
+     * BR-AUTH-010 (as revised 2026-12-07): 3 failed co-signatures by one requester naming one email in 15 minutes stop that
+     * requester's requests naming it for 15 minutes; other requesters are not affected.
+     */
+    val COSIGN_PAIR = ThrottleLimit("cosign-pair", attempts = 3, window = Duration.ofMinutes(15), lock = Duration.ofMinutes(15))
+
+    /**
+     * BR-AUTH-010 (as revised 2026-12-07): 10 failed co-signatures naming one email in an hour, by any requesters, raise one
+     * WARNING event. Nothing is stopped by it: its "lock" only keeps the alert from repeating for an hour.
+     */
+    val COSIGN_ALERT = ThrottleLimit("cosign-alert", attempts = 10, window = Duration.ofHours(1), lock = Duration.ofHours(1))
 
     /** BR-AUTH-011: a co-signature's proof works for 5 minutes. */
     val COSIGN_LIFETIME: Duration = Duration.ofMinutes(5)

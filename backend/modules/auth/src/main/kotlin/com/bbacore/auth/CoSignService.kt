@@ -126,20 +126,21 @@ internal class CoSignService(
         if (email == own.email || identity?.id == own.identityId) throw ApiException(AuthErrorCode.AUTH_COSIGN_SELF)
 
         val now = clock.instant()
-        val requesterKey = sha256("${AuthPolicy.COSIGN_REQUESTER.purpose}\n${session.tenantId}\n${session.userId}")
-        // The email's limit counts on the person when the email names one, so no spelling of their email gets guesses of its
-        // own; an email nobody has counts as typed (BR-AUTH-004: both stop after the same 3).
+        // Every key names the requester's person, never the company nor the session's user: one person in several companies has
+        // one budget (BR-AUTH-010 as revised 2026-12-07). The email counts on the person it names, so no spelling of their email
+        // gets guesses of its own; an email nobody has counts as typed (BR-AUTH-004: both stop after the same 3).
         val counted = identity?.let { "person:${it.id}" } ?: "email:$email"
-        val emailKey = sha256("${AuthPolicy.COSIGN_EMAIL.purpose}\n${session.tenantId}\n$counted")
+        val requesterKey = sha256("${AuthPolicy.COSIGN_REQUESTER.purpose}\n${own.identityId}")
+        val pairKey = sha256("${AuthPolicy.COSIGN_PAIR.purpose}\n${own.identityId}\n$counted")
         val byRequester = directory.reserveAttempt(requesterKey, now, AuthPolicy.COSIGN_REQUESTER)
         if (!byRequester.granted) throw stopped(session, purpose, null, LockScope.REQUESTER, byRequester.lockedUntil ?: now, now)
-        val byEmail = directory.reserveAttempt(emailKey, now, AuthPolicy.COSIGN_EMAIL)
-        if (!byEmail.granted) {
+        val byPair = directory.reserveAttempt(pairKey, now, AuthPolicy.COSIGN_PAIR)
+        if (!byPair.granted) {
             directory.releaseAttempt(requesterKey, AuthPolicy.COSIGN_REQUESTER)
-            throw stopped(session, purpose, identity, LockScope.EMAIL, byEmail.lockedUntil ?: now, now)
+            throw stopped(session, purpose, identity, LockScope.PAIR, byPair.lockedUntil ?: now, now)
         }
         val giveBack = {
-            directory.releaseAttempt(emailKey, AuthPolicy.COSIGN_EMAIL)
+            directory.releaseAttempt(pairKey, AuthPolicy.COSIGN_PAIR)
             directory.releaseAttempt(requesterKey, AuthPolicy.COSIGN_REQUESTER)
         }
 
@@ -160,6 +161,7 @@ internal class CoSignService(
                         }
                     if (failure != null) {
                         refused(session, purpose, cosigner?.id, failure)
+                        alertIfCrossed(session, purpose, cosigner?.id, counted, now)
                         null
                     } else {
                         record(session, purpose, terms, checkNotNull(cosigner), request.reason)
@@ -240,7 +242,35 @@ internal class CoSignService(
         )
     }
 
-    /** E5: audited, then `429`. The co-signer is named only for the email's stop, and only when this company has them. */
+    /**
+     * A3 (BR-AUTH-010): one failure more naming the email, from any requester in any company; the one that reaches 10 within the
+     * window writes `auth.cosign_alert` (WARNING) here, in the company where it is crossed. Counted only on a checked failure and
+     * never given back, so a later success cannot bring the count under the threshold and fire it twice; the limit's "lock" only
+     * keeps it quiet for the window. Nothing is ever stopped by it.
+     */
+    private fun alertIfCrossed(
+        session: CurrentSession,
+        purpose: CoSignPurpose,
+        cosignerId: UUID?,
+        counted: String,
+        now: Instant,
+    ) {
+        val limit = AuthPolicy.COSIGN_ALERT
+        val claim = directory.reserveAttempt(sha256("${limit.purpose}\n$counted"), now, limit)
+        if (!claim.granted || claim.attempts != limit.attempts) return
+        audit.write(
+            AuditEvent(
+                AuditActor.User(session.userId),
+                "auth.cosign_alert",
+                UserService.USER_ENTITY,
+                cosignerId,
+                after = mapOf("purpose" to purpose.code, "failures" to limit.attempts, "windowMinutes" to limit.window.toMinutes()),
+                severity = AuditSeverity.WARNING,
+            ),
+        )
+    }
+
+    /** E5: audited, then `429`. The co-signer is named only for the pair's stop, and only when this company has them. */
     private fun stopped(
         session: CurrentSession,
         purpose: CoSignPurpose,
@@ -325,7 +355,7 @@ internal class CoSignService(
 
     private enum class Failure { NOT_A_USER, WRONG_PASSWORD, INACTIVE, NOT_PERMITTED }
 
-    private enum class LockScope { REQUESTER, EMAIL }
+    private enum class LockScope { REQUESTER, PAIR }
 
     companion object {
         const val CO_SIGNATURE_ENTITY = "co_signature"

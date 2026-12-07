@@ -173,12 +173,15 @@ internal class PricingService(
         confirmBelowCost: Boolean,
         session: CurrentSession,
     ): BranchPriceResponse {
+        val costs = InvPermissions.STOCK_COST_READ in session.permissions
         val product = lockProduct(productId) ?: throw notFound()
         val branch = dimensions.find(DimensionKind.BRANCH, listOf(branchId), forShare = true)[branchId] ?: throw notFound() // E1
         val stored = storedPrice(productId, branchId)
         val version = stored?.version ?: 0
         if (version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to version)) // E3
-        if (stored?.unitPrice == unitPrice) return BranchPriceResponse(productId, branch.ref(), unitPrice, version, false) // A1
+        if (stored?.unitPrice == unitPrice) {
+            return BranchPriceResponse(productId, branch.ref(), unitPrice, version, false.takeIf { costs }) // A1
+        }
         if (unitPrice != null && !branch.active) {
             // E4: a price stays at an inactive branch, and is removed there, but is not set there.
             throw ApiException(
@@ -186,7 +189,9 @@ internal class PricingService(
                 fieldErrors = listOf(FieldError(BRANCH_ID, FieldErrorCode.REFERENCE_INACTIVE)),
             )
         }
-        // E5 (BR-INV-026): a good's price checked against the branch's average cost; the cost of the moment is recorded either way.
+        // E5 (BR-INV-026): a good's price checked against the branch's average cost; the cost of the moment and the flag are recorded
+        // either way, but the question is put only to a user who may see costs: to anyone else the refusal would tell how the price
+        // compares with the cost (security review, 2026-12-07).
         val averageCost = if (product.kind == ProductKind.PRODUCTO) costsAt(productId, listOf(branchId))[branchId] else null
         val check =
             if (unitPrice != null && averageCost != null) {
@@ -195,7 +200,7 @@ internal class PricingService(
                 null
             }
         val below = check?.below == true
-        if (below && !confirmBelowCost) throw belowCost(listOfNotNull(check), session)
+        if (below && !confirmBelowCost && costs) throw belowCost(listOfNotNull(check))
 
         val now = clock.instant()
         insertChange(
@@ -265,7 +270,7 @@ internal class PricingService(
             ),
         )
         val after = storedPrice(productId, branchId)
-        return BranchPriceResponse(productId, branch.ref(), after?.unitPrice, after?.version ?: 0, below)
+        return BranchPriceResponse(productId, branch.ref(), after?.unitPrice, after?.version ?: 0, below.takeIf { costs })
     }
 
     // ---- UC-INV-025 ------------------------------------------------------------------------------------------------------------
@@ -286,7 +291,8 @@ internal class PricingService(
         val current = tiersOf(productId)
         val wanted = tiers.sortedBy { it.fromQuantity }
         if (wanted == current) return products.get(productId, session) // A1
-        // E5 (BR-INV-026): every tier, at every branch where the good has stock and no price of its own; the lowest tier decides.
+        // E5 (BR-INV-026): every tier, at every branch where the good has stock and no price of its own; the lowest tier decides. Asked
+        // only with `stock_cost.read`, as UC-INV-024's; the history row is marked either way.
         val checks =
             if (product.kind == ProductKind.PRODUCTO) {
                 val costs = costsAt(productId, null)
@@ -301,7 +307,7 @@ internal class PricingService(
                 emptyList()
             }
         val belowAt = checks.filter { it.below }
-        if (belowAt.isNotEmpty() && !confirmBelowCost) throw belowCost(belowAt, session)
+        if (belowAt.isNotEmpty() && !confirmBelowCost && InvPermissions.STOCK_COST_READ in session.permissions) throw belowCost(belowAt)
 
         val now = clock.instant()
         val tenant = TenantContext.require()
@@ -409,7 +415,7 @@ internal class PricingService(
                             before = parseTiers(rs.getString("before_prices")),
                             after = parseTiers(rs.getString("after_prices")),
                             reason = rs.getString("reason"),
-                            belowCost = rs.getBoolean("below_cost"),
+                            belowCost = if (costs) rs.getBoolean("below_cost") else null,
                             averageCost = if (costs) (rs.getObject("avg_cost") as Number?)?.toLong() else null,
                             changedBy = PersonRef(rs.getObject("changed_by", UUID::class.java), null),
                             changedAt = checkNotNull(rs.instantOrNull("changed_at")),
@@ -563,12 +569,9 @@ internal class PricingService(
             }.list()
             .toMap()
 
-    private fun belowCost(
-        checks: List<Check>,
-        session: CurrentSession,
-    ): ApiException {
-        val costs = InvPermissions.STOCK_COST_READ in session.permissions
-        return ApiException(
+    /** E5's refusal, raised only for a user with `stock_cost.read`, so it shows the costs. */
+    private fun belowCost(checks: List<Check>): ApiException =
+        ApiException(
             InvErrorCode.INV_PRICE_BELOW_COST,
             mapOf(
                 "branches" to
@@ -576,13 +579,12 @@ internal class PricingService(
                         mapOf(
                             "branch" to it.branch.code,
                             "unitPrice" to it.unitPrice,
-                            "averageCost" to if (costs) it.averageCost else null,
-                            "netPrice" to if (costs) it.netPrice else null,
+                            "averageCost" to it.averageCost,
+                            "netPrice" to it.netPrice,
                         )
                     },
             ),
         )
-    }
 
     private fun settingRow(lock: Boolean): Pair<UUID, PriceSettingsResponse>? =
         jdbc

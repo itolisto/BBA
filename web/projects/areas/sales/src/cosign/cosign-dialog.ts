@@ -197,7 +197,7 @@ export class CoSignDialog {
       }
       if (failed.code === 'AUTH_COSIGN_LOCKED') {
         const seconds = Number((failed.params as Record<string, unknown>)['retryAfterSeconds'] ?? 0);
-        const scope = (failed.params as Record<string, unknown>)['scope'] === 'EMAIL' ? 'EMAIL' : 'REQUESTER';
+        const scope = (failed.params as Record<string, unknown>)['scope'] === 'PAIR' ? 'PAIR' : 'REQUESTER';
         this.failure.set({ key: `sales.cosign.locked.${scope}`, params: { minutes: Math.max(1, Math.ceil(seconds / 60)) } });
       } else if (failed.fieldErrors.length > 0) {
         const reasonError = failed.fieldErrors.find((item) => item.field === 'reason');

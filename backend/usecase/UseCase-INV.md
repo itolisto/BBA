@@ -2350,7 +2350,7 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 | 3 | System | Checks `sale_price.update`; validates the body |
 | 4 | System | In one transaction: locks the product `FOR NO KEY UPDATE`, reads the branch (shared), locks the branch's price row and checks its version; for a good with stock at the branch, compares the associate price net of IVA with the average cost (BR-INV-026) |
 | 5 | System | Inserts the history row, then inserts, updates (version + 1) or deletes the price; writes the audit event |
-| 6 | System | Answers `200` with the branch's price, its version (`ETag`) and `belowCost` |
+| 6 | System | Answers `200` with the branch's price, its version (`ETag`) and `belowCost` (`null` without `stock_cost.read`, E5) |
 | 7 | Web | Shows the new price on the row; the notice "Precio actualizado." |
 
 #### Error Flows
@@ -2383,8 +2383,9 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The associate price net of IVA is below the branch's average cost and `confirmBelowCost` is not true: `409` with `params.branches` `[{branch, unitPrice, averageCost, netPrice}]` (the two figures `null` without `stock_cost.read`); nothing saved. A holder of `sale_price.update` without `stock_cost.read` could narrow the cost down by trying prices; the seeded profiles that hold the first (`ADMIN`, `FIN_GER`) hold the second, so they learn nothing new (Claude's choice, for the user) |
-| 2 | Web | Asks "El precio de asociado queda por debajo del costo promedio. ¿Guardar de todos modos?"; "Guardar" sends again with `confirmBelowCost: true` |
+| 1 | System | The associate price net of IVA is below the branch's average cost, `confirmBelowCost` is not true and the user holds `stock_cost.read`: `409` with `params.branches` `[{branch, unitPrice, averageCost, netPrice}]`; nothing saved |
+| 2 | System | Without `stock_cost.read` the question is not put and the price is saved (step 5): the refusal itself would tell how a price compares with the cost, and trying prices would narrow the cost down (security review, 2026-12-07). Every holder of `sale_price.update` in the seeds (`ADMIN`, `FIN_GER`) holds `stock_cost.read`, but a company's own profile may hold the first alone. The history row is still marked below cost with the cost then, and `belowCost` is `null` in the answer and in the history for that user (UC-INV-026 A1) |
+| 3 | Web | Asks "El precio de asociado queda por debajo del costo promedio. ¿Guardar de todos modos?"; "Guardar" sends again with `confirmBelowCost: true` |
 
 **E6: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
 
@@ -2431,7 +2432,7 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-INV-024-01 | Set, change, remove; history, audit, the product page | A product at 1 000 | 1 100 at `"0"`; 1 150 at `"1"`; `null` at `"2"` | `200` with `ETag` 1, 2, then 0 | The product's `branchPrices` shows 1 150 at 0101 and then nothing; three history rows newest first with before and after; the audit event with the reason and the branch | api |
-| TC-INV-024-02 | Below the cost, confirmed; costs hidden | A good with stock at 10.00 a unit | 1 120 (associate 950 net); the same as a user without `stock_cost.read`; with `confirmBelowCost`; a service at 0.01; a branch without stock | `409 INV_PRICE_BELOW_COST` with the branch, cost 1 000 and net 950; `409` with the cost `null`; `200` `belowCost` true; `200`; `200` | The history row marked below cost with the cost, hidden from a reader without `stock_cost.read` | api |
+| TC-INV-024-02 | Below the cost, confirmed; asked only with `stock_cost.read` | A good with stock at 10.00 a unit | 1 120 (associate 950 net); with `confirmBelowCost`; then 1 110 (942 net) by a user with `sale_price.update` and without `stock_cost.read`; a service at 0.01; a branch without stock | `409 INV_PRICE_BELOW_COST` with the branch, cost 1 000 and net 950; `200` `belowCost` true; `200` `belowCost` `null` (never asked, revised 2026-12-07); `200`; `200` | The history rows marked below cost with the cost; a reader without `stock_cost.read` sees neither the cost nor the mark | api |
 | TC-INV-024-03 | Faults | A price at version 1; an inactive branch; company B | `"0"`; no `If-Match`; a price of 0, a reason of 2, an unknown field; no `unitPrice`; the inactive branch; a random branch and product; a user with `product.update` only; B's admin | `412` with `current` 1; `428`; `400` on the three fields; `400 REQUIRED`; `400 REFERENCE_INACTIVE`; `404` twice; `403`; `404` | | api |
 | TC-INV-024-04 | Nothing changes | A price of 1 100 | 1 100 again; a removal at a branch with none | `200` with the same version each | One history row and one audit event in all | api |
 | TC-INV-024-05 | Set a price on screen (stage 4) | The administrator of the second demo company | "Fijar precio", a price and a reason | The row shows the price, the source "Sucursal" | | e2e |
@@ -2498,7 +2499,7 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | At one branch or more, without `confirmBelowCost`: `409` with `params.branches` (each branch, the lowest tier, and for `stock_cost.read` its cost and net price), by branch code; nothing saved |
+| 1 | System | At one branch or more, without `confirmBelowCost`, for a user with `stock_cost.read`: `409` with `params.branches` (each branch, the lowest tier, its cost and net price), by branch code; nothing saved. Without `stock_cost.read` the question is not put and the tiers are saved, the history row still marked, as UC-INV-024 E5 (security review, 2026-12-07) |
 
 #### Alternative Flows
 
@@ -2529,7 +2530,7 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-INV-025-01 | Change the tiers; history, audit; nothing changes | A product at 1 000, version 1 | Two tiers out of order with a reason; the same tiers again | `200`, `ETag` 2, base 1 050, tiers ascending; then `200` `ETag` 2 | The history rows (no branch) newest first: the change, then the creation's with no reason; one audit event | api |
-| TC-INV-025-02 | Below the cost at a branch without its own price | A good with stock at two branches at 10.00, the second with a price of its own | A lowest tier of 1 120; with `confirmBelowCost` | `409` naming only the first branch; `200` | The history row below cost; the audit event names the branch | api |
+| TC-INV-025-02 | Below the cost at a branch without its own price | A good with stock at two branches at 10.00, the second with a price of its own | A lowest tier of 1 120; with `confirmBelowCost`; then a lowest tier of 1 110 by a user without `stock_cost.read` | `409` naming only the first branch; `200`; `200` (never asked) | The history rows below cost; the audit event names the branch | api |
 | TC-INV-025-03 | Faults | A product at version 1 | No tier from 0; no reason; `"7"`; a user with `product.update` only; a random id | `400 NOT_ALLOWED_VALUE`; `400` on `reason`; `412`; `403`; `404` | | api |
 | TC-INV-025-04 | The database's guard | A product | As the owner: a tier changed with no history row; a branch price inserted with none; the history updated or deleted | Each refused | The tier unchanged | api |
 | TC-INV-025-05 | Change the tiers on screen (stage 4) | The administrator of the second demo company | "Precios por volumen", a second tier and a reason | The product's page shows the tiers | | e2e |
@@ -2538,7 +2539,7 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 
 **Goal:** Anyone who reads products sees who changed a price, when, from what to what and why.
 
-**Description:** The rows of the price history (BR-INV-025), newest first, filtered by product, branch (or `BASE`, the base and tier changes) and dates (Guatemala's days). Each row shows the product, the branch (none for a base change), the prices before and after, the reason, the below-cost mark, the average cost then (for `stock_cost.read`), who and when. Serves V136's tab "Historial de cambios" and the product's page. Slice 12d (backend built 2026-12-07, stage 1).
+**Description:** The rows of the price history (BR-INV-025), newest first, filtered by product, branch (or `BASE`, the base and tier changes) and dates (Guatemala's days). Each row shows the product, the branch (none for a base change), the prices before and after, the reason, the below-cost mark and the average cost then (both for `stock_cost.read`), who and when. Serves V136's tab "Historial de cambios" and the product's page. Slice 12d (backend built 2026-12-07, stage 1).
 
 | Field | Value |
 |---|---|
@@ -2584,7 +2585,7 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `averageCost` is `null` on every row |
+| 1 | System | `averageCost` and `belowCost` are `null` on every row (the mark, since 2026-12-07: it tells how a price compared with the cost) |
 
 #### API Endpoint
 
@@ -2805,7 +2806,7 @@ Web built 2026-11-21: the area `inventory` (`web/projects/areas/inventory`), rou
 | UC-INV-023 | Implemented (backend 2026-12-07, slice 12d stage 1: `PricingController`, `PricingService`, `PricingApiTest`; web 2026-12-07 (stage 4): "Inventario › Fijación de precios" `/inventario/precios` (menu entries "Listas de precios", "Márgenes de venta" for `stock_cost.read` and "Historial de cambios" in the rail's group Precios, the tab in `?vista=`): the branch picker, the list price, its source, the associate price and, for `stock_cost.read`, the margins; TC-INV-023-05, e2e, not run) |
 | UC-INV-024 | Implemented (backend 2026-12-07, slice 12d stage 1: migration `inv_sale_price`, `PricingService`, `PricingApiTest`; web 2026-12-07, stage 4: "Fijar precio" for `sale_price.update`, with the reason, the removal of a branch's own price, `If-Match` the row's `branchPriceVersion`, and the below-cost warning with "Guardar de todos modos"; TC-INV-024-05, e2e, not run) |
 | UC-INV-025 | Implemented (backend 2026-12-07, slice 12d stage 1: migration `inv_sale_price`, the history guard, `PricingApiTest`; web 2026-12-07, stage 4: "Precios por volumen" for `sale_price.update` on the price list and the product's page, the product dialog without tiers; TC-INV-025-05, e2e, not run) |
-| UC-INV-026 | Implemented (backend 2026-12-07, slice 12d stage 1, `PricingApiTest`; web 2026-12-07, stage 4: the tab "Historial de cambios", filtered by base or branch, product and dates, the cost then for `stock_cost.read` and "Bajo el costo", and a link from the product's page; TC-INV-026-03, e2e, not run) |
+| UC-INV-026 | Implemented (backend 2026-12-07, slice 12d stage 1, `PricingApiTest`; web 2026-12-07, stage 4: the tab "Historial de cambios", filtered by base or branch, product and dates, the cost then and "Bajo el costo" for `stock_cost.read`, and a link from the product's page; TC-INV-026-03, e2e, not run) |
 | UC-INV-027 | Implemented (backend 2026-12-07, slice 12d stage 1, `PricingApiTest`; web 2026-12-07, stage 4: the associate rate under the price list's title and "Configuración de precios", read-only without `sale_price.update`) |
 | UC-INV-028 | Implemented (backend 2026-12-07, slice 12d stage 1, `PricingApiTest`; web 2026-12-07, stage 4: "Configuración de precios" with `If-Match` the version read; TC-INV-028-03, e2e, not run) |
 
@@ -2860,7 +2861,7 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 | `supplier_invoice.read` | UC-INV-015 (the endpoint's code; `purchasing`'s), with `product.read` | `ADMIN`, `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
 | `supplier.read` | UC-INV-004, UC-INV-005 (naming a main supplier), UC-INV-002 (seeing it); `partners`' code | as in `PERMISSIONS.md` |
 | `stock.read` | UC-INV-003, UC-INV-006 | `ADMIN`, `LOG_GER`, `COMPRAS_AUX`, `COMPRAS_REV`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
-| `stock_cost.read` | UC-INV-001..003, UC-INV-006, UC-INV-008 (cost and value fields), UC-INV-023 (costs and margins), UC-INV-024, UC-INV-025 (the costs in `INV_PRICE_BELOW_COST`), UC-INV-026 (the cost then) | `ADMIN`, `LOG_GER`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
+| `stock_cost.read` | UC-INV-001..003, UC-INV-006, UC-INV-008 (cost and value fields), UC-INV-023 (costs and margins), UC-INV-024, UC-INV-025 (`INV_PRICE_BELOW_COST` is raised only for it), UC-INV-026 (the cost then and the below-cost mark) | `ADMIN`, `LOG_GER`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
 | `stock_transfer.read` | UC-INV-008 | `ADMIN`, `LOG_GER`, `COMPRAS_AUX`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
 | `stock_transfer.create` | UC-INV-009 | `ADMIN`, `LOG_GER`, `COMPRAS_AUX` |
 | `stock_transfer.approve` | UC-INV-010, UC-INV-011 | `ADMIN`, `LOG_GER` |

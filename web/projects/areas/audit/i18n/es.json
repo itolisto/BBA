@@ -51,6 +51,9 @@
         "update": "Cuenta modificada"
       },
       "auth": {
+        "cosign": "Autorización de supervisor",
+        "cosign_alert": "Alerta: autorizaciones fallidas con un mismo correo",
+        "cosign_failed": "Autorización de supervisor rechazada",
         "password_change": "Contraseña cambiada",
         "password_check_failed": "Contraseña incorrecta",
         "password_reset": "Contraseña restablecida",

@@ -1329,8 +1329,8 @@
         "description" : "UC-INV-024's answer: the price at the branch after the change",
         "properties" : {
           "belowCost" : {
-            "description" : "Saved below the average cost, confirmed (BR-INV-026); false when nothing was saved",
-            "type" : "boolean"
+            "description" : "Saved below the average cost (BR-INV-026); false when nothing was saved; null without `stock_cost.read` (a user without it is never asked)",
+            "type" : [ "boolean", "null" ]
           },
           "branch" : {
             "$ref" : "#/components/schemas/BranchRef"
@@ -1350,7 +1350,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "belowCost", "branch", "productId", "version" ],
+        "required" : [ "branch", "productId", "version" ],
         "type" : "object"
       },
       "BranchRef" : {
@@ -7016,7 +7016,8 @@
             "type" : "array"
           },
           "belowCost" : {
-            "type" : "boolean"
+            "description" : "Saved below the average cost (BR-INV-026); null without `stock_cost.read`",
+            "type" : [ "boolean", "null" ]
           },
           "branch" : {
             "oneOf" : [ {
@@ -7044,7 +7045,7 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "after", "before", "belowCost", "changedAt", "changedBy", "id", "product" ],
+        "required" : [ "after", "before", "changedAt", "changedBy", "id", "product" ],
         "type" : "object"
       },
       "PriceSettingsRequest" : {

@@ -2880,7 +2880,7 @@ Audit actions written by this module, entity type `sale`:
 - `sale.reject` (WARNING), `sale.void_request` (WARNING), `sale.void_refused` (WARNING);
 - `sale.void` (CRITICAL, BR-AUD-002).
 
-Since slice 12d, `sale.issue` carries `discountKind`, `associateRate` and `cosignedLines`; the co-signatures themselves are audited by `auth` (`auth.cosign`, `auth.cosign_failed`, UC-AUTH-015).
+Since slice 12d, `sale.issue` carries `discountKind`, `associateRate` and `cosignedLines`; the co-signatures themselves are audited by `auth` (`auth.cosign`, `auth.cosign_failed`, `auth.cosign_alert`, UC-AUTH-015).
 
 From 7b-2, entity type `receipt`: `receipt.record` and `receipt.void` (INFO, as the supplier payment's `supplier_payment.void`; BR-AUD-002 names no receipt event); since 10a-2 (built 2026-11-27), `receipt.return` and `receipt.return_void` (INFO, entity type `receipt`, the return's id in `after`), and treasury's `bank_match.create` for a return recorded from a line; and `report.export` (entity type `report`) for the aging's CSV (UC-SAL-006 A4).
 
