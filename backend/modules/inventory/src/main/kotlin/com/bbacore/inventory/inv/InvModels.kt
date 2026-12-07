@@ -118,6 +118,12 @@ internal data class ProductResponse(
     @field:Schema(description = "Null when it names none, and for a caller without `supplier.read`") val mainSupplier: SupplierBrief?,
     @field:Schema(description = "Days of sales the stock should cover, or null") val coverageDays: Int?,
     @field:Schema(description = "Null when it has none (BR-INV-019)") val photo: ProductPhoto?,
+    @field:Schema(
+        description =
+            "Only in the product's own answer (UC-INV-002, revision 12d): its prices per branch, in branch code order, each replacing " +
+                "the tiers at its branch (BR-INV-024); null in the list",
+    )
+    val branchPrices: List<BranchPrice>? = null,
     val version: Long,
     val createdAt: Instant,
     val createdBy: UUID?,
@@ -141,6 +147,11 @@ internal data class ProductRequest(
     @field:Schema(description = "On a change, only while the product has no history (BR-INV-010)") val kind: ProductKind?,
     @field:Schema(maxLength = 20) val unit: String?,
     @field:Schema(description = "Thousandths") val minimum: Long?,
+    @field:Schema(
+        description =
+            "Create only (UC-INV-004 as revised by slice 12d): needs `sale_price.update`; left out, the product starts with the tier " +
+                "from 0 at 0. A change of tiers is UC-INV-025",
+    )
     val priceTiers: List<PriceTier>?,
     @field:Schema(description = "Change only") val active: Boolean?,
     @field:Schema(description = "A node of the catalogue; null for none", format = "uuid", nullable = true) val classId: UUID?,

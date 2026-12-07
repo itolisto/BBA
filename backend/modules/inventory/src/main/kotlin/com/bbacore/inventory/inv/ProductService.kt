@@ -62,6 +62,8 @@ internal class ProductValues(
     val unit: String? = null,
     val minimum: Long? = null,
     val priceTiers: List<PriceTier>? = null,
+    /** UC-INV-004 as revised by slice 12d: the body named its tiers, which needs `sale_price.update`. */
+    val pricesSent: Boolean = false,
     val active: Boolean? = null,
     val classId: Patch<UUID>? = null,
     val inventoryAccountId: Patch<UUID>? = null,
@@ -267,6 +269,10 @@ internal class ProductService(
         val sellable = values.sellable ?: true
         val consumable = values.consumable ?: false
         requireAccountPermission(values.namesAccounts, session) // UC-INV-004 E7
+        // UC-INV-004 E10 (slice 12d, BR-INV-024): naming the first prices needs `sale_price.update`.
+        if (values.pricesSent && InvPermissions.SALE_PRICE_UPDATE !in session.permissions) {
+            throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to InvPermissions.SALE_PRICE_UPDATE))
+        }
         requireSupplierPermission(supplier != null, session) // UC-INV-004 E9
         val typed = values.code
         val classProblem = classId?.let { classError(it) }
@@ -322,7 +328,10 @@ internal class ProductService(
         } catch (duplicate: DuplicateKeyException) {
             throw duplicateOf(duplicate) // two requests at once: the unique index decides
         }
-        insertTiers(id, checkNotNull(values.priceTiers))
+        val tiers = checkNotNull(values.priceTiers).sortedBy { it.fromQuantity }
+        // BR-INV-025: the first prices are a history row too, with no reason (a new product has no stock to check, BR-INV-026).
+        PricingService.insertChange(jdbc, now, id, null, emptyList(), tiers, null, false, null, session.userId)
+        PricingService.insertTiers(jdbc, id, tiers)
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
@@ -366,7 +375,6 @@ internal class ProductService(
         val namedSupplier = values.mainSupplierId?.value?.let { suppliers.find(listOf(it), forShare = true)[it] }
         val row = find(id, lock = true) ?: throw notFound()
         if (row.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version))
-        val tiers = tiersOf(id)
         val before = mutableMapOf<String, Any?>()
         val after = mutableMapOf<String, Any?>()
         val sets = mutableListOf<String>()
@@ -413,12 +421,7 @@ internal class ProductService(
         purchasable?.let { change(PURCHASABLE, "purchasable", row.purchasable, it) }
         values.sellable?.let { change(SELLABLE, "sellable", row.sellable, it) }
         consumable?.let { change(CONSUMABLE, "consumable", row.consumable, it) }
-        val newTiers = values.priceTiers?.sortedBy { it.fromQuantity }?.takeIf { it != tiers }
-        if (newTiers != null) {
-            before[PRICE_TIERS] = tiers.map { mapOf("fromQuantity" to it.fromQuantity, "unitPrice" to it.unitPrice) }
-            after[PRICE_TIERS] = newTiers.map { mapOf("fromQuantity" to it.fromQuantity, "unitPrice" to it.unitPrice) }
-        }
-        if (sets.isEmpty() && newTiers == null) return full(row, session) // A1
+        if (sets.isEmpty()) return full(row, session) // A1
 
         val accountColumns = listOf("inventory_account_id", "sales_account_id", "cost_account_id", "business_line_id")
         requireAccountPermission(accountColumns.any { it in params }, session) // UC-INV-005 E10
@@ -480,14 +483,6 @@ internal class ProductService(
             check(updated == 1) { "the product was locked, so the conditional update must find it" }
         } catch (duplicate: DuplicateKeyException) {
             throw duplicateOf(duplicate)
-        }
-        if (newTiers != null) {
-            jdbc
-                .sql("DELETE FROM product_price_tier WHERE tenant_id = :tenant AND product_id = :id")
-                .param("tenant", TenantContext.require())
-                .param("id", id)
-                .update()
-            insertTiers(id, newTiers)
         }
         audit.write(
             AuditEvent(
@@ -609,6 +604,38 @@ internal class ProductService(
         val fixed = row.own.inventory != null && moved(row.id)
         val supplier = row.mainSupplierId?.let { suppliersOf(listOf(it), session)[it] }
         return response(row, costs, tiersOf(row.id), stock, accountsOf(row), history, fixed, supplier, photoOf(row))
+            .copy(branchPrices = branchPricesOf(row.id))
+    }
+
+    /** BR-INV-024 (UC-INV-002, revision 12d): the product's prices per branch, in branch code order. */
+    private fun branchPricesOf(id: UUID): List<BranchPrice> {
+        class Raw(
+            val branchId: UUID,
+            val unitPrice: Long,
+            val version: Long,
+            val updatedAt: Instant,
+            val updatedBy: UUID,
+        )
+        val rows =
+            jdbc
+                .sql(
+                    "SELECT branch_id, unit_price, version, updated_at, updated_by FROM product_branch_price WHERE tenant_id = :tenant " +
+                        "AND product_id = :id ORDER BY branch_id",
+                ).param("tenant", TenantContext.require())
+                .param("id", id)
+                .query { rs, _ ->
+                    Raw(
+                        rs.getObject("branch_id", UUID::class.java),
+                        rs.getLong("unit_price"),
+                        rs.getLong("version"),
+                        checkNotNull(rs.instantOrNull("updated_at")),
+                        rs.getObject("updated_by", UUID::class.java),
+                    )
+                }.list()
+        val branches = dimensions.find(DimensionKind.BRANCH, rows.map { it.branchId })
+        return rows
+            .map { BranchPrice(checkNotNull(branches[it.branchId]).ref(), it.unitPrice, it.version, it.updatedAt, it.updatedBy) }
+            .sortedBy { it.branch.code }
     }
 
     /** BR-INV-019: the photo's two links, or null when it has none (UC-INV-002 as revised by slice 12a-3). */
@@ -923,23 +950,6 @@ internal class ProductService(
             .query { rs, _ -> PriceTier(rs.getLong("from_quantity"), rs.getLong("unit_price")) }
             .list()
 
-    private fun insertTiers(
-        id: UUID,
-        tiers: List<PriceTier>,
-    ) {
-        tiers.sortedBy { it.fromQuantity }.forEach {
-            jdbc
-                .sql(
-                    "INSERT INTO product_price_tier (tenant_id, product_id, from_quantity, unit_price) " +
-                        "VALUES (:tenant, :id, :from, :price)",
-                ).param("tenant", TenantContext.require())
-                .param("id", id)
-                .param("from", it.fromQuantity)
-                .param("price", it.unitPrice)
-                .update()
-        }
-    }
-
     /** The WHERE of UC-INV-001 and UC-INV-006 over `product p`, and its parameters. */
     private fun where(filter: ProductFilter): Pair<String, Map<String, Any?>> {
         val conditions = mutableListOf("p.tenant_id = :tenant")
@@ -1137,7 +1147,6 @@ internal class ProductService(
         const val KIND = "kind"
         const val UNIT = "unit"
         const val MINIMUM = "minimum"
-        const val PRICE_TIERS = "priceTiers"
         const val ACTIVE = "active"
         const val CLASS_ID = "classId"
         const val INVENTORY_ACCOUNT = "inventoryAccountId"

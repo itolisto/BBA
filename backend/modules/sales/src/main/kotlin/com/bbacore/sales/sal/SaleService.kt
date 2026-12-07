@@ -297,12 +297,13 @@ internal class SaleService(
         // 10, never shared first (two sales would each hold a share and wait to upgrade it).
         products.shareServices(found.values.filter { it.kind == SERVICE }.map { it.id })
 
-        // Step 5: the tier prices (BR-INV-006), the rate (BR-TAX-001) and the split (BR-SAL-005, BR-SAL-006).
-        val tiers = products.tierPrices(command.lines.map { it.productId to it.quantity })
+        // Step 5: the list prices at the sale's branch (BR-INV-024: the branch's price, else the tier, BR-INV-006), the rate
+        // (BR-TAX-001) and the split (BR-SAL-005, BR-SAL-006).
+        val listPrices = products.salePrices(command.branchId, command.lines.map { it.productId to it.quantity })
         val priceErrors = mutableListOf<FieldError>()
         val prices =
             command.lines.mapIndexed { index, line ->
-                val tier = checkNotNull(tiers[index]) { "every product has the tier from 0" }
+                val tier = checkNotNull(listPrices.lines[index]) { "every product has the tier from 0" }.unitPrice
                 val price = line.unitPrice ?: tier
                 if (line.unitPrice == null && price < 1) {
                     priceErrors += FieldError("lines[$index].unitPrice", FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1)) // A9

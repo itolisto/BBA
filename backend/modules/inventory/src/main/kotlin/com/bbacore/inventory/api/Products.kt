@@ -80,9 +80,29 @@ interface Products {
     fun shareServices(ids: Collection<UUID>)
 
     /**
-     * BR-INV-006: the unit price (cents) of the tier each of [quantities] reaches, the last tier whose `fromQuantity` is at or below
-     * it (every product has the tier from 0), in the order of [quantities]; null for a product that is not the tenant's. Caller
-     * `sales` (UC-SAL-003: the default price and `list_price`).
+     * BR-INV-024 (slice 12d, replacing `tierPrices`): the list price (cents, IVA included) of each of [quantities] at [branchId]:
+     * the product's branch price when one is set there, else the tier the quantity reaches (the last whose `fromQuantity` is at or
+     * below it; every product has the tier from 0, BR-INV-006), in the order of [quantities]; null for a product that is not the
+     * tenant's. With them the company's associate rate (BR-SAL-024). Read without locks. Caller `sales` (UC-SAL-003: the default
+     * price and `list_price`).
      */
-    fun tierPrices(quantities: List<Pair<UUID, Long>>): List<Long?>
+    fun salePrices(
+        branchId: UUID,
+        quantities: List<Pair<UUID, Long>>,
+    ): SalePrices
 }
+
+/** Where a list price comes from (BR-INV-024). */
+enum class PriceSource { BRANCH, TIER }
+
+/** One line's list price. */
+data class SalePrice(
+    val unitPrice: Long,
+    val source: PriceSource,
+)
+
+/** [Products.salePrices]' answer: [lines] in the order asked, and the associate rate in basis points (BR-SAL-024). */
+data class SalePrices(
+    val lines: List<SalePrice?>,
+    val associateRateBp: Int,
+)

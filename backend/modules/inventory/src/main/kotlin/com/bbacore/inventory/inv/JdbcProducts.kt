@@ -1,7 +1,10 @@
 package com.bbacore.inventory.inv
 
+import com.bbacore.inventory.api.PriceSource
 import com.bbacore.inventory.api.ProductRef
 import com.bbacore.inventory.api.Products
+import com.bbacore.inventory.api.SalePrice
+import com.bbacore.inventory.api.SalePrices
 import com.bbacore.inventory.api.productNotForSale
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.tenant.TenantContext
@@ -58,15 +61,21 @@ internal class JdbcProducts(
         changed.firstOrNull { !it.third }?.let { throw productNotForSale(it.first) } // BR-INV-017, under the lock
     }
 
-    override fun tierPrices(quantities: List<Pair<UUID, Long>>): List<Long?> {
-        if (quantities.isEmpty()) return emptyList()
+    override fun salePrices(
+        branchId: UUID,
+        quantities: List<Pair<UUID, Long>>,
+    ): SalePrices {
+        val rate = PricingService.associateRate(jdbc)
+        if (quantities.isEmpty()) return SalePrices(emptyList(), rate)
+        val tenant = TenantContext.require()
+        val ids = quantities.map { it.first }.toSet()
         val tiers =
             jdbc
                 .sql(
                     "SELECT product_id, from_quantity, unit_price FROM product_price_tier WHERE tenant_id = :tenant " +
                         "AND product_id IN (:ids) ORDER BY product_id, from_quantity",
-                ).param("tenant", TenantContext.require())
-                .param("ids", quantities.map { it.first }.toSet())
+                ).param("tenant", tenant)
+                .param("ids", ids)
                 .query {
                     rs,
                     _,
@@ -74,6 +83,23 @@ internal class JdbcProducts(
                     rs.getObject("product_id", UUID::class.java) to (rs.getLong("from_quantity") to rs.getLong("unit_price"))
                 }.list()
                 .groupBy({ it.first }, { it.second })
-        return quantities.map { (product, quantity) -> tiers[product]?.lastOrNull { it.first <= quantity }?.second }
+        val branchPrices =
+            jdbc
+                .sql(
+                    "SELECT product_id, unit_price FROM product_branch_price WHERE tenant_id = :tenant AND branch_id = :branch " +
+                        "AND product_id IN (:ids) ORDER BY product_id",
+                ).param("tenant", tenant)
+                .param("branch", branchId)
+                .param("ids", ids)
+                .query { rs, _ -> rs.getObject("product_id", UUID::class.java) to rs.getLong("unit_price") }
+                .list()
+                .toMap()
+        return SalePrices(
+            quantities.map { (product, quantity) ->
+                branchPrices[product]?.let { SalePrice(it, PriceSource.BRANCH) }
+                    ?: tiers[product]?.lastOrNull { it.first <= quantity }?.let { SalePrice(it.second, PriceSource.TIER) }
+            },
+            rate,
+        )
     }
 }

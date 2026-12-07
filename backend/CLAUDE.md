@@ -25,7 +25,7 @@ One deployable, about 20 Gradle modules (decision and reasons: ADR-0013). Module
 | `approval` | APR | base |
 | `ledger` | COA, PER, JRN, exchange-rate lookup | base, org, numbering, approval |
 | `partners` | SUP, CLI | base, org, tax, numbering, approval, ledger |
-| `inventory` | INV | base, org, numbering, approval, ledger, partners |
+| `inventory` | INV | base, org, tax, numbering, approval, ledger, partners |
 | `treasury` | TRE | base, org, ledger |
 | `payroll` | PRL | base, org, tax, ledger, partners |
 | `purchasing` | PUR, PAY | base, org, tax, numbering, approval, ledger, partners, inventory, treasury |

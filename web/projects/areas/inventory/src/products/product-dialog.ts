@@ -32,7 +32,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ACCOUNT_KINDS, type AccountField, type CatalogueNode, accountOptions } from '../catalogue/catalogue-tree';
 import { loadAccounts, loadBusinessLines, loadCatalogue } from '../catalogue/item-account-choices';
-import { MAX_QUANTITY, MAX_TIERS, type TierDraft, parseQuantity, quantityText, readTiers, sameTiers } from '../inventory-rules';
+import { MAX_QUANTITY, MAX_TIERS, type TierDraft, parseQuantity, quantityText, readTiers } from '../inventory-rules';
 
 export interface ProductDialogData {
   /** The product to change (its own answer, with `priceTiers`), or null to create one. */
@@ -257,54 +257,57 @@ function priceValidator(control: AbstractControl<number | null>): ValidationErro
             </section>
           }
 
-          <section aria-labelledby="product-prices">
-            <h3 class="text-section" id="product-prices">{{ 'inventory.dialog.prices' | translate }}</h3>
-            <p class="text-secondary note">{{ 'inventory.dialog.pricesNote' | translate: { max: maxTiers } }}</p>
-            <ol class="tiers" data-testid="tiers">
-              @for (row of tiers.controls; track row; let i = $index) {
-                <li class="tier" [attr.data-tier]="i">
-                  <bba-field
-                    [label]="'inventory.dialog.from' | translate"
-                    [control]="row.controls.from"
-                    inputMode="decimal"
-                    [name]="'tier-from-' + i"
-                  />
-                  <bba-money-input
-                    [label]="'inventory.dialog.unitPrice' | translate"
-                    [control]="row.controls.price"
-                    [name]="'tier-price-' + i"
-                  />
-                  @if (i > 0) {
-                    <bba-button
-                      class="remove"
-                      variant="icon"
-                      icon="close"
-                      [ariaLabel]="'inventory.dialog.removeTier' | translate: { row: i + 1 }"
-                      (clicked)="removeTier(i)"
+          <!-- UC-INV-004 as revised by slice 12d: the first prices, for sale_price.update; a change of prices is UC-INV-025. -->
+          @if (!baseline() && canPrices) {
+            <section aria-labelledby="product-prices">
+              <h3 class="text-section" id="product-prices">{{ 'inventory.dialog.prices' | translate }}</h3>
+              <p class="text-secondary note">{{ 'inventory.dialog.pricesNote' | translate: { max: maxTiers } }}</p>
+              <ol class="tiers" data-testid="tiers">
+                @for (row of tiers.controls; track row; let i = $index) {
+                  <li class="tier" [attr.data-tier]="i">
+                    <bba-field
+                      [label]="'inventory.dialog.from' | translate"
+                      [control]="row.controls.from"
+                      inputMode="decimal"
+                      [name]="'tier-from-' + i"
                     />
-                  } @else {
-                    <span class="remove" aria-hidden="true"></span>
-                  }
-                </li>
-              }
-            </ol>
-            <div>
-              <bba-button
-                variant="text"
-                icon="add"
-                data-testid="add-tier"
-                [label]="'inventory.dialog.addTier' | translate"
-                [disabled]="tiers.length >= maxTiers"
-                (clicked)="addTier()"
-              />
-            </div>
-            @if (tierProblem(); as problem) {
-              <div class="form-error" role="alert" data-testid="tier-problem">
-                <mat-icon aria-hidden="true">error</mat-icon>
-                <span>{{ problem.key | translate: problem.params }}</span>
+                    <bba-money-input
+                      [label]="'inventory.dialog.unitPrice' | translate"
+                      [control]="row.controls.price"
+                      [name]="'tier-price-' + i"
+                    />
+                    @if (i > 0) {
+                      <bba-button
+                        class="remove"
+                        variant="icon"
+                        icon="close"
+                        [ariaLabel]="'inventory.dialog.removeTier' | translate: { row: i + 1 }"
+                        (clicked)="removeTier(i)"
+                      />
+                    } @else {
+                      <span class="remove" aria-hidden="true"></span>
+                    }
+                  </li>
+                }
+              </ol>
+              <div>
+                <bba-button
+                  variant="text"
+                  icon="add"
+                  data-testid="add-tier"
+                  [label]="'inventory.dialog.addTier' | translate"
+                  [disabled]="tiers.length >= maxTiers"
+                  (clicked)="addTier()"
+                />
               </div>
-            }
-          </section>
+              @if (tierProblem(); as problem) {
+                <div class="form-error" role="alert" data-testid="tier-problem">
+                  <mat-icon aria-hidden="true">error</mat-icon>
+                  <span>{{ problem.key | translate: problem.params }}</span>
+                </div>
+              }
+            </section>
+          }
         </div>
         @if (failure(); as failure) {
           <div class="form-error" role="alert">
@@ -427,6 +430,8 @@ export class ProductDialog implements OnInit {
   });
   /** Slice 12a-2: the main supplier is named, and seen, only with `supplier.read` (UC-INV-004 E9, UC-INV-002 A3). */
   protected readonly readSuppliers = this.session.can('supplier.read');
+  /** Slice 12d (BR-INV-024): only a holder of `sale_price.update` names a new product's prices; the change of prices is UC-INV-025. */
+  protected readonly canPrices = this.session.can('sale_price.update');
   private readonly suppliers = signal<ComboOption[]>([]);
   /** The active suppliers, and the product's own even when it was stopped since (a product keeps it, UC-INV-005). */
   protected readonly supplierOptions = computed<ComboOption[]>(() => {
@@ -609,7 +614,7 @@ export class ProductDialog implements OnInit {
       this.failure.set({ key: 'inventory.dialog.serviceNeedsAccounts', params: {} });
       return;
     }
-    const body = current ? this.diff(current, read.tiers) : this.request(read.tiers);
+    const body = current ? this.diff(current) : this.request(read.tiers);
     if (current && Object.keys(body).length === 0) {
       this.dialogRef.close(current);
       return;
@@ -726,7 +731,7 @@ export class ProductDialog implements OnInit {
       kind,
       unit: v.unit.trim(),
       minimum: kind === 'SERVICIO' ? 0 : (parseQuantity(v.minimum) ?? 0),
-      priceTiers: tiers,
+      ...(this.canPrices ? { priceTiers: tiers } : {}),
       ...(v.classId ? { classId: v.classId } : {}),
       sellable: v.sellable,
       ...(kind === 'PRODUCTO' ? { purchasable: v.purchasable, consumable: v.consumable } : {}),
@@ -739,7 +744,7 @@ export class ProductDialog implements OnInit {
   }
 
   /** UC-INV-005: only what differs from the stored product; a cleared barcode or category is sent as null. */
-  private diff(current: ProductResponse, tiers: PriceTier[]): ProductRequest {
+  private diff(current: ProductResponse): ProductRequest {
     const v = this.form.getRawValue();
     const body: Record<string, unknown> = {};
     for (const field of TEXT_FIELDS) {
@@ -771,7 +776,6 @@ export class ProductDialog implements OnInit {
       const readable = field === 'businessLineId' ? this.readDimensions : this.readAccounts;
       if ((readable || value === null) && this.canAccounts && value !== stored[field]) body[field] = value;
     }
-    if (!sameTiers(tiers, current.priceTiers ?? [])) body['priceTiers'] = tiers;
     return body as ProductRequest;
   }
 

@@ -78,19 +78,14 @@ test.describe('UC-INV-004 and UC-INV-005 Create and change products', () => {
     await dialog.getByLabel('Nombre').fill(`Producto e2e ${code}`);
     await dialog.getByLabel('Categoría').fill('Pruebas');
     await dialog.getByLabel('Existencia mínima').fill('5');
-    await dialog.locator('[data-tier="0"]').getByLabel('Precio unitario').fill('25.00');
-    await dialog.getByTestId('add-tier').click();
-    await dialog.locator('[data-tier="1"]').getByLabel('Desde').fill('12');
-    await dialog.locator('[data-tier="1"]').getByLabel('Precio unitario').fill('22.50');
+    // Slice 12d (UC-INV-004 as revised): the logistics manager names no prices; the product starts at 0 until a holder of
+    // sale_price.update prices it (UC-INV-025).
+    await expect(dialog.getByTestId('tiers')).toHaveCount(0);
     await dialog.getByTestId('save-product').click();
 
     await expect(page.getByText('Se creó el producto.')).toBeVisible();
     await expect(page.getByRole('heading', { name: `Producto e2e ${code}`, level: 1 })).toBeVisible();
-    const tiers = page.getByTestId('price-tiers').locator('tbody tr');
-    await expect(tiers).toHaveCount(2);
-    await expect(tiers.nth(0)).toContainText('25.00');
-    await expect(tiers.nth(1)).toContainText('12 o más');
-    await expect(tiers.nth(1)).toContainText('22.50');
+    await expect(page.getByTestId('price-tiers').locator('tbody tr')).toHaveCount(1);
 
     await page.goto(`/inventario/articulos?q=${code}`);
     await expect(page.locator(`tr[data-code="${code}"]`)).toContainText(`Producto e2e ${code}`);
@@ -100,11 +95,7 @@ test.describe('UC-INV-004 and UC-INV-005 Create and change products', () => {
     const code = freshCode();
     await createProduct(await personPage(browser, USERS.logistics2), {
       code,
-      name: `Por cambiar ${code}`,
-      priceTiers: [
-        { fromQuantity: 0, unitPrice: 1000 },
-        { fromQuantity: 10000, unitPrice: 900 }
-      ]
+      name: `Por cambiar ${code}`
     });
     await signIn(page, USERS.logistics2);
     await page.goto(`/inventario/articulos?q=${code}`);
@@ -115,12 +106,12 @@ test.describe('UC-INV-004 and UC-INV-005 Create and change products', () => {
     await expect(dialog.getByTestId('fixed-code')).toHaveText(code);
     await expect(dialog.getByTestId('kind-fixed-note')).toHaveCount(0);
     await dialog.getByLabel('Nombre').fill(`Cambiado ${code}`);
-    await dialog.locator('[data-tier="1"]').getByLabel('Precio unitario').fill('8.75');
+    // Slice 12d (UC-INV-005 as revised): the prices change on "Fijación de precios" (UC-INV-025), not here.
+    await expect(dialog.getByTestId('tiers')).toHaveCount(0);
     await dialog.getByTestId('save-product').click();
 
     await expect(page.getByText('Se guardó el producto.')).toBeVisible();
     await expect(page.getByRole('heading', { name: `Cambiado ${code}`, level: 1 })).toBeVisible();
-    await expect(page.getByTestId('price-tiers').locator('tbody tr').nth(1)).toContainText('8.75');
 
     await page.goto(`/inventario/articulos?q=${code}`);
     await expect(page.locator(`tr[data-code="${code}"]`)).toContainText(`Cambiado ${code}`);
@@ -391,7 +382,7 @@ test.describe('Slice 12a-3 The photo', () => {
   test('TC-INV-017-01 a photo on screen', async ({ page }) => {
     await signIn(page, USERS.logistics2);
     const code = freshCode();
-    const product = await createProduct(page, { code, name: `Con foto ${code}`, priceTiers: [{ fromQuantity: 0, unitPrice: 100 }] });
+    const product = await createProduct(page, { code, name: `Con foto ${code}` });
     try {
       await page.goto(`/inventario/articulos/${product.id}`);
       const card = page.getByTestId('product-photo');
@@ -427,7 +418,7 @@ test.describe('Slice 12a-3 The photo', () => {
   test('TC-INV-018-01 remove on screen', async ({ page }) => {
     await signIn(page, USERS.logistics2);
     const code = freshCode();
-    const product = await createProduct(page, { code, name: `Quitar foto ${code}`, priceTiers: [{ fromQuantity: 0, unitPrice: 100 }] });
+    const product = await createProduct(page, { code, name: `Quitar foto ${code}` });
     try {
       // The photo given through the API, as the browser gives it: the links asked, both files sent, the upload confirmed.
       const photo = png(300, 300);

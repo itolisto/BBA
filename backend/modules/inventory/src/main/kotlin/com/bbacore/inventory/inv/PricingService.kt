@@ -1,0 +1,716 @@
+package com.bbacore.inventory.inv
+
+import com.bbacore.audit.api.ActorDirectory
+import com.bbacore.audit.api.AuditActor
+import com.bbacore.audit.api.AuditEvent
+import com.bbacore.audit.api.AuditWriter
+import com.bbacore.inventory.api.PriceSource
+import com.bbacore.kernel.UuidV7
+import com.bbacore.org.api.DimensionKind
+import com.bbacore.org.api.DimensionRef
+import com.bbacore.org.api.Dimensions
+import com.bbacore.platform.api.error.ApiException
+import com.bbacore.platform.api.error.FieldError
+import com.bbacore.platform.api.error.FieldErrorCode
+import com.bbacore.platform.api.error.GenericErrorCode
+import com.bbacore.platform.api.list.ListRequest
+import com.bbacore.platform.api.list.PageInfo
+import com.bbacore.platform.api.persistence.instantOrNull
+import com.bbacore.platform.api.persistence.toSqlTimestamp
+import com.bbacore.platform.api.security.CurrentSession
+import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.platform.api.time.BusinessDate
+import com.bbacore.tax.api.TaxRates
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import tools.jackson.databind.json.JsonMapper
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+
+/** UC-INV-026's filters: [branchId] a branch, or [baseOnly] the base and tier changes. */
+internal class PriceChangeFilter(
+    val productId: UUID?,
+    val branchId: UUID?,
+    val baseOnly: Boolean,
+    val from: LocalDate?,
+    val to: LocalDate?,
+)
+
+/**
+ * UC-INV-023..028 (slice 12d): the price at a branch, the base and tier prices, the price history and the associate rate. Plain SQL
+ * with locks and conditional updates, as the products: every change of a price inserts its history row in the same transaction,
+ * which the database proves at commit (BR-INV-025, `product_price_change_required`). Lock order: the product `FOR NO KEY UPDATE`,
+ * then its branch price row; the average cost is read without a lock (BR-INV-026 checks a figure of the moment).
+ */
+@Service
+internal class PricingService(
+    private val jdbc: JdbcClient,
+    private val dimensions: Dimensions,
+    private val taxRates: TaxRates,
+    private val products: ProductService,
+    private val audit: AuditWriter,
+    private val actors: ActorDirectory,
+    private val clock: Clock,
+) {
+    private class Locked(
+        val id: UUID,
+        val code: String,
+        val kind: ProductKind,
+        val version: Long,
+    )
+
+    private class Stored(
+        val unitPrice: Long,
+        val version: Long,
+    )
+
+    /** One branch where a price was checked against the average cost (BR-INV-026). */
+    private class Check(
+        val branch: DimensionRef,
+        val averageCost: Long,
+        val unitPrice: Long,
+        val netPrice: Long,
+    ) {
+        val below: Boolean get() = netPrice < averageCost
+    }
+
+    // ---- UC-INV-023 ------------------------------------------------------------------------------------------------------------
+
+    @Transactional(readOnly = true)
+    fun priceList(
+        branchId: UUID,
+        text: String?,
+        request: ListRequest,
+        session: CurrentSession,
+    ): SalePriceListResponse {
+        val branch = dimensions.find(DimensionKind.BRANCH, listOf(branchId))[branchId] ?: throw notFound()
+        val costs = InvPermissions.STOCK_COST_READ in session.permissions
+        val rate = associateRate(jdbc)
+        val vat = taxRates.vatRateBp(today())
+        val order =
+            request.sort.joinToString { key ->
+                (if (key.field == "name") "p.name" else "p.code") + if (key.descending) " DESC" else ""
+            } + ", p.id"
+        val params =
+            mutableMapOf<String, Any?>(
+                "tenant" to TenantContext.require(),
+                "branch" to branchId,
+                "limit" to request.size + 1,
+                "offset" to request.offset,
+            )
+        val search =
+            text?.let {
+                params["q"] = ProductService.like(ProductService.fold(it))
+                " AND (${ProductService.folded("p.code")} LIKE :q OR ${ProductService.folded("p.name")} LIKE :q " +
+                    "OR ${ProductService.folded("p.barcode")} LIKE :q)"
+            } ?: ""
+        val rows =
+            jdbc
+                .sql(
+                    "SELECT p.id, p.code, p.name, p.kind, p.unit, bp.unit_price AS branch_price, bp.version AS branch_version, " +
+                        "(SELECT t.unit_price FROM product_price_tier t WHERE t.tenant_id = p.tenant_id AND t.product_id = p.id " +
+                        "AND t.from_quantity = 0) AS base_price, EXISTS (SELECT 1 FROM product_price_tier t WHERE " +
+                        "t.tenant_id = p.tenant_id AND t.product_id = p.id AND t.from_quantity > 0) AS tiered, " +
+                        "b.quantity, b.value FROM product p " +
+                        "LEFT JOIN product_branch_price bp ON bp.tenant_id = p.tenant_id AND bp.product_id = p.id " +
+                        "AND bp.branch_id = :branch " +
+                        "LEFT JOIN stock_balance b ON b.tenant_id = p.tenant_id AND b.product_id = p.id AND b.branch_id = :branch " +
+                        "WHERE p.tenant_id = :tenant AND p.active AND p.sellable$search ORDER BY $order LIMIT :limit OFFSET :offset",
+                ).params(params)
+                .query { rs, _ ->
+                    val kind = ProductKind.valueOf(rs.getString("kind"))
+                    val branchPrice = rs.getObject("branch_price") as Number?
+                    val list = branchPrice?.toLong() ?: rs.getLong("base_price")
+                    val associate = associatePrice(list, rate)
+                    val cost =
+                        if (costs && kind == ProductKind.PRODUCTO) {
+                            ProductService.averageCost(rs.getLong("value"), rs.getLong("quantity"))
+                        } else {
+                            null
+                        }
+                    SalePriceItem(
+                        product =
+                            PricedProduct(
+                                rs.getObject("id", UUID::class.java),
+                                rs.getString("code"),
+                                rs.getString("name"),
+                                kind,
+                                rs.getString("unit"),
+                            ),
+                        listPrice = list,
+                        source = if (branchPrice != null) PriceSource.BRANCH else PriceSource.TIER,
+                        tiered = rs.getBoolean("tiered"),
+                        branchPriceVersion = (rs.getObject("branch_version") as Number?)?.toLong() ?: 0,
+                        associatePrice = associate,
+                        averageCost = cost,
+                        publicMarginBp = vat?.let { margin(netOf(list, it), cost) },
+                        associateMarginBp = vat?.let { margin(netOf(associate, it), cost) },
+                    )
+                }.list()
+        return SalePriceListResponse(
+            branch = branch.ref(),
+            associateDiscountBp = rate,
+            vatRateBp = vat,
+            items = rows.take(request.size),
+            page = PageInfo(size = request.size, hasNext = rows.size > request.size),
+        )
+    }
+
+    // ---- UC-INV-024 ------------------------------------------------------------------------------------------------------------
+
+    @Transactional
+    fun setBranchPrice(
+        productId: UUID,
+        branchId: UUID,
+        expectedVersion: Long,
+        unitPrice: Long?,
+        reason: String,
+        confirmBelowCost: Boolean,
+        session: CurrentSession,
+    ): BranchPriceResponse {
+        val product = lockProduct(productId) ?: throw notFound()
+        val branch = dimensions.find(DimensionKind.BRANCH, listOf(branchId), forShare = true)[branchId] ?: throw notFound() // E1
+        val stored = storedPrice(productId, branchId)
+        val version = stored?.version ?: 0
+        if (version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to version)) // E3
+        if (stored?.unitPrice == unitPrice) return BranchPriceResponse(productId, branch.ref(), unitPrice, version, false) // A1
+        if (unitPrice != null && !branch.active) {
+            // E4: a price stays at an inactive branch, and is removed there, but is not set there.
+            throw ApiException(
+                GenericErrorCode.VALIDATION_FAILED,
+                fieldErrors = listOf(FieldError(BRANCH_ID, FieldErrorCode.REFERENCE_INACTIVE)),
+            )
+        }
+        // E5 (BR-INV-026): a good's price checked against the branch's average cost; the cost of the moment is recorded either way.
+        val averageCost = if (product.kind == ProductKind.PRODUCTO) costsAt(productId, listOf(branchId))[branchId] else null
+        val check =
+            if (unitPrice != null && averageCost != null) {
+                Check(branch, averageCost, unitPrice, netOf(associatePrice(unitPrice, associateRate(jdbc)), vatToday()))
+            } else {
+                null
+            }
+        val below = check?.below == true
+        if (below && !confirmBelowCost) throw belowCost(listOfNotNull(check), session)
+
+        val now = clock.instant()
+        insertChange(
+            jdbc,
+            now,
+            productId,
+            branchId,
+            listOfNotNull(stored?.let { PriceTier(0, it.unitPrice) }),
+            listOfNotNull(unitPrice?.let { PriceTier(0, it) }),
+            reason,
+            below,
+            averageCost,
+            session.userId,
+        )
+        val tenant = TenantContext.require()
+        when {
+            unitPrice == null ->
+                jdbc
+                    .sql("DELETE FROM product_branch_price WHERE tenant_id = :tenant AND product_id = :product AND branch_id = :branch")
+                    .param("tenant", tenant)
+                    .param("product", productId)
+                    .param("branch", branchId)
+                    .update()
+            stored == null ->
+                jdbc
+                    .sql(
+                        "INSERT INTO product_branch_price (tenant_id, product_id, branch_id, unit_price, created_at, created_by, " +
+                            "updated_at, updated_by) VALUES (:tenant, :product, :branch, :price, :now, :user, :now, :user)",
+                    ).param("tenant", tenant)
+                    .param("product", productId)
+                    .param("branch", branchId)
+                    .param("price", unitPrice)
+                    .param("now", now.toSqlTimestamp())
+                    .param("user", session.userId)
+                    .update()
+            else ->
+                jdbc
+                    .sql(
+                        "UPDATE product_branch_price SET unit_price = :price, updated_at = :now, updated_by = :user, " +
+                            "version = version + 1 WHERE tenant_id = :tenant AND product_id = :product AND branch_id = :branch " +
+                            "AND version = :version",
+                    ).param("price", unitPrice)
+                    .param("now", now.toSqlTimestamp())
+                    .param("user", session.userId)
+                    .param("tenant", tenant)
+                    .param("product", productId)
+                    .param("branch", branchId)
+                    .param("version", version)
+                    .update()
+                    .also { check(it == 1) { "the row was locked, so the conditional update must find it" } }
+        }
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "product.branch_price_update",
+                entityType = ProductService.ENTITY,
+                entityId = productId,
+                before = mapOf("code" to product.code, "branch" to branch.code, "unitPrice" to stored?.unitPrice),
+                after =
+                    mapOf(
+                        "code" to product.code,
+                        "branch" to branch.code,
+                        "unitPrice" to unitPrice,
+                        "reason" to reason,
+                        "belowCost" to below,
+                    ),
+            ),
+        )
+        val after = storedPrice(productId, branchId)
+        return BranchPriceResponse(productId, branch.ref(), after?.unitPrice, after?.version ?: 0, below)
+    }
+
+    // ---- UC-INV-025 ------------------------------------------------------------------------------------------------------------
+
+    @Transactional
+    fun setTiers(
+        productId: UUID,
+        expectedVersion: Long,
+        tiers: List<PriceTier>,
+        reason: String,
+        confirmBelowCost: Boolean,
+        session: CurrentSession,
+    ): ProductResponse {
+        val product = lockProduct(productId) ?: throw notFound()
+        if (product.version != expectedVersion) {
+            throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to product.version)) // E3
+        }
+        val current = tiersOf(productId)
+        val wanted = tiers.sortedBy { it.fromQuantity }
+        if (wanted == current) return products.get(productId, session) // A1
+        // E5 (BR-INV-026): every tier, at every branch where the good has stock and no price of its own; the lowest tier decides.
+        val checks =
+            if (product.kind == ProductKind.PRODUCTO) {
+                val costs = costsAt(productId, null)
+                val branches = dimensions.find(DimensionKind.BRANCH, costs.keys)
+                val rate = associateRate(jdbc)
+                val vat = vatToday()
+                val lowest = wanted.minOf { it.unitPrice }
+                costs.entries
+                    .sortedBy { branches[it.key]?.code }
+                    .map { (branchId, cost) -> Check(branches.getValue(branchId), cost, lowest, netOf(associatePrice(lowest, rate), vat)) }
+            } else {
+                emptyList()
+            }
+        val belowAt = checks.filter { it.below }
+        if (belowAt.isNotEmpty() && !confirmBelowCost) throw belowCost(belowAt, session)
+
+        val now = clock.instant()
+        val tenant = TenantContext.require()
+        insertChange(jdbc, now, productId, null, current, wanted, reason, belowAt.isNotEmpty(), null, session.userId)
+        jdbc
+            .sql(
+                "UPDATE product SET updated_at = :now, updated_by = :user, version = version + 1 WHERE tenant_id = :tenant " +
+                    "AND id = :id AND version = :version",
+            ).param("now", now.toSqlTimestamp())
+            .param("user", session.userId)
+            .param("tenant", tenant)
+            .param("id", productId)
+            .param("version", product.version)
+            .update()
+            .also { check(it == 1) { "the product was locked, so the conditional update must find it" } }
+        jdbc
+            .sql("DELETE FROM product_price_tier WHERE tenant_id = :tenant AND product_id = :id")
+            .param("tenant", tenant)
+            .param("id", productId)
+            .update()
+        insertTiers(jdbc, productId, wanted)
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "product.price_tiers_update",
+                entityType = ProductService.ENTITY,
+                entityId = productId,
+                before = mapOf("code" to product.code, "priceTiers" to current.map { it.asMap() }),
+                after =
+                    mapOf(
+                        "code" to product.code,
+                        "priceTiers" to wanted.map { it.asMap() },
+                        "reason" to reason,
+                        "belowCost" to belowAt.isNotEmpty(),
+                        "belowCostAt" to belowAt.map { mapOf("branch" to it.branch.code, "averageCost" to it.averageCost) },
+                    ),
+            ),
+        )
+        return products.get(productId, session)
+    }
+
+    // ---- UC-INV-026 ------------------------------------------------------------------------------------------------------------
+
+    @Transactional(readOnly = true)
+    fun history(
+        filter: PriceChangeFilter,
+        request: ListRequest,
+        session: CurrentSession,
+    ): com.bbacore.platform.api.list.ListResponse<PriceChangeResponse> {
+        val conditions = mutableListOf("c.tenant_id = :tenant")
+        val params =
+            mutableMapOf<String, Any?>("tenant" to TenantContext.require(), "limit" to request.size + 1, "offset" to request.offset)
+        filter.productId?.let {
+            conditions += "c.product_id = :product"
+            params["product"] = it
+        }
+        filter.branchId?.let {
+            conditions += "c.branch_id = :branch"
+            params["branch"] = it
+        }
+        if (filter.baseOnly) conditions += "c.branch_id IS NULL"
+        filter.from?.let {
+            conditions += "c.changed_at >= :from"
+            params["from"] = it.atStartOfDay(BusinessDate.ZONE).toInstant().toSqlTimestamp()
+        }
+        filter.to?.let {
+            conditions += "c.changed_at < :to"
+            params["to"] =
+                it
+                    .plusDays(1)
+                    .atStartOfDay(BusinessDate.ZONE)
+                    .toInstant()
+                    .toSqlTimestamp()
+        }
+        val descending = request.sort.single().descending
+        val direction = if (descending) "DESC" else "ASC"
+        val costs = InvPermissions.STOCK_COST_READ in session.permissions
+
+        class Raw(
+            val response: PriceChangeResponse,
+            val branchId: UUID?,
+        )
+        val rows =
+            jdbc
+                .sql(
+                    "SELECT c.id, c.product_id, p.code, p.name, p.kind, p.unit, c.branch_id, c.before_prices::text AS before_prices, " +
+                        "c.after_prices::text AS after_prices, c.reason, c.below_cost, c.avg_cost, c.changed_by, c.changed_at " +
+                        "FROM product_price_change c JOIN product p ON p.tenant_id = c.tenant_id AND p.id = c.product_id " +
+                        "WHERE ${conditions.joinToString(" AND ")} ORDER BY c.changed_at $direction, c.id $direction " +
+                        "LIMIT :limit OFFSET :offset",
+                ).params(params)
+                .query { rs, _ ->
+                    Raw(
+                        PriceChangeResponse(
+                            id = rs.getObject("id", UUID::class.java),
+                            product =
+                                PricedProduct(
+                                    rs.getObject("product_id", UUID::class.java),
+                                    rs.getString("code"),
+                                    rs.getString("name"),
+                                    ProductKind.valueOf(rs.getString("kind")),
+                                    rs.getString("unit"),
+                                ),
+                            branch = null,
+                            before = parseTiers(rs.getString("before_prices")),
+                            after = parseTiers(rs.getString("after_prices")),
+                            reason = rs.getString("reason"),
+                            belowCost = rs.getBoolean("below_cost"),
+                            averageCost = if (costs) (rs.getObject("avg_cost") as Number?)?.toLong() else null,
+                            changedBy = PersonRef(rs.getObject("changed_by", UUID::class.java), null),
+                            changedAt = checkNotNull(rs.instantOrNull("changed_at")),
+                        ),
+                        rs.getObject("branch_id", UUID::class.java),
+                    )
+                }.list()
+        val page = rows.take(request.size)
+        val branches = dimensions.find(DimensionKind.BRANCH, page.mapNotNull { it.branchId }.distinct())
+        val names = actors.namesOf(page.map { it.response.changedBy.id }.distinct())
+        return com.bbacore.platform.api.list.ListResponse(
+            page.map { raw ->
+                raw.response.copy(
+                    branch = raw.branchId?.let { branches[it]?.ref() },
+                    changedBy = PersonRef(raw.response.changedBy.id, names[raw.response.changedBy.id]),
+                )
+            },
+            PageInfo(size = request.size, hasNext = rows.size > request.size),
+        )
+    }
+
+    // ---- UC-INV-027, UC-INV-028 ------------------------------------------------------------------------------------------------
+
+    @Transactional(readOnly = true)
+    fun settings(): PriceSettingsResponse = settingRow(lock = false)?.second ?: DEFAULT_SETTINGS
+
+    @Transactional
+    fun changeSettings(
+        expectedVersion: Long,
+        rate: Int,
+        session: CurrentSession,
+    ): PriceSettingsResponse {
+        val current = settingRow(lock = true)
+        val version = current?.second?.version ?: 0
+        if (version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to version)) // E2
+        val before = current?.second?.associateDiscountBp ?: DEFAULT_RATE
+        if (before == rate) return current?.second ?: DEFAULT_SETTINGS // A1
+        val now = clock.instant()
+        val id = current?.first ?: UuidV7.generate(now)
+        if (current == null) {
+            // Two first changes at once: the second waits on the unique tenant key, inserts nothing and answers the real version.
+            val inserted =
+                jdbc
+                    .sql(
+                        "INSERT INTO price_setting (id, tenant_id, associate_discount_bp, created_at, created_by, updated_at, " +
+                            "updated_by) VALUES (:id, :tenant, :rate, :now, :user, :now, :user) ON CONFLICT (tenant_id) DO NOTHING",
+                    ).param("id", id)
+                    .param("tenant", TenantContext.require())
+                    .param("rate", rate)
+                    .param("now", now.toSqlTimestamp())
+                    .param("user", session.userId)
+                    .update()
+            if (inserted == 0) {
+                throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to (settingRow(lock = false)?.second?.version ?: 0)))
+            }
+        } else {
+            jdbc
+                .sql(
+                    "UPDATE price_setting SET associate_discount_bp = :rate, updated_at = :now, updated_by = :user, " +
+                        "version = version + 1 WHERE tenant_id = :tenant AND id = :id AND version = :version",
+                ).param("rate", rate)
+                .param("now", now.toSqlTimestamp())
+                .param("user", session.userId)
+                .param("tenant", TenantContext.require())
+                .param("id", id)
+                .param("version", version)
+                .update()
+                .also { check(it == 1) { "the row was locked, so the conditional update must find it" } }
+        }
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "price_setting.update",
+                entityType = SETTING_ENTITY,
+                entityId = id,
+                before = mapOf("associateDiscountBp" to before),
+                after = mapOf("associateDiscountBp" to rate),
+            ),
+        )
+        return checkNotNull(settingRow(lock = false)).second
+    }
+
+    // ---- helpers -------------------------------------------------------------------------------------------------------------
+
+    private fun lockProduct(id: UUID): Locked? =
+        jdbc
+            .sql("SELECT id, code, kind, version FROM product WHERE tenant_id = :tenant AND id = :id FOR NO KEY UPDATE")
+            .param("tenant", TenantContext.require())
+            .param("id", id)
+            .query { rs, _ ->
+                Locked(
+                    rs.getObject("id", UUID::class.java),
+                    rs.getString("code"),
+                    ProductKind.valueOf(rs.getString("kind")),
+                    rs.getLong("version"),
+                )
+            }.optional()
+            .orElse(null)
+
+    private fun storedPrice(
+        productId: UUID,
+        branchId: UUID,
+    ): Stored? =
+        jdbc
+            .sql(
+                "SELECT unit_price, version FROM product_branch_price WHERE tenant_id = :tenant AND product_id = :product " +
+                    "AND branch_id = :branch FOR UPDATE",
+            ).param("tenant", TenantContext.require())
+            .param("product", productId)
+            .param("branch", branchId)
+            .query { rs, _ -> Stored(rs.getLong("unit_price"), rs.getLong("version")) }
+            .optional()
+            .orElse(null)
+
+    private fun tiersOf(productId: UUID): List<PriceTier> =
+        jdbc
+            .sql(
+                "SELECT from_quantity, unit_price FROM product_price_tier WHERE tenant_id = :tenant AND product_id = :id " +
+                    "ORDER BY from_quantity",
+            ).param("tenant", TenantContext.require())
+            .param("id", productId)
+            .query { rs, _ -> PriceTier(rs.getLong("from_quantity"), rs.getLong("unit_price")) }
+            .list()
+
+    /**
+     * The average cost (cents per unit) of [productId] at each branch with stock: among [branchIds], or, when null, every branch
+     * where the product has no price of its own (a base or tier change, BR-INV-026).
+     */
+    private fun costsAt(
+        productId: UUID,
+        branchIds: List<UUID>?,
+    ): Map<UUID, Long> =
+        jdbc
+            .sql(
+                "SELECT b.branch_id, b.quantity, b.value FROM stock_balance b WHERE b.tenant_id = :tenant AND b.product_id = :product " +
+                    "AND b.quantity > 0 " +
+                    (
+                        if (branchIds != null) {
+                            "AND b.branch_id IN (:branches) "
+                        } else {
+                            "AND NOT EXISTS (SELECT 1 FROM product_branch_price bp WHERE bp.tenant_id = b.tenant_id " +
+                                "AND bp.product_id = b.product_id AND bp.branch_id = b.branch_id) "
+                        }
+                    ) + "ORDER BY b.branch_id",
+            ).param("tenant", TenantContext.require())
+            .param("product", productId)
+            .apply { if (branchIds != null) param("branches", branchIds) }
+            .query { rs, _ ->
+                rs.getObject("branch_id", UUID::class.java) to
+                    checkNotNull(ProductService.averageCost(rs.getLong("value"), rs.getLong("quantity")))
+            }.list()
+            .toMap()
+
+    private fun belowCost(
+        checks: List<Check>,
+        session: CurrentSession,
+    ): ApiException {
+        val costs = InvPermissions.STOCK_COST_READ in session.permissions
+        return ApiException(
+            InvErrorCode.INV_PRICE_BELOW_COST,
+            mapOf(
+                "branches" to
+                    checks.map {
+                        mapOf(
+                            "branch" to it.branch.code,
+                            "unitPrice" to it.unitPrice,
+                            "averageCost" to if (costs) it.averageCost else null,
+                            "netPrice" to if (costs) it.netPrice else null,
+                        )
+                    },
+            ),
+        )
+    }
+
+    private fun settingRow(lock: Boolean): Pair<UUID, PriceSettingsResponse>? =
+        jdbc
+            .sql(
+                "SELECT id, associate_discount_bp, version, updated_at, updated_by FROM price_setting WHERE tenant_id = :tenant" +
+                    if (lock) " FOR UPDATE" else "",
+            ).param("tenant", TenantContext.require())
+            .query { rs, _ ->
+                rs.getObject("id", UUID::class.java) to
+                    PriceSettingsResponse(
+                        rs.getInt("associate_discount_bp"),
+                        rs.getLong("version"),
+                        rs.instantOrNull("updated_at"),
+                        rs.getObject("updated_by", UUID::class.java),
+                    )
+            }.optional()
+            .orElse(null)
+
+    private fun today(): LocalDate = clock.instant().atZone(BusinessDate.ZONE).toLocalDate()
+
+    /** The IVA rate in force today (BR-TAX-001); before the first rate on record, none. */
+    private fun vatToday(): Int = taxRates.vatRateBp(today()) ?: 0
+
+    private fun notFound() = ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
+
+    companion object {
+        const val SETTING_ENTITY = "price_setting"
+        const val BRANCH_ID = "branchId"
+
+        /** BR-SAL-024: 5 % until the company changes it (D5). */
+        const val DEFAULT_RATE = 500
+        const val MAX_RATE = 5000
+        const val BP = 10_000L
+        val DEFAULT_SETTINGS = PriceSettingsResponse(DEFAULT_RATE, 0, null, null)
+
+        private val mapper = JsonMapper.builder().build()
+
+        /** BR-SAL-024: the company's associate rate, the default without a row. */
+        fun associateRate(jdbc: JdbcClient): Int =
+            jdbc
+                .sql("SELECT associate_discount_bp FROM price_setting WHERE tenant_id = :tenant")
+                .param("tenant", TenantContext.require())
+                .query(Int::class.java)
+                .optional()
+                .orElse(DEFAULT_RATE)
+
+        /** BR-SAL-024: round half up(price × (10 000 − rate) / 10 000). */
+        fun associatePrice(
+            price: Long,
+            rateBp: Int,
+        ): Long = halfUp(price * (BP - rateBp), BP)
+
+        /** BR-SAL-005's base of a price that includes IVA: round half up(price × 10 000 / (10 000 + rate)). */
+        fun netOf(
+            price: Long,
+            vatBp: Int,
+        ): Long = halfUp(price * BP, BP + vatBp)
+
+        /** (net − cost) ÷ net in basis points, half away from zero; null without a cost or a price. */
+        fun margin(
+            net: Long,
+            cost: Long?,
+        ): Long? {
+            if (cost == null || net <= 0) return null
+            return BigDecimal
+                .valueOf((net - cost) * BP)
+                .divide(BigDecimal.valueOf(net), 0, RoundingMode.HALF_UP)
+                .toLong()
+        }
+
+        private fun halfUp(
+            numerator: Long,
+            denominator: Long,
+        ): Long = (numerator * 2 + denominator) / (denominator * 2)
+
+        /** BR-INV-025: one history row, inserted before the price it records changes (the database checks it at commit). */
+        fun insertChange(
+            jdbc: JdbcClient,
+            now: Instant,
+            productId: UUID,
+            branchId: UUID?,
+            before: List<PriceTier>,
+            after: List<PriceTier>,
+            reason: String?,
+            belowCost: Boolean,
+            averageCost: Long?,
+            user: UUID,
+        ) {
+            jdbc
+                .sql(
+                    "INSERT INTO product_price_change (id, tenant_id, product_id, branch_id, before_prices, after_prices, reason, " +
+                        "below_cost, avg_cost, changed_by, changed_at) VALUES (:id, :tenant, :product, :branch, " +
+                        "CAST(:before AS jsonb), CAST(:after AS jsonb), :reason, :below, :cost, :user, :now)",
+                ).param("id", UuidV7.generate(now))
+                .param("tenant", TenantContext.require())
+                .param("product", productId)
+                .param("branch", branchId)
+                .param("before", mapper.writeValueAsString(before.map { it.asMap() }))
+                .param("after", mapper.writeValueAsString(after.map { it.asMap() }))
+                .param("reason", reason)
+                .param("below", belowCost)
+                .param("cost", averageCost)
+                .param("user", user)
+                .param("now", now.toSqlTimestamp())
+                .update()
+        }
+
+        fun insertTiers(
+            jdbc: JdbcClient,
+            productId: UUID,
+            tiers: List<PriceTier>,
+        ) {
+            tiers.sortedBy { it.fromQuantity }.forEach {
+                jdbc
+                    .sql(
+                        "INSERT INTO product_price_tier (tenant_id, product_id, from_quantity, unit_price) " +
+                            "VALUES (:tenant, :id, :from, :price)",
+                    ).param("tenant", TenantContext.require())
+                    .param("id", productId)
+                    .param("from", it.fromQuantity)
+                    .param("price", it.unitPrice)
+                    .update()
+            }
+        }
+
+        fun parseTiers(json: String): List<PriceTier> =
+            mapper.readTree(json).map { PriceTier(it.get("fromQuantity").longValue(), it.get("unitPrice").longValue()) }
+
+        private fun PriceTier.asMap() = mapOf("fromQuantity" to fromQuantity, "unitPrice" to unitPrice)
+    }
+}

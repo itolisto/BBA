@@ -42,6 +42,12 @@ internal enum class InvErrorCode(
     /** BR-INV-017: a sale line names a product not available for sale; `params.product`, `params.lineNo` when known. */
     INV_PRODUCT_NOT_FOR_SALE(422),
 
+    /**
+     * BR-INV-026 (slice 12d): the associate price falls below the average cost at one branch or more and the body did not confirm;
+     * `params.branches`, each `{branch, unitPrice, averageCost, netPrice}` (the two figures null without `stock_cost.read`).
+     */
+    INV_PRICE_BELOW_COST(409),
+
     /** BR-INV-005: the transfer is no longer pending; `params.status`. */
     INV_TRANSFER_STATUS_INVALID(409),
     ;
@@ -59,6 +65,7 @@ internal enum class InvPermission(
     PRODUCT_CREATE(InvPermissions.PRODUCT_CREATE),
     PRODUCT_READ(InvPermissions.PRODUCT_READ),
     PRODUCT_UPDATE(InvPermissions.PRODUCT_UPDATE),
+    SALE_PRICE_UPDATE(InvPermissions.SALE_PRICE_UPDATE),
     STOCK_COST_READ(InvPermissions.STOCK_COST_READ),
     STOCK_READ(InvPermissions.STOCK_READ),
     STOCK_TRANSFER_APPROVE(InvPermissions.STOCK_TRANSFER_APPROVE),
@@ -73,6 +80,7 @@ internal object InvPermissions {
     const val PRODUCT_CREATE = "product.create"
     const val PRODUCT_READ = "product.read"
     const val PRODUCT_UPDATE = "product.update"
+    const val SALE_PRICE_UPDATE = "sale_price.update"
     const val STOCK_COST_READ = "stock_cost.read"
     const val STOCK_READ = "stock.read"
     const val STOCK_TRANSFER_APPROVE = "stock_transfer.approve"

@@ -55,12 +55,12 @@ Quantities are integer thousandths and money is integer cents (ADR-0005).
 ### BR-INV-006: Volume price tiers
 | Field | Value |
 |---|---|
-| Statement | Every product has a price tier from quantity 0 (its base price) and its tiers have distinct "desde" quantities, at most 10; the unit price of a sale is the tier with the largest "desde" that the quantity reaches. Branch price tables are not ported. |
+| Statement | Every product has a price tier from quantity 0 (its base price) and its tiers have distinct "desde" quantities, at most 10; where a branch has no price of its own (BR-INV-024), the unit price of a sale is the tier with the largest "desde" that the quantity reaches. The tiers are named at a product's creation and changed only through UC-INV-025, by a holder of `sale_price.update` (slice 12d, c-64 a). |
 | Source | Prototype `precioAplicable` L902-909 (V52: the branch table `preciosSucursal` is read at L904 and never written: a sketch, not ported; V136 writes it with a price history, `PRICE67` L15360, and the manual MT-IN-01 p.5 specifies prices per branch: adopted by the user on 2026-12-01 (B2, D5: slice 12d revises this rule), `docs/reviews/2026-12-01-prototype-v136-and-manuals.md` 4a, 4f); the tier from 0 and the limit of 10 are the design of increment 5, 2026-11-21 |
-| Status | Draft (refined 2026-11-21) |
-| Enforced by | UC-INV-004 (E2: the tier from 0, distinct quantities, at most 10), UC-INV-005 (E3), UC-INV-002 (the tiers are shown); the application of a tier to a sale is UC-SAL (increment 7); UC-SAL-003 (step 5, A9: the tier price is the line's `listPrice` and its default price, through `inventory.api.Products.tierPrices`, increment 7b-1); backend built 2026-11-25 (increment 7b-1) |
-| Related / Conflicts | The tiers are stored by UC-INV-004 and UC-INV-005; sales read them from increment 7 (UC-SAL). Revised 2026-11-21: the branch-table clause of the first statement is dropped |
-| Last reviewed | 2026-11-24 |
+| Status | Draft (refined 2026-11-21; revised 2026-12-07, slice 12d) |
+| Enforced by | UC-INV-004 (E2: the tier from 0, distinct quantities, at most 10; E10, the tiers need `sale_price.update`), UC-INV-005 (E3 until slice 12d; since then `priceTiers` is an unknown field there), UC-INV-025 (E2, the same checks; the only change of tiers since slice 12d), UC-INV-023 (the tier where the branch has no price), UC-INV-002 (the tiers are shown); the application of a tier to a sale is UC-SAL (increment 7); UC-SAL-003 (step 5, A9: the list price is the line's `listPrice` and its default price, through `inventory.api.Products.salePrices` since slice 12d, `tierPrices` before); backend built 2026-11-25 (increment 7b-1); the revision of 12d backend built 2026-12-07 (stage 1) |
+| Related / Conflicts | The tiers are stored by UC-INV-004 and UC-INV-025; sales read them from increment 7 (UC-SAL). Revised 2026-11-21: the branch-table clause of the first statement is dropped. Revised 2026-12-07 (slice 12d, B2, D5, c-64 a): "Branch price tables are not ported" is dropped (BR-INV-024 adds them) and the tiers leave UC-INV-005. BR-INV-024, BR-INV-025, BR-INV-026 |
+| Last reviewed | 2026-12-07 |
 
 ### BR-INV-007: Customer returns
 | Field | Value |
@@ -182,3 +182,33 @@ Quantities are integer thousandths and money is integer cents (ADR-0005).
 | Enforced by | UC-INV-016 (E3, the declared types and sizes), UC-INV-017 (E3, E4, E5: the read-back, the type's signature, both parts or none), UC-INV-018 (both removed together); UC-INV-001 and UC-INV-002 (the thumbnail and the photo's links); `platform.api.files.FileStorage` (ADR-0019); database: `product_photo_check_tg` and `product_photo_pair_ck` (`V20261204110000__inv_product_photo`). Backend built 2026-12-04 (slice 12a-3 stage 2, `ProductPhotoApiTest`) |
 | Related / Conflicts | BR-INV-010 (what never changes on a product: not the photo), BR-APR-005 |
 | Last reviewed | 2026-12-04 |
+
+### BR-INV-024: The sale price at a branch
+| Field | Value |
+|---|---|
+| Statement | The list price of a quantity of a product at a branch is the product's price at that branch when one is set, which replaces its tiers at that branch; otherwise it is the tier the quantity reaches, whose tier from 0 is the base price (BR-INV-006). Prices are integer cents with IVA included; a branch price is 1 or more, a tier 0 or more (0 is "Sin precio"). Only a holder of `sale_price.update` sets prices (a branch price, the base and tier prices, the first prices of a new product), and always with a reason of 5 to 200 characters, except the first prices a product's creation names. A price stays at a branch made inactive and may be removed there, but is not set there. |
+| Source | User decisions B2 and D5 (2026-12-01: branch price, else tier, else base) and c-64 a (2026-12-07, slice 12d list: the price permission for `ADMIN` and `FIN_GER`; the base and tier prices move to it). V136 `PRICE67` L15360 (prices per branch; its `canEdit` L15362 checks the profiles `ADMIN` and `FIN_GER`), manual MT-IN-01 p.5 (prices per branch). Departure from V136, for D5's order: V136 refuses a branch price on a product with tiers (L15370); here the branch price replaces the tiers at that branch |
+| Status | Draft |
+| Enforced by | UC-INV-024 (E2 the reason, E4 the inactive branch; the permission), UC-INV-025 (the permission, the reason), UC-INV-004 (E10, the first prices need `sale_price.update`), UC-INV-023 (the list price and its source), UC-INV-002 (the branch prices shown); `inventory.api.Products.salePrices` for UC-SAL-003 (the list price at the sale's branch; behaviour-neutral until slice 12d stage 3 enforces the supervisor's co-signature). Backend built 2026-12-07 (slice 12d stage 1, `PricingApiTest`) |
+| Related / Conflicts | BR-INV-006 (the tiers), BR-INV-025 (every change has a history row), BR-INV-026 (below the average cost), BR-SAL-024 (the associate price shown beside the list price), BR-APR-005 |
+| Last reviewed | 2026-12-07 |
+
+### BR-INV-025: The price history
+| Field | Value |
+|---|---|
+| Statement | Every change of a base, tier or branch price writes one row of the price history in the same transaction: the date and time, the product, the branch (none for the base and tier prices), the prices before and after (empty before a first price, empty after a removal), the user, the reason, the average cost at the branch then (none for a base or tier change, a service or a branch without stock), and whether the price was confirmed below cost (BR-INV-026). A product's creation writes the first row of its base and tier prices, with no reason. A change that changes nothing writes no row. The rows are never changed or deleted, and the database refuses at commit a change of a price that has no row for its product and branch in the same transaction whose prices after are the prices as they then stand; a row with no reason only for a product the same transaction created. |
+| Source | User decision c-64 a (2026-12-07, slice 12d list: history of every price change, base and tiers included). V136 `PRICE67` L15373 (a branch change records date, product, before, after, user and reason; the log entry `PRECIO_ACTUALIZADO`); V136 records branch changes only (deliberate: ours also records the base and tier changes) |
+| Status | Draft |
+| Enforced by | UC-INV-024 (a row per change; A1 none), UC-INV-025 (a row per change; A1 none), UC-INV-004 (the first row), UC-INV-026 (the history read); database (`V20261207120000__inv_sale_price`): `product_price_change` append-only (no update or delete, no truncate) the deferred `product_price_change_required` on `product_price_tier` and `product_branch_price` (a row of the same transaction whose `after_prices` are the prices at commit; the tiers written by the owner role are exempt, for the seeds, fixtures and backfills that insert products by plain SQL: db-reviewer, 2026-12-07), and `product_price_change_creation` (a row with no reason only for a product inserted by the same transaction at version 1). Backend built 2026-12-07 (slice 12d stage 1, TC-INV-025-04) |
+| Related / Conflicts | BR-INV-024, BR-INV-026, BR-AUD-001 (the audit event is written as well; the history is the business record the screens read) |
+| Last reviewed | 2026-12-07 |
+
+### BR-INV-026: A price below the average cost
+| Field | Value |
+|---|---|
+| Statement | When a price of a good (`PRODUCTO`) is set, its associate price net of IVA is compared with the average cost of the product at each branch it applies to and where the product has stock (stock value × 1 000 / quantity, BR-INV-001): a branch price at its branch; a base or tier price, through its lowest tier, at every branch where the product has stock and no branch price. The associate price is round half up(price × (10 000 − rate) / 10 000) at the company's rate (BR-SAL-024); the net is round half up(price × 10 000 / (10 000 + IVA)) at today's IVA rate (BR-SAL-005's split, BR-TAX-001). Below the cost at one branch or more, the change is refused with the branches, their prices and, for `stock_cost.read`, their costs and net prices, unless the request confirms it; confirmed, it is saved and its history row is marked below cost. A service and a branch without stock are never checked, and the check runs only when a price is set, never at a sale. |
+| Source | User decision c-67 a (2026-12-07, slice 12d list: a price below the average cost asks for confirmation and is noted in the history). V136 `PRICE67` L15373 (the confirmation compares the associate margin, ((v/1.12 − cost) / (v/1.12)), below 0). The lowest tier as the tiers' test and the branches without a price of their own: Claude's choices (Draft, to confirm) |
+| Status | Draft |
+| Enforced by | UC-INV-024 (E5 `INV_PRICE_BELOW_COST`), UC-INV-025 (E5 `INV_PRICE_BELOW_COST`), UC-INV-026 (`belowCost` on the row). Backend built 2026-12-07 (slice 12d stage 1, TC-INV-024-02, TC-INV-025-02) |
+| Related / Conflicts | BR-INV-001 (the average cost), BR-INV-024, BR-INV-025, BR-SAL-005 (the split of a price with IVA), BR-SAL-024 (the associate rate), BR-TAX-001 |
+| Last reviewed | 2026-12-07 |

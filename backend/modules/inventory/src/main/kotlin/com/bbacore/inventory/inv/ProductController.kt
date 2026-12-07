@@ -266,7 +266,8 @@ internal class ProductController(
             if (create) {
                 arrayOf(CODE, NAME, BARCODE, CATEGORY, KIND, UNIT, MINIMUM, PRICE_TIERS, *CLASS_AND_ACCOUNTS, *CARD)
             } else {
-                arrayOf(NAME, BARCODE, CATEGORY, KIND, UNIT, MINIMUM, PRICE_TIERS, ACTIVE, *CLASS_AND_ACCOUNTS, *CARD)
+                // Slice 12d (UC-INV-005 as revised): the tiers change only through UC-INV-025, so they are an unknown field here.
+                arrayOf(NAME, BARCODE, CATEGORY, KIND, UNIT, MINIMUM, ACTIVE, *CLASS_AND_ACCOUNTS, *CARD)
             }
         val fields = JsonBody.of(body, *accepted)
         val extra = mutableListOf<FieldError>()
@@ -308,26 +309,12 @@ internal class ProductController(
             } else {
                 null
             }
+        // UC-INV-004 as revised by slice 12d: sent tiers need `sale_price.update` (the service decides); left out, the tier from 0 at 0.
         val tiers =
             if (fields.has(PRICE_TIERS)) {
-                fields.objects(PRICE_TIERS, MAX_TIERS, FROM_QUANTITY, UNIT_PRICE)?.let { items ->
-                    val read = items.map { it.integer(FROM_QUANTITY, 0, MAX_QUANTITY) to it.integer(UNIT_PRICE, 0, MAX_PRICE) }
-                    if (read.any { it.first == null || it.second == null }) {
-                        null
-                    } else {
-                        val tiers = read.map { PriceTier(checkNotNull(it.first), checkNotNull(it.second)) }
-                        // BR-INV-006: a tier from zero, and distinct quantities.
-                        if (tiers.none { it.fromQuantity == 0L } || tiers.map { it.fromQuantity }.toSet().size != tiers.size) {
-                            null.also { extra += FieldError(PRICE_TIERS, FieldErrorCode.NOT_ALLOWED_VALUE) }
-                        } else {
-                            tiers
-                        }
-                    }
-                }
-            } else if (create) {
-                listOf(PriceTier(0, 0))
+                fields.priceTiers(PRICE_TIERS, extra)
             } else {
-                null
+                listOf(PriceTier(0, 0))
             }
         val active = if (create) null else fields.patchBoolean(ACTIVE)
 
@@ -386,7 +373,8 @@ internal class ProductController(
             kind = kind,
             unit = unit,
             minimum = minimum,
-            priceTiers = tiers,
+            priceTiers = if (create) tiers else null,
+            pricesSent = create && fields.has(PRICE_TIERS),
             active = active,
             classId = classId,
             inventoryAccountId = inventoryAccountId,
@@ -469,8 +457,6 @@ internal class ProductController(
         const val UNIT = "unit"
         const val MINIMUM = "minimum"
         const val PRICE_TIERS = "priceTiers"
-        const val FROM_QUANTITY = "fromQuantity"
-        const val UNIT_PRICE = "unitPrice"
         const val CLASS_ID = "classId"
         const val INVENTORY_ACCOUNT = "inventoryAccountId"
         const val SALES_ACCOUNT = "salesAccountId"
@@ -490,11 +476,38 @@ internal class ProductController(
         const val MAX_COVERAGE_DAYS = 999L
         const val DEFAULT_UNIT = "unidad"
         const val MAX_Q = 50
-        const val MAX_TIERS = 10
         const val MAX_QUANTITY = 999_999_999_999L
-        const val MAX_PRICE = 99_999_999_999L
         const val IF_MATCH_TEXT = "The version the client read, quoted: `\"3\"`"
         val CODE_FORMAT = Regex("^[A-Z0-9][A-Z0-9._-]*$")
         val BARCODE_FORMAT = Regex("^[0-9A-Za-z-]+$")
     }
 }
+
+/**
+ * BR-INV-006: the tiers of [field] (UC-INV-004, UC-INV-025): at most [MAX_TIERS], each quantity 0 to [MAX_TIER_QUANTITY] and price
+ * 0 to [MAX_PRICE] cents, one from 0 and distinct quantities (else `NOT_ALLOWED_VALUE` on the field, added to [extra]); null on any
+ * fault.
+ */
+internal fun JsonBody.priceTiers(
+    field: String,
+    extra: MutableList<FieldError>,
+): List<PriceTier>? =
+    objects(field, MAX_TIERS, FROM_QUANTITY, UNIT_PRICE)?.let { items ->
+        val read = items.map { it.integer(FROM_QUANTITY, 0, MAX_TIER_QUANTITY) to it.integer(UNIT_PRICE, 0, MAX_PRICE) }
+        if (read.any { it.first == null || it.second == null }) {
+            null
+        } else {
+            val tiers = read.map { PriceTier(checkNotNull(it.first), checkNotNull(it.second)) }
+            if (tiers.none { it.fromQuantity == 0L } || tiers.map { it.fromQuantity }.toSet().size != tiers.size) {
+                null.also { extra += FieldError(field, FieldErrorCode.NOT_ALLOWED_VALUE) }
+            } else {
+                tiers
+            }
+        }
+    }
+
+internal const val MAX_TIERS = 10
+internal const val MAX_TIER_QUANTITY = 999_999_999_999L
+internal const val MAX_PRICE = 99_999_999_999L
+private const val FROM_QUANTITY = "fromQuantity"
+private const val UNIT_PRICE = "unitPrice"

@@ -18,6 +18,7 @@ internal const val STOCK_COST_READ = "stock_cost.read"
 internal const val TRANSFER_READ = "stock_transfer.read"
 internal const val TRANSFER_CREATE = "stock_transfer.create"
 internal const val TRANSFER_APPROVE = "stock_transfer.approve"
+internal const val SALE_PRICE_UPDATE = "sale_price.update"
 
 internal val ALL =
     arrayOf(
@@ -29,6 +30,7 @@ internal val ALL =
         TRANSFER_READ,
         TRANSFER_CREATE,
         TRANSFER_APPROVE,
+        SALE_PRICE_UPDATE,
     )
 
 /** A company with a region, three branches (codes 0101, 0102, 0103) and a way to create products and opening stock. */

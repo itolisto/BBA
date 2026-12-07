@@ -259,24 +259,25 @@ class ProductApiTest : AbstractApiTest() {
     // ---- UC-INV-005 -----------------------------------------------------------------------------------------------------------
 
     @Test
-    fun `TC-INV-005-02 change tiers and minimum, audit`() {
+    fun `TC-INV-005-02 change the minimum and the category, audit, the tiers refused here (revision 12d)`() {
         val c = company()
         val p = c.product()
         val changed =
             c.admin
-                .patch(
-                    "$path/$p",
-                    """{"minimum":5000,"category":"Granos","priceTiers":[{"fromQuantity":0,"unitPrice":900},{"fromQuantity":25000,"unitPrice":850}]}""",
-                    "\"1\"",
-                ).andExpect(status().isOk)
+                .patch("$path/$p", """{"minimum":5000,"category":"Granos"}""", "\"1\"")
+                .andExpect(status().isOk)
                 .andExpect(header().string("ETag", "\"2\""))
         assertEquals(5000, changed.read<Int>("$.minimum"))
-        assertEquals(900, changed.read<Int>("$.basePrice"))
-        assertEquals(listOf(0, 25000), changed.read<List<Int>>("$.priceTiers[*].fromQuantity"))
         val cleared = c.admin.patch("$path/$p", """{"category":null}""", "\"2\"").andExpect(status().isOk)
         assertNull(cleared.read<Any?>("$.category"))
         val event = auditEvents(c.tenant, "product.update").first()
-        assertTrue(event.after!!.contains("priceTiers") && event.before!!.contains("minimum"), event.after)
+        assertTrue(event.after!!.contains("category") && event.before!!.contains("minimum"), event.after)
+        // UC-INV-005 as revised by slice 12d: the tiers change only through UC-INV-025.
+        val refused =
+            c.admin
+                .patch("$path/$p", """{"priceTiers":[{"fromQuantity":0,"unitPrice":900}]}""", "\"3\"")
+                .expectError(400, "VALIDATION_FAILED")
+        assertEquals(listOf("UNKNOWN_FIELD"), refused.fieldCodes())
     }
 
     @Test
