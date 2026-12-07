@@ -7,7 +7,8 @@
       "counter": "Facturación tienda · POS",
       "cashDesk": "Caja",
       "cashSessions": "Sesiones de caja",
-      "priceChanges": "Cambios de precio"
+      "priceChanges": "Cambios de precio",
+      "quotes": "Cotizaciones"
     },
     "felStatus": {
       "PENDIENTE": "Pendiente de certificar",
@@ -175,7 +176,8 @@
       "receiptsCaption": "Cobros aplicados a la factura",
       "openSession": "Ver la caja {{number}}",
       "authorizedBy": "Autorizado por {{name}} el {{when}}: {{reason}}",
-      "discountAuthorization": "Autorización del descuento"
+      "discountAuthorization": "Autorización del descuento",
+      "fromQuote": "Desde la cotización"
     },
     "form": {
       "title": "Nueva factura",
@@ -238,7 +240,11 @@
       "change": "Vuelto: Q {{change}}",
       "tenderedBelow": "El efectivo recibido no puede ser menor que el total (Q {{total}}).",
       "offList": "Precio de lista Q {{price}}: requiere autorización del supervisor",
-      "associateDiscount": "Descuento de asociado ({{rate}} %): Q {{amount}}. No admite otro descuento."
+      "associateDiscount": "Descuento de asociado ({{rate}} %): Q {{amount}}. No admite otro descuento.",
+      "quoteNotOpen": "La cotización {{number}} ya no puede convertirse en venta.",
+      "fromQuote": "Desde la cotización {{number}}: sus precios valen hasta el {{until}}; después se usa el precio del día.",
+      "fromProspect": "Es de un prospecto ({{name}}, NIT {{nit}}): elija un cliente activo o el consumidor final.",
+      "createCustomer": "Solicitar cliente"
     },
     "preview": {
       "title": "Vista previa de la partida de venta",
@@ -912,6 +918,146 @@
       "subtotal": "Subtotal {{subtotal}}",
       "emptyTitle": "Sin cambios de precio",
       "emptyBody": "Cuando un supervisor autorice un precio distinto del de lista o un descuento, aparecerá aquí."
+    },
+    "statement": {
+      "title": "Estado de cuenta del cliente",
+      "subtitle": "Saldo inicial, movimientos, saldo final y facturas abiertas",
+      "customer": "Cliente",
+      "chooseTitle": "Elija un cliente",
+      "chooseBody": "Elija un cliente para ver su estado de cuenta.",
+      "chooseBodyNoList": "Abra el estado de cuenta desde las cuentas por cobrar o desde la ficha del cliente.",
+      "noOpenDocuments": "El cliente no tiene facturas con saldo a la fecha final.",
+      "linkOf": "Estado de cuenta de {{customer}}",
+      "kind": {
+        "SALE": "Factura",
+        "SALE_VOID": "Anulación de factura",
+        "RECEIPT": "Cobro",
+        "RECEIPT_VOID": "Anulación de cobro",
+        "CHEQUE_RETURN": "Cheque devuelto",
+        "CHEQUE_RETURN_VOID": "Anulación de la devolución"
+      },
+      "csv": "Descargar CSV",
+      "from": "Desde",
+      "to": "Hasta",
+      "rangeProblem": {
+        "afterToday": "La fecha final no puede ser posterior a hoy.",
+        "beforeStart": "La fecha inicial no puede ser anterior al 01/01/2026.",
+        "order": "La fecha inicial es posterior a la final.",
+        "tooLong": "El rango no puede pasar de 366 días."
+      },
+      "loading": "Cargando el estado de cuenta…",
+      "nit": "NIT {{nit}}",
+      "range": "Del {{from}} al {{to}}",
+      "opening": "Saldo inicial",
+      "charges": "Cargos",
+      "credits": "Abonos",
+      "closing": "Saldo final",
+      "movements": "Movimientos",
+      "date": "Fecha",
+      "kindColumn": "Tipo",
+      "document": "Documento",
+      "reference": "Referencia",
+      "dueDate": "Vence",
+      "charge": "Cargo",
+      "credit": "Abono",
+      "balance": "Saldo",
+      "noMovements": "Sin movimientos en el rango.",
+      "totalsRow": "Totales y saldo final",
+      "openDocuments": "Documentos abiertos",
+      "invoice": "Factura",
+      "total": "Total",
+      "openBalance": "Saldo",
+      "daysPastDue": "Días vencidos",
+      "link": "Estado de cuenta"
+    },
+    "quoteStatus": {
+      "ABIERTA": "Abierta",
+      "VENCIDA": "Vencida",
+      "CONVERTIDA": "Convertida",
+      "ANULADA": "Anulada"
+    },
+    "quoteChip": {
+      "ABIERTA": "Abiertas",
+      "VENCIDA": "Vencidas",
+      "CONVERTIDA": "Convertidas",
+      "ANULADA": "Anuladas"
+    },
+    "quotes": {
+      "title": "Cotizaciones",
+      "subtitle": "Precios ofrecidos a clientes y prospectos antes de facturar",
+      "new": "Nueva cotización",
+      "status": "Estado",
+      "search": "Buscar por número, prospecto o NIT",
+      "loading": "Cargando las cotizaciones…",
+      "emptyTitle": "Sin cotizaciones",
+      "emptyBody": "Cree la primera con «Nueva cotización».",
+      "emptyBodyReader": "Todavía no se ha registrado ninguna cotización."
+    },
+    "quote": {
+      "number": "Número",
+      "date": "Fecha",
+      "party": "Cliente o prospecto",
+      "total": "Total",
+      "validUntil": "Válida hasta",
+      "status": "Estado",
+      "customerTag": "Cliente",
+      "prospectTag": "Prospecto",
+      "customer": "Cliente",
+      "prospect": "Prospecto",
+      "prospectName": "Nombre del prospecto",
+      "nit": "NIT",
+      "noNit": "Sin NIT",
+      "contact": "Contacto",
+      "quotedBy": "Cotizó",
+      "validityDays": "Validez (días)"
+    },
+    "quotePage": {
+      "loading": "Cargando la cotización…",
+      "back": "Cotizaciones",
+      "printTitle": "Cotización",
+      "subtitle": "{{party}} · {{date}}",
+      "printCut": "Fecha {{date}} · Válida hasta {{until}}",
+      "edit": "Editar",
+      "cancel": "Anular",
+      "convert": "Convertir a venta",
+      "cancelledNote": "Anulada por {{name}} el {{when}}. Motivo: {{reason}}",
+      "convertedNote": "Convertida en la venta",
+      "expiredNote": "La validez terminó el {{date}}. Todavía puede convertirse: los precios serán los del día.",
+      "party": "Cliente",
+      "data": "Datos de la cotización",
+      "validity": "Precios válidos por {{days}} días, hasta el {{date}}. Precios en quetzales, IVA incluido.",
+      "sales": "Ventas de esta cotización",
+      "cancelledToast": "Cotización {{number}} anulada.",
+      "confirm": {
+        "title": "¿Anular la cotización {{number}}?",
+        "message": "La cotización queda anulada con su número y el motivo; ya no podrá editarse ni convertirse en venta.",
+        "warning": "La anulación no se puede deshacer.",
+        "confirm": "Anular",
+        "reason": "Motivo de la anulación"
+      }
+    },
+    "quoteForm": {
+      "title": "Nueva cotización",
+      "editTitle": "Editar cotización {{number}}",
+      "subtitle": "Precios con IVA incluido; la cotización no mueve existencias, crédito ni cuentas",
+      "back": "Volver",
+      "loading": "Cargando clientes y productos…",
+      "header": "Datos de la cotización",
+      "partyKind": "Cotizar a",
+      "partyCustomer": "Un cliente",
+      "partyProspect": "Un prospecto",
+      "partyProspectHint": "Alguien que todavía no es cliente: nombre, NIT si lo tiene y un contacto",
+      "nitHint": "Opcional",
+      "exemptionEnded": "La exención del cliente terminó el {{until}}: la cotización lleva IVA.",
+      "validUntil": "Hasta el {{date}}",
+      "note": "La cotización no reserva existencias ni revisa el límite de crédito; la venta lo hará al emitirse.",
+      "asProspect": "Cotizar como prospecto",
+      "save": "Guardar cotización",
+      "saveChanges": "Guardar cambios",
+      "notOpen": "La cotización {{number}} ya no puede cambiarse.",
+      "validityInvalid": "Escriba de 1 a {{max}} días.",
+      "created": "Cotización {{number}} creada.",
+      "updated": "Cotización {{number}} guardada."
     }
   }
 }

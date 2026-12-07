@@ -263,6 +263,16 @@ const REASON_LENGTH = 500;
                       >{{ 'partners.customers.sales.aging' | translate }}</a
                     >
                   }
+                  @if (can('sale.read') && can('receipt.read')) {
+                    <!-- UC-SAL-025: the customer's statement of account, a route of the sales area. -->
+                    <a
+                      class="link"
+                      data-testid="customer-statement"
+                      [routerLink]="['/ventas/estado-de-cuenta']"
+                      [queryParams]="{ cliente: c.id }"
+                      >{{ 'partners.customers.sales.statement' | translate }}</a
+                    >
+                  }
                 </div>
               }
               @if (can('sale.read')) {

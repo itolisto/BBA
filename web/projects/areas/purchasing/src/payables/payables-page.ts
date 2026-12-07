@@ -49,7 +49,8 @@ const PRINT_MAX_ROWS = 5000;
  * (`?fecha=&proveedor=&orden=&pagina=`). A supplier's name opens its open invoices (UC-PAY-001 with the supplier and "Con saldo").
  * "Imprimir" (A3) loads every row of the cut and prints the table on the print layout of the books, with its heading. "Pagar" on
  * each row for who holds `payment.prepare` opens "Registrar pago" with the supplier chosen (UC-PAY-008 A1); the figures are net of
- * the posted payments, as the API answers them.
+ * the posted payments, as the API answers them. "Estado de cuenta" on each row for who holds `supplier_invoice.read` and
+ * `payment.read` opens the supplier's statement up to the aging's date (UC-PAY-030).
  */
 @Component({
   selector: 'bba-payables-page',
@@ -165,7 +166,7 @@ const PRINT_MAX_ROWS = 5000;
                   @for (bucket of buckets; track bucket) {
                     <th scope="col" class="num">{{ 'purchasing.payables.bucket.' + bucket | translate }}</th>
                   }
-                  @if (canPay) {
+                  @if (canPay || canStatement) {
                     <th scope="col" class="actions no-print">
                       <span class="sr-only">{{ 'purchasing.payables.actions' | translate }}</span>
                     </th>
@@ -195,16 +196,30 @@ const PRINT_MAX_ROWS = 5000;
                     @for (bucket of buckets; track bucket) {
                       <td class="num cell-nowrap" [attr.data-bucket]="bucket">{{ bucketMoney(row[bucket]) }}</td>
                     }
-                    @if (canPay) {
+                    @if (canPay || canStatement) {
                       <td class="actions no-print">
-                        <bba-button
-                          variant="text"
-                          icon="paid"
-                          data-testid="pay-supplier"
-                          [label]="'purchasing.payables.pay' | translate"
-                          [ariaLabel]="'purchasing.payables.payOf' | translate: { supplier: row.supplier.legalName }"
-                          (clicked)="pay(row.supplier.id)"
-                        />
+                        <div class="row-actions">
+                          @if (canStatement) {
+                            <a
+                              class="link"
+                              data-testid="statement-link"
+                              [routerLink]="['/compras/estado-de-cuenta']"
+                              [queryParams]="{ proveedor: row.supplier.id, hasta: asOfFilter() }"
+                              [attr.aria-label]="'purchasing.statement.linkOf' | translate: { supplier: row.supplier.legalName }"
+                              >{{ 'purchasing.statement.link' | translate }}</a
+                            >
+                          }
+                          @if (canPay) {
+                            <bba-button
+                              variant="text"
+                              icon="paid"
+                              data-testid="pay-supplier"
+                              [label]="'purchasing.payables.pay' | translate"
+                              [ariaLabel]="'purchasing.payables.payOf' | translate: { supplier: row.supplier.legalName }"
+                              (clicked)="pay(row.supplier.id)"
+                            />
+                          }
+                        </div>
                       </td>
                     }
                   </tr>
@@ -219,7 +234,7 @@ const PRINT_MAX_ROWS = 5000;
                   @for (bucket of buckets; track bucket) {
                     <td class="num cell-nowrap">{{ bucketMoney(a.totals[bucket]) }}</td>
                   }
-                  @if (canPay) {
+                  @if (canPay || canStatement) {
                     <td class="no-print"></td>
                   }
                 </tr>
@@ -272,6 +287,12 @@ const PRINT_MAX_ROWS = 5000;
     .strong {
       font-weight: var(--font-weight-semibold);
     }
+    .row-actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: var(--space-2);
+    }
     .totals th,
     .totals td {
       font-weight: var(--font-weight-semibold);
@@ -299,6 +320,8 @@ export class PayablesPage implements OnInit {
   protected readonly canInvoices = this.session.can('supplier_invoice.read');
   /** UC-PAY-005 (6c-2): "Pagar" on each row for who prepares payments, to UC-PAY-008 with the supplier chosen. */
   protected readonly canPay = this.session.can('payment.prepare');
+  /** UC-PAY-030: "Estado de cuenta" on each row, to the supplier's statement up to the aging's date, for who also reads invoices. */
+  protected readonly canStatement = this.session.can('supplier_invoice.read') && this.session.can('payment.read');
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly supplierChoices = signal<ComboOption[]>([]);
   protected readonly asOf = new FormControl('', { nonNullable: true });

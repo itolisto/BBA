@@ -498,6 +498,56 @@
     },
     "common": {
       "tooLargeToPrint": "Hay demasiadas filas para imprimir desde aquí. Use los filtros para reducirlas."
+    },
+    "statement": {
+      "title": "Estado de cuenta del proveedor",
+      "subtitle": "Saldo inicial, movimientos, saldo final y facturas abiertas",
+      "supplier": "Proveedor",
+      "chooseTitle": "Elija un proveedor",
+      "chooseBody": "Elija un proveedor para ver su estado de cuenta.",
+      "chooseBodyNoList": "Abra el estado de cuenta desde las cuentas por pagar o desde la ficha del proveedor.",
+      "noOpenDocuments": "El proveedor no tiene facturas con saldo a la fecha final.",
+      "dte": "DTE",
+      "linkOf": "Estado de cuenta de {{supplier}}",
+      "kind": {
+        "INVOICE": "Factura",
+        "INVOICE_VOID": "Anulación de factura",
+        "PAYMENT": "Pago",
+        "PAYMENT_VOID": "Anulación de pago"
+      },
+      "csv": "Descargar CSV",
+      "from": "Desde",
+      "to": "Hasta",
+      "rangeProblem": {
+        "afterToday": "La fecha final no puede ser posterior a hoy.",
+        "beforeStart": "La fecha inicial no puede ser anterior al 01/01/2026.",
+        "order": "La fecha inicial es posterior a la final.",
+        "tooLong": "El rango no puede pasar de 366 días."
+      },
+      "loading": "Cargando el estado de cuenta…",
+      "nit": "NIT {{nit}}",
+      "range": "Del {{from}} al {{to}}",
+      "opening": "Saldo inicial",
+      "charges": "Cargos",
+      "credits": "Abonos",
+      "closing": "Saldo final",
+      "movements": "Movimientos",
+      "date": "Fecha",
+      "kindColumn": "Tipo",
+      "document": "Documento",
+      "reference": "Referencia",
+      "dueDate": "Vence",
+      "charge": "Cargo",
+      "credit": "Abono",
+      "balance": "Saldo",
+      "noMovements": "Sin movimientos en el rango.",
+      "totalsRow": "Totales y saldo final",
+      "openDocuments": "Documentos abiertos",
+      "invoice": "Factura",
+      "total": "Total",
+      "openBalance": "Saldo",
+      "daysPastDue": "Días vencidos",
+      "link": "Estado de cuenta"
     }
   }
 }

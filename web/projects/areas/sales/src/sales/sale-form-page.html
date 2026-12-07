@@ -14,6 +14,19 @@
   @default {
     <form class="form-stack" [formGroup]="form" (ngSubmit)="save()" novalidate>
       <section class="header" [attr.aria-label]="'sales.form.header' | translate">
+        @if (quote(); as q) {
+          <bba-banner tone="info" data-testid="sale-from-quote">
+            {{ 'sales.form.fromQuote' | translate: { number: q.number, until: formatDate(q.validUntil) } }}
+            @if (q.prospect; as prospect) {
+              {{ 'sales.form.fromProspect' | translate: { name: prospect.name, nit: prospect.nit ?? '—' } }}
+            }
+            @if (canCreateCustomer && prospectCustomerLink(); as params) {
+              <a action class="link" data-testid="quote-create-customer" routerLink="/socios/clientes" [queryParams]="params">{{
+                'sales.form.createCustomer' | translate
+              }}</a>
+            }
+          </bba-banner>
+        }
         <div class="form-row">
           <bba-combobox
             class="customer"

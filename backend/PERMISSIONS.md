@@ -165,7 +165,7 @@ The company's profile and its FEL establishments (UC-ORG-002..004, slice 23a, th
 |---|---|
 | `payment.approve` | Approve a prepared supplier payment, which posts it, or reject it (UC-PAY-009, UC-PAY-011); not one the same person prepared (BR-APR-002) |
 | `payment.prepare` | Prepare a supplier payment for approval (UC-PAY-008) |
-| `payment.read` | Read supplier payments (UC-PAY-006, UC-PAY-007), and the payables aged by supplier (UC-PAY-005) |
+| `payment.read` | Read supplier payments (UC-PAY-006, UC-PAY-007), and the payables aged by supplier (UC-PAY-005); since slice 15a, with `supplier_invoice.read`, a supplier's statement of account (UC-PAY-030) |
 | `payment.void` | Void a posted supplier payment, which reverses its entry (UC-PAY-010) |
 
 ### PER
@@ -201,7 +201,7 @@ Supplier invoices are shared with UC-PAY. `purchase_order.approve_unlimited` and
 | `purchase_order.review` | Review a submitted purchase order, which approves one of level 1, or reject it then (UC-PUR-006, UC-PUR-008) |
 | `supplier_invoice.approve` | Approve a supplier invoice (unused: no use case asks for it) |
 | `supplier_invoice.post` | Record a supplier invoice, which posts its entry (UC-PAY-003), and list a supplier's orders open for invoicing (UC-PUR-010) |
-| `supplier_invoice.read` | Read supplier invoices (UC-PAY-001, UC-PAY-002), and the payables balances on the supplier list and page (UC-SUP-001, UC-SUP-002) |
+| `supplier_invoice.read` | Read supplier invoices (UC-PAY-001, UC-PAY-002), and the payables balances on the supplier list and page (UC-SUP-001, UC-SUP-002); since slice 15a, with `payment.read`, a supplier's statement of account (UC-PAY-030) |
 | `supplier_invoice.review` | Review a supplier invoice (unused: no use case asks for it) |
 | `supplier_invoice.void` | Void a supplier invoice, which reverses its entry and its stock (UC-PAY-004) |
 
@@ -222,12 +222,12 @@ From the patch profiles below; used by UC-SAL-001..005 (sale invoices, increment
 | `price_override.approve` | Co-sign, on a seller's screen, a sale line priced off its list price or a manual discount (UC-AUTH-015's purposes `PRICE_OVERRIDE` and `SALE_DISCOUNT`, BR-SAL-023; slice 12d). Held by the co-signer, never checked on the session that asks |
 | `price_override.read` | Read the price changes at sale and who authorised them (UC-SAL-013; slice 12d) |
 | `receipt.create` | Record a receipt of a customer, which posts its entry and lowers the sales' balances (UC-SAL-009); a bank form needs `bank.read` too |
-| `receipt.read` | Read receipts (UC-SAL-007, UC-SAL-008), a sale's receipts (UC-SAL-002) and a customer's (UC-CLI-002); since increment 10a-2, a receipt's return on its page (UC-SAL-008) |
+| `receipt.read` | Read receipts (UC-SAL-007, UC-SAL-008), a sale's receipts (UC-SAL-002) and a customer's (UC-CLI-002); since increment 10a-2, a receipt's return on its page (UC-SAL-008); since slice 15a, with `sale.read`, a customer's statement of account (UC-SAL-025) |
 | `receipt.return` | Record that the bank returned a receipt's cheque unpaid, which posts the return's entry and reopens the sales' balances (UC-SAL-011, increment 10a-2, built 2026-11-27, backend and web); from a statement line `bank.read` and `bank.reconcile` too |
 | `receipt.void` | Void a receipt, which reverses its entry and restores the sales' balances (UC-SAL-010); since increment 10a-2 (designed 2026-11-27, built 2026-11-27, backend and web), void a returned cheque's record, which reverses the return's entry and applies the receipt again (UC-SAL-012), never by the return's author |
 | `sale.approve` | Approve a sale (unused: no use case asks for it) |
-| `sale.create` | Issue a sale invoice, which posts its entries, moves its stock and is sent to the certifier (UC-SAL-003) |
-| `sale.read` | Read sales (UC-SAL-001, UC-SAL-002), the receivables balances on the customer list and page (UC-CLI-001, UC-CLI-002, increment 7b-1), and the receivables aged by customer (UC-SAL-006, increment 7b-2) |
+| `sale.create` | Issue a sale invoice, which posts its entries, moves its stock and is sent to the certifier (UC-SAL-003); since slice 15a, create, change and cancel quotes (UC-SAL-022..024) and convert one into a sale (UC-SAL-003 A12) |
+| `sale.read` | Read sales (UC-SAL-001, UC-SAL-002), the receivables balances on the customer list and page (UC-CLI-001, UC-CLI-002, increment 7b-1), and the receivables aged by customer (UC-SAL-006, increment 7b-2); since slice 15a, the quotes (UC-SAL-020, UC-SAL-021) and, with `receipt.read`, a customer's statement of account (UC-SAL-025) |
 | `sale.review` | Review a sale (unused: no use case asks for it) |
 | `sale.void` | Void a certified sale: its DTE is cancelled through the certifier and its entries and stock reversed (UC-SAL-004) |
 

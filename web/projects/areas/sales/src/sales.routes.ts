@@ -5,26 +5,38 @@ import { CashSessionPage } from './cash/cash-session-page';
 import { CashSessionsPage } from './cash/cash-sessions-page';
 import { CounterPage } from './counter/counter-page';
 import { PriceChangesPage } from './price-changes/price-changes-page';
+import { QuoteFormPage } from './quotes/quote-form-page';
+import { QuotePage } from './quotes/quote-page';
+import { QuotesPage } from './quotes/quotes-page';
 import { ReceiptFormPage } from './receipts/receipt-form-page';
 import { ReceiptPage } from './receipts/receipt-page';
 import { ReceiptsPage } from './receipts/receipts-page';
 import { ReceivablesPage } from './receivables/receivables-page';
+import { CustomerStatementPage } from './receivables/statement-page';
 import { SaleFormPage } from './sales/sale-form-page';
 import { SalePage } from './sales/sale-page';
 import { SalesPage } from './sales/sales-page';
 
 const canRead = [requirePermission('sale.read')];
 const canReadReceipts = [requirePermission('receipt.read')];
+/** UC-SAL-025: a customer's statement reads its sales and its receipts. */
+const canReadStatement = [requirePermission('sale.read'), requirePermission('receipt.read')];
 /** UC-POS-001, UC-POS-002: every session with `cash.read`, one's own with `cash.operate` (the API decides which). */
 const canReadSessions = [requireAnyPermission('cash.read', 'cash.operate')];
 
-// The fixed paths (`nueva`, `cuentas-por-cobrar`, `cobros`, `cobros/nuevo`, `caja`, `caja/sesiones`, `punto-de-venta`, `cambios-de-precio`) before `:id`,
-// `cobros/:id` and `caja/:id`, so none is read as an id.
+// The fixed paths (`nueva`, `cotizaciones`, `cotizaciones/nueva`, `cuentas-por-cobrar`, `estado-de-cuenta`, `cobros`, `cobros/nuevo`,
+// `caja`, `caja/sesiones`, `punto-de-venta`, `cambios-de-precio`) before `:id`, `cotizaciones/:id`, `cobros/:id` and `caja/:id`, so none
+// is read as an id.
 // The sales book (UC-SAL-005) is a book: it lives with the others in the reporting area (`/reportes/libro-de-ventas`).
 export const SALES_ROUTES: Routes = [
   { path: '', component: SalesPage, canActivate: canRead },
   { path: 'nueva', component: SaleFormPage, canActivate: [requirePermission('sale.create')] },
+  { path: 'cotizaciones', component: QuotesPage, canActivate: canRead },
+  { path: 'cotizaciones/nueva', component: QuoteFormPage, canActivate: [requirePermission('sale.create')] },
+  { path: 'cotizaciones/:id/editar', component: QuoteFormPage, canActivate: [requirePermission('sale.create')] },
+  { path: 'cotizaciones/:id', component: QuotePage, canActivate: canRead },
   { path: 'cuentas-por-cobrar', component: ReceivablesPage, canActivate: canRead },
+  { path: 'estado-de-cuenta', component: CustomerStatementPage, canActivate: canReadStatement },
   { path: 'cobros', component: ReceiptsPage, canActivate: canReadReceipts },
   { path: 'cobros/nuevo', component: ReceiptFormPage, canActivate: [requirePermission('receipt.create')] },
   { path: 'cobros/:id', component: ReceiptPage, canActivate: canReadReceipts },

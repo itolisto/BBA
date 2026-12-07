@@ -114,6 +114,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             <!-- UC-SAL-004 E6 (7b-2): a posted receipt applies; the reason is said in words, never only in a tooltip. -->
             <p class="text-secondary note" data-testid="void-blocked">{{ 'sales.page.hasCollections' | translate }}</p>
           }
+          @if (s.quote; as quote) {
+            <!-- 15a (UC-SAL-003 A12): the quote the sale converted. -->
+            <p class="text-secondary note" data-testid="sale-quote">
+              {{ 'sales.page.fromQuote' | translate }}
+              <a class="mono" data-testid="sale-quote-link" [routerLink]="['/ventas/cotizaciones', quote.id]">{{ quote.number }}</a>
+            </p>
+          }
 
           @switch (s.felStatus) {
             @case ('PENDIENTE') {

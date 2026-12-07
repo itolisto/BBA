@@ -1,0 +1,171 @@
+@use 'breakpoints' as bp;
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.header .form-row {
+  flex-wrap: wrap;
+}
+.header .customer {
+  flex: 1 1 24rem;
+}
+.header .date {
+  flex: 0 0 11rem;
+  @include bp.down(xs) {
+    flex: 1 1 100%;
+  }
+}
+.header .dimension {
+  flex: 1 1 13rem;
+}
+.header .validity {
+  flex: 0 0 9rem;
+  @include bp.down(xs) {
+    flex: 1 1 100%;
+  }
+}
+.header .prospect {
+  flex: 1 1 16rem;
+}
+// A phone stacks the row (`.form-row` is a column there), where a flex basis would become a height.
+.header .form-row > * {
+  @include bp.down(xs) {
+    flex: 0 0 auto;
+  }
+}
+.lines td {
+  vertical-align: top;
+}
+.lines {
+  // Fixed columns: the inputs share the width instead of pushing the table wider than the page. The minimum fits the content
+  // column beside the navigation at 1280 px; narrower screens scroll the table inside its frame.
+  table-layout: fixed;
+  min-width: 62rem;
+}
+.lines .col-no {
+  width: 2.5rem;
+}
+.lines .col-item {
+  width: 26%;
+}
+.lines .col-quantity {
+  width: 10%;
+}
+.lines .col-price {
+  width: 14%;
+}
+.lines .col-figure {
+  width: 9%;
+}
+// The long headers ("Precio unitario (IVA incluido)") wrap inside their column instead of running into the next one.
+.lines thead th {
+  white-space: normal;
+}
+.lines .col-actions {
+  width: 3rem;
+}
+.item-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.hint {
+  margin: 0;
+  font-size: var(--font-size-caption);
+}
+.line-no,
+.figure {
+  padding-top: var(--space-4);
+}
+.figure {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.below {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+.closing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-4) var(--space-6);
+}
+.closing-fields {
+  flex: 1 1 22rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.discount {
+  max-width: 16rem;
+  @include bp.down(xs) {
+    max-width: none;
+  }
+}
+.totals {
+  flex: 0 1 22rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  row-gap: var(--space-1);
+  margin: 0;
+  @include bp.down(xs) {
+    flex: 1 1 100%;
+  }
+}
+.totals div {
+  display: contents;
+}
+.totals dt {
+  color: var(--text-secondary);
+}
+.totals dd {
+  padding-left: var(--space-4);
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+.totals .sub dt {
+  padding-left: var(--space-4);
+  font-size: var(--font-size-caption);
+}
+.totals .sub dd {
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
+}
+.totals .grand dt,
+.totals .grand dd {
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+  border-top: 2px solid var(--text-primary);
+  padding-top: var(--space-1);
+}
+.note {
+  margin: 0;
+}
+.form-error {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+}
+.link {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+.submit {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

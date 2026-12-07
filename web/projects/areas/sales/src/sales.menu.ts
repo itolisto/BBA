@@ -6,6 +6,7 @@ export const SALES_MENU: MenuGroup = {
   namespace: 'areas/sales',
   entries: [
     { id: 'sale-invoices', label: 'sales.menu.saleInvoices', icon: 'sell', route: '/ventas', permission: 'sale.read' },
+    { id: 'quotes', label: 'sales.menu.quotes', icon: 'description', route: '/ventas/cotizaciones', permission: 'sale.read' },
     {
       id: 'receivables',
       label: 'sales.menu.receivables',

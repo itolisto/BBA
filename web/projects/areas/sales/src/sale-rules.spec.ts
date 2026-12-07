@@ -168,6 +168,11 @@ describe('saleBody (UC-SAL-003)', () => {
     expect(credit).toMatchObject({ discount: 50, notes: 'Nota' });
   });
 
+  it('15a: sends the converted quote only when there is one (UC-SAL-003 A12)', () => {
+    expect(saleBody({ ...header, quoteId: BRANCH }, lines).quoteId).toBe(BRANCH);
+    expect(saleBody({ ...header, quoteId: null }, lines)).not.toHaveProperty('quoteId');
+  });
+
   it('7d: sends the card form, and the cash tendered only with "Caja" (UC-SAL-003 A11, BR-POS-003)', () => {
     expect(saleBody({ ...header, card: true, cashTendered: 10_000 }, lines)).toMatchObject({ receivedIn: { kind: 'CARD' } });
     expect(saleBody({ ...header, card: true, cashTendered: 10_000 }, lines).cashTendered).toBeUndefined();

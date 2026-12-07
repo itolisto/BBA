@@ -425,6 +425,12 @@ The request body of UC-CLI-003 and UC-CLI-004 holds the same fields but `code`, 
 |---|---|---|
 | 1 | User | Marks "Exento de IVA": "No. de constancia" and "Vigencia" become required, and the IVA debit account shows "No aplica" |
 
+**A3: From a prospect's quote** (at Step 1) (slice 15a, web built 2026-12-07; UC-SAL-003 A12)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | "Solicitar cliente" on the issue page converting a prospect's quote opens `/socios/clientes?nuevo=si&nombre=&nit=`: the request's dialog opens with the prospect's name and NIT filled, editable, and the parameters leave the URL. Without `customer.create` nothing opens. The request follows the main flow (the customer is `PENDIENTE_VALIDACION` until approved, so the sale cannot name it yet) |
+
 #### API Endpoint
 
 `POST /api/v1/customers`: synchronous. **`Idempotency-Key` required** (a number is taken). Body: the fields of the customer's shape with ids for the references; absent fields take the defaults of BR-CLI-003 (`customerType` `EMPRESA`, `creditEnabled` false with `creditLimit` and `creditDays` 0, `vatExempt` false, `fiscalVerified` false, no accounts or dimensions).

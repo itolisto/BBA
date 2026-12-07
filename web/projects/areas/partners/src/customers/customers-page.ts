@@ -356,6 +356,10 @@ export class CustomersPage implements OnInit {
   readonly estado = input<string | undefined>();
   readonly orden = input<string | undefined>();
   readonly pagina = input<string | undefined>();
+  /** 15a (UC-SAL-003 A12): `?nuevo=si&nombre=&nit=` opens "Solicitar cliente" with a quote's prospect, then leaves the URL. */
+  readonly nuevo = input<string | undefined>();
+  readonly nombre = input<string | undefined>();
+  readonly nit = input<string | undefined>();
 
   private readonly api = inject(CliApi);
   private readonly dialog = inject(MatDialog);
@@ -406,6 +410,11 @@ export class CustomersPage implements OnInit {
     this.status.setValue(this.statusFilter() === 'STOPPED' ? null : this.statusFilter(), { emitEvent: false });
     this.status.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => this.navigate({ estado: value, pagina: null }));
     void this.loadCounts();
+    if (this.nuevo() === 'si') {
+      const prefill = { legalName: (this.nombre() ?? '').slice(0, 200), nit: this.nit()?.slice(0, 20) ?? null };
+      this.navigate({ nuevo: null, nombre: null, nit: null });
+      if (this.session.can('customer.create')) void this.create(prefill);
+    }
   }
 
   protected tone(status: CustomerStatus) {
@@ -467,8 +476,8 @@ export class CustomersPage implements OnInit {
   }
 
   /** UC-CLI-003: the new customer opens on its page. */
-  protected async create(): Promise<void> {
-    const data: CustomerDialogData = { customer: null };
+  protected async create(prefill?: CustomerDialogData['prefill']): Promise<void> {
+    const data: CustomerDialogData = { customer: null, ...(prefill ? { prefill } : {}) };
     const saved = await firstValueFrom(
       this.dialog
         .open<CustomerDialog, CustomerDialogData, CustomerResponse>(CustomerDialog, {

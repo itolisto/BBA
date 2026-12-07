@@ -45,6 +45,8 @@ import {
 export interface CustomerDialogData {
   /** The customer to change, or null to request a new one. */
   readonly customer: CustomerResponse | null;
+  /** 15a (UC-SAL-003 A12): a new customer's name and NIT taken from a quote's prospect, editable. */
+  readonly prefill?: { readonly legalName: string; readonly nit: string | null };
 }
 
 type TextField = 'legalName' | 'tradeName' | 'nit' | 'contactName' | 'email' | 'phone' | 'address' | 'exemptionDocument';
@@ -466,6 +468,10 @@ export class CustomerDialog implements OnInit {
 
   ngOnInit(): void {
     if (this.baseline()) this.fill(this.baseline()!);
+    else if (this.data.prefill) {
+      this.text('legalName').setValue(this.data.prefill.legalName);
+      this.text('nit').setValue(this.data.prefill.nit ?? '');
+    }
     this.syncMode();
     const refresh = (): void => {
       this.syncMode();

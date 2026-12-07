@@ -11,7 +11,7 @@ import {
 } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
-import type { AccountResponse, BankAccountResponse, CashSessionResponse, CustomerResponse, ProductResponse, SaleResponse } from '@bba/api';
+import type { AccountResponse, BankAccountResponse, CashSessionResponse, CustomerResponse, ProductResponse, QuoteResponse, SaleResponse } from '@bba/api';
 import { CliApi } from '@bba/api/cli';
 import { CoaApi } from '@bba/api/coa';
 import { DimApi } from '@bba/api/dim';
@@ -41,6 +41,7 @@ import {
   formatMoney,
   formatQuantity,
   parseQuantity,
+  quantityText,
   todayInGuatemala
 } from '@bba/ui';
 import { NO_DIMENSIONS, loadDimensionOptions } from '@bba/widgets';
@@ -81,6 +82,7 @@ import {
   vatRateOn
 } from '../sale-rules';
 import { changeOf } from '../cash-rules';
+import { convertedPrice, quoteOpen } from '../quote-rules';
 import { myOpenSessions } from '../cash/cash-choices';
 import { loadAccounts, loadBankAccounts, loadCustomers, loadProducts } from './sale-choices';
 
@@ -178,6 +180,8 @@ type Line = ReturnType<typeof newLine>;
 export class SaleFormPage implements OnInit {
   /** The customer chosen by a customer's "Facturar" (UC-CLI-002 A3). */
   readonly cliente = input<string | undefined>();
+  /** 15a (UC-SAL-003 A12): the quote "Convertir a venta" converts. */
+  readonly cotizacion = input<string | undefined>();
 
   private readonly api = inject(SalApi);
   private readonly customersApi = inject(CliApi);
@@ -211,6 +215,11 @@ export class SaleFormPage implements OnInit {
   private discountProof: HeldProof | null = null;
   private readonly dialog = inject(MatDialog);
   private readonly key = new IdempotencyKey();
+  /** 15a (A12): the quote the sale converts, sent as `quoteId`; its prospect, when it has no customer, is said above the form. */
+  protected readonly quote = signal<QuoteResponse | null>(null);
+  /** 15a (A13): the quoted price each converted line takes once its list price is read; the list price stays beside it. */
+  private readonly quotedPrices = new Map<Line, number>();
+  protected readonly canCreateCustomer = this.session.can('customer.create');
 
   protected readonly customerId = new FormControl<string | null>(null, Validators.required);
   protected readonly saleDate = new FormControl(this.today, { nonNullable: true, validators: Validators.required });
@@ -244,6 +253,7 @@ export class SaleFormPage implements OnInit {
   protected readonly notesLength = SALE_NOTES_LENGTH;
   protected readonly descriptionLength = SALE_DESCRIPTION_LENGTH;
   protected readonly formatMoney = formatMoney;
+  protected readonly formatDate = formatDate;
   protected readonly limitText = formatMoney(FINAL_CONSUMER_LIMIT);
 
   private readonly formChanges = toSignal(this.form.valueChanges.pipe(startWith(null)));
@@ -496,10 +506,55 @@ export class SaleFormPage implements OnInit {
       const asked = idFilterOf(this.cliente());
       const chosen = customers.find((c) => c.id === asked) ?? customers.find((c) => c.finalConsumer) ?? null;
       if (chosen) this.customerId.setValue(chosen.id);
+      const quoteId = idFilterOf(this.cotizacion());
+      if (quoteId) await this.applyQuote(quoteId);
     } catch (error) {
       this.load.set({ state: 'error', error: toApiError(error) });
     }
   }
+
+  /**
+   * 15a (UC-SAL-003 A12): the quote's customer when it is active (a prospect's quote leaves the consumer final, the seller picks or
+   * requests the customer), its branch, discount, notes and lines, each line at its quoted price while the sale's date is not after
+   * the quote's validity, else at the day's list price at the branch (BR-INV-024). The seller may change anything; the sale is not
+   * compared with the quote. A quoted price other than the line's list price, like a typed one, and the quote's discount, like a
+   * typed one, ask the supervisor at "Emitir factura" (BR-SAL-023, the 15a list's decision 3).
+   */
+  private async applyQuote(id: string): Promise<void> {
+    let quote: QuoteResponse;
+    try {
+      quote = await firstValueFrom(this.api.getQuote({ path: { id } }));
+    } catch (error) {
+      this.toast.error(errorKey(toApiError(error).code));
+      return;
+    }
+    if (!quoteOpen(quote)) {
+      this.toast.error('sales.form.quoteNotOpen', { number: quote.number });
+      return;
+    }
+    const choices = this.choices();
+    if (!choices) return;
+    this.quote.set(quote);
+    if (quote.customer && choices.customers.some((c) => c.id === quote.customer!.id)) this.customerId.setValue(quote.customer.id);
+    if (choices.branchOptions.some((option) => option.value === quote.branch.id)) this.branchId.setValue(quote.branch.id);
+    this.discount.setValue(quote.discount > 0 ? quote.discount : null);
+    if (quote.notes) this.notes.setValue(quote.notes.slice(0, SALE_NOTES_LENGTH));
+    this.lines.clear();
+    for (const line of quote.lines ?? []) {
+      const row = this.addLine();
+      const price = convertedPrice(line.unitPrice, quote.validUntil, this.saleDate.value);
+      if (price !== null) this.quotedPrices.set(row, price);
+      row.patchValue({ description: line.description ?? '', quantity: quantityText(line.quantity) }, { emitEvent: false });
+      row.controls.productId.setValue(line.product.id);
+    }
+    if (this.lines.length === 0) this.addLine();
+  }
+
+  /** "Crear cliente" from a prospect's quote: the customers' page opens the request with its name and NIT (A12). */
+  protected readonly prospectCustomerLink = computed(() => {
+    const prospect = this.quote()?.prospect;
+    return prospect ? { nuevo: 'si', nombre: prospect.name, ...(prospect.nit ? { nit: prospect.nit } : {}) } : null;
+  });
 
   /**
    * A new customer re-syncs what depends on it (UC-SAL-003 step 1, BR-SAL-016, BR-CLI-007): the condition (credit when it has it,
@@ -574,7 +629,15 @@ export class SaleFormPage implements OnInit {
       }
     }
     await this.readBranchPrice(this.branchId.value, id);
-    if (row.controls.productId.value === id) this.propose(row, true);
+    if (row.controls.productId.value !== id) return;
+    this.propose(row, true);
+    const quoted = this.quotedPrices.get(row);
+    if (quoted !== undefined) {
+      // 15a (A13, BR-SAL-031): the quoted price over the list price just proposed, which the line keeps beside it, so a quoted price
+      // off the list asks the supervisor at "Emitir factura" as a typed one does (BR-SAL-023, the 15a list's decision 3).
+      this.quotedPrices.delete(row);
+      row.patchValue({ unitPrice: quoted });
+    }
   }
 
   /** Slice 12d (UC-INV-023): a product's list price at a branch, read once per branch and product; nothing without `product.read`. */
@@ -745,7 +808,8 @@ export class SaleFormPage implements OnInit {
         cashTendered: value.receivedIn === CASH ? value.cashTendered : null,
         discount: this.associateAtTill() ? 0 : (value.discount ?? 0),
         discountCosignatureId: this.associateAtTill() ? null : (this.discountProof?.id ?? null),
-        notes: value.notes
+        notes: value.notes,
+        quoteId: this.quote()?.id ?? null
       },
       value.lines.map((line, index) => ({
         productId: line.productId!,

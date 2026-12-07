@@ -145,6 +145,10 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Supplier payment | `CONTABILIZADO` (approved, its entry posted, UC-PAY-009) | success | Contabilizado (UC-PAY-006) |
 | Supplier payment | `RECHAZADO` (terminal, its number kept, BR-PAY-017) | danger | Rechazado (UC-PAY-011) |
 | Supplier payment | `ANULADO` (its entry reversed, BR-PAY-019) | neutral | Anulado (UC-PAY-010) |
+| Quote (cotización) | `ABIERTA` (open, its validity not ended, no live sale names it, BR-SAL-030) | info | Abierta (UC-SAL-020, UC-SAL-021) |
+| Quote (cotización) | `VENCIDA` (open, not converted, `validUntil` before today; still convertible at the day's prices) | warning | Vencida (UC-SAL-020, UC-SAL-021) |
+| Quote (cotización) | `CONVERTIDA` (a live sale names it, BR-SAL-031) | success | Convertida (UC-SAL-020, UC-SAL-021) |
+| Quote (cotización) | `ANULADA` (cancelled with a reason, terminal, UC-SAL-024) | neutral | Anulada (UC-SAL-020, UC-SAL-021) |
 | Receipt (cobro) | `CONTABILIZADO` (its entry `IN` posted at once, BR-SAL-019) | success | Contabilizado (UC-SAL-007, UC-SAL-008) |
 | Receipt (cobro) | `ANULADO` (its entry reversed, the sales' balances restored, BR-SAL-020) | neutral | Anulado (UC-SAL-010) |
 | Receipt (cobro) | `DEVUELTO` (its cheque returned by the bank, the sales owed again, BR-SAL-022; 10a-2) | warning | Devuelto (UC-SAL-011) |

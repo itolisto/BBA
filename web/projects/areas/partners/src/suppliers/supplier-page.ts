@@ -256,6 +256,15 @@ const REASON_LENGTH = 500;
                       (clicked)="openPayables()"
                     />
                   }
+                  @if (can('supplier_invoice.read') && can('payment.read')) {
+                    <bba-button
+                      variant="text"
+                      icon="list_alt"
+                      data-testid="supplier-statement"
+                      [label]="'partners.payables.statement' | translate"
+                      (clicked)="openStatement()"
+                    />
+                  }
                 </div>
               </div>
 
@@ -715,6 +724,11 @@ export class SupplierPage {
   /** UC-SUP-002 A3: the payables report filtered to this supplier (UC-PAY-005 A2). */
   protected openPayables(): void {
     void this.router.navigate(['/compras/cuentas-por-pagar'], { queryParams: { proveedor: this.id() } });
+  }
+
+  /** UC-PAY-030: the supplier's statement of account, a route of the purchasing area. */
+  protected openStatement(): void {
+    void this.router.navigate(['/compras/estado-de-cuenta'], { queryParams: { proveedor: this.id() } });
   }
 
   /** Every invoice of this supplier (UC-PAY-001 with the supplier). */

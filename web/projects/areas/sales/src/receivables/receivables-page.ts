@@ -58,7 +58,8 @@ const PRINT_MAX_ROWS = 5000;
  * every row; balance descending by default and sortable by balance or name; the date, the customer, the sort and the page in the URL
  * (`?fecha=&cliente=&orden=&pagina=`). The customer's name opens its open sales (UC-SAL-001 with the customer and "Con saldo"), and
  * "Ficha" its page for who holds `customer.read`; "Cobrar" for who holds `receipt.create` opens "Registrar cobro" with the customer
- * chosen (UC-SAL-009 A1). "Imprimir" (A3) loads every row and prints the table with its heading; "Descargar CSV" (A4) asks the API.
+ * chosen (UC-SAL-009 A1); "Estado de cuenta" for who also holds `receipt.read` opens the customer's statement up to the aging's
+ * date (UC-SAL-025). "Imprimir" (A3) loads every row and prints the table with its heading; "Descargar CSV" (A4) asks the API.
  */
 @Component({
   selector: 'bba-receivables-page',
@@ -186,7 +187,7 @@ const PRINT_MAX_ROWS = 5000;
                   @for (bucket of buckets; track bucket) {
                     <th scope="col" class="num">{{ 'sales.receivables.column.' + bucket | translate }}</th>
                   }
-                  @if (canCollect || canCustomers) {
+                  @if (canCollect || canCustomers || canStatement) {
                     <th scope="col" class="actions no-print">
                       <span class="sr-only">{{ 'sales.receivables.actions' | translate }}</span>
                     </th>
@@ -220,9 +221,19 @@ const PRINT_MAX_ROWS = 5000;
                         {{ bucketMoney(row[bucket]) }}
                       </td>
                     }
-                    @if (canCollect || canCustomers) {
+                    @if (canCollect || canCustomers || canStatement) {
                       <td class="actions no-print">
                         <div class="row-actions">
+                          @if (canStatement) {
+                            <a
+                              class="link"
+                              data-testid="statement-link"
+                              [routerLink]="['/ventas/estado-de-cuenta']"
+                              [queryParams]="{ cliente: row.customer.id, hasta: asOfFilter() }"
+                              [attr.aria-label]="'sales.statement.linkOf' | translate: { customer: row.customer.legalName }"
+                              >{{ 'sales.statement.link' | translate }}</a
+                            >
+                          }
                           @if (canCustomers) {
                             <a
                               class="link"
@@ -257,7 +268,7 @@ const PRINT_MAX_ROWS = 5000;
                   @for (bucket of buckets; track bucket) {
                     <td class="num cell-nowrap" [attr.data-bucket]="bucket">{{ bucketMoney(a.totals[bucket]) }}</td>
                   }
-                  @if (canCollect || canCustomers) {
+                  @if (canCollect || canCustomers || canStatement) {
                     <td class="no-print"></td>
                   }
                 </tr>
@@ -353,6 +364,8 @@ export class ReceivablesPage implements OnInit {
   protected readonly canCustomers = this.session.can('customer.read');
   /** UC-SAL-006: "Cobrar" on each row for who records receipts, to UC-SAL-009 with the customer chosen. */
   protected readonly canCollect = this.session.can('receipt.create');
+  /** UC-SAL-025: "Estado de cuenta" on each row, to the customer's statement up to the aging's date, for who also reads receipts. */
+  protected readonly canStatement = this.session.can('sale.read') && this.session.can('receipt.read');
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly downloading = signal(false);
   protected readonly customerChoices = signal<ComboOption[]>([]);

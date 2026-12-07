@@ -279,7 +279,8 @@
       "invoiceStatus": {
         "CONTABILIZADA": "Contabilizada",
         "ANULADA": "Anulada"
-      }
+      },
+      "statement": "Estado de cuenta"
     },
     "payments": {
       "title": "Pagos",
@@ -483,7 +484,8 @@
         },
         "collect": "Registrar cobro",
         "aging": "Antigüedad",
-        "paid": "Pagada"
+        "paid": "Pagada",
+        "statement": "Estado de cuenta"
       },
       "receipts": {
         "title": "Cobros",
