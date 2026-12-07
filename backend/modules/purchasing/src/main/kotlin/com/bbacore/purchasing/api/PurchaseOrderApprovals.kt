@@ -17,10 +17,13 @@ data class PurchaseOrderPending(
  */
 interface PurchaseOrderApprovals {
     /**
-     * [PurchaseOrderPending.review]: the orders `PENDIENTE_REVISION` (a level-1 order's single step, or a level-2 or level-3 order's
-     * validation, UC-PUR-006), those [actor] did not submit counted. [PurchaseOrderPending.authorization]: the orders
-     * `PENDIENTE_AUTORIZACION` (UC-PUR-007), those [actor] neither submitted nor reviewed counted, and a level-3 one only when
-     * [mayApproveUnlimited] (`purchase_order.approve_unlimited`). `waiting` holds every order at the step.
+     * R3 (BR-PUR-001 as revised 2026-12-07), by the round's own step count. [PurchaseOrderPending.review]: the orders
+     * `PENDIENTE_REVISION` the review takes (a level-1 order's single step, or a two-step round's validation, UC-PUR-006), those
+     * [actor] did not submit counted. [PurchaseOrderPending.authorization]: the orders the authorisation takes (UC-PUR-007): a
+     * level-2 order's single step, still `PENDIENTE_REVISION`, and the validated two-step rounds, `PENDIENTE_AUTORIZACION`; those
+     * [actor] neither submitted nor reviewed counted, and a level-3 one only when [mayApproveUnlimited]
+     * (`purchase_order.approve_unlimited`). `waiting` holds every order at the step. UC-PUR-001's `awaiting` filter lists the same
+     * orders.
      */
     fun pending(
         actor: UUID,

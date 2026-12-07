@@ -193,12 +193,12 @@ Supplier invoices are shared with UC-PAY. `purchase_order.approve_unlimited` and
 
 | Code | Meaning |
 |---|---|
-| `purchase_order.approve` | Authorise a reviewed purchase order of level 2 (BR-PUR-001), or reject it then (UC-PUR-007, UC-PUR-008) |
+| `purchase_order.approve` | Approve a purchase order up to Q25,000.00 in its single step (levels 1 and 2, R3; BR-PUR-001), or authorise a reviewed two-step one up to that amount; or reject it then (UC-PUR-007, UC-PUR-008) |
 | `purchase_order.approve_unlimited` | With `purchase_order.approve`, authorise or reject a reviewed purchase order of level 3, above Q25,000.00 (UC-PUR-007, UC-PUR-008) |
 | `purchase_order.cancel` | Cancel an approved purchase order (UC-PUR-009); a draft is cancelled by its creator with `purchase_order.create` |
 | `purchase_order.create` | Create a purchase order as a draft, and change, submit or cancel one's own draft (UC-PUR-003, UC-PUR-004, UC-PUR-005, UC-PUR-009) |
 | `purchase_order.read` | Read purchase orders and their approval (UC-PUR-001, UC-PUR-002) |
-| `purchase_order.review` | Review a submitted purchase order, which approves one of level 1, or reject it then (UC-PUR-006, UC-PUR-008) |
+| `purchase_order.review` | Review a submitted purchase order, which approves one of level 1 and validates a two-step one (level 3; R3), or reject it then (UC-PUR-006, UC-PUR-008) |
 | `supplier_invoice.approve` | Approve a supplier invoice (unused: no use case asks for it) |
 | `supplier_invoice.post` | Record a supplier invoice, which posts its entry (UC-PAY-003), and list a supplier's orders open for invoicing (UC-PUR-010) |
 | `supplier_invoice.read` | Read supplier invoices (UC-PAY-001, UC-PAY-002), and the payables balances on the supplier list and page (UC-SUP-001, UC-SUP-002); since slice 15a, with `payment.read`, a supplier's statement of account (UC-PAY-030) |

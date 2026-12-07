@@ -2,6 +2,7 @@ import type { OrderStepView, PurchaseOrderResponse } from '@bba/api';
 import {
   actionsOf,
   approvalLevel,
+  awaitingOf,
   draftBody,
   draftTotal,
   fieldPath,
@@ -9,7 +10,8 @@ import {
   orderListQuery,
   quoteNeeded,
   statusFilterOf,
-  timelineOf
+  timelineOf,
+  trayOf
 } from './order-rules';
 
 const ME = '00000000-0000-7000-8000-00000000000a';
@@ -116,6 +118,19 @@ describe('orderListQuery (UC-PUR-001)', () => {
     ).toEqual({ status: ['BORRADOR', 'APROBADA', 'FACTURADA'], from: '2026-11-30', q: '000012', sort: '-orderDate', page: 1, size: 50 });
   });
 
+  it('sends the tray as the step awaited (R3)', () => {
+    expect(orderListQuery({ bandeja: 'autorizar', estado: 'PENDIENTE_REVISION' }, 50)).toEqual({
+      awaiting: 'AUTHORIZATION',
+      status: ['PENDIENTE_REVISION'],
+      sort: '-orderDate',
+      page: 1,
+      size: 50
+    });
+    expect(trayOf('revisar')).toBe('REVIEW');
+    expect(trayOf('toString')).toBeNull();
+    expect(orderListQuery({ bandeja: 'otra' }, 50).awaiting).toBeUndefined();
+  });
+
   it('keeps at most 50 characters of the search', () => {
     expect(orderListQuery({ q: 'x'.repeat(60) }, 50).q).toHaveLength(50);
     expect(statusFilterOf(undefined)).toEqual([]);
@@ -131,10 +146,10 @@ describe('fieldPath', () => {
 });
 
 describe('actionsOf (UC-PUR-002 step 5)', () => {
-  const round = (submittedBy: string, validatedBy: string | null = null) => ({
+  const round = (submittedBy: string, validatedBy: string | null = null, stepCount = 2) => ({
     number: 1,
     status: 'OPEN' as const,
-    stepCount: 2,
+    stepCount,
     submittedBy,
     validatedBy,
     closedBy: null,
@@ -149,7 +164,7 @@ describe('actionsOf (UC-PUR-002 step 5)', () => {
   });
 
   it('bars the submitter from the review and the reviewer from the authorisation', () => {
-    const pending = order({ status: 'PENDIENTE_REVISION', round: round(ME) });
+    const pending = order({ status: 'PENDIENTE_REVISION', approvalLevel: 3, round: round(ME) });
     expect(actionsOf(pending, ME, holding('purchase_order.review')).review).toEqual({ show: true, barred: 'SUBMITTER' });
     expect(actionsOf(pending, OTHER, holding('purchase_order.review')).reject).toEqual({ show: true, barred: null });
     expect(actionsOf(pending, OTHER, holding('purchase_order.approve')).approve.show).toBe(false);
@@ -158,6 +173,29 @@ describe('actionsOf (UC-PUR-002 step 5)', () => {
     expect(actionsOf(reviewed, OTHER, holding('purchase_order.approve')).approve).toEqual({ show: true, barred: 'VALIDATOR' });
     expect(actionsOf(reviewed, THIRD, holding('purchase_order.approve')).approve).toEqual({ show: true, barred: null });
     expect(actionsOf(reviewed, THIRD, holding('purchase_order.review')).review.show).toBe(false);
+  });
+
+  it('gives a one-step round to the step its level awaits (R3)', () => {
+    const small = order({ status: 'PENDIENTE_REVISION', approvalLevel: 1, round: round(ME, null, 1) });
+    expect(awaitingOf(small)).toBe('REVIEW');
+    expect(actionsOf(small, OTHER, holding('purchase_order.review')).review).toEqual({ show: true, barred: null });
+    expect(actionsOf(small, OTHER, holding('purchase_order.review')).approve.show).toBe(false);
+    expect(actionsOf(small, OTHER, holding('purchase_order.approve')).approve).toEqual({ show: true, barred: null });
+    expect(actionsOf(small, OTHER, holding('purchase_order.approve')).reject).toEqual({ show: true, barred: null });
+    expect(actionsOf(small, ME, holding('purchase_order.approve')).approve).toEqual({ show: true, barred: 'SUBMITTER' });
+
+    const middle = order({ status: 'PENDIENTE_REVISION', approvalLevel: 2, round: round(ME, null, 1) });
+    expect(awaitingOf(middle)).toBe('AUTHORIZATION');
+    expect(actionsOf(middle, OTHER, holding('purchase_order.review')).review.show).toBe(false);
+    expect(actionsOf(middle, OTHER, holding('purchase_order.review')).reject.show).toBe(false);
+    expect(actionsOf(middle, OTHER, holding('purchase_order.approve')).approve).toEqual({ show: true, barred: null });
+    expect(actionsOf(middle, OTHER, holding('purchase_order.approve')).reject).toEqual({ show: true, barred: null });
+
+    // A level-2 round opened before R3 keeps its two steps.
+    const legacy = order({ status: 'PENDIENTE_REVISION', approvalLevel: 2, round: round(ME) });
+    expect(awaitingOf(legacy)).toBe('REVIEW');
+    expect(actionsOf(legacy, OTHER, holding('purchase_order.approve')).approve.show).toBe(false);
+    expect(awaitingOf(order({ status: 'APROBADA' }))).toBeNull();
   });
 
   it('asks for management at level 3', () => {
@@ -187,14 +225,15 @@ describe('timelineOf (UC-PUR-002)', () => {
     actor: { id: ME, name: 'Yo' },
     occurredAt: '2026-11-23T15:00:00Z'
   });
-  const rounds = (...kinds: OrderStepView['kind'][]) => [
-    { number: 1, status: 'OPEN' as const, stepCount: 2, openedAt: '2026-11-23T15:00:00Z', steps: kinds.map(step) }
+  const roundsOf = (stepCount: number, ...kinds: OrderStepView['kind'][]) => [
+    { number: 1, status: 'OPEN' as const, stepCount, openedAt: '2026-11-23T15:00:00Z', steps: kinds.map(step) }
   ];
+  const rounds = (...kinds: OrderStepView['kind'][]) => roundsOf(2, ...kinds);
   const states = (views: ReturnType<typeof timelineOf>) => views.map((view) => `${view.stage}:${view.state}`);
 
   it('has two stages at level 1 and three above', () => {
     expect(states(timelineOf({ status: 'BORRADOR', approvalLevel: 1, rounds: [] }))).toEqual(['capture:current', 'review:pending']);
-    expect(states(timelineOf({ status: 'APROBADA', approvalLevel: 1, rounds: rounds('SUBMIT', 'APPROVE') }))).toEqual([
+    expect(states(timelineOf({ status: 'APROBADA', approvalLevel: 1, rounds: roundsOf(1, 'SUBMIT', 'APPROVE') }))).toEqual([
       'capture:done',
       'review:done'
     ]);
@@ -202,6 +241,23 @@ describe('timelineOf (UC-PUR-002)', () => {
       'capture:done',
       'review:done',
       'authorisation:current'
+    ]);
+  });
+
+  it('gives a level-2 order one stage, its authorisation (R3), unless its round opened with two', () => {
+    expect(states(timelineOf({ status: 'BORRADOR', approvalLevel: 2, rounds: [] }))).toEqual(['capture:current', 'authorisation:pending']);
+    expect(states(timelineOf({ status: 'PENDIENTE_REVISION', approvalLevel: 2, rounds: roundsOf(1, 'SUBMIT') }))).toEqual([
+      'capture:done',
+      'authorisation:current'
+    ]);
+    expect(states(timelineOf({ status: 'RECHAZADA', approvalLevel: 2, rounds: roundsOf(1, 'SUBMIT', 'REJECT') }))).toEqual([
+      'capture:done',
+      'authorisation:rejected'
+    ]);
+    expect(states(timelineOf({ status: 'BORRADOR', approvalLevel: 3, rounds: [] }))).toEqual([
+      'capture:current',
+      'review:pending',
+      'authorisation:pending'
     ]);
   });
 

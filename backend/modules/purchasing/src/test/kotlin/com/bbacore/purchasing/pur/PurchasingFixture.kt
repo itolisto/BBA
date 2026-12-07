@@ -219,9 +219,9 @@ internal class PurchasingCompany(
         by: TestClient = buyer,
     ): String = draft(total, by).also { submit(it, by).andExpect(status().isOk) }
 
-    /** A level-2 or level-3 order submitted by the buyer and reviewed by the reviewer (unless [by] says otherwise). */
+    /** A two-step (level-3, R3) order submitted by the buyer and reviewed by the reviewer (unless [by] says otherwise). */
     fun reviewed(
-        total: Long = 1_000_000,
+        total: Long = 2_500_001,
         submitter: TestClient = buyer,
         by: TestClient = reviewer,
     ): String = pending(total, submitter).also { review(it, by).andExpect(status().isOk) }

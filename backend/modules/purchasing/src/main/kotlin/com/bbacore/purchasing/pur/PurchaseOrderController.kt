@@ -55,7 +55,7 @@ internal class PurchaseOrderController(
         ListSpec(
             sortable = setOf("orderDate", "number", "total"),
             defaultSort = listOf(SortKey("orderDate", descending = true)),
-            filters = setOf(STATUS, SUPPLIER_ID, BRANCH_ID, FROM, TO, Q),
+            filters = setOf(STATUS, SUPPLIER_ID, BRANCH_ID, FROM, TO, Q, AWAITING),
         )
 
     @RequiresPermission(PurPermissions.PURCHASE_ORDER_READ)
@@ -82,6 +82,12 @@ internal class PurchaseOrderController(
         description = "Part of the number, any case",
         schema = Schema(type = "string", maxLength = MAX_Q),
     )
+    @Parameter(
+        name = AWAITING,
+        `in` = ParameterIn.QUERY,
+        description = "The open orders waiting for the review or for the authorisation (R3, BR-PUR-001)",
+        schema = Schema(implementation = OrderAwaiting::class),
+    )
     @Parameter(name = "page", `in` = ParameterIn.QUERY, schema = Schema(type = "integer", minimum = "1", defaultValue = "1"))
     @Parameter(
         name = "size",
@@ -107,7 +113,12 @@ internal class PurchaseOrderController(
                 if (it.length > MAX_Q || JsonBody.hasControlCharacter(it)) throw invalid(Q)
                 it.trim().ifEmpty { null }
             }
-        return orders.list(list, OrderFilter(statuses, supplier, branch, from, to, q))
+        val awaiting =
+            single(list, AWAITING)?.let { value ->
+                OrderAwaiting.entries.firstOrNull { it.name == value }
+                    ?: throw invalid(AWAITING)
+            }
+        return orders.list(list, OrderFilter(statuses, supplier, branch, from, to, q, awaiting))
     }
 
     @RequiresPermission(PurPermissions.SUPPLIER_INVOICE_POST)
@@ -409,6 +420,7 @@ internal class PurchaseOrderController(
         const val FROM = "from"
         const val TO = "to"
         const val Q = "q"
+        const val AWAITING = "awaiting"
         const val ORDER_DATE = "orderDate"
         const val REQUIRED_DATE = "requiredDate"
         const val QUOTE_REFERENCE = "quoteReference"

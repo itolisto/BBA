@@ -194,7 +194,7 @@ class SupplierInvoiceDatabaseApiTest : AbstractApiTest() {
             expect = "with a live invoice is not cancelled",
         )
         // L1: at authorisation, the round's validator rejects.
-        val authorising = c.po.reviewed(1_000_000)
+        val authorising = c.po.reviewed(2_500_001)
         val round = c.po.roundOf(authorising)["id"]
         refused(
             "INSERT INTO approval_step (tenant_id, round_id, kind, actor_id, occurred_at, reason) " +

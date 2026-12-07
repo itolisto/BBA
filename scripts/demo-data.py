@@ -428,10 +428,9 @@ def main():
     o1 = order([("AB-001", 500, 2.40)], notes="Reposición de agua pura")
     compras.act("/purchase-orders/%s/submit" % o1["id"])
     revisor.act("/purchase-orders/%s/review" % o1["id"])
-    # Level 2 (Q12,000.00): reviewed and authorised, left approved and not invoiced (the live invoice).
+    # Level 2 (Q12,000.00): authorised in one step (R3), left approved and not invoiced (the live invoice).
     o2 = order([("AB-003", 1500, 8.00)], quote="COT-2026-0142", notes="Arroz para la campaña de diciembre")
     compras.act("/purchase-orders/%s/submit" % o2["id"])
-    revisor.act("/purchase-orders/%s/review" % o2["id"])
     logistica.act("/purchase-orders/%s/approve" % o2["id"])
     # Level 3 (Q28,800.00): reviewed, waits for the administrator (live).
     o3 = order([("AB-005", 1200, 24.00)], quote="COT-2026-0150", notes="Aceite, compra grande")

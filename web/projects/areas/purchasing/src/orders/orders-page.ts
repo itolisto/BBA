@@ -39,7 +39,9 @@ import {
   orderPageOf,
   orderSortOf,
   searchOf,
-  statusFilterOf
+  statusFilterOf,
+  TRAYS,
+  trayOf
 } from '../order-rules';
 import { branchOptions, loadBranches, loadSuppliers, supplierOptions } from '@bba/widgets';
 
@@ -49,9 +51,10 @@ type Load =
 const SIZE = 50;
 
 /**
- * "Órdenes de compra" (UC-PUR-001): the company's orders, newest order date first, filtered by the status chips ("Por revisar" and
- * "Por autorizar" are the reviewer's and the authoriser's trays), supplier, branch, dates and a number search, sortable by date,
- * number and total; all in the URL (`?estado=PENDIENTE_REVISION&proveedor=&sucursal=&desde=&hasta=&q=&orden=&pagina=`). No total:
+ * "Órdenes de compra" (UC-PUR-001): the company's orders, newest order date first, filtered by the trays ("Por revisar" and
+ * "Por autorizar", the step an open order waits for, `awaiting`, R3: a level-2 order waits for its authorisation while still
+ * pending review), the status chips, supplier, branch, dates and a number search, sortable by date, number and total; all in the
+ * URL (`?bandeja=revisar&estado=PENDIENTE_REVISION&proveedor=&sucursal=&desde=&hasta=&q=&orden=&pagina=`). No total:
  * pages say only whether there is a next one. The supplier and branch filters are offered to who may read their source
  * (`supplier.read`, `stock.read`). "Nueva orden" for who holds `purchase_order.create` (UC-PUR-003); a row opens the order.
  */
@@ -89,6 +92,15 @@ const SIZE = 50;
         }
       </div>
     </bba-page-header>
+
+    <bba-button-toggle-group
+      data-testid="tray-chips"
+      [label]="'purchasing.list.tray' | translate"
+      [options]="trayOptions"
+      [multiple]="false"
+      [selected]="trayFilter()"
+      (selectedChange)="pickTray($event)"
+    />
 
     <bba-button-toggle-group
       data-testid="status-chips"
@@ -268,6 +280,7 @@ const SIZE = 50;
   `
 })
 export class OrdersPage implements OnInit {
+  readonly bandeja = input<string | undefined>();
   readonly estado = input<string | undefined>();
   readonly proveedor = input<string | undefined>();
   readonly sucursal = input<string | undefined>();
@@ -300,8 +313,13 @@ export class OrdersPage implements OnInit {
     value,
     label: this.label(`chip.${value}`, value)
   }));
+  protected readonly trayOptions: ToggleOption[] = Object.keys(TRAYS).map((value) => ({
+    value,
+    label: this.label(`tray.${value}`, value)
+  }));
   private generation = 0;
 
+  protected readonly trayFilter = computed(() => (trayOf(this.bandeja()) ? [this.bandeja()!] : []));
   protected readonly statusFilter = computed(() => statusFilterOf(this.estado()));
   protected readonly supplierFilter = computed(() => idFilterOf(this.proveedor()));
   protected readonly branchFilter = computed(() => idFilterOf(this.sucursal()));
@@ -313,11 +331,13 @@ export class OrdersPage implements OnInit {
   protected readonly filtered = computed(
     () =>
       this.statusFilter().length > 0 ||
+      this.trayFilter().length > 0 ||
       !!(this.supplierFilter() || this.branchFilter() || this.fromFilter() || this.toFilter() || this.qFilter())
   );
 
   constructor() {
     effect(() => {
+      this.trayFilter();
       this.statusFilter();
       this.supplierFilter();
       this.branchFilter();
@@ -361,6 +381,10 @@ export class OrdersPage implements OnInit {
     return formatDate(iso);
   }
 
+  protected pickTray(trays: readonly string[]): void {
+    this.navigate({ bandeja: trays[0] ?? null, pagina: null });
+  }
+
   protected pickStatuses(statuses: readonly string[]): void {
     const ordered = ORDER_STATUSES.filter((status) => statuses.includes(status));
     this.navigate({ estado: ordered.length === 0 ? null : ordered.join(','), pagina: null });
@@ -389,7 +413,7 @@ export class OrdersPage implements OnInit {
     this.from.setValue('', { emitEvent: false });
     this.to.setValue('', { emitEvent: false });
     this.searchKey.update((key) => key + 1);
-    this.navigate({ estado: null, proveedor: null, sucursal: null, desde: null, hasta: null, q: null, pagina: null });
+    this.navigate({ bandeja: null, estado: null, proveedor: null, sucursal: null, desde: null, hasta: null, q: null, pagina: null });
   }
 
   protected create(): void {
@@ -423,6 +447,7 @@ export class OrdersPage implements OnInit {
     try {
       const query = orderListQuery(
         {
+          bandeja: this.bandeja(),
           estado: this.estado(),
           proveedor: this.proveedor(),
           sucursal: this.sucursal(),

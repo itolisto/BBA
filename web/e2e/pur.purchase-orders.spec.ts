@@ -74,7 +74,7 @@ test.describe('UC-PUR-001 List purchase orders', () => {
 
 test.describe('UC-PUR-002 See a purchase order and its approval', () => {
   test('TC-PUR-002-01 order page with its actions', async ({ page, browser }) => {
-    const team = await people(page, browser, 'reviewer');
+    const team = await people(page, browser, 'reviewer', 'logistics');
     let id: string | null = null;
     try {
       const order = await createOrder(page, 2);
@@ -91,20 +91,27 @@ test.describe('UC-PUR-002 See a purchase order and its approval', () => {
       await expect(lines.locator('tfoot')).toContainText('Total (IVA incluido)');
       await expect(page.getByTestId('order-total')).toHaveText('Q 6,900.00');
       await expect(page.getByTestId('order-level')).toContainText('Nivel 2');
+      // R3: a level-2 order takes one step, its authorisation.
       const timeline = page.getByTestId('timeline');
-      await expect(timeline.locator('li')).toHaveCount(3);
+      await expect(timeline.locator('li')).toHaveCount(2);
       await expect(timeline.locator('li[data-step="1"]')).toHaveAttribute('data-state', 'done');
       await expect(timeline.locator('li[data-step="1"]')).toContainText('Compras Demo');
       await expect(timeline.locator('li[data-step="2"]')).toHaveAttribute('data-state', 'current');
+      await expect(timeline.locator('li[data-step="2"]')).toContainText('Espera la autorización del gerente de logística');
       // The assistant submitted it: no review, and a pending order cannot be changed.
       await expect(page.getByTestId('review')).toHaveCount(0);
       await expect(page.getByTestId('edit')).toHaveCount(0);
 
       const reviewer = team.reviewer!;
       await reviewer.goto(`/compras/ordenes/${order.id}`);
-      await expect(reviewer.getByTestId('review').getByRole('button')).toBeEnabled();
-      await expect(reviewer.getByTestId('reject').getByRole('button')).toBeEnabled();
-      await expect(reviewer.getByTestId('edit')).toHaveCount(0);
+      await expect(reviewer.getByTestId('order-actions')).toHaveCount(0);
+
+      const logistics = team.logistics!;
+      await logistics.goto(`/compras/ordenes/${order.id}`);
+      await expect(logistics.getByTestId('approve').getByRole('button')).toBeEnabled();
+      await expect(logistics.getByTestId('reject').getByRole('button')).toBeEnabled();
+      await expect(logistics.getByTestId('review')).toHaveCount(0);
+      await expect(logistics.getByTestId('edit')).toHaveCount(0);
     } finally {
       await finish(team, id);
     }
@@ -248,8 +255,8 @@ test.describe('UC-PUR-006 Review a purchase order', () => {
       await act(page, order.id, 'submit');
       const reviewer = team.reviewer!;
       await reviewer.goto('/compras/ordenes');
-      await reviewer.getByTestId('status-chips').getByRole('button', { name: 'Por revisar' }).click();
-      await expect(reviewer).toHaveURL(/estado=PENDIENTE_REVISION/);
+      await reviewer.getByTestId('tray-chips').getByRole('button', { name: 'Por revisar' }).click();
+      await expect(reviewer).toHaveURL(/bandeja=revisar/);
       await reviewer.getByTestId('orders').locator(`tbody tr[data-number="${order.number}"]`).getByTestId('order-link').click();
       await reviewer.getByTestId('review').click();
       await expect(reviewer.getByRole('dialog')).toContainText('Con su revisión la orden queda aprobada.');
@@ -268,7 +275,7 @@ test.describe('UC-PUR-006 Review a purchase order', () => {
 });
 
 test.describe('UC-PUR-007 Authorise a purchase order', () => {
-  test('TC-PUR-007-01 full flow on screen: draft, submit, review, authorise', async ({ page, browser }) => {
+  test('TC-PUR-007-01 full flow on screen: draft, submit, authorise (R3: level 2 in one step)', async ({ page, browser }) => {
     const team = await people(page, browser, 'reviewer', 'logistics');
     const reviewer = team.reviewer!;
     const logistics = team.logistics!;
@@ -294,40 +301,32 @@ test.describe('UC-PUR-007 Authorise a purchase order', () => {
       const order = await orderOf(page, id);
       await expect(status(page)).toHaveText('Pendiente de revisión');
       await expect(page.getByTestId('review')).toHaveCount(0);
-
-      // Pending review: the logistics manager has no review to do.
-      await logistics.goto(`/compras/ordenes/${id}`);
-      await expect(status(logistics)).toHaveText('Pendiente de revisión');
-      await expect(logistics.getByTestId('review')).toHaveCount(0);
-      await expect(logistics.getByTestId('approve')).toHaveCount(0);
-
-      await reviewer.goto('/compras/ordenes?estado=PENDIENTE_REVISION');
-      await reviewer.getByTestId('orders').locator(`tbody tr[data-number="${order.number}"]`).getByTestId('order-link').click();
-      await reviewer.getByTestId('review').click();
-      await expect(reviewer.getByRole('dialog')).toContainText('pasará a autorización');
-      await confirmDialog(reviewer, 'Revisar');
-      await expect(reviewer.getByText('La orden pasó a autorización.')).toBeVisible();
-      await expect(status(reviewer)).toHaveText('Pendiente de autorización');
-      await expect(reviewer.getByTestId('approve')).toHaveCount(0);
-
-      // Pending authorisation: the assistant sees nothing to do.
-      await page.reload();
-      await expect(status(page)).toHaveText('Pendiente de autorización');
       await expect(page.getByTestId('order-actions')).toHaveCount(0);
 
+      // R3: a level-2 order's single step is the authorisation's, so it is not in the reviewer's tray and has no review.
+      await reviewer.goto('/compras/ordenes?bandeja=revisar');
+      await expect(reviewer.getByTestId('orders').locator(`tbody tr[data-number="${order.number}"]`)).toHaveCount(0);
+      await reviewer.goto(`/compras/ordenes/${id}`);
+      await expect(status(reviewer)).toHaveText('Pendiente de revisión');
+      await expect(reviewer.getByTestId('review')).toHaveCount(0);
+      await expect(reviewer.getByTestId('approve')).toHaveCount(0);
+
       await logistics.goto('/compras/ordenes');
-      await logistics.getByTestId('status-chips').getByRole('button', { name: 'Por autorizar' }).click();
+      await logistics.getByTestId('tray-chips').getByRole('button', { name: 'Por autorizar' }).click();
+      await expect(logistics).toHaveURL(/bandeja=autorizar/);
       await logistics.getByTestId('orders').locator(`tbody tr[data-number="${order.number}"]`).getByTestId('order-link').click();
+      await expect(status(logistics)).toHaveText('Pendiente de revisión');
       await logistics.getByTestId('approve').click();
       await expect(logistics.getByRole('dialog')).toContainText('Q 7,000.00');
       await confirmDialog(logistics, 'Autorizar');
       await expect(logistics.getByText('Se autorizó la orden.')).toBeVisible();
       await expect(status(logistics)).toHaveText('Aprobada');
       const timeline = logistics.getByTestId('timeline');
+      await expect(timeline.locator('li')).toHaveCount(2);
       await expect(timeline.locator('li[data-step="1"]')).toContainText('Compras Demo');
-      await expect(timeline.locator('li[data-step="2"]')).toContainText('Revisor Demo');
-      await expect(timeline.locator('li[data-step="3"]')).toContainText('Logística Demo');
-      await expect(timeline.locator('li[data-state="done"]')).toHaveCount(3);
+      await expect(timeline.locator('li[data-step="2"]')).toContainText('Autorización');
+      await expect(timeline.locator('li[data-step="2"]')).toContainText('Logística Demo');
+      await expect(timeline.locator('li[data-state="done"]')).toHaveCount(2);
     } finally {
       await finish(team, id);
     }

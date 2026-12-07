@@ -11,6 +11,7 @@
       "subtitle": "Pedidos a proveedores y su aprobación por monto",
       "new": "Nueva orden",
       "status": "Estado de la orden",
+      "tray": "Bandeja de aprobación",
       "search": "Número de orden",
       "supplier": "Proveedor",
       "branch": "Sucursal",
@@ -21,10 +22,14 @@
       "emptyBody": "Prepare la primera con «Nueva orden»: se guarda como borrador hasta que la envíe a revisión.",
       "emptyBodyReader": "Las órdenes que prepare compras aparecerán aquí."
     },
+    "tray": {
+      "revisar": "Por revisar",
+      "autorizar": "Por autorizar"
+    },
     "chip": {
       "BORRADOR": "Borrador",
-      "PENDIENTE_REVISION": "Por revisar",
-      "PENDIENTE_AUTORIZACION": "Por autorizar",
+      "PENDIENTE_REVISION": "Pendientes de revisión",
+      "PENDIENTE_AUTORIZACION": "Pendientes de autorización",
       "APROBADA": "Aprobadas",
       "FACTURADA_PARCIAL": "Facturadas parcialmente",
       "FACTURADA": "Facturadas",
@@ -80,7 +85,7 @@
     "level": {
       "label": "Nivel {{level}}:",
       "1": "la revisión de compras la aprueba.",
-      "2": "revisión de compras y autorización del gerente de logística.",
+      "2": "la autorización del gerente de logística la aprueba.",
       "3": "revisión de compras y autorización de Dirección."
     },
     "stage": {

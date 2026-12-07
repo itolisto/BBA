@@ -18,6 +18,7 @@ export interface OrderJson {
   approvalLevel: number;
   total: number;
   version: number;
+  round?: { stepCount: number } | null;
 }
 
 /** The first company's seeded active supplier (db/seeds/080) and branch (060) the specs order from. */
@@ -102,8 +103,9 @@ export interface People {
 
 /**
  * Leaves an order in a terminal state, since orders are never deleted (UseCase-PUR.md): the creator cancels a draft, the reviewer
- * rejects one pending review, the logistics manager (management at level 3) rejects one pending authorisation, and the reviewer
- * cancels an approved one. A rejected or cancelled order is left as it is.
+ * rejects one pending review (the logistics manager a level-2 one, whose single step is the authorisation's, R3), the logistics
+ * manager (management at level 3) rejects one pending authorisation, and the reviewer cancels an approved one. A rejected or
+ * cancelled order is left as it is.
  */
 export async function finish(people: Partial<People>, id: string | null): Promise<void> {
   if (!id) return;
@@ -115,9 +117,11 @@ export async function finish(people: Partial<People>, id: string | null): Promis
     case 'BORRADOR':
       if (people.purchasing) await act(people.purchasing, id, 'cancel', reason);
       break;
-    case 'PENDIENTE_REVISION':
-      if (people.reviewer) await act(people.reviewer, id, 'reject', reason);
+    case 'PENDIENTE_REVISION': {
+      const page = order.approvalLevel === 2 && order.round?.stepCount === 1 ? people.logistics : people.reviewer;
+      if (page) await act(page, id, 'reject', reason);
       break;
+    }
     case 'PENDIENTE_AUTORIZACION': {
       const page = order.approvalLevel === 3 ? people.admin : people.logistics;
       if (page) await act(page, id, 'reject', reason);

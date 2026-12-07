@@ -36,6 +36,7 @@ import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.platform.api.time.BusinessDate
 import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.sql.ResultSet
@@ -123,6 +124,22 @@ internal class PurchaseOrderService(
         filter.q?.let {
             conditions += "number ILIKE :q ESCAPE '\\'"
             params["q"] = "%" + it.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        }
+        filter.awaiting?.let { awaiting ->
+            // R3's table (awaitingOf) needs the round's own count, which the engine keeps: its open rounds (tens per company).
+            // The actor only marks segregation, which a list ignores.
+            val open = approvals.open(setOf(SubjectType.PURCHASE_ORDER), NOBODY)
+            params["oneStep"] = SqlArrayValue("uuid", *open.filter { it.stepCount == 1 }.map { it.roundId }.toTypedArray())
+            params["twoStep"] = SqlArrayValue("uuid", *open.filter { it.stepCount == 2 }.map { it.roundId }.toTypedArray())
+            conditions +=
+                when (awaiting) {
+                    OrderAwaiting.REVIEW ->
+                        "status = 'PENDIENTE_REVISION' AND (current_round_id = ANY(:twoStep) " +
+                            "OR (approval_level = 1 AND current_round_id = ANY(:oneStep)))"
+                    OrderAwaiting.AUTHORIZATION ->
+                        "(status = 'PENDIENTE_AUTORIZACION' " +
+                            "OR (status = 'PENDIENTE_REVISION' AND approval_level <> 1 AND current_round_id = ANY(:oneStep)))"
+                }
         }
         val order =
             request.sort.joinToString(", ") { key ->
@@ -310,7 +327,10 @@ internal class PurchaseOrderService(
         return get(id)
     }
 
-    /** UC-PUR-006: at level 1 the review approves; above, it validates. */
+    /**
+     * UC-PUR-006: a one-step round of a level-1 order is approved by the review; a two-step round is validated by it; a one-step
+     * round of a level-2 order is the authorisation's alone (E6, R3).
+     */
     @Transactional
     fun review(
         id: UUID,
@@ -319,9 +339,13 @@ internal class PurchaseOrderService(
     ): PurchaseOrderResponse {
         val row = locked(id, expectedVersion) // E5
         requireStatus(row, OrderStatus.PENDIENTE_REVISION) // E2
-        requireActiveSupplier(row) // E4
         val roundId = checkNotNull(row.roundId)
         val round = checkNotNull(approvals.summaries(listOf(roundId))[roundId])
+        // E6 (BR-PUR-001, R3): the order waits for its authorisation, which needs `purchase_order.approve`.
+        if (awaitingOf(row.status, round.stepCount, row.approvalLevel) != OrderAwaiting.REVIEW) {
+            throw forbidden(PurPermissions.PURCHASE_ORDER_APPROVE)
+        }
+        requireActiveSupplier(row) // E4
         // E3: the engine refuses the submitter.
         val status =
             if (round.stepCount == 1) {
@@ -345,7 +369,10 @@ internal class PurchaseOrderService(
         return get(id)
     }
 
-    /** UC-PUR-007. */
+    /**
+     * UC-PUR-007: the authorisation of a validated two-step round (`PENDIENTE_AUTORIZACION`), or the single step of a one-step round
+     * (`PENDIENTE_REVISION`, R3: level 2 always, level 1 as the review's alternative).
+     */
     @Transactional
     fun approve(
         id: UUID,
@@ -353,10 +380,13 @@ internal class PurchaseOrderService(
         session: CurrentSession,
     ): PurchaseOrderResponse {
         val row = locked(id, expectedVersion) // E6
-        requireStatus(row, OrderStatus.PENDIENTE_AUTORIZACION) // E4
-        if (row.approvalLevel == 3) requirePermission(session, PurPermissions.PURCHASE_ORDER_APPROVE_UNLIMITED) // E2
+        val roundId = row.roundId
+        val round = roundId?.let { approvals.summaries(listOf(it))[it] }
+        val oneStep = row.status == OrderStatus.PENDIENTE_REVISION && round?.stepCount == 1
+        if (row.status != OrderStatus.PENDIENTE_AUTORIZACION && !oneStep) throw statusInvalid(row) // E4
+        if (row.approvalLevel == UNLIMITED_LEVEL) requirePermission(session, PurPermissions.PURCHASE_ORDER_APPROVE_UNLIMITED) // E2
         requireActiveSupplier(row) // E5
-        approvals.approve(checkNotNull(row.roundId), session.userId) // E3
+        approvals.approve(checkNotNull(roundId), session.userId) // E3
         transition(row, OrderStatus.APROBADA, session)
         audit.write(
             AuditEvent(
@@ -371,6 +401,7 @@ internal class PurchaseOrderService(
                         "status" to OrderStatus.APROBADA.name,
                         "total" to row.total,
                         "approvalLevel" to row.approvalLevel,
+                        "stepCount" to checkNotNull(round).stepCount,
                     ),
             ),
         )
@@ -399,18 +430,22 @@ internal class PurchaseOrderService(
         if (row.status != OrderStatus.PENDIENTE_REVISION && row.status != OrderStatus.PENDIENTE_AUTORIZACION) {
             throw statusInvalid(row) // E4
         }
-        if (row.status == OrderStatus.PENDIENTE_REVISION) {
-            requirePermission(session, PurPermissions.PURCHASE_ORDER_REVIEW)
-        } else {
-            requirePermission(session, PurPermissions.PURCHASE_ORDER_APPROVE)
-            if (row.approvalLevel == 3) requirePermission(session, PurPermissions.PURCHASE_ORDER_APPROVE_UNLIMITED)
+        val roundId = checkNotNull(row.roundId)
+        val round = checkNotNull(approvals.summaries(listOf(roundId))[roundId])
+        // E1: the permission of the step the rejection replaces (R3's table, `awaitingOf`): a one-step level-1 round is the review's
+        // or the authorisation's, so either code rejects it.
+        when {
+            row.status == OrderStatus.PENDIENTE_REVISION && round.stepCount == 1 && row.approvalLevel == 1 -> Unit
+            awaitingOf(row.status, round.stepCount, row.approvalLevel) == OrderAwaiting.REVIEW ->
+                requirePermission(session, PurPermissions.PURCHASE_ORDER_REVIEW)
+            else -> {
+                requirePermission(session, PurPermissions.PURCHASE_ORDER_APPROVE)
+                if (row.approvalLevel == UNLIMITED_LEVEL) requirePermission(session, PurPermissions.PURCHASE_ORDER_APPROVE_UNLIMITED)
+            }
         }
         requireVersion(row, expectedVersion) // E5
-        val roundId = checkNotNull(row.roundId)
         // E3: at authorisation the reviewer may not reject (BR-PUR-002); the engine refuses the submitter.
-        if (row.status == OrderStatus.PENDIENTE_AUTORIZACION &&
-            approvals.summaries(listOf(roundId))[roundId]?.validatedBy == session.userId
-        ) {
+        if (row.status == OrderStatus.PENDIENTE_AUTORIZACION && round.validatedBy == session.userId) {
             throw segregationOfDuties(StepKind.REJECT, RoundRole.VALIDATOR)
         }
         approvals.reject(roundId, session.userId, reason)
@@ -1006,6 +1041,9 @@ internal class PurchaseOrderService(
         const val COST_CENTER_ID = "costCenterId"
         private const val SUPPLIER_ACTIVE = "ACTIVO"
         private const val PRODUCT_KIND = "PRODUCTO"
+
+        /** No user: the actor `Approvals.open` marks segregation for, which the list's `awaiting` filter does not use. */
+        private val NOBODY = UUID(0, 0)
 
         /** `OC-YYYY-NNNNNN`: the year's characters. */
         private const val YEAR_START = 3

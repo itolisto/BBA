@@ -43,7 +43,10 @@ interface Team {
   readonly logistics: Page;
 }
 
-/** An approved order of two lines (12 units of the stock product at its branch and a fumigation service), and the people who approved it. */
+/**
+ * An approved order of two lines (12 units of the stock product at its branch and a fumigation service), and the people who approved
+ * it: Q6,900.00 is level 2, approved by the logistics manager in one step (R3, BR-PUR-001).
+ */
 async function approvedOrder(browser: Browser): Promise<{ team: Team; id: string; number: string }> {
   const team: Team = {
     purchasing: await personPage(browser, USERS.purchasing),
@@ -52,7 +55,6 @@ async function approvedOrder(browser: Browser): Promise<{ team: Team; id: string
   };
   const order = await createStockOrder(team.purchasing);
   await act(team.purchasing, order.id, 'submit');
-  await act(team.reviewer, order.id, 'review');
   await act(team.logistics, order.id, 'approve');
   return { team, ...order };
 }

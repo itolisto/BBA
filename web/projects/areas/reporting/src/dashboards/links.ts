@@ -27,9 +27,9 @@ export function pendingLink(line: Pick<PendingLine, 'kind' | 'since'>): ScreenLi
     case 'CUSTOMER_APPROVAL':
       return link('/socios/clientes/aprobaciones/por-aprobar');
     case 'PURCHASE_ORDER_REVIEW':
-      return link('/compras/ordenes', { estado: 'PENDIENTE_REVISION' });
+      return link('/compras/ordenes', { bandeja: 'revisar' });
     case 'PURCHASE_ORDER_AUTHORIZATION':
-      return link('/compras/ordenes', { estado: 'PENDIENTE_AUTORIZACION' });
+      return link('/compras/ordenes', { bandeja: 'autorizar' });
     case 'PAYMENT_APPROVAL':
       return link('/compras/pagos', { estado: 'PENDIENTE_APROBACION' });
     case 'STOCK_TRANSFER_APPROVAL':

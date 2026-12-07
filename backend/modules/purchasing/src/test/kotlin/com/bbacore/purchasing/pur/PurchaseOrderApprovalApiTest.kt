@@ -60,10 +60,13 @@ class PurchaseOrderApprovalApiTest : AbstractApiTest() {
         assertEquals(UNLIMITED, c.approve(three, approver).expectError(403, "AUTH_FORBIDDEN").read<String>("$.params.permission"))
         c.approve(three, director).andExpect(status().isOk)
 
-        // A level-2 order: the approver without the unlimited code counts it and authorises it.
-        val two = c.reviewed(500_001, submitter = submitter, by = reviewer)
+        // R3: a level-2 order is one step; it waits for the authorisation while still pending review, so the approver without the
+        // unlimited code counts it and authorises it, and the review refuses it.
+        val two = c.pending(500_001, submitter)
         assertEquals(PendingCount(1, 1), c.pendingFor(approver, unlimited = false).authorization)
-        assertEquals(PendingCount(0, 1), c.pendingFor(reviewer, unlimited = true).authorization)
+        assertEquals(PurchaseOrderPending(PendingCount(1, 1), PendingCount(1, 1)), c.pendingFor(reviewer, unlimited = true))
+        assertEquals(PendingCount(0, 1), c.pendingFor(submitter, unlimited = true).authorization)
+        assertEquals(APPROVE, c.review(two, reviewer).expectError(403, "AUTH_FORBIDDEN").read<String>("$.params.permission"))
         c.approve(two, approver).andExpect(status().isOk)
         c.review(one, reviewer).andExpect(status().isOk)
         assertEquals(PurchaseOrderPending(PendingCount(0, 0), PendingCount(0, 0)), c.pendingFor(reviewer, unlimited = true))
@@ -88,9 +91,9 @@ class PurchaseOrderApprovalApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PUR-006-03 level 2 and 3, the review validates`() {
+    fun `TC-PUR-006-03 level 3, the review validates`() {
         val c = company()
-        listOf(500_001L, 2_500_001L).forEach { total ->
+        listOf(2_500_001L).forEach { total ->
             val id = c.pending(total)
             val reviewed = c.review(id).andExpect(status().isOk)
             assertEquals("PENDIENTE_AUTORIZACION", reviewed.read<String>("$.status"))
@@ -113,7 +116,7 @@ class PurchaseOrderApprovalApiTest : AbstractApiTest() {
         assertEquals("SUBMITTER", one.read<String>("$.params.role"))
         assertEquals("APPROVE", one.read<String>("$.params.step"))
         val both = signedIn(c.tenant, READ, CREATE, REVIEW)
-        val own = c.pending(1_000_000, both)
+        val own = c.pending(2_500_001, both)
         val two = c.review(own, both).expectError(422, "APR_SEGREGATION_OF_DUTIES")
         assertEquals("SUBMITTER", two.read<String>("$.params.role"))
         assertEquals("VALIDATE", two.read<String>("$.params.step"))
@@ -138,6 +141,20 @@ class PurchaseOrderApprovalApiTest : AbstractApiTest() {
         assertEquals(listOf("SUBMIT"), c.steps(pending))
     }
 
+    /** R3: a level-2 order's single step is the authorisation's; the review refuses it and changes nothing. */
+    @Test
+    fun `TC-PUR-006-07 level 2 is the authorisation's`() {
+        val c = company()
+        val id = c.pending(2_500_000)
+        val both = signedIn(c.tenant, READ, REVIEW)
+        listOf(c.reviewer, both).forEach { by ->
+            assertEquals(APPROVE, c.review(id, by).expectError(403, "AUTH_FORBIDDEN").read<String>("$.params.permission"))
+        }
+        assertEquals(listOf("SUBMIT"), c.steps(id))
+        assertEquals("PENDIENTE_REVISION", c.status(id))
+        assertEquals(0, auditEvents(c.tenant, "purchase_order.review").size)
+    }
+
     @Test
     fun `TC-PUR-006-06 stale version, not found, no permission`() {
         val a = company()
@@ -154,21 +171,29 @@ class PurchaseOrderApprovalApiTest : AbstractApiTest() {
     // ---- UC-PUR-007 -------------------------------------------------------------------------------------------------------------
 
     @Test
-    fun `TC-PUR-007-03 authorised at level 2`() {
+    fun `TC-PUR-007-03 authorised at level 2 in one step`() {
         val c = company()
-        val id = c.reviewed(1_000_000)
+        val id = c.pending(1_000_000)
         val approved = c.approve(id).andExpect(status().isOk)
         assertEquals("APROBADA", approved.read<String>("$.status"))
-        assertEquals(4, approved.read<Int>("$.version"))
+        assertEquals(3, approved.read<Int>("$.version"))
         assertEquals("APPROVED", approved.read<String>("$.rounds[0].status"))
+        assertEquals(1, approved.read<Int>("$.rounds[0].stepCount"))
         assertNotNull(approved.read<String>("$.rounds[0].closedAt"))
         assertEquals(
-            listOf(c.idOf(c.buyer), c.idOf(c.reviewer), c.idOf(c.manager)).map { it.toString() },
+            listOf(c.idOf(c.buyer), c.idOf(c.manager)).map { it.toString() },
             approved.read<List<String>>("$.rounds[0].steps[*].actor.id"),
         )
-        assertEquals(listOf("SUBMIT", "VALIDATE", "APPROVE"), c.steps(id))
+        assertEquals(listOf("SUBMIT", "APPROVE"), c.steps(id))
         val event = auditEvents(c.tenant, "purchase_order.approve").single()
-        assertTrue(checkNotNull(event.after).contains("\"total\": 1000000") && event.after!!.contains("\"approvalLevel\": 2"))
+        val after = checkNotNull(event.after)
+        assertTrue(after.contains("\"total\": 1000000") && after.contains("\"approvalLevel\": 2") && after.contains("\"stepCount\": 1"))
+        // A level-1 order is approved by the authorisation too, as the review's alternative (R3).
+        val one = c.pending(10_000)
+        assertEquals("APROBADA", c.approve(one).andExpect(status().isOk).read<String>("$.status"))
+        assertEquals(listOf("SUBMIT", "APPROVE"), c.steps(one))
+        val own = c.pending(10_000, c.admin)
+        assertEquals("SUBMITTER", c.approve(own, c.admin).expectError(422, "APR_SEGREGATION_OF_DUTIES").read<String>("$.params.role"))
     }
 
     @Test
@@ -185,14 +210,14 @@ class PurchaseOrderApprovalApiTest : AbstractApiTest() {
     @Test
     fun `TC-PUR-007-05 three people`() {
         val c = company()
-        val a = signedIn(c.tenant, READ, CREATE, APPROVE)
-        val b = signedIn(c.tenant, READ, REVIEW, APPROVE)
-        val id = c.reviewed(1_000_000, submitter = a, by = b)
+        val a = signedIn(c.tenant, READ, CREATE, APPROVE, UNLIMITED)
+        val b = signedIn(c.tenant, READ, REVIEW, APPROVE, UNLIMITED)
+        val id = c.reviewed(2_500_001, submitter = a, by = b)
         assertEquals("SUBMITTER", c.approve(id, a).expectError(422, "APR_SEGREGATION_OF_DUTIES").read<String>("$.params.role"))
         val validator = c.approve(id, b).expectError(422, "APR_SEGREGATION_OF_DUTIES")
         assertEquals("VALIDATOR", validator.read<String>("$.params.role"))
         assertEquals("APPROVE", validator.read<String>("$.params.step"))
-        val byAdmin = c.reviewed(1_000_000, submitter = c.admin)
+        val byAdmin = c.reviewed(2_500_001, submitter = c.admin)
         assertEquals("SUBMITTER", c.approve(byAdmin, c.admin).expectError(422, "APR_SEGREGATION_OF_DUTIES").read<String>("$.params.role"))
         assertEquals("PENDIENTE_AUTORIZACION", c.status(id))
     }
@@ -200,13 +225,20 @@ class PurchaseOrderApprovalApiTest : AbstractApiTest() {
     @Test
     fun `TC-PUR-007-06 wrong status, supplier not active`() {
         val c = company()
-        val pending = c.pending(1_000_000)
-        assertEquals("PENDIENTE_REVISION", c.approve(pending).expectError(409, "PUR_ORDER_STATUS_INVALID").read<String>("$.params.status"))
+        // A two-step round is not authorised before its review.
+        val pending = c.pending(2_500_001)
+        assertEquals(
+            "PENDIENTE_REVISION",
+            c.approve(pending, c.director).expectError(409, "PUR_ORDER_STATUS_INVALID").read<String>("$.params.status"),
+        )
         val approved = c.approved()
         assertEquals("APROBADA", c.approve(approved).expectError(409, "PUR_ORDER_STATUS_INVALID").read<String>("$.params.status"))
         val authorising = c.reviewed()
         c.stopSupplier(c.supplier, "INACTIVO")
-        assertEquals("INACTIVO", c.approve(authorising).expectError(422, "PUR_SUPPLIER_NOT_ACTIVE").read<String>("$.params.status"))
+        assertEquals(
+            "INACTIVO",
+            c.approve(authorising, c.director).expectError(422, "PUR_SUPPLIER_NOT_ACTIVE").read<String>("$.params.status"),
+        )
         assertEquals("PENDIENTE_AUTORIZACION", c.status(authorising))
     }
 
@@ -227,10 +259,10 @@ class PurchaseOrderApprovalApiTest : AbstractApiTest() {
     fun `TC-PUR-007-08 the database keeps the steps and the status`() {
         val c = company()
         val t = c.tenant
-        val twoStep = c.pending(1_000_000)
+        val twoStep = c.pending(2_500_001)
         val oneStep = c.pending(10_000)
-        val reviewed = c.reviewed(1_000_000)
-        val approved = c.reviewed(1_000_000).also { c.approve(it).andExpect(status().isOk) }
+        val reviewed = c.reviewed(2_500_001)
+        val approved = c.reviewed(2_500_001).also { c.approve(it, c.director).andExpect(status().isOk) }
 
         fun step(
             order: String,
@@ -323,8 +355,10 @@ class PurchaseOrderApprovalApiTest : AbstractApiTest() {
     @Test
     fun `TC-PUR-008-03 rejected at authorisation, permission by level`() {
         val c = company()
-        val level2 = c.reviewed(1_000_000)
+        // R3: a level-2 order is rejected at its single step, which is the authorisation's.
+        val level2 = c.pending(1_000_000)
         val level3 = c.reviewed(2_500_001)
+        assertEquals(APPROVE, c.reject(level2, c.reviewer).expectError(403, "AUTH_FORBIDDEN").read<String>("$.params.permission"))
         c.reject(level2, c.manager).andExpect(status().isOk)
         val refused = c.reject(level3, c.manager).expectError(403, "AUTH_FORBIDDEN")
         assertEquals(UNLIMITED, refused.read<String>("$.params.permission"))
@@ -336,7 +370,7 @@ class PurchaseOrderApprovalApiTest : AbstractApiTest() {
     @Test
     fun `TC-PUR-008-04 permission by status`() {
         val c = company()
-        val pending = c.pending()
+        val pending = c.pending(2_500_001)
         val authorising = c.reviewed()
         listOf(pending, UUID.randomUUID().toString()).forEach { id ->
             val refused = c.reader.post("$PATH/$id/reject", """{"reason":"x"}""", ifMatch(2)).expectError(403, "AUTH_FORBIDDEN")
@@ -347,18 +381,21 @@ class PurchaseOrderApprovalApiTest : AbstractApiTest() {
         assertEquals(APPROVE, c.reject(authorising, reviewer).expectError(403, "AUTH_FORBIDDEN").read<String>("$.params.permission"))
         assertEquals("PENDIENTE_REVISION", c.status(pending))
         assertEquals("PENDIENTE_AUTORIZACION", c.status(authorising))
+        // R3: a level-1 order's single step is the review's or the authorisation's, so either code rejects it.
+        val one = c.pending(10_000)
+        assertEquals("RECHAZADA", c.reject(one, c.manager).andExpect(status().isOk).read<String>("$.status"))
     }
 
     @Test
     fun `TC-PUR-008-05 segregation`() {
         val c = company()
         val a = signedIn(c.tenant, READ, CREATE, REVIEW)
-        val b = signedIn(c.tenant, READ, REVIEW, APPROVE)
+        val b = signedIn(c.tenant, READ, REVIEW, APPROVE, UNLIMITED)
         val first = c.pending(10_000, a)
         val own = c.reject(first, a).expectError(422, "APR_SEGREGATION_OF_DUTIES")
         assertEquals("REJECT", own.read<String>("$.params.step"))
         assertEquals("SUBMITTER", own.read<String>("$.params.role"))
-        val second = c.reviewed(1_000_000, by = b)
+        val second = c.reviewed(2_500_001, by = b)
         val validator = c.reject(second, b).expectError(422, "APR_SEGREGATION_OF_DUTIES")
         assertEquals("REJECT", validator.read<String>("$.params.step"))
         assertEquals("VALIDATOR", validator.read<String>("$.params.role"))
@@ -478,7 +515,7 @@ class PurchaseOrderApprovalApiTest : AbstractApiTest() {
     fun `TC-PUR-009-06 reason, version, tenant`() {
         val a = company()
         val b = company()
-        val id = a.reviewed(1_000_000).also { a.approve(it).andExpect(status().isOk) }
+        val id = a.reviewed(2_500_001).also { a.approve(it, a.director).andExpect(status().isOk) }
         assertEquals(4L, a.version(id))
         val path = "$PATH/$id/cancel"
         assertEquals(

@@ -149,6 +149,32 @@ class PurchaseOrderApiTest : AbstractApiTest() {
             .let { assertEquals(READ, it) }
     }
 
+    /** R3 (BR-PUR-001 as revised 2026-12-07): the trays list the orders by the step they wait for, from the round's own count. */
+    @Test
+    fun `TC-PUR-001-07 the trays by the step awaited`() {
+        val c = company()
+        val one = c.pending(500_000)
+        val two = c.pending(2_500_000)
+        val three = c.pending(2_500_001)
+        val validated = c.reviewed(2_500_001)
+        c.draft()
+        c.approved()
+        company().pending(1_000_000)
+
+        fun ids(vararg q: Pair<String, String>) =
+            c.reader
+                .get(PATH, *q)
+                .read<List<String>>("$.items[*].id")
+                .toSet()
+        assertEquals(setOf(one, three), ids("awaiting" to "REVIEW"))
+        assertEquals(setOf(two, validated), ids("awaiting" to "AUTHORIZATION"))
+        assertEquals(setOf(two), ids("awaiting" to "AUTHORIZATION", "status" to "PENDIENTE_REVISION"))
+        c.approve(two).andExpect(status().isOk)
+        assertEquals(setOf(validated), ids("awaiting" to "AUTHORIZATION"))
+        c.reader.get(PATH, "awaiting" to "APPROVE").expectError(400, "QUERY_PARAM_INVALID")
+        c.reader.get(PATH, "awaiting" to "REVIEW", "awaiting" to "AUTHORIZATION").expectError(400, "QUERY_PARAM_INVALID")
+    }
+
     // ---- UC-PUR-002 -------------------------------------------------------------------------------------------------------------
 
     @Test
@@ -159,24 +185,24 @@ class PurchaseOrderApiTest : AbstractApiTest() {
                 .create(c.body(listOf(c.inventory(c.p1, 12_000, 45_000), c.expense(150_000, "Fumigación"))))
                 .read<String>("$.id")
         c.submit(id).andExpect(status().isOk)
-        c.review(id).andExpect(status().isOk)
+        // R3: a level-2 order (Q6,900.00) is approved in one step, by the authorisation.
         c.approve(id).andExpect(status().isOk)
         val answer =
             c.reader
                 .get("$PATH/$id")
                 .andExpect(status().isOk)
-                .andExpect(header().string("ETag", "\"4\""))
+                .andExpect(header().string("ETag", "\"3\""))
         assertEquals(listOf(1, 2), answer.read<List<Int>>("$.lines[*].lineNo"))
         assertEquals(listOf(540_000L, 150_000L), answer.read<List<Number>>("$.lines[*].amount").map { it.toLong() })
         assertEquals(c.p1.toString(), answer.read<String>("$.lines[0].product.id"))
         assertNull(answer.read<Any?>("$.lines[1].product"))
         assertEquals(1, answer.read<List<Any>>("$.rounds").size)
         assertEquals("APPROVED", answer.read<String>("$.rounds[0].status"))
-        assertEquals(2, answer.read<Int>("$.rounds[0].stepCount"))
-        assertEquals(listOf("SUBMIT", "VALIDATE", "APPROVE"), answer.read<List<String>>("$.rounds[0].steps[*].kind"))
+        assertEquals(1, answer.read<Int>("$.rounds[0].stepCount"))
+        assertEquals(listOf("SUBMIT", "APPROVE"), answer.read<List<String>>("$.rounds[0].steps[*].kind"))
         assertTrue(answer.read<List<String?>>("$.rounds[0].steps[*].actor.name").all { it != null })
         assertEquals(c.idOf(c.manager).toString(), answer.read<String>("$.round.closedBy"))
-        assertEquals(c.idOf(c.reviewer).toString(), answer.read<String>("$.round.validatedBy"))
+        assertNull(answer.read<String?>("$.round.validatedBy"))
         assertEquals(c.idOf(c.buyer).toString(), answer.read<String>("$.round.submittedBy"))
     }
 
@@ -502,7 +528,8 @@ class PurchaseOrderApiTest : AbstractApiTest() {
     fun `TC-PUR-005-02 submitted, step count by level`() {
         val c = company()
         val buyerId = c.idOf(c.buyer)
-        listOf(500_000L to 1, 500_001L to 2, 2_500_001L to 2).forEach { (total, steps) ->
+        // R3: one step up to Q25,000.00, two above.
+        listOf(500_000L to 1, 500_001L to 1, 2_500_000L to 1, 2_500_001L to 2).forEach { (total, steps) ->
             val id = c.draft(total)
             val submitted = c.submit(id).andExpect(status().isOk).andExpect(header().string("ETag", "\"2\""))
             assertEquals("PENDIENTE_REVISION", submitted.read<String>("$.status"))
@@ -514,7 +541,7 @@ class PurchaseOrderApiTest : AbstractApiTest() {
             assertEquals(listOf("SUBMIT"), c.steps(id))
         }
         val events = auditEvents(c.tenant, "purchase_order.submit")
-        assertEquals(3, events.size)
+        assertEquals(4, events.size)
         assertTrue(events.all { checkNotNull(it.after).contains("\"total\"") && it.after!!.contains("\"approvalLevel\"") })
     }
 
@@ -592,6 +619,7 @@ class PurchaseOrderApiTest : AbstractApiTest() {
         val c = company()
         val t = c.tenant
         val level2 = c.draft(1_000_000)
+        val level3 = c.draft(2_500_001)
         val pending = c.pending()
         val other = c.pending()
         val otherRound = c.roundOf(other)["id"]
@@ -603,7 +631,9 @@ class PurchaseOrderApiTest : AbstractApiTest() {
         ) = "INSERT INTO approval_round (id, tenant_id, subject_type, subject_id, number, opened_at" +
             (if (steps == null) "" else ", step_count") + ") VALUES ('${UUID.randomUUID()}', '$t', 'PURCHASE_ORDER', '$subject', " +
             "$number, now()" + (if (steps == null) "" else ", $steps") + ")"
-        assertEquals("23514", c.ownerState(round(level2, steps = 1)), "a level-2 order's round has two steps")
+        // R3 (ADR-0017, amendment 5): one step up to level 2, two at level 3.
+        assertEquals("23514", c.ownerState(round(level2, steps = 2)), "a level-2 order's round has one step")
+        assertEquals("23514", c.ownerState(round(level3, steps = 1)), "a level-3 order's round has two steps")
         assertEquals("23514", c.ownerState(round(UUID.randomUUID())), "a round for a missing order")
         assertEquals("23514", c.ownerState(round(pending, number = 2)), "a round for an order already pending")
         assertEquals(

@@ -16,7 +16,7 @@ import java.util.UUID
 /**
  * `purchasing.api.PurchaseOrderApprovals`: the open `PURCHASE_ORDER` rounds from the engine, with the person's bar, and their orders'
  * status and level through the primary key, kept only where the order still names the round (`current_round_id`). The step follows
- * the order's status, as [PurchaseOrderService.review] and [PurchaseOrderService.approve] require it.
+ * R3's table ([awaitingOf]), as [PurchaseOrderService.review] and [PurchaseOrderService.approve] apply it.
  */
 @Component
 @Transactional(propagation = Propagation.MANDATORY)
@@ -53,8 +53,11 @@ internal class PurchaseOrderPendingReader(
                 }.list()
                 .toMap()
         val current = rounds.mapNotNull { round -> orders[round.subject.id]?.takeIf { it.roundId == round.roundId }?.let { round to it } }
-        val review = current.filter { (_, order) -> order.status == OrderStatus.PENDIENTE_REVISION }
-        val authorization = current.filter { (_, order) -> order.status == OrderStatus.PENDIENTE_AUTORIZACION }
+        // R3's table (awaitingOf): the step follows the round's own count, so a level-2 order of one step waits for its authorisation
+        // while still PENDIENTE_REVISION, and a level-1 one is the reviewer's.
+        val review = current.filter { (round, order) -> awaitingOf(order.status, round.stepCount, order.level) == OrderAwaiting.REVIEW }
+        val authorization =
+            current.filter { (round, order) -> awaitingOf(order.status, round.stepCount, order.level) == OrderAwaiting.AUTHORIZATION }
         return PurchaseOrderPending(
             review = PendingCount(count = review.count { (round, _) -> round.barredAs == null }, waiting = review.size),
             authorization =
@@ -66,10 +69,5 @@ internal class PurchaseOrderPendingReader(
                     waiting = authorization.size,
                 ),
         )
-    }
-
-    private companion object {
-        /** BR-PUR-001: the level whose authorisation also needs `purchase_order.approve_unlimited`. */
-        const val UNLIMITED_LEVEL = 3
     }
 }

@@ -48,7 +48,9 @@ internal data class OrderPerson(
 internal data class OrderRoundSummary(
     val number: Int,
     @field:Schema(allowableValues = ["OPEN", "APPROVED", "REJECTED", "SUPERSEDED"]) val status: String,
-    @field:Schema(description = "1 for a level-1 order, 2 above (ADR-0017, amendment 2)") val stepCount: Int,
+    @field:Schema(
+        description = "1 for a level-1 or level-2 order, 2 for level 3 (ADR-0017, amendment 5); a round opened before keeps its count",
+    ) val stepCount: Int,
     val submittedBy: UUID?,
     val validatedBy: UUID?,
     val closedBy: UUID?,
@@ -222,6 +224,7 @@ internal class OrderFilter(
     val from: LocalDate?,
     val to: LocalDate?,
     val q: String?,
+    val awaiting: OrderAwaiting? = null,
 )
 
 /**
@@ -246,6 +249,32 @@ internal fun approvalLevelOf(total: Long): Int =
 
 internal const val LEVEL_1_LIMIT = 500_000L
 internal const val LEVEL_2_LIMIT = 2_500_000L
+
+/** BR-PUR-001: the level whose authorisation also needs `purchase_order.approve_unlimited`. */
+internal const val UNLIMITED_LEVEL = 3
+
+/** Which step an open order waits for (UseCase-PUR.md, "Who takes the next step"); the `awaiting` filter of UC-PUR-001. */
+internal enum class OrderAwaiting { REVIEW, AUTHORIZATION }
+
+/**
+ * R3's decision table (BR-PUR-001 as revised 2026-12-07; ADR-0017, amendment 5), keyed on the round's own step count, never on the
+ * level alone, so a round opened before R3 keeps the steps it opened with:
+ * - `PENDIENTE_REVISION`, two steps (level 3, or a level-2 round opened before R3): the review validates it ([OrderAwaiting.REVIEW]);
+ * - `PENDIENTE_REVISION`, one step, level 1: the review or the authorisation approves it ([OrderAwaiting.REVIEW], the reviewer's tray);
+ * - `PENDIENTE_REVISION`, one step, level 2: only the authorisation approves it ([OrderAwaiting.AUTHORIZATION]);
+ * - `PENDIENTE_AUTORIZACION` (two steps, validated): the authorisation, with `approve_unlimited` at level 3.
+ */
+internal fun awaitingOf(
+    status: OrderStatus,
+    stepCount: Int,
+    level: Int,
+): OrderAwaiting? =
+    when (status) {
+        OrderStatus.PENDIENTE_REVISION ->
+            if (stepCount == 2 || level == 1) OrderAwaiting.REVIEW else OrderAwaiting.AUTHORIZATION
+        OrderStatus.PENDIENTE_AUTORIZACION -> OrderAwaiting.AUTHORIZATION
+        else -> null
+    }
 
 private val HALF = BigInteger.valueOf(500)
 private val THOUSAND = BigInteger.valueOf(1000)

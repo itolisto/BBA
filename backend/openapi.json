@@ -7561,7 +7561,7 @@
             "type" : "string"
           },
           "stepCount" : {
-            "description" : "1 for a level-1 order, 2 above (ADR-0017, amendment 2)",
+            "description" : "1 for a level-1 or level-2 order, 2 for level 3 (ADR-0017, amendment 5); a round opened before keeps its count",
             "format" : "int32",
             "type" : "integer"
           },
@@ -19497,6 +19497,14 @@
           "name" : "q",
           "schema" : {
             "maxLength" : 50,
+            "type" : "string"
+          }
+        }, {
+          "description" : "The open orders waiting for the review or for the authorisation (R3, BR-PUR-001)",
+          "in" : "query",
+          "name" : "awaiting",
+          "schema" : {
+            "enum" : [ "REVIEW", "AUTHORIZATION" ],
             "type" : "string"
           }
         }, {

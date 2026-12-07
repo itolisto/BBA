@@ -509,12 +509,12 @@ export class OrderPage {
     );
   }
 
-  /** UC-PUR-006: at level 1 the review approves; above, the order goes on to authorisation. */
+  /** UC-PUR-006: the review of a one-step round (level 1) approves the order; of a two-step round, it goes on to authorisation. */
   protected review(o: PurchaseOrderResponse): Promise<void> {
     return this.run(
       {
         title: 'purchasing.confirm.review.title',
-        message: o.approvalLevel === 1 ? 'purchasing.confirm.review.approves' : 'purchasing.confirm.review.passes',
+        message: o.round?.stepCount === 1 ? 'purchasing.confirm.review.approves' : 'purchasing.confirm.review.passes',
         params: this.params(o),
         confirmLabel: 'purchasing.confirm.review.confirm',
         icon: 'fact_check',

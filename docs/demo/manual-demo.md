@@ -293,8 +293,9 @@ As `compras@`: **Nueva orden**.
 The footer shows **Total (IVA incluido)** `Q2,400.00` and "Nivel 1". **Guardar borrador** saves it as **Borrador** with number `OC-2026-00000N`; **Enviar a revisión** (confirm) moves it to **Pendiente de revisión**. After submission it cannot be changed.
 
 ### 7.2 Review and authorise
-- `revisor@`: open the order → **Revisar** → confirm. Level 1: **Aprobada** ("Se aprobó la orden."). Level 2 or 3: **Pendiente de autorización**.
-- `logistica@`: open a level-2 order → **Autorizar** → confirm → **Aprobada**.
+The list's trays **Por revisar** and **Por autorizar** show the orders waiting for each person's step. Up to Q25,000.00 an order takes one step (R3, slice 12c); above, two.
+- `revisor@`: tray **Por revisar** → open the order → **Revisar** → confirm. Level 1: **Aprobada** ("Se aprobó la orden."). Level 3: **Pendiente de autorización**. A level-2 order is not in this tray and shows no **Revisar**.
+- `logistica@`: tray **Por autorizar** → open a level-2 order (still *Pendiente de revisión*) → **Autorizar** → confirm → **Aprobada**.
 - Level 3 (`OC-2026-000003`, Q28,800.00): as `logistica@` **Autorizar** is disabled with "Requiere autorización de Dirección." Sign in as `admin@` → **Autorizar** → **Aprobada**.
 
 **Seeded orders to use live**
