@@ -82,3 +82,57 @@ export function lastOfMonth(iso: string): string {
   const month = Number(iso.slice(5, 7));
   return `${iso.slice(0, 8)}${String(new Date(Date.UTC(year, month, 0)).getUTCDate()).padStart(2, '0')}`;
 }
+
+/** A range of dates, as the trial balance and the books take it. */
+export interface DateRange {
+  readonly from: string;
+  readonly to: string;
+}
+
+/**
+ * The dates of a link in the month form the trial balance took before slice 18a (`?anio=2026&de=3&a=4`), read as the days of those
+ * months; null when the link has none of the three.
+ */
+export function monthLinkDates(anio: string | undefined, de: string | undefined, a: string | undefined, today: string): DateRange | null {
+  if (anio === undefined && de === undefined && a === undefined) return null;
+  const range = monthRange(anio, de, a, today);
+  return { from: `${yearMonth(range.year, range.from)}-01`, to: lastOfMonth(`${yearMonth(range.year, range.to)}-01`) };
+}
+
+/** The quick choices of the trial balance's range: this month to today, the year to date, or a whole month (`m1`..`m12`). */
+export const QUICK_CHOICES = [
+  'thisMonth',
+  'yearToDate',
+  'm1',
+  'm2',
+  'm3',
+  'm4',
+  'm5',
+  'm6',
+  'm7',
+  'm8',
+  'm9',
+  'm10',
+  'm11',
+  'm12'
+] as const;
+export type QuickChoice = (typeof QUICK_CHOICES)[number];
+
+/** The dates of a quick choice; a month is of [year]. */
+export function quickDates(choice: QuickChoice, today: string, year: number): DateRange {
+  if (choice === 'thisMonth') return { from: firstOfMonth(today), to: today };
+  if (choice === 'yearToDate') return { from: firstOfYear(today), to: today };
+  const first = `${yearMonth(year, Number(choice.slice(1)))}-01`;
+  return { from: first, to: lastOfMonth(first) };
+}
+
+/** Which quick choice a range is, or null for any other range. */
+export function quickChoiceOf(range: DateRange, today: string): QuickChoice | null {
+  const year = Number(range.from.slice(0, 4));
+  return (
+    QUICK_CHOICES.find((choice) => {
+      const dates = quickDates(choice, today, year);
+      return dates.from === range.from && dates.to === range.to;
+    }) ?? null
+  );
+}

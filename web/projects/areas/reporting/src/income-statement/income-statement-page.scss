@@ -5,4 +5,14 @@
 
 .statement {
   max-width: 48rem;
+  &.compared {
+    max-width: 72rem;
+  }
+}
+
+.period {
+  display: block;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-regular);
+  color: var(--text-secondary);
 }

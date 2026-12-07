@@ -661,6 +661,23 @@ class ReportPlanTest : AbstractApiTest() {
                 "fromMonth" to 1,
                 "toMonth" to 12,
             )
+        // The CSV: its bounded count over every account for the year (past the limit), and its read of two months under the limit.
+        val csvCount =
+            plan(
+                busy,
+                "UC-FIN-010, the CSV's count of the year's lines of every account, stopped at the limit",
+                GeneralLedgerBookService.COUNT_SQL,
+                report,
+                "accounts" to SqlArrayValue("uuid", *accounts.posting.toTypedArray()),
+                "from" to bookFrom,
+                "to" to bookTo,
+                "limit" to CSV_LIMIT + 1,
+            )
+        val march = LocalDate.parse("2026-03-01")
+        val april = LocalDate.parse("2026-04-30")
+        val csvLines = timed(busy) { ledgerBook.all(march, april, null, null).sumOf { it.lines.size } }
+        val csvLineCount =
+            tenantTransaction.execute(busy) { ledgerBook.all(march, april, null, null).sumOf { it.lines.size } }
         var firstPage: GeneralLedgerBookResponse? = null
         val bookRequests =
             listOf(
@@ -672,6 +689,8 @@ class ReportPlanTest : AbstractApiTest() {
                     timed(busy) { ledgerBook.page(from, to, null, null, null, 100) },
             )
         report.append("-- Whole requests (service, warm, $RUNS runs: min / median / max ms)\n")
+        report.append("--   UC-FIN-010, the CSV's read of March and April ($csvLineCount lines): ")
+        report.append("${csvLines.joinToString(" / ") { "%.1f".format(it) }}\n")
         (requests + bookRequests).forEach { (title, ms) -> report.append("--   $title: ${ms.joinToString(" / ") { "%.1f".format(it) }}\n") }
         File("build").mkdirs()
         File("build/fin-18a-plans.txt").writeText(report.toString())
@@ -681,6 +700,9 @@ class ReportPlanTest : AbstractApiTest() {
             assertTrue(ms(page) < PAGE_BUDGET_MS, page)
         }
         assertTrue(ms(bookCounts) < PAGE_BUDGET_MS, bookCounts)
+        assertTrue(csvCount.contains("journal_entry_line_account_book_idx") && !csvCount.contains("Seq Scan on journal"), csvCount)
+        assertTrue(ms(csvCount) < BUDGET_MS, csvCount)
+        assertTrue(csvLineCount < CSV_LIMIT, "the two months are under the CSV's limit: $csvLineCount")
         bookRequests.forEach { (title, ms) -> assertTrue(ms[1] < BUDGET_MS, "$title: $ms") }
 
         assertTrue(ms(stored) < BUDGET_MS && !stored.contains("Seq Scan on journal"), stored)
@@ -711,6 +733,9 @@ class ReportPlanTest : AbstractApiTest() {
 
         /** The latency budget of a read (db/CLAUDE.md, "Counters"); a keyset page or a stored figure should take a fraction of it. */
         const val BUDGET_MS = 60.0
+
+        /** `bba.reports.csv-max-lines`' default. */
+        const val CSV_LIMIT = 50_000
         const val RUNS = 5
 
         /** db/CLAUDE.md, "Counters", rule 3: an aggregate whose time passes a fifth of the budget is stored instead. */

@@ -254,11 +254,8 @@ internal class GeneralLedgerBookService(
         if (accounts.isEmpty()) return
         val lines =
             jdbc
-                .sql(
-                    // Counted only as far as the export's limit plus one (no order needed: any rows over the limit give the same verdict).
-                    "SELECT count(*) FROM (SELECT 1 FROM journal_entry_line WHERE tenant_id = :tenant AND account_id = ANY(:accounts) " +
-                        "AND entry_date BETWEEN :from AND :to LIMIT :limit) AS counted",
-                ).param("tenant", TenantContext.require())
+                .sql(COUNT_SQL)
+                .param("tenant", TenantContext.require())
                 .param("accounts", SqlArrayValue("uuid", *accounts.toTypedArray()))
                 .param("from", from)
                 .param("to", to)
@@ -336,6 +333,14 @@ internal class GeneralLedgerBookService(
         private const val GOES_ON = "0"
         private const val NONE = "-"
         private val CODE = Regex("^[0-9]{1,9}$")
+
+        /**
+         * The CSV's lines counted only as far as the export's limit plus one (no order needed: any rows over the limit give the same
+         * verdict).
+         */
+        const val COUNT_SQL =
+            "SELECT count(*) FROM (SELECT 1 FROM journal_entry_line WHERE tenant_id = :tenant AND account_id = ANY(:accounts) " +
+                "AND entry_date BETWEEN :from AND :to LIMIT :limit) AS counted"
 
         /** The stored line counts of the range's months by account (C-002, `account_period_balance`'s primary key). */
         const val LINE_COUNTS_SQL =

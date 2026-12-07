@@ -1,4 +1,41 @@
-import { daysBetween, firstOfMonth, firstOfYear, isIsoDate, lastOfMonth, monthRange, rangeProblem, yearChoices, yearMonth } from './months';
+import {
+  daysBetween,
+  firstOfMonth,
+  firstOfYear,
+  isIsoDate,
+  lastOfMonth,
+  monthLinkDates,
+  monthRange,
+  quickChoiceOf,
+  quickDates,
+  rangeProblem,
+  yearChoices,
+  yearMonth
+} from './months';
+
+describe('quick ranges and the month links (UC-FIN-001, slice 18a)', () => {
+  const today = '2026-11-19';
+
+  it('reads an old month link as the days of its months', () => {
+    expect(monthLinkDates('2026', '3', '4', today)).toEqual({ from: '2026-03-01', to: '2026-04-30' });
+    expect(monthLinkDates('2024', '2', '2', today)).toEqual({ from: '2024-02-01', to: '2024-02-29' });
+    expect(monthLinkDates('2025', undefined, undefined, today)).toEqual({ from: '2025-01-01', to: '2025-12-31' });
+    expect(monthLinkDates(undefined, undefined, undefined, today)).toBeNull();
+  });
+
+  it('gives the dates of each choice', () => {
+    expect(quickDates('thisMonth', today, 2026)).toEqual({ from: '2026-11-01', to: today });
+    expect(quickDates('yearToDate', today, 2026)).toEqual({ from: '2026-01-01', to: today });
+    expect(quickDates('m2', today, 2025)).toEqual({ from: '2025-02-01', to: '2025-02-28' });
+  });
+
+  it('names the choice a range is', () => {
+    expect(quickChoiceOf({ from: '2026-01-01', to: today }, today)).toBe('yearToDate');
+    expect(quickChoiceOf({ from: '2026-11-01', to: today }, today)).toBe('thisMonth');
+    expect(quickChoiceOf({ from: '2025-03-01', to: '2025-03-31' }, today)).toBe('m3');
+    expect(quickChoiceOf({ from: '2026-03-02', to: '2026-03-31' }, today)).toBeNull();
+  });
+});
 
 describe('monthRange', () => {
   const today = '2026-11-19';

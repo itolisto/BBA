@@ -82,7 +82,7 @@
       "rangeProblem": {
         "order": "La fecha inicial es posterior a la final.",
         "tooLong": "El rango no puede pasar de 366 días.",
-        "twoYears": "El libro mayor se consulta dentro de un mismo año: las cuentas de resultados inician cada año en cero."
+        "twoYears": "El rango debe quedar dentro de un mismo año: las cuentas de resultados inician cada año en cero."
       }
     },
     "trialBalance": {
@@ -92,7 +92,13 @@
       "openingCredit": "Inicial acreedor",
       "closingDebit": "Final deudor",
       "closingCredit": "Final acreedor",
-      "unbalanced": "La balanza no cuadra. Revise las partidas del rango o avise al administrador."
+      "unbalanced": "La balanza no cuadra. Revise las partidas del rango o avise al administrador.",
+      "quick": {
+        "label": "Período",
+        "thisMonth": "Este mes",
+        "yearToDate": "Del año a la fecha",
+        "custom": "Personalizado"
+      }
     },
     "journalBook": {
       "title": "Libro diario",
@@ -115,7 +121,24 @@
       "chooseTitle": "Elija una cuenta",
       "chooseBody": "El libro mayor muestra los movimientos de una cuenta de movimiento.",
       "noChartTitle": "No puede ver el catálogo de cuentas",
-      "noChartBody": "Para elegir una cuenta necesita el permiso de lectura del plan de cuentas. Pídalo a un administrador."
+      "noChartBody": "Para elegir una cuenta necesita el permiso de lectura del plan de cuentas. Pídalo a un administrador.",
+      "scope": {
+        "label": "Alcance",
+        "account": "Una cuenta",
+        "all": "Todas las cuentas",
+        "range": "Rango de cuentas"
+      },
+      "codeFrom": "Desde el código",
+      "codeTo": "Hasta el código",
+      "codesProblem": {
+        "invalid": "Un código de cuenta tiene de 1 a 9 dígitos.",
+        "order": "El código inicial es posterior al final."
+      },
+      "continued": "(continuación) · saldo trasladado",
+      "totalsClosing": "Totales · saldo final",
+      "inactive": "Inactiva",
+      "emptyBookBody": "Ninguna cuenta del rango tiene saldo anterior ni movimientos en estas fechas.",
+      "tooLargeToPrint": "El mayor es demasiado grande para imprimirlo desde la pantalla. Acorte las fechas o los códigos, o descargue el CSV."
     },
     "incomeStatement": {
       "title": "Estado de resultados",
@@ -432,6 +455,26 @@
         "STOCK_TRANSFER": "Traslados por autorizar"
       },
       "openedSince": "La más antigua desde el {{date}}"
+    },
+    "compare": {
+      "label": "Comparar con",
+      "current": "Actual",
+      "column": "Comparativo",
+      "noData": "Sin datos",
+      "variation": "Variación",
+      "variationPercent": "Var. %",
+      "income": {
+        "default": "Mismos meses del año anterior",
+        "other": "Otro período",
+        "none": "Sin comparativo",
+        "notBefore": "El período comparativo debe terminar antes del primer mes del estado. Elija otro período."
+      },
+      "sheet": {
+        "default": "Diciembre del año anterior",
+        "other": "Otro mes",
+        "none": "Sin comparativo",
+        "notBefore": "El mes comparativo debe ser anterior al mes del balance. Elija otro mes."
+      }
     }
   }
 }

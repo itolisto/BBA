@@ -7,6 +7,23 @@
   margin: 0;
   font-weight: var(--font-weight-semibold);
 }
+.filters .scope {
+  flex: 0 0 13rem;
+}
+.filters .code {
+  flex: 0 0 10rem;
+}
+// The head of each account's block: its code and name over the whole width, set apart from the block before.
+.block-head th {
+  background: var(--bg-sunken);
+  border-top: 1px solid var(--border-control);
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
 .row-link {
   color: var(--accent-text);
   text-decoration: underline;

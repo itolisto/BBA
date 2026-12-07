@@ -6,7 +6,15 @@
 />
 
 <div class="filters no-print" role="search">
-  <bba-months-filter [range]="range()" (changed)="setRange($event)" />
+  <bba-select
+    class="quick"
+    data-testid="quick"
+    [label]="'reporting.trialBalance.quick.label' | translate"
+    [control]="quickControl"
+    [options]="quickChoices()"
+  />
+  <bba-date-input class="date" [label]="'reporting.common.from' | translate" [control]="fromControl" name="desde" />
+  <bba-date-input class="date" [label]="'reporting.common.to' | translate" [control]="toControl" name="hasta" />
   <bba-select
     class="level"
     data-testid="level"
@@ -15,6 +23,10 @@
     [options]="levels"
   />
 </div>
+
+@if (problem(); as problem) {
+  <bba-banner tone="warning" data-testid="range-problem">{{ 'reporting.common.rangeProblem.' + problem | translate }}</bba-banner>
+}
 
 @switch (loader.load().state) {
   @case ('loading') {

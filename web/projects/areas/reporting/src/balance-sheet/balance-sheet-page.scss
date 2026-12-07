@@ -12,4 +12,15 @@
   @include bp.down(md) {
     grid-template-columns: minmax(0, 1fr);
   }
+  // With the comparative's three columns each side needs the whole width.
+  &.compared {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.period {
+  display: block;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-regular);
+  color: var(--text-secondary);
 }

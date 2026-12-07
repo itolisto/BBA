@@ -1,4 +1,4 @@
-import { shareText, totalShareText } from './share';
+import { figureOrDash, shareText, totalShareText, variationText } from './share';
 
 describe('shareText (UC-REP-002, UC-REP-003 margins)', () => {
   it('shows basis points as a percent with one decimal, half away from zero', () => {
@@ -22,5 +22,22 @@ describe('shareText (UC-REP-002, UC-REP-003 margins)', () => {
     expect(shareText(undefined)).toBe('—');
     expect(totalShareText(0)).toBe('—');
     expect(totalShareText(150)).toBe('100.0 %');
+  });
+});
+
+describe('the comparative figures (BR-FIN-010)', () => {
+  it('shows a variation with two decimals of a percent, "—" without one', () => {
+    expect(variationText(40000)).toBe('400.00 %');
+    expect(variationText(-3333)).toBe('-33.33 %');
+    expect(variationText(1)).toBe('0.01 %');
+    expect(variationText(123456)).toBe('1,234.56 %');
+    expect(variationText(null)).toBe('—');
+    expect(variationText(undefined)).toBe('—');
+  });
+
+  it('shows an amount, "—" without data', () => {
+    expect(figureOrDash(12345)).toBe('123.45');
+    expect(figureOrDash(0)).toBe('0.00');
+    expect(figureOrDash(null)).toBe('—');
   });
 });

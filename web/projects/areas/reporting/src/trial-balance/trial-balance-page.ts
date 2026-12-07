@@ -1,12 +1,14 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, input, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, input, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import type { TrialBalanceResponse } from '@bba/api';
 import { FinApi } from '@bba/api/fin';
 import {
   BannerComponent,
+  DateInputComponent,
   EmptyStateComponent,
   ErrorStateComponent,
+  type SelectOption,
   SelectComponent,
   SpinnerComponent,
   TableComponent,
@@ -15,24 +17,26 @@ import {
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { amountOrDash } from '../shared/amounts';
-import { Loader } from '../shared/loader';
-import { MonthsFilterComponent } from '../shared/months-filter';
-import { MonthsPage } from '../shared/months-page';
-import { lastOfMonth } from '../shared/months';
-import { monthsText } from '../shared/range-text';
+import { DateRangePage } from '../shared/date-range-page';
 import { DEFAULT_LEVEL, levelOf, levelOptions } from '../shared/levels';
+import { Loader } from '../shared/loader';
+import { type DateRange, QUICK_CHOICES, type QuickChoice, firstOfYear, monthLinkDates, quickChoiceOf, quickDates } from '../shared/months';
 import { type CsvRequest, ReportHeaderComponent } from '../shared/report-header';
 
+/** The quick choice's value when the range is none of them. */
+const CUSTOM = 'custom';
+
 /**
- * The trial balance (UC-FIN-001): for a range of months of one year, every account's opening balance, movements and closing balance
- * at the chosen level, the totals, and a warning when the books do not balance. The range and the level are in the URL
- * (`?anio=2026&de=1&a=11&nivel=4`).
+ * The trial balance (UC-FIN-001): for any dates of one fiscal year (BR-FIN-003), every account's opening balance, movements and
+ * closing balance at the chosen level, the totals, and a warning when the books do not balance. The range and the level are in the
+ * URL (`?desde=2026-01-01&hasta=2026-11-19&nivel=4`); a link in the month form of before slice 18a (`?anio=2026&de=3&a=4`) reads as
+ * the days of those months. Quick choices: this month, the year to date, or a month of the range's year.
  */
 @Component({
   selector: 'bba-trial-balance-page',
   imports: [
     ReportHeaderComponent,
-    MonthsFilterComponent,
+    DateInputComponent,
     SelectComponent,
     TableComponent,
     BannerComponent,
@@ -45,12 +49,16 @@ import { type CsvRequest, ReportHeaderComponent } from '../shared/report-header'
   templateUrl: './trial-balance-page.html',
   styleUrl: './trial-balance-page.scss'
 })
-export class TrialBalancePage extends MonthsPage implements OnInit {
+export class TrialBalancePage extends DateRangePage implements OnInit {
   readonly nivel = input<string | undefined>();
+  /** The month form of the links made before slice 18a. */
+  readonly anio = input<string | undefined>();
+  readonly de = input<string | undefined>();
+  readonly a = input<string | undefined>();
 
   private readonly api = inject(FinApi);
-  private readonly destroy = inject(DestroyRef);
 
+  protected readonly oneYear = true;
   protected readonly loader = new Loader<TrialBalanceResponse>();
   protected readonly report = computed(() => {
     const load = this.loader.load();
@@ -59,14 +67,20 @@ export class TrialBalancePage extends MonthsPage implements OnInit {
   protected readonly level = computed(() => levelOf(this.nivel()));
   protected readonly levelControl = new FormControl<string | null>(String(DEFAULT_LEVEL));
   protected readonly levels = levelOptions(this.translate);
-  protected readonly rangeText = computed(() => monthsText(this.translate, this.range()));
-  /** The API takes dates since slice 18a (BR-FIN-003): the first day of the first month to the last day of the last one. */
-  private readonly query = computed(() => ({
-    from: `${this.from()}-01`,
-    to: lastOfMonth(`${this.to()}-01`),
-    level: this.level()
-  }));
-  protected readonly csv = computed<CsvRequest>(() => ({ path: 'trial-balance', query: this.query() }));
+  protected readonly quickControl = new FormControl<string | null>(null);
+  protected readonly quickChoices = computed<SelectOption[]>(() => {
+    const year = this.from().slice(0, 4);
+    const label = (choice: QuickChoice): string =>
+      choice.startsWith('m')
+        ? `${this.translate.instant(`reporting.month.${choice.slice(1)}`) as string} ${year}`
+        : (this.translate.instant(`reporting.trialBalance.quick.${choice}`) as string);
+    return [
+      ...QUICK_CHOICES.map((choice) => ({ value: choice, label: label(choice) })),
+      { value: CUSTOM, label: this.translate.instant('reporting.trialBalance.quick.custom') as string }
+    ];
+  });
+  private readonly query = computed(() => ({ from: this.from(), to: this.to(), level: this.level() }));
+  protected readonly csv = computed<CsvRequest | null>(() => (this.problem() ? null : { path: 'trial-balance', query: this.query() }));
   protected readonly unbalanced = computed(() => {
     const checks = this.report()?.balanced;
     return !!checks && !(checks.opening && checks.period && checks.closing);
@@ -81,20 +95,44 @@ export class TrialBalancePage extends MonthsPage implements OnInit {
   constructor() {
     super();
     effect(() => {
-      this.csv();
+      this.query();
       untracked(() => void this.reload());
     });
     effect(() => this.levelControl.setValue(String(this.level()), { emitEvent: false }));
+    effect(() =>
+      this.quickControl.setValue(quickChoiceOf({ from: this.from(), to: this.to() }, this.today) ?? CUSTOM, { emitEvent: false })
+    );
   }
 
-  ngOnInit(): void {
+  override ngOnInit(): void {
+    super.ngOnInit();
     this.levelControl.valueChanges
       .pipe(takeUntilDestroyed(this.destroy))
       .subscribe((value) => this.navigate({ nivel: Number(value) === DEFAULT_LEVEL ? null : value }));
+    this.quickControl.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => {
+      if (!value || value === CUSTOM) return;
+      const dates = quickDates(value as QuickChoice, this.today, Number(this.from().slice(0, 4)));
+      this.navigate({ desde: dates.from, hasta: dates.to, anio: null, de: null, a: null });
+    });
   }
 
-  protected reload(): Promise<void> {
+  /** January 1 of this year, or the first day of an old month link. */
+  protected defaultFrom(): string {
+    return this.monthLink()?.from ?? firstOfYear(this.today);
+  }
+
+  /** Today, or the last day of an old month link. */
+  protected defaultTo(): string {
+    return this.monthLink()?.to ?? this.today;
+  }
+
+  private monthLink(): DateRange | null {
+    return monthLinkDates(this.anio(), this.de(), this.a(), this.today);
+  }
+
+  protected async reload(): Promise<void> {
+    if (this.problem()) return this.loader.idle();
     const query = this.query();
-    return this.loader.run(() => firstValueFrom(this.api.getTrialBalance({ query })));
+    await this.loader.run(() => firstValueFrom(this.api.getTrialBalance({ query })));
   }
 }

@@ -8,7 +8,12 @@
 
 <div class="filters no-print" role="search">
   <bba-months-filter [range]="range()" (changed)="setRange($event)" />
+  <bba-compare-filter [comparison]="comparison()" [other]="otherStart()" (changed)="setComparison($event)" />
 </div>
+
+@if (!comparisonFits()) {
+  <bba-banner tone="warning" data-testid="compare-problem">{{ 'reporting.compare.income.notBefore' | translate }}</bba-banner>
+}
 
 @switch (loader.load().state) {
   @case ('loading') {
@@ -21,28 +26,49 @@
     @if (report(); as report) {
       <bba-table
         class="statement"
+        [class.compared]="!!report.comparative"
         data-testid="income-statement"
         [label]="('reporting.incomeStatement.title' | translate) + ', ' + rangeText()"
       >
         <thead>
           <tr>
             <th scope="col">{{ 'reporting.common.concept' | translate }}</th>
-            <th scope="col" class="num">{{ 'reporting.common.amount' | translate }}</th>
+            <th scope="col" class="num">
+              {{ (report.comparative ? 'reporting.compare.current' : 'reporting.common.amount') | translate }}
+            </th>
+            @if (report.comparative; as other) {
+              <th scope="col" class="num" data-testid="compare-head">
+                {{ (other.hasData ? 'reporting.compare.column' : 'reporting.compare.noData') | translate }}
+                <span class="period">{{ compareText() }}</span>
+              </th>
+              <th scope="col" class="num">{{ 'reporting.compare.variation' | translate }}</th>
+              <th scope="col" class="num">{{ 'reporting.compare.variationPercent' | translate }}</th>
+            }
           </tr>
         </thead>
         <tbody>
           @for (section of report.sections; track section.key) {
             <tr [class]="rowClass(section.key)" [attr.data-key]="section.key">
               <th scope="row">{{ 'reporting.section.' + section.key | translate }}</th>
-              <td class="num">{{ formatMoney(section.amount) }}</td>
+              <td class="num current">{{ formatMoney(section.amount) }}</td>
+              @if (report.comparative) {
+                <td class="num compared">{{ figure(section.compare?.amount) }}</td>
+                <td class="num variation">{{ figure(section.compare?.variation) }}</td>
+                <td class="num variation-percent">{{ variation(section.compare?.variationBp) }}</td>
+              }
             </tr>
             @for (row of section.rows; track row.code) {
-              <tr class="detail">
+              <tr class="detail" [attr.data-code]="row.code">
                 <th scope="row">
                   <span class="mono code">{{ row.code }}</span
                   >{{ row.name }}
                 </th>
-                <td class="num">{{ formatMoney(row.amount) }}</td>
+                <td class="num current">{{ formatMoney(row.amount) }}</td>
+                @if (report.comparative) {
+                  <td class="num compared">{{ figure(row.compare?.amount) }}</td>
+                  <td class="num variation">{{ figure(row.compare?.variation) }}</td>
+                  <td class="num variation-percent">{{ variation(row.compare?.variationBp) }}</td>
+                }
               </tr>
             }
           }

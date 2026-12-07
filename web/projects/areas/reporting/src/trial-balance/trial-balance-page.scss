@@ -2,3 +2,7 @@
 
 @include report.page;
 @include report.statement;
+
+.filters .quick {
+  flex: 0 0 14rem;
+}

@@ -2,9 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, i
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import type { GeneralLedgerResponse, LedgerLine } from '@bba/api';
-import { CoaApi } from '@bba/api/coa';
-import { FinApi } from '@bba/api/fin';
+import { CoaApi, FinApi, type GeneralLedgerBookResponse, type GeneralLedgerResponse, type LedgerBlock, type LedgerLine } from '@bba/api';
 import { SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
@@ -14,17 +12,22 @@ import {
   DateInputComponent,
   EmptyStateComponent,
   ErrorStateComponent,
+  FieldComponent,
+  type SelectOption,
+  SelectComponent,
   SpinnerComponent,
+  StatusTagComponent,
   TableComponent,
   formatDate,
   formatMoney
 } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';
-import { firstValueFrom } from 'rxjs';
+import { debounceTime, firstValueFrom } from 'rxjs';
 import { amountOrDash } from '../shared/amounts';
 import { DateRangePage, PRINT_MAX_ROWS } from '../shared/date-range-page';
 import { Loader } from '../shared/loader';
 import { firstOfYear } from '../shared/months';
+import { bookRows, codesProblem } from './ledger-book';
 import { type CsvRequest, ReportHeaderComponent } from '../shared/report-header';
 
 interface Ledger {
@@ -35,15 +38,29 @@ interface Ledger {
   readonly next: string | null;
 }
 
+/** The blocks of the general ledger of many accounts on screen, and the cursor of the next page. */
+interface Book {
+  readonly blocks: LedgerBlock[];
+  readonly next: string | null;
+}
+
+/** "Una cuenta" (UC-FIN-003), "Todas las cuentas" or "Rango de cuentas" (UC-FIN-010). */
+export type LedgerScope = 'account' | 'all' | 'range';
+
+const SCOPES: readonly LedgerScope[] = ['account', 'all', 'range'];
+/** The scope in the URL (`?alcance=`): absent for one account. */
+const SCOPE_PARAM: Record<LedgerScope, string | null> = { account: null, all: 'todas', range: 'rango' };
 const SIZE = 100;
 const ACCOUNTS_PAGE = 200;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /**
- * The general ledger of one account (UC-FIN-003): its balance before the range, every movement with the balance after it, and the
- * totals. A range stays inside one fiscal year (BR-FIN-007). Further pages follow the API's cursor; printing loads the rest first.
- * The account and the range are in the URL (`?cuenta=<id>&desde=2026-01-01&hasta=2026-11-19`); the range defaults to this year up
- * to today. Choosing an account reads the chart, which needs `account.read`.
+ * The general ledger (UC-FIN-003 and UC-FIN-010). With the scope "Una cuenta": one account's balance before the range, every
+ * movement with the balance after it, and the totals; choosing the account reads the chart, which needs `account.read`. With "Todas
+ * las cuentas" or "Rango de cuentas" (codes from and to; a grouping code as the end takes its descendants, BR-FIN-011): a block per
+ * account with "Saldo anterior", its lines and "Totales · saldo final", a block cut by a page going on as "(continuación) · saldo
+ * trasladado". A range stays inside one fiscal year (BR-FIN-007). Further pages follow the API's cursor; printing loads the rest
+ * first, up to [PRINT_MAX_ROWS]. Everything is in the URL (`?cuenta=<id>&desde=2026-01-01&hasta=2026-11-19`, or
+ * `?alcance=rango&codigoDesde=111&codigoHasta=112&...`); the range defaults to this year up to today.
  */
 @Component({
   selector: 'bba-general-ledger-page',
@@ -51,6 +68,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     ReportHeaderComponent,
     ComboboxComponent,
     DateInputComponent,
+    FieldComponent,
+    SelectComponent,
+    StatusTagComponent,
     TableComponent,
     ButtonComponent,
     BannerComponent,
@@ -66,12 +86,43 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 })
 export class GeneralLedgerPage extends DateRangePage implements OnInit {
   readonly cuenta = input<string | undefined>();
+  readonly alcance = input<string | undefined>();
+  readonly codigoDesde = input<string | undefined>();
+  readonly codigoHasta = input<string | undefined>();
 
   private readonly api = inject(FinApi);
   private readonly coa = inject(CoaApi);
   protected readonly session = inject(SessionStore);
 
   protected readonly oneYear = true;
+  protected readonly scope = computed<LedgerScope>(() => SCOPES.find((scope) => SCOPE_PARAM[scope] === this.alcance()) ?? 'account');
+  protected readonly scopeControl = new FormControl<string | null>('account');
+  protected readonly scopes = computed<SelectOption[]>(() =>
+    SCOPES.map((scope) => ({ value: scope, label: this.translate.instant(`reporting.generalLedger.scope.${scope}`) as string }))
+  );
+  protected readonly codeFromControl = new FormControl('', { nonNullable: true });
+  protected readonly codeToControl = new FormControl('', { nonNullable: true });
+  /** The range of codes of the URL; both empty for every account. */
+  protected readonly codes = computed(() =>
+    this.scope() === 'range'
+      ? { accountFrom: this.codigoDesde() ?? '', accountTo: this.codigoHasta() ?? '' }
+      : { accountFrom: '', accountTo: '' }
+  );
+  protected readonly codesProblem = computed(() => codesProblem(this.codes().accountFrom, this.codes().accountTo));
+  protected readonly bookLoader = new Loader<Book>();
+  protected readonly book = computed(() => {
+    const load = this.bookLoader.load();
+    return load.state === 'ready' ? load.data : null;
+  });
+  private readonly bookQuery = computed(() => {
+    const { accountFrom, accountTo } = this.codes();
+    return {
+      from: this.from(),
+      to: this.to(),
+      ...(accountFrom ? { accountFrom } : {}),
+      ...(accountTo ? { accountTo } : {})
+    };
+  });
   protected readonly accountId = computed(() => (UUID.test(this.cuenta() ?? '') ? this.cuenta()! : null));
   protected readonly account = new FormControl<string | null>(null);
   protected readonly accounts = signal<ComboOption[]>([]);
@@ -82,14 +133,22 @@ export class GeneralLedgerPage extends DateRangePage implements OnInit {
   });
   protected readonly loadingMore = signal(false);
   protected readonly csv = computed<CsvRequest | null>(() => {
+    if (this.problem()) return null;
+    if (this.scope() !== 'account') return this.codesProblem() ? null : { path: 'general-ledger-book', query: this.bookQuery() };
     const accountId = this.accountId();
-    return accountId && !this.problem() ? { path: 'general-ledger', query: { accountId, from: this.from(), to: this.to() } } : null;
+    return accountId ? { path: 'general-ledger', query: { accountId, from: this.from(), to: this.to() } } : null;
   });
   protected readonly printRange = computed(() => {
+    if (this.scope() !== 'account') {
+      const { accountFrom, accountTo } = this.codes();
+      const codes = accountFrom || accountTo ? `${accountFrom || '…'} – ${accountTo || '…'} · ` : '';
+      return `${this.translate.instant(`reporting.generalLedger.scope.${this.scope()}`) as string} · ${codes}${this.rangeText()}`;
+    }
     const account = this.ledger()?.account;
     return account ? `${account.code} ${account.name} · ${this.rangeText()}` : this.rangeText();
   });
-  protected readonly prepare = (): Promise<boolean> => this.loadAll();
+  protected readonly prepare = (): Promise<boolean> => (this.scope() === 'account' ? this.loadAll() : this.loadWholeBook());
+  protected readonly loadingMoreBook = signal(false);
   protected formatMoney = formatMoney;
   protected formatDate = formatDate;
   protected amount = amountOrDash;
@@ -97,11 +156,16 @@ export class GeneralLedgerPage extends DateRangePage implements OnInit {
   constructor() {
     super();
     effect(() => {
+      this.scope();
       this.accountId();
+      this.bookQuery();
       this.from();
       this.to();
       untracked(() => void this.reload());
     });
+    effect(() => this.scopeControl.setValue(this.scope(), { emitEvent: false }));
+    effect(() => this.codeFromControl.setValue(this.codigoDesde() ?? '', { emitEvent: false }));
+    effect(() => this.codeToControl.setValue(this.codigoHasta() ?? '', { emitEvent: false }));
   }
 
   override ngOnInit(): void {
@@ -110,6 +174,17 @@ export class GeneralLedgerPage extends DateRangePage implements OnInit {
       // Typing in the box empties the choice (null) before another is picked: only a choice, or an emptied box, changes the book.
       if (value !== null || this.accountId() !== null) this.navigate({ cuenta: value });
     });
+    this.scopeControl.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => {
+      const scope = (value ?? 'account') as LedgerScope;
+      this.navigate({ alcance: SCOPE_PARAM[scope], ...(scope === 'range' ? {} : { codigoDesde: null, codigoHasta: null }) });
+    });
+    // A code reaches the URL once typed (an emptied box removes it); one the API would refuse is said on the screen.
+    this.codeFromControl.valueChanges
+      .pipe(debounceTime(300), takeUntilDestroyed(this.destroy))
+      .subscribe((value) => this.navigate({ codigoDesde: value.trim() || null }));
+    this.codeToControl.valueChanges
+      .pipe(debounceTime(300), takeUntilDestroyed(this.destroy))
+      .subscribe((value) => this.navigate({ codigoHasta: value.trim() || null }));
     if (this.session.can('account.read')) void this.loadAccounts();
   }
 
@@ -141,6 +216,16 @@ export class GeneralLedgerPage extends DateRangePage implements OnInit {
   }
 
   protected async reload(): Promise<void> {
+    if (this.scope() !== 'account') {
+      this.loader.idle();
+      if (this.problem() || this.codesProblem()) return this.bookLoader.idle();
+      await this.bookLoader.run(async () => {
+        const answer = await this.bookPage(null);
+        return { blocks: answer.items, next: answer.page.nextCursor ?? null };
+      });
+      return;
+    }
+    this.bookLoader.idle();
     if (!this.accountId() || this.problem()) return this.loader.idle();
     await this.loader.run(async () => {
       const answer = await this.page(null);
@@ -182,6 +267,39 @@ export class GeneralLedgerPage extends DateRangePage implements OnInit {
     } finally {
       this.loadingMore.set(false);
     }
+  }
+
+  private bookPage(cursor: string | null): Promise<GeneralLedgerBookResponse> {
+    return firstValueFrom(this.api.getGeneralLedgerBook({ query: { ...this.bookQuery(), size: SIZE, ...(cursor ? { cursor } : {}) } }));
+  }
+
+  /** The next page of the book, appended: a block cut by the page before goes on as its first one. */
+  protected async loadMoreBook(): Promise<boolean> {
+    const next = this.book()?.next;
+    if (!next || this.loadingMoreBook()) return false;
+    this.loadingMoreBook.set(true);
+    try {
+      const answer = await this.bookPage(next);
+      this.bookLoader.update((book) => ({ blocks: [...book.blocks, ...answer.items], next: answer.page.nextCursor ?? null }));
+      return true;
+    } catch (error) {
+      this.toast.error(errorKey(toApiError(error).code));
+      return false;
+    } finally {
+      this.loadingMoreBook.set(false);
+    }
+  }
+
+  /** Before printing the book: every page, or a refusal that says to narrow the dates or the codes (UC-FIN-010 A5). */
+  private async loadWholeBook(): Promise<boolean> {
+    while (this.book()?.next) {
+      if (bookRows(this.book()!.blocks) > PRINT_MAX_ROWS) {
+        this.toast.error('reporting.generalLedger.tooLargeToPrint');
+        return false;
+      }
+      if (!(await this.loadMoreBook())) return false;
+    }
+    return this.book() !== null;
   }
 
   /** Before printing: the whole range on screen, or a refusal when it is too large to print from here. */

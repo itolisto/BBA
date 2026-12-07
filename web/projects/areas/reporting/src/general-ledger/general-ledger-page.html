@@ -7,13 +7,40 @@
 />
 
 <div class="filters no-print" role="search">
-  @if (session.can('account.read')) {
+  <bba-select
+    class="scope"
+    data-testid="scope"
+    [label]="'reporting.generalLedger.scope.label' | translate"
+    [control]="scopeControl"
+    [options]="scopes()"
+  />
+  @if (scope() === 'account' && session.can('account.read')) {
     <bba-combobox
       class="account"
       [label]="'reporting.common.account' | translate"
       [control]="account"
       [options]="accounts()"
       name="cuenta"
+    />
+  }
+  @if (scope() === 'range') {
+    <bba-field
+      class="code"
+      data-testid="code-from"
+      [label]="'reporting.generalLedger.codeFrom' | translate"
+      [control]="codeFromControl"
+      inputMode="numeric"
+      [maxLength]="9"
+      name="codigoDesde"
+    />
+    <bba-field
+      class="code"
+      data-testid="code-to"
+      [label]="'reporting.generalLedger.codeTo' | translate"
+      [control]="codeToControl"
+      inputMode="numeric"
+      [maxLength]="9"
+      name="codigoHasta"
     />
   }
   <bba-date-input class="date" [label]="'reporting.common.from' | translate" [control]="fromControl" name="desde" />
@@ -23,10 +50,115 @@
 @if (problem(); as problem) {
   <bba-banner tone="warning" data-testid="range-problem">{{ 'reporting.common.rangeProblem.' + problem | translate }}</bba-banner>
 }
+@if (scope() === 'range' && codesProblem(); as problem) {
+  <bba-banner tone="warning" data-testid="codes-problem">{{ 'reporting.generalLedger.codesProblem.' + problem | translate }}</bba-banner>
+}
+
+@if (scope() !== 'account') {
+  @switch (bookLoader.load().state) {
+    @case ('loading') {
+      <bba-spinner [label]="'reporting.common.loading' | translate" />
+    }
+    @case ('error') {
+      <bba-error-state [error]="$any(bookLoader.load()).error" (retry)="reload()" />
+    }
+    @case ('ready') {
+      @if (book(); as book) {
+        @if (book.blocks.length === 0) {
+          <bba-empty-state
+            icon="menu_book"
+            [title]="'reporting.common.emptyTitle' | translate"
+            [body]="'reporting.generalLedger.emptyBookBody' | translate"
+          />
+        } @else {
+          <bba-table data-testid="general-ledger-book" [label]="('reporting.generalLedger.title' | translate) + ', ' + printRange()">
+            <thead>
+              <tr>
+                <th scope="col">{{ 'reporting.generalLedger.date' | translate }}</th>
+                <th scope="col">{{ 'reporting.generalLedger.entry' | translate }}</th>
+                <th scope="col" class="hide-xs">{{ 'reporting.common.description' | translate }}</th>
+                <th scope="col" class="num">{{ 'reporting.common.debit' | translate }}</th>
+                <th scope="col" class="num">{{ 'reporting.common.credit' | translate }}</th>
+                <th scope="col" class="num">{{ 'reporting.generalLedger.balance' | translate }}</th>
+              </tr>
+            </thead>
+            @for (block of book.blocks; track $index) {
+              <tbody class="block" [attr.data-code]="block.account.code" [attr.data-continued]="block.continued ? 'true' : null">
+                <tr class="block-head">
+                  <th scope="rowgroup" colspan="6">
+                    <span class="head">
+                      <span
+                        ><span class="mono">{{ block.account.code }}</span> · {{ block.account.name }}</span
+                      >
+                      @if (block.account.status === 'INACTIVE') {
+                        <bba-status-tag tone="neutral" [label]="'reporting.generalLedger.inactive' | translate" />
+                      }
+                    </span>
+                  </th>
+                </tr>
+                <tr class="computed" data-testid="block-opening">
+                  <td class="cell-nowrap">{{ block.continued ? '' : formatDate(from()) }}</td>
+                  <th scope="row" colspan="2">
+                    {{ (block.continued ? 'reporting.generalLedger.continued' : 'reporting.generalLedger.opening') | translate }}
+                  </th>
+                  <td class="num"></td>
+                  <td class="num"></td>
+                  <td class="num">{{ formatMoney(block.opening) }}</td>
+                </tr>
+                @for (line of block.lines; track line.entryId + '/' + line.lineNo) {
+                  <tr [attr.data-number]="line.number">
+                    <td class="cell-nowrap">{{ formatDate(line.date) }}</td>
+                    <td class="cell-nowrap">
+                      @if (session.can('journal.read')) {
+                        <a class="row-link mono" [routerLink]="['/contabilidad/partidas', line.entryId]">{{ line.number }}</a>
+                      } @else {
+                        <span class="mono">{{ line.number }}</span>
+                      }
+                    </td>
+                    <td class="hide-xs">{{ line.description || '' }}</td>
+                    <td class="num">{{ amount(line.debit) }}</td>
+                    <td class="num">{{ amount(line.credit) }}</td>
+                    <td class="num">{{ formatMoney(line.balance) }}</td>
+                  </tr>
+                }
+                @if (block.totals; as totals) {
+                  <tr class="result" data-testid="block-totals">
+                    <td class="cell-nowrap">{{ formatDate(to()) }}</td>
+                    <th scope="row" colspan="2">{{ 'reporting.generalLedger.totalsClosing' | translate }}</th>
+                    <td class="num">{{ formatMoney(totals.debit) }}</td>
+                    <td class="num">{{ formatMoney(totals.credit) }}</td>
+                    <td class="num">{{ formatMoney(totals.closing) }}</td>
+                  </tr>
+                }
+              </tbody>
+            }
+          </bba-table>
+          <p class="text-secondary text-caption">{{ 'reporting.generalLedger.sign' | translate }}</p>
+          @if (book.next) {
+            <div class="more">
+              <p class="text-secondary print-only">{{ 'reporting.common.moreNotLoaded' | translate }}</p>
+              <bba-button
+                class="no-print"
+                variant="outlined"
+                icon="expand_more"
+                data-testid="load-more"
+                [label]="'reporting.common.loadMore' | translate"
+                [loading]="loadingMoreBook()"
+                (clicked)="loadMoreBook()"
+              />
+            </div>
+          }
+        }
+      }
+    }
+  }
+}
 
 @switch (loader.load().state) {
   @case ('idle') {
-    @if (!session.can('account.read') && !accountId()) {
+    @if (scope() !== 'account') {
+      <!-- The book of many accounts is above. -->
+    } @else if (!session.can('account.read') && !accountId()) {
       <bba-empty-state
         icon="lock"
         [title]="'reporting.generalLedger.noChartTitle' | translate"

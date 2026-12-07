@@ -62,9 +62,25 @@ test.describe('UC-FIN Books and financial statements', () => {
     await expect(table.locator('tr[data-code="2"]')).toContainText('PASIVO');
     await expect(table.locator('tr[data-code="111010101"]')).toHaveCount(0);
 
+    // Any dates of one year (slice 18a): "Este mes" puts this month up to today in the URL, and the entry of today is there.
+    const year = today().slice(0, 4);
+    await choose(page, page.getByTestId('quick'), 'Este mes');
+    await expect(page).toHaveURL(new RegExp(`desde=${today().slice(0, 8)}01&hasta=${today()}`));
+    await expect(table.locator('tr[data-code="1"]')).toContainText('ACTIVO');
+
+    // A link in the month form of before slice 18a reads as the days of its months.
+    await page.goto(`/reportes/balanza?anio=${year}&de=3&a=3`);
+    await expect(page.getByTestId('quick')).toContainText(`Marzo ${year}`);
+    await expect(page.getByRole('textbox', { name: 'Desde', exact: true })).toHaveValue(`01/03/${year}`);
+    await expect(page.getByRole('textbox', { name: 'Hasta', exact: true })).toHaveValue(`31/03/${year}`);
+
     // A year with nothing posted reads as empty, not as an error.
-    await choose(page, page.getByTestId('year'), String(Number(today().slice(0, 4)) - 8));
+    const empty = Number(year) - 8;
+    await page.goto(`/reportes/balanza?desde=${empty}-01-01&hasta=${empty}-12-31`);
     await expect(page.getByText('Sin movimientos')).toBeVisible();
+    // A range over two years is said on the screen, without asking.
+    await page.goto(`/reportes/balanza?desde=${Number(year) - 1}-12-01&hasta=${year}-01-31`);
+    await expect(page.getByTestId('range-problem')).toContainText('mismo año');
 
     // The warning of books that do not balance. The database never lets them get there (the stored balances come from balanced
     // entries), so the answer is changed on its way to the browser: the only way to see the screen's one alarm.
@@ -74,7 +90,7 @@ test.describe('UC-FIN Books and financial statements', () => {
       body.balanced.closing = false;
       await route.fulfill({ response: answer, json: body });
     });
-    await choose(page, page.getByTestId('year'), today().slice(0, 4));
+    await page.goto('/reportes/balanza');
     await expect(page.getByTestId('unbalanced')).toContainText('no cuadra');
     await expect(page.getByTestId('trial-balance')).toBeVisible();
   });
@@ -170,8 +186,55 @@ test.describe('UC-FIN Books and financial statements', () => {
     await expect(page).toHaveURL(new RegExp(`/contabilidad/partidas/${entry.id}`));
   });
 
+  test('TC-FIN-010-01 every account on screen', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    const concept = `e2e mayor general ${Date.now()}`;
+    const entry = await postEntry(page, concept);
+    await openMenuEntry(page, 'general-ledger');
+    await expect(page.getByRole('heading', { name: 'Libro mayor' })).toBeVisible();
+
+    // Every account: a block per account, each opening with its balance before the range.
+    await choose(page, page.getByTestId('scope'), 'Todas las cuentas');
+    await expect(page).toHaveURL(/alcance=todas/);
+    const book = page.getByTestId('general-ledger-book');
+    await expect(book.locator('tbody.block').first().getByTestId('block-opening')).toContainText('Saldo anterior');
+
+    // A range of codes: a grouping code takes its descendants (BR-FIN-011), so 111 to 112 holds cash and not the suppliers.
+    await choose(page, page.getByTestId('scope'), 'Rango de cuentas');
+    await page.getByTestId('code-from').getByRole('textbox').fill('111');
+    await page.getByTestId('code-to').getByRole('textbox').fill('112');
+    await expect(page).toHaveURL(/alcance=rango/);
+    await expect(page).toHaveURL(/codigoDesde=111(&|$)/);
+    await expect(page).toHaveURL(/codigoHasta=112(&|$)/);
+    await loadAll(page);
+    const cash = book.locator('tbody[data-code="111010101"]');
+    await expect(cash.first()).toContainText('Caja Tienda');
+    await expect(book.locator('tbody[data-code="211010101"]')).toHaveCount(0);
+    // The entry just posted credits cash 125.00; the block's last balance is its closing ("Totales · saldo final").
+    const line = cash.locator(`tr[data-number="${entry.number}"]`);
+    await expect(line.locator('td.num').nth(1)).toHaveText('125.00');
+    const last = cash.last();
+    await expect(last.getByTestId('block-totals')).toContainText('Totales · saldo final');
+    const rows = last.locator('tr:not([data-testid="block-totals"])');
+    expect(await lastCell(rows.last())).toBe(await lastCell(last.getByTestId('block-totals')));
+
+    // The scope and the codes are in the URL: a reload shows the same book.
+    await page.reload();
+    await expect(page.getByTestId('scope')).toContainText('Rango de cuentas');
+    await expect(page.getByTestId('code-from').getByRole('textbox')).toHaveValue('111');
+    await expect(book.locator('tbody[data-code="111010101"]').first()).toBeVisible();
+    // A start above the end that does not lie under it is said on the screen, without asking.
+    await page.getByTestId('code-from').getByRole('textbox').fill('113');
+    await expect(page.getByTestId('codes-problem')).toContainText('posterior');
+  });
+
   test('TC-FIN-004-01 income statement on screen', async ({ page }) => {
     await signIn(page, USERS.admin);
+    // An entry in an earlier month of this year, so a comparative of this year's months has data (the seeds open all its months).
+    const year = Number(today().slice(0, 4));
+    const earlier = Math.max(1, Number(today().slice(5, 7)) - 1);
+    const statementMonth = earlier + 1;
+    await postEntry(page, `e2e comparativo ${Date.now()}`, `${year}-${String(earlier).padStart(2, '0')}-01`);
     await openMenuEntry(page, 'income-statement');
     await expect(page.getByRole('heading', { name: 'Estado de resultados' })).toBeVisible();
     await expect(page.getByTestId('preliminary')).toContainText('Preliminar');
@@ -187,14 +250,37 @@ test.describe('UC-FIN Books and financial statements', () => {
       await expect(table.locator(`tr[data-key="${key}"]`)).toContainText(label);
     }
     await expect(table.locator('tr[data-key]')).toHaveCount(11);
+    // The comparative is shown by default (BR-FIN-010): the same months a year earlier, with nothing posted there.
+    await expect(table.getByTestId('compare-head')).toContainText('Sin datos');
+    await expect(table.locator('tr[data-key="RESULT_BEFORE_TAX"] td.compared')).toHaveText('—');
+    await expect(table.locator('tr[data-key="RESULT_BEFORE_TAX"] td.variation-percent')).toHaveText('—');
     // The range is kept in the URL.
     await choose(page, page.getByTestId('from'), 'Marzo');
     await expect(page).toHaveURL(/de=3/);
     await expect(table.locator('tr[data-key="RESULT_BEFORE_TAX"]')).toBeVisible();
+
+    // Another period: the months of this year before the statement's, kept in the URL, with figures.
+    await page.goto(`/reportes/estado-de-resultados?anio=${year}&de=${statementMonth}&a=${statementMonth}`);
+    await choose(page, page.getByTestId('compare'), 'Otro período');
+    await expect(page).toHaveURL(new RegExp(`comparar=${year}-01(%3A|:)${year}-${String(statementMonth - 1).padStart(2, '0')}`));
+    await expect(table.getByTestId('compare-head')).toContainText('Comparativo');
+    await expect(table.locator('thead')).toContainText('Variación');
+    await expect(table.locator('thead')).toContainText('Var. %');
+    await expect(table.locator('tr[data-key="RESULT_BEFORE_TAX"] td.compared')).not.toHaveText('—');
+
+    // Without a comparative: one column of amounts.
+    await choose(page, page.getByTestId('compare'), 'Sin comparativo');
+    await expect(page).toHaveURL(/comparar=no/);
+    await expect(table.getByTestId('compare-head')).toHaveCount(0);
+    await expect(table.locator('tr[data-key="RESULT_BEFORE_TAX"] td')).toHaveCount(1);
   });
 
   test('TC-FIN-005-01 balance sheet on screen', async ({ page }) => {
     await signIn(page, USERS.admin);
+    // An entry in an earlier month of this year too, so a comparative at that month has data (the seeds open all its months).
+    const year = Number(today().slice(0, 4));
+    const earlier = Math.max(1, Number(today().slice(5, 7)) - 1);
+    await postEntry(page, `e2e balance anterior ${Date.now()}`, `${year}-${String(earlier).padStart(2, '0')}-01`);
     await postEntry(page, `e2e balance ${Date.now()}`);
     await openMenuEntry(page, 'balance-sheet');
     await expect(page.getByRole('heading', { name: 'Balance general' })).toBeVisible();
@@ -202,22 +288,42 @@ test.describe('UC-FIN Books and financial statements', () => {
 
     const assets = page.getByTestId('assets');
     const others = page.getByTestId('liabilities');
+    /** A row's amount at the cut: its first figure, the comparative's columns after it. */
+    const current = (row: Locator): Promise<string> => row.locator('td.current').innerText();
     await expect(assets.locator('tr[data-key="CURRENT_ASSETS"]')).toContainText('Activo corriente');
     await expect(others.locator('tr[data-key="CURRENT_LIABILITIES"]')).toContainText('Pasivo corriente');
     await expect(others.locator('tr[data-key="yearResult"]')).toContainText('Resultado del ejercicio');
     await expect(others.locator('tr[data-key="priorYearsResult"]')).toContainText('Resultados de ejercicios anteriores');
     // Both sides are equal and nothing warns.
-    expect(await lastCell(assets.locator('tr[data-key="totalAssets"]'))).toBe(
-      await lastCell(others.locator('tr[data-key="totalLiabilitiesAndEquity"]'))
+    expect(await current(assets.locator('tr[data-key="totalAssets"]'))).toBe(
+      await current(others.locator('tr[data-key="totalLiabilitiesAndEquity"]'))
     );
     await expect(page.getByTestId('unbalanced')).toHaveCount(0);
+    // The comparative is shown by default (BR-FIN-010): December of the year before, with nothing posted then.
+    await expect(assets.getByTestId('compare-head')).toContainText('Sin datos');
+    await expect(assets.locator('tr[data-key="totalAssets"] td.compared')).toHaveText('—');
 
     // The detail rows follow the level (P3 of 2026-11-20): level 4 by default, cash under 11101; at level 6 the account itself.
     await expect(assets).toContainText('11101');
-    const total = await lastCell(assets.locator('tr[data-key="totalAssets"]'));
+    const total = await current(assets.locator('tr[data-key="totalAssets"]'));
     await choose(page, page.getByTestId('level'), 'Nivel 6');
     await expect(page).toHaveURL(/nivel=6/);
     await expect(assets).toContainText('111010101');
+    expect(await current(assets.locator('tr[data-key="totalAssets"]'))).toBe(total);
+
+    // Another month of this year: kept in the URL, with figures and variations; the totals at the cut do not change.
+    await choose(page, page.getByTestId('compare'), 'Otro mes');
+    await expect(page).toHaveURL(/comparar=\d{4}-\d{2}(&|$)/);
+    await expect(assets.getByTestId('compare-head')).toContainText('Comparativo');
+    await expect(assets.locator('tr[data-key="totalAssets"] td.compared')).not.toHaveText('—');
+    await expect(assets.locator('tr[data-key="totalAssets"] td.variation')).not.toHaveText('');
+    expect(await current(assets.locator('tr[data-key="totalAssets"]'))).toBe(total);
+
+    // Without a comparative: one column of amounts.
+    await choose(page, page.getByTestId('compare'), 'Sin comparativo');
+    await expect(page).toHaveURL(/comparar=no/);
+    await expect(assets.getByTestId('compare-head')).toHaveCount(0);
+    await expect(assets.locator('tr[data-key="totalAssets"] td')).toHaveCount(1);
     expect(await lastCell(assets.locator('tr[data-key="totalAssets"]'))).toBe(total);
 
     // The warning of a balance sheet whose sides differ: unreachable with real data, so the answer is changed on its way to the

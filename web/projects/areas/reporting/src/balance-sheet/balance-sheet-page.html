@@ -15,7 +15,36 @@
     [control]="levelControl"
     [options]="levels"
   />
+  <bba-compare-filter [comparison]="comparison()" [other]="otherStart()" [single]="true" (changed)="setComparison($event)" />
 </div>
+
+@if (!comparisonFits()) {
+  <bba-banner tone="warning" data-testid="compare-problem">{{ 'reporting.compare.sheet.notBefore' | translate }}</bba-banner>
+}
+
+<ng-template #head let-title="title" let-report="report">
+  <tr>
+    <th scope="col">{{ title }}</th>
+    <th scope="col" class="num">{{ (report.comparative ? 'reporting.compare.current' : 'reporting.common.amount') | translate }}</th>
+    @if (report.comparative; as other) {
+      <th scope="col" class="num compare-head" data-testid="compare-head">
+        {{ (other.hasData ? 'reporting.compare.column' : 'reporting.compare.noData') | translate }}
+        <span class="period">{{ compareText() }}</span>
+      </th>
+      <th scope="col" class="num">{{ 'reporting.compare.variation' | translate }}</th>
+      <th scope="col" class="num">{{ 'reporting.compare.variationPercent' | translate }}</th>
+    }
+  </tr>
+</ng-template>
+
+<ng-template #figures let-amount="amount" let-compare="compare" let-report="report">
+  <td class="num current">{{ formatMoney(amount) }}</td>
+  @if (report.comparative) {
+    <td class="num compared">{{ figure(compare?.amount) }}</td>
+    <td class="num variation">{{ figure(compare?.variation) }}</td>
+    <td class="num variation-percent">{{ variation(compare?.variationBp) }}</td>
+  }
+</ng-template>
 
 @switch (loader.load().state) {
   @case ('loading') {
@@ -31,27 +60,24 @@
           {{ 'reporting.balanceSheet.unbalanced' | translate: { difference: formatMoney(report.difference) } }}
         </bba-banner>
       }
-      <div class="sides">
+      <div class="sides" [class.compared]="!!report.comparative">
         <bba-table data-testid="assets" [label]="('reporting.balanceSheet.assets' | translate) + ', ' + rangeText()">
           <thead>
-            <tr>
-              <th scope="col">{{ 'reporting.balanceSheet.assets' | translate }}</th>
-              <th scope="col" class="num">{{ 'reporting.common.amount' | translate }}</th>
-            </tr>
+            <ng-container *ngTemplateOutlet="head; context: { title: 'reporting.balanceSheet.assets' | translate, report }" />
           </thead>
           <tbody>
             @for (group of assets(); track group.key) {
               <tr class="section" [attr.data-key]="group.key">
                 <th scope="row">{{ 'reporting.section.' + group.key | translate }}</th>
-                <td class="num">{{ formatMoney(group.amount) }}</td>
+                <ng-container *ngTemplateOutlet="figures; context: { amount: group.amount, compare: group.compare, report }" />
               </tr>
               @for (row of group.rows; track row.code) {
-                <tr class="detail">
+                <tr class="detail" [attr.data-code]="row.code">
                   <th scope="row">
                     <span class="mono code">{{ row.code }}</span
                     >{{ row.name }}
                   </th>
-                  <td class="num">{{ formatMoney(row.amount) }}</td>
+                  <ng-container *ngTemplateOutlet="figures; context: { amount: row.amount, compare: row.compare, report }" />
                 </tr>
               }
             }
@@ -59,47 +85,55 @@
           <tfoot>
             <tr class="result" data-key="totalAssets">
               <th scope="row">{{ 'reporting.balanceSheet.totalAssets' | translate }}</th>
-              <td class="num">{{ formatMoney(report.totalAssets) }}</td>
+              <ng-container
+                *ngTemplateOutlet="figures; context: { amount: report.totalAssets, compare: line(report, 'totalAssets'), report }"
+              />
             </tr>
           </tfoot>
         </bba-table>
 
         <bba-table data-testid="liabilities" [label]="('reporting.balanceSheet.liabilitiesAndEquity' | translate) + ', ' + rangeText()">
           <thead>
-            <tr>
-              <th scope="col">{{ 'reporting.balanceSheet.liabilitiesAndEquity' | translate }}</th>
-              <th scope="col" class="num">{{ 'reporting.common.amount' | translate }}</th>
-            </tr>
+            <ng-container *ngTemplateOutlet="head; context: { title: 'reporting.balanceSheet.liabilitiesAndEquity' | translate, report }" />
           </thead>
           <tbody>
             @for (group of others(); track group.key) {
               <tr class="section" [attr.data-key]="group.key">
                 <th scope="row">{{ 'reporting.section.' + group.key | translate }}</th>
-                <td class="num">{{ formatMoney(group.amount) }}</td>
+                <ng-container *ngTemplateOutlet="figures; context: { amount: group.amount, compare: group.compare, report }" />
               </tr>
               @for (row of group.rows; track row.code) {
-                <tr class="detail">
+                <tr class="detail" [attr.data-code]="row.code">
                   <th scope="row">
                     <span class="mono code">{{ row.code }}</span
                     >{{ row.name }}
                   </th>
-                  <td class="num">{{ formatMoney(row.amount) }}</td>
+                  <ng-container *ngTemplateOutlet="figures; context: { amount: row.amount, compare: row.compare, report }" />
                 </tr>
               }
             }
             <tr class="section" data-key="yearResult">
               <th scope="row">{{ 'reporting.common.yearResult' | translate }}</th>
-              <td class="num">{{ formatMoney(report.yearResult) }}</td>
+              <ng-container
+                *ngTemplateOutlet="figures; context: { amount: report.yearResult, compare: line(report, 'yearResult'), report }"
+              />
             </tr>
             <tr class="section" data-key="priorYearsResult">
               <th scope="row">{{ 'reporting.common.priorYearsResult' | translate }}</th>
-              <td class="num">{{ formatMoney(report.priorYearsResult) }}</td>
+              <ng-container
+                *ngTemplateOutlet="figures; context: { amount: report.priorYearsResult, compare: line(report, 'priorYearsResult'), report }"
+              />
             </tr>
           </tbody>
           <tfoot>
             <tr class="result" data-key="totalLiabilitiesAndEquity">
               <th scope="row">{{ 'reporting.balanceSheet.totalLiabilitiesAndEquity' | translate }}</th>
-              <td class="num">{{ formatMoney(report.totalLiabilitiesAndEquity) }}</td>
+              <ng-container
+                *ngTemplateOutlet="
+                  figures;
+                  context: { amount: report.totalLiabilitiesAndEquity, compare: line(report, 'totalLiabilitiesAndEquity'), report }
+                "
+              />
             </tr>
           </tfoot>
         </bba-table>
