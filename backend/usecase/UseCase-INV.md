@@ -177,7 +177,7 @@ From the inventory of the V136 item master (`prototype-scout`, 2026-12-01). V136
 | "Usar código interno como barras" (`internalBar62` L13390) | none | deliberate: the barcode is a field like any other; a code is not a GTIN |
 | Presentation and units per presentation (L13403) | none | deferred: UC-PUR (slice 12c) |
 | "Carga inicial" (opening load, L13417) | none | deferred: UC-INV (slice 12f) |
-| The prices tab read-only, prices set in "Fijación de precios" (L13409) | none | deferred: UC-INV (slice 12d) |
+| The prices tab read-only, prices set in "Fijación de precios" (L13409) | UC-INV-002, UC-INV-023..028 | same since slice 12d (web 2026-12-07, stage 4): the product's page shows its tiers and branch prices with a link to its history; they change on "Fijación de precios" |
 | "Bodegas actuales": a read-only list of the branches (L13425) | UC-DIM-001 (the branches) | same |
 | "Cuentas del artículo": opens the item's accounts tab (L13427) | UC-INV-002 shows the effective accounts, UC-INV-005 changes them | same |
 | No permission check on any of it | `item_class.create`, `item_class.update`, `item_account.update`, `product.read` | deliberate: authorisation is decided on the server (BR-APR-005) |
@@ -189,7 +189,7 @@ From the inventory of the V136 item master (`prototype-scout`, 2026-12-01). V136
 
 | Prototype (element and line) | Here | Status |
 |---|---|---|
-| "Fijación de precios" in the Inventario menu (L6811), three tabs: "Listas de precios", "Márgenes de venta", "Historial de cambios" | UC-INV-023, UC-INV-026 | same (the screen is stage 4); deliberate: the margins tab needs `stock_cost.read` |
+| "Fijación de precios" in the Inventario menu (L6811), three tabs: "Listas de precios", "Márgenes de venta", "Historial de cambios" | UC-INV-023, UC-INV-026 | same (built 2026-12-07, stage 4: `/inventario/precios`, the tab in `?vista=`); deliberate: the margins tab needs `stock_cost.read`; the three tabs are the rail's three entries of the group Precios (ADR-0020), where V136 lists the screen under Inventario |
 | `canEdit` (L15362): the profiles `ADMIN` and `FIN_GER` set prices | UC-INV-024, UC-INV-025, UC-INV-028 | deliberate: a permission, `sale_price.update`, seeded to the same two profiles (c-64 a) |
 | A branch price refused on a product with tiers (L15370) | UC-INV-024, BR-INV-024 | deliberate: the branch price replaces the tiers at its branch (D5's order: branch price, else tier, else base) |
 | The list price: the branch's, else the base price; "Sin precio" at 0 | UC-INV-023 | same; the `source` says which (`BRANCH`, `TIER`) |
