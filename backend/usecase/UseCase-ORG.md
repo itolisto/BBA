@@ -12,7 +12,7 @@ Not written yet, with where each belongs:
 
 - The certifier's use of an establishment (a DTE carries its branch's establishment, a sale from a branch with none refused): the INFILE connector, slice 23e. Until then the certifier stays simulated (c-57 a) and no establishment reaches it.
 - `org.api` read of the profile or the establishments: with its first caller, the connector (23e).
-- Creating a company: the onboarding plan (c-58 b), which fills this profile. The demo companies, the Asociación Solidarista included, are seeds.
+- Creating a company: the onboarding plan (c-58 b), which fills this profile. The demo companies, the Asociación Solidarista included, are seeds (`db/seeds/README.md`, "The Asociación Solidarista": a demo seed, not a company-creation feature; its members' savings and loans are not designed).
 - "IVA %", the ISR regime, the rates and the threshold of V136's "Configuración y respaldos": legal parameters (ADR-0012, `tax`). "Margen objetivo Junta %": slice 18 (T6). Backups: slice 23d.
 
 ## Entities

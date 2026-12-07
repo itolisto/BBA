@@ -41,6 +41,8 @@ Use **`admin@example.test`** for any single-user tour: it holds every permission
 
 Company: **Empresa Demo, S.A.** (all of the above except `admin2@` and the `…2` users, who belong to **Otra Empresa Demo, S.A.** and prove that one company never sees the other's data).
 
+A third company, **Asociación Solidarista Demo**, has its own `admin3@`, `contador3@` and `auditor3@` (since slice 23a): the V41 chart with its system accounts, the 2026 periods and its company profile, nothing else. It is seeded for the demo only; creating a company is not a feature yet (`db/seeds/README.md`, "The Asociación Solidarista").
+
 **Switching people:** side menu foot → **Salir** → confirm **Salir** → sign in again. There is no in-app company switch. Five wrong passwords from this computer lock sign-in for 15 minutes, so type carefully.
 
 **Tip:** keep two browser windows, one of them private, signed in as two different people. Several acts need two people in a row (§6, §7, §9, §12), and this saves the sign-out between them.

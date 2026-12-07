@@ -36,7 +36,10 @@ FROM (VALUES
   ('revisorventas2@example.test'),
   ('comercial2@example.test'),
   ('cajero@example.test'),
-  ('cajero2@example.test')) AS person (email)
+  ('cajero2@example.test'),
+  ('admin3@example.test'),
+  ('contador3@example.test'),
+  ('auditor3@example.test')) AS person (email)
 ON CONFLICT (email) DO NOTHING;
 
 -- The users: a person inside one company, with a profile there (BR-AUTH-005).
@@ -51,6 +54,8 @@ ON CONFLICT (email) DO NOTHING;
 --   cajero and cajero2 (one per company, increment 7d) sell and collect cash at the counter through their own cash sessions
 --   (UC-POS, profile CAJERO).
 --   inactivo@example.test is inactive: sign-in refuses it like a wrong password (BR-AUTH-004).
+--   admin3, contador3 and auditor3 are the Asociación Solidarista's (slice 23a): its own people, so no demo user of the
+--   first two companies is asked to choose a company at sign-in.
 CREATE TEMP TABLE seed_user (
   tenant_id uuid NOT NULL, email text NOT NULL, name text NOT NULL, profile_code text, active boolean NOT NULL
 ) ON COMMIT DROP;
@@ -78,7 +83,10 @@ INSERT INTO seed_user (tenant_id, email, name, profile_code, active) VALUES
   ('0193a5c2-7d10-7001-8a00-000000000002', 'revisorventas2@example.test', 'Revisor Ventas Otra', 'VENTAS_REV', true),
   ('0193a5c2-7d10-7001-8a00-000000000002', 'comercial2@example.test', 'Comercial Otra',     'COM_GER',  true),
   ('0193a5c2-7d10-7001-8a00-000000000001', 'cajero@example.test',    'Cajera Demo',         'CAJERO',   true),
-  ('0193a5c2-7d10-7001-8a00-000000000002', 'cajero2@example.test',   'Cajero Otra',         'CAJERO',   true);
+  ('0193a5c2-7d10-7001-8a00-000000000002', 'cajero2@example.test',   'Cajero Otra',         'CAJERO',   true),
+  ('0193a5c2-7d10-7001-8a00-000000000003', 'admin3@example.test',    'Administradora Asociación', 'ADMIN', true),
+  ('0193a5c2-7d10-7001-8a00-000000000003', 'contador3@example.test', 'Contador Asociación', 'CONTADOR', true),
+  ('0193a5c2-7d10-7001-8a00-000000000003', 'auditor3@example.test',  'Auditora Asociación', 'AUDITOR',  true);
 
 -- RLS is forced, so each tenant's users are written with that tenant bound. The trigger on app_user fills
 -- the platform-level list of who is a user where.

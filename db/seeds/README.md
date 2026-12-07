@@ -7,19 +7,20 @@ Files run in name order and are idempotent. They only add (or fill a column that
 | File | Loads |
 |---|---|
 | `000_guard.sql` | Nothing; refuses to continue outside a local or test database |
-| `010_demo_tenants.sql` | Two demo tenants (the second one for a person with users in two companies, BR-AUTH-005) |
-| `020_demo_profiles.sql` | The eight confirmed profiles of `backend/PERMISSIONS.md` and, since increment 7a, the three sales profiles, and since increment 7d `CAJERO`, with their permissions, in both tenants. Kept in step with that file by hand |
+| `010_demo_tenants.sql` | Three demo tenants: the second one for a person with users in two companies (BR-AUTH-005), and since slice 23a the Asociación Solidarista (below) |
+| `020_demo_profiles.sql` | The eight confirmed profiles of `backend/PERMISSIONS.md` and, since increment 7a, the three sales profiles, and since increment 7d `CAJERO`, with their permissions, in the three tenants. Kept in step with that file by hand |
 | `030_demo_users.sql` | The demo people and their users (below) |
-| `040_demo_chart.sql` | The V41 chart of accounts in both tenants, from `data/chart_of_accounts_v41.csv`. Run from this directory: it reads the file by a relative path |
-| `050_demo_periods.sql` | The fiscal year 2026 opened (twelve open periods) in both tenants |
+| `040_demo_chart.sql` | The V41 chart of accounts in the three tenants, from `data/chart_of_accounts_v41.csv`. Run from this directory: it reads the file by a relative path |
+| `050_demo_periods.sql` | The fiscal year 2026 opened (twelve open periods) in the three tenants |
 | `060_demo_dimensions.sql` | The prototype's regions, branches, cost centres and business lines, and the default dimensions of six accounts (below), in both tenants |
-| `070_demo_system_accounts.sql` | The prototype's system accounts (`MAP41`) in both tenants (below) |
+| `070_demo_system_accounts.sql` | The prototype's system accounts (`MAP41`) in the three tenants (below) |
 | `080_demo_suppliers.sql` | Five suppliers of the first company, in the statuses the screens show: two active, one under review, one awaiting approval, one blocked; each through real approval rounds by the three purchasing users |
 | `090_demo_inventory.sql` | Eight products of the first company (seven goods, one service) with opening stock at three branches and one pending transfer; three products of the second company with the stock its browser tests move |
 | `100_demo_bank_accounts.sql` | Two bank accounts of the first company, on the V41 accounts 111020101 and 111020102 |
 | `110_demo_customers.sql` | The consumer final of each company, and six customers of the first company in the statuses the screens show (below) |
 | `120_demo_item_catalogue.sql` | The item catalogue in both companies (slice 12a): the prototype's five classes and their families (V136 `groups`, L13371; codes ours), one family inactive (SO/PRO), each demo product on a family, and since stage 5 the classes' accounts and business lines of V136 (AB, SO, RE, IN; SV none), **provisional** until the accountant answers a-42 (review 4i); they close 113010101, 113020101, 113020401 and their groups to bank movements and expense lines (BR-INV-015). It sets the class of a demo product only while it has none |
 | `130_demo_account_partner_kinds.sql` | The partner kind of the partner-control accounts in both companies (slice 12e, BR-COA-008): SUPPLIER on 211010101..211010105, CUSTOMER on 112010101, 112010102, 112010104, 112010105 and 112010106 (not the card receivables 112010103 nor the provision 112010199). It sets a kind only while the account has none |
+| `130_demo_company_profiles.sql` | The company profile of each demo company (slice 23a, UC-ORG): synthetic legal names, NITs (`10000011`, `20000022`, `30000033`, in BR-SUP-007's normal form; made up, though their last digit is what the usual modulo-11 check digit would give (no check digit is validated yet, `docs/domain/guatemala.md`)) and addresses; the first company's legal name is "Empresa Demo, S.A.", which the printed books show and the browser tests read. FEL establishments 1 and 2 in the first company (branches 0101 and 0201 point to them) and 1 in the second (branch 0101); every other branch points to none, as a branch may (BR-ORG-003). A profile or an establishment already there is kept, and a branch is pointed only while it points to none |
 | `data/chart_of_accounts_v41.csv` | The official V41 chart of accounts, as data. Also read by the backend's `ledger` tests |
 
 ## Demo users
@@ -47,9 +48,16 @@ It is written here on purpose, like the local-only database passwords in `docker
 | `ventas@example.test`, `ventas2@example.test` | the first, the second | `VENTAS_AUX` | Requests and changes customers (UC-CLI-003, UC-CLI-004), with their own accounts and dimensions |
 | `revisorventas@example.test`, `revisorventas2@example.test` | the first, the second | `VENTAS_REV` | Validates or rejects a customer under review (UC-CLI-005, UC-CLI-007) |
 | `comercial@example.test`, `comercial2@example.test` | the first, the second | `COM_GER` | Approves, rejects, stops and reactivates customers (UC-CLI-006..009) |
+| `admin3@example.test`, `contador3@example.test`, `auditor3@example.test` | Asociación Solidarista Demo | `ADMIN`, `CONTADOR`, `AUDITOR` (slice 23a) | The third company's own people, so no user of the first two is asked to choose a company |
 | `cajero@example.test`, `cajero2@example.test` | the first, the second | `CAJERO` (increment 7d) | Opens, deposits from and closes their own cash sessions; sells for cash or by card and records cash receipts through them (UC-POS-001..005, UC-SAL-003, UC-SAL-009) |
 
 Five wrong passwords from one address, for any emails, lock sign-in from that address for 15 minutes (BR-AUTH-003); a success does not reset the count, so a few mistyped passwords while trying the users above are remembered for 15 minutes.
+
+## The Asociación Solidarista
+
+The third demo company, "Asociación Solidarista Demo" (tenant `…0003`), seeded since slice 23a at the user's answer c-58 b (2026-12-07): the client's solidarity association keeps books of its own (the V41 chart names it as a related company: 112030101, 211020301, 221010201). It has the V41 chart, its system accounts, the profiles, the 2026 periods, its company profile and three users of its own; no dimensions, item catalogue, products, partners or bank accounts, so it can post manual entries (no account of it requires a dimension: the requirements are `060`'s, which skips it; not tried on screen) and read the books and statements but not sell or buy until those are entered on screen.
+
+**A demo seed, not a feature.** The repository creates a company only from these seeds; creating one (with its chart, profiles and first users) is the onboarding plan's, before go-live. The association's own business, its members' savings and loans, is not designed or built: it waits for its own use cases.
 
 ## `data/chart_of_accounts_v41.csv`
 

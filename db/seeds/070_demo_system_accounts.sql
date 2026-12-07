@@ -1,6 +1,6 @@
 \ir 000_guard.sql
 
--- The prototype's system accounts (MAP41, L11377) in both demo tenants (provenance: README.md). Idempotent: a role is set only
+-- The prototype's system accounts (MAP41, L11377) in the three demo tenants (provenance: README.md). Idempotent: a role is set only
 -- when the tenant has no row for it. The ISR-withheld role has no account until the accountant answers a-01 (BR-COA-007).
 -- Since increment 7d: CARD_RECEIVABLES on 112010103, "Clientes tarjetas de credito" in the V41 chart (the prototype's CXC_CARD, which its POS labels "Tarjetas por liquidar - POS"; BR-POS-003);
 -- Since the fix round of 7d (2026-11-26, the user's decision): CASH_DIFFERENCE names a provisional company sub-account, 613010108
@@ -21,7 +21,8 @@ DECLARE
 BEGIN
   FOR t IN SELECT id FROM (VALUES
     ('0193a5c2-7d10-7001-8a00-000000000001'::uuid),
-    ('0193a5c2-7d10-7001-8a00-000000000002'::uuid)) AS demo (id) ORDER BY id
+    ('0193a5c2-7d10-7001-8a00-000000000002'::uuid),
+    ('0193a5c2-7d10-7001-8a00-000000000003'::uuid)) AS demo (id) ORDER BY id
   LOOP
     PERFORM set_config('app.tenant_id', t::text, true);
 

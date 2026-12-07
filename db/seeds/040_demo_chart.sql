@@ -1,6 +1,6 @@
 \ir 000_guard.sql
 
--- The official V41 chart of accounts, loaded into both demo tenants from data/chart_of_accounts_v41.csv
+-- The official V41 chart of accounts, loaded into the three demo tenants from data/chart_of_accounts_v41.csv
 -- (provenance: README.md). Idempotent. Run from this directory: \copy reads the file relative to where psql
 -- was started (the compose seed service starts it here).
 -- level and family are computed by the database from the code (BR-COA-001, BR-COA-005). Every account here is the
@@ -24,7 +24,8 @@ DECLARE
 BEGIN
   FOR t IN SELECT id FROM (VALUES
     ('0193a5c2-7d10-7001-8a00-000000000001'::uuid),
-    ('0193a5c2-7d10-7001-8a00-000000000002'::uuid)) AS demo (id) ORDER BY id
+    ('0193a5c2-7d10-7001-8a00-000000000002'::uuid),
+    ('0193a5c2-7d10-7001-8a00-000000000003'::uuid)) AS demo (id) ORDER BY id
   LOOP
     PERFORM set_config('app.tenant_id', t::text, true);
 
