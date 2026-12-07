@@ -16,8 +16,9 @@ the result):
     buckets; the purchase orders at every approval level; one stock transfer.
   * The last days: credit sales and their receipts, two counter sessions (one closed, one waiting for review),
     a card settlement's gross, the bank statement of the previous month reconciled and closed.
-  * `docs/demo/out/`: the December bank statement (CSV) and the SAT received-DTE file (CSV), written from what was
-    recorded, for the presenter to import live.
+  * `docs/demo/out/`: the December bank statement (CSV), the SAT received-DTE file (CSV) written from what was
+    recorded, and a sample product photo (PNG), for the presenter to import or upload live. No product has a photo
+    after the load: the photo is a live act (manual, section 16).
 
 Dates are computed from today (America/Guatemala): a sale can be dated at most five days back, stock never moves
 back in time, and documents recorded from a bank statement line cannot be dated after today. For that reason the
@@ -31,10 +32,12 @@ import csv
 import datetime
 import json
 import os
+import struct
 import sys
 import urllib.error
 import urllib.request
 import uuid
+import zlib
 from zoneinfo import ZoneInfo
 
 BASE = os.environ.get("BBA_API", "http://localhost:8080/api/v1")
@@ -125,6 +128,17 @@ def items(data):
 
 def ago(days):
     return (TODAY - datetime.timedelta(days=days)).isoformat()
+
+
+def sample_photo(width=640, height=480):
+    """A real PNG for the live photo upload (JPG, PNG or WebP up to 10 MB): left half blue, right half gold."""
+    def chunk(kind, data):
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+    row = b"\x00" + b"".join(bytes((30, 58, 95) if x < width // 2 else (201, 162, 39)) for x in range(width))
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(row * height, 9))
+            + chunk(b"IEND", b""))
 
 
 def split(total, shares):
@@ -495,7 +509,10 @@ def main():
         for nit, name, kind, series, number, auth, state, total, vat in dte_rows:
             w.writerow([nit, name, kind, series, number, auth, TODAY.strftime("%d/%m/%Y"), state, "GTQ", "%.2f" % total, "%.2f" % vat, ""])
     made["dte_file"] = dte_path
-    print("files: %s, %s" % (statement_path, dte_path))
+    photo_path = os.path.join(OUT_DIR, "foto-ejemplo.png")
+    with open(photo_path, "wb") as f:
+        f.write(sample_photo())
+    print("files: %s, %s, %s" % (statement_path, dte_path, photo_path))
 
     summary(admin, made, TODAY)
     print("done")
@@ -513,6 +530,15 @@ def summary(admin, made, today):
             print("%-22s %-10s %s" % (wanted[row["code"]], row["code"], q(row["closingDebit"] - row["closingCredit"])))
     for key in ("sales", "session1", "session2", "receipts", "unpaid", "pending_payment", "orders", "story_invoices", "statement"):
         print(key, "=", made.get(key))
+    # The item catalogue and the item card (slices 12a to 12a-3): what manual section 16 quotes.
+    nodes = items(admin.get("/item-classes?size=200"))
+    print("catalogue: %d nodes, %d classes, %d inactive" % (len(nodes), sum(1 for n in nodes if "/" not in n["path"]),
+                                                            sum(1 for n in nodes if not n["active"])))
+    products = items(admin.get("/products?size=50"))
+    print("products: %d, with a photo: %d" % (len(products), sum(1 for p in products if p.get("photo"))))
+    for p in products:
+        history = items(admin.get("/products/%s/purchases?size=50" % p["id"]))
+        print("  %-8s class %-8s purchases %d" % (p["code"], (p.get("itemClass") or {}).get("path", "-"), len(history)))
     receivables = admin.get("/receivables")
     print("receivables:", json.dumps(receivables)[:600])
     payables = admin.get("/payables")

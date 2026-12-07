@@ -12,7 +12,7 @@ Each section has **Say** (a short script for the audience), **Do** (steps with t
 
 ### 1.1 Run the stack
 
-The stack is up on this machine: PostgreSQL, Redis and Mailpit in Docker, the API on `http://localhost:8080` and the web app on `http://localhost:4200`. If it is not, see `README.md` and `web/README.md` (database, migrations and seeds with `docker compose --profile seed up -d`, then `docker compose wait seed`; the API with `./gradlew :app:bootRun --args='--spring.profiles.active=dev'`; the web with `npm start`).
+The stack is up on this machine: PostgreSQL, Redis, Mailpit and the file store (`storage`, an S3 stand-in on port 19000, for product photos) in Docker, the API on `http://localhost:8080` and the web app on `http://localhost:4200`. If it is not, see `README.md` and `web/README.md` (database, file store, migrations and seeds with `docker compose --profile seed up -d`, then `docker compose wait seed`; the API with `./gradlew :app:bootRun --args='--spring.profiles.active=dev'`; the web with `npm start`).
 
 Open **http://localhost:4200**. Emails of the invitation and password flows land in Mailpit, **http://localhost:18025** (nothing leaves the machine).
 
@@ -65,7 +65,7 @@ Loaded by `db/seeds` (the base) and `scripts/demo-data.py` (the story, loaded on
 | Receivables aging | Q6,660.00, all *Corriente*: Hotel del Lago Q5,070.00 and Fundación Maya Q1,590.00 |
 | Cash sessions | `CAJ-2026-000001` (Zona 12) *Cerrada*, deposited Q246.00 to BAC; `CAJ-2026-000002` (Escuintla) **waiting for review** (a Q350.00 shortage, above the Q100.00 limit). Nobody has an open session |
 | Bank | BI Monetaria principal and BAC Monetaria quetzales. **November of BAC is reconciled and closed** (closing Q8,500.00: the transfer in and the cheque out). **December of BAC is left for you to import** (§14) |
-| Inventory | 8 products at 3 branches; 2 flagged *Bajo*; `TRA-2026-000001` (24 × AB-001, 0101→0201) *Pendiente*; `TRA-2026-000002` (30 × AB-003, 0101→0301) *Completado* |
+| Inventory | 8 products at 3 branches, each on a family of the seeded catalogue (5 classes, 29 nodes with the families, one family inactive), none with a photo; 2 flagged *Bajo*; `TRA-2026-000001` (24 × AB-001, 0101→0201) *Pendiente*; `TRA-2026-000002` (30 × AB-003, 0101→0301) *Completado* |
 
 **Two files for the live imports** are written by the script to `docs/demo/out/` (ignored by git; made from what was recorded, so they match the books):
 - `estado-de-cuenta-bac-<mes>.csv`: BAC's lines for today (§14).
@@ -87,6 +87,8 @@ If you lose them, rerun the script on a fresh database (§1.4).
 | `auditor@`, `ventas@`, `cajero@` | Nothing ("Nada por atender.") |
 
 ### 1.4 Repeating the demo
+
+**Which load this manual describes.** The story is the same on every load; what changed after the first one (2026-12-01) is the catalogue and the item card, which come from migrations and seeds, not from the script. A database loaded before 2026-12-02 should show them after `docker compose --profile seed up -d` and `docker compose wait seed` (migrations apply on every `up`; the seeds only add) without reloading the story; a fresh load (below) is the sure way.
 
 Journal entries, invoices and orders are never deleted, so a second rehearsal needs a clean database. From the repository root, **with the owner's yes** (it deletes all local data):
 
@@ -548,31 +550,63 @@ Three lines stay pending. Each one has a button on its row:
 
 ## 16. Inventory
 
-**Say:** "Stock is kept per branch with an average cost. Every change is a dated movement, so the inventory book can be reproduced for any cut date. Moving stock between branches needs a second person's authorisation."
+**Say:** "Every item belongs to a class and a family of one catalogue, and inherits from them the accounts its purchases and sales post to. Stock is kept per branch with an average cost; every change is a dated movement, so the inventory book can be reproduced for any cut date. Moving stock between branches needs a second person's authorisation."
 
-**Where:** **Side menu → Inventarios y Activos → Artículos / Productos | Existencias | Libro de Inventarios | Traslados**.
+**Where:** **Side menu → Inventarios y Activos → Artículos / Productos | Existencias | Libro de Inventarios | Traslados | Clases y familias**.
 
 ### 16.1 Look
 - **Existencias**: a matrix of products by branch with a **Bajo** tag where stock is at or under the minimum. Toggle **Solo bajo mínimo**. Cost columns need a role with cost access (`logistica@`, `contador@`, `finanzas@`, `auditor@`, `admin@`; not `compras@`).
-- **Artículos / Productos**: click `AB-001 Agua pura 600 ml`: price tiers (Q4.50, Q4.00 from 24 units), stock per branch, and the **Kardex** (movement history with running balance and value). The sales and counter sessions you just ran appear there as exits, and the invoices as entries.
+- **Artículos / Productos**: the list, with a thumbnail where an item has a photo (none has one after the load: §16.5). Click `AB-001 Agua pura 600 ml`:
+  - **Datos del producto**: its class and family (`AB/BEB Bebidas`), origin, main supplier, desired coverage and its uses (**Compras**, **Ventas**, **Consumo interno**);
+  - **Precios por volumen** (Q4.50, Q4.00 from 24 units), **Existencia por sucursal**, **Cuentas que se aplican** (§16.4), **Compras** (its purchase history, §16.4) and the **Kardex** (movement history with running balance and value). The sales and counter sessions you just ran appear there as exits, and the invoices as entries.
 - **Libro de Inventarios**: type **Fecha de corte** (DD/MM/AAAA, e.g. today) → quantity, average cost and value per product and branch, **Descargar CSV** and **Imprimir**. The total agrees with **Inventario** in the ledger (Q28,676.14 on the load date).
 
-### 16.2 Create a product (logistics manager)
+### 16.2 The catalogue: classes and families
+**Clases y familias** (menu **Inventarios y Activos**) is the one tree every item hangs from. The load seeds the prototype's five classes (`AB` Abarrotes, `SO` Souvenirs, `RE` Repuestos y llantas, `IN` Insumos y otros, `SV` Servicios) with their families (`AB/BEB` Bebidas, `AB/SNK` Golosinas y snacks, `AB/DES` Despensa…), 29 nodes in all.
+
+1. Click the class **AB Abarrotes**: its families open below it, each with its item count ("1 artículo"). Click the family **Bebidas**: the card shows the path `AB/BEB` and the accounts it applies, each tagged **Heredada** (the family takes the class's inventory account `113010201`, cost account `511010101`, sales account `411010101` and business line `05`).
+2. **Desplegar todo**: under `SO` the family `SO/PRO` Promocionales shows **Inactivo** (an inactive node is not offered to new items).
+3. Create one live, as `logistica@`: **Nueva clase** → Código `BEB2` (typed in lowercase it turns to capitals), Nombre `Bebidas especiales` → **Crear** (toast "Se creó la clase."); then **Nueva familia** inside it → Código `JUG`, Nombre `Jugos` → "Se creó la familia." Rename or deactivate a node with **Editar** / **Desactivar** (the code never changes).
+4. The accounts of a class are shown and edited only by `admin@` (the form's section **Cuentas y línea de negocio** does not exist for `logistica@`): naming them is what steers every posting, so it is a separate permission.
+
+**Say:** "Which accounts each class takes is the accountant's decision. The demo loads the prototype's values; they are marked provisional until she confirms them." Naming an account on a class closes it to other uses: it no longer takes bank movements or expense lines.
+
+### 16.3 Create a product (logistics manager)
 As `logistica@`: **Artículos → Nuevo producto**.
 
 | Field | Type |
 |---|---|
-| Código* | `AB-011` (uppercase letters, digits, `.` `-` `_`) |
+| Clase | pick the family `AB/BEB` (the hint under Código changes to "Puede dejarlo en blanco: se generará al crear, AB-BEB-NNNNN") |
+| Código | leave it blank: the system generates it from the family, `AB-BEB-00001` (a typed code is also allowed: uppercase letters, digits, `.` `-` `_`) |
 | Tipo | *Producto* |
-| Nombre* | `Galletas María 200 g` |
-| Categoría | `Snacks` |
+| Nombre* | `Jugo de naranja 330 ml` |
 | Unidad de medida* | `unidad` |
 | Existencia mínima | `10` |
+| Origen | *Importado* |
+| Proveedor principal | `Distribuidora La Económica, S.A.` (only active suppliers are offered) |
+| Cobertura deseada | `30` (days of sales the stock should cover) |
+| Uso | leave **Disponible para compras** and **Disponible para ventas** on; **Consumo interno** off |
 | Precios por volumen | row 1 "Desde 0" → `5.00`; **Agregar precio por volumen** → Desde `24`, `4.50` |
 
-A new product has no stock (stock enters through invoices or transfers).
+→ **Crear** ("Se creó el producto."). The page shows the generated code, the class `AB/BEB Bebidas`, **Importado**, the supplier, "30 días" and **Compras, Ventas**. A new product has no stock (stock enters through invoices or transfers).
 
-### 16.3 Transfer between branches (two people)
+- Switch **Tipo** to *Servicio* before saving: the minimum, the inventory and cost accounts and **Disponible para compras** disappear (a service never moves stock and is never bought). The kind can be changed later only while the item has no history (no movement, order, invoice or sale); after that the dialog says "El tipo ya no se puede cambiar…".
+- The product's **Categoría** field is still there but optional: the class is the real grouping now.
+
+### 16.4 The item card: accounts, uses and purchases
+1. On `AB-001`, **Cuentas que se aplican** lists inventory account `113010201`, cost `511010101` and sales `411010101`, each tagged with where it comes from (**De la clase** or **Cuenta del sistema**), and the inventory account tagged **Fijada**: the first stock movement fixed it, so it never changes afterwards. In **Editar**, that picker is disabled with "Fijada por sus movimientos de inventario: ya no cambia."
+2. On the product you just created (no movements yet), as `logistica@`: **Editar** → change **Clase** to `SO/GOR`. The accounts change to the Souvenirs class's (`113010101` for inventory) and the code does not (a code never changes). Cancel or set it back.
+3. **Compras** on `AB-001` (one invoice after the load; `AB-002`, `AB-003` and `AB-004` have six each, `AB-005` none): the invoices that bought it, with date, invoice, supplier and the unit cost without IVA. Click an invoice number: it opens that supplier invoice (§8). This is the history the buyer reads before ordering again.
+4. **The uses are enforced.** Edit a product and switch **Disponible para ventas** off: it is no longer offered in the sale and counter pickers (type its code: no option); switch it back on. Same for **Disponible para compras** on purchase orders and invoices. Say: "A product that is not for sale cannot reach an invoice: the server refuses it as well as the picker."
+5. Purchases and sales post to the item's own accounts and business line: open the entry of a supplier invoice or a sale (§5.2) and look at the inventory, cost and sales lines: they carry the account of the item's class and its business line `05` (every inventory, cost, sales and IVA line of the story's documents carries it). For the demo's *Abarrotes* items these are the same accounts as before the catalogue existed, so no balance in §1.3 changed; the difference shows when a class names other accounts (`SO`, `RE`, `IN`).
+
+### 16.5 A product's photo
+Optional: it is not needed to buy, sell or invoice. As `logistica@`: open a product (the one from §16.3) → the photo card says **Sin foto** → **Agregar foto** → choose `docs/demo/out/foto-ejemplo.png` (JPG, PNG or WebP up to 10 MB; a blue and gold sample the script wrote) → the dialog shows "Así se verá la miniatura. La foto se guarda completa." → **Guardar foto** ("Foto guardada."). The thumbnail appears on the card and in the product list; click it to see the full photo (**Cerrar**). **Cambiar foto** replaces it; **Quitar foto** asks "¿Quitar la fotografía de …?" and then shows **Sin foto** again.
+
+**Say:** "Photos live in the company's own file store (S3 in production). The browser uploads straight to it through a short-lived link, and the server reads the file back before accepting it."
+**Expect:** if the file store is not running locally, saving says "La foto no se pudo enviar al almacenamiento. Intente de nuevo." (§22).
+
+### 16.6 Transfer between branches (two people)
 1. As `compras@`: **Traslados → Nuevo traslado** → Sucursal de origen `0101`, Sucursal de destino `0201`, Producto `AB-002 Risitos queso 45 g`, Cantidad `20` → **Solicitar**. (Do not use `AB-005`: after the story's sales only about 12 units are left at 0101, and a request for 20 is refused: "No hay existencia suficiente de AB-005 en la sucursal 0101 para esa cantidad.") Toast "Se solicitó el traslado TRA-2026-00000N." State **Pendiente**; the stock has not moved yet.
 2. Show the control: `compras@` has no **Autorizar** or **Rechazar**; request a transfer as `admin@` and the row shows both disabled: "Usted solicitó este traslado".
 3. As `logistica@`: **Traslados** → **Autorizar** → confirm. State **Completado**; **Existencias** shows 20 more of `AB-002` at 0201 and 20 fewer at 0101. (Or authorise the seeded `TRA-2026-000001`.)
@@ -668,6 +702,7 @@ Built and demonstrable: everything above. **Not built yet**, so do not show or i
 - **Payroll**, **fixed assets**, SAT/Banguat integrations other than the received-DTE file import, billing of hours.
 - **Foreign-currency bank accounts**, **cheque printing** and the cheque register (customer cheques returned are built).
 - **Stock adjustments, physical counts, opening stock from the screen.**
+- The catalogue's **accounts are provisional**: which accounts and business line each class takes is the accountant's pending question (a-42); the demo uses the prototype's values.
 - **A real FEL certifier**: every sale uses the simulator; a rejection or a pending sale cannot be shown.
 - **Editing profiles**, a company switch inside the app, **ISR calculation** in the income statement (it is marked *Preliminar*).
 - A sale's **approval** by amount: the permissions exist, but a sale needs no approval (decision of 2026-11-24); a credit sale above the limit is refused, not escalated.
@@ -698,7 +733,8 @@ Built and demonstrable: everything above. **Not built yet**, so do not show or i
 | Bank movements | Tesorería y Bancos → Movimientos bancarios | record `tesoreria@`; void `finanzas@` |
 | Reconciliation, card settlements | Tesorería y Bancos → Conciliación bancaria / Liquidaciones de tarjetas | `tesoreria@`; reopen `finanzas@` |
 | Received DTEs | Integraciones → DTE recibidos (SAT) | `contador@`, `admin@` |
-| Products, stock, book | Inventarios y Activos → Artículos / Existencias / Libro de Inventarios | products `logistica@` |
+| Products, stock, book | Inventarios y Activos → Artículos / Existencias / Libro de Inventarios | products and photos `logistica@` |
+| Item catalogue (classes, families) | Inventarios y Activos → Clases y familias | create and edit nodes `logistica@`, `admin@`; the accounts of a class `admin@` only |
 | Transfers | Inventarios y Activos → Traslados | request `compras@`; authorise `logistica@` |
 | Dimensions, numbering | Organización → Dimensiones… / Series de numeración | edit `admin@` |
 | Users and profiles | Administración → Usuarios y perfiles | `admin@` |
@@ -721,5 +757,6 @@ Built and demonstrable: everything above. **Not built yet**, so do not show or i
 | The statement import says a line is a duplicate | The same date, amount and reference were imported before; choose **Omitir las ya importadas e importar las demás** |
 | Closing a reconciliation fails | The typed **Saldo final según el banco** is not the opening balance plus the lines ("falta o sobra una línea, o el saldo escrito no es el del banco"), a matched entry was voided since, or a matched sale still waits for the certifier |
 | The SAT file shows every row as *Excepción* | The suppliers' NITs are not the company's: reload the demo data, or use the file the script wrote |
+| "La foto no se pudo enviar al almacenamiento. Intente de nuevo." | The file store is not running: `docker compose up -d storage` (port 19000), then try again |
 | Email never arrives | Open Mailpit at `http://localhost:18025`; nothing is sent outside |
-| The two files in `docs/demo/out/` are missing | Rerun the script on a fresh database (§1.4); they are not committed |
+| The files in `docs/demo/out/` are missing (the two CSVs and `foto-ejemplo.png`) | Rerun the script on a fresh database (§1.4); they are not committed |
